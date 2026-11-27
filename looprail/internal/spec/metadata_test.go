@@ -9,6 +9,13 @@ import (
 
 const metaStep = "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
 
+// nextMinor and nextPatch are the spec versions just above the one this
+// looprail reads.
+var (
+	nextMinor = SpecVersion{Major: Current().Major, Minor: Current().Minor + 1}.String()
+	nextPatch = SpecVersion{Major: Current().Major, Minor: Current().Minor, Patch: Current().Patch + 1}.String()
+)
+
 func TestMetadataLoads(t *testing.T) {
 	toml := "[metadata]\nspec_version = \"0.1.0\"\nname = \"hello\"\ndescription = \"Says hello.\"\n" + metaStep
 	json := `{"metadata": {"spec_version": "0.1.0", "name": "hello", "description": "Says hello."}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}}`
@@ -35,15 +42,15 @@ func TestMetadataRules(t *testing.T) {
 	for _, tt := range []struct {
 		name, text, field, rule, msg string
 	}{
-		{"missing spec_version", meta(name) + metaStep, "metadata.spec_version", "spec-version-required", `is required; add spec_version = "0.5.0"`},
-		{"blank spec_version", meta(name, `spec_version = ""`) + metaStep, "metadata.spec_version", "spec-version-required", `is required; add spec_version = "0.5.0"`},
-		{"v prefix", meta(name, `spec_version = "v0.1"`) + metaStep, "metadata.spec_version", "spec-version-format", `"v0.1" is not MAJOR.MINOR.PATCH, such as "0.5.0"`},
-		{"two parts", meta(name, `spec_version = "0.1"`) + metaStep, "metadata.spec_version", "spec-version-format", `"0.1" is not MAJOR.MINOR.PATCH, such as "0.5.0"`},
+		{"missing spec_version", meta(name) + metaStep, "metadata.spec_version", "spec-version-required", `is required; add spec_version = "` + Version + `"`},
+		{"blank spec_version", meta(name, `spec_version = ""`) + metaStep, "metadata.spec_version", "spec-version-required", `is required; add spec_version = "` + Version + `"`},
+		{"v prefix", meta(name, `spec_version = "v0.1"`) + metaStep, "metadata.spec_version", "spec-version-format", `"v0.1" is not MAJOR.MINOR.PATCH, such as "` + Version + `"`},
+		{"two parts", meta(name, `spec_version = "0.1"`) + metaStep, "metadata.spec_version", "spec-version-format", `"0.1" is not MAJOR.MINOR.PATCH, such as "` + Version + `"`},
 		{"pre-release", meta(name, `spec_version = "0.1.0-rc1"`) + metaStep, "metadata.spec_version", "spec-version-format", `"0.1.0-rc1" is not MAJOR.MINOR.PATCH`},
-		{"newer minor", meta(name, `spec_version = "0.6.0"`) + metaStep, "metadata.spec_version", "spec-too-new", "this file needs spec 0.6.0; this looprail supports up to 0.5.0, so upgrade looprail"},
-		{"newer patch", meta(name, `spec_version = "0.5.1"`) + metaStep, "metadata.spec_version", "spec-too-new", "this file needs spec 0.5.1; this looprail supports up to 0.5.0, so upgrade looprail"},
+		{"newer minor", meta(name, `spec_version = "`+nextMinor+`"`) + metaStep, "metadata.spec_version", "spec-too-new", "this file needs spec " + nextMinor + "; this looprail supports up to " + Version + ", so upgrade looprail"},
+		{"newer patch", meta(name, `spec_version = "`+nextPatch+`"`) + metaStep, "metadata.spec_version", "spec-too-new", "this file needs spec " + nextPatch + "; this looprail supports up to " + Version + ", so upgrade looprail"},
 		{"newer major", meta(name, `spec_version = "1.0.0"`) + metaStep, "metadata.spec_version", "spec-major", "this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail"},
-		{"too new hides the rest", meta(name, `spec_version = "0.6.0"`, `owner = "me"`), "metadata.spec_version", "spec-too-new", "this file needs spec 0.6.0"},
+		{"too new hides the rest", meta(name, `spec_version = "`+nextMinor+`"`, `owner = "me"`), "metadata.spec_version", "spec-too-new", "this file needs spec " + nextMinor},
 		{"missing name", meta(`spec_version = "0.1.0"`) + metaStep, "metadata.name", "name-required", "is required"},
 		{"blank name", meta(`spec_version = "0.1.0"`, `name = " "`) + metaStep, "metadata.name", "name-required", "is required"},
 		{"unknown key", meta(`spec_version = "0.1.0"`, name, `owner = "me"`) + metaStep, "metadata.owner", "metadata-unknown-key", `"owner" is not a metadata key; use spec_version, name or description`},
@@ -54,7 +61,7 @@ func TestMetadataRules(t *testing.T) {
 		{"no metadata at all", metaStep, "metadata", "metadata-required", "is required"},
 		{"no metadata and a type error", "name = \"x\"\n" + strings.Replace(metaStep, `run = ["true"]`, `run = "true"`, 1), "metadata", "metadata-required", "is required"},
 		{"newer major and a type error", meta(name, `spec_version = "1.0.0"`, `owner = 1`) + strings.Replace(metaStep, `run = ["true"]`, `run = "true"`, 1), "metadata.spec_version", "spec-major", "this file is spec 1.0.0"},
-		{"too new and a fraction", meta(name, `spec_version = "0.6.0"`) + metaStep + "max_loops = 2.5\n", "metadata.spec_version", "spec-too-new", "this file needs spec 0.6.0"},
+		{"too new and a fraction", meta(name, `spec_version = "`+nextMinor+`"`) + metaStep + "max_loops = 2.5\n", "metadata.spec_version", "spec-too-new", "this file needs spec " + nextMinor},
 		{"same major and a type error", meta(name, `spec_version = "0.1.0"`) + strings.Replace(metaStep, `run = ["true"]`, `run = "true"`, 1), "step.a.run", "toml-type", "is a string"},
 		{"wrong value in metadata", meta(name, `spec_version = 1`) + metaStep, "metadata.spec_version", "toml-type", ""},
 		{"syntax error and no metadata", "name = \n" + metaStep, "", "toml-syntax", ""},
@@ -80,7 +87,7 @@ func TestMetadataRulesJSON(t *testing.T) {
 		{"missing spec_version", `{"metadata": {"name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-version-required"},
 		{"empty metadata", `{"metadata": {}, ` + step + `}`, "metadata.spec_version", "spec-version-required"},
 		{"bad format", `{"metadata": {"spec_version": "0.1", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-version-format"},
-		{"too new", `{"metadata": {"spec_version": "0.6.0", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-too-new"},
+		{"too new", `{"metadata": {"spec_version": "` + nextMinor + `", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-too-new"},
 		{"newer major", `{"metadata": {"spec_version": "1.0.0", "name": "x"}, ` + step + `}`, "metadata.spec_version", "spec-major"},
 		{"name at the top", `{"name": "x", ` + step + `}`, "metadata", "metadata-required"},
 		{"no metadata", `{` + step + `}`, "metadata", "metadata-required"},
@@ -127,8 +134,8 @@ func TestNestedLooprailsCheckTheirOwnVersion(t *testing.T) {
 		{name: "child with no metadata", child: "name = \"child\"\n" + metaStep, want: "metadata: is required"},
 		{name: "same version", child: "[metadata]\nspec_version = \"0.1.0\"\nname = \"child\"\n" + metaStep, version: "0.1.0"},
 		{name: "newer than its caller", child: "[metadata]\nspec_version = \"0.2.0\"\nname = \"child\"\n" + metaStep, version: "0.2.0"},
-		{name: "newest", child: "[metadata]\nspec_version = \"0.5.0\"\nname = \"child\"\n" + metaStep, version: "0.5.0"},
-		{name: "too new", child: "[metadata]\nspec_version = \"0.6.0\"\nname = \"child\"\n" + metaStep, want: "metadata.spec_version: this file needs spec 0.6.0"},
+		{name: "newest", child: "[metadata]\nspec_version = \"" + Version + "\"\nname = \"child\"\n" + metaStep, version: Version},
+		{name: "too new", child: "[metadata]\nspec_version = \"" + nextMinor + "\"\nname = \"child\"\n" + metaStep, want: "metadata.spec_version: this file needs spec " + nextMinor},
 		{name: "bad format", child: "[metadata]\nspec_version = \"0.1\"\nname = \"child\"\n" + metaStep, want: `metadata.spec_version: "0.1" is not MAJOR.MINOR.PATCH`},
 	} {
 		dir := writeFiles(t, map[string]string{"parent.toml": parent, "child.toml": tt.child})

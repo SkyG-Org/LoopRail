@@ -108,6 +108,10 @@ var tables = map[string]tableInfo{
 		Title: "State value", Where: "`[state.<name>]`", Base: "decl",
 		Desc: "One value of the run's state, declared as an output is, which lives for the whole run.",
 	},
+	"state-update": {
+		Title: "State update", Where: "`state_update = { ... }`, on a step of any kind",
+		Desc: "Which of the step's outputs go into the run's state when it ends. It holds `set`, `append` or both.",
+	},
 	"looprail-output": {
 		Title: "Looprail output", Where: "`[outputs.<name>]`",
 		Desc: "A value the looprail hands back to the looprail step that runs it, taken from one of its steps.",
@@ -164,7 +168,7 @@ var fields = map[string]field{
 	},
 	"state": {
 		Key: "name", Def: "state-value",
-		Desc: "The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}` and agent and shell steps change while they run. A name may not be an input's or a step's. See [State](#state).",
+		Desc: "The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}`, agent and shell steps change while they run, and any step's `state_update` sets from its outputs when it ends. A name may not be an input's or a step's. See [State](#state).",
 	},
 	"config":   {Desc: "Settings for the whole file. See [Config](#config)."},
 	"operator": {Desc: "An agent that watches the run, writes a note after each step, investigates each failure and proposes an answer. A file without the table has no operator. See [Operator](#operator)."},
@@ -348,6 +352,22 @@ var fields = map[string]field{
 		Desc: "The outputs the step sets, written `[step.<name>.outputs]` after `[[step.<name>]]`. Later steps read them as `{{ steps.<name>.outputs.<output> }}`. Only agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs. See [Outputs](#outputs).",
 	},
 
+	"step.state_update": {
+		Def:    "state-update",
+		Desc:   "Puts outputs of the step into the run's state when it ends: `set` replaces a value, and `append` adds to a list. A step of any kind may set it. See [State from outputs](#state-from-outputs).",
+		Schema: map[string]any{"minProperties": 1},
+	},
+	"state-update.set": {
+		Key:    "state",
+		Desc:   "A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with nothing around it. The output's value replaces the state's, so both have the same type. A step with `for_each` may not set it, since each item would replace the last.",
+		Schema: map[string]any{"minProperties": 1},
+	},
+	"state-update.append": {
+		Key:    "state",
+		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+		Schema: map[string]any{"minItems": 1},
+		Elem:   map[string]any{"minProperties": 1},
+	},
 	"step.looprail": {
 		Desc: "The looprail a looprail step runs: a path relative to the directory looprail was started in, not to this file. It, and every file it runs, is loaded and validated before anything runs, and a file may not run itself, directly or through others. See [Looprail steps](#looprail-steps).",
 	},
@@ -606,7 +626,7 @@ var groupDescs = map[string]string{
 	"limits":          "The `[limits]` table.",
 	"briefs":          "Reading a step's brief.",
 	"operator":        "The `[operator]` table: its agent, its `stuck_after` and its budget.",
-	"state":           "The `[state]` table: its entries' names and defaults.",
+	"state":           "The `[state]` table: its entries' names and defaults, and the `state_update` of a step.",
 }
 
 var providerDescs = map[string]string{

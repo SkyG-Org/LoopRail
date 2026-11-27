@@ -132,7 +132,8 @@ var (
 	ruleForEachSingle  = rules.New(rules.ForEach, "for-each-single", "`for_each` is not one reference.", "must be one reference to a list, such as {{ steps.review.outputs.findings }}")
 	ruleForEachList    = rules.New(rules.ForEach, "for-each-not-list", "`for_each` references something that is not a list.", "{{ %s }} is not a list")
 	ruleEachOutside    = rules.New(rules.ForEach, "each-outside", "A step without `for_each` references `each`.", "each is only valid in a step with for_each")
-	ruleNamespace      = rules.New(rules.References, "namespace", "A reference starts with something other than `inputs`, `steps`, `state`, `each` or `env`.", "%q is not a namespace; use inputs, steps, state, each or env")
+	ruleNamespace      = rules.New(rules.References, "namespace", "A reference starts with something other than `inputs`, `steps`, `state`, `each`, `env` or `outputs`.", "%q is not a namespace; use inputs, steps, state, each or env")
+	ruleOutputsPlace   = rules.New(rules.References, "outputs-ref-place", "An `outputs` reference sits anywhere but a value of a step's `state_update`.", "outputs may only be referenced in a step's state_update; reference a step's output as steps.<name>.outputs.<output>")
 	ruleEnvPlace       = rules.New(rules.References, "env-ref-place", "An `env` reference sits anywhere but the `url`, `headers`, `body`, `command` or `arguments` of an api or mcp step.", "env may only be referenced in the url, headers, body, command or arguments of an api or mcp step, where its value is hidden from what the step writes")
 	ruleEnvForm        = rules.New(rules.References, "env-ref-form", "An env reference is not `env.<NAME>`, with a variable's name.", "write a variable as env.<NAME>: letters, digits and _, not starting with a digit")
 	ruleInputForm      = rules.New(rules.References, "input-ref-form", "An input reference is not `inputs.<name>`.", "write an input as inputs.<name>")
@@ -174,6 +175,17 @@ var (
 
 	ruleStateEnumDefault = rules.New(rules.State, "state-enum-default", "An `enum` entry of `[state]` has no `default`, so the run would have no value to start it from.", "is required; an enum in [state] starts from its default, one of its values")
 	ruleStateNameTaken   = rules.New(rules.State, "state-name-taken", "A `[state]` entry is named like an input or a step.", "%q is also the name of %s")
+
+	ruleStateUpdateKey         = rules.New(rules.State, "state-update-key", "A step's `state_update` sets a key other than `set` and `append`.", "%q is not a state_update key; use set or append")
+	ruleStateUpdateEmpty       = rules.New(rules.State, "state-update-empty", "A step's `state_update` sets neither `set` nor `append`, or sets an empty `set`, an empty `append` or an empty entry of `append`.", "%s")
+	ruleStateUpdateState       = rules.New(rules.State, "state-update-state", "A `state_update` names a state the file's `[state]` does not declare.", "no state is named %q; %s")
+	ruleStateUpdateValue       = rules.New(rules.State, "state-update-value", "A value of `state_update` is not one `{{ outputs.<output> }}` reference, with nothing around it.", "must be one reference to an output of this step, such as {{ outputs.<output> }}")
+	ruleStateUpdateForEach     = rules.New(rules.State, "state-update-for-each", "A step with `for_each` sets `state_update.set`.", "a step with for_each would set the value once per item, each replacing the last; use append")
+	ruleStateUpdateType        = rules.New(rules.State, "state-update-type", "A `state_update` puts an output into a state of another type, with `set` or as the list `append` joins, or a field the state's items declare has another type in the output's items.", "%s is %s, and %s is %s; they need the same type")
+	ruleStateUpdateAppend      = rules.New(rules.State, "state-update-append", "`state_update.append` names a state that is not a `list`.", "%s is %s, and only a list takes append")
+	ruleStateUpdateAppendItems = rules.New(rules.State, "state-update-append-items", "`state_update.append` adds an output that is not a `list` to a state whose list declares `items`.", "%s is %s, but %s holds objects with items, and no output is an object")
+	ruleStateUpdateItemField   = rules.New(rules.State, "state-update-item-field", "A `state_update` puts a list output whose `items` lack a field the state's `items` declare.", "the items of %s have no field %q, which the items of %s have")
+	ruleStateUpdateEnum        = rules.New(rules.State, "state-update-enum", "A `state_update` puts an enum output, or an enum field of its items, where the state's enum lacks one of its values.", "%s may be %q, which is not one of the values of %s (%s)")
 
 	ruleOperatorAgent      = rules.New(rules.Operator, "operator-agent-required", "`[operator]` has no `agent`.", "is required; the operator runs on an agent, inline or { name = \"<agent>\" }")
 	ruleOperatorStuckAfter = rules.New(rules.Operator, "operator-stuck-after", "The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`.", "%q is not a duration above zero, such as 30m or 2h")
