@@ -734,7 +734,7 @@ func TestMCPStartContinue(t *testing.T) {
 func TestMCPCapacity(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	wf := limitsLooprail(t, true)
+	wf := limitsLooprail(t, false)
 	h := startMCP(t, project, "--kind-limit", "shell=4")
 	works := []string{t.TempDir(), t.TempDir()}
 	var ids []string

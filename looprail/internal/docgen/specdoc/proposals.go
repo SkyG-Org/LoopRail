@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 )
@@ -31,14 +32,15 @@ func migrationLink(version string) string {
 }
 
 // embeddedRecords is the record pages of the LRPs built into the binary.
-// A set that fails to load has none here; Pages reports why.
-func embeddedRecords() []pageDef {
+// A set that fails to load has none here; Pages reports why. It is built
+// once and shared, so callers must not change it.
+var embeddedRecords = sync.OnceValue(func() []pageDef {
 	s, err := lrp.Embedded()
 	if err != nil {
 		return nil
 	}
 	return recordDefs(s)
-}
+})
 
 // recordDefs is the pages of the proposals, their migration guides and
 // the changelog, in the order of the index.
