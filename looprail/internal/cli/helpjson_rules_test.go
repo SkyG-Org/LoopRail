@@ -70,12 +70,28 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 				return "", ""
 			},
 			messages: map[string]string{
-				"std/web":        "looprail: pass --web or --std, not both",
+				"*":              "looprail: " + errModeConflict.Error(),
 				"continue/fresh": "looprail: pass --continue or --fresh, not both",
 				"addr":           "looprail: --addr goes with --web",
 				"force":          "looprail: --force goes with --continue",
 				"redo":           "looprail: --redo goes with --continue",
 			},
+		},
+		"runs resume": {
+			// No run has the name, so a resume that takes the flags fails,
+			// past them, on finding no run with a checkpoint to continue.
+			refuse: func(t *testing.T, flags []string) (int, string) {
+				code, _, errOut := runCLI(t, append(append([]string{"runs", "resume", "--dir", t.TempDir()}, flags...), "flag-rule-no-such-run")...)
+				return code, errOut
+			},
+			allow: func(t *testing.T, flags []string) (string, string) {
+				_, _, errOut := runCLI(t, append(append([]string{"runs", "resume", "--dir", t.TempDir()}, flags...), "flag-rule-no-such-run")...)
+				if !strings.Contains(errOut, "checkpoint") {
+					return errOut, ""
+				}
+				return "", ""
+			},
+			messages: map[string]string{"*": "looprail: " + errModeConflict.Error()},
 		},
 		"status": {
 			values: map[string]string{"addr": "127.0.0.1:0"},

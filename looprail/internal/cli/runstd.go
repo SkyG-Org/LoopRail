@@ -206,7 +206,7 @@ func forwardSignals(ctx context.Context, p *runner.Process, leave func() bool, k
 			case <-cancelled:
 				cancelled = nil
 				sig := os.Signal(os.Interrupt)
-				if leave != nil {
+				if leave != nil || bySignal(ctx) {
 					select {
 					case sig = <-signals:
 					case <-time.After(signalLag):
@@ -226,6 +226,13 @@ func forwardSignals(ctx context.Context, p *runner.Process, leave func() bool, k
 		close(stop)
 		<-done
 	}
+}
+
+// bySignal says whether ended ctx was cancelled with a cause, as
+// signal.NotifyContext cancels it, so its signal is on the way to this
+// process's handlers. A plain cancel has none, and needs no wait.
+func bySignal(ctx context.Context) bool {
+	return context.Cause(ctx) != ctx.Err()
 }
 
 // runDetach is run --detach: it starts the runner, keeps the run, and once

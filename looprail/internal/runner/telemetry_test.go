@@ -116,6 +116,10 @@ func TestRunEndClassification(t *testing.T) {
 	}
 }
 
+// TestRunTelemetryCapsInvalidFileRules covers runTelemetry.invalidFile, the
+// invalid-file event of a run. TestRecordInvalidFileCountsEachRuleOnceAndAtMostTen
+// in the cli package covers the same cap in recordInvalidFile, the event of
+// validate.
 func TestRunTelemetryCapsInvalidFileRules(t *testing.T) {
 	var errs spec.Errors
 	for i := range 12 {

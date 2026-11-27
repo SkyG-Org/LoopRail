@@ -18,11 +18,14 @@ import (
 )
 
 // A run killed with SIGKILL, as the OOM killer or a bridge kills it, takes
-// its step processes with it: a shell step's background child and an
-// agent's harness, which hangs in its turn until killed.
+// its step processes with it: a shell step's background child, an agent's
+// harness, which hangs in its turn until killed, and an mcp step's stdio
+// server, which never answers. The three steps run side by side. The runner
+// is killed as well as the process that started it, so the groups' guards
+// kill the steps, not a runner that stops them.
 func TestAKilledRunLeavesNoStepProcessBehind(t *testing.T) {
 	work := t.TempDir()
-	bg, harnessPID := filepath.Join(work, "bg.pid"), filepath.Join(work, "harness.pid")
+	bg, harnessPID, serverPID := filepath.Join(work, "bg.pid"), filepath.Join(work, "harness.pid"), filepath.Join(work, "server.pid")
 	runDir := filepath.Join(t.TempDir(), "run")
 	// Before the run starts, it starts each harness once to check its model,
 	// and that hanging harness lives until killed too. Only the step's own
@@ -30,6 +33,10 @@ func TestAKilledRunLeavesNoStepProcessBehind(t *testing.T) {
 	// pid, so the test never waits on the check's, which goes on its own.
 	harness := append([]string{"sh", "-c", `[ "$` + kinds.CurrentRunDirEnv + `" = "$1" ] && echo $$ > "$0"; shift; exec "$@"`, harnessPID, runDir}, acptest.Command(t, "TestFakeAgent", "-hang")...)
 	vector, err := json.Marshal(harness)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := json.Marshal([]string{"sh", "-c", `echo $$ > "$0"; exec sleep 600`, serverPID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +55,13 @@ kind = "agent"
 description = "Hangs in its turn."
 brief = "brief.md"
 agent = { command = %s }
-`, bg, vector))
+
+[[step.call]]
+kind = "mcp"
+description = "Starts a server that never answers."
+command = %s
+tool = "ping"
+`, bg, vector, server))
 	writeFile(t, filepath.Join(filepath.Dir(path), "brief.md"), "Change it.\n")
 
 	argv := append(selfCommand(t), "run", "--dir", runDir, path)
@@ -63,6 +76,10 @@ agent = { command = %s }
 	t.Cleanup(func() {
 		cmd.Process.Kill()
 		<-ended
+		// The run goes in a runner, a second process, which ends the run in
+		// its folder once it sees this one gone, and gives the folder back
+		// last. The folder is removed after this cleanup.
+		waitfor.WaitFor(t, "the runner to give the run folder back", func() bool { return !rundir.Running(runDir) })
 		if t.Failed() {
 			t.Logf("stderr of the run: %s", stderr.String())
 			events, err := os.ReadFile(filepath.Join(runDir, rundir.EventsFile))
@@ -71,7 +88,7 @@ agent = { command = %s }
 	})
 
 	groups := map[string]int{}
-	for what, file := range map[string]string{"the shell step's child": bg, "the harness": harnessPID} {
+	for what, file := range map[string]string{"the shell step's child": bg, "the harness": harnessPID, "the mcp server": serverPID} {
 		pid := pidIn(t, file)
 		t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
 		pgid, err := syscall.Getpgid(pid)
@@ -80,12 +97,16 @@ agent = { command = %s }
 		}
 		groups[what] = pgid
 	}
+	if err := rundir.KillOwner(runDir); err != nil {
+		t.Fatal(err)
+	}
 	if err := cmd.Process.Signal(syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
 	<-ended
+	waitfor.WaitFor(t, "the runner to die", func() bool { return !rundir.Running(runDir) })
 	for what, pgid := range groups {
-		waitfor.WaitFor(t, "the process group of "+what+" to go", func() bool { return gone(-pgid) })
+		waitfor.WaitFor(t, "the process group of "+what+" to go", func() bool { return waitfor.Gone(-pgid) })
 	}
 }
 

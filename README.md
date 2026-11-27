@@ -76,8 +76,9 @@ accept = "clean"
 | ---------------------------------- | ---------------------------------------------------------------- |
 | Install looprail                   | The [install guide](docs/looprail-install.md)                    |
 | Run a first looprail, step by step | [Your first looprail](docs/quickstart.md)                        |
-| Run a looprail and watch it        | `looprail run tidy.toml`                                         |
-| Watch and answer it in a browser   | `looprail run --web tidy.toml`                                   |
+| Run a looprail, asked how to watch it | `looprail run tidy.toml`                                      |
+| Watch and answer it in a browser   | `looprail run --web tidy.toml`, the default at the prompt        |
+| Watch and answer it in a terminal  | `looprail run --tui tidy.toml`                                   |
 | Check a file without running it    | `looprail validate tidy.toml`                                    |
 | Let an agent run looprails         | `looprail install`, then the [MCP tools](looprail/MCP.md#tools)  |
 | Drive a run from a program         | `looprail run --std`, the [stdio protocol](looprail/PROTOCOL.md) |
