@@ -5,7 +5,7 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--std | --web [--addr address]] [--detach] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail run [--web [--addr address] | --tui | --std | --detach] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent|[operator] key=V,...]... [--set-file path]... looprail
 looprail render [--raw | --out file] [looprail|folder]
@@ -15,7 +15,7 @@ looprail answer [--project path] [--id question] <run folder | run id> <action> 
 looprail ask [--project path] <run folder | run id> <question>
 looprail reflect [--project path] <run folder | run id>
 looprail runs [--json] [--dir path]
-looprail runs resume [--std] [--force] [--redo step]... [--dir path] [run]
+looprail runs resume [--web | --tui | --std | --detach] [--force] [--redo step]... [--dir path] [run]
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
 looprail install [--json] [--dir path] [--global]
 looprail statusline
@@ -43,9 +43,9 @@ Flags and the two arguments can come in any order.
 - An argument that starts with `{` is the inputs, and the [looprail](glossary.md#looprail) is read from stdin. `-` also means stdin.
 - A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
 - `looprail run checks` runs a looprail by name. It looks for that file name or `name` in the project's `.agents/looprails` and in the home's.
-- `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, whatever `--std` or `--web` say, and is exit 2 for a run that needs inputs it was not given.
-- A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory.
-- If both folders have the name, `run` asks which, and `--std` fails at once.
+- `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, and is exit 2 for a run that needs inputs it was not given.
+- A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory. If both folders have the name, `run` asks which, and `--std` fails at once.
+- `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices.
 
 ## Exit codes
 
@@ -53,7 +53,7 @@ Flags and the two arguments can come in any order.
 | ---- | ----------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- |
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
-| 2    | The invocation or the file was wrong, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
+| 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
 
 | Exit | `mcp`                     | `install`                                | `spec`                                         |
 | ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
@@ -65,7 +65,7 @@ Flags and the two arguments can come in any order.
 | ---- | ------------- | -------- | -------- | ----------- |
 | 0    | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. |
 | 1    | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. |
-| 2    | The invocation was wrong, no resumable run matched, or the run could not continue, as when its looprail changed without `--force`. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
+| 2    | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
 | 130  |  | Ctrl-C stopped watching. The run goes on. |  |  |
 
 `runs` and `list` exit 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `statusline` and `hook post-tool-use` exit 0 even on an error, which prints nothing, and 2 when the invocation was wrong. `version` exits 0, and `answer`, `ask` and `reflect` have tables in their sections below.

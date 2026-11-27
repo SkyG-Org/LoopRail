@@ -73,9 +73,10 @@ Make a folder with some badly formatted Go in it, then run the looprail on it:
 ```
 mkdir -p hello
 printf 'package hello\n\n// Hello says hello.\nfunc Hello( ) string {\n  return "hello"\n}\n' > hello/hello.go
-looprail run docs/examples/tidy/tidy.toml '{"target": "hello"}'
+looprail run --tui docs/examples/tidy/tidy.toml '{"target": "hello"}'
 ```
 
+- **Mode.** `--tui` opens the terminal UI. With no mode flag, `run` first asks how to follow the run, the browser first, as [Ways to run one](running.md#ways-to-run-one) says.
 - **Inputs.** The JSON argument gives the [static input](glossary.md#static-input) `target`. Leave it out and the terminal asks for it first.
 - **Steps.** The list shows `format` running, then `passed`, and then `check`, which [`needs`](glossary.md#needs) it, running with a pane that follows the agent's tool calls.
 - **A question.** None comes when the verdict is `clean`. A `dirty` verdict fails `check`, and since the file names no `on_fail`, the [failover](glossary.md#failover), a person by default, gets the question at the bottom of the screen: retry the step, skip it, or stop.

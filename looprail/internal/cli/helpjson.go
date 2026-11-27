@@ -65,7 +65,7 @@ var (
 	exitsRun = []exitCode{
 		{0, "Every step passed or was skipped."},
 		{1, "A step failed and the file sent it nowhere else."},
-		{2, "The invocation or the file was wrong, or the run could not start."},
+		{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
 	}
 )
 
@@ -76,7 +76,7 @@ var commandDetails = map[string]commandDetail{
 			{name: "looprail", about: "A looprail file, a bare name found in the project's or your home's .agents/looprails, or - for stdin. Read from stdin when left out."},
 			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs."},
 		},
-		conflicts: [][]string{{"std", "web"}, {"continue", "fresh"}},
+		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}},
 		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}},
 		exits:     exitsRun,
 	},
@@ -86,9 +86,10 @@ var commandDetails = map[string]commandDetail{
 	},
 	"runs resume": {
 		arguments: []argument{{name: "run", about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
+		conflicts: [][]string{{"web", "tui", "std", "detach"}},
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
-			{2, "The invocation was wrong, no resumable run matched, or the run could not continue, as when its looprail changed without --force."},
+			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force."},
 		},
 	},
 	"status": {
