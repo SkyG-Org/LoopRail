@@ -1,18 +1,19 @@
 /* The named agents of the live Setup view: one card each, with its tag and
    steps in the header, the folder of its files once and a chip for each,
-   and its llm rows on one line. */
+   and its llm rows on one line. The folder, chips and llm line also show
+   in a step's modal, so they are styled outside the Setup too. */
 .stag { font: .72rem var(--sans); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 .5rem }
 .setup .sbadge { margin-left: auto; font: .72rem var(--sans); color: var(--muted) }
 .setup button.sbadge { padding: 0 .4rem; min-height: 1.6rem; color: var(--accent); background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer }
 .setup button.sbadge:hover, .setup button.sbadge[aria-expanded="true"] { border-color: var(--accent) }
-.setup .sdir { display: flex; min-width: 0; margin-top: .35rem; font: .74rem var(--mono); color: var(--muted); white-space: nowrap }
-.setup .sdir-a { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
-.setup .sdir-b { flex: none }
-.setup .schips { list-style: none; display: flex; flex-wrap: wrap; gap: .3rem; margin: .35rem 0 0; padding: 0 }
-.setup .schip { display: inline-block; font: .74rem/1.5 var(--mono); color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 0 .45rem; overflow-wrap: anywhere }
-.setup .schip.own { border-color: var(--accent) }
-.setup button.schip.more { color: var(--accent); border-style: dashed; cursor: pointer }
-.setup button.schip.more:hover { border-color: var(--accent) }
+.sdir { display: flex; min-width: 0; margin-top: .35rem; font: .74rem var(--mono); color: var(--muted); white-space: nowrap }
+.sdir-a { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.sdir-b { flex: none }
+.schips { list-style: none; display: flex; flex-wrap: wrap; gap: .3rem; margin: .35rem 0 0; padding: 0 }
+.schip { display: inline-block; font: .74rem/1.5 var(--mono); color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 0 .45rem; overflow-wrap: anywhere }
+.schip.own { border-color: var(--accent) }
+button.schip.more { color: var(--accent); border-style: dashed; cursor: pointer }
+button.schip.more:hover { border-color: var(--accent) }
 .sllm { margin-top: .4rem; font-size: .8rem; color: var(--muted); overflow-wrap: anywhere }
 .sllm code { color: var(--fg) }
 .sarrow { margin: 0 .4rem; color: var(--accent) }
