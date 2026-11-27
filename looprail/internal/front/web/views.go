@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -334,13 +333,13 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	w.wake(nil)
 }
 
-// readRoot reads the folder the run started in from the run's record, for
-// a page told no root: once for each run folder the reader reads, and
-// again while the record is not written yet. A record that names no
-// project leaves the page with no root, and it shows its paths short.
+// readRoot reads the folder the run started in from the run's record: once
+// for each run folder the reader reads, and again while the record is not
+// written yet. A record that names no project leaves the page with no root,
+// and it shows its paths short.
 // w.mu must be held.
 func (w *Web) readRoot() {
-	if w.root != "" || w.reader == nil {
+	if w.reader == nil {
 		return
 	}
 	dir := w.reader.Dir()
@@ -359,7 +358,7 @@ func (w *Web) readRoot() {
 func (w *Web) refreshRun() {
 	st := &w.view
 	r := st.run
-	r.Looprail, r.Root = w.looprail, cmp.Or(w.root, w.recorded)
+	r.Looprail, r.Root = w.looprail, w.recorded
 	r.State, r.Exit, r.Verdict = events.RunRunning, nil, ""
 	r.Controls = st.controls && !w.over
 	r.ControlNote = ""

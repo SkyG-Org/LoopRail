@@ -218,12 +218,7 @@
     return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
   }
 
-  function count(n) {
-    if (n < 1000) return String(n);
-    if (n < 1e6) return (n / 1000).toFixed(1) + 'k';
-    if (n < 1e9) return (n / 1e6).toFixed(2) + 'M';
-    return (n / 1e9).toFixed(2) + 'B';
-  }
+  var count = window.LooprailKit.count;
 
   // A stat group of the run bar is { label, parts, seg }: parts each a
   // list of [text, class] pieces, and seg, for the steps, the counts of

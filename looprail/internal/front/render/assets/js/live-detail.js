@@ -30,11 +30,7 @@
     return e;
   }
 
-  function count(n) {
-    if (n < 1000) return String(n);
-    if (n < 1e6) return (n / 1000).toFixed(1) + 'k';
-    return (n / 1e6).toFixed(2) + 'M';
-  }
+  var count = window.LooprailKit.count;
 
   function tokens(t) {
     if (!t) return '';
