@@ -195,10 +195,14 @@ func (r *shellRun) attempt(ctx context.Context, a attempt) (engine.Result, bool)
 		}
 		if !r.accept(c.code) {
 			msg := fmt.Sprintf("run[%d] (%s) exited %d", i, t.Step.Run[i], c.code)
+			var outputs map[string]any
 			if r.gate {
 				msg += fmt.Sprintf(", not in accept_exit %v", t.Step.AcceptExit)
+				// A rejection keeps the outputs written so far, when they
+				// check out.
+				outputs, _ = readOutputs(r.outFile, t.Step.Out)
 			}
-			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: c.tail, Log: t.Log.Dir()}, Rejected: r.gate}, true
+			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: c.tail, Log: t.Log.Dir()}, Rejected: r.gate, Outputs: outputs}, true
 		}
 		if r.updates != "" && c.code == 0 {
 			if err := applyUpdates(t, r.updates, r.stateFile); err != nil {

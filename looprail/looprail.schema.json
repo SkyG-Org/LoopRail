@@ -920,6 +920,33 @@
       ],
       "type": "object"
     },
+    "state-update": {
+      "additionalProperties": false,
+      "description": "Which of the step's outputs go into the run's state when it ends. It holds `set`, `append` or both.",
+      "properties": {
+        "append": {
+          "description": "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "minProperties": 1,
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "set": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with nothing around it. The output's value replaces the state's, so both have the same type. A step with `for_each` may not set it, since each item would replace the last.",
+          "minProperties": 1,
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "state-value": {
       "additionalProperties": false,
       "description": "One value of the run's state, declared as an output is, which lives for the whole run.",
@@ -1844,6 +1871,11 @@
           "description": "What the decision model judges: a template, rendered as plain text.",
           "type": "string"
         },
+        "state_update": {
+          "$ref": "#/$defs/state-update",
+          "description": "Puts outputs of the step into the run's state when it ends: `set` replaces a value, and `append` adds to a list. A step of any kind may set it. See [State from outputs](#state-from-outputs).",
+          "minProperties": 1
+        },
         "timeout": {
           "anyOf": [
             {
@@ -2089,7 +2121,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/state-value"
       },
-      "description": "The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}` and agent and shell steps change while they run. A name may not be an input's or a step's. See [State](#state).",
+      "description": "The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}`, agent and shell steps change while they run, and any step's `state_update` sets from its outputs when it ends. A name may not be an input's or a step's. See [State](#state).",
       "type": "object"
     },
     "step": {

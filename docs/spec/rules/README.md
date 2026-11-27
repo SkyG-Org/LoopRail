@@ -145,11 +145,12 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`env-ref-form`](references.md#env-ref-form) | [references](references.md) | An env reference is not `env.<NAME>`, with a variable's name. | no |
 | [`env-ref-place`](references.md#env-ref-place) | [references](references.md) | An `env` reference sits anywhere but the `url`, `headers`, `body`, `command` or `arguments` of an api or mcp step. | no |
 | [`input-ref-form`](references.md#input-ref-form) | [references](references.md) | An input reference is not `inputs.<name>`. | no |
-| [`namespace`](references.md#namespace) | [references](references.md) | A reference starts with something other than `inputs`, `steps`, `state`, `each` or `env`. | no |
+| [`namespace`](references.md#namespace) | [references](references.md) | A reference starts with something other than `inputs`, `steps`, `state`, `each`, `env` or `outputs`. | no |
 | [`no-such-input`](references.md#no-such-input) | [references](references.md) | A reference names an input the file does not declare. | no |
 | [`no-such-output`](references.md#no-such-output) | [references](references.md) | A reference names an output the step does not have. | no |
 | [`no-such-state`](references.md#no-such-state) | [references](references.md) | A reference names a state entry the file's `[state]` does not declare. | no |
 | [`output-ref-form`](references.md#output-ref-form) | [references](references.md) | A reference to a step's outputs does not name exactly one output. | no |
+| [`outputs-ref-place`](references.md#outputs-ref-place) | [references](references.md) | An `outputs` reference sits anywhere but a value of a step's `state_update`. | no |
 | [`state-ref-form`](references.md#state-ref-form) | [references](references.md) | A state reference is not `state.<name>`: `state` on its own, or a reference past the entry. | no |
 | [`step-field`](references.md#step-field) | [references](references.md) | A reference names a step field other than `outputs`, `status`, `loops` or `accepted`. | no |
 | [`step-field-parts`](references.md#step-field-parts) | [references](references.md) | A reference goes past a step's `status`, `loops` or `accepted`. | no |
@@ -197,6 +198,16 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`operator-stuck-after`](operator.md#operator-stuck-after) | [the operator](operator.md) | The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`. | no |
 | [`state-enum-default`](state.md#state-enum-default) | [run state](state.md) | An `enum` entry of `[state]` has no `default`, so the run would have no value to start it from. | no |
 | [`state-name-taken`](state.md#state-name-taken) | [run state](state.md) | A `[state]` entry is named like an input or a step. | no |
+| [`state-update-append`](state.md#state-update-append) | [run state](state.md) | `state_update.append` names a state that is not a `list`. | no |
+| [`state-update-append-items`](state.md#state-update-append-items) | [run state](state.md) | `state_update.append` adds an output that is not a `list` to a state whose list declares `items`. | no |
+| [`state-update-empty`](state.md#state-update-empty) | [run state](state.md) | A step's `state_update` sets neither `set` nor `append`, or sets an empty `set`, an empty `append` or an empty entry of `append`. | yes |
+| [`state-update-enum`](state.md#state-update-enum) | [run state](state.md) | A `state_update` puts an enum output, or an enum field of its items, where the state's enum lacks one of its values. | no |
+| [`state-update-for-each`](state.md#state-update-for-each) | [run state](state.md) | A step with `for_each` sets `state_update.set`. | no |
+| [`state-update-item-field`](state.md#state-update-item-field) | [run state](state.md) | A `state_update` puts a list output whose `items` lack a field the state's `items` declare. | no |
+| [`state-update-key`](state.md#state-update-key) | [run state](state.md) | A step's `state_update` sets a key other than `set` and `append`. | yes |
+| [`state-update-state`](state.md#state-update-state) | [run state](state.md) | A `state_update` names a state the file's `[state]` does not declare. | no |
+| [`state-update-type`](state.md#state-update-type) | [run state](state.md) | A `state_update` puts an output into a state of another type, with `set` or as the list `append` joins, or a field the state's items declare has another type in the output's items. | no |
+| [`state-update-value`](state.md#state-update-value) | [run state](state.md) | A value of `state_update` is not one `{{ outputs.<output> }}` reference, with nothing around it. | no |
 
 ## The base file
 

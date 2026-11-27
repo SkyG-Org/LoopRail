@@ -5,7 +5,7 @@
 Asks a person `ask`, offering `choices` when it has them. The reply is the output `answer`, and `stop`, in any case, ends the run.
 
 - **Needs:** `kind`, `description` and `ask`.
-- **May set:** `choices`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** `choices`, and of the fields every kind shares, `needs`, `for_each`, `state_update`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** no.
 - **Sets outputs itself:** `answer`, a string: the reply.

@@ -481,3 +481,147 @@ run = ["test -f may-pass"]
 		t.Errorf("the continued run heard %+v, want only the kept passes 1", got)
 	}
 }
+
+// finder is a looprail that finds the error {{ inputs.name }}.go, keeps it
+// in its state and hands its state back. It fails after, for the name bad.
+var finder = `[metadata]
+spec_version = "` + spec.Version + `"
+name = "finder"
+
+[inputs.static.name]
+type = "string"
+description = "What to check."
+
+[state.errors]
+type = "list"
+description = "The errors found."
+items = { file = { type = "string" } }
+
+[[step.check]]
+kind = "shell"
+description = "Finds one error, and fails on bad."
+run = [
+  "N={{ inputs.name }}; printf 'errors+={\"file\": \"%s.go\"}\\n' \"$N\" >> $LOOPRAIL_STATE_UPDATES",
+  "test {{ inputs.name }} != bad",
+]
+
+[outputs.errors]
+description = "The errors found."
+from = "{{ state.errors }}"
+`
+
+func TestALooprailStepPutsItsLooprailsOutputsInTheState(t *testing.T) {
+	// mid runs finder twice, each in its own run with its own state, and
+	// keeps what each found in its own state, which it hands back to top.
+	dir := writeLooprails(t, map[string]string{"finder.toml": finder, "mid.toml": `[metadata]
+spec_version = "` + spec.Version + `"
+name = "mid"
+
+[inputs.static.name]
+type = "string"
+description = "What to check."
+
+[state.found]
+type = "list"
+description = "What the finders found."
+items = { file = { type = "string" } }
+
+[[step.first]]
+kind = "looprail"
+description = "Finds the first error."
+looprail = "finder.toml"
+state_update = { append = [{ found = "{{ outputs.errors }}" }] }
+
+[[step.second]]
+kind = "looprail"
+description = "Finds it again."
+needs = ["first"]
+looprail = "finder.toml"
+state_update = { append = [{ found = "{{ outputs.errors }}" }] }
+
+[outputs.found]
+description = "What the finders found."
+from = "{{ state.found }}"
+`, "top.toml": `[metadata]
+spec_version = "` + spec.Version + `"
+name = "top"
+
+[state.all]
+type = "list"
+description = "Every error found."
+items = { file = { type = "string" } }
+
+[[step.list]]
+kind = "shell"
+description = "Lists the names."
+run = ["echo '{\"names\": [{\"name\": \"a\"}, {\"name\": \"b\"}, {\"name\": \"c\"}]}' > \"$LOOPRAIL_OUTPUTS\""]
+[step.list.outputs]
+names = { type = "list", description = "The names.", items = { name = { type = "string" } } }
+
+[[step.each]]
+kind = "looprail"
+description = "Runs mid on each name."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.names }}"
+looprail = "mid.toml"
+state_update = { append = [{ all = "{{ outputs.found }}" }] }
+`})
+	inDir(t, dir)
+	f := loadIn(t, dir, "top.toml")
+	front := newStateFront()
+	var report Report
+	code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: filepath.Join(dir, "run"), Mode: Fresh, Front: front, Output: io.Discard, Report: &report})
+	if err != nil || code != 0 {
+		t.Fatalf("exit %d, %v", code, err)
+	}
+	var want []any
+	for _, n := range []string{"a", "a", "b", "b", "c", "c"} {
+		want = append(want, map[string]any{"file": n + ".go"})
+	}
+	if !reflect.DeepEqual(report.State["all"], want) {
+		t.Errorf("top's state %v, want %v: each mid's two finds, by item", report.State, want)
+	}
+	mid := front.of("each@1[1]/")
+	if len(mid) != 3 || !reflect.DeepEqual(mid[2].state["found"], want[2:4]) {
+		t.Fatalf("mid of item 1 heard %+v, want its own state grow twice to %v", mid, want[2:4])
+	}
+	if by := mid[2].by; by == nil || by.Step != "each[1]/second" || by.Op != spec.StateAppend || by.Name != "found" {
+		t.Errorf("mid's last change %+v, want second's append to found", by)
+	}
+	top := front.of("")
+	if by := top[len(top)-1].by; by == nil || by.Step != "each" || by.Item == nil || *by.Item != 2 {
+		t.Errorf("top's last change %+v, want item 2 of each", by)
+	}
+}
+
+func TestAFailedLooprailStepStillPutsItsOutputsInTheState(t *testing.T) {
+	dir := writeLooprails(t, map[string]string{"finder.toml": finder, "parent.toml": `[metadata]
+spec_version = "` + spec.Version + `"
+name = "parent"
+
+[inputs.static.name]
+type = "string"
+description = "What to check."
+
+[state.found]
+type = "list"
+description = "What the finder found."
+items = { file = { type = "string" } }
+
+[[step.find]]
+kind = "looprail"
+description = "Finds an error, and fails."
+looprail = "finder.toml"
+state_update = { set = { found = "{{ outputs.errors }}" } }
+`})
+	inDir(t, dir)
+	f := loadIn(t, dir, "parent.toml")
+	var report Report
+	code, err := Run(context.Background(), Config{File: f, Static: map[string]any{"name": "bad"}, Dir: filepath.Join(dir, "run"), Mode: Fresh, Front: stopFront{}, Output: io.Discard, Report: &report})
+	if err != nil || code == 0 {
+		t.Fatalf("exit %d, %v; want find to fail", code, err)
+	}
+	if want := []any{map[string]any{"file": "bad.go"}}; !reflect.DeepEqual(report.State["found"], want) {
+		t.Errorf("state %v, want the failed child's %v", report.State, want)
+	}
+}
