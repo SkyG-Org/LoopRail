@@ -45,17 +45,11 @@ def affected-packages [] {
 #   affected  go test of the packages the branch's changes reach
 #   race      go test -race of the affected packages
 #   all       go test ./... with -count=1, so nothing comes from the cache
-#             (--state, in a step of the implement or verify looprail, sets
-#             the run state's test_failure to [{"name": "tests", "report":
-#             <the output>}] when go test fails, and to [] when it passes,
-#             and exits 0, since a step that fails applies no change to the
-#             state)
 export def "main test" [
   mode: string = "unit"
   --run (-r): string # go test -run pattern
   --count (-n): int # go test -count
   --verbose (-v)
-  --state # all mode: record a failure in the run state's test_failure and exit 0
   ...pkgs: string # go packages instead of the mode's own selection
 ] {
   let extra = [
@@ -78,17 +72,7 @@ export def "main test" [
     }
     "all" => {
       let sel = if ($pkgs | is-empty) { ["./..."] } else { $pkgs }
-      if not $state {
-        ^go test -count=1 ...$extra ...$sel
-        return
-      }
-      let result = ^go test -count=1 ...$extra ...$sel | complete
-      print --no-newline $result.stdout
-      print --stderr --no-newline $result.stderr
-      let failure = if $result.exit_code == 0 { [] } else {
-        [{ name: tests, report: $"tests: go test -count=1 ($sel | str join ' ') failed\n($result.stdout)($result.stderr)" }]
-      }
-      state-set test_failure $failure
+      ^go test -count=1 ...$extra ...$sel
     }
     _ => { error make --unspanned { msg: $"unknown test mode '($mode)': use unit, affected, race or all" } }
   }
