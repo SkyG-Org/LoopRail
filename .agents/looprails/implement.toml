@@ -4,6 +4,7 @@
 #
 [metadata]
 name = "Implement Code Change"
+description = "Only implements a coding change and ensures that all deterministic gates are followed"
 spec_version = "0.1.4"
 
 [config]
@@ -96,7 +97,7 @@ cwd = "{{ inputs.worktree }}"
 agent = {
   name = "coder"
 }
-brief = "briefs/code.md"
+brief = "briefs/implement-code.md"
 outputs = {
     summary = {
       type = "string",
@@ -140,3 +141,7 @@ run = ["test \"$(jq '.failures | length' $LOOPRAIL_STATE)\" = 0"]
 accept_exit = [0]
 on_fail = "code"
 max_loops = 20
+
+[outputs.summary]
+description = "What the coder changed and why, from its last round."
+from = "{{ steps.code.outputs.summary }}"
