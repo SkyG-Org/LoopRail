@@ -10,7 +10,7 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 | Mode     | Command                        | Who answers                       | Use it for                                                        |
 | -------- | ------------------------------ | --------------------------------- | ----------------------------------------------------------------- |
-| Terminal | `looprail run tidy.toml`       | You, in the terminal UI.          | Running a looprail by hand and watching it.                       |
+| Terminal | `looprail run --tui tidy.toml` | You, in the terminal UI.          | Running a looprail by hand and watching it.                       |
 | Browser  | `looprail run --web tidy.toml` | You, on the page it opens.        | Running by hand with the Line in view, or with no terminal.      |
 | Program  | `looprail run --std tidy.toml` | The program, in JSON lines.       | A program that drives runs.                                       |
 | Agent    | `looprail mcp`                 | The agent, through the [MCP](glossary.md#mcp) tools. | An agent that starts, watches, answers, cancels and [resumes](glossary.md#resume) runs. |
@@ -21,10 +21,13 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 - With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. [PROTOCOL.md](../looprail/PROTOCOL.md) lists them, and the stream is the run's `events.jsonl`, byte for byte.
 - With `looprail mcp`, the agent calls the tools in [MCP.md](../looprail/MCP.md). A run it started stops on its own soon after the server dies.
 - To find errors before a run, use [`validate`](cli.md#validate) or [`doctor`](cli.md#doctor). No step runs.
+- With none of `--web`, `--tui`, `--std` and `--detach`, at a terminal, `run` asks `Follow the run how [1-3, Enter for web]?` before it starts the runner: `1` or Enter alone runs it as `--web` does, `2` as `--tui` and `3` as `--detach`. Anything else, the end of stdin or Ctrl-C is exit 2, and no runner starts. A call passes at most one mode flag.
+- It asks once, after the pick of a looprail when a name matches two and before the [Nix shell](cli.md#the-nix-dev-shell). `run --continue`, `run --fresh` and `runs resume` ask too, and `runs resume` passes its mode flag to `run`. The choice is not remembered, so a script at a terminal passes one, such as `--tui`.
+- It asks nothing when stdin or stdout is not a terminal, when `CI` is set, or when the looprail comes from stdin, and `run` goes to the terminal UI as before.
 
 ## In a terminal
 
-`run` without `--std`, `--web` or `--detach` starts the runner and attaches the terminal UI to it. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise. `looprail status <run-id>` at a terminal opens the same UI on a run that exists, such as one `run --std`, `run --detach` or `looprail mcp` started.
+`run --tui` starts the runner and attaches the terminal UI to it, and so does `run` with no mode flag where it asks for none, as [Ways to run one](#ways-to-run-one) says. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise. `looprail status <run-id>` at a terminal opens the same UI on a run that exists, such as one `run --std`, `run --detach` or `looprail mcp` started.
 
 The checks that come before the run stay in `run` itself, as with `--std`: the pick of a looprail when a name matches two, the [telemetry](telemetry.md) notice, and the refusal away from a terminal.
 
@@ -47,7 +50,7 @@ The screen shows one view at a time, named on the tab line under the header: Ste
 
 ## In a browser
 
-`run --web` runs the looprail from a page in your browser. It takes `run`'s flags and arguments and needs no terminal. `--web` with `--std` is exit 2.
+`run --web` runs the looprail from a page in your browser. It takes `run`'s flags and arguments and needs no terminal. `--web` with another mode flag is exit 2.
 
 The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web` only serves the page and attaches to it. The page draws the looprail from the run's `design` event, so it needs no looprail file, and shows the run's events, and what they do not carry, the log records, a shell step's output and the operator's turns, from the run folder. Each answer, input, control and question to the operator goes to the runner as a reply. [`status --web`](run-folder.md#watching-a-run) serves the same page for a run that exists, even once its looprail file changed or is gone.
 
@@ -154,7 +157,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 
 `run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](cli.md) lists it.
 
-- It takes every other flag of `run`, and shows nothing but the run id.
+- It takes every other flag of `run` but the other mode flags, and shows nothing but the run id.
 - `looprail status <run-id>` attaches to it, and [`looprail answer`](cli.md#answer) answers its questions, the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) included, which closes after 30 seconds with no answer.
 - A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
 - A file that does not load is exit 2, with the errors on stderr.
