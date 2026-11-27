@@ -14,6 +14,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -81,6 +82,7 @@ type options struct {
 	think         string
 	air           bool
 	before        string
+	between       string
 	after         string
 	log           string
 	config        string
@@ -116,6 +118,13 @@ const ScriptSeparator = " || "
 //	state:<id>:<state>          an async_task_state_update, with the tool call tc-<id>
 //	turn:<id>                   an autonomous turn's async_task_spawned, its id autonomous-turn-<id>
 //	turn-end:<id>               that turn's async_task_state_update, completed
+//	compact:<shape>:<id>        a compaction call announced in_progress without asking:
+//	                            the shape claude, with the tool name compact, or codex,
+//	                            with none; both titled Compact conversation, kind think
+//	compacted:<id>:<status>:<json>  that call's tool_call_update with this status, and
+//	                            the JSON as its rawOutput when there is one, such as
+//	                            {"trigger":"auto","preTokens":182000,"postTokens":41000,"durationMs":12300}
+//	usage:<used>:<size>         a usage_update with this context size and window
 //	raw:<json>                  any update object
 func Script(updates ...string) string { return strings.Join(updates, ScriptSeparator) }
 
@@ -177,6 +186,34 @@ func (a *agent) script(id acp.SessionId, script string) error {
 				"showInTranscript": false, "canStop": false}
 		case "turn-end":
 			u = map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": "autonomous-turn-" + arg(0), "state": "completed"}
+		case "compact":
+			u = map[string]any{"sessionUpdate": "tool_call", "toolCallId": arg(1), "title": "Compact conversation", "kind": "think", "status": "in_progress"}
+			switch arg(0) {
+			case "claude":
+				u["_meta"] = map[string]any{"claudeCode": map[string]any{"toolName": "compact"}}
+			case "codex":
+			default:
+				return fmt.Errorf("unknown compaction shape %q", line)
+			}
+		case "compacted":
+			u = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": arg(0), "status": arg(1)}
+			if arg(2) != "" {
+				var out any
+				if err := json.Unmarshal([]byte(arg(2)), &out); err != nil {
+					return err
+				}
+				u["rawOutput"] = out
+			}
+		case "usage":
+			used, err := strconv.Atoi(arg(0))
+			if err != nil {
+				return err
+			}
+			size, err := strconv.Atoi(cmp.Or(arg(1), "0"))
+			if err != nil {
+				return err
+			}
+			u = map[string]any{"sessionUpdate": "usage_update", "used": used, "size": size}
 		case "raw":
 			if err := json.Unmarshal([]byte(rest), &u); err != nil {
 				return err
@@ -228,6 +265,7 @@ func serve(args []string) int {
 	fs.StringVar(&opt.think, "think", "", "stream this thought, a few characters a chunk, before replying")
 	fs.BoolVar(&opt.air, "air", false, "advertise the AIR asyncTasks capability when the client declares it, as claude-agent-acp does")
 	fs.StringVar(&opt.before, "before", "", "send these updates, a Script, just before the final message")
+	fs.StringVar(&opt.between, "between", "", "send these updates, a Script, between the two chunks of the final message")
 	fs.StringVar(&opt.after, "after", "", "send these updates, a Script, once the prompt's response went out")
 	fs.StringVar(&opt.log, "log", "", "append a line to this file for each session/new, session/prompt and session/set_config_option, as Calls reads them")
 	fs.StringVar(&opt.config, "config", "", "comma-separated config options offered besides the model: <id>=<value>|<value>... for a select, <id>=bool for a boolean")
@@ -599,6 +637,9 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 	}
 	if half := len(reply) / 2; half > 0 {
 		if err := a.say(ctx, p.SessionId, "Done.\n"+reply[:half]); err != nil {
+			return acp.PromptResponse{}, err
+		}
+		if err := a.script(p.SessionId, a.opt.between); err != nil {
 			return acp.PromptResponse{}, err
 		}
 		if err := a.say(ctx, p.SessionId, reply[half:]); err != nil {

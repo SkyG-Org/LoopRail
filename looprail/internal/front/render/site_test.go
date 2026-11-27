@@ -344,7 +344,9 @@ func TestSiteInTheBrowser(t *testing.T) {
 		}
 	}
 	server := httptest.NewServer(http.FileServer(http.Dir(dir)))
-	defer server.Close()
+	// The cases run at once, each with a profile and files of its own, so the
+	// server closes once they all ended.
+	t.Cleanup(server.Close)
 	cases := []struct {
 		name, size, path string
 		flags            []string
@@ -358,6 +360,7 @@ func TestSiteInTheBrowser(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			path := c.path
 			if strings.HasPrefix(path, "frame.html?") {
 				// The frame passes the query on to the page.
