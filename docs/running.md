@@ -128,14 +128,15 @@ The operator's replies and content, each reply refused from elsewhere as an answ
 
 - `{"reply": "operator", "operator": "ask", "question": "..."}` puts the question to the operator through the run's replies, and answers `{"answer": "...", "path": "..."}`, `path` the `operator/answers/<n>.md` it was written to. It is status 400 with no question, and 409 when the page offers no ask.
 - `{"reply": "operator", "operator": "reflect"}` answers `{"reflection": "...", "path": "..."}`. It is status 409 while the run goes, while a reflection runs, and with no operator.
-- Both also answer with `turn`, the record of the turn that answered, as `operator/turns/<n>/turn.json` holds it, also when they fail. A page's events end with the run, so the page shows a question or reflection asked after the end from the reply.
+- Both also answer with `turn`, the record of the turn that answered, as `operator/turns/<n>/turn.json` holds it, also when they fail. Once the run ended no event names the operator's turns, so the page shows a question or reflection asked after the end from the reply.
 - `GET <address>content?of=note&step=<name>` answers the operator's latest note on the step, the run's with no step, as `{"note": "...", "issues": [...]}`, read from `operator/notes.md`. It is status 404 when there is none.
 - `{"reply": "operator", "operator": "stop", "id": "..."}`, the id the page has for a turn running or queued, stops it. It is status 400 with no id, and 409 for a turn that neither runs nor waits, or when no runner runs the run.
 - `{"reply": "title", "title": "..."}` sets the run's [title](operator.md#the-runs-title), or clears a person's with an empty title, and answers `{"ok": true}`. It goes through the runner while the run goes. Once the run ended, `status --web` writes it to the run folder itself. It is status 400 with no `title` field, and 409 when it is refused or when no runner runs the run and the page cannot write the folder (503 when the request is cancelled).
 - `GET <address>content?of=transcript&n=<n>` answers the transcript of the operator's turn `n` as `{"transcript": "..."}`, read from `operator/turns/<n>/transcript.md`, and `content?of=lines&n=<n>` its lines as `{"lines": [...]}`. Each is status 404 when there is none.
 - Once the run ended, its runner is gone: an ask or a Self-reflect opens the operator on the run folder in the page's process, as [`looprail ask`](cli.md#ask) and `looprail reflect` do.
-- Once a run with an operator ended, a page that heard the end keeps the server up for two minutes for a Self-reflect, and for as long as one runs. looprail says so on stderr, and Ctrl-C ends it at once.
-- `status --web` offers the same ask, Self-reflect and Stop. For a run folder an older looprail wrote, with no `events.jsonl`, it shows the notes, the operator's state, its responses and its turns read-only.
+- Once a run with an operator ended, the server stays up while a page of it is open, whose events stay open after the end, and while an ask or a Self-reflect runs. With no page open, it waits two minutes for one to connect or reconnect, then exits. looprail says so on stderr, and Ctrl-C ends it at once.
+- Once looprail stopped serving it, as when the process exited or was killed, the page says so in the run bar and greys out Self-reflect, the ask box and the title, with a tooltip and a note to run `looprail reflect <run folder>` or `looprail ask` instead. It does not reconnect.
+- `status --web` offers the same ask, Self-reflect and Stop, and on a run that ended stays up the same way once its page connects. For a run folder an older looprail wrote, with no `events.jsonl`, it shows the notes, the operator's state, its responses and its turns read-only, and does not stay up.
 
 ## Leaving a run
 

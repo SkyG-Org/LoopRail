@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -13,7 +15,9 @@ import (
 // statusWeb serves the page of the run in dir and attaches to it, as run
 // --web does: while a runner runs the run, the page answers its questions
 // and offers its controls through the run's replies. A run that ended, or
-// a run folder with no events.jsonl, is replayed read-only. Leaving
+// a run folder with no events.jsonl, is replayed read-only; a run that
+// ended with events.jsonl and an operator stays up while its page is open,
+// for a Self-reflect or a question to the operator. Leaving
 // detaches, and the run goes on. The page draws the looprail from the
 // run's design event, so a looprail file changed or gone since the run
 // started changes nothing it shows.
@@ -27,8 +31,17 @@ func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, h webHoo
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	// A run folder with no events.jsonl is only replayed: once it ended,
+	// the page offers no Self-reflect or question on it, so the server
+	// does not stay up for one.
+	replayed := func() bool {
+		_, err := os.Stat(filepath.Join(dir, rundir.EventsFile))
+		return err != nil
+	}
 	return serveWeb(ctx, addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
-		w.SetAfterEnd(afterEnd)
+		if !replayed() || rundir.Running(dir) {
+			w.SetAfterEnd(afterEnd)
+		}
 		follow, stop := context.WithCancel(ctx)
 		defer stop()
 		attached := make(chan struct{})
@@ -71,6 +84,9 @@ func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, h webHoo
 			w.Left(why)
 			fmt.Fprintf(stderr, "looprail: %s\n", why)
 			return 1
+		}
+		if replayed() {
+			w.SetAfterEnd(web.AfterEnd{})
 		}
 		w.Done(exit)
 		if exit == 0 {
