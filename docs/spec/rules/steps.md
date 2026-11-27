@@ -119,7 +119,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "0.1.4"
 name = "x"
 [state.passes]
 type = "int"
@@ -363,7 +363,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.1.3"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -376,7 +376,7 @@ This file fails with `step.a.retries: -1 is not from 0 to 100`:
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.1.3"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -389,7 +389,7 @@ retries = -1
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.1.3"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -403,7 +403,7 @@ retry_delay = "soon"
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.1.3"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -416,7 +416,7 @@ This file fails with `step.a.retry_delay: there is no retry to pause before; set
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.1.3"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -483,7 +483,7 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.1.3"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -496,7 +496,7 @@ This file fails with `step.a.timeout: "90" is not a duration above zero, such as
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "0.1.3"
 name = "x"
 [[step.a]]
 kind = "shell"
