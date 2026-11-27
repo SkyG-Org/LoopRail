@@ -314,10 +314,13 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 		}
 	}
 	ev := follow(t, r.url)
-	snap := ev.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
-	if run := snap["run"].(map[string]any); run["loop"] != "web" {
-		t.Errorf("snapshot run %v", run)
-	}
+	// The page can be served before the runner's design names the looprail,
+	// so the snapshot or a later run message names it.
+	ev.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+	ev.find(t, "the run named web", func(m map[string]any) bool {
+		r, _ := m["run"].(map[string]any)
+		return (m["type"] == "snapshot" || m["type"] == "run") && r["loop"] == "web"
+	})
 	// The page draws its steps from the run's design, which the snapshot
 	// or a design message holds, the looprail step's own steps among them.
 	design := ev.find(t, "the design", func(m map[string]any) bool { return m["design"] != nil })["design"].(map[string]any)
@@ -530,7 +533,7 @@ func TestWebUsage(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"run", "--web", "--std", "wf.toml"}, "pass --web or --std, not both"},
+		{[]string{"run", "--web", "--std", "wf.toml"}, "pass one of --web, --tui, --std and --detach, not two"},
 		{[]string{"run", "--addr", "8080", "wf.toml"}, "--addr goes with --web"},
 		{[]string{"run", "--web", "--addr", "0.0.0.0:8080", "wf.toml"}, "is not a loopback address"},
 	} {

@@ -9,7 +9,8 @@
 // and what it wrote or its run gave back), then what its step is, read
 // from the step's card and the Setup of its looprail: what it reads and
 // writes, its flow, the looprail it runs, its brief, its scripts, its
-// agent and decision model with their llm rows, and the rest of its
+// agent and decision model with the files that define them, every one,
+// and their llm rows, and the rest of its
 // configuration. For a looprail that keeps a [state], a State part after
 // what it took and gave, from live-state-io.js, which hangs on
 // window.looprailIO as state. While it is open the run's parts follow the
@@ -185,7 +186,11 @@ window.looprailIO = (function () {
       var agent = r.label === 'agent', m = section(agent ? 'Agent' : 'Decision model'), name = txt(r.dd.querySelector('code'));
       m.append(list([r]));
       var def = (!agent || /a named agent/.test(r.dd.textContent)) && named(card, agent ? 'agent' : 'model', name);
-      if (def) def.querySelectorAll(':scope > .inhead, :scope > .from, :scope > ol.llm, :scope > dl').forEach(function (e) { m.append(copy(e)); });
+      if (def) def.querySelectorAll(':scope > .inhead, :scope > .from, :scope > .ssrc, :scope > ol.llm, :scope > .sllm, :scope > dl').forEach(function (e) {
+        var c = copy(e);
+        c.querySelectorAll('.schips > li[hidden]').forEach(function (li) { li.removeAttribute('hidden'); });
+        m.append(c);
+      });
       out.append(m);
     });
     if (rest.length) { var c = section('Configuration'); c.append(list(rest)); out.append(c); }
