@@ -403,7 +403,7 @@
       s.removeAllRanges();
       s.addRange(range);
     };
-    try { navigator.clipboard.writeText(b.dataset.value || '').then(done, pick); } catch (x) { pick(); }
+    window.LooprailKit.copy(b.dataset.value || '').then(function (ok) { if (ok) done(); else pick(); });
   }
 
   function keyInModal(e) {

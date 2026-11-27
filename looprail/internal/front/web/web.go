@@ -60,7 +60,7 @@ type AfterEnd struct {
 // limits, which its Setup view shows, the static inputs the invocation
 // gave, which the inputs form shows, and Root, the absolute folder the run
 // started in, which the header's paths are shown relative to. Each may be
-// empty.
+// empty; with no Root, the page takes the Project the run's record names.
 type Page struct {
 	Kinds map[string]int
 	Given map[string]any
@@ -91,11 +91,14 @@ type Web struct {
 	// design is the run's design event, nil until it came.
 	design *events.Design
 	// kinds are the home's kind limits, given the inputs the invocation
-	// gave, and root the folder the run started in.
+	// gave, and root the folder the run started in, as the page was told.
 	kinds map[string]int
 	given map[string]any
 	root  string
-	after AfterEnd
+	// recorded is the folder the run started in as the record of the run
+	// folder recordedIn names it, for a page told no root.
+	recorded, recordedIn string
+	after                AfterEnd
 	// reply appends a reply to the run's replies, and reader reads what
 	// the events point to; both nil until Attached.
 	reply    func([]byte) error

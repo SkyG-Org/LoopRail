@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -578,8 +579,12 @@ func TestWebShowsWhereTheRunIs(t *testing.T) {
 	if !filepath.IsAbs(dir) || filepath.Base(dir) != "run" || run["checkpoint"] != filepath.Join(dir, "checkpoint.json") {
 		t.Errorf("snapshot run %v", run)
 	}
-	if wd, _ := filepath.Abs("."); run["root"] != wd {
-		t.Errorf("the run's root is %v, not the folder it started in, %s", run["root"], wd)
+	st, err := rundir.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Project == "" || run["root"] != st.Project {
+		t.Errorf("the run's root is %v, not the Project its record names, %q", run["root"], st.Project)
 	}
 	r.post(map[string]any{"id": q["id"], "text": "yes"})
 	if res := r.exit(); res.code != 0 {

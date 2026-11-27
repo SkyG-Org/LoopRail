@@ -1,13 +1,16 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
@@ -322,6 +325,7 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	if run.Dir != "" && run.Checkpoint != "" {
 		st.run.Checkpoint = filepath.Join(run.Dir, filepath.FromSlash(run.Checkpoint))
 	}
+	w.readRoot()
 	if run.Design != nil && (c.Design || w.design == nil) {
 		w.looprail, w.design = run.Design.Looprail, run.Design
 		w.broadcast(message{Type: "design", Design: w.design})
@@ -330,12 +334,32 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	w.wake(nil)
 }
 
+// readRoot reads the folder the run started in from the run's record, for
+// a page told no root: once for each run folder the reader reads, and
+// again while the record is not written yet. A record that names no
+// project leaves the page with no root, and it shows its paths short.
+// w.mu must be held.
+func (w *Web) readRoot() {
+	if w.root != "" || w.reader == nil {
+		return
+	}
+	dir := w.reader.Dir()
+	if dir == w.recordedIn {
+		return
+	}
+	project, err := w.reader.Project()
+	if errors.Is(err, content.ErrGone) {
+		return
+	}
+	w.recorded, w.recordedIn = project, dir
+}
+
 // refreshRun builds the run's view and sends it when it changed. w.mu must
 // be held.
 func (w *Web) refreshRun() {
 	st := &w.view
 	r := st.run
-	r.Looprail, r.Root = w.looprail, w.root
+	r.Looprail, r.Root = w.looprail, cmp.Or(w.root, w.recorded)
 	r.State, r.Exit, r.Verdict = events.RunRunning, nil, ""
 	r.Controls = st.controls && !w.over
 	r.ControlNote = ""

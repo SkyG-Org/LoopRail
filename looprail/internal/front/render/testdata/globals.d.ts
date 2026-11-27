@@ -6,6 +6,8 @@ interface LooprailKit {
   icon(kind: string): string;
   defs(prefix?: string): string;
   esc(s: unknown): string;
+  short(path: string | string[]): string;
+  copy(text: string): Promise<boolean>;
   ready(fn: () => void): void;
   start(): void;
 }

@@ -640,8 +640,8 @@
   }
 
   // relative is a path as the header shows it: relative to root, the
-  // folder the run started in, or its last two parts when it lies outside
-  // root or the page was not told it.
+  // folder the run started in, or short, as LooprailKit.short says, when it
+  // lies outside root or the page was not told it.
   function relative(path, root) {
     var p = String(path || '');
     if (root) {
@@ -649,8 +649,7 @@
       if (p === r) return '.';
       if (p.indexOf(r) === 0 && /[\\/]/.test(p.charAt(r.length))) return p.slice(r.length + 1);
     }
-    var parts = p.split(/[\\/]/).filter(Boolean);
-    return parts.length > 2 ? '…/' + parts.slice(-2).join('/') : p;
+    return window.LooprailKit.short(p);
   }
 
   // paintWhere paints the header's identity line: the short run id beside
