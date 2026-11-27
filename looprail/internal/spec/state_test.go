@@ -3,6 +3,7 @@ package spec
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -225,5 +226,320 @@ run = ["echo {{ each.message }}"]
 `)})
 	if _, err := loadWithRuns(t, dir, "parent.toml"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// updateFile has a step of each sort a state_update may sit on: a person's
+// answer, a gate's findings, a for_each step that appends two outputs, and
+// a step that sets a list and appends to it.
+var updateFile = `[metadata]
+spec_version = "` + Version + `"
+name = "updates"
+
+[state.direction]
+type = "string"
+description = "What the person asked for."
+
+[state.findings]
+type = "list"
+description = "What the last review asked to have fixed."
+items = { title = { type = "string" } }
+
+[state.problems]
+type = "list"
+description = "Every problem the linters found."
+items = { file = { type = "string" }, message = { type = "string" } }
+
+[state.mode]
+type = "enum"
+description = "How hard to check."
+values = ["fast", "full", "slow"]
+default = "fast"
+
+[[step.ask]]
+kind = "human"
+description = "Asks what to build."
+ask = "What should this change do?"
+state_update = { set = { direction = "{{ outputs.answer }}" } }
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change."
+needs = ["ask"]
+agent = { command = ["claude-agent-acp"] }
+brief = "briefs/docs.md"
+accept = "accept"
+on_fail = "ask"
+max_loops = 3
+state_update = { set = { findings = "{{ outputs.findings }}", mode = "{{ outputs.mode }}" } }
+
+[step.review.outputs]
+findings = { type = "list", description = "What needs fixing.", items = { title = { type = "string" }, body = { type = "string" } } }
+mode = { type = "enum", description = "How hard to check next.", values = ["fast", "full"] }
+
+[[step.list]]
+kind = "shell"
+description = "Lists the packages."
+run = ["true"]
+
+[step.list.outputs]
+packages = { type = "list", description = "The packages.", items = { path = { type = "string" } } }
+
+[[step.lint]]
+kind = "shell"
+description = "Lints one package."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.packages }}"
+run = ["./lint.sh {{ each.path }} > $LOOPRAIL_OUTPUTS"]
+state_update = { append = [{ problems = "{{ outputs.errors }}" }, { problems = "{{ outputs.warnings }}", findings = "{{ outputs.summary }}" }] }
+
+[step.lint.outputs]
+errors = { type = "list", description = "The errors.", items = { file = { type = "string" }, message = { type = "string" } } }
+warnings = { type = "list", description = "The warnings.", items = { file = { type = "string" }, message = { type = "string" }, line = { type = "int" } } }
+summary = { type = "list", description = "One line." }
+
+[[step.tally]]
+kind = "shell"
+description = "Starts the list afresh and adds to it."
+run = ["true"]
+state_update = {
+  set = { problems = "{{ outputs.checks }}" },
+  append = [{ problems = "  {{ outputs.tests }}  " }]
+}
+
+[step.tally.outputs]
+checks = { type = "list", description = "The checks that failed." }
+tests = { type = "list", description = "The tests that failed." }
+note = { type = "string", description = "A note." }
+`
+
+func TestStateUpdateLoads(t *testing.T) {
+	f, err := parse(t, updateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]StateUpdate{
+		"ask": {{Op: StateSet, State: "direction", Output: "answer", Field: "step.ask.state_update.set.direction"}},
+		"review": {
+			{Op: StateSet, State: "findings", Output: "findings", Field: "step.review.state_update.set.findings"},
+			{Op: StateSet, State: "mode", Output: "mode", Field: "step.review.state_update.set.mode"},
+		},
+		"list": nil,
+		"lint": {
+			{Op: StateAppend, State: "problems", Output: "errors", Field: "step.lint.state_update.append[0].problems"},
+			{Op: StateAppend, State: "findings", Output: "summary", Field: "step.lint.state_update.append[1].findings"},
+			{Op: StateAppend, State: "problems", Output: "warnings", Field: "step.lint.state_update.append[1].problems"},
+		},
+		"tally": {
+			{Op: StateSet, State: "problems", Output: "checks", Field: "step.tally.state_update.set.problems"},
+			{Op: StateAppend, State: "problems", Output: "tests", Field: "step.tally.state_update.append[0].problems"},
+		},
+	}
+	for _, s := range f.Steps {
+		if !reflect.DeepEqual(s.Updates, want[s.Name]) {
+			t.Errorf("%s: updates %+v, want %+v", s.Name, s.Updates, want[s.Name])
+		}
+	}
+	if refs := f.Step("ask").Refs(); len(refs) != 0 {
+		t.Errorf("state_update shows in the step's references: %v", refs)
+	}
+}
+
+func TestStateUpdateLoadsFromJSON(t *testing.T) {
+	fromTOML, err := parse(t, updateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromJSON, err := Parse(toJSON(t, updateFile), Source{Path: "test.json", Dir: writeDir(t, map[string]string{}), JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range fromTOML.Steps {
+		if got := fromJSON.Step(s.Name).Updates; !reflect.DeepEqual(got, s.Updates) {
+			t.Errorf("%s: JSON updates %+v, TOML %+v", s.Name, got, s.Updates)
+		}
+	}
+	bad := strings.Replace(string(toJSON(t, updateFile)), `"set":{"direction"`, `"put":{"direction"`, 1)
+	_, err = Parse([]byte(bad), Source{Path: "test.json", Dir: writeDir(t, map[string]string{}), JSON: true})
+	var errs Errors
+	if !errors.As(err, &errs) || !hasError(errs, "step.ask.state_update.put", "state-update-key") {
+		t.Errorf("JSON with put: %v, want state-update-key", err)
+	}
+}
+
+func TestStateUpdateRules(t *testing.T) {
+	swap := func(from, to string) string {
+		t.Helper()
+		if !strings.Contains(updateFile, from) {
+			t.Fatalf("updateFile has no %q", from)
+		}
+		return strings.Replace(updateFile, from, to, 1)
+	}
+	askSet := `state_update = { set = { direction = "{{ outputs.answer }}" } }`
+	ask := func(to string) string { return swap(askSet, to) }
+	for _, tt := range []struct {
+		name, text, field, rule, msg string
+	}{
+		{"unknown key", ask(`state_update = { put = { direction = "{{ outputs.answer }}" } }`), "step.ask.state_update.put", "state-update-key", `"put" is not a state_update key; use set or append`},
+		{"neither", ask(`state_update = {}`), "step.ask.state_update", "state-update-empty", "needs set, append or both"},
+		{"empty set", ask(`state_update = { set = {} }`), "step.ask.state_update.set", "state-update-empty", "is empty"},
+		{"empty append", ask(`state_update = { append = [] }`), "step.ask.state_update.append", "state-update-empty", "is empty; list at least one entry"},
+		{"empty entry", ask(`state_update = { append = [{}] }`), "step.ask.state_update.append[0]", "state-update-empty", "is empty"},
+		{"append a table", ask(`state_update = { append = { direction = "{{ outputs.answer }}" } }`), "step.ask.state_update.append", "toml-type", ""},
+		{"no such state", ask(`state_update = { set = { nope = "{{ outputs.answer }}" } }`), "step.ask.state_update.set.nope", "state-update-state", `no state is named "nope"; the looprail declares direction, findings, problems, mode`},
+		{"another step's output", ask(`state_update = { set = { direction = "{{ steps.list.outputs.packages }}" } }`), "step.ask.state_update.set.direction", "state-update-value", "must be one reference to an output of this step"},
+		{"text around it", ask(`state_update = { set = { direction = "found: {{ outputs.answer }}" } }`), "step.ask.state_update.set.direction", "state-update-value", "must be one reference"},
+		{"outputs alone", ask(`state_update = { set = { direction = "{{ outputs }}" } }`), "step.ask.state_update.set.direction", "state-update-value", "must be one reference"},
+		{"past the output", ask(`state_update = { set = { direction = "{{ outputs.answer.text }}" } }`), "step.ask.state_update.set.direction", "state-update-value", "must be one reference"},
+		{"no such output", ask(`state_update = { set = { direction = "{{ outputs.reply }}" } }`), "step.ask.state_update.set.direction", "no-such-output", `{{ outputs.reply }}: step "ask" has no output "reply" (it has answer)`},
+		{"set with for_each", swap(`{ append = [{ problems = "{{ outputs.errors }}" },`, `{ set = { problems = "{{ outputs.errors }}" }, append = [`), "step.lint.state_update.set", "state-update-for-each", "use append"},
+		{"set another type", swap(`set = { problems = "{{ outputs.checks }}" }`, `set = { problems = "{{ outputs.note }}" }`), "step.tally.state_update.set.problems", "state-update-type", "outputs.note is a string, and state problems is a list; they need the same type"},
+		{"set a string into an enum", ask(`state_update = { set = { direction = "{{ outputs.answer }}", mode = "{{ outputs.answer }}" } }`), "step.ask.state_update.set.mode", "state-update-type", "outputs.answer is a string, and state mode is an enum of fast, full, slow"},
+		{"append to a string", ask(`state_update = { append = [{ direction = "{{ outputs.answer }}" }] }`), "step.ask.state_update.append[0].direction", "state-update-append", "state direction is a string, and only a list takes append"},
+		{"append a string to items", swap(`{ problems = "  {{ outputs.tests }}  " }`, `{ problems = "{{ outputs.note }}" }`), "step.tally.state_update.append[0].problems", "state-update-append-items", "outputs.note is a string, but state problems holds objects with items"},
+		{"items lack a field", swap(`warnings = { type = "list", description = "The warnings.", items = { file = { type = "string" }, message`, `warnings = { type = "list", description = "The warnings.", items = { path = { type = "string" }, message`), "step.lint.state_update.append[1].problems", "state-update-item-field", `the items of outputs.warnings have no field "file", which the items of state problems have`},
+		{"item field of another type", swap(`errors = { type = "list", description = "The errors.", items = { file = { type = "string" }`, `errors = { type = "list", description = "The errors.", items = { file = { type = "int" }`), "step.lint.state_update.append[0].problems", "state-update-type", "the field file of the items of outputs.errors is an int, and the field file of the items of state problems is a string"},
+		{"enum value the state lacks", swap(`values = ["fast", "full"] }`, `values = ["fast", "deep"] }`), "step.review.state_update.set.mode", "state-update-enum", `outputs.mode may be "deep", which is not one of the values of state mode (fast, full, slow)`},
+		{"outputs in run", swap(`run = ["./lint.sh {{ each.path }}`, `run = ["./lint.sh {{ outputs.errors }}`), "step.lint.run[0]", "outputs-ref-place", "{{ outputs.errors }}: outputs may only be referenced in a step's state_update"},
+		{"outputs in ask", swap(`ask = "What should this change do?"`, `ask = "{{ outputs.answer }}?"`), "step.ask.ask", "outputs-ref-place", "outputs may only be referenced"},
+		{"outputs in when", swap(`max_loops = 3`, "max_loops = 3\nwhen = \"{{ outputs.mode == 'fast' }}\""), "step.review.when", "outputs-ref-place", "outputs may only be referenced"},
+		{"outputs in for_each", swap(`for_each = "{{ steps.list.outputs.packages }}"`, `for_each = "{{ outputs.packages }}"`), "step.lint.for_each", "outputs-ref-place", "outputs may only be referenced"},
+		{"outputs in cwd", swap(`description = "Lists the packages."`, "description = \"Lists the packages.\"\ncwd = \"{{ outputs.packages }}\""), "step.list.cwd", "outputs-ref-place", "outputs may only be referenced"},
+		{"outputs in [outputs]", updateFile + "\n[outputs.dir]\ndescription = \"D.\"\nfrom = \"{{ outputs.answer }}\"\n", "outputs.dir.from", "outputs-ref-place", "outputs may only be referenced"},
+		{"outputs in a derived input", updateFile + "\n[inputs.derived]\ntag = \"v{{ outputs.answer }}\"\n", "inputs.derived.tag", "outputs-ref-place", "outputs may only be referenced"},
+		{"outputs in a request", updateFile + "\n[[step.call]]\nkind = \"api\"\ndescription = \"Calls.\"\nurl = \"https://example.com/{{ outputs.body }}\"\n", "step.call.url", "outputs-ref-place", "outputs may only be referenced"},
+		{"too old a spec", strings.Replace(updateFile, `spec_version = "`+Version+`"`, `spec_version = "0.1.4"`, 1), "step.ask.state_update", "spec-since", "needs spec_version " + Version + "; this file declares 0.1.4"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := parse(t, tt.text)
+			var errs Errors
+			if !errors.As(err, &errs) {
+				t.Fatalf("err = %v, want load errors", err)
+			}
+			for _, fe := range errs {
+				if fe.Field == tt.field && fe.Rule == tt.rule && strings.Contains(fe.Msg, tt.msg) {
+					return
+				}
+			}
+			t.Errorf("errors:\n%v\nwant %s (%s): %s", err, tt.field, tt.rule, tt.msg)
+		})
+	}
+}
+
+func TestStateUpdateOnALooprailStep(t *testing.T) {
+	child := `[metadata]
+spec_version = "0.1.4"
+name = "child"
+
+[[step.check]]
+kind = "shell"
+description = "Runs the checks."
+run = ["true"]
+
+[step.check.outputs]
+failed = { type = "list", description = "What failed.", items = { name = { type = "string" }, report = { type = "string" } } }
+count = { type = "int", description = "How many failed." }
+
+[outputs.failures]
+description = "What failed."
+from = "{{ steps.check.outputs.failed }}"
+
+[outputs.count]
+description = "How many failed."
+from = "{{ steps.check.outputs.count }}"
+`
+	parentOf := func(update string) string {
+		return `[metadata]
+spec_version = "` + Version + `"
+name = "parent"
+
+[state.failures]
+type = "list"
+description = "The checks that failed."
+items = { name = { type = "string" } }
+
+[state.count]
+type = "int"
+description = "How many failed."
+
+[[step.child]]
+kind = "looprail"
+description = "Runs the checks."
+looprail = "child.toml"
+state_update = ` + update + "\n"
+	}
+	for _, tt := range []struct {
+		name, update, field, rule, msg string
+	}{
+		{name: "loads", update: `{ set = { failures = "{{ outputs.failures }}", count = "{{ outputs.count }}" }, append = [{ failures = "{{ outputs.failures }}" }] }`},
+		{name: "no such output", update: `{ set = { failures = "{{ outputs.nope }}" } }`, field: "step.child.state_update.set.failures", rule: "no-such-output", msg: `step "child" has no output "nope" (it has count, failures)`},
+		{name: "another type", update: `{ set = { count = "{{ outputs.failures }}" } }`, field: "step.child.state_update.set.count", rule: "state-update-type", msg: "outputs.failures is a list, and state count is an int"},
+		{name: "a scalar to items", update: `{ append = [{ failures = "{{ outputs.count }}" }] }`, field: "step.child.state_update.append[0].failures", rule: "state-update-append-items", msg: "outputs.count is an int"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := writeFiles(t, map[string]string{"child.toml": child, "parent.toml": parentOf(tt.update)})
+			f, err := loadWithRuns(t, dir, "parent.toml")
+			if tt.rule == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := []StateUpdate{
+					{Op: StateSet, State: "count", Output: "count", Field: "step.child.state_update.set.count"},
+					{Op: StateSet, State: "failures", Output: "failures", Field: "step.child.state_update.set.failures"},
+					{Op: StateAppend, State: "failures", Output: "failures", Field: "step.child.state_update.append[0].failures"},
+				}
+				if got := f.Step("child").Updates; !reflect.DeepEqual(got, want) {
+					t.Errorf("updates %+v, want %+v", got, want)
+				}
+				return
+			}
+			var errs Errors
+			if !errors.As(err, &errs) || !slices.ContainsFunc(errs, func(fe FieldError) bool {
+				return fe.Field == tt.field && fe.Rule == tt.rule && strings.Contains(fe.Msg, tt.msg)
+			}) {
+				t.Errorf("errors:\n%v\nwant %s (%s): %s", err, tt.field, tt.rule, tt.msg)
+			}
+		})
+	}
+}
+
+func TestApplyUpdate(t *testing.T) {
+	f, err := parse(t, updateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := map[string]any{"file": "a.go", "message": "bad"}
+	two := map[string]any{"file": "b.go", "message": "worse", "line": int64(3)}
+	tally := f.Step("tally").Updates
+	for _, tt := range []struct {
+		name     string
+		cur      any
+		u        StateUpdate
+		out      any
+		want     any
+		errorHas string
+	}{
+		{name: "set a list", cur: []any{two}, u: tally[0], out: []any{one}, want: []any{one}},
+		{name: "append joins a list", cur: []any{one}, u: tally[1], out: []any{two, one}, want: []any{one, two, one}},
+		{name: "append an empty list", cur: []any{one}, u: tally[1], out: []any{}, want: []any{one}},
+		{name: "append one value", cur: []any{"a"}, u: StateUpdate{Op: StateAppend, State: "findings", Output: "summary", Field: "f"}, out: map[string]any{"title": "t"}, want: []any{"a", map[string]any{"title": "t"}}},
+		{name: "set a string", cur: "", u: f.Step("ask").Updates[0], out: "fix it", want: "fix it"},
+		{name: "an item the state refuses", cur: []any{}, u: tally[1], out: []any{map[string]any{"file": "a.go"}}, errorHas: "step.tally.state_update.append[0].problems: state problems is a list: item 0 has no message"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.ApplyUpdate(tt.cur, tt.u, tt.out)
+			if tt.errorHas != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.errorHas) {
+					t.Fatalf("err = %v, want %q", err, tt.errorHas)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %#v, want %#v", got, tt.want)
+			}
+		})
 	}
 }
