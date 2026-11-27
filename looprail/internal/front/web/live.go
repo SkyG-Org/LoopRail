@@ -2,7 +2,6 @@ package web
 
 import (
 	"bytes"
-	"context"
 	"maps"
 	"slices"
 	"strconv"
@@ -435,25 +434,37 @@ type tailer struct {
 	// of. Its own lock, as hearRecord asks it under w.mu.
 	omu     sync.Mutex
 	outputs map[string]*output
+
+	// held are the records read and not heard yet, from the first call of
+	// a command whose output.log no event named, since heldSince, and
+	// heldLines the lines of the output.logs that show after it.
+	held      []logs.Record
+	heldLines []shownLine
+	heldSince time.Time
 }
+
+// holdFor is how long a poll holds the records from a command's call
+// whose output.log no event named yet. Its step's event names it before
+// the command runs, so the events catch up within it but for a run they
+// do not follow.
+const holdFor = 2 * time.Second
 
 // output is a shell step's output.log, as the server reads it: got is how
-// much of it was read, held what of that the page has not heard, and done
-// says it was read to its end once its step settled.
+// much of it was read, held what of that the page has not heard, waited
+// since when held starts at a line that names a command no record heard
+// called, settled says its step settled, and done that it was read to its
+// end since. call is when the command whose output it reads now was
+// called, zero before the first.
 type output struct {
-	rel    string
-	step   string
-	item   *int
-	cancel context.CancelFunc
-	got    int64
-	held   []byte
-	done   bool
-}
-
-func (o *output) stop() {
-	if o.cancel != nil {
-		o.cancel()
-	}
+	rel     string
+	step    string
+	item    *int
+	got     int64
+	held    []byte
+	waited  time.Time
+	settled bool
+	done    bool
+	call    time.Time
 }
 
 func newTailer(w *Web, reader *content.Reader) *tailer {
@@ -463,9 +474,8 @@ func newTailer(w *Web, reader *content.Reader) *tailer {
 func (t *tailer) run(stop <-chan struct{}, every time.Duration) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
-	defer t.stopOutputs()
 	for {
-		t.poll()
+		t.poll(true)
 		select {
 		case <-stop:
 			return
@@ -476,26 +486,71 @@ func (t *tailer) run(stop <-chan struct{}, every time.Duration) {
 
 // poll hands the page what the logs and the operator's running turns
 // gained since the last poll. The reader moves to the run folder once the
-// runner goes on there, and its logs are read from their start.
-func (t *tailer) poll() {
+// runner goes on there, and its logs are read from their start. With hold,
+// it holds the records from a command's call whose output.log no event
+// named yet, for holdFor at most, so the command's output comes among
+// them.
+func (t *tailer) poll(hold bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if dir := t.reader.Dir(); dir != t.dir || t.follower == nil {
 		t.dir, t.follower = dir, logs.NewFollower(dir)
+		t.held, t.heldSince = nil, time.Time{}
 	}
 	recs, _ := t.follower.Read()
 	w := t.w
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	// The output.log of a step is read before its records are heard, so
-	// the output a record holds is not heard twice, and what it gained is
-	// heard after them, so a command's line comes before its output.
+	// The output.log of a step is known before its records are heard, so
+	// the output a record holds is not heard twice. It is read after the
+	// records are, so every call of a command whose output it holds is
+	// among them, and its lines are heard among the records, each before
+	// the call of the command after its own.
 	t.watchOutputs()
+	recs = append(t.held, recs...)
 	for _, r := range recs {
+		w.keepShellCall(r)
+	}
+	lines := append(t.heldLines, t.readOutputs()...)
+	t.held, t.heldLines = nil, nil
+	if hold {
+		recs, t.held = t.holdBack(recs)
+	}
+	for _, r := range recs {
+		if r.Kind == logs.KindCall && r.Source == logs.SourceShell {
+			lines = t.passOutputs(lines, outputKey(w.recordStep(r), r.Item), r.At)
+		}
 		w.hearRecord(r)
 	}
-	t.passOutputs()
+	var until time.Time
+	if len(t.held) > 0 {
+		until = t.held[0].At
+	}
+	if lines = t.passOutputs(lines, "", until); len(t.held) > 0 {
+		t.heldLines = lines
+	}
 	t.turnLines()
+}
+
+// holdBack splits recs at the first call of a command whose output.log no
+// event named yet, while it held them for less than holdFor. w.mu must be
+// held.
+func (t *tailer) holdBack(recs []logs.Record) (heard, held []logs.Record) {
+	now := time.Now()
+	for i, r := range recs {
+		if r.Kind != logs.KindCall || r.Source != logs.SourceShell || t.follows(t.w.recordStep(r), r.Item) {
+			continue
+		}
+		if t.heldSince.IsZero() {
+			t.heldSince = now
+		}
+		if now.Sub(t.heldSince) < holdFor {
+			return recs[:i], recs[i:]
+		}
+		break
+	}
+	t.heldSince = time.Time{}
+	return recs, nil
 }
 
 // turnLines sends each line of each running turn of the operator that is
@@ -593,9 +648,8 @@ func (t *tailer) follows(step string, item *int) bool {
 	return ok
 }
 
-// watchOutputs reads the output.log each step and item names now, from its
-// start: followed while the step, or item, runs, and once it settled, read
-// to its end. w.mu must be held.
+// watchOutputs names the output.log each step and item names now, read
+// from its start, and says which of them settled. w.mu must be held.
 func (t *tailer) watchOutputs() {
 	w := t.w
 	t.omu.Lock()
@@ -617,9 +671,8 @@ func settled(status string) bool {
 	return status == "passed" || status == "failed" || status == "skipped"
 }
 
-// watch reads rel, the output.log of the step or item: it follows it while
-// the step runs, and reads what is left once it settled. t.omu must be
-// held.
+// watch keeps rel, the output.log of the step or item, to read, and says
+// whether the step settled. t.omu must be held.
 func (t *tailer) watch(step string, item *int, rel string, done bool) {
 	key := outputKey(step, item)
 	o := t.outputs[key]
@@ -627,9 +680,7 @@ func (t *tailer) watch(step string, item *int, rel string, done bool) {
 		return
 	}
 	if o == nil || o.rel != rel {
-		if o != nil {
-			o.stop()
-		} else {
+		if o == nil {
 			// The output records heard before the output.log was known hold
 			// what it holds.
 			t.w.dropRecorded(step, item)
@@ -637,75 +688,156 @@ func (t *tailer) watch(step string, item *int, rel string, done bool) {
 		o = &output{rel: rel, step: step, item: item}
 		t.outputs[key] = o
 	}
-	switch {
-	case o.done:
-	case done:
-		// The step wrote all it will: what the follow did not carry yet is
-		// read here, so every page holds it in the same poll.
-		o.stop()
-		if b, err := t.reader.Output(rel); err == nil && int64(len(b)) > o.got {
-			o.held = append(o.held, b[o.got:]...)
-			o.got = int64(len(b))
-		}
-		o.done = true
-	case o.cancel == nil:
-		ctx, cancel := context.WithCancel(context.Background())
-		more, err := t.reader.FollowOutput(ctx, rel, 0)
-		if err != nil {
-			cancel()
-			return
-		}
-		o.cancel = cancel
-		go t.gather(o, more)
-	}
+	o.settled = done
 }
 
-// gather keeps what more carries of o's output.log, for the next poll to
-// hand on after the records it reads.
-func (t *tailer) gather(o *output, more <-chan []byte) {
-	for b := range more {
-		t.omu.Lock()
-		if !o.done {
-			o.held = append(o.held, b...)
-			o.got += int64(len(b))
-		}
-		t.omu.Unlock()
-	}
+// shownLine is a line an output.log gained, of the output of key, and when
+// the page shows it as written.
+type shownLine struct {
+	key string
+	o   *output
+	timedLine
 }
 
-// passOutputs hands the page each whole line the output.logs gained, as a
-// log line of its step, or item, and the end of one that settled. w.mu must
-// be held.
-func (t *tailer) passOutputs() {
+// readOutputs reads what each output.log gained, as it is now, and is when
+// the page shows each of its lines: the read, but before the call of the
+// command after its own, which the line output.log has before each
+// command's output names, so a line shows within its command's output
+// however late it was read. The lines of each output.log come in its
+// order, each output.log's in the order of its key. It holds back the end
+// of a line not whole, and a line that names a command no record heard
+// calls yet, for holdFor at most, as its call record was written before
+// it. An
+// output.log of a step that settled is read to its end, once. t.omu must
+// not be held, and w.mu must be.
+func (t *tailer) readOutputs() []shownLine {
 	w := t.w
 	t.omu.Lock()
 	defer t.omu.Unlock()
+	var out []shownLine
 	for _, key := range slices.Sorted(maps.Keys(t.outputs)) {
 		o := t.outputs[key]
-		end := bytes.LastIndexByte(o.held, '\n')
 		if o.done {
-			end = len(o.held) - 1
-		}
-		if end < 0 {
 			continue
 		}
-		whole := string(o.held[:end+1])
-		o.held = append(o.held[:0], o.held[end+1:]...)
-		ls, at := w.liveOf(o.step), w.outputTime(o.step, o.item)
-		for line := range strings.Lines(whole) {
-			w.keepLine(ls, o.step, timedLine{at: at, liveLine: liveLine{Item: o.item, Kind: liveLog, Text: strings.TrimRight(line, "\r\n")}, output: true})
+		b, err := t.reader.OutputFrom(o.rel, o.got)
+		if err != nil {
+			continue
 		}
+		o.got += int64(len(b))
+		o.held = append(o.held, b...)
+		o.done = o.settled
+		started, at := w.outputTime(o.step, o.item, time.Now().UTC())
+		rest := o.held
+		for len(rest) > 0 {
+			line := rest
+			if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+				line = rest[:i+1]
+			} else if !o.done {
+				break
+			}
+			text := strings.TrimRight(string(line), "\r\n")
+			if cmd, ok := strings.CutPrefix(text, "$ "); ok {
+				call, ok := w.shellCall(key, cmd, o.call)
+				if !ok && !o.done {
+					if o.waited.IsZero() {
+						o.waited = time.Now()
+					}
+					if time.Since(o.waited) < holdFor {
+						break
+					}
+				}
+				o.waited = time.Time{}
+				if ok {
+					o.call = call
+				}
+			}
+			after := o.call
+			if started != nil && started.After(after) {
+				after = *started
+			}
+			shown := at
+			if next, ok := w.nextShellCall(key, after); ok && !shown.Before(next) {
+				shown = next.Add(-time.Nanosecond)
+			}
+			out = append(out, shownLine{key: key, o: o, timedLine: timedLine{at: shown, liveLine: liveLine{Item: o.item, Kind: liveLog, Text: text}, output: true}})
+			rest = rest[len(line):]
+		}
+		o.held = append(o.held[:0], rest...)
+	}
+	return out
+}
+
+// passOutputs hands the page those of lines that are of the output of key,
+// or of any when key is "", and show before before, or at any time when it
+// is zero, as log lines of their step, or item. It returns the others.
+// w.mu must be held.
+func (t *tailer) passOutputs(lines []shownLine, key string, before time.Time) []shownLine {
+	w := t.w
+	kept := lines[:0]
+	for _, l := range lines {
+		if (key == "" || l.key == key) && (before.IsZero() || l.at.Before(before)) {
+			w.keepLine(w.liveOf(l.o.step), l.o.step, l.timedLine)
+			continue
+		}
+		kept = append(kept, l)
+	}
+	return kept
+}
+
+// shellCallOf is a command a shell step, or item, called: when, and the
+// first line of what it ran.
+type shellCallOf struct {
+	at    time.Time
+	first string
+}
+
+// keepShellCall keeps the call of a command rec is, of a shell step or
+// item, for readOutputs to place its output by, once. w.mu must be held.
+func (w *Web) keepShellCall(rec logs.Record) {
+	if rec.Kind != logs.KindCall || rec.Source != logs.SourceShell {
+		return
+	}
+	key := outputKey(w.recordStep(rec), rec.Item)
+	first, _, _ := strings.Cut(rec.Text, "\n")
+	same := func(c shellCallOf) bool { return c.at.Equal(rec.At) && c.first == first }
+	if !slices.ContainsFunc(w.shellCalls[key], same) {
+		w.shellCalls[key] = append(w.shellCalls[key], shellCallOf{at: rec.At, first: first})
 	}
 }
 
-// outputTime is when to show output read now of the step, or item, as
-// written: an output.log keeps no time, so now, but within the run it is
-// of, before the decision its end brings. w.mu must be held.
-func (w *Web) outputTime(step string, item *int) time.Time {
-	at := time.Now().UTC()
+// shellCall is when the step, or item, of key first called cmd after
+// after. w.mu must be held.
+func (w *Web) shellCall(key, cmd string, after time.Time) (time.Time, bool) {
+	for _, c := range w.shellCalls[key] {
+		if c.first == cmd && c.at.After(after) {
+			return c.at, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// nextShellCall is when the step, or item, of key first called a command
+// after after. w.mu must be held.
+func (w *Web) nextShellCall(key string, after time.Time) (time.Time, bool) {
+	var next time.Time
+	for _, c := range w.shellCalls[key] {
+		if c.at.After(after) && (next.IsZero() || c.at.Before(next)) {
+			next = c.at
+		}
+	}
+	return next, !next.IsZero()
+}
+
+// outputTime is when the run of the step, or item, started, and when to
+// show output of it read at read as written: an output.log keeps no time,
+// so read, but within the run it is of, before the decision its end
+// brings. w.mu must be held.
+func (w *Web) outputTime(step string, item *int, read time.Time) (*time.Time, time.Time) {
+	at := read
 	v := w.steps[step]
 	if v == nil {
-		return at
+		return nil, at
 	}
 	started, finished := v.Started, v.Finished
 	if item != nil {
@@ -720,15 +852,7 @@ func (w *Web) outputTime(step string, item *int) time.Time {
 	if started != nil && at.Before(*started) {
 		at = *started
 	}
-	return at
-}
-
-func (t *tailer) stopOutputs() {
-	t.omu.Lock()
-	defer t.omu.Unlock()
-	for _, o := range t.outputs {
-		o.stop()
-	}
+	return started, at
 }
 
 // ring is the last keptRecords records, in a fixed array that never grows.
