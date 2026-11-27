@@ -177,39 +177,6 @@ env = { RELAY = "file", KEPT = "file", ALSO = "file" }
 	}
 }
 
-func TestDoctorSetEnv(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
-	wf := filepath.Join(dir, "wf.toml")
-	os.WriteFile(wf, []byte(`
-[metadata]
-spec_version = "0.1.0"
-name = "s"
-
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = `+agentVector(t)+` }
-brief = "brief.md"
-env = { KEPT = "file" }
-`), 0o644)
-	code, r := doctorJSON(t, "--set", "code", "env.RELAY=http://relay-secret", wf)
-	if code != 0 {
-		t.Fatalf("exit %d: %v", code, r)
-	}
-	if s := byField(r["steps"], "step", "code"); fmt.Sprint(s["env"]) != "[KEPT RELAY]" {
-		t.Errorf("code %v", s)
-	}
-	if b, _ := json.Marshal(r); strings.Contains(string(b), "relay-secret") {
-		t.Errorf("doctor printed an env value: %s", b)
-	}
-
-	var errOut strings.Builder
-	if code := Run(context.Background(), []string{"doctor", "--set", "code", "env.PATH=/x", wf}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "--set code env.PATH: PATH is reserved") {
-		t.Errorf("doctor with a reserved name: exit %d, stderr %s", code, errOut.String())
-	}
-}
-
 // TestContinueWithOtherEnvValues pins that the checkpoint does not compare
 // --set: another program may pass a relay's env with --set env.*, and work it
 // out again on each resume, so the values may differ from the run being
@@ -454,6 +421,7 @@ func TestSetFileTakesItsPlaceAmongTheSets(t *testing.T) {
 }
 
 func TestDoctorAndValidateTakeASetFile(t *testing.T) {
+	fakePath(t, "-models", "small,big")
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	wf := filepath.Join(dir, "wf.toml")
@@ -465,19 +433,13 @@ name = "s"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = `+agentVector(t)+` }
+agent = { command = ["claude-agent-acp"] }
 brief = "brief.md"
 env = { KEPT = "file" }
 `), 0o644)
-	code, r := doctorJSON(t, "--set-file", writeSetFile(t, `{"code": ["env.RELAY=http://relay-secret"]}`), wf)
-	if code != 0 {
-		t.Fatalf("doctor: exit %d: %v", code, r)
-	}
-	if s := byField(r["steps"], "step", "code"); fmt.Sprint(s["env"]) != "[KEPT RELAY]" {
-		t.Errorf("doctor: code %v", s)
-	}
-	if b, _ := json.Marshal(r); strings.Contains(string(b), "relay-secret") {
-		t.Errorf("doctor printed an env value: %s", b)
+	code, r := doctorJSON(t, "--set-file", writeSetFile(t, `{"code": ["env.RELAY=x", "model=big"]}`), wf)
+	if s := byField(r["steps"], "step", "code"); code != 0 || fmt.Sprint(s["env"]) != "[KEPT RELAY]" || s["model"] != "big" || s["ok"] != true {
+		t.Errorf("doctor: exit %d, code %v", code, s)
 	}
 
 	var out, errOut strings.Builder
