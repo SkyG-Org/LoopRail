@@ -189,8 +189,11 @@ func (w *Web) servePage(rw http.ResponseWriter) {
 }
 
 // serveEvents sends the whole current state, then every change queued for
-// the page, until the page ends, the page is dropped or the request goes
-// away. The end waits for each page to get the run's end.
+// the page, until the page is dropped, the request goes away or Close ends
+// it. The run's end does not end it: a page that followed the run gets the
+// end and stays connected, and one that connects after the end gets the
+// snapshot and stays too, so the server knows a page is open. The end
+// waits for each page that followed the run to get it.
 func (w *Web) serveEvents(rw http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(rw)
 	h := rw.Header()
@@ -199,19 +202,26 @@ func (w *Web) serveEvents(rw http.ResponseWriter, r *http.Request) {
 	c := &client{ch: make(chan []byte, clientBuffer)}
 	w.mu.Lock()
 	head := marshal(w.snapshot())
-	over := w.over
-	if !over {
-		w.clients[c] = true
+	// finished is the run's end this page waits to get, nil once it got it
+	// or when it connected after it.
+	finished := w.finished
+	if w.over {
+		finished = nil
+	} else {
 		w.pages.Add(1)
-		w.watching++
 	}
+	w.clients[c] = true
+	w.watching++
+	w.stir()
 	w.mu.Unlock()
-	if !over {
-		defer w.unwatch()
-		defer w.drop(c)
-	}
+	defer func() {
+		w.unwatch(c)
+		if finished != nil {
+			w.pages.Done()
+		}
+	}()
 	rw.WriteHeader(http.StatusOK)
-	if writeEvent(rw, head) != nil || rc.Flush() != nil || over {
+	if writeEvent(rw, head) != nil || rc.Flush() != nil {
 		return
 	}
 	tick := time.NewTicker(keepAlive)
@@ -225,7 +235,13 @@ func (w *Web) serveEvents(rw http.ResponseWriter, r *http.Request) {
 			if writeEvent(rw, b) != nil || rc.Flush() != nil {
 				return
 			}
-		case <-w.finished:
+		case <-finished:
+			if !drain(rw, c.ch) || rc.Flush() != nil {
+				return
+			}
+			finished = nil
+			w.pages.Done()
+		case <-w.closing:
 			drain(rw, c.ch)
 			rc.Flush()
 			return
@@ -240,33 +256,31 @@ func (w *Web) serveEvents(rw http.ResponseWriter, r *http.Request) {
 }
 
 // drain writes the events still queued for the page, the run's end last.
-func drain(rw io.Writer, ch <-chan []byte) {
+// It says whether the page may go on: its queue is open and each write
+// went.
+func drain(rw io.Writer, ch <-chan []byte) bool {
 	for {
 		select {
 		case b, ok := <-ch:
 			if !ok || writeEvent(rw, b) != nil {
-				return
+				return false
 			}
 		default:
-			return
+			return true
 		}
 	}
 }
 
-func (w *Web) unwatch() {
-	w.mu.Lock()
-	w.watching--
-	w.mu.Unlock()
-	w.pages.Done()
-}
-
-func (w *Web) drop(c *client) {
+// unwatch drops the page c, which no longer follows the events.
+func (w *Web) unwatch(c *client) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.clients[c] {
 		delete(w.clients, c)
 		close(c.ch)
 	}
+	w.watching--
+	w.stir()
 }
 
 func writeEvent(rw io.Writer, b []byte) error {
