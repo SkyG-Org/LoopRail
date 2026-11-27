@@ -267,7 +267,7 @@ func TestMCPToolsAndResources(t *testing.T) {
 	if text := h.ok("get_looprail_cli", map[string]any{"command": "runs resume"}, nil); text != help.String() {
 		t.Errorf("get_looprail_cli runs resume is not what looprail help --json runs resume prints: %q", text)
 	}
-	if text := h.fails("get_looprail_cli", map[string]any{"command": "nope"}); !strings.Contains(text, `"nope" is not a command; the commands are run, runs,`) {
+	if text := h.fails("get_looprail_cli", map[string]any{"command": "nope"}); !strings.Contains(text, `"nope" is not a command; the commands are `+strings.Join(commandNames(), ", ")) {
 		t.Errorf("an unknown command: %q", text)
 	}
 	for _, p := range pages {
