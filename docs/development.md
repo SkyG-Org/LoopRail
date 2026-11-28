@@ -55,7 +55,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - Shared test waits go in `internal/waitfor`.
 - Headless Chromium for a page's tests goes through `internal/front/render/browsertest`. A test binary starts one Chromium on the first page a test opens and drives it with chromedp, and the `TestMain` of each package that opens pages calls `browsertest.Run`, which stops it when the tests end.
 - Each page opens in a tab of a browser context of its own, so pages share no storage unless a test opens them in one `browsertest.NewProfile`, as a reload does. Dark mode and reduced motion are emulated per tab with `browsertest.Dark` and `browsertest.ReducedMotion`, never set as browser flags.
-- A page test that shares no files, server or global state calls `t.Parallel()`. At most half of `GOMAXPROCS` tabs, and at least two, run at once.
+- A page test that shares no files, server or global state calls `t.Parallel()`. At most half of `GOMAXPROCS` tabs, and at least two, run at once. Under `-race` or with `CI` set, two tabs run at once, and a tab gets 8 times its virtual time budget in real time rather than 4.5.
 - ACP test helpers go in `internal/agent/acptest`.
 - System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
 - Telemetry test helpers, with the fake collector, go in `internal/telemetry/telemetrytest`. The `TestMain` of a package whose code records events sets `LOOPRAIL_TELEMETRY=off`, and a test turns telemetry on with `telemetrytest.On`, which bounds each send to half a second, in the test and in the binaries it starts, and with `telemetrytest.Terminal`, which makes one writer count as a terminal so the test sees the notice. The tests of telemetry's hard rules across every collector reply are in `internal/cli/telemetry_e2e_test.go`.
@@ -108,6 +108,14 @@ Tests stay deterministic under `-race`:
 - Wait for background work with `waitfor.WaitFor`, which fails the test when it times out. Never use a hand-written loop, a fixed sleep, or one read straight after a related event.
 - A harness whose work outlives the test registers a `t.Cleanup` after `t.TempDir()` that settles the work and waits for it within a bound. Otherwise the work can write after the dir is gone, or hang the test.
 - Prove a race fix with `looprail-dev test race --run <Test> --count 20 <pkg>`. One passing run proves nothing.
+
+Tests stay small and few. What costs time is what a test starts: each fake agent, runner or MCP server is the test binary started again. `looprail-dev test race` and CI's race step set `GORACE=atexit_sleep_ms=0`, since otherwise each such child that exits 0 sleeps a second before it exits.
+
+- Test a rule with a unit test of the function that decides it. Keep an integration or end-to-end test only for what the whole path alone proves: that the parts are wired together, what a person sees, or a contract with a real tool. One such test per path is enough.
+- Group slow integration tests that check the same path into one test, a table of cases over one fixture, rather than a test each. A case that only changes the input to a decision belongs in that decision's unit test.
+- Start a process once per test, not once per case, when one per test proves the same.
+- A test that runs `doctor` or starts harnesses fakes `PATH`, so it never starts what the machine has installed.
+- Before adding an integration test, look for one that already builds the same fixture, and add the case there.
 
 ## Generated files
 

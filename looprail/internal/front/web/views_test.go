@@ -120,7 +120,7 @@ func TestItemsAreNamedAndTimedFromTheirLines(t *testing.T) {
 	now := time.Now().UTC()
 	a.feed(t, events.Step{Event: "step", Step: "each", Status: "running", Loops: 1, Started: &now},
 		events.Step{Event: "step", Step: "each", Item: ptr(0), Status: "running", Loops: 1, Label: `"a"`},
-		events.Step{Event: "step", Step: "each", Item: ptr(1), Status: "running", Loops: 1, Label: `"b"`})
+		events.Step{Event: "step", Step: "each", Item: ptr(1), Status: "running", Loops: 1, Label: `"b"`, OutputLog: "steps/each/1/items/1/output.log"})
 	l.Step("each", 1, ptr(1), nil).Write(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "probe b"})
 	a.w.Sync()
 	end := time.Now().UTC().Add(time.Minute)
@@ -179,6 +179,55 @@ func TestAShellStepsOutputComesFromItsOutputLog(t *testing.T) {
 	}
 	if want := []string{"log: compiling", "log: FAIL x"}; !slices.Equal(texts, want) {
 		t.Errorf("build's lines %q, want %q", texts, want)
+	}
+}
+
+// A shell step's output.log keeps no times, so each of its lines comes
+// after the command whose "$ " line is before it and before the next,
+// however late the page knows or reads it, and the page hears them so.
+func TestAShellStepsOutputFollowsItsCommand(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	page := a.page()
+	started := time.Now().UTC().Add(-time.Minute)
+	a.feed(t, events.Step{Event: "step", Step: "build", Status: "running", Loops: 1, Started: &started})
+	l, err := logs.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := l.Step("build", 1, nil, nil)
+	build.Start(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "make"})
+	build.Start(logs.Entry{Source: logs.SourceShell, Kind: logs.KindCall, Text: "make test"})
+	l.Close()
+	a.w.Sync()
+	unit := filepath.Join(dir, "steps", "build", "1")
+	if err := os.MkdirAll(unit, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(unit, "output.log"), []byte("$ make\ncompiling\n$ make test\nok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.feed(t, events.Step{Event: "step", Step: "build", Status: "running", Loops: 1, Started: &started, OutputLog: "steps/build/1/output.log"})
+	a.w.Sync()
+	a.w.Sync()
+	want := []string{"command: make", "log: $ make", "log: compiling", "command: make test", "log: $ make test", "log: ok"}
+	a.w.mu.Lock()
+	var shown []string
+	for _, l := range a.w.stepNow("build").Recent {
+		shown = append(shown, l.Kind+": "+l.Text)
+	}
+	a.w.mu.Unlock()
+	if !slices.Equal(shown, want) {
+		t.Errorf("build's lines %q, want %q", shown, want)
+	}
+	var live []string
+	for _, m := range heard(t, page) {
+		if m.Type == "live" && m.Name == "build" {
+			live = append(live, m.Line.Kind+": "+m.Line.Text)
+		}
+	}
+	if !slices.Equal(live, want) {
+		t.Errorf("the page heard build's lines %q, want %q", live, want)
 	}
 }
 

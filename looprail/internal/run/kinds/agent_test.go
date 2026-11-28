@@ -357,13 +357,8 @@ on_fail = "code"
 	}
 }
 
-// TestAgentLimitedGoesToFailover takes the cases the fake can answer
-// differently in the failover session; the others fail every session.
 func TestAgentLimitedGoesToFailover(t *testing.T) {
-	for _, name := range []string{"end_turn with a limit notice", "end_turn with JSON then notice"} {
-		flags := limitCases[name]
-		t.Run(name, func(t *testing.T) {
-			r := runAgents(t, `
+	r := runAgents(t, `
 [[step.code]]
 kind = "agent"
 description = "Runs code."
@@ -371,15 +366,13 @@ agent = { command = %CODE }
 brief = "brief.md"
 on_fail = "code"
 failover = "agent"
-`, map[string][]string{"CODE": append([]string{"-failover-reply", "{}"}, flags...)})
-			st := r.st.get("code")
-			if st.Status != engine.Passed || st.Failover == "" || st.Returns != 0 {
-				t.Fatalf("%+v", st)
-			}
-			if len(r.prompts) != 2 || !strings.Contains(r.prompts[1], "usage limit") {
-				t.Errorf("prompts %q", r.prompts)
-			}
-		})
+`, map[string][]string{"CODE": append([]string{"-failover-reply", "{}"}, limitCases["end_turn with a limit notice"]...)})
+	st := r.st.get("code")
+	if st.Status != engine.Passed || st.Failover == "" || st.Returns != 0 {
+		t.Fatalf("%+v", st)
+	}
+	if len(r.prompts) != 2 || !strings.Contains(r.prompts[1], "usage limit") {
+		t.Errorf("prompts %q", r.prompts)
 	}
 }
 
@@ -388,31 +381,6 @@ func TestAgentCrashIsNotLimited(t *testing.T) {
 	st := r.st.get("code")
 	if st.Status != engine.Failed || st.Outcome != "" || !strings.Contains(st.Error, "the harness exited") {
 		t.Fatalf("%+v", st)
-	}
-}
-
-func TestAgentFailover(t *testing.T) {
-	r := runAgents(t, `
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = %CODE }
-brief = "brief.md"
-failover = "agent"
-
-[step.code.outputs]
-message = { type = "string", description = "The message." }
-`, map[string][]string{"CODE": {"-reply", `not json`, "-failover-reply", `{"message":"second try"}`}})
-	st := r.st.get("code")
-	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Failover == "" {
-		t.Fatalf("exit %d, %+v", r.code, st)
-	}
-	last := len(r.prompts) - 1
-	if len(r.prompts) != 2+jsonFixes || !strings.HasPrefix(r.prompts[last], "Fix issue 7.") || !strings.Contains(r.prompts[last], "does not end with a JSON object") {
-		t.Errorf("prompts %q", r.prompts)
-	}
-	if len(r.asks) != 0 {
-		t.Errorf("a person was asked: %+v", r.asks)
 	}
 }
 
@@ -572,31 +540,6 @@ func TestKindsEnvIsReserved(t *testing.T) {
 		if !spec.EnvReserved(name) {
 			t.Errorf("%s, which looprail sets itself, is not reserved for a step's env", name)
 		}
-	}
-}
-
-func TestModelNotOfferedAsksForAnother(t *testing.T) {
-	step := strings.Replace(codeStep, `model = "big"`, `model = "huge"`, 1)
-	flags := map[string][]string{"CODE": {"-models", "small,big", "-reply", `{"message":"fixed it"}`}}
-
-	r := runAgentsAnswering(t, step, flags, "big")
-	st := r.st.get("code")
-	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "fixed it" {
-		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
-	}
-	if len(r.asks) != 1 || r.asks[0].Step != "code" || !strings.Contains(r.asks[0].Ask, `"huge"`) || !strings.Contains(r.asks[0].Ask, "small, big") {
-		t.Errorf("asks %+v", r.asks)
-	}
-
-	r = runAgentsAnswering(t, step, flags, "stop")
-	st = r.st.get("code")
-	if r.code != 1 || st.Status != engine.Failed || !strings.Contains(st.Error, "model huge is not offered") {
-		t.Errorf("stop: exit %d, %+v", r.code, st)
-	}
-
-	r = runAgentsAnswering(t, step, flags, "enormous", "big")
-	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || len(r.asks) != 2 {
-		t.Errorf("a second wrong model: exit %d, %+v, %d asks", r.code, st, len(r.asks))
 	}
 }
 

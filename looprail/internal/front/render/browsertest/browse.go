@@ -119,8 +119,17 @@ func (p *Profile) Browse(t testing.TB, budget time.Duration, size, url string, o
 	return ""
 }
 
+// A race build runs code many times slower, and a CI runner runs every
+// package's tests side by side, so each tab gets less of the machine.
+func slow() bool {
+	return raceBuild || os.Getenv("CI") != ""
+}
+
 // Tests in parallel would otherwise swamp the machine with tabs.
 func slots() int {
+	if slow() {
+		return 2
+	}
 	return max(2, runtime.GOMAXPROCS(0)/2)
 }
 
@@ -226,6 +235,9 @@ func (b *shared) browser() *chromedp.Browser {
 // the page starts to load, then runs for budget, never past a pending fetch.
 func (b *shared) open(id cdp.BrowserContextID, width, height int64, budget time.Duration, url string, c tab) (string, error) {
 	deadline := budget * 9 / 2
+	if slow() {
+		deadline = budget * 8
+	}
 	cctx, ccancel := context.WithTimeout(context.Background(), deadline)
 	defer ccancel()
 	created, err := cdp.Call(cctx, b.browser(), target.CreateTarget, target.CreateTargetParams{
