@@ -164,6 +164,7 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 - A turn that ends on a harness or permission error closes its session, and a new session takes it once more. A turn that fails twice is recorded as failed in its `turn.json`, and the operator goes on; an investigation's failure question then stands as it does with no operator.
 - A session that fails to start is tried again after a short wait, which grows with each failed try in a row.
 - The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
+- A session whose harness compacts its conversation goes on through it. The compaction shows as a `looprail` line of the turn it happened in, or of the session's next turn when it happened between turns. [When a harness compacts](agent-setup.md#when-a-harness-compacts) has each harness's settings.
 - Each session it replaces is an `operator` event of kind `replaced`, which says why: its turn count, its context size or the error.
 - When the run ends, its stuck checks are dropped. With no other turn queued, the final note is written and the operator stops. With turns queued, a person is asked, as [When the run ends with turns queued](#when-the-run-ends-with-turns-queued) says.
 - Two notes sessions may write notes out of step order. Each note names its step, and the status shows it on its step's line.

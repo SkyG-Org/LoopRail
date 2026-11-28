@@ -101,11 +101,21 @@ func renameUpdate(line []byte) []byte {
 
 // HandleExtensionMethod hears the session updates updateFilter renamed:
 // the background task updates go to the tracker, and the other kinds are
-// ignored.
+// ignored. It also hears grok's compactions, as grokCompaction says.
 func (c *client) HandleExtensionMethod(_ context.Context, method string, params json.RawMessage) (any, error) {
 	c.handling.Lock()
 	defer c.handling.Unlock()
 	c.tasks.Touch()
+	if method == grokNotification {
+		if cp, ok := grokCompaction(params); ok {
+			c.mu.Lock()
+			c.grokCompacting = cp.Status == CompactionStarted
+			c.covered = true
+			c.mu.Unlock()
+			c.compacted(cp)
+		}
+		return nil, nil
+	}
 	if method != otherUpdate {
 		return nil, acp.NewMethodNotFound(method)
 	}
