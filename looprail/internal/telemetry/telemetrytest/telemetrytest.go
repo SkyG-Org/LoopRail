@@ -76,6 +76,7 @@ type Collector struct {
 
 	mu      sync.Mutex
 	reply   Reply
+	held    chan struct{}
 	batches []Batch
 	conns   int
 }
@@ -107,6 +108,28 @@ func (c *Collector) Reply(r Reply) {
 	c.mu.Lock()
 	c.reply = r
 	c.mu.Unlock()
+}
+
+// Hold keeps the reply to each request from now on until release is called,
+// or the client gives up: the collector records the request, then waits,
+// and answers as Reply says once released. A test holds the reply to see
+// what the process does while a send is still out.
+func (c *Collector) Hold() (release func()) {
+	held := make(chan struct{})
+	c.mu.Lock()
+	c.held = held
+	c.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			c.mu.Lock()
+			if c.held == held {
+				c.held = nil
+			}
+			c.mu.Unlock()
+			close(held)
+		})
+	}
 }
 
 // Release fails every send at once: the hung ones lose their connection,
@@ -145,6 +168,18 @@ func (c *Collector) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(body, &b.Items)
 	c.mu.Lock()
 	c.batches = append(c.batches, b)
+	held := c.held
+	c.mu.Unlock()
+	if held != nil {
+		select {
+		case <-held:
+		case <-r.Context().Done():
+			return
+		case <-c.stop:
+			return
+		}
+	}
+	c.mu.Lock()
 	reply := c.reply
 	c.mu.Unlock()
 	switch reply {

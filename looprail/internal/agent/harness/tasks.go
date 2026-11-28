@@ -103,6 +103,8 @@ func renameUpdate(line []byte) []byte {
 // the background task updates go to the tracker, and the other kinds are
 // ignored.
 func (c *client) HandleExtensionMethod(_ context.Context, method string, params json.RawMessage) (any, error) {
+	c.handling.Lock()
+	defer c.handling.Unlock()
 	c.tasks.Touch()
 	if method != otherUpdate {
 		return nil, acp.NewMethodNotFound(method)
@@ -136,6 +138,13 @@ func (c *client) HandleExtensionMethod(_ context.Context, method string, params 
 	}
 	c.reportWaiting()
 	return nil, nil
+}
+
+// handled waits for the task update being handled, if any, so the update
+// that ended a wait reaches onTask and onWaiting before the turn returns.
+func (c *client) handled() {
+	c.handling.Lock()
+	defer c.handling.Unlock()
 }
 
 // reportWaiting tells onWaiting what the turn waits for, when a wait is on
@@ -215,7 +224,9 @@ func (s *Session) waitTasks(ctx context.Context) error {
 	s.client.setWaiting(true)
 	defer s.client.setWaiting(false)
 	for {
-		if err := s.client.tasks.Wait(ctx, s.spec.IdleLimit); err != nil {
+		err := s.client.tasks.Wait(ctx, s.spec.IdleLimit)
+		s.client.handled()
+		if err != nil {
 			if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
 				return cause
 			}
