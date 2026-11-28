@@ -706,6 +706,31 @@ func (f *titleFront) titles() []string {
 	return out
 }
 
+// runStartedTurn is the prompt of the one turn in folder whose own prompt
+// is the run's start. A turn takes its number as it starts, and the lanes
+// start theirs side by side, so an investigation can be turns/1.
+func runStartedTurn(t *testing.T, folder *operator.Folder) string {
+	t.Helper()
+	turns, err := folder.Turns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, rec := range turns {
+		b, err := os.ReadFile(filepath.Join(folder.TurnDir(rec.N), "prompt.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := string(b); strings.HasPrefix(p, "## Run started\n") || strings.Contains(p, "\n## Run started\n") {
+			found = append(found, p)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%d run-started turns in %d turns", len(found), len(turns))
+	}
+	return found[0]
+}
+
 // TestTheOperatorTitlesTheRunAndAResumeKeepsIt has the operator set the
 // run's title in its first turn, which reads the run's inputs, then
 // continues the stopped run, whose title comes from the run folder before
@@ -738,19 +763,19 @@ run = ["test -f %[1]s || { touch %[1]s; exit 3; }"]
 	if err != nil || st.Operator == nil || st.Operator.Title != title {
 		t.Errorf("state %+v %v", st.Operator, err)
 	}
-	prompt, _ := os.ReadFile(filepath.Join(r.dir, operator.Dir, "turns", "1", "prompt.md"))
+	folder, err := operator.Open(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := runStartedTurn(t, folder)
 	for _, want := range []string{"run.inputs", "notes.title"} {
-		if !strings.Contains(string(prompt), want) {
+		if !strings.Contains(prompt, want) {
 			t.Errorf("the run-started prompt does not name %s:\n%s", want, prompt)
 		}
 	}
 
 	// The fake harness journals only; the tool would also have written
 	// title.txt.
-	folder, err := operator.Open(r.dir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, err := folder.WriteTitle(title); err != nil {
 		t.Fatal(err)
 	}
