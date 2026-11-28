@@ -79,6 +79,10 @@ type Config struct {
 	// EndWait is how long that question waits for an answer before the
 	// operator closes. Zero is endWait.
 	EndWait time.Duration
+	// StartBackoff is how long a worker waits to start a session again
+	// after one failed to start, doubled by each failure in a row. Zero is
+	// startBackoff.
+	StartBackoff time.Duration
 }
 
 // endWait is how long the question of the turns queued at a run's end
@@ -138,11 +142,12 @@ type Operator struct {
 	folder   *operator.Folder
 	// hide hides the run's secrets, as a session's Hide does, also once
 	// its sessions are closed.
-	hide       func(string) string
-	stuckAfter time.Duration
-	turnLimit  time.Duration
-	noteLimit  time.Duration
-	tokenCap   int
+	hide         func(string) string
+	stuckAfter   time.Duration
+	turnLimit    time.Duration
+	noteLimit    time.Duration
+	tokenCap     int
+	startBackoff time.Duration
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -897,9 +902,10 @@ func stepKey(step string, item *int) string {
 
 // Changed hears each step event: it notes each step that ended, and keeps
 // each running step's stuck timer. A step that passed on its first loop,
-// with no retry and no error, gets a plain note with no turn; one limited
-// by its provider a turn of its own; any other waits for a notes worker to
-// take it with the others that ended.
+// with no retry and no error, gets a plain note with no turn, as does one
+// skipped by its when before it started; one limited by its provider a turn
+// of its own; any other waits for a notes worker to take it with the others
+// that ended.
 func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	key := stepKey(ev.Step, ev.Item)
 	o.mu.Lock()
@@ -916,18 +922,20 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 		t.Stop()
 		delete(o.timers, key)
 	}
-	if ev.Item != nil || prev == ev.Status || ev.Started == nil {
+	if ev.Item != nil || prev == ev.Status {
+		return
+	}
+	if ev.Started == nil {
+		if ev.Status == engine.Skipped {
+			o.notePlain(operator.Note{Step: ev.Step, Text: ev.Step + " was skipped: its when was false."})
+		}
 		return
 	}
 	switch {
 	case ev.Outcome == engine.Limited:
 		o.push(&job{kind: operator.TurnNote, prompt: stepLimitedPrompt(ev), step: ev.Step, limit: o.noteLimit}, false)
 	case clean(ev):
-		o.plain = append(o.plain, plainNote(ev))
-		select {
-		case o.plainWake <- struct{}{}:
-		default:
-		}
+		o.notePlain(plainNote(ev))
 	case ev.Status == engine.Passed || ev.Status == engine.Failed || ev.Status == engine.Skipped:
 		ended := ev
 		o.push(&job{kind: operator.TurnNote, step: ev.Step, ended: &ended}, false)
@@ -938,6 +946,15 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 // no error: its note needs no turn.
 func clean(ev engine.Event) bool {
 	return ev.Status == engine.Passed && ev.Loops <= 1 && ev.Retry == 0 && ev.Error == "" && ev.Outcome == ""
+}
+
+// notePlain queues n for plainNotes. o.mu must be held.
+func (o *Operator) notePlain(n operator.Note) {
+	o.plain = append(o.plain, n)
+	select {
+	case o.plainWake <- struct{}{}:
+	default:
+	}
 }
 
 // plainNote is the note of a clean step.
@@ -1152,7 +1169,7 @@ func (o *Operator) holdTurn(ctx context.Context) (func(), error) {
 // else: no folder and no context, so no worker starts.
 func blank(cfg Config) *Operator {
 	o := &Operator{cfg: cfg, hide: func(s string) string { return s },
-		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap,
+		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap, startBackoff: cmp.Or(cfg.StartBackoff, startBackoff),
 		plainWake: make(chan struct{}, 1), changed: make(chan struct{}),
 		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
 	o.lanes = [3]*lane{
