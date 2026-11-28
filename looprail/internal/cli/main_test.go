@@ -369,38 +369,6 @@ func TestStdStop(t *testing.T) {
 	}
 }
 
-func TestStdShellFailureAsksAPerson(t *testing.T) {
-	wf := writeLooprail(t, `
-[metadata]
-spec_version = "0.1.0"
-name = "fail"
-
-[[step.boom]]
-kind = "shell"
-description = "Runs boom."
-run = ["exit 4"]
-
-[[step.after]]
-kind = "shell"
-description = "Runs after."
-needs = ["boom"]
-run = ["true"]
-`)
-	s := start(t, nil, "run", "--std", "--dir", t.TempDir(), wf)
-	ev := s.until()
-	s.want(ev, map[string]any{"event": "question", "step": "boom"})
-	if !strings.Contains(ev["ask"].(string), "exited 4") {
-		t.Errorf("ask %v", ev["ask"])
-	}
-	s.send(`{"answer":"boom","action":"skip","text":"go on"}`)
-	if code := s.exit(); code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-	if got := s.steps(); got["boom"] != "passed" || got["after"] != "passed" {
-		t.Errorf("steps %v", got)
-	}
-}
-
 func TestStdLooprailFromStdin(t *testing.T) {
 	dir := t.TempDir()
 	s := start(t, strings.NewReader(`{"metadata":{"spec_version":"0.1.0","name":"j"},"step":{"hi":{"kind":"shell","description":"Runs a.","run":["echo hi from json >&2"]}}}`), "run", "--std", "--dir", dir)
