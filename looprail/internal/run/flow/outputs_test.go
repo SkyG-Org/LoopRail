@@ -48,7 +48,7 @@ func runOutputs(t *testing.T, child, parent string) (int, map[string]engine.Step
 }
 
 const outputsChild = `[metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "child"
 [[step.build]]
 kind = "shell"
@@ -125,7 +125,7 @@ looprail = "child.toml"
 
 func TestALooprailStepWithForEachHandsBackOutputsPerItem(t *testing.T) {
 	child := `[metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "child"
 [inputs.static]
 n = { type = "int", description = "The number." }

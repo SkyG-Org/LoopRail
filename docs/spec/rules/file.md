@@ -117,9 +117,9 @@ from = "{{ steps.a.outputs.o }}"
 It fails with:
 
 ```
-outputs: needs spec_version 0.1.1; this file declares 0.1.0
-outputs.o.description: needs spec_version 0.1.1; this file declares 0.1.0
-outputs.o.from: needs spec_version 0.1.1; this file declares 0.1.0
+outputs: needs spec_version 0.2.0; this file declares 0.1.0
+outputs.o.description: needs spec_version 0.2.0; this file declares 0.1.0
+outputs.o.from: needs spec_version 0.2.0; this file declares 0.1.0
 ```
 
 Adding this to the end of the [base file](README.md#base-file):
@@ -134,11 +134,11 @@ agent = {
 It fails with:
 
 ```
-operator: needs spec_version 0.1.2; this file declares 0.1.0
-operator.agent: needs spec_version 0.1.2; this file declares 0.1.0
+operator: needs spec_version 0.3.0; this file declares 0.1.0
+operator.agent: needs spec_version 0.3.0; this file declares 0.1.0
 ```
 
-Adding this to the end of the [base file](README.md#base-file) fails with `step.a.timeout: needs spec_version 0.1.3; this file declares 0.1.0`:
+Adding this to the end of the [base file](README.md#base-file) fails with `step.a.timeout: needs spec_version 0.4.0; this file declares 0.1.0`:
 
 ```toml
 timeout = "1m"
@@ -162,16 +162,16 @@ run = ["true"]
 It fails with:
 
 ```
-state: needs spec_version 0.1.4; this file declares 0.1.0
-state.passes.type: needs spec_version 0.1.4; this file declares 0.1.0
-state.passes.description: needs spec_version 0.1.4; this file declares 0.1.0
+state: needs spec_version 0.5.0; this file declares 0.1.0
+state.passes.type: needs spec_version 0.5.0; this file declares 0.1.0
+state.passes.description: needs spec_version 0.5.0; this file declares 0.1.0
 ```
 
 This file:
 
 ```toml
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -194,23 +194,23 @@ summary = { type = "string", description = "One line on it." }
 It fails with:
 
 ```
-step.note.state_update: needs spec_version 0.1.5; this file declares 0.1.4
-step.note.state_update.set: needs spec_version 0.1.5; this file declares 0.1.4
+step.note.state_update: needs spec_version 0.6.0; this file declares 0.5.0
+step.note.state_update.set: needs spec_version 0.6.0; this file declares 0.5.0
 ```
 
-<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.2.0; this looprail supports up to 0.1.5, so upgrade looprail`:
+<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.7.0; this looprail supports up to 0.6.0, so upgrade looprail`:
 
 ```toml
 [metadata]
 name = "x"
-spec_version = "0.2.0"
+spec_version = "0.7.0"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.1.5"`:
+<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.6.0"`:
 
 ```toml
 [metadata]
@@ -222,7 +222,7 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.1.5"`:
+<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.6.0"`:
 
 ```toml
 [metadata]
@@ -279,7 +279,7 @@ This file fails with `step.note.state_update.append: line 19: is a table, but mu
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 
 [state.notes]
@@ -316,7 +316,7 @@ This file fails with `operator.budget.max_turn_seconds: line 17: 2.5 is not a wh
 
 ```toml
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "x"
 
 [[step.a]]

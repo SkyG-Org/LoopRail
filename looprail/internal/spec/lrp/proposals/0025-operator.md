@@ -4,7 +4,7 @@ title: The operator
 author: Ariel Sosnovsky
 status: implemented
 type: feature
-since: 0.1.2
+since: 0.3.0
 supersedes:
 migration:
 ---
@@ -90,7 +90,7 @@ The spec's `change` example with an operator. The steps do not change.
 
 ```toml
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "change"
 description = "One change, coded, reviewed and fixed."
 
@@ -133,4 +133,4 @@ is a setup problem, not a code problem.
 
 ## Compatibility
 
-Adds a top-level table and changes the meaning of no 0.1.1 file. A file without `[operator]` runs exactly as before. A file with it fails to load on a looprail older than the version that implements this LRP, naming the field, as any newer field does.
+Adds a top-level table and changes the meaning of no 0.2.0 file. A file without `[operator]` runs exactly as before. A file with it fails to load on a looprail older than the version that implements this LRP, naming the field, as any newer field does.

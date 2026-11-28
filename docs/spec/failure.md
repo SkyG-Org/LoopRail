@@ -147,7 +147,7 @@ max_loops = 2
 
 ```toml
 [metadata]
-spec_version = "0.1.3"
+spec_version = "0.4.0"
 name = "failure"
 
 [[step.build]]
@@ -179,7 +179,7 @@ max_loops = 3
 
 ```toml
 [metadata]
-spec_version = "0.1.3"
+spec_version = "0.4.0"
 name = "failure"
 
 [[step.code]]

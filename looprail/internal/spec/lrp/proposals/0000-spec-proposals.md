@@ -53,6 +53,8 @@ An LRP's type says what it does to the files that already load. The type picks t
 - A deprecation warns and removes nothing, so it is a `change`. Removing the part is a `breaking` LRP of its own.
 - Adding a field to a step is a `feature`. A second schema for types that loads beside the first is a `change`, and dropping the first is `breaking`.
 
+These bumps apply from spec 0.6.0. Up to 0.5.0, a feature or a change bumped the MINOR, so 0.2.0, 0.3.0, 0.4.0 and 0.5.0 each brought one feature. Those versions keep their numbers and meaning.
+
 Which files a looprail of one version loads is in [LRP-0001](#lrp-0001-spec-versioning).
 
 ### The file of an LRP
@@ -92,7 +94,7 @@ How the repo checks LRPs and lays them out in the spec's pages is in its develop
 
 ## Examples
 
-The front matter of a feature, once implemented on top of spec 0.1.4:
+The front matter of a feature, once implemented on top of spec 0.6.0:
 
 ```markdown
 ---
@@ -101,13 +103,13 @@ title: Step timeouts
 author: A. Writer
 status: implemented
 type: feature
-since: 0.1.5
+since: 0.6.1
 supersedes:
 migration:
 ---
 ```
 
-A `change` implemented next would be `since: 0.2.0`, and a `breaking` LRP after it `since: 1.0.0`.
+A `change` implemented next would be `since: 0.7.0`, and a `breaking` LRP after it `since: 1.0.0`.
 
 ## Compatibility
 

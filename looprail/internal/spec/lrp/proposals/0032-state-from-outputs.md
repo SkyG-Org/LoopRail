@@ -4,7 +4,7 @@ title: State from outputs
 author: Ariel Sosnovsky
 status: implemented
 type: feature
-since: 0.1.5
+since: 0.6.0
 supersedes:
 migration:
 ---

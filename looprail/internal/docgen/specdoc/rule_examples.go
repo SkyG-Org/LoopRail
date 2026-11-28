@@ -86,7 +86,7 @@ var agentRuleExamples = []example{
 }
 
 const (
-	exOpTop   = "\n[metadata]\nspec_version = \"0.1.2\"\nname = \"x\"\n" + exShell
+	exOpTop   = "\n[metadata]\nspec_version = \"0.3.0\"\nname = \"x\"\n" + exShell
 	exOp      = exOpTop + "\n[operator]\n"
 	exOpAgent = exOp + "agent = {\n  command = [\"claude-agent-acp\"]\n}\n"
 )
@@ -103,7 +103,7 @@ var operatorRuleExamples = []example{
 	{Name: "operator-budget-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 0\n", Err: "operator.budget.max_turn_seconds: 0 is below 1", SchemaRejects: true},
 	{Name: "operator-budget-tokens-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_tokens_per_investigation = -5\n", Err: "operator.budget.max_tokens_per_investigation: -5 is below 1", SchemaRejects: true},
 	{Name: "operator-budget-whole", Rule: "whole-number", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 2.5\n", Err: "operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number", SchemaRejects: true},
-	{Name: "operator-spec-since", Rule: "spec-since", TOML: exBase + "\n[operator]\nagent = {\n  command = [\"claude-agent-acp\"]\n}\n", Err: "operator: needs spec_version 0.1.2; this file declares 0.1.0"},
+	{Name: "operator-spec-since", Rule: "spec-since", TOML: exBase + "\n[operator]\nagent = {\n  command = [\"claude-agent-acp\"]\n}\n", Err: "operator: needs spec_version 0.3.0; this file declares 0.1.0"},
 }
 
 // ruleOnlyExamples break the rules no example in a section shows. The
@@ -120,7 +120,7 @@ var ruleOnlyExamples = []example{
 	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "` + spec.Version + `"`, SchemaRejects: true},
 	{Name: "spec-version-format", Rule: "spec-version-format", TOML: exNoVer + "spec_version = \"v0.1\"\n" + exShell, Err: `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "` + spec.Version + `"`, SchemaRejects: true},
 	{Name: "spec-too-new", Rule: "spec-too-new", TOML: exNoVer + "spec_version = \"" + exNextMinor + "\"\n" + exShell, Err: "metadata.spec_version: this file needs spec " + exNextMinor + "; this looprail supports up to " + spec.Version + ", so upgrade looprail"},
-	{Name: "spec-since", Rule: "spec-since", TOML: exBase + "\n[step.a.outputs]\no = { type = \"string\", description = \"What a wrote.\" }\n\n[outputs.o]\ndescription = \"What a wrote.\"\nfrom = \"{{ steps.a.outputs.o }}\"\n", Err: "outputs: needs spec_version 0.1.1; this file declares 0.1.0"},
+	{Name: "spec-since", Rule: "spec-since", TOML: exBase + "\n[step.a.outputs]\no = { type = \"string\", description = \"What a wrote.\" }\n\n[outputs.o]\ndescription = \"What a wrote.\"\nfrom = \"{{ steps.a.outputs.o }}\"\n", Err: "outputs: needs spec_version 0.2.0; this file declares 0.1.0"},
 	{Name: "spec-major", Rule: "spec-major", TOML: exNoVer + "spec_version = \"1.0.0\"\n" + exShell, Err: "metadata.spec_version: this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail", SchemaRejects: true},
 	{Name: "no-steps", Rule: "no-steps", TOML: exTop, Err: "the file has no steps", SchemaRejects: true},
 	{Name: "step-twice", Rule: "step-twice", TOML: exBase + exShell, Err: `step.a: two steps share the name "a"`, SchemaRejects: true},
@@ -205,7 +205,7 @@ var ruleOnlyExamples = []example{
 	{Name: "env-ref-form", Rule: "env-ref-form", TOML: exTop + "\n[[step.a]]\nkind = \"api\"\ndescription = \"Runs a.\"\nurl = \"https://example.com/{{ env.TOKEN.x }}\"\n", Err: "write a variable as env.<NAME>"},
 }
 
-const exAttempts = "\n[metadata]\nspec_version = \"0.1.3\"\nname = \"x\"\n" + exShell
+const exAttempts = "\n[metadata]\nspec_version = \"0.4.0\"\nname = \"x\"\n" + exShell
 
 // attemptRuleExamples break the rules of timeout, retries and retry_delay.
 var attemptRuleExamples = []example{
@@ -216,5 +216,5 @@ var attemptRuleExamples = []example{
 	{Name: "retry-delay", Rule: "retry-delay", TOML: exAttempts + "retries = 1\nretry_delay = \"soon\"\n", Err: `step.a.retry_delay: "soon" is not a duration above zero, such as 2s or 1m`, SchemaRejects: true},
 	{Name: "retry-delay-alone", Rule: "retry-delay-alone", TOML: exAttempts + "retry_delay = \"1s\"\n", Err: "step.a.retry_delay: there is no retry to pause before; set retries to 1 or more"},
 	{Name: "retry-delay-no-retries", Rule: "retry-delay-alone", TOML: exAttempts + "retries = 0\nretry_delay = \"1s\"\n", Err: "step.a.retry_delay: there is no retry to pause before"},
-	{Name: "timeout-spec-since", Rule: "spec-since", TOML: exBase + "timeout = \"1m\"\n", Err: "step.a.timeout: needs spec_version 0.1.3; this file declares 0.1.0"},
+	{Name: "timeout-spec-since", Rule: "spec-since", TOML: exBase + "timeout = \"1m\"\n", Err: "step.a.timeout: needs spec_version 0.4.0; this file declares 0.1.0"},
 }

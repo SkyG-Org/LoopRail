@@ -77,11 +77,11 @@ func TestCheckPassesASupersededLRP(t *testing.T) {
 func TestChangelog(t *testing.T) {
 	files := valid()
 	files["proposals/0001-one.md"] = file(proposalFile("1", "implemented", "feature", "0.1.0", ""))
-	files["proposals/0002-two.md"] = file(proposalFile("2", "implemented", "feature", "0.1.1", ""))
+	files["proposals/0002-two.md"] = file(proposalFile("2", "implemented", "feature", "0.2.0", ""))
 	files["proposals/0003-three.md"] = file(proposalFile("3", "implemented", "clarification", "0.1.0", ""))
 	files["proposals/0004-four.md"] = file(proposalFile("4", "accepted", "feature", "", ""))
 	rs := load(t, files).Changelog()
-	if len(rs) != 2 || rs[0].Version != "0.1.1" || len(rs[0].Proposals) != 1 || rs[1].Version != "0.1.0" || len(rs[1].Proposals) != 2 || rs[1].Proposals[1].Number != 3 {
+	if len(rs) != 2 || rs[0].Version != "0.2.0" || len(rs[0].Proposals) != 1 || rs[1].Version != "0.1.0" || len(rs[1].Proposals) != 2 || rs[1].Proposals[1].Number != 3 {
 		t.Errorf("changelog: %+v", rs)
 	}
 }

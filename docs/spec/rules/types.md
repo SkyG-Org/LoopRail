@@ -136,7 +136,7 @@ title = {
 
 ```toml
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "x"
 [state.passes]
 type = "counter"

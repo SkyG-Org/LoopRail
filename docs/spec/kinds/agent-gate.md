@@ -66,7 +66,7 @@ Review the change, and accept it or reject it.
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "review-loop"
 
 [state.direction]

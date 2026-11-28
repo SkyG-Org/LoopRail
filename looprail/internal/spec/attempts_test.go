@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const attemptsTop = "[metadata]\nspec_version = \"0.1.3\"\nname = \"x\"\n"
+const attemptsTop = "[metadata]\nspec_version = \"0.4.0\"\nname = \"x\"\n"
 
 func TestAStepWithoutAttemptFieldsRunsOnceWithNoLimit(t *testing.T) {
 	f, err := parse(t, attemptsTop+shellStep)

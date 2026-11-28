@@ -16,7 +16,7 @@ import (
 
 const renderStateChild = `
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "fix-part"
 description = "Fixes one part until nothing is left."
 
@@ -59,7 +59,7 @@ func writeRenderStateLooprail(t *testing.T) string {
 	parent := filepath.Join(dir, "ship.toml")
 	writeFile(t, parent, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "ship"
 description = "Ships each part."
 

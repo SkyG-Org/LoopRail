@@ -111,7 +111,7 @@ func TestAskAndReflectOnARunAndAfterIt(t *testing.T) {
 	path := filepath.Join(project, "flaky.toml")
 	writeFile(t, path, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "flaky"
 
 [operator]
@@ -190,7 +190,7 @@ run = ["if [ -f %[2]s/tried ]; then touch %[2]s/passed; else touch %[2]s/tried; 
 func TestAskAndReflectNeedAnOperator(t *testing.T) {
 	dir, _, wait := runInAnother(t, `
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "plain"
 
 [[step.a]]
@@ -258,7 +258,7 @@ func TestMCPAskOperatorAndReflect(t *testing.T) {
 	acptest.WritePlays(t, plays, acptest.Plays{})
 	writeProjectLooprail(t, project, "op.toml", fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "op"
 
 [operator]
@@ -331,7 +331,7 @@ func TestAskGoesToTheRepliesOfARunner(t *testing.T) {
 	path := filepath.Join(project, "fails.toml")
 	writeFile(t, path, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "fails"
 
 [operator]
