@@ -543,7 +543,46 @@ window.LooprailKit = (function () {
     return '<defs>' + m('-arrow', '') + m('-arrow-fail', ' fail') + m('-arrow-hot', ' hot') + '</defs>';
   }
 
-  return { mini: mini, icon: icon, defs: defs, esc: esc, ready: ready, start: start };
+  // short(path) -> a path as the page shows it short: its last two parts
+  // after …/ when it has more. path is a string, kept as it is with two
+  // parts or fewer, or its parts.
+  function short(path) {
+    var parts = typeof path === 'string' ? path.split(/[\\/]/).filter(Boolean) : path;
+    if (parts.length > 2) return '…/' + parts.slice(-2).join('/');
+    return typeof path === 'string' ? path : parts.join('/');
+  }
+
+  // count(n) -> a count of tokens as the page shows it: as it is under
+  // 1000, then in k, M and B.
+  function count(n) {
+    if (n < 1000) return String(n);
+    if (n < 1e6) return (n / 1000).toFixed(1) + 'k';
+    if (n < 1e9) return (n / 1e6).toFixed(2) + 'M';
+    return (n / 1e9).toFixed(2) + 'B';
+  }
+
+  // copy(text) -> a promise of whether text reached the clipboard: through
+  // the clipboard API, else, on a page it refuses, through a selected field.
+  // The field goes beside what has the focus, so a dialog that keeps the
+  // focus in it keeps the field's too.
+  function copy(text) {
+    var field = function () {
+      var ta = document.createElement('textarea'), had = document.activeElement, ok = false;
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      (had instanceof HTMLElement && had !== document.body && had.parentElement || document.body).append(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+      if (had instanceof HTMLElement) had.focus();
+      return ok;
+    };
+    try { return navigator.clipboard.writeText(text).then(function () { return true; }, field); } catch (e) { return Promise.resolve(field()); }
+  }
+
+  return { mini: mini, icon: icon, defs: defs, esc: esc, short: short, count: count, copy: copy, ready: ready, start: start };
 })();
 </script>
 <script>
