@@ -143,6 +143,27 @@ func TestCommandsWaitForTheirOutputUntilTheEnd(t *testing.T) {
 	}
 }
 
+// A settled step's output.log that a poll cannot read, as before it is
+// created, is read again on the next poll, and is whole once read.
+func TestASettledOutputLogNotReadYetIsReadOnTheNextPoll(t *testing.T) {
+	r := startShellRun(t)
+	at := time.Now().UTC().Add(-time.Minute)
+	r.a.feed(t, events.Step{Event: "step", Step: "build", Status: "passed", Loops: 1, Started: &at, OutputLog: buildOutput})
+	r.poll()
+	if got := r.recent(); len(got) != 0 {
+		t.Fatalf("build's lines before its output.log is written %q", got)
+	}
+	r.write(t, "a\n")
+	r.poll()
+	r.shows(t, []string{"log: a"})
+	tail := r.a.w.tail
+	tail.omu.Lock()
+	defer tail.omu.Unlock()
+	if o := tail.outputs["build"]; o == nil || !o.whole {
+		t.Errorf("build's output.log once read %+v, want it whole", o)
+	}
+}
+
 // A line of the output.log that names a command whose call the page did
 // not hear yet waits for the next poll's records, and shows as output when
 // they do not call it.
