@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,7 +20,15 @@ import (
 // every harness found, so the fixture's home is telemetry's home too.
 func telemetryInstall(t *testing.T) installFixture {
 	telemetrytest.On(t)
-	return newInstallFixture(t)
+	f := newInstallFixture(t)
+	// A temp folder's own name is a counter such as 002, which a random
+	// event id can hold: the project gets a name no event field can hold
+	// by chance, so finding it in the event is a leak.
+	f.project = filepath.Join(f.project, "telemetry-project-name")
+	if err := os.Mkdir(f.project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return f
 }
 
 func runInstallOut(t *testing.T, f installFixture, args ...string) (code int, stdout, stderr string) {
@@ -65,7 +74,12 @@ func wantInstallEvent(t *testing.T, f installFixture, scope string, failed int) 
 	if !slices.Equal(harnesses, want) {
 		t.Errorf("harnesses %v, want %v", harnesses, want)
 	}
-	raw, err := json.Marshal(ev)
+	// The random id and the time can hold the fixture folder's number, as
+	// 002, by chance, and carry no path; the leak check skips them.
+	rest := maps.Clone(ev)
+	delete(rest, "id")
+	delete(rest, "at")
+	raw, err := json.Marshal(rest)
 	if err != nil {
 		t.Fatal(err)
 	}

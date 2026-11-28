@@ -61,6 +61,14 @@ type Spec struct {
 	// reports, in tokens: used, and size, the whole window, 0 when the
 	// harness does not say.
 	OnContext func(used, size int)
+	// OnCompaction hears each compaction of the context, as it starts and as
+	// it ends, also one the harness makes between turns. A sharp fall of the
+	// context that no compaction the harness reported covers is taken to be
+	// a compaction of its own.
+	// One that sends a compaction's figures after its end, as claude-agent-acp
+	// does, has it heard ended twice, with the same ID: first with no
+	// figures, then with them.
+	OnCompaction func(Compaction)
 	// OnChange hears what each tool call that changed or read files did,
 	// once it completed.
 	OnChange func(Change)
@@ -95,6 +103,9 @@ type Spec struct {
 	OnWaiting func(string)
 	// OnTask hears each background task update.
 	OnTask func(bgtask.Update)
+	// wire hears every byte the harness writes to stdout, as it comes, for
+	// the contract tests to name what a harness sent.
+	wire io.Writer
 }
 
 // MCPServer is a stdio MCP server the harness starts for the session, with
@@ -271,7 +282,7 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 		group.Release()
 		return nil, fmt.Errorf("starting %s: %w", spec.Command[0], err)
 	}
-	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, serverTools: spec.ServerTools, override: spec.Override, onContext: spec.OnContext, onThought: spec.OnThought, onMessage: spec.OnMessage, onTool: spec.OnTool, onFile: spec.OnFile, onChange: spec.OnChange, calls: map[acp.ToolCallId]*toolCall{},
+	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, serverTools: spec.ServerTools, override: spec.Override, onContext: spec.OnContext, onCompaction: spec.OnCompaction, onThought: spec.OnThought, onMessage: spec.OnMessage, onTool: spec.OnTool, onFile: spec.OnFile, onChange: spec.OnChange, calls: map[acp.ToolCallId]*toolCall{},
 		onWaiting: spec.OnWaiting, onTask: spec.OnTask, allowed: map[string]bool{}, permitted: map[acp.ToolCallId]bool{}, log: stderr, banned: map[acp.ToolCallId]bool{},
 		applied: make(chan struct{}, 1)}
 	s := &Session{spec: spec, cmd: cmd, group: group, stdin: stdin, stderr: stderr, client: c, exited: make(chan struct{})}
@@ -280,7 +291,11 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 		cmd.Wait()
 		close(s.exited)
 	}()
-	gate := &gatedReader{r: newUpdateFilter(stdout), open: make(chan struct{})}
+	var out io.Reader = stdout
+	if spec.wire != nil {
+		out = io.TeeReader(stdout, spec.wire)
+	}
+	gate := &gatedReader{r: newUpdateFilter(out), open: make(chan struct{})}
 	s.conn = acp.NewClientSideConnection(s.client, stdin, gate)
 	s.conn.SetLogger(slog.New(slog.NewTextHandler(stderr, nil)))
 	close(gate.open)
@@ -673,23 +688,29 @@ type client struct {
 	serverTools []string
 	override    func(context.Context, RefusedCall) (Allowance, error)
 	onContext   func(used, size int)
-	onChange    func(Change)
-	onThought   func(string)
-	onTool      func(ToolEvent)
-	onFile      func(FileEvent)
-	onMessage   func(string)
-	onWaiting   func(string)
-	onTask      func(bgtask.Update)
+	// onCompaction hears each compaction, which log hears too.
+	onCompaction func(Compaction)
+	onChange     func(Change)
+	onThought    func(string)
+	onTool       func(ToolEvent)
+	onFile       func(FileEvent)
+	onMessage    func(string)
+	onWaiting    func(string)
+	onTask       func(bgtask.Update)
 	// log hears each call a gate was refused.
 	log   io.Writer
 	tasks *bgtask.Tracker
 	// applied hears that a task update was applied.
 	applied chan struct{}
+	// handling is held while a task update is handled. Applying it can end
+	// a wait before onTask and onWaiting hear it, so the wait takes the
+	// lock before it returns.
+	handling sync.Mutex
 
 	mu     sync.Mutex
 	id     acp.SessionId
 	refuse func(error)
-	text   strings.Builder
+	text   message
 	// fresh is set after a tool call, so the next text starts a new message.
 	fresh bool
 	usage Usage
@@ -708,6 +729,19 @@ type client struct {
 	waitingFor string
 	// calls holds the tool calls still running, to count what each did.
 	calls map[acp.ToolCallId]*toolCall
+	// compacting holds the compaction calls still running, for the whole
+	// session, and grokCompacting is set while grok reports one running.
+	// unfigured holds the calls that ended with no figures, with the status
+	// they ended with, until an update gives them. lastUsed is the context
+	// size the harness last reported. covered is set while a compaction the
+	// harness reported runs, and from its end to the next context size, so
+	// the fall that compaction makes is not counted again; a fall no reported
+	// compaction covers is one of its own.
+	compacting     map[acp.ToolCallId]bool
+	unfigured      map[acp.ToolCallId]acp.ToolCallStatus
+	grokCompacting bool
+	covered        bool
+	lastUsed       int
 }
 
 // gateRefusals is how many calls a gate may be refused in one turn and go
@@ -718,7 +752,7 @@ func (c *client) begin(id acp.SessionId, refuse func(error)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.id, c.refuse = id, refuse
-	c.text.Reset()
+	c.text.reset()
 	c.fresh = false
 	c.refused, c.banned = 0, map[acp.ToolCallId]bool{}
 }
@@ -767,7 +801,7 @@ func kindName(kind *acp.ToolKind) string {
 
 // gateMay reports whether a gate may make the tool call. c.mu must be held.
 func (c *client) gateMay(kind *acp.ToolKind, title string, meta map[string]any) bool {
-	if readOnlyKind(kind) || c.commands && kind != nil && *kind == acp.ToolKindExecute || c.allowed[kindName(kind)] || c.serverTool(title, meta) {
+	if readOnlyKind(kind) || c.commands && kind != nil && *kind == acp.ToolKindExecute || c.allowed[kindName(kind)] || c.serverTool(title, meta) || isCompaction(kind, title, meta) {
 		return true
 	}
 	return title == toolSearch && (kind == nil || *kind == acp.ToolKindOther)
@@ -909,8 +943,12 @@ func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) err
 	} else {
 		c.tasks.Touch()
 	}
-	if used, size, ok := c.update(n); ok && c.onContext != nil {
-		c.onContext(used, size)
+	h := c.update(n)
+	if h.context && c.onContext != nil {
+		c.onContext(h.used, h.size)
+	}
+	for _, cp := range h.compactions {
+		c.compacted(cp)
 	}
 	te := c.toolEvent(n.Update)
 	if te.counts() && c.onChange != nil {
@@ -933,40 +971,124 @@ func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) err
 	return nil
 }
 
-// update records a session update, and returns the context size and the
-// window's when it reports them.
-func (c *client) update(n acp.SessionNotification) (int, int, bool) {
+// compacted passes on a compaction the harness reported: to the log and to
+// onCompaction.
+func (c *client) compacted(cp Compaction) {
+	fmt.Fprintf(c.log, "looprail: %s\n", cp.Line())
+	if c.onCompaction != nil {
+		c.onCompaction(cp)
+	}
+}
+
+// heard is what one session update said that SessionUpdate passes on: the
+// context size and the window's when it reported them, and the compactions.
+type heard struct {
+	context     bool
+	used, size  int
+	compactions []Compaction
+}
+
+func terminal(s acp.ToolCallStatus) bool {
+	return s == acp.ToolCallStatusCompleted || s == acp.ToolCallStatusFailed
+}
+
+// update records a session update, and returns what SessionUpdate passes on.
+func (c *client) update(n acp.SessionNotification) heard {
 	u := n.Update
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	var h heard
 	switch {
 	case u.AgentMessageChunk != nil && u.AgentMessageChunk.Content.Text != nil:
 		if c.fresh {
-			c.text.Reset()
+			c.text.reset()
 			c.fresh = false
 		}
-		c.text.WriteString(u.AgentMessageChunk.Content.Text.Text)
+		c.text.write(u.AgentMessageChunk.Content.Text.Text)
 	case u.ToolCall != nil:
 		c.fresh = true
+		tc := u.ToolCall
+		if isCompaction(&tc.Kind, tc.Title, tc.Meta) {
+			h.compactions = c.compactionCall(tc.ToolCallId, tc.Status, compactionFigures(tc.RawOutput, tc.Meta), true)
+		}
 		// A call is announced before its permission is asked. It fails the
 		// step only once it runs: a refused one is rejected and never does.
-		if c.readOnly && !c.permitted[u.ToolCall.ToolCallId] && !c.gateMay(&u.ToolCall.Kind, u.ToolCall.Title, u.ToolCall.Meta) {
-			c.banned[u.ToolCall.ToolCallId] = true
-			if running(u.ToolCall.Status) && c.refuse != nil {
-				c.refuse(&PermissionError{Tool: fmt.Sprintf("%q", u.ToolCall.Title), Why: c.gateOnly()})
+		if c.readOnly && !c.permitted[tc.ToolCallId] && !c.gateMay(&tc.Kind, tc.Title, tc.Meta) {
+			c.banned[tc.ToolCallId] = true
+			if running(tc.Status) && c.refuse != nil {
+				c.refuse(&PermissionError{Tool: fmt.Sprintf("%q", tc.Title), Why: c.gateOnly()})
 			}
 		}
 	case u.ToolCallUpdate != nil:
 		c.fresh = true
 		up := u.ToolCallUpdate
+		figures := compactionFigures(up.RawOutput, up.Meta)
+		if c.compacting[up.ToolCallId] && up.Status != nil {
+			h.compactions = c.compactionCall(up.ToolCallId, *up.Status, figures, false)
+		} else if ended, ok := c.unfigured[up.ToolCallId]; ok {
+			h.compactions = c.lateFigures(up.ToolCallId, cmp.Or(derefStatus(up.Status), ended), figures)
+		}
 		if c.readOnly && c.banned[up.ToolCallId] && up.Status != nil && running(*up.Status) && c.refuse != nil {
 			c.refuse(&PermissionError{Tool: "tool call " + string(up.ToolCallId), Why: c.gateOnly() + ", and it ran without being allowed"})
 		}
 	case u.UsageUpdate != nil:
-		c.usage.ContextUsed = u.UsageUpdate.Used
-		return u.UsageUpdate.Used, u.UsageUpdate.Size, true
+		used := u.UsageUpdate.Used
+		if !c.covered && compactedTo(c.lastUsed, used) {
+			h.compactions = []Compaction{{Status: CompactionCompleted, Before: c.lastUsed, After: used, Inferred: true}}
+		}
+		c.lastUsed = used
+		c.covered = len(c.compacting) > 0 || c.grokCompacting
+		c.usage.ContextUsed = used
+		h.context, h.used, h.size = true, used, u.UsageUpdate.Size
 	}
-	return 0, 0, false
+	return h
+}
+
+// compactionCall records an update of a compaction call: its announcement,
+// when announced is set, or a later update, and returns the compactions it
+// started or ended. c.mu must be held.
+func (c *client) compactionCall(id acp.ToolCallId, status acp.ToolCallStatus, raw any, announced bool) []Compaction {
+	c.covered = true
+	if c.compacting == nil {
+		c.compacting, c.unfigured = map[acp.ToolCallId]bool{}, map[acp.ToolCallId]acp.ToolCallStatus{}
+	}
+	if terminal(status) {
+		delete(c.compacting, id)
+		end := compactionEnd(id, status, raw)
+		if !end.figured() {
+			c.unfigured[id] = status
+		}
+		return []Compaction{end}
+	}
+	if !announced || c.compacting[id] {
+		return nil
+	}
+	c.compacting[id] = true
+	return []Compaction{{ID: string(id), Status: CompactionStarted}}
+}
+
+// lateFigures records an update of a compaction call that ended with no
+// figures: claude-agent-acp ends it, then sends its figures in an update of
+// their own, with no status. When the update gives figures, the compaction
+// is heard ended again, with them, and with its status, or the one it ended
+// with when the update gives none that ends it. c.mu must be held.
+func (c *client) lateFigures(id acp.ToolCallId, status acp.ToolCallStatus, raw any) []Compaction {
+	if !terminal(status) {
+		status = c.unfigured[id]
+	}
+	end := compactionEnd(id, status, raw)
+	if !end.figured() {
+		return nil
+	}
+	delete(c.unfigured, id)
+	return []Compaction{end}
+}
+
+func derefStatus(s *acp.ToolCallStatus) acp.ToolCallStatus {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func (c *client) ReadTextFile(_ context.Context, p acp.ReadTextFileRequest) (acp.ReadTextFileResponse, error) {

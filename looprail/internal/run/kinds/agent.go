@@ -196,8 +196,8 @@ func exhaustionOf(t *engine.Task) *engine.Exhaustion {
 
 // unit is what one unit's session writes to and starts with. A session
 // outside the steps, as StartOutside starts, is read-only but for the tools
-// of serverTools, needs a harness that takes MCP servers, and hears each
-// tool call in onTool.
+// of serverTools, needs a harness that takes MCP servers, hears each tool
+// call in onTool and each compaction of its context in onCompaction.
 type unit struct {
 	t       *engine.Task
 	log     *agentLog
@@ -208,6 +208,9 @@ type unit struct {
 	serverTools []string
 	needMCP     bool
 	onTool      func(harness.ToolEvent)
+	// onCompaction hears each compaction, whose line the harness writes to
+	// the unit's log on its own. A step's unit sets none.
+	onCompaction func(harness.Compaction)
 	// stateTools gives the session the state tools of LRP-0029, which an
 	// agent step of a file with [state] gets.
 	stateTools bool
@@ -714,6 +717,11 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		OnContext: func(used, size int) {
 			if u := b.unit(); u != nil {
 				spend(u.t, engine.Spend{Context: used, Window: size})
+			}
+		},
+		OnCompaction: func(c harness.Compaction) {
+			if u := b.unit(); u != nil && u.onCompaction != nil {
+				u.onCompaction(c)
 			}
 		},
 		OnChange: func(c harness.Change) {

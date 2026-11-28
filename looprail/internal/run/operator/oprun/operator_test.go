@@ -105,6 +105,7 @@ func TestACleanStepGetsAPlainNote(t *testing.T) {
 		{Step: "retried", Status: engine.Passed, Loops: 1, Retry: 1},
 		{Step: "failed", Status: engine.Failed, Loops: 1, Error: "exit 1"},
 		{Step: "limited", Status: engine.Failed, Loops: 1, Outcome: engine.Limited, Error: "rate limited"},
+		{Step: "skipped", Status: engine.Skipped, Loops: 1},
 	} {
 		ev.Started, ev.Finished = &now, &later
 		o.Changed(ev, nil)
@@ -116,7 +117,7 @@ func TestACleanStepGetsAPlainNote(t *testing.T) {
 	for _, j := range o.lanes[laneNotes].queue {
 		queued = append(queued, j.step+":"+strconv.FormatBool(j.ended != nil))
 	}
-	if want := []string{"again:true", "retried:true", "failed:true", "limited:false"}; !slices.Equal(queued, want) {
+	if want := []string{"again:true", "retried:true", "failed:true", "limited:false", "skipped:true"}; !slices.Equal(queued, want) {
 		t.Errorf("queued %q, want %q", queued, want)
 	}
 }
