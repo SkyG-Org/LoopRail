@@ -685,6 +685,10 @@ type client struct {
 	tasks *bgtask.Tracker
 	// applied hears that a task update was applied.
 	applied chan struct{}
+	// handling is held while a task update is handled. Applying it can end
+	// a wait before onTask and onWaiting hear it, so the wait takes the
+	// lock before it returns.
+	handling sync.Mutex
 
 	mu     sync.Mutex
 	id     acp.SessionId
