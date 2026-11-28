@@ -654,6 +654,37 @@ def "test branch update-main fast-forwards main" [] {
   rm --recursive --force $top $origin $other
 }
 
+def "test diff snapshots the checkout against the selected remote branch" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  cd $top
+  "branch work" | save committed.txt
+  ^git add committed.txt
+  ^git commit -qm feature
+  ^git push -q origin HEAD:refs/heads/release/v2
+
+  "staged" | save --force file.txt
+  ^git add file.txt
+  "working" | save --force file.txt
+  "new" | save untracked.txt
+  let cli = $looprail_dev | path join main.nu
+  let runs = 1..10 | par-each {|i| ^nu --no-config-file $cli diff | complete }
+  for result in $runs {
+    assert equal $result.exit_code 0 $result.stderr
+    assert equal $result.stdout $runs.0.stdout
+  }
+  for text in ["+branch work" "+working" "+new"] { assert str contains $runs.0.stdout $text }
+  let release = ^nu --no-config-file $cli diff origin/release/v2 | complete
+  assert equal $release.exit_code 0 $release.stderr
+  assert not ($release.stdout | str contains committed.txt)
+  assert equal (^git show :file.txt) staged
+  assert equal (^git ls-files --others --exclude-standard) untracked.txt
+  cd -
+  rm --recursive --force $top $origin
+}
+
 def main [] {
   let tests = [
     { name: "named check JSON on stdout and exit status", run: { test named check JSON on stdout and exit status } }
@@ -685,6 +716,7 @@ def main [] {
     { name: "every demo has its file and is completed", run: { test every demo has its file and is completed } }
     { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
     { name: "branch update-main fast-forwards main", run: { test branch update-main fast-forwards main } }
+    { name: "diff snapshots the checkout against the selected remote branch", run: { test diff snapshots the checkout against the selected remote branch } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

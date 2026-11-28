@@ -10,6 +10,14 @@ let
     };
   };
   staticcheck = import ../packages/staticcheck.nix { inherit pkgs; };
+  piAcp = import ../packages/pi-acp.nix { inherit pkgs; };
+  # Command Code's CLI, whose `cmd acp` the repo's operators run on, is unfree.
+  commandCode = import ../packages/command-code.nix {
+    pkgs = import nixpkgs {
+      inherit system;
+      config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "command-code";
+    };
+  };
   # Each test's headless Chromium stays off the desktop's session bus: thousands
   # of launches leak memory in xdg-desktop-portal (flatpak/xdg-desktop-portal#1416).
   chromium = pkgs.symlinkJoin {
@@ -39,10 +47,15 @@ pkgs.mkShell {
     # The repo's looprail gates read $LOOPRAIL_STATE with jq.
     jq
     # The doctor and acp tests talk to the real Claude Code agent. codex-acp,
-    # grok, goose, pi-acp and ollama stay out of the shell: the scheduled
+    # grok, goose and ollama stay out of the shell: the scheduled
     # contract-tests workflow installs their latest releases, unpinned, and
     # docs/checks.md lists them.
     claudeAgentAcp
+    # pi-acp runs pi with Command Code's provider; the contract-tests
+    # workflow still tests the latest pi-acp. cmd's `cmd acp` is the harness
+    # the repo's operators run on.
+    piAcp
+    commandCode
     # looprail's pi extension is type-checked against this pi's declarations.
     pi-coding-agent
     typescript

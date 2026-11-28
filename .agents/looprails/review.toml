@@ -10,12 +10,6 @@ spec_version = "0.6.0"
 [config]
 enable_nix = true
 
-[state.must_fix]
-type = "list"
-description = "The findings the audit sorted into must_fix, each with a title and a body; empty when the review found nothing or the audit kept none."
-items = { title = { type = "string" }, body = { type = "string" } }
-
-
 [inputs.static]
 worktree = {
   type = "string",
@@ -69,6 +63,10 @@ llm = [
 lifetime = "step"
 llm = [
   {
+    command = ["cmd", "acp"],
+    model = "deepseek/deepseek-v4.1-flash-fast"
+  },
+  {
     provider = "claude",
     model = "claude-sonnet-5-5",
     config = {
@@ -93,16 +91,10 @@ llm = [
 
 [agents.operator]
 lifetime = "run"
-llm = [
-  {
-    provider = "claude",
-    model = "claude-haiku-5-5"
-  },
-  {
-    provider = "grok",
-    model = "grok-4.5"
-  },
-]
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
 
 [operator]
 agent = { name = "operator" }
@@ -116,7 +108,7 @@ agent = { name = "operator" }
 kind = "shell"
 description = "Writes the worktree's change since it left main, committed or not, as one diff."
 cwd = "{{ inputs.worktree }}"
-run = ["git diff $(git merge-base main HEAD) | jq -Rs '{diff: .}' > $LOOPRAIL_OUTPUTS"]
+run = ["looprail-dev diff | jq -Rs '{diff: .}' > $LOOPRAIL_OUTPUTS"]
 outputs = {
     diff = {
       type = "string",
@@ -184,10 +176,11 @@ outputs = {
       }
     }
 }
-state_update = {
-    set = { must_fix = "{{ outputs.must_fix }}" }
-}
 
 [outputs.must_fix]
 description = "The findings the audit sorted into must_fix, each with a title and a body; empty when there are none."
-from = "{{ state.must_fix }}"
+from = "{{ steps.audit.outputs.must_fix }}"
+
+[outputs.optional_fix]
+description = "The findings the audit sorted into optional_fix, each with a title and a body; empty when there are none."
+from = "{{ steps.audit.outputs.optional_fix }}"
