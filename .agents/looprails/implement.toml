@@ -5,7 +5,7 @@
 [metadata]
 name = "Implement Code Change"
 description = "Only implements a coding change and ensures that all deterministic gates are followed"
-spec_version = "0.5.0"
+spec_version = "0.6.0"
 
 [config]
 enable_nix = true
@@ -92,7 +92,6 @@ items = {
 [[step.code]]
 kind = "agent"
 description = "The coder implements the task, or fixes the feedback."
-needs = ["init"]
 cwd = "{{ inputs.worktree }}"
 agent = {
   name = "coder"
@@ -122,7 +121,7 @@ accept_exit = [0]
 kind = "looprail"
 description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
 needs = ["unblocked"]
-looprail = ".agents/looprails/auto-fixes.toml"
+looprail = ".agents/looprails/auto-fix.toml"
 
 [[step.checks]]
 kind = "looprail"
