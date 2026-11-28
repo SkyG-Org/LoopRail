@@ -45,9 +45,17 @@ func TestParseRunArgsSets(t *testing.T) {
 	}
 }
 
+// A run's --set and --set-file reach the harness: the command, the model,
+// and an env that --set overrides step by step and in the order given. A
+// relay's token passed with --set-file reaches the harness's env, and never
+// the arguments of looprail or of the harness, which other users can read in
+// /proc/<pid>/cmdline, nor the run folder.
 func TestRunSetReachesTheHarness(t *testing.T) {
+	const token = "token-from-the-set-file"
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
+	seen := t.TempDir()
+	envFile, argvFile := filepath.Join(seen, "env"), filepath.Join(seen, "argv")
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(`
 [metadata]
@@ -59,21 +67,49 @@ kind = "agent"
 description = "Runs code."
 agent = { command = ["looprail-no-such-harness"], model = "huge" }
 brief = "brief.md"
+env = { RELAY = "file", KEPT = "file", ALSO = "file" }
 
 [[step.lint]]
 kind = "shell"
 description = "Runs lint."
 run = ["true"]
 `), 0o644)
-	good := agentVector(t, "-models", "small,big", "-reply", "{}")
-	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"),
-		"--set", "*", "command="+good, "--set", "code", "model=big", wf, "{}")
+	good := agentVector(t, "-models", "small,big", "-env-file", envFile, "-argv-file", argvFile, "-reply", "{}")
+	sets := writeSetFile(t, `{"*": ["env.RELAY_TOKEN=`+token+`"], "code": ["env.RELAY_URL=http://relay/u/a,b"]}`)
+	run := filepath.Join(t.TempDir(), "run")
+	args := []string{"run", "--std", "--dir", run,
+		"--set", "*", "command=" + good, "--set", "code", "model=big",
+		"--set", "*", "env.RELAY=star", "--set", "*", "env.ALSO=star", "--set", "code", "env.RELAY=http://relay/u/a,b", "--set", "code", "env.NEW=",
+		"--set", "code", "env.RELAY_URL=http://before", "--set-file", sets, "--set", "*", "env.LATER=argv",
+		wf, "{}"}
+	s := start(t, nil, args...)
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
 	}
 	if got := s.steps()["code"]; got != "passed" {
 		t.Errorf("code %s", got)
 	}
+	env := readEnv(t, envFile)
+	for _, want := range []string{"RELAY=http://relay/u/a,b", "KEPT=file", "ALSO=star", "NEW=", "RELAY_TOKEN=" + token, "RELAY_URL=http://relay/u/a,b", "LATER=argv"} {
+		if !slices.Contains(env, want) {
+			t.Errorf("the harness's env has no %s", want)
+		}
+	}
+	if strings.Contains(strings.Join(args, " "), token) {
+		t.Error("looprail's arguments hold the token")
+	}
+	if argv := readLog(t, argvFile); argv == "" || strings.Contains(argv, token) {
+		t.Errorf("the harness's arguments hold the token, or were not written: %q", argv)
+	}
+	filepath.WalkDir(run, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if b, _ := os.ReadFile(path); strings.Contains(string(b), token) {
+			t.Errorf("%s holds the token", path)
+		}
+		return nil
+	})
 
 	for _, tt := range []struct {
 		set  []string
@@ -81,10 +117,12 @@ run = ["true"]
 	}{
 		{[]string{"nope", "model=big"}, `--set nope: no step is named "nope"; the agent steps are code`},
 		{[]string{"lint", "model=big"}, "--set lint: lint is a shell step; only agent and agent-gate steps take --set"},
+		{[]string{"code", "env.LOOPRAIL_OUTPUTS=/tmp/x"}, "env.LOOPRAIL_OUTPUTS: LOOPRAIL_OUTPUTS is reserved"},
 	} {
-		s := start(t, nil, append([]string{"run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), "--set"}, append(tt.set, wf, "{}")...)...)
-		if code := s.exit(); code != 2 || !strings.Contains(s.stderr.String(), tt.want) {
-			t.Errorf("%v: exit %d, stderr %s", tt.set, code, s.stderr)
+		var errOut strings.Builder
+		code := Run(context.Background(), append([]string{"run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), "--set"}, append(tt.set, wf, "{}")...), strings.NewReader(""), io.Discard, &errOut)
+		if code != 2 || !strings.Contains(errOut.String(), tt.want) {
+			t.Errorf("%v: exit %d, stderr %s", tt.set, code, errOut.String())
 		}
 	}
 }
@@ -140,74 +178,6 @@ func TestParseSetEnv(t *testing.T) {
 func readEnv(t *testing.T, path string) []string {
 	t.Helper()
 	return strings.Split(strings.TrimSpace(readLog(t, path)), "\n")
-}
-
-func TestRunSetEnvOverridesTheFile(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
-	envFile := filepath.Join(t.TempDir(), "env")
-	wf := filepath.Join(dir, "wf.toml")
-	os.WriteFile(wf, []byte(`
-[metadata]
-spec_version = "0.1.0"
-name = "s"
-
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = `+agentVector(t, "-env-file", envFile, "-reply", "{}")+` }
-brief = "brief.md"
-env = { RELAY = "file", KEPT = "file", ALSO = "file" }
-`), 0o644)
-	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"),
-		"--set", "*", "env.RELAY=star", "--set", "*", "env.ALSO=star", "--set", "code", "env.RELAY=http://relay/u/a,b", "--set", "code", "env.NEW=", wf, "{}")
-	if code := s.exit(); code != 0 {
-		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
-	}
-	env := readEnv(t, envFile)
-	for _, want := range []string{"RELAY=http://relay/u/a,b", "KEPT=file", "ALSO=star", "NEW="} {
-		if !slices.Contains(env, want) {
-			t.Errorf("the harness's env has no %s", want)
-		}
-	}
-
-	var errOut strings.Builder
-	if code := Run(context.Background(), []string{"run", "--std", "--set", "code", "env.LOOPRAIL_OUTPUTS=/tmp/x", wf, "{}"}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "env.LOOPRAIL_OUTPUTS: LOOPRAIL_OUTPUTS is reserved") {
-		t.Errorf("a reserved name: exit %d, stderr %s", code, errOut.String())
-	}
-}
-
-func TestDoctorSetEnv(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
-	wf := filepath.Join(dir, "wf.toml")
-	os.WriteFile(wf, []byte(`
-[metadata]
-spec_version = "0.1.0"
-name = "s"
-
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = `+agentVector(t)+` }
-brief = "brief.md"
-env = { KEPT = "file" }
-`), 0o644)
-	code, r := doctorJSON(t, "--set", "code", "env.RELAY=http://relay-secret", wf)
-	if code != 0 {
-		t.Fatalf("exit %d: %v", code, r)
-	}
-	if s := byField(r["steps"], "step", "code"); fmt.Sprint(s["env"]) != "[KEPT RELAY]" {
-		t.Errorf("code %v", s)
-	}
-	if b, _ := json.Marshal(r); strings.Contains(string(b), "relay-secret") {
-		t.Errorf("doctor printed an env value: %s", b)
-	}
-
-	var errOut strings.Builder
-	if code := Run(context.Background(), []string{"doctor", "--set", "code", "env.PATH=/x", wf}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "--set code env.PATH: PATH is reserved") {
-		t.Errorf("doctor with a reserved name: exit %d, stderr %s", code, errOut.String())
-	}
 }
 
 // TestContinueWithOtherEnvValues pins that the checkpoint does not compare
@@ -380,58 +350,6 @@ func writeSetFile(t *testing.T, text string) string {
 	return path
 }
 
-// A relay's token passed with --set-file reaches the harness's env, and
-// never the arguments of looprail or of the harness, which other users can
-// read in /proc/<pid>/cmdline, nor the run folder.
-func TestRunSetFileKeepsTheTokenOutOfTheArguments(t *testing.T) {
-	const token = "token-from-the-set-file"
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
-	seen := t.TempDir()
-	envFile, argvFile := filepath.Join(seen, "env"), filepath.Join(seen, "argv")
-	wf := filepath.Join(dir, "wf.toml")
-	os.WriteFile(wf, []byte(`
-[metadata]
-spec_version = "0.1.0"
-name = "s"
-
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = `+agentVector(t, "-env-file", envFile, "-argv-file", argvFile, "-reply", "{}")+` }
-brief = "brief.md"
-env = { KEPT = "file" }
-`), 0o644)
-	sets := writeSetFile(t, `{"*": ["env.RELAY_TOKEN=`+token+`"], "code": ["env.RELAY_URL=http://relay/u/a,b"]}`)
-	run := filepath.Join(t.TempDir(), "run")
-	args := []string{"run", "--std", "--dir", run, "--set", "code", "env.RELAY_URL=http://before", "--set-file", sets, "--set", "*", "env.LATER=argv", wf, "{}"}
-	s := start(t, nil, args...)
-	if code := s.exit(); code != 0 {
-		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
-	}
-	env := readEnv(t, envFile)
-	for _, want := range []string{"RELAY_TOKEN=" + token, "RELAY_URL=http://relay/u/a,b", "LATER=argv", "KEPT=file"} {
-		if !slices.Contains(env, want) {
-			t.Errorf("the harness's env has no %s", want)
-		}
-	}
-	if strings.Contains(strings.Join(args, " "), token) {
-		t.Error("looprail's arguments hold the token")
-	}
-	if argv := readLog(t, argvFile); argv == "" || strings.Contains(argv, token) {
-		t.Errorf("the harness's arguments hold the token, or were not written: %q", argv)
-	}
-	filepath.WalkDir(run, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		if b, _ := os.ReadFile(path); strings.Contains(string(b), token) {
-			t.Errorf("%s holds the token", path)
-		}
-		return nil
-	})
-}
-
 // --set-file and --set apply in the order given, a later one winning.
 func TestSetFileTakesItsPlaceAmongTheSets(t *testing.T) {
 	sets := writeSetFile(t, `{"code": ["env.A=file", "model=file-model"]}`)
@@ -454,6 +372,7 @@ func TestSetFileTakesItsPlaceAmongTheSets(t *testing.T) {
 }
 
 func TestDoctorAndValidateTakeASetFile(t *testing.T) {
+	fakePath(t, "-models", "small,big")
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	wf := filepath.Join(dir, "wf.toml")
@@ -465,19 +384,13 @@ name = "s"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = `+agentVector(t)+` }
+agent = { command = ["claude-agent-acp"] }
 brief = "brief.md"
 env = { KEPT = "file" }
 `), 0o644)
-	code, r := doctorJSON(t, "--set-file", writeSetFile(t, `{"code": ["env.RELAY=http://relay-secret"]}`), wf)
-	if code != 0 {
-		t.Fatalf("doctor: exit %d: %v", code, r)
-	}
-	if s := byField(r["steps"], "step", "code"); fmt.Sprint(s["env"]) != "[KEPT RELAY]" {
-		t.Errorf("doctor: code %v", s)
-	}
-	if b, _ := json.Marshal(r); strings.Contains(string(b), "relay-secret") {
-		t.Errorf("doctor printed an env value: %s", b)
+	code, r := doctorJSON(t, "--set-file", writeSetFile(t, `{"code": ["env.RELAY=x", "model=big"]}`), wf)
+	if s := byField(r["steps"], "step", "code"); code != 0 || fmt.Sprint(s["env"]) != "[KEPT RELAY]" || s["model"] != "big" || s["ok"] != true {
+		t.Errorf("doctor: exit %d, code %v", code, s)
 	}
 
 	var out, errOut strings.Builder

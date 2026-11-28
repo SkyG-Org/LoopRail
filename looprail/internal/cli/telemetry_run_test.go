@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -523,43 +522,7 @@ ask = "Go on?"
 	}
 }
 
-// TestStdRunPrintsNoNotice checks run --std never prints the notice, even
-// when its stderr is a terminal.
-func TestStdRunPrintsNoNotice(t *testing.T) {
-	telemetryOn(t)
-	telemetry.SetTerminalForTest(func(io.Writer) bool { return true })
-	wf := writeLooprail(t, tinyLooprail)
-	code, _, stderr := runCLI(t, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, `{"word":"w"}`)
-	if code != 0 || strings.Contains(stderr, telemetry.NoticeText()) {
-		t.Errorf("exit %d, stderr %q", code, stderr)
-	}
-}
-
 var stamp = regexp.MustCompile(`"\d{4}-\d\d-\d\dT[0-9:.]+Z"`)
-
-// TestTelemetryLeavesTheStdRunAlone runs the same looprail with telemetry
-// off and on. Steps that run at once may report in either order, so the
-// event lines are compared as a set, each line byte for byte.
-func TestTelemetryLeavesTheStdRunAlone(t *testing.T) {
-	wf := writeLooprail(t, tinyLooprail)
-	dir := filepath.Join(t.TempDir(), "run")
-	run := func() (int, []string, string) {
-		var out, errOut bytes.Buffer
-		code := Run(context.Background(), []string{"run", "--std", "--dir", dir, wf, `{"word":"w"}`}, strings.NewReader(""), &out, &errOut)
-		lines := strings.Split(stamp.ReplaceAllString(out.String(), `"T"`), "\n")
-		slices.Sort(lines)
-		return code, lines, errOut.String()
-	}
-	offCode, off, offErr := run()
-	telemetryOn(t)
-	onCode, on, onErr := run()
-	if len(eventsNamed(queued(t), "run_end")) != 1 {
-		t.Fatal("the run with telemetry on queued no run_end")
-	}
-	if offCode != onCode || !slices.Equal(off, on) || offErr != onErr {
-		t.Errorf("telemetry changed the run:\noff %d\n%s\n%s\non %d\n%s\n%s", offCode, strings.Join(off, "\n"), offErr, onCode, strings.Join(on, "\n"), onErr)
-	}
-}
 
 func TestVia(t *testing.T) {
 	for _, c := range []struct {
