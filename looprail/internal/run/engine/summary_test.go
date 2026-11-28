@@ -92,13 +92,7 @@ func liveHarness(t *testing.T, text string, answers ...Answer) (*harness, *liveF
 	}
 	h.extra = map[string]Runner{spec.KindAgent: pooledAgent{h.fake, live}}
 	asked := &[]Question{}
-	h.att = answerFunc(func(_ context.Context, q Question) (Answer, error) {
-		*asked = append(*asked, q)
-		if len(*asked) > len(answers) {
-			return Answer{Action: ActionStop}, nil
-		}
-		return answers[len(*asked)-1], nil
-	})
+	h.att = answering(asked, answers...)
 	return h, live, asked
 }
 
