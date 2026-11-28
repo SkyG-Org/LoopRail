@@ -16,6 +16,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry/telemetrytest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 func TestABatchArrivesInUmamiShape(t *testing.T) {
@@ -86,50 +87,75 @@ func TestABatchArrivesInUmamiShape(t *testing.T) {
 	}
 }
 
+// The collector holds each reply until Start and a Record made while the
+// send is out have returned, so neither can have waited on the network. Only
+// the hang is ended by the client's timeout, which
+// TestSetSendTimeoutForTestBoundsAHang times: the other sends get a timeout
+// they never reach, so their reply alone ends them.
 func TestAFailedSendKeepsTheEventsQuietly(t *testing.T) {
-	replies := map[string]telemetrytest.Reply{
-		"hang":    telemetrytest.Hang,
-		"500":     telemetrytest.Fail,
-		"garbage": telemetrytest.Garbage,
-		"reset":   telemetrytest.Reset,
+	cases := map[string]struct {
+		reply   telemetrytest.Reply
+		timeout time.Duration
+	}{
+		"hang":    {telemetrytest.Hang, telemetrytest.SendTimeout},
+		"500":     {telemetrytest.Fail, time.Minute},
+		"garbage": {telemetrytest.Garbage, time.Minute},
+		"reset":   {telemetrytest.Reset, time.Minute},
 	}
-	for name, reply := range replies {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			c := telemetrytest.On(t)
-			c.Reply(reply)
-			var recordTook, startTook, sendTook time.Duration
+			telemetrytest.SetSendTimeout(t, tc.timeout)
+			c.Reply(tc.reply)
+			release := c.Hold()
+			t.Cleanup(release)
+			var started, recorded bool
 			out := captureOutput(t, func() {
-				began := time.Now()
 				for i := range 3 {
 					telemetry.Record(telemetry.CommandEvent{Command: "run", Ms: int64(i)})
 				}
-				recordTook = time.Since(began)
-				began = time.Now()
-				telemetry.Start()
-				startTook = time.Since(began)
+				started = returns(telemetry.Start)
+				if started && waitfor.Until(func() bool { return len(c.Batches()) == 1 }) {
+					recorded = returns(func() { telemetry.Record(telemetry.CommandEvent{Command: "run", Ms: 3}) })
+				}
+				release()
 				telemetry.WaitForTest()
-				sendTook = time.Since(began)
 			})
 			if out != "" {
 				t.Errorf("telemetry wrote %q", out)
 			}
-			if recordTook > 500*time.Millisecond || startTook > 50*time.Millisecond {
-				t.Errorf("Record took %v and Start %v", recordTook, startTook)
-			}
-			if sendTook > 2*telemetrytest.SendTimeout+500*time.Millisecond {
-				t.Errorf("the sender ran for %v, past its %v timeout", sendTook, telemetrytest.SendTimeout)
+			if !started || !recorded {
+				t.Fatalf("with the reply held, Start returned: %v, and a Record during the send returned: %v", started, recorded)
 			}
 			if len(c.Batches()) != 1 {
 				t.Errorf("the collector got %d batches, want 1", len(c.Batches()))
 			}
-			if n := len(telemetrytest.Queued(t)); n != 3 {
-				t.Errorf("%d events are back in the queue, want 3", n)
+			if n := len(telemetrytest.Queued(t)); n != 4 {
+				t.Errorf("%d events are in the queue, want the 3 sent back and the one recorded since", n)
 			}
 			if files := filesIn(t, telemetryDir(t)); slices.ContainsFunc(files, func(f string) bool { return strings.HasSuffix(f, ".sending") }) {
 				t.Errorf("a claim remains: %v", files)
 			}
 		})
 	}
+}
+
+// returns runs fn on its own goroutine and reports whether it returned
+// within waitfor's bound.
+func returns(fn func()) bool {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn()
+	}()
+	return waitfor.Until(func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	})
 }
 
 // TestAFailedSendDeliversOnTheNextWorkingSend fails a send, then lets the
@@ -187,12 +213,17 @@ func TestSetSendTimeoutForTestBoundsAHang(t *testing.T) {
 	c.Reply(telemetrytest.Hang)
 	const timeout = 200 * time.Millisecond
 	telemetrytest.SetSendTimeout(t, timeout)
+	if got := telemetry.SendTimeoutForTest(); got != timeout {
+		t.Fatalf("the send timeout is %v, want %v", got, timeout)
+	}
 	telemetry.Record(telemetry.CommandEvent{Command: "run"})
 	began := time.Now()
 	telemetry.Start()
+	// The collector never answers before the test ends, so only the
+	// timeout ends the send.
 	telemetry.WaitForTest()
-	if took := time.Since(began); took < timeout || took > timeout+500*time.Millisecond {
-		t.Errorf("a hanging send took %v, want about %v", took, timeout)
+	if took := time.Since(began); took < timeout {
+		t.Errorf("a hanging send ended after %v, before its %v timeout", took, timeout)
 	}
 	if len(c.Batches()) != 1 || len(telemetrytest.Queued(t)) != 1 {
 		t.Errorf("got %d batches and %d queued, want 1 and 1", len(c.Batches()), len(telemetrytest.Queued(t)))

@@ -34,9 +34,12 @@ type OutsideSpec struct {
 	Tool    func(string)
 	// OnTool hears each tool call start and end. OnContext hears each size
 	// of the running turn's context, used, and of the model's whole window,
-	// size, 0 when the harness does not say. Either may be nil.
-	OnTool    func(harness.ToolEvent)
-	OnContext func(used, size int)
+	// size, 0 when the harness does not say. OnCompaction hears each
+	// compaction of the context, also one made between turns; its line is
+	// in Stderr already. Any may be nil.
+	OnTool       func(harness.ToolEvent)
+	OnContext    func(used, size int)
+	OnCompaction func(harness.Compaction)
 	// Stderr receives the harness's own output. Nil drops it.
 	Stderr io.Writer
 }
@@ -71,7 +74,7 @@ func StartOutside(ctx context.Context, o OutsideSpec) (*Outside, error) {
 	for i, m := range o.Servers {
 		names[i] = m.Name
 	}
-	u := unit{t: t, log: newAgentLog(nil), runDir: runDir, servers: o.Servers, readOnly: true, serverTools: names, needMCP: true, onTool: o.OnTool}
+	u := unit{t: t, log: newAgentLog(nil), runDir: runDir, servers: o.Servers, readOnly: true, serverTools: names, needMCP: true, onTool: o.OnTool, onCompaction: o.OnCompaction}
 	var a Agent
 	var s *live
 	if o.Agent.Name == "" {

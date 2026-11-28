@@ -7,7 +7,7 @@ import (
 
 func TestAnSVGImageIsDrawnInThePage(t *testing.T) {
 	md := MD{Pictures: map[string]string{"flow.svg": `<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>`}}
-	want := `<figure class="diagram"><svg role="img" aria-label="A &amp; B" xmlns="http://www.w3.org/2000/svg"><rect/></svg><figcaption>A &amp; B</figcaption></figure>`
+	want := `<figure class="diagram"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><rect/></svg><figcaption>A &amp; B</figcaption></figure>`
 	got, _ := md.HTML("Before.\n\n<img src=\"../assets/diagrams/flow.svg\" alt=\"A &amp; B\">\n\nAfter.")
 	if want := "<p>Before.</p>\n" + want + "\n<p>After.</p>\n"; got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
@@ -23,12 +23,29 @@ func TestAnSVGImageIsDrawnInThePage(t *testing.T) {
 func TestACodeBlockNamesItsLanguage(t *testing.T) {
 	got, _ := MD{}.HTML("```toml\na = \"<b>\"\n```\n\n```\nplain\n```\n\n    indented")
 	for _, want := range []string{
-		`<pre role="figure" aria-label="TOML code"><code class="language-toml">a = &#34;&lt;b&gt;&#34;</code></pre>`,
+		`<figure class="code" aria-label="TOML code"><pre><code class="language-toml">a = &#34;&lt;b&gt;&#34;</code></pre></figure>`,
 		"<pre><code>plain</code></pre>",
 		"<pre><code>indented</code></pre>",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %q", want, got)
+		}
+	}
+}
+
+func TestCodeCloseEndsWhatCodeOpenStarts(t *testing.T) {
+	for _, lang := range []string{"", "toml", "json", "rust"} {
+		block := CodeOpen(lang) + "x" + CodeClose(lang)
+		for _, tag := range []string{"figure", "pre", "code"} {
+			if open, closed := strings.Count(block, "<"+tag), strings.Count(block, "</"+tag+">"); open != closed {
+				t.Errorf("%q opens %d <%s> and closes %d: %q", lang, open, tag, closed, block)
+			}
+		}
+		if lang != "" && strings.Count(block, "<figure") != 1 {
+			t.Errorf("a block in %q is not in one figure: %q", lang, block)
+		}
+		if strings.Contains(block, "role=") {
+			t.Errorf("a block in %q sets a role: %q", lang, block)
 		}
 	}
 }

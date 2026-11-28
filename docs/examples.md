@@ -23,16 +23,16 @@ End your reply with a JSON object whose `verdict` is `clean` when you found noth
 
 ## implement-review
 
-[`implement-review`](examples/implement-review/implement-review.toml) shows how to implement and review a change. A coder implements a task. Tests that fail send it back to the coder. A reviewer's must-fix findings send it back once more, and after that a person decides.
+[`implement-review`](examples/implement-review/implement-review.toml) shows how to implement and review a change. After a shell step clears what an earlier run left, a coder implements a task. Tests that fail send it back to the coder, and a reviewer's must-fix findings send it back once more, after which a person decides.
 
-<img src="../assets/diagrams/implement-review.svg" alt="The implement-review steps: code, then checks, then review, each needing the one before. Failed tests go back to code up to 5 times, must-fix findings go back once, and a second rejection asks a person.">
+<img src="../assets/diagrams/implement-review.svg" alt="The implement-review steps: clear, then code, then checks, then review, each needing the one before. Failed tests go back to code up to 5 times, must-fix findings go back once, and a second rejection asks a person. A return to code never runs clear again.">
 
 <!-- BEGIN generated file examples/implement-review/implement-review.toml -->
 ```toml
 [metadata]
 spec_version = "0.1.0"
 name = "implement-review"
-description = "A coder implements a task, checks send failures back to it, a reviewer sends must-fix findings back once, and then a person decides."
+description = "Clears what an earlier run left, then a coder implements a task, checks send failures back to it, a reviewer sends must-fix findings back once, and then a person decides."
 
 [inputs.static]
 task = {
@@ -59,9 +59,17 @@ llm = [{
   model = "sonnet"
 }]
 
+# A return to code reruns code and what needs it, never clear, so what this
+# run's checks and review wrote still reaches the coder.
+[[step.clear]]
+kind = "shell"
+description = "Removes the findings and the test log an earlier run left in .looprail/, so the coder starts on the new task."
+run = ["rm -f .looprail/findings.md .looprail/checks.log"]
+
 [[step.code]]
 kind = "agent"
-description = "The coder implements the task, or fixes what the checks or the review left in .looprail/."
+description = "The coder implements the task, or fixes what this run's checks or review left in .looprail/."
+needs = ["clear"]
 agent = {
   name = "coder"
 }
@@ -97,7 +105,7 @@ max_loops = 1
 ```
 <!-- END generated file examples/implement-review/implement-review.toml -->
 
-The two briefs pass work between the loops through files in `.looprail/`, since a step can read only the steps it [`needs`](glossary.md#needs), and the coder runs before the review:
+The two briefs pass work between the loops through files in `.looprail/`, since a step can read only the steps it [`needs`](glossary.md#needs), and the coder runs before the review. The coder trusts those files, so `clear` removes any that a stopped run left behind. A return to `code` runs `code` and what needs it but not `clear`, as [Going back with on_fail](spec/failure.md#going-back-with-on_fail) says, so this run's files still reach the coder:
 
 <!-- BEGIN generated file examples/implement-review/briefs/code.md -->
 ```markdown
@@ -130,7 +138,7 @@ Run it in a Go project, from its top folder, with the example's path:
 looprail run path/to/docs/examples/implement-review/implement-review.toml '{"task": "Add a --json flag to the list command"}'
 ```
 
-- **When it passes.** `code`, `checks` and `review` each pass once, and the run exits 0. The change is left uncommitted for you.
+- **When it passes.** `clear`, `code`, `checks` and `review` each pass once, and the run exits 0. The change is left uncommitted for you.
 - **When the tests fail.** `checks` fails and the run goes back to `code`, which reads `.looprail/checks.log`. After five returns, the next failure goes to failover, which asks a person.
 - **When the review rejects.** The run goes back to `code` once, which fixes what `.looprail/findings.md` names, then `checks` and `review` run again. A second rejection has used up `max_loops`, so failover, a person by default, is asked to retry the review, skip it, or stop.
 - **Why the lifetimes differ.** The coder's [lifetime](glossary.md#lifetime) is `run`, so each return lands in the same conversation. The reviewer's is `step`, so each review starts fresh.
