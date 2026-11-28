@@ -110,10 +110,16 @@ func namedUses(f *spec.File, prefix string) []*namedUse {
 type rowChecker struct {
 	stderr io.Writer
 	done   map[string]rowResult
+	probe  func(context.Context, *namedUse, spec.LLM) rowResult
 }
 
 func checkNamed(ctx context.Context, f *spec.File, stderr io.Writer) []*namedUse {
 	rc := rowChecker{stderr: stderr, done: map[string]rowResult{}}
+	rc.probe = rc.start
+	return rc.named(ctx, f)
+}
+
+func (rc rowChecker) named(ctx context.Context, f *spec.File) []*namedUse {
 	uses := namedUses(f, "")
 	for _, u := range uses {
 		u.rows, u.row = map[int]rowResult{}, -1
@@ -136,7 +142,7 @@ func (rc rowChecker) check(ctx context.Context, u *namedUse, row spec.LLM) rowRe
 	if r, ok := rc.done[string(key)]; ok {
 		return r
 	}
-	r := rc.start(ctx, u, row)
+	r := rc.probe(ctx, u, row)
 	rc.done[string(key)] = r
 	return r
 }
