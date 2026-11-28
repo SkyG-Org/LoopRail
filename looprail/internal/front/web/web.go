@@ -131,6 +131,8 @@ type Web struct {
 	loops   map[string]int
 	records ring
 	tail    *tailer
+	// replayed says the run folder is replayed from its record.
+	replayed bool
 
 	clients map[*client]bool
 	// pages counts the pages that followed the run before it ended and
@@ -211,6 +213,14 @@ func (w *Web) SetAfterEnd(a AfterEnd) {
 	w.refreshRun()
 }
 
+// Replaying tells the page its run folder is replayed from its record. It
+// makes Web an attach.Replaying.
+func (w *Web) Replaying() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.replayed = true
+}
+
 // Mode names the page in the replies it appends. It makes Web an
 // attach.Front, and an attach.Viewer.
 func (w *Web) Mode() string { return Mode }
@@ -252,12 +262,15 @@ func (w *Web) Reply(reply []byte) error {
 // Sync reads at once what the logs and the operator's turns hold that the
 // page did not hear yet, as the end does, so a page drawn after it holds
 // all of a run that ended.
-func (w *Web) Sync() {
+func (w *Web) Sync() { w.sync(false) }
+
+// sync is Sync, which with final hears the records held back too.
+func (w *Web) sync(final bool) {
 	w.mu.Lock()
 	t := w.tail
 	w.mu.Unlock()
 	if t != nil {
-		t.poll()
+		t.poll(final)
 	}
 }
 
@@ -302,7 +315,7 @@ func (w *Web) Left(why string) {
 }
 
 func (w *Web) end(exit *int, why string) {
-	w.Sync()
+	w.sync(true)
 	w.mu.Lock()
 	if w.over {
 		w.mu.Unlock()
