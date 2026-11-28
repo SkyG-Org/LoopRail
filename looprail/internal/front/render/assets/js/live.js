@@ -1,6 +1,7 @@
 // live.js is the core of the live page: it follows the run's events from
-// events, beside the page, holds the run's state, paints the run bar, the
-// tab's icon, the run's title and the run folder, and posts what a person does to reply:
+// events, beside the page, holds the run's state, paints the run bar, its
+// meters of the limits and its stat groups, the tab's icon and the
+// header's identity line, and posts what a person does to reply:
 // each answer, input and continue, a pause, resume or kill, and a question,
 // a Self-reflect or a stop to the run's operator. It reads what the events
 // point to from content: a page of the run's records, the operator's whole
@@ -28,7 +29,8 @@
 //                         settles. A run that ended with no design starts
 //                         them with nothing drawn.
 //   run()                 The run view: state, loop, title (the run's title
-//                         its operator set), dir, checkpoint, exit,
+//                         its operator set), dir, checkpoint, root (the
+//                         folder the run started in), exit,
 //                         verdict, resume, changes, inputs, pause (pausing
 //                         or paused while a person has the run paused),
 //                         controls (whether the page may pause, resume and
@@ -179,7 +181,9 @@
   var run = { state: 'starting' }, limits = {}, over = false, gone = false, follow = true;
   var seen = false, connected = false, lost = false, lastEvent = 0, src = null;
   var dirty = new Set(), all = false, queued = false;
-  var bar = null, pill = null, text = null, clock = null, freshness = null;
+  // gauges are the run bar's meters of the limits in use, and stats its
+  // stat groups.
+  var bar = null, pill = null, text = null, clock = null, freshness = null, gauges = null, stats = null;
   // favicon is the tab's icon link and bot the icon it was served with;
   // ran is whether a run event came.
   var favicon = null, bot = '', ran = false;
@@ -214,17 +218,56 @@
     return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
   }
 
-  function count(n) {
-    if (n < 1000) return String(n);
-    if (n < 1e6) return (n / 1000).toFixed(1) + 'k';
-    return (n / 1e6).toFixed(2) + 'M';
-  }
+  var count = window.LooprailKit.count;
+
+  // A stat group of the run bar is { label, parts, seg }: parts each a
+  // list of [text, class] pieces, and seg, for the steps, the counts of
+  // the bar under them. part is one value and its word.
+  function part(n, word) { return [[n, 'sn'], [' ' + word, 'sw']]; }
 
   function tokens(t) {
+    if (!t) return [];
     var parts = [];
-    if (t.in || t.out) parts.push(count(t.in) + ' in / ' + count(t.out) + ' out');
-    if (t.context) parts.push(count(t.context) + ' context');
-    return parts.join(', ');
+    if (t.in || t.out) parts.push(part(count(t.in), 'in'), part(count(t.out), 'out'));
+    if (t.context) parts.push(part(count(t.context), 'ctx'));
+    return parts;
+  }
+
+  // code is what the agents changed and read, as the CODE group shows it.
+  function code(c) {
+    if (!c) return [];
+    var parts = [[['+' + (c.added || 0), 'add'], [' −' + (c.removed || 0), 'del']]];
+    if (c.files_edited) parts.push(part(String(c.files_edited), 'edited'));
+    parts.push(part(String(c.files_read || 0), 'read'));
+    return parts;
+  }
+
+  // STEPS are the states the run bar counts, in the order it shows them.
+  var STEPS = ['running', 'passed', 'failed', 'skipped'];
+
+  // groups are the run bar's stat groups: the steps by state, the tokens
+  // and what the agents changed, each left out when it has nothing.
+  function groups(n, t, c) {
+    var out = [], counted = STEPS.filter(function (k) { return n[k] > 0; });
+    if (counted.length) out.push({ label: 'steps', parts: counted.map(function (k) { return part(String(n[k]), k); }), seg: counted.map(function (k) { return [k, n[k]]; }) });
+    var tk = tokens(t), cd = code(c);
+    if (tk.length) out.push({ label: 'tokens', parts: tk });
+    if (cd.length) out.push({ label: 'code', parts: cd });
+    return out;
+  }
+
+  // meters are the limits that cap, as the run bar's meters: each with its
+  // key, its name without the agent. prefix, its slots in use and waiting,
+  // whether it is saturated (full, or with a step waiting) or idle; the
+  // saturated first, then by name, so the order holds still while nothing
+  // fills or empties.
+  function meters(ls) {
+    return Object.keys(ls || {}).filter(function (k) { return ls[k] && ls[k].max > 0; }).map(function (k) {
+      var l = ls[k], used = l.in_use || 0, waiting = l.waiting || 0;
+      return { key: k, name: k.indexOf('agent.') === 0 ? k.slice(6) : k, used: used, max: l.max, waiting: waiting, full: used >= l.max || waiting > 0, idle: used === 0 && waiting === 0 };
+    }).sort(function (a, b) {
+      return (b.full ? 1 : 0) - (a.full ? 1 : 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    });
   }
 
   function changes(c) {
@@ -583,18 +626,125 @@
     return elapsed(from, over ? Math.max(from, to) : null);
   }
 
-  // paintWhere shows the run folder and checkpoint in the header, and the
-  // run's title, once a person or its operator set one, above the
-  // looprail's name and in the tab in place of it.
+  // runId is the run's id, from its folder: the hash a run folder's name
+  // ends with, else the whole name.
+  function runId(dir) {
+    var name = String(dir || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
+    var m = /-([0-9a-f]{12})$/.exec(name);
+    return m ? m[1] : name;
+  }
+
+  // relative is a path as the header shows it: relative to root, the
+  // folder the run started in, or short, as LooprailKit.short says, when it
+  // lies outside root or the page was not told it.
+  function relative(path, root) {
+    var p = String(path || '');
+    if (root) {
+      var r = String(root).replace(/[\\/]+$/, '');
+      if (p === r) return '.';
+      if (p.indexOf(r) === 0 && /[\\/]/.test(p.charAt(r.length))) return p.slice(r.length + 1);
+    }
+    return window.LooprailKit.short(p);
+  }
+
+  // paintWhere paints the header's identity line: the short run id beside
+  // the looprail's name, the run's title, once a person or its operator
+  // set one, after them and in the tab in place of the name, and the path
+  // chips of the looprail file, the run folder and the checkpoint, each
+  // shown once its path is known, with the path relative to the folder
+  // the run started in and the absolute one it copies.
   function paintWhere() {
     if (window.looprailTabTitle) window.looprailTabTitle(run.title || '');
-    document.querySelectorAll('.runtitle').forEach(function (e) {
-      e.textContent = run.title || '';
-      e.toggleAttribute('hidden', !run.title);
-      e.parentElement.classList.toggle('titled', !!run.title);
+    var id = runId(run.dir), paths = { toml: drawn ? drawn.path : '', run: run.dir, checkpoint: run.checkpoint };
+    document.querySelectorAll('.vtitle').forEach(function (head) {
+      var t = head.querySelector('.runtitle');
+      if (!t) return;
+      t.textContent = run.title || '';
+      t.toggleAttribute('hidden', !run.title);
+      head.classList.toggle('titled', !!run.title);
+      var shown = /** @type {HTMLElement | null} */ (head.querySelector('.runid'));
+      if (shown) {
+        shown.querySelector('code').textContent = id.slice(0, 7);
+        shown.title = 'run ' + id;
+        shown.hidden = !id;
+      }
+      var any = false;
+      head.querySelectorAll('.pathchip').forEach(function (e) {
+        var c = /** @type {HTMLElement} */ (e), p = paths[c.dataset.chip] || '', rel = relative(p, run.root);
+        c.hidden = !p;
+        any = any || !!p;
+        c.dataset.path = p;
+        c.dataset.rel = rel;
+        c.setAttribute('aria-label', c.dataset.chip + ': copy the absolute path of ' + c.dataset.what + ', ' + rel);
+      });
+      var chips = /** @type {HTMLElement | null} */ (head.querySelector('.runchips'));
+      if (chips) chips.hidden = !any;
     });
-    document.querySelectorAll('.rundir').forEach(function (e) { e.textContent = run.dir || ''; e.parentElement.hidden = !run.dir; });
-    document.querySelectorAll('.runcheckpoint').forEach(function (e) { e.textContent = run.checkpoint || ''; e.parentElement.hidden = !run.checkpoint; });
+  }
+
+  // meterEl is one meter of the run bar: its name, a thin bar of its slots
+  // in use, used/max and a +N badge while steps wait. A screen reader
+  // reads the name and the words after it, in place of the bar, the
+  // numbers and the badge.
+  function meterEl(m) {
+    var e = el('span', 'meter' + (m.full ? ' full' : m.idle ? ' idle' : ''));
+    e.setAttribute('role', 'listitem');
+    e.title = m.key;
+    e.dataset.limit = m.key;
+    var bar = el('span', 'mbar'), fill = el('span', 'mfill');
+    fill.style.width = Math.min(100, Math.round(m.used / m.max * 100)) + '%';
+    bar.append(fill);
+    var used = el('span', 'mcount', m.used + '/' + m.max);
+    bar.setAttribute('aria-hidden', 'true');
+    used.setAttribute('aria-hidden', 'true');
+    e.append(el('span', 'mname', m.name), bar, used);
+    if (m.waiting) {
+      var badge = el('span', 'mwait', '+' + m.waiting);
+      badge.setAttribute('aria-hidden', 'true');
+      e.append(badge);
+    }
+    e.append(el('span', 'sronly', ', ' + m.used + ' of ' + m.max + ' in use, ' + m.waiting + ' waiting'));
+    return e;
+  }
+
+  // groupEl is one stat group of the run bar: its label, the segmented bar
+  // of the steps by state, and its parts between dots.
+  function groupEl(g) {
+    var e = el('span', 'stat s-' + g.label);
+    e.dataset.stat = g.label;
+    e.append(el('span', 'slabel', g.label), ' ');
+    if (g.seg) {
+      var seg = el('span', 'seg');
+      seg.setAttribute('aria-hidden', 'true');
+      g.seg.forEach(function (s) {
+        var piece = el('span', 'st-' + s[0]);
+        piece.style.flexGrow = String(s[1]);
+        seg.append(piece);
+      });
+      e.append(seg);
+    }
+    g.parts.forEach(function (p, i) {
+      if (i) e.append(el('span', 'sdot', ' · '));
+      var at = el('span', 'spart');
+      p.forEach(function (piece) { at.append(el('span', piece[1], piece[0])); });
+      e.append(at);
+    });
+    return e;
+  }
+
+  // shownParts is what the meters and stat groups were last painted from,
+  // so a paint that changes neither leaves them, and what a screen reader
+  // hears of them, as they are.
+  var shownParts = '';
+
+  function paintParts(ms, gs) {
+    var key = JSON.stringify([ms, gs]);
+    if (key === shownParts) return;
+    shownParts = key;
+    gauges.replaceChildren.apply(gauges, ms.map(meterEl));
+    gauges.hidden = !ms.length;
+    stats.replaceChildren.apply(stats, gs.map(groupEl));
+    stats.hidden = !gs.length;
   }
 
   function paintBar() {
@@ -602,10 +752,12 @@
     clock.hidden = !clock.textContent;
     freshness.textContent = gone ? 'Run ended · looprail stopped' : over ? 'Run ended' : connected ? 'Connected' : seen ? 'Disconnected · reconnecting' : 'Connecting';
     freshness.dataset.connected = connected ? 'yes' : 'no';
+    text.hidden = false;
     if (!connected && !over) {
       pill.className = 'runstate st-pending';
       pill.textContent = seen ? 'reconnecting' : 'connecting';
       text.textContent = lost ? 'Lost the run: looprail may have stopped. Reload to try again.' : seen ? 'Lost the connection to the run. Reconnecting.' : 'Connecting to the run.';
+      paintParts([], []);
       return;
     }
     var left = over && run.exit == null;
@@ -617,26 +769,24 @@
       if (run.changes) text.append(' Changes: ' + changes(run.changes) + '.');
       if (run.resume) text.append(' To continue it, run ', el('code', '', run.resume));
       if (gone) text.append(' ' + GONE);
+      paintParts([], []);
       return;
     }
     if (run.pause) pill.className = 'runstate st-asking';
     pill.textContent = run.pause || run.state;
-    var n = { running: 0, passed: 0, failed: 0, skipped: 0 }, t = null, parts = [];
+    var n = { running: 0, passed: 0, failed: 0, skipped: 0 }, t = null, notes = [];
     steps.forEach(function (v) {
       if (n[v.status] !== undefined) n[v.status]++;
       if (v.tokens) t = { in: (t ? t.in : 0) + (v.tokens.in || 0), out: (t ? t.out : 0) + (v.tokens.out || 0), context: (t ? t.context : 0) + (v.tokens.context || 0) };
     });
-    Object.keys(n).forEach(function (k) { if (n[k]) parts.push(n[k] + ' ' + k); });
-    if (t && tokens(t)) parts.push(tokens(t));
-    if (run.changes) parts.push(changes(run.changes));
-    Object.keys(limits).sort().forEach(function (k) {
-      var l = limits[k];
-      if (l.max) parts.push(k + ' ' + l.in_use + '/' + l.max + (l.waiting ? ', ' + l.waiting + ' waiting' : ''));
-    });
-    if (open.size) parts.push(open.size === 1 ? 'the run waits for an answer' : 'the run waits for ' + open.size + ' answers');
-    if (run.pause === 'pausing') parts.unshift('pausing: the running steps finish, and no new step starts');
-    else if (run.pause === 'paused') parts.unshift('paused: no step runs until the run is resumed');
-    text.textContent = parts.length ? parts.join(' · ') : 'The run is starting.';
+    var ms = meters(limits), gs = groups(n, t, run.changes);
+    if (run.pause === 'pausing') notes.push('pausing: the running steps finish, and no new step starts');
+    else if (run.pause === 'paused') notes.push('paused: no step runs until the run is resumed');
+    if (open.size) notes.push(open.size === 1 ? 'the run waits for an answer' : 'the run waits for ' + open.size + ' answers');
+    if (!notes.length && !ms.length && !gs.length) notes.push('The run is starting.');
+    text.textContent = notes.join(' · ');
+    text.hidden = !notes.length;
+    paintParts(ms, gs);
   }
 
   // runIcon names the tab's icon for the run: passed or failed once it
@@ -775,6 +925,13 @@
     bot = favicon ? favicon.getAttribute('href') || '' : '';
     pill = b.querySelector('.runstate');
     text = b.querySelector('.runtext');
+    gauges = el('span', 'runmeters');
+    gauges.setAttribute('role', 'list');
+    gauges.setAttribute('aria-label', 'Limits in use');
+    gauges.hidden = true;
+    pill.after(gauges);
+    stats = el('span', 'runstats');
+    stats.hidden = true;
     clock = el('span', 'runclock');
     clock.hidden = true;
     freshness = el('span', 'freshness', 'Connecting');
@@ -784,7 +941,7 @@
     box.addEventListener('change', function () { follow = box.checked; if (follow) repaint(); else queue(); });
     var followLabel = el('label', 'follow');
     followLabel.append(box, ' Follow live');
-    b.append(clock, freshness, followLabel);
+    b.append(clock, freshness, followLabel, stats);
     bar = b;
     setInterval(function () { if (!over && bar) { clock.textContent = runTime(); clock.hidden = !clock.textContent; } }, 1000);
     connect();

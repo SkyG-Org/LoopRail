@@ -82,9 +82,10 @@ func exists(rel, p string) error {
 	return gone(rel, err)
 }
 
-// project is the folder the run started in, which its steps' relative
-// paths are relative to.
-func (r *Reader) project() (string, error) {
+// Project is the folder the run started in, as the run's record names it,
+// which its steps' relative paths are relative to. It fails with ErrGone
+// while the record is not there.
+func (r *Reader) Project() (string, error) {
 	st, err := rundir.Read(r.Dir())
 	if err != nil {
 		return "", gone(rundir.StateFile, err)

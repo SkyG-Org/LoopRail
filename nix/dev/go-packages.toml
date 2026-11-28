@@ -9,7 +9,7 @@ generator = "./cmd/looprail-gen"
 # Inputs of the HTML guide, relative to the checkout. A directory includes its descendants.
 page_sources = [
   "README.md", "docs/quickstart.md", "docs/glossary.md", "docs/examples.md", "docs/examples",
-  "docs/running.md", "docs/cli.md", "docs/operator.md", "docs/run-folder.md",
+  "docs/running.md", "docs/web-server.md", "docs/cli.md", "docs/operator.md", "docs/run-folder.md",
   "docs/looprail-install.md", "docs/telemetry.md", "assets/diagrams", "assets/looprails.svg",
   "looprail/PROTOCOL.md", "looprail/MCP.md", "looprail/go.mod", "looprail/go.sum",
   "looprail/cmd/looprail-gen", "looprail/internal/docgen", "looprail/internal/spec",
@@ -79,6 +79,7 @@ web = [
 "looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
 "docs/looprail-install.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
 "docs/running.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
+"docs/web-server.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
 "docs/cli.md" = ["looprail/internal/cli", "looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
 "docs/run-folder.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
 "docs/operator.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]

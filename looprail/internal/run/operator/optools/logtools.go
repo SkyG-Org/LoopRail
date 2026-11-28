@@ -5,17 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -282,7 +277,7 @@ const maxSummaries = 20
 func (s *Server) logSummary(_ context.Context, in struct {
 	Step string `json:"step" jsonschema:"The step, as run_status names it."`
 }) (any, error) {
-	_, dir, err := s.findStep(in.Step)
+	found, err := FailureSummaries(s.runDir, in.Step, maxSummaries)
 	if err != nil {
 		return nil, err
 	}
@@ -296,53 +291,12 @@ func (s *Server) logSummary(_ context.Context, in struct {
 			out.Summaries = append(out.Summaries, summaryView{From: "open question " + q.ID, Text: cut(q.Failure.Summary, maxTextBytes)})
 		}
 	}
-	base := in.Step[strings.LastIndex(in.Step, "/")+1:]
-	stepDir := filepath.Join(dir, "steps", url.PathEscape(base))
-	var found []string
-	err = filepath.WalkDir(stepDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
-			return err
-		}
-		// A looprail step's run folder holds its own steps' summaries.
-		if d.IsDir() && d.Name() == "run" {
-			return filepath.SkipDir
-		}
-		if !d.IsDir() && d.Name() == engine.FailureSummaryFile {
-			found = append(found, path)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	sortByTime(found)
-	if len(found) > maxSummaries {
-		found = found[len(found)-maxSummaries:]
-	}
-	for _, path := range found {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		rel, _ := filepath.Rel(s.runDir, path)
-		out.Summaries = append(out.Summaries, summaryView{From: filepath.ToSlash(rel), Text: cut(string(b), maxTextBytes)})
+	for _, sum := range found {
+		rel, _ := filepath.Rel(s.runDir, sum.Path)
+		out.Summaries = append(out.Summaries, summaryView{From: filepath.ToSlash(rel), Text: cut(sum.Text, maxTextBytes)})
 	}
 	if len(out.Summaries) == 0 {
 		out.Note = "the run wrote no failure summary for this step"
 	}
 	return out, nil
-}
-
-// sortByTime orders paths oldest first by when they were written.
-func sortByTime(paths []string) {
-	at := map[string]time.Time{}
-	for _, p := range paths {
-		if info, err := os.Stat(p); err == nil {
-			at[p] = info.ModTime()
-		}
-	}
-	slices.SortStableFunc(paths, func(a, b string) int { return cmp.Or(at[a].Compare(at[b]), strings.Compare(a, b)) })
 }

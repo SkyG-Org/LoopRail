@@ -46,7 +46,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 | `staticcheck` | `staticcheck ./...`                                                                                                |
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                        |
 | `parity`      | `internal/front/parity` tests but the replay: every event and field of the `--std` events is consumed or ignored, with a reason, by a consumer `coverage_test.go` declares, `front/model` the first, and the live page's `live-design.js` reads each field of the `design` event the page declares it consumes; every `data-el` of the page's assets has an entry in `internal/front/parity.toml`, with the TUI's pane that shows it or an exemption with a reason, every entry's pane is registered and every registered pane is in an entry (`elements_test.go`); `front/web` and `front/tui` import none of `run/engine`, `run/flow` and `run/operator`, with no exemption left in `layering_test.go`, where one whose import is gone fails; `internal/cli` calls no `runner.Run`, so it runs no looprail in its own process; `front/events` and `front/model` reach nothing under `run/`. The replay and the same-call test run with the tests, as [Front-end parity](#front-end-parity) says |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages, including the proposals, migrations and changelog pages (stale, missing or extra), schema, PROTOCOL, MCP and telemetry are current; every `docs/examples/` looprail loads, its marked copies in `README.md` and `docs/examples.md` are current (a marker with no end is rejected), and the guide, built in memory since `docs/looprail.html` is not committed, splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules. `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages, including the proposals, migrations and changelog pages (stale, missing or extra), schema, PROTOCOL, MCP and telemetry are current; every `docs/examples/` looprail loads, its marked copies in `README.md` and `docs/examples.md` are current (a marker with no end is rejected), and the guide, built in memory since `docs/looprail.html` is not committed, splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules; each line of the quickstart's `--std` sample decodes as an event with no field its type lacks, names a step of `tidy.toml` with one of the five statuses, and the last is a `done` with exit 0 (`quickstart_test.go`); `README.md`'s opener equals the guide's `lead` (`opener_test.go`); and every `docs/glossary.md` anchor is linked from `README.md` or another page of `docs/`, and every such link names an anchor that exists (`glossary_test.go`). `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
 | `format`      | `internal/docgen/specdoc`, `spec`, `spec/lrp`, `spec/rules` and `spec/tmpl` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule |
 | `std`         | All `internal/front/std` and `internal/front/events` tests, including wire field coverage, accepted replies and the engine's JSON of a step and a failure |
 | `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                          |
@@ -92,7 +92,7 @@ The web page and the TUI show the same run. Three parts keep them from drifting 
 
 A contract test checks that an outside tool still behaves as looprail expects.
 
-- `TestACPContract*` in `internal/agent/harness` start each built-in harness through `harness.Start`, in a temporary directory, with an empty `HOME` and no harness's key or setting in the environment. The codex and grok blocking tool tests are the exception, below.
+- `TestACPContract*` in `internal/agent/harness` start each built-in harness through `harness.Start`, in a temporary directory, with an empty `HOME` and no harness's key or setting in the environment. The codex and grok blocking tool tests and the compaction tests of all but claude are the exception, below.
 - They check that initialize agrees on the ACP version and that `session/new` returns a session id.
 
 | Test                     | Binary and arguments |
@@ -106,14 +106,32 @@ A contract test checks that an outside tool still behaves as looprail expects.
 | `TestACPContractClaudeBlockingTool` | `claude-agent-acp` |
 | `TestACPContractCodexBlockingTool` | `codex-acp`        |
 | `TestACPContractGrokBlockingTool`  | `grok agent stdio` |
+| `TestACPContractClaudeCompaction`  | `claude-agent-acp` |
+| `TestACPContractCodexCompaction`   | `codex-acp`        |
+| `TestACPContractGrokCompaction`    | `grok agent stdio` |
+| `TestACPContractGooseCompaction`   | `goose acp`        |
+| `TestACPContractPiCompaction`      | `pi-acp`           |
 
 - `nix develop` provides `claude-agent-acp`. The others come from your machine's PATH.
 - A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
-- The claude tests also send one prompt, to a fake Anthropic API. The others call no model, except the codex and grok blocking tool tests.
+- The claude tests also send one prompt, to a fake Anthropic API. The others call no model, except the codex and grok blocking tool tests and the compaction tests.
 - The `*BlockingTool` tests give the session one MCP server, served by the test binary, whose tool blocks and then answers. The turn must end with that answer, after the block. [A tool call that waits for a person](agent-setup.md#a-tool-call-that-waits-for-a-person) has what they found.
 - The block is `LOOPRAIL_BLOCKING_TOOL_WAIT`, a Go duration: 3 minutes by default, `65m` for the long run.
 - `go test` stops every test at its `-timeout`, 10 minutes by default, and `looprail-dev test` has no flag for it. Run the long run from `looprail/` as `LOOPRAIL_BLOCKING_TOOL_WAIT=65m go test -timeout 80m -run 'BlockingTool$' ./internal/agent/harness/`. A `-timeout` shorter than the block and 2 minutes fails the tests at once, naming the one they need.
 - The codex and grok ones prompt the real model with your own login, so they skip unless `LOOPRAIL_PAID_TESTS=1` is set.
+- The `*Compaction` tests run a read-only session, as a gate's is: a first turn, the harness's `/compact` command, and a turn after it. No turn may fail, a refused permission above all, `Spec.OnCompaction` must hear a completed compaction, and the last message of the turn after it must hold no compaction notice. Claude's must also carry its tokens.
+- A `*Compaction` test logs what the harness sent, each session update's kind, title, tool kind, status, `_meta` and `rawOutput` and each other notification or request, when it fails, and with `-v` when it passes.
+- `TestACPContractClaudeCompaction` runs against the fake Anthropic API and needs no login. The codex, grok, goose and pi ones prompt the real model with your own login, so they skip unless `LOOPRAIL_PAID_TESTS=1` is set.
+- What each harness sent on 2026-11-26:
+
+  | Harness                        | What it sent                                                                                                                                                                                                | Result |
+  | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+  | claude-agent-acp 0.100.0       | A `Compact conversation` tool call of kind think, ended with no figures, then an update with no status whose `_meta.jetbrains.air.contextCompaction` holds the trigger, the tokens and the duration | passes |
+  | codex-acp 2.8.0 (codex 0.171.0) | The same tool call, with no figures at all, and a `usage_update` before and after                                                                                                                         | passes |
+  | grok 1.0.77                    | Only the extension notification `_x.ai/session_notification`, whose update `auto_compact_completed` holds `tokens_before` and `tokens_after`, and no `usage_update` at all                                 | passes |
+  | goose 1.51.0                   | With the `claude-acp` provider, a message that `/compact` is not available, as that provider manages its own context                                                                                      | fails  |
+  | pi                             | Not run: `pi-acp` was not on PATH                                                                                                                                                                           | -      |
+
 - `TestACPContractClaudeServerTools` runs the session read-only with one MCP server, served by the test binary, whose tools it may call, as the operator's session runs. The model calls that server's tool, then asks to write a file and to run a command: the tool must run and the other two be refused.
 - With the empty `HOME` no harness is logged in. A harness may refuse `session/new` with ACP's auth_required error, or, as goose does, with an internal error saying a configuration value is not found. That passes when initialize agreed on the ACP version.
 - A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.
@@ -195,7 +213,7 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 
 | Job      | Installs                                                        | Runs                                                               |
 | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `claude` | `@agentclientprotocol/claude-agent-acp` from npm                | `TestACPContractClaude`                                            |
+| `claude` | `@agentclientprotocol/claude-agent-acp` from npm                | `TestACPContractClaude`, `TestACPContractClaudeCompaction`         |
 | `codex`  | `@agentclientprotocol/codex-acp` from npm                       | `TestACPContractCodex`                                             |
 | `grok`   | `grok-build` from nixpkgs-unstable                              | `TestACPContractGrok`, `TestACPContractFailsOnABrokenCommand`      |
 | `goose`  | `goose-cli` from nixpkgs-unstable                               | `TestACPContractGoose`                                             |
@@ -203,7 +221,7 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 | `ollama` | `ollama` from nixpkgs-unstable, serving `qwen2.5:0.5b` it pulls | the `internal/agent/httpagent` tests matching `Contract` or `Live` |
 | `goinfer` | nothing; it fetches Qwen2.5-0.5B-Instruct's Q4_K_M GGUF, pinned by revision and sha256, and caches it | the `internal/agent/localagent` tests matching `Goinfer` |
 
-- The jobs need no API keys.
+- The jobs need no API keys. They have none, so of the compaction tests they run only claude's, which needs no login.
 - A job whose tests failed opens the issue `Contract test failed: <tool>` with the end of its log, labelled `contract-test`, or comments on it if it is already open.
 - A job that failed before its tests ran opens `Contract test setup failed: <tool>` the same way, naming the step that failed.
 
