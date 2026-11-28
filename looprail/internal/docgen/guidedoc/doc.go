@@ -150,6 +150,7 @@ var files = func() map[string]lrinfo.File {
 		"glossary.md":         {Home: "glossary", Prefix: "glossary-"},
 		"examples.md":         {Home: "examples", Prefix: "examples-"},
 		"running.md":          {Home: "ways-to-run-one"},
+		"web-server.md":       {Home: "routes"},
 		"cli.md":              {Home: "commands"},
 		"operator.md":         {Home: "what-the-operator-is"},
 		"run-folder.md":       {Home: "the-runs-folder"},
@@ -169,7 +170,7 @@ var files = func() map[string]lrinfo.File {
 }()
 
 // usageFiles are the hand-written guides whose sections the page shows.
-var usageFiles = []string{"../README.md", "../docs/running.md", "../docs/operator.md", "../docs/run-folder.md", "../docs/cli.md"}
+var usageFiles = []string{"../README.md", "../docs/running.md", "../docs/web-server.md", "../docs/operator.md", "../docs/run-folder.md", "../docs/cli.md"}
 
 // wholeFiles are the hand-written guides the page shows as one section
 // each, their headings one level down.
@@ -190,6 +191,7 @@ var usageGroups = []lrinfo.Nav{
 		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"},
 		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"},
 	}},
+	{Label: "The --web server", Sub: []lrinfo.Nav{{ID: "routes"}, {ID: "the-operators-replies-and-content"}}},
 	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
 		{ID: "examples"}, {ID: "answering-a-failure"}, {ID: "changing-a-step-for-one-run"},
 	}},

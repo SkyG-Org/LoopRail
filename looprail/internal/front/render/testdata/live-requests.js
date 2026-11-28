@@ -131,6 +131,19 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($$('.lrq-ln', term).length === 40 && hot.length === 1 && $('.lrq-lnn', hot[0]).textContent === '38', 'the output marks ' + hot.map(l => l.textContent));
  check(term.scrollHeight <= term.clientHeight || term.scrollTop + term.clientHeight >= term.scrollHeight - 2, 'the output is not scrolled to its end');
  check($('.lrq-logp', sheet).textContent === '/tmp/runs/ship-1/logs/review.log' && named(sheet, 'Copy path'), 'the modal does not show the log path');
+ // Copy path copies through the page's one clipboard helper: on a page
+ // the clipboard API refuses, through a selected field, as the header's
+ // path chips do.
+ const picked = [], execCommand = document.execCommand;
+ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('refused')) } });
+ document.execCommand = cmd => { const f = document.activeElement; picked.push(cmd + ':' + (f instanceof HTMLTextAreaElement ? f.value : '')); return true; };
+ const copyPath = named(sheet, 'Copy path');
+ click(copyPath);
+ await until(() => copyPath.textContent === 'Copied', 'Copy path to say it copied');
+ check(picked.join() === 'copy:/tmp/runs/ship-1/logs/review.log', 'Copy path copied ' + picked.join());
+ document.execCommand = execCommand;
+ await until(() => copyPath.textContent === 'Copy path', 'Copy path to read Copy path again');
+ choice('Retry review').focus();
  click($('.lrq-etab[data-value="summary"]', sheet));
  check($('#lrq-panel', sheet).textContent === 'The change broke two tests.' && document.activeElement === $('.lrq-etab[data-value="summary"]', sheet), 'the Explanation tab shows ' + $('#lrq-panel', sheet).textContent);
  click($('.lrq-etab[data-value="output"]', sheet));
