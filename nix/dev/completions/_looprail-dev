@@ -16,6 +16,7 @@ _looprail_dev() {
     'run:build looprail from the checkout and run it'
     'demo:run the dummy looprail in web mode'
     'branch:update the local main branch'
+    'diff:print the checkout patch against a remote branch'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
   case $state in
@@ -51,6 +52,10 @@ _looprail_dev() {
           _arguments '1:demo:(home parallel foreach wave state)' ;;
         hook) _arguments '1:hook:(pre-commit pre-push)' ;;
         branch) _arguments '1:action:(update-main)' ;;
+        diff)
+          local -a branches
+          branches=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes)"})
+          _arguments '1:remote branch:($branches)' ;;
       esac ;;
   esac
 }

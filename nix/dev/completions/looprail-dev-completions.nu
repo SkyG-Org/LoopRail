@@ -45,3 +45,9 @@ export extern "looprail-dev demo" [
 ]
 export extern "looprail-dev branch" []
 export extern "looprail-dev branch update-main" []
+def "nu-complete looprail-dev remote branches" [] {
+  ^git for-each-ref '--format=%(refname:lstrip=2)' refs/remotes | lines
+}
+export extern "looprail-dev diff" [
+  remote_branch?: string@"nu-complete looprail-dev remote branches"
+]
