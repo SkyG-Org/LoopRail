@@ -31,6 +31,8 @@ type fakeRun struct {
 	plays, log, prompts, gate string
 	// steps is more of the file's text, after its step a.
 	steps string
+	// agent, when set, is the operator's command in place of the fake's.
+	agent []string
 
 	mu     sync.Mutex
 	events []engine.OperatorEvent
@@ -69,7 +71,10 @@ func (r *fakeRun) respond(text string) acptest.PlayCall {
 // start makes the run's operator, its agent the fake playing the plays.
 func (r *fakeRun) start(cfg Config) *Operator {
 	r.t.Helper()
-	argv := acptest.Command(r.t, "TestFakeAgent", "-play", r.plays, "-log", r.log, "-prompts", r.prompts)
+	argv := r.agent
+	if argv == nil {
+		argv = acptest.Command(r.t, "TestFakeAgent", "-play", r.plays, "-log", r.log, "-prompts", r.prompts)
+	}
 	quoted := make([]string, len(argv))
 	for i, a := range argv {
 		quoted[i] = strconv.Quote(a)
