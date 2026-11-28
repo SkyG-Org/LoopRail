@@ -7,6 +7,7 @@ import "testing"
 // box and, once the run ended, Self-reflect, each stoppable, as
 // testdata/live-operator.js checks.
 func TestLiveOperator(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-operator.js")
 }
 
@@ -14,6 +15,7 @@ func TestLiveOperator(t *testing.T) {
 // looprail stopped serving it and greys out Self-reflect, the ask box and
 // the title, as testdata/live-gone.js checks.
 func TestLiveGone(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-gone.js")
 }
 
@@ -21,6 +23,7 @@ func TestLiveGone(t *testing.T) {
 // looprail's name, and its header as before while there is none, as
 // testdata/live-title.js checks.
 func TestLiveTitle(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-title.js")
 }
 
@@ -29,5 +32,6 @@ func TestLiveTitle(t *testing.T) {
 // Ask Operator view, Stop, a reload mid-turn, and the swap to its
 // response, as testdata/live-opwork.js checks.
 func TestLiveOperatorWork(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-opwork.js")
 }
