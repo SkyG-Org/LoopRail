@@ -13,6 +13,7 @@ looprail-dev check list
 looprail-dev hook pre-commit|pre-push
 looprail-dev auto-fix list|all|<group>|<fixer>
 looprail-dev branch update-main
+looprail-dev diff [remote/branch]
 looprail-dev lint go|nix|all [--watch]
 looprail-dev test unit|affected|race|all [--json] [--state]
 looprail-dev gen spec|pages|all [--check]

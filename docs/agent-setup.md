@@ -82,8 +82,10 @@ brief = "brief.md"
 ## pi
 
 - **Install.** Two programs, both on `PATH`: pi itself and the [pi ACP adapter](https://github.com/svkozak/pi-acp). The adapter's README installs them with `npm install -g @earendil-works/pi-coding-agent` and `npm install -g pi-acp`, on Node.js 22 or later. Set up pi's providers and keys in pi itself.
+  - In this repo, `nix develop` puts both on `PATH`. Its `pi-acp` starts pi with [Command Code's provider](https://github.com/patlux/pi-commandcode-provider) loaded, which reads its key from pi's login or `COMMAND_CODE_API_KEY`. The `pi` on `PATH` does not load it.
 - **Picked up as.** Provider `pi`, which resolves to `pi-acp`. Write it inline or on an llm row.
-- **Model.** A name the adapter offers. Unset, its default applies.
+- **Model.** A name the adapter offers, `<pi provider>/<model>`, such as `commandcode/thinkingmachines/inkling-2-mini`. Unset, its default applies.
+- **Config.** `thought_level`, pi's thinking level, such as `config = { thought_level = "high" }`.
 
 ```toml
 [metadata]
@@ -101,6 +103,7 @@ brief = "brief.md"
 - **Limits.**
   - `pi-acp` runs `pi`, so a missing `pi` fails the session's start, not the load.
   - Its steps count against the `agent.pi-acp` [limit](spec/limits.md).
+  - pi-acp 0.0.35 drops the MCP servers looprail gives the session, so pi has none of their tools. pi cannot be the [operator](spec/operator.md), whose tools are an MCP server.
 
 ## goose
 
@@ -197,6 +200,7 @@ brief = "brief.md"
   - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` inline or on an llm row, as [Harnesses](spec/providers.md#harnesses) says;
   - an inline `agent = { command = [...] }`, started afresh for every prompt;
   - `command` on an llm row, which replaces the provider's own harness.
+- **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `thinkingmachines/inkling-2-mini`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
 - **Another HTTP backend.** On an llm row only: `openai`, `openrouter`, `openai-compatible`, which needs `endpoint`, or `commandcode`. `auth_env` names the variable that holds the key. [HTTP providers](spec/providers.md#http-providers) lists each default endpoint and key variable, and shows a file with one.
 
 ```toml

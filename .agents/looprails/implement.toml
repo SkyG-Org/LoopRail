@@ -49,21 +49,10 @@ llm = [
 
 [agents.operator]
 lifetime = "run"
-llm = [
-  {
-    provider = "claude",
-    model = "claude-haiku-5-5"
-  },
-  {
-    provider = "codex",
-    model = "gpt-6.2-sol",
-    config = { reasoning_effort = "high" }
-  },
-  {
-    provider = "grok",
-    model = "grok-4.5"
-  },
-]
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
 
 [operator]
 agent = { name = "operator" }
