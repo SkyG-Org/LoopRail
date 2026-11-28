@@ -150,6 +150,7 @@ var files = func() map[string]lrinfo.File {
 		"glossary.md":         {Home: "glossary", Prefix: "glossary-"},
 		"examples.md":         {Home: "examples", Prefix: "examples-"},
 		"running.md":          {Home: "ways-to-run-one"},
+		"web-server.md":       {Home: "routes"},
 		"cli.md":              {Home: "commands"},
 		"operator.md":         {Home: "what-the-operator-is"},
 		"run-folder.md":       {Home: "the-runs-folder"},
@@ -169,7 +170,7 @@ var files = func() map[string]lrinfo.File {
 }()
 
 // usageFiles are the hand-written guides whose sections the page shows.
-var usageFiles = []string{"../README.md", "../docs/running.md", "../docs/operator.md", "../docs/run-folder.md", "../docs/cli.md"}
+var usageFiles = []string{"../README.md", "../docs/running.md", "../docs/web-server.md", "../docs/operator.md", "../docs/run-folder.md", "../docs/cli.md"}
 
 // wholeFiles are the hand-written guides the page shows as one section
 // each, their headings one level down.
@@ -190,6 +191,7 @@ var usageGroups = []lrinfo.Nav{
 		{ID: "ways-to-run-one"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"},
 		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"},
 	}},
+	{Label: "The --web server", Sub: []lrinfo.Nav{{ID: "routes"}, {ID: "the-operators-replies-and-content"}}},
 	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
 		{ID: "examples"}, {ID: "answering-a-failure"}, {ID: "changing-a-step-for-one-run"},
 	}},
@@ -224,7 +226,7 @@ var bar = []lrinfo.Link{
 }
 
 // lead is the banner's first words: what a looprail is, in plain words. The
-// first paragraph of README.md's Summary says the same.
+// first paragraph of README.md, above its Summary, says the same.
 const lead = "Tired of agents skipping steps, babysitting CI, or ignoring failed checks? Looprail is for you! Enforcing every check and resume where it stopped."
 
 // specGroup is the group of the contents a section of the file format goes
@@ -542,7 +544,7 @@ func toolCards(tools []mcpserver.Tool) string {
 			b.WriteString("</tbody>\n</table></div>\n")
 		}
 		if t.Example != "" {
-			fmt.Fprintf(&b, "%s%s</code></pre>\n", lrinfo.CodeOpen("json"), lrinfo.Esc(t.Example))
+			fmt.Fprintf(&b, "%s%s%s\n", lrinfo.CodeOpen("json"), lrinfo.Esc(t.Example), lrinfo.CodeClose("json"))
 		}
 		b.WriteString("</div>\n</article>\n")
 	}
@@ -579,7 +581,7 @@ func messageCards(msgs []events.Message, dir string) string {
 		}
 		fmt.Fprintf(&b, "<article class=\"card\" id=\"%s-%s\" data-kind=\"%s\" data-name=\"%s\">\n<header><h3>%s</h3><span class=\"also\">%s</span><span class=\"badge %s\">%s</span></header>\n<div class=\"body\">\n<p>%s</p>\n",
 			dir, lrinfo.Esc(m.Name), kind, lrinfo.Esc(m.Name), lrinfo.Esc(m.Name), flow, dir, kind, text.Inline(m.When))
-		fmt.Fprintf(&b, "%s%s</code></pre>\n", lrinfo.CodeOpen("json"), lrinfo.Esc(m.Example))
+		fmt.Fprintf(&b, "%s%s%s\n", lrinfo.CodeOpen("json"), lrinfo.Esc(m.Example), lrinfo.CodeClose("json"))
 		fields := "fields"
 		if len(m.Fields) == 1 {
 			fields = "field"
