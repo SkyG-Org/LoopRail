@@ -3,12 +3,17 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 func doctor(t *testing.T, path string) (int, string, string) {
@@ -131,27 +136,58 @@ provider = "jev"
 	}
 }
 
-func TestDoctorNamedAgent(t *testing.T) {
+func TestNixToolReports(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		present []string
+	}{
+		{"both present", []string{"nix", "nix-shell"}},
+		{"only nix", []string{"nix"}},
+		{"both absent", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			bin := t.TempDir()
+			for _, tool := range tt.present {
+				writeExec(t, filepath.Join(bin, tool))
+			}
+			t.Setenv("PATH", bin)
+			var want []nixToolReport
+			for _, tool := range []string{"nix", "nix-shell"} {
+				r := nixToolReport{Tool: tool}
+				if slices.Contains(tt.present, tool) {
+					r.Found, r.Path = true, filepath.Join(bin, tool)
+				}
+				want = append(want, r)
+			}
+			if got := nixToolReports(); !reflect.DeepEqual(got, want) {
+				t.Errorf("got %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func writeExec(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDoctorRowChoice(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
-	text := func(model string) string {
-		return fmt.Sprintf(`
+	writeFile(t, filepath.Join(dir, "brief.md"), "x")
+	wf := filepath.Join(dir, "wf.toml")
+	writeFile(t, wf, `
 [metadata]
 spec_version = "0.1.0"
 name = "d"
-
-[harnesses.claude]
-command = %s
-
-[harnesses.codex]
-command = %s
 
 [agents.coder]
 lifetime = "step"
 
 [[agents.coder.llm]]
 provider = "claude"
-model = %q
+model = "claude-opus-5-5"
 
 [[agents.coder.llm]]
 provider = "codex"
@@ -161,32 +197,63 @@ kind = "agent"
 description = "Runs code."
 agent = { name = "coder" }
 brief = "brief.md"
-`, agentVector(t, "-models", "default,opus"), agentVector(t, "-models", "small"), model)
-	}
-	wf := filepath.Join(dir, "wf.toml")
-	os.WriteFile(wf, []byte(text("claude-opus-5-5")), 0o644)
-	code, out, errOut := doctor(t, wf)
-	if code != 0 || !strings.Contains(out, "ok    code: agent coder llm[0]: harness ") || !strings.Contains(out, ", model claude-opus-5-5 (alias opus)") ||
-		!strings.Contains(out, "ok    agent coder (lifetime step, steps code): llm[0] ok; llm[1] ok\n") {
-		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
-	}
-	var stdout, stderr bytes.Buffer
-	Run(context.Background(), []string{"doctor", "--json", wf}, nil, &stdout, &stderr)
-	if !strings.Contains(stdout.String(), `"pinned": "claude-opus-5-5"`) || !strings.Contains(stdout.String(), `"agent": "coder"`) {
-		t.Errorf("the JSON shows no pin:\n%s", stdout.String())
-	}
-
-	os.WriteFile(wf, []byte(text("sonnet")), 0o644)
-	code, out, _ = doctor(t, wf)
-	if code != 0 || !strings.Contains(out, "ok    code: agent coder llm[1]: harness ") ||
-		!strings.Contains(out, "ok    agent coder (lifetime step, steps code): llm[0] FAIL: ") || !strings.Contains(out, "; llm[1] ok\n") {
-		t.Errorf("a row that does not start goes on to the next: exit %d\n%s", code, out)
-	}
-
-	var pinned bytes.Buffer
-	Run(context.Background(), []string{"doctor", "--set", "@coder", "llm=1", wf}, nil, &pinned, &bytes.Buffer{})
-	if !strings.Contains(pinned.String(), "ok    agent coder (lifetime step, steps code): llm[0] -: --set @coder llm=1 pins another row; llm[1] ok\n") {
-		t.Errorf("--set @coder llm=1:\n%s", pinned.String())
+`)
+	for _, tt := range []struct {
+		name, set, fail string
+		row             int
+		pinned, rows    string
+		probed          []string
+	}{
+		{"row 0 starts", "", "", 0, "claude-opus-5-5", "ok ok", []string{"claude", "codex"}},
+		{"a failing row 0 goes on to row 1", "", "claude", 1, "", "FAIL ok", []string{"claude", "codex"}},
+		{"--set @coder llm=1 pins another row", "llm=1", "", 1, "", "-:--set @coder llm=1 pins another row ok", []string{"codex"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f, err := spec.Load(wf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.set != "" {
+				set, err := spec.ParseSet("@coder", tt.set)
+				if err == nil {
+					err = f.ApplySets(spec.Sets{"@coder": set})
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			var probed []string
+			rc := rowChecker{done: map[string]rowResult{}, probe: func(_ context.Context, _ *namedUse, row spec.LLM) rowResult {
+				probed = append(probed, row.Provider)
+				if row.Provider == tt.fail {
+					return rowResult{command: []string{row.Provider}, err: errors.New("model not offered")}
+				}
+				return rowResult{command: []string{row.Provider}}
+			}}
+			uses := rc.named(context.Background(), f)
+			s := namedReports(uses)[0]
+			if !s.OK || s.LLM == nil || *s.LLM != tt.row || s.Pinned != tt.pinned {
+				t.Errorf("step %+v", s)
+			}
+			a := namedAgentReports(uses)[0]
+			var rows []string
+			for _, l := range a.LLM {
+				switch {
+				case !l.Checked:
+					rows = append(rows, "-:"+l.Note)
+				case !*l.OK:
+					rows = append(rows, "FAIL")
+				default:
+					rows = append(rows, "ok")
+				}
+			}
+			if got := strings.Join(rows, " "); got != tt.rows || !a.OK || a.Row == nil || *a.Row != tt.row {
+				t.Errorf("agent %+v, rows %s", a, got)
+			}
+			if !slices.Equal(probed, tt.probed) {
+				t.Errorf("probed %v, want %v", probed, tt.probed)
+			}
+		})
 	}
 }
 

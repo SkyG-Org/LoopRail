@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -24,8 +25,11 @@ type waits struct {
 	updates []bgtask.Update
 }
 
+// spec gives s a short Grace unless it sets one. A test whose fake sends
+// what the turn waits for after end_turn sets a long one: the fake sends it
+// from another process, so how soon it arrives is not the test's to bound.
 func (w *waits) spec(s Spec) Spec {
-	s.Final, s.Grace = endsWithJSON, 50*time.Millisecond
+	s.Final, s.Grace = endsWithJSON, cmp.Or(s.Grace, 50*time.Millisecond)
 	s.OnWaiting = func(text string) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -69,7 +73,7 @@ func TestTheClientDeclaresAsyncTasks(t *testing.T) {
 // and OnTask.
 func TestTheTurnWaitsForABackgroundTaskAndItsAutonomousTurn(t *testing.T) {
 	w := &waits{}
-	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: time.Minute}), "-air",
+	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: time.Minute, Grace: time.Minute}), "-air",
 		"-before", acptest.Script("spawn:b1:shell:looprail-dev test affected"),
 		"-reply", "I'll wait for the background notification.",
 		"-after", acptest.Script("state:b1:completed", "turn:1", "say:The tests pass.\n", `say:{"ok":`, `say:true}`, "turn-end:1"))
@@ -100,11 +104,17 @@ func TestTheTurnWaitsForABackgroundTaskAndItsAutonomousTurn(t *testing.T) {
 // bgtask's tests feed the tracker updates in that order. This one adds that a
 // real ACP session delivers them so, after end_turn, and that Session.Prompt
 // still returns the message that ends in the JSON.
+//
+// The reply is not Final, so the turn waits Grace for a task to be reported.
+// The task's end starts an autonomous turn, which the adapter announces, as
+// claude-agent-acp does from 0.99, and which says nothing: its end ends the
+// wait, so the long Grace is never sat out.
 func TestTheTurnWaitsForATaskReportedAfterEndTurn(t *testing.T) {
 	w := &waits{}
-	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: time.Minute}), "-air",
+	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: time.Minute, Grace: time.Minute}), "-air",
 		"-reply", "I'm waiting for the six repeated test runs.",
-		"-after", acptest.Script("spawn:b1:shell:go test -count=6", "say:All six passed.\n", `say:{"ok":true}`, "state:b1:completed"))
+		"-after", acptest.Script("spawn:b1:shell:go test -count=6", "say:All six passed.\n", `say:{"ok":true}`, "state:b1:completed",
+			"turn:1", "turn-end:1"))
 	if err != nil {
 		t.Fatal(err)
 	}

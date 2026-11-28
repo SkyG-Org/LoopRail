@@ -1,9 +1,14 @@
 package rundir
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 func TestMismatchBriefs(t *testing.T) {
@@ -87,5 +92,162 @@ func TestCheckpointRecordsSpecVersions(t *testing.T) {
 	}
 	if cp.SpecVersion != "0.1.0" || cp.SpecVersions["a.toml"] != "0.1.0" {
 		t.Errorf("read back spec version %q and %v", cp.SpecVersion, cp.SpecVersions)
+	}
+}
+
+const briefedParent = `
+[metadata]
+spec_version = "0.1.0"
+name = "parent"
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = ["a"], model = "m1" }
+brief = "main.md"
+
+[[step.fix]]
+kind = "agent"
+description = "Runs fix."
+needs = ["code"]
+agent = { command = ["a"], model = "m1" }
+brief = "failover.md"
+failover = "agent"
+
+[[step.slugs]]
+kind = "shell"
+description = "Runs slugs."
+run = ["""echo '{"items":[{"slug":"x"}]}' > $LOOPRAIL_OUTPUTS"""]
+
+[step.slugs.outputs]
+items = { type = "list", description = "The items." }
+
+[[step.plain]]
+kind = "looprail"
+description = "Runs plain."
+looprail = "plain/child.toml"
+for_each = "{{ steps.slugs.outputs.items }}"
+needs = ["slugs"]
+
+[[step.over]]
+kind = "looprail"
+description = "Runs over."
+looprail = "over/child.toml"
+for_each = "{{ steps.slugs.outputs.items }}"
+needs = ["slugs"]
+
+[[step.over.override]]
+match = { slug = "x" }
+agent = { command = ["b"], model = "m2" }
+`
+
+const briefedChild = `
+[metadata]
+spec_version = "0.1.0"
+name = "child"
+
+[inputs.static]
+slug = { type = "string", description = "The slug." }
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { command = ["a"], model = "m1" }
+brief = "brief.md"
+`
+
+func TestHeadRecordsEveryBrief(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, text string) string {
+		t.Helper()
+		path := filepath.Join(dir, rel)
+		writeFile(t, path, text)
+		return path
+	}
+	wf := write("parent.toml", briefedParent)
+	write("plain/child.toml", briefedChild)
+	write("over/child.toml", briefedChild)
+	briefs := []struct{ kind, path string }{
+		{"main", write("main.md", "Change it.\n")},
+		{"failover", write("failover.md", "Fix it.\n")},
+		{"child", write("plain/brief.md", "Change {{ inputs.slug }}.\n")},
+		{"overridden child", write("over/brief.md", "Change {{ inputs.slug }}.\n")},
+	}
+	head := func() Checkpoint {
+		t.Helper()
+		f, err := spec.Load(wf)
+		if err == nil {
+			err = f.LoadRuns(dir)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Head(f, map[string]any{})
+	}
+
+	was := head()
+	if len(was.Briefs) != len(briefs) {
+		t.Errorf("Head records %d briefs, want %d: %v", len(was.Briefs), len(briefs), was.Briefs)
+	}
+	for _, b := range briefs {
+		if was.Briefs[b.path] == "" {
+			t.Errorf("Head records no hash of the %s brief %s: %v", b.kind, b.path, was.Briefs)
+		}
+	}
+	w := &CheckpointWriter{Dir: t.TempDir(), Head: was}
+	if err := w.Save(engine.Checkpoint{}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := ReadCheckpoint(w.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := saved.Mismatch(head()); got != "" {
+		t.Errorf("an unchanged run: %q", got)
+	}
+
+	for _, b := range briefs {
+		text, err := os.ReadFile(b.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, b.path, "Change it differently.\n")
+		want := fmt.Sprintf("the brief %s changed since the checkpoint", b.path)
+		if got := saved.Mismatch(head()); got != want {
+			t.Errorf("the %s brief changed: %q, want %q", b.kind, got, want)
+		}
+		writeFile(t, b.path, string(text))
+	}
+
+	path := filepath.Join(w.Dir, CheckpointFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := map[string]any{}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatal(err)
+	}
+	delete(raw, "briefs")
+	if data, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, string(data))
+	old, err := ReadCheckpoint(w.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "the checkpoint was saved by an older looprail that did not record briefs, so use --fresh"; old.Mismatch(head()) != want {
+		t.Errorf("a checkpoint without briefs: %q, want %q", old.Mismatch(head()), want)
+	}
+}
+
+func writeFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -435,74 +435,92 @@ ask = "Go on?"
 	return r, q
 }
 
-func TestWebRefusesPostsFromElsewhere(t *testing.T) {
+// TestWebServesAWaitingRun starts one run that waits at its question and
+// checks what run --web serves while it waits, then answers it.
+func TestWebServesAWaitingRun(t *testing.T) {
 	r, q := waitingRun(t, context.Background())
-	body := `{"reply":"answer","id":"` + q["id"].(string) + `","text":"yes"}`
-	post := func(to string, header map[string]string) *http.Request {
-		req, _ := http.NewRequest(http.MethodPost, to, strings.NewReader(body))
-		for k, v := range header {
-			if k == "Host" {
-				req.Host = v
-				continue
+	t.Run("it refuses posts from elsewhere", func(t *testing.T) {
+		body := `{"reply":"answer","id":"` + q["id"].(string) + `","text":"yes"}`
+		post := func(to string, header map[string]string) *http.Request {
+			req, _ := http.NewRequest(http.MethodPost, to, strings.NewReader(body))
+			for k, v := range header {
+				if k == "Host" {
+					req.Host = v
+					continue
+				}
+				req.Header.Set(k, v)
 			}
-			req.Header.Set(k, v)
+			return req
 		}
-		return req
-	}
-	u, err := url.Parse(r.url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	host := u.Host
-	asJSON := map[string]string{"Content-Type": "application/json"}
-	for _, c := range []struct {
-		name string
-		req  *http.Request
-		want int
-	}{
-		{"another site's origin", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Origin": "http://evil.example"}), http.StatusForbidden},
-		{"a cross-site fetch", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"}), http.StatusForbidden},
-		{"a plain form", post(r.url+"reply", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}), http.StatusForbidden},
-		{"another host name", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Host": "evil.example:" + u.Port()}), http.StatusMisdirectedRequest},
-		{"no token", post("http://"+host+"/reply", asJSON), http.StatusNotFound},
-		{"a wrong token", post("http://"+host+"/0123456789abcdef0123456789abcdef/reply", asJSON), http.StatusNotFound},
-	} {
-		if code, _ := do(t, c.req); code != c.want {
-			t.Errorf("%s: %d, want %d", c.name, code, c.want)
+		u, err := url.Parse(r.url)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	late := follow(t, r.url)
-	snap := late.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
-	if reqs := snap["requests"].([]any); len(reqs) != 1 {
-		t.Fatalf("a refused post answered the question: %v", reqs)
-	}
+		host := u.Host
+		asJSON := map[string]string{"Content-Type": "application/json"}
+		for _, c := range []struct {
+			name string
+			req  *http.Request
+			want int
+		}{
+			{"another site's origin", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Origin": "http://evil.example"}), http.StatusForbidden},
+			{"a cross-site fetch", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"}), http.StatusForbidden},
+			{"a plain form", post(r.url+"reply", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}), http.StatusForbidden},
+			{"another host name", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Host": "evil.example:" + u.Port()}), http.StatusMisdirectedRequest},
+			{"no token", post("http://"+host+"/reply", asJSON), http.StatusNotFound},
+			{"a wrong token", post("http://"+host+"/0123456789abcdef0123456789abcdef/reply", asJSON), http.StatusNotFound},
+		} {
+			if code, _ := do(t, c.req); code != c.want {
+				t.Errorf("%s: %d, want %d", c.name, code, c.want)
+			}
+		}
+		late := follow(t, r.url)
+		snap := late.find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+		if reqs := snap["requests"].([]any); len(reqs) != 1 {
+			t.Fatalf("a refused post answered the question: %v", reqs)
+		}
+	})
+	t.Run("a late client gets the state", func(t *testing.T) {
+		snap := follow(t, r.url).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+		steps := map[string]string{}
+		for _, s := range snap["steps"].([]any) {
+			s := s.(map[string]any)
+			steps[s["name"].(string)] = s["status"].(string)
+		}
+		if steps["first"] != "passed" || steps["ask"] != "running" {
+			t.Errorf("snapshot steps %v", steps)
+		}
+		reqs := snap["requests"].([]any)
+		if len(reqs) != 1 || reqs[0].(map[string]any)["id"] != q["id"] || reqs[0].(map[string]any)["ask"] != "Go on?" {
+			t.Errorf("snapshot requests %v", reqs)
+		}
+		if run := snap["run"].(map[string]any); run["state"] != "running" {
+			t.Errorf("snapshot run %v", run)
+		}
+	})
+	t.Run("it shows where the run is", func(t *testing.T) {
+		resp, err := http.Get(r.url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if !bytes.Contains(page, []byte(`class="rundir"`)) || !bytes.Contains(page, []byte(`class="runcheckpoint"`)) {
+			t.Errorf("the page has no place for the run folder and checkpoint")
+		}
+		if !bytes.Contains(page, []byte("Served by looprail run --web from")) || !bytes.Contains(page, []byte(`id="theme-toggle"`)) {
+			t.Error("run --web did not serve the live Line page")
+		}
+		snap := follow(t, r.url).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
+		run := snap["run"].(map[string]any)
+		dir, _ := run["dir"].(string)
+		if !filepath.IsAbs(dir) || filepath.Base(dir) != "run" || run["checkpoint"] != filepath.Join(dir, "checkpoint.json") {
+			t.Errorf("snapshot run %v", run)
+		}
+	})
 	if code, _ := r.post(map[string]any{"id": q["id"], "text": "yes"}); code != http.StatusOK {
 		t.Fatalf("the page's own post: %d", code)
 	}
-	if res := r.exit(); res.code != 0 {
-		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
-	}
-}
-
-func TestWebLateClientGetsTheState(t *testing.T) {
-	r, q := waitingRun(t, context.Background())
-	snap := follow(t, r.url).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
-	steps := map[string]string{}
-	for _, s := range snap["steps"].([]any) {
-		s := s.(map[string]any)
-		steps[s["name"].(string)] = s["status"].(string)
-	}
-	if steps["first"] != "passed" || steps["ask"] != "running" {
-		t.Errorf("snapshot steps %v", steps)
-	}
-	reqs := snap["requests"].([]any)
-	if len(reqs) != 1 || reqs[0].(map[string]any)["id"] != q["id"] || reqs[0].(map[string]any)["ask"] != "Go on?" {
-		t.Errorf("snapshot requests %v", reqs)
-	}
-	if run := snap["run"].(map[string]any); run["state"] != "running" {
-		t.Errorf("snapshot run %v", run)
-	}
-	r.post(map[string]any{"id": q["id"], "text": "yes"})
 	if res := r.exit(); res.code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
 	}
@@ -555,32 +573,6 @@ func TestWebAddr(t *testing.T) {
 		if _, err := webAddr(in); err == nil {
 			t.Errorf("webAddr(%q) took a host that is not loopback", in)
 		}
-	}
-}
-
-func TestWebShowsWhereTheRunIs(t *testing.T) {
-	r, q := waitingRun(t, context.Background())
-	resp, err := http.Get(r.url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if !bytes.Contains(page, []byte(`class="rundir"`)) || !bytes.Contains(page, []byte(`class="runcheckpoint"`)) {
-		t.Errorf("the page has no place for the run folder and checkpoint")
-	}
-	if !bytes.Contains(page, []byte("Served by looprail run --web from")) || !bytes.Contains(page, []byte(`id="theme-toggle"`)) {
-		t.Error("run --web did not serve the live Line page")
-	}
-	snap := follow(t, r.url).find(t, "the snapshot", func(m map[string]any) bool { return m["type"] == "snapshot" })
-	run := snap["run"].(map[string]any)
-	dir, _ := run["dir"].(string)
-	if !filepath.IsAbs(dir) || filepath.Base(dir) != "run" || run["checkpoint"] != filepath.Join(dir, "checkpoint.json") {
-		t.Errorf("snapshot run %v", run)
-	}
-	r.post(map[string]any{"id": q["id"], "text": "yes"})
-	if res := r.exit(); res.code != 0 {
-		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
 	}
 }
 
