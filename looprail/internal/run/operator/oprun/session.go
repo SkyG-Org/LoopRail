@@ -58,6 +58,10 @@ type session struct {
 	// used is the size of its context, and size its window's, as the
 	// harness last reported them.
 	used, size int
+	// pending is the lines of the compactions it made while no turn was in
+	// progress, which its next turn starts with. A session that closes with
+	// some drops them: they are in its harness.log.
+	pending []string
 }
 
 func (s *session) current() *turnState {
@@ -66,15 +70,38 @@ func (s *session) current() *turnState {
 	return s.cur
 }
 
+// setCurrent makes t its turn in progress, nil for none. A turn starts
+// with the lines of the compactions made since the last one, before any
+// line its hooks hear.
 func (s *session) setCurrent(t *turnState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if t != nil {
+		for _, line := range s.pending {
+			t.tr.add("looprail", line, false)
+		}
+		s.pending = nil
+	}
 	s.cur = t
 }
 
 func (s *session) hear(kind, text string, chunk bool) {
 	if t := s.current(); t != nil {
 		t.tr.add(kind, text, chunk)
+	}
+}
+
+// compacted adds the line of a compaction to its turn in progress, or keeps
+// it for its next turn when none is.
+func (s *session) compacted(c harness.Compaction) {
+	s.mu.Lock()
+	t := s.cur
+	if t == nil {
+		s.pending = append(s.pending, c.Line())
+	}
+	s.mu.Unlock()
+	if t != nil {
+		t.tr.add("looprail", c.Line(), false)
 	}
 }
 
@@ -116,7 +143,8 @@ func (o *Operator) open(ctx context.Context) (*session, error) {
 				t.cancel(errTurnTokens)
 			}
 		},
-		Stderr: s.stderr,
+		OnCompaction: s.compacted,
+		Stderr:       s.stderr,
 	})
 	if err != nil {
 		s.closeLog()
