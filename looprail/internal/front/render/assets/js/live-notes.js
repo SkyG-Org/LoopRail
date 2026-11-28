@@ -50,7 +50,6 @@ window.LooprailKit.ready(function () {
   function shown(e) { return !e.closest('[hidden]'); }
   function keysOf(e) { return e.dataset.node !== undefined ? [e.dataset.node] : (e.dataset.nodes || e.dataset.hides || '').split(' ').filter(Boolean); }
   function stateOf(e) { var m = /(?:^|\s)st-([a-z]+)/.exec(e.className); return m ? m[1] : ''; }
-  function short(parts) { return parts.length > 2 ? '…/' + parts.slice(-2).join('/') : parts.join('/'); }
 
   // ---- what a note says
 
@@ -97,9 +96,9 @@ window.LooprailKit.ready(function () {
   function newest(ks, base, max) {
     var out = [];
     ks.forEach(function (k) {
-      R.rows(k).forEach(function (w) { out.push({ w: w, path: base !== k ? short(R.crumbs(w.key, base)) : '' }); });
+      R.rows(k).forEach(function (w) { out.push({ w: w, path: base !== k ? Kit.short(R.crumbs(w.key, base)) : '' }); });
       var up = R.latest(k);
-      if (up) out.push({ w: up.row, path: short(R.crumbs(up.row.key, base)) });
+      if (up) out.push({ w: up.row, path: Kit.short(R.crumbs(up.row.key, base)) });
     });
     var seen = new Set();
     out = out.filter(function (x) { if (seen.has(x.w)) return false; seen.add(x.w); return true; });
