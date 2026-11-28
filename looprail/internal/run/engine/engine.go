@@ -417,7 +417,9 @@ func (a Answer) Stops() bool {
 	return IsStop(a.Text)
 }
 
-// Attention asks a person a question and returns the answer.
+// Attention asks a person a question and returns the answer. Each failed
+// step asks from a goroutine of its own, so steps that fail at once call Ask
+// at once.
 type Attention interface {
 	Ask(context.Context, Question) (Answer, error)
 }
