@@ -823,6 +823,16 @@ type watchingFront struct {
 	*watcher
 }
 
+// Ask closes the run when its operator asks whether to finish the turns
+// still queued as the run ended, as a person would: the run can end
+// before a worker took its first note.
+func (f watchingFront) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
+	if q.About == engine.AboutOperatorQueue {
+		return engine.Answer{Action: engine.OperatorClose}, nil
+	}
+	return f.operatorFront.Ask(ctx, q)
+}
+
 // TestTheWatcherFollowsEachTurn asks the operator of a run that ended a
 // question and finds the watcher heard the turn start, its lines live with
 // the run's secret hidden, and its end, as turn.json records it beside the

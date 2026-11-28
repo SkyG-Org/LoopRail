@@ -20,6 +20,24 @@ func (r *Reader) Output(rel string) ([]byte, error) {
 	return b, gone(rel, err)
 }
 
+// OutputFrom is what the output.log rel names holds past the byte offset
+// from.
+func (r *Reader) OutputFrom(rel string, from int64) ([]byte, error) {
+	p, err := r.path(rel)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, gone(rel, err)
+	}
+	defer f.Close()
+	if _, err := f.Seek(from, io.SeekStart); err != nil {
+		return nil, err
+	}
+	return io.ReadAll(f)
+}
+
 // FollowOutput carries what is appended to the output.log rel names past
 // the byte offset from, a piece at a time as it is written, until ctx ends,
 // when it closes. A follow from 0 carries the whole file.
