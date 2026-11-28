@@ -109,22 +109,61 @@ func TestAFailureAnswersByAction(t *testing.T) {
 	if s := h.state("ci"); s.Status != Failed || !strings.Contains(s.Error, "a person stopped the run") {
 		t.Errorf("ci %+v", s)
 	}
+}
 
-	_, code, _ = failing(t, Answer{Text: "STOP"})
-	if code != 1 {
-		t.Errorf("a plain stop: exit %d", code)
+// A refused answer is asked again, and the second answer skips.
+func TestAFailureAnswers(t *testing.T) {
+	const noAction = "the answer names no action"
+	for _, c := range []struct {
+		answer  Answer
+		code    int
+		refusal string
+	}{
+		{Answer{Action: ActionStop}, 1, ""},
+		{Answer{Action: ActionSkip, Text: "known flake"}, 0, ""},
+		{Answer{Text: "stop"}, 1, ""},
+		{Answer{Text: " STOP "}, 1, ""},
+		{Answer{Text: "continue"}, 0, noAction},
+		{Answer{Text: "skip it"}, 0, noAction},
+		{Answer{Text: "skip"}, 0, noAction},
+		{Answer{}, 0, noAction},
+		{Answer{Action: "investigate"}, 0, `"investigate" is not an action offered`},
+		{Answer{Action: "continue", Text: "go on"}, 0, `"continue" is not an action offered`},
+		{Answer{Action: ActionFeedback, Text: "fix it"}, 0, `"feedback" is not an action offered`},
+		{Answer{Action: ActionAsk}, 0, `"ask" is not an action offered`},
+	} {
+		h, code, asked := failing(t, c.answer, Answer{Action: ActionSkip})
+		wantAsked, wantAfter := 1, 1-c.code
+		if c.refusal != "" {
+			wantAsked = 2
+		}
+		if code != c.code || len(asked) != wantAsked || h.fake.calls["ci"] != 1 || h.fake.calls["after"] != wantAfter {
+			t.Errorf("%+v: exit %d, asked %d times, calls %v", c.answer, code, len(asked), h.fake.calls)
+		}
+		refused := "looprail: step ci: " + c.refusal + "; choose retry, skip, stop. Asking again.\n"
+		if got := strings.Contains(h.out.String(), refused); got != (c.refusal != "") {
+			t.Errorf("%+v: the output, refusing %v:\n%s", c.answer, got, h.out.String())
+		}
 	}
 }
 
-func TestAFailureSkipsOnlyOnAnExplicitSkip(t *testing.T) {
-	for _, a := range []Answer{{Text: "go on"}, {Text: "skip"}, {}, {Action: "investigate"}, {Action: "continue", Text: "go on"}, {Action: ActionFeedback, Text: "fix it"}, {Action: ActionAsk}} {
-		h, code, asked := failing(t, a, Answer{Action: ActionSkip})
-		if code != 0 || len(asked) != 2 || h.fake.calls["ci"] != 1 || h.fake.calls["after"] != 1 {
-			t.Errorf("%+v: exit %d, asked %d times, calls %v", a, code, len(asked), h.fake.calls)
+func TestFailureChoices(t *testing.T) {
+	for _, c := range []struct {
+		canRetry, live bool
+		want           []string
+	}{
+		{true, false, []string{"retry", "skip", "stop"}},
+		{false, false, []string{"skip", "stop"}},
+		{true, true, []string{"retry", "skip", "stop", "feedback", "ask"}},
+		{false, true, []string{"skip", "stop", "ask"}},
+	} {
+		if got := failureChoices(c.canRetry, c.live); !slices.Equal(got, c.want) {
+			t.Errorf("canRetry %v, live %v: %v, want %v", c.canRetry, c.live, got, c.want)
 		}
-		if !strings.Contains(h.out.String(), "Asking again") {
-			t.Errorf("%+v: no line says the answer was refused:\n%s", a, h.out.String())
-		}
+	}
+	failureChoices(true, true)
+	if !slices.Equal(FailureChoices, []string{"retry", "skip", "stop"}) || !slices.Equal(FinalChoices, []string{"skip", "stop"}) {
+		t.Errorf("failureChoices changed the shared lists: %v, %v", FailureChoices, FinalChoices)
 	}
 }
 
