@@ -1,10 +1,13 @@
 /* The live page: the state colours beside the palette of theme.css, each
-   light-dark(light, dark), the run bar, and the run folder and checkpoint
-   beside the title. .st-* sets --st to a state's colour. */
+   light-dark(light, dark), the run bar with its meters and stat groups,
+   and the header's identity line with its path chips. .st-* sets --st to
+   a state's colour. --sat is the one colour of a saturated limit, and
+   --on-sat the text on it. */
 :root {
   --st-pending: light-dark(#8a7360, #a8927c); --st-running: light-dark(#2f8a3e, #7fd68c);
   --st-asking: light-dark(#b8680a, #f7b955); --st-passed: light-dark(#5e6f52, #a9bf98);
   --st-failed: light-dark(#d42a20, #ff7a66); --st-skipped: light-dark(#9a8c7e, #8f8274);
+  --sat: light-dark(#9c5a00, #f5b83d); --on-sat: light-dark(#fffaf0, #2a1d05);
 }
 .st-pending { --st: var(--st-pending) } .st-running { --st: var(--st-running) } .st-asking { --st: var(--st-asking) }
 .st-passed { --st: var(--st-passed) } .st-failed { --st: var(--st-failed) } .st-skipped { --st: var(--st-skipped) }
@@ -21,20 +24,76 @@ body.over .runbar .runtext { color: var(--fg) }
 }
 .runstate::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor }
 .runstate.st-running::before { animation: live-pulse 1.6s ease-in-out infinite }
-.runclock { font-variant-numeric: tabular-nums; color: var(--fg) }
+.runbar .runtext[hidden] { display: none }
+.runclock { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--fg) }
 .freshness { font-size: .78rem }
 .freshness[data-connected="no"] { color: var(--st-asking) }
 .runbar .follow { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; cursor: pointer; color: var(--fg) }
 .runbar .follow input { accent-color: var(--accent); width: 1rem; height: 1rem; margin: 0 }
 
-.title h1 .runwhere { display: inline-flex; gap: .35rem; align-items: baseline }
-.runtitle { font-size: 1.45rem; font-weight: 750; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere }
+/* The meters: one per limit that caps, the saturated first in --sat with
+   a badge of the steps waiting, the idle dimmed. */
+.runmeters {
+  flex: 1 1 18rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; padding-left: .8rem;
+  border-left: 1px solid var(--line); font: .8rem var(--mono); font-variant-numeric: tabular-nums;
+}
+.runmeters[hidden], .runstats[hidden] { display: none }
+.meter { position: relative; display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; color: var(--fg) }
+.mbar { width: 3.5rem; height: 5px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--muted) 25%, transparent) }
+.mfill { display: block; height: 100%; border-radius: 3px; background: var(--accent) }
+.meter.idle { color: var(--muted) }
+.meter.idle .mbar { opacity: .55 }
+.meter.full { color: var(--sat); font-weight: 700 }
+.meter.full .mfill { background: var(--sat) }
+.mwait { padding: 0 .45rem; border-radius: 999px; background: var(--sat); color: var(--on-sat); font-size: .75rem; font-weight: 700 }
+.sronly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+/* The stat groups, on a row of their own under the bar. */
+.runstats {
+  order: 1; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.6rem; padding-top: .35rem;
+  border-top: 1px solid var(--line); font: .8rem var(--mono); font-variant-numeric: tabular-nums; color: var(--fg);
+}
+.stat { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; min-width: 0 }
+.slabel { font: 700 .66rem var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.stat .sw, .stat .sdot { color: var(--muted) }
+.stat .add { color: var(--st-running) }
+.stat .del { color: var(--st-failed) }
+.seg { display: inline-flex; gap: 1px; width: 6rem; height: 5px; border-radius: 3px; overflow: hidden; align-self: center }
+.seg > span { flex-basis: 0; min-width: 2px; background: var(--st) }
+
+/* The identity line: the looprail's name, the short run id, the run's
+   title and the path chips, with the description on one line under it
+   that opens to its full text. */
+.idline { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; min-width: 0 }
+.runid { font: .9rem var(--mono); color: var(--muted); white-space: nowrap }
+.runid code { color: var(--fg) }
+.runid[hidden], .runchips[hidden], .pathchip[hidden], .chiptip[hidden] { display: none }
+.runtitle { flex: 1 1 14rem; min-width: 0; font-size: 1.3rem; font-weight: 750; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere }
 .title.titled h1 { font-size: .95rem }
-.runlabel { font: 600 .68rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.runchips { display: inline-flex; flex-wrap: wrap; gap: .35rem; margin-left: auto; align-self: center }
+.pathchip {
+  min-height: 24px; padding: 0 .65rem; font: .72rem/1.4 var(--mono); color: var(--muted); cursor: pointer;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+}
+.pathchip:hover, .pathchip:focus-visible { color: var(--fg); border-color: var(--edge) }
+.pathchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.pathchip.copied { color: var(--st-running); border-color: var(--st-running) }
+.pathchip.uncopied { color: var(--st-failed); border-color: var(--st-failed) }
+.chiptip {
+  position: absolute; top: calc(100% + .35rem); left: 0; z-index: 6; width: max-content; max-width: min(36rem, 100%);
+  padding: .25rem .5rem; font: .72rem var(--mono); color: var(--fg); background: var(--card); border: 1px solid var(--line);
+  border-radius: 4px; box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 20%, transparent); overflow-wrap: anywhere; pointer-events: none;
+}
+.chipsaid { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.top .vtitle .lead[aria-expanded] { display: block; margin: .1rem 0 0; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer }
+.top .vtitle .lead[aria-expanded="true"] { white-space: normal }
+.top .vtitle .lead[aria-expanded]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px }
 
 @keyframes live-pulse { 50% { opacity: .35 } }
 @media (prefers-reduced-motion: reduce) { .runstate.st-running::before { animation: none } }
 @media (max-width: 899px) {
-  .top .path.runwhere { display: flex }
   .runbar { gap: .25rem .6rem }
+  .runmeters { order: 1; flex: 1 1 100%; padding-left: 0; border-left: 0 }
+  .runstats { order: 2; flex-direction: column; gap: .25rem }
+  .runchips { margin-left: 0 }
 }

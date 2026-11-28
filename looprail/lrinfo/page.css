@@ -653,6 +653,14 @@ pre {
     line-height: 1.55;
     max-height: 30rem;
 }
+/* A code block in a language: the figure holds the block's margin, so the
+   rules for a card's first and last child reach it. */
+figure.code {
+    margin: 0.9rem 0;
+}
+figure.code > pre {
+    margin: 0;
+}
 pre code {
     background: none;
     color: inherit;

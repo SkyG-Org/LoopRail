@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,7 +74,12 @@ func wantInstallEvent(t *testing.T, f installFixture, scope string, failed int) 
 	if !slices.Equal(harnesses, want) {
 		t.Errorf("harnesses %v, want %v", harnesses, want)
 	}
-	raw, err := json.Marshal(ev)
+	// The random id and the time can hold the fixture folder's number, as
+	// 002, by chance, and carry no path; the leak check skips them.
+	rest := maps.Clone(ev)
+	delete(rest, "id")
+	delete(rest, "at")
+	raw, err := json.Marshal(rest)
 	if err != nil {
 		t.Fatal(err)
 	}
