@@ -63,7 +63,6 @@ type options struct {
 	edit          bool
 	ask           string
 	call          string
-	toolSearch    bool
 	askTimes      int
 	runAnyway     bool
 	context       int
@@ -260,7 +259,6 @@ func serve(args []string) int {
 	fs.StringVar(&opt.announceAs, "announce-as", "", "announce the -ask call with this kind, then ask for it with its own and run it in_progress before it completes")
 	fs.IntVar(&opt.context, "context", 0, "report this context size in a usage update before replying")
 	fs.BoolVar(&opt.runAnyway, "run-anyway", false, "run the -ask call even when it is rejected")
-	fs.BoolVar(&opt.toolSearch, "tool-search", false, "ask for and start a ToolSearch call of kind other, as Claude Code does, then reply")
 	fs.StringVar(&opt.call, "call", "", "start a tool call of this kind running without asking, then wait to be cancelled")
 	fs.StringVar(&opt.write, "write", "", "write this file through the client before replying")
 	fs.BoolVar(&opt.limit, "limit", false, "refuse the prompt with a usage limit")
@@ -576,25 +574,6 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		if status == acp.ToolCallStatusInProgress {
 			<-ctx.Done()
 			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
-		}
-	}
-	if a.opt.toolSearch {
-		title, kind := "ToolSearch", acp.ToolKindOther
-		resp, err := a.client().RequestPermission(ctx, acp.RequestPermissionRequest{
-			SessionId: p.SessionId,
-			ToolCall:  acp.ToolCallUpdate{ToolCallId: "t-4", Title: &title, Kind: &kind},
-			Options: []acp.PermissionOption{
-				{OptionId: "allow", Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce},
-				{OptionId: "reject", Name: "Reject", Kind: acp.PermissionOptionKindRejectOnce},
-			},
-		})
-		if err != nil || resp.Outcome.Selected == nil || resp.Outcome.Selected.OptionId != "allow" {
-			<-ctx.Done()
-			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
-		}
-		update := acp.StartToolCall("t-4", title, acp.WithStartKind(kind))
-		if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: update}); err != nil {
-			return acp.PromptResponse{}, err
 		}
 	}
 	if a.opt.hang {

@@ -100,15 +100,17 @@ func TestWriteTextFile(t *testing.T) {
 }
 
 func TestAReadOnlyWriteFailsTheSession(t *testing.T) {
-	var failed error
-	c := &client{readOnly: true, refuse: func(err error) { failed = err }}
-	path := filepath.Join(t.TempDir(), "f.txt")
-	_, err := c.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: path, Content: "x"})
-	var perr *PermissionError
-	if !errors.As(err, &perr) || failed != err {
-		t.Fatalf("err %v, the session was told %v", err, failed)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("the file exists: %v", err)
+	for _, commands := range []bool{false, true} {
+		var failed error
+		c := &client{readOnly: true, commands: commands, refuse: func(err error) { failed = err }}
+		path := filepath.Join(t.TempDir(), "f.txt")
+		_, err := c.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: path, Content: "x"})
+		var perr *PermissionError
+		if !errors.As(err, &perr) || failed != err {
+			t.Fatalf("commands %v: err %v, the session was told %v", commands, err, failed)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("commands %v: the file exists: %v", commands, err)
+		}
 	}
 }

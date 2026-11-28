@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -561,9 +562,10 @@ func TestInstallLeavesBrokenFile(t *testing.T) {
 	}
 }
 
-// TestInstallRegistrationServes starts each registration install wrote,
-// as the harness would, and checks the server answers the handshake and
-// serves the scope it was installed for.
+// TestInstallRegistrationServes starts the registrations install wrote, as
+// the harness would, and checks the server answers the handshake and serves
+// the scope each was installed for. Registrations that run the same command
+// in the same folder share one server.
 func TestInstallRegistrationServes(t *testing.T) {
 	f := newInstallFixture(t)
 	writeProjectLooprail(t, f.project, "hello.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"hello\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
@@ -573,7 +575,7 @@ func TestInstallRegistrationServes(t *testing.T) {
 	h := func(rel string) string { return filepath.Join(f.home, rel) }
 	p := func(rel string) string { return filepath.Join(f.project, rel) }
 	elsewhere := t.TempDir()
-	for name, c := range map[string]struct {
+	entries := map[string]struct {
 		reg       registration
 		dir       string
 		want, not string
@@ -585,31 +587,54 @@ func TestInstallRegistrationServes(t *testing.T) {
 		"global goose config.yaml":   {gooseEntry(t, h(".config/goose/config.yaml")), elsewhere, "home", "hello"},
 		"global pi mcp.json":         {jsonEntry(t, h(".pi/agent/mcp.json")), elsewhere, "home", "hello"},
 		"project pi mcp.json":        {jsonEntry(t, p(".pi/mcp.json")), f.project, "hello", ""},
-	} {
-		cmd := exec.Command(c.reg.Command, c.reg.Args...)
-		cmd.Dir = c.dir
+	}
+	type server struct {
+		reg   registration
+		dir   string
+		names []string
+	}
+	var servers []*server
+	for _, name := range slices.Sorted(maps.Keys(entries)) {
+		e := entries[name]
+		i := slices.IndexFunc(servers, func(s *server) bool {
+			return s.reg.Command == e.reg.Command && slices.Equal(s.reg.Args, e.reg.Args) && s.dir == e.dir
+		})
+		if i < 0 {
+			servers = append(servers, &server{reg: e.reg, dir: e.dir})
+			i = len(servers) - 1
+		}
+		servers[i].names = append(servers[i].names, name)
+	}
+	for _, s := range servers {
+		names := strings.Join(s.names, ", ")
+		cmd := exec.Command(s.reg.Command, s.reg.Args...)
+		cmd.Dir = s.dir
 		stderr := &lockedBuffer{}
 		cmd.Stderr = stderr
 		client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 		sess, err := client.Connect(context.Background(), &mcp.CommandTransport{Command: cmd, TerminateDuration: 20 * time.Second}, nil)
 		if err != nil {
-			t.Fatalf("%s: %v\nstderr: %s", name, err, stderr)
+			t.Fatalf("%s: %v\nstderr: %s", names, err, stderr)
 		}
 		if sess.InitializeResult().ServerInfo.Name != "looprail" {
-			t.Errorf("%s: server %+v", name, sess.InitializeResult().ServerInfo)
+			t.Errorf("%s: server %+v", names, sess.InitializeResult().ServerInfo)
 		}
 		res, err := sess.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_looprails", Arguments: map[string]any{}})
 		if err != nil {
-			t.Fatalf("%s: %v", name, err)
+			t.Fatalf("%s: %v", names, err)
 		}
-		if text := resultText(res, 0); c.not != "" && strings.Contains(text, c.not+" (") {
-			t.Errorf("%s: list_looprails shows %s:\n%s", name, c.not, text)
-		}
-		if text := resultText(res, 0); !strings.Contains(text, c.want+" (") {
-			t.Errorf("%s: list_looprails does not show %s:\n%s", name, c.want, text)
+		text := resultText(res, 0)
+		for _, name := range s.names {
+			e := entries[name]
+			if e.not != "" && strings.Contains(text, e.not+" (") {
+				t.Errorf("%s: list_looprails shows %s:\n%s", name, e.not, text)
+			}
+			if !strings.Contains(text, e.want+" (") {
+				t.Errorf("%s: list_looprails does not show %s:\n%s", name, e.want, text)
+			}
 		}
 		if err := sess.Close(); err != nil {
-			t.Errorf("%s: close: %v\nstderr: %s", name, err, stderr)
+			t.Errorf("%s: close: %v\nstderr: %s", names, err, stderr)
 		}
 	}
 }

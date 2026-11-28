@@ -21,7 +21,7 @@ func (r *Reader) Output(rel string) ([]byte, error) {
 }
 
 // OutputFrom is what the output.log rel names holds past the byte offset
-// from, as it is now.
+// from.
 func (r *Reader) OutputFrom(rel string, from int64) ([]byte, error) {
 	p, err := r.path(rel)
 	if err != nil {
