@@ -3,6 +3,7 @@ package telemetry
 import (
 	"io"
 	"net/http"
+	"time"
 )
 
 type Client = client
@@ -26,6 +27,13 @@ func (c *Client) Start()             { c.start() }
 func (c *Client) Flush()             { c.flush() }
 func (c *Client) Notice(w io.Writer) { c.notice(w) }
 func (c *Client) Wait()              { c.wait() }
+
+// SendTimeoutForTest is the bound on each send of the process's client.
+func SendTimeoutForTest() time.Duration {
+	std.mu.Lock()
+	defer std.mu.Unlock()
+	return std.http.Timeout
+}
 
 func EventName(e Event) string { return e.event() }
 

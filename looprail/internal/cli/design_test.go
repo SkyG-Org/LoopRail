@@ -74,7 +74,7 @@ looprail = %q
 // A continued run whose brief changed asks with proceed, and goes on when
 // told to.
 func TestStdProceedContinuesWhenTold(t *testing.T) {
-	wf, brief := briefLooprail(t, "")
+	wf, brief := briefLooprail(t)
 	sp := stopFileMidway(t, wf)
 	writeBrief(t, brief, "Change it differently.\n")
 
