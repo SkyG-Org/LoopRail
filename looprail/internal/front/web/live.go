@@ -665,7 +665,8 @@ func (t *tailer) watch(step string, item *int, rel string, loop int, done bool) 
 }
 
 // readOutputs reads what each output.log gained, and, once its step
-// settled, what is left, so every page holds it in the same poll.
+// settled, what is left, so every page holds it in the same poll. A log
+// that could not be read is not whole, so the next poll reads it again.
 func (t *tailer) readOutputs() {
 	t.omu.Lock()
 	defer t.omu.Unlock()
@@ -674,11 +675,12 @@ func (t *tailer) readOutputs() {
 		if o.whole && o.settled {
 			continue
 		}
-		if b, err := t.reader.OutputFrom(o.rel, o.got); err == nil {
+		b, err := t.reader.OutputFrom(o.rel, o.got)
+		if err == nil {
 			o.held = append(o.held, b...)
 			o.got += int64(len(b))
 		}
-		if o.whole = o.settled; o.whole {
+		if o.whole = o.settled && err == nil; o.whole {
 			o.sure = len(o.held)
 		}
 	}
