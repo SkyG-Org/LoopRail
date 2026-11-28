@@ -133,7 +133,7 @@ func TestNestedLooprailsCheckTheirOwnVersion(t *testing.T) {
 	}{
 		{name: "child with no metadata", child: "name = \"child\"\n" + metaStep, want: "metadata: is required"},
 		{name: "same version", child: "[metadata]\nspec_version = \"0.1.0\"\nname = \"child\"\n" + metaStep, version: "0.1.0"},
-		{name: "newer than its caller", child: "[metadata]\nspec_version = \"0.1.1\"\nname = \"child\"\n" + metaStep, version: "0.1.1"},
+		{name: "newer than its caller", child: "[metadata]\nspec_version = \"0.2.0\"\nname = \"child\"\n" + metaStep, version: "0.2.0"},
 		{name: "newest", child: "[metadata]\nspec_version = \"" + Version + "\"\nname = \"child\"\n" + metaStep, version: Version},
 		{name: "too new", child: "[metadata]\nspec_version = \"" + nextMinor + "\"\nname = \"child\"\n" + metaStep, want: "metadata.spec_version: this file needs spec " + nextMinor},
 		{name: "bad format", child: "[metadata]\nspec_version = \"0.1\"\nname = \"child\"\n" + metaStep, want: `metadata.spec_version: "0.1" is not MAJOR.MINOR.PATCH`},

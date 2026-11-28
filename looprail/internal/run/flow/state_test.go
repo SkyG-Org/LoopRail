@@ -20,7 +20,7 @@ import (
 // one a pass, and the gate sends the run back to the check until none is
 // left.
 const checkFix = `[metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "check-fix"
 
 [state.errors]
@@ -118,7 +118,7 @@ func TestTheCheckFixLoopRunsUntilNoErrorIsLeft(t *testing.T) {
 func TestAParentReadsItsChildsState(t *testing.T) {
 	child := strings.Replace(checkFix, `run = ["test -f fixed-a && test -f fixed-b"]`, `run = ["true"]`, 1)
 	dir := writeLooprails(t, map[string]string{"check-fix.toml": child, "release.toml": `[metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "release"
 
 [state.open_errors]
@@ -160,7 +160,7 @@ run = ["N={{ steps.child.outputs.passes }}; test \"$N\" = 1"]
 
 func TestAChildHandsBackTheStateItEndedWith(t *testing.T) {
 	child := `[metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "child"
 
 [state.errors]
@@ -178,7 +178,7 @@ description = "The open errors."
 from = "{{ state.errors }}"
 `
 	dir := writeLooprails(t, map[string]string{"child.toml": child, "parent.toml": `[metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "parent"
 
 [state.open_errors]
@@ -217,7 +217,7 @@ run = ["F={{ each.file }}; printf 'open_errors+={\"file\": \"%s\"}\\n' \"$F\" >>
 
 func TestContinueKeepsTheStateAndFreshStartsOver(t *testing.T) {
 	dir := writeLooprails(t, map[string]string{"count.toml": `[metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "count"
 
 [state.passes]
@@ -313,7 +313,7 @@ func newStateFront() *stateFront {
 
 func TestAFrontHearsEachRunsState(t *testing.T) {
 	dir := writeLooprails(t, map[string]string{"inner.toml": `[metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "inner"
 
 [state.count]
@@ -325,7 +325,7 @@ kind = "shell"
 description = "Counts."
 run = ["echo count=1 >> $LOOPRAIL_STATE_UPDATES"]
 `, "mid.toml": `[metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "mid"
 
 [state.tries]
@@ -346,7 +346,7 @@ accept_exit = [0]
 on_fail = "checks"
 max_loops = 3
 `, "top.toml": `[metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "top"
 
 [state.rounds]
@@ -437,7 +437,7 @@ for_each = "{{ steps.list.outputs.items }}"
 
 func TestAContinuedRunsFirstStateIsTheKeptOne(t *testing.T) {
 	dir := writeLooprails(t, map[string]string{"count.toml": `[metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "count"
 
 [state.passes]

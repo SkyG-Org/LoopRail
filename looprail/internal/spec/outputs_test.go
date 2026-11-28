@@ -6,7 +6,7 @@ import (
 )
 
 const childWithOutputs = `[metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "child"
 
 [[step.build]]
@@ -156,7 +156,7 @@ func TestLooprailOutputsThroughTwoLevels(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"leaf.toml": childWithOutputs,
 		"child.toml": `[metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "middle"
 
 [[step.leaf]]
@@ -196,7 +196,7 @@ func TestLooprailOutputsBeforeTheChildLoads(t *testing.T) {
 }
 
 func TestLooprailOutputsKeepJSONOrder(t *testing.T) {
-	f, err := Parse([]byte(`{"metadata": {"spec_version": "0.1.1", "name": "j"},
+	f, err := Parse([]byte(`{"metadata": {"spec_version": "0.2.0", "name": "j"},
 "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "outputs": {"x": {"type": "string", "description": "X."}}}},
 "outputs": {"zed": {"description": "Z.", "from": "{{ steps.a.outputs.x }}"}, "alpha": {"description": "A.", "from": "{{ steps.a.outputs.x }}"}}}`), Source{Path: "j.json", JSON: true})
 	if err != nil {
@@ -208,14 +208,14 @@ func TestLooprailOutputsKeepJSONOrder(t *testing.T) {
 }
 
 func TestLooprailOutputsNeedSpec020(t *testing.T) {
-	old := strings.Replace(childWithOutputs, `spec_version = "0.1.1"`, `spec_version = "0.1.0"`, 1)
+	old := strings.Replace(childWithOutputs, `spec_version = "0.2.0"`, `spec_version = "0.1.0"`, 1)
 	_, err := Parse([]byte(old), Source{Path: "child.toml"})
 	got := sinceErrors(err)
-	want := "needs spec_version 0.1.1; this file declares 0.1.0"
+	want := "needs spec_version 0.2.0; this file declares 0.1.0"
 	if len(got) == 0 || got[0].Field != "outputs" || got[0].Msg != want {
 		t.Errorf("a 0.1.0 file with [outputs]: got %v, want outputs: %s", got, want)
 	}
 	if _, err := Parse([]byte(childWithOutputs), Source{Path: "child.toml"}); err != nil {
-		t.Errorf("a 0.1.1 file with [outputs]: %v", err)
+		t.Errorf("a 0.2.0 file with [outputs]: %v", err)
 	}
 }

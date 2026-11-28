@@ -16,8 +16,8 @@ Written as `[outputs.<name>]`. A value the looprail hands back to the looprail s
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `description` | string | yes | [0.1.1](proposals/0024.md) | One sentence on what the output holds. The calling step shows it as one of its outputs. Must not be blank. |
-| `from` | string | yes | [0.1.1](proposals/0024.md) | The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`, or an entry of the state, `{{ state.<name> }}`. Its type is the type of what it references. It needs no `needs`, since the looprail ends only once every step has settled. The value is set only when that step passed; one from the state always has the value the run ended with. |
+| `description` | string | yes | [0.2.0](proposals/0024.md) | One sentence on what the output holds. The calling step shows it as one of its outputs. Must not be blank. |
+| `from` | string | yes | [0.2.0](proposals/0024.md) | The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`, or an entry of the state, `{{ state.<name> }}`. Its type is the type of what it references. It needs no `needs`, since the looprail ends only once every step has settled. The value is set only when that step passed; one from the state always has the value the run ended with. |
 
 <a id="example-looprail-outputs"></a>**build.toml hands back what it built, and the caller reads it as an output of its looprail step.** (`looprail-outputs`) Loads.
 
@@ -42,7 +42,7 @@ run = ["upload {{ steps.build.outputs.artifact }}"]
 
 ```toml
 [metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -65,7 +65,7 @@ from = "{{ steps.compile.outputs.path }}"
 
 ```toml
 [metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -111,7 +111,7 @@ run = ["upload {{ steps.build.outputs.binary }}"]
 
 ```toml
 [metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -138,7 +138,7 @@ step.publish.run[0]: {{ steps.build.outputs.binary }}: step "build" has no outpu
 
 ```toml
 [metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]

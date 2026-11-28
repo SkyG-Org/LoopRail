@@ -12,9 +12,9 @@ Written as `[state.<name>]`. One value of the run's state, declared as an output
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `type` | string | yes | [0.1.4](proposals/0029.md) | The value's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
-| `description` | string | yes | [0.1.4](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value. Must not be blank. |
-| `default` | a value of the declared type |  | [0.1.4](proposals/0029.md) | The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one. |
+| `type` | string | yes | [0.5.0](proposals/0029.md) | The value's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
+| `description` | string | yes | [0.5.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value. Must not be blank. |
+| `default` | a value of the declared type |  | [0.5.0](proposals/0029.md) | The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one. |
 | `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
 | `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
 | `max_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's greatest length, in characters. Not below `min_length`. |
@@ -26,7 +26,7 @@ Written as `[state.<name>]`. One value of the run's state, declared as an output
 
 ```toml
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "check-fix"
 
 [state.errors]
@@ -78,7 +78,7 @@ Read errors with state_get, fix each one, and set errors with state_set to the o
 
 ```toml
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "review"
 
 [state.mode]
@@ -136,14 +136,14 @@ Written as `state_update = { ... }`, on a step of any kind. Which of the step's 
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `set` | table of `<state>` to string |  | [0.1.5](proposals/0032.md) | A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with nothing around it. The output's value replaces the state's, so both have the same type. A step with `for_each` may not set it, since each item would replace the last. Must not be empty. |
-| `append` | list of table of `<state>` to string |  | [0.1.5](proposals/0032.md) | Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state. Must not be empty. Each entry: must not be empty. |
+| `set` | table of `<state>` to string |  | [0.6.0](proposals/0032.md) | A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with nothing around it. The output's value replaces the state's, so both have the same type. A step with `for_each` may not set it, since each item would replace the last. Must not be empty. |
+| `append` | list of table of `<state>` to string |  | [0.6.0](proposals/0032.md) | Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state. Must not be empty. Each entry: must not be empty. |
 
 <a id="example-state-from-a-looprail"></a>**A parent that runs the checks as a looprail, keeps what failed in the state, and sends the run back to the coder until nothing does. A round with no failure sets the list empty, so the gate passes.** (`state-from-a-looprail`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "fix-until-green"
 
 [state.failures]
@@ -180,7 +180,7 @@ max_loops = 100
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "checks"
 
 [[step.check]]
@@ -206,7 +206,7 @@ Implement the task. Read failures with state_get, and fix each one.
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "lint-all"
 
 [state.problems]

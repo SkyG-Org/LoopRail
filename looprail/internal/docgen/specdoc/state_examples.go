@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	exStateTop   = "\n[metadata]\nspec_version = \"0.1.4\"\nname = \"x\"\n"
+	exStateTop   = "\n[metadata]\nspec_version = \"0.5.0\"\nname = \"x\"\n"
 	exStatePass  = "\n[state.passes]\ntype = \"int\"\ndescription = \"How many times the check ran.\"\n"
 	exStateCheck = "\n[[step.check]]\nkind = \"shell\"\ndescription = \"Runs the checks.\"\n"
 )
@@ -20,7 +20,7 @@ var stateExamples = []example{
 		Title: "A check that keeps the errors it finds, an agent that fixes them and clears what it fixed, and a gate that reads the state and sends the run back to the check until none is left. The file hands the errors still open back to a looprail step that runs it.",
 		TOML: `
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "check-fix"
 
 [state.errors]
@@ -68,7 +68,7 @@ from = "{{ state.errors }}"
 		Title: "Defaults. An enum needs one; the other types start empty without it. A `when` compares an enum against its values, and a `for_each` over a list knows its items' fields.",
 		TOML: `
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "review"
 
 [state.mode]
@@ -99,7 +99,7 @@ run = ["review {{ each.path }}"]
 	{Name: "no-such-state", Rule: "no-such-state", TOML: exStateTop + exStatePass + exStateCheck + "run = [\"echo {{ state.nope }}\"]\n", Err: `step.check.run[0]: {{ state.nope }}: no state is named "nope"`},
 	{Name: "state-ref-form", Rule: "state-ref-form", TOML: exStateTop + exStatePass + exStateCheck + "run = [\"echo {{ state }}\"]\n", Err: "step.check.run[0]: {{ state }}: write a value of the state as state.<name>"},
 	{Name: "state-output-from", Rule: "no-such-state", TOML: exStateTop + exStatePass + exStateCheck + "run = [\"true\"]\n\n[outputs.passes]\ndescription = \"How many times the check ran.\"\nfrom = \"{{ state.runs }}\"\n", Err: `outputs.passes.from: {{ state.runs }}: no state is named "runs"`},
-	{Name: "state-spec-since", Rule: "spec-since", TOML: exTop + exStatePass + exStateCheck + "run = [\"true\"]\n", Err: "state: needs spec_version 0.1.4; this file declares 0.1.0"},
+	{Name: "state-spec-since", Rule: "spec-since", TOML: exTop + exStatePass + exStateCheck + "run = [\"true\"]\n", Err: "state: needs spec_version 0.5.0; this file declares 0.1.0"},
 }
 
 const (
@@ -286,5 +286,5 @@ warnings = { type = "list", description = "The warnings in this package.", items
 	{Name: "state-update-item-field", Rule: "state-update-item-field", TOML: exUpdate(`{ append = [{ notes = "{{ outputs.lines }}" }] }`), Err: `step.note.state_update.append[0].notes: the items of outputs.lines have no field "text", which the items of state notes have`},
 	{Name: "state-update-enum", Rule: "state-update-enum", TOML: exUpdate(`{ set = { mode = "{{ outputs.mode }}" } }`) + "mode = { type = \"enum\", description = \"How hard to check next.\", values = [\"fast\", \"slow\"] }\n\n[state.mode]\ntype = \"enum\"\ndescription = \"How hard to check.\"\nvalues = [\"fast\", \"full\"]\ndefault = \"fast\"\n", Err: `step.note.state_update.set.mode: outputs.mode may be "slow", which is not one of the values of state mode (fast, full)`},
 	{Name: "outputs-ref-place", Rule: "outputs-ref-place", TOML: exUpdateTop + exUpdateState + "\n[[step.note]]\nkind = \"shell\"\ndescription = \"Notes what it found.\"\nrun = [\"echo {{ outputs.summary }}\"]\n" + exUpdateOuts, Err: "step.note.run[0]: {{ outputs.summary }}: outputs may only be referenced in a step's state_update; reference a step's output as steps.<name>.outputs.<output>"},
-	{Name: "state-update-spec-since", Rule: "spec-since", TOML: strings.Replace(exUpdate(`{ set = { last = "{{ outputs.summary }}" } }`), spec.Version, "0.1.4", 1), Err: "step.note.state_update: needs spec_version " + spec.Version + "; this file declares 0.1.4"},
+	{Name: "state-update-spec-since", Rule: "spec-since", TOML: strings.Replace(exUpdate(`{ set = { last = "{{ outputs.summary }}" } }`), spec.Version, "0.5.0", 1), Err: "step.note.state_update: needs spec_version " + spec.Version + "; this file declares 0.5.0"},
 }

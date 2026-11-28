@@ -8,7 +8,7 @@ The `[operator]` table: its agent, its `stuck_after` and its budget. Every rule 
 
 ```toml
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -22,7 +22,7 @@ stuck_after = "30m"
 
 ```toml
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -40,7 +40,7 @@ This file fails with `operator.budget.max_tokens_per_investigation: -5 is below 
 
 ```toml
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -58,7 +58,7 @@ max_tokens_per_investigation = -5
 
 ```toml
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -75,7 +75,7 @@ This file fails with `operator.stuck_after: "unlimited" is not a duration above 
 
 ```toml
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "x"
 [[step.a]]
 kind = "shell"

@@ -8,7 +8,7 @@ The `[state]` table: its entries' names and defaults, and the `state_update` of 
 
 ```toml
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "x"
 [state.mode]
 type = "enum"
@@ -24,7 +24,7 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "x"
 [state.check]
 type = "bool"
@@ -39,7 +39,7 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -63,7 +63,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -87,7 +87,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -111,7 +111,7 @@ This file fails with `step.note.state_update.set: is empty; name a state and the
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -135,7 +135,7 @@ This file fails with `step.note.state_update.append[0]: is empty; name a state a
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -159,7 +159,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -189,7 +189,7 @@ default = "fast"
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -214,7 +214,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -238,7 +238,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -262,7 +262,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -286,7 +286,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -310,7 +310,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -334,7 +334,7 @@ This file fails with `step.note.state_update.set.last: must be one reference to 
 
 ```toml
 [metadata]
-spec_version = "0.1.5"
+spec_version = "0.6.0"
 name = "x"
 [state.notes]
 type = "list"

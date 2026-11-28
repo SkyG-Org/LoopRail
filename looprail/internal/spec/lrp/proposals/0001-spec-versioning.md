@@ -29,7 +29,7 @@ A key the table does not have fails, naming it, like a key of `[config]`. A file
 
 ### Versions
 
-`spec_version` is three numbers, `MAJOR.MINOR.PATCH`, with no `v`, no pre-release and no short form such as `0.1`. The first version is `0.1.0`. Each LRP that is implemented bumps one of the three, as [LRP-0000](#the-type-of-an-lrp-lrp-0000) sets out: PATCH for a feature or a clarification, MINOR for a change, MAJOR for a break.
+`spec_version` is three numbers, `MAJOR.MINOR.PATCH`, with no `v`, no pre-release and no short form such as `0.1`. The first version is `0.1.0`. Each LRP that is implemented bumps one of the three, as [LRP-0000](#the-type-of-an-lrp-lrp-0000) sets out: PATCH for a feature or a clarification, MINOR for a change, MAJOR for a break. These bumps apply from 0.6.0; up to 0.5.0, a feature or a change bumped the MINOR.
 
 A looprail built for spec X.Y.Z loads a file whose major version is X and whose version is no higher than X.Y.Z. So a looprail for 1.2.3 loads 1.0.1 and 1.2.0. It fails on 1.2.4 and 2.0.1, saying to upgrade looprail, and on 0.3.5, an older major version, pointing to the migration guide the file needs.
 
