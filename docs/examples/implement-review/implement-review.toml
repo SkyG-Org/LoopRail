@@ -1,7 +1,7 @@
 [metadata]
 spec_version = "0.1.0"
 name = "implement-review"
-description = "A coder implements a task, checks send failures back to it, a reviewer sends must-fix findings back once, and then a person decides."
+description = "Clears what an earlier run left, then a coder implements a task, checks send failures back to it, a reviewer sends must-fix findings back once, and then a person decides."
 
 [inputs.static]
 task = {
@@ -28,9 +28,17 @@ llm = [{
   model = "sonnet"
 }]
 
+# A return to code reruns code and what needs it, never clear, so what this
+# run's checks and review wrote still reaches the coder.
+[[step.clear]]
+kind = "shell"
+description = "Removes the findings and the test log an earlier run left in .looprail/, so the coder starts on the new task."
+run = ["rm -f .looprail/findings.md .looprail/checks.log"]
+
 [[step.code]]
 kind = "agent"
-description = "The coder implements the task, or fixes what the checks or the review left in .looprail/."
+description = "The coder implements the task, or fixes what this run's checks or review left in .looprail/."
+needs = ["clear"]
 agent = {
   name = "coder"
 }

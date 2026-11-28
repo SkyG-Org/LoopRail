@@ -69,19 +69,24 @@
   });
 
   // A table or code block that scrolls sideways takes the keyboard's focus,
-  // so it can be scrolled without a mouse.
+  // so it can be scrolled without a mouse, and is a region named for what it
+  // holds. A code block takes the name of the figure around it.
   function scrollables() {
     all("main .tablewrap, main pre").forEach(function (n) {
       if (n.scrollWidth > n.clientWidth + 1) {
         n.setAttribute("tabindex", "0");
+        n.setAttribute("role", "region");
         if (n.classList.contains("tablewrap")) {
-          n.setAttribute("role", "region");
           var head = n.querySelector("thead tr");
           n.setAttribute("aria-label", "Table" + (head ? ": " + squash(head.textContent) : ""));
+        } else {
+          var fig = n.closest("figure.code");
+          n.setAttribute("aria-label", (fig && fig.getAttribute("aria-label")) || "Code");
         }
       } else if (n.getAttribute("tabindex") === "0") {
         n.removeAttribute("tabindex");
-        if (n.classList.contains("tablewrap")) n.removeAttribute("role");
+        n.removeAttribute("role");
+        n.removeAttribute("aria-label");
       }
     });
   }
