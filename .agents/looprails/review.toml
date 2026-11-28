@@ -108,7 +108,10 @@ agent = { name = "operator" }
 kind = "shell"
 description = "Writes the worktree's change since it left main, committed or not, as one diff."
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev diff | jq -Rs '{diff: .}' > $LOOPRAIL_OUTPUTS"]
+run = [
+  "looprail-dev diff > \"$LOOPRAIL_OUTPUTS.patch\"",
+  "jq -Rs '{diff: .}' \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
+]
 outputs = {
     diff = {
       type = "string",
@@ -142,7 +145,7 @@ outputs = {
 
 [[step.audit]]
 kind = "agent"
-description = "The auditor sorts the review's findings into must_fix, optional_fix and ignore, and keeps must_fix in the state."
+description = "The auditor sorts the review's findings into must_fix, optional_fix and ignore."
 needs = ["review"]
 when = "{{ steps.review.outputs.clean == false }}"
 cwd = "{{ inputs.worktree }}"
