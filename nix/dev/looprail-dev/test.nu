@@ -73,8 +73,12 @@ export def "main test" [
       let sel = if ($pkgs | is-empty) { affected-packages } else { $pkgs }
       if ($sel | is-empty) { print "No packages to test."; return }
       print ($sel | str join "\n")
-      let race = if $mode == "race" { ["-race"] } else { [] }
-      ^go test ...$race ...$extra ...$sel
+      if $mode == "race" {
+        let gorace = [($env.GORACE? | default "") "atexit_sleep_ms=0"] | where {|o| $o != "" } | str join " "
+        with-env { GORACE: $gorace } { ^go test -race ...$extra ...$sel }
+      } else {
+        ^go test ...$extra ...$sel
+      }
     }
     "all" => {
       let sel = if ($pkgs | is-empty) { ["./..."] } else { $pkgs }

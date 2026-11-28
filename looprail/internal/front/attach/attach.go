@@ -33,6 +33,14 @@ type Front interface {
 	Event(raw []byte, line events.Line, err error)
 }
 
+// Replaying is a Front told, before Attached, that the run folder it
+// attaches to is replayed from its record: its events are made from the
+// run's state as it is read, so a step's event need not come before the
+// records its logs hold, nor name the step's output.log.
+type Replaying interface {
+	Replaying()
+}
+
 // Attach hands front every event of the run in dir, from the first, until
 // the runner is gone and every line is read, or ctx ends. When the runner
 // started in a folder of its own and went on in the run folder, Attach goes
@@ -41,6 +49,9 @@ type Front interface {
 func Attach(ctx context.Context, dir string, front Front) error {
 	reader := content.Open(dir)
 	if legacy(ctx, dir) {
+		if r, ok := front.(Replaying); ok {
+			r.Replaying()
+		}
 		front.Attached(func([]byte) error { return ErrNoReplies }, reader)
 		return replay(ctx, dir, front, replayPoll)
 	}
