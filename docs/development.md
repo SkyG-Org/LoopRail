@@ -9,7 +9,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `hook`, `auto-fix`, `lint`, `test`, `gen`, `run` and `demo`.
 - `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
 - Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.
-- On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its many launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.
+- On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.
 
 `looprail-dev` is the build from when the shell was entered.
 
@@ -50,7 +50,9 @@ This page covers working on this repo's code: the environment, where code goes, 
 - `internal/front/model` is the view of a run every front end shows: it applies the `--std` events in order and holds the run, its design, its steps with their items and attempts, the open requests, the limits and the operator, and says what each event changed. It keeps pointers to logs, never their content, and imports `front/events` and nothing under `internal/run/`. A front end that follows a runner wraps itself in `attach.Adapter`, which applies each event to a model and hands the model, the change and the content reader on; it lives in `front/attach` so the model never reaches `internal/run/` through `front/content`. A new field of an event is consumed or ignored, with a reason, in the model's declaration in `internal/front/parity/coverage_test.go`, or `looprail-dev check parity` fails.
 - A new element of the live page, named by its `data-el`, or a new pane of the TUI needs its entry in `internal/front/parity.toml`, or `looprail-dev check parity` fails. A command that follows a run reaches its front end through `attachFront` in `internal/cli/follow.go`. [Front-end parity](checks.md#front-end-parity) says what the tests compare.
 - Shared test waits go in `internal/waitfor`.
-- Headless Chromium for a page's tests goes through `internal/front/render/browsertest`.
+- Headless Chromium for a page's tests goes through `internal/front/render/browsertest`. A test binary starts one Chromium on the first page a test opens and drives it with chromedp, and the `TestMain` of each package that opens pages calls `browsertest.Run`, which stops it when the tests end.
+- Each page opens in a tab of a browser context of its own, so pages share no storage unless a test opens them in one `browsertest.NewProfile`, as a reload does. Dark mode and reduced motion are emulated per tab with `browsertest.Dark` and `browsertest.ReducedMotion`, never set as browser flags.
+- A page test that shares no files, server or global state calls `t.Parallel()`. At most half of `GOMAXPROCS` tabs, and at least two, run at once. Under `-race` or with `CI` set, two tabs run at once, and a tab gets 8 times its virtual time budget in real time rather than 4.5.
 - ACP test helpers go in `internal/agent/acptest`.
 - System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
 - Telemetry test helpers, with the fake collector, go in `internal/telemetry/telemetrytest`. The `TestMain` of a package whose code records events sets `LOOPRAIL_TELEMETRY=off`, and a test turns telemetry on with `telemetrytest.On`, which bounds each send to half a second, in the test and in the binaries it starts, and with `telemetrytest.Terminal`, which makes one writer count as a terminal so the test sees the notice. The tests of telemetry's hard rules across every collector reply are in `internal/cli/telemetry_e2e_test.go`.
@@ -109,6 +111,14 @@ Tests stay deterministic under `-race`:
 - Wait for background work with `waitfor.WaitFor`, which fails the test when it times out. Never use a hand-written loop, a fixed sleep, or one read straight after a related event.
 - A harness whose work outlives the test registers a `t.Cleanup` after `t.TempDir()` that settles the work and waits for it within a bound. Otherwise the work can write after the dir is gone, or hang the test.
 - Prove a race fix with `looprail-dev test race --run <Test> --count 20 <pkg>`. One passing run proves nothing.
+
+Tests stay small and few. What costs time is what a test starts: each fake agent, runner or MCP server is the test binary started again. `looprail-dev test race` and CI's race step set `GORACE=atexit_sleep_ms=0`, since otherwise each such child that exits 0 sleeps a second before it exits.
+
+- Test a rule with a unit test of the function that decides it. Keep an integration or end-to-end test only for what the whole path alone proves: that the parts are wired together, what a person sees, or a contract with a real tool. One such test per path is enough.
+- Group slow integration tests that check the same path into one test, a table of cases over one fixture, rather than a test each. A case that only changes the input to a decision belongs in that decision's unit test.
+- Start a process once per test, not once per case, when one per test proves the same.
+- A test that runs `doctor` or starts harnesses fakes `PATH`, so it never starts what the machine has installed.
+- Before adding an integration test, look for one that already builds the same fixture, and add the case there.
 
 ## Generated files
 

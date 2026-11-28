@@ -135,5 +135,8 @@ export def "main test" [
   }
   if $affected { print --stderr=$json ($sel | str join "\n") }
   let args = $flags ++ $extra ++ $sel
-  if $json or $state { json-tests $args ($run != null) $verbose $json $state } else { ^go test ...$args }
+  let gorace = if $mode == "race" { [($env.GORACE? | default "") "atexit_sleep_ms=0"] | where {|o| $o != "" } | str join " " } else { $env.GORACE? | default "" }
+  with-env { GORACE: $gorace } {
+    if $json or $state { json-tests $args ($run != null) $verbose $json $state } else { ^go test ...$args }
+  }
 }

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
@@ -57,6 +58,38 @@ func answeredHere(t *testing.T, dir, ask string) bool {
 	}
 	t.Fatalf("no turn answered %q", ask)
 	return false
+}
+
+// waitOperatorIdle waits until the operator of the run in dir runs and
+// queues no turn after the turn that answered ask: the last operator_work
+// event shows no turn, and an earlier one showed that turn. The operator
+// publishes every turn it queues, so an idle event from before the ask
+// does not count. A run that ends with a turn still queued asks a person
+// whether to finish it, and waits for an answer the test does not give.
+func waitOperatorIdle(t *testing.T, dir, ask string) {
+	t.Helper()
+	var asked bool
+	var last string
+	idle := waitfor.Until(func() bool {
+		b, err := os.ReadFile(filepath.Join(dir, rundir.EventsFile))
+		if err != nil {
+			return false
+		}
+		asked, last = false, ""
+		var work events.OperatorWork
+		for line := range strings.Lines(string(b)) {
+			var w events.OperatorWork
+			if json.Unmarshal([]byte(line), &w) != nil || w.Event != "operator_work" {
+				continue
+			}
+			work, last = w, strings.TrimSpace(line)
+			asked = asked || slices.ContainsFunc(slices.Concat(w.Running, w.Queue), func(r events.Turn) bool { return r.Ask == ask })
+		}
+		return asked && len(work.Running) == 0 && len(work.Queue) == 0
+	})
+	if !idle {
+		t.Fatalf("the operator was not idle after the turn that answered %q: an operator_work event showed that turn: %v; the last operator_work event: %s", ask, asked, last)
+	}
 }
 
 func readText(t *testing.T, path string) string {
@@ -111,6 +144,7 @@ run = ["if [ -f %[2]s/tried ]; then touch %[2]s/passed; else touch %[2]s/tried; 
 		t.Error("reflect on the live run wrote a reflection")
 	}
 
+	waitOperatorIdle(t, dir, "What is going on?")
 	if code, out, errOut := cli("answer", dir, "stop"); code != 0 {
 		t.Fatalf("answer stop: exit %d, %s %s", code, out, errOut)
 	}
@@ -331,6 +365,7 @@ run = ["exit 1"]
 	if code, _, errOut := cli("reflect", dir); code != 1 || !strings.Contains(errOut, "still going") {
 		t.Errorf("reflect on the live run: exit %d, %s", code, errOut)
 	}
+	waitOperatorIdle(t, dir, "Why?")
 	if code, out, errOut := cli("answer", dir, "stop"); code != 0 {
 		t.Fatalf("answer stop: exit %d, %s %s", code, out, errOut)
 	}

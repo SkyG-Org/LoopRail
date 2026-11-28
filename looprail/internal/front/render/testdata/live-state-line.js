@@ -16,7 +16,7 @@
 // theme and the width.
 //
 // On the recorded run status --web serves (window.statusFed, from
-// internal/cli's statusweb_state_line_test.go): the chips the recorded run
+// internal/cli's statusweb_state_pages_test.go): the chips the recorded run
 // gives plan and ticket, the same kinds on the inner line, the pips, and
 // the trace of errors of single-ticket.
 document.addEventListener('DOMContentLoaded', async function () {

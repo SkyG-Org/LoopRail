@@ -1,17 +1,18 @@
-// Package browsertest opens a page in headless Chromium for a test and
-// judges it by its body, as the page tests of front/render and
-// front/parity do: a page's checks mark the body data-test="passed", or
-// data-failure with what failed. Only tests import it.
+// Package browsertest runs page tests in one headless Chromium per test
+// binary: a page passes when its checks mark the body data-test="passed",
+// and fails with its data-failure text. Only tests import it.
 package browsertest
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,20 +20,37 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/page"
+	cdpruntime "github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/cdproto/target"
+	"github.com/chromedp/chromedp"
 )
 
-// Chromium is the browser on the PATH. With none, the test is skipped, or
-// fails on CI, where nix develop provides it.
-func Chromium(t testing.TB) string {
+func Chromium(t testing.TB) {
 	t.Helper()
-	browser, err := exec.LookPath("chromium")
-	if err != nil {
+	if _, err := exec.LookPath("chromium"); err != nil {
 		if os.Getenv("CI") != "" {
 			t.Fatal("chromium not found; nix develop provides it")
 		}
 		t.Skip("chromium not found; run the test in nix develop")
 	}
-	return browser
+}
+
+type Option func(*tab)
+
+func Dark(c *tab) {
+	c.media = append(c.media, &emulation.MediaFeature{Name: "prefers-color-scheme", Value: "dark"})
+}
+
+func ReducedMotion(c *tab) {
+	c.media = append(c.media, &emulation.MediaFeature{Name: "prefers-reduced-motion", Value: "reduce"})
+}
+
+type tab struct {
+	media []*emulation.MediaFeature
 }
 
 var (
@@ -40,44 +58,55 @@ var (
 	failure = regexp.MustCompile(`data-failure="([^"]*)"`)
 )
 
-// Browse opens url in a headless browser with its own profile, within a
-// virtual time budget, and fails unless the page marks its body
-// data-test="passed". It answers the page as the browser dumped it. The
-// deadline only catches a browser that hangs: the page's own checks run
-// within the virtual time budget, which a loaded machine, running every
-// package's tests at once, can take well over that budget in wall time to
-// spend. A browser that prints the whole page and then hangs on exit is
-// stopped and judged by its page, as awaitDump says. flags go to the
-// browser as well.
-func Browse(t testing.TB, budget time.Duration, browser, profile, size, url string, flags ...string) string {
+// Profile is a browser context: its tabs share storage, so a test can
+// reload a page and see what it stored.
+type Profile struct {
+	id cdp.BrowserContextID
+}
+
+func NewProfile(t testing.TB) *Profile {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), budget*9/2)
+	b := start(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	// As in TestResponsiveRunNavigation: --no-zygote lets Chromium start on
-	// the CI runner, and nix develop's LD_LIBRARY_PATH points a system
-	// Chromium at the wrong glibc. --disable-extensions keeps out the
-	// extensions a machine's policy forces into every profile, whose
-	// background pages can keep the browser busy past the timeout.
-	args := []string{"--headless", "--no-sandbox", "--no-zygote", "--disable-gpu", "--disable-dev-shm-usage", "--no-proxy-server", "--disable-extensions",
-		"--user-data-dir=" + profile, "--window-size=" + size, "--virtual-time-budget=" + strconv.FormatInt(budget.Milliseconds(), 10)}
-	args = append(append(args, flags...), "--dump-dom", url)
-	cmd := exec.Command(browser, args...)
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "LD_LIBRARY_PATH=") })
-	// Its own process group, so stopping the browser stops its helpers too.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = 2 * time.Second
-	var stdout, stderr syncBuffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("browser: %v", err)
+	res, err := cdp.Call(ctx, b.browser(), target.CreateBrowserContext, target.CreateBrowserContextParams{})
+	if err != nil {
+		t.Fatalf("browser context: %v", err)
 	}
-	stopped, err := awaitDump(ctx, cmd, &stdout)
-	out := stdout.String()
-	if err != nil && !stopped {
-		t.Fatalf("browser: %v\n%s%s", err, stderr.String(), out)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_, _ = cdp.Call(ctx, b.browser(), target.DisposeBrowserContext, target.DisposeBrowserContextParams(res))
+	})
+	return &Profile{id: res.BrowserContextID}
+}
+
+func Browse(t testing.TB, budget time.Duration, size, url string, opts ...Option) string {
+	t.Helper()
+	return NewProfile(t).Browse(t, budget, size, url, opts...)
+}
+
+// The page's checks run in virtual time, which a loaded machine can take
+// far longer than the budget to spend, so the wall-clock deadline in open
+// only catches a tab that hangs.
+func (p *Profile) Browse(t testing.TB, budget time.Duration, size, url string, opts ...Option) string {
+	t.Helper()
+	var c tab
+	for _, o := range opts {
+		o(&c)
 	}
-	if stopped {
-		t.Log("the browser printed the page but did not exit; it was stopped")
+	w, h, ok := strings.Cut(size, ",")
+	width, err1 := strconv.ParseInt(w, 10, 64)
+	height, err2 := strconv.ParseInt(h, 10, 64)
+	if !ok || err1 != nil || err2 != nil {
+		t.Fatalf("window size %q is not width,height", size)
+	}
+	b := start(t)
+	b.slots <- struct{}{}
+	defer func() { <-b.slots }()
+	out, err := b.open(p.id, width, height, budget, url, c)
+	if err != nil {
+		t.Fatalf("browser: %s: %v", url, err)
 	}
 	tag := bodyTag.FindString(out)
 	if strings.Contains(tag, `data-test="passed"`) {
@@ -90,58 +119,223 @@ func Browse(t testing.TB, budget time.Duration, browser, profile, size, url stri
 	return ""
 }
 
-// awaitDump waits for the browser to exit or ctx to end. Headless Chromium
-// can hang on shutdown after it has printed the whole page, so once the
-// dump ends with </html> the browser gets a moment to exit, then SIGTERM,
-// then SIGKILL. stopped says the browser was stopped after a full dump,
-// when its exit status means nothing.
-func awaitDump(ctx context.Context, cmd *exec.Cmd, stdout *syncBuffer) (stopped bool, err error) {
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	group := -cmd.Process.Pid
-	tick := time.NewTicker(100 * time.Millisecond)
-	defer tick.Stop()
-	var since time.Time
-	signal := syscall.SIGTERM
-	for {
+// A race build runs code many times slower, and a CI runner runs every
+// package's tests side by side, so each tab gets less of the machine.
+func slow() bool {
+	return raceBuild || os.Getenv("CI") != ""
+}
+
+// Tests in parallel would otherwise swamp the machine with tabs.
+func slots() int {
+	if slow() {
+		return 2
+	}
+	return max(2, runtime.GOMAXPROCS(0)/2)
+}
+
+type shared struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	alloc  context.CancelFunc
+	proc   *os.Process
+	tmp    string
+	slots  chan struct{}
+}
+
+var (
+	once      sync.Once
+	the       *shared
+	launchErr error
+	closed    bool
+	mu        sync.Mutex
+)
+
+func start(t testing.TB) *shared {
+	t.Helper()
+	Chromium(t)
+	once.Do(func() { the, launchErr = launch() })
+	if launchErr != nil {
+		t.Fatalf("browser: %v", launchErr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if closed {
+		t.Fatal("browser: the browser of the test binary is closed")
+	}
+	return the
+}
+
+// --no-zygote lets Chromium start on the CI runner, and nix develop's
+// LD_LIBRARY_PATH points a system Chromium at the wrong glibc.
+// --disable-extensions keeps out extensions a machine's policy forces into
+// every profile, whose background pages can keep the browser busy past the
+// timeout. Chromium leaves files in its TMPDIR, and a long TMPDIR makes its
+// socket path too long, hence a short folder of its own.
+func launch() (*shared, error) {
+	path, err := exec.LookPath("chromium")
+	if err != nil {
+		return nil, err
+	}
+	base := os.TempDir()
+	if len(base) > 40 {
+		base = "/tmp"
+	}
+	tmp, err := os.MkdirTemp(base, "lr-chromium-")
+	if err != nil {
+		return nil, err
+	}
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "LD_LIBRARY_PATH=") || strings.HasPrefix(kv, "TMPDIR=")
+	})
+	opts := []chromedp.ExecAllocatorOption{
+		chromedp.ExecPath(path),
+		chromedp.Flag("headless", true),
+		chromedp.Flag("no-sandbox", true),
+		chromedp.Flag("no-zygote", true),
+		chromedp.Flag("disable-gpu", true),
+		chromedp.Flag("disable-dev-shm-usage", true),
+		chromedp.Flag("no-proxy-server", true),
+		chromedp.Flag("disable-extensions", true),
+		chromedp.Flag("no-first-run", true),
+		chromedp.Flag("no-default-browser-check", true),
+		// Tabs run side by side, so none may be slowed as a hidden one.
+		chromedp.Flag("disable-background-timer-throttling", true),
+		chromedp.Flag("disable-backgrounding-occluded-windows", true),
+		chromedp.Flag("disable-renderer-backgrounding", true),
+		chromedp.UserDataDir(tmp + "/profile"),
+		chromedp.NoInheritEnv,
+		chromedp.Env(append(env, "TMPDIR="+tmp)...),
+		chromedp.ModifyCmdFunc(func(cmd *exec.Cmd) {
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+		}),
+	}
+	actx, acancel := chromedp.NewExecAllocator(context.Background(), opts...)
+	ctx, cancel := chromedp.NewContext(actx)
+	started := make(chan error, 1)
+	go func() { started <- chromedp.Do(ctx) }()
+	select {
+	case err = <-started:
+	case <-time.After(time.Minute):
+		err = errors.New("chromium did not start within a minute")
+	}
+	if err != nil {
+		cancel()
+		acancel()
+		os.RemoveAll(tmp)
+		return nil, err
+	}
+	return &shared{ctx: ctx, cancel: cancel, alloc: acancel, proc: chromedp.FromContext(ctx).Browser.Process(), tmp: tmp, slots: make(chan struct{}, slots())}, nil
+}
+
+func (b *shared) browser() *chromedp.Browser {
+	return chromedp.FromContext(b.ctx).Browser
+}
+
+// open does what --virtual-time-budget did: virtual time stays paused until
+// the page starts to load, then runs for budget, never past a pending fetch.
+func (b *shared) open(id cdp.BrowserContextID, width, height int64, budget time.Duration, url string, c tab) (string, error) {
+	deadline := budget * 9 / 2
+	if slow() {
+		deadline = budget * 8
+	}
+	cctx, ccancel := context.WithTimeout(context.Background(), deadline)
+	defer ccancel()
+	created, err := cdp.Call(cctx, b.browser(), target.CreateTarget, target.CreateTargetParams{
+		URL: "about:blank", BrowserContextID: id, Width: width, Height: height, NewWindow: new(true),
+	})
+	if err != nil {
+		return "", fmt.Errorf("new tab: %w", err)
+	}
+	tctx, tcancel := chromedp.NewContext(b.ctx, chromedp.WithTargetID(created.TargetID))
+	defer tcancel()
+	ctx, cancel := context.WithTimeout(tctx, deadline)
+	defer cancel()
+	out, err := chromedp.Run(ctx, func(ctx context.Context, s *chromedp.Target) (string, error) {
+		if len(c.media) > 0 {
+			if _, err := cdp.Call(ctx, s, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{Features: c.media}); err != nil {
+				return "", err
+			}
+		}
+		expired, stop := s.Subscribe(emulation.VirtualTimeBudgetExpired.Method)
+		defer stop()
+		loading, stopLoading := s.Subscribe(page.FrameStartedLoading.Method)
+		defer stopLoading()
+		if _, err := cdp.Call(ctx, s, emulation.SetVirtualTimePolicy, emulation.SetVirtualTimePolicyParams{Policy: emulation.VirtualTimePolicyPause}); err != nil {
+			return "", err
+		}
+		nav, err := cdp.Call(ctx, s, page.Navigate, page.NavigateParams{URL: url})
+		if err != nil {
+			return "", err
+		}
+		if nav.ErrorText != "" {
+			return "", errors.New(nav.ErrorText)
+		}
 		select {
-		case err := <-done:
-			return stopped, err
+		case <-loading:
 		case <-ctx.Done():
-			_ = syscall.Kill(group, syscall.SIGKILL)
-			<-done
-			return false, fmt.Errorf("no full page within the time limit: %w", ctx.Err())
-		case <-tick.C:
-			if !strings.HasSuffix(strings.TrimSpace(stdout.String()), "</html>") {
-				continue
-			}
-			if since.IsZero() {
-				since = time.Now()
-			}
-			if time.Since(since) < 3*time.Second {
-				continue
-			}
-			_ = syscall.Kill(group, signal)
-			stopped, since, signal = true, time.Now(), syscall.SIGKILL
+			return "", fmt.Errorf("the page did not start to load: %w", ctx.Err())
+		}
+		ms := float64(budget.Milliseconds())
+		if _, err := cdp.Call(ctx, s, emulation.SetVirtualTimePolicy, emulation.SetVirtualTimePolicyParams{Policy: emulation.VirtualTimePolicyPauseIfNetworkFetchesPending, Budget: &ms}); err != nil {
+			return "", err
+		}
+		select {
+		case <-expired:
+		case <-ctx.Done():
+			return "", fmt.Errorf("the virtual time budget was not spent within the time limit: %w", ctx.Err())
+		}
+		res, err := cdp.Call(ctx, s, cdpruntime.Evaluate, cdpruntime.EvaluateParams{Expression: "document.documentElement.outerHTML", ReturnByValue: new(true)})
+		if err != nil {
+			return "", err
+		}
+		if res.ExceptionDetails != nil {
+			return "", errors.New(res.ExceptionDetails.Text)
+		}
+		var dom string
+		if err := json.Unmarshal(res.Result.Value, &dom); err != nil {
+			return "", err
+		}
+		return dom, nil
+	})
+	return out, err
+}
+
+func Run(m *testing.M) int {
+	code := m.Run()
+	Close()
+	return code
+}
+
+// Headless Chromium can hang on shutdown, hence SIGTERM and then SIGKILL
+// to its process group.
+func Close() {
+	mu.Lock()
+	defer mu.Unlock()
+	if the == nil || closed {
+		closed = true
+		return
+	}
+	closed = true
+	b := the
+	done := make(chan struct{})
+	go func() {
+		ctx, cancel := context.WithTimeout(b.ctx, 10*time.Second)
+		defer cancel()
+		_ = chromedp.Cancel(ctx)
+		b.cancel()
+		b.alloc()
+		close(done)
+	}()
+	group := -b.proc.Pid
+	for _, s := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			_ = syscall.Kill(group, s)
 		}
 	}
-}
-
-// syncBuffer is a bytes.Buffer the browser's output can be written to while
-// awaitDump reads it.
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
+	<-done
+	// Helpers left in the group outlive the browser otherwise.
+	_ = syscall.Kill(group, syscall.SIGKILL)
+	os.RemoveAll(b.tmp)
 }
