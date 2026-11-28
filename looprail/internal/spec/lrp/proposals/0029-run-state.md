@@ -4,7 +4,7 @@ title: Run state
 author: Ariel Sosnovsky
 status: implemented
 type: feature
-since: 0.1.4
+since: 0.5.0
 supersedes:
 migration:
 ---
@@ -56,7 +56,7 @@ Only `agent` and `shell` steps change state. There are two operations: `set` rep
 
 ```toml
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "check-fix"
 description = "Runs the checks, fixes what they find, and checks again."
 
@@ -105,7 +105,7 @@ from = "{{ state.errors }}"
 
 ```toml
 [metadata]
-spec_version = "0.1.4"
+spec_version = "0.5.0"
 name = "release"
 
 [state.open_errors]
@@ -132,4 +132,4 @@ Each item of `tally` runs at once and appends its own entry, so `open_errors` en
 
 ## Compatibility
 
-Adds a table, a reference namespace, two environment variables of a shell step and a tool server of an agent step, and changes the meaning of no 0.1.1 file. A file with no `[state]` runs as today: no tool server is added, and the two variables are set to empty files.
+Adds a table, a reference namespace, two environment variables of a shell step and a tool server of an agent step, and changes the meaning of no 0.2.0 file. A file with no `[state]` runs as today: no tool server is added, and the two variables are set to empty files.

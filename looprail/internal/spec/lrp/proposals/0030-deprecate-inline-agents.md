@@ -39,9 +39,9 @@ No field's version changes: the fields entered in 0.1.0. Removing them is a late
 
 ### Version
 
-This LRP is a `change`: it deprecates a part the format already has and keeps it working. [LRP-0000](#the-type-of-an-lrp-lrp-0000) bumps the minor for a change, which makes the spec 0.2.0. Nothing is added, and a file declares no new version to keep loading.
+This LRP is a `change`: it deprecates a part the format already has and keeps it working. [LRP-0000](#the-type-of-an-lrp-lrp-0000) bumps the minor for a change, which makes the spec 0.7.0. Nothing is added, and a file declares no new version to keep loading.
 
-The implementing pull request sets this LRP `implemented` with `since: 0.2.0`, and marks the three fields deprecated at that version. The warning names 0.2.0 as when the fields were deprecated, not as a version a file must declare.
+The implementing pull request sets this LRP `implemented` with `since: 0.7.0`, and marks the three fields deprecated at that version. The warning names 0.7.0 as when the fields were deprecated, not as a version a file must declare.
 
 ## Examples
 
@@ -55,7 +55,7 @@ agent = { provider = "claude", model = "opus" }
 brief = "briefs/code.md"
 ```
 
-Checking it warns that `agent.provider` and `agent.model` are deprecated since 0.2.0.
+Checking it warns that `agent.provider` and `agent.model` are deprecated since 0.7.0.
 
 The same step, warning of nothing:
 

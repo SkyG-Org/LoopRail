@@ -481,7 +481,7 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 		n = max(n, p.Number+1)
 	}
 	breaking := fmt.Sprintf("---\nlrp: %d\ntitle: A break\nauthor: A. Writer\nstatus: draft\ntype: breaking\nsince:\nsupersedes:\nmigration: 1.0.0\n---\n\n## Motivation\n\nBecause.\n", n)
-	guide := fmt.Sprintf("---\nto: 1.0.0\nfrom: 0.1.4\nlrp: %d\n---\n\n## Steps\n\n1. Do it.\n", n)
+	guide := fmt.Sprintf("---\nto: 1.0.0\nfrom: 0.5.0\nlrp: %d\n---\n\n## Steps\n\n1. Do it.\n", n)
 	file := fmt.Sprintf("proposals/%04d-a-break.md", n)
 	files[file] = &fstest.MapFile{Data: []byte(breaking)}
 	set, err := lrp.Load(files)

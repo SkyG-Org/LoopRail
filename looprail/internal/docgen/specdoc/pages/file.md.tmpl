@@ -23,6 +23,8 @@ A looprail is TOML. It is JSON when the file is named `.json`, or when stdin sta
 - **Minor.** A `change` to a part the format already has that keeps the old way working: a second way to write it, or a deprecation. Every file that loaded still loads and means the same. The patch goes back to 0.
 - **Major.** A `breaking` change, which removes or changes a part, so a file that loaded may fail or mean something else. The minor and patch go back to 0.
 
+These bumps apply from 0.6.0. Up to 0.5.0, a feature or a change bumped the minor, so 0.2.0, 0.3.0, 0.4.0 and 0.5.0 each brought one feature.
+
 **What loads.** This looprail reads spec {% .SpecVersion %}.
 
 - It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.

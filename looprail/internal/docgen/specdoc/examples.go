@@ -1231,7 +1231,7 @@ max_loops = 2
 		Title: "A linter that may not hang, and flaky tests with two more tries, 15 seconds apart, each under 30 minutes. Only when all three attempts fail does `on_fail` send the run back to `build`.",
 		TOML: `
 [metadata]
-spec_version = "0.1.3"
+spec_version = "0.4.0"
 name = "failure"
 
 [[step.build]]
@@ -1264,7 +1264,7 @@ max_loops = 3
 		Title: "Only shell, shell-gate and api steps have `timeout`, `retries` and `retry_delay`.",
 		TOML: `
 [metadata]
-spec_version = "0.1.3"
+spec_version = "0.4.0"
 name = "failure"
 
 [[step.code]]
@@ -1508,7 +1508,7 @@ needs = ["build"]
 run = ["upload {{ steps.build.outputs.artifact }}"]
 `,
 		Files: map[string]string{"build.toml": `[metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -1532,7 +1532,7 @@ from = "{{ steps.compile.outputs.path }}"
 		Title: "An entry of `[outputs]` whose `from` names an output its step does not have fails, listing the ones it has.",
 		TOML: `
 [metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -1572,7 +1572,7 @@ needs = ["build"]
 run = ["upload {{ steps.build.outputs.binary }}"]
 `,
 		Files: map[string]string{"build.toml": `[metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -1597,7 +1597,7 @@ from = "{{ steps.compile.outputs.path }}"
 		Title: "`from` is one reference to a step's outputs, with nothing around it.",
 		TOML: `
 [metadata]
-spec_version = "0.1.1"
+spec_version = "0.2.0"
 name = "build"
 
 [[step.compile]]
@@ -1690,7 +1690,7 @@ run = ["true"]
 		Title: "An operator on an inline agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.",
 		TOML: `
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "tests"
 
 [operator]
@@ -1714,7 +1714,7 @@ run = ["make test"]
 		Title: "An operator on a named agent, which no step names: the operator's use counts. `enabled = false` turns it off for now, and the table is still checked.",
 		TOML: `
 [metadata]
-spec_version = "0.1.2"
+spec_version = "0.3.0"
 name = "tests"
 
 [agents.watcher]

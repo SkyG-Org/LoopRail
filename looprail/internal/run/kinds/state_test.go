@@ -344,7 +344,7 @@ brief = "brief.md"
 }
 
 func TestAnAgentGateGetsNoStateTools(t *testing.T) {
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.4\"\nname = \"t\"\n"+stateDecls+`
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+`
 [[step.fix]]
 kind = "agent"
 description = "Fixes."
@@ -397,7 +397,7 @@ accept = "yes"
 }
 
 func TestStateToolsJoinTheSession(t *testing.T) {
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.4\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\n"), spec.Source{Dir: briefDir(t)})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\n"), spec.Source{Dir: briefDir(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
