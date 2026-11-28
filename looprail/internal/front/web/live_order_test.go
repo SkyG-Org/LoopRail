@@ -78,7 +78,10 @@ func (r *shellRun) command(t *testing.T, line, output string) {
 	r.write(t, "$ "+line+"\n"+output)
 }
 
-func (r *shellRun) poll() { r.a.w.tail.poll(true) }
+// poll reads what the logs gained, as the tailer's next tick does; the
+// test's tailer ticks once an hour, so the test makes every poll after its
+// first.
+func (r *shellRun) poll() { r.a.w.Sync() }
 
 // recent are the step's lines the page shows, as kind: text, and before
 // an event named the step, every line it keeps of it.
@@ -125,58 +128,29 @@ func (r *shellRun) shows(t *testing.T, want []string) {
 
 var twoCommands = []string{"command: echo a", "log: $ echo a", "log: a", "command: echo b", "log: $ echo b", "log: b"}
 
-// A command's output read after the next command was called shows before
-// that call, on the page and in what it heard.
-func TestACommandsOutputReadLateShowsBeforeTheNextCommand(t *testing.T) {
-	r := startShellRun(t)
-	r.started(t)
-	r.command(t, "echo a", "a\n")
-	r.command(t, "echo b", "b\n")
-	r.poll()
-	r.shows(t, twoCommands)
-}
-
-// The records of a command whose output.log no event named yet wait for
-// the event, so its output comes among them.
-func TestCommandsWaitForTheEventThatNamesTheirOutput(t *testing.T) {
-	r := startShellRun(t)
-	r.command(t, "echo a", "a\n")
-	r.command(t, "echo b", "b\n")
-	r.poll()
-	if got := r.recent(); len(got) != 0 {
-		t.Fatalf("build's lines before its event %q", got)
-	}
-	r.started(t)
-	r.poll()
-	r.shows(t, twoCommands)
-}
-
-// A command whose output.log no event names is heard once holdFor passed.
-func TestCommandsWaitForTheirOutputForAWhileOnly(t *testing.T) {
+// A command whose output.log no event names waits for it until the end,
+// which hears it.
+func TestCommandsWaitForTheirOutputUntilTheEnd(t *testing.T) {
 	r := startShellRun(t)
 	r.call("echo a")
 	r.poll()
 	if got := r.recent(); len(got) != 0 {
 		t.Fatalf("build's lines while held %q", got)
 	}
-	r.a.w.tail.mu.Lock()
-	r.a.w.tail.heldSince = time.Now().Add(-holdFor)
-	r.a.w.tail.mu.Unlock()
-	r.poll()
+	r.a.w.sync(true)
 	if got, want := r.recent(), []string{"command: echo a"}; !slices.Equal(got, want) {
-		t.Errorf("build's lines once held for holdFor %q, want %q", got, want)
+		t.Errorf("build's lines at the end %q, want %q", got, want)
 	}
 }
 
 // A line of the output.log that names a command whose call the page did
-// not hear yet waits for it, and one that names no command shows as output
-// once it waited holdFor.
+// not hear yet waits for the next poll's records, and shows as output when
+// they do not call it.
 func TestALineThatNamesACommandWaitsForItsCall(t *testing.T) {
 	r := startShellRun(t)
 	r.started(t)
 	r.command(t, "echo a", "a\n")
 	r.write(t, "$ echo b\nb\n")
-	r.poll()
 	r.poll()
 	if got, want := r.recent(), twoCommands[:3]; !slices.Equal(got, want) {
 		t.Fatalf("build's lines before echo b's call %q, want %q", got, want)
@@ -187,9 +161,6 @@ func TestALineThatNamesACommandWaitsForItsCall(t *testing.T) {
 	if got, want := r.recent(), twoCommands; !slices.Equal(got, want) {
 		t.Fatalf("build's lines while a line waits %q, want %q", got, want)
 	}
-	r.a.w.tail.omu.Lock()
-	r.a.w.tail.outputs["build"].waited = time.Now().Add(-holdFor)
-	r.a.w.tail.omu.Unlock()
 	r.poll()
 	r.shows(t, append(slices.Clone(twoCommands), "log: $ not a command", "log: after"))
 }

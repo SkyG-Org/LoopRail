@@ -39,6 +39,8 @@ type Agent struct {
 	// self is the command that starts looprail, for the state tools'
 	// server. Nil is the running binary.
 	self []string
+	// spawn starts a harness's session. Nil is harness.Start.
+	spawn func(context.Context, harness.Spec) (conversation, error)
 }
 
 func (a Agent) Run(ctx context.Context, t *engine.Task) engine.Result {
@@ -684,7 +686,11 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	if err != nil {
 		return nil, err
 	}
-	s, err := harness.Start(ctx, harness.Spec{
+	spawn := a.spawn
+	if spawn == nil {
+		spawn = startSession
+	}
+	s, err := spawn(ctx, harness.Spec{
 		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, ReadOnly: u.readOnly, ServerTools: u.serverTools,
 		Env:       append(harness.MergeEnv(harness.MergeEnv(os.Environ(), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
@@ -747,6 +753,14 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		return nil, err
 	}
 	return &live{conversation: s, b: b, state: bridge}, nil
+}
+
+func startSession(ctx context.Context, sp harness.Spec) (conversation, error) {
+	s, err := harness.Start(ctx, sp)
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 // withStateTools is the MCP servers a session of u starts with: u's, and

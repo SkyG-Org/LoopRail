@@ -91,6 +91,10 @@ func TestTheIDStaysAndResetsWhenDeleted(t *testing.T) {
 	}
 }
 
+// TestSwitches checks the switch Status names, and that under each switch
+// that turns telemetry off, recording, flushing and starting with an event
+// already queued writes no file, to the home or to the working folder a
+// missing home could fall back to, and opens no connection.
 func TestSwitches(t *testing.T) {
 	writeConfig := func(body string) func(t *testing.T) {
 		return func(t *testing.T) {
@@ -147,25 +151,36 @@ func TestSwitches(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := telemetrytest.On(t)
 			home := os.Getenv("HOME")
+			cwd, err := os.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+			telemetry.Record(telemetry.CommandEvent{Command: "queued"})
 			tc.setup(t)
-			before := filesIn(t, filepath.Join(home, ".looprail", "telemetry"))
+			places := []string{filepath.Join(home, ".looprail", "telemetry"), filepath.Join(cwd, ".looprail")}
+			before := map[string][]string{}
+			for _, p := range places {
+				before[p] = filesIn(t, p)
+			}
 
 			st := telemetry.Status()
 			if st.Switch != tc.want || st.On != (tc.want == telemetry.SwitchDefault) {
 				t.Fatalf("status = %+v, want switch %s", st, tc.want)
 			}
 			telemetry.Record(telemetry.CommandEvent{Command: "run"})
+			telemetry.Flush()
 			telemetry.Start()
 			telemetry.WaitForTest()
-			after := filesIn(t, filepath.Join(home, ".looprail", "telemetry"))
 			if st.On {
-				if len(c.Items()) != 1 {
-					t.Fatalf("sent %d events, want 1", len(c.Items()))
+				if len(c.Items()) != 2 {
+					t.Fatalf("sent %d events, want 2", len(c.Items()))
 				}
 				return
 			}
-			if !reflect.DeepEqual(before, after) {
-				t.Fatalf("telemetry off wrote files: %v, then %v", before, after)
+			for _, p := range places {
+				if after := filesIn(t, p); !reflect.DeepEqual(before[p], after) {
+					t.Fatalf("telemetry off wrote files to %s: %v, then %v", p, before[p], after)
+				}
 			}
 			if c.Conns() != 0 {
 				t.Fatalf("telemetry off opened %d connections", c.Conns())

@@ -121,9 +121,6 @@ type Web struct {
 	// outputLogs are the output.log each step, or item, names now, by
 	// outputKey.
 	outputLogs map[string]string
-	// shellCalls are the commands each shell step, or item, called, by
-	// outputKey, in the order heard.
-	shellCalls map[string][]shellCallOf
 	// states are the view of each run's state, by its key, in stateOrder,
 	// and startStates every start-state.json a step event named.
 	states      map[string]*stateView
@@ -134,6 +131,8 @@ type Web struct {
 	loops   map[string]int
 	records ring
 	tail    *tailer
+	// replayed says the run folder is replayed from its record.
+	replayed bool
 
 	clients map[*client]bool
 	// pages counts the pages that followed the run before it ended and
@@ -177,7 +176,7 @@ func New(addr, token string, ready func(url string)) *Web {
 	w := &Web{
 		token: token, ready: ready, url: "http://" + addr + "/" + token + "/", flushWait: 5 * time.Second,
 		hosts: allowedHosts(addr), steps: map[string]*stepView{}, clients: map[*client]bool{}, sent: map[string]string{},
-		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{}, shellCalls: map[string][]shellCallOf{},
+		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{},
 		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
 		closing: make(chan struct{}), stirred: make(chan struct{}), attached: make(chan struct{}),
 	}
@@ -212,6 +211,14 @@ func (w *Web) SetAfterEnd(a AfterEnd) {
 	defer w.mu.Unlock()
 	w.after = a
 	w.refreshRun()
+}
+
+// Replaying tells the page its run folder is replayed from its record. It
+// makes Web an attach.Replaying.
+func (w *Web) Replaying() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.replayed = true
 }
 
 // Mode names the page in the replies it appends. It makes Web an
@@ -255,12 +262,15 @@ func (w *Web) Reply(reply []byte) error {
 // Sync reads at once what the logs and the operator's turns hold that the
 // page did not hear yet, as the end does, so a page drawn after it holds
 // all of a run that ended.
-func (w *Web) Sync() {
+func (w *Web) Sync() { w.sync(false) }
+
+// sync is Sync, which with final hears the records held back too.
+func (w *Web) sync(final bool) {
 	w.mu.Lock()
 	t := w.tail
 	w.mu.Unlock()
 	if t != nil {
-		t.poll(false)
+		t.poll(final)
 	}
 }
 
@@ -305,7 +315,7 @@ func (w *Web) Left(why string) {
 }
 
 func (w *Web) end(exit *int, why string) {
-	w.Sync()
+	w.sync(true)
 	w.mu.Lock()
 	if w.over {
 		w.mu.Unlock()
