@@ -55,7 +55,8 @@ func ownKey(k, name string) (string, bool) {
 	return rest, ok && (rest == "" || strings.HasPrefix(rest, "[") && !strings.Contains(rest, "/"))
 }
 
-// moved renames the output.logs followed of the step from. It takes t.omu.
+// moved renames the output.logs read, the commands heard and the records
+// held back of the step from. It takes t.omu.
 func (t *tailer) moved(from, to string) {
 	t.omu.Lock()
 	defer t.omu.Unlock()
@@ -64,6 +65,18 @@ func (t *tailer) moved(from, to string) {
 			o.step = to
 			t.outputs[to+rest] = o
 			delete(t.outputs, k)
+		}
+	}
+	for k, cmds := range t.commands {
+		if rest, ok := ownKey(k, from); ok {
+			t.commands[to+rest] = cmds
+			delete(t.commands, k)
+		}
+	}
+	for k, recs := range t.early {
+		if rest, ok := ownKey(k, from); ok {
+			t.early[to+rest] = recs
+			delete(t.early, k)
 		}
 	}
 }

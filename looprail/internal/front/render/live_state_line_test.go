@@ -13,12 +13,14 @@ import (
 // checks on a run of testdata/looprails/state.toml that
 // testdata/live-state-run.js sets.
 func TestLiveStateOnTheLine(t *testing.T) {
+	browserTest(t)
 	liveScenarioWith(t, "state.toml", "live-state-run.js", "live-state-line.js")
 }
 
 // A looprail that declares no state, and runs looprails that declare
 // none, shows no chip, pip, button or bar on its Line.
 func TestLiveStateOnTheLineOfALooprailWithNone(t *testing.T) {
+	browserTest(t)
 	liveScenarioWith(t, "rows.toml", "live-state-line.js")
 }
 

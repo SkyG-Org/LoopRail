@@ -41,21 +41,54 @@ func startStates(snap map[string]any) []string {
 	return out
 }
 
-// TestStatusWebStateIOOfTheRecordedRun loads the page status --web serves
-// for the recorded state run, fed its snapshot, its records and what each
-// run of a step saw at its start as content?of=state gives it, and checks
-// with the render package's testdata/live-state-io.js the State part of
-// In and out: fix of ticket 415 with its three runs, the third seeing one
-// error and mode deep and setting errors to the empty list, no run of a
-// step of 415 seeing other than its first change's before, and ticket and
-// its items with the outputs and state of their runs and Open in State.
-func TestStatusWebStateIOOfTheRecordedRun(t *testing.T) {
-	browser := browsertest.Chromium(t)
+// TestStatusWebPageDrawsTheRecordedStateRun serves the recorded state run
+// once and loads the page status --web serves for it in a headless
+// browser, fed its snapshot and records, once for each of the render
+// package's scripts:
+//
+//   - live-state-io.js, also fed what each run of a step saw at its start
+//     as content?of=state gives it, checks the State part of In and out:
+//     fix of ticket 415 with its three runs, the third seeing one error and
+//     mode deep and setting errors to the empty list, no run of a step of
+//     415 seeing other than its first change's before, and ticket and its
+//     items with the outputs and state of their runs and Open in State.
+//   - live-state-view.js checks that the State view lists the run, its
+//     three tickets by their labels and the checks under each, opens on the
+//     run, shows the 13 changes of ticket 415's errors in their History,
+//     oldest first, and offers the three runs of its checks.
+//   - live-state-line.js checks that the Line shows the state chips the run
+//     gives plan and ticket, the same kinds on the line of single-ticket
+//     opened with Go inside, the pips of the item rows, and the trace of
+//     errors of single-ticket, which Clear, the same chip and Esc end.
+func TestStatusWebPageDrawsTheRecordedStateRun(t *testing.T) {
+	browsertest.Chromium(t)
 	r := serveStateRun(t)
-	snap := snapshotOf(t, r.url)
+	t.Run("pages", func(t *testing.T) {
+		t.Run("state io", func(t *testing.T) {
+			t.Parallel()
+			drawStateIO(t, r.url)
+		})
+		for _, script := range []string{"live-state-view.js", "live-state-line.js"} {
+			t.Run(script, func(t *testing.T) {
+				t.Parallel()
+				drawStatus(t, r.url, "../front/render/testdata/"+script)
+			})
+		}
+	})
+	r.release()
+	if code := r.exit(t); code != 0 {
+		t.Errorf("status --web exit %d: %s", code, r.stderr.String())
+	}
+}
+
+// drawStateIO is drawStatus for live-state-io.js, which also needs the
+// start state of every run the snapshot names, as window.testStates.
+func drawStateIO(t *testing.T, url string) {
+	t.Helper()
+	snap := snapshotOf(t, url)
 	states := map[string]any{}
 	for _, p := range startStates(snap) {
-		code, got := startStateOf(t, r.url, p)
+		code, got := startStateOf(t, url, p)
 		if code != http.StatusOK {
 			t.Fatalf("content?of=state of %s: %d %v", p, code, got)
 		}
@@ -64,9 +97,9 @@ func TestStatusWebStateIOOfTheRecordedRun(t *testing.T) {
 	if len(states) < 10 {
 		t.Fatalf("the snapshot names %d start states", len(states))
 	}
-	records := searchRecords(t, r.url)
+	records := searchRecords(t, url)
 	slices.Reverse(records)
-	resp, err := http.Get(r.url)
+	resp, err := http.Get(url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,9 +127,5 @@ func TestStatusWebStateIOOfTheRecordedRun(t *testing.T) {
 	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+scripts, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	browsertest.Browse(t, 20*time.Second, browser, filepath.Join(tmp, "profile"), "1440,1000", "file://"+file)
-	r.release()
-	if code := r.exit(t); code != 0 {
-		t.Errorf("status --web exit %d: %s", code, r.stderr.String())
-	}
+	browsertest.Browse(t, 20*time.Second, "1440,1000", "file://"+file)
 }

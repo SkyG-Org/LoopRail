@@ -22,10 +22,12 @@ func TestLiveDetailAssets(t *testing.T) {
 // What each step does shows on its card, in its own view and under its
 // open stop of the Line view.
 func TestLiveDetail(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "ship.toml", "live-detail.js")
 }
 
 // Each item of a for_each step shows with its own state and lines.
 func TestLiveDetailItems(t *testing.T) {
+	browserTest(t)
 	liveScenario(t, "fanout.toml", "live-detail.js")
 }
