@@ -2,12 +2,14 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
@@ -41,6 +43,10 @@ type runView struct {
 	// absolute.
 	Dir        string `json:"dir,omitempty"`
 	Checkpoint string `json:"checkpoint,omitempty"`
+	// Root is the absolute folder the run started in, which the page
+	// shows the looprail file, the run folder and the checkpoint relative
+	// to; empty when the page was not told it.
+	Root string `json:"root,omitempty"`
 	// State is running until the page ends, then done.
 	State   string `json:"state"`
 	Exit    *int   `json:"exit,omitempty"`
@@ -318,6 +324,7 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	if run.Dir != "" && run.Checkpoint != "" {
 		st.run.Checkpoint = filepath.Join(run.Dir, filepath.FromSlash(run.Checkpoint))
 	}
+	w.readRoot()
 	if run.Design != nil && (c.Design || w.design == nil) {
 		w.looprail, w.design = run.Design.Looprail, run.Design
 		w.broadcast(message{Type: "design", Design: w.design})
@@ -326,12 +333,32 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	w.wake(nil)
 }
 
+// readRoot reads the folder the run started in from the run's record: once
+// for each run folder the reader reads, and again while the record is not
+// written yet. A record that names no project leaves the page with no root,
+// and it shows its paths short.
+// w.mu must be held.
+func (w *Web) readRoot() {
+	if w.reader == nil {
+		return
+	}
+	dir := w.reader.Dir()
+	if dir == w.recordedIn {
+		return
+	}
+	project, err := w.reader.Project()
+	if errors.Is(err, content.ErrGone) {
+		return
+	}
+	w.recorded, w.recordedIn = project, dir
+}
+
 // refreshRun builds the run's view and sends it when it changed. w.mu must
 // be held.
 func (w *Web) refreshRun() {
 	st := &w.view
 	r := st.run
-	r.Looprail = w.looprail
+	r.Looprail, r.Root = w.looprail, w.recorded
 	r.State, r.Exit, r.Verdict = events.RunRunning, nil, ""
 	r.Controls = st.controls && !w.over
 	r.ControlNote = ""

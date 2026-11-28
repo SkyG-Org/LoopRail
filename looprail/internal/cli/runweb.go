@@ -133,7 +133,8 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 }
 
 // webPage is what run --web's page shows beyond the run's events: the
-// home's kind limits and the inputs given. The looprail is loaded as the
+// home's kind limits and the inputs given; the page takes the folder the
+// run started in from the run's record. The looprail is loaded as the
 // runner loads it only to say what is wrong with it before a page opens;
 // the page draws the looprail from the run's design event.
 func webPage(opts runOptions) (web.Page, error) {
