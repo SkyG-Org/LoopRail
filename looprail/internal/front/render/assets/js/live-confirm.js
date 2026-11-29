@@ -1,19 +1,37 @@
-// live-confirm.js is the review of a new run on the live page: the card the
-// run asks first, before any step, with every input, the models of each
-// agent and the limits filled in, as the run resolved them. It sits in
-// #requests, in the panel live-requests.js fills, which asks it to draw the
-// card of a request of the confirm kind and to take it again when the
-// request comes again, with the errors the run found. Each section, Inputs,
-// Models and Limits, is a short summary with Change, which opens its editors
-// in place; an edited field is marked and resets on its own, or with its
-// section. A model is Failover, which uses the agent's configured order, or
-// Pin model, which names one of the configured models and uses only it; an
-// agent with one model is read-only. Start sends the text of every field
-// when none is wrong, and the run answers what it finds wrong beside the
-// field; Cancel sends no start, and nothing runs. Copy as command line shows
-// the command that starts the run with these choices, with no --set that the
-// command line gave, and copies it. Every answer goes through
-// looprailLive.answer, and clicks bind by delegation on document.
+// live-confirm.js is the review of a new run on the live page, drawn in the
+// request modal that live-requests.js opens for it: Inputs, Models and
+// Limits in the body, as the run resolved them, and Start, Cancel and Copy
+// as command line in the foot, always in view. live-requests.js hands it the
+// body and the foot to fill for a request of the confirm kind, and takes it
+// again when the request comes again, with the errors the run found. A
+// request of the inputs kind, which the run makes when it needs its inputs
+// and no review stands before it, is drawn by the same code with only its
+// Inputs section, open at once: Start then sends the values, and Cancel
+// declines the request. Each section is a short summary with Change, which
+// opens its editors in place; an edited field is marked and resets on its
+// own, or with its section. A model is Failover, which uses the agent's
+// configured order, or Pin model, which names one of the configured models
+// and uses only it; an agent with one model is read-only. Start sends the
+// text of every field when none is wrong, and the run answers what it finds
+// wrong beside the field; Cancel sends no start, and nothing runs. Copy as
+// command line shows the command that starts the run with these choices,
+// with no --set that the command line gave, and copies it. What was edited
+// stays with the request, by its id, while the modal is shut. Clicks bind by
+// delegation on document; live-requests.js posts the answers, through
+// looprailLive.answer. It is window.looprailConfirm:
+//
+//   use(find)         Gives the state of a request by its id, as
+//                     live-requests.js keeps it.
+//   fill(c, body, foot)  Draws the request c.r into body and foot.
+//   update(c, r)      Takes the request again, keeping what was edited, and
+//                     shows the errors it carries.
+//   start(c)          Checks the fields, and answers the body that Start
+//                     posts, or null when one is wrong.
+//   cancel(c)         The body that Cancel posts.
+//   errors(c, errs, focus)  Puts each error beside its field.
+//   say(c, words)     Shows words in the foot's message.
+//   focusStart(c)     Puts the keys on Start, so Enter starts the run.
+//   command(c)        The command line the choices make.
 (function () {
   'use strict';
   var live = window.looprailLive;
@@ -55,9 +73,24 @@
 
   function limitWords(n) { return n ? String(n) : ''; }
 
+  // only is whether the request asks for the inputs alone.
+  function only(r) { return r.kind === 'inputs'; }
+
+  // confirmOf is what a request shows: a review's own, or the fields of an
+  // inputs request, each as the review shows an input, with nothing else.
+  function confirmOf(r) {
+    if (r.kind !== 'inputs') return r.confirm || {};
+    return {
+      inputs: (r.fields || []).map(function (f) {
+        var given = f.given !== undefined && f.given !== null ? String(f.given) : '';
+        return Object.assign({}, f, { value: given, source: given ? 'given' : f.default ? 'default' : f.required ? 'required' : '' });
+      }),
+    };
+  }
+
   // initial is the text of every field as the run showed it, by field.
   function initial(r) {
-    var v = {}, cf = r.confirm || {};
+    var v = {}, cf = confirmOf(r);
     (cf.inputs || []).forEach(function (i) { v[i.name] = i.value || ''; });
     (cf.agents || []).forEach(function (a) { v[modelsOf(a.name)] = a.pinned === undefined || a.pinned === null ? '' : String(a.pinned); });
     (cf.limits || []).forEach(function (l) { v[limitOf(l.key)] = limitWords(l.max); });
@@ -113,13 +146,14 @@
   }
 
   function commandOf(c) {
-    var cf = c.r.confirm || {}, v = c.cf.values, want = [], inputs = {};
+    var cf = confirmOf(c.r), v = c.cf.values, want = [], inputs = {};
     (cf.inputs || []).forEach(function (f) {
       var text = v[f.name] || '';
       if (text.trim() || f.type === 'string' && text) inputs[f.name] = typed(f, text);
     });
     want.push('looprail', 'run');
-    want.push(quote(cf.file || '-'));
+    // An inputs request does not say which looprail file asks.
+    want.push(cf.file ? quote(cf.file) : only(c.r) ? '<file>' : '-');
     if (Object.keys(inputs).length) want.push(quote(JSON.stringify(inputs)));
     (cf.limits || []).forEach(function (l) {
       var now = (v[limitOf(l.key)] || '').trim();
@@ -300,36 +334,52 @@
     c.cf.secs.limits.body = body;
   }
 
-  // fill draws the confirmation card of c, whose request is c.r.
-  function fill(c) {
-    var r = c.r, cf = r.confirm || {}, e = c.el;
-    e.replaceChildren();
-    e.className = 'lrq lrq-confirm lrc';
-    c.cf = { values: initial(r), initial: initial(r), fields: {}, rows: {}, secs: {}, open: {}, errors: {}, shown: false };
-    var from = el('p', 'lrq-from', 'Review the run before it starts');
-    if (cf.file) { from.append(' · ', el('code', '', cf.file === '-' ? 'the looprail on stdin' : cf.file)); }
-    e.append(from, el('p', 'lrq-text lrc-lead', 'Nothing runs until you start. Start takes what is shown; Change opens a section to edit it.'));
-    SECTIONS.forEach(function (s) {
+  // sectionsOf is the sections a request shows: all three of a review, the
+  // inputs alone of an inputs request.
+  function sectionsOf(r) { return only(r) ? SECTIONS.slice(0, 1) : SECTIONS; }
+
+  // fill draws the review of c into body and foot, which live-requests.js
+  // made and holds in c.body and c.foot. What was edited stays in c.cf, and
+  // the controls are drawn again from it.
+  function fill(c, body, foot) {
+    var r = c.r, cf = confirmOf(r), first = !c.cf;
+    c.body = body;
+    c.foot = foot;
+    if (first) c.cf = { values: initial(r), initial: initial(r), errs: r.errors || [], errors: {}, open: { inputs: only(r) }, cmdShown: false };
+    c.cf.fields = {};
+    c.cf.rows = {};
+    c.cf.secs = {};
+    body.replaceChildren();
+    foot.replaceChildren();
+    var lead = only(r) ? 'The run waits for these. Start takes what is shown; Change opens the inputs to edit them.'
+      : 'Nothing runs until you start. Start takes what is shown; Change opens a section to edit it.';
+    body.append(el('p', 'lrq-text lrc-lead', lead));
+    sectionsOf(r).forEach(function (s) {
       var sec = el('section', 'lrc-sec');
       sec.dataset.sec = s.key;
       sec.append(sectionHead(c, s));
       if (s.key === 'inputs') inputsSection(c, cf, sec);
       else if (s.key === 'models') modelsSection(c, cf, sec);
       else limitsSection(c, cf, sec);
-      e.append(sec);
+      body.append(sec);
     });
     var acts = el('div', 'lrq-acts');
     var start = button('Start the run', 'primary lrc-start', 'submit');
+    start.setAttribute('form', body.id);
     c.cf.start = start;
-    acts.append(start, button('Cancel', '', 'cancel'), button('Copy as command line', 'lrc-copy', 'copy'));
+    var no = button('Cancel', '');
+    no.dataset.lrq = 'cancel';
+    acts.append(start, no, button('Copy as command line', 'lrc-copy', 'copy'));
     var cmd = el('pre', 'lrc-cmd');
-    cmd.hidden = true;
+    cmd.hidden = !c.cf.cmdShown;
     cmd.setAttribute('aria-label', 'The command line');
     c.cf.cmd = cmd;
-    e.append(acts, cmd, el('p', 'lrq-msg'));
+    var msg = el('p', 'lrq-msg');
+    msg.setAttribute('role', 'alert');
+    foot.append(cmd, acts, msg);
     Object.keys(c.cf.fields).forEach(function (name) { show(c, name); });
-    refresh(c);
-    errors(c, r.errors, false);
+    Object.keys(c.cf.secs).forEach(function (key) { if (c.cf.open[key]) openSection(c, key, true); });
+    errors(c, c.cf.errs, false);
   }
 
   // show puts the text of a field in its control.
@@ -349,7 +399,7 @@
 
   // wordsOf is how the summary says the field name now holds.
   function wordsOf(c, name) {
-    var cf = c.r.confirm || {}, text = c.cf.values[name] || '';
+    var cf = confirmOf(c.r), text = c.cf.values[name] || '';
     if (name.indexOf('models.') === 0) {
       var a = (cf.agents || []).filter(function (x) { return modelsOf(x.name) === name; })[0];
       if (!a) return '';
@@ -372,9 +422,9 @@
       if (f) { f.edited.hidden = !edited; f.reset.hidden = !edited; }
       if (edited) counts[sectionOf(name)]++;
     });
-    SECTIONS.forEach(function (s) {
-      var sec = c.cf.secs[s.key], n = counts[s.key];
-      sec.count.textContent = n ? n + ' edited' : '';
+    Object.keys(c.cf.secs).forEach(function (key) {
+      var n = counts[key];
+      c.cf.secs[key].count.textContent = n ? n + ' edited' : '';
     });
     var bad = Object.keys(problems(c)).length > 0 || Object.keys(c.cf.errors).length > 0;
     c.cf.start.setAttribute('aria-disabled', bad ? 'true' : 'false');
@@ -384,7 +434,7 @@
 
   // problems is what is wrong with each field now, by field.
   function problems(c) {
-    var cf = c.r.confirm || {}, out = {};
+    var cf = confirmOf(c.r), out = {};
     (cf.inputs || []).forEach(function (f) {
       var p = problem(f, c.cf.values[f.name] || '');
       if (p) out[f.name] = p;
@@ -394,21 +444,27 @@
     return out;
   }
 
-  function say(c, words) { var m = c.el.querySelector('.lrq-msg'); if (m) m.textContent = words; }
+  function say(c, words) {
+    var m = c.foot && c.foot.querySelector('.lrq-msg');
+    if (m) m.textContent = words;
+  }
 
   function openSection(c, key, on) {
     var sec = c.cf.secs[key];
+    if (!sec) return;
+    c.cf.open[key] = on;
     sec.body.hidden = !on;
     sec.change.setAttribute('aria-expanded', on ? 'true' : 'false');
     sec.change.textContent = on ? 'Done' : 'Change';
-    c.el.querySelector('[data-sec="' + key + '"]').classList.toggle('is-open', on);
+    c.body.querySelector('[data-sec="' + key + '"]').classList.toggle('is-open', on);
   }
 
   // errors puts each error beside its field, opening the section that has
-  // it, and what names no field in the card's message. With focus it moves
+  // it, and what names no field in the foot's message. With focus it moves
   // to the first field in error.
   function errors(c, errs, focus) {
     var general = [], first = null;
+    c.cf.errs = errs || [];
     c.cf.errors = {};
     Object.keys(c.cf.fields).forEach(function (n) { var f = c.cf.fields[n]; f.err.textContent = ''; f.input.removeAttribute('aria-invalid'); });
     (errs || []).forEach(function (e) {
@@ -434,45 +490,32 @@
     return list.length === 0;
   }
 
-  function busy(c, on) {
-    c.busy = on;
-    if (on) c.el.setAttribute('aria-busy', 'true'); else c.el.removeAttribute('aria-busy');
-    c.el.querySelectorAll('button').forEach(function (b) { /** @type {HTMLButtonElement} */ (b).disabled = on; });
-  }
-
-  // send posts the answer. The buttons stay disabled until the request
-  // closes, or until the server refuses it, whose error shows.
-  function send(c, confirm, from) {
-    if (c.busy) return;
-    busy(c, true);
-    say(c, '');
-    live.answer(c.r.id, { confirm: confirm }).then(function (res) {
-      if (!c.alive()) return;
-      if (res.status >= 200 && res.status < 300) return;
-      busy(c, false);
-      var b = res.body || {};
-      if (Array.isArray(b.errors) && b.errors.length) { errors(c, b.errors, true); return; }
-      say(c, b.error || 'The run refused the answer (' + res.status + ').');
-      if (from && from.isConnected && document.activeElement === document.body) from.focus();
-    });
-  }
-
-  function submit(c) {
-    if (!check(c, true)) return;
-    var cf = c.r.confirm || {}, v = c.cf.values, body = { start: true, inputs: {}, models: {}, limits: {}, kinds: {} };
-    (cf.inputs || []).forEach(function (f) { body.inputs[f.name] = v[f.name] || ''; });
+  // start answers what Start posts, or null while a field is wrong.
+  function start(c) {
+    if (!check(c, true)) return null;
+    var cf = confirmOf(c.r), v = c.cf.values;
+    if (only(c.r)) {
+      var values = {};
+      (cf.inputs || []).forEach(function (f) { values[f.name] = v[f.name] || ''; });
+      return { values: values };
+    }
+    var body = { confirm: { start: true, inputs: {}, models: {}, limits: {}, kinds: {} } }, put = body.confirm;
+    (cf.inputs || []).forEach(function (f) { put.inputs[f.name] = v[f.name] || ''; });
     (cf.agents || []).forEach(function (a) {
       if (a.models.length < 2) return;
       var row = v[modelsOf(a.name)];
-      body.models[a.name] = row === '' || row === undefined ? null : Number(row);
+      put.models[a.name] = row === '' || row === undefined ? null : Number(row);
     });
-    (cf.limits || []).forEach(function (l) { body.limits[l.key] = v[limitOf(l.key)] || ''; });
-    (cf.kinds || []).forEach(function (l) { body.kinds[l.key] = v[kindOf(l.key)] || ''; });
-    send(c, body, c.cf.start);
+    (cf.limits || []).forEach(function (l) { put.limits[l.key] = v[limitOf(l.key)] || ''; });
+    (cf.kinds || []).forEach(function (l) { put.kinds[l.key] = v[kindOf(l.key)] || ''; });
+    return body;
   }
+
+  function cancel(c) { return only(c.r) ? { cancel: true } : { confirm: { start: false } }; }
 
   function copy(c, from) {
     var text = commandOf(c);
+    c.cf.cmdShown = true;
     c.cf.cmd.hidden = false;
     c.cf.cmd.textContent = text;
     window.LooprailKit.copy(text).then(function (ok) {
@@ -494,6 +537,7 @@
       c.cf.values[name] = /** @type {HTMLInputElement} */ (input).value;
     }
     delete c.cf.errors[name];
+    c.cf.errs = c.cf.errs.filter(function (e) { return !e || e.field !== name; });
     var f = c.cf.fields[name];
     f.err.textContent = '';
     f.input.removeAttribute('aria-invalid');
@@ -504,21 +548,26 @@
     c.cf.values[name] = c.cf.initial[name] || '';
     show(c, name);
     delete c.cf.errors[name];
+    c.cf.errs = c.cf.errs.filter(function (e) { return !e || e.field !== name; });
     var f = c.cf.fields[name];
     if (f) { f.err.textContent = ''; f.input.removeAttribute('aria-invalid'); }
     refresh(c);
   }
 
-  // update takes the request again: the card keeps what was typed and shows
-  // the errors the request carries.
+  // update takes the request again: the review keeps what was typed and
+  // shows the errors the request carries.
   function update(c, r) {
     c.r = r;
-    errors(c, r.errors, false);
+    if (c.cf) errors(c, r.errors, false);
   }
 
-  function cardOf(t) {
+  // stateOf is the state of the request whose modal holds t, when it is a
+  // review or an inputs request.
+  function stateOf(t) {
     var holder = /** @type {HTMLElement} */ (t.closest('[data-lrq-id]'));
-    return holder && holder.dataset.kind === 'confirm' ? holder : null;
+    if (!holder || (holder.dataset.kind !== 'confirm' && holder.dataset.kind !== 'inputs') || !finder) return null;
+    var c = finder(holder.dataset.lrqId);
+    return c && c.cf ? c : null;
   }
 
   var finder = null;
@@ -526,8 +575,8 @@
   document.addEventListener('click', function (e) {
     var t = e.target instanceof Element ? e.target : null;
     var b = /** @type {HTMLButtonElement} */ (t && t.closest('[data-lrc]'));
-    if (!b || !finder) return;
-    var holder = cardOf(b), c = holder && finder(holder.dataset.lrqId);
+    if (!b) return;
+    var c = stateOf(b);
     if (!c || b.disabled) return;
     e.preventDefault();
     var how = b.dataset.lrc;
@@ -535,34 +584,24 @@
     else if (how === 'reset') resetField(c, b.dataset.value);
     else if (how === 'reset-section') {
       Object.keys(c.cf.fields).filter(function (n) { return sectionOf(n) === b.dataset.value; }).forEach(function (n) { resetField(c, n); });
-    } else if (how === 'cancel') send(c, { start: false }, b);
-    else if (how === 'copy') copy(c, b);
+    } else if (how === 'copy') copy(c, b);
   });
 
-  document.addEventListener('input', function (e) {
-    var t = e.target instanceof Element ? e.target : null, holder = t && cardOf(t), c = holder && finder && finder(holder.dataset.lrqId);
+  function edited(e) {
+    var t = e.target instanceof Element ? e.target : null, c = t && stateOf(t);
     if (c) edit(c, /** @type {HTMLElement} */ (t));
-  });
-  document.addEventListener('change', function (e) {
-    var t = e.target instanceof Element ? e.target : null, holder = t && cardOf(t), c = holder && finder && finder(holder.dataset.lrqId);
-    if (c) edit(c, /** @type {HTMLElement} */ (t));
-  });
-
-  // A click on Start of a card with an error does not send it, and puts the
-  // keys on the first field in error.
-  document.addEventListener('submit', function (e) {
-    var form = e.target instanceof Element ? e.target : null, holder = form && cardOf(form), c = holder && finder && finder(holder.dataset.lrqId);
-    if (!c) return;
-    e.preventDefault();
-    submit(c);
-  });
+  }
+  document.addEventListener('input', edited);
+  document.addEventListener('change', edited);
 
   window.looprailConfirm = {
-    // use gives the card of a request by its id, as live-requests.js keeps it.
     use: function (find) { finder = find; },
     fill: fill,
     update: update,
-    submit: submit,
+    start: start,
+    cancel: cancel,
+    errors: errors,
+    say: say,
     command: commandOf,
     // focusStart puts the keys on Start, so Enter starts the run unchanged.
     focusStart: function (c) { if (c.cf && c.cf.start.isConnected) c.cf.start.focus({ preventScroll: true }); },

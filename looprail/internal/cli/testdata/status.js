@@ -3,9 +3,9 @@
 // checks the page draws the run as run --web's does: an episode per step
 // run in the trail, a settled step's rows fetched through search, the
 // notes beside the nodes, the for_each items by name, and the question as
-// one to answer on this page, with its box and its button, and its stop's
-// button that opens it. It posts no answer. It runs after
-// testdata/live-prelude.js of the render package.
+// one to answer on this page, a row of #requests whose modal holds its box
+// and its button, and its stop's button that opens it. It posts no answer.
+// It runs after testdata/live-prelude.js of the render package.
 document.addEventListener('DOMContentLoaded', async function () {
  const R = window.looprailRecords, fed = window.statusFed;
  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -48,10 +48,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => noteOf(node('each[0]', '.rl-r.is-rail')), 'the note of the item a');
 
  // ---- the question, as run --web shows it, to answer here ----
- const card = $('#requests [data-kind="question"]');
- check(card && !$('#requests').hidden && !card.classList.contains('is-elsewhere'), 'the question is shown as one asked elsewhere: ' + (card && card.outerHTML.slice(0, 300)));
- check($('.lrq-ask', card).textContent === 'Ship it?' && !/where the run was started/.test(card.textContent), 'the question card says ' + card.textContent);
- check(card.tagName === 'FORM' && $('textarea', card) && $('button', card), 'the question card offers no way to answer it: ' + card.outerHTML.slice(0, 300));
+ const row = $('#requests .lrq-row[data-kind="question"]');
+ check(row && !$('#requests').hidden && $('.lrq-rowopen', row).textContent === 'Open', 'the question is shown as one asked elsewhere: ' + (row && row.outerHTML.slice(0, 300)));
+ check($('.lrq-rowerr', row).textContent === 'Ship it?' && !/where the run was started/.test(row.textContent), 'the question row says ' + row.textContent);
+ check(!$('#requests textarea') && !$('#requests form'), 'the question shows a form in #requests: ' + $('#requests').outerHTML.slice(0, 300));
+ const sheet = $('.lrr-sheet');
+ check(!$('.lrr-ov').hidden && $('.lrq-ask', sheet).textContent === 'Ship it?' && !/where the run was started/.test(sheet.textContent), 'the question modal says ' + sheet.textContent);
+ check($('form', sheet) && $('textarea', sheet) && $$('button', sheet).some(b => b.textContent === 'Send the answer'), 'the question modal offers no way to answer it: ' + sheet.outerHTML.slice(0, 300));
  const stop = node('approve', '.rl-item');
  await until(() => $('.rl-answer', stop), 'the button of the approve stop');
  check($('.rl-answer', stop).textContent === 'Answer', 'the approve stop offers ' + $('.rl-answer', stop).textContent);

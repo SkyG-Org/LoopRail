@@ -206,10 +206,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'closed', id: 'f' });
  check(!$('.rl-answer', stop('review')), 'the Answer button stays once the failure closed');
  await send({ type: 'request', request: { id: 'n', kind: 'question', step: 'notify', path: 'notify', item: 2, ask: 'Post it?' } });
+ // The question opens its modal by itself; closed, Answer opens it again with
+ // focus in its box, and not the failure modal.
+ check(!$('.lrr-ov').hidden, 'a question did not open its modal');
+ click($('.lrr-x'));
+ check($('.lrr-ov').hidden, 'the request modal did not close');
  click($(':scope > .rl-row .rl-answer', stop('notify')));
  check(answers.length === 2 && answers[1].path === 'notify' && answers[1].item === 2, 'Answer dispatched ' + JSON.stringify(answers));
- const asked = $('#requests [data-lrq-id="n"]');
- check(asked && asked.classList.contains('is-called') && document.activeElement === $('textarea', asked), 'Answer did not call up the question\'s card');
+ check(!$('.lrr-ov').hidden && document.activeElement === $('textarea', $('.lrr-sheet')), 'Answer did not open the question\'s modal');
  check($('.lrq-ov').hidden, 'Answer on a question opened the failure modal');
  await send({ type: 'closed', id: 'n' });
  check(!$('.rl-answer', stop('notify')), 'the Answer button stays once the request closed');

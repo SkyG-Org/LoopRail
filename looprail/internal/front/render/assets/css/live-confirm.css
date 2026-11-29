@@ -1,9 +1,9 @@
-/* The review of a new run, in the card the run asks first: the Inputs,
-   Models and Limits of the run, each a short summary with Change, which
-   opens its editors in place, and Start, Cancel and Copy as command line at
-   the foot. It is drawn with the colours and the buttons of the other cards,
-   in both themes. A state colour marks an edge only, never text. */
-.lrc { border-left-color: var(--accent) }
+/* The review of a new run, in the request modal the run opens first: the
+   Inputs, Models and Limits of the run, each a short summary with Change,
+   which opens its editors in place, and Start, Cancel and Copy as command
+   line in the foot. An inputs request shows the Inputs section alone. It is
+   drawn with the colours and the buttons of the other requests, in both
+   themes. A state colour marks an edge only, never text. */
 .lrc-lead { font-size: .88rem; color: var(--muted) }
 .lrc-sec { padding: .55rem 0 .6rem; border-top: 1px solid var(--line) }
 .lrc-sec:first-of-type { margin-top: .6rem }

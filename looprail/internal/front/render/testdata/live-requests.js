@@ -1,12 +1,18 @@
 // live-requests.js feeds the live page of ship.toml the requests a
-// run makes and answers them as a person would: the inputs form and a
-// refused answer, a question, a checkpoint, a proceed, and failed steps
-// through the failure bar and the failure modal, which opens on its own,
-// with its keys, its Feedback and Ask box, a refused answer and two
-// failures at once. It checks what each posts, that the modal is a real
-// dialog whose decision bar stays in view, that two requests show on the
-// Line and beside a step's details, and the contrast of the bar and of the
-// modal in both themes.
+// run makes and answers them as a person would. Each open request is a
+// slim row of #requests, with no form, text box or button that answers, and
+// opens in a modal of the shell by itself: the inputs the run needs, in the
+// start review's modal with only its Inputs section, a refused answer, its
+// Cancel, a question with the text kept over a close, a checkpoint, a
+// proceed and the operator's queue, each posting what it should; a request
+// that arrives while another modal is open waits as its row and opens
+// next, answering one moves on to the next, and a request answered
+// elsewhere shows read-only. Failed steps go through the failure bar and
+// the failure modal, which opens on its own, with its keys, its Feedback
+// and Ask box, a refused answer and two failures at once. It checks what
+// each posts, that each modal is a real dialog whose buttons stay in view,
+// that two requests show on the Line and beside a step's details, and the
+// contrast of the bar and of the modals in both themes.
 document.addEventListener('DOMContentLoaded', async function () {
  const live = window.looprailLive;
  const visible = e => !!e && e.getClientRects().length > 0;
@@ -18,9 +24,8 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(posted().length === n + 1, what + ' posted ' + JSON.stringify(posted().slice(n)));
   check(sorted(last()) === sorted(want), what + ' posted ' + JSON.stringify(last()) + ', not ' + JSON.stringify(want));
  };
- const card = id => $('[data-lrq-id="' + id + '"]', $('#requests'));
- const buttons = root => $$('.lrq-acts button', root).map(b => b.textContent);
  const named = (root, words) => $$('button', root).find(b => b.textContent === words);
+ const card = id => $('[data-lrq-id="' + id + '"]', $('#requests'));
  const type = (input, text) => { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); };
  const key = (target, k, shift) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: !!shift, bubbles: true, cancelable: true }));
  // reply makes the next answer get status and body from the server.
@@ -32,26 +37,40 @@ document.addEventListener('DOMContentLoaded', async function () {
    return Promise.resolve({ ok: false, status, json: () => Promise.resolve(body) });
   });
  };
+ // The request modal, whose rows are in #requests with the failure bar's.
+ const atitle = () => $('#lrr-title').textContent;
+ const arow = id => $('.lrq-row[data-lrq-open="' + id + '"]');
+ const nothingAnswers = () => $$('#requests form, #requests textarea, #requests input, #requests select, #requests .lrq-acts, #requests [data-lrq]').length === 0;
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
+ const aov = $('.lrr-ov'), asheet = $('.lrr-sheet'), afoot = $('.lrr-foot');
  const review = $('article.card[data-path="review"]');
  check(review && review.id, 'ship.toml has no card for review');
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship' }, steps: [
   { name: 'code', path: 'code', kind: 'agent', status: 'passed' },
   { name: 'review', path: 'review', kind: 'agent', status: 'failed', started: '2026-11-12T01:00:00Z', finished: '2026-11-12T01:00:42Z' }], requests: [], limits: {} });
- check($('#requests').hidden, 'the requests show with none open');
+ check($('#requests').hidden && aov.hidden, 'the requests show with none open');
 
- // The inputs form: a field per entry, a 422 under its fields, and closed.
+ // The inputs request opens the start review's modal with only its Inputs
+ // section; a 422 shows under its fields, Esc keeps what was typed and the
+ // row brings the modal back, and Cancel declines.
+ const opener = $('#theme-toggle');
+ opener.focus();
  await send({ type: 'request', request: { id: 'in1', kind: 'inputs', fields: [
   { name: 'task', type: 'string', describe: 'string', description: 'What to build.', required: true },
   { name: 'branch', type: 'string', describe: 'string', default: 'main', required: false },
   { name: 'mode', type: 'enum', describe: 'one of fast, slow', values: ['fast', 'slow'], given: 'slow', required: false }] } });
- const form = card('in1');
- check(!$('#requests').hidden && visible(form) && form.tagName === 'FORM', 'the inputs form does not show');
- const fields = $$('.lrq-field', form);
+ check(!$('#requests').hidden && visible(arow('in1')) && nothingAnswers(), 'the inputs request is not a bare row');
+ check(arow('in1').textContent.includes('The run needs its inputs') && $('.lrq-rowopen', arow('in1')).textContent === 'Open', 'the inputs row says ' + arow('in1').textContent);
+ check(!aov.hidden && visible(asheet) && asheet.getAttribute('role') === 'dialog' && asheet.getAttribute('aria-modal') === 'true', 'the inputs request did not open its modal');
+ check(asheet.getAttribute('aria-labelledby') === 'lrr-title' && atitle() === 'The run needs its inputs' && aov.dataset.kind === 'ask', 'the modal is titled ' + atitle());
+ check($('.lrr-sub', asheet).textContent === 'the run waits for your answer', 'the sub line says ' + $('.lrr-sub', asheet).textContent);
+ check($$('.lrc-sec', asheet).map(s => $('.lrc-title', s).textContent).join() === 'Inputs' && !asheet.textContent.includes('Models') && !asheet.textContent.includes('Limits'), 'the inputs modal does not hold only Inputs');
+ check($$('.lrc-sec .lrc-body', asheet).every(b => !b.hidden), 'the inputs are not open to fill in');
+ const fields = $$('.lrc-field', asheet);
  check(fields.length === 3, 'the form has ' + fields.length + ' fields');
- check($('.lrq-name', fields[0]).textContent === 'task' && $('.lrq-req', fields[0]) && $('.lrq-desc', fields[0]).textContent === 'What to build.', 'the task field lacks its name, required or description');
- check(!$('.lrq-req', fields[1]) && $('.lrq-hint', fields[1]).textContent === 'Default: main', 'the branch field does not show its default');
+ check($('.lrq-name', fields[0]).textContent === 'task' && $('.lrq-desc', fields[0]).textContent === 'What to build.', 'the task field lacks its name or description');
+ check($('input', fields[1]).placeholder === 'main', 'the branch field does not show its default');
  const select = $('select', fields[2]);
  check(select && select.value === 'slow' && [...select.options].map(o => o.value).join() === ',fast,slow', 'the mode field does not offer its values with slow given');
  check($('.lrq-type', fields[2]).textContent === 'one of fast, slow', 'the mode field does not say what it takes');
@@ -59,51 +78,95 @@ document.addEventListener('DOMContentLoaded', async function () {
   const input = $('.lrq-input', f);
   check($('label', f).htmlFor === input.id, 'a field label names no input');
  }
+ check($$('button', afoot).map(b => b.textContent).join() === 'Start the run,Cancel,Copy as command line', 'the foot offers ' + $$('button', afoot).map(b => b.textContent));
+ check(document.activeElement === named(afoot, 'Start the run'), 'Start does not have the keys');
+ check($('#requests').inert && $('.top').inert, 'the page behind the modal is not inert');
  type($('.lrq-input', fields[0]), 'x');
  type($('.lrq-input', fields[1]), 'dev');
  reply(422, { errors: [{ field: 'task', msg: 'task is too short' }, { field: '', msg: 'the inputs do not agree' }] });
- click(named(form, 'Start the run'));
+ click(named(afoot, 'Start the run'));
  await answered({ id: 'in1', values: { task: 'x', branch: 'dev', mode: 'slow' } }, 'the inputs form');
  await until(() => $('.lrq-ferr', fields[0]).textContent === 'task is too short', 'the error under task');
  check($('.lrq-input', fields[0]).getAttribute('aria-invalid') === 'true' && !$('.lrq-input', fields[1]).getAttribute('aria-invalid'), 'the field in error is not marked');
  check($('.lrq-input', fields[0]).value === 'x' && $('.lrq-input', fields[1]).value === 'dev' && select.value === 'slow', 'the form did not keep what was typed');
  check(document.activeElement === $('.lrq-input', fields[0]), 'focus is not on the first field in error');
- check($('.lrq-msg', form).textContent === 'the inputs do not agree', 'the error with no field does not show');
- check(!named(form, 'Start the run').disabled, 'the form stays disabled after a 422');
+ check($('.lrq-msg', afoot).textContent === 'the inputs do not agree', 'the error with no field does not show');
+ check(!named(afoot, 'Start the run').disabled && !aov.hidden, 'a 422 closed the modal or left it disabled');
+ // Esc closes it, sends nothing, gives focus back; the row brings it back
+ // with what was typed and the errors.
+ let n = posted().length;
+ key(document.activeElement, 'Escape');
+ check(aov.hidden && posted().length === n && !$('#requests').inert, 'Esc did not close the modal without answering');
+ check(document.activeElement === arow('in1') && visible(arow('in1')), 'focus did not return to the row');
+ click(arow('in1'));
+ check(!aov.hidden && $('.lrq-input', $$('.lrc-field', asheet)[0]).value === 'x' && $('.lrq-input', $$('.lrc-field', asheet)[1]).value === 'dev', 'the row did not bring back what was typed');
+ check($('.lrq-ferr', $$('.lrc-field', asheet)[0]).textContent === 'task is too short', 'the row did not bring back the error');
+ click(named(afoot, 'Cancel'));
+ await answered({ id: 'in1', cancel: true }, 'Cancel of the inputs');
+ await until(() => aov.hidden, 'the modal to close after its answer');
+ check($('.lm-toast').textContent === 'Sent: Cancel.' && $('.lrq-rowopen', arow('in1')).textContent === 'Sending…', 'the toast says ' + $('.lm-toast').textContent);
  await send({ type: 'closed', id: 'in1' });
- check(!card('in1') && $('#requests').hidden, 'a closed request left its form');
+ check(!arow('in1') && $('#requests').hidden, 'a closed request left its row');
 
- // A question: its step as a link, a refused answer, then the text.
+ // A question: its step, its ask and a box in the modal, a refused answer,
+ // what was typed kept over a close, and Ctrl+Enter.
  await send({ type: 'request', request: { id: 'q1', kind: 'question', step: 'review', path: 'review', ask: 'Ship it?' } });
- const q = card('q1');
- check($('.lrq-step', q).getAttribute('href') === '#' + review.id && $('.lrq-step', q).textContent === 'review', 'the question does not link its step');
- check($('.lrq-ask', q).textContent === 'Ship it?', 'the question does not show its ask');
- type($('textarea', q), 'yes, ship it');
+ check(!aov.hidden && nothingAnswers() && atitle() === 'review asks', 'the question does not open its modal: ' + atitle());
+ check($('.lrq-ask', asheet).textContent === 'Ship it?' && $('.lrq-rowstep', arow('q1')).textContent === 'review' && $('.lrq-rowerr', arow('q1')).textContent === 'Ship it?', 'the question does not show its ask');
+ check(document.activeElement === $('textarea', asheet) && $('label', asheet).htmlFor === $('textarea', asheet).id, 'focus is not in the box of the question');
+ type($('textarea', asheet), 'yes, ship it');
+ key(document.activeElement, 'Escape');
+ check(aov.hidden, 'Esc did not close the question');
+ click(arow('q1'));
+ check($('textarea', asheet).value === 'yes, ship it', 'the box did not keep what was typed over a close');
  reply(409, { error: 'the run no longer waits for this answer' });
- click(named(q, 'Send the answer'));
- check(named(q, 'Send the answer').disabled, 'the button is not disabled while the answer is on its way');
- await until(() => $('.lrq-msg', q).textContent === 'the run no longer waits for this answer', 'the refused answer on the card');
- check(!named(q, 'Send the answer').disabled && $('textarea', q).value === 'yes, ship it', 'a refused answer did not enable the card again');
- click(named(q, 'Send the answer'));
+ click(named(afoot, 'Send the answer'));
+ check(named(afoot, 'Send the answer').disabled, 'the button is not disabled while the answer is on its way');
+ await until(() => $('.lrq-msg', afoot).textContent === 'the run no longer waits for this answer', 'the refused answer in the modal');
+ check(!named(afoot, 'Send the answer').disabled && $('textarea', asheet).value === 'yes, ship it' && !aov.hidden, 'a refused answer did not give the modal back');
+ n = posted().length;
+ $('textarea', asheet).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
  await answered({ id: 'q1', text: 'yes, ship it' }, 'the question');
- check(named(q, 'Send the answer').disabled, 'the card is enabled again before its request closed');
+ await until(() => aov.hidden, 'the question to close after its answer');
+ click(arow('q1'));
+ check(named(afoot, 'Send the answer').disabled, 'the modal is enabled again before its request closed');
+ key(document.activeElement, 'Escape');
  await send({ type: 'closed', id: 'q1' });
 
- // A checkpoint and a proceed.
+ // A checkpoint, a proceed and the operator's queue, each in its modal.
  await send({ type: 'request', request: { id: 'c1', kind: 'checkpoint', dir: '/tmp/runs/ship-1', saved: '2026-11-12T01:00:00Z', finished: ['code', 'lint'] } });
- check(card('c1').textContent.includes('/tmp/runs/ship-1') && card('c1').textContent.includes('Finished: code, lint.'), 'the checkpoint does not say what it saved');
- click(named(card('c1'), 'Continue'));
+ check(!aov.hidden && nothingAnswers() && atitle() === 'A checkpoint was found' && asheet.textContent.includes('/tmp/runs/ship-1') && asheet.textContent.includes('Finished: code, lint.'), 'the checkpoint does not say what it saved');
+ check($$('button', afoot).map(b => b.textContent).join() === 'Continue,Start over', 'the checkpoint offers ' + $$('button', afoot).map(b => b.textContent));
+ click(named(afoot, 'Continue'));
  await answered({ id: 'c1', continue: true }, 'Continue');
  await send({ type: 'closed', id: 'c1' });
  await send({ type: 'request', request: { id: 'c2', kind: 'checkpoint', dir: '/tmp/runs/ship-1', saved: '2026-11-12T01:00:00Z' } });
- click(named(card('c2'), 'Start over'));
+ click(named(afoot, 'Start over'));
  await answered({ id: 'c2', continue: false }, 'Start over');
  await send({ type: 'closed', id: 'c2' });
  await send({ type: 'request', request: { id: 'p1', kind: 'proceed', dir: '/tmp/runs/ship-1', why: 'The looprail changed since the checkpoint.' } });
- check($('.lrq-ask', card('p1')).textContent === 'The looprail changed since the checkpoint.', 'the proceed does not say why');
- click(named(card('p1'), 'Stop'));
+ check(!aov.hidden && $('.lrq-ask', asheet).textContent === 'The looprail changed since the checkpoint.' && $$('button', afoot).map(b => b.textContent).join() === 'Proceed,Stop', 'the proceed does not say why');
+ click(named(afoot, 'Stop'));
  await answered({ id: 'p1', continue: false }, 'Stop');
  await send({ type: 'closed', id: 'p1' });
+ await send({ type: 'request', request: { id: 'oq', kind: 'question', about: 'operator_queue', ask: 'The operator has 2 turns queued.', choices: ['finish', 'close'] } });
+ check(!aov.hidden && atitle() === 'The run ended and its operator asks' && $('.lrq-ask', asheet).textContent === 'The operator has 2 turns queued.' && $$('button', afoot).map(b => b.textContent).join() === 'Finish the turns,Close the run', 'the operator queue shows as ' + asheet.textContent);
+ check($('.lrq-rowerr', arow('oq')).textContent === 'The operator has 2 turns queued.' && arow('oq').dataset.about === 'operator_queue', 'the operator row says ' + arow('oq').textContent);
+ click(named(afoot, 'Finish the turns'));
+ await answered({ id: 'oq', action: 'finish' }, 'Finish the turns');
+ await send({ type: 'closed', id: 'oq' });
+ check(aov.hidden && $('#requests').hidden, 'the answered requests left a modal or a row');
+
+ // A request answered elsewhere does not open by itself: its row says Show
+ // and opens it read-only.
+ await send({ type: 'request', request: { id: 'e1', kind: 'question', step: 'review', path: 'review', ask: 'Ship it?', elsewhere: true } });
+ check(aov.hidden && $('.lrq-rowopen', arow('e1')).textContent === 'Show', 'a request answered elsewhere opened by itself');
+ click(arow('e1'));
+ check(!aov.hidden && !$('textarea', asheet) && $$('button', afoot).length === 0 && asheet.textContent.includes('Answer it where the run was started') && $('.lrq-ask', asheet).textContent === 'Ship it?', 'the read-only modal offers a way to answer');
+ check($('.lrr-x', asheet).textContent === 'Close' && document.activeElement === $('.lrr-x', asheet), 'the read-only modal does not close by its button');
+ click($('.lrr-x', asheet));
+ check(aov.hidden && document.activeElement === arow('e1'), 'the read-only modal did not close');
+ await send({ type: 'closed', id: 'e1' });
 
  // A failed step: a row in the failure bar, and the modal opens on its
  // own, with the evidence at full width when no operator investigates.
@@ -114,7 +177,6 @@ document.addEventListener('DOMContentLoaded', async function () {
  const output = Array.from({ length: 40 }, (_, i) => i === 37 ? '--- FAIL: TestLogin (0.01s)' : 'ok  pkg/' + i).join('\n') + '\n';
  const failure = (id, extra) => ({ type: 'request', request: Object.assign({ id, kind: 'question', step: 'review', path: 'review', ask: 'Step review failed: an old wording. Continue, or stop?',
   choices: ['retry', 'skip', 'stop', 'feedback', 'ask'], failure: { error: 'exit 1: the tests failed', summary: 'The change broke two tests.', output, log: '/tmp/runs/ship-1/logs/review.log' } }, extra) });
- const opener = $('#theme-toggle');
  opener.focus();
  const title = document.title;
  await send(failure('f1'));
@@ -215,7 +277,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  if (theme) document.documentElement.dataset.theme = theme; else delete document.documentElement.dataset.theme;
 
  // Esc closes it, posts nothing, gives focus back, and leaves the row.
- let n = posted().length;
+ n = posted().length;
  key(document.activeElement, 'Escape');
  check(ov.hidden && posted().length === n, 'Esc did not close the modal without answering');
  check(document.activeElement === opener, 'focus did not return to what opened the modal');
@@ -316,25 +378,72 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'closed', id: 'q2' });
  check(!live.answerAt('review'), 'looprail-answer took a path nothing asks about');
 
- // Two open requests show in both views.
+ // Two open requests show as two rows in both views; the first opens by
+ // itself and the second waits as its row, then opens once the first closes.
  await send({ type: 'request', request: { id: 'q3', kind: 'question', step: 'review', path: 'review', ask: 'Which branch?' } });
  await send({ type: 'request', request: { id: 'c3', kind: 'checkpoint', dir: '/tmp/runs/ship-2' } });
- const both = () => visible(card('q3')) && visible(card('c3'));
- check(both() && $$('.lrq', $('#requests')).map(e => e.dataset.lrqId).join() === 'q3,c3', 'two requests do not both show in the Line view');
+ const both = () => visible(arow('q3')) && visible(arow('c3'));
+ check(both() && $$('#requests .lrq-row').map(e => e.dataset.lrqOpen).join() === 'q3,c3' && nothingAnswers(), 'two requests do not both show as rows in the Line view');
  check($('.lrq-heading').textContent === 'The run asks 2 things', 'the heading says ' + $('.lrq-heading').textContent);
-
- // looprail-answer for a plain question brings its card up, with focus in
- // its box, and opens no modal.
- check(live.answerAt('review') === true, 'looprail-answer for a plain question was not taken');
- check(card('q3').classList.contains('is-called') && document.activeElement === $('textarea', card('q3')), 'the question card was not called up');
- check(ov.hidden, 'a plain question opened the failure modal');
+ check(!aov.hidden && atitle() === 'review asks', 'the request that arrived second opened before the first');
  location.hash = '#step-code';
  await until(() => document.body.dataset.mode === 'detail', 'the details of code');
  check(both(), 'two requests do not both show beside a step\'s details');
  location.hash = '#overview~line';
  await until(() => document.body.dataset.rail === 'on', 'the Line view again');
+
+ // The modal of an ask, in both themes, with its buttons in view.
+ const settleAsk = () => asheet.getAnimations({ subtree: true }).forEach(a => { if (isFinite(a.effect.getComputedTiming().endTime)) a.finish(); });
+ settleAsk();
+ const afootBox = afoot.getBoundingClientRect();
+ check(afootBox.top >= 0 && afootBox.bottom <= innerHeight + 1, 'the buttons are out of view: ' + afootBox.top + ' to ' + afootBox.bottom + ' of ' + innerHeight);
+ for (const t of ['light', 'dark']) {
+  document.documentElement.dataset.theme = t;
+  settleAsk();
+  contrast(asheet, 'the request modal in ' + t);
+  contrast(arow('c3'), 'the row of a request in ' + t);
+ }
+ if (theme) document.documentElement.dataset.theme = theme; else delete document.documentElement.dataset.theme;
+
+ // Answering the first shows the second without a click, as the failure
+ // modal does; the toast says what was sent.
+ click(named(afoot, 'Send the answer'));
+ await answered({ id: 'q3', text: '' }, 'the first of two requests');
+ await until(() => atitle() === 'A checkpoint was found', 'the second request');
+ check(!aov.hidden && asheet.contains(document.activeElement) && $('.lm-toast').textContent === 'Sent: your answer.', 'the modal did not move on to the second request');
  await send({ type: 'closed', id: 'q3' });
+ check(!aov.hidden && atitle() === 'A checkpoint was found' && !arow('q3'), 'the modal closed with a request open');
+ key(document.activeElement, 'Escape');
+ check(aov.hidden && visible(arow('c3')) && document.activeElement === arow('c3'), 'Esc did not leave the request as its row');
+
+ // A request that arrives while a modal is open waits as its row, and the
+ // modal of the shell is not taken from it: a failure waits in the bar.
+ await send({ type: 'request', request: { id: 'q4', kind: 'question', step: 'review', path: 'review', ask: 'Which branch?' } });
+ check(!aov.hidden && atitle() === 'review asks', 'a new question did not open its modal');
+ await send(failure('f9', { step: 'code', path: 'code' }));
+ check(!aov.hidden && ov.hidden && visible(row('f9')), 'a failure took the modal of a question, or is not in the bar');
+ key(document.activeElement, 'Escape');
+ check(aov.hidden && ov.hidden, 'a failure opened its modal once the question closed');
+ await send({ type: 'closed', id: 'f9' });
+ await send({ type: 'closed', id: 'q4' });
  await send({ type: 'closed', id: 'c3' });
- check($('#requests').hidden, 'the requests stay shown with none open');
+
+ // looprail-answer for a plain question's path opens its modal, with focus
+ // in its box; with the failure modal open, the question waits as its row
+ // and opens next.
+ await send({ type: 'request', request: { id: 'q5', kind: 'question', step: 'review', path: 'review', ask: 'Which branch?' } });
+ key(document.activeElement, 'Escape');
+ check(live.answerAt('review') === true && !aov.hidden && document.activeElement === $('textarea', asheet) && ov.hidden, 'looprail-answer for a plain question did not open its modal');
+ key(document.activeElement, 'Escape');
+ await send(failure('f10', { step: 'code', path: 'code' }));
+ click(row('f10'));
+ check(!ov.hidden && aov.hidden, 'the failure modal did not open');
+ check(live.answerAt('review') === true && aov.hidden && !ov.hidden && visible(arow('q5')), 'looprail-answer opened a second modal over the first');
+ key(document.activeElement, 'Escape');
+ check(ov.hidden && !aov.hidden && atitle() === 'review asks', 'the request did not open once the failure modal closed');
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'f10' });
+ await send({ type: 'closed', id: 'q5' });
+ check($('#requests').hidden && aov.hidden, 'the requests stay shown with none open');
  pass();
 });
