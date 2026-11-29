@@ -17,9 +17,9 @@ export def issue-text [issue: record] {
 export const areas = [engine spec cli web mcp agents install telemetry docs repo-quality]
 
 # The work an issue gives, from gh's JSON for it.
-export def ticket-of [issue: record, root: string] {
+export def ticket-of [issue: record, root: string, base: string = "main", prefix: string = ""] {
   let labels = $issue.labels | get name
-  let type = if "bug" in $labels { "bug" } else if "chore" in $labels { "chore" } else { "feature" }
+  let type = if ($prefix | is-not-empty) { $prefix } else if "bug" in $labels { "bug" } else if "chore" in $labels { "chore" } else { "feature" }
   let area = $labels | where {|l| $l | str starts-with "area: " } | each {|l| $l | str replace "area: " "" } | where {|a| $a in $areas } | append "repo-quality" | first
   let slug = $issue.title | str lowercase | str replace --all --regex '[^a-z0-9]+' '-' | str substring 0..39 | str trim --char '-'
   let branch = $"($type)/($issue.number)/($slug)"
@@ -28,7 +28,7 @@ export def ticket-of [issue: record, root: string] {
   let merge_main = $"($issue.title) \(#($issue.number)\)"
   {
     issue: $issue.number, title: $issue.title, area: $area, branch: $branch, worktree: $worktree, task: $task
-    items: [{ task: $task, worktree: $worktree, merge_main: $merge_main, base: "origin/main" }]
+    items: [{ task: $task, worktree: $worktree, merge_main: $merge_main, base: $"origin/($base)", remote: $"origin/($base)" }]
   }
 }
 
@@ -40,16 +40,21 @@ export def ticket-of [issue: record, root: string] {
 # area the issue's `area: <name>` label when file-issue.toml knows it, else
 # repo-quality. The task is the issue with its comments. Prints {"issue",
 # "title", "area", "branch", "worktree", "task", "items"}: items holds one
-# item with the task, the worktree, merge_main, "<title> (#<issue>)", and base,
-# "origin/main", which code.toml reduces to the worktree's merge base with it, for
-# the looprail steps that run on it.
+# item with the task, the worktree, merge_main, "<title> (#<issue>)", base,
+# "origin/<base>", which code.toml reduces to the worktree's merge base with it,
+# and remote, the same branch, which the merge and the diffs take, for the
+# looprail steps that run on it. --base is the branch the change merges into,
+# main by default, and --prefix replaces the branch's type, as in
+# ticket/<issue>/<slug>.
 export def "main ticket read" [
   issue: int # the issue's number
   root: string = ".worktrees" # the folder the worktrees live in
+  --base: string = "main" # the branch the change merges into
+  --prefix: string = "" # the first part of the branch, instead of the issue's type
 ] {
   let found = ^gh issue view $issue --json number,title,body,comments,labels,state | from json
   if $found.state != "OPEN" {
     error make --unspanned { msg: $"Issue #($issue) is ($found.state | str lowercase), not open." }
   }
-  ticket-of $found $root | to json --raw
+  ticket-of $found $root $base $prefix | to json --raw
 }
