@@ -13,10 +13,17 @@ spec_version = "0.1.0"
 name = "job"
 description = "Checks a thing."
 
+[agents.looker]
+lifetime = "step"
+
+[[agents.looker.llm]]
+command = ["claude-agent-acp"]
+model = "sonnet"
+
 [[step.look]]
 kind = "agent"
 description = "Looks at it."
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "looker" }
 brief = "briefs/look.md"
 
 [[step.more]]
@@ -50,7 +57,7 @@ func TestCheckListsStepsAndEveryFileARunReads(t *testing.T) {
 	writeFiles(t, dir, map[string]string{
 		"looprail.toml":   checkMain,
 		"briefs/look.md":  "Look at it.\n",
-		"sub.toml":        "[metadata]\nspec_version = \"0.1.0\"\nname = \"sub\"\n\n[[step.inner]]\nkind = \"agent\"\ndescription = \"Inner.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"briefs/inner.md\"\n",
+		"sub.toml":        "[metadata]\nspec_version = \"0.1.0\"\nname = \"sub\"\n\n[agents.inner]\nlifetime = \"step\"\n\n[[agents.inner.llm]]\ncommand = [\"claude-agent-acp\"]\n\n[[step.inner]]\nkind = \"agent\"\ndescription = \"Inner.\"\nagent = { name = \"inner\" }\nbrief = \"briefs/inner.md\"\n",
 		"briefs/inner.md": "Inner.\n",
 	})
 	c, err := Check(filepath.Join(dir, "looprail.toml"), dir)
