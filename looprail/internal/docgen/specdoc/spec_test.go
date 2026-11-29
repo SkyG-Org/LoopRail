@@ -481,8 +481,8 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 	for _, p := range real.Proposals() {
 		n = max(n, p.Number+1)
 	}
-	breaking := fmt.Sprintf("---\nlrp: %d\ntitle: A break\nauthor: A. Writer\nstatus: draft\ntype: breaking\nsince:\nsupersedes:\nmigration: 1.0.0\n---\n\n## Motivation\n\nBecause.\n", n)
-	guide := fmt.Sprintf("---\nto: 1.0.0\nfrom: 0.5.0\nlrp: %d\n---\n\n## Steps\n\n1. Do it.\n", n)
+	breaking := fmt.Sprintf("---\nlrp: %d\ntitle: A break\nauthor: A. Writer\nstatus: draft\ntype: breaking\nsince:\nsupersedes:\nmigration: 9.0.0\n---\n\n## Motivation\n\nBecause.\n", n)
+	guide := fmt.Sprintf("---\nto: 9.0.0\nfrom: 0.5.0\nlrp: %d\n---\n\n## Steps\n\n1. Do it.\n", n)
 	file := fmt.Sprintf("proposals/%04d-a-break.md", n)
 	files[file] = &fstest.MapFile{Data: []byte(breaking)}
 	set, err := lrp.Load(files)
@@ -493,12 +493,12 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("%s (%s) is breaking, and its migration guide migrations/1.0.0.md does not exist", lrp.ID(n), file)
+	want := fmt.Sprintf("%s (%s) is breaking, and its migration guide migrations/9.0.0.md does not exist", lrp.ID(n), file)
 	if _, err := m.pages(templates, examples, set); err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("want %q, got %v", want, err)
 	}
 
-	files["migrations/1.0.0.md"] = &fstest.MapFile{Data: []byte(guide)}
+	files["migrations/9.0.0.md"] = &fstest.MapFile{Data: []byte(guide)}
 	if set, err = lrp.Load(files); err != nil {
 		t.Fatal(err)
 	}
@@ -506,9 +506,9 @@ func TestABreakingProposalNeedsItsGuide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := slices.IndexFunc(pages, func(p Page) bool { return p.Name == "migrations/1.0.0" })
-	if i < 0 || pages[i].Path != "migrations/1.0.0.md" || !strings.Contains(string(pages[i].Text), "## Steps (to 1.0.0)") {
-		t.Errorf("no guide page to 1.0.0 in %d pages", len(pages))
+	i := slices.IndexFunc(pages, func(p Page) bool { return p.Name == "migrations/9.0.0" })
+	if i < 0 || pages[i].Path != "migrations/9.0.0.md" || !strings.Contains(string(pages[i].Text), "## Steps (to 9.0.0)") {
+		t.Errorf("no guide page to 9.0.0 in %d pages", len(pages))
 	}
 }
 
