@@ -12,6 +12,8 @@ use merge.nu *
 use worktree.nu *
 use ticket.nu *
 use pr.nu *
+use scope.nu *
+use wave.nu *
 
 # Dev tooling for the Looprail repo.
 def main [] {

@@ -39,10 +39,7 @@ target = {
 # The agent that checks: a fresh session each step, on Claude's sonnet.
 [agents.checker]
 lifetime = "step"
-llm = [{
-  provider = "claude",
-  model = "sonnet"
-}]
+llm = [{ provider = "claude", model = "sonnet" }]
 
 [[step.format]]
 kind = "shell"
@@ -53,9 +50,7 @@ run = ["gofmt -w {{ inputs.target }}"]
 kind = "agent-gate"
 description = "An agent reads the change and accepts it when it is clean."
 needs = ["format"]
-agent = {
-  name = "checker"
-}
+agent = { name = "checker" }
 brief = "briefs/check.md"
 accept = "clean"
 ```

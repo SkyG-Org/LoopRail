@@ -1,9 +1,9 @@
-def "nu-complete looprail-dev auto-fix" [] { [list all go nix go-format tidy generated nix-format] }
+def "nu-complete looprail-dev auto-fix" [] { [list all go nix go-format tidy toml-format generated nix-format] }
 def "nu-complete looprail-dev lint" [] { [go nix all] }
 def "nu-complete looprail-dev test" [] { [unit affected race all] }
 def "nu-complete looprail-dev gen" [] { [spec pages all] }
 def "nu-complete looprail-dev demo" [] { [home parallel foreach wave state] }
-def "nu-complete looprail-dev check" [] { [all conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security] }
+def "nu-complete looprail-dev check" [] { [all conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security] }
 
 export extern "looprail-dev" []
 export extern "looprail-dev check" [
@@ -85,4 +85,29 @@ export extern "looprail-dev pr open" [
 ]
 export extern "looprail-dev pr merge" [
   url: string
+]
+export extern "looprail-dev scope" []
+export extern "looprail-dev scope read" [
+  task?: string
+  --issue: int
+]
+export extern "looprail-dev scope print" [
+  source?: string
+  --title: string
+  --summary: string
+  --record
+]
+export extern "looprail-dev scope issues" [
+  source?: string
+  --title: string
+  --summary: string
+]
+export extern "looprail-dev scope link" [
+  source?: string
+  --title: string
+  --summary: string
+]
+export extern "looprail-dev wave" []
+export extern "looprail-dev wave report" [
+  waves: string
 ]

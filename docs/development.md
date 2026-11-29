@@ -10,6 +10,8 @@ This page covers working on this repo's code: the environment, where code goes, 
 - `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
 - `looprail-dev merge start` and `merge settle` merge origin/main into the branch for `.agents/looprails/merge-main.toml`, as `looprail-dev merge --help` says.
 - `looprail-dev ticket read`, `worktree add|remove`, `branch commit` and `pr open|merge` are the git and GitHub steps of `.agents/looprails/single-ticket.toml`, which takes an issue from a new worktree to its merged pull request. `.agents/looprails/file-issue.toml`, which it files follow-ups with, needs only `gh` and `jq`.
+- `looprail-dev scope read|print|issues|link` are the steps of `.agents/looprails/plan-waves.toml`, which scopes a task into waves of parallel tasks and, with `create_issue`, files them as a parent issue with sub-issues.
+- `.agents/looprails/wave-tickets.toml` takes the `waves` that plan-waves files, such as `16,17;19,20,21`, and runs single-ticket on every ticket of a wave at once, starting the next wave only once every ticket before it is closed. `looprail-dev wave report` writes its report.
 - `looprail-dev diff [remote/branch]` fetches the named branch (default `origin/main`) and prints a patch from its merge base with HEAD to the current worktree. It includes committed changes, staged and unstaged edits, and non-ignored untracked files. Each invocation uses a temporary index.
 - Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.
 - On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.

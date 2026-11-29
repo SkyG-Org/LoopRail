@@ -45,19 +45,13 @@ task = {
 # run back, the coder still remembers what it did.
 [agents.coder]
 lifetime = "run"
-llm = [{
-  provider = "claude",
-  model = "opus"
-}]
+llm = [{ provider = "claude", model = "opus" }]
 
 # A fresh reviewer for each review, so it judges the change and not its own
 # earlier verdict.
 [agents.reviewer]
 lifetime = "step"
-llm = [{
-  provider = "claude",
-  model = "sonnet"
-}]
+llm = [{ provider = "claude", model = "sonnet" }]
 
 # A return to code reruns code and what needs it, never clear, so what this
 # run's checks and review wrote still reaches the coder.
@@ -70,9 +64,7 @@ run = ["rm -f .looprail/findings.md .looprail/checks.log"]
 kind = "agent"
 description = "The coder implements the task, or fixes what this run's checks or review left in .looprail/."
 needs = ["clear"]
-agent = {
-  name = "coder"
-}
+agent = { name = "coder" }
 brief = "briefs/code.md"
 
 [step.code.outputs]
@@ -86,7 +78,10 @@ summary = {
 kind = "shell-gate"
 description = "Runs the tests, keeps their output for the coder when they fail, and sends a failure back to it up to 5 times."
 needs = ["code"]
-run = ["mkdir -p .looprail", "go test ./... > .looprail/checks.log 2>&1 && rm .looprail/checks.log"]
+run = [
+  "mkdir -p .looprail",
+  "go test ./... > .looprail/checks.log 2>&1 && rm .looprail/checks.log"
+]
 accept_exit = [0]
 on_fail = "code"
 max_loops = 5
@@ -95,9 +90,7 @@ max_loops = 5
 kind = "agent-gate"
 description = "A reviewer reads the change, writes its must-fix findings to .looprail/findings.md, and sends them back to the coder once; a second rejection asks a person."
 needs = ["checks"]
-agent = {
-  name = "reviewer"
-}
+agent = { name = "reviewer" }
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "code"
