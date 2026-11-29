@@ -35,6 +35,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0026](0026.md) | Step timeouts and retries | implemented | feature | 0.4.0 | `proposals/0026` |
 | [LRP-0029](0029.md) | Run state | implemented | feature | 0.5.0 | `proposals/0029` |
 | [LRP-0030](0030.md) | Deprecate inline agents | implemented | change | 0.9.0 | `proposals/0030` |
+| [LRP-0031](0031.md) | JSON Schema declarations and named ACP agents only | accepted | breaking |  | `proposals/0031` |
 | [LRP-0032](0032.md) | State from outputs | implemented | feature | 0.6.0 | `proposals/0032` |
 | [LRP-0033](0033.md) | Version bump by type | implemented | change | 0.8.0 | `proposals/0033` |
 | [LRP-0034](0034.md) | Temp folders for a run | implemented | feature | 0.7.0 | `proposals/0034` |
@@ -44,4 +45,6 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 
 A file moves to a new major version by hand, with the guide of each breaking version between its own and the one it moves to.
 
-No version has a guide yet.
+| Guide | From | To | LRPs | `page` |
+|---|---|---|---|---|
+| [Migrating to 1.0.0](../migrations/1.0.0.md) | 0.10.0 | 1.0.0 | [LRP-0031](0031.md) | `migrations/1.0.0` |
