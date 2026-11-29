@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
@@ -542,6 +543,9 @@ type Task struct {
 	// Session is the unit's hold on the session of its named agent, nil for
 	// a step with none.
 	Session *Lease
+	// Tmpdirs are the temp folders the step sees, which a looprail step hands
+	// on to the run it runs.
+	Tmpdirs *tmpdirs.Set
 	// Pool and Within are the run's, for a looprail step to hand on.
 	Pool   *Pool
 	Within []Place
@@ -623,6 +627,8 @@ type Engine struct {
 	// Log is the run folder's log, which each unit's Task.Log writes to.
 	// Nil opens one in RunDir, closed when the run ends.
 	Log *logs.Log
+	// Tmpdirs are the temp folders the run's steps see. Nil is a run with none.
+	Tmpdirs *tmpdirs.Set
 	// Operator investigates the run's failure questions. Nil is a run with
 	// no operator, which runs as it always has.
 	Operator Operator

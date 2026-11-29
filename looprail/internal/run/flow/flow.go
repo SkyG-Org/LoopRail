@@ -24,6 +24,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -176,6 +177,9 @@ type Config struct {
 	// child's steps prefixed, and never makes one of its own. Tests set it
 	// to make their own.
 	operator func(OperatorSeat) Operator
+	// tmpdirs are the temp folders of the run that runs this one, which
+	// it shares. Nil for a run no looprail step runs.
+	tmpdirs *tmpdirs.Set
 	// child is a looprail step's run.
 	child bool
 }
@@ -297,6 +301,16 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if err != nil {
 		return setup("%w", err)
 	}
+	// Registered before the pool's close, so the folders go once the sessions that use them have ended.
+	tmp, err := tmpdirs.Open(cfg.tmpdirs, f.Config.Tmpdirs)
+	if err != nil {
+		return setup("temp folders: %w", err)
+	}
+	defer func() {
+		if err := tmp.Close(); err != nil {
+			fmt.Fprintf(cfg.Output, "looprail: removing the temp folders: %v\n", err)
+		}
+	}()
 	pool := cfg.Pool
 	if pool == nil {
 		pool = engine.NewPool()
@@ -417,6 +431,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Observer:  obs,
 		RunDir:    cfg.Dir,
 		Log:       rec.Log(),
+		Tmpdirs:   tmp,
 		Output:    cfg.Output,
 		Checkpoints: &rundir.CheckpointWriter{
 			Dir:  cfg.Dir,

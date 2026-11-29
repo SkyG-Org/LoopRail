@@ -2,9 +2,10 @@ package specdoc
 
 import (
 	"strings"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
+
+// exUpdateVer is the spec version that brought in state_update.
+const exUpdateVer = "0.6.0"
 
 const (
 	exStateTop   = "\n[metadata]\nspec_version = \"0.5.0\"\nname = \"x\"\n"
@@ -103,7 +104,7 @@ run = ["review {{ each.path }}"]
 }
 
 const (
-	exUpdateTop   = "\n[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"x\"\n"
+	exUpdateTop   = "\n[metadata]\nspec_version = \"" + exUpdateVer + "\"\nname = \"x\"\n"
 	exUpdateState = "\n[state.notes]\ntype = \"list\"\ndescription = \"What the steps noted.\"\nitems = { text = { type = \"string\" } }\n\n[state.last]\ntype = \"string\"\ndescription = \"The last note.\"\n"
 	exUpdateStep  = "\n[[step.note]]\nkind = \"shell\"\ndescription = \"Notes what it found.\"\nrun = [\"./note.sh > $LOOPRAIL_OUTPUTS\"]\n"
 	exUpdateOuts  = "\n[step.note.outputs]\nfound = { type = \"list\", description = \"What it found.\", items = { text = { type = \"string\" } } }\nlines = { type = \"list\", description = \"The lines it read.\", items = { line = { type = \"int\" } } }\nsummary = { type = \"string\", description = \"One line on it.\" }\n"
@@ -122,7 +123,7 @@ var stateUpdateExamples = []example{
 		Title: "A parent that runs the checks as a looprail, keeps what failed in the state, and sends the run back to the coder until nothing does. A round with no failure sets the list empty, so the gate passes.",
 		TOML: `
 [metadata]
-spec_version = "` + spec.Version + `"
+spec_version = "` + exUpdateVer + `"
 name = "fix-until-green"
 
 [state.failures]
@@ -157,7 +158,7 @@ max_loops = 100
 		Files: map[string]string{
 			"code.md": "Implement the task. Read failures with state_get, and fix each one.\n",
 			"checks.toml": `[metadata]
-spec_version = "` + spec.Version + `"
+spec_version = "` + exUpdateVer + `"
 name = "checks"
 
 [[step.check]]
@@ -179,7 +180,7 @@ from = "{{ steps.check.outputs.failures }}"
 		Title: "A person's answer kept as a string, and a review gate whose findings wait in the state for the coder it sends the run back to. The gate's update is applied when it rejects, before `code` runs again.",
 		TOML: `
 [metadata]
-spec_version = "` + spec.Version + `"
+spec_version = "` + exUpdateVer + `"
 name = "review-loop"
 
 [state.direction]
@@ -236,7 +237,7 @@ findings = {
 		Title: "A for_each step whose items each add two of their outputs to one list. `problems` ends with the first package's errors, then its warnings, then the second package's, and so on.",
 		TOML: `
 [metadata]
-spec_version = "` + spec.Version + `"
+spec_version = "` + exUpdateVer + `"
 name = "lint-all"
 
 [state.problems]
@@ -286,5 +287,5 @@ warnings = { type = "list", description = "The warnings in this package.", items
 	{Name: "state-update-item-field", Rule: "state-update-item-field", TOML: exUpdate(`{ append = [{ notes = "{{ outputs.lines }}" }] }`), Err: `step.note.state_update.append[0].notes: the items of outputs.lines have no field "text", which the items of state notes have`},
 	{Name: "state-update-enum", Rule: "state-update-enum", TOML: exUpdate(`{ set = { mode = "{{ outputs.mode }}" } }`) + "mode = { type = \"enum\", description = \"How hard to check next.\", values = [\"fast\", \"slow\"] }\n\n[state.mode]\ntype = \"enum\"\ndescription = \"How hard to check.\"\nvalues = [\"fast\", \"full\"]\ndefault = \"fast\"\n", Err: `step.note.state_update.set.mode: outputs.mode may be "slow", which is not one of the values of state mode (fast, full)`},
 	{Name: "outputs-ref-place", Rule: "outputs-ref-place", TOML: exUpdateTop + exUpdateState + "\n[[step.note]]\nkind = \"shell\"\ndescription = \"Notes what it found.\"\nrun = [\"echo {{ outputs.summary }}\"]\n" + exUpdateOuts, Err: "step.note.run[0]: {{ outputs.summary }}: outputs may only be referenced in a step's state_update; reference a step's output as steps.<name>.outputs.<output>"},
-	{Name: "state-update-spec-since", Rule: "spec-since", TOML: strings.Replace(exUpdate(`{ set = { last = "{{ outputs.summary }}" } }`), spec.Version, "0.5.0", 1), Err: "step.note.state_update: needs spec_version " + spec.Version + "; this file declares 0.5.0"},
+	{Name: "state-update-spec-since", Rule: "spec-since", TOML: strings.Replace(exUpdate(`{ set = { last = "{{ outputs.summary }}" } }`), exUpdateVer, "0.5.0", 1), Err: "step.note.state_update: needs spec_version " + exUpdateVer + "; this file declares 0.5.0"},
 }
