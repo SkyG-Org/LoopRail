@@ -30,15 +30,11 @@ description = "Lists the auto-fix groups to run."
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev auto-fix list > $LOOPRAIL_OUTPUTS"]
 outputs = {
-    groups = {
-      type = "list",
-      description = "The auto-fix groups, by name.",
-      items = {
-        name = {
-          type = "string"
-        }
-      }
-    }
+  groups = {
+    type = "list",
+    description = "The auto-fix groups, by name.",
+    items = { name = { type = "string" } }
+  }
 }
 
 [[step.fix]]

@@ -9,18 +9,11 @@ description = "Lists the checks and the regions."
 run = ["true"]
 
 [step.plan.outputs]
-checks = {
-  type = "list",
-  description = "The checks."
-}
+checks = { type = "list", description = "The checks." }
 regions = {
   type = "list",
   description = "The regions.",
-  items = {
-    region = {
-      type = "string"
-    }
-  }
+  items = { region = { type = "string" } }
 }
 
 [[step.check]]

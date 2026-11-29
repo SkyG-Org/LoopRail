@@ -17,17 +17,20 @@ model = "thinkingmachines/inkling-2-mini"
 agent = { name = "operator" }
 
 [inputs.static]
-worktree = { type = "string", description = "The checkout to check.", default = "." }
+worktree = {
+  type = "string",
+  description = "The checkout to check.",
+  default = "."
+}
 
 [state.failures]
 type = "list"
 description = "The checks and tests that failed, each with its name and its output as its report."
 items = {
-    name = { type = "string" },
-    status = { type = "enum", values = ["passed", "failed"] },
-    report = { type = "string" }
+  name = { type = "string" },
+  status = { type = "enum", values = ["passed", "failed"] },
+  report = { type = "string" }
 }
-
 
 [[step.list]]
 kind = "shell"
@@ -35,15 +38,11 @@ description = "Lists the checks to run and empties the state's failures for this
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev check list > $LOOPRAIL_OUTPUTS"]
 outputs = {
-    checks = {
-      type = "list",
-      description = "The checks, by name.",
-      items = {
-        name = {
-          type = "string"
-        }
-      }
-    }
+  checks = {
+    type = "list",
+    description = "The checks, by name.",
+    items = { name = { type = "string" } }
+  }
 }
 
 [[step.checks]]
@@ -62,6 +61,6 @@ run = ["looprail-dev test affected --state"]
 
 [outputs]
 failures = {
-    from = "{{ state.failures }}",
-    description = "The checks and tests that failed, each with its name and its output as its report."
+  from = "{{ state.failures }}",
+  description = "The checks and tests that failed, each with its name and its output as its report."
 }

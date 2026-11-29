@@ -13,6 +13,12 @@ looprail-dev check list
 looprail-dev hook pre-commit|pre-push
 looprail-dev auto-fix list|all|<group>|<fixer>
 looprail-dev branch update-main
+looprail-dev branch commit <message> [--issue <n>] [--push]
+looprail-dev worktree add <branch> [root] [--base <ref>]
+looprail-dev worktree remove <path>
+looprail-dev ticket read <issue> [root]
+looprail-dev pr open <issue> <title>
+looprail-dev pr merge <url>
 looprail-dev diff [remote/branch]
 looprail-dev merge start [message]
 looprail-dev merge settle <message> <conflicted>
@@ -28,6 +34,8 @@ looprail-dev <use> --help
 See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-fixes. [Development](../../../docs/development.md) covers linting, testing and generation.
 
 `branch update-main` fetches origin/main and fast-forwards local main.
+
+`ticket read`, `worktree`, `branch commit` and `pr` are the git and GitHub steps of `.agents/looprails/single-ticket.toml`. Every push names the full refspec, so none can reach main.
 
 `merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix.
 
