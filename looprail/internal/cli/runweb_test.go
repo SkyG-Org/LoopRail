@@ -668,3 +668,15 @@ run = ["true"]
 		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
 	}
 }
+
+func TestPrintOutputsWritesTheOutputsOnlyWhenThereAreSome(t *testing.T) {
+	var b strings.Builder
+	printOutputs(&b, nil)
+	if b.Len() != 0 {
+		t.Errorf("no outputs wrote %q", b.String())
+	}
+	printOutputs(&b, map[string]any{"artifact": "out/app"})
+	if got := b.String(); !strings.Contains(got, "Outputs") || !strings.Contains(got, "artifact  out/app") {
+		t.Errorf("wrote %q", got)
+	}
+}

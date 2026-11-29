@@ -2114,7 +2114,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/looprail-output"
       },
-      "description": "What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too, and they go unread. See [Looprail outputs](#looprail-outputs).",
+      "description": "What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too: its run reports them when it ends. See [Looprail outputs](#looprail-outputs).",
       "type": "object"
     },
     "state": {

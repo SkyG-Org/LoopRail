@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"sync"
 	"time"
 
@@ -288,6 +289,13 @@ func (w *Web) Exit() (int, bool) {
 		return 0, false
 	}
 	return *exit, true
+}
+
+// Outputs are the looprail's outputs, by name, once the done event came.
+func (w *Web) Outputs() map[string]any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return maps.Clone(w.view.run.Outputs)
 }
 
 // Resume is how to continue the run, when it stopped with its checkpoint

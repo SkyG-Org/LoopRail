@@ -54,7 +54,8 @@ func (e ender) Changed(run *runmodel.Run, _ runmodel.Change) { e.keep(run.Clone(
 
 // End writes to out what looprail run ends with once the screen is gone:
 // each step and how it ended, the error of each that failed and of the
-// run, the exit code, and for a run that passed its outputs and the
+// run, the exit code, the looprail's outputs (every step's, for a run that
+// passed and declares none) and, for a run that passed, the
 // banner. exit is the runner's exit code. With color the words are
 // painted.
 func End(out io.Writer, run *runmodel.Run, exit int, color bool) {
@@ -74,11 +75,18 @@ func End(out io.Writer, run *runmodel.Run, exit int, color bool) {
 		verdict = "the run could not start"
 	}
 	fmt.Fprintf(&b, "\nlooprail: exit %d, %s\n", exit, verdict)
-	if exit == 0 {
+	// The looprail's own outputs come first, a failed run's too: those of
+	// its passed steps. A looprail that declares none shows, as it always
+	// has, every step's outputs when it passed.
+	if lines := term.Outputs(run.Outputs, color); len(lines) > 0 {
+		b.WriteString("\n" + strings.Join(lines, "\n") + "\n")
+	} else if exit == 0 {
 		if rows := outputRows(run); len(rows) > 0 {
 			lines, _ := term.Grid(rows, color)
 			b.WriteString("\n" + paint(term.Bold, "  Outputs") + "\n" + strings.Join(lines, "\n") + "\n")
 		}
+	}
+	if exit == 0 {
 		b.WriteString("\n" + strings.Join(banner(paint), "\n") + "\n")
 	}
 	io.WriteString(out, b.String())

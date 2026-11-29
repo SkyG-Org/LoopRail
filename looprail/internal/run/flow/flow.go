@@ -203,6 +203,10 @@ type Report struct {
 	End string
 	// State is the run's state as it ended, nil for a file with no [state].
 	State map[string]any
+	// Outputs are the values of the file's [outputs] that have one, as the run
+	// ended: those of its passed steps, even when the run failed. Nil when it
+	// declares none or none has a value.
+	Outputs map[string]any
 }
 
 // End is how a run that returned code ended: interrupted when its server
@@ -428,8 +432,10 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 	code := e.Run(ctx)
 	end := End(ctx, code, cfg.Gone != nil && cfg.Gone())
+	outputs := declaredOutputs(f, ended.get(), ended.getState())
 	if rp := cfg.Report; rp != nil {
 		rp.Ran, rp.Continued, rp.Steps, rp.End, rp.State = true, resume != nil, ended.get(), end, ended.getState()
+		rp.Outputs = outputs
 		if resume != nil {
 			rp.Before = map[string]int{}
 			for name, c := range resume.Checkpoint.Steps {
@@ -445,6 +451,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		}
 	}
 	rec.SetChanges(tally.Total())
+	rec.SetOutputs(outputs)
 	// The run's result is recorded before its operator ends, which may ask
 	// a person whether to finish the turns it has queued: only the record's
 	// close waits for it.

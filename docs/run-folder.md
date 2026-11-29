@@ -22,7 +22,7 @@ Set it to an absolute path and every project shares the folder.
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, the run's [`title`](operator.md#the-runs-title) in force with `title_by`, `person` or `operator`, the run's [`state`](glossary.md#run-state) for a file with a `[state]` table, and once it ends its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change by the runner. [Watching a run](#watching-a-run) says which commands still read it. |
+| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, the run's [`title`](operator.md#the-runs-title) in force with `title_by`, `person` or `operator`, the run's [`state`](glossary.md#run-state) for a file with a `[state]` table, and once it ends the `outputs` its `[outputs]` declare and its steps set, by name, those of the passed steps for a run that failed, left out when there are none, and its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change by the runner. [Watching a run](#watching-a-run) says which commands still read it. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, its `start-state.json` for a looprail with `[state]`, and the run folder of a looprail step. |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
@@ -199,7 +199,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 
 | Call | Does |
 | ---- | ---- |
-| `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, under the run's [title](operator.md#the-runs-title) once a person or its operator set one. |
+| `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, then the run's outputs, under the run's [title](operator.md#the-runs-title) once a person or its operator set one. |
 | `status --json` | Prints the record, `state.json`, and the checkpoint. |
 | `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |
