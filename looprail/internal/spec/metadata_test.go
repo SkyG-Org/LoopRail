@@ -109,7 +109,7 @@ func TestMetadataRulesJSON(t *testing.T) {
 }
 
 func TestConfigKeys(t *testing.T) {
-	if !slices.Equal(configKeys, []string{"enable_nix"}) {
+	if !slices.Equal(configKeys, []string{"enable_nix", "tmpdirs"}) {
 		t.Errorf("config keys %v; a field of Config needs a toml tag", configKeys)
 	}
 	if !slices.Equal(metadataKeys, []string{"spec_version", "name", "description"}) {
