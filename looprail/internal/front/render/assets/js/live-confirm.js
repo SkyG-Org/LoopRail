@@ -171,7 +171,8 @@
   }
 
   // fieldsOf draws the editor of an input: a menu for a bool or an enum, a
-  // line for the rest, and a box for a string of several lines.
+  // line for the rest, and a box for a string of several lines. A string of an
+  // inputs request is always a box, as its form was, so Enter adds a line.
   function inputEditor(c, f, wrap) {
     var id = 'lrc-in-' + (++seq), input, text = c.cf.values[f.name] || '';
     var values = f.type === 'bool' ? ['true', 'false'] : Array.isArray(f.values) && f.values.length ? f.values : null;
@@ -180,7 +181,7 @@
       if (!f.required || text === '') { var none = el('option', '', f.default ? 'Default: ' + f.default : 'Choose a value'); none.value = ''; input.append(none); }
       values.forEach(function (x) { var o = el('option', '', x); o.value = x; input.append(o); });
       if (text && values.indexOf(text) < 0) { var odd = el('option', '', text); odd.value = text; input.append(odd); }
-    } else if (f.type === 'string' && text.indexOf('\n') >= 0) {
+    } else if (f.type === 'string' && (only(c.r) || text.indexOf('\n') >= 0)) {
       input = el('textarea');
       input.rows = 3;
     } else {

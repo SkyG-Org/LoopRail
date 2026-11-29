@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const fields = $$('.lrc-field', asheet);
  check(fields.length === 3, 'the form has ' + fields.length + ' fields');
  check($('.lrq-name', fields[0]).textContent === 'task' && $('.lrq-desc', fields[0]).textContent === 'What to build.', 'the task field lacks its name or description');
- check($('input', fields[1]).placeholder === 'main', 'the branch field does not show its default');
+ check($('textarea', fields[0]) && $('textarea', fields[1]).placeholder === 'main' && !$('input', fields[1]), 'the string fields are not multi-line boxes or the branch field does not show its default');
  const select = $('select', fields[2]);
  check(select && select.value === 'slow' && [...select.options].map(o => o.value).join() === ',fast,slow', 'the mode field does not offer its values with slow given');
  check($('.lrq-type', fields[2]).textContent === 'one of fast, slow', 'the mode field does not say what it takes');

@@ -188,6 +188,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(!sheet.textContent.includes('Models') && !sheet.textContent.includes('Limits') && !section('models') && !section('limits'), 'the inputs request shows Models or Limits');
  check($$('button', foot).map(b => b.textContent).join() === 'Start the run,Cancel,Copy as command line' && document.activeElement === named(foot, 'Start the run'), 'the inputs request offers ' + $$('button', foot).map(b => b.textContent));
  check($('.lrc-start', foot).getAttribute('aria-disabled') === 'true', 'an inputs request with a required field empty does not hold Start');
+ check(field('task').tagName === 'TEXTAREA' && field('count').tagName === 'INPUT', 'a string of an inputs request is not a multi-line box: ' + field('task').tagName);
  type(field('task'), 'fix login');
  click(named(foot, 'Copy as command line'));
  await until(() => visible($('.lrc-cmd', foot)), 'the command line of the inputs');
