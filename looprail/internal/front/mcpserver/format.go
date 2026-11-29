@@ -71,6 +71,7 @@ func writeStepStatus(w io.Writer, st supervisor.Status, step string) {
 		writeStepTable(w, st.Steps, time.Now())
 		fmt.Fprintf(w, "Changes: %s\n", st.Changes)
 	}
+	rundir.FormatOutputs(w, st.Outputs)
 	writeOperatorState(w, st.Operator)
 	if step != "" {
 		writeStepFiles(w, st.Steps, step)

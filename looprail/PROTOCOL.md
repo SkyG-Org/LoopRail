@@ -784,7 +784,10 @@ Always the last line of a session, but for a run event that carries a title a pe
   },
   "end": "passed",
   "event": "done",
-  "exit": 0
+  "exit": 0,
+  "outputs": {
+    "artifact": "out/app"
+  }
 }
 ```
 
@@ -798,6 +801,7 @@ Always the last line of a session, but for a run event that carries a title a pe
 | `end` | string | How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when its server went away. Absent from older producers. |
 | `event` | string | Always done. |
 | `exit` | integer | The run's exit code. |
+| `outputs` | object | The looprail's declared outputs, by name, each with the JSON type its step wrote: the top-level [outputs] entries whose step passed, a failed run's included. An output with no value is absent, and the field is absent when the file declares none or none has a value. A looprail step's run sends none of its own. |
 
 <!-- END generated events -->
 

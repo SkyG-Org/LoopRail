@@ -173,7 +173,7 @@ func (r *replayer) poll(st rundir.State) bool {
 	}
 	run.State, run.Pause = events.RunDone, ""
 	r.once("run", run)
-	r.emit(events.Done{Event: "done", Exit: *st.Exit, End: st.End, Changes: changes(st.Changes)})
+	r.emit(events.Done{Event: "done", Exit: *st.Exit, End: st.End, Changes: changes(st.Changes), Outputs: st.Outputs})
 	r.done = true
 	return true
 }

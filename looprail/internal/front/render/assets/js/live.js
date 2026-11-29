@@ -31,7 +31,8 @@
 //   run()                 The run view: state, loop, title (the run's title
 //                         its operator set), dir, checkpoint, root (the
 //                         folder the run started in), exit,
-//                         verdict, resume, changes, inputs, pause (pausing
+//                         verdict, resume, changes, outputs (the looprail's, by
+//                         name, once the run is over), inputs, pause (pausing
 //                         or paused while a person has the run paused),
 //                         controls (whether the page may pause, resume and
 //                         kill the run), control_note and operator: the

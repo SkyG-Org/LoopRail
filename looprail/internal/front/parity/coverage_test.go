@@ -115,7 +115,7 @@ var modelConsumer = Consumer{
 		"limits", "limits.event", "limits.limits", "limits.limits.max", "limits.limits.in_use", "limits.limits.waiting",
 
 		"done", "done.event", "done.exit", "done.end", "done.changes", "done.changes.added", "done.changes.removed",
-		"done.changes.files_edited", "done.changes.files_read",
+		"done.changes.files_edited", "done.changes.files_read", "done.outputs",
 	},
 	Ignores: map[string]string{
 		"closed.reply": "which reply closed a question matters only to the process that sent it, which knows its own ids; the model only closes the question",
