@@ -12,6 +12,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // foreignRun writes the folder of a run another process runs: its record,
@@ -138,6 +139,16 @@ func TestALongPollEndsWhenTheRunAnotherProcessRunsChanges(t *testing.T) {
 	if time.Since(start) > 10*time.Second {
 		t.Error("the long poll waited for its whole time")
 	}
+	// The poll ends on the final state, which can land just before the other
+	// process lets go of its claim, so wait for the claim to go.
+	waitfor.WaitFor(t, "the run to stop being foreign", func() bool {
+		now, err := s.Status(ctx, "code-1", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = now
+		return !now[0].Foreign
+	})
 	if got := all[0]; got.State != Passed || got.Foreign || got.PID != 0 || got.Resumable || got.Steps[0].Status != engine.Passed {
 		t.Errorf("after it ended: state %s, foreign %v, pid %d, resumable %v, steps %+v", got.State, got.Foreign, got.PID, got.Resumable, got.Steps)
 	}

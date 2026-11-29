@@ -67,21 +67,21 @@ func TestAStepSessionTakesTheOnFailRetry(t *testing.T) {
 kind = "agent-gate"
 description = "Runs review."
 needs = ["code"]
-agent = { command = %REVIEW }
+agent = { name = "review" }
 brief = "brief.md"
 accept = "ok"
 on_fail = "code"
 max_loops = 1
-`, map[string][]string{
+`+reviewAgent, map[string][]string{
 		"CODE":   {"-reply", `{"message":"fixed it"}`},
 		"REVIEW": {"-calls", filepath.Join(dir, "reviews"), "-replies", `{"verdict":"no"}` + acptest.ReplySeparator + `{"verdict":"ok"}`},
 	}, nil)
 	if st := r.st.get("review"); r.code != 0 || st.Status != engine.Passed || !st.Accepted {
 		t.Fatalf("exit %d, review %+v\n%s", r.code, st, r.output)
 	}
-	// The coder opens one session and the review, inline, one per run.
-	if got := count(r.calls, "session/new"); got != 3 {
-		t.Errorf("%d session/new, want 1 for the coder and 2 for the review: %q", got, r.calls)
+	// The coder and the review each open one session, kept through the on_fail loop.
+	if got := count(r.calls, "session/new"); got != 2 {
+		t.Errorf("%d session/new, want 1 for the coder and 1 for the review: %q", got, r.calls)
 	}
 	if got := count(r.calls, "session/prompt"); got != 4 {
 		t.Errorf("%d session/prompt, want 2 for the coder and 2 for the review: %q", got, r.calls)

@@ -354,7 +354,8 @@ func TestTheRowsAnAgentTries(t *testing.T) {
 	limited := map[string]rowScript{"claude": {limit: true}, "codex": {limit: true}}
 	claudeLimited := map[string]rowScript{"claude": {limit: true}, "codex": {}}
 	claude := func(model string) string { return fmt.Sprintf(claudeRows, model) + namedCode }
-	notOffered := strings.Replace(codeStep, `model = "big"`, `model = "huge"`, 1)
+	// A model not offered is asked for again only of an inline agent, so these stay inline.
+	notOffered := strings.Replace(inlineCodeStep, `model = "big"`, `model = "huge"`, 1)
 	offersBig := map[string]rowScript{"code": {offered: []string{"small", "big"}}}
 	pinEnv := strings.Replace(namedCode, `brief = "brief.md"`, "brief = \"brief.md\"\nenv = { ANTHROPIC_DEFAULT_OPUS_MODEL = \"claude-opus-5-1\" }", 1)
 	for _, c := range []struct {
@@ -526,7 +527,7 @@ func TestTheRowsAnAgentTries(t *testing.T) {
 		},
 	}, {
 		name:  "a failover starts a new session told the failure",
-		text:  strings.Replace(strings.Replace(codeStep, `, model = "big"`, "", 1), `brief = "brief.md"`, "brief = \"brief.md\"\nfailover = \"agent\"", 1),
+		text:  strings.Replace(strings.Replace(codeStep, "model = \"big\"\n", "", 1), `brief = "brief.md"`, "brief = \"brief.md\"\nfailover = \"agent\"", 1),
 		rows:  map[string]rowScript{"code": {reply: "not json", failoverReply: `{"message":"second try"}`}},
 		tried: []string{"code", "code"},
 		check: func(t *testing.T, r agentRun, f *fakeRows) {

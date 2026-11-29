@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -18,6 +17,13 @@ func parseFile(t *testing.T, text string) *spec.File {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// operatorAgent is the TOML of an operator on the named agent ops, whose one llm
+// row starts the fake with these flags.
+func operatorAgent(t *testing.T, flags ...string) string {
+	t.Helper()
+	return "\n[operator]\nagent = { name = \"ops\" }\n\n[agents.ops]\nlifetime = \"run\"\n\n[[agents.ops.llm]]\ncommand = " + fakeAgent(t, flags...) + "\n"
 }
 
 func TestAnOutsideSessionNeedsAHarnessThatTakesMCPServers(t *testing.T) {
@@ -48,7 +54,7 @@ run = ["true"]
 
 func TestAnOutsideSessionHidesTheFilesSecrets(t *testing.T) {
 	t.Setenv("OUTSIDE_TOKEN", "s3cret-value")
-	f := parseFile(t, `
+	f := parseFile(t, operatorAgent(t, "-reply", "ok")+`
 [[step.post]]
 kind = "api"
 description = "Posts."
@@ -58,7 +64,7 @@ headers = { Authorization = "Bearer {{ env.OUTSIDE_TOKEN }}" }
 `)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	s, err := StartOutside(ctx, OutsideSpec{File: f, Agent: &spec.Agent{Command: acptest.Command(t, "TestFakeAgent", "-reply", "ok")}, Name: "operator",
+	s, err := StartOutside(ctx, OutsideSpec{File: f, Agent: &spec.Agent{Name: "ops"}, Name: "operator",
 		Cwd: t.TempDir(), RunDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
