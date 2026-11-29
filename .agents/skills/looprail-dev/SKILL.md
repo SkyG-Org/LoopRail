@@ -14,6 +14,8 @@ looprail-dev hook pre-commit|pre-push
 looprail-dev auto-fix list|all|<group>|<fixer>
 looprail-dev branch update-main
 looprail-dev diff [remote/branch]
+looprail-dev merge start [message]
+looprail-dev merge settle <message> <conflicted>
 looprail-dev lint go|nix|all [--watch]
 looprail-dev test unit|affected|race|all [--json] [--state]
 looprail-dev gen spec|pages|all [--check]
@@ -26,6 +28,8 @@ looprail-dev <use> --help
 See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-fixes. [Development](../../../docs/development.md) covers linting, testing and generation.
 
 `branch update-main` fetches origin/main and fast-forwards local main.
+
+`merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix.
 
 After a change to `nix/dev/looprail-dev/*.nu`, re-enter `nix develop`: "Environment" in `docs/development.md` says why.
 

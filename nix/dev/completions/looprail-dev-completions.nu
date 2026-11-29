@@ -51,3 +51,11 @@ def "nu-complete looprail-dev remote branches" [] {
 export extern "looprail-dev diff" [
   remote_branch?: string@"nu-complete looprail-dev remote branches"
 ]
+export extern "looprail-dev merge" []
+export extern "looprail-dev merge start" [
+  message?: string
+]
+export extern "looprail-dev merge settle" [
+  message: string
+  conflicted: bool
+]

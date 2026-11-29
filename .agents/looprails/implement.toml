@@ -22,6 +22,11 @@ worktree = {
   min_length = 1,
   default = "."
 }
+feedback = {
+  type = "string",
+  description = "What to fix in work already done in the checkout, such as a merge's conflicts or a review's findings; empty implements the task.",
+  default = ""
+}
 
 # ===============
 # Agent Setup
