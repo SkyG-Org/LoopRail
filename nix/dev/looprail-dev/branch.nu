@@ -42,3 +42,36 @@ export def "main branch commit" [
   }
   if $push { push-branch $top }
 }
+
+# Print {"base": "<sha>"}, the commit a review of the work diffs from.
+#
+# With a non-empty --base, it resolves the revision and prints its merge base
+# with HEAD, committing nothing: a commit HEAD contains is its own merge base,
+# and origin/main gives where the branch left main. Without one, it refuses on
+# main, commits everything in the checkout with MESSAGE when anything is
+# staged, with no empty commit, and prints HEAD.
+export def "main branch start" [
+  --base: string = "" # the revision to diff from; empty commits the work first
+  --message: string = "Work before the code loop" # the commit message of that commit
+] {
+  let top = root
+  let sha = if $base != "" {
+    let resolved = ^git -C $top rev-parse --verify --quiet $"($base)^{commit}" | complete
+    if $resolved.exit_code != 0 {
+      error make --unspanned { msg: $"'($base)' does not resolve to a commit." }
+    }
+    let merged = ^git -C $top merge-base HEAD ($resolved.stdout | str trim) | complete
+    if $merged.exit_code != 0 {
+      error make --unspanned { msg: $"HEAD and '($base)' have no merge base." }
+    }
+    $merged.stdout | str trim
+  } else {
+    work-branch $top | ignore
+    ^git -C $top add --all
+    if (^git -C $top diff --cached --quiet | complete).exit_code != 0 {
+      ^git -C $top commit --quiet --no-verify -m $message
+    }
+    ^git -C $top rev-parse HEAD | str trim
+  }
+  {base: $sha} | to json --raw
+}

@@ -34,7 +34,7 @@ items = {
 
 [[step.list]]
 kind = "shell"
-description = "Lists the checks to run and empties the state's failures for this round."
+description = "Lists the checks to run."
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev check list > $LOOPRAIL_OUTPUTS"]
 outputs = {
@@ -55,7 +55,7 @@ run = ["looprail-dev check {{ each.name }} --state"]
 
 [[step.tests]]
 kind = "shell"
-description = "Runs the Go tests, without -race, alongside the checks, and sets the state's test_failure to their failure, or empties it when they pass."
+description = "Runs the Go tests, without -race, alongside the checks, and appends a failure to the state's failures when they fail."
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev test affected --state"]
 

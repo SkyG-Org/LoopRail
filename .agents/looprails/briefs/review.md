@@ -14,7 +14,7 @@ The coder's summary of what it changed and why is between the markers. Check the
 {{ inputs.summary }}
 </summary>
 
-The change since this worktree left main, committed and uncommitted, is the diff between the markers. Read the other worktree files for context. Use only relative paths. There is no pull request.
+The change since the base commit, committed and uncommitted (since this worktree left main when no base was given), is the diff between the markers. Read the other worktree files for context. Use only relative paths. There is no pull request.
 
 <diff>
 {{ steps.diff.outputs.diff }}

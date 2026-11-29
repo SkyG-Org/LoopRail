@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "Review Loop"
-description = "Reviews the worktree's change once against main, sorts the findings into must_fix, optional_fix and ignore, all locally, and hands back the must_fix ones."
+description = "Reviews the worktree's change since base once, sorts the findings into must_fix, optional_fix and ignore, all locally, and hands back the must_fix ones."
 spec_version = "0.6.0"
 
 [config]
@@ -25,6 +25,11 @@ task = {
 summary = {
   type = "string",
   description = "What the coder says it changed and why, from implement's summary output; empty when there is none.",
+  default = ""
+}
+base = {
+  type = "string",
+  description = "The commit the diff starts from; empty diffs against where the worktree left main.",
   default = ""
 }
 
@@ -89,16 +94,16 @@ agent = { name = "operator" }
 #
 [[step.diff]]
 kind = "shell"
-description = "Writes the worktree's change since it left main, committed or not, as one diff."
+description = "Writes the worktree's change since base, or since it left main with no base, committed or not, as one diff."
 cwd = "{{ inputs.worktree }}"
 run = [
-  "looprail-dev diff > \"$LOOPRAIL_OUTPUTS.patch\"",
+  "looprail-dev diff --base {{ inputs.base }} > \"$LOOPRAIL_OUTPUTS.patch\"",
   "jq -Rs '{diff: .}' \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {
   diff = {
     type = "string",
-    description = "The diff of the worktree against the commit where it left main."
+    description = "The diff of the worktree against base, or against the commit where it left main with no base."
   }
 }
 
