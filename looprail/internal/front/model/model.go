@@ -95,7 +95,7 @@ type Run struct {
 	// Operator is the run's operator, nil while the events named none.
 	Operator *Operator
 	// Errors are the latest error events, oldest first, but those about
-	// the inputs form, which its request holds.
+	// the inputs form or the confirmation, which its request holds.
 	Errors []events.Error
 	// States are the runs' states, the run's own and each of its looprail
 	// steps' runs', in the order their first state event came;
@@ -194,6 +194,8 @@ func (m *Run) Apply(event any) Change {
 		c.Design = true
 	case *events.Step:
 		m.step(ev, &c)
+	case *events.Confirm:
+		m.confirm(ev, &c)
 	case *events.Inputs:
 		m.inputs(ev, &c)
 	case *events.Checkpoint:
@@ -233,6 +235,8 @@ func (m *Run) applyValue(event any) Change {
 	case events.Design:
 		return m.Apply(&ev)
 	case events.Step:
+		return m.Apply(&ev)
+	case events.Confirm:
 		return m.Apply(&ev)
 	case events.Inputs:
 		return m.Apply(&ev)

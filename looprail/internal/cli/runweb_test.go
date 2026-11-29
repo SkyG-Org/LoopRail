@@ -109,12 +109,20 @@ func startWebWith(t *testing.T, ctx context.Context, front frontWrap, args ...st
 // itself.
 func startWebHooks(t *testing.T, ctx context.Context, h webHooks, args ...string) *webRun {
 	t.Helper()
+	return startWebAsking(t, ctx, h, true, args...)
+}
+
+// startWebAsking is startWebHooks that skips the confirmation, as --yes
+// does, only when yes is set.
+func startWebAsking(t *testing.T, ctx context.Context, h webHooks, yes bool, args ...string) *webRun {
+	t.Helper()
 	urls := make(chan string, 1)
 	r := &webRun{t: t, done: make(chan webResult, 1)}
 	opts, err := parseRunArgs(append([]string{"--web"}, args...), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
+	opts.yes = yes
 	go func() {
 		var stderr lockedBuffer
 		h.open = func(string) error { return errors.New("no browser here") }

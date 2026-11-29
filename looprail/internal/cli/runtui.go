@@ -57,6 +57,7 @@ func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io.Writer, color bool) int {
 	telemetry.Notice(stderr)
 	runnerErr := &offScreen{w: stderr}
+	opts.confirm = opts.confirms()
 	p, err := startRunner(opts, nil, runnerErr)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)

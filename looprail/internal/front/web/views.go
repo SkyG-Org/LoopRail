@@ -229,18 +229,19 @@ type limitView struct {
 // form, a question, or whether to continue from a checkpoint. Its id is
 // the model's: a question's, or the kind of any other.
 type request struct {
-	ID       string     `json:"id"`
-	Kind     string     `json:"kind"`
-	Step     string     `json:"step,omitempty"`
-	Path     string     `json:"path,omitempty"`
-	Item     *int       `json:"item,omitempty"`
-	Ask      string     `json:"ask,omitempty"`
-	Fields   []field    `json:"fields,omitempty"`
-	Errors   []fieldErr `json:"errors,omitempty"`
-	Dir      string     `json:"dir,omitempty"`
-	Saved    *time.Time `json:"saved,omitempty"`
-	Finished []string   `json:"finished,omitempty"`
-	Why      string     `json:"why,omitempty"`
+	ID       string       `json:"id"`
+	Kind     string       `json:"kind"`
+	Step     string       `json:"step,omitempty"`
+	Path     string       `json:"path,omitempty"`
+	Item     *int         `json:"item,omitempty"`
+	Ask      string       `json:"ask,omitempty"`
+	Fields   []field      `json:"fields,omitempty"`
+	Confirm  *confirmView `json:"confirm,omitempty"`
+	Errors   []fieldErr   `json:"errors,omitempty"`
+	Dir      string       `json:"dir,omitempty"`
+	Saved    *time.Time   `json:"saved,omitempty"`
+	Finished []string     `json:"finished,omitempty"`
+	Why      string       `json:"why,omitempty"`
 	// Choices and Failure are a question's.
 	Choices []string        `json:"choices,omitempty"`
 	Failure *events.Failure `json:"failure,omitempty"`
@@ -251,6 +252,8 @@ type request struct {
 	// inputs form's fields as the text a person types is read by.
 	errorsOf []string
 	inputs   []spec.Input
+	// confirmed is the confirm event the confirmation shows.
+	confirmed *events.Confirm
 }
 
 type field struct {
@@ -548,6 +551,10 @@ func (w *Web) changedRequests(run *model.Run) {
 func (w *Web) requestOf(r *model.Request) *request {
 	v := &request{ID: r.ID, Kind: r.Kind, Step: r.Step, Path: r.Path, Item: r.Item, Ask: r.Ask, Choices: r.Choices, Failure: r.Failure, About: r.About,
 		Dir: r.Dir, Saved: r.Saved, Finished: r.Finished, Why: r.Why}
+	if r.Kind == model.KindConfirm {
+		w.confirmOf(v, r)
+		return v
+	}
 	if r.Kind != model.KindInputs {
 		return v
 	}
