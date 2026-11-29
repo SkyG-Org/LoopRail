@@ -14,6 +14,12 @@ use ticket.nu *
 use pr.nu *
 use scope.nu *
 use wave.nu *
+use scratch.nu *
+use shared.nu [use-scratch-dir]
+
+# Every command and what it runs keep their temp files in the checkout's scratch
+# folder, which this makes on first use.
+use-scratch-dir
 
 # Dev tooling for the Looprail repo.
 def main [] {

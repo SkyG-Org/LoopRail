@@ -17,13 +17,11 @@ A looprail is TOML. It is JSON when the file is named `.json`, or when stdin sta
 
 ### Versions
 
-`spec_version` is `MAJOR.MINOR.PATCH`: no leading `v`, no pre-release, no part left out. Each proposal that is implemented bumps one part, picked by [its type](#the-type-of-an-lrp-lrp-0000):
+`spec_version` is `MAJOR.MINOR.PATCH`: no leading `v`, no pre-release, no part left out. As in semantic versioning:
 
-- **Patch.** A `feature`, which adds something no file used before, such as a field, a kind, a type or a table, or a `clarification`, which says what the format already does. Every file that loaded still loads and means the same.
-- **Minor.** A `change` to a part the format already has that keeps the old way working: a second way to write it, or a deprecation. Every file that loaded still loads and means the same. The patch goes back to 0.
-- **Major.** A `breaking` change, which removes or changes a part, so a file that loaded may fail or mean something else. The minor and patch go back to 0.
-
-These bumps apply from 0.6.0. Up to 0.5.0, a feature or a change bumped the minor, so 0.2.0, 0.3.0, 0.4.0 and 0.5.0 each brought one feature.
+- **Patch.** A fix to the spec's text or a check that changes no valid file.
+- **Minor.** Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.
+- **Major.** A change that makes some valid file fail, or mean something else.
 
 **What loads.** This looprail reads spec {% .SpecVersion %}.
 

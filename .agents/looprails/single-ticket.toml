@@ -104,11 +104,12 @@ outputs = {
   },
   items = {
     type = "list",
-    description = "One item with the task, the worktree and the merge_main commit message, which the looprail steps take as inputs.",
+    description = "One item with the task, the worktree, the merge_main commit message and the base to review from, which the looprail steps take as inputs.",
     items = {
       task = { type = "string" },
       worktree = { type = "string" },
-      merge_main = { type = "string" }
+      merge_main = { type = "string" },
+      base = { type = "string" }
     }
   }
 }

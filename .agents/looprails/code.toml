@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "code"
-description = "Implements a task, merges origin/main in when asked, reviews the result, sends what the merge and the review leave for the coder back to implement, and after two rounds on the review hands its must_fix findings back with the optional_fix ones."
+description = "Commits the worktree first unless given a base, implements a task, merges origin/main in when asked, reviews the change since that commit, sends what the merge and the review leave for the coder back to implement, and after two rounds on the review hands its must_fix findings back with the optional_fix ones."
 spec_version = "0.6.0"
 
 [config]
@@ -25,6 +25,11 @@ worktree = {
 merge_main = {
   type = "string",
   description = "The message the work is committed with before origin/main is merged in, between implement and review; empty merges and commits nothing.",
+  default = ""
+}
+base = {
+  type = "string",
+  description = "The commit the review diffs from: a commit or branch, which the loop reduces to its merge base with HEAD. Empty commits everything in the worktree first and reviews from that commit.",
   default = ""
 }
 
@@ -60,9 +65,25 @@ items = { title = { type = "string" }, body = { type = "string" } }
 # Actual Loop
 # ===============
 #
+[[step.start]]
+kind = "shell"
+description = "Resolves base to its merge base with HEAD, or with no base commits everything in the worktree and takes HEAD, so the review sees only what the loop changes."
+cwd = "{{ inputs.worktree }}"
+run = [
+  "looprail-dev branch start --base {{ inputs.base }} --message 'Work before the code loop' > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  base = {
+    type = "string",
+    description = "The commit the review diffs from.",
+    min_length = 1
+  }
+}
+
 [[step.round]]
 kind = "shell"
 description = "Hands implement the task and the checkout, with the state's feedback written out as its feedback, then empties the state's feedback."
+needs = ["start"]
 run = [
   '''jq --arg task {{ inputs.task }} --arg worktree {{ inputs.worktree }} '{items: [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n"))}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
   '''echo 'feedback=[]' >> "$LOOPRAIL_STATE_UPDATES"''',
@@ -102,11 +123,25 @@ accept_exit = [0]
 on_fail = "round"
 max_loops = 4
 
-[[step.review]]
-kind = "looprail"
-description = "Reviews the change against the task and the coder's summary, adds the must_fix findings to the state's feedback and keeps the optional_fix ones."
+[[step.review-round]]
+kind = "shell"
+description = "Adds the commit to diff from to each of implement's entries, which already hold the task, the checkout and the coder's summary, for review to take as inputs."
 needs = ["merged"]
 for_each = "{{ steps.implement.outputs }}"
+run = ["echo base={{ steps.start.outputs.base }} > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  base = {
+    type = "string",
+    description = "The commit the review diffs from.",
+    min_length = 1
+  }
+}
+
+[[step.review]]
+kind = "looprail"
+description = "Reviews the change since base against the task and the coder's summary, adds the must_fix findings to the state's feedback and keeps the optional_fix ones."
+needs = ["review-round"]
+for_each = "{{ steps.review-round.outputs }}"
 looprail = ".agents/looprails/review.toml"
 state_update = {
   append = [

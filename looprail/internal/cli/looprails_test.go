@@ -13,6 +13,55 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
+// TestRepoLooprails loads every looprail committed in the repo's
+// .agents/looprails from the root, where they are run, with the looprails
+// they nest.
+func TestRepoLooprails(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, ".agents", "looprails")
+	files, err := filepath.Glob(filepath.Join(dir, "*.toml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no looprail files in %s: %v", dir, err)
+	}
+	for _, path := range files {
+		f, err := spec.Load(path)
+		if err != nil {
+			t.Fatalf("%s is not valid:\n%v", path, err)
+		}
+		if err := f.LoadRuns(root); err != nil {
+			t.Fatalf("%s is not valid:\n%v", path, err)
+		}
+	}
+}
+
+func TestChecksLooprail(t *testing.T) {
+	f, err := spec.Load(filepath.Join("..", "..", "..", ".agents", "looprails", "checks.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Static) != 1 || f.Static[0].Name != "worktree" || f.Static[0].Default != "." {
+		t.Errorf("checks takes inputs other than worktree, which defaults to .: %+v", f.Static)
+	}
+	if s := f.Step("checks"); s == nil || s.ForEach != "{{ steps.list.outputs.checks }}" {
+		t.Errorf("checks does not run once per listed check: %+v", s)
+	}
+	if f.StateDecl("failures") == nil {
+		t.Error("checks keeps no failures in its state")
+	}
+	var from string
+	for _, o := range f.Outputs {
+		if o.Name == "failures" {
+			from = o.From
+		}
+	}
+	if from != "{{ state.failures }}" {
+		t.Errorf("checks hands back its failures from %q, not from its state", from)
+	}
+}
+
 // TestDemoLooprail loads the dummy looprail looprail-dev demo serves, and runs
 // its shell scripts on a good and a bad answer of its agent gate, so it keeps
 // working as the format changes without calling an agent.

@@ -14,6 +14,7 @@ looprail-dev hook pre-commit|pre-push
 looprail-dev auto-fix list|all|<group>|<fixer>
 looprail-dev branch update-main
 looprail-dev branch commit <message> [--issue <n>] [--push]
+looprail-dev branch start [--base <rev>] [--message <msg>]
 looprail-dev worktree add <branch> [root] [--base <ref>]
 looprail-dev worktree remove <path>
 looprail-dev ticket read <issue> [root]
@@ -22,7 +23,8 @@ looprail-dev pr merge <url>
 looprail-dev scope read [task] [--issue <n>]
 looprail-dev scope print|issues|link [source] --title <t> --summary <s>
 looprail-dev wave report <waves>
-looprail-dev diff [remote/branch]
+looprail-dev diff [remote/branch] [--base <rev>]
+looprail-dev scratch
 looprail-dev merge start [message]
 looprail-dev merge settle <message> <conflicted>
 looprail-dev lint go|nix|all [--watch]
@@ -39,6 +41,8 @@ Use `auto-fix toml-format` to format TOML, and `check toml-format` and `check to
 See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-fixes. [Development](../../../docs/development.md) covers linting, testing and generation.
 
 `branch update-main` fetches origin/main and fast-forwards local main.
+
+`branch start` prints `{"base": "<sha>"}` for the code loop: with `--base` the merge base of that revision with HEAD, committing nothing; without it, it commits everything first when anything changed, then prints HEAD. `diff --base <rev>` prints the change since that revision, with the changes a merge of origin/main brought left out.
 
 `ticket read`, `worktree`, `branch commit` and `pr` are the git and GitHub steps of `.agents/looprails/single-ticket.toml`. Every push names the full refspec, so none can reach main.
 

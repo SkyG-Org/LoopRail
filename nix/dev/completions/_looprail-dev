@@ -15,7 +15,7 @@ _looprail_dev() {
     'gen:regenerate generated files'
     'run:build looprail from the checkout and run it'
     'demo:run the dummy looprail in web mode'
-    'branch:update the local main branch, or commit and push the work'
+    'branch:update the local main branch, start a review base, or commit and push the work'
     'diff:print the checkout patch against a remote branch'
     'merge:merge origin/main into the branch for merge-main.toml'
     'worktree:make or remove the worktree of a change'
@@ -23,6 +23,7 @@ _looprail_dev() {
     'pr:open or merge the branch pull request'
     'scope:scope a task into waves for plan-waves'
     'wave:report the tickets of wave-tickets'
+    'scratch:print the checkout scratch folder for TMPDIR and GOTMPDIR'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
   case $state in
@@ -57,9 +58,19 @@ _looprail_dev() {
         demo)
           _arguments '1:demo:(home parallel foreach wave state)' ;;
         hook) _arguments '1:hook:(pre-commit pre-push)' ;;
-        branch) _arguments '1:action:(update-main commit)' ;;
+        branch)
+          if [[ $words[2] == start ]]; then
+            _arguments '--base=[the revision to diff from; empty commits the work first]:base:' '--message=[the commit message of the work commit]:message:' '1:action:(update-main commit start)'
+          else
+            _arguments '1:action:(update-main commit start)'
+          fi ;;
         merge) _arguments '1:action:(start settle)' ;;
-        worktree) _arguments '1:action:(add remove)' ;;
+        worktree)
+          if [[ $words[2] == add ]]; then
+            _arguments '--base=[the commit or branch to start the branch from]:base:' '1:action:(add remove)' '2:branch:' '3:root:_files -/'
+          else
+            _arguments '1:action:(add remove)'
+          fi ;;
         ticket) _arguments '1:action:(read)' ;;
         pr) _arguments '1:action:(open merge)' ;;
         scope) _arguments '1:action:(read print issues link)' ;;
@@ -67,7 +78,7 @@ _looprail_dev() {
         diff)
           local -a branches
           branches=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes)"})
-          _arguments '1:remote branch:($branches)' ;;
+          _arguments '--base=[the revision to diff from]:base:' '1:remote branch:($branches)' ;;
       esac ;;
   esac
 }
