@@ -69,7 +69,10 @@ func (p pooledAgent) Run(ctx context.Context, t *Task) Result {
 	return p.fake.Run(ctx, t)
 }
 
-func agentStep(name, body string) string {
+// inlineAgentStep is a step on an inline agent, which starts no session: the tests
+// of an agent with no live session use it, and task 2.1 removes them with the
+// inline agent.
+func inlineAgentStep(name, body string) string {
 	return "\n[[step." + name + "]]\nkind = \"agent\"\ndescription = \"Runs it.\"\nagent = { command = [\"x\"] }\nbrief = \"b.md\"\n" + body + "\n"
 }
 
@@ -152,7 +155,7 @@ func TestAFailureWithNoAgentUpstreamHasNoSummary(t *testing.T) {
 }
 
 func TestAnUpstreamAgentWithNoLiveSessionGivesNoSummary(t *testing.T) {
-	h, live, asked := liveHarness(t, agentStep("code", "")+shell("ci", `needs = ["code"]`), Answer{Action: ActionSkip})
+	h, live, asked := liveHarness(t, inlineAgentStep("code", "")+shell("ci", `needs = ["code"]`), Answer{Action: ActionSkip})
 	h.fake.fn["ci"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("exit 1")} }
 	if code := h.run(); code != 0 || len(*asked) != 1 || (*asked)[0].Failure.Summary != "" || len(live.summaries) != 0 {
 		t.Fatalf("exit %d, asked %+v, summarise calls %+v", code, *asked, live.summaries)
@@ -176,7 +179,7 @@ func TestALimitedFailureGetsAFixedSummaryWithoutAPrompt(t *testing.T) {
 }
 
 func TestAFailedAgentStepAsksItsOwnSessionForASummary(t *testing.T) {
-	h, live, asked := liveHarness(t, agentStep("code", ""), Answer{Action: ActionSkip})
+	h, live, asked := liveHarness(t, named("step")+coderStep("code", ""), Answer{Action: ActionSkip})
 	var wait time.Duration
 	h.fake.fn["code"] = func(_ context.Context, task *Task, _ int) Result {
 		wait = task.SummaryWait
@@ -191,7 +194,7 @@ func TestAFailedAgentStepAsksItsOwnSessionForASummary(t *testing.T) {
 }
 
 func TestAnAgentStepOnFailSendsBackIsNotSummarised(t *testing.T) {
-	h, _, _ := liveHarness(t, shell("fix", "")+agentStep("code", `needs = ["fix"]`+"\non_fail = \"fix\"\nmax_loops = 1"), Answer{Action: ActionSkip})
+	h, _, _ := liveHarness(t, named("step")+shell("fix", "")+coderStep("code", `needs = ["fix"]`+"\non_fail = \"fix\"\nmax_loops = 1"), Answer{Action: ActionSkip})
 	var waits []time.Duration
 	h.fake.fn["code"] = func(_ context.Context, task *Task, _ int) Result {
 		waits = append(waits, task.SummaryWait)

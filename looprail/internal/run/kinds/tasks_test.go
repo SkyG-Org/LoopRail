@@ -19,13 +19,13 @@ const bgStep = `
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %CODE }
+agent = { name = "code" }
 brief = "brief.md"
 %LIMIT
 
 [step.code.outputs]
 message = { type = "string", description = "The message." }
-`
+` + codeAgent
 
 // runBackground runs bgStep with the fake given these flags, a short grace
 // for a task's autonomous turn and the step's idle_limit line.

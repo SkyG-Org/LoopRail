@@ -431,7 +431,8 @@ func TestARetryKeepsTheSession(t *testing.T) {
 
 func TestACancelledSlotWaitReleasesTheSessionKey(t *testing.T) {
 	p := newPoolRun(t, "\n[agents.coder]\nlifetime = \"run\"\n\n[[agents.coder.llm]]\ncommand = [\"x\"]\n"+
-		agentStep("busy", "")+shell("ready", "")+coderStep("code", `needs = ["ready"]`))
+		"\n[agents.busy]\nlifetime = \"step\"\n\n[[agents.busy.llm]]\ncommand = [\"x\"]\n"+
+		strings.Replace(coderStep("busy", ""), `name = "coder"`, `name = "busy"`, 1)+shell("ready", "")+coderStep("code", `needs = ["ready"]`))
 	p.e.Pool = NewPool()
 	p.e.Slots = NewSlots(map[string]int{"agent.x": 1})
 	key := SessionKey("run", "coder", nil, "", nil)
@@ -484,8 +485,9 @@ func TestACancelledSlotWaitReleasesTheSessionKey(t *testing.T) {
 	if entry != nil || locked != 0 || waiting != 0 {
 		t.Errorf("the cancelled wait left an entry %v, the key locked %v and %d waiting", entry != nil, locked != 0, waiting)
 	}
-	if pool.Live() != 0 || p.runner.calls["code"] != 0 || len(p.runner.sessions) != 0 {
-		t.Errorf("%d live, code ran %d times on %d sessions, want none", pool.Live(), p.runner.calls["code"], len(p.runner.sessions))
+	// Busy, a named agent too, opened the one session; code opened none.
+	if pool.Live() != 0 || p.runner.calls["code"] != 0 || len(p.runner.sessions) != 1 || len(p.runner.used["code"]) != 0 {
+		t.Errorf("%d live, code ran %d times on %d sessions, want busy's one and none for code", pool.Live(), p.runner.calls["code"], len(p.runner.sessions))
 	}
 }
 

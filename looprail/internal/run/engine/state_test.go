@@ -767,8 +767,8 @@ state_update = { append = [{ errors = "{{ outputs.findings }}" }] }`
 			if err := writeFile(filepath.Join(dir, "b.md"), "review it"); err != nil {
 				t.Fatal(err)
 			}
-			text := "[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"t\"\n" + stateDecls +
-				"\n[[step.review]]\nkind = \"agent-gate\"\ndescription = \"Reviews.\"\nagent = { command = [\"x\"] }\nbrief = \"b.md\"\naccept = \"accept\"\nfailover = \"agent\"\n" +
+			text := "[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"t\"\n" + stateDecls + named("step") +
+				"\n[[step.review]]\nkind = \"agent-gate\"\ndescription = \"Reviews.\"\nagent = { name = \"coder\" }\nbrief = \"b.md\"\naccept = \"accept\"\nfailover = \"agent\"\n" +
 				"state_update = { append = [{ errors = \"{{ outputs.findings }}\" }] }\n[step.review.outputs]\nfindings = " + fileList + "\n"
 			f, err := spec.Parse([]byte(text), spec.Source{Dir: dir})
 			if err != nil {
