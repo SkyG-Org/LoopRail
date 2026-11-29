@@ -19,6 +19,9 @@ looprail-dev worktree remove <path>
 looprail-dev ticket read <issue> [root]
 looprail-dev pr open <issue> <title>
 looprail-dev pr merge <url>
+looprail-dev scope read [task] [--issue <n>]
+looprail-dev scope print|issues|link [source] --title <t> --summary <s>
+looprail-dev wave report <waves>
 looprail-dev diff [remote/branch]
 looprail-dev merge start [message]
 looprail-dev merge settle <message> <conflicted>
@@ -31,11 +34,17 @@ looprail-dev demo [home|parallel|foreach|wave|state]
 looprail-dev <use> --help
 ```
 
+Use `auto-fix toml-format` to format TOML, and `check toml-format` and `check toml-lint` to check it.
+
 See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-fixes. [Development](../../../docs/development.md) covers linting, testing and generation.
 
 `branch update-main` fetches origin/main and fast-forwards local main.
 
 `ticket read`, `worktree`, `branch commit` and `pr` are the git and GitHub steps of `.agents/looprails/single-ticket.toml`. Every push names the full refspec, so none can reach main.
+
+`scope` holds the long steps of `.agents/looprails/plan-waves.toml`: `read` the task, `print` (with `--record`) checks the planner's plan, `issues` lists the issues that file it and `link` makes them sub-issues.
+
+`wave report` writes the report of `.agents/looprails/wave-tickets.toml`: each wave's tickets and whether they are closed. Its other steps are `gh` and `jq` inline.
 
 `merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix.
 

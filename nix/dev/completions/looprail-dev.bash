@@ -1,12 +1,12 @@
 _looprail_dev() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} sub=${COMP_WORDS[2]} opts
   if [ "$COMP_CWORD" -eq 1 ]; then
-    opts="check hook auto-fix lint test gen run demo branch diff merge worktree ticket pr"
+    opts="check hook auto-fix lint test gen run demo branch diff merge worktree ticket pr scope wave"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
-      check) opts="list all conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security --staged --json --state" ;;
+      check) opts="list all conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security --staged --json --state" ;;
       hook) opts="pre-commit pre-push" ;;
-      auto-fix) opts="list all go nix go-format tidy generated nix-format" ;;
+      auto-fix) opts="list all go nix go-format tidy toml-format generated nix-format" ;;
       lint) opts="go nix all --watch -w" ;;
       test) opts="unit affected race all --json --state --run --count --verbose -r -n -v" ;;
       gen) opts="spec pages all --check" ;;
@@ -16,6 +16,8 @@ _looprail_dev() {
       worktree) opts="add remove" ;;
       ticket) opts="read" ;;
       pr) opts="open merge" ;;
+      scope) opts="read print issues link" ;;
+      wave) opts="report" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
     esac
   else

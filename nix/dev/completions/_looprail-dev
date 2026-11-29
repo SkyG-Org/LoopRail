@@ -1,7 +1,7 @@
 #compdef looprail-dev
 
 _looprail_dev_check() {
-  _arguments '--json[write check results as JSON]' '--state[record failures in the looprail state]' '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security)'
+  _arguments '--json[write check results as JSON]' '--state[record failures in the looprail state]' '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security)'
 }
 
 _looprail_dev() {
@@ -21,6 +21,8 @@ _looprail_dev() {
     'worktree:make or remove the worktree of a change'
     'ticket:read a GitHub issue as the work for single-ticket'
     'pr:open or merge the branch pull request'
+    'scope:scope a task into waves for plan-waves'
+    'wave:report the tickets of wave-tickets'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
   case $state in
@@ -29,7 +31,7 @@ _looprail_dev() {
       case $words[1] in
         check) _looprail_dev_check ;;
         auto-fix)
-          _arguments '1:target:(list all go nix go-format tidy generated nix-format)' ;;
+          _arguments '1:target:(list all go nix go-format tidy toml-format generated nix-format)' ;;
         lint)
           _arguments \
             '(-w --watch)'{-w,--watch}'[rerun on every change]' \
@@ -60,6 +62,8 @@ _looprail_dev() {
         worktree) _arguments '1:action:(add remove)' ;;
         ticket) _arguments '1:action:(read)' ;;
         pr) _arguments '1:action:(open merge)' ;;
+        scope) _arguments '1:action:(read print issues link)' ;;
+        wave) _arguments '1:action:(report)' ;;
         diff)
           local -a branches
           branches=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes)"})
