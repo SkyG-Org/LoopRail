@@ -155,6 +155,13 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 - A missing tool skips the test, or fails it when `CI` is set.
 
+## Page module tests
+
+`TestPageModulesInNode` in `looprail/internal/front/render` runs `nodetest/*.test.js` with `node --test`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them, which the page loads as `window.looprail*` and Node as a CommonJS module: `live-notes-model.js` (what a note says, where the notes go for a width, the stored toggle) and `line-fit.js` (when the Line draws its rows anew).
+
+- A missing `node` skips the test, or fails it when `CI` is set.
+- A new pure script goes in the list of that test and in `pageScripts` or, when its name starts with `live`, is carried by the live page on its own.
+
 ## HTTP contract tests
 
 `looprail/internal/agent/httpagent/contract_test.go` checks what the HTTP client sends to a chat completions server and reads back, against an `httptest` server using the replies in `testdata/`. These tests always run and need no daemon or API key.
