@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "single_ticket"
-description = "Takes one GitHub issue from a new worktree through the code loop, a draft pull request, a docs sync and a merge with main to its merge, files the findings the reviews left as follow-ups, an urgent 🚨 one for must_fix findings, then removes the worktree."
+description = "Takes one GitHub issue from a new worktree through the code loop, a draft pull request, a docs sync and a merge with main to its merge, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
 spec_version = "0.6.0"
 
 [config]
@@ -64,6 +64,14 @@ items = { title = { type = "string" }, body = { type = "string" } }
 type = "list"
 description = "What the coder must fix in the last merge of origin/main, each with a title and a body; empty once the merge is committed."
 items = { title = { type = "string" }, body = { type = "string" } }
+
+[state.follow_up_urls]
+type = "list"
+description = "The URL of the follow-up issue filed for the findings the reviews left; empty when none was filed."
+
+[state.follow_up_issue]
+type = "string"
+description = "The follow-up issue filed for the findings the reviews left; empty when none were filed."
 
 # ===============
 # Actual Loop
@@ -236,24 +244,26 @@ max_loops = 2
 
 [[step.findings]]
 kind = "shell"
-description = "Lists the follow-up issues to file: an urgent one titled with 🚨 for the must_fix findings left, and one for the optional_fix findings, each only when there are any."
+description = "Lists the one follow-up issue to file, when the reviews left any finding, with a Must-fix section and an Optional-fix section for the kinds that have findings, urgent when any are must_fix."
 needs = ["land"]
 run = [
   '''jq --arg issue {{ inputs.issue }} --arg title {{ steps.ticket.outputs.title }} --arg area {{ steps.ticket.outputs.area }} --arg pr {{ steps.pr.outputs.url }} '
-    def body($kind; $found): [
-      "## Summary", "The \($kind) findings the reviews of #\($issue) left. The change merged in \($pr).",
-      "## Findings", ($found | map("### \(.title)\n\n\(.body)") | join("\n\n")),
-      "## Acceptance criteria", "Each finding is fixed, or closed with a reason."
-    ] | join("\n\n");
-    {items: [
-      (select(.must_fix | length > 0) | {title: "🚨 Must-fix findings for #\($issue): \($title)", body: body("must_fix"; .must_fix), area: $area, type: "follow-up", urgent: true}),
-      (select(.optional_fix | length > 0) | {title: "Follow-ups for #\($issue): \($title)", body: body("optional_fix"; .optional_fix), area: $area, type: "follow-up", urgent: false})
-    ]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+    def section($heading; $found):
+      if ($found | length) == 0 then []
+      else ["## \($heading)", ($found | map("### \(.title)\n\n\(.body)") | join("\n\n"))]
+      end;
+    def body:
+      ["## Summary", "The reviews of #\($issue) left these findings. The change merged in \($pr)."]
+      + section("Must-fix"; .must_fix)
+      + section("Optional-fix"; .optional_fix)
+      + ["## Acceptance criteria", "Each finding is fixed, or closed with a reason."];
+    if (.must_fix + .optional_fix | length) == 0 then {items: []}
+    else {items: [{title: ((if (.must_fix | length) > 0 then "🚨 " else "" end) + "Follow-ups for #\($issue): \($title)"), body: (body | join("\n\n")), area: $area, type: "follow-up", urgent: (.must_fix | length > 0)}]} end' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
   items = {
     type = "list",
-    description = "The follow-up issues to file, as file-issue.toml takes them; empty when the reviews left no findings.",
+    description = "The one follow-up issue to file, as file-issue.toml takes it; empty when the reviews left no findings.",
     items = {
       title = { type = "string" },
       body = { type = "string" },
@@ -266,10 +276,19 @@ outputs = {
 
 [[step.followups]]
 kind = "looprail"
-description = "Files each follow-up issue through file-issue.toml, without asking a person."
+description = "Files the one follow-up issue through file-issue.toml, without asking a person, and keeps its URL; skipped when the reviews left no findings."
 needs = ["findings"]
 for_each = "{{ steps.findings.outputs.items }}"
 looprail = ".agents/looprails/file-issue.toml"
+state_update = { append = [{ follow_up_urls = "{{ outputs.url }}" }] }
+
+[[step.follow-up]]
+kind = "shell"
+description = "Keeps the filed follow-up issue's URL, or empty when the reviews left no findings, for the run to hand back."
+needs = ["followups"]
+run = [
+  '''jq -r '.follow_up_urls[0] // ""' "$LOOPRAIL_STATE" | sed 's/^/follow_up_issue=/' >> "$LOOPRAIL_STATE_UPDATES"''',
+]
 
 [[step.cleanup]]
 kind = "shell"
@@ -282,9 +301,13 @@ description = "The merged pull request's URL."
 from = "{{ steps.pr.outputs.url }}"
 
 [outputs.must_fix]
-description = "The must_fix findings the reviews left, filed as the urgent 🚨 follow-up."
+description = "The must_fix findings the reviews left, filed in the follow-up when there are any."
 from = "{{ state.must_fix }}"
 
 [outputs.optional_fix]
-description = "The optional_fix findings the reviews left, filed as a follow-up."
+description = "The optional_fix findings the reviews left, filed in the follow-up when there are any."
 from = "{{ state.optional_fix }}"
+
+[outputs.follow_up_issue]
+description = "The follow-up issue filed for the findings the reviews left, or empty when none were filed."
+from = "{{ state.follow_up_issue }}"
