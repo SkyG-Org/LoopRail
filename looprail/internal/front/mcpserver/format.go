@@ -80,7 +80,7 @@ func writeStepStatus(w io.Writer, st supervisor.Status, step string) {
 	if len(st.Pending) > 0 {
 		fmt.Fprintln(w, "\n## Waiting on you")
 		for _, req := range st.Pending {
-			writeRequest(w, st.ID, req)
+			writeRequestFor(w, st.ID, foreignDir(st), req)
 		}
 	}
 	fmt.Fprintln(w, "\n## Details")
@@ -149,6 +149,9 @@ func nextStep(st supervisor.Status) string {
 	case supervisor.Running:
 		return fmt.Sprintf("The run is still going. Call get_looprail_status %s, then show the user the table above and what changed.", call(map[string]any{"run_id": st.ID, "wait_seconds": 120}))
 	case supervisor.AwaitingInputs, supervisor.NeedsInput:
+		if st.Foreign {
+			return fmt.Sprintf("The run asks for an answer under \"Waiting on you\", and a process this server did not start runs it, so this server cannot answer it. Tell the user, and give them the looprail answer command shown. Then call get_looprail_status %s to follow the run.", call(map[string]any{"run_id": st.ID, "wait_seconds": 60}))
+		}
 		if len(st.Pending) == 0 {
 			return fmt.Sprintf("Call get_looprail_status %s to see what the run asks.", call(map[string]any{"run_id": st.ID, "wait_seconds": 60}))
 		}
@@ -299,14 +302,37 @@ func writeBlock(w io.Writer, title, text string) {
 	}
 }
 
+// foreignDir is the run folder of a run another process runs, which the server
+// cannot answer, and empty for any other run.
+func foreignDir(st supervisor.Status) string {
+	if st.Foreign {
+		return st.Dir
+	}
+	return ""
+}
+
 func writeRequest(w io.Writer, runID string, req supervisor.Request) {
+	writeRequestFor(w, runID, "", req)
+}
+
+// writeRequestFor writes what the request asks, and how to answer it: with
+// provide_looprail_input, or for a run in the folder foreign, which another
+// process runs, with looprail answer.
+func writeRequestFor(w io.Writer, runID, foreign string, req supervisor.Request) {
+	answer := func(suffix string) {
+		if foreign != "" {
+			fmt.Fprintf(w, "  This server did not start the run and cannot answer it. The user answers from a terminal with looprail answer '%s' <action> [text].\n", foreign)
+			return
+		}
+		fmt.Fprintf(w, "  Answer with provide_looprail_input %s%s\n", answerCall(runID, req), suffix)
+	}
 	switch req.Kind {
 	case supervisor.KindInputs:
 		fmt.Fprintf(w, "Waiting for the inputs. The form's fields: %s\n", req.Schema)
 		for _, e := range req.Errors {
 			fmt.Fprintf(w, "  %s: %s\n", e.Field, e.Message)
 		}
-		fmt.Fprintf(w, "  Answer with provide_looprail_input %s.\n", answerCall(runID, req))
+		answer(".")
 	case supervisor.KindQuestion:
 		where := req.Step
 		if req.Item != nil {
@@ -340,10 +366,10 @@ func writeRequest(w io.Writer, runID string, req supervisor.Request) {
 		if len(req.Choices) > 0 {
 			fmt.Fprintf(w, "  Choices: %s\n", strings.Join(req.Choices, ", "))
 		}
-		fmt.Fprintf(w, "  Answer with provide_looprail_input %s.\n", answerCall(runID, req))
+		answer(".")
 	case supervisor.KindCheckpoint:
 		fmt.Fprintf(w, "Waiting on the checkpoint: %s\n", req.Ask)
-		fmt.Fprintf(w, "  Answer with provide_looprail_input %s, or false to start from the first step.\n", answerCall(runID, req))
+		answer(", or false to start from the first step.")
 	}
 }
 

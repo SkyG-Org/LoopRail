@@ -123,8 +123,13 @@ type Status struct {
 	Finished  *time.Time `json:"finished,omitempty"`
 	LastEvent *time.Time `json:"last_event,omitempty"`
 	Exit      *int       `json:"exit,omitempty"`
-	// PID is the child's process id while it runs.
-	PID     int              `json:"pid,omitempty"`
+	// PID is the process id of the child while it runs, or of the foreign
+	// process that runs it.
+	PID int `json:"pid,omitempty"`
+	// Foreign says a process this server did not start, such as looprail run
+	// --detach, runs the run: the server reports it from its run folder and
+	// cannot cancel, resume or answer it.
+	Foreign bool             `json:"foreign,omitempty"`
 	Steps   []Step           `json:"steps"`
 	Pending []Request        `json:"pending"`
 	Limits  map[string]Limit `json:"limits,omitempty"`
@@ -234,6 +239,10 @@ type run struct {
 	looprail   string
 	note       string
 	discovered bool
+	// foreign says a process this server did not start runs the run, whose
+	// folder the server only reads, and pid is that process, 0 when unknown.
+	foreign bool
+	pid     int
 
 	proc      *proc
 	state     State
@@ -382,12 +391,15 @@ func (r *run) status() Status {
 	}
 	if r.proc != nil {
 		st.PID = r.proc.pid
+	} else if r.foreign {
+		st.PID = r.pid
 	}
+	st.Foreign = r.foreign
 	if r.operator != nil {
 		op := *r.operator
 		st.Operator = &op
 	}
-	st.Resumable = r.proc == nil && r.state != Passed && r.file != "" && rundir.HasCheckpoint(r.dir)
+	st.Resumable = r.proc == nil && !r.foreign && r.state != Passed && r.file != "" && rundir.HasCheckpoint(r.dir)
 	return st
 }
 
