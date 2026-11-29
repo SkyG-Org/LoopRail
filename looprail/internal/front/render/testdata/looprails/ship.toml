@@ -11,10 +11,26 @@ branch = {
   default = "main"
 }
 
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "claude"
+command = ["claude-agent-acp"]
+model = "sonnet"
+
+[agents.reviewer]
+lifetime = "step"
+
+[[agents.reviewer.llm]]
+provider = "claude"
+command = ["claude-agent-acp"]
+model = "sonnet"
+
 [[step.code]]
 kind = "agent"
 description = "The coder builds the task. It writes the change to the branch."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "coder" }
 brief = "briefs/code.md"
 
 [[step.lint]]
@@ -42,7 +58,7 @@ max_loops = 3
 kind = "agent-gate"
 description = "Reviews the change against the task."
 needs = ["join"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "reviewer" }
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "code"
