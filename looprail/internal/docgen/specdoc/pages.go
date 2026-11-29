@@ -64,6 +64,7 @@ var subjectsAfterKinds = []Page{
 	{Name: "references", Title: "References", Summary: "References in templates, `when` and `for_each`."},
 	{Name: "shell-quoting", Title: "Shell quoting", Summary: "How a reference becomes one word of a shell command, and the forms that fail."},
 	{Name: "failure", Title: "Failure", Summary: "What happens when a step fails: `on_fail`, failover, retries, and gates that send a rejection ahead."},
+	{Name: "tmpdirs", Title: "Temp folders", Summary: "The temp folders of a run: the `[config.tmpdirs]` table, the size limit of a folder, how child looprails share them, and when they go."},
 	{Name: "limits", Title: "Limits", Summary: "How many steps of each sort run at once."},
 	{Name: "operator", Title: "Operator", Summary: "The agent that watches a run, investigates its failures and proposes answers: the top-level `[operator]` table."},
 }
