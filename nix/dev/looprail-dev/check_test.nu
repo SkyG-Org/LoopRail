@@ -3,10 +3,11 @@ use std/assert
 use check.nu *
 use hook.nu *
 use test.nu *
-use shared.nu [go-packages packages_file failure-dir nix-files]
+use shared.nu [go-packages packages_file failure-dir nix-files merging]
 use gen.nu [tree-state]
 use branch.nu *
 use autofix.nu *
+use merge.nu *
 
 const looprail_dev = path self | path dirname
 const affected_module = "example.com/lr"
@@ -685,6 +686,52 @@ def "test diff snapshots the checkout against the selected remote branch" [] {
   rm --recursive --force $top $origin
 }
 
+def "test merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  let other = ^mktemp -d -t looprail-other.XXXXXX | str trim
+  let state = ^mktemp -t looprail-state.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git clone -q $origin $other
+  ^git -C $other config user.email test@example.com
+  ^git -C $other config user.name test
+  let push_main = {|file: string, text: string|
+    $text | save --force ($other | path join $file)
+    ^git -C $other add $file
+    ^git -C $other commit -q -m $file
+    ^git -C $other push -q origin main
+  }
+  let in_top = {|run: closure| with-env { LOOPRAIL_STATE: $state } { do { cd $top; do $run } } | from json }
+  ^git -C $top switch -q -c work
+
+  do $push_main main.txt "main\n"
+  "work\n" | save ($top | path join work.txt)
+  assert equal (do $in_top { main merge start "" }) { conflicted: false, clean: [] } "an empty message merges nothing"
+  let start = do $in_top { main merge start "the work" }
+  assert equal $start { conflicted: false, clean: [{ worktree: (^git -C $top rev-parse --show-toplevel | str trim) }] }
+  assert equal (^git -C $top log -1 --format=%s | str trim) "the work"
+  assert (merging $top)
+
+  { failures: [{ name: docs, status: failed, report: "too long" }] } | to json | save --force $state
+  let broken = do $in_top { main merge settle "the work" false }
+  assert equal ($broken.feedback | get title) ["Fix the checks the merge of origin/main broke"]
+  assert str contains $broken.feedback.0.body "fail on it: docs."
+  assert (merging $top) "a broken merge stays open"
+
+  { failures: [] } | to json | save --force $state
+  assert equal (do $in_top { main merge settle "the work" false }) { feedback: [] }
+  assert not (merging $top) "a passing merge is committed"
+
+  do $push_main file.txt "main side\n"
+  "branch side\n" | save --force ($top | path join file.txt)
+  assert equal (do $in_top { main merge start "more work" }) { conflicted: true, clean: [] }
+  let conflict = do $in_top { main merge settle "more work" true }
+  assert equal ($conflict.feedback | get title) ["Resolve the conflicts of the merge of origin/main"]
+  assert str contains $conflict.feedback.0.body "conflicts in: file.txt."
+  rm --recursive --force $top $origin $other $state
+}
+
 def main [] {
   let tests = [
     { name: "named check JSON on stdout and exit status", run: { test named check JSON on stdout and exit status } }
@@ -717,6 +764,7 @@ def main [] {
     { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
     { name: "branch update-main fast-forwards main", run: { test branch update-main fast-forwards main } }
     { name: "diff snapshots the checkout against the selected remote branch", run: { test diff snapshots the checkout against the selected remote branch } }
+    { name: "merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge", run: { test merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

@@ -8,6 +8,7 @@ use gen.nu *
 use run.nu *
 use branch.nu *
 use diff.nu *
+use merge.nu *
 
 # Dev tooling for the Looprail repo.
 def main [] {

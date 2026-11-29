@@ -1,5 +1,6 @@
-# Changes to a looprail's state from a shell step: one line each in
-# $LOOPRAIL_STATE_UPDATES, which looprail applies when the command exits 0.
+# A looprail shell step's state: read from $LOOPRAIL_STATE, and changed by one
+# line each in $LOOPRAIL_STATE_UPDATES, which looprail applies when the command
+# exits 0.
 
 def lr-write-state [line: string] {
   let file = $env.LOOPRAIL_STATE_UPDATES?
@@ -17,4 +18,13 @@ export def lr-append-state [name: string, data: string] {
 # Sets NAME to DATA.
 export def lr-set-state [name: string, data: string] {
   lr-write-state $"($name)=($data)"
+}
+
+# The value NAME of the state, read from $LOOPRAIL_STATE.
+export def lr-get-state [name: string] {
+  let file = $env.LOOPRAIL_STATE?
+  if ($file | is-empty) {
+    error make --unspanned { msg: "LOOPRAIL_STATE is not set: run this in a looprail shell step." }
+  }
+  open --raw $file | from json | get $name
 }

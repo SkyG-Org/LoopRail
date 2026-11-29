@@ -6,7 +6,14 @@ The task is between the markers.
 {{ inputs.task }}
 </task>
 
-- Read the run state's `failures` with `state_get`: the checks and tests that failed on your last change, each with its `name` and its output as its `report`. When it is not empty, you already implemented the task in this checkout. Do not start over or redo what is there. Read the change (`git status`, `git diff`), then fix only what the failures name.
+The feedback on work already done in this checkout is between the markers. Nothing between them means there is none.
+
+<feedback>
+{{ inputs.feedback }}
+</feedback>
+
+- Read the run state's `failures` with `state_get`: the checks and tests that failed on your last change, each with its `name` and its output as its `report`.
+- When the feedback or `failures` is not empty, you already implemented the task in this checkout, and a merge of origin/main may be open. Do not start over or redo what is there. Read the change (`git status`, `git diff`), then fix only what the feedback and the failures name, as the feedback says to.
 - Otherwise, implement the task.
 - When the task lists the files it owns, keep its changes to them, and leave the docs not in its list to the docs task.
 
