@@ -11,15 +11,17 @@ import (
 
 // The kinds of request.
 const (
+	KindConfirm    = "confirm"
 	KindInputs     = "inputs"
 	KindQuestion   = "question"
 	KindCheckpoint = "checkpoint"
 	KindProceed    = "proceed"
 )
 
-// Request is something the run waits for a person to answer: the inputs
-// form, a question, whether to continue from a checkpoint, or whether to
-// proceed although what it was saved from changed.
+// Request is something the run waits for a person to answer: the
+// confirmation of a new run, the inputs form, a question, whether to
+// continue from a checkpoint, or whether to proceed although what it was
+// saved from changed.
 type Request struct {
 	// ID is a question's id, as q3, and the kind of any other request,
 	// of which at most one waits at a time.
@@ -37,10 +39,11 @@ type Request struct {
 	Failure  *events.Failure
 	Revision int
 	About    string
-	// Fields are the inputs form's, and Errors what was wrong with the
-	// latest inputs it got, one per field.
-	Fields []events.Field
-	Errors []events.Error
+	// Fields are the inputs form's, Confirm the confirmation's, and Errors
+	// what was wrong with the latest inputs or choice it got, one per field.
+	Fields  []events.Field
+	Confirm *events.Confirm
+	Errors  []events.Error
 	// Dir is the run folder of a checkpoint or proceed; Saved and Finished
 	// a checkpoint's, Why a proceed's.
 	Dir      string
@@ -93,6 +96,10 @@ func (m *Run) drop(c *Change, gone func(*Request) bool) {
 	if len(m.Requests) != n {
 		c.Requests = true
 	}
+}
+
+func (m *Run) confirm(ev *events.Confirm, c *Change) {
+	m.open(&Request{ID: KindConfirm, Kind: KindConfirm, Confirm: ev}, c)
 }
 
 func (m *Run) inputs(ev *events.Inputs, c *Change) {
@@ -163,7 +170,7 @@ func (m *Run) closed(ev *events.Closed, c *Change) {
 // open goes on the form: the errors of one reply replace those of the one
 // before.
 func (m *Run) error(ev *events.Error, c *Change) {
-	if r := m.Request(KindInputs); r != nil && ev.Error == events.BadInput && slices.ContainsFunc(r.Fields, func(f events.Field) bool { return f.Name == ev.Field }) {
+	if r := m.formOf(ev); r != nil {
 		if ev.Reply != r.reply {
 			r.Errors, r.reply = nil, ev.Reply
 		}
@@ -177,4 +184,19 @@ func (m *Run) error(ev *events.Error, c *Change) {
 		m.Errors = slices.Delete(m.Errors, 0, len(m.Errors)-KeptErrors)
 	}
 	c.Errors = true
+}
+
+// formOf is the open inputs form or confirmation a bad input error is
+// about, nil when it is about none.
+func (m *Run) formOf(ev *events.Error) *Request {
+	if ev.Error != events.BadInput || ev.Field == "" {
+		return nil
+	}
+	if r := m.Request(KindInputs); r != nil && slices.ContainsFunc(r.Fields, func(f events.Field) bool { return f.Name == ev.Field }) {
+		return r
+	}
+	if r := m.Request(KindConfirm); r != nil && r.Confirm != nil && r.Confirm.Has(ev.Field) {
+		return r
+	}
+	return nil
 }
