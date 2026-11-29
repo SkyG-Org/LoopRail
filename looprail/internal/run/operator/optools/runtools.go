@@ -368,13 +368,20 @@ func (s *Server) outputs(_ context.Context, in stepPageIn) (any, error) {
 }
 
 // findStep is the state of the step name, and the run folder whose record
-// holds it. A step of a looprail step is named <step>/<name>, or
-// <step>[<item>]/<name> within a for_each item, as the logs name it.
+// holds it, as resolveStep finds them in the server's run folder.
 func (s *Server) findStep(name string) (engine.StepState, string, error) {
+	return resolveStep(s.runDir, name)
+}
+
+// resolveStep is the state of the step name in the run folder runDir, and
+// the run folder whose record holds it. A step of a looprail step is named
+// <step>/<name>, or <step>[<item>]/<name> within a for_each item, as the
+// logs name it.
+func resolveStep(runDir, name string) (engine.StepState, string, error) {
 	if name == "" {
 		return engine.StepState{}, "", errors.New("name a step")
 	}
-	dir := s.runDir
+	dir := runDir
 	parts := strings.Split(name, "/")
 	for i, part := range parts {
 		st, err := rundir.Read(dir)

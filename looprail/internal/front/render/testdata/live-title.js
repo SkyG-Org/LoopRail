@@ -1,7 +1,8 @@
 // live-title.js feeds the live page of ship.toml a run with no title,
 // then the title its operator set, and checks the header: with no title it
-// is as it always was, and with one the title shows above the looprail's
-// name, in larger text, with the name kept under it. The tab's text takes
+// is as it always was, and with one the title shows after the looprail's
+// name on the identity line, in larger text, with the name kept before
+// it. The tab's text takes
 // the title in place of the looprail's name, keeps it through the step's
 // details, Setup and Ask Operator, puts the count of open failures before
 // it, and brings the name back once the title goes away. While the server
@@ -26,7 +27,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  const shown = $('.runtitle', head());
  check(visible(shown) && shown.textContent === title, 'the title does not show: ' + (shown && shown.textContent));
  check(h1.textContent === before.name && visible(h1), 'the name is gone under the title: ' + h1.textContent);
- check(shown.getBoundingClientRect().bottom <= h1.getBoundingClientRect().top + 1, 'the title is not above the name');
+ const t = shown.getBoundingClientRect(), n = h1.getBoundingClientRect();
+ check(t.left >= n.right - 1 || t.top >= n.bottom - 1, 'the title does not follow the name');
  check(size(shown) > size(h1) && size(h1) < before.size, 'the title is not the larger text: ' + size(shown) + 'px over ' + size(h1) + 'px');
  check(document.title === title + ' - looprail', 'the tab with a title reads ' + document.title);
 

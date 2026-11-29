@@ -30,7 +30,7 @@
 //   held()                   How much it holds, by kind.
 window.looprailRecords = (function () {
   'use strict';
-  var L = window.looprailLive, M = window.looprailItems;
+  var L = window.looprailLive, M = window.looprailItems, short = window.LooprailKit.short;
   // NEWEST is the rows kept per node, OPEN the calls and blocks a record may
   // still join, TEXT the characters of a row's text, IDS the ids of a row.
   var NEWEST = 3, OPEN = 200, TEXT = 16000, IDS = 64;
@@ -260,8 +260,6 @@ window.looprailRecords = (function () {
     }
     return parts;
   }
-
-  function short(parts) { return parts.length > 2 ? '…/' + parts.slice(-2).join('/') : parts.join('/'); }
 
   function prefixOf(name) { var i = name.lastIndexOf('/'); return i < 0 ? '' : name.slice(0, i + 1); }
 

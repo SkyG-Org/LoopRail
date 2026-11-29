@@ -1,0 +1,12 @@
+/* What the run produced, on the live page once it is over: a row per output
+   of the looprail, its name, a copy button and its value whole. */
+.runouts { flex: none; padding: .75rem 1.25rem .9rem; background: var(--panel); border-bottom: 1px solid var(--line) }
+.runouts[hidden] { display: none }
+body[data-rail="on"] > .runouts { max-height: 35vh; max-height: 35dvh; overflow-y: auto; overscroll-behavior: contain }
+.runouts > * { max-width: 60rem; margin-left: auto; margin-right: auto }
+.rout-title { margin: 0 auto .5rem; font-size: .95rem; font-weight: 700; color: var(--fg) }
+.rout { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .6rem; margin-bottom: .5rem }
+.rout-name { font: 700 .9rem var(--mono); color: var(--fg) }
+.rout-copy { min-height: 28px; padding: 0 .6rem; font-size: .8rem }
+.rout-value { grid-column: 1 / -1; margin: 0; max-height: 12rem; overflow: auto; padding: .4rem .6rem; font: .82rem/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 3px }

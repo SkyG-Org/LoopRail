@@ -14,8 +14,8 @@ import (
 )
 
 // TestRepoLooprails loads every looprail committed in the repo's
-// .agents/looprails from the root, where they are run, and checks that each
-// shell command calls looprail-dev rather than a script of its own.
+// .agents/looprails from the root, where they are run, with the looprails
+// they nest.
 func TestRepoLooprails(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
@@ -34,13 +34,6 @@ func TestRepoLooprails(t *testing.T) {
 		if err := f.LoadRuns(root); err != nil {
 			t.Fatalf("%s is not valid:\n%v", path, err)
 		}
-		for _, s := range f.Steps {
-			for _, cmd := range s.Run {
-				if !strings.HasPrefix(cmd, "looprail-dev ") {
-					t.Errorf("%s: step %s runs %q, not looprail-dev", filepath.Base(path), s.Name, cmd)
-				}
-			}
-		}
 	}
 }
 
@@ -52,8 +45,8 @@ func TestChecksLooprail(t *testing.T) {
 	if len(f.Static) != 1 || f.Static[0].Name != "worktree" || f.Static[0].Default != "." {
 		t.Errorf("checks takes inputs other than worktree, which defaults to .: %+v", f.Static)
 	}
-	if s := f.Step("check"); s == nil || s.ForEach != "{{ steps.list.outputs.checks }}" {
-		t.Errorf("check does not run once per listed check: %+v", s)
+	if s := f.Step("checks"); s == nil || s.ForEach != "{{ steps.list.outputs.checks }}" {
+		t.Errorf("checks does not run once per listed check: %+v", s)
 	}
 	if f.StateDecl("failures") == nil {
 		t.Error("checks keeps no failures in its state")

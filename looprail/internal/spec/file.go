@@ -313,6 +313,7 @@ type Step struct {
 	Tool          string               `toml:"tool"`
 	Arguments     map[string]any       `toml:"arguments"`
 	Outputs       map[string]*Decl     `toml:"outputs"`
+	StateUpdate   *StateUpdates        `toml:"state_update"`
 	Looprail      string               `toml:"looprail"`
 	Override      []*Override          `toml:"override"`
 	// OldProvider is decoded only so that loading can say where a step's
@@ -336,6 +337,9 @@ type Step struct {
 	// Ahead is set on a gate whose on_fail names a step downstream of it: a
 	// rejection goes on to that step, and the run then returns to the gate.
 	Ahead bool `toml:"-"`
+	// Updates are the changes state_update makes to the state of this file
+	// once the step ends, in the order they apply.
+	Updates []StateUpdate `toml:"-"`
 
 	Commands   []tmpl.Template `toml:"-"`
 	WhenExpr   tmpl.Expr       `toml:"-"`
@@ -473,7 +477,8 @@ func (f *File) Step(name string) *Step {
 // how a run is set up rather than what it does, such as whether it runs
 // inside the Nix dev shell.
 type Config struct {
-	EnableNix bool `toml:"enable_nix"`
+	EnableNix bool              `toml:"enable_nix"`
+	Tmpdirs   map[string]Tmpdir `toml:"tmpdirs"`
 }
 
 type rawMetadata struct {
@@ -484,6 +489,7 @@ type rawMetadata struct {
 
 var (
 	configKeys   = tomlKeys(reflect.TypeFor[Config]())
+	tmpdirKeys   = tomlKeys(reflect.TypeFor[Tmpdir]())
 	metadataKeys = tomlKeys(reflect.TypeFor[rawMetadata]())
 )
 
@@ -758,6 +764,10 @@ func undecoded(md toml.MetaData) Errors {
 		case len(k) >= 4 && k[0] == "step" && k[2] == "override":
 			k = k[:4]
 			rule = ruleOverrideStep
+		case len(k) >= 4 && k[0] == "step" && k[2] == "state_update":
+			k = k[:4]
+			rule = ruleStateUpdateKey
+			args = []any{k[3]}
 		case len(k) >= 4 && k[0] == "step" && k[2] == "decision-model":
 			k = k[:4]
 			rule = ruleDecisionModelOnlyName
@@ -766,6 +776,10 @@ func undecoded(md toml.MetaData) Errors {
 			k = k[:2]
 			rule = ruleMetadataKey
 			args = []any{k[1], joinOr(metadataKeys)}
+		case len(k) >= 4 && k[0] == "config" && k[1] == "tmpdirs":
+			k = k[:4]
+			rule = ruleTmpdirKey
+			args = []any{k[3], joinOr(tmpdirKeys)}
 		case len(k) >= 2 && k[0] == "config":
 			k = k[:2]
 			rule = ruleConfigKey

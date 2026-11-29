@@ -196,8 +196,8 @@ func exhaustionOf(t *engine.Task) *engine.Exhaustion {
 
 // unit is what one unit's session writes to and starts with. A session
 // outside the steps, as StartOutside starts, is read-only but for the tools
-// of serverTools, needs a harness that takes MCP servers, and hears each
-// tool call in onTool.
+// of serverTools, needs a harness that takes MCP servers, hears each tool
+// call in onTool and each compaction of its context in onCompaction.
 type unit struct {
 	t       *engine.Task
 	log     *agentLog
@@ -208,6 +208,9 @@ type unit struct {
 	serverTools []string
 	needMCP     bool
 	onTool      func(harness.ToolEvent)
+	// onCompaction hears each compaction, whose line the harness writes to
+	// the unit's log on its own. A step's unit sets none.
+	onCompaction func(harness.Compaction)
 	// stateTools gives the session the state tools of LRP-0029, which an
 	// agent step of a file with [state] gets.
 	stateTools bool
@@ -343,7 +346,12 @@ func sessionSpec(u unit) engine.SessionSpec {
 	if u.stateTools {
 		names = append(names, StateToolsServerName)
 	}
-	return engine.SessionSpec{Cwd: u.t.Cwd, Env: u.t.Step.Env, MCP: names}
+	env := maps.Clone(u.t.Tmpdirs.Env())
+	if env == nil {
+		env = map[string]string{}
+	}
+	maps.Copy(env, u.t.Step.Env)
+	return engine.SessionSpec{Cwd: u.t.Cwd, Env: env, MCP: names}
 }
 
 // startInline starts the step's inline harness, asking a person for
@@ -689,7 +697,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	}
 	s, err := spawn(ctx, harness.Spec{
 		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, ReadOnly: u.readOnly, ServerTools: u.serverTools,
-		Env:       append(harness.MergeEnv(harness.MergeEnv(os.Environ(), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
+		Env:       append(harness.MergeEnv(harness.MergeEnv(harness.MergeEnv(os.Environ(), t.Tmpdirs.Env()), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),
 		Final:     func(text string) bool { _, err := LastJSON(text); return err == nil },
@@ -714,6 +722,11 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		OnContext: func(used, size int) {
 			if u := b.unit(); u != nil {
 				spend(u.t, engine.Spend{Context: used, Window: size})
+			}
+		},
+		OnCompaction: func(c harness.Compaction) {
+			if u := b.unit(); u != nil && u.onCompaction != nil {
+				u.onCompaction(c)
 			}
 		},
 		OnChange: func(c harness.Change) {

@@ -1,29 +1,67 @@
-# Diffs of a checkout, uncommitted and untracked files included.
-use shared.nu *
+use shared.nu [root git-locked]
 
-# Commands for the diff of a checkout.
-export def "main diff" [] { help main diff }
-
-# Write the checkout's change since BASE to .tmp/diff/changes.diff.
+# Print the checkout's patch since its merge base with the fetched remote branch.
 #
-# BASE is a commit, tag or tree; empty or left out, it is the merge-base with
-# origin/main (HEAD when there is none). --fetch fetches main and the tags
-# first. The change holds uncommitted and untracked files. Prints
-# {"file": <the diff's absolute path>, "files": [<the paths it changes>]}, and
-# the diff's stat on stderr.
-export def "main diff compute" [
-  base?: string # the commit, tag or tree to diff from
-  --fetch # fetch main and the tags first
+# With --base, it prints the patch since that revision instead, not reduced to a
+# merge base. When HEAD holds commits of the fetched remote branch that the
+# revision lacks, as after a merge of origin/main, the patch starts from the
+# revision with those commits merged in, so the remote's changes stay out of it.
+# A merge that conflicts falls back to the revision, with a warning on stderr.
+export def "main diff" [
+  remote_branch: string = "origin/main" # Remote and branch, e.g. upstream/release/v2
+  --base: string = "" # the revision to diff from, instead of the merge base with the remote branch
 ] {
   let top = root
-  if $fetch { git-locked -C $top fetch --quiet --tags origin main | ignore }
-  let from = if ($base | is-empty) { merge-base $top } else { $base }
-  let from = $from | default (^git -C $top rev-parse HEAD | str trim)
-  let tree = snapshot $top
-  let dir = $top | path join .tmp diff
-  mkdir $dir
-  let file = $dir | path join changes.diff
-  ^git -C $top diff $from $tree | save --raw --force $file
-  print --stderr (^git -C $top diff --stat $from $tree)
-  { file: $file, files: (git-files $top diff --name-only $from $tree) } | to json --raw
+  let remote = ^git -C $top remote | lines
+    | where {|name| $remote_branch | str starts-with $"($name)/" }
+    | sort-by --reverse {|name| $name | str length }
+    | get --optional 0
+  if $remote == null and $base == "" {
+    error make --unspanned { msg: $"Expected a configured remote and branch, e.g. origin/main. Got '($remote_branch)'." }
+  }
+  let target = $"refs/remotes/($remote_branch)"
+  if $remote != null {
+    let source = $"refs/heads/($remote_branch | str substring (($remote | str length) + 1)..)"
+    ^git check-ref-format $source
+    git-locked -C $top fetch --quiet --no-tags --no-write-fetch-head -- $remote $"+($source):($target)" | ignore
+  }
+  let start = if $base == "" {
+    ^git -C $top merge-base HEAD $target | str trim
+  } else {
+    let rev = ^git -C $top rev-parse --verify --quiet $"($base)^{commit}" | complete
+    if $rev.exit_code != 0 {
+      error make --unspanned { msg: $"'($base)' does not resolve to a commit." }
+    }
+    let rev = $rev.stdout | str trim
+    if $remote == null { $rev } else { with-remote-merged $top $rev $target }
+  }
+
+  let tmp = ^mktemp -d -t looprail-diff.XXXXXX | str trim
+  let tree = try {
+    let real_index = ^git -C $top rev-parse --path-format=absolute --git-path index | str trim
+    let index = $tmp | path join index
+    if ($real_index | path exists) { cp $real_index $index }
+    with-env { GIT_INDEX_FILE: $index } {
+      ^git -C $top add --all
+      ^git -C $top write-tree | str trim
+    }
+  } catch {|err| error make --unspanned { msg: $err.msg } } finally {
+    rm --recursive $tmp
+  }
+  ^git -C $top diff --no-color --binary $start $tree --
+}
+
+# REV, or when HEAD holds commits of TARGET that REV lacks, the tree of REV with
+# those commits merged in. A conflict gives REV and a warning.
+def with-remote-merged [top: path, rev: string, target: string] {
+  let joint = ^git -C $top merge-base HEAD $target | complete
+  if $joint.exit_code != 0 { return $rev }
+  let joint = $joint.stdout | str trim
+  if (^git -C $top merge-base --is-ancestor $joint $rev | complete).exit_code == 0 { return $rev }
+  let merged = ^git -C $top merge-tree --write-tree $rev $joint | complete
+  if $merged.exit_code != 0 {
+    print --stderr $"Warning: merging ($joint | str substring 0..9) of ($target) into ($rev | str substring 0..9) conflicts, so the diff may hold changes from ($target)."
+    return $rev
+  }
+  $merged.stdout | lines | first
 }

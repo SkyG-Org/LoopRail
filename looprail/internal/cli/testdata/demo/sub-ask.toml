@@ -4,11 +4,7 @@ name = "sub-ask"
 description = "One sub-ask: two agent steps work out a device and an action, and a shell gate checks them against the real list."
 
 [inputs.static]
-id = {
-  type = "int",
-  description = "The sub-ask's number.",
-  min = 1
-}
+id = { type = "int", description = "The sub-ask's number.", min = 1 }
 ask = {
   type = "string",
   description = "What this part of the request asks for.",
@@ -23,10 +19,7 @@ devices = {
 [[step.draft]]
 kind = "agent"
 description = "Haiku turns the sub-ask into a first device and action."
-agent = {
-  command = ["claude-agent-acp"],
-  model = "haiku"
-}
+agent = { command = ["claude-agent-acp"], model = "haiku" }
 brief = "draft.md"
 
 [step.draft.outputs]
@@ -45,10 +38,7 @@ action = {
 kind = "agent"
 description = "Haiku reviews the draft against the list and gives the final device and action."
 needs = ["draft"]
-agent = {
-  command = ["claude-agent-acp"],
-  model = "haiku"
-}
+agent = { command = ["claude-agent-acp"], model = "haiku" }
 brief = "refine.md"
 
 [step.refine.outputs]
@@ -72,5 +62,7 @@ note = {
 kind = "shell-gate"
 description = "After a short random wait, checks the device and action against the real list. Sub-ask 4 fails on purpose."
 needs = ["refine"]
-run = ["sh check.sh {{ inputs.id }} {{ inputs.devices }} {{ steps.refine.outputs.device }} {{ steps.refine.outputs.action }}"]
+run = [
+  "sh check.sh {{ inputs.id }} {{ inputs.devices }} {{ steps.refine.outputs.device }} {{ steps.refine.outputs.action }}"
+]
 accept_exit = [0]

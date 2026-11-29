@@ -2,12 +2,14 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
@@ -41,6 +43,10 @@ type runView struct {
 	// absolute.
 	Dir        string `json:"dir,omitempty"`
 	Checkpoint string `json:"checkpoint,omitempty"`
+	// Root is the absolute folder the run started in, which the page
+	// shows the looprail file, the run folder and the checkpoint relative
+	// to; empty when the page was not told it.
+	Root string `json:"root,omitempty"`
 	// State is running until the page ends, then done.
 	State   string `json:"state"`
 	Exit    *int   `json:"exit,omitempty"`
@@ -48,6 +54,8 @@ type runView struct {
 	Resume  string `json:"resume,omitempty"`
 	// Changes is what the run's agents changed and read.
 	Changes *events.Changes `json:"changes,omitempty"`
+	// Outputs are the looprail's outputs, by name, once the run is over.
+	Outputs map[string]any `json:"outputs,omitempty"`
 	// Inputs holds each run's input values, by the prefix its steps show
 	// under: empty for the run itself, as checks[1]/ for a looprail step's.
 	Inputs map[string]map[string]any `json:"inputs,omitempty"`
@@ -221,18 +229,19 @@ type limitView struct {
 // form, a question, or whether to continue from a checkpoint. Its id is
 // the model's: a question's, or the kind of any other.
 type request struct {
-	ID       string     `json:"id"`
-	Kind     string     `json:"kind"`
-	Step     string     `json:"step,omitempty"`
-	Path     string     `json:"path,omitempty"`
-	Item     *int       `json:"item,omitempty"`
-	Ask      string     `json:"ask,omitempty"`
-	Fields   []field    `json:"fields,omitempty"`
-	Errors   []fieldErr `json:"errors,omitempty"`
-	Dir      string     `json:"dir,omitempty"`
-	Saved    *time.Time `json:"saved,omitempty"`
-	Finished []string   `json:"finished,omitempty"`
-	Why      string     `json:"why,omitempty"`
+	ID       string       `json:"id"`
+	Kind     string       `json:"kind"`
+	Step     string       `json:"step,omitempty"`
+	Path     string       `json:"path,omitempty"`
+	Item     *int         `json:"item,omitempty"`
+	Ask      string       `json:"ask,omitempty"`
+	Fields   []field      `json:"fields,omitempty"`
+	Confirm  *confirmView `json:"confirm,omitempty"`
+	Errors   []fieldErr   `json:"errors,omitempty"`
+	Dir      string       `json:"dir,omitempty"`
+	Saved    *time.Time   `json:"saved,omitempty"`
+	Finished []string     `json:"finished,omitempty"`
+	Why      string       `json:"why,omitempty"`
 	// Choices and Failure are a question's.
 	Choices []string        `json:"choices,omitempty"`
 	Failure *events.Failure `json:"failure,omitempty"`
@@ -243,6 +252,8 @@ type request struct {
 	// inputs form's fields as the text a person types is read by.
 	errorsOf []string
 	inputs   []spec.Input
+	// confirmed is the confirm event the confirmation shows.
+	confirmed *events.Confirm
 }
 
 type field struct {
@@ -312,12 +323,13 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 		op := *run.Operator
 		st.op = &op
 	}
-	st.run.Title, st.run.Dir, st.run.Resume, st.run.Changes, st.run.Inputs, st.run.Pause =
-		run.Title, run.Dir, run.Resume, run.Changes, run.Inputs, run.Pause
+	st.run.Title, st.run.Dir, st.run.Resume, st.run.Changes, st.run.Inputs, st.run.Pause, st.run.Outputs =
+		run.Title, run.Dir, run.Resume, run.Changes, run.Inputs, run.Pause, run.Outputs
 	st.run.Checkpoint = ""
 	if run.Dir != "" && run.Checkpoint != "" {
 		st.run.Checkpoint = filepath.Join(run.Dir, filepath.FromSlash(run.Checkpoint))
 	}
+	w.readRoot()
 	if run.Design != nil && (c.Design || w.design == nil) {
 		w.looprail, w.design = run.Design.Looprail, run.Design
 		w.broadcast(message{Type: "design", Design: w.design})
@@ -326,12 +338,32 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	w.wake(nil)
 }
 
+// readRoot reads the folder the run started in from the run's record: once
+// for each run folder the reader reads, and again while the record is not
+// written yet. A record that names no project leaves the page with no root,
+// and it shows its paths short.
+// w.mu must be held.
+func (w *Web) readRoot() {
+	if w.reader == nil {
+		return
+	}
+	dir := w.reader.Dir()
+	if dir == w.recordedIn {
+		return
+	}
+	project, err := w.reader.Project()
+	if errors.Is(err, content.ErrGone) {
+		return
+	}
+	w.recorded, w.recordedIn = project, dir
+}
+
 // refreshRun builds the run's view and sends it when it changed. w.mu must
 // be held.
 func (w *Web) refreshRun() {
 	st := &w.view
 	r := st.run
-	r.Looprail = w.looprail
+	r.Looprail, r.Root = w.looprail, w.recorded
 	r.State, r.Exit, r.Verdict = events.RunRunning, nil, ""
 	r.Controls = st.controls && !w.over
 	r.ControlNote = ""
@@ -519,6 +551,10 @@ func (w *Web) changedRequests(run *model.Run) {
 func (w *Web) requestOf(r *model.Request) *request {
 	v := &request{ID: r.ID, Kind: r.Kind, Step: r.Step, Path: r.Path, Item: r.Item, Ask: r.Ask, Choices: r.Choices, Failure: r.Failure, About: r.About,
 		Dir: r.Dir, Saved: r.Saved, Finished: r.Finished, Why: r.Why}
+	if r.Kind == model.KindConfirm {
+		w.confirmOf(v, r)
+		return v
+	}
 	if r.Kind != model.KindInputs {
 		return v
 	}

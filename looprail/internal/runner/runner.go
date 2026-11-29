@@ -52,6 +52,10 @@ type Options struct {
 	// Loaded is the looprail when it was already read, as it may not be
 	// readable twice: a runner never reads it again.
 	Loaded *Loaded `json:"loaded,omitempty"`
+	// Confirm has the run ask a person to confirm its inputs, models and
+	// limits before anything runs, when the front end can ask. A run that
+	// continues from a checkpoint asks nothing.
+	Confirm bool `json:"confirm,omitempty"`
 
 	// claim takes the run folder once runFile knows it, opened hears that
 	// the run's record is open, and closed that flow is done with it. The
@@ -145,6 +149,8 @@ type Folder struct {
 	Static    map[string]any
 	// Killed is set when a person killed the run.
 	Killed bool
+	// Outputs are the run's outputs once it ended, as flow.Report has them.
+	Outputs map[string]any
 }
 
 // Stopped says whether the run stopped before its end, by a signal or a
@@ -244,16 +250,12 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	for _, line := range f.DeprecationLines() {
+		fmt.Fprintf(stderr, "warning: %s\n", line)
+	}
 	if b, ok := front.(beginner); ok {
 		if err := b.Begin(f, "."); err != nil {
 			tel.fail(telemetry.ClassOther)
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
-			return 2
-		}
-	}
-	if opts.Mode != flow.Continue {
-		if err := verifyModels(ctx, f, front); err != nil {
-			tel.models(err)
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
 		}
@@ -263,6 +265,29 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		tel.fail(telemetry.ClassInvalidInvocation)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
+	}
+	asked := false
+	if c, ok := front.(confirmer); ok && opts.Confirm && opts.Mode != flow.Continue {
+		asked = true
+		if given, err = confirmRun(ctx, f, &opts, given, c); err != nil {
+			if errors.Is(err, ErrCancelled) {
+				tel.report.End = rundir.EndCancelled
+				fmt.Fprintf(stderr, "looprail: %v\n", err)
+				return CancelledExit
+			}
+			if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+				tel.fail(telemetry.ClassInvalidInvocation)
+			}
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			return 2
+		}
+	}
+	if opts.Mode != flow.Continue {
+		if err := verifyModels(ctx, f, front, asked); err != nil {
+			tel.models(err)
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			return 2
+		}
 	}
 	static, err := collectInputs(ctx, f, given, front)
 	if err != nil {
@@ -315,6 +340,9 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
+	}
+	if ran != nil {
+		ran.Outputs = tel.report.Outputs
 	}
 	if ctl.killed.Load() {
 		fmt.Fprintln(stderr, "looprail: a person killed the run")

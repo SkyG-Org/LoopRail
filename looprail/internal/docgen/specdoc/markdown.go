@@ -202,6 +202,9 @@ func (r *renderer) since(place string) string {
 // use instead.
 func (r *renderer) deprecated(d spec.Deprecated) string {
 	s := fmt.Sprintf("**Deprecated** since %s by %s, and removed in the next major.", d.Version, proposalLink(r.lrps, d.LRP))
+	if d.Only != "" {
+		s = fmt.Sprintf("**Deprecated** since %s by %s, and removed in the next major, for %s.", d.Version, proposalLink(r.lrps, d.LRP), d.Only)
+	}
 	if d.Use != "" {
 		s += " Use " + d.Use + " instead."
 	}
@@ -453,7 +456,7 @@ func (r *renderer) kindHeader(k string) string {
 	if optional == "" {
 		optional = "none of its own"
 	}
-	common := []string{"needs", "for_each"}
+	common := []string{"needs", "for_each", "state_update"}
 	for _, f := range spec.CommonFields {
 		if !slices.Contains(spec.KindDenies[k], f) {
 			common = append(common, f)

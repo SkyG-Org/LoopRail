@@ -19,9 +19,11 @@ A looprail is TOML. It is JSON when the file is named `.json`, or when stdin sta
 
 `spec_version` is `MAJOR.MINOR.PATCH`: no leading `v`, no pre-release, no part left out. As in semantic versioning:
 
-- **Patch.** A fix to the spec's text or a check that changes no valid file.
-- **Minor.** Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.
-- **Major.** A change that makes some valid file fail, or mean something else.
+- **Patch.** A feature or a clarification. A feature adds something no file used before, such as a field or a kind, which a file of an older version never uses. A clarification fixes the spec's text or a check that changes no valid file.
+- **Minor.** A change: a part the format already has works a second way beside the first, or is deprecated. Every file of an older minor of the same major loads unchanged and means the same.
+- **Major.** A break: a change that makes some valid file fail, or mean something else.
+
+The type of an LRP picks the part it bumps, as [LRP-0000](#lrp-0000-spec-proposals) sets out. Versions up to 0.7.0 bumped the minor for a feature and a change alike, and keep their numbers.
 
 **What loads.** This looprail reads spec {% .SpecVersion %}.
 
@@ -39,7 +41,7 @@ A looprail is TOML. It is JSON when the file is named `.json`, or when stdin sta
 **Deprecation.** A field or kind may be deprecated within a major, and removed only in the next.
 
 - The field tables mark it with the version and proposal that deprecated it, and what to use instead.
-- A file that sets one still loads. Checking it gives a warning, which never fails the file.
+- A file that sets one still loads. Checking it, and starting a run of it, gives a warning that names the field, the version, the proposal and what to use instead. A warning for a looprail a step runs names that file. It never fails the file and cannot be turned off.
 
 ## Config
 
@@ -47,6 +49,7 @@ A looprail is TOML. It is JSON when the file is named `.json`, or when stdin sta
 
 - Without it, every setting is off.
 - An unknown key fails, naming it.
+- `tmpdirs` asks for temp folders of the run's own, such as a `TMPDIR`. See [Temp folders](#temp-folders).
 
 {% table "config" %}
 {% examples "config" %}

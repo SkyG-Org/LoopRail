@@ -108,7 +108,7 @@ func TestToolCallsSendNoLineAndCountOnTheStepEvents(t *testing.T) {
 	s.Changed(engine.Event{Step: "code", Kind: "agent", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 5}, Log: "logs/0001/code~1"}, nil)
 	s.Changed(engine.Event{Step: "each", Kind: "agent", Status: engine.Passed, Item: &item, Loops: 1}, nil)
 	s.Changed(engine.Event{Step: "each", Kind: "agent", Status: engine.Passed, Loops: 1}, nil)
-	s.Done(0, "passed")
+	s.Done(0, "passed", nil)
 
 	out.mu.Lock()
 	defer out.mu.Unlock()

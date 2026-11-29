@@ -99,6 +99,7 @@ func (s *terminal) press(show, keys string) {
 // runAtTerminal runs the looprail at wf as run at a terminal does, on
 // term, and returns its exit code on the channel.
 func runAtTerminal(t *testing.T, ctx context.Context, opts runOptions, term *terminal, stderr io.Writer) chan int {
+	opts.yes = true
 	code := make(chan int, 1)
 	go func() { code <- runFront(ctx, opts, term.in, term, stderr, false) }()
 	return code

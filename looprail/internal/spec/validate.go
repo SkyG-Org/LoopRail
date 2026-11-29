@@ -39,6 +39,7 @@ func validate(f *File) Errors {
 	v.namedAgents()
 	v.decisionModels()
 	v.operator()
+	v.tmpdirs()
 	for _, s := range f.Steps {
 		v.step(s)
 	}
@@ -53,6 +54,7 @@ func validate(f *File) Errors {
 	}
 	for _, s := range f.Steps {
 		v.refs(s)
+		v.stateUpdate(s)
 	}
 	v.fileOutputs()
 	return v.errs
@@ -86,6 +88,10 @@ func (v *validator) inputs() {
 		}
 		d.T = t
 		for _, r := range t.Refs() {
+			if r.Parts[0] == OutputsNamespace {
+				v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", ruleOutputsPlace.Err()))
+				continue
+			}
 			if len(r.Parts) != 2 || r.Parts[0] != "inputs" || !static[r.Parts[1]] {
 				v.add(field, ruleDerivedRef, r)
 			}
@@ -130,7 +136,8 @@ var KindOptional = map[string][]string{
 }
 
 // CommonFields are the fields every kind may set, besides kind,
-// description, needs and for_each, unless KindDenies names them.
+// description, needs, for_each and state_update, unless KindDenies names
+// them.
 var CommonFields = []string{"when", "cwd", "failover", "on_fail", "max_loops", "max_retries"}
 
 // KindDenies lists the common fields a kind may not set.

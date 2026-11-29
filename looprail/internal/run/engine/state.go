@@ -122,11 +122,17 @@ func (s *State) apply(op, name string, value any) error {
 	}
 	s.view[name] = v
 	if s.log != nil {
-		shown, _ := json.Marshal(value)
-		s.log.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindState, Text: fmt.Sprintf("%s %s %s", op, name, shown),
-			Data: logs.StateData{Op: op, Name: name, Value: value}})
+		s.log.Write(stateEntry(op, name, value))
 	}
 	return nil
+}
+
+// stateEntry is the log record of a change to the run's state: the op, the
+// entry and the value set or the entries appended.
+func stateEntry(op, name string, value any) logs.Entry {
+	shown, _ := json.Marshal(value)
+	return logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindState, Text: fmt.Sprintf("%s %s %s", op, name, shown),
+		Data: logs.StateData{Op: op, Name: name, Value: value}}
 }
 
 type stateChange struct {
@@ -188,6 +194,97 @@ func (r *run) changeState(n *node, c *stateChange) error {
 	r.ck.setState(maps.Clone(r.state))
 	r.stateChanged(&StateChange{Step: n.step.Name, Loop: c.loop, Item: c.item, Op: c.op, Name: c.name, At: time.Now().UTC()})
 	return nil
+}
+
+// unitOutputs are the outputs one unit of a step ended with: the step's
+// own, item nil, or those of a for_each item.
+type unitOutputs struct {
+	item    *int
+	outputs map[string]any
+}
+
+// updated is a change a step's state_update made: the update, the unit it
+// came from, the value it gave the state and the value it added.
+type updated struct {
+	u           spec.StateUpdate
+	item        *int
+	left, value any
+}
+
+// update applies n's state_update with the outputs its units ended with,
+// unit by unit in item order, and each unit's updates in the order they
+// apply. An update whose output has no value in a unit is passed over. The
+// updates hold all or none: one that fails the state's check changes
+// nothing, and its error is returned. The change is saved with the next
+// checkpoint, which the step's settling makes, so a continued run never
+// applies it twice.
+func (r *run) update(n *node, units []unitOutputs) error {
+	if len(n.step.Updates) == 0 {
+		return nil
+	}
+	next := maps.Clone(r.state)
+	var done []updated
+	for _, unit := range units {
+		for _, u := range n.step.Updates {
+			out, ok := unit.outputs[u.Output]
+			if !ok {
+				continue
+			}
+			v, err := r.e.File.ApplyUpdate(next[u.State], u, out)
+			if err != nil {
+				return itemErr(unit.item, err)
+			}
+			next[u.State] = v
+			done = append(done, updated{u: u, item: unit.item, left: v, value: u.Value(out)})
+		}
+	}
+	for _, d := range done {
+		r.state[d.u.State] = d.left
+		r.stateChanged(&StateChange{Step: n.step.Name, Loop: n.st.Loops, Item: d.item, Op: d.u.Op, Name: d.u.State, At: time.Now().UTC()})
+		w := r.log.Step(n.step.Name, n.st.Loops, d.item, nil)
+		w.Write(stateEntry(d.u.Op, d.u.State, d.value))
+		w.Close()
+	}
+	if len(done) > 0 {
+		r.ck.keepState(maps.Clone(r.state))
+	}
+	return nil
+}
+
+func itemErr(item *int, err error) error {
+	if item == nil {
+		return err
+	}
+	return fmt.Errorf("item %d: %w", *item, err)
+}
+
+// endsWithOutputs says whether n's run ends with outputs that its
+// state_update applies: it passed, or it failed keeping them while the run
+// goes on. A step that fails because the run stops applies nothing, as it
+// settles nothing in the checkpoint.
+func (r *run) endsWithOutputs(n *node, out outcome) bool {
+	if out.res.Err == nil {
+		return !out.skipped
+	}
+	return keepsOutputs(n, out.res) && !r.stopping && r.ctx.Err() == nil
+}
+
+// keepsOutputs says whether a failure res of n leaves outputs that its
+// state_update applies: a gate's rejection, or any failure of a looprail
+// step, which hands back the outputs its looprail has.
+func keepsOutputs(n *node, res Result) bool {
+	return outcomeOf(res) == Rejected || n.step.Kind == spec.KindLooprail
+}
+
+// updateFailed is res failed by err, an update that broke the state's
+// check: a gate's rejection becomes a failure, and a failure keeps its own
+// error first.
+func updateFailed(res Result, err error) Result {
+	if res.Err != nil {
+		err = fmt.Errorf("%w; and %w", res.Err, err)
+	}
+	res.Err, res.Rejected = err, false
+	return res
 }
 
 // stateChanged tells the observer the run's state, and the change by that

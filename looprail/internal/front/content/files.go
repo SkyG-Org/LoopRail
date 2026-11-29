@@ -43,7 +43,7 @@ func (r *Reader) StepFile(step events.Step, name string) ([]byte, error) {
 	}
 	p := name
 	if !filepath.IsAbs(p) {
-		project, err := r.project()
+		project, err := r.Project()
 		if err != nil {
 			return nil, err
 		}

@@ -9,11 +9,7 @@ id = {
   description = "The task's id, as <wave>.<task>.",
   min_length = 1
 }
-title = {
-  type = "string",
-  description = "The task's title.",
-  min_length = 1
-}
+title = { type = "string", description = "The task's title.", min_length = 1 }
 
 [[step.init]]
 kind = "shell"

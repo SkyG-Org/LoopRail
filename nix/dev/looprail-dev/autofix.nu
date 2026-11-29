@@ -14,6 +14,7 @@ export def fixers [] {
   {
     go-format: { group: go, check: go-format, run: {|top| cd ($top | path join looprail); ^gofmt -w . } }
     tidy: { group: go, check: tidy, run: {|top| cd ($top | path join looprail); ^go mod tidy } }
+    toml-format: { group: go, check: toml-format, run: {|top| cd $top; ^tombi format --offline } }
     generated: { group: go, check: generated, run: {|top| cd $top; main gen } }
     nix-format: {
       group: nix

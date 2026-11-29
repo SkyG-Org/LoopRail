@@ -24,6 +24,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -176,6 +177,9 @@ type Config struct {
 	// child's steps prefixed, and never makes one of its own. Tests set it
 	// to make their own.
 	operator func(OperatorSeat) Operator
+	// tmpdirs are the temp folders of the run that runs this one, which
+	// it shares. Nil for a run no looprail step runs.
+	tmpdirs *tmpdirs.Set
 	// child is a looprail step's run.
 	child bool
 }
@@ -203,6 +207,10 @@ type Report struct {
 	End string
 	// State is the run's state as it ended, nil for a file with no [state].
 	State map[string]any
+	// Outputs are the values of the file's [outputs] that have one, as the run
+	// ended: those of its passed steps, even when the run failed. Nil when it
+	// declares none or none has a value.
+	Outputs map[string]any
 }
 
 // End is how a run that returned code ended: interrupted when its server
@@ -293,6 +301,16 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if err != nil {
 		return setup("%w", err)
 	}
+	// Registered before the pool's close, so the folders go once the sessions that use them have ended.
+	tmp, err := tmpdirs.Open(cfg.tmpdirs, f.Config.Tmpdirs)
+	if err != nil {
+		return setup("temp folders: %w", err)
+	}
+	defer func() {
+		if err := tmp.Close(); err != nil {
+			fmt.Fprintf(cfg.Output, "looprail: removing the temp folders: %v\n", err)
+		}
+	}()
 	pool := cfg.Pool
 	if pool == nil {
 		pool = engine.NewPool()
@@ -413,6 +431,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Observer:  obs,
 		RunDir:    cfg.Dir,
 		Log:       rec.Log(),
+		Tmpdirs:   tmp,
 		Output:    cfg.Output,
 		Checkpoints: &rundir.CheckpointWriter{
 			Dir:  cfg.Dir,
@@ -428,8 +447,10 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	}
 	code := e.Run(ctx)
 	end := End(ctx, code, cfg.Gone != nil && cfg.Gone())
+	outputs := declaredOutputs(f, ended.get(), ended.getState())
 	if rp := cfg.Report; rp != nil {
 		rp.Ran, rp.Continued, rp.Steps, rp.End, rp.State = true, resume != nil, ended.get(), end, ended.getState()
+		rp.Outputs = outputs
 		if resume != nil {
 			rp.Before = map[string]int{}
 			for name, c := range resume.Checkpoint.Steps {
@@ -445,6 +466,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		}
 	}
 	rec.SetChanges(tally.Total())
+	rec.SetOutputs(outputs)
 	// The run's result is recorded before its operator ends, which may ask
 	// a person whether to finish the turns it has queued: only the record's
 	// close waits for it.

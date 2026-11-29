@@ -289,3 +289,21 @@ func TestTheEndSaysHowTheRunEnded(t *testing.T) {
 		t.Errorf("the page's end %v", run)
 	}
 }
+
+// The run's outputs, which the done event carries, reach the page with its
+// end, and the server hands them to the terminal that started the run.
+func TestTheEndCarriesTheRunsOutputs(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	a.w.flushWait = 0
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir},
+		events.Done{Event: "done", Exit: 1, Outputs: map[string]any{"artifact": "out/app"}})
+	a.w.Done(1)
+	run := a.snapshot(t)["run"].(map[string]any)
+	if got, _ := run["outputs"].(map[string]any); len(got) != 1 || got["artifact"] != "out/app" {
+		t.Errorf("the page's run %v, want the artifact output", run)
+	}
+	if got := a.w.Outputs(); got["artifact"] != "out/app" {
+		t.Errorf("the server's outputs %v", got)
+	}
+}

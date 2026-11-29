@@ -32,7 +32,7 @@ func TestLimitsEventIsThrottled(t *testing.T) {
 		t.Errorf("%d limits events within the interval, want 1", n)
 	}
 	s.Limits(map[string]engine.Usage{"agent.x": {Max: 2}, "shell": {}})
-	s.Done(0, "passed")
+	s.Done(0, "passed", nil)
 	if timer.Stop() {
 		t.Error("Done left the limits timer running")
 	}
