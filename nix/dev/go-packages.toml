@@ -64,7 +64,8 @@ format = [
       "./internal/spec/rules",
       "./internal/spec",
       "./internal/spec/tmpl",
-      "./internal/spec/lrp"
+      "./internal/spec/lrp",
+      "./internal/spec/schema"
     ]
   },
 ]
