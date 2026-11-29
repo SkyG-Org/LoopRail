@@ -101,7 +101,7 @@ func TestSetupListsDecisionModelsAndInlineAgents(t *testing.T) {
 	docs := setupOf(t, filePage(t))
 	wantAll(t, "ship's Setup, whose decision model is in the looprail it runs", docs,
 		`data-model="triage"`, `Defined in <code>docs</code>`, `<code>jev-1.14.0</code>`, `<a href="#step-docs.stale"><code>docs/stale</code></a>`,
-		`Defines no named agent.`,
+		`data-agent="coder"`, `data-agent="reviewer"`, `Used by <a href="#step-code"><code>code</code></a>`,
 	)
 }
 
