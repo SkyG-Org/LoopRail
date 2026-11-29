@@ -3,6 +3,14 @@ spec_version = "0.1.0"
 name = "fanout"
 description = "Lists the checks, runs each, and reports the ones that failed."
 
+[agents.reporter]
+lifetime = "step"
+
+[[agents.reporter.llm]]
+provider = "claude"
+command = ["claude-agent-acp"]
+model = "sonnet"
+
 [[step.list]]
 kind = "shell"
 description = "Lists the checks."
@@ -27,5 +35,5 @@ run = ["echo {{ each.name }}"]
 kind = "agent"
 description = "Writes the report of the failed checks."
 needs = ["check"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "reporter" }
 brief = "briefs/report.md"
