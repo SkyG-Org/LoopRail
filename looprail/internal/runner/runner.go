@@ -145,6 +145,8 @@ type Folder struct {
 	Static    map[string]any
 	// Killed is set when a person killed the run.
 	Killed bool
+	// Outputs are the run's outputs once it ended, as flow.Report has them.
+	Outputs map[string]any
 }
 
 // Stopped says whether the run stopped before its end, by a signal or a
@@ -315,6 +317,9 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
+	}
+	if ran != nil {
+		ran.Outputs = tel.report.Outputs
 	}
 	if ctl.killed.Load() {
 		fmt.Fprintln(stderr, "looprail: a person killed the run")

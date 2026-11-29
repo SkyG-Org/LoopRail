@@ -493,3 +493,19 @@ func TestApplyTakesEventsAlone(t *testing.T) {
 		t.Errorf("limits %+v after %+v", m.Limits, c)
 	}
 }
+
+// The done event's outputs are the run's, and a run that goes on in a new
+// session starts with none.
+func TestDoneCarriesTheRunsOutputs(t *testing.T) {
+	m, c := replay(t, design, `{"event":"run","state":"running"}`, `{"event":"done","exit":1,"end":"failed","outputs":{"artifact":"out/app"}}`)
+	if m.Outputs["artifact"] != "out/app" || len(m.Outputs) != 1 || !c.Run {
+		t.Errorf("outputs %v, change %+v, want the artifact", m.Outputs, c)
+	}
+	if cl := m.Clone(); cl.Outputs["artifact"] != "out/app" {
+		t.Errorf("a clone has outputs %v", cl.Outputs)
+	}
+	m.Apply(&events.Run{Event: "run", State: events.RunStarting})
+	if m.Outputs != nil {
+		t.Errorf("a new session keeps the outputs %v", m.Outputs)
+	}
+}
