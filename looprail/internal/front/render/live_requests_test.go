@@ -8,7 +8,7 @@ import (
 // The live page carries the script and the styles that answer the run,
 // and the static page carries neither.
 func TestLiveRequestsAssets(t *testing.T) {
-	for _, want := range []string{"live-requests.js lets the live page answer the run", ".lrq-ov {"} {
+	for _, want := range []string{"live-requests.js lets the live page answer the run", ".lrq-sheet {"} {
 		if !strings.Contains(livePage(t), want) {
 			t.Errorf("the live page has no %s", want)
 		}

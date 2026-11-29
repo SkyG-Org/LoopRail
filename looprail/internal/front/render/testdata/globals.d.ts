@@ -36,6 +36,7 @@ interface Window {
   looprailLineFit: { redraws(width: number, fitted: number, rendered: number): boolean; THRESHOLD: number };
   looprailLive: any;
   looprailMarkdown: any;
+  looprailModal: any;
   looprailNodes: any;
   looprailNotesModel: any;
   looprailOp: any;

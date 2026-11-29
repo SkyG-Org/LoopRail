@@ -231,7 +231,7 @@ window.LooprailKit.ready(function () {
   // field is whether a key belongs where it was pressed: in a field, or in
   // an open dialog.
   function field(t) {
-    if (document.querySelector('.rl-ov:not([hidden]), .lrq-ov:not([hidden]), #lrpick:not([hidden])')) return true;
+    if (document.querySelector('.rl-ov:not([hidden]), .lm-ov:not([hidden]), #lrpick:not([hidden])')) return true;
     return t instanceof Element && !!t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [aria-modal="true"]');
   }
 
