@@ -142,6 +142,48 @@ const codeStep = `
 [[step.code]]
 kind = "agent"
 description = "Runs code."
+agent = { name = "code" }
+brief = "brief.md"
+
+[step.code.outputs]
+message = { type = "string", description = "The message.", min_length = 1, max_length = 12 }
+` + codeAgent + `model = "big"
+`
+
+// codeAgent, reviewAgent and fixAgent are the named agents of the steps below:
+// each lives for a step and has one llm row that starts the fake which the
+// flags %CODE, %REVIEW or %FIX stand for. A const that appends a line to the
+// row sets its model.
+const (
+	codeAgent = `
+[agents.code]
+lifetime = "step"
+
+[[agents.code.llm]]
+command = %CODE
+`
+	reviewAgent = `
+[agents.review]
+lifetime = "step"
+
+[[agents.review.llm]]
+command = %REVIEW
+`
+	fixAgent = `
+[agents.fix]
+lifetime = "step"
+
+[[agents.fix.llm]]
+command = %FIX
+`
+)
+
+// inlineCodeStep is codeStep with an inline agent, for the tests whose subject
+// is the inline agent; task 2.1 removes them with the inline agent.
+const inlineCodeStep = `
+[[step.code]]
+kind = "agent"
+description = "Runs code."
 agent = { command = %CODE, model = "big" }
 brief = "brief.md"
 
@@ -182,7 +224,7 @@ func TestAgentOutputsMatch(t *testing.T) {
 }
 
 func TestAgentStartsTheHarnessItsProviderNames(t *testing.T) {
-	text := "\n[harnesses.fake]\ncommand = %CODE\n" + strings.Replace(codeStep, "command = %CODE", `provider = "fake"`, 1)
+	text := "\n[harnesses.fake]\ncommand = %CODE\n" + strings.Replace(inlineCodeStep, "command = %CODE", `provider = "fake"`, 1)
 	r := runAgents(t, text, map[string][]string{"CODE": {"-models", "small,big", "-reply", `{"message":"fixed it"}`}})
 	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || len(r.prompts) != 1 {
 		t.Fatalf("exit %d, %+v, prompts %q\n%s", r.code, st, r.prompts, r.output)
@@ -256,7 +298,7 @@ func TestLastJSONSaysWhyItsJSONDoesNotParse(t *testing.T) {
 }
 
 func TestAgentModelNotApplied(t *testing.T) {
-	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "small,big", "-no-apply", "-reply", `{"message":"x"}`}})
+	r := runAgents(t, inlineCodeStep, map[string][]string{"CODE": {"-models", "small,big", "-no-apply", "-reply", `{"message":"x"}`}})
 	st := r.st.get("code")
 	if st.Status != engine.Failed || !strings.Contains(st.Error, "model big was not applied") {
 		t.Fatalf("%+v", st)
@@ -270,13 +312,13 @@ const reviewStep = `
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
-agent = { command = %REVIEW }
+agent = { name = "review" }
 brief = "brief.md"
 accept = "no blockers"
 
 [step.review.outputs]
 findings = { type = "list", description = "The findings." }
-`
+` + reviewAgent
 
 func TestAgentGate(t *testing.T) {
 	r := runAgents(t, reviewStep, map[string][]string{"REVIEW": {"-reply", `{"verdict":"no blockers","findings":[{"n":1}]}`}})
@@ -337,10 +379,10 @@ func TestAgentLimited(t *testing.T) {
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %CODE }
+agent = { name = "code" }
 brief = "brief.md"
 on_fail = "code"
-`, map[string][]string{"CODE": flags})
+`+codeAgent, map[string][]string{"CODE": flags})
 			st := r.st.get("code")
 			if st.Status != engine.Failed || st.Outcome != engine.Limited || st.Returns != 0 {
 				t.Fatalf("%+v", st)
@@ -363,6 +405,8 @@ on_fail = "code"
 	}
 }
 
+// A named agent moves to its next llm row on a usage limit and has none to fail
+// over to, so this stays on an inline agent, which task 2.1 removes.
 func TestAgentLimitedGoesToFailover(t *testing.T) {
 	r := runAgents(t, `
 [[step.code]]
@@ -419,7 +463,7 @@ const reviewLoop = `
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
-agent = { command = %REVIEW }
+agent = { name = "review" }
 brief = "brief.md"
 accept = "no blockers"
 on_fail = "fixed"
@@ -433,7 +477,7 @@ kind = "agent"
 description = "Runs fix."
 needs = ["review"]
 for_each = "{{ steps.review.outputs.findings }}"
-agent = { command = %FIX }
+agent = { name = "fix" }
 brief = "brief.md"
 
 [step.fix.outputs]
@@ -457,7 +501,7 @@ kind = "shell"
 description = "Runs pr."
 needs = ["unresolved"]
 run = ["true"]
-`
+` + reviewAgent + fixAgent
 
 const blockers = `{"verdict": "blockers", "findings": [{"title": "a"}, {"title": "b"}]}`
 
@@ -519,10 +563,10 @@ func TestAgentEnv(t *testing.T) {
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %CODE }
+agent = { name = "code" }
 brief = "brief.md"
 env = { FAKE_RELAY = "http://relay", EMPTY = "", WF_TEST_SHADOW = "new", GOCACHE = "mine" }
-`, map[string][]string{"CODE": {"-env-file", envFile, "-reply", "{}"}}, func(f *spec.File) error {
+`+codeAgent, map[string][]string{"CODE": {"-env-file", envFile, "-reply", "{}"}}, func(f *spec.File) error {
 		f.Config.Tmpdirs = map[string]spec.Tmpdir{"TMPDIR": {}, "GOCACHE": {}}
 		return nil
 	})
@@ -569,12 +613,12 @@ func TestARetriedAgentGetsTheErrorAndTheFeedback(t *testing.T) {
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %CODE }
+agent = { name = "code" }
 brief = "brief.md"
 
 [step.code.outputs]
 message = { type = "string", description = "The message." }
-`, map[string][]string{"CODE": {"-reply", `not json`, "-failover-reply", `{"message":"second try"}`}}, "retry|End with the message field.")
+`+codeAgent, map[string][]string{"CODE": {"-reply", `not json`, "-failover-reply", `{"message":"second try"}`}}, "retry|End with the message field.")
 	st := r.st.get("code")
 	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Loops != 1 || st.Retry != 1 {
 		t.Fatalf("exit %d, %+v", r.code, st)

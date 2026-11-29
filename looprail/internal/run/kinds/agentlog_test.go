@@ -146,12 +146,12 @@ const secretStep = `
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %CODE }
+agent = { name = "code" }
 brief = "brief.md"
 
 [step.code.outputs]
 message = { type = "string", description = "The message." }
-`
+` + codeAgent
 
 func TestAgentRecordsHideTheSecretsOfItsMCPServers(t *testing.T) {
 	const secret = "s3cr3t-token-value"
