@@ -157,9 +157,11 @@ func TestLiveElementsAreFoundByTheirName(t *testing.T) {
 	liveScenario(t, "rows.toml", "live-elements.js")
 }
 
-// What the run produced shows once it is over, a row per output with its
-// value whole and a copy button, and not while it goes, as
-// testdata/live-outputs.js checks.
+// What the run produced shows once it is over in a modal: it opens by itself
+// when the run ends with outputs, a row per output with its value whole and
+// a copy button, and Copy all; an Outputs (n) button in the run bar opens it
+// again, also once looprail stopped serving the page; nothing shows while the
+// run goes or when it has no outputs, as testdata/live-outputs.js checks.
 func TestLiveOutputs(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-outputs.js")
