@@ -32,6 +32,8 @@ Some harnesses, such as claude-agent-acp, report background tasks through the AI
 - A wait of `idle_limit` with no update fails the step, naming the tasks.
 - A last message without the JSON, with nothing live, fails the step. If the harness reports no background tasks, the error says so.
 
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
+
 <a id="example-agent-env"></a>**An agent step's `env` is merged over the environment the harness gets.** (`agent-env`) Loads.
 
 ```toml
