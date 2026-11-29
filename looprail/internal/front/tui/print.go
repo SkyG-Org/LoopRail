@@ -99,6 +99,8 @@ func (p *printer) differs(key, value string) bool {
 // requestLine says what the run waits for a person to answer.
 func requestLine(r *runmodel.Request) string {
 	switch r.Kind {
+	case runmodel.KindConfirm:
+		return "run  waits for its confirmation; start it with --yes to skip it"
 	case runmodel.KindInputs:
 		return "run  waits for its inputs"
 	case runmodel.KindCheckpoint:

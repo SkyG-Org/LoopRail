@@ -52,6 +52,10 @@ type Options struct {
 	// Loaded is the looprail when it was already read, as it may not be
 	// readable twice: a runner never reads it again.
 	Loaded *Loaded `json:"loaded,omitempty"`
+	// Confirm has the run ask a person to confirm its inputs, models and
+	// limits before anything runs, when the front end can ask. A run that
+	// continues from a checkpoint asks nothing.
+	Confirm bool `json:"confirm,omitempty"`
 
 	// claim takes the run folder once runFile knows it, opened hears that
 	// the run's record is open, and closed that flow is done with it. The
@@ -256,18 +260,34 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 			return 2
 		}
 	}
-	if opts.Mode != flow.Continue {
-		if err := verifyModels(ctx, f, front); err != nil {
-			tel.models(err)
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
-			return 2
-		}
-	}
 	given, err := parseInputs(opts.Inputs)
 	if err != nil {
 		tel.fail(telemetry.ClassInvalidInvocation)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
+	}
+	asked := false
+	if c, ok := front.(confirmer); ok && opts.Confirm && opts.Mode != flow.Continue {
+		asked = true
+		if given, err = confirmRun(ctx, f, &opts, given, c); err != nil {
+			if errors.Is(err, ErrCancelled) {
+				tel.report.End = rundir.EndCancelled
+				fmt.Fprintf(stderr, "looprail: %v\n", err)
+				return CancelledExit
+			}
+			if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+				tel.fail(telemetry.ClassInvalidInvocation)
+			}
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			return 2
+		}
+	}
+	if opts.Mode != flow.Continue {
+		if err := verifyModels(ctx, f, front, asked); err != nil {
+			tel.models(err)
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			return 2
+		}
 	}
 	static, err := collectInputs(ctx, f, given, front)
 	if err != nil {
