@@ -317,7 +317,7 @@ window.LooprailKit.ready(function () {
   // Esc ends the trace, unless a modal or a brief took it.
   window.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || e.defaultPrevented || !S() || !S().tracing()) return;
-    if ((window.looprailIO && window.looprailIO.isOpen()) || document.body.classList.contains('lio-open')) return;
+    if ((window.looprailIO && window.looprailIO.isOpen()) || document.body.classList.contains('lio-open') || (window.looprailModal && window.looprailModal.busy())) return;
     e.preventDefault();
     S().trace(null, '');
   });

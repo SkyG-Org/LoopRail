@@ -14,13 +14,16 @@
 // or the modal. A failure answered elsewhere, as status --web shows one,
 // shows with no decision bar. Every answer goes through looprailLive.answer;
 // once sent the modal moves to the next open failure, or closes, and a toast
-// says what was sent. It is window.looprailFailure:
+// says what was sent. The sheet, its focus, its scroll lock, Esc, Tab, the
+// scrim and the toast are those of the shell, live-modal.js. It is
+// window.looprailFailure:
 //
 //   isFailure(r)      Whether the request r is a failure.
 //   label(c, r)       The words of the choice c of failure r, as its button
 //                     says them, without an ellipsis.
 //   open(id, from)    Opens the modal on the failure id, giving focus back
-//                     to from once it closes; false when id is no failure.
+//                     to from once it closes; false when id is no failure,
+//                     or when another modal of the shell is open.
 //   openId()          The failure the modal shows, null while it is shut.
 //   sending(id)       Whether an answer to id was sent and its request has
 //                     not closed.
@@ -29,8 +32,8 @@
   'use strict';
   var live = window.looprailLive;
   if (!live) return;
-  var ov = null, sheet = null, head = null, main = null, ev = null, opcol = null, foot = null, toastEl = null;
-  var openId = null, opener = null, inerted = [], changed = [];
+  var modal = null, sheet = null, head = null, main = null, ev = null, opcol = null, foot = null;
+  var openId = null, changed = [];
   var sending = new Set(), drafts = {}, composer = {}, tabs = {}, fixes = {}, had = {};
   var sig = { head: '', ev: '', foot: '' };
 
@@ -81,8 +84,8 @@
 
   // The header.
 
-  function drawHead(r, fs) {
-    var h = el('header', 'lrq-mhead');
+  function drawHead(h, r, fs) {
+    h.replaceChildren();
     if (fs.length > 1) {
       var tl = el('div', 'lrq-tabs');
       tl.setAttribute('role', 'tablist');
@@ -112,7 +115,6 @@
     shut.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg>');
     row.append(el('span', 'lrq-badge', 'Failed'), tt, shut);
     h.append(row);
-    return h;
   }
 
   // What went wrong.
@@ -170,11 +172,11 @@
 
   // The decision bar.
 
-  function drawFoot(r) {
-    var f = el('footer', 'lrq-foot');
+  function drawFoot(f, r) {
+    f.replaceChildren();
     if (r.elsewhere) {
       f.append(el('p', 'lrq-where', 'Answer it where the run was started: this page only follows the run.'));
-      return f;
+      return;
     }
     var busy = sending.has(r.id), mode = composer[r.id] || '', best = recommended(r);
     if (mode) {
@@ -224,13 +226,12 @@
     var msg = el('p', 'lrq-msg', busy ? 'Sending your answer.' : '');
     msg.setAttribute('role', 'alert');
     f.append(acts, msg);
-    return f;
   }
 
   // paint draws the open failure: each part again only when what it shows
   // changed, the operator's column in place.
   function paint() {
-    if (!openId || !ov) return;
+    if (!openId || !modal) return;
     var fs = failures();
     sending.forEach(function (id) { if (!fs.some(function (f) { return f.id === id; })) { sending.delete(id); tell(); } });
     var r = byId(openId);
@@ -246,9 +247,7 @@
     if (sig.head !== hs) {
       var tabbed = document.activeElement && document.activeElement.closest && document.activeElement.closest('.lrq-tab');
       sig.head = hs;
-      var h = drawHead(r, fs);
-      head.replaceWith(h);
-      head = h;
+      drawHead(head, r, fs);
       if (tabbed) { var on = /** @type {HTMLElement} */ (head.querySelector('.lrq-tab.is-on')); if (on) on.focus(); }
     }
     var f = r.failure || {}, es = [r.id, errorOf(r), str(f.output), str(f.session_error), str(f.reply), str(f.summary), str(f.log), tabs[r.id] || ''].join('\u0000');
@@ -267,9 +266,7 @@
     if (sig.foot !== ft) {
       var typing = document.activeElement && document.activeElement.id === 'lrq-text';
       sig.foot = ft;
-      var nf = drawFoot(r);
-      foot.replaceWith(nf);
-      foot = nf;
+      drawFoot(foot, r);
       var ta = /** @type {HTMLTextAreaElement} */ (foot.querySelector('textarea.lrq-text'));
       if (ta && (typing || sheet.dataset.compose === '1')) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
       sheet.dataset.compose = '';
@@ -283,57 +280,37 @@
   function reset() { sig = { head: '', ev: '', foot: '' }; }
   function tell() { changed.forEach(function (fn) { fn(); }); }
 
-  function focusables() {
-    return Array.from(sheet.querySelectorAll('a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'))
-      .filter(function (e) { return e.getClientRects().length > 0; });
+  // first is where focus goes when the modal opens: the first choice, else
+  // the close button.
+  function first() {
+    return /** @type {HTMLElement} */ (sheet.querySelector('.lrq-acts .btn.primary:not([disabled])') || sheet.querySelector('.lrq-x'));
   }
 
-  function focusFirst() {
-    var first = /** @type {HTMLElement} */ (sheet.querySelector('.lrq-acts .btn.primary:not([disabled])') || sheet.querySelector('.lrq-x'));
-    if (first) first.focus({ preventScroll: true });
-  }
-
+  // open shows the modal on failure id, or moves it there when it is open;
+  // false when id is no failure, or another modal holds the page.
   function open(id, from) {
-    if (!ov || !byId(id)) return false;
-    var was = !!openId;
+    if (!modal || !byId(id)) return false;
+    var was = modal.isOpen();
+    if (!was && window.looprailModal.busy()) return false;
     openId = id;
     reset();
     if (!was) {
-      opener = from && from !== document.body ? from : null;
-      inerted = Array.from(document.body.children).filter(function (/** @type {HTMLElement} */ e) { return e !== ov && e !== toastEl && !e.inert; });
-      inerted.forEach(function (/** @type {HTMLElement} */ e) { e.inert = true; });
-      ov.hidden = false;
-      document.body.classList.add('lrq-open');
+      if (modal.open(from)) return true;
+      openId = null;
+      return false;
     }
     paint();
-    if (!was || !sheet.contains(document.activeElement)) focusFirst();
+    if (!sheet.contains(document.activeElement)) modal.focus();
     return true;
   }
 
-  // close shuts the modal and gives focus back to what opened it, else to
+  // close shuts the modal, which gives focus back to what opened it, else to
   // the failure bar; quiet gives it back only when focus was in the modal.
   function close(quiet) {
-    if (!openId) return;
-    var inside = ov.contains(document.activeElement);
-    openId = null;
-    ov.hidden = true;
-    document.body.classList.remove('lrq-open');
-    inerted.forEach(function (/** @type {HTMLElement} */ e) { e.inert = false; });
-    inerted = [];
-    var back = /** @type {HTMLElement} */ (opener);
-    opener = null;
-    if (!back || !back.isConnected) back = document.querySelector('#requests .lrq-row');
-    if (back && back.isConnected && (!quiet || inside)) back.focus({ preventScroll: true });
+    if (modal) modal.close(quiet);
   }
 
-  function toast(words) {
-    toastEl.textContent = words;
-    toastEl.classList.remove('is-on');
-    void toastEl.offsetWidth;
-    toastEl.classList.add('is-on');
-    clearTimeout(toastEl.dataset.t ? Number(toastEl.dataset.t) : 0);
-    toastEl.dataset.t = String(setTimeout(function () { toastEl.classList.remove('is-on'); }, 3200));
-  }
+  function toast(words) { window.looprailModal.toast(words); }
 
   function say(words) { var m = foot && foot.querySelector('.lrq-msg'); if (m) m.textContent = words; }
 
@@ -363,7 +340,7 @@
       paint();
       var b = res.body || {};
       say(b.error || 'The run refused the answer (' + res.status + ').');
-      if (!sheet.contains(document.activeElement)) focusFirst();
+      if (!sheet.contains(document.activeElement)) modal.focus();
     });
   }
 
@@ -406,39 +383,34 @@
     window.LooprailKit.copy(b.dataset.value || '').then(function (ok) { if (ok) done(); else pick(); });
   }
 
-  function keyInModal(e) {
-    e.stopPropagation();
+  // onKey takes the keys the shell leaves to the modal: Esc in the text box
+  // closes the box only, Ctrl+Enter sends, and a letter presses its choice.
+  // The shell takes the rest, Esc and Tab.
+  function onKey(e) {
     var t = /** @type {HTMLElement} */ (e.target), typing = t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement || t instanceof HTMLSelectElement;
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && t.id === 'lrq-text') {
       e.preventDefault();
-      if (t.id === 'lrq-text') { compose(''); return; }
-      close();
-      return;
+      compose('');
+      return true;
     }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && t.id === 'lrq-text') {
       e.preventDefault();
       send(composer[openId] || '');
-      return;
+      return true;
     }
-    if (e.key === 'Tab') {
-      var all = focusables();
-      if (!all.length) { e.preventDefault(); return; }
-      var first = all[0], last = all[all.length - 1], at = document.activeElement;
-      if (e.shiftKey && (at === first || !sheet.contains(at))) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && (at === last || !sheet.contains(at))) { e.preventDefault(); first.focus(); }
-      return;
-    }
-    if (typing || e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return;
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return false;
     var hit = /** @type {HTMLElement} */ (foot.querySelector('.lrq-acts [aria-keyshortcuts="' + e.key.toLowerCase() + '"]:not([disabled])'));
-    if (hit) { e.preventDefault(); hit.click(); }
+    if (!hit) return false;
+    e.preventDefault();
+    hit.click();
+    return true;
   }
 
   document.addEventListener('click', function (e) {
     var t = e.target instanceof Element ? e.target : null;
-    if (!t || !openId || !ov.contains(t)) return;
+    if (!t || !openId || !modal.el.contains(t)) return;
     var b = /** @type {HTMLElement} */ (t.closest('[data-lrf]'));
     if (t.closest('[data-lrq-watch]')) { close(true); return; }
-    if (t.closest('.lrq-scrim')) { close(); return; }
     if (t.closest('[data-lrq-undo]')) {
       var ta = /** @type {HTMLTextAreaElement} */ (sheet.querySelector('textarea.lrq-fix'));
       delete fixes[openId];
@@ -486,35 +458,28 @@
     if (to) { e.preventDefault(); to.click(); }
   }, true);
 
-  document.addEventListener('focusin', function (e) {
-    if (openId && !ov.contains(/** @type {Node} */ (e.target))) focusFirst();
-  });
-
+  // The shell is read at ready time: its script loads after this one.
   window.LooprailKit.ready(function () {
-    if (!document.getElementById('requests')) return;
-    ov = el('div', 'lrq-ov');
-    ov.dataset.el = 'failure';
-    ov.hidden = true;
-    var scrim = el('div', 'lrq-scrim');
-    sheet = el('div', 'lrq-sheet');
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-modal', 'true');
-    sheet.setAttribute('aria-labelledby', 'lrq-title');
-    sheet.setAttribute('aria-describedby', 'lrq-error');
-    head = el('header', 'lrq-mhead');
-    main = el('div', 'lrq-main');
+    if (!document.getElementById('requests') || !window.looprailModal) return;
+    modal = window.looprailModal.make({
+      kind: 'failure', size: 'wide', title: 'lrq-title', describedby: 'lrq-error',
+      cls: { ov: 'lrq-ov', scrim: 'lrq-scrim', sheet: 'lrq-sheet', head: 'lrq-mhead', body: 'lrq-main', foot: 'lrq-foot' },
+      first: first,
+      fallback: function () { return /** @type {HTMLElement} */ (document.querySelector('#requests .lrq-row')); },
+      onOpen: paint,
+      onKey: onKey,
+      onClose: function () { openId = null; }
+    });
+    modal.el.dataset.el = 'failure';
+    sheet = modal.sheet;
+    head = modal.head;
+    main = modal.body;
+    foot = modal.foot;
     ev = el('section', 'lrq-ev');
     opcol = el('section', 'lrq-opcol');
     opcol.setAttribute('aria-label', 'The operator');
     opcol.dataset.el = 'operator-status';
     main.append(ev, opcol);
-    foot = el('footer', 'lrq-foot');
-    sheet.append(head, main, foot);
-    ov.append(scrim, sheet);
-    ov.addEventListener('keydown', keyInModal);
-    toastEl = el('div', 'lrq-toast');
-    toastEl.setAttribute('role', 'status');
-    document.body.append(ov, toastEl);
     live.onPaint(paint);
     live.onOperator(paint);
   });

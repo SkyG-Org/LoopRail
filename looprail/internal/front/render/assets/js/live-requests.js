@@ -131,9 +131,12 @@
     if (document.title !== want) document.title = want;
   }
 
-  // otherModal is whether a modal other than the failure modal is open.
+  // otherModal is whether a modal other than the failure modal is open: one
+  // of the shell, or a dialog that is not the shell's.
   function otherModal() {
-    return Array.from(document.querySelectorAll('[aria-modal="true"]')).some(function (e) { return !e.closest('.lrq-ov') && e.getClientRects().length > 0; });
+    var shell = window.looprailModal, now = shell ? shell.current() : '';
+    if (now && now !== 'failure') return true;
+    return Array.from(document.querySelectorAll('[aria-modal="true"]')).some(function (e) { return !e.closest('.lm-ov') && e.getClientRects().length > 0; });
   }
 
   // The cards.
