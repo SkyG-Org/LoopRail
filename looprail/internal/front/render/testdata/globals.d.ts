@@ -23,6 +23,7 @@ interface LooprailTab {
 
 interface Window {
   LooprailKit: LooprailKit;
+  looprailConfirm: any;
   looprailDesign: any;
   looprailDetail: any;
   looprailFailure: any;

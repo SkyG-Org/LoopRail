@@ -46,13 +46,18 @@ type runOptions struct {
 	loaded *runner.Loaded
 	// viaMCP is set when the MCP server's supervisor started the run.
 	viaMCP bool
+	// yes skips the confirmation --web and --tui show before a new run.
+	yes bool
+	// confirm has the runner ask for the confirmation, as --web and --tui
+	// set it for a run that is new and not skipped.
+	confirm bool
 }
 
 // run is the options the runner takes.
 func (o runOptions) run() runner.Options {
 	return runner.Options{
 		Path: o.path, Inputs: o.inputs, Dir: o.dir, Mode: o.mode, Force: o.force, Redo: o.redo,
-		Limits: o.limits, Kinds: o.kinds, Sets: o.sets, Via: o.via(), Loaded: o.loaded,
+		Limits: o.limits, Kinds: o.kinds, Sets: o.sets, Via: o.via(), Loaded: o.loaded, Confirm: o.confirm,
 	}
 }
 
@@ -63,6 +68,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.web, "web", false, "follow and answer the run in the browser, on a page served on 127.0.0.1")
 	fs.StringVar(&opts.addr, "addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
 	fs.BoolVar(&opts.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
+	fs.BoolVar(&opts.yes, "yes", false, "with --web or --tui, start without asking to confirm the inputs, models and limits first")
 	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id and return; it goes on until it ends")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
@@ -339,4 +345,11 @@ func matchList(found []catalog.Match) string {
 		files[i] = m.File
 	}
 	return strings.Join(files, ", ")
+}
+
+// confirms says the run shows the confirmation before it starts: a new run
+// of --web or --tui, unless --yes skips it. A run that continues from a
+// checkpoint, --std, --detach and an MCP server's run never do.
+func (o runOptions) confirms() bool {
+	return !o.yes && !o.viaMCP && o.mode != flow.Continue
 }
