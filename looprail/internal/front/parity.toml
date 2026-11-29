@@ -137,3 +137,8 @@ reason = "The TUI shows no state yet, so its steps carry no chips of the entries
 [[exempt]]
 what = "the State part of In and out"
 reason = "The TUI shows no state yet, so its detail of a step says nothing of the state the step saw at its start or changed."
+
+[[exempt]]
+web = "run-outputs"
+what = "the run's outputs, once the run is over"
+reason = "The TUI's screen closes with the run, and its end summary prints the outputs below it; the page, which stays up, shows them beside the run."

@@ -106,6 +106,7 @@ func TestAttachReplaysARunFolderWithNoEvents(t *testing.T) {
 	}
 	rec.Changed(engine.Event{Step: "test", Status: engine.Failed, Loops: 1}, states)
 	rec.Question(engine.Question{Step: "test", Ask: "test failed. What now?", Choices: []string{"retry", "stop"}})
+	rec.SetOutputs(map[string]any{"fixed": "yes"})
 	if err := finish(1, rundir.EndFailed); err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +132,9 @@ func TestAttachReplaysARunFolderWithNoEvents(t *testing.T) {
 	done := got[len(got)-1].Value.(*events.Done)
 	if done.Exit != 1 || done.End != rundir.EndFailed {
 		t.Errorf("done is %+v", done)
+	}
+	if len(done.Outputs) != 1 || done.Outputs["fixed"] != "yes" {
+		t.Errorf("done carries the outputs %v, want the record's", done.Outputs)
 	}
 	last := got[len(got)-2].Value.(*events.Run)
 	if last.State != events.RunDone || last.Inputs[""]["slug"] != "fix-login" {

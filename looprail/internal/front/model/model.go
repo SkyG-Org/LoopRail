@@ -70,6 +70,10 @@ type Run struct {
 	// Exit and End are the done event's, nil and empty until it came.
 	Exit *int
 	End  string
+	// Outputs are the looprail's outputs, by name, as the done event has them:
+	// those of its [outputs] with a value. Nil until it came, and when there
+	// are none.
+	Outputs map[string]any
 	// Changes is what the run's agents changed and read so far: the
 	// largest count any event carried.
 	Changes *events.Changes
@@ -269,7 +273,7 @@ func (m *Run) run(ev *events.Run, c *Change) {
 			c.Session = true
 		}
 		m.Session++
-		m.Exit, m.End, m.Changes = nil, "", nil
+		m.Exit, m.End, m.Changes, m.Outputs = nil, "", nil, nil
 		if len(m.Requests) > 0 {
 			m.Requests = nil
 			c.Requests = true
@@ -304,6 +308,7 @@ func (m *Run) run(ev *events.Run, c *Change) {
 func (m *Run) done(ev *events.Done, c *Change) {
 	exit := ev.Exit
 	m.State, m.Exit, m.End = events.RunDone, &exit, ev.End
+	m.Outputs = ev.Outputs
 	m.changes(ev.Changes, c)
 	m.Pause, m.Controls = "", false
 	if len(m.Requests) > 0 {
@@ -376,6 +381,7 @@ func (m *Run) Clone() *Run {
 	out := *m
 	out.Sessions = slices.Clone(m.Sessions)
 	out.Errors = slices.Clone(m.Errors)
+	out.Outputs = maps.Clone(m.Outputs)
 	out.Steps = make([]*Step, len(m.Steps))
 	for i, s := range m.Steps {
 		out.Steps[i] = s.clone()
