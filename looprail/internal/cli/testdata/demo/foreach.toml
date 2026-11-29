@@ -17,23 +17,12 @@ run = ["sh rollout.sh plan"]
 regions = {
   type = "list",
   description = "The regions to roll out to.",
-  items = {
-    region = {
-      type = "string"
-    }
-  }
+  items = { region = { type = "string" } }
 }
 services = {
   type = "list",
   description = "The services to build, and whether each is public.",
-  items = {
-    service = {
-      type = "string"
-    },
-    public = {
-      type = "bool"
-    }
-  }
+  items = { service = { type = "string" }, public = { type = "bool" } }
 }
 checks = {
   type = "list",
@@ -67,10 +56,7 @@ image = {
   description = "The image the build made.",
   min_length = 1
 }
-size_mb = {
-  type = "int",
-  description = "The image's size in MB."
-}
+size_mb = { type = "int", description = "The image's size in MB." }
 
 [[step.backport]]
 kind = "shell"
@@ -105,7 +91,9 @@ run = ["sh rollout.sh announce {{ each.region }}"]
 kind = "shell"
 description = "Reports how the checks, the builds, the backports and the rollout went."
 needs = ["announce", "backport"]
-run = ["sh rollout.sh summary {{ steps.preflight.status }} {{ steps.publish.status }} {{ steps.backport.status }} {{ steps.rollout.status }}"]
+run = [
+  "sh rollout.sh summary {{ steps.preflight.status }} {{ steps.publish.status }} {{ steps.backport.status }} {{ steps.rollout.status }}"
+]
 
 [step.summary.outputs]
 report = {

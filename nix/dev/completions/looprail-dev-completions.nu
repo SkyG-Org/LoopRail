@@ -59,3 +59,30 @@ export extern "looprail-dev merge settle" [
   message: string
   conflicted: bool
 ]
+export extern "looprail-dev branch commit" [
+  message: string
+  --issue: int
+  --push
+]
+export extern "looprail-dev worktree" []
+export extern "looprail-dev worktree add" [
+  branch: string
+  root?: string
+  --base: string
+]
+export extern "looprail-dev worktree remove" [
+  path: string
+]
+export extern "looprail-dev ticket" []
+export extern "looprail-dev ticket read" [
+  issue: int
+  root?: string
+]
+export extern "looprail-dev pr" []
+export extern "looprail-dev pr open" [
+  issue: int
+  title: string
+]
+export extern "looprail-dev pr merge" [
+  url: string
+]

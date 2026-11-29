@@ -17,18 +17,13 @@ model = "jev-1.14.0"
 [[step.stale]]
 kind = "decision-model"
 description = "Decides whether the change makes the docs stale."
-decision-model = {
-  name = "triage"
-}
+decision-model = { name = "triage" }
 state = "{{ inputs.change }}"
 
 [step.stale.questions.stale]
 type = "choice"
 instructions = "Does the change make the docs stale?"
-criteria = {
-  yes = "The docs no longer match.",
-  no = "The docs still match."
-}
+criteria = { yes = "The docs no longer match.", no = "The docs still match." }
 
 [[step.post]]
 kind = "mcp"
@@ -36,6 +31,4 @@ description = "Posts the summary through a team's tools."
 needs = ["stale"]
 url = "http://127.0.0.1:1985/mcp"
 tool = "post"
-arguments = {
-  text = "{{ inputs.change }}"
-}
+arguments = { text = "{{ inputs.change }}" }
