@@ -103,6 +103,7 @@ Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `g
 - `affected` covers the changed packages, everything importing them, and the packages whose tests read a changed file. Those are `read_by_tests` in `nix/dev/go-packages.toml`.
 - `affected` runs everything when `go.mod`, `go.sum` or the flake changed.
 - Narrow a run with `--run <pattern>`, `--count N` and `-v`, or name packages after the mode.
+- The page's pure scripts, such as `live-notes-model.js` and `line-fit.js` in `looprail/internal/front/render/assets/js/`, hold the decisions that need no DOM and export themselves for Node. Their tests are `nodetest/*.test.js` there, run with `node --test` by `TestPageModulesInNode`, so every mode that runs the `render` package runs them and a change to the page's scripts reaches them in `affected`. A browser test keeps only the wiring and the geometry that need a real page.
 
 With `--json`, stdout contains one document, `{"tests":[...]}`, with one result per package-qualified top-level test. If `--run` selects one result, stdout contains that object directly. An empty selection gives `{"tests":[]}`.
 
