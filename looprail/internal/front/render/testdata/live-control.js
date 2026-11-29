@@ -1,8 +1,8 @@
 // live-control.js feeds the live page of ship.toml a faked run and
 // checks the run's controls in the run bar: they show only while the run
 // goes and the server offers them, Pause and Resume post their action and
-// follow the run's pause state, the pill says pausing and paused, Kill posts
-// only once a person confirms it, a refused action shows the server's
+// follow the run's pause state, the pill says pausing and paused, Kill asks in
+// a modal and posts only once a person presses Kill the run, a refused action shows the server's
 // reason, and the controls leave once the run is over.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
@@ -41,15 +41,33 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'run', run: offered });
  check(pill().textContent === 'running' && toggle().textContent === 'Pause', 'a resumed run shows ' + pill().textContent + ', ' + toggle().textContent);
 
- // Kill posts nothing until a person confirms it.
- let asked = 0, yes = false;
- window.confirm = () => { asked++; return yes; };
+ // Kill asks in a modal of the page: Keep running, Esc and the scrim post
+ // nothing, and Kill the run posts the kill once.
+ window.confirm = () => { throw new Error('the page asked with window.confirm'); };
+ const sheet = () => $('.lck-ov .lm-sheet'), shown = () => visible(sheet());
+ const button = words => $$('.lck-ov button').find(b => b.textContent === words);
+ const closed = what => {
+  check(!shown() && document.activeElement === kill() && controls.length === 2, what + ' left the modal open, focus off Kill or a post: ' + posted());
+ };
  click(kill());
- check(asked === 1 && controls.length === 2, 'Kill posted without a confirmation');
- yes = true;
+ check(shown() && sheet().getAttribute('role') === 'dialog' && sheet().getAttribute('aria-modal') === 'true', 'Kill opened no dialog');
+ const title = document.getElementById(sheet().getAttribute('aria-labelledby'));
+ check(title && title.textContent === 'Kill the run?' && sheet().textContent.includes('Its running steps end at once, with no grace.'), 'the dialog says ' + sheet().textContent);
+ check(document.activeElement === button('Keep running') && button('Kill the run'), 'focus is on ' + document.activeElement.textContent);
+ click(button('Keep running'));
+ closed('Keep running');
  click(kill());
+ document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+ closed('Esc');
+ click(kill());
+ click($('.lck-ov .lm-scrim'));
+ closed('the scrim');
+ click(kill());
+ click(button('Kill the run'));
  await until(() => controls.length === 3, 'the kill posted');
- check(asked === 2 && posted() === '["pause","resume","kill"]', 'Kill posted ' + posted());
+ check(!shown() && posted() === '["pause","resume","kill"]', 'Kill posted ' + posted());
+ await until(() => !kill().disabled, 'Kill ready again');
+ check(document.activeElement === kill(), 'focus is on ' + document.activeElement.tagName + ' after the kill');
 
  // A refused action shows the server's reason.
  const real = window.fetch;
