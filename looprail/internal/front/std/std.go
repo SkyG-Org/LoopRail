@@ -29,6 +29,10 @@ func Protocol() ([]Message, error) { return events.Protocol() }
 // Fields is how the inputs event shows the inputs.
 func Fields(inputs []spec.Input) []Field { return events.Fields(inputs) }
 
+// confirmKey names the confirm reply, which only a run a person confirms
+// takes.
+const confirmKey = "confirm"
+
 var errClosed = errors.New("stdin is closed")
 
 // Std is the --std front end. Each concern keeps its state in its own
@@ -46,6 +50,7 @@ type Std struct {
 
 	ask        askState
 	inputs     inputsState
+	confirm    confirmState
 	checkpoint checkpointState
 	limits     limitsState
 	steps      stepsState
@@ -132,6 +137,7 @@ var replies = []struct {
 	key    string
 	handle func(s *Std, raw json.RawMessage, line []byte)
 }{
+	{confirmKey, (*Std).confirmReply},
 	{"inputs", (*Std).inputsReply},
 	{"continue", (*Std).continueReply},
 	{"answer", (*Std).answerReply},
@@ -158,13 +164,16 @@ func (s *Std) dispatch(line []byte) {
 		s.refuse(badInput("", "not a JSON object"))
 		return
 	}
-	keys := make([]string, len(replies))
-	for i, r := range replies {
+	var keys []string
+	for _, r := range replies {
 		if msg[r.key] != nil {
 			r.handle(s, msg[r.key], line)
 			return
 		}
-		keys[i] = r.key
+		// A run no one confirms takes no confirm reply, so --std never names it.
+		if r.key != confirmKey {
+			keys = append(keys, r.key)
+		}
 	}
 	s.refuseReply(line, badInput("", "expected "+strings.Join(keys[:len(keys)-1], ", ")+" or "+keys[len(keys)-1]))
 }

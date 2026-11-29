@@ -73,6 +73,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		data, src, err := runner.ReadLooprail(opts.path, stdin)
 		opts.loaded = &runner.Loaded{Data: data, Src: src, Err: err}
 	}
+	opts.confirm = opts.confirms()
 	page, pageErr := webPage(opts)
 	p, err := startRunner(opts, stdin, stderr)
 	if err != nil {
