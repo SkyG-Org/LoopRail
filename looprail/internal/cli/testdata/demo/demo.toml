@@ -20,10 +20,7 @@ devices = {
 [[step.understand]]
 kind = "agent-gate"
 description = "Haiku splits the question into the person's intent, an action and one of the devices."
-agent = {
-  command = ["claude-agent-acp"],
-  model = "haiku"
-}
+agent = { command = ["claude-agent-acp"], model = "haiku" }
 brief = "understand.md"
 accept = "understood"
 
@@ -48,7 +45,9 @@ device = {
 kind = "shell"
 description = "Checks that the device is in the real list and that the action suits it."
 needs = ["understand"]
-run = ["sh verify.sh {{ inputs.devices }} {{ steps.understand.outputs.device }} {{ steps.understand.outputs.action }}"]
+run = [
+  "sh verify.sh {{ inputs.devices }} {{ steps.understand.outputs.device }} {{ steps.understand.outputs.action }}"
+]
 
 [step.verify.outputs]
 domain = {
@@ -61,7 +60,9 @@ domain = {
 kind = "shell"
 description = "Prints the Home Assistant call the action turns into."
 needs = ["verify"]
-run = ["sh call.sh {{ steps.verify.outputs.domain }} {{ steps.understand.outputs.action }} {{ steps.understand.outputs.device }}"]
+run = [
+  "sh call.sh {{ steps.verify.outputs.domain }} {{ steps.understand.outputs.action }} {{ steps.understand.outputs.device }}"
+]
 
 [step.call.outputs]
 request = {

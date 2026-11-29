@@ -1,65 +1,66 @@
 [metadata]
+name = "deterministic_checks"
+description = "Deterministic checks for the code base"
 spec_version = "0.5.0"
-name = "checks"
-description = "Runs every repository check at once and hands back the ones that failed, with their output."
 
 [config]
 enable_nix = true
 
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
 [inputs.static]
 worktree = {
   type = "string",
-  description = "The checkout to check, relative to the directory looprail runs in.",
-  min_length = 1,
+  description = "The checkout to check.",
   default = "."
 }
 
 [state.failures]
 type = "list"
-description = "The checks that failed, each with its name and its output as its report; a check that passes only on its rerun is not one of them."
-items = { name = { type = "string" }, report = { type = "string" } }
-
-[agents.operator]
-lifetime = "run"
-llm = [
-  {
-    provider = "claude",
-    model = "claude-haiku-5-5"
-  },
-  {
-    provider = "grok",
-    model = "grok-4.5"
-  },
-]
-
-[operator]
-agent = { name = "operator" }
+description = "The checks and tests that failed, each with its name and its output as its report."
+items = {
+  name = { type = "string" },
+  status = { type = "enum", values = ["passed", "failed"] },
+  report = { type = "string" }
+}
 
 [[step.list]]
 kind = "shell"
 description = "Lists the checks to run."
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev check list > $LOOPRAIL_OUTPUTS"]
-
-[step.list.outputs]
-checks = {
-  type = "list",
-  description = "The checks, by name.",
-  items = {
-    name = {
-      type = "string"
-    }
+outputs = {
+  checks = {
+    type = "list",
+    description = "The checks, by name.",
+    items = { name = { type = "string" } }
   }
 }
 
-[[step.check]]
+[[step.checks]]
 kind = "shell"
-description = "Runs one check, which runs once more when it fails, and appends it to the state's failures with its output when it fails both runs."
+description = "Runs each check on the checkout at once, alongside the tests; one that fails, and fails again on its rerun, is appended to the state's failures with its output."
 needs = ["list"]
 cwd = "{{ inputs.worktree }}"
 for_each = "{{ steps.list.outputs.checks }}"
 run = ["looprail-dev check {{ each.name }} --state"]
 
-[outputs.failures]
-description = "The checks that failed, each with its name and its output as its report; empty when every check passed."
-from = "{{ state.failures }}"
+[[step.tests]]
+kind = "shell"
+description = "Runs the Go tests, without -race, alongside the checks, and appends a failure to the state's failures when they fail."
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev test affected --state"]
+
+[outputs]
+failures = {
+  from = "{{ state.failures }}",
+  description = "The checks and tests that failed, each with its name and its output as its report."
+}

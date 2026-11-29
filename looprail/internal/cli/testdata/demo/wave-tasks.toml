@@ -4,11 +4,7 @@ name = "wave-tasks"
 description = "One wave of the wave demo, standing in for parallel-implement: implements the wave's tasks at once through wave-task.toml, then merges them, looping back to merge after a conflict. Wave 2's first merge conflicts on purpose."
 
 [inputs.static]
-wave = {
-  type = "int",
-  description = "The wave's number, from 1.",
-  min = 1
-}
+wave = { type = "int", description = "The wave's number, from 1.", min = 1 }
 tasks = {
   type = "string",
   description = "The wave's tasks, as a JSON list of {\"id\", \"title\"}.",
@@ -21,22 +17,11 @@ description = "Turns the wave's tasks into one item each."
 run = ["sh wave.sh plan {{ inputs.wave }} {{ inputs.tasks }}"]
 
 [step.plan.outputs]
-count = {
-  type = "int",
-  description = "How many tasks the wave has.",
-  min = 1
-}
+count = { type = "int", description = "How many tasks the wave has.", min = 1 }
 items = {
   type = "list",
   description = "The wave's tasks, which wave-task takes as inputs.",
-  items = {
-    id = {
-      type = "string"
-    },
-    title = {
-      type = "string"
-    }
-  }
+  items = { id = { type = "string" }, title = { type = "string" } }
 }
 
 [[step.setup]]
@@ -60,10 +45,7 @@ needs = ["implement"]
 run = ["sh wave.sh merge {{ inputs.wave }}"]
 
 [step.merge.outputs]
-conflicted = {
-  type = "bool",
-  description = "Whether a merge conflicted."
-}
+conflicted = { type = "bool", description = "Whether a merge conflicted." }
 
 [[step.resolve]]
 kind = "shell"

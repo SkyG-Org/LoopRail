@@ -39,10 +39,7 @@ target = {
 # The agent that checks: a fresh session each step, on Claude's sonnet.
 [agents.checker]
 lifetime = "step"
-llm = [{
-  provider = "claude",
-  model = "sonnet"
-}]
+llm = [{ provider = "claude", model = "sonnet" }]
 
 [[step.format]]
 kind = "shell"
@@ -53,9 +50,7 @@ run = ["gofmt -w {{ inputs.target }}"]
 kind = "agent-gate"
 description = "An agent reads the change and accepts it when it is clean."
 needs = ["format"]
-agent = {
-  name = "checker"
-}
+agent = { name = "checker" }
 brief = "briefs/check.md"
 accept = "clean"
 ```
@@ -67,7 +62,7 @@ accept = "clean"
 - A [gate](docs/glossary.md#gate) passes or rejects. A rejected gate can send the run back to an earlier step with [`on_fail`](docs/glossary.md#on_fail), up to `max_loops` times.
 - An agent step runs on a [named agent](docs/glossary.md#named-agent), an `[agents.<name>]` table. Its [lifetime](docs/glossary.md#lifetime) can keep one session across steps, and its `llm` rows are models in order: when one hits a usage limit, the next takes over.
 - A shell or API step can cap each [attempt](docs/glossary.md#attempt) with `timeout`, and run again by itself with `retries`, before `on_fail` or a person hears of it.
-- A file's `[state]` holds [run state](docs/glossary.md#run-state): typed values every step reads, and agents and shell steps change, for the whole run.
+- A file's `[state]` holds [run state](docs/glossary.md#run-state): typed values every step reads, agents and shell steps change, and any step's `state_update` sets from its outputs, for the whole run.
 - A file's `[operator]` adds the [operator](docs/glossary.md#operator), an agent that watches the run, investigates each failure and proposes a fix. It proposes; a person decides.
 
 [Your first looprail](docs/quickstart.md) runs this file and shows what it prints. The [glossary](docs/glossary.md) defines every term these pages use.
@@ -117,4 +112,3 @@ The last three are generated from the code. `looprail-dev gen pages` also lays a
 | [Repository checks](docs/checks.md)            | The checks, the contract tests and the Git hooks                 |
 | [The website](docs/site.md)                    | The landing page, what the site publishes and how it is checked  |
 | [Updating the docs](docs/updating-docs.md)     | Finding, previewing, checking and committing a docs change       |
-| [The repo's looprails](docs/repo-looprails.md) | The looprails that implement, review, merge and release changes  |

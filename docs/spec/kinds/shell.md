@@ -5,7 +5,7 @@
 Runs `run`, each command through `sh -c`. It fails at the first command that exits non-zero. Its outputs are what the commands write to `$LOOPRAIL_OUTPUTS`.
 
 - **Needs:** `kind`, `description` and `run`.
-- **May set:** `timeout`, `retries` and `retry_delay`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** `timeout`, `retries` and `retry_delay`, and of the fields every kind shares, `needs`, `for_each`, `state_update`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** yes, in `[step.<name>.outputs]`.
 - **Sets outputs itself:** none.

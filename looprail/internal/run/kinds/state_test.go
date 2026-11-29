@@ -52,11 +52,11 @@ func (s *stateStates) last() map[string]any {
 	return s.state
 }
 
-// runState runs a looprail of spec 0.5.0 with the runners given over the
+// runState runs a looprail of this spec with the runners given over the
 // real ones, and returns its exit, what it wrote and its last state.
 func runState(t *testing.T, text string, over map[string]engine.Runner) (int, *stateStates, string) {
 	t.Helper()
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+text), spec.Source{Dir: briefDir(t)})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n"+text), spec.Source{Dir: briefDir(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,4 +432,63 @@ func briefDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+const foundFiles = `{ type = "list", description = "Files.", items = { file = { type = "string" }, message = { type = "string" } } }`
+
+func TestShellRetriesApplyTheUpdateOnceForTheLastAttempt(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "tried")
+	code, st, out := runState(t, stateDecls+`
+[[step.check]]
+kind = "shell"
+description = "Finds an error, failing its first attempt."
+retries = 2
+run = [
+  "test -f `+marker+` && F=b.go || F=a.go; echo '{\"found\": [{\"file\": \"'$F'\", \"message\": \"bad\"}]}' > \"$LOOPRAIL_OUTPUTS\"",
+  "test -f `+marker+` || { touch `+marker+`; exit 1; }",
+]
+state_update = { append = [{ errors = "{{ outputs.found }}" }] }
+
+[step.check.outputs]
+found = `+foundFiles+`
+`, nil)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if got, want := st.last()["errors"], []any{map[string]any{"file": "b.go", "message": "bad"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("errors %v, want only the last attempt's %v", got, want)
+	}
+}
+
+func TestARejectedShellGateKeepsItsOutputsForItsUpdate(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "rejected")
+	code, st, out := runState(t, stateDecls+`
+[[step.code]]
+kind = "shell"
+description = "Codes."
+run = ["true"]
+
+[[step.review]]
+kind = "shell-gate"
+description = "Rejects once, with a finding each time."
+needs = ["code"]
+run = [
+  "test -f `+marker+` && F=b.go || F=a.go; echo '{\"found\": [{\"file\": \"'$F'\", \"message\": \"bad\"}]}' > \"$LOOPRAIL_OUTPUTS\"",
+  "test -f `+marker+` || { touch `+marker+`; exit 1; }",
+]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 1
+state_update = { append = [{ errors = "{{ outputs.found }}" }] }
+
+[step.review.outputs]
+found = `+foundFiles+`
+`, nil)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	want := []any{map[string]any{"file": "a.go", "message": "bad"}, map[string]any{"file": "b.go", "message": "bad"}}
+	if got := st.last()["errors"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("errors %v, want the rejection's then the pass's %v", got, want)
+	}
 }

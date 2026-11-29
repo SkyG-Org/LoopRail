@@ -19,7 +19,9 @@ These pages are generated from the code:
 
 - `looprail spec --json` prints the format as a JSON Schema, for editors and validators.
 - It is committed as [`looprail.schema.json`](../../looprail/looprail.schema.json).
-- Its `$id` is `looprail-<major>.schema.json`, now `looprail-0.schema.json`. The spec's major picks it, not the file's name.
+- Its `$id` is `https://looprails.skyg.ca/looprail-<major>.schema.json`, now `looprail-0.schema.json`. The spec's major picks it, not the file's name, and the website serves the schema there.
+- An editor with a TOML language server that reads JSON Schema completes and checks a looprail as you type. Tombi, for VS Code and Zed, reads TOML 1.1, so it takes an inline table written across lines. Taplo reads only TOML 1.0 and reports such a table as a syntax error.
+- The repository's `tombi.toml` gives its looprails the schema. Elsewhere, put `#:schema https://looprails.skyg.ca/looprail-0.schema.json` on the file's first line.
 - A file the schema accepts can still fail to load: see [What the schema can't check](#what-the-schema-cant-check).
 
 ## Changing the format

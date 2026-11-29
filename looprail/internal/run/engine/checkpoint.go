@@ -169,6 +169,14 @@ func (c *checkpoints) setState(st map[string]any) {
 	}
 }
 
+// keepState keeps the run's state for the next save, without one of its
+// own, so a change goes into the same save as the step that made it.
+func (c *checkpoints) keepState(st map[string]any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state = st
+}
+
 func sameState(a, b map[string]any) bool {
 	x, errA := json.Marshal(a)
 	y, errB := json.Marshal(b)
