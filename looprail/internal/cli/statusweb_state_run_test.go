@@ -257,12 +257,12 @@ run = ["echo n=4 >> $LOOPRAIL_STATE_UPDATES"]
 kind = "agent"
 description = "Codes."
 needs = ["count"]
-agent = { command = %s, model = "m1" }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
 message = { type = "string", description = "The message." }
-`, agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`)))
+%s`, namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`), "m1")))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Code it.\n")
 	dir := filepath.Join(t.TempDir(), "run")
 	var stderr bytes.Buffer

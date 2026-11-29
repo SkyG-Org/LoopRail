@@ -62,7 +62,7 @@ func limitsLooprail(t *testing.T, agent bool) string {
 	if !agent {
 		return writeLooprail(t, limitsText)
 	}
-	wf := writeLooprail(t, limitsText+fmt.Sprintf(limitsAgentText, agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`)))
+	wf := writeLooprail(t, limitsText+limitsAgentText+namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`), "m1"))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Say done.\n")
 	return wf
 }
@@ -95,7 +95,7 @@ const limitsAgentText = `
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %s, model = "m1" }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
@@ -180,12 +180,12 @@ name = "changes"
 [[step.a]]
 kind = "agent"
 description = "Edits and reads."
-agent = { command = %s }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [step.a.outputs]
 message = { type = "string", description = "The message." }
-`, agentVector(t, "-reply", `{"message":"done"}`, "-before", acptest.Script(edit, editDone, readF, readG, readGDone, create, createDone, failed, failedDone))))
+%s`, namedAgent("coder", agentVector(t, "-reply", `{"message":"done"}`, "-before", acptest.Script(edit, editDone, readF, readG, readGDone, create, createDone, failed, failedDone)), "")))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Say done.\n")
 	dir := filepath.Join(t.TempDir(), "run")
 	s := start(t, nil, "run", "--std", "--dir", dir, wf)

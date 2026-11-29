@@ -31,12 +31,12 @@ name = "briefed"
 kind = "agent"
 description = "Runs code."
 needs = ["a"]
-agent = { command = %s, model = "m1" }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
 message = { type = "string", description = "The message." }
-`, waitingStep, agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`)))
+%s`, waitingStep, namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`), "m1")))
 	brief = filepath.Join(filepath.Dir(wf), "brief.md")
 	writeBrief(t, brief, "Change it.\n")
 	return wf, brief

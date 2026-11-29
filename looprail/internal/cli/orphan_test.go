@@ -27,10 +27,8 @@ func TestAKilledRunLeavesNoStepProcessBehind(t *testing.T) {
 	work := t.TempDir()
 	bg, harnessPID, serverPID := filepath.Join(work, "bg.pid"), filepath.Join(work, "harness.pid"), filepath.Join(work, "server.pid")
 	runDir := filepath.Join(t.TempDir(), "run")
-	// Before the run starts, it starts each harness once to check its model,
-	// and that hanging harness lives until killed too. Only the step's own
-	// harness, the one started with the run's folder in its env, writes its
-	// pid, so the test never waits on the check's, which goes on its own.
+	// Only the step's own harness, the one started with the run's folder in its
+	// env, writes its pid.
 	harness := append([]string{"sh", "-c", `[ "$` + kinds.CurrentRunDirEnv + `" = "$1" ] && echo $$ > "$0"; shift; exec "$@"`, harnessPID, runDir}, acptest.Command(t, "TestFakeAgent", "-hang")...)
 	vector, err := json.Marshal(harness)
 	if err != nil {
@@ -54,14 +52,14 @@ run = ["sleep 600 & echo $! > %s; wait"]
 kind = "agent"
 description = "Hangs in its turn."
 brief = "brief.md"
-agent = { command = %s }
+agent = { name = "hanger" }
 
 [[step.call]]
 kind = "mcp"
 description = "Starts a server that never answers."
 command = %s
 tool = "ping"
-`, bg, vector, server))
+%s`, bg, server, namedAgent("hanger", string(vector), "")))
 	writeFile(t, filepath.Join(filepath.Dir(path), "brief.md"), "Change it.\n")
 
 	argv := append(selfCommand(t), "run", "--yes", "--dir", runDir, path)
