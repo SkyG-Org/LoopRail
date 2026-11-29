@@ -22,6 +22,8 @@ An agent-gate asks an agent to accept or reject.
 - A gate that rejects fails like any step.
 - Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](../failure.md#sending-a-rejection-ahead).
 
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
+
 <a id="example-agent-gate-review"></a>**A gate that reviews the change of the step before it, and sends a rejection back to it up to three times.** (`agent-gate-review`) Loads.
 
 ```toml
