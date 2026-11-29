@@ -142,6 +142,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - `looprail status <run-id>` attaches to it, and [`looprail answer`](cli.md#answer) answers its questions, the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) included, which closes after 30 seconds with no answer.
 - A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
 - A file that does not load is exit 2, with the errors on stderr.
+- A file that sets a deprecated field still runs: `run` prints a `warning:` line for each on stderr as it starts, as [`validate`](cli.md#validate) does, and goes on.
 
 ## From an agent
 
