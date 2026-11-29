@@ -25,7 +25,7 @@ These pages are generated from the code:
 - It is committed as [`looprail.schema.json`](../../looprail/looprail.schema.json).
 - Its `$id` is `https://looprails.skyg.ca/looprail-<major>.schema.json`, now `looprail-0.schema.json`. The spec's major picks it, not the file's name, and the website serves the schema there.
 - An editor with a TOML language server that reads JSON Schema completes and checks a looprail as you type. Tombi, for VS Code and Zed, reads TOML 1.1, so it takes an inline table written across lines. Taplo reads only TOML 1.0 and reports such a table as a syntax error.
-- The repository's `tombi.toml` and `.taplo.toml` give its looprails the schema. Elsewhere, put `#:schema https://looprails.skyg.ca/looprail-0.schema.json` on the file's first line.
+- The repository's `tombi.toml` gives its looprails the schema. Elsewhere, put `#:schema https://looprails.skyg.ca/looprail-0.schema.json` on the file's first line.
 - A file the schema accepts can still fail to load: see [What the schema can't check](rules/README.md#what-the-schema-cant-check).
 
 ## Changing the format
@@ -278,4 +278,5 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0029: Run state](proposals/0029.md) | `proposals/0029` | `looprail://spec/proposals/0029` | An implemented feature proposal, since 0.5.0. |
 | [LRP-0030: Deprecate inline agents](proposals/0030.md) | `proposals/0030` | `looprail://spec/proposals/0030` | A draft change proposal. |
 | [LRP-0032: State from outputs](proposals/0032.md) | `proposals/0032` | `looprail://spec/proposals/0032` | An implemented feature proposal, since 0.6.0. |
+| [LRP-0033: Version bump by type](proposals/0033.md) | `proposals/0033` | `looprail://spec/proposals/0033` | A draft change proposal. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |

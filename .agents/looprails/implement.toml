@@ -66,10 +66,6 @@ agent = { name = "operator" }
 # Loop State
 # ===============
 #
-[state.blocked]
-type = "string"
-description = "What the coder needs from a person and why, when it stopped without implementing the task; empty while it can go on."
-
 [state.failures]
 type = "list"
 description = "The checks and tests that failed, each with its name and its output as its report."
@@ -89,6 +85,8 @@ description = "The coder implements the task, or fixes the feedback."
 cwd = "{{ inputs.worktree }}"
 agent = { name = "coder" }
 brief = "briefs/implement-code.md"
+# A background task the coder leaves live fails the step after this, not after the default hour.
+idle_limit = "10m"
 outputs = {
   summary = {
     type = "string",
@@ -117,7 +115,7 @@ looprail = ".agents/looprails/auto-fix.toml"
 
 [[step.checks]]
 kind = "looprail"
-description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
+description = "Runs every check and the tests on the checkout, and sets the state's failures to what failed."
 needs = ["auto-fixes"]
 looprail = ".agents/looprails/checks.toml"
 state_update = { set = { failures = "{{ outputs.failures }}" } }

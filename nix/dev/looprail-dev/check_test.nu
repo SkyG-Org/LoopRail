@@ -3,11 +3,14 @@ use std/assert
 use check.nu *
 use hook.nu *
 use test.nu *
-use shared.nu [go-packages packages_file failure-dir nix-files merging]
+use shared.nu [go-packages packages_file failure-dir nix-files merging scratch-dir use-scratch-dir]
+use scratch.nu *
 use gen.nu [tree-state]
 use branch.nu *
+use diff.nu *
 use autofix.nu *
 use merge.nu *
+use ticket.nu [ticket-of]
 
 const looprail_dev = path self | path dirname
 const affected_module = "example.com/lr"
@@ -686,6 +689,75 @@ def "test diff snapshots the checkout against the selected remote branch" [] {
   rm --recursive --force $top $origin
 }
 
+def "test branch start commits the work once, and with a base commits nothing" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git -C $top fetch -q origin
+  let first = ^git -C $top rev-parse HEAD | str trim
+  let on_main = try { do { cd $top; main branch start }; false } catch { true }
+  assert $on_main "branch start ran on main"
+  assert equal (^git -C $top rev-list --count HEAD | str trim) "1"
+  ^git -C $top checkout -q -b work
+  "work\n" | save ($top | path join work.txt)
+  let started = do { cd $top; main branch start } | from json
+  let head = ^git -C $top rev-parse HEAD | str trim
+  assert equal $started.base $head
+  assert equal (^git -C $top rev-list --count origin/main..HEAD | str trim) "1"
+  assert equal (^git -C $top log -1 --format=%s | str trim) "Work before the code loop"
+  assert equal (do { cd $top; main branch start } | from json | get base) $head
+  assert equal (^git -C $top rev-list --count origin/main..HEAD | str trim) "1"
+  assert equal (do { cd $top; main branch start --base $first } | from json | get base) $first
+  assert equal (do { cd $top; main branch start --base origin/main } | from json | get base) $first
+  assert equal (^git -C $top rev-list --count origin/main..HEAD | str trim) "1"
+  let missing = try { do { cd $top; main branch start --base nope }; false } catch {|e| $e.msg | str contains "nope" }
+  assert $missing "a revision that does not resolve is not named"
+  rm --recursive --force $top $origin
+}
+
+def "test diff --base shows what changed after base and leaves out what a merge of origin/main brought" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  let other = ^mktemp -d -t looprail-other.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git clone -q $origin $other
+  ^git -C $other config user.email test@example.com
+  ^git -C $other config user.name test
+  ^git -C $top checkout -q -b work
+  "before\n" | save ($top | path join before.txt)
+  ^git -C $top add before.txt
+  ^git -C $top commit -q -m before
+  let base = ^git -C $top rev-parse HEAD | str trim
+  "after\n" | save --force ($top | path join file.txt)
+  "untracked\n" | save ($top | path join new.txt)
+  let changed = do { cd $top; main diff --base $base } | into string
+  for text in ["+after" "+untracked"] { assert str contains $changed $text }
+  assert not ($changed | str contains before.txt)
+  "main\n" | save ($other | path join main.txt)
+  ^git -C $other add main.txt
+  ^git -C $other commit -q -m main
+  ^git -C $other push -q origin main
+  ^git -C $top add --all
+  ^git -C $top commit -q -m coder
+  ^git -C $top fetch -q origin
+  ^git -C $top merge -q --no-edit origin/main
+  "more\n" | save ($top | path join more.txt)
+  let merged = do { cd $top; main diff --base $base } | into string
+  for text in ["+after" "+untracked" "+more"] { assert str contains $merged $text }
+  assert not ($merged | str contains main.txt)
+  assert not ($merged | str contains before.txt)
+  assert str contains (do { cd $top; main diff } | into string) before.txt
+  rm --recursive --force $top $origin $other
+}
+
+def "test ticket read hands the code loop origin/main as its base" [] {
+  let found = ticket-of { number: 7, title: "Fix it", body: "", comments: [], labels: [] } ".worktrees"
+  assert equal $found.items.0.base "origin/main"
+  assert equal $found.items.0.merge_main "Fix it (#7)"
+}
+
 def "test merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
@@ -732,6 +804,101 @@ def "test merge start opens a merge of a moved main, and settle hands back a con
   rm --recursive --force $top $origin $other $state
 }
 
+# Points TOP's hooks at a folder whose pre-commit, pre-push and
+# pre-merge-commit hooks always fail, so a commit, merge or push that runs a
+# hook fails.
+def failing-hooks [top: path] {
+  let dir = ^mktemp -d -t looprail-hooks.XXXXXX | str trim
+  for hook in [pre-commit pre-push pre-merge-commit] {
+    let file = $dir | path join $hook
+    "#!/bin/sh\necho hook ran >&2\nexit 1\n" | save $file
+    ^chmod +x $file
+  }
+  ^git -C $top config core.hooksPath $dir
+  $dir
+}
+
+def "test every commit, merge and push looprail-dev makes skips the hooks" [] {
+  let sources = glob ($looprail_dev | path join "*.nu") | where {|f| ($f | path basename) != "check_test.nu" }
+  let calls = $sources | each {|f|
+    open --raw $f | lines | enumerate
+      | where {|l| $l.item =~ '\^git\b.*\s(commit|push|merge)\s' or $l.item =~ 'git-locked\b.*\s(commit|push|merge)\s' }
+      | where {|l| $l.item !~ '\smerge\s+--(no-commit|ff-only)\s' }
+      | each {|l| { file: ($f | path basename), line: ($l.index + 1), text: ($l.item | str trim) } }
+  } | flatten
+  assert ($calls | is-not-empty)
+  let hooked = $calls | where {|c| $c.text !~ '--no-verify' }
+  assert equal $hooked [] "a commit, merge or push in looprail-dev runs the hooks"
+  let top = repo
+  let hooks = failing-hooks $top
+  "more\n" | save --force ($top | path join file.txt)
+  assert error { ^git -C $top commit -q -am hooked } "the failing hooks run"
+  rm --recursive --force $top $hooks
+}
+
+def "test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it" [] {
+  let top = repo
+  let cache = ^mktemp -d -t looprail-cache.XXXXXX | str trim
+  with-env { XDG_CACHE_HOME: $cache } {
+    let dir = scratch-dir $top
+    assert ($dir | str starts-with ($cache | path join lrt))
+    assert (($dir | path basename | str length) == 8)
+    assert (not ($dir | path exists)) "the scratch folder is made before it is used"
+    let seen = do { cd $top; use-scratch-dir; [$env.TMPDIR $env.GOTMPDIR] }
+    assert equal $seen [$dir $dir]
+    assert ($dir | path exists) "use-scratch-dir did not make the scratch folder"
+    "kept" | save ($dir | path join old)
+    assert equal (do { cd $top; main scratch }) $dir
+    assert equal (ls $dir | length) 1 "main scratch emptied the scratch folder"
+  }
+  rm --recursive --force $top $cache
+}
+
+# Every command main.nu defines, as it is typed after `looprail-dev`.
+const nested_commands = [
+  "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "run" "demo"
+  "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
+  "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "pr" "pr open" "pr merge"
+  "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave report" "scratch"
+]
+
+# The commands looprail-dev had before it was cut down, none of which is left.
+const removed_commands = [task review ci parallel release atlas project issue]
+
+def "test every command is nested under its use and no flat name is left" [] {
+  let main = $looprail_dev | path join main.nu
+  let names = ^nu --no-config-file -c $"source '($main)'; scope commands | where name starts-with 'main' | get name | to json --raw" | from json
+  for name in $nested_commands { assert ($"main ($name)" in $names) $"looprail-dev ($name) is not defined" }
+  let defined = $names | where {|n| $n != "main" } | each {|n| $n | str replace "main " "" }
+  assert equal ($defined | where {|n| $n not-in $nested_commands }) [] "a command is defined that this test does not list"
+  let completions = $looprail_dev | path join .. completions
+  let nu_completions = open --raw ($completions | path join looprail-dev-completions.nu)
+  for name in ($nested_commands | where {|n| $n != "run" }) {
+    assert str contains $nu_completions $"\"looprail-dev ($name)\"" $"the nu completions do not offer ($name)"
+  }
+  let bash = open --raw ($completions | path join looprail-dev.bash)
+  let zsh = open --raw ($completions | path join _looprail-dev)
+  for word in ($nested_commands | split row " " | uniq) {
+    assert str contains $bash $word $"looprail-dev.bash does not complete ($word)"
+    assert str contains $zsh $word $"_looprail-dev does not complete ($word)"
+  }
+  let bash_top = $bash | parse --regex 'opts="([^"]*)"' | get capture0.0 | split row " "
+  let zsh_top = $zsh | lines | each {|l| $l | parse --regex "^    '([a-z-]+):" | get capture0.0? } | flatten
+  for name in ($nested_commands | where {|n| not ($n | str contains " ") }) {
+    assert ($name in $bash_top) $"looprail-dev.bash does not offer ($name) first"
+    assert ($name in $zsh_top) $"_looprail-dev does not offer ($name) first"
+  }
+  for name in $removed_commands {
+    assert ($"main ($name)" not-in $names) $"looprail-dev ($name) is still defined"
+    assert not ($nu_completions | str contains $"\"looprail-dev ($name)") $"the nu completions still offer ($name)"
+    assert ($name not-in $bash_top) $"looprail-dev.bash still offers ($name)"
+    assert ($name not-in $zsh_top) $"_looprail-dev still offers ($name)"
+  }
+  assert str contains $nu_completions "--base: string" "the nu completions lack worktree add --base"
+  assert str contains $bash "\"worktree add\") opts=\"--base\"" "looprail-dev.bash lacks worktree add --base"
+  assert str contains $zsh "--base=" "_looprail-dev lacks worktree add --base"
+}
+
 def main [] {
   let tests = [
     { name: "named check JSON on stdout and exit status", run: { test named check JSON on stdout and exit status } }
@@ -764,7 +931,13 @@ def main [] {
     { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
     { name: "branch update-main fast-forwards main", run: { test branch update-main fast-forwards main } }
     { name: "diff snapshots the checkout against the selected remote branch", run: { test diff snapshots the checkout against the selected remote branch } }
+    { name: "branch start commits the work once, and with a base commits nothing", run: { test branch start commits the work once, and with a base commits nothing } }
+    { name: "diff --base shows what changed after base and leaves out what a merge of origin/main brought", run: { test diff --base shows what changed after base and leaves out what a merge of origin/main brought } }
+    { name: "ticket read hands the code loop origin/main as its base", run: { test ticket read hands the code loop origin/main as its base } }
     { name: "merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge", run: { test merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge } }
+    { name: "every commit, merge and push looprail-dev makes skips the hooks", run: { test every commit, merge and push looprail-dev makes skips the hooks } }
+    { name: "use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it", run: { test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it } }
+    { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

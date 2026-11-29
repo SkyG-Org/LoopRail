@@ -39,9 +39,9 @@ No field's version changes: the fields entered in 0.1.0. Removing them is a late
 
 ### Version
 
-This LRP is a `change`: it deprecates a part the format already has and keeps it working. [LRP-0000](#the-type-of-an-lrp-lrp-0000) bumps the minor for a change, which makes the spec 0.7.0. Nothing is added, and a file declares no new version to keep loading.
+Nothing is added. No field, kind, type or load rule changes, and a file declares no new version to keep loading. A minor bump is for something a file of an older minor never uses ([Versions](#versions)); there is nothing here to use. The warning is a check that changes no valid file, which that page classes as a patch.
 
-The implementing pull request sets this LRP `implemented` with `since: 0.7.0`, and marks the three fields deprecated at that version. The warning names 0.7.0 as when the fields were deprecated, not as a version a file must declare.
+[LRP-0000](#lrp-0000-spec-proposals) bumps the minor for a change. This one bumps the patch: the change adds no field a file is written for. The implementing pull request bumps 0.3.0 to 0.3.1, sets this LRP `implemented` with `since: 0.3.1`, and marks the three fields deprecated at that version. The warning names 0.3.1 as when the fields were deprecated, not as a version a file must declare.
 
 ## Examples
 
@@ -55,7 +55,7 @@ agent = { provider = "claude", model = "opus" }
 brief = "briefs/code.md"
 ```
 
-Checking it warns that `agent.provider` and `agent.model` are deprecated since 0.7.0.
+Checking it warns that `agent.provider` and `agent.model` are deprecated since 0.3.1.
 
 The same step, warning of nothing:
 

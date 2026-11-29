@@ -4,6 +4,26 @@ export def root [] { ^git rev-parse --show-toplevel | str trim }
 
 export def go-dir [] { root | path join looprail }
 
+# The checkout's own temp folder: on disk under the user's cache folder rather
+# than in the /tmp tmpfs, and short enough for Chromium's socket path, one per
+# checkout.
+export def scratch-dir [top: path] {
+  let cache = $env.XDG_CACHE_HOME? | default ($env.HOME | path join .cache)
+  $cache | path join lrt ($top | hash md5 | str substring 0..7)
+}
+
+# Makes the scratch folder of the checkout the command runs in, when it is not
+# there yet, and points TMPDIR and GOTMPDIR at it, so go builds and Chromium keep
+# their temp files there. Outside a checkout it does nothing.
+export def --env use-scratch-dir [] {
+  let top = ^git rev-parse --show-toplevel | complete
+  if $top.exit_code != 0 { return }
+  let dir = scratch-dir ($top.stdout | str trim)
+  mkdir $dir
+  $env.TMPDIR = $dir
+  $env.GOTMPDIR = $dir
+}
+
 # The Nix files of the checkout at TOP, relative to it and sorted. Folders
 # inside the checkout that hold no source of its own are skipped; TOP's own
 # location never counts, so a worktree under .worktrees/ finds its files.

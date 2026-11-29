@@ -36,6 +36,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0029](0029.md) | Run state | implemented | feature | 0.5.0 | `proposals/0029` |
 | [LRP-0030](0030.md) | Deprecate inline agents | draft | change |  | `proposals/0030` |
 | [LRP-0032](0032.md) | State from outputs | implemented | feature | 0.6.0 | `proposals/0032` |
+| [LRP-0033](0033.md) | Version bump by type | draft | change |  | `proposals/0033` |
 
 ## Migration guides
 

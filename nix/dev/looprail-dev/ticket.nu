@@ -28,7 +28,7 @@ export def ticket-of [issue: record, root: string] {
   let merge_main = $"($issue.title) \(#($issue.number)\)"
   {
     issue: $issue.number, title: $issue.title, area: $area, branch: $branch, worktree: $worktree, task: $task
-    items: [{ task: $task, worktree: $worktree, merge_main: $merge_main }]
+    items: [{ task: $task, worktree: $worktree, merge_main: $merge_main, base: "origin/main" }]
   }
 }
 
@@ -40,7 +40,8 @@ export def ticket-of [issue: record, root: string] {
 # area the issue's `area: <name>` label when file-issue.toml knows it, else
 # repo-quality. The task is the issue with its comments. Prints {"issue",
 # "title", "area", "branch", "worktree", "task", "items"}: items holds one
-# item with the task, the worktree and merge_main, "<title> (#<issue>)", for
+# item with the task, the worktree, merge_main, "<title> (#<issue>)", and base,
+# "origin/main", which code.toml reduces to the worktree's merge base with it, for
 # the looprail steps that run on it.
 export def "main ticket read" [
   issue: int # the issue's number

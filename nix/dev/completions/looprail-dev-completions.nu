@@ -45,11 +45,16 @@ export extern "looprail-dev demo" [
 ]
 export extern "looprail-dev branch" []
 export extern "looprail-dev branch update-main" []
+export extern "looprail-dev branch start" [
+  --base: string
+  --message: string
+]
 def "nu-complete looprail-dev remote branches" [] {
   ^git for-each-ref '--format=%(refname:lstrip=2)' refs/remotes | lines
 }
 export extern "looprail-dev diff" [
   remote_branch?: string@"nu-complete looprail-dev remote branches"
+  --base: string
 ]
 export extern "looprail-dev merge" []
 export extern "looprail-dev merge start" [
@@ -70,6 +75,7 @@ export extern "looprail-dev worktree add" [
   root?: string
   --base: string
 ]
+export extern "looprail-dev scratch" []
 export extern "looprail-dev worktree remove" [
   path: string
 ]

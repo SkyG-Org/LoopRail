@@ -81,7 +81,7 @@ func keepFloats(v any) any {
 	return v
 }
 
-func TestExampleLooprailsMatchTheSchema(t *testing.T) {
+func TestRepoLooprailsMatchTheSchema(t *testing.T) {
 	c := loadSchema(t)
 	cases := []struct {
 		dir, name string
@@ -89,6 +89,7 @@ func TestExampleLooprailsMatchTheSchema(t *testing.T) {
 		{filepath.Join("..", "..", "cli", "testdata", "demo"), "demo.toml"},
 		{filepath.Join("..", "..", "cli", "testdata", "demo"), "foreach.toml"},
 		{filepath.Join("..", "..", "cli", "testdata", "demo"), "wave.toml"},
+		{filepath.Join("..", "..", "..", "..", ".agents", "looprails"), "checks.toml"},
 		{filepath.Join("..", "..", "..", "..", "docs", "examples", "tidy"), "tidy.toml"},
 		{filepath.Join("..", "..", "..", "..", "docs", "examples", "implement-review"), "implement-review.toml"},
 	}
