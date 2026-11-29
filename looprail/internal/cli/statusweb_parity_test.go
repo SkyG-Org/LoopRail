@@ -46,7 +46,7 @@ names = { type = "list", description = "The names." }
 [[step.think]]
 kind = "agent"
 description = "Thinks."
-agent = { command = %s, model = "m1" }
+agent = { name = "thinker" }
 brief = "brief.md"
 needs = ["list"]
 
@@ -71,7 +71,7 @@ kind = "human"
 description = "Asks."
 needs = ["think", "checks", "each"]
 ask = "Ship it?"
-`, agentVector(t, "-models", "m1", "-think", "pondering the list", "-reply", `{"summary":"thought"}`), relative(t, child), relative(t, child)))
+%s`, relative(t, child), relative(t, child), namedAgent("thinker", agentVector(t, "-models", "m1", "-think", "pondering the list", "-reply", `{"summary":"thought"}`), "m1")))
 	return wf
 }
 

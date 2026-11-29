@@ -74,7 +74,7 @@ artifact = { type = "string", description = "What the build made." }
 kind = "agent-gate"
 description = "Reviews the build."
 needs = ["build"]
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = { name = "reviewer" }
 brief = "review.md"
 accept = "pass"
 on_fail = "build"
@@ -92,6 +92,13 @@ description = "Ships the branch."
 needs = ["checks"]
 when = "{{ inputs.deep }}"
 ask = "Ship {{ inputs.branch }}?"
+
+[agents.reviewer]
+lifetime = "step"
+
+[[agents.reviewer.llm]]
+command = ["claude-agent-acp"]
+model = "opus"
 `, relative(t, child)))
 	return parent
 }
@@ -147,7 +154,7 @@ func TestRenderShowsEveryStepAndItsKind(t *testing.T) {
 		"shell", "agent-gate", "looprail step", "human", "shell-gate", // every kind
 		"tag", "string, min_length 1", "deep", "bool, default false", // the inputs
 		"branch", "release/{{ inputs.tag }}", // the derived input
-		"max_parallel", "claude-agent-acp", "model opus",
+		"max_parallel", "claude-agent-acp", "Named agents", `<code class="inname">reviewer</code>`, "<dd><code>opus</code></dd>", // the named agent, in Setup
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page does not show %q", want)
@@ -955,8 +962,14 @@ notes = { type = "string", description = "The notes." }
 kind = "agent"
 description = "Judges the notes."
 needs = ["prep"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "judge" }
 brief = "briefs/judge.md"
+
+[agents.judge]
+lifetime = "step"
+
+[[agents.judge.llm]]
+command = ["claude-agent-acp"]
 `)
 	writeFile(t, filepath.Join(dir, "main.toml"), fmt.Sprintf(`
 [metadata]
@@ -969,7 +982,7 @@ tag = { type = "string", description = "The tag." }
 [[step.gate]]
 kind = "agent-gate"
 description = "Checks the tag."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "gatekeeper" }
 brief = "gate.md"
 accept = "pass"
 
@@ -978,6 +991,11 @@ kind = "looprail"
 description = "Runs checks."
 looprail = %q
 needs = ["gate"]
+[agents.gatekeeper]
+lifetime = "step"
+
+[[agents.gatekeeper.llm]]
+command = ["claude-agent-acp"]
 `, relative(t, child)))
 	return dir
 }
