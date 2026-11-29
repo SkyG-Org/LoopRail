@@ -1,0 +1,280 @@
+# ===============
+# General Data
+# ===============
+#
+[metadata]
+name = "single_ticket_wave"
+description = "Takes one open GitHub issue that is too big for one coder: scopes it into waves of sub-issues under it, opens a ticket branch and a draft pull request for it, runs the waves into that branch, merges main into it and fixes what breaks, then merges the pull request, the only one that closes the issue, and removes the worktree."
+spec_version = "0.6.0"
+
+[config]
+enable_nix = true
+
+[inputs.static]
+issue = {
+  type = "int",
+  description = "The number of the open GitHub issue to scope into waves and implement. It stays open until the ticket branch's pull request is merged.",
+  min = 1
+}
+worktrees_root = {
+  type = "string",
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  min_length = 1,
+  default = ".worktrees"
+}
+
+[limits.agent.claude-agent-acp]
+max_parallel = 8
+
+[limits.agent.codex-acp]
+max_parallel = 8
+
+[limits.agent.grok]
+max_parallel = 8
+
+[limits.shell]
+max_parallel = 4
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.feedback]
+type = "list"
+description = "What the coder must fix in the last merge of origin/main into the ticket branch, each with a title and a body; empty once the merge is committed."
+items = { title = { type = "string" }, body = { type = "string" } }
+
+[state.waves]
+type = "list"
+description = "The task issues plan-waves filed, one string, commas between tasks and semicolons between waves, such as 16,17;19,20,21."
+
+[state.open_left]
+type = "list"
+description = "How many tickets wave-tickets left unmerged into the ticket branch, one number; 0 when every wave landed."
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.scope-item]]
+kind = "shell"
+description = "Makes the one item plan-waves takes: the issue to scope, filed as sub-issues of itself instead of under a new parent."
+run = [
+  '''jq -n --argjson issue {{ inputs.issue }} '{items: [{issue: $issue, create_issue: true, parent: $issue}]}' > "$LOOPRAIL_OUTPUTS"''',
+]
+outputs = {
+  items = {
+    type = "list",
+    description = "One item with the issue, create_issue and the parent, which plan-waves takes as inputs.",
+    items = {
+      issue = { type = "int" },
+      create_issue = { type = "bool" },
+      parent = { type = "int" }
+    }
+  }
+}
+
+[[step.plan]]
+kind = "looprail"
+description = "Scopes the issue into waves of tasks, files each wave as a sub-issue of the issue and each task as a sub-issue of its wave, adds the wave list to the issue's body, and keeps the task issues."
+needs = ["scope-item"]
+for_each = "{{ steps.scope-item.outputs.items }}"
+looprail = ".agents/looprails/plan-waves.toml"
+state_update = { append = [{ waves = "{{ outputs.waves }}" }] }
+
+[[step.ticket]]
+kind = "shell"
+description = "Reads the issue, with the wave list its body now holds, as the task, and names the ticket branch ticket/<issue>/<slug> and its worktree."
+needs = ["plan"]
+run = [
+  "looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} --prefix ticket > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  issue = { type = "int", description = "The issue's number." },
+  title = {
+    type = "string",
+    description = "The issue's title.",
+    min_length = 1
+  },
+  area = {
+    type = "string",
+    description = "The issue's area, from its area label, else repo-quality.",
+    min_length = 1
+  },
+  branch = {
+    type = "string",
+    description = "The ticket branch, ticket/<issue>/<slug>.",
+    min_length = 1
+  },
+  worktree = {
+    type = "string",
+    description = "The ticket branch's worktree, relative to the main checkout.",
+    min_length = 1
+  },
+  task = {
+    type = "string",
+    description = "The issue with its comments, as the task.",
+    min_length = 1
+  },
+  items = {
+    type = "list",
+    description = "One item with the task, the worktree and the merge_main commit message, which the looprail steps take as inputs.",
+    items = {
+      task = { type = "string" },
+      worktree = { type = "string" },
+      merge_main = { type = "string" },
+      base = { type = "string" },
+      remote = { type = "string" }
+    }
+  }
+}
+
+[[step.setup]]
+kind = "shell"
+description = "Fetches main and makes the ticket branch's worktree and branch from origin/main, or keeps the one an earlier run made."
+needs = ["ticket"]
+run = [
+  "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }}"
+]
+
+[[step.draft]]
+kind = "shell"
+description = "Pushes the ticket branch, with an empty commit when it has none yet, and opens the draft pull request into main, which closes the issue when it merges, or keeps the one the branch has."
+needs = ["setup"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = [
+  "looprail-dev pr open {{ inputs.issue }} {{ steps.ticket.outputs.title }} --empty > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  url = {
+    type = "string",
+    description = "The draft pull request's URL.",
+    min_length = 1
+  }
+}
+
+[[step.waves-item]]
+kind = "shell"
+description = "Makes the one item wave-tickets takes: the task issues of the waves, the worktrees folder and the ticket branch as the base the tasks merge into."
+needs = ["draft"]
+run = [
+  '''jq --arg root {{ inputs.worktrees_root }} --arg base {{ steps.ticket.outputs.branch }} '{items: [{waves: .waves[0], worktrees_root: $root, base: $base}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+]
+outputs = {
+  items = {
+    type = "list",
+    description = "One item with the waves, the worktrees folder and the base, which wave-tickets takes as inputs.",
+    items = {
+      waves = { type = "string" },
+      worktrees_root = { type = "string" },
+      base = { type = "string" }
+    }
+  }
+}
+
+[[step.run-waves]]
+kind = "looprail"
+description = "Runs each wave of tasks into the ticket branch, each task's pull request targeting it, and starts a wave only once every task pull request of the wave before it is merged; keeps how many tickets are left."
+needs = ["waves-item"]
+for_each = "{{ steps.waves-item.outputs.items }}"
+looprail = ".agents/looprails/wave-tickets.toml"
+state_update = { append = [{ open_left = "{{ outputs.open }}" }] }
+
+[[step.landed]]
+kind = "shell-gate"
+description = "Passes when every task pull request is merged into the ticket branch, and otherwise fails the run before anything lands on main."
+needs = ["run-waves"]
+run = ["jq -e '.open_left == [0]' \"$LOOPRAIL_STATE\" > /dev/null"]
+accept_exit = [0]
+
+[[step.sync]]
+kind = "shell"
+description = "Brings the ticket branch's worktree up to origin's, which holds every merged task."
+needs = ["landed"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = [
+  "git fetch --quiet origin {{ steps.ticket.outputs.branch }}",
+  "git merge --quiet --ff-only origin/{{ steps.ticket.outputs.branch }}",
+]
+
+[[step.merge-round]]
+kind = "shell"
+description = "Empties the state's feedback before each merge of origin/main."
+needs = ["sync"]
+run = ["echo 'feedback=[]' >> \"$LOOPRAIL_STATE_UPDATES\""]
+
+[[step.merge]]
+kind = "looprail"
+description = "Merges origin/main into the ticket branch when main moved, commits the merge, or keeps what the coder must fix in it in the state's feedback."
+needs = ["merge-round"]
+for_each = "{{ steps.ticket.outputs.items }}"
+looprail = ".agents/looprails/merge-main.toml"
+state_update = { append = [{ feedback = "{{ outputs.feedback }}" }] }
+
+[[step.resolve-round]]
+kind = "shell"
+description = "Hands the coder the task and the merge's feedback, or nothing when the merge left none."
+needs = ["merge"]
+run = [
+  '''jq --arg task {{ steps.ticket.outputs.task }} --arg worktree {{ steps.ticket.outputs.worktree }} '{items: (if (.feedback | length) == 0 then [] else [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n"))}] end)}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+]
+outputs = {
+  items = {
+    type = "list",
+    description = "One item with the task, the worktree and the merge's feedback, which implement takes as inputs; empty when the merge left none.",
+    items = {
+      task = { type = "string" },
+      worktree = { type = "string" },
+      feedback = { type = "string" }
+    }
+  }
+}
+
+[[step.resolve]]
+kind = "looprail"
+description = "The coder fixes what the merge left, until every check passes."
+needs = ["resolve-round"]
+for_each = "{{ steps.resolve-round.outputs.items }}"
+looprail = ".agents/looprails/implement.toml"
+
+[[step.merged]]
+kind = "shell-gate"
+description = "Passes when the merge was committed, and otherwise sends the run back to merge, which commits the merge the coder finished."
+needs = ["resolve"]
+run = ["test \"$(jq '.feedback | length' $LOOPRAIL_STATE)\" = 0"]
+accept_exit = [0]
+on_fail = "merge-round"
+max_loops = 3
+
+[[step.land]]
+kind = "shell"
+description = "Pushes the ticket branch, marks the pull request ready and merges it into main, the only merge that closes the issue, and deletes the branch on origin."
+needs = ["merged"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = ["looprail-dev pr merge {{ steps.draft.outputs.url }}"]
+on_fail = "merge-round"
+max_loops = 2
+
+[[step.cleanup]]
+kind = "shell"
+description = "Removes the ticket branch's worktree and branch once the branch is merged into origin/main, leaving the local main and the main checkout alone."
+needs = ["land"]
+run = ["looprail-dev worktree remove {{ steps.ticket.outputs.worktree }}"]
+
+[outputs.pr]
+description = "The merged pull request's URL, which closed the issue."
+from = "{{ steps.draft.outputs.url }}"

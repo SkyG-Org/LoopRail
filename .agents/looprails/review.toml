@@ -29,8 +29,14 @@ summary = {
 }
 base = {
   type = "string",
-  description = "The commit the diff starts from; empty diffs against where the worktree left main.",
+  description = "The commit the diff starts from; empty diffs against where the worktree left the remote branch.",
   default = ""
+}
+remote = {
+  type = "string",
+  description = "The remote branch the change leaves and merges into, which the diff leaves out the changes of.",
+  min_length = 1,
+  default = "origin/main"
 }
 
 # ===============
@@ -97,7 +103,7 @@ kind = "shell"
 description = "Writes the worktree's change since base, or since it left main with no base, committed or not, as one diff."
 cwd = "{{ inputs.worktree }}"
 run = [
-  "looprail-dev diff --base {{ inputs.base }} > \"$LOOPRAIL_OUTPUTS.patch\"",
+  "looprail-dev diff {{ inputs.remote }} --base {{ inputs.base }} > \"$LOOPRAIL_OUTPUTS.patch\"",
   "jq -Rs '{diff: .}' \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {
