@@ -35,21 +35,21 @@ feedback = {
 [agents.coder]
 lifetime = "item"
 llm = [
-    {
-        provider = "claude",
-        model = "claude-sonnet-5-5",
-        config = { effort = "high" }
-    },
-    {
-      provider = "codex",
-      model = "gpt-6.2-astra",
-      config = { reasoning_effort = "high" }
-    },
-    {
-      provider = "grok",
-      model = "grok-4.7",
-      config = { reasoning_effort = "high" }
-    },
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = { effort = "high" }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = { reasoning_effort = "high" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.7",
+    config = { reasoning_effort = "high" }
+  },
 ]
 
 [agents.operator]
@@ -74,9 +74,9 @@ description = "What the coder needs from a person and why, when it stopped witho
 type = "list"
 description = "The checks and tests that failed, each with its name and its output as its report."
 items = {
-    name = { type = "string" },
-    status = { type = "enum", values = ["passed", "failed"] },
-    report = { type = "string" }
+  name = { type = "string" },
+  status = { type = "enum", values = ["passed", "failed"] },
+  report = { type = "string" }
 }
 
 # ===============
@@ -87,20 +87,18 @@ items = {
 kind = "agent"
 description = "The coder implements the task, or fixes the feedback."
 cwd = "{{ inputs.worktree }}"
-agent = {
-  name = "coder"
-}
+agent = { name = "coder" }
 brief = "briefs/implement-code.md"
 outputs = {
-    summary = {
-      type = "string",
-      description = "What the coder changed and why.",
-      min_length = 1
-    },
-    blocked = {
-      type = "string",
-      description = "What the coder needs from a person and why, or an empty string if the task is unblocked."
-    }
+  summary = {
+    type = "string",
+    description = "What the coder changed and why.",
+    min_length = 1
+  },
+  blocked = {
+    type = "string",
+    description = "What the coder needs from a person and why, or an empty string if the task is unblocked."
+  }
 }
 
 [[step.unblocked]]
@@ -122,9 +120,7 @@ kind = "looprail"
 description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
 needs = ["auto-fixes"]
 looprail = ".agents/looprails/checks.toml"
-state_update = {
-    set = { failures = "{{ outputs.failures }}" }
-}
+state_update = { set = { failures = "{{ outputs.failures }}" } }
 
 [[step.passing]]
 kind = "shell-gate"

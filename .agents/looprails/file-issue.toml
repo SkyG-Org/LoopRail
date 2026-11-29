@@ -1,0 +1,295 @@
+# ===============
+# General Data
+# ===============
+#
+# Needs only gh, logged in with the project scope, and jq, so it runs in any
+# checkout of the repository without looprail-dev. The issue field and
+# project ids are those of SkyG-Org/Looprail and its Looprails: Roadmap
+# project (https://github.com/orgs/SkyG-Org/projects/15).
+[metadata]
+name = "file_issue"
+description = "Files one GitHub issue: looks for open duplicates, rates its effort and priority, creates it with its type and area labels and issue type, sets its Priority and Effort issue fields, and puts a follow-up or needs-scoping issue on the project."
+spec_version = "0.6.0"
+
+[config]
+enable_nix = true
+
+[inputs.static]
+title = {
+  type = "string",
+  description = "The issue's title, in one line.",
+  min_length = 1
+}
+body = {
+  type = "string",
+  description = "The issue's body, with the Summary, Why, Where, Proposal and Acceptance criteria sections the github-issues skill gives.",
+  min_length = 1
+}
+area = {
+  type = "enum",
+  description = "What the issue is about, labelled area: <area>: engine (the run engine and flow), spec (the file format, load rules and LRPs), cli (the looprail command line), web (render and the web pages), mcp (the MCP server), agents (harnesses and providers), install (looprail install and its targets), telemetry, docs (docs only) or repo-quality (this repo's dev tooling, CI, checks and looprails).",
+  values = [
+    "engine",
+    "spec",
+    "cli",
+    "web",
+    "mcp",
+    "agents",
+    "install",
+    "telemetry",
+    "docs",
+    "repo-quality"
+  ]
+}
+type = {
+  type = "enum",
+  description = "The kind of issue, which picks its labels and issue type: bug, feature, chore, follow-up (the follow-ups a review left) or needs-scoping (work still to be scoped).",
+  values = ["bug", "feature", "chore", "follow-up", "needs-scoping"]
+}
+urgent = {
+  type = "bool",
+  description = "Whether the issue is filed with the Priority Urgent instead of the one the priority agent rates.",
+  default = false
+}
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.issue-duplicates]
+lifetime = "step"
+llm = [
+  { command = ["cmd", "acp"], model = "z-ai/glm-5.3-flash" },
+  { provider = "claude", model = "claude-haiku-5-5" },
+]
+
+[agents.issue-effort]
+lifetime = "step"
+llm = [
+  { command = ["cmd", "acp"], model = "deepseek/deepseek-v4.1-flash" },
+  { provider = "claude", model = "claude-haiku-5-5" },
+]
+
+[agents.issue-priority]
+lifetime = "step"
+llm = [
+  { command = ["cmd", "acp"], model = "deepseek/deepseek-v4.1-flash" },
+  { provider = "claude", model = "claude-haiku-5-5" },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.related]
+type = "string"
+description = "The open issues the new one overlaps, as a Markdown list, filed under Related issues; empty when none does."
+
+[state.effort]
+type = "enum"
+description = "The Effort the issue is filed with."
+values = ["High", "Medium", "Low"]
+default = "Medium"
+
+[state.priority]
+type = "enum"
+description = "The Priority the issue is filed with."
+values = ["Urgent", "High", "Medium", "Low"]
+default = "Medium"
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.duplicates]]
+kind = "agent"
+description = "Searches the open issues for ones that overlap the new one in topic, symptom or proposed change."
+agent = { name = "issue-duplicates" }
+brief = "briefs/file-issue-duplicates.md"
+outputs = {
+  found = {
+    type = "bool",
+    description = "Whether any open issue overlaps the new one."
+  },
+  related = {
+    type = "string",
+    description = "The overlapping open issues as a Markdown list, one line each: #<n> (open) <full link>, then why it overlaps. Empty when found is false."
+  }
+}
+state_update = { set = { related = "{{ outputs.related }}" } }
+
+[[step.vet]]
+kind = "human"
+description = "Asks a person whether to file the issue anyway, listing the open issues it may duplicate, unless it is a follow-up or nothing overlaps."
+needs = ["duplicates"]
+when = "{{ steps.duplicates.outputs.found && inputs.type != 'follow-up' }}"
+ask = "The new issue {{ inputs.title }} may overlap these open issues:\n\n{{ state.related }}\n\nAnswer file to file it anyway, with them under Related issues, or stop to file nothing."
+choices = ["file", "stop"]
+
+[[step.rate-effort]]
+kind = "agent"
+description = "Rates the issue's effort from its title and body alone."
+agent = { name = "issue-effort" }
+brief = "briefs/file-issue-effort.md"
+outputs = {
+  effort = {
+    type = "enum",
+    description = "The issue's effort: Low (hours, one file), Medium (about a day) or High (multi-day).",
+    values = ["High", "Medium", "Low"]
+  }
+}
+state_update = { set = { effort = "{{ outputs.effort }}" } }
+
+[[step.rate-priority]]
+kind = "agent"
+description = "Rates the issue's priority from its title and body alone, with UX and app stability first, unless it is urgent."
+when = "{{ inputs.urgent == false }}"
+agent = { name = "issue-priority" }
+brief = "briefs/file-issue-priority.md"
+outputs = {
+  priority = {
+    type = "enum",
+    description = "The issue's priority: High, Medium or Low, never Urgent.",
+    values = ["High", "Medium", "Low"]
+  }
+}
+state_update = { set = { priority = "{{ outputs.priority }}" } }
+
+[[step.urgent]]
+kind = "shell"
+description = "Sets the state's priority to Urgent for an urgent issue."
+when = "{{ inputs.urgent }}"
+run = ["echo priority=Urgent >> \"$LOOPRAIL_STATE_UPDATES\""]
+
+[[step.file]]
+kind = "shell"
+description = "Creates the issue with its type's labels and issue type and its area's label, made when the repository lacks it, and the overlapping issues under Related issues."
+needs = ["vet", "rate-effort", "rate-priority", "urgent"]
+run = [
+  '''
+set -e
+TITLE={{ inputs.title }}
+BODY={{ inputs.body }}
+AREA={{ inputs.area }}
+TYPE={{ inputs.type }}
+RELATED={{ state.related }}
+case "$TYPE" in
+  bug) LABELS=bug ISSUE_TYPE=Bug ;;
+  feature) LABELS=feature ISSUE_TYPE=Feature ;;
+  chore) LABELS=chore ISSUE_TYPE=Task ;;
+  follow-up) LABELS=chore,followup ISSUE_TYPE=Task ;;
+  needs-scoping) LABELS="chore,needs: scoping" ISSUE_TYPE=Task ;;
+esac
+case "$AREA" in
+  engine) ABOUT="The run engine and flow" ;;
+  spec) ABOUT="The file format, load rules and LRPs" ;;
+  cli) ABOUT="The looprail command line" ;;
+  web) ABOUT="Render and the web pages" ;;
+  mcp) ABOUT="The MCP server" ;;
+  agents) ABOUT="Harnesses and providers" ;;
+  install) ABOUT="looprail install and its targets" ;;
+  telemetry) ABOUT="Telemetry" ;;
+  docs) ABOUT="Docs only" ;;
+  repo-quality) ABOUT="This repo's dev tooling, CI, checks and looprails" ;;
+esac
+LABEL="area: $AREA"
+has_label() { gh label list --limit 500 --json name --jq '.[].name' | grep -qxF "$LABEL"; }
+has_label || gh label create "$LABEL" --description "$ABOUT" --color 1d76db || has_label
+if [ -n "$RELATED" ]; then BODY=$(printf '%s\n\n## Related issues\n\n%s' "$BODY" "$RELATED"); fi
+URL=$(gh issue create --title "$TITLE" --body "$BODY" --label "$LABELS" --label "$LABEL" --type "$ISSUE_TYPE" | tail -n 1)
+jq -n --arg url "$URL" '{url: $url, number: ($url | split("/") | last | tonumber)}' > "$LOOPRAIL_OUTPUTS"
+'''
+]
+outputs = {
+  url = {
+    type = "string",
+    description = "The issue's full link.",
+    min_length = 1
+  },
+  number = { type = "int", description = "The issue's number.", min = 1 }
+}
+
+[[step.fields]]
+kind = "shell"
+description = "Sets the issue's Priority and Effort issue fields through GraphQL, which gh has no command for, and fails unless they read back as set."
+needs = ["file"]
+run = [
+  '''
+set -e
+NUMBER={{ steps.file.outputs.number }}
+PRIORITY={{ state.priority }}
+EFFORT={{ state.effort }}
+case "$PRIORITY" in
+  Urgent) P=IFSSO_kgDOBSlXVQ ;;
+  High) P=IFSSO_kgDOBSlXVg ;;
+  Medium) P=IFSSO_kgDOBSlXWA ;;
+  Low) P=IFSSO_kgDOBSlXWw ;;
+esac
+case "$EFFORT" in
+  High) E=IFSSO_kgDOBSlXYA ;;
+  Medium) E=IFSSO_kgDOBSlXYQ ;;
+  Low) E=IFSSO_kgDOBSlXZQ ;;
+esac
+NODE=$(gh issue view "$NUMBER" --json id --jq .id)
+gh api graphql -H 'GraphQL-Features: issue_fields' -f query="mutation { setIssueFieldValue(input: { issueId: \"$NODE\", issueFields: [{ fieldId: \"IFSS_kgDOAvK2_Q\", singleSelectOptionId: \"$P\" }, { fieldId: \"IFSS_kgDOAvK3BQ\", singleSelectOptionId: \"$E\" }] }) { issue { number } } }" > /dev/null
+gh api graphql -H 'GraphQL-Features: issue_fields' -f query="{ node(id: \"$NODE\") { ... on Issue { issueFieldValues(first: 20) { nodes { ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } } } } } }" --jq '[.data.node.issueFieldValues.nodes[] | select(.field.name != null) | {(.field.name): .name}] | add // {} | {priority: .Priority, effort: .Effort}' > "$LOOPRAIL_OUTPUTS"
+jq -e --arg p "$PRIORITY" --arg e "$EFFORT" '.priority == $p and .effort == $e' "$LOOPRAIL_OUTPUTS" > /dev/null || { echo "#$NUMBER reads back as $(cat "$LOOPRAIL_OUTPUTS"), not Priority $PRIORITY and Effort $EFFORT." >&2; exit 1; }
+'''
+]
+outputs = {
+  priority = {
+    type = "enum",
+    description = "The Priority the issue now shows.",
+    values = ["Urgent", "High", "Medium", "Low"]
+  },
+  effort = {
+    type = "enum",
+    description = "The Effort the issue now shows.",
+    values = ["High", "Medium", "Low"]
+  }
+}
+
+[[step.status]]
+kind = "shell"
+description = "Puts a follow-up on the project with the Status Follow Up and a needs-scoping issue with the Status Needs Scoping; the other types stay off it."
+needs = ["fields"]
+when = "{{ inputs.type == 'follow-up' || inputs.type == 'needs-scoping' }}"
+run = [
+  '''
+set -e
+URL={{ steps.file.outputs.url }}
+TYPE={{ inputs.type }}
+case "$TYPE" in
+  follow-up) OPTION=8f5ac150 ;;
+  needs-scoping) OPTION=078534ff ;;
+esac
+ITEM=$(gh project item-add 15 --owner SkyG-Org --url "$URL" --format json --jq .id)
+gh project item-edit --id "$ITEM" --project-id PVT_kwDOFQMrd84BsrHG --field-id PVTSSF_lADOFQMrd84BsrHGzhq4JF8 --single-select-option-id "$OPTION" > /dev/null
+'''
+]
+
+[outputs.url]
+description = "The issue's full link."
+from = "{{ steps.file.outputs.url }}"
+
+[outputs.number]
+description = "The issue's number."
+from = "{{ steps.file.outputs.number }}"
+
+[outputs.priority]
+description = "The Priority the issue was given."
+from = "{{ steps.fields.outputs.priority }}"
+
+[outputs.effort]
+description = "The Effort the issue was given."
+from = "{{ steps.fields.outputs.effort }}"

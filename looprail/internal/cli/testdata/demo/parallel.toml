@@ -18,10 +18,7 @@ max_parallel = 3
 [[step.split]]
 kind = "agent"
 description = "Haiku splits the request into six sub-asks."
-agent = {
-  command = ["claude-agent-acp"],
-  model = "haiku"
-}
+agent = { command = ["claude-agent-acp"], model = "haiku" }
 brief = "split.md"
 on_fail = "split"
 max_loops = 2
@@ -35,15 +32,7 @@ count = {
 items = {
   type = "list",
   description = "The sub-asks, numbered from 1.",
-  items = {
-    id = {
-      type = "int"
-    },
-    ask = {
-      type = "string",
-      min_length = 1
-    }
-  }
+  items = { id = { type = "int" }, ask = { type = "string", min_length = 1 } }
 }
 
 [[step.each]]

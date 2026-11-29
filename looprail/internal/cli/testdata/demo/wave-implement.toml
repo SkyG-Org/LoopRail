@@ -42,14 +42,7 @@ wave = {
 items = {
   type = "list",
   description = "One item with the wave's number and its tasks as a JSON list, which wave-tasks takes as inputs; empty when every wave is merged.",
-  items = {
-    wave = {
-      type = "int"
-    },
-    tasks = {
-      type = "string"
-    }
-  }
+  items = { wave = { type = "int" }, tasks = { type = "string" } }
 }
 
 [[step.w]]

@@ -28,7 +28,6 @@ summary = {
   default = ""
 }
 
-
 # ===============
 # Agent Setup
 # ===============
@@ -39,53 +38,38 @@ llm = [
   {
     provider = "claude",
     model = "claude-sonnet-5-5",
-    config = {
-      effort = "high"
-    }
+    config = { effort = "high" }
   },
   {
     provider = "codex",
     model = "gpt-6.2-sol",
-    config = {
-      reasoning_effort = "high"
-    }
+    config = { reasoning_effort = "high" }
   },
   {
     provider = "grok",
     model = "grok-4.6",
-    config = {
-      reasoning_effort = "high"
-    }
+    config = { reasoning_effort = "high" }
   },
 ]
 
 [agents.auditor]
 lifetime = "step"
 llm = [
-  {
-    command = ["cmd", "acp"],
-    model = "deepseek/deepseek-v4.1-flash-fast"
-  },
+  { command = ["cmd", "acp"], model = "deepseek/deepseek-v4.1-flash-fast" },
   {
     provider = "claude",
     model = "claude-sonnet-5-5",
-    config = {
-      effort = "medium"
-    }
+    config = { effort = "medium" }
   },
   {
     provider = "codex",
     model = "gpt-6.2-sol",
-    config = {
-      reasoning_effort = "medium"
-    }
+    config = { reasoning_effort = "medium" }
   },
   {
     provider = "grok",
     model = "grok-4.6",
-    config = {
-      reasoning_effort = "medium"
-    }
+    config = { reasoning_effort = "medium" }
   },
 ]
 
@@ -98,7 +82,6 @@ model = "thinkingmachines/inkling-2-mini"
 
 [operator]
 agent = { name = "operator" }
-
 
 # ===============
 # Actual Loop
@@ -113,10 +96,10 @@ run = [
   "jq -Rs '{diff: .}' \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {
-    diff = {
-      type = "string",
-      description = "The diff of the worktree against the commit where it left main."
-    }
+  diff = {
+    type = "string",
+    description = "The diff of the worktree against the commit where it left main."
+  }
 }
 
 [[step.review]]
@@ -124,23 +107,18 @@ kind = "agent"
 description = "The reviewer reads the change and lists what it finds, changing nothing."
 needs = ["diff"]
 cwd = "{{ inputs.worktree }}"
-agent = {
-  name = "reviewer"
-}
+agent = { name = "reviewer" }
 brief = "briefs/review.md"
 outputs = {
-    clean = {
-      type = "bool",
-      description = "Whether the review found nothing."
-    },
-    findings = {
-      type = "list",
-      description = "The problems the review found, each with a title and a body; empty when clean.",
-      items = {
-        title = { type = "string", min_length = 1 },
-        body = { type = "string", min_length = 1 }
-      }
+  clean = { type = "bool", description = "Whether the review found nothing." },
+  findings = {
+    type = "list",
+    description = "The problems the review found, each with a title and a body; empty when clean.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
     }
+  }
 }
 
 [[step.audit]]
@@ -149,35 +127,33 @@ description = "The auditor sorts the review's findings into must_fix, optional_f
 needs = ["review"]
 when = "{{ steps.review.outputs.clean == false }}"
 cwd = "{{ inputs.worktree }}"
-agent = {
-  name = "auditor"
-}
+agent = { name = "auditor" }
 brief = "briefs/audit.md"
 outputs = {
-    must_fix = {
-      type = "list",
-      description = "The findings that break the change or what it is for, fixed before the change goes on.",
-      items = {
-        title = { type = "string", min_length = 1 },
-        body = { type = "string", min_length = 1 }
-      }
-    },
-    optional_fix = {
-      type = "list",
-      description = "The findings that are real but nice to have, left for a follow-up.",
-      items = {
-        title = { type = "string", min_length = 1 },
-        body = { type = "string", min_length = 1 }
-      }
-    },
-    ignore = {
-      type = "list",
-      description = "The findings that are dropped, each with why.",
-      items = {
-        title = { type = "string", min_length = 1 },
-        body = { type = "string", min_length = 1 }
-      }
+  must_fix = {
+    type = "list",
+    description = "The findings that break the change or what it is for, fixed before the change goes on.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
     }
+  },
+  optional_fix = {
+    type = "list",
+    description = "The findings that are real but nice to have, left for a follow-up.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
+    }
+  },
+  ignore = {
+    type = "list",
+    description = "The findings that are dropped, each with why.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
+    }
+  }
 }
 
 [outputs.must_fix]

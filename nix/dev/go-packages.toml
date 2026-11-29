@@ -8,15 +8,37 @@ generator = "./cmd/looprail-gen"
 
 # Inputs of the HTML guide, relative to the checkout. A directory includes its descendants.
 page_sources = [
-  "README.md", "docs/quickstart.md", "docs/glossary.md", "docs/examples.md", "docs/examples",
-  "docs/running.md", "docs/web-server.md", "docs/cli.md", "docs/operator.md", "docs/run-folder.md",
-  "docs/looprail-install.md", "docs/telemetry.md", "assets/diagrams", "assets/looprails.svg",
-  "looprail/PROTOCOL.md", "looprail/MCP.md", "looprail/go.mod", "looprail/go.sum",
-  "looprail/cmd/looprail-gen", "looprail/internal/docgen", "looprail/internal/spec",
-  "looprail/internal/agent/harness/recipes.go", "looprail/internal/run/kinds/shell.go",
-  "looprail/internal/run/engine/engine.go", "looprail/internal/run/supervisor/supervisor.go",
-  "looprail/internal/front/std", "looprail/internal/front/events", "looprail/internal/front/mcpserver", "looprail/internal/telemetry",
-  "looprail/internal/front/render/favicon.go", "looprail/internal/front/render/assets/favicon.svg",
+  "README.md",
+  "docs/quickstart.md",
+  "docs/glossary.md",
+  "docs/examples.md",
+  "docs/examples",
+  "docs/running.md",
+  "docs/web-server.md",
+  "docs/cli.md",
+  "docs/operator.md",
+  "docs/run-folder.md",
+  "docs/looprail-install.md",
+  "docs/telemetry.md",
+  "assets/diagrams",
+  "assets/looprails.svg",
+  "looprail/PROTOCOL.md",
+  "looprail/MCP.md",
+  "looprail/go.mod",
+  "looprail/go.sum",
+  "looprail/cmd/looprail-gen",
+  "looprail/internal/docgen",
+  "looprail/internal/spec",
+  "looprail/internal/agent/harness/recipes.go",
+  "looprail/internal/run/kinds/shell.go",
+  "looprail/internal/run/engine/engine.go",
+  "looprail/internal/run/supervisor/supervisor.go",
+  "looprail/internal/front/std",
+  "looprail/internal/front/events",
+  "looprail/internal/front/mcpserver",
+  "looprail/internal/telemetry",
+  "looprail/internal/front/render/favicon.go",
+  "looprail/internal/front/render/assets/favicon.svg",
   "looprail/lrinfo",
 ]
 
@@ -33,37 +55,36 @@ generated = [
     run = "^(TestSpecMatchesTheCommittedFiles|TestNoTrackedFileHoldsTheRetiredName)$",
     packages = ["./internal/cli"]
   },
-  {
-    packages = ["./internal/docgen/guidedoc"]
-  },
+  { packages = ["./internal/docgen/guidedoc"] },
 ]
 format = [
   {
-    packages = ["./internal/docgen/specdoc", "./internal/spec/rules", "./internal/spec", "./internal/spec/tmpl", "./internal/spec/lrp"]
+    packages = [
+      "./internal/docgen/specdoc",
+      "./internal/spec/rules",
+      "./internal/spec",
+      "./internal/spec/tmpl",
+      "./internal/spec/lrp"
+    ]
   },
 ]
-std = [{
-  packages = ["./internal/front/std", "./internal/front/events"]
-}]
-parity = [{
-  skip = "^TestTheSameRunShowsTheSameFacts$",
-  packages = ["./internal/front/parity"]
-}]
-mcp = [{
-  packages = ["./internal/front/mcpserver"]
-}]
-acp = [{
-  skip = "^(TestClaude|TestACPContract)",
-  packages = ["./internal/agent/harness"]
-}]
-shell = [{
-  run = "^TestShell",
-  packages = ["./internal/run/kinds"]
-}]
-web = [
+std = [{ packages = ["./internal/front/std", "./internal/front/events"] }]
+parity = [
   {
-    packages = ["./internal/front/render"]
-  },
+    skip = "^TestTheSameRunShowsTheSameFacts$",
+    packages = ["./internal/front/parity"]
+  }
+]
+mcp = [{ packages = ["./internal/front/mcpserver"] }]
+acp = [
+  {
+    skip = "^(TestClaude|TestACPContract)",
+    packages = ["./internal/agent/harness"]
+  }
+]
+shell = [{ run = "^TestShell", packages = ["./internal/run/kinds"] }]
+web = [
+  { packages = ["./internal/front/render"] },
   {
     run = "^(TestRender|TestWebServesAWaitingRun|TestStatusWebPageDraws|TestStatusWebShowsWhatRunWebShows|TestStatusWebShowsAFailureAsRunWebDoes)",
     packages = ["./internal/cli"]
@@ -73,25 +94,75 @@ web = [
 # Repo files that a package's tests read, besides the package that owns them,
 # for looprail-dev test affected. A key ending in / covers everything below it.
 [read_by_tests]
-"looprail/internal/front/render/testdata/live-prelude.js" = ["looprail/internal/cli", "looprail/internal/front/parity", "looprail/internal/front/web"]
-"looprail/internal/front/render/testdata/live-parity.js" = ["looprail/internal/front/parity"]
+"looprail/internal/front/render/testdata/live-prelude.js" = [
+  "looprail/internal/cli",
+  "looprail/internal/front/parity",
+  "looprail/internal/front/web"
+]
+"looprail/internal/front/render/testdata/live-parity.js" = [
+  "looprail/internal/front/parity"
+]
 "looprail/internal/front/render/assets/" = ["looprail/internal/front/parity"]
 "looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
-"docs/looprail-install.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/running.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/web-server.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/cli.md" = ["looprail/internal/cli", "looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/run-folder.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/operator.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/telemetry.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/quickstart.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/glossary.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/examples.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"docs/examples/" = ["looprail/internal/docgen/guidedoc", "looprail/internal/docgen/specdoc", "looprail/internal/front/render"]
+"docs/looprail-install.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/running.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/web-server.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/cli.md" = [
+  "looprail/internal/cli",
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/run-folder.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/operator.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/telemetry.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/quickstart.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/glossary.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/examples.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/examples/" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/docgen/specdoc",
+  "looprail/internal/front/render"
+]
 "docs/spec/" = ["looprail/internal/cli"]
-"README.md" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"assets/looprails.svg" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
-"assets/diagrams/" = ["looprail/internal/docgen/guidedoc", "looprail/internal/front/render"]
+"README.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"assets/looprails.svg" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"assets/diagrams/" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
 "site/" = ["looprail/internal/front/render"]
 "looprail/internal/docgen/" = ["looprail/internal/front/render"]
 "nix/packages/install.sh" = ["looprail/internal/front/render"]

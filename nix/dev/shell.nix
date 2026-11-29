@@ -40,6 +40,7 @@ pkgs.mkShell {
     git
     gh
     nixpkgs-fmt
+    tombi
     looprail
     looprailDev
     # The nushell looprail-dev runs on, so `nu` and the tooling check match it.

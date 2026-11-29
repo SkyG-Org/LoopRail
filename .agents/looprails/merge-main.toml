@@ -45,9 +45,9 @@ agent = { name = "operator" }
 type = "list"
 description = "The checks and tests that failed on a clean merge, each with its name and its output as its report."
 items = {
-    name = { type = "string" },
-    status = { type = "enum", values = ["passed", "failed"] },
-    report = { type = "string" }
+  name = { type = "string" },
+  status = { type = "enum", values = ["passed", "failed"] },
+  report = { type = "string" }
 }
 
 # ===============
@@ -60,17 +60,12 @@ description = "With merge_main, commits a merge the coder finished, or commits t
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev merge start {{ inputs.merge_main }} > $LOOPRAIL_OUTPUTS"]
 outputs = {
-    conflicted = {
-      type = "bool",
-      description = "Whether the merge conflicted."
-    },
-    clean = {
-      type = "list",
-      description = "One item, the checkout, when the merge went through and is open; otherwise empty.",
-      items = {
-        worktree = { type = "string" }
-      }
-    }
+  conflicted = { type = "bool", description = "Whether the merge conflicted." },
+  clean = {
+    type = "list",
+    description = "One item, the checkout, when the merge went through and is open; otherwise empty.",
+    items = { worktree = { type = "string" } }
+  }
 }
 
 [[step.auto-fixes]]
@@ -86,25 +81,25 @@ description = "Runs the checks and the tests on a clean merge, and keeps what fa
 needs = ["auto-fixes"]
 for_each = "{{ steps.merge.outputs.clean }}"
 looprail = ".agents/looprails/checks.toml"
-state_update = {
-    append = [{ failures = "{{ outputs.failures }}" }]
-}
+state_update = { append = [{ failures = "{{ outputs.failures }}" }] }
 
 [[step.settle]]
 kind = "shell"
 description = "Commits a clean merge every check passed on, or hands back what the coder must fix when the merge conflicted or broke a check."
 needs = ["checks"]
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev merge settle {{ inputs.merge_main }} {{ steps.merge.outputs.conflicted }} > $LOOPRAIL_OUTPUTS"]
+run = [
+  "looprail-dev merge settle {{ inputs.merge_main }} {{ steps.merge.outputs.conflicted }} > $LOOPRAIL_OUTPUTS"
+]
 outputs = {
-    feedback = {
-      type = "list",
-      description = "What the coder must fix in the open merge, each with a title and a body; empty when the merge was committed or there was none.",
-      items = {
-        title = { type = "string", min_length = 1 },
-        body = { type = "string", min_length = 1 }
-      }
+  feedback = {
+    type = "list",
+    description = "What the coder must fix in the open merge, each with a title and a body; empty when the merge was committed or there was none.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
     }
+  }
 }
 
 [outputs.feedback]

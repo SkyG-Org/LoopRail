@@ -52,6 +52,14 @@ export def --wrapped git-files [top: path, ...args: string] {
   $result.stdout | split row (char nul) | where {|p| $p != "" }
 }
 
+export def sanitize-branch [branch: string] {
+  let name = $branch | str replace --all --regex '[^A-Za-z0-9._-]+' '-' | str replace --all --regex '^[-.]+|[-.]+$' ''
+  if ($name | is-empty) {
+    error make --unspanned { msg: $"($branch) has no characters a folder name can use" }
+  }
+  $name
+}
+
 export def merging [top: path] {
   (^git -C $top rev-parse -q --verify MERGE_HEAD | complete).exit_code == 0
 }
@@ -86,3 +94,18 @@ export def --wrapped git-locked [...args: string] {
 }
 
 export def failure-dir [top: path] { $top | path join .tmp checks }
+
+export def work-branch [top: path] {
+  let branch = ^git -C $top branch --show-current | str trim
+  if $branch in ["" "main"] {
+    error make --unspanned { msg: $"($top) is not on a work branch; nothing is pushed." }
+  }
+  $branch
+}
+
+# Pushes the current branch to its own name on origin, never to main.
+export def push-branch [top: path] {
+  let branch = work-branch $top
+  git-locked -C $top push --quiet --no-verify origin $"($branch):refs/heads/($branch)" | ignore
+  print --stderr $"Pushed ($branch)."
+}
