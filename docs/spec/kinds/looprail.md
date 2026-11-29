@@ -5,7 +5,7 @@
 Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. Its steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`. See [Looprail steps](#looprail-steps).
 
 - **Needs:** `kind`, `description` and `looprail`.
-- **May set:** `override`, and of the fields every kind shares, `needs` and `for_each`.
+- **May set:** `override`, and of the fields every kind shares, `needs`, `for_each` and `state_update`.
 - **May not set:** `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`, nor any field of another kind.
 - **Declares outputs:** no.
 - **Sets outputs itself:** none.
@@ -21,6 +21,7 @@ A looprail step runs another looprail file.
 - **Failure.** A looprail that fails fails its item.
 - **Limits.** The step takes no slot of the [limits](../limits.md). The looprail's steps share this run's slots.
 - **Outputs.** The step declares none. Its outputs are the `[outputs]` of the looprail it runs: see [Looprail outputs](../looprail-outputs.md).
+- **State.** Its `state_update` puts those outputs into the state of this file, not the looprail's: see [State from outputs](../state.md#state-from-outputs).
 - **Not allowed:** `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`, and `outputs`.
 
 ## Inputs of the looprail
@@ -51,7 +52,9 @@ Written as `[[step.<name>.override]]`, after its `[[step.<name>]]`.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `match` | table of `<field>` to any value | yes | [0.1.0](../proposals/0015.md) | The fields of the `for_each` item the override applies to: every key must equal the item's field of that name, numbers by value and strings and booleans exactly. The item comes from the list `for_each` goes over in this file, not from the looprail the step runs, so a field may be one only `match` reads. An item missing the field, or that is not an object, does not match. Must not be empty. Each value is a string, a number, or true or false. |
-| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0015.md) | The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins. |
+| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0015.md) | The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for; an inline agent is deprecated, so name one. When several overrides match an item, the last one wins. |
+
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
 
 <a id="example-looprail-step"></a>**A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches. `hard` is a field of the plan's items that only `match` reads, not an input of change.toml, so issue 1 runs with the override's agent and issue 2 with change.toml's own.** (`looprail-step`) Loads.
 

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
@@ -108,12 +109,20 @@ func startWebWith(t *testing.T, ctx context.Context, front frontWrap, args ...st
 // itself.
 func startWebHooks(t *testing.T, ctx context.Context, h webHooks, args ...string) *webRun {
 	t.Helper()
+	return startWebAsking(t, ctx, h, true, args...)
+}
+
+// startWebAsking is startWebHooks that skips the confirmation, as --yes
+// does, only when yes is set.
+func startWebAsking(t *testing.T, ctx context.Context, h webHooks, yes bool, args ...string) *webRun {
+	t.Helper()
 	urls := make(chan string, 1)
 	r := &webRun{t: t, done: make(chan webResult, 1)}
 	opts, err := parseRunArgs(append([]string{"--web"}, args...), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
+	opts.yes = yes
 	go func() {
 		var stderr lockedBuffer
 		h.open = func(string) error { return errors.New("no browser here") }
@@ -505,8 +514,8 @@ func TestWebServesAWaitingRun(t *testing.T) {
 		}
 		page, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if !bytes.Contains(page, []byte(`class="rundir"`)) || !bytes.Contains(page, []byte(`class="runcheckpoint"`)) {
-			t.Errorf("the page has no place for the run folder and checkpoint")
+		if !bytes.Contains(page, []byte(`class="runchips"`)) || !bytes.Contains(page, []byte(`chip('checkpoint', 'the checkpoint')`)) {
+			t.Errorf("the page has no chips for the run folder and checkpoint")
 		}
 		if !bytes.Contains(page, []byte("Served by looprail run --web from")) || !bytes.Contains(page, []byte(`id="theme-toggle"`)) {
 			t.Error("run --web did not serve the live Line page")
@@ -516,6 +525,13 @@ func TestWebServesAWaitingRun(t *testing.T) {
 		dir, _ := run["dir"].(string)
 		if !filepath.IsAbs(dir) || filepath.Base(dir) != "run" || run["checkpoint"] != filepath.Join(dir, "checkpoint.json") {
 			t.Errorf("snapshot run %v", run)
+		}
+		st, err := rundir.Read(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Project == "" || run["root"] != st.Project {
+			t.Errorf("the run's root is %v, not the Project its record names, %q", run["root"], st.Project)
 		}
 	})
 	if code, _ := r.post(map[string]any{"id": q["id"], "text": "yes"}); code != http.StatusOK {
@@ -658,5 +674,17 @@ run = ["true"]
 	}
 	if res := r.exit(); res.code != 0 {
 		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
+	}
+}
+
+func TestPrintOutputsWritesTheOutputsOnlyWhenThereAreSome(t *testing.T) {
+	var b strings.Builder
+	printOutputs(&b, nil)
+	if b.Len() != 0 {
+		t.Errorf("no outputs wrote %q", b.String())
+	}
+	printOutputs(&b, map[string]any{"artifact": "out/app"})
+	if got := b.String(); !strings.Contains(got, "Outputs") || !strings.Contains(got, "artifact  out/app") {
+		t.Errorf("wrote %q", got)
 	}
 }

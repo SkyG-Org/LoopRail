@@ -5,7 +5,7 @@
 An agent that judges and changes nothing. Its prompt tells it to change no file; nothing enforces it for now, so it may make any tool call. Its JSON also holds `verdict`, its own output, and it passes, with `accepted` set, when the verdict equals the step's `accept`. Any other verdict rejects it.
 
 - **Needs:** `kind`, `description`, `agent`, `brief` and `accept`.
-- **May set:** `env` and `idle_limit`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** `env` and `idle_limit`, and of the fields every kind shares, `needs`, `for_each`, `state_update`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** yes, in `[step.<name>.outputs]`.
 - **Sets outputs itself:** `verdict`, a string, besides those it declares.
@@ -17,10 +17,12 @@ An agent-gate asks an agent to accept or reject.
 
 - It prompts its agent, and waits on background tasks, as an [`agent`](agent.md) step does.
 - It sets `{{ steps.<name>.accepted }}`.
-- It reads the run's [state](../state.md) through its references only, and gets no state tools.
+- It reads the run's [state](../state.md) through its references only, and gets no state tools. Its `state_update` may still put its outputs there when it ends, a rejection too.
 - It is asked to change nothing. looprail does not enforce this yet, and allows its tool calls as an agent step's.
 - A gate that rejects fails like any step.
 - Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](../failure.md#sending-a-rejection-ahead).
+
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
 
 <a id="example-agent-gate-review"></a>**A gate that reviews the change of the step before it, and sends a rejection back to it up to three times.** (`agent-gate-review`) Loads.
 
@@ -60,6 +62,70 @@ Fix it.
 
 ```markdown
 Review the change, and accept it or reject it.
+```
+
+<a id="example-state-from-a-gate"></a>**A person's answer kept as a string, and a review gate whose findings wait in the state for the coder it sends the run back to. The gate's update is applied when it rejects, before `code` runs again.** (`state-from-a-gate`) Loads.
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "review-loop"
+
+[state.direction]
+type = "string"
+description = "What the person asked for."
+
+[state.findings]
+type = "list"
+description = "What the last review asked to have fixed."
+items = { title = { type = "string" }, body = { type = "string" } }
+
+[[step.ask]]
+kind = "human"
+description = "Asks what to build."
+ask = "What should this change do?"
+state_update = {
+  set = { direction = "{{ outputs.answer }}" }
+}
+
+[[step.code]]
+kind = "agent"
+description = "Builds the change, or fixes the findings."
+needs = ["ask"]
+agent = { command = ["claude-agent-acp"] }
+brief = "code.md"
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change."
+needs = ["code"]
+agent = { command = ["claude-agent-acp"] }
+brief = "review.md"
+accept = "accept"
+on_fail = "code"
+max_loops = 3
+state_update = {
+  set = { findings = "{{ outputs.findings }}" }
+}
+
+[step.review.outputs]
+findings = {
+  type = "list",
+  description = "What needs fixing.",
+  items = { title = { type = "string" }, body = { type = "string" } }
+}
+```
+
+`code.md`:
+
+```markdown
+Build {{ state.direction }}. Read findings with state_get, and fix each one.
+```
+
+`review.md`:
+
+```markdown
+Review the change, and list what needs fixing.
 ```
 
 What this page sets out was brought in by [LRP-0009](../proposals/0009.md).

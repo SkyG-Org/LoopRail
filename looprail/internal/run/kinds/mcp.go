@@ -139,7 +139,7 @@ func mcpTransport(ctx context.Context, t *engine.Task, sc envScope, stderr io.Wr
 		return nil, "", nil, err
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Dir, cmd.Env, cmd.Stderr = t.Cwd, harness.MergeEnv(os.Environ(), t.Step.Env), stderr
+	cmd.Dir, cmd.Env, cmd.Stderr = t.Cwd, harness.MergeEnv(harness.MergeEnv(os.Environ(), t.Tmpdirs.Env()), t.Step.Env), stderr
 	group.Join(cmd)
 	stopGroup(ctx, cmd, group, 0, nil)
 	return &mcp.CommandTransport{Command: cmd}, strings.Join(argv, " "), group.Release, nil

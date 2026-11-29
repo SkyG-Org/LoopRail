@@ -7,11 +7,14 @@ import (
 )
 
 // The Line view of the live page shows each drawn node's newest log
-// records in a note beside it, rolled up for a parent and a fold and summed
-// up once the node settled; a node pulses once per record; the notes sit in
-// the margin of a wide Line pane and under their nodes on a narrow one, open
-// their node when clicked, and turn off and on with a toggle kept over a
-// reload, as testdata/live-notes.js checks.
+// records in a note beside it. What a note says, where the notes go for a
+// width and the stored toggle are TestPageModulesInNode's. Here only what
+// needs a real browser: the notes sit in the margin beside the column of a
+// wide Line pane and under their nodes on a narrow one and on a phone, a
+// click on a note line opens its node, a node pulses once per record with
+// the notes on and off, and the toggle, kept over a reload, hides them, as
+// testdata/live-notes.js checks. It waits only on the page's own
+// looprail-notes event.
 func TestLiveNotes(t *testing.T) {
 	browserTest(t)
 	file := liveFile(t, "rows.toml", "live-notes.js")

@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"sync"
 	"time"
 
@@ -58,7 +59,9 @@ type AfterEnd struct {
 
 // Page is what the page shows beyond the run's events: the home's kind
 // limits, which its Setup view shows, and the static inputs the invocation
-// gave, which the inputs form shows. Both may be nil.
+// gave, which the inputs form shows. Each may be empty. The folder the run
+// started in, which the header's paths are shown relative to, comes from
+// the Project the run's record names.
 type Page struct {
 	Kinds map[string]int
 	Given map[string]any
@@ -87,11 +90,14 @@ type Web struct {
 	looprail string
 	// design is the run's design event, nil until it came.
 	design *events.Design
-	// kinds are the home's kind limits, and given the inputs the
-	// invocation gave.
+	// kinds are the home's kind limits, and given the inputs the invocation
+	// gave.
 	kinds map[string]int
 	given map[string]any
-	after AfterEnd
+	// recorded is the folder the run started in as the record of the run
+	// folder recordedIn names it.
+	recorded, recordedIn string
+	after                AfterEnd
 	// reply appends a reply to the run's replies, and reader reads what
 	// the events point to; both nil until Attached.
 	reply    func([]byte) error
@@ -197,6 +203,7 @@ func (w *Web) Begin(p Page) error {
 	}
 	w.mu.Lock()
 	w.page, w.kinds, w.given = page, p.Kinds, p.Given
+	w.refreshRun()
 	w.mu.Unlock()
 	if w.ready != nil {
 		w.ready(w.url)
@@ -282,6 +289,13 @@ func (w *Web) Exit() (int, bool) {
 		return 0, false
 	}
 	return *exit, true
+}
+
+// Outputs are the looprail's outputs, by name, once the done event came.
+func (w *Web) Outputs() map[string]any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return maps.Clone(w.view.run.Outputs)
 }
 
 // Resume is how to continue the run, when it stopped with its checkpoint

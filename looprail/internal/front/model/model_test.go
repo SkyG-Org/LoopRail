@@ -493,3 +493,43 @@ func TestApplyTakesEventsAlone(t *testing.T) {
 		t.Errorf("limits %+v after %+v", m.Limits, c)
 	}
 }
+
+// The done event's outputs are the run's, and a run that goes on in a new
+// session starts with none.
+func TestDoneCarriesTheRunsOutputs(t *testing.T) {
+	m, c := replay(t, design, `{"event":"run","state":"running"}`, `{"event":"done","exit":1,"end":"failed","outputs":{"artifact":"out/app"}}`)
+	if m.Outputs["artifact"] != "out/app" || len(m.Outputs) != 1 || !c.Run {
+		t.Errorf("outputs %v, change %+v, want the artifact", m.Outputs, c)
+	}
+	if cl := m.Clone(); cl.Outputs["artifact"] != "out/app" {
+		t.Errorf("a clone has outputs %v", cl.Outputs)
+	}
+	m.Apply(&events.Run{Event: "run", State: events.RunStarting})
+	if m.Outputs != nil {
+		t.Errorf("a new session keeps the outputs %v", m.Outputs)
+	}
+}
+
+// The confirmation holds what was wrong with the latest choice it got, by
+// field, and closes once the run's steps start.
+func TestTheConfirmationRequest(t *testing.T) {
+	m, _ := replay(t,
+		`{"event":"run","state":"starting"}`,
+		`{"event":"confirm","inputs":[{"name":"slug","type":"string","source":"required"}],"agents":[{"name":"coder","models":["claude a","codex b"]}],"limits":[{"key":"shell","max":2,"source":"file"}]}`,
+		`{"event":"error","error":"bad input","field":"slug","message":"is required","reply":"r1"}`,
+		`{"event":"error","error":"bad input","field":"models.coder","message":"pick one","reply":"r1"}`,
+		`{"event":"error","error":"bad input","field":"limits.agent.x","message":"not a limit","reply":"r1"}`,
+	)
+	r := m.Request(KindConfirm)
+	if r == nil || r.Confirm == nil || len(r.Confirm.Inputs) != 1 || len(r.Errors) != 2 || r.Errors[1].Field != "models.coder" {
+		t.Fatalf("the confirmation %+v", r)
+	}
+	if len(m.Errors) != 1 || m.Errors[0].Field != "limits.agent.x" {
+		t.Errorf("errors %+v", m.Errors)
+	}
+	line, _ := events.Decode([]byte(`{"event":"run","state":"running"}`))
+	m.Apply(line)
+	if m.Request(KindConfirm) != nil {
+		t.Error("the confirmation stays open once the run runs")
+	}
+}

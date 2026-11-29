@@ -64,7 +64,7 @@ tool = "ping"
 `, bg, vector, server))
 	writeFile(t, filepath.Join(filepath.Dir(path), "brief.md"), "Change it.\n")
 
-	argv := append(selfCommand(t), "run", "--dir", runDir, path)
+	argv := append(selfCommand(t), "run", "--yes", "--dir", runDir, path)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	var stderr lockedBuffer
 	cmd.Stderr = &stderr

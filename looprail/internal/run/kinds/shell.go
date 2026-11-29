@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/procgroup"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
@@ -86,6 +87,7 @@ func (sh Shell) Run(ctx context.Context, t *engine.Task) engine.Result {
 	// A run started by another run's shell step inherits that step's
 	// StateUpdatesEnv, which a gate must not get.
 	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, StateUpdatesEnv+"=") })
+	inherited = harness.MergeEnv(inherited, t.Tmpdirs.Env())
 	r.env = append(inherited, OutputsEnv+"="+outFile, CurrentRunDirEnv+"="+runDir, StateEnv+"="+stateFile)
 	if updates != "" {
 		r.env = append(r.env, StateUpdatesEnv+"="+updates)
@@ -195,10 +197,14 @@ func (r *shellRun) attempt(ctx context.Context, a attempt) (engine.Result, bool)
 		}
 		if !r.accept(c.code) {
 			msg := fmt.Sprintf("run[%d] (%s) exited %d", i, t.Step.Run[i], c.code)
+			var outputs map[string]any
 			if r.gate {
 				msg += fmt.Sprintf(", not in accept_exit %v", t.Step.AcceptExit)
+				// A rejection keeps the outputs written so far, when they
+				// check out.
+				outputs, _ = readOutputs(r.outFile, t.Step.Out)
 			}
-			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: c.tail, Log: t.Log.Dir()}, Rejected: r.gate}, true
+			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: c.tail, Log: t.Log.Dir()}, Rejected: r.gate, Outputs: outputs}, true
 		}
 		if r.updates != "" && c.code == 0 {
 			if err := applyUpdates(t, r.updates, r.stateFile); err != nil {

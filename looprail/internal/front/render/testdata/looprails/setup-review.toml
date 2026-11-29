@@ -16,8 +16,6 @@ max_parallel = 3
 [[step.review]]
 kind = "agent-gate"
 description = "Reviews the change."
-agent = {
-  name = "reviewer"
-}
+agent = { name = "reviewer" }
 brief = "briefs/review.md"
 accept = "accept"

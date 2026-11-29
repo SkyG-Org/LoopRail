@@ -76,7 +76,11 @@ var tables = map[string]tableInfo{
 	"limits": {Title: "Limits", Where: "`[limits]`"},
 	"limit":  {Title: "Limit", Where: "`[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-model.<provider>]`"},
 	"config": {Title: "Config", Where: "`[config]`"},
-	"step":   {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
+	"tmpdir": {
+		Title: "Tmpdir", Where: "`[config.tmpdirs.<NAME>]`",
+		Desc: "One temp folder of the run, named by an environment variable.",
+	},
+	"step": {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
 	"agent": {
 		Title: "Agent", Where: "`agent = { ... }`, on a step, an override or `[operator]`",
 		Desc: "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
@@ -107,6 +111,10 @@ var tables = map[string]tableInfo{
 	"state-value": {
 		Title: "State value", Where: "`[state.<name>]`", Base: "decl",
 		Desc: "One value of the run's state, declared as an output is, which lives for the whole run.",
+	},
+	"state-update": {
+		Title: "State update", Where: "`state_update = { ... }`, on a step of any kind",
+		Desc: "Which of the step's outputs go into the run's state when it ends. It holds `set`, `append` or both.",
 	},
 	"looprail-output": {
 		Title: "Looprail output", Where: "`[outputs.<name>]`",
@@ -164,7 +172,7 @@ var fields = map[string]field{
 	},
 	"state": {
 		Key: "name", Def: "state-value",
-		Desc: "The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}` and agent and shell steps change while they run. A name may not be an input's or a step's. See [State](#state).",
+		Desc: "The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}`, agent and shell steps change while they run, and any step's `state_update` sets from its outputs when it ends. A name may not be an input's or a step's. See [State](#state).",
 	},
 	"config":   {Desc: "Settings for the whole file. See [Config](#config)."},
 	"operator": {Desc: "An agent that watches the run, writes a note after each step, investigates each failure and proposes an answer. A file without the table has no operator. See [Operator](#operator)."},
@@ -172,7 +180,7 @@ var fields = map[string]field{
 	"operator.enabled": {Desc: "`false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out."},
 	"operator.agent": {
 		Required: true, Def: "agent",
-		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn.",
+		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }` for a named agent, which then counts as used, or an inline agent, which is deprecated. One agent runs every turn.",
 	},
 	"operator.brief": {
 		Desc: "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
@@ -193,6 +201,25 @@ var fields = map[string]field{
 	},
 
 	"config.enable_nix": {Desc: "Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin."},
+	"config.tmpdirs": {
+		Key: "name", Def: "tmpdir",
+		Desc: "The temp folders of the run, by the name of the environment variable that points at each, such as `TMPDIR`, `GOCACHE` or `MYTMPFOLDER`. Each is made new and empty before the first step, set for every step that starts a process, and removed when the run ends. See [Temp folders](#temp-folders).",
+		Schema: map[string]any{"propertyNames": map[string]any{
+			"pattern": spec.EnvNamePattern,
+			"not":     map[string]any{"anyOf": []any{map[string]any{"enum": spec.ReservedEnv}, map[string]any{"pattern": "^" + spec.ReservedEnvPrefix}}},
+		}},
+		Rules: []string{"A name is letters, digits and `_`, not starting with a digit.", "The names looprail uses itself are reserved, and fail at load: " + reservedEnvText() + "."},
+	},
+	"tmpdir.max_size": {
+		Desc:   "The most the folder may hold: a number then a unit, with no space. The decimal units are `B`, `KB`, `MB`, `GB` and `TB`, each 1000 times the last. The binary units are `KiB`, `MiB`, `GiB` and `TiB`, each 1024 times the last. The number is more than zero, and may have a fraction, as `1.5GiB`. Unset, the folder has no limit. See [The size limit](#the-size-limit).",
+		Schema: map[string]any{"pattern": spec.SizePattern},
+		Rules:  []string{"A size is a number above zero, with an optional fraction, then `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`, with no space."},
+	},
+	"tmpdir.on_full": {
+		Desc:   "What happens when the folder holds more than `max_size`: `evict` removes the files changed least recently, `fail` fails the step that found it over. Unset, it is `evict`. Needs `max_size`. See [The size limit](#the-size-limit).",
+		Schema: map[string]any{"enum": spec.OnFulls},
+	},
+	"tmpdir.share": {Desc: "Whether the steps of the looprails this run runs see the folder. Unset, it is true. See [Child looprails](#temp-folders-and-child-looprails)."},
 
 	"inputs.static": {
 		Key: "name", Def: "input",
@@ -279,7 +306,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
 		Rules: []string{durationRule},
 	},
-	"step.agent": {Def: "agent", Desc: "The agent the step prompts: a named agent, or an ACP harness written inline, which the step starts with the model it applies."},
+	"step.agent": {Def: "agent", Desc: "The agent the step prompts: a named agent, or an ACP harness written inline, which is deprecated and which the step starts with the model it applies."},
 	"step.env": {
 		Key:  "name",
 		Desc: "Environment variables for the harness of an agent or agent-gate step, or for the server an mcp step starts with `command`, merged over the environment looprail runs in: a variable set here replaces the one of the same name, and the others are passed on. Each value is taken as written, with no `{{ }}` references, and may be empty. A shell step's commands do not get them.",
@@ -348,6 +375,22 @@ var fields = map[string]field{
 		Desc: "The outputs the step sets, written `[step.<name>.outputs]` after `[[step.<name>]]`. Later steps read them as `{{ steps.<name>.outputs.<output> }}`. Only agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs. See [Outputs](#outputs).",
 	},
 
+	"step.state_update": {
+		Def:    "state-update",
+		Desc:   "Puts outputs of the step into the run's state when it ends: `set` replaces a value, and `append` adds to a list. A step of any kind may set it. See [State from outputs](#state-from-outputs).",
+		Schema: map[string]any{"minProperties": 1},
+	},
+	"state-update.set": {
+		Key:    "state",
+		Desc:   "A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with nothing around it. The output's value replaces the state's, so both have the same type. A step with `for_each` may not set it, since each item would replace the last.",
+		Schema: map[string]any{"minProperties": 1},
+	},
+	"state-update.append": {
+		Key:    "state",
+		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+		Schema: map[string]any{"minItems": 1},
+		Elem:   map[string]any{"minProperties": 1},
+	},
 	"step.looprail": {
 		Desc: "The looprail a looprail step runs: a path relative to the directory looprail was started in, not to this file. It, and every file it runs, is loaded and validated before anything runs, and a file may not run itself, directly or through others. See [Looprail steps](#looprail-steps).",
 	},
@@ -540,7 +583,7 @@ var fields = map[string]field{
 	},
 	"override.agent": {
 		Required: true, Def: "agent",
-		Desc: "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins.",
+		Desc: "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for; an inline agent is deprecated, so name one. When several overrides match an item, the last one wins.",
 	},
 }
 
@@ -606,7 +649,7 @@ var groupDescs = map[string]string{
 	"limits":          "The `[limits]` table.",
 	"briefs":          "Reading a step's brief.",
 	"operator":        "The `[operator]` table: its agent, its `stuck_after` and its budget.",
-	"state":           "The `[state]` table: its entries' names and defaults.",
+	"state":           "The `[state]` table: its entries' names and defaults, and the `state_update` of a step.",
 }
 
 var providerDescs = map[string]string{

@@ -361,6 +361,9 @@ func TestWatchFollowsAStdRun(t *testing.T) {
 
 func writeDeadRun(t *testing.T, dir string) {
 	t.Helper()
+	// The folder may be under a runs folder the environment shares, which
+	// no other test may find a dead run in.
+	t.Cleanup(func() { os.RemoveAll(dir) })
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

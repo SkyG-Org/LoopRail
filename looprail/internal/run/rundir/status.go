@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -62,6 +64,10 @@ func Format(w io.Writer, st State) {
 		}
 	}
 	fmt.Fprintf(w, "\n%s\n", summary(st.Steps))
+	if len(st.Outputs) > 0 {
+		fmt.Fprint(w, "\n")
+		FormatOutputs(w, st.Outputs)
+	}
 }
 
 func statusText(status string) string {
@@ -282,4 +288,36 @@ func shellWord(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// FormatOutputs writes a run's outputs, by name, as looprail status and the
+// status of the MCP server print them: each value whole, a multi-line one
+// lined up under its name. It writes nothing when there are none.
+func FormatOutputs(w io.Writer, outputs map[string]any) {
+	if len(outputs) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "Outputs:")
+	for _, name := range slices.Sorted(maps.Keys(outputs)) {
+		text := outputText(outputs[name])
+		if strings.Contains(strings.TrimRight(text, "\n"), "\n") {
+			fmt.Fprintf(w, "  %s:\n", name)
+			indent(w, "    ", text)
+			continue
+		}
+		fmt.Fprintf(w, "  %s: %s\n", name, text)
+	}
+}
+
+// outputText is an output's value: a string as it is, anything else as the
+// JSON it came from.
+func outputText(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(data)
 }

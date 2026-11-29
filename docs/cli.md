@@ -5,7 +5,7 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--web [--addr address] | --tui | --std | --detach] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent|[operator] key=V,...]... [--set-file path]... looprail
 looprail render [--raw | --out file] [looprail|folder]
@@ -40,12 +40,11 @@ looprail version
 
 Flags and the two arguments can come in any order.
 
-- An argument that starts with `{` is the inputs, and the [looprail](glossary.md#looprail) is read from stdin. `-` also means stdin.
-- A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
+- An argument that starts with `{` is the inputs, and the [looprail](glossary.md#looprail) is read from stdin. `-` also means stdin. A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
 - `looprail run checks` runs a looprail by name. It looks for that file name or `name` in the project's `.agents/looprails` and in the home's.
 - `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, and is exit 2 for a run that needs inputs it was not given.
 - A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory. If both folders have the name, `run` asks which, and `--std` fails at once.
-- `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices.
+- `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices. `--web` and `--tui` first show a new run's [confirmation](running.md#confirming-a-new-run) and wait for a person, so a script that passes either passes `--yes` too; `--std`, `--detach`, `--continue` and an MCP server never ask.
 
 ## Exit codes
 
@@ -54,6 +53,7 @@ Flags and the two arguments can come in any order.
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
 | 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
+| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |
 
 | Exit | `mcp`                     | `install`                                | `spec`                                         |
 | ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
@@ -108,7 +108,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 `looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
 
-- `looprail status <run>` lists the open questions under "Waiting on you", each with its id, choices, the failure, the [operator](glossary.md#operator)'s response and the `answer` command that answers it. `status --json` lists them in `waiting`.
+- `looprail status <run>` lists the open questions under "Waiting on you", each with its id, choices, the failure, the [operator](glossary.md#operator)'s response and the `answer` command that answers it. `status --json` lists them in `waiting`. `status` and the MCP `get_looprail_status` also list the run's outputs once it ended, by name with each value whole, those of its passed steps for a run that failed, and `status --json` has them in `state.outputs`. `status --web` and `status --watch` get them in the `done` event, and a run started with `--detach` keeps them in its record after the runner is gone.
 - The run is a run folder or a run id, found as `status` finds it, under `--project`.
 - The action is one of the question's choices. Text goes with it: a retry's or feedback's text, or with `fix` the edited command or brief of the fix the operator proposed. `--text` alone gives a text answer, as a human step with no choices takes.
 - `--id` names the question. With one open question it may be left out. With more, `answer` lists them and exits 1.
@@ -155,7 +155,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 - `--set` and `--set-file`, for steps, `@agent` and `[operator]`, are checked against the file, and their errors are listed too. `[operator]` takes its model or command, as [the operator](operator.md) says.
 - `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](spec/rules/README.md).
-- A valid file that sets a deprecated field gets a warning line and still exits 0. An example: `warning: step.x.foo is deprecated since 0.3.0 (LRP-0007); use bar`.
+- A valid file that sets a deprecated field gets a warning line and still exits 0. An example: `warning: step.x.agent.provider is deprecated since 0.9.0 (LRP-0030); use a row of the named agent's llm`. An inline agent, the non-ACP providers, `endpoint`, `auth_env` and a `.gguf` `model` are deprecated so far, by [LRP-0030](spec/proposals/0030.md) and [LRP-0035](spec/proposals/0035.md). `run` prints the same warnings to stderr as it starts, and goes on.
 - A warning for a file a looprail step runs starts with that file's path.
 - With `--json` the warnings go to stderr.
 
@@ -292,7 +292,7 @@ The MCP server gives the same JSON as the resource `looprail://cli`, and as the 
 
 ## version
 
-`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.5.0)`.
+`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.10.0)`.
 
 - The version is `YYYY.MM.DD-HHMMSS-<short commit>`, from the commit's UTC time.
 - A Nix build of a tree with uncommitted changes ends in `-dirty`.

@@ -60,10 +60,11 @@ var subjectsAfterKinds = []Page{
 	{Name: "briefs", Title: "Briefs", Summary: "The file an agent step's prompt comes from, and how a changed brief stops a run from continuing."},
 	{Name: "outputs", Title: "Outputs", Summary: "What a step sets for later steps to read, and how each kind sets it."},
 	{Name: "looprail-outputs", Title: "Looprail outputs", Summary: "What a looprail hands back to the looprail step that runs it: the top-level `[outputs]` table."},
-	{Name: "state", Title: "State", Summary: "Values that live for the whole run, which steps read and agent and shell steps change: the top-level `[state]` table."},
+	{Name: "state", Title: "State", Summary: "Values that live for the whole run, which steps read, agent and shell steps change, and any step sets from its outputs: the top-level `[state]` table."},
 	{Name: "references", Title: "References", Summary: "References in templates, `when` and `for_each`."},
 	{Name: "shell-quoting", Title: "Shell quoting", Summary: "How a reference becomes one word of a shell command, and the forms that fail."},
 	{Name: "failure", Title: "Failure", Summary: "What happens when a step fails: `on_fail`, failover, retries, and gates that send a rejection ahead."},
+	{Name: "tmpdirs", Title: "Temp folders", Summary: "The temp folders of a run: the `[config.tmpdirs]` table, the size limit of a folder, how child looprails share them, and when they go."},
 	{Name: "limits", Title: "Limits", Summary: "How many steps of each sort run at once."},
 	{Name: "operator", Title: "Operator", Summary: "The agent that watches a run, investigates its failures and proposes answers: the top-level `[operator]` table."},
 }

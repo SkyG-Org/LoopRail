@@ -71,8 +71,9 @@ func ModelText(a spec.Agent) string {
 // is missing or a model it refuses. When a harness does not offer a step's
 // model, the person picks one it does offer, for this run only. It runs for
 // every front end alike, but not on --continue, which resumes steps whose
-// harnesses already ran.
-func verifyModels(ctx context.Context, f *spec.File, front engine.Attention) error {
+// harnesses already ran. After a confirmation, nothing is offered in place of
+// a model the harness refuses: the error says what to pin or fix instead.
+func verifyModels(ctx context.Context, f *spec.File, front engine.Attention, confirmed bool) error {
 	asked := map[string]bool{}
 	for {
 		var failed []string
@@ -87,7 +88,7 @@ func verifyModels(ctx context.Context, f *spec.File, front engine.Attention) err
 			}
 			list := strings.Join(names, ", ")
 			var miss *harness.ModelNotOfferedError
-			if errors.As(c.Err, &miss) && !asked[list] {
+			if errors.As(c.Err, &miss) && !asked[list] && !confirmed {
 				asked[list] = true
 				if model, err := pickModel(ctx, front, list, c.Agent.Agent.Command[0], miss); err == nil {
 					sets := spec.Sets{}
@@ -107,6 +108,9 @@ func verifyModels(ctx context.Context, f *spec.File, front engine.Attention) err
 				missing = true
 			}
 			failed = append(failed, fmt.Sprintf("%s: harness %s%s: %v", list, c.Agent.Agent.Command[0], ModelText(c.Agent.Agent), c.Err))
+			if confirmed && miss != nil {
+				failed[len(failed)-1] += "; fix the step's model in the looprail, or rerun with --set <step> model=<model>"
+			}
 		}
 		if picked {
 			continue

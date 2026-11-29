@@ -1,0 +1,39 @@
+`[config.tmpdirs]` names the environment variables, such as `TMPDIR`, `GOCACHE` or `MYTMPFOLDER`, that point at temp folders of the run's own. Each name asks for one folder. looprail makes it before the first step, sets the variable for every step that starts a process, and removes it when the run ends.
+
+{% table "tmpdir" %}
+{% examples "tmpdirs" %}
+
+- **An entry may be empty.** `NAME = {}` and a bare `[config.tmpdirs.NAME]` header each ask for a folder with every setting at its default.
+- **One folder per name.** Two names never share a folder. Each is new and empty before the first step that sees it starts, and no other run uses it.
+- **A short path.** The path of a folder is short enough that a Unix socket can be made inside it. Where looprail makes it is not part of the format.
+- **Every step that starts a process sees it,** with the variable set to the folder's absolute path: a `shell` or `shell-gate` step's commands, an `agent` or `agent-gate` step's harness, and the server an `mcp` step starts with `command`.
+- **Shared by the whole run.** Every step and every `for_each` item uses the same folder, including items that run at the same time. A step that needs a file name no other step uses makes one.
+- **A step's `env` wins.** A step whose `env` sets the same variable gets its own value.
+- **With `enable_nix`,** steps see the run's folders, not the folders the Nix dev shell names.
+- **A file without `tmpdirs`,** or with an empty table, runs as it did before.
+
+## The size limit
+
+With `max_size`, the folder is kept at or under its limit. Steps may take it over while they run: looprail checks it each time a step that sees it ends.
+
+- **`evict`.** looprail removes the files changed least recently until the folder is at or under `max_size`. A step must not rely on a file in an `evict` folder outliving the step that wrote it. This suits a cache, which rebuilds what it lost.
+- **`fail`.** The step whose end finds the folder over `max_size` fails, with an error that names the variable, the folder's size and its limit. The failure goes to the step's `on_fail` and `failover` as any failure does. This suits a folder whose files a later step needs.
+
+## Temp folders and child looprails
+
+A `looprail` step runs another file as part of the run. Its folders follow these rules:
+
+- **A shared folder reaches every descendant.** With `share = true`, every step of every looprail the run runs sees the folder, at any depth, whether or not that file declares the name.
+- **A child that declares a shared name uses the parent's folder.** The settings of the outermost file that declares the name apply. A child's own `max_size`, `on_full` and `share` for that name have no effect.
+- **A child's own names get folders of its own.** They follow the same rules for its descendants, and are removed when the child's run ends.
+- **`share = false` keeps the folder to the run that declares it.** The steps of its child looprails do not see the folder, and a child that declares the same name gets its own.
+- **Parallel children share.** Children that run at the same time, as the items of a `for_each` looprail step, use the same shared folder at once.
+
+## When the folders go
+
+Every folder a run made is removed when that run ends, however it ends: passed, failed or cancelled. A child's folders go when the child's run ends, and a parent's when the parent's run ends.
+
+- **A resumed run** gets new, empty folders.
+- **A run whose process died** leaves its folders behind. looprail removes them later, and never while a run that uses them is still going.
+- **Keeping a folder between runs** is not supported. Files that must outlast the run belong somewhere else, such as the outputs a step hands on.
+

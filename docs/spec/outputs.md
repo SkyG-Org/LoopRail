@@ -2,7 +2,7 @@
 
 # Outputs
 
-Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`.
+Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and the step's own `state_update` may put them into the run's state: see [State from outputs](state.md#state-from-outputs).
 
 ## Declared outputs
 
@@ -80,6 +80,8 @@ Written as `items = { <field> = { ... } }`, on a `list`.
 | `min` | number |  | [0.1.0](proposals/0005.md) | A number's lower bound. An int's bounds are whole numbers. |
 | `max` | number |  | [0.1.0](proposals/0005.md) | A number's upper bound. Not below `min`. |
 | `items` | table of `<field>` to [item field](#item-field-fields) |  | [0.1.0](proposals/0005.md) | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
+
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](agents.md) says.
 
 <a id="example-shell-outputs"></a>**A shell step writes its outputs to `$LOOPRAIL_OUTPUTS`, as KEY=value lines or one JSON object.** (`shell-outputs`) Loads.
 

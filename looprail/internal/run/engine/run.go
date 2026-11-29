@@ -102,6 +102,17 @@ type outcome struct {
 	res     Result
 	entries []any
 	skipped bool
+	// items are the outputs of each for_each item that ran, in item order,
+	// nil for a step with no for_each.
+	items []unitOutputs
+}
+
+// units are the outputs each of the step's units ended with.
+func (o outcome) units() []unitOutputs {
+	if o.items != nil {
+		return o.items
+	}
+	return []unitOutputs{{outputs: o.res.Outputs}}
 }
 
 type run struct {
@@ -357,7 +368,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	}
 	t := &Task{
 		Step: n.step, File: r.e.File, Scope: sc.withState(state), State: state, Dir: dir, RunDir: r.e.RunDir,
-		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within, Log: log, Loop: loop,
+		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within, Log: log, Loop: loop, Tmpdirs: r.e.Tmpdirs,
 	}
 	if sc.hasEach {
 		t.Item, t.Index, t.HasItem = sc.each, sc.index, true
@@ -438,7 +449,7 @@ func (r *run) do(ctx context.Context, n *node, t *Task, started, release func())
 	if runner == nil {
 		return Result{Err: fmt.Errorf("nothing runs %s steps", n.step.Kind)}
 	}
-	res := runner.Run(ctx, t)
+	res := r.checkTmpdirs(n.step, runner.Run(ctx, t))
 	res.Err = withLog(res.Err, t.Log.Dir())
 	return res
 }
@@ -585,7 +596,7 @@ func forEachList(s *spec.Step, sc *scope) ([]any, error) {
 // outputs the step added for it. The step is rejected when the item that
 // failed first, at firstAt, was: the others it stopped did not crash.
 func collect(list []any, results []*Result, first error, firstAt int) outcome {
-	out := outcome{entries: make([]any, len(list)), skipped: true, res: Result{Accepted: true, Err: first}}
+	out := outcome{entries: make([]any, len(list)), skipped: true, res: Result{Accepted: true, Err: first}, items: []unitOutputs{}}
 	if firstAt >= 0 && results[firstAt] != nil {
 		out.res.Rejected = results[firstAt].Rejected
 	}
@@ -606,6 +617,7 @@ func collect(list []any, results []*Result, first error, firstAt int) outcome {
 			for k, v := range res.Outputs {
 				entry[k] = v
 			}
+			out.items = append(out.items, unitOutputs{item: &i, outputs: res.Outputs})
 		}
 		out.entries[i] = entry
 	}
@@ -682,6 +694,11 @@ func (r *run) handle(m msg) {
 func (r *run) finish(n *node, out outcome) {
 	res := out.res
 	n.st.Outputs, n.st.Entries, n.st.Accepted, n.st.Usage = res.Outputs, out.entries, res.Accepted, res.Usage
+	if r.endsWithOutputs(n, out) {
+		if err := r.update(n, out.units()); err != nil {
+			res = updateFailed(res, err)
+		}
+	}
 	switch {
 	case res.Err != nil && res.Rejected && n.step.Ahead && !r.stopping:
 		n.st.Status, n.st.Error, n.st.Outcome = Passed, res.Err.Error(), Rejected
@@ -1018,7 +1035,7 @@ func (r *run) handOver(ctx context.Context, n *node, sc *scope, loop int, failur
 		return Result{Err: err}, ""
 	}
 	defer release()
-	return fr.Failover(ctx, t, failure), "taken over by an agent"
+	return r.checkTmpdirs(n.step, fr.Failover(ctx, t, failure)), "taken over by an agent"
 }
 
 // IsStop reports whether a person's answer stops the run.
@@ -1046,6 +1063,14 @@ func (r *run) afterFailover(n *node, res Result, note string, retry *Retry, fix 
 		r.launch(n, r.scope(), retry)
 		r.resolved(n)
 		return
+	}
+	// The updates of a failure that kept its outputs were applied as it
+	// failed: a person who continues past it applies none, and an agent
+	// that takes over applies them only when it did not.
+	if res.Err == nil && n.step.Failover == "agent" && (n.fc == nil || !keepsOutputs(n, n.fc.failed)) {
+		if err := r.update(n, []unitOutputs{{outputs: res.Outputs}}); err != nil {
+			res = updateFailed(res, err)
+		}
 	}
 	if res.Err != nil {
 		n.st.Status, n.st.Error, n.st.Outcome = Failed, res.Err.Error(), outcomeOf(res)
@@ -1287,4 +1312,17 @@ func (s *scope) stepValue(p []string) (any, bool, error) {
 		return v, ok, nil
 	}
 	return nil, false, errors.New("steps." + strings.Join(p[1:], ".") + " does not resolve")
+}
+
+// checkTmpdirs keeps the run's temp folders under their limits as a step
+// that sees them ends. A step that passed fails when a folder with
+// on_full = "fail" is over its limit.
+func (r *run) checkTmpdirs(s *spec.Step, res Result) Result {
+	if !s.StartsProcess() {
+		return res
+	}
+	if err := r.e.Tmpdirs.Check(); err != nil && res.Err == nil {
+		res.Err, res.Accepted = err, false
+	}
+	return res
 }

@@ -12,11 +12,13 @@ This page covers the website: the landing page, what the `looprail-site` package
 | `guide/index.html` | The guide, which the build generates with `looprail-gen -pages`, as `looprail-dev gen pages` writes `docs/looprail.html`. |
 | `install.sh` | `nix/packages/install.sh`, which downloads from the site. |
 | `downloads/` | `looprail-<os>-<arch>` for each target in `nix/packages/release-targets.json`, and `SHA256SUMS`. |
+| `looprail-<major>.schema.json` | `looprail/looprail.schema.json`, named after the last part of its `$id`. |
 
 - The site's address is `base` in `install.sh`. The page's links are relative to the site's root, `guide/#<anchor>`, `install.sh` and `downloads/`, so they follow the site wherever it is served.
+- The schema's `$id`, in `internal/docgen/specdoc/spec.go`, is on the site's address, so an editor can fetch it. A test holds it to `install.sh`.
 - The repository is private, so no link goes to GitHub.
 - The page's install command names the host the page was served from. Its text for a page opened from disk is `base`'s host, and a test holds it to `install.sh`.
-- Moving the site changes `base`, that text, and the links in [Installing looprail](looprail-install.md).
+- Moving the site changes `base`, that text, the schema's `$id`, and the links in [Installing looprail](looprail-install.md).
 - Open `site/index.html` in a browser to preview it. The guide's links work only once the site is served.
 
 ## The page

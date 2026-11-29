@@ -135,6 +135,8 @@ func (v *validator) resolve(sc scope, r tmpl.Ref) (*Decl, error) {
 		return eachField(sc, p)
 	case EnvNamespace:
 		return envRef(sc, p)
+	case OutputsNamespace:
+		return nil, ruleOutputsPlace.Err()
 	}
 	return nil, ruleNamespace.Err(p[0])
 }
@@ -382,6 +384,10 @@ func (v *validator) outputFrom(field string, o *Output) {
 		return
 	}
 	r, ok := t.Single()
+	if ok && r.Parts[0] == OutputsNamespace {
+		v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", ruleOutputsPlace.Err()))
+		return
+	}
 	if ok && r.Parts[0] == StateNamespace {
 		d, err := v.stateRef(r.Parts)
 		if err != nil {
