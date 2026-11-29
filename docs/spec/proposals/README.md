@@ -38,6 +38,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0032](0032.md) | State from outputs | implemented | feature | 0.6.0 | `proposals/0032` |
 | [LRP-0033](0033.md) | Version bump by type | draft | change |  | `proposals/0033` |
 | [LRP-0034](0034.md) | Temp folders for a run | implemented | feature | 0.7.0 | `proposals/0034` |
+| [LRP-0035](0035.md) | Deprecate the non-ACP providers | draft | change |  | `proposals/0035` |
 
 ## Migration guides
 
