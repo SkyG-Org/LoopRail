@@ -279,4 +279,5 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0030: Deprecate inline agents](proposals/0030.md) | `proposals/0030` | `looprail://spec/proposals/0030` | A draft change proposal. |
 | [LRP-0032: State from outputs](proposals/0032.md) | `proposals/0032` | `looprail://spec/proposals/0032` | An implemented feature proposal, since 0.6.0. |
 | [LRP-0033: Version bump by type](proposals/0033.md) | `proposals/0033` | `looprail://spec/proposals/0033` | A draft change proposal. |
+| [LRP-0034: Temp folders for a run](proposals/0034.md) | `proposals/0034` | `looprail://spec/proposals/0034` | An accepted feature proposal. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |
