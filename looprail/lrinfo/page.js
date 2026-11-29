@@ -70,9 +70,13 @@
 
   // A table or code block that scrolls sideways takes the keyboard's focus,
   // so it can be scrolled without a mouse, and is a region named for what it
-  // holds. A code block takes the name of the figure around it.
+  // holds. A code block takes the name of the figure around it, and the
+  // figure gives it back when the block stops scrolling, so a screen reader
+  // says the name once.
   function scrollables() {
     all("main .tablewrap, main pre").forEach(function (n) {
+      var fig = n.classList.contains("tablewrap") ? null : n.closest("figure.code");
+      if (fig && !fig.hasAttribute("data-label")) fig.setAttribute("data-label", fig.getAttribute("aria-label") || "");
       if (n.scrollWidth > n.clientWidth + 1) {
         n.setAttribute("tabindex", "0");
         n.setAttribute("role", "region");
@@ -80,13 +84,14 @@
           var head = n.querySelector("thead tr");
           n.setAttribute("aria-label", "Table" + (head ? ": " + squash(head.textContent) : ""));
         } else {
-          var fig = n.closest("figure.code");
-          n.setAttribute("aria-label", (fig && fig.getAttribute("aria-label")) || "Code");
+          n.setAttribute("aria-label", (fig && fig.getAttribute("data-label")) || "Code");
+          if (fig) fig.removeAttribute("aria-label");
         }
       } else if (n.getAttribute("tabindex") === "0") {
         n.removeAttribute("tabindex");
         n.removeAttribute("role");
         n.removeAttribute("aria-label");
+        if (fig && fig.getAttribute("data-label")) fig.setAttribute("aria-label", fig.getAttribute("data-label"));
       }
     });
   }
