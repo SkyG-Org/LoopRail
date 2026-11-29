@@ -39,7 +39,7 @@ Written as `[metadata]`. What the file is: the spec version it is written to, it
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 0, no higher than 0.6.0: no leading `v`, no pre-release and no part left out. |
+| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 0, no higher than 0.7.0: no leading `v`, no pre-release and no part left out. |
 | `name` | string | yes | [0.1.0](proposals/0001.md) | The looprail's name. Must not be blank. |
 | `description` | string |  | [0.1.0](proposals/0001.md) | One sentence on what the looprail does. |
 
@@ -65,7 +65,7 @@ run = ["echo hello"]
 - **Minor.** Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.
 - **Major.** A change that makes some valid file fail, or mean something else.
 
-**What loads.** This looprail reads spec 0.6.0.
+**What loads.** This looprail reads spec 0.7.0.
 
 - It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.
 - A higher version or a newer major needs a newer looprail.
@@ -89,6 +89,7 @@ run = ["echo hello"]
 
 - Without it, every setting is off.
 - An unknown key fails, naming it.
+- `tmpdirs` asks for temp folders of the run's own, such as a `TMPDIR`. See [Temp folders](tmpdirs.md).
 
 ### Config fields
 
@@ -97,6 +98,7 @@ Written as `[config]`.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `enable_nix` | true or false |  | [0.1.0](proposals/0003.md) | Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin. |
+| `tmpdirs` | table of `<name>` to [tmpdir](tmpdirs.md#tmpdir-fields) |  | [0.7.0](proposals/0034.md) | The temp folders of the run, by the name of the environment variable that points at each, such as `TMPDIR`, `GOCACHE` or `MYTMPFOLDER`. Each is made new and empty before the first step, set for every step that starts a process, and removed when the run ends. See [Temp folders](tmpdirs.md). A name is letters, digits and `_`, not starting with a digit. The names looprail uses itself are reserved, and fail at load: `PATH`, `PWD` and `LOOPRAIL_*` (looprail finds `agent.command[0]` on its own `PATH`, starts the harness in the step's `cwd`, and sets `$LOOPRAIL_CURRENT_RUN_DIR` for it). |
 
 <a id="example-config"></a>**Turning a setting on.** (`config`) Loads.
 

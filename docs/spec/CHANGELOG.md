@@ -4,6 +4,10 @@
 
 The LRPs each version of the spec implemented, the newest version first. [Proposals](proposals/README.md) lists every LRP, whatever its status.
 
+## Version 0.7.0
+
+- [LRP-0034: Temp folders for a run](proposals/0034.md), feature.
+
 ## Version 0.6.0
 
 - [LRP-0032: State from outputs](proposals/0032.md), feature.

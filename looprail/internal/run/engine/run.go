@@ -368,7 +368,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	}
 	t := &Task{
 		Step: n.step, File: r.e.File, Scope: sc.withState(state), State: state, Dir: dir, RunDir: r.e.RunDir,
-		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within, Log: log, Loop: loop,
+		Cwd: cwd, Output: r.output, Attention: r.e.Attention, Pool: r.pool, Within: r.e.Within, Log: log, Loop: loop, Tmpdirs: r.e.Tmpdirs,
 	}
 	if sc.hasEach {
 		t.Item, t.Index, t.HasItem = sc.each, sc.index, true
@@ -449,7 +449,7 @@ func (r *run) do(ctx context.Context, n *node, t *Task, started, release func())
 	if runner == nil {
 		return Result{Err: fmt.Errorf("nothing runs %s steps", n.step.Kind)}
 	}
-	res := runner.Run(ctx, t)
+	res := r.checkTmpdirs(n.step, runner.Run(ctx, t))
 	res.Err = withLog(res.Err, t.Log.Dir())
 	return res
 }
@@ -1035,7 +1035,7 @@ func (r *run) handOver(ctx context.Context, n *node, sc *scope, loop int, failur
 		return Result{Err: err}, ""
 	}
 	defer release()
-	return fr.Failover(ctx, t, failure), "taken over by an agent"
+	return r.checkTmpdirs(n.step, fr.Failover(ctx, t, failure)), "taken over by an agent"
 }
 
 // IsStop reports whether a person's answer stops the run.
@@ -1312,4 +1312,17 @@ func (s *scope) stepValue(p []string) (any, bool, error) {
 		return v, ok, nil
 	}
 	return nil, false, errors.New("steps." + strings.Join(p[1:], ".") + " does not resolve")
+}
+
+// checkTmpdirs keeps the run's temp folders under their limits as a step
+// that sees them ends. A step that passed fails when a folder with
+// on_full = "fail" is over its limit.
+func (r *run) checkTmpdirs(s *spec.Step, res Result) Result {
+	if !s.StartsProcess() {
+		return res
+	}
+	if err := r.e.Tmpdirs.Check(); err != nil && res.Err == nil {
+		res.Err, res.Accepted = err, false
+	}
+	return res
 }
