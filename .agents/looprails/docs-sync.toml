@@ -1,17 +1,16 @@
+# ===============
+# General Data
+# ===============
+#
 [metadata]
-spec_version = "0.5.0"
-name = "docs-sync"
-description = "Checks a checkout's change against the docs and updates the ones it makes out of date."
+name = "docs_sync"
+description = "Checks a checkout's change since it left main against the docs, updates the ones it makes out of date and regenerates the generated ones."
+spec_version = "0.6.0"
 
 [config]
 enable_nix = true
 
 [inputs.static]
-against = {
-  type = "string",
-  description = "What the change is taken from: HEAD for the uncommitted change, empty for everything since the merge-base with origin/main, or a commit or tag such as the last release's.",
-  default = "HEAD"
-}
 worktree = {
   type = "string",
   description = "The checkout that holds the change, relative to the directory looprail runs in.",
@@ -22,139 +21,136 @@ worktree = {
 [limits.agent.claude-agent-acp]
 max_parallel = 1
 
+# ===============
+# Agent Setup
+# ===============
+#
 [agents.investigator]
 lifetime = "step"
 llm = [
+  { command = ["cmd", "acp"], model = "z-ai/glm-5.3-flash" },
   {
     provider = "claude",
     model = "claude-sonnet-5-5",
-    config = {
-      effort = "medium"
-    }
+    config = { effort = "medium" }
   },
   {
     provider = "codex",
     model = "gpt-6.2-sol",
-    config = {
-      reasoning_effort = "medium"
-    }
+    config = { reasoning_effort = "medium" }
   },
   {
     provider = "grok",
     model = "grok-4.6",
-    config = {
-      reasoning_effort = "medium"
-    }
+    config = { reasoning_effort = "medium" }
   },
 ]
 
 [agents.updater]
 lifetime = "step"
 llm = [
+  { command = ["cmd", "acp"], model = "z-ai/glm-5.3-flash" },
   {
     provider = "claude",
     model = "claude-sonnet-5-5",
-    config = {
-      effort = "low"
-    }
+    config = { effort = "low" }
   },
   {
     provider = "codex",
     model = "gpt-6.2-sol",
-    config = {
-      reasoning_effort = "low",
-      fast-mode = "on"
-    }
+    config = { reasoning_effort = "low", fast-mode = "on" }
   },
   {
     provider = "grok",
     model = "grok-4.6",
-    config = {
-      reasoning_effort = "low"
-    }
+    config = { reasoning_effort = "low" }
   },
 ]
 
 [agents.operator]
 lifetime = "run"
-llm = [
-  {
-    provider = "claude",
-    model = "claude-haiku-5-5"
-  },
-  {
-    provider = "grok",
-    model = "grok-4.5"
-  },
-]
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
 
 [operator]
 agent = { name = "operator" }
 
+# ===============
+# Loop State
+# ===============
+#
+[state.changes]
+type = "list"
+description = "The doc changes the investigator found the change needs, each with a title and a body."
+items = { title = { type = "string" }, body = { type = "string" } }
+
+[state.done]
+type = "list"
+description = "What each updater changed in the docs, one entry per doc change."
+
+# ===============
+# Actual Loop
+# ===============
+#
 [[step.diff]]
 kind = "shell"
-description = "Fetches main and the tags, and writes the change, untracked files included, to one diff file."
+description = "Writes the worktree's change since it left main, committed or not, as one diff."
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev diff compute --fetch {{ inputs.against }} > $LOOPRAIL_OUTPUTS"]
-
-[step.diff.outputs]
-file = {
-  type = "string",
-  description = "The absolute path of the diff file.",
-  min_length = 1
-}
-files = {
-  type = "list",
-  description = "The paths the change touches."
+run = [
+  "looprail-dev diff > \"$LOOPRAIL_OUTPUTS.patch\"",
+  "jq -Rs '{diff: .}' \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
+]
+outputs = {
+  diff = {
+    type = "string",
+    description = "The diff of the worktree against the commit where it left main."
+  }
 }
 
 [[step.investigate]]
 kind = "agent"
-description = "An agent reads the diff and lists the docs it makes out of date."
+description = "The investigator reads the diff and lists the docs it makes out of date, changing nothing."
 needs = ["diff"]
 cwd = "{{ inputs.worktree }}"
-agent = {
-  name = "investigator"
-}
+agent = { name = "investigator" }
 brief = "briefs/docs-investigate.md"
-
-[step.investigate.outputs]
-changes = {
-  type = "list",
-  description = "The doc changes needed, empty when the docs are current.",
-  items = {
-    title = {
-      type = "string",
-      min_length = 1
-    },
-    body = {
-      type = "string",
-      min_length = 1
+outputs = {
+  changes = {
+    type = "list",
+    description = "The doc changes needed, each with a title and a body; empty when the docs are current.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
     }
   }
 }
+state_update = { set = { changes = "{{ outputs.changes }}" } }
 
 [[step.update]]
 kind = "agent"
-description = "An agent makes one doc change."
-needs = ["investigate", "diff"]
-for_each = "{{ steps.investigate.outputs.changes }}"
+description = "An updater makes one doc change, all of them at once."
+needs = ["investigate"]
+for_each = "{{ state.changes }}"
 cwd = "{{ inputs.worktree }}"
-agent = {
-  name = "updater"
-}
+agent = { name = "updater" }
 brief = "briefs/docs-update.md"
-
-[step.update.outputs]
-done = {
-  type = "string",
-  description = "What the agent changed in the docs.",
-  min_length = 1
+outputs = {
+  done = {
+    type = "string",
+    description = "What the updater changed in the docs.",
+    min_length = 1
+  }
 }
+state_update = { append = [{ done = "{{ outputs.done }}" }] }
 
-[[step.regen]]
-kind = "shell"
-description = "Regenerates the generated docs."
+[[step.auto-fixes]]
+kind = "looprail"
+description = "Formats and regenerates the generated docs from the sources the updaters changed."
 needs = ["update"]
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev gen"]
+looprail = ".agents/looprails/auto-fix.toml"
+
+[outputs.done]
+description = "What the updaters changed in the docs, one entry per doc change; empty when the docs were current."
+from = "{{ state.done }}"

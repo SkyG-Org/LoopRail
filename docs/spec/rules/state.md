@@ -2,7 +2,7 @@
 
 # Rules for run state
 
-The `[state]` table: its entries' names and defaults. Every rule is in the [index of load rules](README.md).
+The `[state]` table: its entries' names and defaults, and the `state_update` of a step. Every rule is in the [index of load rules](README.md).
 
 <a id="state-enum-default"></a>**`state-enum-default`**: An `enum` entry of `[state]` has no `default`, so the run would have no value to start it from. This file fails with `state.mode.default: is required; an enum in [state] starts from its default, one of its values`:
 
@@ -33,4 +33,323 @@ description = "Whether the check passed."
 kind = "shell"
 description = "Runs the checks."
 run = ["true"]
+```
+
+<a id="state-update-append"></a>**`state-update-append`**: `state_update.append` names a state that is not a `list`. This file fails with `step.note.state_update.append[0].last: state last is a string, and only a list takes append`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { append = [{ last = "{{ outputs.summary }}" }] }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+<a id="state-update-append-items"></a>**`state-update-append-items`**: `state_update.append` adds an output that is not a `list` to a state whose list declares `items`. This file fails with `step.note.state_update.append[0].notes: outputs.summary is a string, but state notes holds objects with items, and no output is an object`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { append = [{ notes = "{{ outputs.summary }}" }] }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+<a id="state-update-empty"></a>**`state-update-empty`**: A step's `state_update` sets neither `set` nor `append`, or sets an empty `set`, an empty `append` or an empty entry of `append`. This file fails with `step.note.state_update: needs set, append or both`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = {}
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+This file fails with `step.note.state_update.set: is empty; name a state and the output it takes`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { set = {} }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+This file fails with `step.note.state_update.append[0]: is empty; name a state and the output it takes`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { append = [{}] }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+<a id="state-update-enum"></a>**`state-update-enum`**: A `state_update` puts an enum output, or an enum field of its items, where the state's enum lacks one of its values. This file fails with `step.note.state_update.set.mode: outputs.mode may be "slow", which is not one of the values of state mode (fast, full)`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { set = { mode = "{{ outputs.mode }}" } }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+mode = { type = "enum", description = "How hard to check next.", values = ["fast", "slow"] }
+[state.mode]
+type = "enum"
+description = "How hard to check."
+values = ["fast", "full"]
+default = "fast"
+```
+
+<a id="state-update-for-each"></a>**`state-update-for-each`**: A step with `for_each` sets `state_update.set`. This file fails with `step.note.state_update.set: a step with for_each would set the value once per item, each replacing the last; use append`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { set = { last = "{{ outputs.summary }}" } }
+for_each = "{{ state.notes }}"
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+<a id="state-update-item-field"></a>**`state-update-item-field`**: A `state_update` puts a list output whose `items` lack a field the state's `items` declare. This file fails with `step.note.state_update.append[0].notes: the items of outputs.lines have no field "text", which the items of state notes have`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { append = [{ notes = "{{ outputs.lines }}" }] }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+<a id="state-update-key"></a>**`state-update-key`**: A step's `state_update` sets a key other than `set` and `append`. This file fails with `step.note.state_update.put: "put" is not a state_update key; use set or append`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { put = { last = "{{ outputs.summary }}" } }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+<a id="state-update-state"></a>**`state-update-state`**: A `state_update` names a state the file's `[state]` does not declare. This file fails with `step.note.state_update.set.nope: no state is named "nope"; the looprail declares notes, last`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { set = { nope = "{{ outputs.summary }}" } }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+<a id="state-update-type"></a>**`state-update-type`**: A `state_update` puts an output into a state of another type, with `set` or as the list `append` joins, or a field the state's items declare has another type in the output's items. This file fails with `step.note.state_update.set.last: outputs.found is a list, and state last is a string; they need the same type`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { set = { last = "{{ outputs.found }}" } }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+<a id="state-update-value"></a>**`state-update-value`**: A value of `state_update` is not one `{{ outputs.<output> }}` reference, with nothing around it. This file fails with `step.note.state_update.set.last: must be one reference to an output of this step, such as {{ outputs.<output> }}`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { set = { last = "{{ steps.note.outputs.summary }}" } }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+This file fails with `step.note.state_update.set.last: must be one reference to an output of this step, such as {{ outputs.<output> }}`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { set = { last = "found: {{ outputs.summary }}" } }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
 ```

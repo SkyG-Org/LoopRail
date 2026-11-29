@@ -25,11 +25,7 @@ run = ["sh wave.sh ticket {{ inputs.ticket }}"]
 items = {
   type = "list",
   description = "One item with the task, which wave-implement takes as its input.",
-  items = {
-    task = {
-      type = "string"
-    }
-  }
+  items = { task = { type = "string" } }
 }
 
 [[step.setup]]

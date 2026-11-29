@@ -1,10 +1,20 @@
 [metadata]
+name = "auto_fixes"
+description = "Runs every auto-fix group at once: formats the code, tidies go.mod and regenerates the generated files."
 spec_version = "0.5.0"
-name = "auto-fixes"
-description = "Runs every auto-fix group at once: formats the code, tidies go.mod and regenerates the generated files, with no agent."
 
 [config]
 enable_nix = true
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
 
 [inputs.static]
 worktree = {
@@ -14,36 +24,16 @@ worktree = {
   default = "."
 }
 
-[agents.operator]
-lifetime = "run"
-llm = [
-  {
-    provider = "claude",
-    model = "claude-haiku-5-5"
-  },
-  {
-    provider = "grok",
-    model = "grok-4.5"
-  },
-]
-
-[operator]
-agent = { name = "operator" }
-
 [[step.list]]
 kind = "shell"
 description = "Lists the auto-fix groups to run."
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev auto-fix list > $LOOPRAIL_OUTPUTS"]
-
-[step.list.outputs]
-groups = {
-  type = "list",
-  description = "The auto-fix groups, by name.",
-  items = {
-    name = {
-      type = "string"
-    }
+outputs = {
+  groups = {
+    type = "list",
+    description = "The auto-fix groups, by name.",
+    items = { name = { type = "string" } }
   }
 }
 

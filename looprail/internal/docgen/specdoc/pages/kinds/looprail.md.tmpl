@@ -6,6 +6,7 @@ A looprail step runs another looprail file.
 - **Failure.** A looprail that fails fails its item.
 - **Limits.** The step takes no slot of the [limits](#limits). The looprail's steps share this run's slots.
 - **Outputs.** The step declares none. Its outputs are the `[outputs]` of the looprail it runs: see [Looprail outputs](#looprail-outputs).
+- **State.** Its `state_update` puts those outputs into the state of this file, not the looprail's: see [State from outputs](#state-from-outputs).
 - **Not allowed:** {% orList .Denied %}, and `outputs`.
 
 ## Inputs of the looprail

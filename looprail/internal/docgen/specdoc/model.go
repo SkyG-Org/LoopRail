@@ -219,7 +219,7 @@ func (m *model) value(t reflect.Type, f field, where string) (map[string]any, st
 		s["additionalProperties"] = elem
 		return s, "table of " + shown + " to " + typ
 	case reflect.Slice:
-		elem, typ := m.value(t.Elem(), field{Def: f.Def}, where+"[]")
+		elem, typ := m.value(t.Elem(), field{Def: f.Def, Key: f.Key}, where+"[]")
 		maps.Copy(elem, f.Elem)
 		s["type"] = "array"
 		s["items"] = elem

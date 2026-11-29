@@ -313,6 +313,7 @@ type Step struct {
 	Tool          string               `toml:"tool"`
 	Arguments     map[string]any       `toml:"arguments"`
 	Outputs       map[string]*Decl     `toml:"outputs"`
+	StateUpdate   *StateUpdates        `toml:"state_update"`
 	Looprail      string               `toml:"looprail"`
 	Override      []*Override          `toml:"override"`
 	// OldProvider is decoded only so that loading can say where a step's
@@ -336,6 +337,9 @@ type Step struct {
 	// Ahead is set on a gate whose on_fail names a step downstream of it: a
 	// rejection goes on to that step, and the run then returns to the gate.
 	Ahead bool `toml:"-"`
+	// Updates are the changes state_update makes to the state of this file
+	// once the step ends, in the order they apply.
+	Updates []StateUpdate `toml:"-"`
 
 	Commands   []tmpl.Template `toml:"-"`
 	WhenExpr   tmpl.Expr       `toml:"-"`
@@ -758,6 +762,10 @@ func undecoded(md toml.MetaData) Errors {
 		case len(k) >= 4 && k[0] == "step" && k[2] == "override":
 			k = k[:4]
 			rule = ruleOverrideStep
+		case len(k) >= 4 && k[0] == "step" && k[2] == "state_update":
+			k = k[:4]
+			rule = ruleStateUpdateKey
+			args = []any{k[3]}
 		case len(k) >= 4 && k[0] == "step" && k[2] == "decision-model":
 			k = k[:4]
 			rule = ruleDecisionModelOnlyName

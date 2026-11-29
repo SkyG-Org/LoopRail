@@ -19,14 +19,7 @@ run = ["sh rollout.sh zones {{ inputs.region }}"]
 zones = {
   type = "list",
   description = "The region's zones.",
-  items = {
-    region = {
-      type = "string"
-    },
-    zone = {
-      type = "string"
-    }
-  }
+  items = { region = { type = "string" }, zone = { type = "string" } }
 }
 
 [[step.zone]]
