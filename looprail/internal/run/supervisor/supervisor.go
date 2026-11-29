@@ -104,8 +104,11 @@ type Supervisor struct {
 	cfg      Config
 	discover sync.Once
 
-	mu      sync.Mutex
-	runs    map[string]*run
+	mu   sync.Mutex
+	runs map[string]*run
+	// skipped holds the runs of other processes that ended with no checkpoint,
+	// which a listing leaves out and never reads again.
+	skipped map[string]bool
 	order   []string
 	changed chan struct{}
 	closed  bool
@@ -115,6 +118,10 @@ type Supervisor struct {
 	// layer's status notifications; seq numbers them.
 	changes []Change
 	seq     uint64
+
+	// pollEvery is how often a long poll reads the folders of the runs of other
+	// processes.
+	pollEvery time.Duration
 }
 
 // Change is one run entering a state.
@@ -134,7 +141,7 @@ func New(cfg Config) *Supervisor {
 	if cfg.Log == nil {
 		cfg.Log = io.Discard
 	}
-	return &Supervisor{cfg: cfg, runs: map[string]*run{}, changed: make(chan struct{})}
+	return &Supervisor{cfg: cfg, runs: map[string]*run{}, changed: make(chan struct{}), pollEvery: pollEvery}
 }
 
 // Command is the command that starts looprail, which the children run.
@@ -401,7 +408,7 @@ func (s *Supervisor) latestResumable(file string, inputs map[string]any) string 
 	defer s.mu.Unlock()
 	var best *run
 	for _, r := range s.runs {
-		if r.proc != nil || r.file != file || !rundir.HasCheckpoint(r.dir) {
+		if r.proc != nil || r.foreign || r.file != file || !rundir.HasCheckpoint(r.dir) {
 			continue
 		}
 		if inputs != nil && !sameInputs(r.dir, inputs) {
@@ -432,13 +439,20 @@ func sameInputs(dir string, inputs map[string]any) bool {
 
 // Resume continues a stopped run from its checkpoint, in its own folder.
 func (s *Supervisor) Resume(ctx context.Context, id string) (Status, error) {
-	s.Discover()
+	id, err := s.sync(id)
+	if err != nil {
+		return Status{}, err
+	}
 	s.mu.Lock()
 	r := s.runs[id]
 	switch {
 	case r == nil:
 		s.mu.Unlock()
 		return Status{}, fmt.Errorf("no run has the id %q", id)
+	case r.foreign:
+		err := r.foreignError("resume")
+		s.mu.Unlock()
+		return Status{}, err
 	case r.proc != nil:
 		s.mu.Unlock()
 		return Status{}, fmt.Errorf("run %s is still %s", id, r.state)
@@ -640,12 +654,20 @@ func (s *Supervisor) exited(r *run, p *proc, waitErr error) {
 // when the run takes no control yet, waits for it to stop, and keeps its
 // checkpoint.
 func (s *Supervisor) Cancel(ctx context.Context, id string) (Status, error) {
-	s.Discover()
+	id, err := s.sync(id)
+	if err != nil {
+		return Status{}, err
+	}
 	s.mu.Lock()
 	r := s.runs[id]
 	if r == nil {
 		s.mu.Unlock()
 		return Status{}, fmt.Errorf("no run has the id %q", id)
+	}
+	if r.foreign {
+		err := r.foreignError("cancel")
+		s.mu.Unlock()
+		return Status{}, err
 	}
 	p := r.proc
 	if p == nil {
@@ -726,7 +748,10 @@ func (s *Supervisor) Shutdown() {
 // text, action or both for a question, cont for a checkpoint. id names the
 // request, and may be left out when only one of that kind is open.
 func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[string]any, text, action *string, cont *bool) (Status, error) {
-	s.Discover()
+	runID, err := s.sync(runID)
+	if err != nil {
+		return Status{}, err
+	}
 	given := 0
 	for _, set := range []bool{inputs != nil, text != nil || action != nil, cont != nil} {
 		if set {
@@ -741,6 +766,11 @@ func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[s
 	if r == nil {
 		s.mu.Unlock()
 		return Status{}, fmt.Errorf("no run has the id %q", runID)
+	}
+	if r.foreign {
+		err := r.foreignError("answer")
+		s.mu.Unlock()
+		return Status{}, err
 	}
 	if r.proc == nil {
 		s.mu.Unlock()
@@ -846,11 +876,15 @@ func (s *Supervisor) settle(ctx context.Context, r *run, since uint64, wait time
 
 // Status reports one run, or every run when id is empty. With wait, when
 // nothing needs an answer, it waits up to wait for something to change.
-// A run needs no wait when it asks for something or has ended; with no id,
-// the wait ends early when any live run asks for something, or none is
+// A run needs no wait when it asks for something or has ended, except a run
+// another process runs, which this server cannot answer; with no id, the wait
+// ends early when any live run of this server asks for something, or none is
 // live.
 func (s *Supervisor) Status(ctx context.Context, id string, wait time.Duration) ([]Status, error) {
-	s.Discover()
+	id, err := s.sync(id)
+	if err != nil {
+		return nil, err
+	}
 	wait = min(wait, MaxWait)
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
@@ -860,13 +894,9 @@ func (s *Supervisor) Status(ctx context.Context, id string, wait time.Duration) 
 		return nil, fmt.Errorf("no run has the id %q", id)
 	}
 	if wait > 0 && !s.settled(id) {
-		ch := s.changed
+		ch, poll := s.changed, s.watching(id)
 		s.mu.Unlock()
-		select {
-		case <-ch:
-		case <-timer.C:
-		case <-ctx.Done():
-		}
+		s.waitChange(ctx, ch, timer, poll, id)
 		s.mu.Lock()
 	}
 	defer s.mu.Unlock()
@@ -881,15 +911,18 @@ func (s *Supervisor) Status(ctx context.Context, id string, wait time.Duration) 
 
 func (s *Supervisor) settled(id string) bool {
 	if id != "" {
-		return s.runs[id].state != Running
+		// A run another process runs waits even when it asks for something:
+		// this server cannot answer it, so only a change of its folder ends the wait.
+		r := s.runs[id]
+		return r.state != Running && !r.foreign
 	}
 	live := false
 	for _, r := range s.runs {
-		if r.proc == nil {
+		if r.proc == nil && !r.foreign {
 			continue
 		}
 		live = true
-		if r.state != Running {
+		if r.state != Running && !r.foreign {
 			return true
 		}
 	}
@@ -910,7 +943,10 @@ type Detail struct {
 
 // Detail reports one run with its inputs and its last n events.
 func (s *Supervisor) Detail(id string, n int) (Detail, error) {
-	s.Discover()
+	id, err := s.sync(id)
+	if err != nil {
+		return Detail{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.runs[id]

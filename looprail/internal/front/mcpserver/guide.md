@@ -40,7 +40,7 @@ Each looprail also has its own tool, `looprail_<name>` (`looprail_release` for t
 
 ## Watch a run
 
-`get_looprail_status` reports a run's state, its steps, what it waits for, its last output and the time of its last event. Once the run ended, it also reports the run's outputs: those its `[outputs]` declare and its steps set, by name with each value whole, a failed run's those of its passed steps. Leave `run_id` out to see every run the server owns.
+`get_looprail_status` reports a run's state, its steps, what it waits for, its last output and the time of its last event. Once the run ended, it also reports the run's outputs: those its `[outputs]` declare and its steps set, by name with each value whole, a failed run's those of its passed steps. Leave `run_id` out to see every run the server owns, and every run that is live or stopped with a checkpoint in the project's runs folder, whoever started it. A run another process started, such as `looprail run --detach` or another session's server, is read from its run folder: `run_id` is its id or the path of its run folder, the answer marks it as run by that process, and `wait_seconds` returns when its record changes. The server only reports such a run; `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it while its process lives, naming the process, and `ask_operator` and `reflect` work as for any run.
 
 ```json
 {"run_id": "release-3f9a01c2", "wait_seconds": 60}
