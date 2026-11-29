@@ -11,6 +11,8 @@ use diff.nu *
 use autofix.nu *
 use merge.nu *
 use ticket.nu [ticket-of]
+use worktree.nu *
+use scope.nu [plan-issues]
 
 const looprail_dev = path self | path dirname
 const affected_module = "example.com/lr"
@@ -755,7 +757,59 @@ def "test diff --base shows what changed after base and leaves out what a merge 
 def "test ticket read hands the code loop origin/main as its base" [] {
   let found = ticket-of { number: 7, title: "Fix it", body: "", comments: [], labels: [] } ".worktrees"
   assert equal $found.items.0.base "origin/main"
+  assert equal $found.items.0.remote "origin/main"
   assert equal $found.items.0.merge_main "Fix it (#7)"
+  assert equal $found.branch "feature/7/fix-it"
+}
+
+def "test ticket read names a ticket branch and hands a task the ticket branch as its base" [] {
+  let issue = { number: 7, title: "Fix it", body: "", comments: [], labels: [] }
+  let ticket = ticket-of $issue ".worktrees" "main" "ticket"
+  assert equal $ticket.branch "ticket/7/fix-it"
+  let task = ticket-of ($issue | merge { number: 9 }) ".worktrees" "ticket/7/fix-it"
+  assert equal $task.branch "feature/9/fix-it"
+  assert equal $task.items.0.base "origin/ticket/7/fix-it"
+  assert equal $task.items.0.remote "origin/ticket/7/fix-it"
+}
+
+def "test plan-issues files no parent and names the given issue when it nests the waves" [] {
+  let plan = {
+    title: "Big", summary: "How."
+    waves: [{ number: 1, title: "One", goal: "Goal.", tasks: [{ id: a, title: "A", body: "Do a.", type: feature, category: easy, files: ["x.go"] }] }]
+  }
+  let own = plan-issues $plan "#5"
+  assert equal ($own | get key) [parent wave-1 task-a]
+  assert str contains ($own | get 1 | get body) "the plan \"Big\""
+  let nested = plan-issues $plan "#5" 5
+  assert equal ($nested | get key) [wave-1 task-a]
+  assert str contains ($nested | get 0 | get body) "of #5"
+  assert str contains ($nested | get 0 | get body) "merged into the branch of the issue"
+  assert str contains ($nested | get 1 | get body) "wave 1 of #5"
+}
+
+def "test worktree remove keeps a branch that is not on origin/main, and --into takes the ticket branch it was merged into" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  ^git -C $top switch -q -c ticket/1/x
+  "ticket\n" | save ($top | path join ticket.txt)
+  ^git -C $top add --all
+  ^git -C $top commit -q -m ticket
+  ^git -C $top push -q origin ticket/1/x
+  ^git -C $top switch -q main
+  let path = do { cd $top; add-worktree feature/2/y ($top | path join .worktrees) origin/ticket/1/x }
+  "task\n" | save ($path | path join task.txt)
+  ^git -C $path add --all
+  ^git -C $path commit -q -m task
+  ^git -C $path push -q origin feature/2/y:refs/heads/ticket/1/x
+  let refused = try { do { cd $top; main worktree remove $path }; false } catch { true }
+  assert $refused "a branch merged only into the ticket branch is not removed from origin/main"
+  assert ($path | path exists)
+  do { cd $top; main worktree remove $path --into origin/ticket/1/x }
+  assert not ($path | path exists)
+  assert equal (^git -C $top branch --list feature/2/y | str trim) ""
+  rm --recursive --force $top $origin
 }
 
 def "test merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge" [] {
@@ -859,7 +913,7 @@ const nested_commands = [
   "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "run" "demo"
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "pr" "pr open" "pr merge"
-  "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave report" "scratch"
+  "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "scratch"
 ]
 
 # The commands looprail-dev had before it was cut down, none of which is left.
@@ -934,6 +988,9 @@ def main [] {
     { name: "branch start commits the work once, and with a base commits nothing", run: { test branch start commits the work once, and with a base commits nothing } }
     { name: "diff --base shows what changed after base and leaves out what a merge of origin/main brought", run: { test diff --base shows what changed after base and leaves out what a merge of origin/main brought } }
     { name: "ticket read hands the code loop origin/main as its base", run: { test ticket read hands the code loop origin/main as its base } }
+    { name: "ticket read names a ticket branch and hands a task the ticket branch as its base", run: { test ticket read names a ticket branch and hands a task the ticket branch as its base } }
+    { name: "plan-issues files no parent and names the given issue when it nests the waves", run: { test plan-issues files no parent and names the given issue when it nests the waves } }
+    { name: "worktree remove keeps a branch that is not on origin/main, and --into takes the ticket branch it was merged into", run: { test worktree remove keeps a branch that is not on origin/main, and --into takes the ticket branch it was merged into } }
     { name: "merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge", run: { test merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge } }
     { name: "every commit, merge and push looprail-dev makes skips the hooks", run: { test every commit, merge and push looprail-dev makes skips the hooks } }
     { name: "use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it", run: { test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it } }

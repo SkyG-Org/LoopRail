@@ -74,7 +74,7 @@ _looprail_dev() {
         ticket) _arguments '1:action:(read)' ;;
         pr) _arguments '1:action:(open merge)' ;;
         scope) _arguments '1:action:(read print issues link)' ;;
-        wave) _arguments '1:action:(report)' ;;
+        wave) _arguments '1:action:(report open)' ;;
         diff)
           local -a branches
           branches=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes)"})

@@ -22,6 +22,12 @@ merge_main = {
   description = "The message the work is committed with before origin/main is merged in; empty merges and commits nothing.",
   default = ""
 }
+remote = {
+  type = "string",
+  description = "The remote branch merged in, origin/main unless the change merges into another branch.",
+  min_length = 1,
+  default = "origin/main"
+}
 
 # ===============
 # Agent Setup
@@ -58,7 +64,9 @@ items = {
 kind = "shell"
 description = "With merge_main, commits a merge the coder finished, or commits the work and merges origin/main in without committing when main moved."
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev merge start {{ inputs.merge_main }} > $LOOPRAIL_OUTPUTS"]
+run = [
+  "looprail-dev merge start {{ inputs.merge_main }} --remote {{ inputs.remote }} > $LOOPRAIL_OUTPUTS"
+]
 outputs = {
   conflicted = { type = "bool", description = "Whether the merge conflicted." },
   clean = {
@@ -89,7 +97,7 @@ description = "Commits a clean merge every check passed on, or hands back what t
 needs = ["checks"]
 cwd = "{{ inputs.worktree }}"
 run = [
-  "looprail-dev merge settle {{ inputs.merge_main }} {{ steps.merge.outputs.conflicted }} > $LOOPRAIL_OUTPUTS"
+  "looprail-dev merge settle {{ inputs.merge_main }} {{ steps.merge.outputs.conflicted }} --remote {{ inputs.remote }} > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
   feedback = {
