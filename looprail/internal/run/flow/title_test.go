@@ -63,7 +63,7 @@ func TestAResumeKeepsAPersonsTitleOverTheOperator(t *testing.T) {
 	flag := filepath.Join(r.work, "failed-once")
 	f := r.file(fmt.Sprintf(`
 [operator]
-agent = { command = %%OPERATOR }
+agent = { name = "ops" }
 
 [[step.ci]]
 kind = "shell"
