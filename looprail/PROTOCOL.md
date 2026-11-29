@@ -940,7 +940,7 @@ Answers a confirm event: start true starts the run with the choices, false cance
 
 ### `inputs`
 
-Answers an inputs event. Merged over the inputs the command line gave. Each input still wrong gets a bad input error, and the run waits again.
+Answers an inputs event. Merged over the inputs the command line gave. Each input still wrong gets a bad input error, and the run waits again. With cancel true it declines the request instead: the run ends before any step, as a cancel at the confirmation does, and the values are ignored.
 
 ```json
 {
@@ -952,11 +952,12 @@ Answers an inputs event. Merged over the inputs the command line gave. Each inpu
 
 | Field | Type | What |
 | --- | --- | --- |
+| `cancel` | boolean | True declines the request: the run ends before any step, with exit 130 and the end cancelled. Absent or false gives the values. |
 | `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
 | `from.mode` | string | The mode that process runs in, such as web or tui. |
 | `from.pid` | integer | The pid of the process that appended the reply. |
 | `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
-| `inputs` | object | Values for the inputs the inputs event asked for, by name. |
+| `inputs` | object | Values for the inputs the inputs event asked for, by name. Ignored when cancel is true, but the key still names the reply. |
 
 ### `continue`
 

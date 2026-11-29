@@ -18,14 +18,17 @@ type inputsState struct {
 	ch chan inputsGiven
 }
 
-// inputsGiven is the values of an inputs reply, and the reply's id.
+// inputsGiven is the values of an inputs reply, whether it declined, and
+// the reply's id.
 type inputsGiven struct {
 	values map[string]any
+	cancel bool
 	reply  string
 }
 
 // Collect sends the inputs event, reports what was wrong with the inputs
-// the invocation gave, and waits until try accepts a reply.
+// the invocation gave, and waits until try accepts a reply. A reply that
+// cancels gives events.ErrInputsDeclined, without calling try.
 func (s *Std) Collect(ctx context.Context, inputs []spec.Input, _ map[string]any, initial []spec.InputError, try func(map[string]any) []spec.InputError) error {
 	ch := make(chan inputsGiven, 1)
 	s.inputs.mu.Lock()
@@ -41,6 +44,9 @@ func (s *Std) Collect(ctx context.Context, inputs []spec.Input, _ map[string]any
 	for {
 		select {
 		case given := <-ch:
+			if given.cancel {
+				return events.ErrInputsDeclined
+			}
 			errs := try(given.values)
 			if len(errs) == 0 {
 				return nil
@@ -63,20 +69,31 @@ func (s *Std) inputErrors(errs []spec.InputError, reply string) {
 	}
 }
 
-// inputsReply hands the values of an inputs reply to Collect.
+// inputsReply hands the values of an inputs reply, or its cancel, to
+// Collect. The values of a reply that cancels are ignored.
 func (s *Std) inputsReply(raw json.RawMessage, line []byte) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var values map[string]any
-	if err := dec.Decode(&values); err != nil || values == nil {
-		s.refuseReply(line, badInput("", "inputs must be a JSON object"))
+	var c struct {
+		Cancel *bool `json:"cancel"`
+	}
+	if err := json.Unmarshal(line, &c); err != nil {
+		s.refuseReply(line, badInput("cancel", "cancel must be true or false"))
 		return
+	}
+	cancel := c.Cancel != nil && *c.Cancel
+	var values map[string]any
+	if !cancel {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if err := dec.Decode(&values); err != nil || values == nil {
+			s.refuseReply(line, badInput("", "inputs must be a JSON object"))
+			return
+		}
 	}
 	s.inputs.mu.Lock()
 	ch := s.inputs.ch
 	s.inputs.mu.Unlock()
 	select {
-	case ch <- inputsGiven{values: values, reply: replyID(line)}:
+	case ch <- inputsGiven{values: values, cancel: cancel, reply: replyID(line)}:
 	default:
 		s.refuseReply(line, notWaiting("the inputs are already in"))
 	}

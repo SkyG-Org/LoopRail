@@ -291,6 +291,11 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 	}
 	static, err := collectInputs(ctx, f, given, front)
 	if err != nil {
+		if errors.Is(err, ErrInputsCancelled) {
+			tel.report.End = rundir.EndCancelled
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			return CancelledExit
+		}
 		if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
 			tel.fail(telemetry.ClassInvalidInvocation)
 		}
