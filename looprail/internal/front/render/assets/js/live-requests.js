@@ -1,26 +1,41 @@
-// live-requests.js lets the live page answer the run. It fills
-// #requests, in the order they arrived, with the failure bar, one slim row
-// per failed step that the run waits on (its step, its error on one line,
-// a chip for where the run's operator is with it, and Open), and a card per
-// other open request: the review of a new run, which live-confirm.js
-// draws, the inputs form, a step's question, a checkpoint to continue
-// from, or a run to proceed with. A row opens the failure modal
-// of live-failure.js, which also opens on its own when a failure arrives
-// that the page has not seen and no modal is open; while failures are open
-// the tab's title starts with "(<n>) failed ·". looprail-answer for the path
-// of a failure opens its modal, and for the path of any other request
-// brings its card into view. A question marked elsewhere, as status --web
-// shows one, is drawn with no way to answer it, and its failure modal
-// shows read-only: it is answered where the run was started. Every answer
-// goes through looprailLive.answer, and clicks bind by delegation on
-// document.
+// live-requests.js lets the live page answer the run. #requests holds one
+// slim row per open request, in the order they arrived, and nothing that
+// answers: the failure bar, a row per failed step the run waits on (its
+// step, its error on one line, a chip for where the run's operator is with
+// it, and Open), and under "The run asks" a row per other request: a step's
+// question, the operator's queue at the end of a run, the review of a new
+// run, the inputs the run needs, a checkpoint to continue from, or a run to
+// proceed with (what asks, one line of the ask, and Open). A row opens its
+// request in a modal of the shell, live-modal.js: a failure in the failure
+// modal of live-failure.js, any other request in the one request modal this
+// script holds, in the shell's smaller size with the amber tint of an ask,
+// the ask and the form or the text box in the body and the buttons in the
+// foot, always in view. A request opens its modal by itself when it arrives;
+// one that arrives while another modal is open waits as its row and opens
+// once the shell is free. Once a request is answered the modal moves on to
+// the next open one, else it closes, and a toast says what was sent. A modal
+// closed with no answer (Esc, the scrim, the close button) sends nothing:
+// the run still waits, the row brings the modal back, and what was typed,
+// the text of a question's box and each edited field of a review, stays by
+// the request's id. A refused answer gives the buttons back and shows its
+// error in the modal. A review and the inputs request are drawn by
+// live-confirm.js. A request marked elsewhere, as status --web shows one,
+// does not open by itself: its row, which says Show, opens it read-only,
+// with no way to answer it, as it is answered where the run was started.
+// While failures are open the tab's title starts with "(<n>) failed ·".
+// looprail-answer for the path of a failure opens its modal, and for the
+// path of any other request opens its modal, or has it wait as its row while
+// another modal is open. Every answer goes through looprailLive.answer, and
+// clicks bind by delegation on document.
 (function () {
   'use strict';
   var live = window.looprailLive;
   if (!live) return;
-  var cards = new Map(), rows = new Map(), seen = new Set(), seq = 0;
+  var states = new Map(), rows = new Map(), seen = new Set(), waiting = [];
   var box = null, bar = null, lead = null, rowList = null, heading = null, list = null;
+  var modal = null, sheet = null, head = null, foot = null, openId = null;
   var TITLED = /^\(\d+\) failed · /;
+  var KINDS = ['question', 'confirm', 'inputs', 'checkpoint', 'proceed'];
 
   function el(tag, cls, words) {
     var e = document.createElement(tag);
@@ -30,7 +45,7 @@
   }
 
   function button(words, cls, how, value) {
-    var b = el('button', 'btn' + (cls ? ' ' + cls : ''), words);
+    var b = /** @type {HTMLButtonElement} */ (el('button', 'btn' + (cls ? ' ' + cls : ''), words));
     b.type = how === 'submit' ? 'submit' : 'button';
     if (how && how !== 'submit') b.dataset.lrq = how;
     if (value !== undefined) b.dataset.value = String(value);
@@ -40,47 +55,19 @@
   function nameOf(r) { return (r.step || '') + (r.item !== undefined && r.item !== null ? '[' + r.item + ']' : ''); }
   function failing() { return window.looprailFailure; }
   function opStatus() { return window.looprailOpStatus; }
-
-  function cardOf(path) {
-    if (!path) return null;
-    var esc = window.CSS && CSS.escape ? CSS.escape(path) : path.replace(/"/g, '\\"');
-    return document.querySelector('article.card[id][data-path="' + esc + '"]');
-  }
-
-  // stepLink names the step a request comes from, as a link that opens it.
-  function stepLink(r, said) {
-    var card = cardOf(r.path), a;
-    if (card) { a = el('a', 'lrq-step', nameOf(r)); a.href = '#' + card.id; }
-    else a = el('code', 'lrq-step', nameOf(r));
-    var p = el('p', 'lrq-from');
-    p.append(a, ' ' + said);
-    return p;
-  }
+  function confirming() { return window.looprailConfirm; }
 
   // A failure is a question that carries its failure or its choices; the
   // wording of ask never decides it. A question about no step, such as the
   // operator's once the run ended with turns queued, is none.
   function isFailure(r) { return r.kind === 'question' && !r.about && (!!r.failure || Array.isArray(r.choices)); }
   function isOperatorQueue(r) { return r.kind === 'question' && r.about === 'operator_queue'; }
-
-  // askedBy names who asks a question: the operator, or the step.
-  function askedBy(r, said) { return isOperatorQueue(r) ? el('p', 'lrq-from', 'The run ended, and its operator ' + said) : stepLink(r, said); }
   function answerable(r) { return !r.elsewhere; }
-
-  function textBox(label, holder) {
-    var id = 'lrq-box-' + (++seq), lab = el('label', 'lrq-label', label), ta = el('textarea', 'lrq-box');
-    ta.id = id;
-    ta.rows = 3;
-    lab.htmlFor = id;
-    holder.append(lab, ta);
-    return ta;
-  }
-
-  function message() {
-    var p = el('p', 'lrq-msg');
-    p.setAttribute('role', 'alert');
-    return p;
-  }
+  function known(r) { return KINDS.indexOf(r.kind) >= 0; }
+  function reviewing(r) { return r.kind === 'confirm' || r.kind === 'inputs'; }
+  // opens is whether a request opens its modal by itself.
+  function opens(r) { return !isFailure(r) && known(r) && answerable(r); }
+  function asking() { return live.requests().filter(function (r) { return !isFailure(r); }); }
 
   // The failure bar.
 
@@ -112,6 +99,7 @@
         row = el('button', 'lrq-row');
         row.type = 'button';
         row.dataset.lrqOpen = r.id;
+        row.dataset.kind = 'failure';
         rows.set(r.id, row);
       }
       drawRow(row, r);
@@ -131,243 +119,373 @@
     if (document.title !== want) document.title = want;
   }
 
-  // otherModal is whether a modal other than the failure modal is open: one
-  // of the shell, or a dialog that is not the shell's.
-  function otherModal() {
-    var shell = window.looprailModal, now = shell ? shell.current() : '';
-    if (now && now !== 'failure') return true;
+  // held is whether a modal is open: one of the shell, or a dialog that is
+  // not the shell's.
+  function held() {
+    var shell = window.looprailModal;
+    if (shell && shell.busy()) return true;
     return Array.from(document.querySelectorAll('[aria-modal="true"]')).some(function (e) { return !e.closest('.lm-ov') && e.getClientRects().length > 0; });
   }
 
-  // The cards.
+  // The rows of the other requests.
 
-  // fill draws a request's card, all but the inputs form's fields.
-  function fill(c) {
-    var r = c.r, e = c.el, acts = el('div', 'lrq-acts');
-    e.replaceChildren();
-    e.className = 'lrq lrq-' + r.kind + (answerable(r) ? '' : ' is-elsewhere');
-    if (r.kind === 'confirm' && answerable(r) && window.looprailConfirm) { window.looprailConfirm.fill(c); return; }
-    if (!answerable(r)) {
-      e.append(askedBy(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
-      e.append(el('p', 'lrq-text lrq-where', 'Answer it where the run was started: this page only follows the run.'));
-      return;
-    }
-    if (isOperatorQueue(r)) {
-      e.append(askedBy(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
-      (r.choices || []).forEach(function (c, i) { acts.append(button(c === 'finish' ? 'Finish the turns' : c === 'close' ? 'Close the run' : c, i === 0 ? 'primary' : '', 'action', c)); });
-    } else if (r.kind === 'question') {
-      e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
-      textBox('Your answer', e);
-      acts.append(button('Send the answer', 'primary', 'submit'));
-    } else if (r.kind === 'checkpoint') {
-      var from = el('p', 'lrq-from', 'A checkpoint is in ');
-      from.append(el('code', '', r.dir || ''));
-      var saved = r.saved ? new Date(r.saved) : null;
-      var when = saved && !isNaN(saved.getTime()) ? saved.toLocaleString() : r.saved || 'at an unknown time';
-      var done = r.finished && r.finished.length ? 'Finished: ' + r.finished.join(', ') + '.' : 'No step had finished.';
-      e.append(from, el('p', 'lrq-text', 'It was saved ' + when + '. ' + done));
-      acts.append(button('Continue', 'primary', 'continue', true), button('Start over', '', 'continue', false));
-    } else if (r.kind === 'proceed') {
-      var head = el('p', 'lrq-from', 'The checkpoint in ');
-      head.append(el('code', '', r.dir || ''), ' does not match the looprail');
-      e.append(head, el('pre', 'lrq-ask', r.why || ''), el('p', 'lrq-text', 'Finished steps are not run again, even if they changed.'));
-      acts.append(button('Proceed', 'primary', 'continue', true), button('Stop', '', 'continue', false));
-    } else if (r.kind === 'inputs') {
-      e.append(el('p', 'lrq-from', 'The run needs its inputs'));
-      c.fields = (r.fields || []).map(function (f) { return field(f, e); });
-      acts.append(button('Start the run', 'primary', 'submit'));
-    } else {
-      e.append(el('p', 'lrq-from', 'The run asks something this page cannot answer.'));
-    }
-    e.append(acts, message());
-    if (c.busy) busy(c, true);
+  // who says what asks, as the words of a row and of a modal's title.
+  function who(r) {
+    if (isOperatorQueue(r)) return 'The run ended and its operator asks';
+    if (r.kind === 'question') return nameOf(r) + ' asks';
+    if (r.kind === 'confirm') return 'Review the run before it starts';
+    if (r.kind === 'inputs') return 'The run needs its inputs';
+    if (r.kind === 'checkpoint') return 'A checkpoint was found';
+    if (r.kind === 'proceed') return 'The checkpoint does not match the looprail';
+    return 'The run asks something this page cannot answer';
   }
 
-  function field(f, form) {
-    var id = 'lrq-in-' + (++seq), wrap = el('div', 'lrq-field'), lab = el('label', 'lrq-flabel'), described = [];
-    lab.htmlFor = id;
-    lab.append(el('code', 'lrq-name', f.name), ' ', el('span', 'lrq-type', f.describe || f.type));
-    if (f.required) lab.append(' ', el('span', 'lrq-req', 'required'));
-    wrap.append(lab);
-    if (f.description) { var d = el('p', 'lrq-desc', f.description); d.id = id + '-d'; described.push(d.id); wrap.append(d); }
-    var input, given = f.given !== undefined && f.given !== null ? String(f.given) : '';
-    var values = f.type === 'bool' ? ['true', 'false'] : Array.isArray(f.values) ? f.values : null;
-    if (values && values.length) {
-      input = el('select');
-      var none = el('option', '', f.default ? 'Default: ' + f.default : 'Choose a value');
-      none.value = '';
-      input.append(none);
-      values.forEach(function (v) { var o = el('option', '', v); o.value = v; input.append(o); });
-      if (given && values.indexOf(given) < 0) { var o = el('option', '', given); o.value = given; input.append(o); }
-    } else if (f.type === 'string') {
-      input = el('textarea');
-      input.rows = 3;
-    } else {
-      input = el('input');
-      input.type = 'text';
-      if (f.type === 'int') input.inputMode = 'numeric';
-      if (f.type === 'float') input.inputMode = 'decimal';
-    }
-    if (f.default && input.tagName !== 'SELECT') {
-      input.placeholder = f.default;
-      var h = el('p', 'lrq-hint', 'Default: ' + f.default);
-      h.id = id + '-h';
-      described.push(h.id);
-      wrap.append(h);
-    }
-    input.id = id;
-    input.name = f.name;
-    input.className = 'lrq-input';
-    input.value = given;
-    if (f.required) input.setAttribute('aria-required', 'true');
-    var err = el('p', 'lrq-ferr');
-    err.id = id + '-e';
-    described.push(err.id);
-    input.setAttribute('aria-describedby', described.join(' '));
-    wrap.insertBefore(input, wrap.querySelector('.lrq-hint'));
-    wrap.append(err);
-    form.append(wrap);
-    return { f: f, input: input, err: err };
+  // lineOf is the one line of what the request asks.
+  function lineOf(r) {
+    if (r.kind === 'confirm') return 'The run waits for you to start it';
+    if (r.kind === 'inputs') return 'The run waits for its inputs';
+    if (r.kind === 'checkpoint') return 'In ' + (r.dir || 'the run folder') + ': continue, or start over';
+    if (r.kind === 'proceed') return r.why || 'The checkpoint does not match the looprail';
+    return r.ask || 'The request has no words';
   }
 
-  // showErrors puts each error under its field, and what names no field in
-  // the card's message. With focus it moves to the first field in error.
-  function showErrors(c, errs, focus) {
-    var general = [], first = null, byName = new Map();
-    (c.fields || []).forEach(function (x) { x.err.textContent = ''; x.input.removeAttribute('aria-invalid'); byName.set(x.f.name, x); });
-    (errs || []).forEach(function (e) {
-      var x = e && byName.get(e.field);
-      if (x) { x.err.textContent = x.err.textContent ? x.err.textContent + ' ' + e.msg : e.msg; x.input.setAttribute('aria-invalid', 'true'); }
-      else if (e) general.push((e.field ? e.field + ': ' : '') + e.msg);
-    });
-    (c.fields || []).forEach(function (x) { if (!first && x.input.getAttribute('aria-invalid')) first = x.input; });
-    say(c, general.join('\n'));
-    if (focus && first) first.focus();
+  // drawAsk fills a request's row, again only when what it shows changed.
+  function drawAsk(c) {
+    var r = c.r, row = c.row, key = [r.id, r.kind, r.about, nameOf(r), r.ask, r.why, r.dir, r.elsewhere, c.sent].join('|');
+    if (row.dataset.sig === key) return;
+    row.dataset.sig = key;
+    row.dataset.kind = r.kind;
+    if (r.about) row.dataset.about = r.about; else delete row.dataset.about;
+    row.classList.toggle('is-sending', !!c.sent);
+    var q = el('span', 'lrq-rowq', '?'), t = el('span', 'lrq-rowt');
+    q.setAttribute('aria-hidden', 'true');
+    if (r.kind === 'question' && !isOperatorQueue(r)) t.append(el('code', 'lrq-rowstep', nameOf(r)), ' asks');
+    else t.append(who(r));
+    var line = lineOf(r);
+    row.replaceChildren(q, t, el('span', 'lrq-rowerr', line), el('span', 'lrq-rowopen', c.sent ? 'Sending…' : r.elsewhere ? 'Show' : 'Open'));
+    row.setAttribute('aria-label', who(r) + ': ' + line + (r.elsewhere ? '. Show it.' : '. Open it to answer.'));
   }
 
-  function say(c, words) { var m = c.el.querySelector('.lrq-msg'); if (m) m.textContent = words; }
+  // The request modal.
 
-  function busy(c, on) {
+  function stateOf(id) { return states.get(id) || null; }
+  function current() { return openId ? stateOf(openId) : null; }
+
+  function say(c, words) {
+    c.msg = words;
+    var m = foot && foot.querySelector('.lrq-msg');
+    if (m && openId === c.r.id) m.textContent = words;
+  }
+
+  // lock disables the buttons while an answer is on its way, until its
+  // request closes or the run refuses it.
+  function lock(c, on) {
     c.busy = on;
-    if (on) c.el.setAttribute('aria-busy', 'true'); else c.el.removeAttribute('aria-busy');
-    c.el.querySelectorAll('button[data-lrq], button[type="submit"]').forEach(function (b) { b.disabled = on; });
+    if (openId !== c.r.id) return;
+    if (on) sheet.setAttribute('aria-busy', 'true'); else sheet.removeAttribute('aria-busy');
+    modal.body.querySelectorAll('button').forEach(function (b) { /** @type {HTMLButtonElement} */ (b).disabled = on; });
+    foot.querySelectorAll('button').forEach(function (b) { /** @type {HTMLButtonElement} */ (b).disabled = on; });
+  }
+
+  function drawHead(c) {
+    var r = c.r, row = el('div', 'lrr-titlerow'), tt = el('div', 'lrr-tt'), h = el('h2', '');
+    h.id = 'lrr-title';
+    if (r.kind === 'question' && !isOperatorQueue(r)) h.append(el('code', '', nameOf(r)), ' asks');
+    else h.append(who(r));
+    var sub = [];
+    if (r.kind === 'confirm' && r.confirm && r.confirm.file) sub.push(r.confirm.file === '-' ? 'the looprail on stdin' : r.confirm.file);
+    if (r.kind === 'question' && !isOperatorQueue(r)) { var v = live.step(r.step); if (v && v.kind) sub.push(v.kind + ' step'); }
+    sub.push(r.elsewhere ? 'answered where the run was started' : r.kind === 'confirm' ? 'nothing runs until you start' : 'the run waits for your answer');
+    tt.append(h, el('p', 'lrr-sub', sub.join(' · ')));
+    var shut = button('', 'lrr-x', 'dismiss');
+    shut.className = 'lrr-x';
+    shut.title = r.elsewhere ? 'Close' : 'Close without answering: the run keeps waiting, and the request stays in the page';
+    shut.append(el('span', 'lrr-xt', r.elsewhere ? 'Close' : 'Answer later'));
+    shut.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg>');
+    row.append(el('span', 'lrr-badge', r.kind === 'confirm' || r.kind === 'inputs' ? 'Start' : 'Asks'), tt, shut);
+    head.replaceChildren(row);
+  }
+
+  function textBox(c, holder) {
+    var lab = el('label', 'lrq-label', 'Your answer'), ta = /** @type {HTMLTextAreaElement} */ (el('textarea', 'lrq-box lrr-text'));
+    ta.id = 'lrr-text';
+    ta.rows = 3;
+    ta.value = c.text || '';
+    lab.htmlFor = ta.id;
+    holder.append(lab, ta);
+  }
+
+  function checkpointBody(r, holder) {
+    var from = el('p', 'lrq-from', 'A checkpoint is in ');
+    from.append(el('code', '', r.dir || ''));
+    var saved = r.saved ? new Date(r.saved) : null;
+    var when = saved && !isNaN(saved.getTime()) ? saved.toLocaleString() : r.saved || 'at an unknown time';
+    var done = r.finished && r.finished.length ? 'Finished: ' + r.finished.join(', ') + '.' : 'No step had finished.';
+    holder.append(from, el('p', 'lrq-text', 'It was saved ' + when + '. ' + done));
+  }
+
+  function proceedBody(r, holder) {
+    var from = el('p', 'lrq-from', 'The checkpoint in ');
+    from.append(el('code', '', r.dir || ''), ' does not match the looprail');
+    var why = el('pre', 'lrq-ask', r.why || '');
+    why.id = 'lrr-ask';
+    holder.append(from, why, el('p', 'lrq-text', 'Finished steps are not run again, even if they changed.'));
+  }
+
+  // The buttons of the foot, each with what a toast says of it.
+  function acts(c, list) {
+    var a = el('div', 'lrq-acts');
+    list.forEach(function (x) { a.append(x); });
+    var msg = el('p', 'lrq-msg', c.msg || '');
+    msg.setAttribute('role', 'alert');
+    foot.append(a, msg);
+  }
+
+  function draw(c) {
+    var r = c.r, read = !answerable(r) || !known(r) || reviewing(r) && !confirming(), holder;
+    sheet.dataset.lrqId = r.id;
+    sheet.dataset.kind = r.kind;
+    sheet.removeAttribute('aria-describedby');
+    drawHead(c);
+    modal.body.replaceChildren();
+    foot.replaceChildren();
+    var form = !read && (reviewing(r) || r.kind === 'question' && !isOperatorQueue(r));
+    holder = el(form ? 'form' : 'div', 'lrr-form');
+    holder.id = 'lrr-form';
+    if (form) /** @type {HTMLFormElement} */ (holder).noValidate = true;
+    modal.body.append(holder);
+    c.body = holder;
+    c.foot = foot;
+    if (!known(r)) {
+      holder.append(el('p', 'lrq-text', 'The run asks something this page cannot answer.'));
+    } else if (read) {
+      if (r.kind === 'checkpoint') checkpointBody(r, holder);
+      else if (r.kind === 'proceed') proceedBody(r, holder);
+      else if (reviewing(r)) holder.append(el('p', 'lrq-text', who(r) + '.'));
+      else { var ask = el('pre', 'lrq-ask', r.ask || ''); ask.id = 'lrr-ask'; holder.append(ask); }
+      foot.append(el('p', 'lrq-where', 'Answer it where the run was started: this page only follows the run.'));
+    } else if (reviewing(r) && confirming()) {
+      confirming().fill(c, holder, foot);
+    } else if (isOperatorQueue(r)) {
+      var q = el('pre', 'lrq-ask', r.ask || '');
+      q.id = 'lrr-ask';
+      holder.append(q);
+      acts(c, (r.choices || []).map(function (ch, i) { return button(ch === 'finish' ? 'Finish the turns' : ch === 'close' ? 'Close the run' : ch, i === 0 ? 'primary' : '', 'action', ch); }));
+    } else if (r.kind === 'question') {
+      var p = el('p', 'lrq-from');
+      p.append(el('code', 'lrq-step', nameOf(r)), ' asks');
+      var a = el('pre', 'lrq-ask', r.ask || '');
+      a.id = 'lrr-ask';
+      holder.append(p, a);
+      textBox(c, holder);
+      var send = button('Send the answer', 'primary', 'submit');
+      send.setAttribute('form', holder.id);
+      acts(c, [send]);
+    } else if (r.kind === 'checkpoint') {
+      checkpointBody(r, holder);
+      acts(c, [button('Continue', 'primary', 'continue', true), button('Start over', '', 'continue', false)]);
+    } else {
+      proceedBody(r, holder);
+      acts(c, [button('Proceed', 'primary', 'continue', true), button('Stop', '', 'continue', false)]);
+    }
+    if (holder.querySelector('.lrq-ask')) sheet.setAttribute('aria-describedby', 'lrr-ask');
+    c.drawn = sigOf(r);
+    if (c.busy) lock(c, true);
+  }
+
+  // sigOf is what a drawn modal shows of a request that is not a review:
+  // the modal is drawn again when it changes. A review keeps its fields.
+  function sigOf(r) {
+    if (reviewing(r)) return [r.kind, r.elsewhere].join('|');
+    return [r.kind, r.about, nameOf(r), r.ask, r.why, r.dir, r.saved, JSON.stringify(r.finished || null), JSON.stringify(r.choices || null), r.elsewhere].join('|');
+  }
+
+  // first is where focus goes when the modal opens: Start of a review, the
+  // box of a question, else the first button, else the close button.
+  function first() {
+    var c = current();
+    if (c && c.cf && reviewing(c.r) && confirming() && c.cf.start.isConnected) return c.cf.start;
+    return /** @type {HTMLElement} */ (sheet.querySelector('.lrr-text') || sheet.querySelector('.lrr-foot .btn.primary:not([disabled])') || sheet.querySelector('.lrr-x'));
+  }
+
+  // show opens the modal on request id, or moves it there when it is open;
+  // false when the id is no request, or another modal holds the page.
+  function show(id, from) {
+    var c = stateOf(id);
+    if (!c || !modal) return false;
+    var was = modal.isOpen();
+    if (!was && held()) return false;
+    openId = id;
+    waiting = waiting.filter(function (w) { return w !== id; });
+    draw(c);
+    if (!was) {
+      if (modal.open(from || c.row)) return true;
+      openId = null;
+      return false;
+    }
+    modal.focus();
+    return true;
+  }
+
+  // pump opens the request that waits, once nothing holds the page.
+  function pump() {
+    if (!modal || held()) return;
+    while (waiting.length) {
+      var id = waiting.shift(), c = stateOf(id);
+      if (c && !c.sent && opens(c.r) && show(id, c.row)) return;
+    }
+  }
+
+  // next is the next open request the modal moves on to.
+  function next(not) {
+    var found = null;
+    states.forEach(function (c, id) { if (!found && id !== not && !c.sent && opens(c.r)) found = c; });
+    return found;
+  }
+
+  function moveOn(quiet) {
+    var n = next(openId);
+    if (n) show(n.r.id); else modal.close(quiet);
   }
 
   // post sends an answer. The buttons stay disabled until the request
-  // closes, or until the server refuses the answer, whose error shows.
-  function post(c, body, from) {
+  // closes, or until the run refuses the answer, whose error shows.
+  function post(c, body, from, what) {
     if (c.busy) return;
-    busy(c, true);
+    lock(c, true);
     say(c, '');
     live.answer(c.r.id, body).then(function (res) {
-      if (cards.get(c.r.id) !== c) return;
-      if (res.status >= 200 && res.status < 300) return;
-      busy(c, false);
+      if (states.get(c.r.id) !== c) return;
+      if (res.status >= 200 && res.status < 300) {
+        c.sent = true;
+        delete c.text;
+        drawAsk(c);
+        window.looprailModal.toast('Sent: ' + what + '.');
+        if (openId === c.r.id) moveOn(false);
+        return;
+      }
+      lock(c, false);
       var b = res.body || {};
-      if (c.r.kind === 'inputs' && Array.isArray(b.errors) && b.errors.length) { showErrors(c, b.errors, true); return; }
-      say(c, b.error || 'The run refused the answer (' + res.status + ').');
-      if (from && from.isConnected && document.activeElement === document.body) from.focus();
+      if (c.cf && Array.isArray(b.errors) && b.errors.length && confirming()) { confirming().errors(c, b.errors, openId === c.r.id); return; }
+      say(c, b.error || (b.errors && b.errors.length ? b.errors.map(function (e) { return (e.field ? e.field + ': ' : '') + e.msg; }).join('\n') : 'The run refused the answer (' + res.status + ').'));
+      if (openId === c.r.id && from && from.isConnected && !sheet.contains(document.activeElement)) from.focus();
     });
   }
 
-  function textIn(holder) {
-    var ta = holder.querySelector('textarea.lrq-box');
-    return ta ? ta.value : '';
-  }
-
   function submit(c) {
-    if (c.r.kind === 'inputs') {
-      var values = {};
-      (c.fields || []).forEach(function (x) { values[x.f.name] = x.input.value; });
-      post(c, { values: values }, c.el.querySelector('button[type="submit"]'));
+    if (c.busy) return;
+    if (reviewing(c.r) && confirming() && c.cf) {
+      var body = confirming().start(c);
+      if (body) post(c, body, c.cf.start, 'Start');
     } else if (c.r.kind === 'question' && answerable(c.r)) {
-      post(c, { text: textIn(c.el) }, c.el.querySelector('button[type="submit"]'));
+      var ta = /** @type {HTMLTextAreaElement} */ (sheet.querySelector('textarea.lrr-text'));
+      post(c, { text: ta ? ta.value : c.text || '' }, foot.querySelector('button[type="submit"]'), 'your answer');
     }
   }
 
-  function build(r) {
-    var tag = answerable(r) && (r.kind === 'inputs' || r.kind === 'question' || r.kind === 'confirm') && !isOperatorQueue(r) ? 'form' : 'article';
-    var c = { r: r, el: el(tag), busy: false, fields: null, alive: function () { return cards.get(r.id) === c; } };
-    c.el.dataset.lrqId = r.id;
-    c.el.dataset.kind = r.kind;
-    if (r.about) c.el.dataset.about = r.about;
-    if (r.path) c.el.dataset.path = r.path;
-    if (tag === 'form') c.el.noValidate = true;
-    c.el.setAttribute('aria-label', isOperatorQueue(r) ? 'The operator asks' : r.kind === 'question' ? 'Step ' + nameOf(r) + ' asks' : r.kind === 'inputs' ? 'The run needs its inputs' : r.kind === 'confirm' ? 'Review the run before it starts' : 'The checkpoint');
-    fill(c);
-    if (r.kind === 'inputs' && r.errors) showErrors(c, r.errors, false);
+  function onKey(e) {
+    var c = current();
+    if (c && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target instanceof HTMLTextAreaElement && e.target.closest('form')) {
+      e.preventDefault();
+      submit(c);
+      return true;
+    }
+    return false;
+  }
+
+  // The rows and the cards of the other requests.
+
+  function make(r) {
+    var row = el('button', 'lrq-row is-ask');
+    row.type = 'button';
+    row.dataset.lrqOpen = r.id;
+    var c = { r: r, row: row, busy: false, sent: false, text: '', msg: '', cf: null, drawn: '' };
     return c;
   }
 
-  // update takes a request that came again: the inputs form keeps what was
-  // typed and shows the errors it carries; another card is drawn again and
-  // keeps the text in its box.
-  function update(c, r) {
-    var kindWas = c.r.kind, answerableWas = answerable(c.r);
+  // take takes a request that came again: a review keeps what was edited
+  // and shows the errors it carries; another request is drawn again, with
+  // the text in its box, when what it shows changed.
+  function take(c, r) {
+    var was = c.r;
     c.r = r;
-    if (r.kind === 'inputs' && kindWas === 'inputs') { showErrors(c, r.errors, false); return false; }
-    if (r.kind === 'confirm' && kindWas === 'confirm' && window.looprailConfirm && c.cf) { window.looprailConfirm.update(c, r); return false; }
-    if (r.kind !== kindWas || answerable(r) !== answerableWas) return true;
-    var text = textIn(c.el);
-    fill(c);
-    var ta = c.el.querySelector('textarea.lrq-box');
-    if (ta) ta.value = text;
-    return false;
+    if (reviewing(r) && was.kind === r.kind && confirming() && c.cf) confirming().update(c, r);
+    if (c.cf && was.kind !== r.kind) c.cf = null;
+    if (openId === r.id && c.drawn !== sigOf(r)) {
+      var ta = /** @type {HTMLTextAreaElement} */ (sheet.querySelector('textarea.lrr-text'));
+      if (ta) c.text = ta.value;
+      draw(c);
+    }
   }
 
   function paint() {
     if (!box) return;
-    var open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set(), fresh = null;
+    var open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set();
     others.forEach(function (r) {
       ids.add(r.id);
-      var c = cards.get(r.id);
-      if (c && c.r !== r && update(c, r)) { c.el.remove(); cards.delete(r.id); c = null; }
-      if (!c) { c = build(r); cards.set(r.id, c); list.append(c.el); if (r.kind === 'confirm') fresh = c; }
+      var c = states.get(r.id);
+      if (!c) { c = make(r); states.set(r.id, c); }
+      else if (c.r !== r) take(c, r);
+      drawAsk(c);
     });
-    cards.forEach(function (c, id) { if (!ids.has(id)) { c.el.remove(); cards.delete(id); } });
-    var order = others.map(function (r) { return cards.get(r.id).el; });
-    if (order.some(function (e, i) { return list.children[i] !== e; })) order.forEach(function (e) { list.append(e); });
+    states.forEach(function (c, id) { if (!ids.has(id)) { c.row.remove(); states.delete(id); seen.delete(id); } });
+    var order = others.map(function (r) { return states.get(r.id).row; });
+    if (order.length !== list.children.length || order.some(function (e, i) { return list.children[i] !== e; })) list.replaceChildren.apply(list, order);
     heading.textContent = others.length === 1 ? 'The run asks' : 'The run asks ' + others.length + ' things';
     heading.hidden = list.hidden = !others.length;
     paintBar(fs);
     box.hidden = open.length === 0;
-    if (fresh && window.looprailConfirm && document.activeElement === document.body) window.looprailConfirm.focusStart(fresh);
-    // A failure the page has not seen opens the modal, unless a modal is open.
+    // The modal's request closed: it moves on, or closes.
+    if (openId && !states.has(openId)) moveOn(true);
+    // A request the page has not seen opens its modal, unless a modal is
+    // open, in which case it waits as its row; a failure that arrives while
+    // a modal is open waits in the failure bar.
     var f = failing();
-    fs.forEach(function (r) {
-      if (seen.has(r.id) || r.elsewhere) return;
+    open.forEach(function (r) {
+      if (seen.has(r.id)) return;
       seen.add(r.id);
-      if (f && !f.openId() && !otherModal()) f.open(r.id, document.activeElement);
+      if (isFailure(r)) {
+        if (f && !r.elsewhere && !held()) f.open(r.id, document.activeElement);
+      } else if (opens(r)) {
+        waiting.push(r.id);
+        pump();
+      }
     });
+    pump();
   }
 
   document.addEventListener('click', function (e) {
     var t = e.target instanceof Element ? e.target : null;
     var row = /** @type {HTMLElement} */ (t && t.closest('[data-lrq-open]'));
-    if (row) { e.preventDefault(); if (failing()) failing().open(row.dataset.lrqOpen, row); return; }
+    if (row) {
+      e.preventDefault();
+      var id = row.dataset.lrqOpen, c = stateOf(id);
+      if (c) show(id, row); else if (failing()) failing().open(id, row);
+      return;
+    }
     var b = /** @type {HTMLButtonElement} */ (t && t.closest('[data-lrq]'));
-    if (!b) return;
-    var holder = /** @type {HTMLElement} */ (b.closest('[data-lrq-id]')), c = holder && cards.get(holder.dataset.lrqId);
-    if (!c || b.disabled) return;
+    if (!b || !sheet || !sheet.contains(b)) return;
+    var cur = current();
+    if (!cur || b.disabled) return;
     e.preventDefault();
-    if (b.dataset.lrq === 'continue') post(c, { continue: b.dataset.value === 'true' }, b);
-    else if (b.dataset.lrq === 'action') post(c, { action: b.dataset.value }, b);
+    var how = b.dataset.lrq, value = b.dataset.value;
+    if (how === 'dismiss') modal.close();
+    else if (how === 'cancel' && confirming()) post(cur, confirming().cancel(cur), b, 'Cancel');
+    else if (how === 'continue') post(cur, { continue: value === 'true' }, b, b.textContent);
+    else if (how === 'action') post(cur, { action: value }, b, b.textContent);
   });
 
   document.addEventListener('submit', function (e) {
-    var form = /** @type {HTMLFormElement} */ (e.target instanceof Element && e.target.closest('form[data-lrq-id]')), c = form && cards.get(form.dataset.lrqId);
+    var form = e.target instanceof HTMLFormElement && e.target.id === 'lrr-form' && sheet && sheet.contains(e.target) ? e.target : null, c = form && current();
     if (!c) return;
     e.preventDefault();
     submit(c);
   });
 
-  // Ctrl or Cmd with Enter sends a form from a text box.
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || !(e.target instanceof Element)) return;
-    var form = /** @type {HTMLFormElement} */ (e.target.closest('form[data-lrq-id]'));
-    if (!form || e.target.tagName !== 'TEXTAREA') return;
-    e.preventDefault();
-    if (form.requestSubmit) form.requestSubmit(); else submit(cards.get(form.dataset.lrqId));
+  // What was typed in a question's box stays with its request.
+  document.addEventListener('input', function (e) {
+    var t = e.target, c = current();
+    if (c && t instanceof HTMLTextAreaElement && t.classList.contains('lrr-text') && sheet.contains(t)) c.text = t.value;
   });
 
   // requestAt is the open request at a path that which holds, the one for
@@ -381,29 +499,16 @@
     return found[0] || null;
   }
 
-  // showCard brings a request's card into view, marks it for a moment and
-  // moves focus to the first thing that answers it.
-  function showCard(c) {
-    if (!box || box.hidden || !c.el.isConnected) return false;
-    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    c.el.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
-    c.el.classList.remove('is-called');
-    void c.el.offsetWidth;
-    c.el.classList.add('is-called');
-    clearTimeout(c.called);
-    c.called = setTimeout(function () { c.el.classList.remove('is-called'); }, 1600);
-    var first = c.el.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
-    (first || c.el).focus({ preventScroll: true });
-    return true;
-  }
-
   // looprail-answer for a path opens the failure modal of a failure there,
-  // and brings any other request there into view in #requests.
+  // and the request modal of any other request there; with another modal
+  // open, that request waits as its row and opens next.
   document.addEventListener('looprail-answer', function (e) {
     var d = e.detail || {}, f = requestAt(d.path, d.item, isFailure);
     if (f) { if (failing() && failing().open(f.id, document.activeElement)) e.preventDefault(); return; }
-    var r = requestAt(d.path, d.item, function () { return true; }), c = r && cards.get(r.id);
-    if (c && showCard(c)) e.preventDefault();
+    var r = requestAt(d.path, d.item, function () { return true; }), c = r && stateOf(r.id);
+    if (!c || !box || box.hidden) return;
+    if (!show(c.r.id, document.activeElement) && opens(c.r) && waiting.indexOf(c.r.id) < 0) waiting.push(c.r.id);
+    e.preventDefault();
   });
 
   // page.js sets the tab's text again on each navigation, so the count goes
@@ -423,7 +528,21 @@
     heading = el('h2', 'lrq-heading', 'The run asks');
     list = el('div', 'lrq-list');
     box.append(bar, heading, list);
-    if (window.looprailConfirm) window.looprailConfirm.use(function (id) { return cards.get(id); });
+    if (window.looprailModal) {
+      modal = window.looprailModal.make({
+        kind: 'ask', title: 'lrr-title',
+        cls: { ov: 'lrr-ov', scrim: 'lrr-scrim', sheet: 'lrr-sheet', head: 'lrr-mhead', body: 'lrr-body', foot: 'lrr-foot' },
+        first: first,
+        fallback: function () { return /** @type {HTMLElement} */ (document.querySelector('#requests .lrq-row')); },
+        onKey: onKey,
+        onClose: function () { openId = null; }
+      });
+      sheet = modal.sheet;
+      head = modal.head;
+      foot = modal.foot;
+      window.looprailModal.onFree(pump);
+    }
+    if (confirming()) confirming().use(stateOf);
     live.onPaint(paint);
     live.onOperator(paint);
     if (failing()) failing().onChange(paint);

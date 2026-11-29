@@ -7,7 +7,9 @@
 // data-facts, JSON of { <data-el>: { <fact>: [lines] } }, for
 // front/parity's replay, which reads the same facts off the TUI's panes
 // and compares them. Each fact reads as the TUI's reader does, one line
-// per row: see facts.go in front/parity for the words of each.
+// per row: see facts.go in front/parity for the words of each. The requests
+// fact is read off the slim rows of #requests, one per open request, not off
+// the modal that a row opens.
 document.addEventListener('DOMContentLoaded', async function () {
  const snap = window.testSnapshot;
  const text = e => (e ? e.textContent : '').replace(/\s+/g, ' ').trim();
@@ -42,11 +44,16 @@ document.addEventListener('DOMContentLoaded', async function () {
    return [...rows.children].flatMap(r => r.classList.contains('rl-r') ? [path + ' ' + text($('.rl-r-name', r)) + ' ' + text($('.rl-stw', r))]
     : r.classList.contains('rl-fold') ? [path + ' folded ' + text($('.rl-fold-n', r))] : []);
   },
-  // requests: what each open request is about: a failure or a question
-  // and its step, or the kind of request.
-  requests: el => $$('.lrq-row', el).map(r => 'failure ' + text($('.lrq-rowstep', r)))
-   .concat($$('.lrq', el).map(c => c.dataset.about === 'operator_queue' ? 'operator' : c.classList.contains('lrq-question') ? 'question ' + text($('.lrq-step', c))
-    : ([...c.classList].find(k => k !== 'lrq' && k.startsWith('lrq-')) || 'lrq-?').slice(4))),
+  // requests: what each open request is about, read off its row: a failure
+  // or a question and its step, or the kind of request. The failures come
+  // first, as the failure bar has them, then the rest in the order they
+  // arrived.
+  requests: el => {
+   const rows = $$('.lrq-row', el), failed = r => r.dataset.kind === 'failure';
+   return rows.filter(failed).map(r => 'failure ' + text($('.lrq-rowstep', r)))
+    .concat(rows.filter(r => !failed(r)).map(r => r.dataset.about === 'operator_queue' ? 'operator'
+     : r.dataset.kind === 'question' ? 'question ' + text($('.lrq-rowstep', r)) : r.dataset.kind || '?'));
+  },
   // choices: the decision bar of the failure shown, each button's words.
   choices: el => $$('.lrq-acts .lrq-btn', el).map(b => text($('span:not([class])', b)).replace(/…$/, '')),
   // trail: each run of a step the trail has an episode for, its step, as

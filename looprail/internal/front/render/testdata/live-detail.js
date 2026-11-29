@@ -138,18 +138,21 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(again.length === 3 && again[1].open && !again[0].open && again[1] !== atts[1], 'the open attempt did not stay open');
  check(Math.abs(box.scrollTop - top) <= 1, 'the panel scrolled from ' + top + ' to ' + box.scrollTop);
 
- // A question shows a line with Answer, which calls answerAt and calls up
- // the question's card; a run only followed shows the asks: line the
+ // A question shows a line with Answer, which calls answerAt and opens
+ // the question's modal; a run only followed shows the asks: line the
  // server sends, with no button.
  let taken = null;
  const watch = e => { taken = e.detail; };
  document.addEventListener('looprail-answer', watch);
  await send({ type: 'request', request: { id: 'q1', kind: 'question', step: 'notify', path: 'notify', ask: 'Go on?' } });
  has($('.lv-ask', lv('notify')), 'Go on?', 'the question line');
+ // The question opened its modal by itself; closed, Answer opens it again.
+ check(!$('.lrr-ov').hidden, 'the question did not open its modal');
+ click($('.lrr-x'));
+ check($('.lrr-ov').hidden, 'the question\'s modal did not close');
  click($('.lv-answer', lv('notify')));
  check(taken && taken.path === 'notify', 'Answer did not reach answerAt: ' + JSON.stringify(taken));
- const asked = $('#requests [data-lrq-id="q1"]');
- check(asked && asked.classList.contains('is-called') && document.activeElement === $('textarea', asked), 'Answer did not call up the question\'s card');
+ check(!$('.lrr-ov').hidden && document.activeElement === $('textarea', $('.lrr-sheet')), 'Answer did not open the question\'s modal');
  document.removeEventListener('looprail-answer', watch);
  await send({ type: 'closed', id: 'q1' });
  await send({ type: 'live', name: 'notify', line: { kind: 'log', text: 'asks: Go on? (answer it where the run was started)' } });
