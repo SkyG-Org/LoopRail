@@ -308,8 +308,12 @@ func (w *Web) snapshot() message {
 }
 
 // post is the body a page posts to answer a request, with reply answer.
+// An inputs request also takes {"id": "...", "cancel": true}, which
+// declines it and ends the run before any step; no other request takes
+// cancel.
 type post struct {
 	ID       string            `json:"id"`
+	Cancel   bool              `json:"cancel"`
 	Action   *string           `json:"action"`
 	Text     *string           `json:"text"`
 	Continue *bool             `json:"continue"`
@@ -375,6 +379,10 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 		respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
 		return
 	}
+	if p.Cancel && req.Kind != model.KindInputs {
+		respond(rw, http.StatusBadRequest, reply{Error: cancelRefusal(req.Kind)})
+		return
+	}
 	switch req.Kind {
 	case model.KindConfirm:
 		w.answerConfirm(rw, r, req, p)
@@ -389,6 +397,19 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 		}
 		id := attach.NewID()
 		w.answered(rw, r, id, req.ID, false, events.ContinueReply{ReplyMeta: events.ReplyMeta{ID: id}, Continue: p.Continue})
+	}
+}
+
+// cancelRefusal says what a request of kind takes in place of cancel, which
+// only an inputs request takes.
+func cancelRefusal(kind string) string {
+	switch kind {
+	case model.KindConfirm:
+		return `only the inputs request takes cancel; the confirmation posts {"id": "confirm", "confirm": {"start": false}} to cancel`
+	case model.KindQuestion:
+		return `only the inputs request takes cancel; a question is answered with {"id": "...", "text": "..."} or {"id": "...", "action": "<choice>"}`
+	default:
+		return `only the inputs request takes cancel; a checkpoint is answered with {"id": "...", "continue": true or false}`
 	}
 }
 
@@ -465,19 +486,25 @@ func (w *Web) answered(rw http.ResponseWriter, r *http.Request, id, key string, 
 // answerInputs answers the inputs form with the values p posts, each
 // turned from its text as the terminal UI does: what is wrong with one is
 // answered at once, and what the run finds wrong as its error events say.
+// A post with cancel declines the request instead, and the run ends before
+// any step.
 func (w *Web) answerInputs(rw http.ResponseWriter, r *http.Request, req *request, p post) {
-	if p.Values == nil {
-		respond(rw, http.StatusBadRequest, reply{Error: `the inputs form posts {"id": "...", "values": {"name": "text"}}`})
-		return
-	}
-	values, bad := convert(req.inputs, p.Values)
-	if len(bad) > 0 {
-		respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
-		return
+	values := map[string]any{}
+	var bad []fieldErr
+	if !p.Cancel {
+		if p.Values == nil {
+			respond(rw, http.StatusBadRequest, reply{Error: `the inputs form posts {"id": "...", "values": {"name": "text"}}, or {"id": "...", "cancel": true} to decline`})
+			return
+		}
+		values, bad = convert(req.inputs, p.Values)
+		if len(bad) > 0 {
+			respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
+			return
+		}
 	}
 	id := attach.NewID()
 	var refused error
-	err := w.await(r.Context(), events.InputsReply{ReplyMeta: events.ReplyMeta{ID: id}, Inputs: values}, 0, func(line *events.Line) bool {
+	err := w.await(r.Context(), events.InputsReply{ReplyMeta: events.ReplyMeta{ID: id}, Inputs: values, Cancel: p.Cancel}, 0, func(line *events.Line) bool {
 		if line == nil {
 			return w.open(req.ID) == nil
 		}

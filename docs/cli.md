@@ -53,7 +53,7 @@ Flags and the two arguments can come in any order.
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
 | 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
-| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |
+| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, or declined the [inputs request](running.md#confirming-a-new-run) with a `cancel` reply, before any step. |  |  |
 
 | Exit | `mcp`                     | `install`                                | `spec`                                         |
 | ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |

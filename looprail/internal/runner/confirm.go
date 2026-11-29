@@ -12,7 +12,7 @@ import (
 )
 
 // CancelledExit is the exit code of a run a person cancelled at the
-// confirmation, before any step.
+// confirmation or at the inputs request, before any step.
 const CancelledExit = 130
 
 // ErrCancelled is the error of a confirmation a person declined.
@@ -181,3 +181,6 @@ func checkChoice(f *spec.File, ev events.Confirm, given map[string]any, ch event
 func samePin(a, b *int) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
+
+// ErrInputsCancelled is the error of an inputs request a person declined.
+var ErrInputsCancelled = events.ErrInputsDeclined

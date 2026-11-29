@@ -706,3 +706,39 @@ func TestAPageKeepsItsEventsAfterTheEndUntilClose(t *testing.T) {
 		t.Fatal("Close did not end the page's events")
 	}
 }
+
+// Posting cancel for the inputs form declines it: the run takes an inputs
+// reply with cancel and no values, and the post is 200 once it did. Any
+// other request is 400, with what it takes.
+func TestTheInputsFormCanBeDeclined(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "inputs.toml")
+	if err := os.WriteFile(path, []byte(inputsLooprail), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := spec.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := attachTo(t, dir)
+	if err := a.w.Begin(Page{}); err != nil {
+		t.Fatal(err)
+	}
+	a.feed(t, events.Run{Event: "run", State: events.RunStarting}, events.Inputs{Event: "inputs", Fields: events.Fields(f.Static)},
+		events.Question{Event: "question", ID: "q1", Step: "ask", Ask: "Go on?"})
+	if p := answer(t, a.post("answer", `{"id":"q1","cancel":true}`, nil)); p.code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(p.body["error"]), "only the inputs request takes cancel") {
+		t.Errorf("a cancel for a question: %d %v", p.code, p.body)
+	}
+	if a.replied() != 0 {
+		t.Error("a refused cancel went to the run")
+	}
+	got := a.post("answer", `{"id":"inputs","cancel":true}`, nil)
+	r := a.reply(t, 1)
+	if in, ok := r["inputs"].(map[string]any); !ok || len(in) != 0 || r["cancel"] != true || r["id"] == nil {
+		t.Errorf("the declining reply %v", r)
+	}
+	a.feed(t, events.Run{Event: "run", State: events.RunDone})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the declined inputs: %d %v", p.code, p.body)
+	}
+}
