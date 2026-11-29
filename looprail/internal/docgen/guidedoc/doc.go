@@ -203,7 +203,7 @@ var usageGroups = []lrinfo.Nav{
 	}},
 	{Label: "The run folder", Sub: []lrinfo.Nav{
 		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "the-runner"}, {ID: "the-operator-folder"}, {ID: "checkpoints"},
-		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"},
+		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"}, {ID: "where-the-temp-folders-go"},
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{
 		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "the-nix-dev-shell"}, {ID: "answer"}, {ID: "ask"}, {ID: "reflect"}, {ID: "validate"}, {ID: "list"},

@@ -2,9 +2,9 @@
 lrp: 34
 title: Temp folders for a run
 author: Ariel Sosnovsky
-status: accepted
+status: implemented
 type: feature
-since:
+since: 0.7.0
 supersedes:
 migration:
 ---

@@ -16,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -104,7 +105,12 @@ func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, fl
 	asks := &askLog{answers: answers}
 	var out lockedBuffer
 	runDir := t.TempDir()
-	e := &engine.Engine{File: f, Inputs: map[string]any{"issue": int64(7)}, Runners: runners, Observer: st, Attention: asks, RunDir: runDir, Output: &out}
+	tmp, err := tmpdirs.Open(nil, f.Config.Tmpdirs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tmp.Close()
+	e := &engine.Engine{File: f, Inputs: map[string]any{"issue": int64(7)}, Runners: runners, Observer: st, Attention: asks, RunDir: runDir, Output: &out, Tmpdirs: tmp}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	code := e.Run(ctx)
@@ -509,14 +515,17 @@ func TestAgentEnv(t *testing.T) {
 	t.Setenv("LOOPRAIL_TEST_KEPT", "kept")
 	t.Setenv("WF_TEST_SHADOW", "old")
 	envFile := filepath.Join(t.TempDir(), "env")
-	r := runAgents(t, `
+	r := runAgentsOn(t, Runners(), `
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = { command = %CODE }
 brief = "brief.md"
-env = { FAKE_RELAY = "http://relay", EMPTY = "", WF_TEST_SHADOW = "new" }
-`, map[string][]string{"CODE": {"-env-file", envFile, "-reply", "{}"}})
+env = { FAKE_RELAY = "http://relay", EMPTY = "", WF_TEST_SHADOW = "new", GOCACHE = "mine" }
+`, map[string][]string{"CODE": {"-env-file", envFile, "-reply", "{}"}}, func(f *spec.File) error {
+		f.Config.Tmpdirs = map[string]spec.Tmpdir{"TMPDIR": {}, "GOCACHE": {}}
+		return nil
+	})
 	if r.code != 0 {
 		t.Fatalf("exit %d\n%s", r.code, r.output)
 	}
@@ -529,6 +538,18 @@ env = { FAKE_RELAY = "http://relay", EMPTY = "", WF_TEST_SHADOW = "new" }
 		if !slices.Contains(env, want) {
 			t.Errorf("the harness's env has no %s", want)
 		}
+	}
+	var tmpdir string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "TMPDIR="); ok {
+			tmpdir = v
+		}
+	}
+	if base, _ := tmpdirs.Base(); !strings.HasPrefix(tmpdir, base+string(filepath.Separator)) {
+		t.Errorf("TMPDIR is %q, not a folder of the run under %s", tmpdir, base)
+	}
+	if !slices.Contains(env, "GOCACHE=mine") {
+		t.Errorf("the step's env did not win over the run's GOCACHE folder")
 	}
 	if slices.Contains(env, "WF_TEST_SHADOW=old") || !slices.Contains(env, "WF_TEST_SHADOW=new") {
 		t.Errorf("the step's env did not replace WF_TEST_SHADOW: %q", env)

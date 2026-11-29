@@ -477,7 +477,8 @@ func (f *File) Step(name string) *Step {
 // how a run is set up rather than what it does, such as whether it runs
 // inside the Nix dev shell.
 type Config struct {
-	EnableNix bool `toml:"enable_nix"`
+	EnableNix bool              `toml:"enable_nix"`
+	Tmpdirs   map[string]Tmpdir `toml:"tmpdirs"`
 }
 
 type rawMetadata struct {
@@ -488,6 +489,7 @@ type rawMetadata struct {
 
 var (
 	configKeys   = tomlKeys(reflect.TypeFor[Config]())
+	tmpdirKeys   = tomlKeys(reflect.TypeFor[Tmpdir]())
 	metadataKeys = tomlKeys(reflect.TypeFor[rawMetadata]())
 )
 
@@ -774,6 +776,10 @@ func undecoded(md toml.MetaData) Errors {
 			k = k[:2]
 			rule = ruleMetadataKey
 			args = []any{k[1], joinOr(metadataKeys)}
+		case len(k) >= 4 && k[0] == "config" && k[1] == "tmpdirs":
+			k = k[:4]
+			rule = ruleTmpdirKey
+			args = []any{k[3], joinOr(tmpdirKeys)}
 		case len(k) >= 2 && k[0] == "config":
 			k = k[:2]
 			rule = ruleConfigKey

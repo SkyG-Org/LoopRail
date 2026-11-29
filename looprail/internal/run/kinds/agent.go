@@ -346,7 +346,12 @@ func sessionSpec(u unit) engine.SessionSpec {
 	if u.stateTools {
 		names = append(names, StateToolsServerName)
 	}
-	return engine.SessionSpec{Cwd: u.t.Cwd, Env: u.t.Step.Env, MCP: names}
+	env := maps.Clone(u.t.Tmpdirs.Env())
+	if env == nil {
+		env = map[string]string{}
+	}
+	maps.Copy(env, u.t.Step.Env)
+	return engine.SessionSpec{Cwd: u.t.Cwd, Env: env, MCP: names}
 }
 
 // startInline starts the step's inline harness, asking a person for
@@ -692,7 +697,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	}
 	s, err := spawn(ctx, harness.Spec{
 		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, ReadOnly: u.readOnly, ServerTools: u.serverTools,
-		Env:       append(harness.MergeEnv(harness.MergeEnv(os.Environ(), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
+		Env:       append(harness.MergeEnv(harness.MergeEnv(harness.MergeEnv(os.Environ(), t.Tmpdirs.Env()), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),
 		Final:     func(text string) bool { _, err := LastJSON(text); return err == nil },

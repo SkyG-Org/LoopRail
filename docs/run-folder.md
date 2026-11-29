@@ -237,3 +237,15 @@ Any number of these attach to one run, and a question one answers closes on the 
 - A record with no exit code and no lock held belongs to a process that died.
 - `status --watch` then says so, prints the command that continues the run, and exits 1.
 - `looprail mcp` lists the run as `interrupted`.
+
+## Where the temp folders go
+
+A looprail that sets [`config.tmpdirs`](spec/file.md#temp-folders) asks for temp folders of its own. They are not in the run folder, whose path is too long to make a Unix socket in.
+
+- Each run that makes folders gets one short folder, `r<digits>`, under `$XDG_CACHE_HOME/looprails`, or `~/.cache/looprails` when `XDG_CACHE_HOME` is unset or not an absolute path. Each name has a numbered folder in it: `~/.cache/looprails/r4262127655/0`.
+- A path too long to leave room for a Unix socket fails the run before its first step, naming the path. Set `XDG_CACHE_HOME` to a shorter folder.
+- The inherited `TMPDIR` is not used, and with `enable_nix`, the folders win over the ones the Nix shell names.
+- The run ends by removing them: a passed, failed or cancelled run, and a child run for the folders it made. Removal never follows a symlink out of a folder, and makes a read-only folder, such as a Go module cache, writable first.
+- A resumed run makes new folders.
+- Each run holds a lock on `.lock` in its folder. A run starting to make folders removes the folders of runs that hold none and are more than a minute old, which are those of a run whose process died, and never one a live run holds. A child run shares its parent's folders, which the parent's lock covers.
+- Evicting works when a step that sees the folder ends. It removes the files whose modification time is oldest. looprail does not remove files while a step runs.
