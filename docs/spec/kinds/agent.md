@@ -15,7 +15,7 @@ The [step fields](../steps.md#step-fields) table describes each field.
 
 An agent step prompts an agent and reads its outputs from the reply.
 
-- **Agent.** Inline or named: see [Agents](../agents.md).
+- **Agent.** Named, or inline, which is deprecated: see [Agents](../agents.md).
 - **Prompt.** The brief with its references filled in, then a note listing the fields the final JSON must hold. A failover adds the failure.
 - **State.** In a file with a `[state]` table, the session gets the tools `state_get`, `state_set` and `state_append`, and the prompt lists the state: see [State](../state.md).
 - **Reply.** The last message of an agent or agent-gate step must end with a JSON object holding its outputs.
@@ -31,6 +31,8 @@ Some harnesses, such as claude-agent-acp, report background tasks through the AI
 - Each task update is a `task` record in the step run's log.
 - A wait of `idle_limit` with no update fails the step, naming the tasks.
 - A last message without the JSON, with nothing live, fails the step. If the harness reports no background tasks, the error says so.
+
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
 
 <a id="example-agent-env"></a>**An agent step's `env` is merged over the environment the harness gets.** (`agent-env`) Loads.
 

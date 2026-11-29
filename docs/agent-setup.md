@@ -4,7 +4,7 @@ This page covers getting each agent backend looprail can prompt working: what to
 
 ## Before any backend
 
-- An `agent` or `agent-gate` [step](glossary.md#step) names its backend inline, as `agent = { ... }`, or through a named agent's `[[agents.<name>.llm]]` rows. [Agents](spec/agents.md) sets out both.
+- An `agent` or `agent-gate` [step](glossary.md#step) names its backend inline, as `agent = { ... }`, or through a named agent's `[[agents.<name>.llm]]` rows. [Agents](spec/agents.md) sets out both. The inline form is deprecated since spec 0.9.0, so write the rows.
 - A `provider` is a name looprail resolves: to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to, or to a backend it calls itself.
 - Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
 - `looprail doctor <looprail>` starts each harness and model the file names, as [doctor](cli.md#doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
@@ -13,7 +13,7 @@ This page covers getting each agent backend looprail can prompt working: what to
 ## claude
 
 - **Install.** The [Claude ACP adapter](https://github.com/agentclientprotocol/claude-agent-acp), so that `claude-agent-acp` is on `PATH`. Its README says each release attaches archives that hold it and the Claude CLI. Log in with Claude itself.
-- **Picked up as.** Provider `claude`, which resolves to `claude-agent-acp`. Write it inline or on an llm row.
+- **Picked up as.** Provider `claude`, which resolves to `claude-agent-acp`. Write it on an llm row.
 - **Model.** An alias the adapter offers: `default`, `opus`, `fable`, `sonnet` or `haiku`. A versioned id, such as `claude-opus-5-5`, only on a named agent's llm row, which pins that version, as [LLM rows](spec/agents.md#llm-rows) says.
 
 ```toml
@@ -21,10 +21,17 @@ This page covers getting each agent backend looprail can prompt working: what to
 spec_version = "0.1.0"
 name = "hello-claude"
 
+[agents.hello]
+lifetime = "step"
+
+[[agents.hello.llm]]
+provider = "claude"
+model = "sonnet"
+
 [[step.hello]]
 kind = "agent"
 description = "Says hello."
-agent = { provider = "claude", model = "sonnet" }
+agent = { name = "hello" }
 brief = "brief.md"
 ```
 
@@ -37,7 +44,7 @@ brief = "brief.md"
 ## codex
 
 - **Install.** The [Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp), so that `codex-acp` is on `PATH`. Its README installs it with `npm install -g @agentclientprotocol/codex-acp`, and the package brings a Codex it works with. Log in with Codex itself.
-- **Picked up as.** Provider `codex`, which resolves to `codex-acp`. Write it inline or on an llm row.
+- **Picked up as.** Provider `codex`, which resolves to `codex-acp`. Write it on an llm row.
 - **Model.** A name the adapter offers. Unset, its default applies.
 
 ```toml
@@ -45,10 +52,16 @@ brief = "brief.md"
 spec_version = "0.1.0"
 name = "hello-codex"
 
+[agents.hello]
+lifetime = "step"
+
+[[agents.hello.llm]]
+provider = "codex"
+
 [[step.hello]]
 kind = "agent"
 description = "Says hello."
-agent = { provider = "codex" }
+agent = { name = "hello" }
 brief = "brief.md"
 ```
 
@@ -60,7 +73,7 @@ brief = "brief.md"
 ## grok
 
 - **Install.** The grok CLI, from [xAI's docs](https://docs.x.ai/build/cli/headless-scripting#acp), so that `grok` is on `PATH`. It speaks ACP itself, so there is no adapter. Log in with `grok login`, or set `XAI_API_KEY`, as those docs say.
-- **Picked up as.** Provider `grok`, which resolves to `grok agent stdio`. Write it inline or on an llm row.
+- **Picked up as.** Provider `grok`, which resolves to `grok agent stdio`. Write it on an llm row.
 - **Model.** A name the CLI offers. Unset, its default applies.
 
 ```toml
@@ -68,10 +81,16 @@ brief = "brief.md"
 spec_version = "0.1.0"
 name = "hello-grok"
 
+[agents.hello]
+lifetime = "step"
+
+[[agents.hello.llm]]
+provider = "grok"
+
 [[step.hello]]
 kind = "agent"
 description = "Says hello."
-agent = { provider = "grok" }
+agent = { name = "hello" }
 brief = "brief.md"
 ```
 
@@ -83,7 +102,7 @@ brief = "brief.md"
 
 - **Install.** Two programs, both on `PATH`: pi itself and the [pi ACP adapter](https://github.com/svkozak/pi-acp). The adapter's README installs them with `npm install -g @earendil-works/pi-coding-agent` and `npm install -g pi-acp`, on Node.js 22 or later. Set up pi's providers and keys in pi itself.
   - In this repo, `nix develop` puts both on `PATH`. Its `pi-acp` starts pi with [Command Code's provider](https://github.com/patlux/pi-commandcode-provider) loaded, which reads its key from pi's login or `COMMAND_CODE_API_KEY`. The `pi` on `PATH` does not load it.
-- **Picked up as.** Provider `pi`, which resolves to `pi-acp`. Write it inline or on an llm row.
+- **Picked up as.** Provider `pi`, which resolves to `pi-acp`. Write it on an llm row.
 - **Model.** A name the adapter offers, `<pi provider>/<model>`, such as `commandcode/thinkingmachines/inkling-2-mini`. Unset, its default applies.
 - **Config.** `thought_level`, pi's thinking level, such as `config = { thought_level = "high" }`.
 
@@ -92,10 +111,16 @@ brief = "brief.md"
 spec_version = "0.1.0"
 name = "hello-pi"
 
+[agents.hello]
+lifetime = "step"
+
+[[agents.hello.llm]]
+provider = "pi"
+
 [[step.hello]]
 kind = "agent"
 description = "Says hello."
-agent = { provider = "pi" }
+agent = { name = "hello" }
 brief = "brief.md"
 ```
 
@@ -108,7 +133,7 @@ brief = "brief.md"
 ## goose
 
 - **Install.** [goose](https://goose-docs.ai/), so that `goose` is on `PATH`. It speaks ACP itself, so there is no adapter. Its install page gives `curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash`, or `brew install block-goose-cli` on macOS. Set up its provider with `goose configure`.
-- **Picked up as.** Provider `goose`, which resolves to `goose acp`. Write it inline or on an llm row.
+- **Picked up as.** Provider `goose`, which resolves to `goose acp`. Write it on an llm row.
 - **Model.** A name goose offers. Unset, its default applies.
 
 ```toml
@@ -116,10 +141,16 @@ brief = "brief.md"
 spec_version = "0.1.0"
 name = "hello-goose"
 
+[agents.hello]
+lifetime = "step"
+
+[[agents.hello.llm]]
+provider = "goose"
+
 [[step.hello]]
 kind = "agent"
 description = "Says hello."
-agent = { provider = "goose" }
+agent = { name = "hello" }
 brief = "brief.md"
 ```
 
@@ -129,6 +160,7 @@ brief = "brief.md"
 
 ## ollama
 
+- **Deprecated.** The `ollama` provider, like every backend looprail calls itself, is deprecated since spec 0.10.0 ([LRP-0035](spec/proposals/0035.md)): `pi` or `goose` reach the same models. A file that sets it still loads, and checking or running it warns.
 - **Install.** [Ollama](https://ollama.com/download), whose page installs it on Linux and macOS with `curl -fsSL https://ollama.com/install.sh | sh`. Keep its server running, and pull the model the row names. It takes no key.
 - **Picked up as.** HTTP provider `ollama`: looprail calls the chat completions API at `http://127.0.0.1:11434/v1` itself. `endpoint` points it at another server.
 - **Where.** Only on a named agent's llm row. An inline `agent = { provider = "ollama" }` fails the load, since `ollama` is no harness.
@@ -163,6 +195,7 @@ brief = "brief.md"
 
 ## gguf
 
+- **Deprecated.** `goinfer` and a `.gguf` path as a `model` are deprecated since spec 0.10.0 ([LRP-0035](spec/proposals/0035.md)). A file that sets them still loads, and checking or running it warns.
 - **Install.** Nothing but a `.gguf` model file. It runs in looprail's own process, with no harness and no network.
 - **Picked up as.** Provider `goinfer`, whose `model` is the path to the file: absolute, from `~/`, or from the step's `cwd`.
 - **Where.** Only on a named agent's llm row. An inline `agent = { provider = "goinfer" }` fails the load, since `goinfer` is no harness.
@@ -196,9 +229,8 @@ brief = "brief.md"
 
 ## Other
 
-- **Another ACP harness.** Install it as its own docs say, then name it in one of three ways:
-  - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` inline or on an llm row, as [Harnesses](spec/providers.md#harnesses) says;
-  - an inline `agent = { command = [...] }`, started afresh for every prompt;
+- **Another ACP harness.** Install it as its own docs say, then name it in one of two ways:
+  - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` on an llm row, as [Harnesses](spec/providers.md#harnesses) says;
   - `command` on an llm row, which replaces the provider's own harness.
 - **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `thinkingmachines/inkling-2-mini`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
 - **Another HTTP backend.** On an llm row only: `openai`, `openrouter`, `openai-compatible`, which needs `endpoint`, or `commandcode`. `auth_env` names the variable that holds the key. [HTTP providers](spec/providers.md#http-providers) lists each default endpoint and key variable, and shows a file with one.
@@ -211,10 +243,16 @@ name = "hello-other"
 [harnesses.amp]
 command = ["amp-acp"]
 
+[agents.hello]
+lifetime = "step"
+
+[[agents.hello.llm]]
+provider = "amp"
+
 [[step.hello]]
 kind = "agent"
 description = "Says hello."
-agent = { provider = "amp" }
+agent = { name = "hello" }
 brief = "brief.md"
 ```
 

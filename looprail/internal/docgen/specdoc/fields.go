@@ -180,7 +180,7 @@ var fields = map[string]field{
 	"operator.enabled": {Desc: "`false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out."},
 	"operator.agent": {
 		Required: true, Def: "agent",
-		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn.",
+		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }` for a named agent, which then counts as used, or an inline agent, which is deprecated. One agent runs every turn.",
 	},
 	"operator.brief": {
 		Desc: "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
@@ -306,7 +306,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
 		Rules: []string{durationRule},
 	},
-	"step.agent": {Def: "agent", Desc: "The agent the step prompts: a named agent, or an ACP harness written inline, which the step starts with the model it applies."},
+	"step.agent": {Def: "agent", Desc: "The agent the step prompts: a named agent, or an ACP harness written inline, which is deprecated and which the step starts with the model it applies."},
 	"step.env": {
 		Key:  "name",
 		Desc: "Environment variables for the harness of an agent or agent-gate step, or for the server an mcp step starts with `command`, merged over the environment looprail runs in: a variable set here replaces the one of the same name, and the others are passed on. Each value is taken as written, with no `{{ }}` references, and may be empty. A shell step's commands do not get them.",
@@ -583,7 +583,7 @@ var fields = map[string]field{
 	},
 	"override.agent": {
 		Required: true, Def: "agent",
-		Desc: "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins.",
+		Desc: "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for; an inline agent is deprecated, so name one. When several overrides match an item, the last one wins.",
 	},
 }
 

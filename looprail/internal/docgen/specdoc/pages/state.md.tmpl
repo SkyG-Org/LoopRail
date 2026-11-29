@@ -3,6 +3,8 @@ A run keeps what it learns as it goes in its state: named, typed values that liv
 Keep what steps share in the state rather than in files a step writes and a later one reads, in the run's folder or the checkout. A value in the state is typed and checked when it is set, an agent reads and changes it through its tools instead of being told a path, a resumed run picks it up, and a person sees it on the run's page. Keep a file only for what something outside the run reads, such as a report for a person.
 
 {% table "state-value" %}
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](#lrp-0030-deprecate-inline-agents): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](#agents) says.
+
 {% examples "state" %}
 
 ## Reading the state

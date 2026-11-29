@@ -47,7 +47,7 @@ An LRP is a Markdown file in the repo's proposals folder, named `<NNNN>-<slug>.m
 | `title`      | A few words on what it changes.                                                                                                                                                                                         |
 | `author`     | Who wrote it.                                                                                                                                                                                                           |
 | `status`     | `draft`, `accepted`, `implemented`, `rejected` or `superseded`.                                                                                                                                                         |
-| `type`       | `feature` (adds to the format), `change` (changes it, and every file that loaded still loads), `breaking` (a file that loaded may fail, or mean something else) or `clarification` (says what the format already does). |
+| `type`       | `feature` (adds to the format), `change` (changes a part it has and keeps the old way working, or deprecates it), `breaking` (a file that loaded may fail, or mean something else) or `clarification` (says what the format already does). [The type picks the bump](#the-type-of-an-lrp-lrp-0000). |
 | `since`      | The spec version that implemented it. Required once it is `implemented`.                                                                                                                                                |
 | `supersedes` | The numbers of the LRPs it replaces, separated by commas.                                                                                                                                                               |
 | `migration`  | The version of the migration guide it needs. Required for a `breaking` LRP.                                                                                                                                             |
@@ -62,10 +62,27 @@ The body has no title of its own, since the generator writes one from `title`, a
 
 Each breaking version has a migration guide, a Markdown file in the repo's migrations folder named `<version>.md`, whose front matter holds `to` (its version, which names the file), `from` (the version before it) and `lrp` (the breaking LRPs it covers, separated by commas). It says what changed and why, shows files before and after in TOML and JSON, and lists the steps to move a file by hand. There is no command that rewrites a file.
 
+### The type of an LRP
+
+An LRP's type says what it does to the files that already load. Implementing it bumps the part of the spec version, `MAJOR.MINOR.PATCH`, that its type names:
+
+| Type            | What it does                                                                                                                                                                           | Bumps |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `feature`       | Adds to the format something no file used before, such as a field, a kind, a type or a table. Every file that loaded still loads and means the same.                                  | PATCH |
+| `change`        | Changes a part the format already has and keeps the old way working: a second way to write it beside the first, or a deprecation. Every file that loaded still loads and means the same. | MINOR |
+| `breaking`      | Removes or changes a part of the format, so a file that loaded may fail or mean something else.                                                                                        | MAJOR |
+| `clarification` | Says what the format already does.                                                                                                                                                     | PATCH |
+
+- An LRP that does more than one of these takes the type with the largest bump.
+- A MINOR bump sets PATCH to 0, and a MAJOR bump sets MINOR and PATCH to 0.
+- A deprecation warns and removes nothing, so it is a `change`. Removing the part is a `breaking` LRP of its own.
+- Adding a field to a step is a `feature`. A second schema for types that loads beside the first is a `change`, and dropping the first is `breaking`.
+- The table applies to every LRP implemented from [LRP-0033](#lrp-0033-version-bump-by-type), which is spec 0.8.0. The versions up to 0.7.0 bumped the MINOR for a feature or a change, and keep their numbers.
+
 ### The life of an LRP
 
 1. A proposal's pull request adds its file with the status `draft`, or `accepted` once the maintainers agree to it. It may merge before any code changes.
-2. The pull request that implements it sets the status `implemented` and `since` to the new spec version, and bumps the spec version: the MINOR version for a feature or a change, the MAJOR version for a breaking LRP, and the PATCH version for a clarification. A breaking LRP adds its migration guide in the same pull request. Every field and kind it adds or changes records the LRP and the version that brought it.
+2. The pull request that implements it sets the status `implemented` and `since` to the new spec version, and bumps the spec version by its type, as [The type of an LRP](#the-type-of-an-lrp-lrp-0000) sets out: the PATCH version for a feature or a clarification, the MINOR version for a change, and the MAJOR version for a breaking LRP. A breaking LRP adds its migration guide in the same pull request. Every field and kind it adds or changes records the LRP and the version that brought it.
 3. An LRP that will not be built is `rejected`. One that a later LRP replaces is `superseded`, and the later one names it in `supersedes`.
 
 An LRP's number never changes and its file is never removed. Its text may be edited to take out what this LRP leaves out, which changes no file and needs no new version.
