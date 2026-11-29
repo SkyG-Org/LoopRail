@@ -5,6 +5,13 @@ description = "A dummy smart-home looprail for trying the live page: an agent ga
 
 # Run it with: looprail-dev demo
 
+[agents.understander]
+lifetime = "step"
+
+[[agents.understander.llm]]
+provider = "claude"
+model = "haiku"
+
 [inputs.static]
 question = {
   type = "string",
@@ -20,7 +27,7 @@ devices = {
 [[step.understand]]
 kind = "agent-gate"
 description = "Haiku splits the question into the person's intent, an action and one of the devices."
-agent = { command = ["claude-agent-acp"], model = "haiku" }
+agent = { name = "understander" }
 brief = "understand.md"
 accept = "understood"
 

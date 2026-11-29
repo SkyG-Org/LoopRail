@@ -126,9 +126,9 @@ run = ["env > %s"]
 [[step.zebraagent]]
 kind = "agent"
 description = "Runs an agent."
-agent = { command = %s }
+agent = { name = "zebracoder" }
 brief = "brief.md"
-`, shellEnv, agentVector(t, "-env-file", agentEnv, "-reply", `{}`)))
+%s`, shellEnv, namedAgent("zebracoder", agentVector(t, "-env-file", agentEnv, "-reply", `{}`), "")))
 	if code, stderr := stdRun(t, "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}"); code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
