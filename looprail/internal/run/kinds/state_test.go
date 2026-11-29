@@ -91,9 +91,9 @@ accept_exit = [0]
 kind = "agent"
 description = "Fixes."
 needs = ["gate"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "brief.md"
-`, map[string]engine.Runner{spec.KindAgent: r})
+`+claudeAgent, map[string]engine.Runner{spec.KindAgent: r})
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
@@ -311,9 +311,9 @@ func TestTheStateToolsChangeTheState(t *testing.T) {
 [[step.fix]]
 kind = "agent"
 description = "Fixes."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "brief.md"
-`, map[string]engine.Runner{spec.KindAgent: r})
+`+claudeAgent, map[string]engine.Runner{spec.KindAgent: r})
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s\n%s", code, out, st.get("fix").Error)
 	}
@@ -343,21 +343,31 @@ brief = "brief.md"
 	}
 }
 
+// claudeAgent is the named agent of the steps that run on a fake runner, so its
+// command is never started.
+const claudeAgent = `
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+command = ["claude-agent-acp"]
+`
+
 func TestAnAgentGateGetsNoStateTools(t *testing.T) {
 	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+`
 [[step.fix]]
 kind = "agent"
 description = "Fixes."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "brief.md"
 
 [[step.judge]]
 kind = "agent-gate"
 description = "Judges."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "brief.md"
 accept = "yes"
-`), spec.Source{Dir: briefDir(t)})
+`+claudeAgent), spec.Source{Dir: briefDir(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +407,7 @@ accept = "yes"
 }
 
 func TestStateToolsJoinTheSession(t *testing.T) {
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\n"), spec.Source{Dir: briefDir(t)})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { name = \"claude\" }\nbrief = \"brief.md\"\n"+claudeAgent), spec.Source{Dir: briefDir(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
