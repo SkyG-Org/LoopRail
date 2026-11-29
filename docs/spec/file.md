@@ -39,7 +39,7 @@ Written as `[metadata]`. What the file is: the spec version it is written to, it
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 0, no higher than 0.7.0: no leading `v`, no pre-release and no part left out. |
+| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 0, no higher than 0.10.0: no leading `v`, no pre-release and no part left out. |
 | `name` | string | yes | [0.1.0](proposals/0001.md) | The looprail's name. Must not be blank. |
 | `description` | string |  | [0.1.0](proposals/0001.md) | One sentence on what the looprail does. |
 
@@ -61,11 +61,13 @@ run = ["echo hello"]
 
 `spec_version` is `MAJOR.MINOR.PATCH`: no leading `v`, no pre-release, no part left out. As in semantic versioning:
 
-- **Patch.** A fix to the spec's text or a check that changes no valid file.
-- **Minor.** Something new, such as a field or a kind, that a file of an older minor never uses. Every file of an older minor of the same major loads unchanged.
-- **Major.** A change that makes some valid file fail, or mean something else.
+- **Patch.** A feature or a clarification. A feature adds something no file used before, such as a field or a kind, which a file of an older version never uses. A clarification fixes the spec's text or a check that changes no valid file.
+- **Minor.** A change: a part the format already has works a second way beside the first, or is deprecated. Every file of an older minor of the same major loads unchanged and means the same.
+- **Major.** A break: a change that makes some valid file fail, or mean something else.
 
-**What loads.** This looprail reads spec 0.7.0.
+The type of an LRP picks the part it bumps, as [LRP-0000](proposals/0000.md) sets out. Versions up to 0.7.0 bumped the minor for a feature and a change alike, and keep their numbers.
+
+**What loads.** This looprail reads spec 0.10.0.
 
 - It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.
 - A higher version or a newer major needs a newer looprail.
@@ -81,7 +83,7 @@ run = ["echo hello"]
 **Deprecation.** A field or kind may be deprecated within a major, and removed only in the next.
 
 - The field tables mark it with the version and proposal that deprecated it, and what to use instead.
-- A file that sets one still loads. Checking it gives a warning, which never fails the file.
+- A file that sets one still loads. Checking it, and starting a run of it, gives a warning that names the field, the version, the proposal and what to use instead. A warning for a looprail a step runs names that file. It never fails the file and cannot be turned off.
 
 ## Config
 
