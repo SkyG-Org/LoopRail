@@ -19,7 +19,7 @@ var assetFiles embed.FS
 // the ones stateStyles and stateScripts name.
 var (
 	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css"}
-	pageScripts = []string{"kit.js", "markdown.js", "theme.js", "design.js", "line.js", "chooser.js", "page.js"}
+	pageScripts = []string{"kit.js", "markdown.js", "theme.js", "design.js", "line-fit.js", "line.js", "chooser.js", "page.js"}
 )
 
 // stateStyles and stateScripts are what a page looprail render wrote

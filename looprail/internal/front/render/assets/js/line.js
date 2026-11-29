@@ -24,7 +24,7 @@ window.LooprailKit.ready(function () {
   var TEXT_W = 46, PAD = 8, MIN_TEXT_W = 200, LANE_W = 11;
   var scroller = $('.rl-scroll'), head = $('.rl-head'), body = $('.rl-body'), list = $('.rl-list'), svg = $('.rl-svg');
   var trail = $('.rl-trail'), sum = $('.rl-sum');
-  var cache = new Map(), cur = null, path = [], openId = null, W = 0;
+  var cache = new Map(), cur = null, path = [], openId = null, W = 0, fitted = 0;
 
   function count(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
   function first(t) { var m = /^[\s\S]*?[.!?](?=\s|$)/.exec(t || ''); return m ? m[0] : (t || ''); }
@@ -162,6 +162,7 @@ window.LooprailKit.ready(function () {
   function render(dir, flashId) {
     if (!cur) return;
     W = body.clientWidth || Math.min(root.clientWidth || 390, 720) - 20;
+    fitted = W;
     var pid = path.length ? path[path.length - 1] : null;
     sum.textContent = pid ? step(pid).desc + ' · ' + count(inner(step(pid)).length, 'step') : '';
     sum.hidden = !pid;
@@ -421,10 +422,12 @@ window.LooprailKit.ready(function () {
   });
   // fit draws the line again for its width, such as when the live page's
   // trail panel shows or is dragged: its rows anew when the width changed
-  // by much, keeping the stop the reader had open and the scroll, else
-  // only the track.
+  // by much since the last fit or the last full render, keeping the stop the reader had open and
+  // the scroll, else only the track.
   function fit() {
-    if (!body.clientWidth || Math.abs(body.clientWidth - W) <= 40) { draw(); return; }
+    var w = body.clientWidth, again = window.looprailLineFit.redraws(w, fitted, W);
+    if (w) fitted = w;
+    if (!again) { draw(); return; }
     var keep = openId, top = scroller.scrollTop;
     render(null);
     var it = keep && $$('.rl-item', list).filter(function (e) { return e.dataset.id === keep; })[0];
