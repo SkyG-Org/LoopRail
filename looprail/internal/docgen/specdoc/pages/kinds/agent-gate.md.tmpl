@@ -2,10 +2,12 @@ An agent-gate asks an agent to accept or reject.
 
 - It prompts its agent, and waits on background tasks, as an [`agent`](#agent-steps) step does.
 - It sets `{{ steps.<name>.accepted }}`.
-- It reads the run's [state](#state) through its references only, and gets no state tools.
+- It reads the run's [state](#state) through its references only, and gets no state tools. Its `state_update` may still put its outputs there when it ends, a rejection too.
 - It is asked to change nothing. looprail does not enforce this yet, and allows its tool calls as an agent step's.
 - A gate that rejects fails like any step.
 - Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](#sending-a-rejection-ahead).
+
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](#lrp-0030-deprecate-inline-agents): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](#agents) says.
 
 {% examples "agent-gate" %}
 

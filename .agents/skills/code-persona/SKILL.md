@@ -17,14 +17,15 @@ You are one step of a looprail. Your brief holds the task and the values of this
 ## The tools
 
 - You already run inside the dev shell: call `looprail-dev`, `go` and the other tools directly, never through `nix develop -c`.
-- `looprail-dev` keeps its temp files in the checkout's scratch folder on its own. Your brief names that folder for the commands you run outside `looprail-dev`. Never point `TMPDIR` at `/tmp`, whose tmpfs fills up.
 - Load the skill for the job, from the table in `AGENTS.md`, before you start it.
+- `looprail-dev` keeps its temp files in the checkout's scratch folder on its own. For the commands you run outside it, export `TMPDIR` and `GOTMPDIR` to `looprail-dev scratch`. Never use `/tmp`, whose tmpfs fills up.
 
 ## Checks and tests
 
 - Run only what targets your change: the tests it touches (`go test -run <pattern> ./internal/<pkg>/` from `looprail/`, or `looprail-dev test unit -r <pattern> ./internal/<pkg>/`) and `looprail-dev check <name>` for a check it touches.
-- Do not run every check or the full test suite as a last pass, unless your brief asks for it. The looprail runs them after you, and what fails comes back to you.
+- Do not run every check or the full test suite as a last pass, unless your brief asks for it.
 - Never weaken, skip or delete a check or a test to make it pass.
+- Run every command in the foreground. Start no background task and no monitor: the step waits for each one still live when you end your turn, so one left armed holds up the run.
 
 ## Docs
 

@@ -1,6 +1,7 @@
 { lib, package }:
 let
   targets = builtins.fromJSON (builtins.readFile ./release-targets.json);
+  schemaName = baseNameOf (builtins.fromJSON (builtins.readFile ../../looprail/looprail.schema.json))."$id";
   buildTarget = { os, arch }: ''
     GOOS=${os} GOARCH=${arch} go build -ldflags="-s -w -X main.version=${package.version}" \
       -o "dist/looprail-${os}-${arch}" ./cmd/looprail
@@ -32,6 +33,7 @@ package.overrideAttrs (_: {
     cp ${../../site/index.html} "$out/index.html"
     cp ../docs/looprail.html "$out/guide/index.html"
     cp ${./install.sh} "$out/install.sh"
+    cp looprail.schema.json "$out/${schemaName}"
     mv dist "$out/downloads"
   '';
   # The Go linker already stripped each executable for its target.

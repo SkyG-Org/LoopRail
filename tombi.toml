@@ -1,1 +1,14 @@
 toml-version = "v1.1.0"
+
+[format.rules]
+line-width = 80
+
+[[schemas]]
+path = "looprail/looprail.schema.json"
+include = [
+  ".agents/looprails/**/*.toml",
+  "docs/examples/**/*.toml",
+  "looprail/internal/cli/testdata/code-loop/**/*.toml",
+  "looprail/internal/cli/testdata/demo/**/*.toml",
+  "looprail/internal/front/render/testdata/looprails/**/*.toml",
+]

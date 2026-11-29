@@ -126,7 +126,7 @@ func TestTheRunEventFollowsTheRun(t *testing.T) {
 	if ev := a.next(); ev["controls"] != nil {
 		t.Fatalf("controls after SetControl(nil): %v", ev)
 	}
-	s.Done(1, "cancelled")
+	s.Done(1, "cancelled", nil)
 	want(t, a.next(), map[string]any{"event": "run", "state": "done", "resume": "looprail run --continue --dir " + dir + " w.toml", "title": "Fix the fixture"})
 	want(t, a.next(), map[string]any{"event": "done", "exit": 1.0})
 	s.Paused(engine.Paused)
@@ -144,7 +144,7 @@ func TestNoRunEventWithoutTheOption(t *testing.T) {
 	s.RunInputs("", map[string]any{"a": 1})
 	s.OperatorWork(operatorWork())
 	s.OperatorTurn(operatorWork().Queue[0])
-	s.Done(0, "passed")
+	s.Done(0, "passed", nil)
 	if len(out.lines) != 2 || !strings.HasPrefix(out.lines[0], `{"event":"design"`) || !strings.HasPrefix(out.lines[1], `{"event":"done"`) {
 		t.Errorf("lines %q", out.lines)
 	}

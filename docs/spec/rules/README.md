@@ -6,6 +6,7 @@ Every load error comes from one of these rules, and nothing else fails a load.
 
 - Each rule has an example that breaks it.
 - The generator loads every example and checks it fails with that rule alone, so this list cannot fall behind the loader.
+- An example that writes an agent inline, `agent = { ... }`, uses a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): it also warns, which never fails a load.
 - The rules are in `internal/spec/rules.go` and `internal/spec/tmpl/rules.go`.
 
 **A new check** needs:
@@ -44,6 +45,12 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`spec-version-format`](file.md#spec-version-format) | [the file](file.md) | `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. | yes |
 | [`spec-version-required`](file.md#spec-version-required) | [the file](file.md) | `[metadata]` has no `spec_version`, or a blank one. | yes |
 | [`step-twice`](file.md#step-twice) | [the file](file.md) | Two `[[step.<name>]]` tables share a name. | yes |
+| [`tmpdir-max-size`](file.md#tmpdir-max-size) | [the file](file.md) | A tmpdir's `max_size` is not a number above zero then a unit, with no space: `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`. | no |
+| [`tmpdir-name`](file.md#tmpdir-name) | [the file](file.md) | A name in `[config.tmpdirs]` is not letters, digits and `_`, or starts with a digit. | yes |
+| [`tmpdir-on-full`](file.md#tmpdir-on-full) | [the file](file.md) | A tmpdir's `on_full` is neither `evict` nor `fail`. | yes |
+| [`tmpdir-on-full-size`](file.md#tmpdir-on-full-size) | [the file](file.md) | A tmpdir sets `on_full` without `max_size`. | no |
+| [`tmpdir-reserved`](file.md#tmpdir-reserved) | [the file](file.md) | A name in `[config.tmpdirs]` is a variable looprail uses itself. | yes |
+| [`tmpdir-unknown-key`](file.md#tmpdir-unknown-key) | [the file](file.md) | An entry of `[config.tmpdirs]` sets a key the table does not have. | yes |
 | [`toml-syntax`](file.md#toml-syntax) | [the file](file.md) | The file is not valid TOML. | yes |
 | [`toml-type`](file.md#toml-type) | [the file](file.md) | The TOML decoder rejects the file for a reason other than its syntax, most often a value of the wrong type for its field, such as a string where a list goes. | yes |
 | [`unknown-field`](file.md#unknown-field) | [the file](file.md) | The file sets a field the format does not have. | yes |
@@ -145,11 +152,12 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`env-ref-form`](references.md#env-ref-form) | [references](references.md) | An env reference is not `env.<NAME>`, with a variable's name. | no |
 | [`env-ref-place`](references.md#env-ref-place) | [references](references.md) | An `env` reference sits anywhere but the `url`, `headers`, `body`, `command` or `arguments` of an api or mcp step. | no |
 | [`input-ref-form`](references.md#input-ref-form) | [references](references.md) | An input reference is not `inputs.<name>`. | no |
-| [`namespace`](references.md#namespace) | [references](references.md) | A reference starts with something other than `inputs`, `steps`, `state`, `each` or `env`. | no |
+| [`namespace`](references.md#namespace) | [references](references.md) | A reference starts with something other than `inputs`, `steps`, `state`, `each`, `env` or `outputs`. | no |
 | [`no-such-input`](references.md#no-such-input) | [references](references.md) | A reference names an input the file does not declare. | no |
 | [`no-such-output`](references.md#no-such-output) | [references](references.md) | A reference names an output the step does not have. | no |
 | [`no-such-state`](references.md#no-such-state) | [references](references.md) | A reference names a state entry the file's `[state]` does not declare. | no |
 | [`output-ref-form`](references.md#output-ref-form) | [references](references.md) | A reference to a step's outputs does not name exactly one output. | no |
+| [`outputs-ref-place`](references.md#outputs-ref-place) | [references](references.md) | An `outputs` reference sits anywhere but a value of a step's `state_update`. | no |
 | [`state-ref-form`](references.md#state-ref-form) | [references](references.md) | A state reference is not `state.<name>`: `state` on its own, or a reference past the entry. | no |
 | [`step-field`](references.md#step-field) | [references](references.md) | A reference names a step field other than `outputs`, `status`, `loops` or `accepted`. | no |
 | [`step-field-parts`](references.md#step-field-parts) | [references](references.md) | A reference goes past a step's `status`, `loops` or `accepted`. | no |
@@ -197,6 +205,16 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`operator-stuck-after`](operator.md#operator-stuck-after) | [the operator](operator.md) | The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`. | no |
 | [`state-enum-default`](state.md#state-enum-default) | [run state](state.md) | An `enum` entry of `[state]` has no `default`, so the run would have no value to start it from. | no |
 | [`state-name-taken`](state.md#state-name-taken) | [run state](state.md) | A `[state]` entry is named like an input or a step. | no |
+| [`state-update-append`](state.md#state-update-append) | [run state](state.md) | `state_update.append` names a state that is not a `list`. | no |
+| [`state-update-append-items`](state.md#state-update-append-items) | [run state](state.md) | `state_update.append` adds an output that is not a `list` to a state whose list declares `items`. | no |
+| [`state-update-empty`](state.md#state-update-empty) | [run state](state.md) | A step's `state_update` sets neither `set` nor `append`, or sets an empty `set`, an empty `append` or an empty entry of `append`. | yes |
+| [`state-update-enum`](state.md#state-update-enum) | [run state](state.md) | A `state_update` puts an enum output, or an enum field of its items, where the state's enum lacks one of its values. | no |
+| [`state-update-for-each`](state.md#state-update-for-each) | [run state](state.md) | A step with `for_each` sets `state_update.set`. | no |
+| [`state-update-item-field`](state.md#state-update-item-field) | [run state](state.md) | A `state_update` puts a list output whose `items` lack a field the state's `items` declare. | no |
+| [`state-update-key`](state.md#state-update-key) | [run state](state.md) | A step's `state_update` sets a key other than `set` and `append`. | yes |
+| [`state-update-state`](state.md#state-update-state) | [run state](state.md) | A `state_update` names a state the file's `[state]` does not declare. | no |
+| [`state-update-type`](state.md#state-update-type) | [run state](state.md) | A `state_update` puts an output into a state of another type, with `set` or as the list `append` joins, or a field the state's items declare has another type in the output's items. | no |
+| [`state-update-value`](state.md#state-update-value) | [run state](state.md) | A value of `state_update` is not one `{{ outputs.<output> }}` reference, with nothing around it. | no |
 
 ## The base file
 

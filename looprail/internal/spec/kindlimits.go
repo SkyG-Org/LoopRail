@@ -57,3 +57,13 @@ func ParseKindLimit(arg string) (string, int, error) {
 	}
 	return key, n, nil
 }
+
+// StartsProcess tells whether the step starts a process that may use a temp
+// folder of the run: its shell commands, its harness or its MCP server.
+func (s *Step) StartsProcess() bool {
+	switch s.Kind {
+	case KindShell, KindShellGate, KindAgent, KindAgentGate, KindMCP:
+		return true
+	}
+	return false
+}

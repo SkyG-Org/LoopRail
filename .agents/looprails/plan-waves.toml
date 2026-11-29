@@ -1,7 +1,11 @@
+# ===============
+# General Data
+# ===============
+#
 [metadata]
-spec_version = "0.5.0"
-name = "plan-waves"
+name = "plan_waves"
 description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan, hands it back as one JSON string per wave and, when asked, files it as a parent issue with a sub-issue per wave and per task."
+spec_version = "0.6.0"
 
 [config]
 enable_nix = true
@@ -24,15 +28,71 @@ create_issue = {
   default = false
 }
 
+[limits.agent.claude-agent-acp]
+max_parallel = 6
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.planner]
+lifetime = "step"
+llm = [
+  { provider = "claude", model = "fable", config = { effort = "high" } },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = { reasoning_effort = "high" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = { reasoning_effort = "high" }
+  },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
 [state.scoped_task]
 type = "list"
 description = "The task to scope, as one entry with where it came from, its title and its text: the text given, or the issue's body and comments."
-items = { source = { type = "string" }, title = { type = "string" }, text = { type = "string" } }
+items = {
+  source = { type = "string" },
+  title = { type = "string" },
+  text = { type = "string" }
+}
 
 [state.plan]
 type = "list"
 description = "The planner's waves, in order, each with its number, title, goal and tasks, each task with its id, title, body, type, category, files and, if it has one, its area."
-items = { number = { type = "int" }, title = { type = "string" }, goal = { type = "string" }, tasks = { type = "list", items = { id = { type = "string" }, title = { type = "string" }, body = { type = "string" }, type = { type = "enum", values = ["feature", "bug", "chore"] }, category = { type = "enum", values = ["easy", "hard"] }, files = { type = "list" } } } }
+items = {
+  number = { type = "int" },
+  title = { type = "string" },
+  goal = { type = "string" },
+  tasks = {
+    type = "list",
+    items = {
+      id = { type = "string" },
+      title = { type = "string" },
+      body = { type = "string" },
+      type = { type = "enum", values = ["feature", "bug", "chore"] },
+      category = { type = "enum", values = ["easy", "hard"] },
+      files = { type = "list" }
+    }
+  }
+}
 
 [state.plan_problems]
 type = "list"
@@ -40,100 +100,58 @@ description = "What was wrong with the last plan, one line each; empty when it w
 
 [state.filed]
 type = "list"
-description = "The issues file-issue filed for the plan, each with the key of its item, its number and its URL."
-items = { key = { type = "string" }, number = { type = "int" }, url = { type = "string" } }
+description = "The number of each issue file-issue filed for the plan, in the order the list step lists them."
 
-[limits.agent.claude-agent-acp]
-max_parallel = 6
-
-[agents.planner]
-lifetime = "step"
-llm = [
-  {
-    provider = "claude",
-    model = "fable",
-    config = {
-      effort = "high"
-    }
-  },
-  {
-    provider = "codex",
-    model = "gpt-6.2-astra",
-    config = {
-      reasoning_effort = "high"
-    }
-  },
-  {
-    provider = "grok",
-    model = "grok-4.6",
-    config = {
-      reasoning_effort = "high"
-    }
-  },
-]
-
-[agents.operator]
-lifetime = "run"
-llm = [
-  {
-    provider = "claude",
-    model = "claude-haiku-5-5"
-  },
-  {
-    provider = "grok",
-    model = "grok-4.5"
-  },
-]
-
-[operator]
-agent = { name = "operator" }
-
+# ===============
+# Actual Loop
+# ===============
+#
 [[step.read]]
 kind = "shell"
 description = "Reads the task from its text or from the open issue with its comments, and sets the state's scoped_task to it for the planner."
-run = ["looprail-dev scope read {{ inputs.task }} --issue {{ inputs.issue }} > $LOOPRAIL_OUTPUTS"]
-
-[step.read.outputs]
-source = {
-  type = "string",
-  description = "Where the task came from: text, or #<issue>.",
-  min_length = 1
-}
-title = {
-  type = "string",
-  description = "The issue's title, or the task's first line.",
-  min_length = 1
+run = [
+  "looprail-dev scope read {{ inputs.task }} --issue {{ inputs.issue }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  source = {
+    type = "string",
+    description = "Where the task came from: text, or #<issue>.",
+    min_length = 1
+  },
+  title = {
+    type = "string",
+    description = "The issue's title, or the task's first line.",
+    min_length = 1
+  }
 }
 
 [[step.planner]]
 kind = "agent"
 description = "The planner reads the code and scopes the task into tasks, and waves of tasks that can be worked on at the same time, in the state's plan."
 needs = ["read"]
-agent = {
-  name = "planner"
-}
+agent = { name = "planner" }
 brief = "briefs/plan-waves.md"
-
-[step.planner.outputs]
-title = {
-  type = "string",
-  description = "The plan's title, in one line.",
-  min_length = 1
-}
-summary = {
-  type = "string",
-  description = "How the work was split and why, in a few sentences.",
-  min_length = 1
-}
-waves = {
-  type = "int",
-  description = "How many waves the plan has.",
-  min = 1
-}
-tasks = {
-  type = "int",
-  description = "How many tasks the plan has, over every wave.",
-  min = 1
+outputs = {
+  title = {
+    type = "string",
+    description = "The plan's title, in one line.",
+    min_length = 1
+  },
+  summary = {
+    type = "string",
+    description = "How the work was split and why, in a few sentences.",
+    min_length = 1
+  },
+  waves = {
+    type = "int",
+    description = "How many waves the plan has.",
+    min = 1
+  },
+  tasks = {
+    type = "int",
+    description = "How many tasks the plan has, over every wave.",
+    min = 1
+  }
 }
 
 [[step.print]]
@@ -146,91 +164,91 @@ run = [
 ]
 on_fail = "planner"
 max_loops = 3
-
-[step.print.outputs]
-waves = {
-  type = "int",
-  description = "How many waves the plan has.",
-  min = 1
-}
-tasks = {
-  type = "int",
-  description = "How many tasks the plan has.",
-  min = 1
-}
-plan = {
-  type = "string",
-  description = "The plan as Markdown: the summary, then each wave with its tasks.",
-  min_length = 1
-}
-wave_json = {
-  type = "list",
-  description = "The checked plan's waves, in order, at least one, each a string holding the wave as compact JSON with its number, title, goal and tasks."
+outputs = {
+  waves = {
+    type = "int",
+    description = "How many waves the plan has.",
+    min = 1
+  },
+  tasks = {
+    type = "int",
+    description = "How many tasks the plan has.",
+    min = 1
+  },
+  plan = {
+    type = "string",
+    description = "The plan as Markdown: the summary, then each wave with its tasks.",
+    min_length = 1
+  },
+  wave_json = {
+    type = "list",
+    description = "The checked plan's waves, in order, at least one, each a string holding the wave as compact JSON with its number, title, goal and tasks."
+  }
 }
 
 [[step.list]]
 kind = "shell"
-description = "Lists the issues that file the plan, a parent, one per wave and one per task, when create_issue is set."
+description = "Lists the issues that file the plan, a parent, one per wave and one per task, and empties the state's filed, when create_issue is set."
 needs = ["print"]
 when = "{{ inputs.create_issue }}"
-run = ["looprail-dev scope issues {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS"]
-
-[step.list.outputs]
-items = {
-  type = "list",
-  description = "The issues to file, as file-issue.toml takes them, each with the key its number is recorded under: parent, wave-<n> or task-<id>.",
+run = [
+  "looprail-dev scope issues {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
   items = {
-    key = {
-      type = "string"
-    },
-    title = {
-      type = "string"
-    },
-    body = {
-      type = "string"
-    },
-    area = {
-      type = "enum",
-      values = ["engine", "spec", "cli", "web", "mcp", "agents", "install", "telemetry", "docs", "repo-quality"]
-    },
-    type = {
-      type = "enum",
-      values = ["bug", "feature", "chore"]
+    type = "list",
+    description = "The issues to file, as file-issue.toml takes them, each with its key: parent, wave-<n> or task-<id>.",
+    items = {
+      key = { type = "string" },
+      title = { type = "string" },
+      body = { type = "string" },
+      area = {
+        type = "enum",
+        values = [
+          "engine",
+          "spec",
+          "cli",
+          "web",
+          "mcp",
+          "agents",
+          "install",
+          "telemetry",
+          "docs",
+          "repo-quality"
+        ]
+      },
+      type = { type = "enum", values = ["bug", "feature", "chore"] }
     }
   }
 }
 
 [[step.file]]
 kind = "looprail"
-description = "Files each issue of the plan through file-issue.toml, which looks for duplicates, rates its effort and priority and sets its fields."
+description = "Files each issue of the plan through file-issue.toml, which looks for duplicates, rates its effort and priority and sets its fields, and appends each issue's number to the state's filed, in item order."
 needs = ["list"]
 for_each = "{{ steps.list.outputs.items }}"
 looprail = ".agents/looprails/file-issue.toml"
-
-[[step.record]]
-kind = "shell"
-description = "Records each filed issue's number and URL under its key in the state's filed."
-needs = ["file"]
-for_each = "{{ steps.file.outputs }}"
-run = ["looprail-dev scope filed {{ each.key }} {{ each.number }} {{ each.url }}"]
+state_update = { append = [{ filed = "{{ outputs.number }}" }] }
 
 [[step.issues]]
 kind = "shell"
 description = "Makes each wave's issue a sub-issue of the parent and each task's one of its wave's, and names them in the bodies, when create_issue is set."
-needs = ["record"]
+needs = ["file"]
 when = "{{ inputs.create_issue }}"
-run = ["looprail-dev scope link {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS"]
-
-[step.issues.outputs]
-url = {
-  type = "string",
-  description = "The parent issue's URL.",
-  min_length = 1
-}
-waves = {
-  type = "string",
-  description = "The task issues as wave-tickets takes them: commas between tasks, semicolons between waves, such as 16,17;19,20,21.",
-  min_length = 1
+run = [
+  "looprail-dev scope link {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  url = {
+    type = "string",
+    description = "The parent issue's URL.",
+    min_length = 1
+  },
+  waves = {
+    type = "string",
+    description = "The task issues, commas between tasks and semicolons between waves, such as 16,17;19,20,21.",
+    min_length = 1
+  }
 }
 
 [outputs.plan]

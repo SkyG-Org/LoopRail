@@ -5,7 +5,7 @@
 Asks the decision model that `decision-model` names the `questions` about `state`. Each question sets an output of the same name, and a `choice` or a `score` sets more. No provider is built yet, so the step always fails when it runs.
 
 - **Needs:** `kind`, `description`, `decision-model`, `state` and `questions`.
-- **May set:** none of its own, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** none of its own, and of the fields every kind shares, `needs`, `for_each`, `state_update`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** no.
 - **Sets outputs itself:** one per question, of the same name; `<question>_confidence` for a `choice` or a `score`; and `<question>_probabilities` for one with `probabilities = true`.
@@ -89,6 +89,8 @@ Written as `[step.<name>.questions.<question>]`.
 | `criteria` | table of `<value>` to string |  | [0.1.0](../proposals/0011.md) | A choice's values, each with what it means. A choice needs criteria, and only a choice has them. Must not be empty. |
 | `levels` | list of strings |  | [0.1.0](../proposals/0011.md) | A score's levels, lowest first. A score needs them, and only a score has them. At most 10 entries. At least 2 entries. |
 | `probabilities` | true or false |  | [0.1.0](../proposals/0011.md) | Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false. |
+
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
 
 <a id="example-decision-model"></a>**A decision-model step that gives each open issue a category, for an agent to report on.** (`decision-model`) Loads.
 

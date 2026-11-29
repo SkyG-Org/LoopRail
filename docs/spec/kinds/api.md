@@ -5,7 +5,7 @@
 Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect is not followed: it is the answer, and like any status outside 2xx it fails the step. Its outputs are `status_code` and `body`, plus those it declares, picked by name from the JSON object the response holds.
 
 - **Needs:** `kind`, `description` and `url`.
-- **May set:** `method`, `headers`, `body`, `timeout`, `retries` and `retry_delay`, and of the fields every kind shares, `needs`, `for_each`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
+- **May set:** `method`, `headers`, `body`, `timeout`, `retries` and `retry_delay`, and of the fields every kind shares, `needs`, `for_each`, `state_update`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** yes, in `[step.<name>.outputs]`.
 - **Sets outputs itself:** `body` (a string) and `status_code` (an int), besides those it declares.

@@ -88,8 +88,8 @@ Restart the harness session afterwards. `--dir path` installs into another proje
 
 **A status line**, `{"type": "command", "command": "looprail statusline"}`, shows the active runs under the prompt.
 
-- One run: `⚙ single-ticket 3/9 · review (claude-agent-acp sonnet) 2m10s · 160.0k tok · +1231 -123, 42 files read`.
-- Several: `⚙ 2 runs: single-ticket 3/9, docs-sync 1/3`.
+- One run: `⚙ change 3/9 · review (claude-agent-acp sonnet) 2m10s · 160.0k tok · +1231 -123, 42 files read`.
+- Several: `⚙ 2 runs: change 3/9, publish 1/3`.
 - None active: nothing.
 - It is set only when the file sets none. In a project, `~/.claude/settings.json` must also set none, or looprail's own, because the project's line would hide your global one.
 

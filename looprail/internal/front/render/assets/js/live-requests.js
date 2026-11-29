@@ -2,8 +2,9 @@
 // #requests, in the order they arrived, with the failure bar, one slim row
 // per failed step that the run waits on (its step, its error on one line,
 // a chip for where the run's operator is with it, and Open), and a card per
-// other open request: the inputs form, a step's question, a checkpoint to
-// continue from, or a run to proceed with. A row opens the failure modal
+// other open request: the review of a new run, which live-confirm.js
+// draws, the inputs form, a step's question, a checkpoint to continue
+// from, or a run to proceed with. A row opens the failure modal
 // of live-failure.js, which also opens on its own when a failure arrives
 // that the page has not seen and no modal is open; while failures are open
 // the tab's title starts with "(<n>) failed ·". looprail-answer for the path
@@ -142,6 +143,7 @@
     var r = c.r, e = c.el, acts = el('div', 'lrq-acts');
     e.replaceChildren();
     e.className = 'lrq lrq-' + r.kind + (answerable(r) ? '' : ' is-elsewhere');
+    if (r.kind === 'confirm' && answerable(r) && window.looprailConfirm) { window.looprailConfirm.fill(c); return; }
     if (!answerable(r)) {
       e.append(askedBy(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
       e.append(el('p', 'lrq-text lrq-where', 'Answer it where the run was started: this page only follows the run.'));
@@ -281,14 +283,14 @@
   }
 
   function build(r) {
-    var tag = answerable(r) && (r.kind === 'inputs' || r.kind === 'question') && !isOperatorQueue(r) ? 'form' : 'article';
-    var c = { r: r, el: el(tag), busy: false, fields: null };
+    var tag = answerable(r) && (r.kind === 'inputs' || r.kind === 'question' || r.kind === 'confirm') && !isOperatorQueue(r) ? 'form' : 'article';
+    var c = { r: r, el: el(tag), busy: false, fields: null, alive: function () { return cards.get(r.id) === c; } };
     c.el.dataset.lrqId = r.id;
     c.el.dataset.kind = r.kind;
     if (r.about) c.el.dataset.about = r.about;
     if (r.path) c.el.dataset.path = r.path;
     if (tag === 'form') c.el.noValidate = true;
-    c.el.setAttribute('aria-label', isOperatorQueue(r) ? 'The operator asks' : r.kind === 'question' ? 'Step ' + nameOf(r) + ' asks' : r.kind === 'inputs' ? 'The run needs its inputs' : 'The checkpoint');
+    c.el.setAttribute('aria-label', isOperatorQueue(r) ? 'The operator asks' : r.kind === 'question' ? 'Step ' + nameOf(r) + ' asks' : r.kind === 'inputs' ? 'The run needs its inputs' : r.kind === 'confirm' ? 'Review the run before it starts' : 'The checkpoint');
     fill(c);
     if (r.kind === 'inputs' && r.errors) showErrors(c, r.errors, false);
     return c;
@@ -301,6 +303,7 @@
     var kindWas = c.r.kind, answerableWas = answerable(c.r);
     c.r = r;
     if (r.kind === 'inputs' && kindWas === 'inputs') { showErrors(c, r.errors, false); return false; }
+    if (r.kind === 'confirm' && kindWas === 'confirm' && window.looprailConfirm && c.cf) { window.looprailConfirm.update(c, r); return false; }
     if (r.kind !== kindWas || answerable(r) !== answerableWas) return true;
     var text = textIn(c.el);
     fill(c);
@@ -311,12 +314,12 @@
 
   function paint() {
     if (!box) return;
-    var open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set();
+    var open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set(), fresh = null;
     others.forEach(function (r) {
       ids.add(r.id);
       var c = cards.get(r.id);
       if (c && c.r !== r && update(c, r)) { c.el.remove(); cards.delete(r.id); c = null; }
-      if (!c) { c = build(r); cards.set(r.id, c); list.append(c.el); }
+      if (!c) { c = build(r); cards.set(r.id, c); list.append(c.el); if (r.kind === 'confirm') fresh = c; }
     });
     cards.forEach(function (c, id) { if (!ids.has(id)) { c.el.remove(); cards.delete(id); } });
     var order = others.map(function (r) { return cards.get(r.id).el; });
@@ -325,6 +328,7 @@
     heading.hidden = list.hidden = !others.length;
     paintBar(fs);
     box.hidden = open.length === 0;
+    if (fresh && window.looprailConfirm && document.activeElement === document.body) window.looprailConfirm.focusStart(fresh);
     // A failure the page has not seen opens the modal, unless a modal is open.
     var f = failing();
     fs.forEach(function (r) {
@@ -416,6 +420,7 @@
     heading = el('h2', 'lrq-heading', 'The run asks');
     list = el('div', 'lrq-list');
     box.append(bar, heading, list);
+    if (window.looprailConfirm) window.looprailConfirm.use(function (id) { return cards.get(id); });
     live.onPaint(paint);
     live.onOperator(paint);
     if (failing()) failing().onChange(paint);

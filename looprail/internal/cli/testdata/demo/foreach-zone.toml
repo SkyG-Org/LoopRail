@@ -4,16 +4,8 @@ name = "foreach-zone"
 description = "One zone of the foreach demo: drains each of its hosts, runs a canary, and probes it, looping back to the canary when the probe fails. The probe of eu-west/b fails once on purpose."
 
 [inputs.static]
-region = {
-  type = "string",
-  description = "The zone's region.",
-  min_length = 1
-}
-zone = {
-  type = "string",
-  description = "The zone.",
-  min_length = 1
-}
+region = { type = "string", description = "The zone's region.", min_length = 1 }
+zone = { type = "string", description = "The zone.", min_length = 1 }
 
 [[step.hosts]]
 kind = "shell"
@@ -21,10 +13,7 @@ description = "Lists the zone's hosts."
 run = ["sh rollout.sh hosts {{ inputs.region }} {{ inputs.zone }}"]
 
 [step.hosts.outputs]
-hosts = {
-  type = "list",
-  description = "The host names, as plain strings."
-}
+hosts = { type = "list", description = "The host names, as plain strings." }
 
 [[step.drain]]
 kind = "shell-gate"

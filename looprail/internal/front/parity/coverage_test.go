@@ -59,6 +59,13 @@ var modelConsumer = Consumer{
 		"design.steps.runs.state.items", "design.steps.runs.state.items.name", "design.steps.runs.state.items.type",
 		"design.steps.runs.state.items.description", "design.steps.runs.state.items.values", "design.steps.runs.state_outputs",
 
+		"confirm", "confirm.event", "confirm.file", "confirm.inputs", "confirm.inputs.name", "confirm.inputs.type",
+		"confirm.inputs.description", "confirm.inputs.values", "confirm.inputs.min", "confirm.inputs.max", "confirm.inputs.min_length",
+		"confirm.inputs.max_length", "confirm.inputs.default", "confirm.inputs.value", "confirm.inputs.source",
+		"confirm.agents", "confirm.agents.name", "confirm.agents.models", "confirm.agents.pinned",
+		"confirm.limits", "confirm.limits.key", "confirm.limits.max", "confirm.limits.source",
+		"confirm.kinds", "confirm.kinds.key", "confirm.kinds.max", "confirm.kinds.source",
+
 		"inputs", "inputs.event", "inputs.fields", "inputs.fields.name", "inputs.fields.type", "inputs.fields.description",
 		"inputs.fields.values", "inputs.fields.min", "inputs.fields.max", "inputs.fields.min_length",
 		"inputs.fields.max_length", "inputs.fields.default",
@@ -115,7 +122,7 @@ var modelConsumer = Consumer{
 		"limits", "limits.event", "limits.limits", "limits.limits.max", "limits.limits.in_use", "limits.limits.waiting",
 
 		"done", "done.event", "done.exit", "done.end", "done.changes", "done.changes.added", "done.changes.removed",
-		"done.changes.files_edited", "done.changes.files_read",
+		"done.changes.files_edited", "done.changes.files_read", "done.outputs",
 	},
 	Ignores: map[string]string{
 		"closed.reply": "which reply closed a question matters only to the process that sent it, which knows its own ids; the model only closes the question",

@@ -249,7 +249,7 @@ func TestThePickedModeRuns(t *testing.T) {
 	}
 	t.Run("web", func(t *testing.T) {
 		wf := writeLooprail(t, passingLooprail)
-		opts := pick(t, "\n", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}")
+		opts := pick(t, "\n", "--yes", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}")
 		served := make(chan string, 1)
 		h := webHooks{open: func(string) error { return errors.New("no display") }, serving: func(u string) { served <- u }}
 		var stderr lockedBuffer

@@ -7,16 +7,19 @@ This page covers working on this repo's code: the environment, where code goes, 
 `nix develop` (`nix/dev/shell.nix`) is the development environment. The flake provides every tool needed to build, test and run the code, so use it rather than system tools.
 
 - `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `hook`, `auto-fix`, `lint`, `test`, `gen`, `run` and `demo`.
-- It also holds every command a looprail's shell steps run, such as `atlas scan` and `atlas report`, which [the code atlas looprail](repo-looprails.md#the-code-atlas-looprail) runs. The steps call nothing else.
 - `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
-- Looprails run inside `nix develop`.
+- `looprail-dev merge start` and `merge settle` merge origin/main into the branch for `.agents/looprails/merge-main.toml`, as `looprail-dev merge --help` says.
+- `looprail-dev ticket read`, `worktree add|remove`, `branch commit` and `pr open|merge` are the git and GitHub steps of `.agents/looprails/single-ticket.toml`, which takes an issue from a new worktree to its merged pull request. `.agents/looprails/file-issue.toml`, which it files follow-ups with, needs only `gh` and `jq`.
+- `looprail-dev scope read|print|issues|link` are the steps of `.agents/looprails/plan-waves.toml`, which scopes a task into waves of parallel tasks and, with `create_issue`, files them as a parent issue with sub-issues.
+- `.agents/looprails/wave-tickets.toml` takes the `waves` that plan-waves files, such as `16,17;19,20,21`, and runs single-ticket on every ticket of a wave at once, starting the next wave only once every ticket before it is closed. `looprail-dev wave report` writes its report.
+- Every `looprail-dev` command keeps its temp files, and `go`'s, in the checkout's scratch folder, `lrt/<hash of the checkout path>` under `$XDG_CACHE_HOME` or `~/.cache`, which it makes on first use rather than using the `/tmp` tmpfs. `looprail-dev scratch` prints that folder, for the commands run outside `looprail-dev`.
+- `looprail-dev diff [remote/branch]` fetches the named branch (default `origin/main`) and prints a patch from its merge base with HEAD to the current worktree. It includes committed changes, staged and unstaged edits, and non-ignored untracked files. Each invocation uses a temporary index.
 - Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.
 - On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.
 
 `looprail-dev` is the build from when the shell was entered.
 
 - After changing `nix/dev/looprail-dev/*.nu`, or pulling such a change, re-enter `nix develop` or run `direnv reload`.
-- Otherwise a loop runs the old command and fails with errors such as `output clean is missing`.
 - A new `.nu` file must be added to Git first, because the flake sees only tracked files.
 
 ## Where code goes
@@ -66,7 +69,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
-- A `looprail-dev` use with one action of its own is a top-level command. Others nest their commands, as `export def "main worktree add"`.
+- A `looprail-dev` use with one action of its own is a top-level command. Others nest their commands, as `export def "main hook pre-commit"`.
 - After adding or renaming a mode or flag, update the completions in `nix/dev/completions/` and the `looprail-dev` skill.
 
 ## Code style
@@ -93,13 +96,20 @@ Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `g
 | Mode       | Runs                                                        | Use it                                      |
 | ---------- | ----------------------------------------------------------- | ------------------------------------------- |
 | `unit`     | `go test ./...` from `looprail/`                            | While editing.                              |
-| `affected` | The packages the branch's changes reach.                    | On a change made outside a looprail. The pre-push hook runs it. |
+| `affected` | The packages the branch's changes reach.                    | After changing the code. The pre-push hook runs it. |
 | `race`     | `affected` with `-race`                                     | To prove a race fix on the test itself.     |
 | `all`      | `go test -count=1 ./...`                                    | A full run with nothing from the cache.     |
 
 - `affected` covers the changed packages, everything importing them, and the packages whose tests read a changed file. Those are `read_by_tests` in `nix/dev/go-packages.toml`.
 - `affected` runs everything when `go.mod`, `go.sum` or the flake changed.
 - Narrow a run with `--run <pattern>`, `--count N` and `-v`, or name packages after the mode.
+- The page's pure scripts, such as `live-notes-model.js` and `line-fit.js` in `looprail/internal/front/render/assets/js/`, hold the decisions that need no DOM and export themselves for Node. Their tests are `nodetest/*.test.js` there, run with `node --test` by `TestPageModulesInNode`, so every mode that runs the `render` package runs them and a change to the page's scripts reaches them in `affected`. A browser test keeps only the wiring and the geometry that need a real page.
+
+With `--json`, stdout contains one document, `{"tests":[...]}`, with one result per package-qualified top-level test. If `--run` selects one result, stdout contains that object directly. An empty selection gives `{"tests":[]}`.
+
+Each object has `name`, `status` and `report`. A passed test has an empty report, and a failed or skipped test includes its Go output, including subtests. A package that fails to build or fails outside an individual test gets a failure result. Go's exit code is preserved.
+
+`--state` is for a looprail's shell step. It appends each `failed` result to the looprail's `failures` state, and exits 0 even when a test failed. Add `--json` for the document. Without it, the output is what `go test` prints, rebuilt from its events, and comes when the run ends.
 
 Tests stay deterministic under `-race`:
 
@@ -184,7 +194,6 @@ Update the matching doc in the same change.
 | Install or upgrade | [Installing looprail](looprail-install.md) |
 | A harness or provider looprail knows | [Setting up agents](agent-setup.md) |
 | A telemetry event, field, switch, file or env var | [Telemetry](telemetry.md). An event or field is its struct's `desc` tag, under [Generated files](#generated-files). |
-| A looprail in `.agents/looprails/` | [The repo's looprails](repo-looprails.md), and "How work runs" in the `direct-persona` skill when the routing changes |
 | A check or a contract test | [Repository checks](checks.md) |
 | The landing page, or what the site publishes | [The website](site.md) |
 | A term the docs use | [Glossary](glossary.md) |

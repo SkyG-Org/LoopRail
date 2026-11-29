@@ -44,7 +44,7 @@ func TestLivePage(t *testing.T) {
 
 func TestStaticPageIsNotLive(t *testing.T) {
 	for name, page := range map[string]string{"file": filePage(t), "folder": folderPage(t)} {
-		for _, gone := range []string{pageAssets.LiveJS, pageAssets.LiveCSS, `id="runbar"`, `id="requests"`, "runwhere", "runtitle", "EventSource", "--web"} {
+		for _, gone := range []string{pageAssets.LiveJS, pageAssets.LiveCSS, `id="runbar"`, `id="requests"`, "runchips", "runtitle", "EventSource", "--web"} {
 			if strings.Contains(page, gone) {
 				t.Errorf("the static %s page has %.80s", name, gone)
 			}
@@ -101,10 +101,21 @@ func liveFile(t *testing.T, fixture string, scripts ...string) string {
 
 // liveScenario draws the live page of fixture, as liveFile does, with
 // testdata/script, and runs it in headless Chromium at a phone's size and
-// a desktop's, side by side.
-func liveScenario(t *testing.T, fixture, script string) {
+// a desktop's side by side, or at sizes.
+func liveScenario(t *testing.T, fixture, script string, sizes ...string) {
 	t.Helper()
-	liveScenarioWith(t, fixture, script)
+	if len(sizes) == 0 {
+		liveScenarioWith(t, fixture, script)
+		return
+	}
+	browsertest.Chromium(t)
+	file := liveFile(t, fixture, script)
+	for _, size := range sizes {
+		t.Run(size, func(t *testing.T) {
+			t.Parallel()
+			browse(t, size, "file://"+file)
+		})
+	}
 }
 
 func browserTest(t *testing.T) {
@@ -116,6 +127,19 @@ func browserTest(t *testing.T) {
 func TestLiveCore(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-core.js")
+}
+
+// The header of a busy run: the meters, saturated first and the idle
+// dimmed, with what a screen reader hears; the stat groups; the identity
+// line with its short run id, its path chips that show their relative
+// path in a tip under the chip and copy the absolute one, falling back
+// when the clipboard refuses,
+// and its description that opens; the bar's edge cases and every state of
+// the run, at a phone's width, about 900px and a desktop's, in both
+// themes, as testdata/live-header.js checks.
+func TestLiveHeader(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "ship.toml", "live-header.js", "390,844", "900,900", "1400,1000")
 }
 
 // The run bar's Pause, Resume and Kill show only while the run goes and the
@@ -131,4 +155,12 @@ func TestLiveControl(t *testing.T) {
 func TestLiveElementsAreFoundByTheirName(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "rows.toml", "live-elements.js")
+}
+
+// What the run produced shows once it is over, a row per output with its
+// value whole and a copy button, and not while it goes, as
+// testdata/live-outputs.js checks.
+func TestLiveOutputs(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "ship.toml", "live-outputs.js")
 }

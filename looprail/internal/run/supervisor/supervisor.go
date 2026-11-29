@@ -223,7 +223,7 @@ func (s *Supervisor) scan() {
 		state := discoveredState(dir, st)
 		r := newRun(e.Name(), dir, absIn(project, st.File))
 		r.project = project
-		r.looprail, r.state, r.started, r.finished, r.changes = st.Looprail, state, st.Started, st.Finished, st.Changes
+		r.looprail, r.state, r.started, r.finished, r.changes, r.outputs = st.Looprail, state, st.Started, st.Finished, st.Changes, st.Outputs
 		r.exit, r.end = st.Exit, st.End
 		if state == Failed && st.Exit != nil {
 			r.errors = []string{fmt.Sprintf("looprail run exited %d before the server restarted", *st.Exit)}

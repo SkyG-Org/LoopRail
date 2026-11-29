@@ -6,6 +6,7 @@ A looprail step runs another looprail file.
 - **Failure.** A looprail that fails fails its item.
 - **Limits.** The step takes no slot of the [limits](#limits). The looprail's steps share this run's slots.
 - **Outputs.** The step declares none. Its outputs are the `[outputs]` of the looprail it runs: see [Looprail outputs](#looprail-outputs).
+- **State.** Its `state_update` puts those outputs into the state of this file, not the looprail's: see [State from outputs](#state-from-outputs).
 - **Not allowed:** {% orList .Denied %}, and `outputs`.
 
 ## Inputs of the looprail
@@ -30,6 +31,8 @@ An override swaps the agent for some `for_each` items. Write it as `[[step.<name
 - **No agent step** in the looprail fails at load.
 
 {% table "override" %}
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](#lrp-0030-deprecate-inline-agents): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](#agents) says.
+
 {% examples "looprail" %}
 
 {% rulesOf "looprail-steps" %}

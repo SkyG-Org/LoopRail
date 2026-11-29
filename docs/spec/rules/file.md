@@ -4,7 +4,7 @@
 
 Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers. Every rule is in the [index of load rules](README.md).
 
-<a id="config-unknown-key"></a>**`config-unknown-key`**: `[config]` sets a key the table does not have. Adding this to the end of the [base file](README.md#base-file) fails with `config.enable_flakes: "enable_flakes" is not a config key; use enable_nix`:
+<a id="config-unknown-key"></a>**`config-unknown-key`**: `[config]` sets a key the table does not have. Adding this to the end of the [base file](README.md#base-file) fails with `config.enable_flakes: "enable_flakes" is not a config key; use enable_nix or tmpdirs`:
 
 ```toml
 [config]
@@ -167,19 +167,57 @@ state.passes.type: needs spec_version 0.5.0; this file declares 0.1.0
 state.passes.description: needs spec_version 0.5.0; this file declares 0.1.0
 ```
 
-<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.6.0; this looprail supports up to 0.5.0, so upgrade looprail`:
+This file:
+
+```toml
+[metadata]
+spec_version = "0.5.0"
+name = "x"
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+[state.last]
+type = "string"
+description = "The last note."
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { set = { last = "{{ outputs.summary }}" } }
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+It fails with:
+
+```
+step.note.state_update: needs spec_version 0.6.0; this file declares 0.5.0
+step.note.state_update.set: needs spec_version 0.6.0; this file declares 0.5.0
+```
+
+Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs: needs spec_version 0.7.0; this file declares 0.1.0`:
+
+```toml
+[config.tmpdirs]
+TMPDIR = {}
+```
+
+<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.11.0; this looprail supports up to 0.10.0, so upgrade looprail`:
 
 ```toml
 [metadata]
 name = "x"
-spec_version = "0.6.0"
+spec_version = "0.11.0"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.5.0"`:
+<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.10.0"`:
 
 ```toml
 [metadata]
@@ -191,7 +229,7 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.5.0"`:
+<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.10.0"`:
 
 ```toml
 [metadata]
@@ -209,6 +247,104 @@ run = ["true"]
 kind = "shell"
 description = "Runs a."
 run = ["true"]
+```
+
+<a id="tmpdir-max-size"></a>**`tmpdir-max-size`**: A tmpdir's `max_size` is not a number above zero then a unit, with no space: `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`. This file fails with `config.tmpdirs.GOCACHE.max_size: "15" is not a size: write a number above zero then a unit, with no space, as 15GB or 1.5GiB`:
+
+```toml
+[metadata]
+spec_version = "0.7.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[config.tmpdirs]
+GOCACHE = { max_size = "15" }
+```
+
+This file fails with `config.tmpdirs.GOCACHE.max_size: "0GB" is not a size: write a number above zero then a unit, with no space, as 15GB or 1.5GiB`:
+
+```toml
+[metadata]
+spec_version = "0.7.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[config.tmpdirs]
+GOCACHE = { max_size = "0GB" }
+```
+
+<a id="tmpdir-name"></a>**`tmpdir-name`**: A name in `[config.tmpdirs]` is not letters, digits and `_`, or starts with a digit. This file fails with `config.tmpdirs.1A: a variable's name is letters, digits and _, not starting with a digit`:
+
+```toml
+[metadata]
+spec_version = "0.7.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[config.tmpdirs]
+"1A" = {}
+```
+
+<a id="tmpdir-on-full"></a>**`tmpdir-on-full`**: A tmpdir's `on_full` is neither `evict` nor `fail`. This file fails with `config.tmpdirs.GOCACHE.on_full: "stop" is not evict or fail`:
+
+```toml
+[metadata]
+spec_version = "0.7.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[config.tmpdirs]
+GOCACHE = { max_size = "15GB", on_full = "stop" }
+```
+
+<a id="tmpdir-on-full-size"></a>**`tmpdir-on-full-size`**: A tmpdir sets `on_full` without `max_size`. This file fails with `config.tmpdirs.TMPDIR.on_full: needs max_size, which says when the folder is full`:
+
+```toml
+[metadata]
+spec_version = "0.7.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[config.tmpdirs]
+TMPDIR = { on_full = "fail" }
+```
+
+<a id="tmpdir-reserved"></a>**`tmpdir-reserved`**: A name in `[config.tmpdirs]` is a variable looprail uses itself. This file fails with `config.tmpdirs.PATH: PATH is reserved; a temp folder may not be one of PATH, PWD, or start with LOOPRAIL_, which looprail uses itself`:
+
+```toml
+[metadata]
+spec_version = "0.7.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[config.tmpdirs]
+PATH = {}
+```
+
+<a id="tmpdir-unknown-key"></a>**`tmpdir-unknown-key`**: An entry of `[config.tmpdirs]` sets a key the table does not have. This file fails with `config.tmpdirs.TMPDIR.size: "size" is not a tmpdir key; use max_size, on_full or share`:
+
+```toml
+[metadata]
+spec_version = "0.7.0"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[config.tmpdirs]
+TMPDIR = { size = "1GB" }
 ```
 
 <a id="toml-syntax"></a>**`toml-syntax`**: The file is not valid TOML. This file fails with `line 9: expected a comma (',') or array terminator (']'), but got end of file`:
@@ -242,6 +378,50 @@ Adding this to the end of the [base file](README.md#base-file) fails with `confi
 ```toml
 [config]
 enable_nix = "yes"
+```
+
+This file fails with `step.note.state_update.append: line 19: is a table, but must be a list`:
+
+```toml
+[metadata]
+spec_version = "0.6.0"
+name = "x"
+
+[state.notes]
+type = "list"
+description = "What the steps noted."
+items = { text = { type = "string" } }
+
+[state.last]
+type = "string"
+description = "The last note."
+
+[[step.note]]
+kind = "shell"
+description = "Notes what it found."
+run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
+state_update = { append = { notes = "{{ outputs.found }}" } }
+
+[step.note.outputs]
+found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
+lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
+summary = { type = "string", description = "One line on it." }
+```
+
+This file fails with `config.tmpdirs.TMPDIR.share: line 12: is a string, but must be true or false`:
+
+```toml
+[metadata]
+spec_version = "0.7.0"
+name = "x"
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+
+[config.tmpdirs]
+TMPDIR = { share = "no" }
 ```
 
 <a id="unknown-field"></a>**`unknown-field`**: The file sets a field the format does not have. The example [`unknown-field`](../file.md#example-unknown-field) fails with `step.hello.nedes: unknown field`.

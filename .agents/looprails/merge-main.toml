@@ -1,7 +1,11 @@
+# ===============
+# General Data
+# ===============
+#
 [metadata]
-spec_version = "0.5.0"
-name = "merge-main"
-description = "Merges origin/main into the checkout's branch, has the code loop resolve conflicts or fix the checks a clean merge broke, and commits the merge without pushing."
+name = "merge_main"
+description = "Commits the work and merges origin/main in when main moved, checks a clean merge, and commits it or hands back what the coder must fix."
+spec_version = "0.6.0"
 
 [config]
 enable_nix = true
@@ -9,154 +13,95 @@ enable_nix = true
 [inputs.static]
 worktree = {
   type = "string",
-  description = "The checkout whose branch main is merged into, relative to the directory looprail runs in.",
+  description = "The checkout whose branch origin/main is merged into, relative to the directory looprail runs in.",
   min_length = 1,
   default = "."
 }
-task = {
+merge_main = {
   type = "string",
-  description = "The task the branch implements, which the review of a resolution or a fix checks the branch against; empty when there is none.",
+  description = "The message the work is committed with before origin/main is merged in; empty merges and commits nothing.",
   default = ""
 }
 
-[state.failures]
-type = "list"
-description = "The checks that failed on a clean merge, each with its name and its output as its report; a check that passes only on its rerun is not one of them."
-items = { name = { type = "string" }, report = { type = "string" } }
-
+# ===============
+# Agent Setup
+# ===============
+#
 [agents.operator]
 lifetime = "run"
-llm = [
-  {
-    provider = "claude",
-    model = "claude-haiku-5-5"
-  },
-  {
-    provider = "grok",
-    model = "grok-4.5"
-  },
-]
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
 
 [operator]
 agent = { name = "operator" }
 
+# ===============
+# Loop State
+# ===============
+#
+[state.failures]
+type = "list"
+description = "The checks and tests that failed on a clean merge, each with its name and its output as its report."
+items = {
+  name = { type = "string" },
+  status = { type = "enum", values = ["passed", "failed"] },
+  report = { type = "string" }
+}
+
+# ===============
+# Actual Loop
+# ===============
+#
 [[step.merge]]
 kind = "shell"
-description = "Fails on uncommitted changes, fetches main and merges origin/main without committing."
+description = "With merge_main, commits a merge the coder finished, or commits the work and merges origin/main in without committing when main moved."
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev merge main --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
-
-[step.merge.outputs]
-conflicted = {
-  type = "bool",
-  description = "Whether the merge conflicted."
-}
-open = {
-  type = "bool",
-  description = "Whether the merge went through without conflicts and is open."
-}
-conflicts = {
-  type = "list",
-  description = "One item when the merge conflicted, with the branch's task, the resolution as feedback, the checkout and the conflicted files; otherwise empty.",
-  items = {
-    task = {
-      type = "string"
-    },
-    feedback = {
-      type = "string"
-    },
-    worktree = {
-      type = "string"
-    },
-    files = {
-      type = "list"
-    }
+run = ["looprail-dev merge start {{ inputs.merge_main }} > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  conflicted = { type = "bool", description = "Whether the merge conflicted." },
+  clean = {
+    type = "list",
+    description = "One item, the checkout, when the merge went through and is open; otherwise empty.",
+    items = { worktree = { type = "string" } }
   }
 }
-clean = {
-  type = "list",
-  description = "One item, the checkout, when the merge went through and is open; otherwise empty.",
-  items = {
-    worktree = {
-      type = "string"
-    }
-  }
-}
-
-[[step.resolve]]
-kind = "looprail"
-description = "The code loop resolves the conflicts until the checks and the review pass."
-needs = ["merge"]
-for_each = "{{ steps.merge.outputs.conflicts }}"
-looprail = ".agents/looprails/code.toml"
 
 [[step.auto-fixes]]
 kind = "looprail"
 description = "Formats, tidies and regenerates a clean merge, so one that leaves generated files stale fixes itself."
 needs = ["merge"]
 for_each = "{{ steps.merge.outputs.clean }}"
-looprail = ".agents/looprails/auto-fixes.toml"
-
-[[step.list]]
-kind = "shell"
-description = "Lists the checks to run on a clean merge, or none when no clean merge is open."
-needs = ["auto-fixes"]
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev check list {{ steps.merge.outputs.open }} --state > $LOOPRAIL_OUTPUTS"]
-
-[step.list.outputs]
-checks = {
-  type = "list",
-  description = "The checks, by name; empty when no clean merge is open.",
-  items = {
-    name = {
-      type = "string"
-    }
-  }
-}
+looprail = ".agents/looprails/auto-fix.toml"
 
 [[step.checks]]
-kind = "shell"
-description = "Runs each check on a clean merge at once; one that fails, and fails again on its rerun, is appended to the state's failures with its output."
-needs = ["list"]
-cwd = "{{ inputs.worktree }}"
-for_each = "{{ steps.list.outputs.checks }}"
-run = ["looprail-dev check {{ each.name }} --state"]
+kind = "looprail"
+description = "Runs the checks and the tests on a clean merge, and keeps what failed in the state's failures."
+needs = ["auto-fixes"]
+for_each = "{{ steps.merge.outputs.clean }}"
+looprail = ".agents/looprails/checks.toml"
+state_update = { append = [{ failures = "{{ outputs.failures }}" }] }
 
-[[step.broken]]
+[[step.settle]]
 kind = "shell"
-description = "Lists the fix for the checks a clean merge broke, in the state's failures, if any."
-needs = ["checks", "resolve"]
+description = "Commits a clean merge every check passed on, or hands back what the coder must fix when the merge conflicted or broke a check."
+needs = ["checks"]
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev merge broken {{ steps.merge.outputs.conflicted }} --task {{ inputs.task }} > $LOOPRAIL_OUTPUTS"]
-
-[step.broken.outputs]
-broken = {
-  type = "list",
-  description = "One item when a check failed on the clean merge, with the branch's task, the fix as feedback and the checkout; otherwise empty.",
-  items = {
-    task = {
-      type = "string"
-    },
-    feedback = {
-      type = "string"
-    },
-    worktree = {
-      type = "string"
+run = [
+  "looprail-dev merge settle {{ inputs.merge_main }} {{ steps.merge.outputs.conflicted }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  feedback = {
+    type = "list",
+    description = "What the coder must fix in the open merge, each with a title and a body; empty when the merge was committed or there was none.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
     }
   }
 }
 
-[[step.fix]]
-kind = "looprail"
-description = "The code loop fixes what the clean merge broke until the checks and the review pass."
-needs = ["broken"]
-for_each = "{{ steps.broken.outputs.broken }}"
-looprail = ".agents/looprails/code.toml"
-
-[[step.commit]]
-kind = "shell"
-description = "Commits the open merge with everything in the checkout, pushing nothing."
-needs = ["resolve", "fix"]
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev merge commit"]
+[outputs.feedback]
+description = "What the coder must fix in the open merge, each with a title and a body; empty when the merge was committed or there was none."
+from = "{{ steps.settle.outputs.feedback }}"

@@ -76,7 +76,7 @@ func validateCmd(args []string, stdout, stderr io.Writer) int {
 		recordInvalidFile(v.Errors)
 		return 2
 	}
-	printWarnings(warn, deprecationWarnings(f))
+	printWarnings(warn, f.DeprecationLines())
 	return 0
 }
 
@@ -105,27 +105,6 @@ func recordInvalidFile(errs []catalog.LoadError) {
 	for _, rule := range rules[:min(len(rules), maxRuleEvents)] {
 		telemetry.Record(telemetry.ErrorEvent{Class: telemetry.ClassInvalidFile, Where: "validate", Rule: rule})
 	}
-}
-
-// deprecationWarnings warns of each deprecated field a looprail sets, and
-// each one the looprails it runs set, naming those files.
-func deprecationWarnings(f *spec.File) []string {
-	var out []string
-	seen := map[string]bool{}
-	var walk func(f *spec.File, prefix string)
-	walk = func(f *spec.File, prefix string) {
-		for _, d := range f.Deprecations() {
-			out = append(out, prefix+d.String())
-		}
-		for _, s := range f.Steps {
-			if s.Child != nil && !seen[s.Child.Path] {
-				seen[s.Child.Path] = true
-				walk(s.Child, s.Child.Path+": ")
-			}
-		}
-	}
-	walk(f, "")
-	return out
 }
 
 func printWarnings(w io.Writer, warnings []string) {

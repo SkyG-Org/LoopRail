@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
@@ -72,6 +73,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		data, src, err := runner.ReadLooprail(opts.path, stdin)
 		opts.loaded = &runner.Loaded{Data: data, Src: src, Err: err}
 	}
+	opts.confirm = opts.confirms()
 	page, pageErr := webPage(opts)
 	p, err := startRunner(opts, stdin, stderr)
 	if err != nil {
@@ -124,6 +126,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		stopForwarding()
 		p.Remove()
 		resume = w.Resume()
+		printOutputs(stderr, w.Outputs())
 		return code
 	})
 	if resume != "" {
@@ -133,7 +136,8 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 }
 
 // webPage is what run --web's page shows beyond the run's events: the
-// home's kind limits and the inputs given. The looprail is loaded as the
+// home's kind limits and the inputs given; the page takes the folder the
+// run started in from the run's record. The looprail is loaded as the
 // runner loads it only to say what is wrong with it before a page opens;
 // the page draws the looprail from the run's design event.
 func webPage(opts runOptions) (web.Page, error) {
@@ -296,4 +300,13 @@ func serveWeb(ctx context.Context, addr, what string, stderr io.Writer, h webHoo
 		}
 	}
 	return code
+}
+
+// printOutputs writes the run's outputs to stderr as the run ends, as the
+// end of run --tui does, so they outlive the page. It writes nothing when
+// there are none.
+func printOutputs(stderr io.Writer, outputs map[string]any) {
+	if lines := term.Outputs(outputs, useColor(stderr)); len(lines) > 0 {
+		fmt.Fprintf(stderr, "\n%s\n", strings.Join(lines, "\n"))
+	}
 }

@@ -1,10 +1,10 @@
 // live-design.js draws the looprail of the live page from the run's design
-// event, before the page's other scripts start: the title and the views'
-// links in the header, and one view as looprail render draws a file, with
-// its overview, the outline of its steps, the detail, Setup, a card for each
-// step and the step data. The page's scripts read them as they read a
-// rendered page, and the Line view gets its steps straight from the design
-// through looprailDesign. What the design does not say, such as what a step
+// event, before the page's other scripts start: the identity line, the
+// description and the views' links in the header, and one view as
+// looprail render draws a file, with its overview, the outline of its
+// steps, the detail, Setup, a card for each step and the step data. The
+// page's scripts read them as they read a rendered page, and the Line view
+// gets its steps straight from the design through looprailDesign. What the design does not say, such as what a step
 // reads and writes, its scripts or its looprail's inputs, the page does not
 // show. Each brief the design names is read from content before the page
 // starts, so a step's details show its text.
@@ -268,11 +268,25 @@
     return '<a class="stmode" href="#' + VIEW + '~state" data-to="state" title="The values the run keeps across its steps, for the run and each looprail it runs">State<span class="stcount">0</span></a>';
   }
 
+  // chip is a path chip of the header: a button live-where.js copies the
+  // path of, and live.js fills and shows once the path is known.
+  function chip(name, what) {
+    return '<button type="button" class="pathchip" data-chip="' + name + '" data-what="' + E(what) + '" hidden>' + name + '</button>';
+  }
+
+  // head is the header of the looprail: its identity line, the looprail's
+  // name, the short run id and the run's title, with the path chips of the
+  // looprail file, the run folder and the checkpoint, then the
+  // description on one line, which a click opens in full.
   function head(d) {
-    var h = '<div class="title vtitle" data-view="' + VIEW + '">\n<p class="runtitle" hidden></p>\n<h1><a href="#' + VIEW + '~line" title="Show the line">' + E(d.looprail) + '</a>';
-    if (d.path) h += '<span class="path">' + E(d.path) + '</span>';
-    h += '<span class="path runwhere" hidden><span class="runlabel">run</span> <span class="rundir"></span></span><span class="path runwhere" hidden><span class="runlabel">checkpoint</span> <span class="runcheckpoint"></span></span></h1>';
-    if (d.description) h += '\n<p class="lead" title="' + E(d.description) + '">' + E(d.description) + '</p>';
+    var h = '<div class="title vtitle" data-view="' + VIEW + '">\n<div class="idline">';
+    h += '<h1><a href="#' + VIEW + '~line" title="Show the line">' + E(d.looprail) + '</a></h1>';
+    h += '<span class="runid" hidden><span class="runsep" aria-hidden="true">/</span> <code></code></span>';
+    h += '<p class="runtitle" hidden></p>';
+    h += '<span class="runchips" role="group" aria-label="Where the run is" hidden>' + chip('toml', 'the looprail file') + chip('run', 'the run folder') + chip('checkpoint', 'the checkpoint');
+    h += '<span class="chiptip" role="tooltip" hidden></span><span class="chipsaid" role="status"></span></span>';
+    h += '</div>';
+    if (d.description) h += '\n<p class="lead" title="' + E(d.description) + '" tabindex="0" role="button" aria-expanded="false">' + E(d.description) + '</p>';
     h += '\n</div>\n<nav class="modes js-only" data-view="' + VIEW + '" aria-label="Views of ' + E(d.looprail) + '"><a href="#' + VIEW + '~line" data-to="line">Line</a><a href="#' + VIEW + '~setup" data-to="setup">Setup</a>' + stateLink();
     return h + '<a class="opmode" href="#' + VIEW + '~operator" data-to="operator" hidden><span class="opdot" aria-hidden="true"></span>Ask Operator<span class="opdoing"></span></a></nav>';
   }

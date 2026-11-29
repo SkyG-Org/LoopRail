@@ -25,6 +25,7 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | --- | --- |
 | `design` | Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text. |
 | `run` | The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A title a person sets once the run ended appends the run's last run event to events.jsonl again, after the done event, with that title, so a front that reads the events later shows it. A file that does not load sends none. |
+| `confirm` | Before anything runs, only for a new run a person starts with --web or the terminal UI. |
 | `inputs` | Before anything runs, only when a static input is missing or wrong. |
 | `error` | A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. |
 | `checkpoint` | Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. |
@@ -267,6 +268,91 @@ The run's own state, whole, each time a part of it changes: starting once the lo
 | `state` | string | starting, running or done. |
 | `title` | string | The run's title, once a person or its operator set one: a person's, set with the title reply, wins over the operator's. Absent before. |
 | `title_by` | string | Who set title: operator or person. Absent with title. |
+
+### `confirm`
+
+Before anything runs, only for a new run a person starts with --web or the terminal UI. Never with --std or --detach, for a run an MCP server starts, for one that continues from a checkpoint, or with --yes. The run waits for the confirm reply: start true starts it, false cancels it. A wrong value gets a bad input error, with field an input's name, or models.<agent>, limits.<key> or kinds.<kind>, and the run waits again. It replaces the inputs event: a required input is asked for here.
+
+```json
+{
+  "agents": [
+    {
+      "models": [
+        "claude opus-5-5",
+        "codex gpt-5"
+      ],
+      "name": "coder",
+      "pinned": 3
+    }
+  ],
+  "event": "confirm",
+  "file": "looprail.toml",
+  "inputs": [
+    {
+      "description": "A short name for the branch.",
+      "name": "slug",
+      "source": "given",
+      "type": "string",
+      "value": "fix-login"
+    },
+    {
+      "default": 2,
+      "min": 1,
+      "name": "count",
+      "source": "default",
+      "type": "int",
+      "value": 2
+    }
+  ],
+  "kinds": [
+    {
+      "key": "agent",
+      "max": 30,
+      "source": "default"
+    }
+  ],
+  "limits": [
+    {
+      "key": "agent.claude-agent-acp",
+      "max": 2,
+      "source": "file"
+    },
+    {
+      "key": "shell",
+      "source": "none"
+    }
+  ]
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `agents` | array | One entry per named agent, in name order. An agent with one model is shown, and not changed. |
+| `agents.models` | array of string | The agent's configured models, each as its provider and model, in the order the agent tries them. |
+| `agents.name` | string | The agent's name. |
+| `agents.pinned` | integer | The index in models of the one model the run is pinned to, which it never fails over from. Absent when the agent uses its models in order. |
+| `event` | string | Always confirm. |
+| `file` | string | The looprail's path, or - when it comes on stdin. |
+| `inputs` | array | One entry per static input, in the file's order, with the value the run would take. |
+| `inputs.default` | any | The value an empty answer takes. Absent means the input is required. |
+| `inputs.description` | string | What the input is for. |
+| `inputs.max` | number | A number input's upper bound. |
+| `inputs.max_length` | integer | A string input's longest length. |
+| `inputs.min` | number | A number input's lower bound. |
+| `inputs.min_length` | integer | A string input's shortest length. |
+| `inputs.name` | string | The input's name. |
+| `inputs.source` | string | Where value comes from: given, default or required. |
+| `inputs.type` | string | The input's type: string, int, float, bool, enum or list. |
+| `inputs.value` | any | The value the run would take: the one the command line gave, else the default. Absent for a required input nothing gave. |
+| `inputs.values` | array of string | An enum's allowed values. |
+| `kinds` | array | The kind limits, which cap the steps of a kind across every run of your home. |
+| `kinds.key` | string | The kind: agent, shell, mcp or api. |
+| `kinds.max` | integer | The cap on steps of the kind running at once across every run. |
+| `kinds.source` | string | Where the cap comes from: default or flag. |
+| `limits` | array | The limits that cap this run's steps, one per key a step counts against. |
+| `limits.key` | string | The limit's key: shell, agent.<command> or decision-model.<provider>. |
+| `limits.max` | integer | The cap on steps of the key running at once in this run. Absent when no cap holds. |
+| `limits.source` | string | Where the cap comes from: file, nested (only a looprail it runs sets it), flag or none. |
 
 ### `inputs`
 
@@ -784,7 +870,10 @@ Always the last line of a session, but for a run event that carries a title a pe
   },
   "end": "passed",
   "event": "done",
-  "exit": 0
+  "exit": 0,
+  "outputs": {
+    "artifact": "out/app"
+  }
 }
 ```
 
@@ -798,6 +887,7 @@ Always the last line of a session, but for a run event that carries a title a pe
 | `end` | string | How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when its server went away. Absent from older producers. |
 | `event` | string | Always done. |
 | `exit` | integer | The run's exit code. |
+| `outputs` | object | The looprail's declared outputs, by name, each with the JSON type its step wrote: the top-level [outputs] entries whose step passed, a failed run's included. An output with no value is absent, and the field is absent when the file declares none or none has a value. A looprail step's run sends none of its own. |
 
 <!-- END generated events -->
 
@@ -806,12 +896,47 @@ Always the last line of a session, but for a run event that carries a title a pe
 <!-- BEGIN generated replies -->
 | Name | When |
 | --- | --- |
+| `confirm` | Answers a confirm event: start true starts the run with the choices, false cancels it before any step. |
 | `inputs` | Answers an inputs event. |
 | `continue` | Answers a checkpoint event. |
 | `answer` | Answers a question, with action, text or both. |
 | `control` | Pauses, resumes or kills the run, once it takes controls, as the run event's controls says. |
 | `operator` | Puts a person's question to the run's operator, has it reflect on a run that ended, or stops a turn by its id, once the run has an operator, as the run event's operator says. |
 | `title` | Sets the run's title a person gives, while the run goes: on one line of at most 80 characters, with control characters dropped and the values of the variables the file's steps take as {{ env.<NAME> }} hidden. The run keeps it in its folder, sends the run event with it, and its operator sets no title while it stands. An empty title clears it, and the operator's last title is the run's again. Anything but a string gets bad input with field title, and one while the run takes none, before its folder is known or once it ended, gets not waiting. |
+
+### `confirm`
+
+Answers a confirm event: start true starts the run with the choices, false cancels it before any step. An absent input, limit or model keeps what the confirm event showed.
+
+```json
+{
+  "confirm": {
+    "inputs": {
+      "slug": "fix-login"
+    },
+    "limits": {
+      "shell": 4
+    },
+    "models": {
+      "coder": 3
+    },
+    "start": true
+  }
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `confirm` | object | The choice. |
+| `confirm.inputs` | object | Values for the inputs, by name. |
+| `confirm.kinds` | object | By kind, the cap across every run of your home. |
+| `confirm.limits` | object | By limit key, the cap on this run. |
+| `confirm.models` | object | By agent name, the index of the model to pin the run to, or null to use the agent's models in order. |
+| `confirm.start` | boolean | True starts the run, false cancels it. |
+| `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
+| `from.mode` | string | The mode that process runs in, such as web or tui. |
+| `from.pid` | integer | The pid of the process that appended the reply. |
+| `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
 
 ### `inputs`
 

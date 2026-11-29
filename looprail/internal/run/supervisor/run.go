@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -133,7 +134,11 @@ type Status struct {
 	// step events' run_changes and the done event carry it.
 	Changes *engine.Changes `json:"changes,omitempty"`
 	Output  []string        `json:"last_output,omitempty"`
-	Events  int             `json:"events"`
+	// Outputs are the looprail's outputs, by name, as the done event or the
+	// run's record has them: absent until the run ended, and when the looprail
+	// declares none or none has a value.
+	Outputs map[string]any `json:"outputs,omitempty"`
+	Events  int            `json:"events"`
 	// Resumable says resume_looprail can continue the run from its
 	// checkpoint.
 	Resumable bool `json:"resumable"`
@@ -257,6 +262,7 @@ type run struct {
 	events  []json.RawMessage
 	nEvents int
 	changes *engine.Changes
+	outputs map[string]any
 	// asked holds the id of every question the child asked, so a question
 	// sent again after its answer went out is not waited on again.
 	asked    map[string]bool
@@ -356,7 +362,7 @@ func (r *run) status() Status {
 		ID: r.id, Looprail: r.looprail, File: r.file, Dir: r.dir, State: r.state, Note: r.note,
 		Started: r.started, Finished: r.finished, LastEvent: r.lastEvent, Exit: r.exit,
 		Steps: make([]Step, len(r.steps)), Pending: slices.Clone(r.pending), Limited: slices.Clone(r.limited),
-		Errors: slices.Clone(r.errors), Output: slices.Clone(r.output), Events: r.nEvents, Changes: r.changes,
+		Errors: slices.Clone(r.errors), Output: slices.Clone(r.output), Events: r.nEvents, Changes: r.changes, Outputs: maps.Clone(r.outputs),
 		Title: r.title, TitleBy: r.titleBy,
 	}
 	if st.Pending == nil {
@@ -475,6 +481,7 @@ func (r *run) handle(ev any, line []byte) {
 		r.sawDone = true
 		r.exit, r.end = &exit, v.End
 		r.changes = engine.Latest(r.changes, changes(v.Changes))
+		r.outputs = v.Outputs
 	}
 	r.settleState()
 }

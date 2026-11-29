@@ -22,7 +22,7 @@ Set it to an absolute path and every project shares the folder.
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, the run's [`title`](operator.md#the-runs-title) in force with `title_by`, `person` or `operator`, the run's [`state`](glossary.md#run-state) for a file with a `[state]` table, and once it ends its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change by the runner. [Watching a run](#watching-a-run) says which commands still read it. |
+| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, the run's [`title`](operator.md#the-runs-title) in force with `title_by`, `person` or `operator`, the run's [`state`](glossary.md#run-state) for a file with a `[state]` table, and once it ends the `outputs` its `[outputs]` declare and its steps set, by name, those of the passed steps for a run that failed, left out when there are none, and its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change by the runner. [Watching a run](#watching-a-run) says which commands still read it. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, its `start-state.json` for a looprail with `[state]`, and the run folder of a looprail step. |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
@@ -139,7 +139,7 @@ operator/
   turns/<n>/lines.jsonl  each turn's lines as they come, to follow it while it runs
   turns/<n>/             the transcript of each of its turns
   turns/current-<id>.json  the turn in progress of its session <id>, while it runs
-  harness.log            what its sessions' harnesses wrote
+  harness.log            what its sessions' harnesses wrote, and their compactions
 ```
 
 - The run's secrets are hidden in every file of `operator/`, as `[env.<NAME>]`: the scripts and their runs too, and `harness.log` line by line. In a proposal's commands and brief a hidden secret is `${<NAME>}` instead, so the fix step reads it from its environment.
@@ -148,7 +148,7 @@ operator/
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
 - `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `answer` or `reflection`), the `step` and `item` it is about, the `steps` of a note turn that took several, the `session` that took it, the `ask` of a person's question, when it was `queued`, `started` and `ended`, its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`. A turn with no `ended` is running, or its process died. Several turns run at once, each in a session of its own.
 - `current-<id>.json` marks the turn in progress of the operator's session `<id>`, the process id of looprail and a count, as `{"n": <n>, "kind": <kind>}`: the session's tool server, given `<id>` in `LOOPRAIL_OPERATOR_SESSION`, reads it to find the turn's journal, so sessions that run at once each journal to their own turn. It is removed when the session closes. One that a process that died left behind is never read again, since each session has an id of its own.
-- `lines.jsonl` holds one JSON object per line, with the line's number `n`, its `kind` (`thought`, `message`, `tool` or `looprail`) and its `text`, the end of the line so far with the secrets hidden. A line written again with the same `n` replaces the one before, as a thought grows; `transcript.md` holds each block whole once it ended.
+- `lines.jsonl` holds one JSON object per line, with the line's number `n`, its `kind` (`thought`, `message`, `tool` or `looprail`, which holds a session's compactions) and its `text`, the end of the line so far with the secrets hidden. A line written again with the same `n` replaces the one before, as a thought grows; `transcript.md` holds each block whole once it ended.
 
 ## Checkpoints
 
@@ -199,7 +199,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 
 | Call | Does |
 | ---- | ---- |
-| `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, under the run's [title](operator.md#the-runs-title) once a person or its operator set one. |
+| `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, then the run's outputs, under the run's [title](operator.md#the-runs-title) once a person or its operator set one. |
 | `status --json` | Prints the record, `state.json`, and the checkpoint. |
 | `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |
@@ -237,3 +237,15 @@ Any number of these attach to one run, and a question one answers closes on the 
 - A record with no exit code and no lock held belongs to a process that died.
 - `status --watch` then says so, prints the command that continues the run, and exits 1.
 - `looprail mcp` lists the run as `interrupted`.
+
+## Where the temp folders go
+
+A looprail that sets [`config.tmpdirs`](spec/file.md#temp-folders) asks for temp folders of its own. They are not in the run folder, whose path is too long to make a Unix socket in.
+
+- Each run that makes folders gets one short folder, `r<digits>`, under `$XDG_CACHE_HOME/looprails`, or `~/.cache/looprails` when `XDG_CACHE_HOME` is unset or not an absolute path. Each name has a numbered folder in it: `~/.cache/looprails/r4262127655/0`.
+- A path too long to leave room for a Unix socket fails the run before its first step, naming the path. Set `XDG_CACHE_HOME` to a shorter folder.
+- The inherited `TMPDIR` is not used, and with `enable_nix`, the folders win over the ones the Nix shell names.
+- The run ends by removing them: a passed, failed or cancelled run, and a child run for the folders it made. Removal never follows a symlink out of a folder, and makes a read-only folder, such as a Go module cache, writable first.
+- A resumed run makes new folders.
+- Each run holds a lock on `.lock` in its folder. A run starting to make folders removes the folders of runs that hold none and are more than a minute old, which are those of a run whose process died, and never one a live run holds. A child run shares its parent's folders, which the parent's lock covers.
+- Evicting works when a step that sees the folder ends. It removes the files whose modification time is oldest. looprail does not remove files while a step runs.

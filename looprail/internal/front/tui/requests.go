@@ -50,6 +50,8 @@ type requestsPane struct {
 	// request keeps them.
 	forms map[string]*requestForm
 	lists map[string]*choiceList
+	// confirms are the confirmations being answered, by request id.
+	confirms map[string]*confirmState
 	// sent is the id of the latest reply to each request, and said what
 	// came of it that the request does not show: a refusal, or why it
 	// could not be appended.
@@ -61,7 +63,7 @@ type requestsPane struct {
 }
 
 func newRequestsPane() *requestsPane {
-	return &requestsPane{forms: map[string]*requestForm{}, lists: map[string]*choiceList{}, sent: map[string]string{}, said: map[string]string{}}
+	return &requestsPane{forms: map[string]*requestForm{}, lists: map[string]*choiceList{}, confirms: map[string]*confirmState{}, sent: map[string]string{}, said: map[string]string{}}
 }
 
 // requestForm is what a person types for the inputs form: a field per
@@ -306,6 +308,8 @@ func (p *requestsPane) boxTyping(st *State) bool {
 	switch {
 	case r == nil, isFailure(r):
 		return false
+	case r.Kind == runmodel.KindConfirm:
+		return p.confirmOf(r).typing()
 	case r.Kind == runmodel.KindInputs:
 		return p.form(r).typing()
 	}
@@ -318,6 +322,9 @@ func (p *requestsPane) boxKey(k tea.KeyMsg, st *State) (tea.Cmd, bool) {
 	r := current(st)
 	if r == nil || isFailure(r) {
 		return nil, k.Type == tea.KeyEsc
+	}
+	if r.Kind == runmodel.KindConfirm {
+		return p.confirmKey(k, r, st)
 	}
 	if r.Kind == runmodel.KindInputs {
 		return p.formKey(k, r, st)
@@ -379,6 +386,7 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 			delete(p.forms, id)
 		}
 	}
+	p.settleConfirm(run)
 	for id := range p.lists {
 		if run.Request(id) == nil {
 			delete(p.lists, id)
@@ -530,6 +538,8 @@ func (p *requestsPane) body(st *State, r *runmodel.Request, width, height int) [
 	focused := st.Focus == "requests"
 	var body []string
 	switch {
+	case r.Kind == runmodel.KindConfirm:
+		body = p.confirmBody(r, width, focused)
 	case r.Kind == runmodel.KindInputs:
 		body = p.inputsBody(r, width, focused)
 	case isFailure(r):
@@ -578,6 +588,8 @@ func (p *requestsPane) answered(r *runmodel.Request) bool {
 // requestTitle is one line that names a request.
 func requestTitle(r *runmodel.Request) string {
 	switch {
+	case r.Kind == runmodel.KindConfirm:
+		return "Review the run before it starts"
 	case r.Kind == runmodel.KindInputs:
 		return "The run needs its inputs"
 	case r.Kind == runmodel.KindCheckpoint:
@@ -669,6 +681,9 @@ func (p *requestsPane) boxHints(st *State) []string {
 	r := current(st)
 	if r == nil {
 		return nil
+	}
+	if r.Kind == runmodel.KindConfirm {
+		return p.confirmHints(r)
 	}
 	if r.Kind != runmodel.KindInputs {
 		return listHints(p.list(r))

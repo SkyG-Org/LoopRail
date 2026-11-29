@@ -1,8 +1,15 @@
 package specdoc
 
-import "slices"
+import (
+	"slices"
 
-var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExamples, decisionRuleExamples, operatorRuleExamples, attemptRuleExamples, stateExamples)
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+)
+
+var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExamples, decisionRuleExamples, operatorRuleExamples, attemptRuleExamples, stateExamples, stateUpdateExamples, tmpdirExamples)
+
+// exNextMinor is the spec version just above the one this looprail reads.
+var exNextMinor = spec.SpecVersion{Major: spec.Current().Major, Minor: spec.Current().Minor + 1}.String()
 
 const (
 	exSpec  = "[metadata]\nspec_version = \"0.1.0\"\n"
@@ -110,9 +117,9 @@ var ruleOnlyExamples = []example{
 	{Name: "metadata-required", Rule: "metadata-required", TOML: exShell, Err: "metadata: is required", SchemaRejects: true},
 	{Name: "name-required", Rule: "name-required", TOML: "\n" + exSpec + exShell, Err: "metadata.name: is required", SchemaRejects: true},
 	{Name: "metadata-unknown-key", Rule: "metadata-unknown-key", TOML: exTop + "version = \"1\"\n" + exShell, Err: `metadata.version: "version" is not a metadata key; use spec_version, name or description`, SchemaRejects: true},
-	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "0.5.0"`, SchemaRejects: true},
-	{Name: "spec-version-format", Rule: "spec-version-format", TOML: exNoVer + "spec_version = \"v0.1\"\n" + exShell, Err: `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.5.0"`, SchemaRejects: true},
-	{Name: "spec-too-new", Rule: "spec-too-new", TOML: exNoVer + "spec_version = \"0.6.0\"\n" + exShell, Err: "metadata.spec_version: this file needs spec 0.6.0; this looprail supports up to 0.5.0, so upgrade looprail"},
+	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "` + spec.Version + `"`, SchemaRejects: true},
+	{Name: "spec-version-format", Rule: "spec-version-format", TOML: exNoVer + "spec_version = \"v0.1\"\n" + exShell, Err: `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "` + spec.Version + `"`, SchemaRejects: true},
+	{Name: "spec-too-new", Rule: "spec-too-new", TOML: exNoVer + "spec_version = \"" + exNextMinor + "\"\n" + exShell, Err: "metadata.spec_version: this file needs spec " + exNextMinor + "; this looprail supports up to " + spec.Version + ", so upgrade looprail"},
 	{Name: "spec-since", Rule: "spec-since", TOML: exBase + "\n[step.a.outputs]\no = { type = \"string\", description = \"What a wrote.\" }\n\n[outputs.o]\ndescription = \"What a wrote.\"\nfrom = \"{{ steps.a.outputs.o }}\"\n", Err: "outputs: needs spec_version 0.2.0; this file declares 0.1.0"},
 	{Name: "spec-major", Rule: "spec-major", TOML: exNoVer + "spec_version = \"1.0.0\"\n" + exShell, Err: "metadata.spec_version: this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail", SchemaRejects: true},
 	{Name: "no-steps", Rule: "no-steps", TOML: exTop, Err: "the file has no steps", SchemaRejects: true},

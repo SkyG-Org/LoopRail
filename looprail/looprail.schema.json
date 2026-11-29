@@ -795,7 +795,7 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins."
+          "description": "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for; an inline agent is deprecated, so name one. When several overrides match an item, the last one wins."
         },
         "match": {
           "additionalProperties": {
@@ -918,6 +918,33 @@
       "required": [
         "type"
       ],
+      "type": "object"
+    },
+    "state-update": {
+      "additionalProperties": false,
+      "description": "Which of the step's outputs go into the run's state when it ends. It holds `set`, `append` or both.",
+      "properties": {
+        "append": {
+          "description": "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "minProperties": 1,
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "set": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with nothing around it. The output's value replaces the state's, so both have the same type. A step with `for_each` may not set it, since each item would replace the last.",
+          "minProperties": 1,
+          "type": "object"
+        }
+      },
       "type": "object"
     },
     "state-value": {
@@ -1621,7 +1648,7 @@
         },
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The agent the step prompts: a named agent, or an ACP harness written inline, which the step starts with the model it applies."
+          "description": "The agent the step prompts: a named agent, or an ACP harness written inline, which is deprecated and which the step starts with the model it applies."
         },
         "arguments": {
           "additionalProperties": {},
@@ -1844,6 +1871,11 @@
           "description": "What the decision model judges: a template, rendered as plain text.",
           "type": "string"
         },
+        "state_update": {
+          "$ref": "#/$defs/state-update",
+          "description": "Puts outputs of the step into the run's state when it ends: `set` replaces a value, and `append` adds to a list. A step of any kind may set it. See [State from outputs](#state-from-outputs).",
+          "minProperties": 1
+        },
         "timeout": {
           "anyOf": [
             {
@@ -1889,9 +1921,33 @@
         "name"
       ],
       "type": "object"
+    },
+    "tmpdir": {
+      "additionalProperties": false,
+      "description": "One temp folder of the run, named by an environment variable.",
+      "properties": {
+        "max_size": {
+          "description": "The most the folder may hold: a number then a unit, with no space. The decimal units are `B`, `KB`, `MB`, `GB` and `TB`, each 1000 times the last. The binary units are `KiB`, `MiB`, `GiB` and `TiB`, each 1024 times the last. The number is more than zero, and may have a fraction, as `1.5GiB`. Unset, the folder has no limit. See [The size limit](#the-size-limit).",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)$",
+          "type": "string"
+        },
+        "on_full": {
+          "description": "What happens when the folder holds more than `max_size`: `evict` removes the files changed least recently, `fail` fails the step that found it over. Unset, it is `evict`. Needs `max_size`. See [The size limit](#the-size-limit).",
+          "enum": [
+            "evict",
+            "fail"
+          ],
+          "type": "string"
+        },
+        "share": {
+          "description": "Whether the steps of the looprails this run runs see the folder. Unset, it is true. See [Child looprails](#temp-folders-and-child-looprails).",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
     }
   },
-  "$id": "https://raw.githubusercontent.com/SkyG-Org/Looprail/main/looprail/looprail-0.schema.json",
+  "$id": "https://looprails.skyg.ca/looprail-0.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "allOf": [
@@ -1940,6 +1996,29 @@
         "enable_nix": {
           "description": "Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin.",
           "type": "boolean"
+        },
+        "tmpdirs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/tmpdir"
+          },
+          "description": "The temp folders of the run, by the name of the environment variable that points at each, such as `TMPDIR`, `GOCACHE` or `MYTMPFOLDER`. Each is made new and empty before the first step, set for every step that starts a process, and removed when the run ends. See [Temp folders](#temp-folders).",
+          "propertyNames": {
+            "not": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PATH",
+                    "PWD"
+                  ]
+                },
+                {
+                  "pattern": "^LOOPRAIL_"
+                }
+              ]
+            },
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "type": "object"
         }
       },
       "type": "object"
@@ -2046,7 +2125,7 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn."
+          "description": "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }` for a named agent, which then counts as used, or an inline agent, which is deprecated. One agent runs every turn."
         },
         "brief": {
           "description": "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
@@ -2089,7 +2168,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/state-value"
       },
-      "description": "The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}` and agent and shell steps change while they run. A name may not be an input's or a step's. See [State](#state).",
+      "description": "The run's state, by name: typed values that live for the whole run, which any step reads as `{{ state.<name> }}`, agent and shell steps change while they run, and any step's `state_update` sets from its outputs when it ends. A name may not be an input's or a step's. See [State](#state).",
       "type": "object"
     },
     "step": {

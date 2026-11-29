@@ -52,7 +52,8 @@
 </button>{{ if .Live }}
 <div id="runbar" class="runbar" data-el="run-bar" role="status" aria-live="polite"><span class="runstate st-pending">connecting</span><span class="runtext">Connecting to the run.</span></div>{{ end }}
 </header>{{ if .Live }}
-<section id="requests" class="requests" data-el="requests" aria-label="What the run asks" hidden></section>{{ end }}
+<section id="requests" class="requests" data-el="requests" aria-label="What the run asks" hidden></section>
+<section id="runouts" class="runouts" data-el="run-outputs" aria-label="What the run produced" hidden></section>{{ end }}
 {{- with .Folder }}
 <section class="index" id="index" aria-label="The looprails in {{ .Path }}">
 <h2>Looprails in <code>{{ .Path }}</code></h2>

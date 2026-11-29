@@ -1,7 +1,11 @@
+# ===============
+# General Data
+# ===============
+#
 [metadata]
-spec_version = "0.5.0"
-name = "implement"
-description = "Implements a task in a checkout, auto-fixes it, runs every check and the tests at once, has the coder fix what failed for up to 20 rounds, and gives the change back as a diff."
+name = "Implement Code Change"
+description = "Only implements a coding change and ensures that all deterministic gates are followed"
+spec_version = "0.6.0"
 
 [config]
 enable_nix = true
@@ -20,217 +24,111 @@ worktree = {
 }
 feedback = {
   type = "string",
-  description = "Review feedback on work already done in the checkout; when given, the coder only fixes what it names.",
+  description = "What to fix in work already done in the checkout, such as a merge's conflicts or a review's findings; empty implements the task.",
   default = ""
 }
-handed_notes = {
-  type = "string",
-  description = "The feedback a merge of origin/main or a review left, as the looprail that runs this one hands it on: a JSON list of {from, text}, from merge or review, since an input cannot be a list; [] when there is none.",
-  default = "[]"
-}
 
-[state.notes]
-type = "list"
-description = "Feedback on work already done in the checkout, each with where it came from, input, merge or review, and its text; empty when the task is new, and when it is not, the coder fixes only what it names."
-items = { from = { type = "enum", values = ["input", "merge", "review"] }, text = { type = "string" } }
-
-[state.blocked]
-type = "string"
-description = "What the coder needs from a person and why, when it stopped without implementing the task; empty while it can go on."
-
-[state.test_failure]
-type = "list"
-description = "The failure of the tests' last run, as one entry with the name tests and the output as its report; empty when they passed."
-items = { name = { type = "string" }, report = { type = "string" } }
-
-[state.failures]
-type = "list"
-description = "The checks that failed in this round, each with its name and its output as its report; a check that passes only on its rerun is not one of them."
-items = { name = { type = "string" }, report = { type = "string" } }
-
+# ===============
+# Agent Setup
+# ===============
+#
 [agents.coder]
 lifetime = "item"
 llm = [
   {
     provider = "claude",
-    model = "claude-opus-5-5",
-    config = {
-      effort = "high"
-    }
+    model = "claude-sonnet-5-5",
+    config = { effort = "high" }
   },
   {
     provider = "codex",
     model = "gpt-6.2-astra",
-    config = {
-      reasoning_effort = "high"
-    }
+    config = { reasoning_effort = "high" }
   },
   {
     provider = "grok",
-    model = "grok-4.6",
-    config = {
-      reasoning_effort = "high"
-    }
+    model = "grok-4.7",
+    config = { reasoning_effort = "high" }
   },
 ]
 
 [agents.operator]
 lifetime = "run"
-llm = [
-  {
-    provider = "claude",
-    model = "claude-haiku-5-5"
-  },
-  {
-    provider = "grok",
-    model = "grok-4.5"
-  },
-]
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
 
 [operator]
 agent = { name = "operator" }
 
-[[step.init]]
-kind = "shell"
-description = "Sets the state's notes, the feedback for the coder, to feedback and the entries of handed_notes, empties the state's blocked and test_failure and the scratch folder, and records where the checkout starts."
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev task init --feedback {{ inputs.feedback }} --notes {{ inputs.handed_notes }} > $LOOPRAIL_OUTPUTS"]
-
-[step.init.outputs]
-base = {
-  type = "string",
-  description = "The checkout's git tree before the coder starts.",
-  min_length = 1
-}
-tmpdir = {
-  type = "string",
-  description = "The checkout's scratch folder, on disk under the user's cache folder, that looprail-dev uses as TMPDIR and GOTMPDIR.",
-  min_length = 1
+# ===============
+# Loop State
+# ===============
+#
+[state.failures]
+type = "list"
+description = "The checks and tests that failed, each with its name and its output as its report."
+items = {
+  name = { type = "string" },
+  status = { type = "enum", values = ["passed", "failed"] },
+  report = { type = "string" }
 }
 
+# ===============
+# Actual Loop
+# ===============
+#
 [[step.code]]
 kind = "agent"
 description = "The coder implements the task, or fixes the feedback."
-needs = ["init"]
 cwd = "{{ inputs.worktree }}"
-agent = {
-  name = "coder"
-}
-brief = "briefs/code.md"
-
-[step.code.outputs]
-summary = {
-  type = "string",
-  description = "What the coder changed and why.",
-  min_length = 1
+agent = { name = "coder" }
+brief = "briefs/implement-code.md"
+# A background task the coder leaves live fails the step after this, not after the default hour.
+idle_limit = "10m"
+outputs = {
+  summary = {
+    type = "string",
+    description = "What the coder changed and why.",
+    min_length = 1
+  },
+  blocked = {
+    type = "string",
+    description = "What the coder needs from a person and why, or an empty string if the task is unblocked."
+  }
 }
 
 [[step.unblocked]]
 kind = "shell-gate"
-description = "Fails, so a person is asked, when the coder stopped without implementing anything and set the state's blocked to what it needs."
+description = "Passes when the coder's blocked output is empty."
 needs = ["code"]
 cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev task blocked"]
+run = ["test -z {{ steps.code.outputs.blocked }}"]
 accept_exit = [0]
 
 [[step.auto-fixes]]
 kind = "looprail"
 description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
 needs = ["unblocked"]
-looprail = ".agents/looprails/auto-fixes.toml"
-
-[[step.list]]
-kind = "shell"
-description = "Lists the checks to run and empties the state's failures for this round."
-needs = ["auto-fixes"]
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev check list --state > $LOOPRAIL_OUTPUTS"]
-
-[step.list.outputs]
-checks = {
-  type = "list",
-  description = "The checks, by name.",
-  items = {
-    name = {
-      type = "string"
-    }
-  }
-}
+looprail = ".agents/looprails/auto-fix.toml"
 
 [[step.checks]]
-kind = "shell"
-description = "Runs each check on the checkout at once, alongside the tests; one that fails, and fails again on its rerun, is appended to the state's failures with its output."
-needs = ["list"]
-cwd = "{{ inputs.worktree }}"
-for_each = "{{ steps.list.outputs.checks }}"
-run = ["looprail-dev check {{ each.name }} --state"]
-
-[[step.tests]]
-kind = "shell"
-description = "Runs the Go tests, without -race, alongside the checks, and sets the state's test_failure to their failure, or empties it when they pass."
+kind = "looprail"
+description = "Runs every check and the tests on the checkout, and sets the state's failures to what failed."
 needs = ["auto-fixes"]
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev test all --state"]
+looprail = ".agents/looprails/checks.toml"
+state_update = { set = { failures = "{{ outputs.failures }}" } }
 
-[[step.found]]
-kind = "shell"
-description = "Gathers the checks and the tests that failed in this round, from the state's failures and test_failure, with the end of their output, for the fixer."
-needs = ["checks", "tests"]
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev task failures --report > $LOOPRAIL_OUTPUTS"]
-
-[step.found.outputs]
-failed = {
-  type = "bool",
-  description = "Whether a check or the tests failed in this round."
-}
-report = {
-  type = "string",
-  description = "Each failed check, and the tests, with the end of its output; empty when nothing failed."
-}
-
-[[step.fix]]
-kind = "agent"
-description = "The coder fixes what the checks and the tests of this round found, and nothing else."
-needs = ["found"]
-when = "{{ steps.found.outputs.failed }}"
-cwd = "{{ inputs.worktree }}"
-agent = {
-  name = "coder"
-}
-brief = "briefs/fix-checks.md"
-
-[step.fix.outputs]
-summary = {
-  type = "string",
-  description = "What the fixer changed and why.",
-  min_length = 1
-}
-
-[[step.ci]]
+[[step.passing]]
 kind = "shell-gate"
-description = "Passes when every check and the tests passed in this round, as the state's failures and test_failure hold them, and otherwise sends the run back to auto-fixes to check the fix."
-needs = ["fix"]
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev task failures --exit-code"]
+description = "Passes when no check or test failed, and otherwise sends the failures back to the coder."
+needs = ["checks"]
+run = ["test \"$(jq '.failures | length' $LOOPRAIL_STATE)\" = 0"]
 accept_exit = [0]
-on_fail = "auto-fixes"
+on_fail = "code"
 max_loops = 20
 
-[[step.diff]]
-kind = "shell"
-description = "Writes the change the run made to the checkout as a diff."
-needs = ["ci"]
-cwd = "{{ inputs.worktree }}"
-run = ["looprail-dev diff compute {{ steps.init.outputs.base }} > $LOOPRAIL_OUTPUTS"]
-
-[step.diff.outputs]
-file = {
-  type = "string",
-  description = "The absolute path of the diff of what the run changed.",
-  min_length = 1
-}
-files = {
-  type = "list",
-  description = "The paths the run changed, added or deleted."
-}
+[outputs.summary]
+description = "What the coder changed and why, from its last round."
+from = "{{ steps.code.outputs.summary }}"

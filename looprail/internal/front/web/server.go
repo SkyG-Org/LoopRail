@@ -314,6 +314,7 @@ type post struct {
 	Text     *string           `json:"text"`
 	Continue *bool             `json:"continue"`
 	Values   map[string]string `json:"values"`
+	Confirm  *confirmPost      `json:"confirm"`
 }
 
 type reply struct {
@@ -375,6 +376,8 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 		return
 	}
 	switch req.Kind {
+	case model.KindConfirm:
+		w.answerConfirm(rw, r, req, p)
 	case model.KindInputs:
 		w.answerInputs(rw, r, req, p)
 	case model.KindQuestion:

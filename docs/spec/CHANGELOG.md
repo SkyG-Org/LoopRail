@@ -4,6 +4,26 @@
 
 The LRPs each version of the spec implemented, the newest version first. [Proposals](proposals/README.md) lists every LRP, whatever its status.
 
+## Version 0.10.0
+
+- [LRP-0035: Deprecate the non-ACP providers](proposals/0035.md), change.
+
+## Version 0.9.0
+
+- [LRP-0030: Deprecate inline agents](proposals/0030.md), change.
+
+## Version 0.8.0
+
+- [LRP-0033: Version bump by type](proposals/0033.md), change.
+
+## Version 0.7.0
+
+- [LRP-0034: Temp folders for a run](proposals/0034.md), feature.
+
+## Version 0.6.0
+
+- [LRP-0032: State from outputs](proposals/0032.md), feature.
+
 ## Version 0.5.0
 
 - [LRP-0029: Run state](proposals/0029.md), feature.

@@ -4,14 +4,8 @@ name = "rows-zone"
 description = "One zone: a canary, and a probe that sends it back to the canary when it fails."
 
 [inputs.static]
-region = {
-  type = "string",
-  description = "The region."
-}
-zone = {
-  type = "string",
-  description = "The zone."
-}
+region = { type = "string", description = "The region." }
+zone = { type = "string", description = "The zone." }
 
 [[step.canary]]
 kind = "shell"

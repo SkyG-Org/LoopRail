@@ -29,14 +29,9 @@ func failing(t *testing.T, answers ...Answer) (*harness, int, []Question) {
 		return Result{Err: fmt.Errorf("item 0: %w", &CommandError{Msg: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin\nexit status 1", Log: "/runs/ci/logs/0001/ci~1"})}
 	}
 	var asked []Question
-	h.att = answerFunc(func(_ context.Context, q Question) (Answer, error) {
-		asked = append(asked, q)
-		if len(asked) > len(answers) {
-			return Answer{Action: ActionStop}, nil
-		}
-		return answers[len(asked)-1], nil
-	})
-	return h, h.run(), asked
+	h.att = answering(&asked, answers...)
+	code := h.run()
+	return h, code, asked
 }
 
 func TestAFailureAsksWithItsErrorAndChoices(t *testing.T) {
@@ -73,10 +68,7 @@ func TestAnAgentFailureNamesItsLogFolder(t *testing.T) {
 	h.fake.fn["ci"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("the agent gave up")} }
 	h.fake.fn["each"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("the item failed")} }
 	var asked []Question
-	h.att = answerFunc(func(_ context.Context, q Question) (Answer, error) {
-		asked = append(asked, q)
-		return Answer{Action: ActionSkip}, nil
-	})
+	h.att = answering(&asked, Answer{Action: ActionSkip}, Answer{Action: ActionSkip})
 	h.run()
 	session := filepath.Join(h.runDir, "logs", "0001")
 	want := map[string]*Failure{
@@ -293,8 +285,15 @@ func gateAfterCoder(lifetime, ci string) string {
 		shell("after", `needs = ["ci"]`)
 }
 
+// answering records each question in asked and answers them in turn with
+// answers, and with stop once they run out. The engine asks from a
+// goroutine per failed step, so steps failing at once ask at once; read
+// asked once the run has ended.
 func answering(asked *[]Question, answers ...Answer) Attention {
+	var mu sync.Mutex
 	return answerFunc(func(_ context.Context, q Question) (Answer, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		*asked = append(*asked, q)
 		if len(*asked) > len(answers) {
 			return Answer{Action: ActionStop}, nil

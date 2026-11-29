@@ -2,9 +2,11 @@ package specdoc
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 )
 
@@ -205,5 +207,64 @@ func TestLRP0026ExamplesLoad(t *testing.T) {
 	}
 	if len(got) != 4 {
 		t.Errorf("failures %v, want the four invalid examples", got)
+	}
+}
+
+// LRP-0032's examples load under a [metadata] of this spec, with the
+// agents, steps and child looprail they name added, and each file its text
+// says fails to load fails with the rule it breaks.
+func TestLRP0032ExamplesLoad(t *testing.T) {
+	files := lrpFiles(t, 32)
+	if len(files) != 4 {
+		t.Fatalf("LRP-0032 has %d TOML examples, want the parent, its checks step, the review and the lint", len(files))
+	}
+	parent, twoOutputs, review, lint := files[0], files[1], files[2], files[3]
+	const top = "\n[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"x\"\n"
+	const agents = "\n[agents.coder]\nlifetime = \"step\"\n\n[[agents.coder.llm]]\nprovider = \"claude\"\n"
+	const reviewer = "\n[agents.reviewer]\nlifetime = \"step\"\n\n[[agents.reviewer.llm]]\nprovider = \"claude\"\n"
+	const code = "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nagent = { name = \"coder\" }\nbrief = \"code.md\"\n"
+	const list = "\n[[step.list]]\nkind = \"shell\"\ndescription = \"Lists the packages.\"\nrun = [\"true\"]\n\n[step.list.outputs]\npackages = { type = \"list\", description = \"The packages.\", items = { path = { type = \"string\" } } }\n"
+	const failed = "{ type = \"list\", description = \"What failed.\", items = { name = { type = \"string\" }, report = { type = \"string\" } } }"
+	child := "[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"checks\"\n\n[[step.run]]\nkind = \"shell\"\ndescription = \"Runs the checks.\"\nrun = [\"true\"]\n\n[step.run.outputs]\nfailures = " + failed + "\nchecks = " + failed + "\ntests = " + failed + "\n"
+	for _, name := range []string{"failures", "checks", "tests"} {
+		child += "\n[outputs." + name + "]\ndescription = \"What failed.\"\nfrom = \"{{ steps.run.outputs." + name + " }}\"\n"
+	}
+	withChild := map[string]string{"checks.toml": child, "code.md": "Fix the failures.\n", "review.md": "Review the change.\n"}
+	stateDecl := parent[:strings.Index(parent, "[[step.code]]")]
+	swap := func(text, from, to string) string {
+		t.Helper()
+		if !strings.Contains(text, from) {
+			t.Fatalf("the example has no %q", from)
+		}
+		return strings.Replace(text, from, to, 1)
+	}
+	for _, tt := range []struct {
+		name, text, rule, err string
+	}{
+		{name: "parent", text: top + parent + agents},
+		{name: "two outputs", text: top + stateDecl + code + twoOutputs + agents},
+		{name: "review", text: top + code + review + agents + reviewer},
+		{name: "lint", text: top + list + lint},
+		{name: "no such state", text: top + swap(parent, "set = { failures =", "set = { nope =") + agents, rule: "state-update-state", err: `no state is named "nope"; the looprail declares failures`},
+		{name: "another step's output", text: top + swap(parent, "{{ outputs.failures }}", "{{ steps.checks.outputs.failures }}") + agents, rule: "state-update-value", err: "must be one reference to an output of this step"},
+		{name: "text around it", text: top + swap(parent, `"{{ outputs.failures }}"`, `"found: {{ outputs.failures }}"`) + agents, rule: "state-update-value", err: "must be one reference to an output of this step"},
+		{name: "a list into a string", text: top + list + swap(lint, "append = [\n    { problems = \"{{ outputs.errors }}\" },", "set = { direction = \"{{ outputs.errors }}\" },\n  append = ["), rule: "state-update-type", err: "outputs.errors is a list, and state direction is a string"},
+		{name: "append to a string", text: top + list + swap(lint, `set = { direction = "{{ outputs.answer }}" }`, `append = [{ direction = "{{ outputs.answer }}" }]`), rule: "state-update-append", err: "state direction is a string, and only a list takes append"},
+		{name: "append a table", text: top + list + swap(lint, `set = { direction = "{{ outputs.answer }}" }`, `append = { problems = "{{ outputs.errors }}" }`), rule: "toml-type", err: "is a table, but must be a list"},
+		{name: "set with for_each", text: top + list + swap(lint, "append = [\n    { problems = \"{{ outputs.errors }}\" },", "set = { problems = \"{{ outputs.errors }}\" },\n  append = ["), rule: "state-update-for-each", err: "use append"},
+		{name: "outputs in run", text: top + list + swap(lint, "./lint.sh {{ each.path }}", "echo {{ outputs.errors }}"), rule: "outputs-ref-place", err: "outputs may only be referenced in a step's state_update"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := example{Name: tt.name, TOML: tt.text, Files: withChild}.load()
+			if tt.rule == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.err) || !slices.Contains(brokenRules(err), tt.rule) {
+				t.Errorf("err = %v (rules %v), want %q from %s", err, brokenRules(err), tt.err, tt.rule)
+			}
+		})
 	}
 }
