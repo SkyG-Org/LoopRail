@@ -201,7 +201,7 @@ work = { type = "string", description = "The work." }
 [[step.a]]
 kind = "agent"
 description = "Runs a."
-agent = { command = %s }
+agent = { name = "first" }
 brief = "brief.md"
 
 [[step.b]]
@@ -215,9 +215,9 @@ run = ["echo b >> log; if [ ! -f flag ]; then touch flag waiting; sleep 60; fi"]
 kind = "agent"
 description = "Runs c."
 needs = ["b"]
-agent = { command = %s }
+agent = { name = "second" }
 brief = "brief.md"
-`, agentVector(t, "-env-file", first, "-reply", "{}"), agentVector(t, "-env-file", second, "-reply", "{}"))), 0o644)
+%s%s`, namedAgent("first", agentVector(t, "-env-file", first, "-reply", "{}"), ""), namedAgent("second", agentVector(t, "-env-file", second, "-reply", "{}"), ""))), 0o644)
 	work, run := t.TempDir(), filepath.Join(t.TempDir(), "run")
 	b, _ := json.Marshal(map[string]any{"work": work})
 	inputs := string(b)
@@ -305,9 +305,9 @@ name = "s"
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = `+agent+` }
+agent = { name = "waiter" }
 brief = "brief.md"
-`), 0o644)
+`+namedAgent("waiter", agent, "")), 0o644)
 	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), "--set", "code", "idle_limit=300ms", wf, "{}")
 	var waiting, failed map[string]any
 	for failed == nil {
