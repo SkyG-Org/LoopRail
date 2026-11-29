@@ -158,7 +158,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	r.OK = r.Exit == 0
 	var warnings []string
 	if f != nil {
-		warnings = deprecationWarnings(f)
+		warnings = f.DeprecationLines()
 	} else {
 		warnings = projectWarnings(".")
 	}
@@ -190,7 +190,7 @@ func projectWarnings(dir string) []string {
 		if errs != nil {
 			continue
 		}
-		for _, w := range deprecationWarnings(f) {
+		for _, w := range f.DeprecationLines() {
 			out = append(out, path+": "+w)
 		}
 	}

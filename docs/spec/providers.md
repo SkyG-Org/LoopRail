@@ -4,6 +4,8 @@
 
 An llm row's or an inline agent's `provider` names who runs the model: an ACP harness, or a backend looprail calls itself. The page of [Agents](agents.md) sets out the agents that name them.
 
+The backends looprail calls itself, the HTTP providers and the local models, are **deprecated** since 0.10.0 by [LRP-0035](proposals/0035.md), and removed in the next major. Use an ACP harness: `pi` or `goose`, or a `[harnesses.<name>]` table. A file that sets one loads and runs as before, and checking it or running it warns. An llm row that sets `command` is not deprecated.
+
 ## Harnesses
 
 A `[harnesses.<name>]` table adds an ACP harness to the file, besides the built-in ones the [llm fields](agents.md#llm-fields) list. [Inline agents](agents.md#inline-agents) says how a harness is started.
@@ -18,7 +20,7 @@ Written as `[harnesses.<name>]`.
 
 ## HTTP providers
 
-With no `command`, these are called through their chat completions API:
+Deprecated, with `endpoint` and `auth_env`, which only they use. With no `command`, these are called through their chat completions API:
 
 | Provider | Default endpoint | Default key variable |
 |---|---|---|
@@ -41,7 +43,7 @@ With no `command`, these are called through their chat completions API:
 
 ## Local models
 
-`goinfer`, with no `command`, loads the GGUF file its `model` names into looprail's own process.
+Deprecated, with a `.gguf` path as a `model`. `goinfer`, with no `command`, loads the GGUF file its `model` names into looprail's own process.
 
 - No harness and no network.
 - The conversation lives in memory and unloads with the session.

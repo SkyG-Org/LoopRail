@@ -155,7 +155,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 - `--set` and `--set-file`, for steps, `@agent` and `[operator]`, are checked against the file, and their errors are listed too. `[operator]` takes its model or command, as [the operator](operator.md) says.
 - `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](spec/rules/README.md).
-- A valid file that sets a deprecated field gets a warning line and still exits 0. An example: `warning: step.x.foo is deprecated since 0.3.0 (LRP-0007); use bar`.
+- A valid file that sets a deprecated field gets a warning line and still exits 0. An example: `warning: step.x.agent.provider is deprecated since 0.9.0 (LRP-0030); use a row of the named agent's llm`. An inline agent, the non-ACP providers, `endpoint`, `auth_env` and a `.gguf` `model` are deprecated so far, by [LRP-0030](spec/proposals/0030.md) and [LRP-0035](spec/proposals/0035.md). `run` prints the same warnings to stderr as it starts, and goes on.
 - A warning for a file a looprail step runs starts with that file's path.
 - With `--json` the warnings go to stderr.
 
@@ -292,7 +292,7 @@ The MCP server gives the same JSON as the resource `looprail://cli`, and as the 
 
 ## version
 
-`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.7.0)`.
+`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.10.0)`.
 
 - The version is `YYYY.MM.DD-HHMMSS-<short commit>`, from the commit's UTC time.
 - A Nix build of a tree with uncommitted changes ends in `-dirty`.

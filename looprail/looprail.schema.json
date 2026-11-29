@@ -795,7 +795,7 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins."
+          "description": "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for; an inline agent is deprecated, so name one. When several overrides match an item, the last one wins."
         },
         "match": {
           "additionalProperties": {
@@ -1648,7 +1648,7 @@
         },
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The agent the step prompts: a named agent, or an ACP harness written inline, which the step starts with the model it applies."
+          "description": "The agent the step prompts: a named agent, or an ACP harness written inline, which is deprecated and which the step starts with the model it applies."
         },
         "arguments": {
           "additionalProperties": {},
@@ -2125,7 +2125,7 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The harness and model the operator runs on, in the shape of a step's `agent`: an inline agent, or `{ name = \"<name>\" }` for a named agent, which then counts as used. One agent runs every turn."
+          "description": "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }` for a named agent, which then counts as used, or an inline agent, which is deprecated. One agent runs every turn."
         },
         "brief": {
           "description": "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
