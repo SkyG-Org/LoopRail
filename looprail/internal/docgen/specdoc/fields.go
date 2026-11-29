@@ -164,7 +164,7 @@ var fields = map[string]field{
 	"limits": {Desc: "How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits)."},
 	"outputs": {
 		Key: "name", Def: "looprail-output",
-		Desc: "What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too: its run reports them when it ends. See [Looprail outputs](#looprail-outputs).",
+		Desc: "What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too, and they go unread. See [Looprail outputs](#looprail-outputs).",
 	},
 	"state": {
 		Key: "name", Def: "state-value",
