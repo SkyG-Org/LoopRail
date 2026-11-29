@@ -40,12 +40,11 @@ looprail version
 
 Flags and the two arguments can come in any order.
 
-- An argument that starts with `{` is the inputs, and the [looprail](glossary.md#looprail) is read from stdin. `-` also means stdin.
-- A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
+- An argument that starts with `{` is the inputs, and the [looprail](glossary.md#looprail) is read from stdin. `-` also means stdin. A looprail read from stdin uses up stdin, so in `--std` mode nothing can answer a question.
 - `looprail run checks` runs a looprail by name. It looks for that file name or `name` in the project's `.agents/looprails` and in the home's.
 - `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, and is exit 2 for a run that needs inputs it was not given.
 - A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory. If both folders have the name, `run` asks which, and `--std` fails at once.
-- `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices.
+- `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices. `--web` and `--tui` first show a new run's [confirmation](running.md#confirming-a-new-run) and wait for a person, so a script that passes either passes `--yes` too; `--std`, `--detach`, `--continue` and an MCP server never ask.
 
 ## Exit codes
 
@@ -54,6 +53,7 @@ Flags and the two arguments can come in any order.
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
 | 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
+| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |
 
 | Exit | `mcp`                     | `install`                                | `spec`                                         |
 | ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
