@@ -482,7 +482,7 @@ run = ["env > %s"]
 [[step.agent]]
 kind = "agent"
 description = "Records its environment."
-agent = { command = %s }
+agent = { name = "recorder" }
 env = { %s = "" }
 brief = "brief.md"
 
@@ -495,7 +495,8 @@ description = "Records its environment."
 command = [%q, "-test.run=^TestNixMCPServer$"]
 env = { %s = "", %s = %q }
 tool = "ping"
-`, nixOn, envFiles["shell"], agentVector(t, "-reply", `{"message":"done"}`, "-env-file", envFiles["agent"]), asCLIEnv, self, asCLIEnv, nixMCPEnvFile, envFiles["mcp"]))
+%s
+`, nixOn, envFiles["shell"], asCLIEnv, self, asCLIEnv, nixMCPEnvFile, envFiles["mcp"], namedAgent("recorder", agentVector(t, "-reply", `{"message":"done"}`, "-env-file", envFiles["agent"]), "")))
 	_, stderr, code, err := f.process(nil, f.runArgs(f.file, "{}")...)
 	if err != nil {
 		t.Fatal(err)
