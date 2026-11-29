@@ -40,7 +40,7 @@ Each looprail also has its own tool, `looprail_<name>` (`looprail_release` for t
 
 ## Watch a run
 
-`get_looprail_status` reports a run's state, its steps, what it waits for, its last output and the time of its last event. Leave `run_id` out to see every run the server owns.
+`get_looprail_status` reports a run's state, its steps, what it waits for, its last output and the time of its last event. Once the run ended, it also reports the run's outputs: those its `[outputs]` declare and its steps set, by name with each value whole, a failed run's those of its passed steps. Leave `run_id` out to see every run the server owns.
 
 ```json
 {"run_id": "release-3f9a01c2", "wait_seconds": 60}
@@ -50,7 +50,7 @@ Each looprail also has its own tool, `looprail_<name>` (`looprail_release` for t
 
 Every status answer has the same parts, in this order:
 
-- `## Show the user`: the state line, the steps table and the `Tokens spent:` line. This is what the user sees from you after each call.
+- `## Show the user`: the state line, the steps table and the `Tokens spent:` line, and, once the run ended, the run's outputs after the steps table, by name with each value whole (in the JSON block they are `outputs`). This is what the user sees from you after each call.
 - `## Waiting on you`, only when the run asks for something: each pending request and the call that answers it.
 - `## Details`: the run folder, the last event, the exit code, errors and the last output.
 - `## Next`: the one thing to do now, with a call ready to copy, such as `get_looprail_status {"run_id":"release-3f9a01c2","wait_seconds":120}` while the run goes.
