@@ -447,7 +447,7 @@ func TestForEachItemFailureFailsTheStep(t *testing.T) {
 }
 
 func TestAgentFailover(t *testing.T) {
-	text := "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Runs code.\"\nagent = { command = [\"x\"] }\nbrief = \"b.md\"\nfailover = \"agent\"\n"
+	text := named("step") + "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Runs code.\"\nagent = { name = \"coder\" }\nbrief = \"b.md\"\nfailover = \"agent\"\n"
 	dir := t.TempDir()
 	if err := writeFile(dir+"/b.md", "do it"); err != nil {
 		t.Fatal(err)

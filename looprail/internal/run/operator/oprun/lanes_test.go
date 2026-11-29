@@ -92,7 +92,7 @@ func (r *fakeRun) startArgv(cfg Config, argv []string) *Operator {
 		quoted[i] = strconv.Quote(a)
 	}
 	path := filepath.Join(r.work, "w.toml")
-	text := "[metadata]\nspec_version = \"0.3.0\"\nname = \"w\"\n\n[operator]\nagent = { command = [" + strings.Join(quoted, ", ") + "] }\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n" + r.steps
+	text := "[metadata]\nspec_version = \"0.3.0\"\nname = \"w\"\n\n[operator]\nagent = { name = \"ops\" }\n\n[agents.ops]\nlifetime = \"run\"\n\n[[agents.ops.llm]]\ncommand = [" + strings.Join(quoted, ", ") + "]\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n" + r.steps
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		r.t.Fatal(err)
 	}

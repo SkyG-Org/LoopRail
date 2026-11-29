@@ -72,9 +72,13 @@ func (r *opRun) agent(flags ...string) string {
 }
 
 // file loads a 0.3.0 looprail of text, whose %OPERATOR is the fake's argv
-// playing the plays.
+// playing the plays. A text that names the agent ops and has no [agents.ops] table
+// of its own gets one: a run-long agent whose one llm row starts that fake.
 func (r *opRun) file(text string) *spec.File {
 	r.t.Helper()
+	if strings.Contains(text, `agent = { name = "ops" }`) && !strings.Contains(text, "[agents.ops]") {
+		text += "\n[agents.ops]\nlifetime = \"run\"\n\n[[agents.ops.llm]]\ncommand = %OPERATOR\n"
+	}
 	text = strings.ReplaceAll(text, "%OPERATOR", r.agent("-play", r.plays, "-log", r.log))
 	path := filepath.Join(r.work, "w.toml")
 	if err := os.WriteFile(filepath.Join(r.work, "brief.md"), []byte("Answer with {}.\n"), 0o644); err != nil {
@@ -136,7 +140,7 @@ func TestTheOperatorNotesTheRunAndEachStep(t *testing.T) {
 	)
 	f := r.file(`
 [operator]
-agent = { command = %OPERATOR }
+agent = { name = "ops" }
 
 [[step.a]]
 kind = "shell"
@@ -255,7 +259,7 @@ func TestTheOperatorInvestigatesAFailureOnce(t *testing.T) {
 	)
 	f := r.file(`
 [operator]
-agent = { command = %OPERATOR }
+agent = { name = "ops" }
 
 [[step.ci]]
 kind = "shell"
@@ -356,7 +360,7 @@ func TestAnInvestigationThatRunsOutGivesUp(t *testing.T) {
 			}})
 			f := r.file(`
 [operator]
-agent = { command = %OPERATOR }
+agent = { name = "ops" }
 
 [[step.ci]]
 kind = "shell"
@@ -426,10 +430,10 @@ run = ["exit 3"]
 	codes := map[bool]int{}
 	for _, on := range []bool{false, true} {
 		r := newOpRun(t)
-		table := "[operator]\nenabled = false\nagent = { command = [\"true\"] }\n"
+		table := "[operator]\nenabled = false\nagent = { name = \"ops\" }\n"
 		var seat func(OperatorSeat) Operator
 		if on {
-			table = fmt.Sprintf("[operator]\nagent = { command = [%q] }\n", filepath.Join(t.TempDir(), "no-such-harness"))
+			table = fmt.Sprintf("[operator]\nagent = { name = \"ops\" }\n\n[agents.ops]\nlifetime = \"run\"\n\n[[agents.ops.llm]]\ncommand = [%q]\n", filepath.Join(t.TempDir(), "no-such-harness"))
 			seat = seatOperator(oprun.Config{StartBackoff: time.Millisecond}, make(chan *oprun.Operator, 1))
 		}
 		f := r.file(table + steps)
@@ -469,13 +473,19 @@ func TestTheRunsTokensAreTheSameWithTheOperatorOnAndOff(t *testing.T) {
 		}
 		f := r.file(fmt.Sprintf(`
 [operator]
-%sagent = { command = %%OPERATOR }
+%sagent = { name = "ops" }
 
 [[step.code]]
 kind = "agent"
 description = "Codes."
-agent = { command = %s }
+agent = { name = "coder" }
 brief = "brief.md"
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+command = %s
 `, enabled, r.agent("-reply", "{}")))
 		front := newOperatorFront()
 		if _, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: front, Output: io.Discard}); err != nil {
@@ -500,7 +510,7 @@ func TestAQuietStepGetsAStuckCheck(t *testing.T) {
 	r.play(acptest.Play{When: "## Stuck check: slow", Calls: []acptest.PlayCall{r.note("slow", "slow has said nothing.")}})
 	f := r.file(`
 [operator]
-agent = { command = %OPERATOR }
+agent = { name = "ops" }
 
 [[step.slow]]
 kind = "shell"
@@ -560,7 +570,7 @@ func TestAskAndReflect(t *testing.T) {
 	)
 	f := r.file(`
 [operator]
-agent = { command = %OPERATOR }
+agent = { name = "ops" }
 
 [[step.a]]
 kind = "shell"
@@ -618,7 +628,7 @@ func TestTheOperatorHidesTheRunsSecrets(t *testing.T) {
 	)
 	f := r.file(`
 [operator]
-agent = { command = %OPERATOR }
+agent = { name = "ops" }
 
 [[step.post]]
 kind = "api"
@@ -653,7 +663,7 @@ headers = { Authorization = "Bearer {{ env.OPRUN_TOKEN }}" }
 func TestNoOperatorStartsWithoutAnEnabledTable(t *testing.T) {
 	for name, table := range map[string]string{
 		"no table":        "",
-		"enabled = false": "[operator]\nenabled = false\nagent = { command = %OPERATOR }\n",
+		"enabled = false": "[operator]\nenabled = false\nagent = { name = \"ops\" }\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newOpRun(t)
@@ -745,7 +755,7 @@ func TestTheOperatorTitlesTheRunAndAResumeKeepsIt(t *testing.T) {
 	flag := filepath.Join(r.work, "failed-once")
 	f := r.file(fmt.Sprintf(`
 [operator]
-agent = { command = %%OPERATOR }
+agent = { name = "ops" }
 
 [[step.ci]]
 kind = "shell"
@@ -880,7 +890,7 @@ func TestTheWatcherFollowsEachTurn(t *testing.T) {
 	)
 	f := r.file(`
 [operator]
-agent = { command = %OPERATOR }
+agent = { name = "ops" }
 
 [[step.post]]
 kind = "api"
@@ -957,7 +967,7 @@ func TestATurnStartingIsCurrentAndStops(t *testing.T) {
 	r.play()
 	f := r.file(`
 [operator]
-agent = { command = %OPERATOR }
+agent = { name = "ops" }
 
 [[step.post]]
 kind = "shell"
