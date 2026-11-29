@@ -4,7 +4,7 @@ This page covers getting each agent backend looprail can prompt working: what to
 
 ## Before any backend
 
-- An `agent` or `agent-gate` [step](glossary.md#step) names its backend inline, as `agent = { ... }`, or through a named agent's `[[agents.<name>.llm]]` rows. [Agents](spec/agents.md) sets out both.
+- An `agent` or `agent-gate` [step](glossary.md#step) names its backend inline, as `agent = { ... }`, or through a named agent's `[[agents.<name>.llm]]` rows. [Agents](spec/agents.md) sets out both. The inline form is deprecated since spec 0.9.0, so write the rows.
 - A `provider` is a name looprail resolves: to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to, or to a backend it calls itself.
 - Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
 - `looprail doctor <looprail>` starts each harness and model the file names, as [doctor](cli.md#doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
@@ -129,6 +129,7 @@ brief = "brief.md"
 
 ## ollama
 
+- **Deprecated.** The `ollama` provider, like every backend looprail calls itself, is deprecated since spec 0.10.0 ([LRP-0035](spec/proposals/0035.md)): `pi` or `goose` reach the same models. A file that sets it still loads, and checking or running it warns.
 - **Install.** [Ollama](https://ollama.com/download), whose page installs it on Linux and macOS with `curl -fsSL https://ollama.com/install.sh | sh`. Keep its server running, and pull the model the row names. It takes no key.
 - **Picked up as.** HTTP provider `ollama`: looprail calls the chat completions API at `http://127.0.0.1:11434/v1` itself. `endpoint` points it at another server.
 - **Where.** Only on a named agent's llm row. An inline `agent = { provider = "ollama" }` fails the load, since `ollama` is no harness.
@@ -163,6 +164,7 @@ brief = "brief.md"
 
 ## gguf
 
+- **Deprecated.** `goinfer` and a `.gguf` path as a `model` are deprecated since spec 0.10.0 ([LRP-0035](spec/proposals/0035.md)). A file that sets them still loads, and checking or running it warns.
 - **Install.** Nothing but a `.gguf` model file. It runs in looprail's own process, with no harness and no network.
 - **Picked up as.** Provider `goinfer`, whose `model` is the path to the file: absolute, from `~/`, or from the step's `cwd`.
 - **Where.** Only on a named agent's llm row. An inline `agent = { provider = "goinfer" }` fails the load, since `goinfer` is no harness.
