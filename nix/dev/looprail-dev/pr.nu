@@ -3,27 +3,36 @@ use shared.nu [root git-locked work-branch push-branch]
 
 export def "main pr" [] { help main pr }
 
-# Push the branch and open a draft pull request that closes ISSUE.
+# Push the branch and open a draft pull request into BASE that closes ISSUE.
 #
 # The push names the full refspec, so it can only reach the branch. A pull
 # request the branch already has open is kept. A branch with no commit beyond
-# origin/main fails, since GitHub opens no pull request for it. Prints {"url"}.
+# origin/<base> fails, since GitHub opens no pull request for it, unless --empty
+# makes an empty commit first. Into main the body is `Closes #<issue>`; into
+# another branch, whose merge closes no issue, it is `Part of #<issue>`, with
+# no closing keyword. Prints {"url"}.
 export def "main pr open" [
-  issue: int # the issue the pull request closes
+  issue: int # the issue the pull request is for
   title: string # the pull request's title
+  --base: string = "main" # the branch the pull request merges into
+  --empty # make an empty commit when the branch has none beyond the base
 ] {
   let top = root
   let branch = work-branch $top
-  git-locked -C $top fetch --quiet origin main | ignore
-  if (^git -C $top rev-list --count origin/main..HEAD | str trim) == "0" {
-    error make --unspanned { msg: $"($branch) has no commit beyond origin/main, so there is nothing for a pull request." }
+  git-locked -C $top fetch --quiet origin $base | ignore
+  if (^git -C $top rev-list --count $"origin/($base)..HEAD" | str trim) == "0" {
+    if not $empty {
+      error make --unspanned { msg: $"($branch) has no commit beyond origin/($base), so there is nothing for a pull request." }
+    }
+    ^git -C $top commit --quiet --no-verify --allow-empty -m $"Start ($title) \(#($issue)\)"
   }
   push-branch $top
   let existing = ^gh pr view $branch --json url,state | complete
   let url = if $existing.exit_code == 0 and ($existing.stdout | from json | get state) == "OPEN" {
     $existing.stdout | from json | get url
   } else {
-    ^gh pr create --draft --base main --head $branch --title $title --body $"Closes #($issue)" | str trim | lines | last
+    let body = if $base == "main" { $"Closes #($issue)" } else { $"Part of #($issue)" }
+    ^gh pr create --draft --base $base --head $branch --title $title --body $body | str trim | lines | last
   }
   { url: $url } | to json --raw
 }

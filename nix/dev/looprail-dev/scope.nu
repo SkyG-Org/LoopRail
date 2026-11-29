@@ -269,9 +269,11 @@ def common-area [tasks: list] {
 }
 
 # The line of a wave's body that places it in the plan: PARENT is the parent
-# issue, `the plan "<title>"` until it is filed.
-def wave-about [plan: record, w: record, parent: string] {
-  $"Wave ($w.number) of ($plan.waves | length) of ($parent). Its tasks are worked on at the same time, once the wave before it is on main."
+# issue, `the plan "<title>"` until it is filed. NESTED is whether the waves
+# are merged into the branch of the parent issue instead of main.
+def wave-about [plan: record, w: record, parent: string, nested: bool] {
+  let landing = if $nested { "merged into the branch of the issue" } else { "on main" }
+  $"Wave ($w.number) of ($plan.waves | length) of ($parent). Its tasks are worked on at the same time, once the wave before it is ($landing)."
 }
 
 # The line of a task's body that places it in the plan: WAVE is ` (#<n>)`
@@ -286,16 +288,21 @@ def task-key [t: record] { $"task-($t.id)" }
 
 # The issues that file PLAN, as file-issue.toml takes them, each with its
 # key: the parent, then each wave and its tasks. Until they are filed, the
-# waves and tasks name the plan by its title.
-export def plan-issues [plan: record, source: string] {
+# waves and tasks name the plan by its title. With a PARENT_ISSUE, which is not
+# 0, that issue is the parent: none is filed, and the waves and tasks name it.
+export def plan-issues [plan: record, source: string, parent_issue: int = 0] {
   let from = if $source == "text" { "" } else { $"Scoped from ($source)." }
   let all_tasks = $plan.waves | get tasks | flatten
-  let parent = { key: "parent", title: $plan.title, body: (sections "## Summary" $plan.summary $from), area: (common-area $all_tasks), type: "feature" }
+  let nested = $parent_issue != 0
+  let about = if $nested { $"#($parent_issue)" } else { plan-ref $plan }
+  let parent = if $nested { [] } else {
+    [{ key: "parent", title: $plan.title, body: (sections "## Summary" $plan.summary $from), area: (common-area $all_tasks), type: "feature" }]
+  }
   let rest = $plan.waves | each {|w|
     let wave = {
       key: $"wave-($w.number)"
       title: $"Wave ($w.number): ($w.title)"
-      body: (sections "## Summary" $w.goal (wave-about $plan $w (plan-ref $plan)))
+      body: (sections "## Summary" $w.goal (wave-about $plan $w $about $nested))
       area: (common-area $w.tasks)
       type: "feature"
     }
@@ -304,14 +311,14 @@ export def plan-issues [plan: record, source: string] {
       {
         key: (task-key $t)
         title: $t.title
-        body: (sections "## Summary" $t.body "## Files" $files (task-about $w $t "" (plan-ref $plan)))
+        body: (sections "## Summary" $t.body "## Files" $files (task-about $w $t "" $about))
         area: (task-area $t)
         type: $t.type
       }
     }
     [$wave ...$tasks]
   } | flatten
-  [$parent ...$rest]
+  [...$parent ...$rest]
 }
 
 # List the issues that file the plan in the run state, for file-issue.toml:
@@ -321,15 +328,18 @@ export def plan-issues [plan: record, source: string] {
 # (feature, bug or chore) and area (the plan's, else repo-quality); the
 # parent and the waves are features, in the area most of their tasks have.
 # Empties the state's filed, which plan-waves fills with each issue's number
-# in this order. Prints {"items": [{"key", "title", "body", "area", "type"}]}.
+# in this order. With --parent, the open issue the task was read from, no parent
+# is listed: the waves nest under that issue. Prints {"items": [{"key", "title",
+# "body", "area", "type"}]}.
 export def "main scope issues" [
   source: string = "text" # where the task came from: text, or #<issue>, which the parent names
   --title: string = "" # the plan's title
   --summary: string = "" # the plan's summary
+  --parent: int = 0 # the issue to nest the waves under, instead of filing a parent
 ] {
   let plan = checked-plan (state-plan $title $summary)
   lr-set-state filed "[]"
-  { items: (plan-issues $plan $source) } | to json --raw
+  { items: (plan-issues $plan $source $parent) } | to json --raw
 }
 
 # Replace FROM with TO in issue NUMBER's body, leaving the rest as filed,
@@ -343,6 +353,7 @@ def edit-body [number: int, from: string, to: string, --before: string = ""] {
   } else {
     $"($body | str trim)\n\n($to)"
   }
+  if $from == $to { return }
   if $edited == $body {
     print --stderr $"#($number)'s body has no \"($from)\" to replace; left as it is."
     return
@@ -358,28 +369,33 @@ def edit-body [number: int, from: string, to: string, --before: string = ""] {
 # Names the parent and the wave by number in the waves' and tasks' bodies,
 # and lists every wave and task in the parent's. Prints {"url": <the parent's
 # URL>, "waves": <the task issues, commas between tasks and semicolons
-# between waves, such as 16,17;19,20,21>}.
+# between waves, such as 16,17;19,20,21>}. With --parent, `scope issues` filed
+# no parent: the waves become sub-issues of that issue, which gains the list of
+# its waves and tasks and is left open.
 export def "main scope link" [
   source: string = "text" # where the task came from: text, or #<issue>
   --title: string = "" # the plan's title
   --summary: string = "" # the plan's summary
+  --parent: int = 0 # the issue the waves nest under, as given to `scope issues`
 ] {
   let plan = checked-plan (state-plan $title $summary)
-  let keys = plan-issues $plan $source | get key
+  let nested = $parent != 0
+  let about = if $nested { $"#($parent)" } else { plan-ref $plan }
+  let keys = plan-issues $plan $source $parent | get key
   let filed = lr-get-state filed | default []
   if ($filed | length) != ($keys | length) {
     error make --unspanned { msg: $"The plan has ($keys | length) issues, but ($filed | length) were filed." }
   }
   let numbers = $keys | zip $filed | each {|p| { $p.0: $p.1 } } | into record
-  let parent = $numbers | get parent
+  let parent = if $nested { $parent } else { $numbers | get parent }
   let waves = $plan.waves | each {|w|
     let wave = $numbers | get $"wave-($w.number)"
     add-sub-issue $parent $wave
-    edit-body $wave (wave-about $plan $w (plan-ref $plan)) (wave-about $plan $w $"#($parent)")
+    edit-body $wave (wave-about $plan $w $about $nested) (wave-about $plan $w $"#($parent)" $nested)
     let tasks = $w.tasks | each {|t|
       let task = $numbers | get (task-key $t)
       add-sub-issue $wave $task
-      edit-body $task (task-about $w $t "" (plan-ref $plan)) (task-about $w $t $" \(#($wave)\)" $"#($parent)")
+      edit-body $task (task-about $w $t "" $about) (task-about $w $t $" \(#($wave)\)" $"#($parent)")
       { number: $task, id: $t.id, title: $t.title }
     }
     print --stderr $"Linked #($wave) with ($tasks | length) tasks."
