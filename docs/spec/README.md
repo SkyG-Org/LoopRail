@@ -280,8 +280,10 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0026: Step timeouts and retries](proposals/0026.md) | `proposals/0026` | `looprail://spec/proposals/0026` | An implemented feature proposal, since 0.4.0. |
 | [LRP-0029: Run state](proposals/0029.md) | `proposals/0029` | `looprail://spec/proposals/0029` | An implemented feature proposal, since 0.5.0. |
 | [LRP-0030: Deprecate inline agents](proposals/0030.md) | `proposals/0030` | `looprail://spec/proposals/0030` | An implemented change proposal, since 0.9.0. |
+| [LRP-0031: JSON Schema declarations and named ACP agents only](proposals/0031.md) | `proposals/0031` | `looprail://spec/proposals/0031` | An accepted breaking proposal. |
 | [LRP-0032: State from outputs](proposals/0032.md) | `proposals/0032` | `looprail://spec/proposals/0032` | An implemented feature proposal, since 0.6.0. |
 | [LRP-0033: Version bump by type](proposals/0033.md) | `proposals/0033` | `looprail://spec/proposals/0033` | An implemented change proposal, since 0.8.0. |
 | [LRP-0034: Temp folders for a run](proposals/0034.md) | `proposals/0034` | `looprail://spec/proposals/0034` | An implemented feature proposal, since 0.7.0. |
 | [LRP-0035: Deprecate the non-ACP providers](proposals/0035.md) | `proposals/0035` | `looprail://spec/proposals/0035` | An implemented change proposal, since 0.10.0. |
+| [Migrating to 1.0.0](migrations/1.0.0.md) | `migrations/1.0.0` | `looprail://spec/migrations/1.0.0` | How to move a file from 0.10.0 to 1.0.0, by hand. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |
