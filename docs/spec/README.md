@@ -52,6 +52,8 @@ Where a field's meaning depends on one of these, the spec states what an author 
 ## A first looprail
 
 
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](agents.md) says.
+
 <a id="example-smallest"></a>**The smallest looprail: one shell step.** (`smallest`) Loads.
 
 ```toml

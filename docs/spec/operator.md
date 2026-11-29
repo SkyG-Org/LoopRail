@@ -27,6 +27,8 @@ Written as `[operator.budget]`. Caps on one turn of the operator.
 | `max_turn_seconds` | whole number |  | [0.3.0](proposals/0025.md) | The wall time, in seconds, of one investigation, answer or reflection. Unset, it is 300. At least 1. |
 | `max_tokens_per_investigation` | whole number |  | [0.3.0](proposals/0025.md) | The tokens one investigation may spend. Unset, it is 200000. At least 1. |
 
+The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](agents.md) says.
+
 <a id="example-operator"></a>**An operator on an inline agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.** (`operator`) Loads.
 
 ```toml
