@@ -75,10 +75,15 @@ func TestMigrationWithNoArgumentsIsTheIndex(t *testing.T) {
 	if isErr {
 		t.Fatalf("error: %s", got)
 	}
-	for _, want := range []string{"# Migration guides", "No version has a guide yet.", "## Next"} {
+	for _, want := range []string{"# Migration guides", "## Next"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the index has no %q:\n%s", want, got)
 		}
+	}
+	// A guide may be written before the version it moves to ships, so the
+	// index either lists the guides or says there are none.
+	if !strings.Contains(got, "No version has a guide yet.") && !strings.Contains(got, "| Guide | From | To | Resource |") {
+		t.Errorf("the index neither lists the guides nor says there are none:\n%s", got)
 	}
 }
 
