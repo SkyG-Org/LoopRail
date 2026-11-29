@@ -3,6 +3,20 @@ spec_version = "0.1.0"
 name = "sub-ask"
 description = "One sub-ask: two agent steps work out a device and an action, and a shell gate checks them against the real list."
 
+[agents.drafter]
+lifetime = "step"
+
+[[agents.drafter.llm]]
+provider = "claude"
+model = "haiku"
+
+[agents.refiner]
+lifetime = "step"
+
+[[agents.refiner.llm]]
+provider = "claude"
+model = "haiku"
+
 [inputs.static]
 id = { type = "int", description = "The sub-ask's number.", min = 1 }
 ask = {
@@ -19,7 +33,7 @@ devices = {
 [[step.draft]]
 kind = "agent"
 description = "Haiku turns the sub-ask into a first device and action."
-agent = { command = ["claude-agent-acp"], model = "haiku" }
+agent = { name = "drafter" }
 brief = "draft.md"
 
 [step.draft.outputs]
@@ -38,7 +52,7 @@ action = {
 kind = "agent"
 description = "Haiku reviews the draft against the list and gives the final device and action."
 needs = ["draft"]
-agent = { command = ["claude-agent-acp"], model = "haiku" }
+agent = { name = "refiner" }
 brief = "refine.md"
 
 [step.refine.outputs]
