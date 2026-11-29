@@ -44,6 +44,12 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`spec-version-format`](file.md#spec-version-format) | [the file](file.md) | `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. | yes |
 | [`spec-version-required`](file.md#spec-version-required) | [the file](file.md) | `[metadata]` has no `spec_version`, or a blank one. | yes |
 | [`step-twice`](file.md#step-twice) | [the file](file.md) | Two `[[step.<name>]]` tables share a name. | yes |
+| [`tmpdir-max-size`](file.md#tmpdir-max-size) | [the file](file.md) | A tmpdir's `max_size` is not a number above zero then a unit, with no space: `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`. | no |
+| [`tmpdir-name`](file.md#tmpdir-name) | [the file](file.md) | A name in `[config.tmpdirs]` is not letters, digits and `_`, or starts with a digit. | yes |
+| [`tmpdir-on-full`](file.md#tmpdir-on-full) | [the file](file.md) | A tmpdir's `on_full` is neither `evict` nor `fail`. | yes |
+| [`tmpdir-on-full-size`](file.md#tmpdir-on-full-size) | [the file](file.md) | A tmpdir sets `on_full` without `max_size`. | no |
+| [`tmpdir-reserved`](file.md#tmpdir-reserved) | [the file](file.md) | A name in `[config.tmpdirs]` is a variable looprail uses itself. | yes |
+| [`tmpdir-unknown-key`](file.md#tmpdir-unknown-key) | [the file](file.md) | An entry of `[config.tmpdirs]` sets a key the table does not have. | yes |
 | [`toml-syntax`](file.md#toml-syntax) | [the file](file.md) | The file is not valid TOML. | yes |
 | [`toml-type`](file.md#toml-type) | [the file](file.md) | The TOML decoder rejects the file for a reason other than its syntax, most often a value of the wrong type for its field, such as a string where a list goes. | yes |
 | [`unknown-field`](file.md#unknown-field) | [the file](file.md) | The file sets a field the format does not have. | yes |

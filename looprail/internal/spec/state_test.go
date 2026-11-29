@@ -408,7 +408,7 @@ func TestStateUpdateRules(t *testing.T) {
 		{"outputs in [outputs]", updateFile + "\n[outputs.dir]\ndescription = \"D.\"\nfrom = \"{{ outputs.answer }}\"\n", "outputs.dir.from", "outputs-ref-place", "outputs may only be referenced"},
 		{"outputs in a derived input", updateFile + "\n[inputs.derived]\ntag = \"v{{ outputs.answer }}\"\n", "inputs.derived.tag", "outputs-ref-place", "outputs may only be referenced"},
 		{"outputs in a request", updateFile + "\n[[step.call]]\nkind = \"api\"\ndescription = \"Calls.\"\nurl = \"https://example.com/{{ outputs.body }}\"\n", "step.call.url", "outputs-ref-place", "outputs may only be referenced"},
-		{"too old a spec", strings.Replace(updateFile, `spec_version = "`+Version+`"`, `spec_version = "0.5.0"`, 1), "step.ask.state_update", "spec-since", "needs spec_version " + Version + "; this file declares 0.5.0"},
+		{"too old a spec", strings.Replace(updateFile, `spec_version = "`+Version+`"`, `spec_version = "0.5.0"`, 1), "step.ask.state_update", "spec-since", "needs spec_version 0.6.0; this file declares 0.5.0"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := parse(t, tt.text)
