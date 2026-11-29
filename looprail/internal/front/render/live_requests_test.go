@@ -25,3 +25,13 @@ func TestLiveRequests(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-requests.js")
 }
+
+// The live page reviews a new run before it starts: the inputs, the models
+// and the limits filled in, each section edited in place and reset,
+// Failover or Pin model of the configured models, a wrong value that keeps
+// Start from sending, a refusal beside its field, Start unchanged, Cancel,
+// and the command line, as testdata/live-confirm.js says.
+func TestLiveConfirm(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "ship.toml", "live-confirm.js", "390,844", "1400,1000")
+}

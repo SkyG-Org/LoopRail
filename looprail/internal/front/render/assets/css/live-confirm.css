@@ -1,0 +1,40 @@
+/* The review of a new run, in the card the run asks first: the Inputs,
+   Models and Limits of the run, each a short summary with Change, which
+   opens its editors in place, and Start, Cancel and Copy as command line at
+   the foot. It is drawn with the colours and the buttons of the other cards,
+   in both themes. A state colour marks an edge only, never text. */
+.lrc { border-left-color: var(--accent) }
+.lrc-lead { font-size: .88rem; color: var(--muted) }
+.lrc-sec { padding: .55rem 0 .6rem; border-top: 1px solid var(--line) }
+.lrc-sec:first-of-type { margin-top: .6rem }
+.lrc-head { display: flex; align-items: center; gap: .6rem }
+.lrc-title { margin: 0; font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fg) }
+.lrc-count { flex: 1 1 auto; font-size: .78rem; font-weight: 650; color: var(--accent) }
+.lrc-count:empty { display: block }
+.lrc-change { min-height: 36px; padding: .15rem .8rem; font-size: .82rem; font-weight: 600 }
+.lrc-sec.is-open .lrc-change { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent) }
+.lrc-sum { display: grid; gap: .15rem; margin: .35rem 0 0 }
+.lrc-sec.is-open .lrc-sum { display: none }
+.lrc-row { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr); gap: .6rem; align-items: baseline }
+.lrc-row dt { font: 700 .86rem var(--mono); overflow-wrap: anywhere }
+.lrc-row dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
+.lrc-val { font: .86rem var(--mono) }
+.lrc-tag { font-size: .76rem; color: var(--muted) }
+.lrc-edited { padding: 0 .4rem; font-size: .72rem; font-weight: 700; color: var(--fg); border: 1px solid var(--accent); border-radius: 3px }
+.lrc-edited[hidden], .lrc-reset[hidden], .lrc-pin[hidden], .lrc-cmd[hidden] { display: none }
+.lrc-none { margin-top: .35rem; font-size: .86rem; color: var(--muted) }
+.lrc-body { margin-top: .5rem }
+.lrc-body[hidden] { display: none }
+.lrc-flabel { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem }
+.lrc-flabel .lrq-flabel { flex: 1 1 auto }
+.lrc-reset, .lrc-resetsec { min-height: 28px; padding: .1rem .55rem; font-size: .76rem; font-weight: 600; color: var(--muted) }
+.lrc-resetsec { margin-top: .6rem }
+.lrc-how, .lrc-pin { display: block }
+.lrc-pin { margin-top: .4rem }
+.lrc-hint { margin-top: .3rem }
+.lrc-start[aria-disabled="true"] { opacity: .6 }
+.lrc-cmd { margin: .6rem 0 0; padding: .5rem .7rem; font: .82rem/1.45 var(--mono); color: var(--fg); background: var(--code); border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
+@media (max-width: 760px) {
+  .lrc-row { grid-template-columns: minmax(0, 1fr); gap: 0 }
+  .lrc-row dd { margin-bottom: .3rem }
+}
