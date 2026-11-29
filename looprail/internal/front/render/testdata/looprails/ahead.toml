@@ -4,26 +4,19 @@ name = "ahead"
 description = "A review whose rejection goes on to a fix, which returns to the review."
 
 [inputs.static]
-task = {
-  type = "string",
-  description = "What to build."
-}
+task = { type = "string", description = "What to build." }
 
 [[step.code]]
 kind = "agent"
 description = "The coder builds the change."
-agent = {
-  command = ["claude-agent-acp"]
-}
+agent = { command = ["claude-agent-acp"] }
 brief = "briefs/code.md"
 
 [[step.review]]
 kind = "agent-gate"
 description = "Reviews the change."
 needs = ["code"]
-agent = {
-  command = ["claude-agent-acp"]
-}
+agent = { command = ["claude-agent-acp"] }
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "push-fix"

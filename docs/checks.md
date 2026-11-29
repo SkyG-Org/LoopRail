@@ -7,9 +7,14 @@ Enter `nix develop`, then run:
 - `looprail-dev check <name>` for one check.
 - `looprail-dev check all` for all of them. It reports every failure.
 
+With `--json`, a named check prints one object, such as `{"name":"docs","status":"passed","report":""}`. Running all checks prints `{"checks":[...]}` in execution order. Progress and tool output go to stderr.
+
+The `report` string is empty for `passed`, holds the first failure for `flaky` (the retry passed), and holds the retry's failure for `failed`. The command exits 1 if any result is `failed` and 0 otherwise.
+
+`--state` is for a looprail's shell step. It appends each `failed` result to the looprail's `failures` state, and exits 0 even when a check failed. The output stays as it is without it; add `--json` for the document.
+
 What runs them:
 
-- The looprails run every check and the tests as steps, after the agent that changed the code. [The repo's looprails](repo-looprails.md) says which.
 - The [Git hooks](#git-hooks) run the fast checks at each commit, and the rest with the affected tests at each push.
 - CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a tracked file or leaves an untracked one, which also covers stale and missing generated files.
 - An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
@@ -22,11 +27,14 @@ Checks change nothing. To fix what they find (review the result yourself):
   | ------------ | ----------------------------------- | ----- | -------------- |
   | `go-format`  | `gofmt -w .` in `looprail/`         | `go`  | `go-format`    |
   | `tidy`       | `go mod tidy` in `looprail/`        | `go`  | `tidy`         |
+  | `toml-format` | `tombi format --offline` on the TOML files | `go` | `toml-format` |
   | `generated`  | `looprail-dev gen`                  | `go`  | `generated`    |
   | `nix-format` | `nixpkgs-fmt` on the Nix files      | `nix` | `nix-format`   |
 
-  `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it. The looprails run the auto-fixes before the checks, so formatting, `go.mod` and generated files never cost an agent a round.
-- `looprail-dev lint all` runs the formatters, then `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it on every change.
+  The Go group formats TOML before the generator copies the examples into Markdown.
+
+  `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it.
+- `looprail-dev lint all` runs the Go and Nix formatters, plus `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it on every change.
 
 A new fixer is one more registry entry and its completion. The `tooling` check fails when a fixer names a check that does not exist.
 
@@ -37,6 +45,8 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 | `lrp`         | Compares the checkout, untracked files included, with its merge-base with origin/main (origin/main itself during a merge), and passes on main. A change to the format, which is a change to `looprail.schema.json` other than its descriptions, to `internal/spec/since.go` other than its comments, or to the rule ids of a `docs/spec/rules/` group page, fails unless it adds a new LRP under `internal/spec/lrp/proposals/` and bumps `spec.Version`, and that LRP's `since` is the new version. A draft LRP the merge-base holds with no `since` counts as new once the change sets its `since`. A bump with no new LRP fails too. It enforces the LRP rule in [AGENTS.md](../AGENTS.md#behaviour-you-must-not-break) |
 | `go-format`   | `gofmt -l`                                                                                                         |
 | `nix-format`  | `nixpkgs-fmt --check` on the Nix files                                                                             |
+| `toml-format` | `tombi format --offline --check` using the repository’s `tombi.toml` |
+| `toml-lint`   | `tombi lint --offline` using the same configuration and local Looprail schema |
 | `vet`         | `go vet ./...`                                                                                                     |
 | `staticcheck` | `staticcheck ./...`                                                                                                |
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                        |
@@ -48,7 +58,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
 | `web`         | Every test in `internal/front/render`, and `TestRender*`, `TestWebServesAWaitingRun`, `TestStatusWebPageDraws*`, `TestStatusWebShowsWhatRunWebShows` and `TestStatusWebShowsAFailureAsRunWebDoes` in `internal/cli`: the `render` scripts and the browser tests' scripts type-check (`tsc --checkJs`, with the page's globals declared in `testdata/globals.d.ts`), the page draws no graph, the page's links land, its markup is balanced and carries every hook the scripts reach for, the page works in headless Chromium (Line view with its on_fail paths, Setup view, step details, the filter, chooser, theme), the live page draws the looprail from a `design` event and follows a faked run in headless Chromium (every element of the web inventory found by its `data-el`, a shell step's whole output, its Line with a `for_each` step's rows, its Setup limits, the run bar's Pause, Resume and Kill, and the operator's note lines, the failure bar and the failure modal with its decision bar, keys and operator column, editable fix, Ask Operator view with its ask box and Self-reflect and their Stop, the operator's live work on a failure, its trail, Stop and the swap to the response), Setup hides key values, and the default live page displays recorded questions and failures, and draws the Line and Setup of a run whose looprail file was deleted. Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as [Where code goes](development.md#where-code-goes) says. `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says |
-| `tooling`     | `nix/dev/looprail-dev/check_test.nu`: failure files, `check list`, `check --state`, `--staged` isolation, the hook tiers, the `.githooks` scripts and `--no-verify` on every commit and push it makes, completions, the packages file, the `lrp` check, the auto-fix registry (every fixer names an existing check, every fixer and group completes, groups list and run in order past a failing fixer), `review must-fix` and `review feedback`, `task round` and `task feedback`, `check-failures` failing on an entry of another shape, a check report over 128 KB that reaches the gate and the fixer through the state, the implement loop's `task blocked` and `task broken` gates and the state its steps and the checks looprail keep, `test all --state`, planned-next's verdicts and waves, the wave plans (a generated file or an uneven wave in a plan, each task's files in its text, and the strays, never a generated file, and conflicts parallel-implement and wave-implement keep in their run state), and `atlas scan` and `atlas report` on small fixtures |
+| `tooling` | Checks the developer commands, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks. |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
 
@@ -145,6 +155,13 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 - A missing tool skips the test, or fails it when `CI` is set.
 
+## Page module tests
+
+`TestPageModulesInNode` in `looprail/internal/front/render` runs `nodetest/*.test.js` with `node --test`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them, which the page loads as `window.looprail*` and Node as a CommonJS module: `live-notes-model.js` (what a note says, where the notes go for a width, the stored toggle) and `line-fit.js` (when the Line draws its rows anew).
+
+- A missing `node` skips the test, or fails it when `CI` is set.
+- A new pure script goes in the list of that test and in `pageScripts` or, when its name starts with `live`, is carried by the live page on its own.
+
 ## HTTP contract tests
 
 `looprail/internal/agent/httpagent/contract_test.go` checks what the HTTP client sends to a chat completions server and reads back, against an `httptest` server using the replies in `testdata/`. These tests always run and need no daemon or API key.
@@ -224,27 +241,24 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 
 - A check that fails runs once more on its own, and passes if that rerun passes. A check passes only when a run of it passes; nothing is skipped.
 - A check that fails both runs exits 1 and writes the rerun's output to `.tmp/checks/<name>.failure`, also with `--staged`, for a person to read.
-- With `--state`, in a looprail's step that runs once per check, a check that fails both runs is appended to the run state's `failures` with that output, and exits 0. No looprail step reads the failure files.
-- A check that passes only on the rerun is flaky: it writes the first failure's output to `.tmp/checks/<name>.flaky`, says so on stderr and exits 0. It is not in the state's `failures`, so the checks looprail sends it to no coder.
+- A check that passes only on the rerun is flaky: it writes the first failure's output to `.tmp/checks/<name>.flaky`, says so on stderr and exits 0.
 - A check that passes removes the file it did not write: a first-run pass removes both.
 - `.tmp/` is ignored by Git. Two runs of the same check in one checkout share the file.
 - `check all` runs the checks one after another and exits 1 if any failed.
-- [The checks looprail](repo-looprails.md#the-checks-looprail) runs them all at once.
 
 ## Git hooks
 
-`nix develop` registers the repo's hooks: entered inside a checkout, it sets `git config core.hooksPath .githooks`. The path is relative, so each worktree, also one `looprail-dev worktree add` makes, runs the hooks of its own branch. A `core.hooksPath` that already holds another value is left alone, and the shell says so on entry.
+`nix develop` registers the repo's hooks: entered inside a checkout, it sets `git config core.hooksPath .githooks`. The path is relative, so each worktree runs the hooks of its own branch. A `core.hooksPath` that already holds another value is left alone, and the shell says so on entry.
 
 | Hook | Runs | On |
 | ---- | ---- | -- |
-| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy` and `parity`, each with `--staged` | What is staged |
+| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy` and `parity`, each with `--staged` | What is staged |
 | `pre-push` | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected` | The checkout as it is, uncommitted changes included |
 
 - Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
 - A hook runs every check of its tier and the tests, reports each failure, and stops the commit or push when any failed. A failed check reruns once, as [Failure files](#failure-files) says.
 - `.githooks/pre-commit` and `.githooks/pre-push` call `looprail-dev` directly when it is on the PATH, and through `nix develop --command` otherwise, so a hook enters the dev shell at most once. A push that only deletes remote branches runs nothing.
 - Skip a hook once with `git commit --no-verify` or `git push --no-verify`.
-- Every commit, merge and push `looprail-dev` makes itself passes `--no-verify`. A looprail runs every check and the tests as steps before it commits, and a hook that failed inside a shell step would leave a person with no agent to fix it.
 
 To run a hook's checks yourself:
 

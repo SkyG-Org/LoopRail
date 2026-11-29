@@ -32,9 +32,11 @@ interface Window {
   looprailIO: any;
   looprailItems: any;
   looprailLine: any;
+  looprailLineFit: { redraws(width: number, fitted: number, rendered: number): boolean; THRESHOLD: number };
   looprailLive: any;
   looprailMarkdown: any;
   looprailNodes: any;
+  looprailNotesModel: any;
   looprailOp: any;
   looprailOpStatus: any;
   looprailPanel: any;
@@ -61,6 +63,9 @@ interface Window {
 }
 
 declare var LooprailKit: LooprailKit;
+
+// Node's module object, which the pure page modules export themselves on when it exists.
+declare var module: any;
 
 // The events the scripts send each other with a detail.
 interface LooprailEvents {

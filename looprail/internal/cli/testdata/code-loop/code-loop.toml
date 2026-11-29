@@ -9,9 +9,7 @@ lifetime = "step"
 [[agents.coder.llm]]
 provider = "codex"
 model = "gpt-5.1-codex"
-config = {
-  effort = "high"
-}
+config = { effort = "high" }
 
 [[agents.coder.llm]]
 provider = "claude"
@@ -34,9 +32,7 @@ task = {
 [[step.code]]
 kind = "agent"
 description = "Implements the task in the checkout."
-agent = {
-  name = "coder"
-}
+agent = { name = "coder" }
 brief = "code.md"
 
 [[step.ci]]
@@ -52,9 +48,7 @@ max_loops = 5
 kind = "agent-gate"
 description = "Reviews the change and accepts it or sends findings back."
 needs = ["ci"]
-agent = {
-  name = "reviewer"
-}
+agent = { name = "reviewer" }
 brief = "review.md"
 accept = "accept"
 on_fail = "code"

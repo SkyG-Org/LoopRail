@@ -1,208 +1,7 @@
 #compdef looprail-dev
 
 _looprail_dev_check() {
-  if [[ $words[2] == list ]]; then
-    _arguments '--state[empty the failures in the run state for a new round of checks]' '2:run:(true false)'
-    return
-  fi
-  _arguments '--staged[check an isolated export of the index]' '--state[record the failures in the run state and pass]' '1:check:(all list conflicts docs lrp go-format nix-format vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security)'
-}
-
-_looprail_dev_use() {
-  local use=$1
-  local -a subcommands
-  case $use in
-    hook) subcommands=(
-      'pre-commit:run the commit tier of checks on what is staged'
-      'pre-push:run the push tier of checks and the affected tests'
-    ) ;;
-    diff) subcommands=('compute:write the change in the checkout as a diff') ;;
-    task) subcommands=('init:set the feedback for the coder and record where the checkout starts' 'round:hand implement the inputs of this round with the feedback in the state' 'feedback:fail while a list of feedback in the state is not empty' 'failures:list the checks and tests that failed' 'broken:list the fix for the checks and tests that failed' 'blocked:fail when the coder stopped to ask a person') ;;
-    review) subcommands=(
-      'findings:print the must_fix findings of the last review'
-      'must-fix:set must_fix in the state to the findings of the audit'
-      'feedback:set review_feedback in the state to the findings of the review'
-      'followup:list the follow-up issue to file with the review findings'
-    ) ;;
-    worktree) subcommands=(
-      'add:make a worktree on a new branch from origin/main'
-      'remove:remove a merged worktree and its branch'
-    ) ;;
-    merge) subcommands=(
-      'main:merge origin/main into the branch without committing'
-      'broken:list the fix for checks a clean merge broke'
-      'commit:commit the open merge'
-      'early:commit the work and merge origin/main in before the review'
-      'settle:commit the early merge or record the task for the coder in the state'
-    ) ;;
-    branch) subcommands=(
-      'update-main:fast-forward the local main to origin/main'
-      'commit:commit everything in the checkout'
-      'push:push the branch to its own name on origin'
-      'land:merge the branch into main with a merge commit and push main'
-    ) ;;
-    ticket) subcommands=('read:read an open issue as the work for single-ticket') ;;
-    pr) subcommands=(
-      'open:push the branch and open a draft pull request'
-      'merge:push the branch and merge its pull request'
-    ) ;;
-    ci) subcommands=(
-      "check:check main's latest CI run and name a fix when it is red"
-      'diagnose:write the coder task from the latest failed CI run'
-      'pr-open:push the fix branch and open a draft pull request'
-      'run:run the CI workflow on a branch and report whether it passed'
-      'verdict:pass only when the CI run had no problems'
-    ) ;;
-    wave) subcommands=(
-      'plan:plan the first wave with an open ticket'
-      'done:exit 1 when the next wave should run'
-      'report:report the waves and their tickets'
-      'start:start wave-implement on the plan plan-waves handed back'
-      'next:turn the next wave of the plan into parallel-implement inputs'
-      'overlaps:append the strays and conflicts of a wave to the run state'
-      'finish:record a wave as merged in the run state'
-      'more:exit 1 while a wave of the plan is not merged'
-    ) ;;
-    parallel) subcommands=(
-      'plan:make the branch worktree and plan a worktree per task'
-      'strays:record the files each task changed outside its own'
-      'overlaps:print the run state strays and conflicts as one JSON text'
-      'merge:commit and merge each task branch in order'
-      'merged:exit 1 while a task is not merged'
-      'cleanup:remove the merged task worktrees and branches'
-    ) ;;
-    scope) subcommands=(
-      'read:read the task to scope, as text or from an issue'
-      'print:check the plan the planner wrote and print it'
-      'issues:list the issues that file the plan, a parent, one per wave and per task'
-      'filed:record the issue filed for an item of the plan'
-      'link:link the filed issues as sub-issues of the parent and their wave'
-    ) ;;
-    project) subcommands=(
-      'set:put an issue on the roadmap project with a Status'
-      'file:give a filed issue the Status its type calls for'
-      'read:read the tickets of a Status for planned-next'
-      'verdicts:check the triage verdicts and list the moves'
-      'waves:check the planned waves and print the waves string'
-      'move:move an issue to a Status and comment why'
-    ) ;;
-    issue) subcommands=(
-      'create:file an issue with its type and area labels and issue type'
-      'fields:set and read back the Priority and Effort issue fields'
-    ) ;;
-    release) subcommands=(
-      'check:find the last release and whether looprail changed since it'
-      'docs:commit the synced docs and push main'
-      'version:build looprail with Nix and read its version'
-      'build:build one static release binary'
-      'publish:publish the GitHub release with the binaries'
-    ) ;;
-    atlas) subcommands=(
-      'scan:list the languages of the tracked files for code-atlas'
-      'report:write the code atlas page from the state of a code-atlas run'
-    ) ;;
-  esac
-  _arguments -C '1: :->subcommand' '*:: :->args' && return
-  case $state in
-    subcommand) _describe -t commands "looprail-dev $use command" subcommands ;;
-    args)
-      case "$use $words[1]" in
-        'task init')
-          _arguments '--feedback=[review feedback on work already done]:feedback:' '--notes=[the feedback handed on, as JSON]:notes:' ;;
-        'task round')
-          _arguments '--task=[the task the change implements]:task:' '--worktree=[the checkout]:worktree:_files -/' '--feedback=[review feedback on work already done]:feedback:' '--noted[hand on no item when the state holds no feedback]' ;;
-        'task feedback')
-          _arguments '1:name:(merge_feedback review_feedback)' ;;
-        'task failures')
-          _arguments '--exit-code[exit 1 when a check or the tests failed]' '--report[print only whether anything failed and the failures as text]' ;;
-        'diff compute')
-          _arguments '--fetch[fetch main and the tags first]' '1:base:' ;;
-        'task broken')
-          _arguments '--task=[the task the branch implements]:task:' ;;
-        'review findings')
-          _arguments '--clear[remove the findings of an earlier review]' ;;
-        'review must-fix' | 'review feedback')
-          _arguments '*:finding:' ;;
-        'review followup')
-          _arguments '1:issue:' '2:title:' '3:pr:' ;;
-        'worktree add')
-          _arguments '--base=[the commit or branch to start from]:base:' '1:branch:' '2:root:_files -/' ;;
-        'worktree remove')
-          _arguments '1:path:_files -/' ;;
-        'merge main')
-          _arguments '--task=[the task the branch implements]:task:' ;;
-        'merge broken')
-          _arguments '--task=[the task the branch implements]:task:' '1:conflicted:(true false)' ;;
-        'merge early')
-          _arguments '1:message:' ;;
-        'merge settle')
-          _arguments '1:message:' '2:conflicted:(true false)' ;;
-        'branch commit')
-          _arguments '--issue=[the issue the commit is for]:issue:' '--push[push the branch afterwards]' '1:message:' ;;
-        'ticket read')
-          _arguments '--wave[add the inputs wave-implement takes to the item]' '1:issue:' '2:root:_files -/' ;;
-        'pr open')
-          _arguments '--start[commit an empty commit first when the branch has none]' '1:issue:' '2:title:' ;;
-        'pr merge')
-          _arguments '1:url:' ;;
-        'ci check')
-          _arguments '--interval=[how often to look at a run still going]:interval:' '--timeout=[how long to wait for it]:timeout:' '1:branch:' '2:root:_files -/' ;;
-        'ci diagnose' | 'ci pr-open')
-          _arguments '1:branch:' '2:worktree:_files -/' ;;
-        'ci run')
-          _arguments '--interval=[how often to look at the run]:interval:' '--timeout=[how long to wait for it]:timeout:' '1:branch:' ;;
-        'ci verdict')
-          _arguments '1:problems:' ;;
-        'wave plan')
-          _arguments '1:waves:' '2:root:_files -/' ;;
-        'wave done')
-          _arguments '1:waves:' '2:wave:' ;;
-        'wave report')
-          _arguments '1:waves:' ;;
-        'wave start')
-          _arguments '--title=[the plan title]:title:' '--summary=[the plan summary]:summary:' '--branch=[the branch to work on]:branch:' '--task=[the task the branch implements]:task:' '1:base:' '2:root:_files -/' '*:wave:' ;;
-        'wave next')
-          _arguments '1:worktree:_files -/' '2:root:_files -/' '3:push_remote:(true false)' ;;
-        'wave overlaps')
-          _arguments '1:wave:' '*:entry:' ;;
-        'wave finish')
-          _arguments '1:wave:' ;;
-        'parallel plan')
-          _arguments '1:tasks:' '2:branch:' '3:root:_files -/' ;;
-        'scope read')
-          _arguments '--issue=[the open issue to scope instead of the text]:issue:' '1:task:' ;;
-        'scope print')
-          _arguments '--title=[the plan title]:title:' '--summary=[the plan summary]:summary:' '--record[only record the problems in the run state]' '1:source:' ;;
-        'scope issues' | 'scope link')
-          _arguments '--title=[the plan title]:title:' '--summary=[the plan summary]:summary:' '1:source:' ;;
-        'scope filed')
-          _arguments '1:key:' '2:number:' '3:url:' ;;
-        'issue create')
-          _arguments '--area=[the area]:area:(engine spec cli web mcp agents install telemetry docs repo-quality)' '--type=[the type]:type:(bug feature chore follow-up needs-scoping)' '--related=[the related issues, as a Markdown list]:related:' '1:title:' '2:body:' ;;
-        'project set')
-          _arguments '1:number:' '2:status:("Follow Up" "Needs Scoping" "Ready for Work" "Planned Next (Simple)" "Planned Next (Complex)" Done)' ;;
-        'project file')
-          _arguments '1:number:' '2:type:(bug feature chore follow-up needs-scoping)' ;;
-        'project read')
-          _arguments '*:status:' ;;
-        'project verdicts' | 'project waves')
-          _arguments '--record[only record the problems in the run state]' '1:root:_files -/' ;;
-        'project move')
-          _arguments '1:number:' '2:status:' '3:comment:' ;;
-        'issue fields')
-          _arguments '--priority=[the Priority]:priority:(Urgent High Medium Low)' '--effort=[the Effort]:effort:(High Medium Low)' '1:number:' ;;
-        'release check')
-          _arguments '1:since:' ;;
-        'release build')
-          _arguments '1:os:(linux darwin)' '2:arch:(amd64 arm64)' '3:version:' ;;
-        'release publish')
-          _arguments '1:version:' '2:notes:' ;;
-        'atlas scan')
-          _arguments '--outputs=[a file to append the language count to]:outputs:_files' '1:languages:' ;;
-        'atlas report')
-          _arguments '--out=[where to write the page]:out:_files' '1:state:_files' ;;
-      esac ;;
-  esac
+  _arguments '--json[write check results as JSON]' '--state[record failures in the looprail state]' '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security)'
 }
 
 _looprail_dev() {
@@ -216,22 +15,15 @@ _looprail_dev() {
     'gen:regenerate generated files'
     'run:build looprail from the checkout and run it'
     'demo:run the dummy looprail in web mode'
-    'diff:the change in the checkout'
-    'task:the task for the coder'
-    'review:the findings of the review'
-    'worktree:worktrees on new branches from origin/main'
-    'merge:merging origin/main into the branch'
-    'branch:the local main and commits on the current branch'
-    'ticket:GitHub issues as work for single-ticket'
-    'issue:filing GitHub issues with their labels and fields'
-    'project:the roadmap project Status and planned-next'
-    "pr:the branch's pull request"
-    "ci:main's CI and the branch that fixes it"
-    'wave:tickets or planned tasks run in waves'
-    'parallel:tasks worked on at once and merged into one branch'
-    'scope:a task scoped into waves of parallel tasks'
-    'release:releasing looprail from main'
-    'atlas:the code atlas code-atlas builds'
+    'branch:update the local main branch, start a review base, or commit and push the work'
+    'diff:print the checkout patch against a remote branch'
+    'merge:merge origin/main into the branch for merge-main.toml'
+    'worktree:make or remove the worktree of a change'
+    'ticket:read a GitHub issue as the work for single-ticket'
+    'pr:open or merge the branch pull request'
+    'scope:scope a task into waves for plan-waves'
+    'wave:report the tickets of wave-tickets'
+    'scratch:print the checkout scratch folder for TMPDIR and GOTMPDIR'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
   case $state in
@@ -240,7 +32,7 @@ _looprail_dev() {
       case $words[1] in
         check) _looprail_dev_check ;;
         auto-fix)
-          _arguments '1:target:(list all go nix go-format tidy generated nix-format)' ;;
+          _arguments '1:target:(list all go nix go-format tidy toml-format generated nix-format)' ;;
         lint)
           _arguments \
             '(-w --watch)'{-w,--watch}'[rerun on every change]' \
@@ -250,7 +42,8 @@ _looprail_dev() {
             '(-r --run)'{-r+,--run=}'[go test -run pattern]:pattern:' \
             '(-n --count)'{-n+,--count=}'[go test -count]:count:' \
             '(-v --verbose)'{-v,--verbose}'[go test -v]' \
-            '--state[all mode: record a failure in the run state and pass]' \
+            '--json[write test results as JSON]' \
+            '--state[record failures in the looprail state]' \
             '1:mode:(unit affected race all)' \
             '*:package:' ;;
         gen)
@@ -264,8 +57,28 @@ _looprail_dev() {
             '1:generator:(spec pages all)' ;;
         demo)
           _arguments '1:demo:(home parallel foreach wave state)' ;;
-        hook | diff | task | review | worktree | merge | branch | ticket | issue | pr | ci | wave | parallel | scope | release| atlas)
-          _looprail_dev_use $words[1] ;;
+        hook) _arguments '1:hook:(pre-commit pre-push)' ;;
+        branch)
+          if [[ $words[2] == start ]]; then
+            _arguments '--base=[the revision to diff from; empty commits the work first]:base:' '--message=[the commit message of the work commit]:message:' '1:action:(update-main commit start)'
+          else
+            _arguments '1:action:(update-main commit start)'
+          fi ;;
+        merge) _arguments '1:action:(start settle)' ;;
+        worktree)
+          if [[ $words[2] == add ]]; then
+            _arguments '--base=[the commit or branch to start the branch from]:base:' '1:action:(add remove)' '2:branch:' '3:root:_files -/'
+          else
+            _arguments '1:action:(add remove)'
+          fi ;;
+        ticket) _arguments '1:action:(read)' ;;
+        pr) _arguments '1:action:(open merge)' ;;
+        scope) _arguments '1:action:(read print issues link)' ;;
+        wave) _arguments '1:action:(report)' ;;
+        diff)
+          local -a branches
+          branches=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes)"})
+          _arguments '--base=[the revision to diff from]:base:' '1:remote branch:($branches)' ;;
       esac ;;
   esac
 }

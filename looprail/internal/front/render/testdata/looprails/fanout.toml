@@ -12,11 +12,7 @@ run = ["true"]
 checks = {
   type = "list",
   description = "The checks.",
-  items = {
-    name = {
-      type = "string"
-    }
-  }
+  items = { name = { type = "string" } }
 }
 
 [[step.check]]
@@ -31,7 +27,5 @@ run = ["echo {{ each.name }}"]
 kind = "agent"
 description = "Writes the report of the failed checks."
 needs = ["check"]
-agent = {
-  command = ["claude-agent-acp"]
-}
+agent = { command = ["claude-agent-acp"] }
 brief = "briefs/report.md"

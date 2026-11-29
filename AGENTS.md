@@ -1,23 +1,11 @@
 # Agent guidelines
 
-This file holds what every agent needs on this repo, and nothing else. Every change runs through a looprail in [.agents/looprails/](.agents/looprails/). The rest is in skills: one persona for how you run, and one skill per job.
-
-## Which persona are you
-
-Load one persona before anything else.
-
-| You are                                                                    | Load             |
-| -------------------------------------------------------------------------- | ---------------- |
-| A step of a looprail, whose brief names a persona                          | That persona     |
-| Anything else: a person talks to you, from an editor, a CLI or a chat      | `direct-persona` |
-
-A skill is the file `.agents/skills/<name>/SKILL.md`. Read that file when your harness does not list the skill.
+Load the persona named in your brief, or `direct-persona` when a person asks you to work directly on this repository. Skills live in `.agents/skills/<name>/SKILL.md`.
 
 ## Environment
 
 - Work inside `nix develop`, and use its tools rather than system tools.
 - Use `looprail-dev` for checks, lint, tests and generating.
-- Write no comments in the looprail files in `.agents/looprails/`. Say what a file or a step does in its `description`, and how to run it in [docs/repo-looprails.md](docs/repo-looprails.md).
 
 ## Skills
 
