@@ -39,6 +39,7 @@ func validate(f *File) Errors {
 	v.namedAgents()
 	v.decisionModels()
 	v.operator()
+	v.tmpdirs()
 	for _, s := range f.Steps {
 		v.step(s)
 	}

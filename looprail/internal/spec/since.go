@@ -70,6 +70,8 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	29: {"state", "state-value.type", "state-value.description", "state-value.default"},
 }, "0.6.0": {
 	32: {"step.state_update", "state-update.set", "state-update.append"},
+}, "0.7.0": {
+	34: {"config.tmpdirs", "tmpdir.max_size", "tmpdir.on_full", "tmpdir.share"},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -113,6 +115,7 @@ var placeTables = map[string]string{
 	"operator.budget":       "operator-budget",
 	"state":                 "state-value",
 	"step.state_update":     "state-update",
+	"config.tmpdirs":        "tmpdir",
 }
 
 // placeBases are the tables that share the fields of a base table, except

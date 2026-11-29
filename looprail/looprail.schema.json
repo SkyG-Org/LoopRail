@@ -1921,6 +1921,30 @@
         "name"
       ],
       "type": "object"
+    },
+    "tmpdir": {
+      "additionalProperties": false,
+      "description": "One temp folder of the run, named by an environment variable.",
+      "properties": {
+        "max_size": {
+          "description": "The most the folder may hold: a number then a unit, with no space. The decimal units are `B`, `KB`, `MB`, `GB` and `TB`, each 1000 times the last. The binary units are `KiB`, `MiB`, `GiB` and `TiB`, each 1024 times the last. The number is more than zero, and may have a fraction, as `1.5GiB`. Unset, the folder has no limit. See [The size limit](#the-size-limit).",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)$",
+          "type": "string"
+        },
+        "on_full": {
+          "description": "What happens when the folder holds more than `max_size`: `evict` removes the files changed least recently, `fail` fails the step that found it over. Unset, it is `evict`. Needs `max_size`. See [The size limit](#the-size-limit).",
+          "enum": [
+            "evict",
+            "fail"
+          ],
+          "type": "string"
+        },
+        "share": {
+          "description": "Whether the steps of the looprails this run runs see the folder. Unset, it is true. See [Child looprails](#temp-folders-and-child-looprails).",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
     }
   },
   "$id": "https://looprails.skyg.ca/looprail-0.schema.json",
@@ -1972,6 +1996,29 @@
         "enable_nix": {
           "description": "Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin.",
           "type": "boolean"
+        },
+        "tmpdirs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/tmpdir"
+          },
+          "description": "The temp folders of the run, by the name of the environment variable that points at each, such as `TMPDIR`, `GOCACHE` or `MYTMPFOLDER`. Each is made new and empty before the first step, set for every step that starts a process, and removed when the run ends. See [Temp folders](#temp-folders).",
+          "propertyNames": {
+            "not": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PATH",
+                    "PWD"
+                  ]
+                },
+                {
+                  "pattern": "^LOOPRAIL_"
+                }
+              ]
+            },
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "type": "object"
         }
       },
       "type": "object"
