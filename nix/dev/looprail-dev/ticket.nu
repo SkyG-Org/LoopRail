@@ -14,7 +14,7 @@ export def issue-text [issue: record] {
 }
 
 # The areas file-issue.toml takes, as `area: <name>` labels.
-const areas = [engine spec cli web mcp agents install telemetry docs repo-quality]
+export const areas = [engine spec cli web mcp agents install telemetry docs repo-quality]
 
 # The work an issue gives, from gh's JSON for it.
 export def ticket-of [issue: record, root: string] {

@@ -27,11 +27,14 @@ Checks change nothing. To fix what they find (review the result yourself):
   | ------------ | ----------------------------------- | ----- | -------------- |
   | `go-format`  | `gofmt -w .` in `looprail/`         | `go`  | `go-format`    |
   | `tidy`       | `go mod tidy` in `looprail/`        | `go`  | `tidy`         |
+  | `toml-format` | `tombi format --offline` on the TOML files | `go` | `toml-format` |
   | `generated`  | `looprail-dev gen`                  | `go`  | `generated`    |
   | `nix-format` | `nixpkgs-fmt` on the Nix files      | `nix` | `nix-format`   |
 
+  The Go group formats TOML before the generator copies the examples into Markdown.
+
   `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it.
-- `looprail-dev lint all` runs the formatters, then `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it on every change.
+- `looprail-dev lint all` runs the Go and Nix formatters, plus `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it on every change.
 
 A new fixer is one more registry entry and its completion. The `tooling` check fails when a fixer names a check that does not exist.
 
@@ -42,6 +45,8 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 | `lrp`         | Compares the checkout, untracked files included, with its merge-base with origin/main (origin/main itself during a merge), and passes on main. A change to the format, which is a change to `looprail.schema.json` other than its descriptions, to `internal/spec/since.go` other than its comments, or to the rule ids of a `docs/spec/rules/` group page, fails unless it adds a new LRP under `internal/spec/lrp/proposals/` and bumps `spec.Version`, and that LRP's `since` is the new version. A draft LRP the merge-base holds with no `since` counts as new once the change sets its `since`. A bump with no new LRP fails too. It enforces the LRP rule in [AGENTS.md](../AGENTS.md#behaviour-you-must-not-break) |
 | `go-format`   | `gofmt -l`                                                                                                         |
 | `nix-format`  | `nixpkgs-fmt --check` on the Nix files                                                                             |
+| `toml-format` | `tombi format --offline --check` using the repository’s `tombi.toml` |
+| `toml-lint`   | `tombi lint --offline` using the same configuration and local Looprail schema |
 | `vet`         | `go vet ./...`                                                                                                     |
 | `staticcheck` | `staticcheck ./...`                                                                                                |
 | `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                        |
@@ -240,7 +245,7 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 
 | Hook | Runs | On |
 | ---- | ---- | -- |
-| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `vet`, `staticcheck`, `tidy` and `parity`, each with `--staged` | What is staged |
+| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy` and `parity`, each with `--staged` | What is staged |
 | `pre-push` | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected` | The checkout as it is, uncommitted changes included |
 
 - Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
