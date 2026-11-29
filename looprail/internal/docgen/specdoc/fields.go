@@ -76,7 +76,11 @@ var tables = map[string]tableInfo{
 	"limits": {Title: "Limits", Where: "`[limits]`"},
 	"limit":  {Title: "Limit", Where: "`[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-model.<provider>]`"},
 	"config": {Title: "Config", Where: "`[config]`"},
-	"step":   {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
+	"tmpdir": {
+		Title: "Tmpdir", Where: "`[config.tmpdirs.<NAME>]`",
+		Desc: "One temp folder of the run, named by an environment variable.",
+	},
+	"step": {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
 	"agent": {
 		Title: "Agent", Where: "`agent = { ... }`, on a step, an override or `[operator]`",
 		Desc: "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
@@ -197,6 +201,25 @@ var fields = map[string]field{
 	},
 
 	"config.enable_nix": {Desc: "Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin."},
+	"config.tmpdirs": {
+		Key: "name", Def: "tmpdir",
+		Desc: "The temp folders of the run, by the name of the environment variable that points at each, such as `TMPDIR`, `GOCACHE` or `MYTMPFOLDER`. Each is made new and empty before the first step, set for every step that starts a process, and removed when the run ends. See [Temp folders](#temp-folders).",
+		Schema: map[string]any{"propertyNames": map[string]any{
+			"pattern": spec.EnvNamePattern,
+			"not":     map[string]any{"anyOf": []any{map[string]any{"enum": spec.ReservedEnv}, map[string]any{"pattern": "^" + spec.ReservedEnvPrefix}}},
+		}},
+		Rules: []string{"A name is letters, digits and `_`, not starting with a digit.", "The names looprail uses itself are reserved, and fail at load: " + reservedEnvText() + "."},
+	},
+	"tmpdir.max_size": {
+		Desc:   "The most the folder may hold: a number then a unit, with no space. The decimal units are `B`, `KB`, `MB`, `GB` and `TB`, each 1000 times the last. The binary units are `KiB`, `MiB`, `GiB` and `TiB`, each 1024 times the last. The number is more than zero, and may have a fraction, as `1.5GiB`. Unset, the folder has no limit. See [The size limit](#the-size-limit).",
+		Schema: map[string]any{"pattern": spec.SizePattern},
+		Rules:  []string{"A size is a number above zero, with an optional fraction, then `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`, with no space."},
+	},
+	"tmpdir.on_full": {
+		Desc:   "What happens when the folder holds more than `max_size`: `evict` removes the files changed least recently, `fail` fails the step that found it over. Unset, it is `evict`. Needs `max_size`. See [The size limit](#the-size-limit).",
+		Schema: map[string]any{"enum": spec.OnFulls},
+	},
+	"tmpdir.share": {Desc: "Whether the steps of the looprails this run runs see the folder. Unset, it is true. See [Child looprails](#temp-folders-and-child-looprails)."},
 
 	"inputs.static": {
 		Key: "name", Def: "input",
