@@ -17,7 +17,7 @@ _looprail_dev() {
       ticket) opts="read" ;;
       pr) opts="open merge" ;;
       scope) opts="read print issues link" ;;
-      wave) opts="report" ;;
+      wave) opts="report open" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
     esac
   else
@@ -33,6 +33,12 @@ _looprail_dev() {
         fi ;;
       gen\ *) opts="spec pages all --check" ;;
       "worktree add") opts="--base" ;;
+      "worktree remove") opts="--into" ;;
+      "ticket read") opts="--base --prefix" ;;
+      "pr open") opts="--base --empty" ;;
+      "merge start"|"merge settle") opts="--remote" ;;
+      "scope issues"|"scope link") opts="--title --summary --parent" ;;
+      "wave open"|"wave report") opts="--base" ;;
       "branch start") opts="--base --message" ;;
       diff\ *) opts="--base" ;;
     esac
