@@ -6,6 +6,7 @@ Every load error comes from one of these rules, and nothing else fails a load.
 
 - Each rule has an example that breaks it.
 - The generator loads every example and checks it fails with that rule alone, so this list cannot fall behind the loader.
+- An example that writes an agent inline, `agent = { ... }`, uses a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): it also warns, which never fails a load.
 - The rules are in `internal/spec/rules.go` and `internal/spec/tmpl/rules.go`.
 
 **A new check** needs:

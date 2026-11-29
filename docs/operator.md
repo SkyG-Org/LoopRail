@@ -20,9 +20,18 @@ It proposes, and a person decides. It cannot answer a question, cancel a run or 
 A file opts in with a top-level `[operator]` table that names its `agent`. The table's fields, the budget and the load rules are in [the spec](spec/operator.md).
 
 ```toml
+[agents.watcher]
+lifetime = "run"
+
+[[agents.watcher.llm]]
+provider = "claude"
+model = "sonnet"
+
 [operator]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "watcher" }
 ```
+
+An inline `agent = { command = [...], model = "..." }` also works, but it is [deprecated](spec/agents.md), and every check and run of it warns, so name an agent.
 
 - `enabled = false` turns it off again without removing the table.
 - `brief` adds instructions to the default [brief](glossary.md#brief) that ships with looprail. It does not replace it.
