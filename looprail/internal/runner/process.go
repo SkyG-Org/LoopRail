@@ -329,7 +329,7 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 	if s, ok := any(front).(stopper); ok && ran.Stopped(ctx) {
 		s.Stopped(ResumeCommand(ran))
 	}
-	front.Done(code, end)
+	front.Done(code, end, ran.Outputs)
 	r.close()
 	if gone() {
 		os.RemoveAll(start)

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
@@ -124,6 +125,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		stopForwarding()
 		p.Remove()
 		resume = w.Resume()
+		printOutputs(stderr, w.Outputs())
 		return code
 	})
 	if resume != "" {
@@ -297,4 +299,13 @@ func serveWeb(ctx context.Context, addr, what string, stderr io.Writer, h webHoo
 		}
 	}
 	return code
+}
+
+// printOutputs writes the run's outputs to stderr as the run ends, as the
+// end of run --tui does, so they outlive the page. It writes nothing when
+// there are none.
+func printOutputs(stderr io.Writer, outputs map[string]any) {
+	if lines := term.Outputs(outputs, useColor(stderr)); len(lines) > 0 {
+		fmt.Fprintf(stderr, "\n%s\n", strings.Join(lines, "\n"))
+	}
 }

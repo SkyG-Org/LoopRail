@@ -54,6 +54,8 @@ type runView struct {
 	Resume  string `json:"resume,omitempty"`
 	// Changes is what the run's agents changed and read.
 	Changes *events.Changes `json:"changes,omitempty"`
+	// Outputs are the looprail's outputs, by name, once the run is over.
+	Outputs map[string]any `json:"outputs,omitempty"`
 	// Inputs holds each run's input values, by the prefix its steps show
 	// under: empty for the run itself, as checks[1]/ for a looprail step's.
 	Inputs map[string]map[string]any `json:"inputs,omitempty"`
@@ -318,8 +320,8 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 		op := *run.Operator
 		st.op = &op
 	}
-	st.run.Title, st.run.Dir, st.run.Resume, st.run.Changes, st.run.Inputs, st.run.Pause =
-		run.Title, run.Dir, run.Resume, run.Changes, run.Inputs, run.Pause
+	st.run.Title, st.run.Dir, st.run.Resume, st.run.Changes, st.run.Inputs, st.run.Pause, st.run.Outputs =
+		run.Title, run.Dir, run.Resume, run.Changes, run.Inputs, run.Pause, run.Outputs
 	st.run.Checkpoint = ""
 	if run.Dir != "" && run.Checkpoint != "" {
 		st.run.Checkpoint = filepath.Join(run.Dir, filepath.FromSlash(run.Checkpoint))

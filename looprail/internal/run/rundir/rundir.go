@@ -65,6 +65,10 @@ type State struct {
 	// State is the run's state, as its last change left it, nil for a file
 	// with no [state].
 	State map[string]any `json:"state,omitempty"`
+	// Outputs are the values of the file's [outputs] that have one, once the
+	// run ended, by name: those of its passed steps, even when it failed. A
+	// looprail step's run records them too.
+	Outputs map[string]any `json:"outputs,omitempty"`
 }
 
 // How a run ended, as State.End and the std done event say it.
@@ -465,4 +469,18 @@ func Read(dir string) (State, error) {
 		return st, fmt.Errorf("%s: %w", filepath.Join(dir, StateFile), err)
 	}
 	return st, nil
+}
+
+// SetOutputs records the run's outputs, as State.Outputs says. It is called
+// as the run ends, before Ended or Finish.
+func (r *Record) SetOutputs(outputs map[string]any) {
+	if r == nil || len(outputs) == 0 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.st.Outputs = outputs
+	if r.st.Finished == nil {
+		r.keep(r.write())
+	}
 }
