@@ -121,6 +121,9 @@ type Input struct {
 	MaxLength   *int     `json:"max_length,omitempty"`
 	Min         *float64 `json:"min,omitempty"`
 	Max         *float64 `json:"max,omitempty"`
+	// Schema is the input's JSON Schema. The fields above are the 0.x
+	// spelling of it, which a later version removes.
+	Schema map[string]any `json:"schema,omitempty"`
 }
 
 // Limit is a limit key the file sets or one of its steps counts against,
@@ -149,7 +152,7 @@ func Describe(path string) (Looprail, error) {
 	for _, in := range f.Static {
 		w.Inputs = append(w.Inputs, Input{
 			Name: in.Name, Type: in.Type, Description: in.Description, Required: in.Default == nil, Default: in.Default, Values: in.Values,
-			MinLength: intPtr(in.MinLength), MaxLength: intPtr(in.MaxLength), Min: in.Min, Max: in.Max,
+			MinLength: intPtr(in.MinLength), MaxLength: intPtr(in.MaxLength), Min: in.Min, Max: in.Max, Schema: in.Schema.Table(),
 		})
 	}
 	w.Limits = limits(f)

@@ -226,27 +226,19 @@ func newAlias(name string, l catalog.Listed) alias {
 	return alias{tool: tool, file: l.File, looprail: l.Name, shown: string(b)}
 }
 
-// inputSchema is the JSON Schema of a looprail's static inputs, with the
-// alias's own run_id.
+// inputSchema is the JSON Schema of a looprail's static inputs, each as its
+// schema is written with the input's description and default beside it, and
+// the alias's own run_id.
 func inputSchema(fields []std.Field) map[string]any {
 	props := map[string]any{
 		"run_id": map[string]any{"type": "string", "description": "resume this stopped run of the looprail from its checkpoint instead of starting one; leave the inputs out"},
 	}
 	var required []string
 	for _, f := range fields {
-		p := map[string]any{}
-		switch f.Type {
-		case "enum":
-			p["type"] = "string"
-			p["enum"] = f.Values
-		case "bool":
-			p["type"] = "boolean"
-		case "int":
-			p["type"] = "integer"
-		case "float":
-			p["type"] = "number"
-		default:
-			p["type"] = "string"
+		// A copy, so the field's own table stays as it is.
+		p := make(map[string]any, len(f.Schema)+2)
+		for k, v := range f.Schema {
+			p[k] = v
 		}
 		if f.Description != "" {
 			p["description"] = f.Description
@@ -255,18 +247,6 @@ func inputSchema(fields []std.Field) map[string]any {
 			p["default"] = f.Default
 		} else {
 			required = append(required, f.Name)
-		}
-		if f.Min != nil {
-			p["minimum"] = *f.Min
-		}
-		if f.Max != nil {
-			p["maximum"] = *f.Max
-		}
-		if f.MinLength != nil {
-			p["minLength"] = *f.MinLength
-		}
-		if f.MaxLength != nil {
-			p["maxLength"] = *f.MaxLength
 		}
 		props[f.Name] = p
 	}
