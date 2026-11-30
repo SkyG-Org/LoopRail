@@ -36,6 +36,24 @@ func TestLiveConfirm(t *testing.T) {
 	liveScenario(t, "ship.toml", "live-confirm.js", "390,844", "1400,1000")
 }
 
+// The live page draws the offer to update the files before any design: a
+// modal over an empty Line with each file, its counts and its diff, which
+// Update and start answers, and the Line once the design comes, as
+// testdata/live-migrate.js says.
+func TestLiveMigrate(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "ship.toml", "live-migrate.js", "390,844", "1400,1000")
+}
+
+// The offer with a step left by hand lists the place and its guide step
+// and offers to stop, Cancel posts update false, and a run that ends there
+// with no design says it ended and why, as testdata/live-migrate-end.js
+// says.
+func TestLiveMigrateEnd(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "ship.toml", "live-migrate-end.js")
+}
+
 // The live page draws a question of each kind a step's agent asks with its
 // own control, its files, a file sent with the answer and the operator's
 // proposal, and answers each in its kind's shape, as testdata/live-ask.js
