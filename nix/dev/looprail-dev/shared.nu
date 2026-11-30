@@ -14,8 +14,12 @@ export def scratch-dir [top: path] {
 
 # Makes the scratch folder of the checkout the command runs in, when it is not
 # there yet, and points TMPDIR and GOTMPDIR at it, so go builds and Chromium keep
-# their temp files there. Outside a checkout it does nothing.
+# their temp files there. Inside a looprail run, which sets
+# LOOPRAIL_CURRENT_RUN_DIR for its steps, the run owns the temp folders: it
+# leaves TMPDIR and GOTMPDIR as they are and makes no scratch folder. Outside a
+# checkout it does nothing.
 export def --env use-scratch-dir [] {
+  if ($env.LOOPRAIL_CURRENT_RUN_DIR? | is-not-empty) { return }
   let top = ^git rev-parse --show-toplevel | complete
   if $top.exit_code != 0 { return }
   let dir = scratch-dir ($top.stdout | str trim)

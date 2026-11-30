@@ -10,6 +10,10 @@ spec_version = "1.0.0"
 [config]
 enable_nix = true
 
+[config.tmpdirs]
+TMPDIR = {}
+GOTMPDIR = {}
+
 [inputs.static]
 issue = {
   description = "The number of the open GitHub issue to implement.",

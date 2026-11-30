@@ -18,8 +18,9 @@ use followup.nu *
 use scratch.nu *
 use shared.nu [use-scratch-dir]
 
-# Every command and what it runs keep their temp files in the checkout's scratch
-# folder, which this makes on first use.
+# Every command and what it runs keep their temp files in the looprail run's
+# temp folders inside a run, and in the checkout's scratch folder, which this
+# makes on first use, outside one.
 use-scratch-dir
 
 # Dev tooling for the Looprail repo.
