@@ -18,19 +18,21 @@ func TestLiveRequestsAssets(t *testing.T) {
 	}
 }
 
-// The live page answers the inputs form, a question, a checkpoint, a
-// proceed and failed steps through the failure bar and modal, as
-// testdata/live-requests.js says.
+// The live page answers a question, a checkpoint, a proceed and failed
+// steps through the failure bar and modal, as testdata/live-requests.js
+// says.
 func TestLiveRequests(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-requests.js")
 }
 
-// The live page reviews a new run before it starts: the inputs, the models
-// and the limits filled in, each section edited in place and reset,
-// Failover or Pin model of the configured models, a wrong value that keeps
-// Start from sending, a refusal beside its field, Start unchanged, Cancel,
-// and the command line, as testdata/live-confirm.js says.
+// The live page reviews a new run before it starts, in the request modal:
+// the inputs, the models and the limits filled in, each section edited in
+// place and reset, Failover or Pin model of the configured models, a wrong
+// value that keeps Start from sending, a refusal beside its field, Start
+// unchanged, Cancel, the command line, closing it with the run left
+// waiting, and the inputs a run asks for in the same modal, with Cancel, as
+// testdata/live-confirm.js says.
 func TestLiveConfirm(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-confirm.js", "390,844", "1400,1000")
