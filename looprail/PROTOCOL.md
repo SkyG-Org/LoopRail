@@ -428,7 +428,7 @@ A reply, or an input the command line gave, is wrong, or a reply arrived that no
   "error": "bad input",
   "event": "error",
   "field": "slug",
-  "message": "\"\" is 0 characters, below min_length 1",
+  "message": "\"\" is 0 characters, below minLength 1",
   "reply": "r1"
 }
 ```
