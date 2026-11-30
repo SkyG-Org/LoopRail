@@ -17,7 +17,7 @@ For the run you pick, each entry shows:
 
 | Part | Holds |
 | ---- | ----- |
-| Schema and value | The entry's [schema](spec/types.md) and its value now. |
+| Schema and value | The entry's type, from its [schema](spec/types.md), and its value now. |
 | Writes, references | The steps that change it and the steps that read it. |
 | Changes | Each change a step made to it: the step, `set` or `append`, and when. |
 | History | How its value changed over the run. |
