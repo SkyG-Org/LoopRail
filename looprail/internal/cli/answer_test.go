@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -206,7 +207,7 @@ run = ["exit 1"]
 
 func TestHelpDescribesAnswer(t *testing.T) {
 	code, out, _ := cli("help", "answer")
-	for _, want := range []string{"looprail answer", "--id", "--text", "--project"} {
+	for _, want := range []string{"looprail answer", "--id", "--text", "--project", "--value", "--file", "decline", "multi_choice or form"} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("help answer: exit %d, no %q in:\n%s", code, want, out)
 		}
@@ -237,6 +238,74 @@ func TestHelpDescribesAnswer(t *testing.T) {
 	}
 	if fmt.Sprint(codes) != "[0 1 2]" {
 		t.Errorf("exit codes %v", codes)
+	}
+}
+
+// An agent's question takes decline, its kind's action and a value or
+// files, and a refusal names its kind; any other question takes no value.
+func TestAnswerChecksAnAgentsQuestion(t *testing.T) {
+	agent := func(kind string, choices ...string) rundir.Question {
+		return rundir.Question{ID: "q2", Step: "code", Source: engine.SourceAgent, Kind: kind, Choices: choices}
+	}
+	failover := rundir.Question{ID: "q1", Step: "ci", Choices: []string{"retry", "stop"}}
+	for _, tc := range []struct {
+		q    rundir.Question
+		a    answerRequest
+		want string
+	}{
+		{agent(engine.QuestionChoice, "api", "ui"), answerRequest{Action: "api"}, ""},
+		{agent(engine.QuestionConfirm, "yes", "no"), answerRequest{Action: "no"}, ""},
+		{agent(engine.QuestionForm), answerRequest{Action: "decline"}, ""},
+		{agent(engine.QuestionForm), answerRequest{HasValue: true, Value: map[string]any{"n": 1.0}}, ""},
+		{agent(engine.QuestionMultiChoice), answerRequest{HasValue: true, Value: []any{"a"}, Files: []string{"f"}}, ""},
+		{agent(engine.QuestionChoice, "api", "ui"), answerRequest{Action: "web"}, `choice question q2 does not offer "web": choose one of api, ui, or decline`},
+		{agent(engine.QuestionForm), answerRequest{Action: "x", Text: "y"}, "form question q2 offers no action but decline: answer it with --value and a JSON object of its fields"},
+		{failover, answerRequest{Action: "decline"}, `question q1 does not offer "decline": choose one of retry, stop`},
+		{failover, answerRequest{HasValue: true, Value: "retry"}, "question q1 is not a step's agent's question and takes no --value or --file"},
+	} {
+		a := tc.a
+		got := checkAnswer(tc.q, &a)
+		if tc.want == "" && got != "" || tc.want != "" && !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%s %+v: %q, want %q", tc.q.Kind, tc.a, got, tc.want)
+		}
+	}
+	// A multi_choice question's ids as the action are its text.
+	a := answerRequest{Action: "api,ui"}
+	if got := checkAnswer(agent(engine.QuestionMultiChoice), &a); got != "" || a.Action != "" || a.Text != "api,ui" {
+		t.Errorf("ids as the action: %q %+v", got, a)
+	}
+}
+
+// The reply carries the value, a note and the stored files, and the files
+// go to the question's folder in the run folder.
+func TestAnswerSendsAValueAndFiles(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(t.TempDir(), "scope.md")
+	os.WriteFile(src, []byte("scope"), 0o644)
+	files, err := storeAnswerFiles(dir, "q2", []string{src})
+	if err != nil || len(files) != 1 || files[0] != filepath.Join(dir, "questions", "q2", "scope.md") {
+		t.Fatalf("stored %v, %v", files, err)
+	}
+	if _, err := storeAnswerFiles(dir, "q2", []string{dir}); err == nil {
+		t.Error("a folder was stored")
+	}
+	a := answerRequest{HasValue: true, Value: []any{"api"}, Text: "only the API", Files: []string{src}}
+	got := answerReply("r1", "q2", a, files)
+	want := map[string]any{"id": "r1", "answer": "q2", "values": []any{"api"}, "text": "only the API", "files": files}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("reply %v, want %v", got, want)
+	}
+	if got := answerText(a); got != `the value ["api"] and the text "only the API" and 1 file` {
+		t.Errorf("answer text %q", got)
+	}
+	if r := answerReply("r2", "q2", answerRequest{Action: "decline"}, nil); r["action"] != "decline" || r["text"] != nil {
+		t.Errorf("decline: %v", r)
+	}
+	if code, _, errOut := cli("answer", "--value", "{nope", dir); code != 1 || !strings.Contains(errOut, "--value is not JSON") {
+		t.Errorf("a value that is not JSON: exit %d, %s", code, errOut)
+	}
+	if code, _, errOut := cli("answer", "--value", "true", dir, "yes"); code != 2 || !strings.Contains(errOut, "usage") {
+		t.Errorf("a value and an action: exit %d, %s", code, errOut)
 	}
 }
 

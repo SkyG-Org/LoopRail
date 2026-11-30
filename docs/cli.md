@@ -11,7 +11,7 @@ looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]...
 looprail render [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
-looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text
+looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text | --value json [--text note] [--file path]...
 looprail ask [--project path] <run folder | run id> <question>
 looprail reflect [--project path] <run folder | run id>
 looprail runs [--json] [--dir path]
@@ -108,9 +108,10 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 `looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
 
-- `looprail status <run>` lists the open questions under "Waiting on you", each with its id, choices, the failure, the [operator](glossary.md#operator)'s response and the `answer` command that answers it. `status --json` lists them in `waiting`. `status` and the MCP `get_looprail_status` also list the run's outputs once it ended, by name with each value whole, those of its passed steps for a run that failed, and `status --json` has them in `state.outputs`. `status --web` and `status --watch` get them in the `done` event, and a run started with `--detach` keeps them in its record after the runner is gone.
+- `looprail status <run>` lists the open questions under "Waiting on you", each with its id, choices, the failure, the [operator](glossary.md#operator)'s response and the `answer` command that answers it. A question a step's agent asks also shows its kind, its options or its form's fields, its default, its attachments by path, size and type, the operator's proposal, and the commands that decline it and that give the proposal, which only a person decides to send. `status --watch` shows its kind, options, proposal and `answer` command too. `status --json` lists them in `waiting`. `status` and the MCP `get_looprail_status` also list the run's outputs once it ended, by name with each value whole, those of its passed steps for a run that failed, and `status --json` has them in `state.outputs`. `status --web` and `status --watch` get them in the `done` event, and a run started with `--detach` keeps them in its record after the runner is gone.
 - The run is a run folder or a run id, found as `status` finds it, under `--project`.
 - The action is one of the question's choices. Text goes with it: a retry's or feedback's text, or with `fix` the edited command or brief of the fix the operator proposed. `--text` alone gives a text answer, as a human step with no choices takes.
+- A step's agent's question takes the action `decline`, which leaves the answer to the agent, and an answer of its kind: `--text` for `text`, `yes` or `no` for `confirm`, an option id for `choice`, and `--value` with a JSON list of option ids for `multi_choice` or a JSON object of its fields for `form`. `--value` takes any kind's JSON value, and `--text` beside it is a note. Each `--file` is copied into `questions/<id>/` in the run folder, and the agent gets its path. A value the run refuses, such as one of the wrong shape, exits 1 with the reason, and the question still waits. Another question takes no `--value` or `--file`.
 - `--id` names the question. With one open question it may be left out. With more, `answer` lists them and exits 1.
 - The runner takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id, and waits up to 30 seconds until the run records it. The question closes on every front end that is attached.
 - A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no answer from another process. `answer` says it has to be answered where it was started, and exits 1.
@@ -121,7 +122,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 | Exit | `answer` |
 | ---- | -------- |
 | 0    | The run took the answer and recorded it. |
-| 1    | Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits and `--id` was left out, the question does not offer the action, or the run refused it. |
+| 1    | Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits and `--id` was left out, the question does not offer the action, `--value` is not JSON, or the run refused the answer, such as a value that does not fit the question's kind, which still waits. |
 | 2    | The invocation was wrong, or the run folder could not be found or read. |
 
 ## ask

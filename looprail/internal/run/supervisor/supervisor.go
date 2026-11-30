@@ -26,10 +26,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -744,44 +746,120 @@ func (s *Supervisor) Shutdown() {
 	s.wg.Wait()
 }
 
-// Provide answers a pending request of a run: inputs for its input form,
-// text, action or both for a question, cont for a checkpoint. id names the
-// request, and may be left out when only one of that kind is open.
-func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[string]any, text, action *string, cont *bool) (Status, error) {
-	runID, err := s.sync(runID)
-	if err != nil {
-		return Status{}, err
-	}
+// Answer is what Provide gives a pending request: Inputs for the input
+// form; Text, Action, or for an agent's question Values and Files as well
+// or alone, for a question; Continue for a checkpoint. Files are paths of
+// files to give the agent, which Provide stores in the run folder first.
+type Answer struct {
+	Inputs   map[string]any
+	Text     *string
+	Action   *string
+	Values   any
+	Files    []string
+	Continue *bool
+}
+
+// kind is the kind of request the answer is for.
+func (a Answer) kind() (string, error) {
+	question := a.Text != nil || a.Action != nil || a.Values != nil || len(a.Files) > 0
 	given := 0
-	for _, set := range []bool{inputs != nil, text != nil || action != nil, cont != nil} {
+	for _, set := range []bool{a.Inputs != nil, question, a.Continue != nil} {
 		if set {
 			given++
 		}
 	}
-	if given != 1 {
-		return Status{}, errors.New("give exactly one of inputs (for the input form), text or action (for a question) or continue (for a checkpoint)")
+	switch {
+	case given != 1:
+		return "", errors.New("give exactly one of inputs (for the input form), text, action, values or files (for a question) or continue (for a checkpoint)")
+	case a.Inputs != nil:
+		return KindInputs, nil
+	case a.Continue != nil:
+		return KindCheckpoint, nil
+	}
+	return KindQuestion, nil
+}
+
+// check says what is wrong with a as the answer to the question q before
+// it is sent: an action q does not offer, decline aside for an agent's
+// question, or values or files for a question that is not an agent's.
+func (a Answer) check(q Request) error {
+	if !q.Agent() && (a.Values != nil || len(a.Files) > 0) {
+		return fmt.Errorf("question %s is not an agent's question and takes no values or files; answer it with text or action", q.ID)
+	}
+	if a.Action == nil || slices.Contains(q.Choices, *a.Action) || q.Agent() && *a.Action == engine.ActionDecline {
+		return nil
+	}
+	if q.Agent() {
+		if len(q.Choices) == 0 {
+			return fmt.Errorf("%s question %s offers no action but decline; answer it with values or text", q.KindName(), q.ID)
+		}
+		return fmt.Errorf("%q is not a choice of %s question %s; choose %s, or decline", *a.Action, q.KindName(), q.ID, strings.Join(q.Choices, ", "))
+	}
+	if len(q.Choices) == 0 {
+		return fmt.Errorf("question %s offers no choices; answer it with text", q.ID)
+	}
+	return fmt.Errorf("%q is not a choice of question %s; choose %s", *a.Action, q.ID, strings.Join(q.Choices, ", "))
+}
+
+// Provide answers a pending request of a run, as a says. id names the
+// request, and may be left out when only one of that kind is open. An
+// answer to a question waits for the run to take it: one the run refuses,
+// as when values do not fit the question's kind, is an error that says
+// why, and the question still waits.
+func (s *Supervisor) Provide(ctx context.Context, runID, id string, a Answer) (Status, error) {
+	runID, err := s.sync(runID)
+	if err != nil {
+		return Status{}, err
+	}
+	kind, err := a.kind()
+	if err != nil {
+		return Status{}, err
 	}
 	s.mu.Lock()
-	r := s.runs[runID]
-	if r == nil {
-		s.mu.Unlock()
-		return Status{}, fmt.Errorf("no run has the id %q", runID)
+	r, req, err := s.pendingRequest(runID, kind, id)
+	if err == nil && kind == KindQuestion {
+		err = a.check(r.pending[req])
 	}
-	if r.foreign {
-		err := r.foreignError("answer")
+	if err != nil {
 		s.mu.Unlock()
 		return Status{}, err
 	}
+	dir, qid := r.dir, r.pending[req].ID
+	s.mu.Unlock()
+	files, err := storeFiles(dir, qid, a.Files)
+	if err != nil {
+		return Status{}, err
+	}
+	st, err := s.send(ctx, r, kind, qid, a, files)
+	if err != nil {
+		removeFiles(files)
+	}
+	return st, err
+}
+
+// pendingRequest finds the run runID and the index of its open request of
+// kind named id. It must be called with s.mu held.
+func (s *Supervisor) pendingRequest(runID, kind, id string) (*run, int, error) {
+	r := s.runs[runID]
+	switch {
+	case r == nil:
+		return nil, 0, fmt.Errorf("no run has the id %q", runID)
+	case r.foreign:
+		return nil, 0, r.foreignError("answer")
+	case r.proc == nil:
+		return nil, 0, fmt.Errorf("run %s is not running; it is %s", runID, r.state)
+	}
+	req, err := r.request(kind, id)
+	return r, req, err
+}
+
+// send appends the reply that answers r's open request of kind named id
+// with a, and files in place of a's, and waits for the run to take it.
+func (s *Supervisor) send(ctx context.Context, r *run, kind, id string, a Answer, files []string) (Status, error) {
+	s.mu.Lock()
 	if r.proc == nil {
 		s.mu.Unlock()
-		return Status{}, fmt.Errorf("run %s is not running; it is %s", runID, r.state)
-	}
-	kind := KindQuestion
-	switch {
-	case inputs != nil:
-		kind = KindInputs
-	case cont != nil:
-		kind = KindCheckpoint
+		return Status{}, fmt.Errorf("run %s is not running; it is %s", r.id, r.state)
 	}
 	req, err := r.request(kind, id)
 	if err != nil {
@@ -789,28 +867,27 @@ func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[s
 		return Status{}, err
 	}
 	taken := r.pending[req]
-	if action != nil && !slices.Contains(taken.Choices, *action) {
-		s.mu.Unlock()
-		if len(taken.Choices) == 0 {
-			return Status{}, fmt.Errorf("question %s offers no choices; answer it with text", taken.ID)
-		}
-		return Status{}, fmt.Errorf("%q is not a choice of question %s; choose %s", *action, taken.ID, strings.Join(taken.Choices, ", "))
-	}
 	// The reply carries an id, so the run closes the question it answers.
 	var line any
 	meta := events.ReplyMeta{ID: attach.NewID()}
 	switch kind {
 	case KindInputs:
-		line = events.InputsReply{ReplyMeta: meta, Inputs: inputs}
+		line = events.InputsReply{ReplyMeta: meta, Inputs: a.Inputs}
 	case KindCheckpoint:
-		line = events.ContinueReply{ReplyMeta: meta, Continue: cont}
+		line = events.ContinueReply{ReplyMeta: meta, Continue: a.Continue}
 	default:
 		answer := map[string]any{"id": meta.ID, "answer": taken.ID}
-		if text != nil {
-			answer["text"] = *text
+		if a.Text != nil {
+			answer["text"] = *a.Text
 		}
-		if action != nil {
-			answer["action"] = *action
+		if a.Action != nil {
+			answer["action"] = *a.Action
+		}
+		if a.Values != nil {
+			answer["values"] = a.Values
+		}
+		if len(files) > 0 {
+			answer["files"] = files
 		}
 		line = answer
 	}
@@ -819,10 +896,18 @@ func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[s
 		s.mu.Unlock()
 		return Status{}, err
 	}
+	var wait *answerOutcome
 	if kind == KindInputs {
 		r.pending[req].Errors = nil
 	} else {
 		r.pending = slices.Delete(r.pending, req, req+1)
+	}
+	if kind == KindQuestion {
+		wait = &answerOutcome{done: make(chan struct{})}
+		if r.answers == nil {
+			r.answers = map[string]*answerOutcome{}
+		}
+		r.answers[meta.ID] = wait
 	}
 	r.settleState()
 	s.notify()
@@ -836,6 +921,7 @@ func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[s
 	}
 	if err != nil {
 		s.mu.Lock()
+		delete(r.answers, meta.ID)
 		if r.proc == p {
 			r.restore(req, taken)
 			s.notify()
@@ -843,7 +929,75 @@ func (s *Supervisor) Provide(ctx context.Context, runID, id string, inputs map[s
 		s.mu.Unlock()
 		return Status{}, fmt.Errorf("writing to the run: %w", err)
 	}
+	if wait != nil {
+		if refused := s.awaitAnswer(ctx, r, p, meta.ID, wait); refused != "" {
+			s.mu.Lock()
+			if r.proc == p {
+				r.restore(req, taken)
+				r.version++
+				s.notify()
+			}
+			s.mu.Unlock()
+			return Status{}, fmt.Errorf("the run refused the answer to question %s, which still waits: %s", taken.ID, refused)
+		}
+	}
 	return s.settle(ctx, r, since, answerWait), nil
+}
+
+// awaitAnswer waits up to answerWait for the run to take or refuse the
+// answer sent in the reply named reply, and says why it refused it, empty
+// when it took it or said nothing in time.
+func (s *Supervisor) awaitAnswer(ctx context.Context, r *run, p *proc, reply string, w *answerOutcome) string {
+	timer := time.NewTimer(answerWait)
+	defer timer.Stop()
+	select {
+	case <-w.done:
+	case <-timer.C:
+	case <-ctx.Done():
+	case <-p.exited:
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(r.answers, reply)
+	select {
+	case <-w.done:
+		return w.refused
+	default:
+		return ""
+	}
+}
+
+// storeFiles stores the files an answer gives question id under the run
+// folder dir, and returns the stored paths, which the agent reads.
+func storeFiles(dir, id string, paths []string) ([]string, error) {
+	var stored []string
+	for _, path := range paths {
+		got, err := storeFile(dir, id, path)
+		if err != nil {
+			removeFiles(stored)
+			return nil, err
+		}
+		stored = append(stored, got)
+	}
+	return stored, nil
+}
+
+func storeFile(dir, id, path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("the answer's file: %w", err)
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("the answer's file %s is not a regular file", path)
+	}
+	return askhuman.StoreUpload(dir, id, filepath.Base(path), f)
+}
+
+func removeFiles(paths []string) {
+	for _, p := range paths {
+		os.Remove(p)
+	}
 }
 
 // settle waits until r has changed since version since, or has ended, or

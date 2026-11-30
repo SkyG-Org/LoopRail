@@ -202,6 +202,50 @@ func TestStatusSaysAStoppedInvestigationWasStopped(t *testing.T) {
 	}
 }
 
+// An agent's question shows its kind, its options or its form's fields,
+// its attachments and the operator's proposal, with the calls that answer
+// it, decline it and give the proposal.
+func TestStatusShowsAnAgentsQuestionAndTheCallsThatAnswerIt(t *testing.T) {
+	agent := func(id, kind string) supervisor.Request {
+		return supervisor.Request{ID: id, Kind: supervisor.KindQuestion, Step: "code", Ask: "Which?", Source: engine.SourceAgent, QuestionKind: kind}
+	}
+	choice := agent("q1", engine.QuestionChoice)
+	choice.Choices = []string{"api", "ui"}
+	choice.Options = []engine.Option{{ID: "api", Label: "The API"}, {ID: "ui"}}
+	choice.Attachments = []engine.Attachment{{Path: "/w/plan.md", Size: 12, Type: "text/markdown"}}
+	choice.Proposal = &engine.Proposal{Value: "api", Evidence: "the plan names it"}
+	form := agent("q2", engine.QuestionForm)
+	form.Schema = []byte(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)
+	multi := agent("q4", engine.QuestionMultiChoice)
+	multi.Options = choice.Options
+	st := supervisor.Status{ID: "code-1", State: supervisor.NeedsInput, Dir: "/r",
+		Pending: []supervisor.Request{choice, form, agent("q3", engine.QuestionConfirm), multi, agent("q5", "")}}
+	var b strings.Builder
+	writeStatus(&b, st)
+	got := b.String()
+	for _, want := range []string{
+		"Waiting for an answer to question q1, which the agent of step code asks: Which?\n  kind: choice (answer with one option's id, or decline)\n  options:\n    - api: The API\n    - ui\n",
+		"  attachments:\n    - /w/plan.md (12 bytes, text/markdown)\n",
+		"  the operator proposes: \"api\" (it proposes; a person decides)\n    evidence: the plan names it\n",
+		`  Answer with provide_looprail_input {"run_id":"code-1","id":"q1","values":"<api|ui>"}.`,
+		`  Or leave it to the agent with provide_looprail_input {"action":"decline","id":"q1","run_id":"code-1"}`,
+		`  To give the operator's proposal, only if the user takes it: provide_looprail_input {"id":"q1","run_id":"code-1","values":"api"}`,
+		"  fields:\n    - n (integer, required)\n",
+		`{"run_id":"code-1","id":"q2","values":{"<field>": <value>, ...}}`,
+		`{"run_id":"code-1","id":"q3","values":<true|false>}`,
+		`{"run_id":"code-1","id":"q4","values":["<api|ui>", ...]}`,
+		`{"run_id":"code-1","id":"q5","text":"..."}`,
+		`only the user decides to give it. If the user takes its proposal, call provide_looprail_input {"id":"q1","run_id":"code-1","values":"api"}.`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("status lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "Choices:") {
+		t.Errorf("an agent's question lists its choices as a failure's:\n%s", got)
+	}
+}
+
 func TestStatusOfARunAnotherProcessRunsSaysTheServerCannotAnswerIt(t *testing.T) {
 	st := supervisor.Status{ID: "code-1", Looprail: "code", Dir: "/runs/code-1", State: supervisor.NeedsInput, Foreign: true, PID: 42,
 		Note:    "run by process 42, which this server did not start",
@@ -209,7 +253,7 @@ func TestStatusOfARunAnotherProcessRunsSaysTheServerCannotAnswerIt(t *testing.T)
 	var b strings.Builder
 	writeStatus(&b, st)
 	got := b.String()
-	for _, want := range []string{"Note: run by process 42", "looprail answer '/runs/code-1' <action> [text]", "this server cannot answer it"} {
+	for _, want := range []string{"Note: run by process 42", "looprail answer /runs/code-1 --id q1 <retry | stop> [text]", "this server cannot answer it"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("status lacks %q:\n%s", want, got)
 		}

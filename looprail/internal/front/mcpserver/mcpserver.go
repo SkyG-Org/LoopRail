@@ -43,7 +43,7 @@ Tools:
 - start_looprail starts a run, waits a few seconds (wait_seconds, 5 by default) for its first change, and answers with its run_id and full status. It never waits for the run to finish.
 - get_looprail_status reports a run: its state, its steps, what it waits for and its last output. With step, it also lists the files that step read and edited and the commands it ran. It waits up to wait_seconds (5 by default, 0 answers at once, at most 300) for a change; pass 60 to 120 while a run goes instead of polling quickly. A client that sends a progressToken gets progress notifications while either call waits.
 - Every status answer starts with "## Show the user": show the user that part (the state, the steps table, the tokens spent and the changes) after each call. It ends with "## Next", the one call to make next; follow it.
-- A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers it: inputs for the input form (its schema is in the pending request), action (one of the question's choices) or text for a question, named by the question's id, or continue for a checkpoint.
+- A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers it: inputs for the input form (its schema is in the pending request), action (one of the question's choices) or text for a question, named by the question's id, or continue for a checkpoint. A step's agent's question has a kind (text, confirm, choice, multi_choice or form) and takes values in that kind's shape, files, or the action decline; the status shows its options or its form's schema, its attachments and the operator's proposal, which only a person decides to give.
 - ask_operator puts a person's question to the operator of a running or ended run whose looprail has one, and reflect has it look back at an ended run; each answers with what the operator wrote, and the operator never answers the run's questions on its own.
 - cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a cancelled or interrupted run from that checkpoint. Interrupted runs found in the runs folder are listed by get_looprail_status and are never restarted on their own. A run another process runs, such as looprail run --detach, is reported by get_looprail_status, by its id or its run folder, but only that process can cancel, resume or answer it.
 - get_looprail_capacity shows the active runs, the steps of each kind running in your home against their kind limits, and the limit slots the runs hold. A looprail's limits.*.max_parallel caps each run on its own.
@@ -311,13 +311,20 @@ type provideIn struct {
 	RunID    string         `json:"run_id" jsonschema:"the run that waits"`
 	ID       string         `json:"id,omitempty" jsonschema:"the pending request's id, such as q2; may be left out when only one request of that kind is open"`
 	Inputs   map[string]any `json:"inputs,omitempty" jsonschema:"answers an inputs request: values for the input form's fields"`
-	Text     *string        `json:"text,omitempty" jsonschema:"answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent; with fix, the command or brief that replaces the one the operator proposed"`
-	Action   *string        `json:"action,omitempty" jsonschema:"answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step, or finish or close for the operator's question of the turns it has queued once the run ended"`
+	Text     *string        `json:"text,omitempty" jsonschema:"answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent; with fix, the command or brief that replaces the one the operator proposed; with values, a note beside them"`
+	Action   *string        `json:"action,omitempty" jsonschema:"answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step, or finish or close for the operator's question of the turns it has queued once the run ended; an agent's question also takes decline, which leaves the answer to the agent"`
+	Values   any            `json:"values,omitempty" jsonschema:"answers an agent's question with a value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form"`
+	Files    []string       `json:"files,omitempty" jsonschema:"the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent"`
 	Continue *bool          `json:"continue,omitempty" jsonschema:"answers a checkpoint request: true continues from the checkpoint, false starts from the first step"`
 }
 
 func (h *handlers) provide(ctx context.Context, _ *mcp.CallToolRequest, in provideIn) (*mcp.CallToolResult, any, error) {
-	st, err := h.o.Supervisor.Provide(ctx, in.RunID, in.ID, in.Inputs, in.Text, in.Action, in.Continue)
+	files := make([]string, len(in.Files))
+	for i, f := range in.Files {
+		files[i] = h.abs(f)
+	}
+	a := supervisor.Answer{Inputs: in.Inputs, Text: in.Text, Action: in.Action, Values: in.Values, Files: files, Continue: in.Continue}
+	st, err := h.o.Supervisor.Provide(ctx, in.RunID, in.ID, a)
 	if err != nil {
 		return nil, nil, err
 	}
