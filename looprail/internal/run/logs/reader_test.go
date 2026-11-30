@@ -100,6 +100,13 @@ func TestTailReadsAcrossSplitsAndSessions(t *testing.T) {
 	if got := texts(tail(t, dir, 3, OnlyProducer(RunProducer))); !slices.Equal(got, []string{"8", "10", "12"}) {
 		t.Errorf("tail of the run %v", got)
 	}
+	all, err := All(dir, OnlyProducer(RunProducer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := texts(all); !slices.Equal(got, []string{"0", "2", "4", "6", "8", "10", "12"}) {
+		t.Errorf("all of the run %v", got)
+	}
 }
 
 func TestSearchPagesNewestFirst(t *testing.T) {

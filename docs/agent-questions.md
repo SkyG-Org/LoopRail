@@ -68,6 +68,7 @@ The call blocks the agent's turn until the question ends. looprail sets no timeo
 - A step holds one open question, and each `for_each` item and each step that runs beside it one of its own. A second call while one is open is a tool error.
 - The agent's call being withdrawn, as when its harness cancels it, withdraws the question. Cancelling or stopping the run ends the call as `cancelled`.
 - When nobody can answer, as in a run with no front end left to ask, the call gets no result: the step fails with that error and the run stops, with no question about the failure.
+- A run started with `--unattended` stops in place of asking, as [Arguments of run](cli.md#arguments-of-run) says.
 - The step keeps its [slots](glossary.md#slot) under the run's [limits](glossary.md#limits) and those across runs while it waits.
 - A [pause](glossary.md#pause) holds only the units that have not started, so it leaves the question open, and a person may still answer it.
 - A step's `idle_limit` times only the wait for background tasks after a turn ends, so it never cuts the call short.
@@ -76,3 +77,13 @@ How long each harness lets one MCP call run is in [A tool call that waits for a 
 
 - A call still waiting 10 minutes before that cap gets the result `pending`, whose guidance tells the agent to end its turn with no final message.
 - The question stays open. Once the person answers, the result goes to the same session as the next prompt, and the step reads its outputs from the reply to that.
+
+## When a run is continued
+
+A call that blocks does not survive the end of looprail's process, so a run continued after a restart starts each unfinished agent step again from its brief.
+
+- So that nobody is asked twice, that step's prompt gets a section after the note on `ask_human`. It lists each question the step's agent asked in an earlier run of the same step, and of the same `for_each` item, that a person answered, in the order they were asked.
+- Each entry holds the question's text, its kind, and the answer as the tool returned it: the value, the person's note and the stored files, or that the person declined. The section says they need not be asked again.
+- looprail reads them from the `question` and `answer` records of the run's own log, over every session. A question with no answer is left out.
+- The same holds within one session: a retry of the step, or a later loop of it, lists the questions its earlier runs had answered.
+- A step with no answered question gets no section, and neither does a session without `ask_human`, such as the operator's or a failure's summary.
