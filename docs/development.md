@@ -40,7 +40,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/askhuman` | The rules of the `ask_human` tool, for its bridge, the front ends, the MCP server and the operator: the kinds of a question, the form schema subset and its fields, checking an answer, the legacy `ask` and `choices`, the tool's result, and where an attachment may come from and an upload goes. It imports nothing under `internal/run/` or `internal/front/`, so a front end may import it. |
 | `looprail/internal/agent/` | The agent harnesses and sessions. |
 | `looprail/internal/run/` | Running a looprail. |
-| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry. It is also the [runner](glossary.md#runner) process that every mode of `run` and the MCP server's supervisor start. |
+| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry, and planning and offering the update of the files of an older spec major before the run loads them, which a front end answers through the migrater interface. It is also the [runner](glossary.md#runner) process that every mode of `run` and the MCP server's supervisor start. |
 | `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/` | The doc generators. |
