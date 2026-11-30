@@ -74,6 +74,13 @@ Once, before anything else the run sends and before its first step: the looprail
       "default": "quick",
       "description": "How careful the review is.",
       "name": "mode",
+      "schema": {
+        "enum": [
+          "quick",
+          "deep"
+        ],
+        "type": "string"
+      },
       "type": "enum",
       "values": [
         "quick",
@@ -194,6 +201,7 @@ Once, before anything else the run sends and before its first step: the looprail
 | `state.items.type` | string | The field's type. |
 | `state.items.values` | array of string | An enum field's values. Absent for any other type. |
 | `state.name` | string | The entry's name, as {{ state.<name> }} references it. |
+| `state.schema` | object | The entry's JSON Schema: its type and bounds, as the keys above give them. |
 | `state.type` | string | The entry's type: string, int, float, bool, enum or list. |
 | `state.values` | array of string | An enum's values. Absent for any other type. |
 | `steps` | array | Every step, in the file's order, each looprail step followed by the steps of the looprail it runs. |
@@ -217,6 +225,7 @@ Once, before anything else the run sends and before its first step: the looprail
 | `steps.runs.state.items.type` | string | As state.items.type. |
 | `steps.runs.state.items.values` | array of string | As state.items.values. |
 | `steps.runs.state.name` | string | As state.name. |
+| `steps.runs.state.schema` | object | As state.schema. |
 | `steps.runs.state.type` | string | As state.type. |
 | `steps.runs.state.values` | array of string | As state.values. |
 | `steps.runs.state_outputs` | object | Each of its [outputs] whose from is {{ state.<name> }}, by output name, to the name of the state entry it hands back. Absent when none is. |
@@ -291,6 +300,9 @@ Before anything runs, only for a new run a person starts with --web or the termi
     {
       "description": "A short name for the branch.",
       "name": "slug",
+      "schema": {
+        "type": "string"
+      },
       "source": "given",
       "type": "string",
       "value": "fix-login"
@@ -299,6 +311,10 @@ Before anything runs, only for a new run a person starts with --web or the termi
       "default": 2,
       "min": 1,
       "name": "count",
+      "schema": {
+        "minimum": 1,
+        "type": "integer"
+      },
       "source": "default",
       "type": "int",
       "value": 2
@@ -341,6 +357,7 @@ Before anything runs, only for a new run a person starts with --web or the termi
 | `inputs.min` | number | A number input's lower bound. |
 | `inputs.min_length` | integer | A string input's shortest length. |
 | `inputs.name` | string | The input's name. |
+| `inputs.schema` | object | The input's JSON Schema: its type and bounds, as the keys above give them. |
 | `inputs.source` | string | Where value comes from: given, default or required. |
 | `inputs.type` | string | The input's type: string, int, float, bool, enum or list. |
 | `inputs.value` | any | The value the run would take: the one the command line gave, else the default. Absent for a required input nothing gave. |
@@ -366,6 +383,10 @@ Before anything runs, only when a static input is missing or wrong. An input wit
       "description": "A short name for the branch.",
       "min_length": 1,
       "name": "slug",
+      "schema": {
+        "minLength": 1,
+        "type": "string"
+      },
       "type": "string"
     },
     {
@@ -373,6 +394,10 @@ Before anything runs, only when a static input is missing or wrong. An input wit
       "description": "How many to make.",
       "min": 1,
       "name": "count",
+      "schema": {
+        "minimum": 1,
+        "type": "integer"
+      },
       "type": "int"
     }
   ]
@@ -390,6 +415,7 @@ Before anything runs, only when a static input is missing or wrong. An input wit
 | `fields.min` | number | A number input's lower bound. |
 | `fields.min_length` | integer | A string input's shortest length. |
 | `fields.name` | string | The input's name. |
+| `fields.schema` | object | The input's JSON Schema: its type and bounds, as the keys above give them. |
 | `fields.type` | string | The input's type: string, int, float, bool, enum or list. |
 | `fields.values` | array of string | An enum's allowed values. |
 
@@ -402,7 +428,7 @@ A reply, or an input the command line gave, is wrong, or a reply arrived that no
   "error": "bad input",
   "event": "error",
   "field": "slug",
-  "message": "\"\" is 0 characters, below min_length 1",
+  "message": "\"\" is 0 characters, below minLength 1",
   "reply": "r1"
 }
 ```

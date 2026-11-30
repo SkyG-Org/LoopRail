@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
@@ -27,6 +28,10 @@ type Decl struct {
 	// Items declares the fields every item of a list has. A list without it
 	// holds anything.
 	Items map[string]*Decl `toml:"items"`
+
+	// Schema is the JSON Schema the declaration became, once it passed its
+	// checks (see declschema.go). A run checks every value against it.
+	Schema *schema.Schema `toml:"-"`
 }
 
 // InputTypes are the types an input may have, and OutputTypes those of an
@@ -98,11 +103,6 @@ func (d *Decl) check(types []string) []FieldError {
 		}
 		for _, e := range d.Items[name].check(OutputTypes) {
 			errs = append(errs, e.under(field+"."))
-		}
-	}
-	if d.Default != nil {
-		if _, err := d.Check(d.Default); err != nil {
-			add("default", ruleDefault, err)
 		}
 	}
 	return errs
@@ -287,7 +287,7 @@ func CheckOutputs(decls map[string]*Decl, values map[string]any) (map[string]any
 		if !ok {
 			return nil, fmt.Errorf("output %s is not declared", name)
 		}
-		v, err := d.Check(values[name])
+		v, err := d.Schema.Check(values[name])
 		if err != nil {
 			return nil, fmt.Errorf("output %s: %w", name, err)
 		}
@@ -364,7 +364,7 @@ func (f *File) CheckInputs(given map[string]any) (map[string]any, []InputError) 
 			}
 			v = in.Default
 		}
-		checked, err := in.Check(v)
+		checked, err := in.Schema.Check(v)
 		if err != nil {
 			errs = append(errs, InputError{Field: in.Name, Msg: err.Error()})
 			continue

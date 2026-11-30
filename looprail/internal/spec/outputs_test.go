@@ -131,7 +131,7 @@ func TestLooprailOutputsFailToLoad(t *testing.T) {
 			name:   "parent goes over an output that is not a list",
 			child:  childWithOutputs,
 			parent: parent("\n[[step.use]]\nkind = \"shell\"\ndescription = \"Uses it.\"\nneeds = [\"child\"]\nfor_each = \"{{ steps.child.outputs.built }}\"\nrun = [\"true\"]\n"),
-			want:   `step.use.for_each: {{ steps.child.outputs.built }} is not a list`,
+			want:   `step.use.for_each: {{ steps.child.outputs.built }} is not an array`,
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
