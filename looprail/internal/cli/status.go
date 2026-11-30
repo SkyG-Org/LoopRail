@@ -93,7 +93,7 @@ func waitingOn(dir string, st rundir.State) ([]rundir.Question, error) {
 	if _, err := rundir.Owner(dir); err != nil {
 		return nil, nil
 	}
-	act, err := rundir.ReadActivity(dir)
+	act, err := rundir.ReadNestedActivity(dir)
 	if st.Exit != nil {
 		act.Open = slices.DeleteFunc(act.Open, func(q rundir.Question) bool { return q.Step != "" })
 	}
