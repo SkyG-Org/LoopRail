@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "spec_version": "1.0.0",
+    "name": "review",
+    "description": "Reviews an issue."
+  },
+  "state": {
+    "seen": {
+      "schema": {"type": "array", "items": {"type": "object", "required": ["title", "pass"], "properties": {"title": {"type": "string"}, "pass": {"type": "integer", "minimum": 1}}}},
+      "description": "The findings every pass found."
+    }
+  },
+  "step": {
+    "review": [
+      {
+        "kind": "shell",
+        "description": "Reviews the change.",
+        "run": ["./review.sh > $LOOPRAIL_OUTPUTS"],
+        "outputs": {
+          "findings": {
+            "schema": {"type": "array", "items": {"type": "object", "required": ["title", "severity", "lines"], "properties": {"title": {"type": "string", "minLength": 1, "description": "One line on the problem."}, "severity": {"type": "string", "enum": ["low", "high"]}, "lines": {"type": "array", "items": {"type": "object", "required": ["from", "to"], "properties": {"from": {"type": "integer"}, "to": {"type": "integer"}}}}}}},
+            "description": "The problems it found."
+          }
+        }
+      }
+    ]
+  }
+}

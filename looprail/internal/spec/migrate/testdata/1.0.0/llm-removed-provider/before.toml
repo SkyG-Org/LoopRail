@@ -1,0 +1,23 @@
+# Left by hand: the ollama row moves to an ACP harness.
+[metadata]
+spec_version = "1.0.0"
+name = "local"
+description = "Asks a local model."
+
+[agents.local]
+lifetime = "step"
+
+[[agents.local.llm]]
+provider = "claude"
+model = "sonnet"
+
+[[agents.local.llm]]
+provider = "ollama" # served on this machine
+model = "qwen3:8b"
+endpoint = "http://localhost:11434"
+
+[[step.ask]]
+kind = "agent"
+description = "Asks."
+agent = { name = "local" }
+brief = "brief.md"

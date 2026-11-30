@@ -1,0 +1,28 @@
+[metadata]
+spec_version = "1.0.0"
+name = "tidy"
+description = "Formats a folder, then has an agent check the result."
+
+[inputs.static]
+target = {
+  description = "The folder to tidy.",
+  schema = { type = "string", minLength = 1 }
+}
+
+# The agent that checks: a fresh session each step, on Claude's sonnet.
+[agents.checker]
+lifetime = "step"
+llm = [{ provider = "claude", model = "sonnet" }]
+
+[[step.format]]
+kind = "shell"
+description = "Runs the formatter over the folder."
+run = ["gofmt -w {{ inputs.target }}"]
+
+[[step.check]]
+kind = "agent-gate"
+description = "An agent reads the change and accepts it when it is clean."
+needs = ["format"]
+agent = { name = "checker" }
+brief = "briefs/check.md"
+accept = "clean"
