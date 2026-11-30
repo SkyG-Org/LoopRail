@@ -208,7 +208,7 @@ var usageGroups = []lrinfo.Nav{
 	}},
 	{Label: "Command line", Sub: []lrinfo.Nav{
 		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "the-nix-dev-shell"}, {ID: "answer"}, {ID: "ask"}, {ID: "reflect"}, {ID: "validate"}, {ID: "list"},
-		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "help---json"}, {ID: "version"},
+		{ID: "doctor"}, {ID: "render"}, {ID: "migrate"}, {ID: "spec"}, {ID: "help---json"}, {ID: "version"},
 	}},
 }
 

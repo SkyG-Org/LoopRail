@@ -9,6 +9,7 @@ looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--unat
 looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
 looprail render [--raw | --out file] [looprail|folder]
+looprail migrate [--write] [--to version] [--json] <looprail | folder>
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
 looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text | --value json [--text note] [--file path]...
@@ -56,11 +57,11 @@ Flags and the two arguments can come in any order.
 | 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
 | 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |
 
-| Exit | `mcp`                     | `install`                                | `spec`                                         |
-| ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
-| 0    | Stdin ended.              | Every file was written or already right. | Printed.                                       |
-| 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
-| 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
+| Exit | `mcp`                     | `install`                                | `spec`                                         | `migrate` |
+| ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- | --------- |
+| 0    | Stdin ended.              | Every file was written or already right. | Printed.                                       | Nothing is left by hand: every file is at the target, or can be updated to it, and loads. |
+| 1    | The session failed.       | A file could not be merged.              | It could not print.                            | A step is left by hand, or a file does not load once updated. |
+| 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     | The invocation was wrong, a file could not be read, planned or written, a file is of a spec above the target, or the folder holds no looprail file. |
 
 | Exit | `runs resume` | `status` | `render` | `telemetry` |
 | ---- | ------------- | -------- | -------- | ----------- |
@@ -153,13 +154,12 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 ## validate
 
-`validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs.
+`validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs. At a terminal, without `--json`, a file of an older spec major, or one it runs, first gets [the offer to update it](migrate.md#the-offer-to-update), and once updated is validated as it now is.
 
 - `--set` and `--set-file`, for steps, `@agent` and `[operator]`, are checked against the file, and their errors are listed too. `--set '[operator]'` takes nothing, since the operator runs on a named agent: pin that agent with `--set @<agent>`, as [the operator](operator.md) says.
 - `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](spec/rules/README.md).
 - A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. `run` prints any warnings to stderr as it starts, and goes on.
-- A warning for a file a looprail step runs starts with that file's path.
-- With `--json` the warnings go to stderr.
+- A warning for a file a looprail step runs starts with that file's path. With `--json` the warnings go to stderr.
 
 ## list
 
@@ -174,7 +174,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 `doctor` checks that the harnesses and models a looprail names can start. It runs no step, and exits 1 when a line fails.
 
-- With a looprail, it validates the file and applies any `--set`. Then it starts each harness and model the file names, and checks the model is offered.
+- With a looprail, it validates the file and applies any `--set`. Then it starts each harness and model the file names, and checks the model is offered. At a terminal, without `--json`, a looprail of an older spec major, or one it runs, first gets [the offer to update it](migrate.md#the-offer-to-update), and once updated `doctor` goes on with it.
 - It checks every `llm` row of each named agent the file, its overrides and the looprails it runs name, after `--set @<name>` pins. A row pinned out by `llm=<index>` is not checked.
 - Each harness, model, config and env is started once, however many rows and steps share it.
 - A step's line names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias.
@@ -192,9 +192,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - Its `llm` lists every row, `--set` applied: `index`, `provider`, `model`, `pinned`, `command` (the harness it resolves to), `config`, `checked`, `ok`, `error` and `note`.
 - A row has `ok` only when `checked` is true. A row `--set @<name> llm=<index>` leaves out has no `ok` and no `error`, and its `note` names the pin.
 - `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
-- Fields may be added later. None is renamed or removed.
-- An empty array is `[]`, never `null`.
-- The warnings go to stderr.
+- Fields may be added later. None is renamed or removed. An empty array is `[]`, never `null`. The warnings go to stderr.
 - Without `--json`, it can print the [telemetry notice](telemetry.md#the-first-run-notice) on stderr.
 
 ## render
@@ -208,15 +206,13 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 | `--out <file>` | Writes the page to the file. Opens nothing.                          |
 
 - The page opens with `$BROWSER`, else `xdg-open` (Linux, with a display) or `open` (macOS). If none opens it, `render` serves it on `http://127.0.0.1:<port>/` until Ctrl-C.
-- Picking a step shows what it reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written.
-- The address names the step, so you can link to it.
+- Picking a step shows what it reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written. The address names the step, so you can link to it.
 - `--raw` and `--out` together are exit 2.
-- A file that does not load prints `validate`'s errors on stderr and exits 2, before anything is written.
+- A file that does not load prints `validate`'s errors on stderr and exits 2, before anything is written. At a terminal, without `--raw` or `--out`, a file of an older spec major, or one it runs, first gets [the offer to update it](migrate.md#the-offer-to-update), and once updated is drawn. On a folder, the files that do not load get one offer together.
 
 Given a folder, `render` draws its `.toml` and `.json` files on one page, with an index and a chooser.
 
-- Subfolders are left out. The page is named after the folder.
-- A file that does not load is listed with its errors, which also go to stderr.
+- Subfolders are left out. The page is named after the folder. A file that does not load is listed with its errors, which also go to stderr.
 - With no argument, it draws the current directory's `.agents/looprails`, and exits 2 when there is none.
 
 The Line view shows how the steps run. The Setup view shows their configuration.
@@ -259,6 +255,10 @@ The Line view shows how the steps run. The Setup view shows their configuration.
 - **Step details.** A stop's link to every detail opens the step's card (`#<step>`) beside a searchable list of the steps. `j` and `k` move between steps, and `Esc` or Back returns to the Line.
 - **Chooser.** On a folder's page, the looprail's name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.
 - **Theme.** The sun or moon button switches between light and dark. The page starts from the device's theme and remembers the choice in the browser's `localStorage`, as `looprail-theme`.
+
+## migrate
+
+`looprail migrate <looprail | folder>` shows the update of a looprail of an older spec, and of the looprails it runs, to the spec this looprail reads, and with `--write` makes it. [Migrating a looprail](migrate.md) gives its flags, what it prints, what `--json` holds, and the offer `validate`, `doctor` and `render` make at a terminal.
 
 ## spec
 
