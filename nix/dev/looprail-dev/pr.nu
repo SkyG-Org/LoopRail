@@ -1,5 +1,5 @@
 # A branch's pull request, from opening it to its merge.
-use shared.nu [root git-locked work-branch push-branch commit-message]
+use shared.nu [root git-locked work-branch push-branch commit-message branch-ticket]
 
 export def "main pr" [] { help main pr }
 
@@ -41,7 +41,8 @@ export def "main pr open" [
 #
 # The merge commit's subject is commit-message of "Merge pull request #<M>":
 # on a branch with a recorded ticket, `(issue-N): <title> - Merge pull request
-# #<M> (#N)`. Fails unless GitHub reports the pull request MERGED afterwards. Then deletes
+# #<M> (#N)`. With no ticket recorded, GitHub's default subject is kept. Fails
+# unless GitHub reports the pull request MERGED afterwards. Then deletes
 # the branch on origin by its full ref, unless GitHub already did. The local
 # branch is kept for `worktree remove`.
 export def "main pr merge" [
@@ -52,7 +53,11 @@ export def "main pr merge" [
   push-branch $top
   let pr = ^gh pr view $url --json isDraft,number | from json
   if $pr.isDraft { ^gh pr ready $url }
-  ^gh pr merge $url --merge --subject (commit-message $top $"Merge pull request #($pr.number)")
+  if (branch-ticket $top) == null {
+    ^gh pr merge $url --merge
+  } else {
+    ^gh pr merge $url --merge --subject (commit-message $top $"Merge pull request #($pr.number)")
+  }
   let state = ^gh pr view $url --json state | from json | get state
   if $state != "MERGED" {
     error make --unspanned { msg: $"($url) is ($state | str lowercase) after the merge, not merged." }
