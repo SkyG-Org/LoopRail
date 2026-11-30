@@ -30,7 +30,9 @@
 // showed. Once the run took an answer the shell's toast says what was sent,
 // and the modal moves on to the next open request in arrival order that
 // the person has not closed and that waits for no answer already sent,
-// whatever its kind, else closes. While an answer is in flight the modal is
+// whatever its kind, else closes; when the request closes before the reply
+// comes, the modal moves on as it closes and the reply then only toasts.
+// While an answer is in flight the modal is
 // busy the shell's way, so Esc still closes it; a refused answer gives the
 // buttons back and shows its error in the modal. looprail-answer for the
 // path of a request opens its modal, or, while any modal or dialog is open,
@@ -59,7 +61,11 @@
 //   c.modal        The request modal of the shell.
 //   c.busyChanged() Called when c.busy changes, to draw its row again.
 //   c.sent(what)   Called once the run took the answer: what is what the
-//                  toast says was sent.
+//                  toast says was sent. It is called even when the request
+//                  closed before the reply came.
+//   c.posting      Set true by the drawer while an answer is in flight.
+//                  When the request closes then, its answer was taken: the
+//                  modal moves on at once, as it does after a reply.
 //   c.close()      Closes the modal without an answer.
 //
 // and give for it fill(c), update(c, r), first(c), where focus lands, and
@@ -336,10 +342,12 @@ window.looprailRequests = (function () {
   function post(c, body, what) {
     if (c.busy || !answerable(c.r)) return;
     setBusy(c, true);
+    c.posting = true;
     say(c, '');
     live.answer(c.r.id, body).then(function (res) {
-      if (!c.alive()) return;
       if (res.status >= 200 && res.status < 300) { delete drafts[c.r.id]; delete kept[c.r.id]; c.sent(what); return; }
+      c.posting = false;
+      if (!c.alive()) return;
       setBusy(c, false);
       var b = res.body || {};
       say(c, b.error || 'The run refused the answer (' + res.status + ').');
@@ -417,7 +425,7 @@ window.looprailRequests = (function () {
     c.close = function () { if (c.shows()) modal.close(false, 'dismiss'); };
     c.sent = function (what) {
       shell().toast('Sent: ' + what + '.');
-      if (c.shows()) moveOn(r.id);
+      if (modal && modal.isOpen() && openId === r.id) moveOn(r.id);
     };
     c.drawer = drawerOf(r);
     c.drawer.fill(c);
@@ -449,6 +457,7 @@ window.looprailRequests = (function () {
   function paint() {
     if (!box) return;
     var m = shell(), open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set(), again = false;
+    var was = openId === null ? null : reqs.get(openId);
     others.forEach(function (r) {
       ids.add(r.id);
       var c = reqs.get(r.id);
@@ -464,9 +473,11 @@ window.looprailRequests = (function () {
     paintBar(fs);
     box.hidden = open.length === 0;
     // The modal closes once its request does, and shows a request drawn
-    // again anew.
+    // again anew. A request that closes while its answer is in flight was
+    // answered: the closed event can come before the reply, so the modal
+    // moves on now, and the reply then only toasts.
     if (modal && modal.isOpen() && openId !== null) {
-      if (!reqs.get(openId)) modal.close(true);
+      if (!reqs.get(openId)) { if (was && was.posting) moveOn(openId); else modal.close(true); }
       else if (again) { mount(); modal.focusIn(); }
     }
     if (!m) return;
