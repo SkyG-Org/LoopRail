@@ -153,6 +153,7 @@ Each turn of the operator takes a slot of its own limit key, `operator`, which a
 
 - Beyond them it makes one investigation per failure, one short turn for the notes of up to ten steps, and one fix step per failure. A step that fails again after a person's retry has a new failure.
 - A turn that runs out of budget is ended with a give-up that holds what it has so far.
+- A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. See [Its sessions](#its-sessions).
 - The token cap counts the investigation's own session, which starts with it, so an investigation late in a long run has the whole cap.
 
 ## Its sessions
@@ -170,7 +171,8 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 - The first prompt of a session holds the brief, then a digest looprail writes with no model call, then the turn's own prompt; later prompts hold only the turn's. The digest holds the run's title, the steps and their status, the most recent notes, the result of each earlier investigation for an investigation or an answer, and the open questions, each cut, and says the older notes are in `operator/notes.md`.
 - An investigation and a person's question each get a new session. A notes session takes up to 8 turns, and is replaced sooner once its context passes half of the model's window, for a harness that reports the window.
 - The "run started" turn, which sets the title unless a person's stands, goes first in the notes lane; other lanes may start before it ends.
-- A turn that ends on a harness or permission error closes its session, and a new session takes it once more. A turn that fails twice is recorded as failed in its `turn.json`, and the operator goes on; an investigation's failure question then stands as it does with no operator.
+- A call the operator's session may not make, a write, a command or a tool outside its tool server, costs the agent that call only: the agent sees it fail and goes on, and a turn that asks for up to 5 of them still finishes its note, answer or investigation, and is not recorded as failed. Each refused call is a line of the turn's transcript, and an investigation lists them in "the access it did not have". A turn that asks for a sixth ends at once, as a give-up that holds what it has so far and lists the refused calls, with no session close and no second try.
+- A turn that ends on a harness error closes its session, and a new session takes it once more. A turn that fails twice is recorded as failed in its `turn.json`, and the operator goes on; an investigation's failure question then stands as it does with no operator.
 - A session that fails to start is tried again after a short wait, which grows with each failed try in a row.
 - The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
 - A session whose harness compacts its conversation goes on through it. The compaction shows as a `looprail` line of the turn it happened in, or of the session's next turn when it happened between turns. [When a harness compacts](agent-setup.md#when-a-harness-compacts) has each harness's settings.

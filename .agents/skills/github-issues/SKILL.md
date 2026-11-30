@@ -33,8 +33,16 @@ Every issue is tracked on the [Looprails: Roadmap project](https://github.com/or
 | --- | --- |
 | Follow Up | Work identified while reviewing or implementing a ticket. |
 | Needs Scoping | An idea needs clarification. |
+| Community | An issue filed by a person other than a maintainer. |
 | Ready for Work | The scope is clear and the ticket awaits scheduling or a dependency. |
 | Planned Next (Simple) | A person schedules a ticket one coder can complete in one pull request. |
 | Planned Next (Complex) | A person schedules a larger ticket that will land in one pull request. |
+
+The file-issue looprail puts every issue it files on the project, whatever its type, and sets its Status; first match wins:
+
+1. Community, when the GitHub login that files it is neither `asosnovsky` nor `hermenix`, compared without regard to case.
+2. Follow Up, for the type `follow-up`.
+3. Needs Scoping, for the type `needs-scoping` or an issue its readiness agent rates not complete enough to implement as written.
+4. Ready for Work, for an issue the agent rates complete: its Summary, Why, Where, Proposal and Acceptance criteria are present and concrete, with no open decision left to a person.
 
 A `needs-scoping` or `follow-up` issue still takes the body headings above, as far as what is known allows. Say in `## Summary` what is not known yet.
