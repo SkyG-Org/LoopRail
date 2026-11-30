@@ -17,9 +17,11 @@ looprail-dev branch commit <message> [--issue <n>] [--push]
 looprail-dev branch start [--base <rev>] [--message <msg>]
 looprail-dev worktree add <branch> [root] [--base <ref>] [--issue <n> --title <t>]
 looprail-dev worktree remove <path> [--into <ref>]
-looprail-dev ticket read <issue> [root] [--base <branch>] [--prefix <name>]
+looprail-dev ticket read <issue> [root] [--base <branch>] [--prefix <name>] [--reuse <branch>]
+looprail-dev ticket pr <issue>
 looprail-dev pr open <issue> <title> [--base <branch>] [--empty]
 looprail-dev pr merge <url>
+looprail-dev pr scrap <url> [--comment <text>]
 looprail-dev scope read [task] [--issue <n>]
 looprail-dev scope print|issues|link [source] --title <t> --summary <s> [--parent <n>]
 looprail-dev wave open <waves> [--base <branch>]
@@ -47,13 +49,15 @@ See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-
 
 `ticket read`, `worktree`, `branch commit` and `pr` are the git and GitHub steps of `.agents/looprails/single-ticket.toml`. Every push names the full refspec, so none can reach main. `--base` on `ticket read` and `pr open` aims a change at another branch than main, whose pull request has no closing keyword; `worktree remove --into` checks that branch for the merge instead of origin/main, and `pr open --empty` commits an empty commit for a branch with none yet. `.agents/looprails/single-ticket-wave.toml` uses them.
 
+`ticket pr` finds the open pull request an issue already has, into any branch, for single-ticket to ask a person whether to reuse it. `ticket read --reuse <branch>` continues on that branch: the worktree starts from `origin/<branch>`, and its `catch_up` item has merge-main.toml merge the base in with `resolve` before the work starts. `pr open` moves a kept pull request to `--base` when it goes elsewhere. `pr scrap` closes a pull request a person chose not to reuse and deletes its branch on origin and here, with its worktree.
+
 `worktree add --issue --title` records the issue on the branch, and every commit `looprail-dev` makes there but the merge of origin/main then starts with `(issue-<n>): <title>` and ends with `(#<n>)`, through `commit-message` in `shared.nu`; `branch commit --issue` only names the issue on a branch with none recorded. "Environment" in `docs/development.md` gives the format.
 
 `scope` holds the long steps of `.agents/looprails/plan-waves.toml`: `read` the task, `print` (with `--record`) checks the planner's plan, `issues` lists the issues that file it and `link` makes them sub-issues. With `--parent <n>` they file no parent and nest the waves under issue `n`.
 
 `wave report` writes the report of `.agents/looprails/wave-tickets.toml`: each wave's tickets and whether they are closed. `wave open` lists the tickets not landed; with `--base <branch>` other than main, a ticket is landed once its pull request into that branch is merged, not when its issue closes. Its other steps are `gh` and `jq` inline.
 
-`merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix.
+`merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix. With its `resolve` input, merge-main.toml runs the coder on that itself and commits the finished merge.
 
 After a change to `nix/dev/looprail-dev/*.nu`, re-enter `nix develop`: "Environment" in `docs/development.md` says why.
 

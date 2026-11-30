@@ -90,6 +90,10 @@ export extern "looprail-dev ticket read" [
   root?: string
   --base: string
   --prefix: string
+  --reuse: string
+]
+export extern "looprail-dev ticket pr" [
+  issue: int
 ]
 export extern "looprail-dev pr" []
 export extern "looprail-dev pr open" [
@@ -100,6 +104,10 @@ export extern "looprail-dev pr open" [
 ]
 export extern "looprail-dev pr merge" [
   url: string
+]
+export extern "looprail-dev pr scrap" [
+  url: string
+  --comment: string
 ]
 export extern "looprail-dev scope" []
 export extern "looprail-dev scope read" [
