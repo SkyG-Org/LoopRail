@@ -17,6 +17,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 )
@@ -198,7 +199,26 @@ func (w *watcher) changes(run *model.Run) {
 		key := questionLabel(q) + "\x00" + q.Ask
 		if !w.asked[key] {
 			w.asked[key] = true
-			w.line(run, "%s asks: %s (answer it in the harness)", questionLabel(q), firstLine(q.Ask))
+			if aq, ok := agentQuestionOf(q); ok {
+				w.line(run, "%s's agent asks a %s question: %s (answer: %s)", questionLabel(q), aq.Kind, firstLine(q.Ask), rundir.AnswerCommand(w.dir, q.ID, aq.Kind, q.Choices))
+				if len(aq.Options) > 0 {
+					w.line(run, "%s  options: %s", questionLabel(q), optionList(aq.Options))
+				}
+			} else {
+				w.line(run, "%s asks: %s (answer it in the harness)", questionLabel(q), firstLine(q.Ask))
+			}
+		}
+		// The proposal comes with a revision of the question, under its id.
+		if p := q.Proposal; p != nil && !w.asked["\x00proposal\x00"+q.ID] {
+			w.asked["\x00proposal\x00"+q.ID] = true
+			text := "it proposes"
+			if p.Value != nil {
+				text += " " + rundir.JSONText(p.Value)
+			}
+			if p.Text != "" {
+				text += ", with: " + firstLine(p.Text)
+			}
+			w.line(run, "%s  operator: %s; a person decides", questionLabel(q), text)
 		}
 		// The response comes with a revision of the question, under its id.
 		if r := responseOf(q); r != nil && !w.asked["\x00response\x00"+q.ID] {
@@ -274,6 +294,12 @@ func (w *watcher) draw(run *model.Run) {
 			fmt.Fprintf(&b, "  %s: %s\n", questionLabel(q), q.Ask)
 			for _, l := range term.ResponseLines(responseOf(q)) {
 				b.WriteString("    " + l + "\n")
+			}
+			if aq, ok := agentQuestionOf(q); ok {
+				for _, l := range aq.Lines() {
+					b.WriteString("    " + l + "\n")
+				}
+				fmt.Fprintf(&b, "    answer: %s\n", rundir.AnswerCommand(w.dir, q.ID, aq.Kind, q.Choices))
 			}
 		}
 	}
@@ -383,6 +409,37 @@ func responseOf(q *model.Request) *events.OperatorResponse {
 		return nil
 	}
 	return q.Failure.Operator
+}
+
+// agentQuestionOf is what q shows besides its ask, and whether a step's
+// agent asks it.
+func agentQuestionOf(q *model.Request) (rundir.AgentQuestion, bool) {
+	if q.Source != events.SourceAgent {
+		return rundir.AgentQuestion{}, false
+	}
+	aq := rundir.AgentQuestion{Kind: rundir.KindOf(q.QuestionKind), Schema: q.Schema, Default: q.Default}
+	for _, o := range q.Options {
+		aq.Options = append(aq.Options, engine.Option{ID: o.ID, Label: o.Label, Description: o.Description})
+	}
+	for _, a := range q.Attachments {
+		aq.Attachments = append(aq.Attachments, engine.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
+	}
+	if p := q.Proposal; p != nil {
+		aq.Proposal = &engine.Proposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
+	}
+	return aq, true
+}
+
+// optionList is the options' ids, each with its label, on one line.
+func optionList(options []engine.Option) string {
+	parts := make([]string, len(options))
+	for i, o := range options {
+		parts[i] = o.ID
+		if o.Label != "" {
+			parts[i] += " (" + o.Label + ")"
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 func questionLabel(q *model.Request) string {

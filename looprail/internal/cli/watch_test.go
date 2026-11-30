@@ -475,3 +475,40 @@ func TestWatchPrintsALineForANoteAndAResponse(t *testing.T) {
 		}
 	}
 }
+
+// A step's agent's question shows its kind, its options, the operator's
+// proposal and the looprail answer command, on the screen and as lines.
+func TestWatchShowsAnAgentsQuestion(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	run := startEvents(t, dir, "wf", "code")
+	run.step("code", engine.Running)
+	run.emit(events.Question{Event: "question", ID: "q1", Step: "code", Ask: "Which part?", Choices: []string{"api", "ui"},
+		Source: events.SourceAgent, Kind: engine.QuestionChoice, Options: []events.Option{{ID: "api", Label: "The API"}, {ID: "ui"}},
+		Proposal: &events.Proposal{Value: "api", Evidence: "the plan names it"}})
+	answer := "looprail answer " + dir + " --id q1 <api | ui> [text]"
+
+	var out lockedBuffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	screen := &watcher{dir: dir, out: &out, live: true, poll: 5 * time.Millisecond}
+	code := make(chan int, 1)
+	go func() { code <- screen.run(ctx) }()
+	waitfor.WaitFor(t, "the agent's question on the screen", func() bool {
+		screens := strings.Split(out.String(), "\x1b[H\x1b[J")
+		return strings.Contains(screens[len(screens)-1], "  code: Which part?\n    kind: choice (answer with one option's id, or decline)\n"+
+			"    options:\n      - api: The API\n      - ui\n    the operator proposes: \"api\" (it proposes; a person decides)\n"+
+			"      evidence: the plan names it\n    answer: "+answer+"\n")
+	})
+	cancel()
+	<-code
+
+	w := startWatch(t, dir)
+	waitfor.WaitFor(t, "the agent's question as lines", func() bool {
+		got := w.out.String()
+		return strings.Contains(got, "code's agent asks a choice question: Which part? (answer: "+answer+")\n") &&
+			strings.Contains(got, "code  options: api (The API), ui\n") &&
+			strings.Contains(got, "code  operator: it proposes \"api\"; a person decides\n")
+	})
+	run.done(0, rundir.EndPassed)
+	w.exit(t)
+}
