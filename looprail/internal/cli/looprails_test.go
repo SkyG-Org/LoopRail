@@ -426,12 +426,23 @@ func TestHelloProvidersLooprail(t *testing.T) {
 	}
 
 	bin := t.TempDir()
-	fake := "#!/bin/sh\ncase $1 in\ndoctor) echo 'FAIL  hello: agent hello: no llm row started: llm[1]: codex-acp: not on PATH'; exit $DOCTOR ;;\nrun) exit $RUN ;;\nstatus) echo '    error: the files differ' ;;\nesac\n"
+	// DOCTOR is doctor's exit code. With 1 it prints the line of a backend
+	// that is not set up, with 3 it exits 1 with another FAIL line, and with
+	// 2 it prints an error to stderr, as it does when the file does not load.
+	// run exits 2 without --fresh, as the real one does on an earlier check's
+	// checkpoint when unattended.
+	fake := "#!/bin/sh\ncase $1 in\ndoctor) case $DOCTOR in\n" +
+		"1) echo 'FAIL  hello: agent hello: no llm row started: llm[1]: codex-acp: not on PATH' ;;\n" +
+		"2) echo 'looprail: unknown agent @hello' >&2 ;;\n" +
+		"3) echo 'FAIL  nix: not on PATH'; exit 1 ;;\nesac\nexit $DOCTOR ;;\n" +
+		"run) case \" $* \" in *\" --fresh \"*) exit $RUN ;; esac; exit 2 ;;\nstatus) echo '    error: the files differ' ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(bin, "looprail"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct{ doctor, run, want string }{
 		{"1", "0", "status=skipped\nreason=codex-acp: not on PATH\n"},
+		{"2", "0", "status=failed\nreason=looprail doctor exited 2: looprail: unknown agent @hello"},
+		{"3", "0", "status=failed\nreason=looprail doctor exited 1:  FAIL  nix: not on PATH"},
 		{"0", "0", "status=passed\n"},
 		{"0", "1", "status=failed\nreason=the files differ (run folder "},
 	} {
