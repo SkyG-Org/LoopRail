@@ -1,0 +1,378 @@
+# ===============
+# General Data
+# ===============
+#
+# Reads and closes the follow-ups of the Looprails: Roadmap project
+# (https://github.com/orgs/SkyG-Org/projects/15) and files the grouped issues
+# through file-issue.toml, so gh needs the project scope.
+[metadata]
+name = "merge_followups"
+description = "Merges the open follow-up issues on the Looprails: Roadmap project into fewer, grouped issues: verifies each follow-up's findings against origin/main, groups the ones that still apply into what one pull request can do, files each group as a needs-scoping issue once a person agrees, closes the follow-ups it merged and those found obsolete, and writes a report."
+spec_version = "1.0.0"
+
+[config]
+enable_nix = true
+
+[limits.agent.claude-agent-acp]
+max_parallel = 8
+
+[limits.agent.grok]
+max_parallel = 8
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.followup-verifier]
+lifetime = "item"
+llm = [
+  { provider = "claude", model = "sonnet" },
+  { provider = "grok", model = "grok-4.7" },
+]
+
+[agents.followup-grouper]
+lifetime = "step"
+llm = [
+  { provider = "claude", model = "fable", config = { effort = "high" } },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = { reasoning_effort = "high" }
+  },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.findings]
+description = "The findings of the follow-ups that still apply on origin/main, each with its issue, the finding and its file:line evidence."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["issue", "finding", "evidence"],
+    properties = {
+      issue = { type = "integer" },
+      finding = { type = "string" },
+      evidence = { type = "string" }
+    }
+  }
+}
+
+[state.dropped]
+description = "The findings of the follow-ups that no longer apply on origin/main, each with its issue, the finding and the reason."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["issue", "finding", "reason"],
+    properties = {
+      issue = { type = "integer" },
+      finding = { type = "string" },
+      reason = { type = "string" }
+    }
+  }
+}
+
+[state.groups]
+description = "The grouper's groups of findings one pull request can do together, each with its key, title, area, summary and findings, every finding of findings in exactly one."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["key", "title", "area", "summary", "findings"],
+    properties = {
+      key = { type = "string" },
+      title = { type = "string" },
+      area = {
+        type = "string",
+        enum = [
+          "engine",
+          "spec",
+          "cli",
+          "web",
+          "mcp",
+          "agents",
+          "install",
+          "telemetry",
+          "docs",
+          "repo-quality"
+        ]
+      },
+      summary = { type = "string" },
+      findings = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["issue", "finding"],
+          properties = {
+            issue = { type = "integer" },
+            finding = { type = "string" }
+          }
+        }
+      }
+    }
+  }
+}
+
+[state.group_problems]
+description = "What was wrong with the grouper's last groups, one line each; empty when they were valid."
+schema = { type = "array", items = { type = "string" } }
+
+[state.filed]
+description = "The issue file-issue.toml filed for each group, with the group's key, the issue's number and link, and the open issues it overlaps."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["key", "number", "url", "related"],
+    properties = {
+      key = { type = "string" },
+      number = { type = "integer" },
+      url = { type = "string" },
+      related = { type = "string" }
+    }
+  }
+}
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.collect]]
+kind = "shell"
+description = "Lists the open issues whose project Status is Follow Up, and checks out origin/main, freshly fetched, on a detached HEAD under .worktrees to verify them against."
+run = ["looprail-dev followup list > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  items = {
+    description = "The open follow-ups, each with its issue number and title.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["issue", "title"],
+        properties = {
+          issue = { type = "integer" },
+          title = { type = "string" }
+        }
+      }
+    }
+  },
+  worktree = {
+    description = "The path of the detached checkout of origin/main.",
+    schema = { type = "string", minLength = 1 }
+  },
+  main_sha = {
+    description = "The origin/main commit the checkout is at.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
+[[step.verify]]
+kind = "agent"
+description = "The verifier splits each follow-up into its findings and checks each one against origin/main, changing nothing, and adds those that still apply to the state's findings and the others to its dropped."
+needs = ["collect"]
+for_each = "{{ steps.collect.outputs.items }}"
+cwd = "{{ steps.collect.outputs.worktree }}"
+agent = { name = "followup-verifier" }
+brief = "briefs/followup-verify.md"
+outputs = {
+  relevant = {
+    description = "The follow-up's findings that still apply on origin/main, each with its issue, the finding and its file:line evidence.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["issue", "finding", "evidence"],
+        properties = {
+          issue = { type = "integer" },
+          finding = { type = "string", minLength = 1 },
+          evidence = { type = "string", minLength = 1 }
+        }
+      }
+    }
+  },
+  dropped = {
+    description = "The follow-up's findings that no longer apply on origin/main, each with its issue, the finding and a one-line reason.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["issue", "finding", "reason"],
+        properties = {
+          issue = { type = "integer" },
+          finding = { type = "string", minLength = 1 },
+          reason = { type = "string", minLength = 1 }
+        }
+      }
+    }
+  }
+}
+state_update = {
+  append = [
+    { findings = "{{ outputs.relevant }}" },
+    { dropped = "{{ outputs.dropped }}" },
+  ]
+}
+
+[[step.group]]
+kind = "agent"
+description = "The grouper reads the state's findings and sets its groups to the findings one pull request can do together, every finding in exactly one group, proposing no solution."
+needs = ["verify"]
+cwd = "{{ steps.collect.outputs.worktree }}"
+agent = { name = "followup-grouper" }
+brief = "briefs/followup-group.md"
+outputs = {
+  groups = {
+    description = "How many groups the grouper set.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[[step.check-groups]]
+kind = "shell-gate"
+description = "Passes when every finding is in exactly one group, the keys are unique and every area is one file-issue.toml takes, recording what is wrong in the state's group_problems and sending the grouper back otherwise."
+needs = ["group"]
+run = [
+  "looprail-dev followup check --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
+]
+accept_exit = [0]
+on_fail = "group"
+max_loops = 3
+outputs = {
+  summary = {
+    description = "The plan as Markdown: each group with the issues it merges, then the issues whose findings were all dropped, which are closed as obsolete; empty when the groups are not valid.",
+    schema = { type = "string" }
+  },
+  problems = {
+    description = "What is wrong with the groups, one line each; empty when they are valid.",
+    schema = { type = "array", items = { type = "string" } }
+  }
+}
+state_update = { set = { group_problems = "{{ outputs.problems }}" } }
+
+[[step.approve]]
+kind = "human"
+description = "Asks a person, with the plan, whether to file the groups and close the follow-ups they merge and those found obsolete."
+needs = ["check-groups"]
+ask = "{{ steps.check-groups.outputs.summary }}\n\nAnswer file to file each group as a needs-scoping issue and close the follow-ups above, or stop to change nothing."
+choices = ["file", "stop"]
+
+[[step.items]]
+kind = "shell"
+description = "Turns each group into the inputs file-issue.toml takes: a needs-scoping issue, filed without asking about overlaps, whose body holds the summary, why, where, the findings linked to their follow-ups and a proposal not scoped yet."
+needs = ["approve"]
+run = [
+  "looprail-dev followup items {{ steps.approve.outputs.answer }} --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  items = {
+    description = "The issues to file, as file-issue.toml takes them, each with its group's key.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["key", "title", "body", "area", "type", "ask_on_duplicates"],
+        properties = {
+          key = { type = "string" },
+          title = { type = "string" },
+          body = { type = "string" },
+          area = {
+            type = "string",
+            enum = [
+              "engine",
+              "spec",
+              "cli",
+              "web",
+              "mcp",
+              "agents",
+              "install",
+              "telemetry",
+              "docs",
+              "repo-quality"
+            ]
+          },
+          type = { type = "string", enum = ["needs-scoping"] },
+          ask_on_duplicates = { type = "boolean" }
+        }
+      }
+    }
+  }
+}
+
+[[step.file]]
+kind = "looprail"
+description = "Files each group through file-issue.toml, which rates its effort and priority, labels it chore and needs: scoping and puts it in the Needs Scoping column."
+needs = ["items"]
+for_each = "{{ steps.items.outputs.items }}"
+looprail = ".agents/looprails/file-issue.toml"
+
+[[step.record]]
+kind = "shell"
+description = "Appends each group's key with the number, link and related issues of the issue filed for it to the state's filed, which a looprail step's state_update cannot build from its item and outputs."
+needs = ["file"]
+for_each = "{{ steps.file.outputs }}"
+run = [
+  "looprail-dev followup record {{ each.key }} {{ each.number }} {{ each.url }} {{ each.related }}"
+]
+
+[[step.close]]
+kind = "shell"
+description = "Labels every new issue merged-followup, closes each follow-up whose findings were merged as not planned with a comment naming the issues they went into, and closes each one found obsolete as completed with the dropped findings and why, skipping what is closed or labelled already."
+needs = ["record"]
+run = [
+  "looprail-dev followup close --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  closed = {
+    description = "How many follow-ups are closed, merged or obsolete.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[[step.report]]
+kind = "shell"
+description = "Writes a Markdown report to .tmp/merge-followups/<UTC timestamp>.md: the origin/main commit, each new issue with the follow-ups merged into it, the follow-ups closed as obsolete with why, and each new issue's potential duplicates."
+needs = ["close"]
+run = [
+  "looprail-dev followup report --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  file = {
+    description = "The path of the report.",
+    schema = { type = "string", minLength = 1 }
+  },
+  filed = {
+    description = "How many issues were filed.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[[step.cleanup]]
+kind = "shell"
+description = "Removes the detached checkout of origin/main."
+needs = ["report"]
+run = ["looprail-dev worktree remove {{ steps.collect.outputs.worktree }}"]
+
+[outputs.report]
+description = "The path of the report, which lists the new issues with the follow-ups they merge, the follow-ups closed as obsolete and the potential duplicates."
+from = "{{ steps.report.outputs.file }}"
+
+[outputs.filed]
+description = "How many issues were filed."
+from = "{{ steps.report.outputs.filed }}"
+
+[outputs.closed]
+description = "How many follow-ups were closed, merged or obsolete."
+from = "{{ steps.close.outputs.closed }}"

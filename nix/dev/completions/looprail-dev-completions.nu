@@ -141,3 +141,26 @@ export extern "looprail-dev wave report" [
   waves: string
   --base: string
 ]
+export extern "looprail-dev followup" []
+export extern "looprail-dev followup list" [
+  root?: string
+]
+export extern "looprail-dev followup check" [
+  --sha: string
+]
+export extern "looprail-dev followup items" [
+  answer: string
+  --sha: string
+]
+export extern "looprail-dev followup record" [
+  key: string
+  number: int
+  url: string
+  related?: string
+]
+export extern "looprail-dev followup close" [
+  --sha: string
+]
+export extern "looprail-dev followup report" [
+  --sha: string
+]
