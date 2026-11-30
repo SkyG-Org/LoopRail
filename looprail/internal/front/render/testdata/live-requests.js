@@ -262,7 +262,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  key(document.activeElement, 'r');
  await answered({ id: 'f1', action: 'retry' }, 'R');
  await until(() => ov.hidden, 'the modal to close after its answer');
- check($('.lrq-toast').textContent === 'Sent: Retry review.' && $('.lrq-rowopen', row('f1')).textContent === 'Sending…', 'the toast says ' + $('.lrq-toast').textContent);
+ check($('.lm-toast').textContent === 'Sent: Retry review.' && $('.lrq-rowopen', row('f1')).textContent === 'Sending…', 'the toast says ' + $('.lm-toast').textContent);
  await send({ type: 'closed', id: 'f1' });
  check(bar.hidden && $('#requests').hidden && document.title === title, 'the closed failure stays in the bar, or the title');
 
