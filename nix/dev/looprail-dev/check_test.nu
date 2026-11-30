@@ -989,6 +989,7 @@ def "test every commit looprail-dev makes takes its message from commit-message,
 }
 
 def "test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it" [] {
+  hide-env --ignore-errors LOOPRAIL_CURRENT_RUN_DIR
   let top = repo
   let cache = ^mktemp -d -t looprail-cache.XXXXXX | str trim
   with-env { XDG_CACHE_HOME: $cache } {
@@ -1002,6 +1003,19 @@ def "test use-scratch-dir makes the scratch folder of the checkout when it is mi
     "kept" | save ($dir | path join old)
     assert equal (do { cd $top; main scratch }) $dir
     assert equal (ls $dir | length) 1 "main scratch emptied the scratch folder"
+  }
+  rm --recursive --force $top $cache
+}
+
+def "test use-scratch-dir keeps the temp folders of a looprail run and makes no scratch folder" [] {
+  let top = repo
+  let cache = ^mktemp -d -t looprail-cache.XXXXXX | str trim
+  let run = $cache | path join run
+  let vars = { XDG_CACHE_HOME: $cache, LOOPRAIL_CURRENT_RUN_DIR: $run, TMPDIR: ($run | path join tmp), GOTMPDIR: ($run | path join gotmp) }
+  with-env $vars {
+    let seen = do { cd $top; use-scratch-dir; [$env.TMPDIR $env.GOTMPDIR] }
+    assert equal $seen [($run | path join tmp) ($run | path join gotmp)]
+    assert (not (scratch-dir $top | path exists)) "use-scratch-dir made a scratch folder inside a run"
   }
   rm --recursive --force $top $cache
 }
@@ -1097,6 +1111,7 @@ def main [] {
     { name: "worktree add records the ticket, its commits carry it once, and worktree remove drops it", run: { test worktree add records the ticket, its commits carry it once, and worktree remove drops it } }
     { name: "every commit looprail-dev makes takes its message from commit-message, but the merge of origin/main", run: { test every commit looprail-dev makes takes its message from commit-message, but the merge of origin/main } }
     { name: "use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it", run: { test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it } }
+    { name: "use-scratch-dir keeps the temp folders of a looprail run and makes no scratch folder", run: { test use-scratch-dir keeps the temp folders of a looprail run and makes no scratch folder } }
     { name: "ticket read --reuse starts from the earlier branch and catches it up with the base first", run: { test ticket read --reuse starts from the earlier branch and catches it up with the base first } }
     { name: "ticket pr finds the pull requests of an issue by branch or body, never from a fork", run: { test ticket pr finds the pull requests of an issue by branch or body, never from a fork } }
     { name: "pr open names the issue in the body of a moved pull request the way its new base needs", run: { test pr open names the issue in the body of a moved pull request the way its new base needs } }
