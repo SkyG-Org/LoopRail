@@ -16,7 +16,7 @@ Set it to an absolute path and every project shares the folder.
 
 - `runs` and `statusline` then show all their runs.
 - `runs resume` finds a run's project from its `state.json`. `status --web` needs none: it draws the run from its events.
-- An `mcp` server lists only its own project's runs that left a checkpoint, [as they ended](../looprail/MCP.md). A global one, with `--global`, lists them all.
+- An `mcp` server lists only its own project's runs that left a checkpoint or that a process still runs, [as they ended or run](../looprail/MCP.md), and reports a run another process runs without controlling it. A global one, with `--global`, lists them all.
 
 ## What a run folder holds
 
@@ -236,7 +236,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 - `looprail mcp` holds `mcp.lock` while the runner of a run it started lives.
 - A record with no exit code and no lock held belongs to a process that died.
 - `status --watch` then says so, prints the command that continues the run, and exits 1.
-- `looprail mcp` lists the run as `interrupted`.
+- `looprail mcp` lists the run as `interrupted`, and never while a process still holds `run.lock` or `mcp.lock`: such a run belonging to another process is reported as running.
 
 ## Where the temp folders go
 

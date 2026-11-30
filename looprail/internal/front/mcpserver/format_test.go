@@ -201,3 +201,20 @@ func TestStatusSaysAStoppedInvestigationWasStopped(t *testing.T) {
 		t.Errorf("the stopped investigation shows as:\n%s", got)
 	}
 }
+
+func TestStatusOfARunAnotherProcessRunsSaysTheServerCannotAnswerIt(t *testing.T) {
+	st := supervisor.Status{ID: "code-1", Looprail: "code", Dir: "/runs/code-1", State: supervisor.NeedsInput, Foreign: true, PID: 42,
+		Note:    "run by process 42, which this server did not start",
+		Pending: []supervisor.Request{{ID: "q1", Kind: supervisor.KindQuestion, Step: "gate", Ask: "Go on?", Choices: []string{"retry", "stop"}}}}
+	var b strings.Builder
+	writeStatus(&b, st)
+	got := b.String()
+	for _, want := range []string{"Note: run by process 42", "looprail answer '/runs/code-1' <action> [text]", "this server cannot answer it"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("status lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "provide_looprail_input") {
+		t.Errorf("status offers provide_looprail_input for a run the server cannot answer:\n%s", got)
+	}
+}

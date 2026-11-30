@@ -173,10 +173,13 @@ type LimitedError struct {
 
 func (e *LimitedError) Error() string { return "the harness hit a usage limit: " + e.Msg }
 
-// PermissionError is a permission the session asked for and did not get.
+// PermissionError is a permission the session asked for and did not get, once
+// it asked for more calls it may not make than a turn lets it go on after.
+// Calls holds every call it was refused until then.
 type PermissionError struct {
-	Tool string
-	Why  string
+	Tool  string
+	Why   string
+	Calls []Refusal
 }
 
 func (e *PermissionError) Error() string {
@@ -211,6 +214,19 @@ type Turn struct {
 	Text  string
 	Stop  acp.StopReason
 	Usage Usage
+	// Refused is the calls the session was refused in the turn, in the order
+	// it asked for them. The agent saw each as a failed call and went on.
+	Refused []Refusal
+}
+
+// Refusal is a call the session asked for and may not make.
+type Refusal struct {
+	// Tool names the call, as the harness announced it.
+	Tool string
+	// Why says what the session may do instead.
+	Why string
+	// Ran is set when the call ran although it was rejected.
+	Ran bool
 }
 
 // Session is a started harness with one open session.
@@ -583,7 +599,9 @@ func isLimitError(err error) bool {
 // autonomous turn is live, the turn goes on until nothing is, and the last
 // autonomous turn's message is the last message; a wait that goes
 // IdleLimit with no update is a bgtask.IdleError. A permission the session
-// is refused ends the turn at once with a PermissionError. A usage limit is
+// is refused fails that call and lets the agent go on, and the turn's Refused
+// lists them. An agent that asks for more than gateRefusals refused calls ends
+// the turn with a PermissionError. A usage limit is
 // a LimitedError, also when the turn ends with end_turn and its last line is
 // a limit notice.
 func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
@@ -714,9 +732,11 @@ type client struct {
 	// fresh is set after a tool call, so the next text starts a new message.
 	fresh bool
 	usage Usage
-	// refused counts the calls a gate was refused in this turn, and banned
-	// holds those it may not make, so one that runs anyway fails the step.
-	refused int
+	// refused holds the calls a session was refused in this turn, and counted
+	// the index in it of each one that has an id. banned holds the calls it
+	// may not make.
+	refused []Refusal
+	counted map[acp.ToolCallId]int
 	banned  map[acp.ToolCallId]bool
 	// allowed holds the kinds a person allowed for the rest of the session,
 	// and permitted the calls they allowed. A call's announcement can arrive
@@ -744,8 +764,9 @@ type client struct {
 	lastUsed       int
 }
 
-// gateRefusals is how many calls a gate may be refused in one turn and go
-// on. An agent that keeps asking for what it may not do fails the step.
+// gateRefusals is how many calls a session may be refused in one turn and go
+// on. An agent that keeps asking for what it may not do ends the turn with a
+// PermissionError that lists them.
 const gateRefusals = 5
 
 func (c *client) begin(id acp.SessionId, refuse func(error)) {
@@ -754,14 +775,52 @@ func (c *client) begin(id acp.SessionId, refuse func(error)) {
 	c.id, c.refuse = id, refuse
 	c.text.reset()
 	c.fresh = false
-	c.refused, c.banned = 0, map[acp.ToolCallId]bool{}
+	c.refused, c.counted, c.banned = nil, map[acp.ToolCallId]int{}, map[acp.ToolCallId]bool{}
 }
 
 func (c *client) end() Turn {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.refuse = nil
-	return Turn{Text: c.text.String(), Usage: c.usage}
+	return Turn{Text: c.text.String(), Usage: c.usage, Refused: slices.Clone(c.refused)}
+}
+
+// refusal records a call the session was refused, once per id (a call with
+// no id is always new), and logs it. It returns the PermissionError that ends
+// the turn when the call is the one past gateRefusals, else nil. ran marks a
+// call that ran although it was rejected. c.mu must be held.
+func (c *client) refusal(id acp.ToolCallId, tool, why string, ran bool) error {
+	if i, ok := c.counted[id]; ok && id != "" {
+		if r := &c.refused[i]; ran && !r.Ran {
+			r.Ran = true
+			r.Why += ", and it ran without being allowed"
+			c.logf("looprail: %s ran although it was refused\n", r.Tool)
+		}
+		return nil
+	}
+	if c.counted == nil {
+		c.counted = map[acp.ToolCallId]int{}
+	}
+	if id != "" {
+		c.counted[id] = len(c.refused)
+	}
+	c.refused = append(c.refused, Refusal{Tool: tool, Why: why, Ran: ran})
+	n := len(c.refused)
+	if n <= gateRefusals {
+		c.logf("looprail: refused %s: %s; the agent goes on without it\n", tool, why)
+		return nil
+	}
+	c.logf("looprail: refused %s: %s; that is %d refused calls, so the turn ends\n", tool, why, n)
+	if n > gateRefusals+1 {
+		return nil
+	}
+	return &PermissionError{Tool: tool, Why: fmt.Sprintf("%s, and the agent asked for %d calls it may not make", why, n), Calls: slices.Clone(c.refused)}
+}
+
+func (c *client) logf(format string, args ...any) {
+	if c.log != nil {
+		fmt.Fprintf(c.log, format, args...)
+	}
 }
 
 func (c *client) fail(err error) {
@@ -841,43 +900,46 @@ func title(tc acp.ToolCallUpdate) string {
 }
 
 func (c *client) RequestPermission(ctx context.Context, p acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
-	want := []acp.PermissionOptionKind{acp.PermissionOptionKindAllowOnce, acp.PermissionOptionKindAllowAlways}
-	why := "the harness offered no option that allows it"
 	c.mu.Lock()
 	refused := c.readOnly && !c.gateMay(p.ToolCall.Kind, derefString(p.ToolCall.Title), p.ToolCall.Meta)
 	c.mu.Unlock()
 	if refused && c.personAllows(ctx, p.ToolCall) {
 		refused = false
 	}
+	why := "the harness offered no option that allows it"
 	if refused {
-		want, why = nil, c.gateOnly()
-		reject, ok := rejectOption(p.Options)
-		c.mu.Lock()
-		c.banned[p.ToolCall.ToolCallId] = true
-		c.refused++
-		n := c.refused
-		c.mu.Unlock()
-		if ok && n <= gateRefusals {
-			fmt.Fprintf(c.log, "looprail: refused %s: %s; the agent goes on without it\n", title(p.ToolCall), c.gateOnly())
-			return selected(reject), nil
-		}
-		if ok {
-			why = fmt.Sprintf("%s, and the agent asked for %d calls it may not make", c.gateOnly(), n)
-		}
-	}
-	for _, kind := range want {
-		for _, o := range p.Options {
-			if o.Kind == kind {
-				c.permit(p.ToolCall.ToolCallId)
-				return selected(o), nil
+		why = c.gateOnly()
+	} else {
+		for _, kind := range []acp.PermissionOptionKind{acp.PermissionOptionKindAllowOnce, acp.PermissionOptionKindAllowAlways} {
+			for _, o := range p.Options {
+				if o.Kind == kind {
+					c.permit(p.ToolCall.ToolCallId)
+					return selected(o), nil
+				}
 			}
 		}
 	}
-	c.fail(&PermissionError{Tool: title(p.ToolCall), Why: why})
-	if reject, ok := rejectOption(p.Options); ok {
-		return selected(reject), nil
+	// A call that is refused fails for the agent only: it gets the rejection
+	// and goes on, until it has been refused more calls than a turn allows.
+	c.mu.Lock()
+	if refused {
+		c.banned[p.ToolCall.ToolCallId] = true
 	}
-	return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Cancelled: &acp.RequestPermissionOutcomeCancelled{}}}, nil
+	err := c.refusal(p.ToolCall.ToolCallId, title(p.ToolCall), why, false)
+	c.mu.Unlock()
+	reject, ok := rejectOption(p.Options)
+	if !ok {
+		// With no way to reject it, the call can only cancel the turn.
+		if err == nil {
+			err = &PermissionError{Tool: title(p.ToolCall), Why: why}
+		}
+		c.fail(err)
+		return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Cancelled: &acp.RequestPermissionOutcomeCancelled{}}}, nil
+	}
+	if err != nil {
+		c.fail(err)
+	}
+	return selected(reject), nil
 }
 
 // permit records that a call was allowed. Its announcement may have come
@@ -1011,12 +1073,12 @@ func (c *client) update(n acp.SessionNotification) heard {
 		if isCompaction(&tc.Kind, tc.Title, tc.Meta) {
 			h.compactions = c.compactionCall(tc.ToolCallId, tc.Status, compactionFigures(tc.RawOutput, tc.Meta), true)
 		}
-		// A call is announced before its permission is asked. It fails the
-		// step only once it runs: a refused one is rejected and never does.
+		// A call is announced before its permission is asked. It counts as
+		// refused once it runs: a refused one is rejected and never does.
 		if c.readOnly && !c.permitted[tc.ToolCallId] && !c.gateMay(&tc.Kind, tc.Title, tc.Meta) {
 			c.banned[tc.ToolCallId] = true
-			if running(tc.Status) && c.refuse != nil {
-				c.refuse(&PermissionError{Tool: fmt.Sprintf("%q", tc.Title), Why: c.gateOnly()})
+			if running(tc.Status) {
+				c.refusedRan(tc.ToolCallId, fmt.Sprintf("%q", tc.Title))
 			}
 		}
 	case u.ToolCallUpdate != nil:
@@ -1028,8 +1090,8 @@ func (c *client) update(n acp.SessionNotification) heard {
 		} else if ended, ok := c.unfigured[up.ToolCallId]; ok {
 			h.compactions = c.lateFigures(up.ToolCallId, cmp.Or(derefStatus(up.Status), ended), figures)
 		}
-		if c.readOnly && c.banned[up.ToolCallId] && up.Status != nil && running(*up.Status) && c.refuse != nil {
-			c.refuse(&PermissionError{Tool: "tool call " + string(up.ToolCallId), Why: c.gateOnly() + ", and it ran without being allowed"})
+		if c.readOnly && c.banned[up.ToolCallId] && up.Status != nil && running(*up.Status) {
+			c.refusedRan(up.ToolCallId, "tool call "+string(up.ToolCallId))
 		}
 	case u.UsageUpdate != nil:
 		used := u.UsageUpdate.Used
@@ -1042,6 +1104,15 @@ func (c *client) update(n acp.SessionNotification) heard {
 		h.context, h.used, h.size = true, used, u.UsageUpdate.Size
 	}
 	return h
+}
+
+// refusedRan records a call a gate may not make that ran, which cannot be
+// taken back, as refused: the turn goes on until it has too many. c.mu must be
+// held.
+func (c *client) refusedRan(id acp.ToolCallId, tool string) {
+	if err := c.refusal(id, tool, c.gateOnly()+", and it ran without being allowed", true); err != nil && c.refuse != nil {
+		c.refuse(err)
+	}
 }
 
 // compactionCall records an update of a compaction call: its announcement,
@@ -1117,9 +1188,16 @@ func (c *client) ReadTextFile(_ context.Context, p acp.ReadTextFileRequest) (acp
 
 func (c *client) WriteTextFile(_ context.Context, p acp.WriteTextFileRequest) (acp.WriteTextFileResponse, error) {
 	if c.readOnly {
-		err := &PermissionError{Tool: "writing " + p.Path, Why: c.gateOnly()}
-		c.fail(err)
-		return acp.WriteTextFileResponse{}, err
+		// The agent gets an error for the write and goes on, as it does
+		// for a rejected call.
+		why := c.gateOnly()
+		c.mu.Lock()
+		err := c.refusal("", "writing "+p.Path, why, false)
+		c.mu.Unlock()
+		if err != nil {
+			c.fail(err)
+		}
+		return acp.WriteTextFileResponse{}, &PermissionError{Tool: "writing " + p.Path, Why: why}
 	}
 	if !filepath.IsAbs(p.Path) {
 		return acp.WriteTextFileResponse{}, fmt.Errorf("path must be absolute: %s", p.Path)

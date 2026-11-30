@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 )
@@ -31,6 +32,9 @@ type turnResult struct {
 	seconds float64
 	// ranOut says why the budget ended the turn, nil when it did not.
 	ranOut error
+	// refused is the calls the session was refused in the turn: the agent
+	// went on without them, so they are access it did not have.
+	refused []harness.Refusal
 	// cancelled is a turn whose caller or run stopped waiting for it, and
 	// stopped one a person stopped.
 	cancelled bool
@@ -136,9 +140,12 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	s.turns++
 	reply, err := s.out.Prompt(tctx, prompt)
 	limit.Stop()
+	for _, r := range reply.Refused {
+		tr.add("looprail", "refused "+r.Tool+": "+r.Why, false)
+	}
 	t.read()
 	res := turnResult{text: s.out.Hide(reply.Text), entries: t.all(), seconds: time.Since(start).Seconds(), turn: &rec,
-		tokens: engine.Tokens{In: reply.Usage.InputTokens, Out: reply.Usage.OutputTokens, Context: reply.Usage.ContextUsed}}
+		tokens: engine.Tokens{In: reply.Usage.InputTokens, Out: reply.Usage.OutputTokens, Context: reply.Usage.ContextUsed}, refused: reply.Refused}
 	cause := context.Cause(tctx)
 	switch {
 	case errors.Is(cause, errTurnTime) || errors.Is(cause, errTurnTokens):
@@ -147,12 +154,35 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 		res.stopped = true
 	case ctx.Err() != nil:
 		res.cancelled = true
+	case refusedOut(err) && !concluded(res.entries):
+		// An agent that kept asking for calls it may not make is given up on
+		// as one that ran out of budget: what it has so far stands. One that
+		// already responded has its response.
+		res.ranOut = errors.New(o.hide(refusedText(res.refused)))
+	case refusedOut(err):
 	case err != nil:
 		res.err = fmt.Errorf("turn %d: %w", turn.N, err)
 	case j.tokens > 0 && res.tokens.In+res.tokens.Out > j.tokens && !concluded(res.entries):
 		res.ranOut = errTurnTokens
 	}
 	return res
+}
+
+// refusedOut says err is the end of a turn whose agent asked for more calls
+// it may not make than a turn allows.
+func refusedOut(err error) bool {
+	var perr *harness.PermissionError
+	return errors.As(err, &perr)
+}
+
+// refusedText says what the calls a turn was refused cost it: the turn ended
+// because the agent kept asking for them.
+func refusedText(calls []harness.Refusal) string {
+	tools := make([]string, len(calls))
+	for i, c := range calls {
+		tools[i] = c.Tool
+	}
+	return fmt.Sprintf("the turn asked for %d calls it may not make: %s", len(calls), strings.Join(tools, ", "))
 }
 
 // concluded says the entries hold a respond or a give_up.
@@ -305,6 +335,9 @@ func (o *Operator) response(q *engine.Question, res turnResult) *engine.Operator
 		if rec == nil && resp.Answer != "" {
 			rec = &operator.Recommendation{Choice: resp.Answer, Feedback: resp.Feedback}
 		}
+	}
+	for _, c := range res.refused {
+		r.AccessMissing = append(r.AccessMissing, engine.AccessRequest{What: o.hide(c.Tool), Why: o.hide(c.Why)})
 	}
 	if give != nil {
 		r.LookedAt, r.RuledOut, r.WouldHelp = give.LookedAt, give.RuledOut, append(r.WouldHelp, give.WouldHelp...)
