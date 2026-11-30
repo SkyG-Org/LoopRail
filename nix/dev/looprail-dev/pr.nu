@@ -1,5 +1,5 @@
 # A branch's pull request, from opening it to its merge.
-use shared.nu [root git-locked work-branch push-branch]
+use shared.nu [root git-locked work-branch push-branch commit-message branch-ticket]
 
 export def "main pr" [] { help main pr }
 
@@ -8,7 +8,8 @@ export def "main pr" [] { help main pr }
 # The push names the full refspec, so it can only reach the branch. A pull
 # request the branch already has open is kept. A branch with no commit beyond
 # origin/<base> fails, since GitHub opens no pull request for it, unless --empty
-# makes an empty commit first. Into main the body is `Closes #<issue>`; into
+# makes an empty commit first: `(issue-N): <title> - Start (#N)` on a branch
+# with a recorded ticket, `Start <title> (#<issue>)` otherwise. Into main the body is `Closes #<issue>`; into
 # another branch, whose merge closes no issue, it is `Part of #<issue>`, with
 # no closing keyword. Prints {"url"}.
 export def "main pr open" [
@@ -24,7 +25,10 @@ export def "main pr open" [
     if not $empty {
       error make --unspanned { msg: $"($branch) has no commit beyond origin/($base), so there is nothing for a pull request." }
     }
-    ^git -C $top commit --quiet --no-verify --allow-empty -m $"Start ($title) \(#($issue)\)"
+    # A recorded ticket's prefix already names the title, so the message is
+    # only "Start" there, which avoids the title twice.
+    let start = if (branch-ticket $top) == null { $"Start ($title)" } else { "Start" }
+    ^git -C $top commit --quiet --no-verify --allow-empty -m (commit-message $top $start --issue=$issue)
   }
   push-branch $top
   let existing = ^gh pr view $branch --json url,state | complete
@@ -39,7 +43,10 @@ export def "main pr open" [
 
 # Push the branch, mark its pull request ready and merge it with a merge commit.
 #
-# Fails unless GitHub reports the pull request MERGED afterwards. Then deletes
+# The merge commit's subject is commit-message of "Merge pull request #<M>":
+# on a branch with a recorded ticket, `(issue-N): <title> - Merge pull request
+# #<M> (#N)`. With no ticket recorded, GitHub's default subject is kept. Fails
+# unless GitHub reports the pull request MERGED afterwards. Then deletes
 # the branch on origin by its full ref, unless GitHub already did. The local
 # branch is kept for `worktree remove`.
 export def "main pr merge" [
@@ -48,8 +55,13 @@ export def "main pr merge" [
   let top = root
   let branch = work-branch $top
   push-branch $top
-  if (^gh pr view $url --json isDraft | from json | get isDraft) { ^gh pr ready $url }
-  ^gh pr merge $url --merge
+  let pr = ^gh pr view $url --json isDraft,number | from json
+  if $pr.isDraft { ^gh pr ready $url }
+  if (branch-ticket $top) == null {
+    ^gh pr merge $url --merge
+  } else {
+    ^gh pr merge $url --merge --subject (commit-message $top $"Merge pull request #($pr.number)")
+  }
   let state = ^gh pr view $url --json state | from json | get state
   if $state != "MERGED" {
     error make --unspanned { msg: $"($url) is ($state | str lowercase) after the merge, not merged." }

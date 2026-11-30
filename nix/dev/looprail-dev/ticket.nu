@@ -25,7 +25,7 @@ export def ticket-of [issue: record, root: string, base: string = "main", prefix
   let branch = $"($type)/($issue.number)/($slug)"
   let worktree = $root | path join (sanitize-branch $branch)
   let task = issue-text $issue
-  let merge_main = $"($issue.title) \(#($issue.number)\)"
+  let merge_main = $issue.title
   {
     issue: $issue.number, title: $issue.title, area: $area, branch: $branch, worktree: $worktree, task: $task
     items: [{ task: $task, worktree: $worktree, merge_main: $merge_main, base: $"origin/($base)", remote: $"origin/($base)" }]
@@ -40,7 +40,8 @@ export def ticket-of [issue: record, root: string, base: string = "main", prefix
 # area the issue's `area: <name>` label when file-issue.toml knows it, else
 # repo-quality. The task is the issue with its comments. Prints {"issue",
 # "title", "area", "branch", "worktree", "task", "items"}: items holds one
-# item with the task, the worktree, merge_main, "<title> (#<issue>)", base,
+# item with the task, the worktree, merge_main, the title, which
+# commit-message prefixes with the ticket recorded on the branch, base,
 # "origin/<base>", which code.toml reduces to the worktree's merge base with it,
 # and remote, the same branch, which the merge and the diffs take, for the
 # looprail steps that run on it. --base is the branch the change merges into,
