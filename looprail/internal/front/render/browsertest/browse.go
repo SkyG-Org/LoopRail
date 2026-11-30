@@ -11,6 +11,7 @@ import (
 	"html"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -165,22 +166,42 @@ func start(t testing.TB) *shared {
 	return the
 }
 
+const (
+	// maxSocketPath is the longest path a Unix socket can be bound at on
+	// Linux: sun_path holds 108 bytes, with the NUL.
+	maxSocketPath = 107
+	// chromiumAdds is what launch and Chromium add to the base folder to
+	// make Chromium's socket path:
+	// "/lr-chromium-" (13) + up to 10 digits from os.MkdirTemp (10) +
+	// "/org.chromium.Chromium." (23) + "XXXXXX" (6) + "/SingletonSocket" (16)
+	// = 68.
+	chromiumAdds = 68
+)
+
+// chromiumBase is the folder launch makes Chromium's TMPDIR in:
+// os.TempDir() when it leaves room for Chromium's socket path, else
+// $XDG_RUNTIME_DIR when it does, else /tmp.
+func chromiumBase() string {
+	for _, dir := range []string{os.TempDir(), os.Getenv("XDG_RUNTIME_DIR")} {
+		if filepath.IsAbs(dir) && len(dir)+chromiumAdds <= maxSocketPath {
+			return dir
+		}
+	}
+	return "/tmp"
+}
+
 // --no-zygote lets Chromium start on the CI runner, and nix develop's
 // LD_LIBRARY_PATH points a system Chromium at the wrong glibc.
 // --disable-extensions keeps out extensions a machine's policy forces into
 // every profile, whose background pages can keep the browser busy past the
-// timeout. Chromium leaves files in its TMPDIR, and a long TMPDIR makes its
-// socket path too long, hence a short folder of its own.
+// timeout. Chromium leaves files in its TMPDIR, so it gets a folder of its
+// own, in a base chromiumBase picks short enough for its socket path.
 func launch() (*shared, error) {
 	path, err := exec.LookPath("chromium")
 	if err != nil {
 		return nil, err
 	}
-	base := os.TempDir()
-	if len(base) > 40 {
-		base = "/tmp"
-	}
-	tmp, err := os.MkdirTemp(base, "lr-chromium-")
+	tmp, err := os.MkdirTemp(chromiumBase(), "lr-chromium-")
 	if err != nil {
 		return nil, err
 	}
