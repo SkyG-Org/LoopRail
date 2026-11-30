@@ -579,8 +579,10 @@ env = { FAKE_RELAY = "http://relay", EMPTY = "", WF_TEST_SHADOW = "new", GOCACHE
 			tmpdir = v
 		}
 	}
-	if base, _ := tmpdirs.Base(); !strings.HasPrefix(tmpdir, base+string(filepath.Separator)) {
-		t.Errorf("TMPDIR is %q, not a folder of the run under %s", tmpdir, base)
+	// The run sees its temp folders through a short link, lr-<random>, which
+	// is gone with the run.
+	if !strings.HasPrefix(filepath.Base(filepath.Dir(tmpdir)), "lr-") || tmpdir == os.Getenv("TMPDIR") {
+		t.Errorf("TMPDIR is %q, not a folder of the run through its short link", tmpdir)
 	}
 	if !slices.Contains(env, "GOCACHE=mine") {
 		t.Errorf("the step's env did not win over the run's GOCACHE folder")
