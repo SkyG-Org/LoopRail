@@ -22,13 +22,16 @@
 //              hand it back or hold the looprail that keeps it stay lit
 //              and the rest fade, and a bar says so in one sentence, with
 //              Open in State and Clear. The same chip, Clear or Esc ends
-//              it. A trace asked for from another view shows the Line.
+//              it, but not while In and out or a modal of
+//              window.looprailModal is open. A trace asked for from
+//              another view shows the Line.
 //
 // A looprail whose run, and every looprail it runs, declares no state
 // shows none of it. A page looprail render wrote shows the same for a
 // looprail that keeps state, as for a run that changed none of it: no
 // write chip and no pip. live-state.js is carried after this script, so
-// looprailState is read inside the functions, never as the script loads.
+// looprailState is read inside the functions, never as the script loads,
+// and so is looprailModal.
 window.LooprailKit.ready(function () {
   'use strict';
   var L = window.looprailLive || window.looprailStateFile, line = window.looprailLine, root = document.querySelector('.railhost .line');
@@ -314,10 +317,12 @@ window.LooprailKit.ready(function () {
     }
     S().open(b.dataset.key || '', '');
   });
-  // Esc ends the trace, unless a modal or a brief took it.
+  // Esc ends the trace, unless a modal or a brief took it: In and out, or a
+  // modal of window.looprailModal, read as the key comes.
   window.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || e.defaultPrevented || !S() || !S().tracing()) return;
     if ((window.looprailIO && window.looprailIO.isOpen()) || document.body.classList.contains('lio-open')) return;
+    if (window.looprailModal && window.looprailModal.openName()) return;
     e.preventDefault();
     S().trace(null, '');
   });
