@@ -22,8 +22,8 @@
 //              hand it back or hold the looprail that keeps it stay lit
 //              and the rest fade, and a bar says so in one sentence, with
 //              Open in State and Clear. The same chip, Clear or Esc ends
-//              it, but not while In and out or a modal of
-//              window.looprailModal is open. A trace asked for from
+//              it, but not while a modal of window.looprailModal, In and
+//              out among them, is open. A trace asked for from
 //              another view shows the Line.
 //
 // A looprail whose run, and every looprail it runs, declares no state
@@ -317,11 +317,10 @@ window.LooprailKit.ready(function () {
     }
     S().open(b.dataset.key || '', '');
   });
-  // Esc ends the trace, unless a modal or a brief took it: In and out, or a
-  // modal of window.looprailModal, read as the key comes.
+  // Esc ends the trace, unless a modal or a brief took it: a modal of
+  // window.looprailModal, In and out among them, read as the key comes.
   window.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || e.defaultPrevented || !S() || !S().tracing()) return;
-    if ((window.looprailIO && window.looprailIO.isOpen()) || document.body.classList.contains('lio-open')) return;
     if (window.looprailModal && window.looprailModal.openName()) return;
     e.preventDefault();
     S().trace(null, '');
