@@ -124,13 +124,23 @@ A step offers `retry` and `feedback` 3 times per loop between them, or as many a
 
 A human step that declares `choices` offers those, and the chosen one becomes its `answer`. An action the question does not offer is refused, and the question still waits. Plain `text` still answers any question.
 
+A question a step's agent asks has `source` `agent` and a `question_kind`: `text`, `confirm`, `choice`, `multi_choice` or `form`. `get_looprail_status` shows its options or its form's fields, its default, the files it attaches by path, size and type, and the operator's proposal, with the call that answers it. Answer it with `values` in its kind's shape: a string for `text`, `true` or `false` for `confirm`, an option id for `choice`, a list of option ids for `multi_choice`, and an object of the schema's fields for `form`. `text` beside `values` is a note, and `files` lists paths of files to give the agent, which are copied into the run folder:
+
+```json
+{"run_id": "release-3f9a01c2", "id": "q4", "values": ["api", "docs"], "files": ["notes/scope.md"]}
+```
+
+An answer the run refuses, such as `values` of the wrong shape, is an error that says why, and the question still waits. The action `decline` leaves the answer to the agent. `text` or `action` alone still answers a `text`, `confirm` or `choice` question: `yes` or `no`, or an option id.
+
+The operator's proposal is the user's to give: give it only when the user takes it, with the call `get_looprail_status` shows.
+
 A checkpoint, of kind `checkpoint`: `true` continues from it, `false` starts from the first step:
 
 ```json
 {"run_id": "release-3f9a01c2", "continue": true}
 ```
 
-Give one kind of answer: `inputs`, `text` or `action` (or both) for a question, or `continue`. `id` may be left out when only one request of that kind is open.
+Give one kind of answer: `inputs`, `text`, `action`, `values` or `files` for a question, or `continue`. `id` may be left out when only one request of that kind is open.
 
 ## Ask the operator
 

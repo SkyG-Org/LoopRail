@@ -206,7 +206,61 @@ function pendingCard(st, p) {
       inputFields(fields, d, key), el("button", { class: "primary", onclick: () => provide({ inputs: d.values }) }, "Send inputs"));
   }
   const answer = el("textarea", { placeholder: "Your answer", "data-key": key + " text", oninput: (e) => { d.raw.text = e.target.value; } }, d.raw.text);
-  return el("div", { class: "card" }, head, ask, answer, el("button", { class: "primary", onclick: () => provide({ text: answer.value }) }, "Answer"));
+  if (p.source === "agent") return agentCard(p, d, key, provide, answer);
+  const choices = (p.choices || []).map((c) => el("button", { onclick: () => provide(answer.value ? { action: c, text: answer.value } : { action: c }) }, c));
+  return el("div", { class: "card" }, head, ask, answer, el("button", { class: "primary", onclick: () => provide({ text: answer.value }) }, "Answer"), choices);
+}
+
+// said is an element whose text is s, set as textContent: what an agent
+// wrote is shown, never parsed as markup.
+function said(tag, cls, s) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  n.textContent = s;
+  return n;
+}
+
+// agentCard is the card of a step's agent's question: its ask, the files
+// it shows and the operator's proposal, then the answer of its kind, and
+// decline, which leaves the answer to the agent.
+function agentCard(p, d, key, provide, answer) {
+  const kind = p.question_kind || "text";
+  const head = el("div", { class: "row" }, el("b", {}, p.id), said("span", "muted", "the agent's " + kind + " question" + (p.step ? " · step " + p.step : "")));
+  const files = (p.attachments || []).map((a) => said("div", "muted", "file: " + a.path + " (" + a.size + " bytes" + (a.type ? ", " + a.type : "") + ")" + (a.label ? ": " + a.label : "")));
+  let proposal = null;
+  if (p.proposal) {
+    const pr = p.proposal, give = pr.value !== undefined ? Object.assign({ values: pr.value }, pr.text ? { text: pr.text } : {}) : (kind === "text" && pr.text ? { text: pr.text } : null);
+    proposal = el("div", { class: "card" },
+      said("div", "", "The operator proposes" + (pr.value !== undefined ? ": " + JSON.stringify(pr.value) : "") + ". It proposes; you decide."),
+      pr.text ? said("div", "", pr.text) : null, pr.evidence ? said("div", "muted", "Evidence: " + pr.evidence) : null,
+      give ? el("button", { onclick: () => provide(give) }, "Answer with the proposal") : null);
+  }
+  let form;
+  if (kind === "confirm") {
+    form = [el("button", { class: "primary", onclick: () => provide({ values: true }) }, "Yes"), el("button", { onclick: () => provide({ values: false }) }, "No")];
+  } else if (kind === "choice") {
+    form = (p.options || []).map((o) => {
+      const b = said("button", "", o.label || o.id);
+      if (o.description) b.title = o.description;
+      b.addEventListener("click", () => provide({ values: o.id }));
+      return b;
+    });
+  } else if (kind === "multi_choice") {
+    d.raw.picked = d.raw.picked || {};
+    form = [(p.options || []).map((o) => el("div", { class: "row" },
+      el("input", { type: "checkbox", "data-key": key + " " + o.id, checked: !!d.raw.picked[o.id], onchange: (e) => { d.raw.picked[o.id] = e.target.checked; } }),
+      said("span", "", o.label || o.id), o.description ? said("span", "muted", o.description) : null)),
+      el("button", { class: "primary", onclick: () => provide({ values: (p.options || []).filter((o) => d.raw.picked[o.id]).map((o) => o.id) }) }, "Answer")];
+  } else if (kind === "form") {
+    if (d.raw.json === undefined) d.raw.json = p.default !== undefined ? JSON.stringify(p.default, null, 2) : "{}";
+    const box = el("textarea", { "data-key": key + " json", oninput: (e) => { d.raw.json = e.target.value; } }, d.raw.json);
+    form = [said("pre", "muted", "Fields (JSON Schema): " + JSON.stringify(p.schema)), box,
+      el("button", { class: "primary", onclick: () => { let v; try { v = JSON.parse(box.value); } catch (err) { alert("The answer is not JSON: " + err.message); return; } provide({ values: v }); } }, "Answer")];
+  } else {
+    form = [answer, el("button", { class: "primary", onclick: () => provide({ text: answer.value }) }, "Answer")];
+  }
+  return el("div", { class: "card" }, head, p.ask ? said("pre", "", p.ask) : null, files, proposal, form,
+    el("button", { onclick: () => provide({ action: "decline" }) }, "Decline: leave it to the agent"));
 }
 
 function changesText(c) {

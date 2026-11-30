@@ -30,7 +30,7 @@ func TestProvideKeepsTheRequestWhenTheWriteFails(t *testing.T) {
 		`{"event":"question","id":"q2","step":"b","ask":"b?"}`,
 	)
 	text := "yes"
-	if _, err := s.Provide(context.Background(), r.id, "q1", nil, &text, nil, nil); err == nil || !strings.Contains(err.Error(), "the run folder is gone") {
+	if _, err := s.Provide(context.Background(), r.id, "q1", Answer{Text: &text}); err == nil || !strings.Contains(err.Error(), "the run folder is gone") {
 		t.Fatalf("provide: %v", err)
 	}
 	if len(r.pending) != 2 || r.pending[0].ID != "q1" || r.state != NeedsInput {
@@ -38,7 +38,7 @@ func TestProvideKeepsTheRequestWhenTheWriteFails(t *testing.T) {
 	}
 	r.pending = nil
 	feed(t, r, `{"event":"inputs","fields":[]}`, `{"event":"error","error":"bad input","field":"who","message":"is required"}`)
-	if _, err := s.Provide(context.Background(), r.id, "", map[string]any{"who": "x"}, nil, nil, nil); err == nil {
+	if _, err := s.Provide(context.Background(), r.id, "", Answer{Inputs: map[string]any{"who": "x"}}); err == nil {
 		t.Fatal("inputs to a run folder that is gone")
 	}
 	if len(r.pending) != 1 || len(r.pending[0].Errors) != 1 || r.state != AwaitingInputs {
@@ -66,6 +66,81 @@ func TestQuestionsGoWhenTheRunClosesThem(t *testing.T) {
 		t.Errorf("after every question closed: %s %+v", r.state, r.pending)
 	}
 }
+
+// An agent's question of each kind is pending with its fields. An answer
+// the run refuses leaves it pending and says why; decline and an answer the
+// run takes answer it, and the answer's files go to the run folder.
+func TestProvideAnswersAnAgentsQuestion(t *testing.T) {
+	s := New(Config{Scope: t.TempDir()})
+	s.discover.Do(func() {})
+	r := newRun("x-1", t.TempDir(), "/wf.toml")
+	var sent []map[string]any
+	// The fake run refuses values that are not a list, and takes the rest.
+	r.proc = &proc{pid: 1, exited: make(chan struct{}), reply: func(b []byte) error {
+		var line map[string]any
+		json.Unmarshal(b, &line)
+		sent = append(sent, line)
+		ev := `{"event":"closed","id":"` + line["answer"].(string) + `","reply":"` + line["id"].(string) + `"}`
+		if v, ok := line["values"]; ok {
+			if _, list := v.([]any); !list {
+				ev = `{"event":"error","error":"bad input","field":"values","id":"q2","message":"\"x\" is not a list of option ids","reply":"` + line["id"].(string) + `"}`
+			}
+		}
+		s.mu.Lock()
+		feed(t, r, ev)
+		r.version++
+		s.mu.Unlock()
+		return nil
+	}}
+	s.add(r)
+	feed(t, r,
+		`{"event":"question","id":"q1","step":"a","ask":"Ship?","choices":["yes","no"],"source":"agent","kind":"confirm","attachments":[{"path":"/w/plan.md","size":12,"type":"text/markdown"}],"proposal":{"value":true,"evidence":"tests pass"}}`,
+		`{"event":"question","id":"q2","step":"a","ask":"Which?","source":"agent","kind":"multi_choice","options":[{"id":"x","label":"X"},{"id":"y"}]}`,
+		`{"event":"question","id":"q3","step":"a","ask":"Fill","source":"agent","kind":"form","schema":{"type":"object","properties":{"n":{"type":"integer"}}},"default":{"n":1}}`,
+		`{"event":"question","id":"q4","step":"b","ask":"Retry?","choices":["retry","stop"]}`,
+	)
+	q1, q2, q3 := r.pending[0], r.pending[1], r.pending[2]
+	if !q1.Agent() || q1.KindName() != "confirm" || len(q1.Attachments) != 1 || q1.Attachments[0].Size != 12 || q1.Proposal == nil || q1.Proposal.Value != true {
+		t.Errorf("confirm: %+v", q1)
+	}
+	if q2.KindName() != "multi_choice" || len(q2.Options) != 2 || q2.Options[0].Label != "X" {
+		t.Errorf("multi_choice: %+v", q2)
+	}
+	if q3.KindName() != "form" || !strings.Contains(string(q3.Schema), `"integer"`) || q3.Default == nil {
+		t.Errorf("form: %+v", q3)
+	}
+	ctx := context.Background()
+	if _, err := s.Provide(ctx, r.id, "q4", Answer{Values: "retry"}); err == nil || !strings.Contains(err.Error(), "not an agent's question") {
+		t.Errorf("values for a failover: %v", err)
+	}
+	if _, err := s.Provide(ctx, r.id, "q4", Answer{Action: ptr("decline")}); err == nil {
+		t.Error("decline answered a failover")
+	}
+	if _, err := s.Provide(ctx, r.id, "q2", Answer{Values: "x"}); err == nil || !strings.Contains(err.Error(), "is not a list of option ids") {
+		t.Errorf("a refused value: %v", err)
+	}
+	if i, err := r.request(KindQuestion, "q2"); err != nil || r.state != NeedsInput || r.pending[i].KindName() != "multi_choice" {
+		t.Errorf("after the refusal q2 is not pending: %v %+v", err, r.pending)
+	}
+	if _, err := s.Provide(ctx, r.id, "q1", Answer{Action: ptr("decline")}); err != nil {
+		t.Errorf("decline: %v", err)
+	}
+	file := filepath.Join(t.TempDir(), "notes.txt")
+	os.WriteFile(file, []byte("hi"), 0o644)
+	if _, err := s.Provide(ctx, r.id, "q2", Answer{Values: []any{"x", "y"}, Files: []string{file}}); err != nil {
+		t.Fatalf("values: %v", err)
+	}
+	last := sent[len(sent)-1]
+	files, _ := last["files"].([]any)
+	if len(files) != 1 || !strings.HasPrefix(files[0].(string), filepath.Join(r.dir, "questions", "q2")) {
+		t.Errorf("the sent files: %v", last)
+	}
+	if len(r.pending) != 2 || r.pending[0].ID != "q3" || r.pending[1].ID != "q4" {
+		t.Errorf("pending after the answers: %+v", r.pending)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
 
 // The run event says the inputs are in once the run has its folder, and
 // that the checkpoint question is answered once the run runs.
