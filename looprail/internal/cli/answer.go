@@ -240,7 +240,7 @@ func stdQuestion(ctx context.Context, dir string, q rundir.Question) (string, er
 		if i >= 0 {
 			return waiting[i].ID, nil
 		}
-		if act, err := rundir.ReadActivity(dir); err != nil {
+		if act, err := rundir.ReadNestedActivity(dir); err != nil {
 			return "", err
 		} else if !slices.ContainsFunc(act.Open, func(o rundir.Question) bool { return o.ID == q.ID }) {
 			return "", fmt.Errorf("the run refused the answer: question %s is not open", q.ID)
@@ -262,7 +262,7 @@ func awaitRecorded(ctx context.Context, dir, id string) error {
 	tick := time.NewTicker(answerPoll)
 	defer tick.Stop()
 	recorded := func() (bool, error) {
-		act, err := rundir.ReadActivity(dir)
+		act, err := rundir.ReadNestedActivity(dir)
 		return err == nil && !slices.ContainsFunc(act.Open, func(q rundir.Question) bool { return q.ID == id }), err
 	}
 	for {
