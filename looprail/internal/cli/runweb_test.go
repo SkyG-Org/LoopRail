@@ -475,6 +475,8 @@ func TestWebServesAWaitingRun(t *testing.T) {
 			{"another site's origin", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Origin": "http://evil.example"}), http.StatusForbidden},
 			{"a cross-site fetch", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"}), http.StatusForbidden},
 			{"a plain form", post(r.url+"reply", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}), http.StatusForbidden},
+			{"a cross-site upload", post(r.url+"upload?id="+q["id"].(string)+"&name=x", map[string]string{"Content-Type": "application/octet-stream", "Sec-Fetch-Site": "cross-site"}), http.StatusForbidden},
+			{"an upload as a form", post(r.url+"upload?id="+q["id"].(string)+"&name=x", map[string]string{"Content-Type": "multipart/form-data; boundary=x"}), http.StatusForbidden},
 			{"another host name", post(r.url+"reply", map[string]string{"Content-Type": "application/json", "Host": "evil.example:" + u.Port()}), http.StatusMisdirectedRequest},
 			{"no token", post("http://"+host+"/reply", asJSON), http.StatusNotFound},
 			{"a wrong token", post("http://"+host+"/0123456789abcdef0123456789abcdef/reply", asJSON), http.StatusNotFound},

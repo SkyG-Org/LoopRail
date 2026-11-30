@@ -1,5 +1,6 @@
 // looprailMarkdown renders a brief's text as headings, lists, quotes, code
-// and paragraphs, building elements from text so nothing in it runs. A
+// and paragraphs, building elements from text so nothing in it runs: raw
+// HTML shows as text, and an image as its alt text, never loaded. A
 // {{ reference }}, which the run fills in, is marked with the class ph.
 window.looprailMarkdown = (function () {
   'use strict';
@@ -20,15 +21,16 @@ window.looprailMarkdown = (function () {
   }
 
   function inline(parent, t) {
-    var re = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\(([^)\s]+)\)|(\{\{[\s\S]*?\}\})/g, last = 0, m;
+    var re = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\(([^)\s]+)\)|(\{\{[\s\S]*?\}\})/g, last = 0, m;
     function add(tag, inner) { var e = document.createElement(tag); text(e, inner); parent.append(e); }
     while ((m = re.exec(t))) {
       if (m.index > last) parent.append(t.slice(last, m.index));
       if (m[1] !== undefined) add('code', m[1]);
       else if (m[2] !== undefined) add('strong', m[2]);
       else if (m[3] !== undefined) add('em', m[3]);
-      else if (m[6] !== undefined) text(parent, m[6]);
-      else if (/^(https?:|#|[^:]*$)/.test(m[5])) { var a = document.createElement('a'); a.textContent = m[4]; a.href = m[5]; parent.append(a); }
+      else if (m[4] !== undefined) text(parent, m[4]);
+      else if (m[7] !== undefined) text(parent, m[7]);
+      else if (/^(https?:|#|[^:]*$)/.test(m[6])) { var a = document.createElement('a'); a.textContent = m[5]; a.href = m[6]; parent.append(a); }
       else parent.append(m[0]);
       last = re.lastIndex;
     }

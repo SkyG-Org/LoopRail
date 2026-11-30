@@ -90,6 +90,10 @@
 //                         for '', and resolves to { status, body }, with
 //                         body.note and body.issues. None of the three
 //                         throws.
+//   upload(id, file)      Posts the File file to upload for the open
+//                         agent's question id, and resolves to { status,
+//                         body }, body.files the names of every file the
+//                         answer gives. It never throws.
 //   answerAt(path, item)  Dispatches the cancellable looprail-answer on
 //                         document with { path, item }, for the script that
 //                         shows requests. Returns whether one took it.
@@ -831,6 +835,21 @@
 
   function answer(id, body) { return post('reply', Object.assign({}, body, { reply: 'answer', id: id }), 'answer'); }
 
+  // upload sends a file as itself, as application/octet-stream, which only
+  // the page's own origin may post.
+  function upload(id, file) {
+    var q = new URLSearchParams({ id: id, name: file.name || 'upload' });
+    return Promise.resolve()
+      .then(function () { return fetch('upload?' + q.toString(), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }); })
+      .then(function (res) {
+        return res.json().then(function (j) { return { status: res.status, body: j }; }, function () { return { status: res.status, body: {} }; });
+      })
+      .catch(function (e) {
+        if (over) { unserved(); return { status: 0, body: { error: GONE, gone: true } }; }
+        return { status: 0, body: { error: 'Could not send ' + (file.name || 'the file') + ': ' + e } };
+      });
+  }
+
   function control(action) { return post('reply', { reply: 'control', action: action }, action); }
 
   function ask(question, signal) { return post('reply', { reply: 'operator', operator: 'ask', question: question }, 'question', signal); }
@@ -890,6 +909,7 @@
     following: function () { return follow; },
     onPaint: function (fn) { painters.push(fn); if (seen) repaint(); },
     answer: answer,
+    upload: upload,
     control: control,
     ask: ask,
     reflect: reflect,
