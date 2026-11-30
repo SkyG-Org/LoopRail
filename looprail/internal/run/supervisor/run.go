@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -50,6 +51,27 @@ type Request struct {
 	Choices []string        `json:"choices,omitempty"`
 	Failure *engine.Failure `json:"failure,omitempty"`
 	About   string          `json:"about,omitempty"`
+	// Source is agent for a question a step's agent asks. QuestionKind is
+	// the shape of the answer it wants, with its Options, the form's
+	// schema in Schema, its Default and the Attachments it shows, by path
+	// and never by content, and Proposal the answer the run's operator
+	// proposes, which only a person decides to give.
+	Source       string              `json:"source,omitempty"`
+	QuestionKind string              `json:"question_kind,omitempty"`
+	Options      []engine.Option     `json:"options,omitempty"`
+	Default      any                 `json:"default,omitempty"`
+	Attachments  []engine.Attachment `json:"attachments,omitempty"`
+	Proposal     *engine.Proposal    `json:"proposal,omitempty"`
+}
+
+// Agent says the request is a question a step's agent asks.
+func (q Request) Agent() bool {
+	return q.Kind == KindQuestion && q.Source == engine.SourceAgent
+}
+
+// KindName is the kind of an agent's question, text when it names none.
+func (q Request) KindName() string {
+	return cmp.Or(q.QuestionKind, engine.QuestionText)
 }
 
 type InputError struct {
@@ -274,7 +296,10 @@ type run struct {
 	outputs map[string]any
 	// asked holds the id of every question the child asked, so a question
 	// sent again after its answer went out is not waited on again.
-	asked    map[string]bool
+	asked map[string]bool
+	// answers are the answers to questions Provide sent, by the id of their
+	// reply, until the run closes the question or refuses the answer.
+	answers  map[string]*answerOutcome
 	operator *Operator
 	// title is the run's title, and titleBy who set it, as the run event
 	// last said.
@@ -473,6 +498,7 @@ func (r *run) handle(ev any, line []byte) {
 		r.pending = append(r.pending, Request{ID: KindCheckpoint, Kind: KindCheckpoint, Ask: ask})
 	case *events.Closed:
 		r.pending = slices.DeleteFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == v.ID })
+		r.answered(v.Reply, "")
 	case *events.Step:
 		r.handleStep(v)
 	case *events.Limits:
@@ -519,7 +545,17 @@ func (r *run) handleRun(ev *events.Run) {
 // under the id of one still waiting in its place. A question sent again
 // once it was answered waits on nothing.
 func (r *run) handleQuestion(ev *events.Question) {
-	req := Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: failure(ev.Failure), About: ev.About}
+	req := Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Item: ev.Item, Ask: ev.Ask, Choices: ev.Choices, Failure: failure(ev.Failure), About: ev.About,
+		Source: ev.Source, QuestionKind: ev.Kind, Schema: ev.Schema, Default: ev.Default}
+	for _, o := range ev.Options {
+		req.Options = append(req.Options, engine.Option{ID: o.ID, Label: o.Label, Description: o.Description})
+	}
+	for _, a := range ev.Attachments {
+		req.Attachments = append(req.Attachments, engine.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
+	}
+	if p := ev.Proposal; p != nil {
+		req.Proposal = &engine.Proposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
+	}
 	if i := slices.IndexFunc(r.pending, func(q Request) bool { return q.Kind == KindQuestion && q.ID == ev.ID }); i >= 0 {
 		r.pending[i] = req
 		return
@@ -564,6 +600,14 @@ func (r *run) handleError(ev *events.Error) {
 		p.signal(syscall.SIGINT)
 		return
 	}
+	if ev.Reply != "" && r.answers[ev.Reply] != nil {
+		msg := cmp.Or(ev.Message, ev.Error)
+		if ev.Error == events.NotWaiting {
+			msg = "the question is not open"
+		}
+		r.answered(ev.Reply, msg)
+		return
+	}
 	i := slices.IndexFunc(r.pending, func(q Request) bool { return q.Kind == KindInputs })
 	if ev.Error == events.BadInput && ev.Field != "" && i >= 0 {
 		r.pending[i].Errors = append(r.pending[i].Errors, InputError{Field: ev.Field, Message: ev.Message})
@@ -576,6 +620,25 @@ func (r *run) handleError(ev *events.Error) {
 		}
 	}
 	r.addError(msg)
+}
+
+// answerOutcome is an answer Provide sent, until the run takes it or refuses
+// it: done closes then, and refused holds why the run refused it.
+type answerOutcome struct {
+	done    chan struct{}
+	refused string
+}
+
+// answered ends the wait for the answer the reply named reply carried:
+// taken when refused is empty, else refused for that reason.
+func (r *run) answered(reply, refused string) {
+	w := r.answers[reply]
+	if reply == "" || w == nil {
+		return
+	}
+	delete(r.answers, reply)
+	w.refused = refused
+	close(w.done)
 }
 
 func (r *run) handleStep(ev *events.Step) {

@@ -100,7 +100,7 @@ func TestARunAnotherProcessRunsIsNeverControlled(t *testing.T) {
 	for name, err := range map[string]error{
 		"cancel":  func() error { _, err := s.Cancel(ctx, "code-1"); return err }(),
 		"resume":  func() error { _, err := s.Resume(ctx, "code-1"); return err }(),
-		"provide": func() error { _, err := s.Provide(ctx, "code-1", "", nil, &text, nil, nil); return err }(),
+		"provide": func() error { _, err := s.Provide(ctx, "code-1", "", Answer{Text: &text}); return err }(),
 	} {
 		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("process %d", os.Getpid())) || !strings.Contains(err.Error(), "did not start") {
 			t.Errorf("%s: %v", name, err)

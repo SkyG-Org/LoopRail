@@ -155,9 +155,16 @@ func nextStep(st supervisor.Status) string {
 		if len(st.Pending) == 0 {
 			return fmt.Sprintf("Call get_looprail_status %s to see what the run asks.", call(map[string]any{"run_id": st.ID, "wait_seconds": 60}))
 		}
-		next := fmt.Sprintf("Ask the user what the run asks under \"Waiting on you\", unless they already answered it, then call provide_looprail_input %s with their answer.", answerCall(st.ID, st.Pending[0]))
-		if rec := recommendedCall(st.ID, st.Pending[0]); rec != "" {
-			next += fmt.Sprintf(" The operator recommends %s; it never answers on its own. If the user takes its recommendation, call provide_looprail_input %s.", st.Pending[0].Failure.Operator.Recommended.Choice, rec)
+		req := st.Pending[0]
+		next := fmt.Sprintf("Ask the user what the run asks under \"Waiting on you\", unless they already answered it, then call provide_looprail_input %s with their answer.", answerCall(st.ID, req))
+		if req.Agent() {
+			next += fmt.Sprintf(" If they would rather leave it to the agent, call provide_looprail_input %s.", declineCall(st.ID, req))
+		}
+		if rec := recommendedCall(st.ID, req); rec != "" {
+			next += fmt.Sprintf(" The operator recommends %s; it never answers on its own. If the user takes its recommendation, call provide_looprail_input %s.", req.Failure.Operator.Recommended.Choice, rec)
+		}
+		if prop := proposalCall(st.ID, req); prop != "" {
+			next += fmt.Sprintf(" The operator proposes an answer; it never answers on its own, and only the user decides to give it. If the user takes its proposal, call provide_looprail_input %s.", prop)
 		}
 		return next
 	case supervisor.Passed:
@@ -181,6 +188,18 @@ func answerCall(runID string, req supervisor.Request) string {
 	case supervisor.KindCheckpoint:
 		return call(map[string]any{"run_id": runID, "continue": true})
 	}
+	if req.Agent() {
+		// A text question takes text, as any question with no choices.
+		values := map[string]string{
+			engine.QuestionConfirm:     `<true|false>`,
+			engine.QuestionChoice:      `"<` + strings.Join(optionIDs(req.Options), "|") + `>"`,
+			engine.QuestionMultiChoice: `["<` + strings.Join(optionIDs(req.Options), "|") + `>", ...]`,
+			engine.QuestionForm:        `{"<field>": <value>, ...}`,
+		}[req.KindName()]
+		if values != "" {
+			return fmt.Sprintf(`{"run_id":%q,"id":%q,"values":%s}`, runID, req.ID, values)
+		}
+	}
 	if len(req.Choices) > 0 {
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s>"}`, runID, req.ID, strings.Join(req.Choices, "|"))
 	}
@@ -203,6 +222,38 @@ func recommendedCall(runID string, req supervisor.Request) string {
 		args["text"] = rec.Text
 	}
 	return call(args)
+}
+
+// declineCall is the call that declines the agent's question req, which
+// leaves the answer to the agent.
+func declineCall(runID string, req supervisor.Request) string {
+	return call(map[string]any{"run_id": runID, "id": req.ID, "action": engine.ActionDecline})
+}
+
+// proposalCall is the call that gives the agent's question req the answer
+// the run's operator proposes, empty when it proposes none of the
+// question's kind: a text alone answers only a text question.
+func proposalCall(runID string, req supervisor.Request) string {
+	p := req.Proposal
+	if !req.Agent() || p == nil || p.Value == nil && (p.Text == "" || req.KindName() != engine.QuestionText) {
+		return ""
+	}
+	args := map[string]any{"run_id": runID, "id": req.ID}
+	if p.Value != nil {
+		args["values"] = p.Value
+	}
+	if p.Text != "" {
+		args["text"] = p.Text
+	}
+	return call(args)
+}
+
+func optionIDs(options []engine.Option) []string {
+	ids := make([]string, len(options))
+	for i, o := range options {
+		ids[i] = o.ID
+	}
+	return ids
 }
 
 func call(args map[string]any) string {
@@ -321,10 +372,16 @@ func writeRequest(w io.Writer, runID string, req supervisor.Request) {
 func writeRequestFor(w io.Writer, runID, foreign string, req supervisor.Request) {
 	answer := func(suffix string) {
 		if foreign != "" {
-			fmt.Fprintf(w, "  This server did not start the run and cannot answer it. The user answers from a terminal with looprail answer '%s' <action> [text].\n", foreign)
+			fmt.Fprintf(w, "  This server did not start the run and cannot answer it. The user answers from a terminal with %s\n", foreignAnswer(foreign, req))
 			return
 		}
 		fmt.Fprintf(w, "  Answer with provide_looprail_input %s%s\n", answerCall(runID, req), suffix)
+		if req.Agent() {
+			fmt.Fprintf(w, "  Or leave it to the agent with provide_looprail_input %s\n", declineCall(runID, req))
+			if prop := proposalCall(runID, req); prop != "" {
+				fmt.Fprintf(w, "  To give the operator's proposal, only if the user takes it: provide_looprail_input %s\n", prop)
+			}
+		}
 	}
 	switch req.Kind {
 	case supervisor.KindInputs:
@@ -360,10 +417,15 @@ func writeRequestFor(w io.Writer, runID, foreign string, req supervisor.Request)
 			writeOperatorResponse(w, runID, req)
 		} else if req.About == engine.AboutOperatorQueue {
 			fmt.Fprintf(w, "Waiting for an answer to question %s, from the run's operator: %s\n", req.ID, req.Ask)
+		} else if req.Agent() {
+			fmt.Fprintf(w, "Waiting for an answer to question %s, which the agent of step %s asks: %s\n", req.ID, where, req.Ask)
+			for _, line := range agentQuestion(req).Lines() {
+				fmt.Fprintf(w, "  %s\n", line)
+			}
 		} else {
 			fmt.Fprintf(w, "Waiting for an answer to question %s (step %s): %s\n", req.ID, where, req.Ask)
 		}
-		if len(req.Choices) > 0 {
+		if len(req.Choices) > 0 && !req.Agent() {
 			fmt.Fprintf(w, "  Choices: %s\n", strings.Join(req.Choices, ", "))
 		}
 		answer(".")
@@ -371,6 +433,28 @@ func writeRequestFor(w io.Writer, runID, foreign string, req supervisor.Request)
 		fmt.Fprintf(w, "Waiting on the checkpoint: %s\n", req.Ask)
 		answer(", or false to start from the first step.")
 	}
+}
+
+// agentQuestion is what the agent's question req shows besides its ask.
+func agentQuestion(req supervisor.Request) rundir.AgentQuestion {
+	return rundir.AgentQuestion{Kind: req.KindName(), Options: req.Options, Schema: req.Schema, Default: req.Default, Attachments: req.Attachments, Proposal: req.Proposal}
+}
+
+// foreignAnswer is the looprail answer command that answers req of the run
+// in the folder dir, which another process runs.
+func foreignAnswer(dir string, req supervisor.Request) string {
+	if req.Kind != supervisor.KindQuestion {
+		return "looprail answer '" + strings.ReplaceAll(dir, "'", `'\''`) + "' <action> [text]."
+	}
+	kind := ""
+	if req.Agent() {
+		kind = req.KindName()
+	}
+	cmd := rundir.AnswerCommand(dir, req.ID, kind, req.Choices) + "."
+	if req.Agent() {
+		cmd += " Or, to leave it to the agent: " + rundir.DeclineCommand(dir, req.ID) + "."
+	}
+	return cmd
 }
 
 func writeCapacity(w io.Writer, c supervisor.Capacity) {

@@ -7,12 +7,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
@@ -28,11 +32,17 @@ const answerTimeout = 30 * time.Second
 // waits.
 const answerPoll = 50 * time.Millisecond
 
-const answerUsage = "looprail: usage: looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text"
+const answerUsage = "looprail: usage: looprail answer [--project path] [--id question] <run folder | run id> <action> [text] | --text text | --value json [--text note] [--file path]...\n" +
+	"  A step's agent's question also takes decline: answer a text one with --text, a confirm one with yes or no, a choice one with an option id, and a multi_choice or form one with --value."
 
-// answerRequest answers the open question ID with an action, text or both.
+// answerRequest answers the open question ID with an action, text or both,
+// or, for an agent's question, with a value, as Value holds it once HasValue
+// says it was given, and Files, the paths of files to give the agent.
 type answerRequest struct {
 	ID, Action, Text string
+	Value            any
+	HasValue         bool
+	Files            []string
 }
 
 // errNotAnswered is an answer the run did not take: its message is printed
@@ -43,15 +53,24 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	fs := newFlags("answer", stderr)
 	project := fs.String("project", ".", "`path` the project, whose .looprail/runs holds the runs a run id names")
 	id := fs.String("id", "", "`question` the id of the open question to answer, as looprail status prints it; needed only when more than one waits")
-	text := fs.String("text", "", "`text` the answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it")
+	text := fs.String("text", "", "`text` the answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it; with --value, a note beside it")
+	value := fs.String("value", "", "`json` the answer to a step's agent's question as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form")
+	var files []string
+	fs.Func("file", "`path` a file to give a step's agent's question with the answer, copied into the run folder (repeatable)", func(s string) error {
+		files = append(files, s)
+		return nil
+	})
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
-	textSet := false
+	textSet, valueSet := false, false
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "text" {
+		switch f.Name {
+		case "text":
 			textSet = true
+		case "value":
+			valueSet = true
 		}
 	})
 	var action string
@@ -62,10 +81,17 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		action, *text = pos[1], pos[2]
 		textSet = true
 	}
-	if len(pos) < 1 || len(pos) > 3 || len(pos) == 3 && action == "" || action == "" && !textSet {
+	if len(pos) < 1 || len(pos) > 3 || len(pos) == 3 && action == "" || action == "" && !textSet && !valueSet || valueSet && action != "" {
 		recordError(telemetry.ClassInvalidInvocation, whereAnswer)
 		fmt.Fprintln(stderr, answerUsage)
 		return 2
+	}
+	a := answerRequest{ID: *id, Action: action, Text: *text, HasValue: valueSet, Files: files}
+	if valueSet {
+		if err := json.Unmarshal([]byte(*value), &a.Value); err != nil {
+			fmt.Fprintf(stderr, "looprail: --value is not JSON: %v\n", err)
+			return 1
+		}
 	}
 	dir, err := rundir.Find(*project, pos[0])
 	if err != nil {
@@ -73,7 +99,6 @@ func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	a := answerRequest{ID: *id, Action: action, Text: *text}
 	q, err := pickQuestion(dir, &a, stderr)
 	if errors.Is(err, errNotAnswered) {
 		return 1
@@ -130,16 +155,50 @@ func pickQuestion(dir string, a *answerRequest, stderr io.Writer) (rundir.Questi
 		q = open[0]
 	}
 	a.ID = q.ID
-	switch {
-	case a.Action == "":
-	case len(q.Choices) == 0 && a.Text == "":
-		a.Action, a.Text = "", a.Action
-	case len(q.Choices) == 0:
-		return refuse("question %s offers no action: answer it with --text alone", q.ID)
-	case !slices.Contains(q.Choices, a.Action):
-		return refuse("question %s does not offer %q: choose one of %s", q.ID, a.Action, strings.Join(q.Choices, ", "))
+	if why := checkAnswer(q, a); why != "" {
+		return refuse("%s", why)
 	}
 	return q, nil
+}
+
+// checkAnswer says what is wrong with a as the answer to q, empty when
+// nothing is, and turns an action a question with no choices cannot take
+// into its text. An agent's question takes decline whatever its choices,
+// and a value or files only it takes.
+func checkAnswer(q rundir.Question, a *answerRequest) string {
+	agent, isAgent := q.Agent()
+	if !isAgent && (a.HasValue || len(a.Files) > 0) {
+		return fmt.Sprintf("question %s is not a step's agent's question and takes no --value or --file: answer it with an action or --text", q.ID)
+	}
+	what := "question " + q.ID
+	if isAgent {
+		what = agent.Kind + " question " + q.ID
+	}
+	switch {
+	case a.Action == "", isAgent && a.Action == engine.ActionDecline:
+	case len(q.Choices) == 0 && a.Text == "":
+		a.Action, a.Text = "", a.Action
+	case len(q.Choices) == 0 && isAgent:
+		return fmt.Sprintf("%s offers no action but decline: answer it with %s", what, kindAnswer(agent.Kind))
+	case len(q.Choices) == 0:
+		return fmt.Sprintf("%s offers no action: answer it with --text alone", what)
+	case !slices.Contains(q.Choices, a.Action) && isAgent:
+		return fmt.Sprintf("%s does not offer %q: choose one of %s, or decline", what, a.Action, strings.Join(q.Choices, ", "))
+	case !slices.Contains(q.Choices, a.Action):
+		return fmt.Sprintf("%s does not offer %q: choose one of %s", what, a.Action, strings.Join(q.Choices, ", "))
+	}
+	return ""
+}
+
+// kindAnswer says how an agent's question of kind is answered.
+func kindAnswer(kind string) string {
+	switch kind {
+	case engine.QuestionMultiChoice:
+		return `--value and a JSON list of option ids, such as '["a", "b"]'`
+	case engine.QuestionForm:
+		return "--value and a JSON object of its fields"
+	}
+	return "--text"
 }
 
 // questionOf names who asks q: its step, or the run's operator for a
@@ -156,6 +215,9 @@ func openList(open []rundir.Question) string {
 	var b strings.Builder
 	for _, q := range open {
 		fmt.Fprintf(&b, "\n  %s  %s", q.ID, questionOf(q))
+		if agent, ok := q.Agent(); ok {
+			fmt.Fprintf(&b, "  the agent's %s question", agent.Kind)
+		}
 		if len(q.Choices) > 0 {
 			fmt.Fprintf(&b, "  choices: %s", strings.Join(q.Choices, ", "))
 		}
@@ -178,15 +240,12 @@ func sendAnswer(ctx context.Context, dir string, q rundir.Question, a answerRequ
 	if err != nil {
 		return err
 	}
+	files, err := storeAnswerFiles(dir, asked, a.Files)
+	if err != nil {
+		return err
+	}
 	id := attach.NewID()
-	reply := map[string]string{"id": id, "answer": asked}
-	if a.Action != "" {
-		reply["action"] = a.Action
-	}
-	if a.Text != "" || a.Action == "" {
-		reply["text"] = a.Text
-	}
-	line, err := json.Marshal(reply)
+	line, err := json.Marshal(answerReply(id, asked, a, files))
 	if err != nil {
 		return err
 	}
@@ -210,12 +269,65 @@ func sendAnswer(ctx context.Context, dir string, q rundir.Question, a answerRequ
 		return notTaken
 	case errors.Is(err, attach.ErrGone):
 	case err != nil:
+		removeAll(files)
 		if _, gone := rundir.Owner(dir); gone != nil {
 			return fmt.Errorf("the run in %s ended before it recorded the answer", dir)
 		}
 		return err
 	}
 	return awaitRecorded(ctx, dir, q.ID)
+}
+
+// answerReply is the answer reply, named id, that answers the question the
+// run's events name asked with a, and the files stored for it.
+func answerReply(id, asked string, a answerRequest, files []string) map[string]any {
+	reply := map[string]any{"id": id, "answer": asked}
+	if a.Action != "" {
+		reply["action"] = a.Action
+	}
+	if a.HasValue {
+		reply["values"] = a.Value
+	}
+	if a.Text != "" || a.Action == "" && !a.HasValue {
+		reply["text"] = a.Text
+	}
+	if len(files) > 0 {
+		reply["files"] = files
+	}
+	return reply
+}
+
+// storeAnswerFiles copies the files an answer gives question id into the
+// run folder dir, where the agent reads them, and returns their paths.
+func storeAnswerFiles(dir, id string, paths []string) ([]string, error) {
+	var stored []string
+	for _, path := range paths {
+		got, err := storeAnswerFile(dir, id, path)
+		if err != nil {
+			removeAll(stored)
+			return nil, err
+		}
+		stored = append(stored, got)
+	}
+	return stored, nil
+}
+
+func storeAnswerFile(dir, id, path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("--file: %w", err)
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("--file %s is not a regular file", path)
+	}
+	return askhuman.StoreUpload(dir, id, filepath.Base(path), f)
+}
+
+func removeAll(paths []string) {
+	for _, p := range paths {
+		os.Remove(p)
+	}
 }
 
 // replyMode is the mode the replies of looprail answer name.
@@ -285,11 +397,23 @@ func awaitRecorded(ctx context.Context, dir, id string) error {
 
 // answerText is how the command's last line names the answer.
 func answerText(a answerRequest) string {
+	var s string
 	switch {
+	case a.HasValue && a.Text != "":
+		s = fmt.Sprintf("the value %s and the text %q", rundir.JSONText(a.Value), a.Text)
+	case a.HasValue:
+		s = "the value " + rundir.JSONText(a.Value)
 	case a.Action == "":
-		return fmt.Sprintf("the text %q", a.Text)
+		s = fmt.Sprintf("the text %q", a.Text)
 	case a.Text == "":
-		return a.Action
+		s = a.Action
+	default:
+		s = fmt.Sprintf("%s and the text %q", a.Action, a.Text)
 	}
-	return fmt.Sprintf("%s and the text %q", a.Action, a.Text)
+	if n := len(a.Files); n == 1 {
+		s += " and 1 file"
+	} else if n > 1 {
+		s += fmt.Sprintf(" and %d files", n)
+	}
+	return s
 }
