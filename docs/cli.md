@@ -153,9 +153,9 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 `validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs.
 
-- `--set` and `--set-file`, for steps, `@agent` and `[operator]`, are checked against the file, and their errors are listed too. `[operator]` takes its model or command, as [the operator](operator.md) says.
+- `--set` and `--set-file`, for steps, `@agent` and `[operator]`, are checked against the file, and their errors are listed too. `--set '[operator]'` takes nothing, since the operator runs on a named agent: pin that agent with `--set @<agent>`, as [the operator](operator.md) says.
 - `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](spec/rules/README.md).
-- A valid file that sets a deprecated field gets a warning line and still exits 0. An example: `warning: step.x.agent.provider is deprecated since 0.9.0 (LRP-0030); use a row of the named agent's llm`. An inline agent, the non-ACP providers, `endpoint`, `auth_env` and a `.gguf` `model` are deprecated so far, by [LRP-0030](spec/proposals/0030.md) and [LRP-0035](spec/proposals/0035.md). `run` prints the same warnings to stderr as it starts, and goes on.
+- A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. The inline agent, the non-ACP providers, `endpoint`, `auth_env` and a `.gguf` `model` were removed by [LRP-0031](spec/proposals/0031.md), so a file that sets one fails to load. `run` prints any warnings to stderr as it starts, and goes on.
 - A warning for a file a looprail step runs starts with that file's path.
 - With `--json` the warnings go to stderr.
 
@@ -177,7 +177,6 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - Each harness, model, config and env is started once, however many rows and steps share it.
 - A step's line names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias.
 - One line per named agent then gives each row's result.
-- An `openrouter` or `commandcode` row passes when its `auth_env` is set and the provider's `GET <endpoint>/models` lists its model. Any other row looprail calls over HTTP is not checked.
 - With none, it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`.
 - A harness that is not installed is not a failure. One that is installed and does not start is.
 - It says whether `nix` and `nix-shell` are on `PATH`. A missing tool never fails `doctor`. They are the tools of [`enable_nix`](spec/file.md#the-nix-dev-shell).
@@ -188,7 +187,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - `harnesses` lists the built-in providers, then each harness the file names.
 - A step that names an agent has `agent`, and once a row starts, `llm`, its index, and `pinned`, the Claude version it runs on.
 - `named_agents` lists each named agent by name, with `lifetime`, `steps` (as `--set` names them, `run/fix` for a child's step), `ok`, `error`, and `row`, the row its first step starts on.
-- Its `llm` lists every row, `--set` applied: `index`, `provider`, `model`, `pinned`, `endpoint`, `auth_env`, `command` (the harness it resolves to), `config`, `checked`, `ok`, `error` and `note`.
+- Its `llm` lists every row, `--set` applied: `index`, `provider`, `model`, `pinned`, `command` (the harness it resolves to), `config`, `checked`, `ok`, `error` and `note`.
 - A row has `ok` only when `checked` is true. A row `--set @<name> llm=<index>` leaves out has no `ok` and no `error`, and its `note` names the pin.
 - `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
 - Fields may be added later. None is renamed or removed.
@@ -229,12 +228,11 @@ The Line view shows how the steps run. The Setup view shows their configuration.
   - A looprail step opens in place, or is gone into, with crumbs back up. An agent's brief opens in a sheet.
   - A `for_each` step is tagged "repeats per item". When every step of a split repeats, its caption says `each repeats per item` instead.
 - **Setup.** The header's Line and Setup switch opens `#<looprail>~setup`: what the looprail, and each looprail it runs, runs with. Each entry names the file that defines it and links to the steps that use it. Without JavaScript it is part of the plain page.
-  - Named agents: the [`lifetime`](glossary.md#lifetime), each `llm` row in order with its provider, model, endpoint, `auth_env` (the variable's name, never its value), command, `config` and the harness it starts, the [limit](glossary.md#limits) key the agent counts against, and what `--set @<name>` pins.
+  - Named agents: the [`lifetime`](glossary.md#lifetime), each `llm` row in order with its provider, model, command, `config` and the harness it starts, the [limit](glossary.md#limits) key the agent counts against, and what `--set @<name>` pins.
   - Decision models: the `llm` rows, `jev-latest` for a row that names no model, and the limit key `decision-model.<provider>`.
-  - Inline agents: each agent and [agent-gate](glossary.md#agent-gate) step's provider, command, model and limit key `agent.<command[0]>`.
   - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
 - **State.** A looprail that declares [run state](glossary.md#run-state), or runs one that does, shows it as the live pages do, from the same part of the [`design`](../looprail/PROTOCOL.md) event: state chips on the Line's stops, Its state on a looprail stop, and a State link beside Setup, `#<looprail>~state`. [The State view](state-view.md) says what each shows. A file with no `[state]` draws none of it.
-- **Live pages.** `run --web` and `status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../looprail/PROTOCOL.md) event, not the file, so a file changed or deleted since the run started changes nothing. The design holds each step's kind, needs, `on_fail`, `for_each`, brief and named agents, the [run state](glossary.md#run-state) entries a step references and the outputs it takes, each looprail's `[state]` and the outputs it hands back from it, the named agents and the limits. So the live pages show which state entries a step reads and writes, and nothing else of it: the inputs and outputs a step reads and writes, its scripts, decision models, inline agents and a looprail's inputs show on `render`'s page only.
+- **Live pages.** `run --web` and `status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../looprail/PROTOCOL.md) event, not the file, so a file changed or deleted since the run started changes nothing. The design holds each step's kind, needs, `on_fail`, `for_each`, brief and named agents, the [run state](glossary.md#run-state) entries a step references and the outputs it takes, each looprail's `[state]` and the outputs it hands back from it, the named agents and the limits. So the live pages show which state entries a step reads and writes, and nothing else of it: the inputs and outputs a step reads and writes, its scripts, decision models and a looprail's inputs show on `render`'s page only.
 - **Setup, live.** Each named agent is one card. Its header holds the name, the `lifetime` and `unused` or `N steps`, a button that shows the links to those steps. Under it, the folder of the files that define the agent shows once, cut in the middle when it does not fit, with the full path on hover. Each file then shows as a chip with `.toml` dropped: the first 5, and a `+N more` chip that shows the rest. The `llm` rows show on one line in the order a session tries them, as `claude / opus → grok / grok-4.5`. The Limits table holds the limits the design resolved, a key the run's `--limit` set once the run reports its slots, each key's [slots](glossary.md#slot) in use and waiting as the run goes, and, on `run --web`, the home's kind limits.
 - **Line, live.** On `run --web` and `status --web` the Line also shows the run.
 - **State, live.** The run's values and changes fill in the state chips, the State view and Its state, and the small nodes of a looprail step's item rows get pips. [The State view](state-view.md) says what each shows.
@@ -283,7 +281,7 @@ The MCP server gives the same JSON as the resource `looprail://cli`, and as the 
 - Each command has `name`, `group`, `summary`, `description`, `usage`, `arguments`, `flags`, `exit_codes` and `json_output`.
 - An argument has `name`, `required`, `variadic`, `choices` and `description`.
 - A flag has `name`, such as `--web`, `value` (`bool`, `string` or `int`), `value_name`, `repeatable`, `default`, `description`, `deprecated`, `conflicts_with` and `requires`. `requires` lists the flags it needs one of.
-- `value_count` is how many arguments follow the flag, and `value_names` names each: 0 for a `bool`, 2 for `--set`'s step and settings, as in `--set code model=opus`, and 1 for the rest.
+- `value_count` is how many arguments follow the flag, and `value_names` names each: 0 for a `bool`, 2 for `--set`'s step and settings, as in `--set code idle_limit=10m`, and 1 for the rest.
 - `exit_codes` lists each `code` the command exits with and its `meaning`.
 - `json_output` is a JSON Schema of what the command prints with `--json`, and `null` for a command without it.
 - The flags come from the command's own flag set, as `--help`'s do.

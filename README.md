@@ -89,7 +89,7 @@ accept = "clean"
 | [Glossary](docs/glossary.md)                    | Every term the docs use, defined once, with where the spec sets it out                                                |
 | [Worked examples](docs/examples.md)             | The looprails in `docs/examples/`, what they print, and how they fail                                                 |
 | [Installing looprail](docs/looprail-install.md) | Getting the binary, and wiring it into Claude Code, Codex, Grok, goose and pi                                         |
-| [Setting up agents](docs/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose, ollama, GGUF files and others     |
+| [Setting up agents](docs/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose and others                        |
 | [Running a looprail](docs/running.md)           | The ways to run one, answering it, and changing a step for one run                                                    |
 | [The `--web` server](docs/web-server.md)        | The routes of the `--web` page's server, and the replies and content its page sends and reads                         |
 | [Command line](docs/cli.md)                     | Every command, its arguments and its exit codes                                                                       |
