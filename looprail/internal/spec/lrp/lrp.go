@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,14 +59,34 @@ type Proposal struct {
 }
 
 // Migration is the guide to move a file from one spec version, From, to the
-// next breaking one, To.
+// next breaking one, To. Steps is its ## Steps section, in order.
 type Migration struct {
-	To   string
-	From string
-	LRPs []int
-	File string
-	Body string
+	To    string
+	From  string
+	LRPs  []int
+	File  string
+	Body  string
+	Steps []Step
+
+	// stepErrs is what is wrong with the ## Steps section, which Check
+	// reports.
+	stepErrs []string
 }
+
+// Step is one step of a guide: its fix id, which the version's migrator
+// names its fix by, whether a migrator makes it or the author does, and
+// what it says to change.
+type Step struct {
+	ID        string
+	Automatic bool
+	Text      string
+}
+
+// The marks a step of a guide carries after its id.
+const (
+	markAutomatic = "automatic"
+	markByHand    = "by hand"
+)
 
 // Release is a spec version and the LRPs it implemented.
 type Release struct {
@@ -242,6 +263,20 @@ func (s Set) Check() error {
 		if _, err := parseVersion(m.From); err == nil && compareVersions(m.From, m.To) >= 0 {
 			fail("%s: from %s is not below to %s", m.File, m.From, m.To)
 		}
+		for _, e := range m.stepErrs {
+			fail("%s: %s", m.File, e)
+		}
+		ids := map[string]int{}
+		for i, st := range m.Steps {
+			if st.ID == "" {
+				continue
+			}
+			if j, ok := ids[st.ID]; ok {
+				fail("%s: steps %d and %d both have the fix id %s; give each step its own", m.File, j, i+1, st.ID)
+				continue
+			}
+			ids[st.ID] = i + 1
+		}
 		for _, n := range m.LRPs {
 			q, ok := byNumber[n]
 			switch {
@@ -402,7 +437,86 @@ func migration(file string, meta map[string]string, body string) (Migration, err
 	if m.LRPs, err = numbers(meta["lrp"]); err != nil {
 		return m, fmt.Errorf("lrp: %w", err)
 	}
+	m.Steps, m.stepErrs = steps(body)
 	return m, nil
+}
+
+var (
+	stepItemRe = regexp.MustCompile(`^\d+\.\s+(.*)$`)
+	stepIDRe   = regexp.MustCompile("^`([^`]*)`\\s*(.*)$")
+	fixIDRe    = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	stepMarkRe = regexp.MustCompile(`^\(([^)]*)\):?\s*(.*)$`)
+)
+
+// steps reads the numbered list of a guide's ## Steps section, each item
+// `<fix id>` (<mark>): <text>, with the indented lines under an item as
+// more of its text. The paragraphs around the list are not steps. It
+// keeps every item, and says what is wrong with each it cannot read.
+func steps(body string) ([]Step, []string) {
+	var out []Step
+	var errs []string
+	found, in, fence := false, false, false
+	last := -1
+	for line := range strings.SplitSeq(body, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fence = !fence
+		}
+		if !fence && strings.HasPrefix(line, "#") {
+			in = strings.TrimSpace(line) == "## Steps"
+			found = found || in
+			last = -1
+			continue
+		}
+		if !in {
+			continue
+		}
+		item := stepItemRe.FindStringSubmatch(line)
+		switch {
+		case !fence && item != nil:
+			st, err := step(len(out)+1, item[1])
+			out = append(out, st)
+			last = len(out) - 1
+			if err != "" {
+				errs = append(errs, err)
+			}
+		case last >= 0 && strings.TrimSpace(line) != "" && (line[0] == ' ' || line[0] == '\t'):
+			out[last].Text += " " + strings.TrimSpace(line)
+		case strings.TrimSpace(line) != "":
+			last = -1
+		}
+	}
+	switch {
+	case !found:
+		errs = append(errs, "has no ## Steps section; list the steps to move a file there")
+	case len(out) == 0:
+		errs = append(errs, "its ## Steps section lists no step; make each a numbered line")
+	}
+	return out, errs
+}
+
+// step reads the n-th item of ## Steps, and says what is wrong with it.
+func step(n int, item string) (Step, string) {
+	m := stepIDRe.FindStringSubmatch(item)
+	if m == nil {
+		return Step{Text: item}, fmt.Sprintf("step %d has no fix id; start it with one in backticks, such as `schema-from-type`", n)
+	}
+	st := Step{ID: m[1], Text: m[2]}
+	if !fixIDRe.MatchString(st.ID) {
+		return Step{Text: item}, fmt.Sprintf("step %d: %q is not a fix id; write lowercase words and digits joined by -, such as schema-from-type", n, m[1])
+	}
+	mark := stepMarkRe.FindStringSubmatch(m[2])
+	if mark == nil {
+		return st, fmt.Sprintf("step %d (%s) has no mark; follow its id with (%s) or (%s)", n, st.ID, markAutomatic, markByHand)
+	}
+	st.Text = strings.TrimSpace(mark[2])
+	switch strings.TrimSpace(mark[1]) {
+	case markAutomatic:
+		st.Automatic = true
+	case markByHand:
+	default:
+		return st, fmt.Sprintf("step %d (%s): unknown mark %q; use %s or %s", n, st.ID, mark[1], markAutomatic, markByHand)
+	}
+	return st, ""
 }
 
 func number(s string) (int, error) {
