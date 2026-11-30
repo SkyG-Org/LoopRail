@@ -159,8 +159,8 @@ spec_version = "1.0.0"
 name = "count"
 
 [state.n]
-type = "int"
 description = "A count."
+schema = { type = "integer" }
 
 [[step.count]]
 kind = "shell"
@@ -245,8 +245,8 @@ spec_version = "1.0.0"
 name = "agent-state"
 
 [state.n]
-type = "int"
 description = "A count."
+schema = { type = "integer" }
 
 [[step.count]]
 kind = "shell"
@@ -261,7 +261,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 %s`, namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`), "m1")))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Code it.\n")
 	dir := filepath.Join(t.TempDir(), "run")

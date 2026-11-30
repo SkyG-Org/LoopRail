@@ -206,7 +206,7 @@ spec_version = "1.0.0"
 name = "ck"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.a]]
 kind = "agent"

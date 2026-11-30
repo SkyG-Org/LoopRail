@@ -150,7 +150,7 @@ agent = { name = "code" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 ` + codeAgent
 
 func TestAgentRecordsHideTheSecretsOfItsMCPServers(t *testing.T) {

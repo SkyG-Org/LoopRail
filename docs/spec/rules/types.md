@@ -2,91 +2,51 @@
 
 # Rules for types
 
-The declarations of inputs, outputs and item fields: their types, bounds and defaults. Every rule is in the [index of load rules](README.md).
+The `schema` of an input, an output and a state entry, and the declaration around it. Every rule is in the [index of load rules](README.md).
 
-<a id="bound-order"></a>**`bound-order`**: `min` exceeds `max`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.n.min: 5 exceeds max 2`:
-
-```toml
-[inputs.static]
-n = {
-  type = "int",
-  description = "The n.",
-  min = 5,
-  max = 2
-}
-```
-
-<a id="bound-type"></a>**`bound-type`**: A bound is set on a type it does not apply to: `min_length` or `max_length` on anything but a string, `min` or `max` on anything but an int or a float. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.n.min_length: an int has no min_length`:
+<a id="bound-order"></a>**`bound-order`**: A schema's lower bound exceeds its upper bound: `minimum` and `maximum`, `minLength` and `maxLength`, `minItems` and `maxItems`, `minContains` and `maxContains`, `minProperties` and `maxProperties`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.n.schema.minimum: minimum 5 exceeds maximum 2`:
 
 ```toml
 [inputs.static]
 n = {
-  type = "int",
   description = "The n.",
-  min_length = 1
+  schema = { type = "integer", minimum = 5, maximum = 2 }
 }
 ```
 
-<a id="enum-values"></a>**`enum-values`**: An enum has no `values`, or an empty list. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.mode.values: an enum needs values`:
+<a id="decl-field-removed"></a>**`decl-field-removed`**: A declaration sets `type`, `values`, `min`, `max`, `min_length`, `max_length` or `items`, which spec 1.0.0 moved into `schema`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.issue.type: type is no longer a field; spec 1.0.0 moved it into schema (LRP-0031), as the migration guide to 1.0.0 says`:
+
+```toml
+[inputs.static]
+issue = {
+  type = "int",
+  description = "The issue.",
+  schema = { type = "integer" }
+}
+```
+
+Adding this to the end of the [base file](README.md#base-file) fails with `step.a.outputs.files.items: items is no longer a field; spec 1.0.0 moved it into schema (LRP-0031), as the migration guide to 1.0.0 says`:
+
+```toml
+[step.a.outputs]
+files = {
+  description = "The files.",
+  schema = { type = "array" },
+  items = {
+    path = {
+      type = "string"
+    }
+  }
+}
+```
+
+<a id="enum-values"></a>**`enum-values`**: A schema's `enum` is empty. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.mode.schema.enum: an enum needs at least one value`:
 
 ```toml
 [inputs.static]
 mode = {
-  type = "enum",
-  description = "The mode."
-}
-```
-
-<a id="int-bound"></a>**`int-bound`**: An int's `min` or `max` is not a whole number. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.n.min: an int bound must be a whole number, not 1.5`:
-
-```toml
-[inputs.static]
-n = {
-  type = "int",
-  description = "The n.",
-  min = 1.5
-}
-```
-
-<a id="item-default"></a>**`item-default`**: An item field sets `default`. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.outputs.files.items.path.default: an item field has no default`:
-
-```toml
-[step.a.outputs]
-files = {
-  type = "list",
-  description = "The files.",
-  items = {
-    path = {
-      type = "string",
-      default = "."
-    }
-  }
-}
-```
-
-<a id="items-empty"></a>**`items-empty`**: A list's `items` names no fields. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.outputs.files.items: names no fields`:
-
-```toml
-[step.a.outputs]
-files = {
-  type = "list",
-  description = "The files.",
-  items = {}
-}
-```
-
-<a id="items-not-list"></a>**`items-not-list`**: A type that is not a list sets `items`. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.outputs.path.items: only a list has items`:
-
-```toml
-[step.a.outputs]
-path = {
-  type = "string",
-  description = "The path.",
-  items = {
-    x = {
-      type = "string"
-    }
-  }
+  description = "The mode.",
+  schema = { type = "string", enum = [] }
 }
 ```
 
@@ -102,59 +62,118 @@ description = "Runs a."
 url = "https://example.com"
 [step.a.outputs]
 body = {
-  type = "string",
-  description = "The body."
-}
-```
-
-<a id="length-order"></a>**`length-order`**: `min_length` exceeds `max_length`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.min_length: 5 exceeds max_length 2`:
-
-```toml
-[inputs.static]
-title = {
-  type = "string",
-  description = "The title.",
-  min_length = 5,
-  max_length = 2
-}
-```
-
-<a id="min-length-negative"></a>**`min-length-negative`**: `min_length` is negative. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.min_length: must not be negative`:
-
-```toml
-[inputs.static]
-title = {
-  type = "string",
-  description = "The title.",
-  min_length = -1
+  description = "The body.",
+  schema = { type = "string" }
 }
 ```
 
 <a id="output-default"></a>**`output-default`**: An output sets `default`. The example [`output-default`](../outputs.md#example-output-default) fails with `step.a.outputs.n.default: an output has no default`.
 
-<a id="type"></a>**`type`**: A declaration's `type` is not one of the types it may have. The example [`input-list`](../inputs.md#example-input-list) fails with `inputs.static.issues.type: "list" is not a type; use one of string, enum, bool, int, float`. This file fails with `state.passes.type: "counter" is not a type; use one of string, enum, bool, int, float, list`:
-
-```toml
-[metadata]
-spec_version = "1.0.0"
-name = "x"
-[state.passes]
-type = "counter"
-description = "How many times the check ran."
-[[step.check]]
-kind = "shell"
-description = "Runs the checks."
-run = ["true"]
-```
-
-<a id="values-not-enum"></a>**`values-not-enum`**: A type that is not an enum sets `values`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.mode.values: only an enum has values`:
+<a id="schema-banned-keyword"></a>**`schema-banned-keyword`**: A schema has a keyword looprail does not allow: `$ref` and the other keywords that resolve or fetch, `default`, a `description` at the top, `format` and the content keywords. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.schema.format: "format" is not allowed in a looprail schema; they would check nothing`:
 
 ```toml
 [inputs.static]
-mode = {
-  type = "string",
-  description = "The mode.",
-  values = ["fast"]
+title = {
+  description = "The title.",
+  schema = { type = "string", format = "uri" }
+}
+```
+
+<a id="schema-draft"></a>**`schema-draft`**: A schema's `$schema` is not the 2020-12 draft. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.schema.$schema: "http://json-schema.org/draft-07/schema#" is not a draft looprail reads; leave $schema out, or set it to "https://json-schema.org/draft/2020-12/schema"`:
+
+```toml
+[inputs.static]
+title = {
+  description = "The title.",
+  schema = {
+    "$schema" = "http://json-schema.org/draft-07/schema#",
+    type = "string"
+  }
+}
+```
+
+<a id="schema-keyword-type"></a>**`schema-keyword-type`**: A keyword applies only to a type the schema's own `type` excludes, such as `minLength` with `type = "integer"`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.n.schema.minLength: minLength applies to a string, and this schema's type is integer`:
+
+```toml
+[inputs.static]
+n = {
+  description = "The n.",
+  schema = { type = "integer", minLength = 1 }
+}
+```
+
+<a id="schema-keyword-value"></a>**`schema-keyword-value`**: A keyword holds a value the 2020-12 meta-schema does not allow, such as a negative `minLength` or a `required` that is not a list of strings. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.schema.minLength: minLength must be a whole number of 0 or more`:
+
+```toml
+[inputs.static]
+title = {
+  description = "The title.",
+  schema = { type = "string", minLength = -1 }
+}
+```
+
+<a id="schema-null"></a>**`schema-null`**: A schema takes `null`: as a type, or as an `enum` or `const` value. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.issue.schema.type: a value is never null; leave the property out of required instead`:
+
+```toml
+[inputs.static]
+issue = {
+  description = "The issue.",
+  schema = { type = "null" }
+}
+```
+
+<a id="schema-pattern"></a>**`schema-pattern`**: A `pattern` or a name of `patternProperties` is not an RE2 regular expression. Adding this to the end of the [base file](README.md#base-file):
+
+```toml
+[inputs.static]
+title = {
+  description = "The title.",
+  schema = { type = "string", pattern = "(?<=a)b" }
+}
+```
+
+It fails with:
+
+```
+inputs.static.title.schema.pattern: "(?<=a)b" is not a regular expression looprail reads: invalid named capture: `(?<=a)b`
+```
+
+<a id="schema-required"></a>**`schema-required`**: An input, an output or a state entry has no `schema`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.schema: is required; declare the value as a JSON Schema, such as schema = { type = "string" }`:
+
+```toml
+[inputs.static]
+title = {
+  description = "The title."
+}
+```
+
+<a id="schema-table"></a>**`schema-table`**: A `schema` is not a table, or a keyword that holds a schema holds a value that is neither a table nor `true` or `false`. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.schema: must be a table holding a JSON Schema, such as { type = "string" }`:
+
+```toml
+[inputs.static]
+title = {
+  description = "The title.",
+  schema = "string"
+}
+```
+
+<a id="schema-type"></a>**`schema-type`**: A schema's `type` names something other than `string`, `integer`, `number`, `boolean`, `array` and `object`, or lists a type twice. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.issue.schema.type: "int" is not a JSON Schema type; use integer`:
+
+```toml
+[inputs.static]
+issue = {
+  description = "The issue.",
+  schema = { type = "int" }
+}
+```
+
+<a id="schema-unknown-keyword"></a>**`schema-unknown-keyword`**: A schema has a key that is not a JSON Schema keyword, such as a misspelt one. Adding this to the end of the [base file](README.md#base-file) fails with `inputs.static.title.schema.minlength: "minlength" is not a JSON Schema keyword`:
+
+```toml
+[inputs.static]
+title = {
+  description = "The title.",
+  schema = { type = "string", minlength = 1 }
 }
 ```
 

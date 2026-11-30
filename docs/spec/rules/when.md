@@ -47,8 +47,8 @@ run = ["true"]
 when = "{{ inputs.title }}"
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 ```
 
@@ -58,7 +58,7 @@ title = {
 when = "{{ !inputs.title }}"
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 ```

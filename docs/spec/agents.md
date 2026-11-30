@@ -162,8 +162,8 @@ model = "opus"
 
 [inputs.static]
 tickets = {
-  type = "string",
-  description = "The tickets, as a JSON list."
+  description = "The tickets, as a JSON list.",
+  schema = { type = "string" }
 }
 
 [[step.list]]
@@ -173,8 +173,8 @@ run = ["echo {{ inputs.tickets }}"]
 
 [step.list.outputs]
 tickets = {
-  type = "list",
-  description = "The tickets."
+  description = "The tickets.",
+  schema = { type = "array" }
 }
 
 [[step.each]]

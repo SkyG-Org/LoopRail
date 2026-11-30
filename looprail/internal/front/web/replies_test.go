@@ -98,7 +98,7 @@ spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.static]
-count = { type = "int", description = "How many.", min = 1 }
+count = { description = "How many.", schema = { type = "integer", minimum = 1 } }
 
 [[step.write]]
 kind = "shell"

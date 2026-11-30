@@ -8,7 +8,7 @@ Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect
 - **May set:** `method`, `headers`, `body`, `timeout`, `retries` and `retry_delay`, and of the fields every kind shares, `needs`, `for_each`, `state_update`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
 - **May not set:** no common field, nor any field of another kind.
 - **Declares outputs:** yes, in `[step.<name>.outputs]`.
-- **Sets outputs itself:** `body` (a string) and `status_code` (an int), besides those it declares.
+- **Sets outputs itself:** `body` (a string) and `status_code` (an integer), besides those it declares.
 - **Fails over to an agent:** no.
 
 The [step fields](../steps.md#step-fields) table describes each field.
@@ -20,7 +20,7 @@ An api step sends one HTTP request. It needs no agent, so a scheduled looprail c
 - **Templates in `body`.** Each string is a template. A string that is one reference alone keeps the value's type, so `ids = "{{ steps.find.outputs.ids }}"` sends a list.
 - **Failure.** A status outside 2xx fails the step. The error holds the start of the answer.
 - **Timeout and retries.** `timeout` caps the request, and `retries` sends it again when it fails: see [Timeouts and retries](../failure.md#timeouts-and-retries). `retries` sends the request again whatever its method, after a failure to send, a timeout, a dropped answer or a status outside 2xx, so a `POST` that timed out may already have been applied and is then applied twice. Set `retries` on a request that is not idempotent only when the server deduplicates it, for example by an idempotency key header.
-- **Outputs.** `status_code`, an int, and `body`, the answer as text. Declared outputs are picked by name from the answer's JSON object, and its other fields are left out.
+- **Outputs.** `status_code`, an integer, and `body`, the answer as text. Declared outputs are picked by name from the answer's JSON object, and its other fields are left out.
 - **Log.** The request, as `<METHOD> <url>`, and its status are `call` and `result` records in the step run's log. The body of the answer is kept, as an `output` record, only when the status is outside 2xx, and the failure names the log's folder.
 
 ## Secrets
@@ -47,8 +47,8 @@ name = "notify"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title of the note."
+  description = "The title of the note.",
+  schema = { type = "string" }
 }
 
 [[step.post]]
@@ -66,8 +66,8 @@ body = {
 
 [step.post.outputs]
 id = {
-  type = "string",
-  description = "The new note's id."
+  description = "The new note's id.",
+  schema = { type = "string" }
 }
 
 [[step.show]]
