@@ -53,6 +53,11 @@ urgent = {
   schema = { type = "boolean" },
   default = false
 }
+ask_on_duplicates = {
+  description = "Whether to ask a person before filing when open issues overlap; false files anyway, with them under Related issues.",
+  schema = { type = "boolean" },
+  default = true
+}
 
 # ===============
 # Agent Setup
@@ -142,9 +147,9 @@ state_update = { set = { related = "{{ outputs.related }}" } }
 
 [[step.vet]]
 kind = "human"
-description = "Asks a person whether to file the issue anyway, listing the open issues it may duplicate, unless it is a follow-up or nothing overlaps."
+description = "Asks a person whether to file the issue anyway, listing the open issues it may duplicate, unless it is a follow-up, nothing overlaps or ask_on_duplicates is false."
 needs = ["duplicates"]
-when = "{{ steps.duplicates.outputs.found && inputs.type != 'follow-up' }}"
+when = "{{ steps.duplicates.outputs.found && inputs.type != 'follow-up' && inputs.ask_on_duplicates }}"
 ask = "The new issue {{ inputs.title }} may overlap these open issues:\n\n{{ state.related }}\n\nAnswer file to file it anyway, with them under Related issues, or stop to file nothing."
 choices = ["file", "stop"]
 
@@ -346,6 +351,14 @@ outputs = {
     }
   }
 }
+
+[outputs.found]
+description = "Whether any open issue overlaps the new one."
+from = "{{ steps.duplicates.outputs.found }}"
+
+[outputs.related]
+description = "The open issues the new one overlaps, as a Markdown list filed under Related issues; empty when none does."
+from = "{{ steps.duplicates.outputs.related }}"
 
 [outputs.url]
 description = "The issue's full link."

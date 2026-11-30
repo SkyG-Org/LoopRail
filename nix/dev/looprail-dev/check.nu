@@ -120,6 +120,18 @@ def security [c: record] {
   }
 }
 
+# Runs every *_test.nu of looprail-dev, each to its end, and fails naming the
+# files whose tests failed.
+def tooling [c: record] {
+  cd $c.root
+  let failed = glob nix/dev/looprail-dev/*_test.nu | sort | where {|f|
+    try { logged $c nu --no-config-file $f | ignore; false } catch { true }
+  }
+  if ($failed | is-not-empty) {
+    error make --unspanned { msg: $"tests failed in ($failed | path basename | str join ', ')" }
+  }
+}
+
 # The files only a change to the file format changes, as LRP-0000 defines it:
 # the schema, the since table and the pages of the load-rule groups, each
 # compared by what wording alone cannot change.
@@ -270,7 +282,7 @@ export def registry [] {
     acp: { tier: push, run: {|c| go-tests $c acp } }
     shell: { tier: push, run: {|c| go-tests $c shell } }
     web: { tier: push, run: {|c| go-tests $c web } }
-    tooling: { tier: push, run: {|c| cd $c.root; logged $c nu --no-config-file nix/dev/looprail-dev/check_test.nu | ignore } }
+    tooling: { tier: push, run: {|c| tooling $c } }
     security: { tier: push, run: {|c| security $c } }
     nix-build: {
       tier: push
