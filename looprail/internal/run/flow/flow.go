@@ -234,9 +234,9 @@ type tracker struct {
 }
 
 // answered notes an answer that stops the run, to a failure or to a human
-// step alike.
-func (t *tracker) answered(a engine.Answer) {
-	if a.Stops() {
+// step alike. Nothing an agent's question is answered with stops the run.
+func (t *tracker) answered(q engine.Question, a engine.Answer) {
+	if q.Source != engine.SourceAgent && a.Stops() {
 		t.stopped.Store(true)
 	}
 }
@@ -615,7 +615,7 @@ func (r *recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, e
 	r.mu.Unlock()
 	if err == nil {
 		r.rec.Answer(id, q, answer)
-		r.track.answered(answer)
+		r.track.answered(q, answer)
 	}
 	return answer, err
 }

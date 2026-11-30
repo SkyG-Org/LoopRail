@@ -322,7 +322,17 @@ func (r *replayer) questions(runs []childRun) {
 		for _, q := range a.Open {
 			id := c.prefix + q.ID
 			open[id] = true
-			ev := events.Question{Event: "question", ID: id, Step: c.prefix + q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices}
+			ev := events.Question{Event: "question", ID: id, Step: c.prefix + q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices,
+				Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
+			for _, o := range q.Options {
+				ev.Options = append(ev.Options, events.Option{ID: o.ID, Label: o.Label, Description: o.Description})
+			}
+			for _, a := range q.Attachments {
+				ev.Attachments = append(ev.Attachments, events.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
+			}
+			if p := q.Proposal; p != nil {
+				ev.Proposal = &events.Proposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
+			}
 			if q.Failure != nil {
 				ev.Failure = &events.Failure{}
 				if b, err := json.Marshal(q.Failure); err == nil {

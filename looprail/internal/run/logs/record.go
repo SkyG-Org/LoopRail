@@ -192,6 +192,41 @@ type QuestionData struct {
 	Operator json.RawMessage `json:"operator,omitempty"`
 	// Revised marks a question that replaces the open one of the same id.
 	Revised bool `json:"revised,omitempty"`
+
+	// Source is agent for a question a step's agent asked, and Kind,
+	// Options, Schema, Default and Attachments the shape of the answer it
+	// wants and the files it shows. Proposal is the answer the run's
+	// operator proposed.
+	Source      string               `json:"source,omitempty"`
+	Kind        string               `json:"kind,omitempty"`
+	Options     []QuestionOption     `json:"options,omitempty"`
+	Schema      json.RawMessage      `json:"schema,omitempty"`
+	Default     any                  `json:"default,omitempty"`
+	Attachments []QuestionAttachment `json:"attachments,omitempty"`
+	Proposal    *QuestionProposal    `json:"proposal,omitempty"`
+}
+
+// QuestionOption is one option of a choice or multi_choice question.
+type QuestionOption struct {
+	ID          string `json:"id"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// QuestionAttachment is a file a question shows.
+type QuestionAttachment struct {
+	Path  string `json:"path"`
+	Label string `json:"label,omitempty"`
+	Size  int64  `json:"size,omitempty"`
+	Type  string `json:"type,omitempty"`
+}
+
+// QuestionProposal is the answer the run's operator proposed to an agent's
+// question.
+type QuestionProposal struct {
+	Value    any    `json:"value,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
 }
 
 // OperatorData is the data of an operator record: which event it is, one of
@@ -226,10 +261,15 @@ type ResolutionData struct {
 }
 
 // AnswerData is the data of an answer: the question's id and the choice
-// taken, "" for a text answer.
+// taken, "" for a text answer. An answer to an agent's question also holds
+// the value and the files it gave, and whether it declined, leaving the
+// answer to the agent.
 type AnswerData struct {
-	ID     string `json:"id"`
-	Choice string `json:"choice,omitempty"`
+	ID       string   `json:"id"`
+	Choice   string   `json:"choice,omitempty"`
+	Values   any      `json:"values,omitempty"`
+	Files    []string `json:"files,omitempty"`
+	Declined bool     `json:"declined,omitempty"`
 }
 
 // AgentCallData is the data of an agent's tool call starting.

@@ -1,6 +1,8 @@
 package events
 
-// Question is the question event: a human step, or a failover, asks a
+import "encoding/json"
+
+// Question is the question event: a human step, a failover or a step's agent asks a
 // person.
 type Question struct {
 	Event   string   `json:"event"`
@@ -14,6 +16,40 @@ type Question struct {
 	// About is set on a question about no step: operator_queue for the
 	// question of the turns the operator has queued when the run ended.
 	About string `json:"about,omitempty"`
+
+	Source      string          `json:"source,omitempty"`
+	Kind        string          `json:"kind,omitempty"`
+	Options     []Option        `json:"options,omitempty"`
+	Schema      json.RawMessage `json:"schema,omitempty"`
+	Default     any             `json:"default,omitempty"`
+	Attachments []Attachment    `json:"attachments,omitempty"`
+	Proposal    *Proposal       `json:"proposal,omitempty"`
+}
+
+// SourceAgent is the Source of a question a step's agent asks.
+const SourceAgent = "agent"
+
+// Option is one option of a choice or multi_choice question.
+type Option struct {
+	ID          string `json:"id"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// Attachment is a file a question shows.
+type Attachment struct {
+	Path  string `json:"path"`
+	Label string `json:"label,omitempty"`
+	Size  int64  `json:"size,omitempty"`
+	Type  string `json:"type,omitempty"`
+}
+
+// Proposal is the answer the run's operator proposes to an agent's
+// question.
+type Proposal struct {
+	Value    any    `json:"value,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
 }
 
 // AboutOperatorQueue is the About of the question the run's operator asks
@@ -74,7 +110,7 @@ type AccessRequest struct {
 func init() {
 	register(entry{
 		order: 50, name: "question", direction: DirEvent,
-		when: "A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix. A question with about set is about no step, and its step is empty: about operator_queue is the run's operator asking, once the run ended and its result was recorded, whether to finish the turns it still has queued, the choices finish and close, before the done event. Answered close, or not answered in 30 seconds, the operator closes as a run with no question does.",
+		when: "A human step, a failover or a step's agent asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix. A question with about set is about no step, and its step is empty: about operator_queue is the run's operator asking, once the run ended and its result was recorded, whether to finish the turns it still has queued, the choices finish and close, before the done event. Answered close, or not answered in 30 seconds, the operator closes as a run with no question does. A question with source agent is one a step's agent asks: kind says the shape of the answer it wants, with options, schema, default and attachments, and proposal the answer the run's operator proposes, sent again under the same id once it has one. Its ask and choices stay as the agent's question fills them, so a client that reads only those can still answer it. Answered with no reply id, it is followed by a closed event all the same.",
 		example: Question{Event: "question", ID: "q3", Step: "ci", Ask: "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin. Continue, or stop?",
 			Choices: []string{"retry", "skip", "stop", "feedback", "ask"},
 			Failure: &Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.looprail/runs/x/logs/0001/ci~1", Summary: "TestLogin fails", Reply: "The login fixture is missing from testdata."}},
@@ -115,6 +151,24 @@ func init() {
 			"failure.operator.would_help":           {Type: "array of string", What: "What else would help find the cause."},
 			"failure.operator.looked_at":            {Type: "array of string", What: "What the operator looked at, when it gave up."},
 			"failure.operator.ruled_out":            {Type: "array of string", What: "What the operator ruled out, when it gave up."},
+
+			"source":              {Type: "string", What: "agent for a question a step's agent asks. Absent for a failover's, a human step's and the operator's."},
+			"kind":                {Type: "string", What: "The shape of the answer an agent's question wants: text, confirm, choice, multi_choice or form. Absent for any other question."},
+			"options":             {Type: "array", What: "The options of a choice or multi_choice question, in order. Absent for other kinds."},
+			"options.id":          {Type: "string", What: "The option's id, which an answer's values names."},
+			"options.label":       {Type: "string", What: "What the option says. Absent when the id says it."},
+			"options.description": {Type: "string", What: "More about the option. Absent when none."},
+			"schema":              {Type: "object", What: "The JSON Schema of a form question's answer: an object of flat fields. Absent for other kinds."},
+			"default":             {Type: "any", What: "The answer the agent suggests, in the shape of values. Absent when none."},
+			"attachments":         {Type: "array", What: "The files the question shows, which looprail carries by path, not by content. Absent when none."},
+			"attachments.path":    {Type: "string", What: "The file's absolute path."},
+			"attachments.label":   {Type: "string", What: "What the file is. Absent when none."},
+			"attachments.size":    {Type: "integer", What: "The file's size in bytes."},
+			"attachments.type":    {Type: "string", What: "The file's media type, such as text/plain."},
+			"proposal":            {Type: "object", What: "The answer the run's operator proposes to an agent's question. It proposes; a person decides. Absent with no operator and before its proposal."},
+			"proposal.value":      {Type: "any", What: "The proposed answer, in the shape of values. Absent when the operator proposes only a text."},
+			"proposal.text":       {Type: "string", What: "A note to answer with. Absent when none."},
+			"proposal.evidence":   {Type: "string", What: "What the proposal rests on."},
 		},
 	})
 }
