@@ -722,7 +722,7 @@ The run's operator did something: it started, replaced one of its sessions, wrot
 | `edited` | boolean | Set on a fix event when a person replaced the proposed command or brief with an answer's text. |
 | `event` | string | Always operator. |
 | `item` | integer | The for_each item it is about. Absent for any other step. |
-| `kind` | string | What the operator did: started, replaced for a session it closed and starts anew, with why in text (its turn count, its context size or an error), note, title for the run's title it set, investigation, script, proposal, gave_up, reflect, failed, fix for a fix step a person ran, queued for the question it asks once the run ended with turns queued, with the question in text, or queue_answer for its answer, with text finish or close and who gave it, as finish: a person answered or close: no answer in 30s. |
+| `kind` | string | What the operator did: started, replaced for a session it closed and starts anew, with why in text (its turn count, its context size or an error), note, title for the run's title it set, investigation, script, proposal for a fix step or for an answer to a step agent's question, gave_up, reflect, failed, fix for a fix step a person ran, queued for the question it asks once the run ended with turns queued, with the question in text, or queue_answer for its answer, with text finish or close and who gave it, as finish: a person answered or close: no answer in 30s. |
 | `seconds` | number | How long the turn took. Absent for an event that is not a turn's. |
 | `step` | string | The step it is about, named as in step events. Absent when it is about the run itself. |
 | `text` | string | The note for note, the title for title, why it failed for failed, the question for queued, the answer and who gave it for queue_answer, and a line on what it did for the others, at most 300 characters. Absent when it has none. |
@@ -790,7 +790,7 @@ Only a run with an operator: each time one of the operator's running turns or it
 | `current.dir` | string | The turn's folder, operator/turns/<n>, relative to the run folder, once it started: lines.jsonl holds its lines as they come, one JSON object of n, kind and text each, a line written again with the same n replacing the one before; transcript.md the whole of each block once it ended; and turn.json what the turn was for and, once it ended, how, with the result it gave, such as the answer. |
 | `current.id` | string | The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it. |
 | `current.item` | integer | The for_each item the turn is about. Absent for any other step. |
-| `current.kind` | string | What the turn is for: note, stuck_check, investigation, answer or reflection. |
+| `current.kind` | string | What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection. |
 | `current.queued` | string | When the turn was queued, RFC 3339. |
 | `current.reply` | string | The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id. |
 | `current.started` | string | When the turn started, RFC 3339. Absent while it waits for the operator's slot. |
@@ -831,7 +831,7 @@ Only a run with an operator: a turn ended, or a person stopped it while it waite
 | `turn.error` | string | Why the turn failed or ran out. Absent otherwise. |
 | `turn.id` | string | The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it. |
 | `turn.item` | integer | The for_each item the turn is about. Absent for any other step. |
-| `turn.kind` | string | What the turn is for: note, stuck_check, investigation, answer or reflection. |
+| `turn.kind` | string | What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection. |
 | `turn.outcome` | string | How the turn ended: done, stopped by a person, cancelled when its caller or run stopped waiting, ran_out of time or tokens, or failed. |
 | `turn.queued` | string | When the turn was queued, RFC 3339. |
 | `turn.reply` | string | The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id. |

@@ -44,6 +44,7 @@ The agent is a named agent: `agent = { name = "<name>" }` is all an `[operator]`
 | The run starts | Reads the file, the briefs and the run's inputs, sets the [run's title](#the-runs-title) unless a person's stands, and writes a "run started" note. |
 | A step ends | Writes one short paragraph and the issues it saw, from the step's status, failure summaries and the end of its log, which its turn is given; it reads the log only when that is not enough. Steps that end together share one turn, up to ten. A step that passed on its first loop, with no retry and no error, and a step skipped by its `when`, get a plain note looprail writes with no turn. No note when a step starts. |
 | A failure's question is posted | Investigates, then attaches its response to the question. |
+| A step's agent asks a person | Proposes an answer in the question's kind, with a note and its evidence, and the question is sent again under its id carrying it. A person accepts or overrides it: the run goes on only once they answer, and an answer that comes first stops the proposal. A proposed value that does not fit the question is dropped. |
 | A step's outcome is `limited` | Writes a note with the reset time, and recommends a [resume](glossary.md#resume) once it has passed. |
 | A running step has no event for `stuck_after` | Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels. |
 | A person asks a question | Answers from the status, its notes and the logs. |
@@ -97,6 +98,7 @@ A note is a short paragraph and a list of the issues the operator saw. The statu
 - A text the operator wrote is marked as the operator's in every front end.
 - "Stuck" is judged from the live run alone: the time since the step's last event, whether it waits for a [slot](glossary.md#slot), whether its agent session is idle or still producing output, and the end of its log.
 - One threshold, `stuck_after`, sets how long a step may be quiet. It is 30 minutes when unset.
+- A step whose question waits for a person, an agent's or a `human` step's, is not stuck: no stuck check is queued while it waits.
 - No history is kept across runs. Run folders are pruned as they are today, and the operator's files go with them.
 
 ## Asking it a question
@@ -127,6 +129,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | A note on a step | A line under the step. | A line under the step's stop; a tap opens the whole note and its issues. | In `looprail status` under the step, and in `get_looprail_status`'s steps. |
 | Its work while it investigates a failure | In the failure's box: queued, investigating with its latest lines, or no answer found. `x` stops it. | A chip on the failure's row of the failure bar: what it does now and its time, or queued, or starting. In the failure modal, its column: what it does now, its steps so far, live, its time, Watch it work and Stop investigating. | Nothing until the response. |
 | The response to a failure | Under the question, above the choices. | The modal's column: what happened first, the likely cause and how sure it is, the recommendation in a box, the fix, then What it checked and How the operator got there, folded. One that found no answer shows what would help first, open. The row's chip names the recommended choice. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
+| The operator's proposed answer on an agent's question | Nothing: the box shows the question without it. | On the question, with its evidence and Use this answer, as [In a browser](running.md#in-a-browser) says. | On `--std`, the [`question` event's](../looprail/PROTOCOL.md#events) `proposal` field. On MCP, nothing: the status gives a recommended answer for failure questions only. |
 | The `fix` choice | Run fix-`<n>` in the failure's choices runs the fix as proposed. To run an edited one, answer `fix` with text through `looprail answer`, or on the page. | Run fix-`<n>` in the decision bar, with the command or brief in a field you can edit, and Undo my edit. | Answer `fix`, with text to edit it, through `looprail answer` or `provide_looprail_input`. |
 | Asking it | Enter on Ask the operator about the run… in the Operator view, or that action in Ctrl-P, then the question. | The box in the Ask Operator view, with a status line and `✕ stop` until the answer, then the answer under Past questions. | `looprail ask`, MCP `ask_operator`. |
 | Self-reflect | `r` in the Operator view once the run ended. | An action in the Ask Operator view once the run ended, with a status line and `✕ stop` until the reflection. Greyed out, with the ask box, once looprail stopped serving the page. | `looprail reflect`, MCP `reflect`. |
@@ -148,10 +151,10 @@ Each turn of the operator takes a slot of its own limit key, `operator`, which a
 
 | Cap | Default | Set by |
 | --- | ------- | ------ |
-| One investigation, answer or reflection | 300 seconds | `operator.budget.max_turn_seconds` |
-| Tokens of one investigation | 200000 | `operator.budget.max_tokens_per_investigation` |
+| One investigation, answer, proposal or reflection | 300 seconds | `operator.budget.max_turn_seconds` |
+| Tokens of one investigation or proposal | 200000 | `operator.budget.max_tokens_per_investigation` |
 
-- Beyond them it makes one investigation per failure, one short turn for the notes of up to ten steps, and one fix step per failure. A step that fails again after a person's retry has a new failure.
+- Beyond them it makes one investigation per failure, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per failure. A step that fails again after a person's retry has a new failure.
 - A turn that runs out of budget is ended with a give-up that holds what it has so far.
 - A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. See [Its sessions](#its-sessions).
 - The token cap counts the investigation's own session, which starts with it, so an investigation late in a long run has the whole cap.
@@ -163,7 +166,7 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 | Lane | Takes | Sessions at once | Order |
 | ---- | ----- | ---------------- | ----- |
 | Questions | A person's questions | 1 | Oldest first |
-| Investigations | Failures' investigations | 2 | Newest first |
+| Investigations | Failures' investigations, and proposals for agents' questions | 2 | Newest first |
 | Notes | Stuck checks, then notes | 2 | Stuck checks first, then oldest |
 
 - The investigations lane's digest lists the investigations that ended before a session started, and asks for one response when the causes match. Two investigations that run at once cannot see each other, so the rule holds only for failures that do not arrive together: failures that arrive together each get a response of their own, also with the same cause.
@@ -209,10 +212,11 @@ It gets every tool below, and a file cannot narrow the list. Every result is cap
 | `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), unless a person's stands. |
 | `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
 | `propose.answer` | propose | Marks one of the question's choices as recommended, with feedback text and evidence. |
+| `propose.value` | propose | In a proposal turn: the answer to an agent's question, a value in its kind, with a note and evidence. A value that does not fit the question is the tool's error. Ends the turn. |
 | `propose.fix_step` | propose | Writes `operator/proposals/<n>.toml` and adds the `fix` choice. |
 | `propose.loop_change` | propose | In a reflection only: a diff and its reason. |
 | `request_access` | propose | One line in the response's "access I did not have". The section always appears, "none" when empty. |
-| `give_up` | propose | Ends an investigation as "no answer": what it looked at, ruled out, and what would help. Not counted as resolved. |
+| `give_up` | propose | Ends an investigation, or a proposal turn, as "no answer": what it looked at, ruled out, and what would help. Not counted as resolved. |
 | `respond` | propose | Ends an investigation or answer with the fixed sections. |
 
 - It has no shell, and nothing it can call changes the repo.
@@ -228,7 +232,7 @@ For analysis of what it collected, the operator writes Starlark scripts and runs
 
 ### What it records
 
-Everything the operator does is an `operator` record in the run's log: it started, replaced a session (with why), wrote a note, ended an investigation (with tokens, time and verdict), ran a script, proposed a fix, gave up, reflected or failed. [PROTOCOL.md](../looprail/PROTOCOL.md) lists the events. Its transcripts are under `operator/turns/<n>/`, and every front marks text the operator wrote.
+Everything the operator does is an `operator` record in the run's log: it started, replaced a session (with why), wrote a note, ended an investigation (with tokens, time and verdict), ran a script, proposed a fix or an answer to an agent's question, gave up, reflected or failed. [PROTOCOL.md](../looprail/PROTOCOL.md) lists the events. Its transcripts are under `operator/turns/<n>/`, and every front marks text the operator wrote.
 
 ## Measuring time to resolution
 
