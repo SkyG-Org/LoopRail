@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
@@ -532,7 +532,7 @@ func newScope(f *spec.File, id string, crumbs []link) *scope {
 	}
 	for _, in := range f.Static {
 		sc.static[in.Name] = &input{
-			Key: id + "." + in.Name, Name: in.Name, Type: term.Describe(in.Decl),
+			Key: id + "." + in.Name, Name: in.Name, Type: typeOf(in.Decl),
 			Required: in.Default == nil, Description: in.Description,
 		}
 		sc.info.Inputs = append(sc.info.Inputs, sc.static[in.Name])
@@ -658,7 +658,7 @@ func (c *card) writes() {
 		if desc == "" {
 			desc = builtinOutput(c.step, name)
 		}
-		c.Writes = append(c.Writes, &write{Name: name, Type: term.Describe(*d), Description: desc})
+		c.Writes = append(c.Writes, &write{Name: name, Type: typeOf(*d), Description: desc})
 	}
 }
 
@@ -703,10 +703,31 @@ func (w *write) usedBy(c *card) {
 	}
 }
 
-var statusFields = map[string][2]string{
-	"status":   {"enum", "How the step ended: passed, failed or skipped."},
-	"loops":    {"int", "How many times an on_fail edge sent the run back to the step."},
-	"accepted": {"bool", "Whether the gate accepted."},
+// statusFields are the fields of a step a reference reads besides its outputs,
+// each with its JSON Schema and what it says.
+var statusFields = map[string]struct {
+	schema map[string]any
+	what   string
+}{
+	"status":   {map[string]any{"enum": []any{"passed", "failed", "skipped"}}, "How the step ended: passed, failed or skipped."},
+	"loops":    {map[string]any{"type": "integer"}, "How many times an on_fail edge sent the run back to the step."},
+	"accepted": {map[string]any{"type": "boolean"}, "Whether the gate accepted."},
+}
+
+// typeOf is the type the page shows for a declaration: its schema in a line,
+// and its default.
+func typeOf(d spec.Decl) string {
+	line := d.Schema.Describe()
+	if d.Default != nil {
+		line += fmt.Sprintf(", default %v", d.Default)
+	}
+	return line
+}
+
+// describe is the line a schema table shows as.
+func describe(table map[string]any) string {
+	s, _ := schema.Parse(table)
+	return s.Describe()
 }
 
 // reads counts a looprail step as reading the inputs it passes on, since its
@@ -771,9 +792,9 @@ func (sc *scope) stepRead(c *card, r tmpl.Ref) {
 		if !ok {
 			return
 		}
-		rd.Type, rd.Description = f[0], f[1]
+		rd.Type, rd.Description = describe(f.schema), f.what
 	case len(p) == 3:
-		rd.Type = "list"
+		rd.Type = describe(map[string]any{"type": "array"})
 		rd.Description = fmt.Sprintf("What %s produced for each of its items.", p[1])
 		for _, w := range from.Writes {
 			w.usedBy(c)

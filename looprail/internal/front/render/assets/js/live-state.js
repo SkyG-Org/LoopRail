@@ -181,9 +181,7 @@ window.looprailState = (function () {
   function initial(decl) {
     if (!decl) return null;
     if (given(decl.default)) return copy(decl.default);
-    if (decl.type === 'bool') return false;
-    if (decl.type === 'int' || decl.type === 'float') return 0;
-    return decl.type === 'list' ? [] : '';
+    return window.LooprailKit.schema.empty(decl.schema);
   }
 
   function any() {
@@ -425,30 +423,35 @@ window.looprailState = (function () {
 
   function words(v, decl) {
     if (Array.isArray(v)) return v.length === 0 ? 'empty list' : v.length + (v.length === 1 ? ' item' : ' items');
-    if (!given(v) || v === '') return decl && decl.type === 'list' ? 'empty list' : 'empty';
+    if (!given(v) || v === '') return decl && window.LooprailKit.schema.only(decl.schema, 'array') ? 'empty list' : 'empty';
     return typeof v === 'string' ? v : JSON.stringify(v);
   }
 
+  // value draws a value as its entry's schema says: the values of an enum with
+  // the one it holds on, a boolean as a switch, a number, a list by its size,
+  // and anything else as text. Without a schema it goes by what the value is.
   function value(v, decl) {
-    var type = decl ? decl.type : Array.isArray(v) ? 'list' : typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? 'float' : 'string', out;
-    if (type === 'enum' && decl.values && decl.values.length) {
+    var K = window.LooprailKit.schema, sch = decl ? decl.schema : null, out;
+    var choices = K.choices(sch), isBool = sch ? K.only(sch, 'boolean') : typeof v === 'boolean';
+    var isNum = sch ? K.numeric(sch) : typeof v === 'number', isList = sch ? K.only(sch, 'array') : Array.isArray(v);
+    if (choices) {
       out = el('span', 'lst-val lst-enum');
-      decl.values.forEach(function (x) {
-        var s = el('span', x === v ? 'is-on' : '', x);
-        if (x === v) s.title = 'The value now';
+      choices.forEach(function (x) {
+        var on = given(v) && K.word(v) === x, s = el('span', on ? 'is-on' : '', x);
+        if (on) s.title = 'The value now';
         out.append(s);
       });
-      out.setAttribute('aria-label', given(v) && v !== '' ? String(v) + ', of ' + decl.values.join(', ') : 'empty, of ' + decl.values.join(', '));
+      out.setAttribute('aria-label', given(v) && v !== '' ? K.word(v) + ', of ' + choices.join(', ') : 'empty, of ' + choices.join(', '));
       return out;
     }
-    if (type === 'bool') {
+    if (isBool) {
       out = el('span', 'lst-val lst-bool' + (v ? ' is-on' : ''));
       out.append(el('span', 'lst-sw'), v ? 'true' : 'false');
       out.firstChild.setAttribute('aria-hidden', 'true');
       return out;
     }
-    if ((type === 'int' || type === 'float') && typeof v === 'number') return el('span', 'lst-val lst-num', String(v));
-    if (type === 'list' || Array.isArray(v)) return el('span', 'lst-val ' + (Array.isArray(v) && v.length ? 'lst-list' : 'lst-none'), words(Array.isArray(v) ? v : [], decl));
+    if (isNum && typeof v === 'number') return el('span', 'lst-val lst-num', String(v));
+    if (isList || Array.isArray(v)) return el('span', 'lst-val ' + (Array.isArray(v) && v.length ? 'lst-list' : 'lst-none'), words(Array.isArray(v) ? v : [], decl));
     if (!given(v) || v === '') return el('span', 'lst-val lst-none', 'empty');
     if (typeof v === 'string' && /^https?:\/\/\S+$/.test(v)) {
       out = el('a', 'lst-val lst-str lst-url', v);
