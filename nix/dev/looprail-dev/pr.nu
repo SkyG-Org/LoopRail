@@ -8,7 +8,8 @@ export def "main pr" [] { help main pr }
 # The push names the full refspec, so it can only reach the branch. A pull
 # request the branch already has open is kept. A branch with no commit beyond
 # origin/<base> fails, since GitHub opens no pull request for it, unless --empty
-# makes an empty commit first. Into main the body is `Closes #<issue>`; into
+# makes an empty commit first: `(issue-N): <title> - Start (#N)` on a branch
+# with a recorded ticket, `Start <title> (#<issue>)` otherwise. Into main the body is `Closes #<issue>`; into
 # another branch, whose merge closes no issue, it is `Part of #<issue>`, with
 # no closing keyword. Prints {"url"}.
 export def "main pr open" [
@@ -24,7 +25,10 @@ export def "main pr open" [
     if not $empty {
       error make --unspanned { msg: $"($branch) has no commit beyond origin/($base), so there is nothing for a pull request." }
     }
-    ^git -C $top commit --quiet --no-verify --allow-empty -m (commit-message $top $"Start ($title)" --issue=$issue)
+    # A recorded ticket's prefix already names the title, so the message is
+    # only "Start" there, which avoids the title twice.
+    let start = if (branch-ticket $top) == null { $"Start ($title)" } else { "Start" }
+    ^git -C $top commit --quiet --no-verify --allow-empty -m (commit-message $top $start --issue=$issue)
   }
   push-branch $top
   let existing = ^gh pr view $branch --json url,state | complete
