@@ -20,7 +20,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
-const inputsEvent = `{"event":"inputs","fields":[{"name":"slug","type":"string","description":"A short name for the branch.","min_length":1},{"name":"count","type":"int","min":1,"default":2}]}`
+const inputsEvent = `{"event":"inputs","fields":[{"name":"slug","description":"A short name for the branch.","schema":{"type":"string","minLength":1}},{"name":"count","default":2,"schema":{"type":"integer","minimum":1}}]}`
 
 // answering runs the program over the panes on the events lines, in a
 // run folder a runner holds as the screen attaches to it, waits until the
@@ -204,7 +204,7 @@ func TestAStringFieldTakesNewLinesAndPastedLines(t *testing.T) {
 
 func TestAnInputWithValuesIsPickedWithTheArrows(t *testing.T) {
 	d := drive(t, 120, `{"event":"run","state":"starting"}`,
-		`{"event":"inputs","fields":[{"name":"mode","type":"string","values":["fast","thorough"],"default":"fast"}]}`)
+		`{"event":"inputs","fields":[{"name":"mode","default":"fast","schema":{"type":"string","enum":["fast","thorough"]}}]}`)
 	d.after(time.Second)
 	in := d.requests().form(d.run.Requests[0]).fields[0]
 	d.press("x", "right")
@@ -527,4 +527,23 @@ func writeEvents(t *testing.T, lines ...string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestAnArrayFieldIsTypedAsJSONAndAWrongEntryShowsTheMessage(t *testing.T) {
+	d := drive(t, 120, `{"event":"run","state":"starting"}`,
+		`{"event":"inputs","fields":[{"name":"tags","schema":{"type":"array","items":{"type":"string"}}},{"name":"flag","schema":{"type":"boolean"}}]}`)
+	d.after(time.Second)
+	r := d.run.Requests[0]
+	f := d.requests().form(r)
+	if f.fields[0].area == nil || !f.fields[1].picked() {
+		t.Fatalf("the controls are %+v and %+v", f.fields[0], f.fields[1])
+	}
+	d.press("[", "1", "]", "enter", "right", "enter", "enter")
+	p := d.requests()
+	if f := p.form(r); f.at != 0 || p.sent[r.ID] != "" {
+		t.Errorf("the keys are on %d and the form sent %q", f.at, p.sent[r.ID])
+	}
+	if form := plain(p.View(&d.a.st, 120, 30)); !strings.Contains(form, "! [0]: 1 is not a string") {
+		t.Errorf("the form shows no error under tags:\n%s", form)
+	}
 }

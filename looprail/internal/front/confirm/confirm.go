@@ -10,11 +10,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 // Failover is the model choice that has an agent try its models in order,
@@ -76,7 +77,8 @@ func (d *Draft) Initial() Text {
 	return t
 }
 
-// ValueText is an input's value as the text a person edits.
+// ValueText is an input's value as the text a person edits: a string as it
+// is, and an array or an object as JSON.
 func ValueText(v any) string {
 	switch v := v.(type) {
 	case nil:
@@ -88,7 +90,21 @@ func ValueText(v any) string {
 	case float64:
 		return strconv.FormatFloat(v, 'f', -1, 64)
 	}
-	return fmt.Sprint(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}
+
+// FieldSchema is the schema of an input as its event shows it. An input with
+// no schema, or one that does not load, takes any value.
+func FieldSchema(table map[string]any) *schema.Schema {
+	s, problems := schema.Parse(plainNumbers(table))
+	if s == nil || len(problems) > 0 {
+		s, _ = schema.Parse(map[string]any{})
+	}
+	return s
 }
 
 // LimitText is a cap as the text a person edits: empty for none.
@@ -249,7 +265,7 @@ func (d *Draft) choice() (events.ConfirmChoice, []Error) {
 	ch := events.ConfirmChoice{Start: true, Inputs: map[string]any{}, Models: map[string]*int{}, Limits: map[string]int{}, Kinds: map[string]int{}}
 	for _, in := range d.Ev.Inputs {
 		text := strings.TrimSpace(d.Text.Inputs[in.Name])
-		decl := spec.Decl{Type: in.Type, Values: in.Values, Min: in.Min, Max: in.Max, MinLength: in.MinLength, MaxLength: in.MaxLength}
+		sch := FieldSchema(in.Schema)
 		switch {
 		case text == "" && in.Default != nil:
 			ch.Inputs[in.Name] = in.Default
@@ -257,10 +273,10 @@ func (d *Draft) choice() (events.ConfirmChoice, []Error) {
 			errs = append(errs, Error{in.Name, "is required"})
 		default:
 			// A string is as typed, spaces and all.
-			if in.Type == "string" {
+			if slices.Equal(sch.Types(), []string{"string"}) {
 				text = d.Text.Inputs[in.Name]
 			}
-			v, err := decl.FromText(text)
+			v, err := sch.FromText(text)
 			if err != nil {
 				errs = append(errs, Error{in.Name, err.Error()})
 				continue
@@ -416,4 +432,30 @@ func SourceText(source string) string {
 // Same says whether two drafts hold the same text.
 func Same(a, b Text) bool {
 	return maps.Equal(a.Inputs, b.Inputs) && maps.Equal(a.Models, b.Models) && maps.Equal(a.Limits, b.Limits) && maps.Equal(a.Kinds, b.Kinds)
+}
+
+// plainNumbers copies a decoded schema with each json.Number a whole number
+// or a float, the forms the schema package reads.
+func plainNumbers(v any) any {
+	switch t := v.(type) {
+	case json.Number:
+		if n, err := t.Int64(); err == nil {
+			return n
+		}
+		f, _ := t.Float64()
+		return f
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = plainNumbers(e)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			out[k] = plainNumbers(e)
+		}
+		return out
+	}
+	return v
 }
