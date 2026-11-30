@@ -404,6 +404,8 @@ func (m *Run) Clone() *Run {
 	for i, r := range m.Requests {
 		cp := *r
 		cp.Errors = slices.Clone(r.Errors)
+		cp.Options = slices.Clone(r.Options)
+		cp.Attachments = slices.Clone(r.Attachments)
 		out.Requests[i] = &cp
 	}
 	if m.Operator != nil {

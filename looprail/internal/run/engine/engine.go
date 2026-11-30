@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -321,6 +322,9 @@ const (
 	ActionStop     = "stop"
 	ActionFeedback = "feedback"
 	ActionAsk      = "ask"
+	// ActionDecline answers an agent's question by leaving it to the
+	// agent, whether or not its choices list it.
+	ActionDecline = "decline"
 )
 
 // FailureChoices are the actions a failed step offers while it has retries
@@ -353,6 +357,95 @@ type Question struct {
 	// About says what a question about no step is about, such as
 	// AboutOperatorQueue, and is empty for a step's question.
 	About string
+
+	// Source is SourceAgent for a question a step's agent asks, and empty
+	// for a failure's, a human step's or the operator's.
+	Source string
+	// Kind is the shape of the answer an agent's question wants, one of
+	// the Question* kinds, with Options for a choice, Schema for a form,
+	// Default for the answer it suggests and Attachments for the files it
+	// shows. Ask and Choices stay filled, for a front end that reads only
+	// those.
+	Kind        string
+	Options     []Option
+	Schema      json.RawMessage
+	Default     any
+	Attachments []Attachment
+	// Proposal is the answer the run's operator proposes. It proposes; a
+	// person decides.
+	Proposal *Proposal
+
+	// Check, when set, says what is wrong with an answer before the front
+	// end takes it: the front end refuses the answer, as a *BadAnswer
+	// says, and the question still waits.
+	Check func(Answer) error
+	// Sent, when set, hears the id the front end sent the question under.
+	Sent func(id string)
+	// Hide, when set, hides secrets in each text of the answer that the
+	// run record writes.
+	Hide func(string) string
+}
+
+// SourceAgent is the Source of a question a step's agent asks.
+const SourceAgent = "agent"
+
+// The kinds of an agent's question.
+const (
+	QuestionText        = "text"
+	QuestionConfirm     = "confirm"
+	QuestionChoice      = "choice"
+	QuestionMultiChoice = "multi_choice"
+	QuestionForm        = "form"
+)
+
+// Option is one option of a choice or multi_choice question.
+type Option struct {
+	ID          string `json:"id"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// Attachment is a file a question shows: its path, a label, its size in
+// bytes and its media type.
+type Attachment struct {
+	Path  string `json:"path"`
+	Label string `json:"label,omitempty"`
+	Size  int64  `json:"size,omitempty"`
+	Type  string `json:"type,omitempty"`
+}
+
+// Proposal is the answer the run's operator proposes to an agent's
+// question: a value in the question's kind, a text note, and what it rests
+// on.
+type Proposal struct {
+	Value    any    `json:"value,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
+}
+
+// BadAnswer is an answer a question's Check refuses: Field names what is
+// wrong in it, as values or values.<form field>, and Msg why.
+type BadAnswer struct {
+	Field string
+	Msg   string
+}
+
+func (e *BadAnswer) Error() string { return e.Msg }
+
+// NobodyError is the error an Attention returns when the run has nobody to
+// ask a question: it names the step, the item and the question.
+type NobodyError struct {
+	Step string
+	Item *int
+	Ask  string
+}
+
+func (e *NobodyError) Error() string {
+	step := e.Step
+	if e.Item != nil {
+		step = fmt.Sprintf("%s[%d]", step, *e.Item)
+	}
+	return fmt.Sprintf("step %s asks a person, and nobody can be asked: %s", step, e.Ask)
 }
 
 // AboutOperatorQueue is the About of the question a run's operator asks
@@ -395,10 +488,15 @@ type Failure struct {
 
 // Answer is a person's answer: one of the question's choices, or text, or
 // both. An answer with no action is a plain text answer, as older clients
-// send.
+// send. Values is the JSON value an answer to an agent's question gives,
+// decoded, Files the paths of the files it gives, and Declined marks the
+// action decline: the person leaves it to the agent.
 type Answer struct {
-	Action string
-	Text   string
+	Action   string
+	Text     string
+	Values   any
+	Files    []string
+	Declined bool
 }
 
 // Value is what the answer says: its action, or its text when it names
