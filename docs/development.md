@@ -33,6 +33,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/cli` | The commands. |
 | `looprail/internal/spec` | The looprail file format. |
 | `looprail/internal/spec/schema` | The JSON Schema a declaration of an input, an output or a state entry holds: reading it, its load rules and the questions the reference checks and the front ends ask of it. It imports nothing of `internal/spec`, which imports it. [Types](spec/types.md) says what an author writes. |
+| `looprail/internal/askhuman` | The rules of the `ask_human` tool, for its bridge, the front ends, the MCP server and the operator: the kinds of a question, the form schema subset and its fields, checking an answer, the legacy `ask` and `choices`, the tool's result, and where an attachment may come from and an upload goes. It imports nothing under `internal/run/` or `internal/front/`, so a front end may import it. |
 | `looprail/internal/agent/` | The agent harnesses and sessions. |
 | `looprail/internal/run/` | Running a looprail. |
 | `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry. It is also the [runner](glossary.md#runner) process that every mode of `run` and the MCP server's supervisor start. |
