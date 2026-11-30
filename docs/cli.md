@@ -155,7 +155,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 - `--set` and `--set-file`, for steps, `@agent` and `[operator]`, are checked against the file, and their errors are listed too. `--set '[operator]'` takes nothing, since the operator runs on a named agent: pin that agent with `--set @<agent>`, as [the operator](operator.md) says.
 - `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](spec/rules/README.md).
-- A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. The inline agent, the non-ACP providers, `endpoint`, `auth_env` and a `.gguf` `model` were removed by [LRP-0031](spec/proposals/0031.md), so a file that sets one fails to load. `run` prints any warnings to stderr as it starts, and goes on.
+- A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. `run` prints any warnings to stderr as it starts, and goes on.
 - A warning for a file a looprail step runs starts with that file's path.
 - With `--json` the warnings go to stderr.
 
