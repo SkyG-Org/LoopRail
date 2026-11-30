@@ -303,7 +303,17 @@ func (r *Record) Question(q engine.Question) string {
 }
 
 func (r *Record) writeQuestion(id string, q engine.Question, revised bool) {
-	data := logs.QuestionData{ID: id, Choices: q.Choices, Revised: revised}
+	data := logs.QuestionData{ID: id, Choices: q.Choices, Revised: revised,
+		Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
+	for _, o := range q.Options {
+		data.Options = append(data.Options, logs.QuestionOption{ID: o.ID, Label: o.Label, Description: o.Description})
+	}
+	for _, a := range q.Attachments {
+		data.Attachments = append(data.Attachments, logs.QuestionAttachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
+	}
+	if p := q.Proposal; p != nil {
+		data.Proposal = &logs.QuestionProposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
+	}
 	if f := q.Failure; f != nil {
 		data.Failure, data.Output, data.Log, data.Summary, data.Reply, data.SessionError =
 			f.Error, f.Output, inFolder(r.dir, f.Log), f.Summary, f.Reply, f.SessionError
@@ -344,7 +354,7 @@ func questionKey(step string, item *int) string {
 
 // Answer records a's answer to the question q that Question gave id. Its
 // text is what the person said, or the action they took when they said
-// nothing.
+// nothing. q's Hide hides secrets in every text of it the record holds.
 func (r *Record) Answer(id string, q engine.Question, a engine.Answer) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -355,8 +365,36 @@ func (r *Record) Answer(id string, q engine.Question, a engine.Answer) {
 	if text == "" {
 		text = a.Action
 	}
-	r.run.Write(logs.Entry{Source: logs.SourceHuman, Kind: logs.KindAnswer, Step: q.Step, Item: q.Item, Text: text,
-		Data: logs.AnswerData{ID: id, Choice: a.Action}})
+	data := logs.AnswerData{ID: id, Choice: a.Action, Values: a.Values, Files: a.Files, Declined: a.Declined}
+	if hide := q.Hide; hide != nil {
+		text, data.Values, data.Files = hide(text), hideIn(a.Values, hide), nil
+		for _, f := range a.Files {
+			data.Files = append(data.Files, hide(f))
+		}
+	}
+	r.run.Write(logs.Entry{Source: logs.SourceHuman, Kind: logs.KindAnswer, Step: q.Step, Item: q.Item, Text: text, Data: data})
+}
+
+// hideIn is v, a decoded JSON value, with hide run over each string it
+// holds, keys too.
+func hideIn(v any, hide func(string) string) any {
+	switch v := v.(type) {
+	case string:
+		return hide(v)
+	case []any:
+		out := make([]any, len(v))
+		for i, e := range v {
+			out[i] = hideIn(e, hide)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, e := range v {
+			out[hide(k)] = hideIn(e, hide)
+		}
+		return out
+	}
+	return v
 }
 
 // Log is the run folder's log for this session, which the run's steps

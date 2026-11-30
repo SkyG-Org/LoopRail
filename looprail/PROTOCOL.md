@@ -32,8 +32,8 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | `proceed` | Before any step, when a continued run's checkpoint no longer matches the looprail, a brief or the inputs, and --force was not passed. |
 | `step` | A step, or one item of a for_each step, changed state. |
 | `state` | A run's [state] started or changed. |
-| `question` | A human step, or a failover, asks a person. |
-| `closed` | A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. |
+| `question` | A human step, a failover or a step's agent asks a person. |
+| `closed` | A question no longer waits: an answer that carries an id, or any answer to an agent's question, answered it, or the run stopped waiting, as when the run is cancelled or killed. |
 | `operator` | The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step, or, once the run ended with turns still queued, it asked whether to finish them and heard the answer. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
 | `operator_work` | Only a run with an operator: each time one of the operator's running turns or its queue changes. |
 | `operator_turn` | Only a run with an operator: a turn ended, or a person stopped it while it waited. |
@@ -390,7 +390,7 @@ Before anything runs, only when a static input is missing or wrong. An input wit
 
 ### `error`
 
-A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. error is bad input (with message, and field when it is about one input, continue, control or operator), not waiting (with id or step for an answer, or message for the other replies), or refused (with message) for a control or operator reply the run would not do. An error a reply caused carries the reply's id as reply, when the reply had one.
+A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. error is bad input (with message, field when it is about one input, continue, control, operator or a field of an answer, and id when an agent's question refused the answer), not waiting (with id or step for an answer, or message for the other replies), or refused (with message) for a control or operator reply the run would not do. An error a reply caused carries the reply's id as reply, when the reply had one.
 
 ```json
 {
@@ -406,8 +406,8 @@ A reply, or an input the command line gave, is wrong, or a reply arrived that no
 | --- | --- | --- |
 | `error` | string | bad input, not waiting or refused. |
 | `event` | string | Always error. |
-| `field` | string | The input the bad input is about, or continue, control or operator. |
-| `id` | string | The question id a not waiting answer named. |
+| `field` | string | The input the bad input is about, or continue, control or operator, or the field of an answer, such as action or values. |
+| `id` | string | The question id a not waiting answer named, or the agent's question whose answer a bad input refused. |
 | `message` | string | Why a bad input or a refused reply was refused, or which reply was not waited for. |
 | `reply` | string | The id of the reply that caused the error. Absent when the reply had none, and for an error of the inputs the command line gave. |
 | `step` | string | The step a not waiting answer named. |
@@ -600,7 +600,7 @@ A run's [state] started or changed. Only a looprail that declares [state] sends 
 
 ### `question`
 
-A human step, or a failover, asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix. A question with about set is about no step, and its step is empty: about operator_queue is the run's operator asking, once the run ended and its result was recorded, whether to finish the turns it still has queued, the choices finish and close, before the done event. Answered close, or not answered in 30 seconds, the operator closes as a run with no question does.
+A human step, a failover or a step's agent asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix. A question with about set is about no step, and its step is empty: about operator_queue is the run's operator asking, once the run ended and its result was recorded, whether to finish the turns it still has queued, the choices finish and close, before the done event. Answered close, or not answered in 30 seconds, the operator closes as a run with no question does. A question with source agent is one a step's agent asks: kind says the shape of the answer it wants, with options, schema, default and attachments, and proposal the answer the run's operator proposes, sent again under the same id once it has one. Its ask and choices stay as the agent's question fills them, so a client that reads only those can still answer it. Answered with no reply id, it is followed by a closed event all the same.
 
 ```json
 {
@@ -629,7 +629,13 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | --- | --- | --- |
 | `about` | string | What a question about no step is about: operator_queue when the run ended while its operator had turns queued, and it asks whether to finish them (finish) or close the run (close). Absent for a step's question. |
 | `ask` | string | The question, as the step asked it. |
+| `attachments` | array | The files the question shows, which looprail carries by path, not by content. Absent when none. |
+| `attachments.label` | string | What the file is. Absent when none. |
+| `attachments.path` | string | The file's absolute path. |
+| `attachments.size` | integer | The file's size in bytes. |
+| `attachments.type` | string | The file's media type, such as text/plain. |
 | `choices` | array of string | The actions an answer may name: retry, skip and stop for a failure (skip and stop alone once the step spent its max_retries), followed by feedback (while retries are left) and ask when the failed step is a gate and the named agent of its on_fail target, or its own, has a live session, or a human step's declared choices, and fix once the run's operator proposed a fix step for the failure. Absent when the question offers none. |
+| `default` | any | The answer the agent suggests, in the shape of values. Absent when none. |
 | `event` | string | Always question. |
 | `failure` | object | Set when a step failed and asks whether to go on. |
 | `failure.error` | string | The step's error, without the output tail. |
@@ -661,11 +667,22 @@ A human step, or a failover, asks a person. id is q1, q2, ... in the order the r
 | `failure.summary` | string | At most four sentences, written in the live session of an agent that saw the work, on what failed and the likely cause; a fixed sentence for a usage limit; or could not generate summary when that session did not answer in 10 seconds. Absent when no live agent session saw the work. |
 | `id` | string | The question's id, q1, q2, ... in the order the run asks. |
 | `item` | integer | The for_each item, when the step runs per item. |
+| `kind` | string | The shape of the answer an agent's question wants: text, confirm, choice, multi_choice or form. Absent for any other question. |
+| `options` | array | The options of a choice or multi_choice question, in order. Absent for other kinds. |
+| `options.description` | string | More about the option. Absent when none. |
+| `options.id` | string | The option's id, which an answer's values names. |
+| `options.label` | string | What the option says. Absent when the id says it. |
+| `proposal` | object | The answer the run's operator proposes to an agent's question. It proposes; a person decides. Absent with no operator and before its proposal. |
+| `proposal.evidence` | string | What the proposal rests on. |
+| `proposal.text` | string | A note to answer with. Absent when none. |
+| `proposal.value` | any | The proposed answer, in the shape of values. Absent when the operator proposes only a text. |
+| `schema` | object | The JSON Schema of a form question's answer: an object of flat fields. Absent for other kinds. |
+| `source` | string | agent for a question a step's agent asks. Absent for a failover's, a human step's and the operator's. |
 | `step` | string | The step that asks, named as in a step event. Empty when about is set. |
 
 ### `closed`
 
-A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. An answer without an id is followed by none, so a client that sends no id reads the events it always has. A later answer to it gets not waiting.
+A question no longer waits: an answer that carries an id, or any answer to an agent's question, answered it, or the run stopped waiting, as when the run is cancelled or killed. An answer without an id to any other question is followed by none, so a client that sends no id reads the events it always has. A later answer to it gets not waiting.
 
 ```json
 {
@@ -679,7 +696,7 @@ A question no longer waits: an answer that carries an id answered it, or the run
 | --- | --- | --- |
 | `event` | string | Always closed. |
 | `id` | string | The question's id. |
-| `reply` | string | The id the answer that answered it carried. Absent when the run stopped waiting for it. |
+| `reply` | string | The id the answer that answered it carried. Absent when the run stopped waiting for it, or when the answer that closed an agent's question carried none. |
 
 ### `operator`
 
@@ -894,7 +911,7 @@ Always the last line of a session, but for a run event that carries a title a pe
 | `confirm` | Answers a confirm event: start true starts the run with the choices, false cancels it before any step. |
 | `inputs` | Answers an inputs event. |
 | `continue` | Answers a checkpoint event. |
-| `answer` | Answers a question, with action, text or both. |
+| `answer` | Answers a question, with action, text or both, or for an agent's question with values and files as well or alone. |
 | `control` | Pauses, resumes or kills the run, once it takes controls, as the run event's controls says. |
 | `operator` | Puts a person's question to the run's operator, has it reflect on a run that ended, or stops a turn by its id, once the run has an operator, as the run event's operator says. |
 | `title` | Sets the run's title a person gives, while the run goes: on one line of at most 80 characters, with control characters dropped and the values of the variables the file's steps take as {{ env.<NAME> }} hidden. The run keeps it in its folder, sends the run event with it, and its operator sets no title while it stands. An empty title clears it, and the operator's last title is the run's again. Anything but a string gets bad input with field title, and one while the run takes none, before its folder is known or once it ended, gets not waiting. |
@@ -973,7 +990,7 @@ Answers a checkpoint event. Anything other than true or false gets bad input wit
 
 ### `answer`
 
-Answers a question, with action, text or both. Answer by the question's id: answer is a question id first, and a step name only when no waiting question has that id, so a step named like an id, such as q2, is answered by name only while no question q2 waits. The step name is kept for older producers. For a for_each step, answer each question by its id. An action the question does not offer gets bad input with field action, and the question still waits. An answer with text alone means what it always has: stop stops, and anything else continues past a failure.
+Answers a question, with action, text or both, or for an agent's question with values and files as well or alone. Answer by the question's id: answer is a question id first, and a step name only when no waiting question has that id, so a step named like an id, such as q2, is answered by name only while no question q2 waits. The step name is kept for older producers. For a for_each step, answer each question by its id. An action the question does not offer gets bad input with field action, and the question still waits. An answer with text alone means what it always has: stop stops, and anything else continues past a failure. A question with source agent also takes the action decline, whether its choices list it or not, which leaves the answer to the agent; text alone never stops the run; and an answer that does not fit the question's kind gets bad input with the question's id and the field, such as values, and the question still waits.
 
 ```json
 {
@@ -985,13 +1002,15 @@ Answers a question, with action, text or both. Answer by the question's id: answ
 
 | Field | Type | What |
 | --- | --- | --- |
-| `action` | string | One of the question's choices. For a failure, retry runs the step again with text as the person's feedback (a step that is not an agent step first has the agent it needs fix it in its live session, when text is set), skip continues past it, stop ends the run, feedback tells the agent's live session text as what a person who reviewed the failure says and runs the gate again, spending a retry, and ask puts text, or why it failed when text is empty, to that session and asks again with its reply, spending none, and fix runs the fix step the operator proposed, as the step fix-<number> of this run only. For a human step it becomes the step's answer output. |
+| `action` | string | One of the question's choices. For a failure, retry runs the step again with text as the person's feedback (a step that is not an agent step first has the agent it needs fix it in its live session, when text is set), skip continues past it, stop ends the run, feedback tells the agent's live session text as what a person who reviewed the failure says and runs the gate again, spending a retry, and ask puts text, or why it failed when text is empty, to that session and asks again with its reply, spending none, and fix runs the fix step the operator proposed, as the step fix-<number> of this run only. For a human step it becomes the step's answer output. For an agent's question, decline leaves the answer to the agent. |
 | `answer` | string | The question's id, or, for older producers, a step name when no question with that id is waiting. |
+| `files` | array of string | The paths of files the answer gives an agent's question. Absent when none. |
 | `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
 | `from.mode` | string | The mode that process runs in, such as web or tui. |
 | `from.pid` | integer | The pid of the process that appended the reply. |
 | `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
-| `text` | string | The answer as text, required when action is left out. Alone, it becomes a human step's answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, with feedback what the agent is told, with ask the question the agent answers, and with fix the command or brief that replaces the proposed one, recorded as edited by a person. A failover answer with text alone is refused and asked again, unless the text is stop. |
+| `text` | string | The answer as text, required when action and values are left out. Alone, it becomes a human step's answer output, and stop ends the run; with action, it is a note beside the choice, with retry the feedback the step runs again with, with feedback what the agent is told, with ask the question the agent answers, and with fix the command or brief that replaces the proposed one, recorded as edited by a person. A failover answer with text alone is refused and asked again, unless the text is stop. For an agent's question it is the answer of a text question, or a note beside values. |
+| `values` | any | The answer to an agent's question in its kind's shape: a string for text, a boolean for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema for form. Any other question refuses it with bad input. |
 
 ### `control`
 

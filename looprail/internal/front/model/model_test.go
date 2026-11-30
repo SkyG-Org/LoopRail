@@ -533,3 +533,37 @@ func TestTheConfirmationRequest(t *testing.T) {
 		t.Error("the confirmation stays open once the run runs")
 	}
 }
+
+// An agent's question holds every field of its event, and its revision with
+// the operator's proposal keeps its id. A bad input naming it goes on it,
+// the errors of a later reply replacing those of the one before, and a
+// Clone keeps all of it.
+func TestAnAgentsQuestionHoldsItsShapeAndItsErrors(t *testing.T) {
+	m, _ := replay(t, design,
+		`{"event":"step","step":"code","status":"running","loops":1,"started_at":`+at(0)+`}`,
+		`{"event":"question","id":"q1","step":"code","ask":"Which?","choices":["a"],"source":"agent","kind":"choice","options":[{"id":"a","label":"A"}],"schema":{"type":"object"},"default":"a","attachments":[{"path":"/w/p.md","size":3,"type":"text/markdown"}]}`,
+		`{"event":"question","id":"q1","step":"code","ask":"Which?","choices":["a"],"source":"agent","kind":"choice","options":[{"id":"a","label":"A"}],"schema":{"type":"object"},"default":"a","attachments":[{"path":"/w/p.md","size":3,"type":"text/markdown"}],"proposal":{"value":"a","text":"take a","evidence":"the plan"}}`,
+		`{"event":"error","error":"bad input","field":"values","id":"q1","message":"not an option","reply":"r1"}`,
+		`{"event":"error","error":"bad input","field":"values","id":"q1","message":"still not one","reply":"r2"}`,
+	)
+	if len(m.Requests) != 1 {
+		t.Fatalf("open %v", ids(m.Requests))
+	}
+	r := m.Requests[0]
+	if r.ID != "q1" || r.Revision != 1 || r.Source != events.SourceAgent || r.QuestionKind != "choice" || len(r.Options) != 1 || r.Options[0].Label != "A" ||
+		string(r.Schema) != `{"type":"object"}` || r.Default != "a" || len(r.Attachments) != 1 || r.Attachments[0].Size != 3 ||
+		r.Proposal == nil || r.Proposal.Value != "a" || r.Proposal.Evidence != "the plan" {
+		t.Errorf("q1 is %+v", r)
+	}
+	if len(r.Errors) != 1 || r.Errors[0].Message != "still not one" || len(m.Errors) != 0 {
+		t.Errorf("errors on q1 %+v, on the run %+v", r.Errors, m.Errors)
+	}
+	cp := m.Clone().Requests[0]
+	if cp == r || cp.QuestionKind != r.QuestionKind || cp.Proposal != r.Proposal || len(cp.Options) != 1 || len(cp.Attachments) != 1 || string(cp.Schema) != string(r.Schema) {
+		t.Errorf("clone %+v", cp)
+	}
+	m.Apply(&events.Error{Event: "error", Error: events.BadInput, Field: "values", ID: "q9", Message: "gone"})
+	if len(m.Errors) != 1 {
+		t.Errorf("a bad input naming no open question %+v", m.Errors)
+	}
+}
