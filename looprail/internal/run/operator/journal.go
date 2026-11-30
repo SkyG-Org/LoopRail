@@ -25,6 +25,8 @@ const (
 	EntryGiveUp        EntryKind = "give_up"
 	EntryLoopChange    EntryKind = "loop_change"
 	EntryResponse      EntryKind = "response"
+	// EntryProposedAnswer ends a proposal turn with the answer it proposes.
+	EntryProposedAnswer EntryKind = "proposed_answer"
 )
 
 // Title is the run's title the operator set, as title.txt holds it.
@@ -81,6 +83,14 @@ type Response struct {
 	WouldHelp    string `json:"would_help,omitempty"`
 }
 
+// ProposedAnswer is the answer a proposal turn proposes to an agent's question:
+// a value in the question's kind, a note to answer with, and what it rests on.
+type ProposedAnswer struct {
+	Value    any    `json:"value"`
+	Text     string `json:"text,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
+}
+
 // Entry is one effect of a tool call: Kind says which, and the field of
 // that kind holds it.
 type Entry struct {
@@ -95,20 +105,22 @@ type Entry struct {
 	GiveUp     *GiveUp         `json:"give_up,omitempty"`
 	LoopChange *LoopChange     `json:"loop_change,omitempty"`
 	Response   *Response       `json:"response,omitempty"`
+	Proposed   *ProposedAnswer `json:"proposed,omitempty"`
 }
 
 func (e Entry) check() error {
 	set := map[EntryKind]bool{
-		EntryNote:          e.Note != nil,
-		EntryTitle:         e.Title != nil,
-		EntryScriptWritten: e.Script != nil,
-		EntryScriptRun:     e.Script != nil,
-		EntryAnswer:        e.Answer != nil,
-		EntryFixProposal:   e.Proposal != nil,
-		EntryAccessRequest: e.Access != nil,
-		EntryGiveUp:        e.GiveUp != nil,
-		EntryLoopChange:    e.LoopChange != nil,
-		EntryResponse:      e.Response != nil,
+		EntryNote:           e.Note != nil,
+		EntryTitle:          e.Title != nil,
+		EntryScriptWritten:  e.Script != nil,
+		EntryScriptRun:      e.Script != nil,
+		EntryAnswer:         e.Answer != nil,
+		EntryFixProposal:    e.Proposal != nil,
+		EntryAccessRequest:  e.Access != nil,
+		EntryGiveUp:         e.GiveUp != nil,
+		EntryLoopChange:     e.LoopChange != nil,
+		EntryResponse:       e.Response != nil,
+		EntryProposedAnswer: e.Proposed != nil,
 	}
 	has, known := set[e.Kind]
 	if !known {
@@ -145,6 +157,11 @@ func (e Entry) Hidden(hide func(string) string) Entry {
 	if e.LoopChange != nil {
 		c := LoopChange{Diff: hide(e.LoopChange.Diff), Reason: hide(e.LoopChange.Reason)}
 		e.LoopChange = &c
+	}
+	if e.Proposed != nil {
+		p := *e.Proposed
+		p.Value, p.Text, p.Evidence = hideValue(hide, p.Value), hide(p.Text), hide(p.Evidence)
+		e.Proposed = &p
 	}
 	if e.Response != nil {
 		r := *e.Response
@@ -236,4 +253,46 @@ func (j *Journal) Since(from int64) ([]Entry, int64, error) {
 		from += int64(len(line)) + 1
 		b = rest
 	}
+}
+
+// hideValue is v, a value in a question's kind, with hide applied to each
+// of its strings. A number a secret is hidden from becomes the text that
+// hiding leaves. A value with no secret in it is v as it is.
+func hideValue(hide func(string) string, v any) any {
+	b, err := json.Marshal(v)
+	if err != nil || hide(string(b)) == string(b) {
+		return v
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	var plain any
+	if err := d.Decode(&plain); err != nil {
+		return hide(string(b))
+	}
+	return hideJSON(hide, plain)
+}
+
+func hideJSON(hide func(string) string, v any) any {
+	switch v := v.(type) {
+	case string:
+		return hide(v)
+	case json.Number:
+		if s := hide(v.String()); s != v.String() {
+			return s
+		}
+		return v
+	case []any:
+		out := make([]any, len(v))
+		for i, x := range v {
+			out[i] = hideJSON(hide, x)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, x := range v {
+			out[k] = hideJSON(hide, x)
+		}
+		return out
+	}
+	return v
 }

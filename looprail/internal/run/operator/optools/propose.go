@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 )
@@ -15,6 +16,12 @@ type proposeAnswerIn struct {
 	Choice   string   `json:"choice" jsonschema:"The answer to recommend: retry, skip, stop, feedback or ask."`
 	Text     string   `json:"text,omitempty" jsonschema:"The text to send with it, ready for a person to send: the feedback, or what to ask."`
 	Evidence []string `json:"evidence,omitempty" jsonschema:"What the recommendation rests on, one line each: log lines, files, script results."`
+}
+
+type proposeValueIn struct {
+	Value    any      `json:"value" jsonschema:"The answer to propose, in the shape of the question's kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the form's fields for form."`
+	Text     string   `json:"text,omitempty" jsonschema:"A note to answer with, ready for a person to send."`
+	Evidence []string `json:"evidence,omitempty" jsonschema:"What the proposal rests on, one line each: log lines, files, notes."`
 }
 
 type fixStepIn struct {
@@ -54,6 +61,8 @@ func (s *Server) proposeTools() []tool {
 	return []tool{
 		{"propose.answer", typed(s.proposeAnswer),
 			"In an investigation: mark one of the failure question's answers as recommended, with the text to send and the evidence. A person decides; nothing is answered."},
+		{"propose.value", typed(s.proposeValue),
+			"In a proposal turn, once: propose the answer to the question a step's agent asks a person, a value in the shape of its kind, with a note and the evidence. It ends the turn. A value that does not fit the question is refused; call again with one that does. A person accepts or overrides it; nothing is answered."},
 		{"propose.fix_step", typed(s.proposeFix),
 			"In an investigation, once: propose a fix step, a shell step with its commands or an agent step with its brief, written to operator/proposals/<n>.toml. The open question gains the choice fix, and a person decides whether to run it. Its text runs as written, with the run's environment: reference a secret as ${NAME}, not {{ env.NAME }} or its value; a value or an [env.NAME] is saved as ${NAME}."},
 		{"propose.loop_change", typed(s.proposeLoopChange),
@@ -61,7 +70,7 @@ func (s *Server) proposeTools() []tool {
 		{"request_access", typed(s.requestAccess),
 			"Say what the operator could not reach and why it would have helped. Each call is one line of the response's \"access I did not have\"."},
 		{"give_up", typed(s.giveUp),
-			"End an investigation with no answer: what it looked at, ruled out, and what would help. It does not count as resolved."},
+			"End an investigation, or a proposal turn, with no answer: what it looked at, ruled out, and what would help. It does not count as resolved."},
 		{"respond", typed(s.respond),
 			"End an investigation or an answer with the fixed sections: what happened, the likely cause and how sure, the recommended answer with its text, the fix step, the access the operator did not have (\"none\" when it asked for none) and what else would help."},
 	}
@@ -104,9 +113,9 @@ func (s *Server) turnOf(call string, kinds ...operator.TurnKind) (operator.Turn,
 		return t, nil, nil, err
 	}
 	for _, e := range entries {
-		if e.Kind == operator.EntryResponse || e.Kind == operator.EntryGiveUp {
+		if e.Kind == operator.EntryResponse || e.Kind == operator.EntryGiveUp || e.Kind == operator.EntryProposedAnswer {
 			return t, nil, nil, fmt.Errorf("turn %d already ended with %s", t.N, map[operator.EntryKind]string{
-				operator.EntryResponse: Name("respond"), operator.EntryGiveUp: Name("give_up")}[e.Kind])
+				operator.EntryResponse: Name("respond"), operator.EntryGiveUp: Name("give_up"), operator.EntryProposedAnswer: Name("propose.value")}[e.Kind])
 		}
 	}
 	return t, j, entries, nil
@@ -138,6 +147,31 @@ func (s *Server) proposeAnswer(_ context.Context, in proposeAnswerIn) (any, erro
 		return nil, err
 	}
 	return done{Done: fmt.Sprintf("%s is marked as the recommended answer; a person decides", in.Choice)}, nil
+}
+
+func (s *Server) proposeValue(_ context.Context, in proposeValueIn) (any, error) {
+	if in.Value == nil {
+		return nil, errors.New("give the value to propose, in the shape of the question's kind")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, j, _, err := s.turnOf(Name("propose.value"), operator.TurnProposal)
+	if err != nil {
+		return nil, err
+	}
+	q, err := s.folder.ReadQuestion(t.N)
+	if err != nil {
+		return nil, err
+	}
+	v, err := q.Value(askhuman.Answer{Values: in.Value})
+	if err != nil {
+		return nil, fmt.Errorf("the value does not fit this %s question: %w; propose one that does", q.EffectiveKind(), err)
+	}
+	p := operator.ProposedAnswer{Value: v, Text: strings.TrimSpace(in.Text), Evidence: joinLines(in.Evidence)}
+	if err := j.Append(operator.Entry{Kind: operator.EntryProposedAnswer, Proposed: &p}); err != nil {
+		return nil, err
+	}
+	return done{Done: fmt.Sprintf("turn %d ended with this answer proposed; a person accepts or overrides it", t.N)}, nil
 }
 
 type fixOut struct {
@@ -190,7 +224,7 @@ func (s *Server) requestAccess(_ context.Context, in accessIn) (any, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, j, _, err := s.turnOf(Name("request_access"), operator.TurnInvestigation, operator.TurnAnswer, operator.TurnReflection)
+	_, j, _, err := s.turnOf(Name("request_access"), operator.TurnInvestigation, operator.TurnProposal, operator.TurnAnswer, operator.TurnReflection)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +248,7 @@ func (s *Server) giveUp(_ context.Context, in giveUpIn) (any, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, j, entries, err := s.turnOf(Name("give_up"), operator.TurnInvestigation)
+	t, j, entries, err := s.turnOf(Name("give_up"), operator.TurnInvestigation, operator.TurnProposal)
 	if err != nil {
 		return nil, err
 	}
@@ -222,13 +256,17 @@ func (s *Server) giveUp(_ context.Context, in giveUpIn) (any, error) {
 	if err := j.Append(operator.Entry{Kind: operator.EntryGiveUp, GiveUp: &g}); err != nil {
 		return nil, err
 	}
+	what, found := "the investigation", "No answer: the investigation found no cause.\n"
+	if t.Kind == operator.TurnProposal {
+		what, found = "the proposal turn", "No answer: the proposal turn found none to propose.\n"
+	}
 	var b strings.Builder
-	b.WriteString("No answer: the investigation found no cause.\n")
+	b.WriteString(found)
 	list(&b, "Looked at", g.LookedAt)
 	list(&b, "Ruled out", g.RuledOut)
 	list(&b, "Access I did not have", accessLines(entries))
 	list(&b, "What else would help", g.WouldHelp)
-	return endOut{Done: "the investigation ended with no answer", Sections: b.String()}, nil
+	return endOut{Done: what + " ended with no answer", Sections: b.String()}, nil
 }
 
 func (s *Server) respond(_ context.Context, in respondIn) (any, error) {
