@@ -31,53 +31,13 @@ type Deprecated struct {
 	Row func(f *File, l *LLM) (deprecated bool, detail string)
 }
 
-// The spec versions that deprecated the inline agent, by LRP-0030, and the
-// non-ACP providers, by LRP-0035.
-const (
-	inlineAgentDeprecatedIn = "0.9.0"
-	nonACPDeprecatedIn      = "0.10.0"
-)
-
-const (
-	useNamedLLM    = "a row of the named agent's llm"
-	useACPProvider = "an ACP harness: pi or goose, or a [harnesses.<name>] table"
-	nonACPRow      = "an llm row of `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` or `goinfer`, with no `command`"
-)
-
-// nonACP reports whether the llm row runs a backend looprail calls itself:
-// a provider of HTTPProviders that the file adds no harness of, on a row
-// with no command.
-func nonACP(f *File, l *LLM) bool {
-	if l.Command != nil || !slices.Contains(HTTPProviders, l.Provider) {
-		return false
-	}
-	_, extra := f.Harnesses[l.Provider]
-	return !extra
-}
-
 // DeprecatedTable holds the deprecated fields and kinds, keyed by place as
-// SinceTable is.
-var DeprecatedTable = map[string]Deprecated{
-	"agent.provider": {Version: inlineAgentDeprecatedIn, LRP: 30, Use: useNamedLLM},
-	"agent.command":  {Version: inlineAgentDeprecatedIn, LRP: 30, Use: useNamedLLM},
-	"agent.model":    {Version: inlineAgentDeprecatedIn, LRP: 30, Use: "`model` on a row of the named agent's llm"},
-	"llm.provider": {Version: nonACPDeprecatedIn, LRP: 35, Only: nonACPRow, Use: useACPProvider,
-		Row: func(f *File, l *LLM) (bool, string) {
-			return nonACP(f, l), fmt.Sprintf(" %q", l.Provider)
-		}},
-	"llm.endpoint": {Version: nonACPDeprecatedIn, LRP: 35, Only: nonACPRow, Use: "an ACP harness, which takes no endpoint",
-		Row: func(f *File, l *LLM) (bool, string) { return l.Endpoint != "" && nonACP(f, l), "" }},
-	"llm.auth_env": {Version: nonACPDeprecatedIn, LRP: 35, Only: nonACPRow, Use: "an ACP harness, which takes no auth_env",
-		Row: func(f *File, l *LLM) (bool, string) { return l.AuthEnv != "" && nonACP(f, l), "" }},
-	"llm.model": {Version: nonACPDeprecatedIn, LRP: 35, Only: "the path to a `.gguf` file on a `goinfer` row", Use: "the model as the ACP harness names it",
-		Row: func(f *File, l *LLM) (bool, string) {
-			return l.Provider == ProviderGoinfer && nonACP(f, l) && strings.HasSuffix(strings.ToLower(l.Model), ".gguf"), ""
-		}},
-}
+// SinceTable is. Nothing is deprecated at the version this looprail reads.
+var DeprecatedTable = map[string]Deprecated{}
 
 // rowPlaces are the places of an llm row that may be deprecated, in the order
 // a row reports them.
-var rowPlaces = []string{"llm.provider", "llm.endpoint", "llm.auth_env", "llm.model"}
+var rowPlaces = []string{"llm.provider", "llm.model"}
 
 // Deprecation is one deprecated field or kind a file sets: Field is where,
 // as step.x.foo, and Place its key in DeprecatedTable.

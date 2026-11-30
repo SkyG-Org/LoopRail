@@ -18,7 +18,7 @@ Written as `[config.tmpdirs.<NAME>]`. One temp folder of the run, named by an en
 
 ```toml
 [metadata]
-spec_version = "0.7.0"
+spec_version = "1.0.0"
 name = "build"
 
 [config.tmpdirs]
@@ -43,7 +43,7 @@ looprail = "looprails/tests.toml"
 ```toml
 
 [metadata]
-spec_version = "0.7.0"
+spec_version = "1.0.0"
 name = "tests"
 
 [[step.test]]
@@ -56,7 +56,7 @@ run = ["go test ./..."]
 
 ```toml
 [metadata]
-spec_version = "0.7.0"
+spec_version = "1.0.0"
 name = "headers"
 
 [config.tmpdirs.TMPDIR]
@@ -77,7 +77,7 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.7.0"
+spec_version = "1.0.0"
 name = "work"
 
 [config.tmpdirs]

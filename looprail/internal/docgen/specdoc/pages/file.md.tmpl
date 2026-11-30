@@ -73,7 +73,7 @@ A JSON looprail holds the same fields.
 - A step may also be a list holding one object, as TOML decodes `[[step.<name>]]`. So the JSON of a decoded TOML file loads:
 
 ```json
-{"metadata": {"spec_version": "0.1.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "run": ["echo hello"]}}}
+{"metadata": {"spec_version": "1.0.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "run": ["echo hello"]}}}
 ```
 
 - JSON becomes the same TOML document before decoding, so both give the same errors and field names.

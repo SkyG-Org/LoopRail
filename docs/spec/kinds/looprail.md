@@ -52,15 +52,13 @@ Written as `[[step.<name>.override]]`, after its `[[step.<name>]]`.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `match` | table of `<field>` to any value | yes | [0.1.0](../proposals/0015.md) | The fields of the `for_each` item the override applies to: every key must equal the item's field of that name, numbers by value and strings and booleans exactly. The item comes from the list `for_each` goes over in this file, not from the looprail the step runs, so a field may be one only `match` reads. An item missing the field, or that is not an object, does not match. Must not be empty. Each value is a string, a number, or true or false. |
-| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0015.md) | The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for; an inline agent is deprecated, so name one. When several overrides match an item, the last one wins. |
-
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
+| `agent` | [agent](../agents.md#agent-fields) | yes | [0.1.0](../proposals/0015.md) | The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins. |
 
 <a id="example-looprail-step"></a>**A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches. `hard` is a field of the plan's items that only `match` reads, not an input of change.toml, so issue 1 runs with the override's agent and issue 2 with change.toml's own.** (`looprail-step`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "batch"
 
 [[step.plan]]
@@ -97,8 +95,7 @@ match = {
   hard = true
 }
 agent = {
-  command = ["claude-agent-acp"],
-  model = "opus"
+  name = "claude-opus"
 }
 
 [[step.report]]
@@ -106,13 +103,20 @@ kind = "shell"
 description = "Runs report."
 needs = ["changes"]
 run = ["echo {{ steps.changes.status }}"]
+
+[agents.claude-opus]
+lifetime = "step"
+
+[[agents.claude-opus.llm]]
+provider = "claude"
+model = "opus"
 ```
 
 `looprails/change.toml`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "change"
 
 [inputs.static]
@@ -129,10 +133,16 @@ slug = {
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"],
-  model = "sonnet"
+  name = "claude-sonnet"
 }
 brief = "code.md"
+
+[agents.claude-sonnet]
+lifetime = "step"
+
+[[agents.claude-sonnet.llm]]
+provider = "claude"
+model = "sonnet"
 ```
 
 `looprails/code.md`:
@@ -145,7 +155,7 @@ Fix issue {{ inputs.issue }}, {{ inputs.slug }}.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "batch"
 
 [[step.change]]
@@ -164,7 +174,7 @@ kind = "shell"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "change"
 
 [[step.a]]
@@ -181,7 +191,7 @@ step.change.override.kind: an override can only replace an agent; it cannot add,
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "loop"
 
 [[step.again]]
@@ -198,7 +208,7 @@ step.again.looprail: looprail.toml runs itself
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "batch"
 
 [[step.change]]
@@ -218,7 +228,7 @@ go = {
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "change"
 
 [[step.a]]

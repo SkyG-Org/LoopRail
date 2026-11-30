@@ -15,7 +15,7 @@ The [step fields](../steps.md#step-fields) table describes each field.
 
 An agent step prompts an agent and reads its outputs from the reply.
 
-- **Agent.** Named, or inline, which is deprecated: see [Agents](../agents.md).
+- **Agent.** A named agent: see [Agents](../agents.md).
 - **Prompt.** The brief with its references filled in, then a note listing the fields the final JSON must hold. A failover adds the failure.
 - **State.** In a file with a `[state]` table, the session gets the tools `state_get`, `state_set` and `state_append`, and the prompt lists the state: see [State](../state.md).
 - **Reply.** The last message of an agent or agent-gate step must end with a JSON object holding its outputs.
@@ -32,27 +32,31 @@ Some harnesses, such as claude-agent-acp, report background tasks through the AI
 - A wait of `idle_limit` with no update fails the step, naming the tasks.
 - A last message without the JSON, with nothing live, fails the step. If the harness reports no background tasks, the error says so.
 
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
-
 <a id="example-agent-env"></a>**An agent step's `env` is merged over the environment the harness gets.** (`agent-env`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"],
-  model = "opus"
+  name = "claude-opus"
 }
 brief = "code.md"
 env = {
   ANTHROPIC_BASE_URL = "http://localhost:1985",
   ANTHROPIC_API_KEY = ""
 }
+
+[agents.claude-opus]
+lifetime = "step"
+
+[[agents.claude-opus.llm]]
+provider = "claude"
+model = "opus"
 ```
 
 `code.md`:
@@ -65,14 +69,14 @@ Fix it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 idle_limit = "3h"
@@ -82,11 +86,17 @@ kind = "agent-gate"
 description = "Reviews the code."
 needs = ["code"]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 accept = "pass"
 idle_limit = "unlimited"
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `code.md`:
@@ -99,17 +109,23 @@ Fix it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 idle_limit = "90"
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `code.md`:
@@ -126,19 +142,25 @@ step.code.idle_limit: "90" is not a duration such as 30m or 2h, or unlimited
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 env = {
   PATH = "/opt/bin"
 }
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `code.md`:

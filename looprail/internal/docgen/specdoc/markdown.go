@@ -203,12 +203,29 @@ func (r *renderer) since(place string) string {
 func (r *renderer) deprecated(d spec.Deprecated) string {
 	s := fmt.Sprintf("**Deprecated** since %s by %s, and removed in the next major.", d.Version, proposalLink(r.lrps, d.LRP))
 	if d.Only != "" {
-		s = fmt.Sprintf("**Deprecated** since %s by %s, and removed in the next major, for %s.", d.Version, proposalLink(r.lrps, d.LRP), d.Only)
+		s = fmt.Sprintf("**Deprecated** since %s by %s, and removed in the next major, for %s.", d.Version, proposalLink(r.lrps, d.LRP), escapeAngles(d.Only))
 	}
 	if d.Use != "" {
-		s += " Use " + d.Use + " instead."
+		s += " Instead, use " + escapeAngles(d.Use) + "."
 	}
 	return s
+}
+
+// escapeAngles escapes each < outside a code span, so that Markdown shows
+// `[harnesses.<name>]` as written and does not take `<name>` for an HTML tag.
+func escapeAngles(text string) string {
+	var b strings.Builder
+	code := false
+	for _, c := range text {
+		switch {
+		case c == '`':
+			code = !code
+		case c == '<' && !code:
+			b.WriteByte('\\')
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
 }
 
 func (r *renderer) section(name string) (string, error) {

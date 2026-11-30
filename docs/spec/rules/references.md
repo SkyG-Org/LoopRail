@@ -8,7 +8,7 @@ What a reference may name, and where it may appear. Every rule is in the [index 
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "api"
@@ -22,7 +22,7 @@ url = "https://example.com/{{ env.TOKEN.x }}"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -34,7 +34,7 @@ run = ["echo {{ inputs }}"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -46,7 +46,7 @@ run = ["echo {{ vars.HOME }}"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -58,7 +58,7 @@ run = ["echo {{ inputs.title }}"]
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -82,7 +82,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "x"
 [state.passes]
 type = "int"
@@ -97,7 +97,7 @@ This file fails with `outputs.passes.from: {{ state.runs }}: no state is named "
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "x"
 [state.passes]
 type = "int"
@@ -125,7 +125,7 @@ run = ["echo {{ steps.a.outputs }}"]
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "x"
 [state.notes]
 type = "list"
@@ -148,7 +148,7 @@ summary = { type = "string", description = "One line on it." }
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "x"
 [state.passes]
 type = "int"

@@ -10,7 +10,7 @@ import (
 )
 
 const briefLooprail = `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "briefs"
 [agents.worker]
 lifetime = "step"

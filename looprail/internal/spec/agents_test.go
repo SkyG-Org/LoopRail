@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,7 +12,7 @@ import (
 )
 
 const (
-	agentsTop  = "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nbrief = \"b.md\"\n"
+	agentsTop  = "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nbrief = \"b.md\"\n"
 	agentsUses = agentsTop + "agent = { name = \"coder\" }\n"
 )
 
@@ -48,7 +49,9 @@ func TestNamedAgentRules(t *testing.T) {
 		rule       string
 	}{
 		{name: "named", text: agentsUses + agentsBox(`"step"`, claudeRow)},
-		{name: "inline", text: agentsTop + "agent = { command = [\"claude-agent-acp\"] }\n"},
+		{name: "inline", text: agentsTop + "agent = { command = [\"claude-agent-acp\"] }\n", rule: "agent-field-removed"},
+		{name: "inline provider", text: agentsTop + "agent = { provider = \"claude\", model = \"opus\" }\n", rule: "agent-field-removed"},
+		{name: "no name", text: agentsTop + "agent = {}\n", rule: "agent-name-required"},
 		{name: "config", text: agentsUses + agentsBox(`"run"`, "\n[[agents.coder.llm]]\nprovider = \"codex\"\nconfig = { effort = \"high\", ultrafast = true, budget = 3 }\n")},
 		{name: "claude version", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"claude\"\nmodel = \"claude-opus-5-5\"\n")},
 		{name: "claude short version", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"claude\"\nmodel = \"opus-5-5\"\n")},
@@ -62,17 +65,24 @@ func TestNamedAgentRules(t *testing.T) {
 		{name: "lifetime other", text: agentsUses + agentsBox(`"forever"`, claudeRow), rule: "agents-lifetime-required"},
 		{name: "llm missing", text: agentsUses + agentsBox(`"step"`, ""), rule: "agents-llm-empty"},
 		{name: "llm empty", text: agentsUses + agentsBox(`"step"`, "llm = []\n"), rule: "agents-llm-empty"},
-		{name: "model with name", text: agentsTop + "agent = { name = \"coder\", model = \"opus\" }\n" + agentsBox(`"step"`, claudeRow), rule: "agent-model-with-name"},
+		{name: "model with name", text: agentsTop + "agent = { name = \"coder\", model = \"opus\" }\n" + agentsBox(`"step"`, claudeRow), rule: "agent-field-removed"},
 		{name: "lifetime on step", text: agentsTop + "agent = { name = \"coder\", lifetime = \"step\" }\n" + agentsBox(`"step"`, claudeRow), rule: "agent-lifetime-on-step"},
 		{name: "unknown name", text: agentsUses, rule: "agent-name-missing"},
-		{name: "unused", text: agentsTop + "agent = { command = [\"a\"] }\n" + agentsBox(`"step"`, claudeRow), rule: "agents-unused"},
-		{name: "endpoint on openai-compatible", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"openai-compatible\"\nendpoint = \"http://127.0.0.1:8000/v1\"\nauth_env = \"VLLM_KEY\"\n")},
-		{name: "endpoint on an extra harness", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"ollama\"\nendpoint = \"http://h/v1\"\n") + "\n[harnesses.ollama]\ncommand = [\"ollama-acp\"]\n", rule: "llm-endpoint"},
+		{name: "unused", text: agentsTop + "agent = { name = \"other\" }\n" + agentsBox(`"step"`, claudeRow) + "\n[agents.other]\nlifetime = \"step\"\n\n[[agents.other.llm]]\nprovider = \"claude\"\n", rule: "agents-unused"},
+		{name: "removed provider", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"ollama\"\nmodel = \"gemma4\"\n"), rule: "llm-provider-removed"},
+		{name: "every removed provider", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"ollama\"\n\n[[agents.coder.llm]]\nprovider = \"openai\"\n\n[[agents.coder.llm]]\nprovider = \"openrouter\"\n\n[[agents.coder.llm]]\nprovider = \"openai-compatible\"\n\n[[agents.coder.llm]]\nprovider = \"commandcode\"\n\n[[agents.coder.llm]]\nprovider = \"goinfer\"\nmodel = \"models/q.gguf\"\n"), rule: "llm-provider-removed"},
+		{name: "removed provider with a harness of its name", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"ollama\"\n") + "\n[harnesses.ollama]\ncommand = [\"ollama-acp\"]\n"},
+		{name: "removed provider as a label", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"openai\"\ncommand = [\"my-acp\"]\n")},
+		{name: "gguf model", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"pi\"\nmodel = \"models/q.gguf\"\n")},
+		{name: "endpoint", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"claude\"\nendpoint = \"https://api.anthropic.com\"\n"), rule: "llm-field-removed"},
+		{name: "auth_env", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"pi\"\nauth_env = \"KEY\"\n"), rule: "llm-field-removed"},
+		{name: "endpoint on an extra harness", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"ollama\"\nendpoint = \"http://h/v1\"\n") + "\n[harnesses.ollama]\ncommand = [\"ollama-acp\"]\n", rule: "llm-field-removed"},
+		{name: "unknown provider", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"acme\"\n"), rule: "llm-provider"},
 		{name: "unknown provider with command", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"acme\"\ncommand = [\"acme-acp\"]\n")},
 		{name: "extra harness provider", text: agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"amp\"\n") + "\n[harnesses.amp]\ncommand = [\"amp-acp\"]\n"},
-		{name: "child names the parent's agent", text: "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsUses, `name = "x"`, `name = "c"`, 1)}},
-		{name: "child defines it the same", text: "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsUses, `name = "x"`, `name = "c"`, 1) + agentsBox(`"item"`, claudeRow)}},
-		{name: "override with a name", text: "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n\n[[step.c.override]]\nmatch = { hard = true }\nagent = { name = \"coder\" }\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsTop, `name = "x"`, `name = "c"`, 1) + "agent = { command = [\"a\"] }\n"}},
+		{name: "child names the parent's agent", text: "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsUses, `name = "x"`, `name = "c"`, 1)}},
+		{name: "child defines it the same", text: "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsUses, `name = "x"`, `name = "c"`, 1) + agentsBox(`"item"`, claudeRow)}},
+		{name: "override with a name", text: "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n\n[[step.c.override]]\nmatch = { hard = true }\nagent = { name = \"coder\" }\n" + agentsBox(`"item"`, claudeRow), files: map[string]string{"c.toml": strings.Replace(agentsUses, `name = "x"`, `name = "c"`, 1)}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.files == nil {
@@ -125,5 +135,41 @@ func TestACPProvidersAreTheRecipes(t *testing.T) {
 	}
 	if len(want) == 0 || !slices.Equal(ACPProviders, want) {
 		t.Errorf("ACPProviders %v, recipes %v", ACPProviders, want)
+	}
+}
+
+// The words of a removal are contract: LRP-0031 gives each.
+func TestRemovedAgentsAndProvidersFailInTheLRPsWords(t *testing.T) {
+	const (
+		agentGone = "%s is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says"
+		llmGone   = "%s is no longer a field; spec 1.0.0 runs ACP harnesses only (LRP-0031), and a harness takes none"
+	)
+	override := "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\nfor_each = \"{{ steps.p.outputs.items }}\"\nneeds = [\"p\"]\n\n[[step.c.override]]\nmatch = { hard = true }\nagent = { model = \"opus\" }\n\n[[step.p]]\nkind = \"shell\"\ndescription = \"Plans.\"\nrun = [\"true\"]\n\n[step.p.outputs]\nitems = { type = \"list\", description = \"Items.\" }\n"
+	for _, tt := range []struct {
+		name, text string
+		files      map[string]string
+		want       string
+	}{
+		{"step provider", agentsTop + "agent = { provider = \"claude\" }\n", nil, "step.code.agent.provider: " + fmt.Sprintf(agentGone, "provider")},
+		{"step command", agentsTop + "agent = { command = [\"claude-agent-acp\"] }\n", nil, "step.code.agent.command: " + fmt.Sprintf(agentGone, "command")},
+		{"step model", agentsTop + "agent = { model = \"opus\" }\n", nil, "step.code.agent.model: " + fmt.Sprintf(agentGone, "model")},
+		{"override model", override, map[string]string{"c.toml": "[metadata]\nspec_version = \"1.0.0\"\nname = \"c\"\n" + metaStep}, "step.c.override[0].agent.model: " + fmt.Sprintf(agentGone, "model")},
+		{"operator command", "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n" + metaStep + "\n[operator]\nagent = { command = [\"x\"] }\n", nil, "operator.agent.command: " + fmt.Sprintf(agentGone, "command")},
+		{"no name", agentsTop + "agent = {}\n", nil, `step.code.agent.name: is required; an agent is { name = "<agent>" }`},
+		{"no operator agent", "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n" + metaStep + "\n[operator]\n", nil, `operator.agent: is required; the operator runs on a named agent, { name = "<agent>" }`},
+		{"removed provider", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"ollama\"\n"), nil, `agents.coder.llm[0].provider: "ollama" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use pi or goose, a [harnesses.<name>] of the file, or set command`},
+		{"endpoint", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"pi\"\nendpoint = \"http://h/v1\"\n"), nil, "agents.coder.llm[0].endpoint: " + fmt.Sprintf(llmGone, "endpoint")},
+		{"auth_env", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"pi\"\nauth_env = \"KEY\"\n"), nil, "agents.coder.llm[0].auth_env: " + fmt.Sprintf(llmGone, "auth_env")},
+		{"unknown provider", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"acme\"\n"), nil, `agents.coder.llm[0].provider: "acme" is not a provider; use one of claude, codex, grok, goose, pi, a [harnesses.<name>] of the file, or set command`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.files == nil {
+				tt.files = map[string]string{}
+			}
+			err := loadAgents(t, tt.text, tt.files)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("got %v, want it to hold %q", err, tt.want)
+			}
+		})
 	}
 }

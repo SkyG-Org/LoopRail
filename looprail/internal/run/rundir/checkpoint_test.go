@@ -119,7 +119,7 @@ model = "m2"
 
 const briefedParent = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [[step.code]]
@@ -165,7 +165,7 @@ agent = { name = "b" }
 
 const briefedChild = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [inputs.static]

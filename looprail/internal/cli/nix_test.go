@@ -90,7 +90,7 @@ func newNixFixture(t *testing.T, config string) nixFixture {
 }
 
 func (f nixFixture) text(config string) string {
-	return "[metadata]\nspec_version = \"0.1.0\"\nname = \"nixed\"\ndescription = \"Marks a file.\"\n" + config + `
+	return "[metadata]\nspec_version = \"1.0.0\"\nname = \"nixed\"\ndescription = \"Marks a file.\"\n" + config + `
 [[step.mark]]
 kind = "shell"
 description = "Runs mark."
@@ -470,7 +470,7 @@ func TestEveryStepKindRunsInsideTheEnteredShell(t *testing.T) {
 	}
 	// The children are this test binary too, and must not start as looprail.
 	writeFile(t, f.file, fmt.Sprintf(`[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "nixed"
 description = "Records what each kind of step sees."
 %s

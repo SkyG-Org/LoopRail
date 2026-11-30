@@ -113,7 +113,7 @@ func sameBytes(a, b []byte) string {
 
 const sameCallLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "same"
 description = "Builds, asks, ships."
 

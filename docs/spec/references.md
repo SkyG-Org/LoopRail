@@ -36,7 +36,7 @@ A template is text with references in `{{ }}`. Each `{{ }}` holds one reference,
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "refs"
 
 [[step.a]]
@@ -64,7 +64,7 @@ step.b.run[0]: {{ steps.a.outputs.n }}: step "a" is not reachable through needs,
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "refs"
 
 [[step.a]]
@@ -104,7 +104,7 @@ step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "when"
 
 [inputs.static]
@@ -133,7 +133,7 @@ run = ["echo done"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "when"
 
 [inputs.static]
@@ -158,7 +158,7 @@ step.report.when: "quick" is not one of the values of inputs.mode (fast, full)
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "when"
 
 [inputs.static]
@@ -197,7 +197,7 @@ step.report.when: == compares a number with a string
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 
 [[step.list]]
@@ -232,7 +232,7 @@ step.lint.run[0]: {{ each.name }}: the items have no field "name" (they have pat
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 
 [[step.list]]

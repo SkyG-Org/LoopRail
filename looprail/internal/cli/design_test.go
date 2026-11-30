@@ -11,7 +11,7 @@ import (
 func TestStdSendsTheDesignBeforeTheFirstStep(t *testing.T) {
 	child := writeChild(t, t.TempDir(), `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inner"
 
 [[step.hello]]
@@ -21,7 +21,7 @@ run = ["echo hello"]
 `)
 	wf := writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outer"
 
 [[step.first]]

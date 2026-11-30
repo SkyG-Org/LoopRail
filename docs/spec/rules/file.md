@@ -18,13 +18,13 @@ enable_flakes = true
 <a id="json-null"></a>**`json-null`**: A JSON file holds `null`. This file fails with `metadata.description: null is not allowed`:
 
 ```json
-{"metadata": {"spec_version": "0.1.0", "name": "x", "description": null}, "step": {"a": {"kind": "shell", "run": ["true"]}}}
+{"metadata": {"spec_version": "1.0.0", "name": "x", "description": null}, "step": {"a": {"kind": "shell", "run": ["true"]}}}
 ```
 
 <a id="json-number"></a>**`json-number`**: A JSON number is too large to hold. This file fails with `step.a.accept_exit[0]: 1e999 is too large to hold`:
 
 ```json
-{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "accept_exit": [1e999]}}}
+{"metadata": {"spec_version": "1.0.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "accept_exit": [1e999]}}}
 ```
 
 <a id="json-object"></a>**`json-object`**: A JSON file is not one JSON object. This file fails with `the file is not a JSON object: it is an array`:
@@ -36,19 +36,19 @@ enable_flakes = true
 <a id="json-shape"></a>**`json-shape`**: A JSON file has text after its object, or an `inputs` that is not an object. This file fails with `<the JSON decoder's error>`:
 
 ```json
-{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}} {}
+{"metadata": {"spec_version": "1.0.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"]}}} {}
 ```
 
 <a id="json-step"></a>**`json-step`**: A JSON file's `step` is not an object of step name to step. This file fails with `step: must be an object of step name to step`:
 
 ```json
-{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": [{"kind": "shell", "run": ["true"]}]}
+{"metadata": {"spec_version": "1.0.0", "name": "x"}, "step": [{"kind": "shell", "run": ["true"]}]}
 ```
 
 <a id="json-step-entry"></a>**`json-step-entry`**: A step in a JSON file is not an object, or a list holding one object. This file fails with `step.a: must be an object, or a list holding one object`:
 
 ```json
-{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": "shell"}}
+{"metadata": {"spec_version": "1.0.0", "name": "x"}, "step": {"a": "shell"}}
 ```
 
 <a id="metadata-required"></a>**`metadata-required`**: The file has no `[metadata]` table. This file fails with `metadata: is required`:
@@ -64,7 +64,7 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 version = "1"
 [[step.a]]
@@ -77,7 +77,7 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
@@ -88,136 +88,49 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
-name = "x"
-```
-
-<a id="spec-major"></a>**`spec-major`**: `spec_version` has a major other than the one this looprail reads. This file fails with `metadata.spec_version: this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail`:
-
-```toml
-[metadata]
-name = "x"
 spec_version = "1.0.0"
+name = "x"
+```
+
+<a id="spec-major"></a>**`spec-major`**: `spec_version` has a major other than the one this looprail reads. This file fails with `metadata.spec_version: this file is spec 0.10.0; this looprail reads 1.x. See migration 1.0.0 (get_looprail_migration)`:
+
+```toml
+[metadata]
+name = "x"
+spec_version = "0.10.0"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-since"></a>**`spec-since`**: A file sets a field, or uses a kind, that entered the format in a spec version higher than its `spec_version`. Adding this to the end of the [base file](README.md#base-file):
-
-```toml
-[step.a.outputs]
-o = { type = "string", description = "What a wrote." }
-[outputs.o]
-description = "What a wrote."
-from = "{{ steps.a.outputs.o }}"
-```
-
-It fails with:
-
-```
-outputs: needs spec_version 0.2.0; this file declares 0.1.0
-outputs.o.description: needs spec_version 0.2.0; this file declares 0.1.0
-outputs.o.from: needs spec_version 0.2.0; this file declares 0.1.0
-```
-
-Adding this to the end of the [base file](README.md#base-file):
-
-```toml
-[operator]
-agent = {
-  command = ["claude-agent-acp"]
-}
-```
-
-It fails with:
-
-```
-operator: needs spec_version 0.3.0; this file declares 0.1.0
-operator.agent: needs spec_version 0.3.0; this file declares 0.1.0
-```
-
-Adding this to the end of the [base file](README.md#base-file) fails with `step.a.timeout: needs spec_version 0.4.0; this file declares 0.1.0`:
-
-```toml
-timeout = "1m"
-```
-
-This file:
-
-```toml
-[metadata]
-spec_version = "0.1.0"
-name = "x"
-[state.passes]
-type = "int"
-description = "How many times the check ran."
-[[step.check]]
-kind = "shell"
-description = "Runs the checks."
-run = ["true"]
-```
-
-It fails with:
-
-```
-state: needs spec_version 0.5.0; this file declares 0.1.0
-state.passes.type: needs spec_version 0.5.0; this file declares 0.1.0
-state.passes.description: needs spec_version 0.5.0; this file declares 0.1.0
-```
-
-This file:
-
-```toml
-[metadata]
-spec_version = "0.5.0"
-name = "x"
-[state.notes]
-type = "list"
-description = "What the steps noted."
-items = { text = { type = "string" } }
-[state.last]
-type = "string"
-description = "The last note."
-[[step.note]]
-kind = "shell"
-description = "Notes what it found."
-run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
-state_update = { set = { last = "{{ outputs.summary }}" } }
-[step.note.outputs]
-found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
-lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
-summary = { type = "string", description = "One line on it." }
-```
-
-It fails with:
-
-```
-step.note.state_update: needs spec_version 0.6.0; this file declares 0.5.0
-step.note.state_update.set: needs spec_version 0.6.0; this file declares 0.5.0
-```
-
-Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs: needs spec_version 0.7.0; this file declares 0.1.0`:
-
-```toml
-[config.tmpdirs]
-TMPDIR = {}
-```
-
-<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 0.11.0; this looprail supports up to 0.10.0, so upgrade looprail`:
+This file fails with `metadata.spec_version: this file is spec 2.0.0; this looprail reads 1.x, so upgrade looprail`:
 
 ```toml
 [metadata]
 name = "x"
-spec_version = "0.11.0"
+spec_version = "2.0.0"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "0.10.0"`:
+<a id="spec-since"></a>**`spec-since`**: A file sets a field, or uses a kind, that entered the format in a spec version higher than its `spec_version`. No example: every field and kind entered the format in 1.0.0 or before, so no file that declares a spec version looprail reads can use one that is newer.
+
+<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 1.1.0; this looprail supports up to 1.0.0, so upgrade looprail`:
+
+```toml
+[metadata]
+name = "x"
+spec_version = "1.1.0"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+```
+
+<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "1.0.0"`:
 
 ```toml
 [metadata]
@@ -229,7 +142,7 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "0.10.0"`:
+<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "1.0.0"`:
 
 ```toml
 [metadata]
@@ -249,100 +162,51 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="tmpdir-max-size"></a>**`tmpdir-max-size`**: A tmpdir's `max_size` is not a number above zero then a unit, with no space: `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`. This file fails with `config.tmpdirs.GOCACHE.max_size: "15" is not a size: write a number above zero then a unit, with no space, as 15GB or 1.5GiB`:
+<a id="tmpdir-max-size"></a>**`tmpdir-max-size`**: A tmpdir's `max_size` is not a number above zero then a unit, with no space: `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`. Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs.GOCACHE.max_size: "15" is not a size: write a number above zero then a unit, with no space, as 15GB or 1.5GiB`:
 
 ```toml
-[metadata]
-spec_version = "0.7.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [config.tmpdirs]
 GOCACHE = { max_size = "15" }
 ```
 
-This file fails with `config.tmpdirs.GOCACHE.max_size: "0GB" is not a size: write a number above zero then a unit, with no space, as 15GB or 1.5GiB`:
+Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs.GOCACHE.max_size: "0GB" is not a size: write a number above zero then a unit, with no space, as 15GB or 1.5GiB`:
 
 ```toml
-[metadata]
-spec_version = "0.7.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [config.tmpdirs]
 GOCACHE = { max_size = "0GB" }
 ```
 
-<a id="tmpdir-name"></a>**`tmpdir-name`**: A name in `[config.tmpdirs]` is not letters, digits and `_`, or starts with a digit. This file fails with `config.tmpdirs.1A: a variable's name is letters, digits and _, not starting with a digit`:
+<a id="tmpdir-name"></a>**`tmpdir-name`**: A name in `[config.tmpdirs]` is not letters, digits and `_`, or starts with a digit. Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs.1A: a variable's name is letters, digits and _, not starting with a digit`:
 
 ```toml
-[metadata]
-spec_version = "0.7.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [config.tmpdirs]
 "1A" = {}
 ```
 
-<a id="tmpdir-on-full"></a>**`tmpdir-on-full`**: A tmpdir's `on_full` is neither `evict` nor `fail`. This file fails with `config.tmpdirs.GOCACHE.on_full: "stop" is not evict or fail`:
+<a id="tmpdir-on-full"></a>**`tmpdir-on-full`**: A tmpdir's `on_full` is neither `evict` nor `fail`. Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs.GOCACHE.on_full: "stop" is not evict or fail`:
 
 ```toml
-[metadata]
-spec_version = "0.7.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [config.tmpdirs]
 GOCACHE = { max_size = "15GB", on_full = "stop" }
 ```
 
-<a id="tmpdir-on-full-size"></a>**`tmpdir-on-full-size`**: A tmpdir sets `on_full` without `max_size`. This file fails with `config.tmpdirs.TMPDIR.on_full: needs max_size, which says when the folder is full`:
+<a id="tmpdir-on-full-size"></a>**`tmpdir-on-full-size`**: A tmpdir sets `on_full` without `max_size`. Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs.TMPDIR.on_full: needs max_size, which says when the folder is full`:
 
 ```toml
-[metadata]
-spec_version = "0.7.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [config.tmpdirs]
 TMPDIR = { on_full = "fail" }
 ```
 
-<a id="tmpdir-reserved"></a>**`tmpdir-reserved`**: A name in `[config.tmpdirs]` is a variable looprail uses itself. This file fails with `config.tmpdirs.PATH: PATH is reserved; a temp folder may not be one of PATH, PWD, or start with LOOPRAIL_, which looprail uses itself`:
+<a id="tmpdir-reserved"></a>**`tmpdir-reserved`**: A name in `[config.tmpdirs]` is a variable looprail uses itself. Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs.PATH: PATH is reserved; a temp folder may not be one of PATH, PWD, or start with LOOPRAIL_, which looprail uses itself`:
 
 ```toml
-[metadata]
-spec_version = "0.7.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [config.tmpdirs]
 PATH = {}
 ```
 
-<a id="tmpdir-unknown-key"></a>**`tmpdir-unknown-key`**: An entry of `[config.tmpdirs]` sets a key the table does not have. This file fails with `config.tmpdirs.TMPDIR.size: "size" is not a tmpdir key; use max_size, on_full or share`:
+<a id="tmpdir-unknown-key"></a>**`tmpdir-unknown-key`**: An entry of `[config.tmpdirs]` sets a key the table does not have. Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs.TMPDIR.size: "size" is not a tmpdir key; use max_size, on_full or share`:
 
 ```toml
-[metadata]
-spec_version = "0.7.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [config.tmpdirs]
 TMPDIR = { size = "1GB" }
 ```
@@ -351,7 +215,7 @@ TMPDIR = { size = "1GB" }
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 
 [[step.a]]
@@ -364,7 +228,7 @@ run = ["true"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 
 [[step.a]]
@@ -384,7 +248,7 @@ This file fails with `step.note.state_update.append: line 19: is a table, but mu
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "x"
 
 [state.notes]
@@ -408,18 +272,9 @@ lines = { type = "list", description = "The lines it read.", items = { line = { 
 summary = { type = "string", description = "One line on it." }
 ```
 
-This file fails with `config.tmpdirs.TMPDIR.share: line 12: is a string, but must be true or false`:
+Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs.TMPDIR.share: line 12: is a string, but must be true or false`:
 
 ```toml
-[metadata]
-spec_version = "0.7.0"
-name = "x"
-
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
-
 [config.tmpdirs]
 TMPDIR = { share = "no" }
 ```
@@ -433,25 +288,22 @@ on_fail = "a"
 max_loops = 2.5
 ```
 
-This file fails with `operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number`:
+Adding this to the end of the [base file](README.md#base-file) fails with `operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number`:
 
 ```toml
-[metadata]
-spec_version = "0.3.0"
-name = "x"
-
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
-
 [operator]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "watcher"
 }
 
 [operator.budget]
 max_turn_seconds = 2.5
+
+[agents.watcher]
+lifetime = "step"
+
+[[agents.watcher.llm]]
+provider = "claude"
 ```
 
 <a id="whole-number-range"></a>**`whole-number-range`**: A field that takes a whole number holds a float of 2^53 or more, such as `max_loops = 1e300`, which the loader cannot hold exactly. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.max_loops: line 11: 1e+300 is not a whole number`:

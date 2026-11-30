@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "code-loop"
 description = "A dummy coding loop with named agents: the coder implements the task, a shell gate runs CI and a reviewer judges the change, and both gates send their rejection back to the coder, whose session lasts through those retries."
 

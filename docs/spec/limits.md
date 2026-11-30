@@ -7,7 +7,7 @@ A limit caps how many steps run at once. Each step that takes a slot counts agai
 | Step | Key |
 |---|---|
 | shell, shell-gate | `shell` |
-| agent, agent-gate with an inline harness | `agent.<command[0]>` |
+| agent, agent-gate | `agent.<command[0]>`, from the first `llm` row of its named agent, or the row `--set @<agent> llm=<index>` pins |
 | decision-model | `decision-model.<provider>`, from the first `llm` row of its decision model |
 | human, looprail | none |
 
@@ -16,7 +16,6 @@ An unset key has no cap.
 ## Named agents and slots
 
 - A step that names an agent counts against the harness of the agent's pinned `llm` row, or its first row.
-- An HTTP `llm` row has no key, so the step takes no slot.
 - A step that names an agent takes its slot when it starts and gives it back when it settles, as any step does.
 - Its session stays live between steps for as long as its lifetime (`step`, `item` or `run`) says, but holds no slot while idle.
 - A step that resumes a live session waits for a free slot like any other step, then gets the same session, with its conversation. One step at a time uses a session.
@@ -54,7 +53,7 @@ Written as `[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-mo
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "limits"
 
 [limits.shell]
@@ -76,7 +75,7 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "limits"
 
 [limits.decision-model.gpt]

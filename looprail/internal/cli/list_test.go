@@ -56,7 +56,7 @@ func TestListScopes(t *testing.T) {
 	}
 	good := f.add(t, f.project, "good.toml", goodLooprail)
 	f.add(t, f.project, "notes.md", "not a looprail")
-	f.add(t, f.home, "other.json", `{"metadata":{"spec_version":"0.1.0","name":"other"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`)
+	f.add(t, f.home, "other.json", `{"metadata":{"spec_version":"1.0.0","name":"other"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`)
 
 	res := f.listJSON(t)
 	if got := names(res); !reflect.DeepEqual(got, map[string]string{"good.toml": "project:good", "other.json": "global:other"}) {

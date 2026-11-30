@@ -16,7 +16,7 @@ import (
 // own on the shell steps and a shell step that says what it was given.
 const confirmLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "confirm"
 
 [inputs.static]

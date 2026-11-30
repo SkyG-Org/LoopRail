@@ -23,7 +23,7 @@ A human step asks a person a question.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ship"
 
 [[step.approve]]

@@ -22,20 +22,18 @@ An agent-gate asks an agent to accept or reject.
 - A gate that rejects fails like any step.
 - Unless its `on_fail` names a downstream step: then it [sends its rejection ahead](../failure.md#sending-a-rejection-ahead).
 
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
-
 <a id="example-agent-gate-review"></a>**A gate that reviews the change of the step before it, and sends a rejection back to it up to three times.** (`agent-gate-review`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "review"
 
 [[step.code]]
 kind = "agent"
 description = "Makes the change."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 
@@ -44,12 +42,18 @@ kind = "agent-gate"
 description = "Reviews the change."
 needs = ["code"]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "review.md"
 accept = "accept"
 on_fail = "code"
 max_loops = 3
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `code.md`:
@@ -68,7 +72,7 @@ Review the change, and accept it or reject it.
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "review-loop"
 
 [state.direction]
@@ -92,14 +96,14 @@ state_update = {
 kind = "agent"
 description = "Builds the change, or fixes the findings."
 needs = ["ask"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "code.md"
 
 [[step.review]]
 kind = "agent-gate"
 description = "Reviews the change."
 needs = ["code"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "review.md"
 accept = "accept"
 on_fail = "code"
@@ -114,6 +118,12 @@ findings = {
   description = "What needs fixing.",
   items = { title = { type = "string" }, body = { type = "string" } }
 }
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `code.md`:

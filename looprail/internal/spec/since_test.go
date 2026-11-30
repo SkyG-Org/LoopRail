@@ -7,16 +7,16 @@ import (
 	"testing"
 )
 
-// laterSpec makes this looprail read 0.1.3, and the places enter the format
+// laterSpec makes this looprail read 1.0.1, and the places enter the format
 // in it, until the test ends.
 func laterSpec(t *testing.T, places ...string) {
 	t.Helper()
 	table, cur := maps.Clone(SinceTable), current
 	t.Cleanup(func() { SinceTable, current = table, cur })
-	current = mustParseVersion("0.1.3")
+	current = mustParseVersion("1.0.1")
 	SinceTable = maps.Clone(table)
 	for _, p := range places {
-		SinceTable[p] = Since{Version: "0.1.3", LRP: 1}
+		SinceTable[p] = Since{Version: "1.0.1", LRP: 1}
 	}
 }
 
@@ -29,7 +29,7 @@ func TestSinceGatesEachPlace(t *testing.T) {
 		name, place, body, field, what string
 	}{
 		{"step field", "step.when", metaStep + "when = \"{{ true }}\"\n", "step.a.when", ""},
-		{"nested field", "agent.model", "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nbrief = \"b.md\"\nagent = { command = [\"x\"], model = \"m\" }\n", "step.a.agent.model", ""},
+		{"nested field", "llm.model", "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nbrief = \"b.md\"\nagent = { name = \"x\" }\n\n[agents.x]\nlifetime = \"step\"\n\n[[agents.x.llm]]\nprovider = \"claude\"\nmodel = \"m\"\n", "agents.x.llm.model", ""},
 		{"base field", "decl.min_length", "\n[inputs.static.who]\ntype = \"string\"\ndescription = \"Who.\"\nmin_length = 1\n" + metaStep, "inputs.static.who.min_length", ""},
 		{"implicit table", "agents", "\n[[agents.x.llm]]\nprovider = \"claude\"\n" + metaStep, "agents", ""},
 		{"kind", KindPlace(KindShell), metaStep, "step.a.kind", "the kind shell "},
@@ -41,13 +41,13 @@ func TestSinceGatesEachPlace(t *testing.T) {
 				_, err := Parse([]byte(versioned(v, tt.body)), Source{Path: "test.toml", Dir: dir})
 				return err
 			}
-			got := sinceErrors(load("0.1.0"))
-			want := tt.what + "needs spec_version 0.1.3; this file declares 0.1.0"
+			got := sinceErrors(load("1.0.0"))
+			want := tt.what + "needs spec_version 1.0.1; this file declares 1.0.0"
 			if len(got) != 1 || got[0].Field != tt.field || got[0].Msg != want {
-				t.Errorf("0.1.0: got %v, want %s: %s", got, tt.field, want)
+				t.Errorf("1.0.0: got %v, want %s: %s", got, tt.field, want)
 			}
-			if got := sinceErrors(load("0.1.3")); len(got) > 0 {
-				t.Errorf("0.1.3: %v", got)
+			if got := sinceErrors(load("1.0.1")); len(got) > 0 {
+				t.Errorf("1.0.1: %v", got)
 			}
 		})
 	}
@@ -62,14 +62,14 @@ func sinceErrors(err error) Errors {
 func TestSinceLoadsAtTheDeclaredVersion(t *testing.T) {
 	laterSpec(t, "step.when", KindPlace(KindShell))
 	body := metaStep + "when = \"{{ true }}\"\n"
-	if _, err := parse(t, versioned("0.1.3", body)); err != nil {
-		t.Errorf("0.1.3: %v", err)
+	if _, err := parse(t, versioned("1.0.1", body)); err != nil {
+		t.Errorf("1.0.1: %v", err)
 	}
-	json := `{"metadata": {"spec_version": "0.1.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "when": "{{ true }}"}}}`
+	json := `{"metadata": {"spec_version": "1.0.0", "name": "x"}, "step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "when": "{{ true }}"}}}`
 	_, err := Parse([]byte(json), Source{JSON: true})
 	var errs Errors
 	if !errors.As(err, &errs) || len(errs) != 2 || errs[0].Field != "step.a.when" || errs[1].Field != "step.a.kind" {
-		t.Errorf("JSON at 0.1.0: %v", err)
+		t.Errorf("JSON at 1.0.0: %v", err)
 	}
 }
 
@@ -82,6 +82,20 @@ func TestEveryPlaceHasASince(t *testing.T) {
 	for _, k := range Kinds {
 		if _, ok := SinceTable[KindPlace(k)]; !ok {
 			t.Errorf("the kind %s has no entry in SinceTable", k)
+		}
+	}
+}
+
+// The fields spec 1.0.0 removed are no places of the format, though the
+// loader still names them in its errors.
+func TestRemovedFieldsAreNoPlaces(t *testing.T) {
+	removed := []string{"agent.provider", "agent.command", "agent.model", "llm.endpoint", "llm.auth_env"}
+	for _, p := range removed {
+		if _, ok := SinceTable[p]; ok {
+			t.Errorf("SinceTable has %s", p)
+		}
+		if slices.Contains(Places(), p) {
+			t.Errorf("Places lists %s", p)
 		}
 	}
 }

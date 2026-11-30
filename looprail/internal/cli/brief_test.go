@@ -24,7 +24,7 @@ func briefLooprail(t *testing.T) (wf, brief string) {
 	t.Helper()
 	wf = writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "briefed"
 %s
 [[step.code]]

@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "foreach-zone"
 description = "One zone of the foreach demo: drains each of its hosts, runs a canary, and probes it, looping back to the canary when the probe fails. The probe of eu-west/b fails once on purpose."
 
