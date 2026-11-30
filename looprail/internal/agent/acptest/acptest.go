@@ -258,8 +258,8 @@ func serve(args []string) int {
 	fs.IntVar(&opt.askTimes, "ask-times", 1, "ask for the -ask call this many times")
 	fs.StringVar(&opt.announceAs, "announce-as", "", "announce the -ask call with this kind, then ask for it with its own and run it in_progress before it completes")
 	fs.IntVar(&opt.context, "context", 0, "report this context size in a usage update before replying")
-	fs.BoolVar(&opt.runAnyway, "run-anyway", false, "run the -ask call even when it is rejected")
-	fs.StringVar(&opt.call, "call", "", "start a tool call of this kind running without asking, then wait to be cancelled")
+	fs.BoolVar(&opt.runAnyway, "run-anyway", false, "run the -ask call even when it is rejected, and go on with it still running")
+	fs.StringVar(&opt.call, "call", "", "start a tool call of this kind running without asking, and go on with it still running")
 	fs.StringVar(&opt.write, "write", "", "write this file through the client before replying")
 	fs.BoolVar(&opt.limit, "limit", false, "refuse the prompt with a usage limit")
 	fs.StringVar(&opt.errMsg, "error", "", "fail the prompt with this error message")
@@ -571,10 +571,6 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 			Update: acp.UpdateToolCall(id, acp.WithUpdateStatus(status))}); err != nil {
 			return acp.PromptResponse{}, err
 		}
-		if status == acp.ToolCallStatusInProgress {
-			<-ctx.Done()
-			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
-		}
 	}
 	if a.opt.hang {
 		time.Sleep(time.Hour)
@@ -584,14 +580,10 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: update}); err != nil {
 			return acp.PromptResponse{}, err
 		}
-		<-ctx.Done()
-		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
 	}
 	if a.opt.write != "" {
-		if _, err := a.client().WriteTextFile(ctx, acp.WriteTextFileRequest{SessionId: p.SessionId, Path: a.opt.write, Content: "written\n"}); err != nil {
-			<-ctx.Done()
-			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
-		}
+		// A refused write is an error for the agent, which goes on.
+		a.client().WriteTextFile(ctx, acp.WriteTextFileRequest{SessionId: p.SessionId, Path: a.opt.write, Content: "written\n"})
 	}
 	if err := a.client().SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: acp.StartToolCall("t-2", "Read files", acp.WithStartKind(acp.ToolKindRead))}); err != nil {
 		return acp.PromptResponse{}, err
