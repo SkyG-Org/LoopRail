@@ -74,7 +74,7 @@ func recordDefs(s lrp.Set) []pageDef {
 }
 
 func migrationSummary(m lrp.Migration) string {
-	return "How to move a file from " + m.From + " to " + m.To + ", by hand."
+	return "How to move a file from " + m.From + " to " + m.To + ", each step marked automatic or by hand."
 }
 
 func proposalSummary(p lrp.Proposal) string {
@@ -99,7 +99,7 @@ func proposalIndex(s lrp.Set, byNumber map[int]lrp.Proposal) string {
 	for _, p := range s.Proposals() {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | `proposals/%04d` |\n", proposalLink(byNumber, p.Number), cell(p.Title), p.Status, p.Type, p.Since, p.Number)
 	}
-	b.WriteString("\n## Migration guides\n\nA file moves to a new major version by hand, with the guide of each breaking version between its own and the one it moves to.\n\n")
+	b.WriteString("\n## Migration guides\n\nA file moves to a new major version by the guide of each breaking version between its own and the one it moves to. A guide marks each step automatic, which a migrator makes, or by hand, which the author makes.\n\n")
 	if len(s.Migrations()) == 0 {
 		b.WriteString("No version has a guide yet.\n")
 		return b.String()
