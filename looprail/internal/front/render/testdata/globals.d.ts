@@ -77,6 +77,7 @@ interface LooprailModal {
   busy(): boolean;
   onFree(fn: () => void): () => void;
   queue: { add(key: string, fn: () => void): void; remove(key: string): void; has(key: string): boolean };
+  hold(fn: () => void): void;
   toast(words: string): void;
 }
 
@@ -101,6 +102,7 @@ interface Window {
   looprailNotesModel: any;
   looprailOp: any;
   looprailOpStatus: any;
+  looprailRequests: any;
   looprailPanel: any;
   looprailRecords: any;
   looprailState: any;

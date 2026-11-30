@@ -69,6 +69,9 @@
 //                    fn() runs, and fn opens its modal.
 //     remove(key)    Takes the item key out.
 //     has(key)       Whether key waits.
+//   hold(fn)       Runs fn() with the queue held: what fn closes and opens
+//                  settles once it returns, so one modal gives way to
+//                  another and nothing that waits opens between them.
 //   toast(words)   Shows words for a moment in the toast, role="status".
 //
 // Esc and a click on the scrim close the open modal; Tab and focus stay
@@ -266,6 +269,12 @@ window.looprailModal = (function () {
     return function () { var i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); };
   }
 
+  function hold(fn) {
+    depth++;
+    try { fn(); } finally { depth--; }
+    settle();
+  }
+
   function at(key) { for (var i = 0; i < queue.length; i++) if (queue[i].key === key) return i; return -1; }
 
   return {
@@ -284,6 +293,7 @@ window.looprailModal = (function () {
       remove: function (key) { var i = at(key); if (i >= 0) queue.splice(i, 1); },
       has: function (key) { return at(key) >= 0; }
     },
+    hold: hold,
     toast: toast
   };
 })();
