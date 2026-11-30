@@ -76,6 +76,20 @@ schema = {
   }
 }
 
+[state.decisions]
+description = "What the coder stopped on, each with its question and the person's answer; round hands them to every later round of implement, and review-round to the review."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["question", "answer"],
+    properties = {
+      question = { type = "string" },
+      answer = { type = "string" }
+    }
+  }
+}
+
 # ===============
 # Actual Loop
 # ===============
@@ -96,24 +110,25 @@ outputs = {
 
 [[step.round]]
 kind = "shell"
-description = "Hands implement the task and the checkout, with the state's feedback written out as its feedback, then empties the state's feedback."
+description = "Hands implement the task and the checkout, with the state's feedback and decisions written out, then empties the state's feedback."
 needs = ["start"]
 run = [
-  '''jq --arg task {{ inputs.task }} --arg worktree {{ inputs.worktree }} '{items: [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n"))}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+  '''jq --arg task {{ inputs.task }} --arg worktree {{ inputs.worktree }} '{items: [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n")), decisions: (.decisions | map("Question: \(.question)\n\nDecision: \(.answer)") | join("\n\n---\n\n"))}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
   '''echo 'feedback=[]' >> "$LOOPRAIL_STATE_UPDATES"''',
 ]
 outputs = {
   items = {
-    description = "One item with the task, the checkout and the feedback, which implement takes as inputs.",
+    description = "One item with the task, the checkout, the feedback and the decisions, which implement takes as inputs.",
     schema = {
       type = "array",
       items = {
         type = "object",
-        required = ["task", "worktree", "feedback"],
+        required = ["task", "worktree", "feedback", "decisions"],
         properties = {
           task = { type = "string" },
           worktree = { type = "string" },
-          feedback = { type = "string" }
+          feedback = { type = "string" },
+          decisions = { type = "string" }
         }
       }
     }
@@ -122,10 +137,11 @@ outputs = {
 
 [[step.implement]]
 kind = "looprail"
-description = "Implements the task, or fixes the feedback, until every check passes."
+description = "Implements the task, or fixes the feedback, until every check passes, and adds what the coder stopped on and the person's answers to the state's decisions."
 needs = ["round"]
 for_each = "{{ steps.round.outputs.items }}"
 looprail = ".agents/looprails/implement.toml"
+state_update = { append = [{ decisions = "{{ outputs.answers }}" }] }
 
 [[step.merge]]
 kind = "looprail"
@@ -145,14 +161,17 @@ max_loops = 4
 
 [[step.review-round]]
 kind = "shell"
-description = "Adds the commit to diff from and the remote branch to each of implement's entries, which already hold the task, the checkout and the coder's summary, for review to take as inputs."
+description = "Adds the commit to diff from, the remote branch and every decision so far to each of implement's entries, which already hold the task, the checkout and the coder's summary, for review to take as inputs."
 needs = ["merged"]
 for_each = "{{ steps.implement.outputs }}"
 run = [
-  "echo base={{ steps.start.outputs.base }} > $LOOPRAIL_OUTPUTS",
-  "echo remote={{ inputs.remote }} >> $LOOPRAIL_OUTPUTS",
+  '''jq --arg base {{ steps.start.outputs.base }} --arg remote {{ inputs.remote }} '{base: $base, remote: $remote, decisions: (.decisions | map("Question: \(.question)\n\nDecision: \(.answer)") | join("\n\n---\n\n"))}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
+  decisions = {
+    description = "What the coder stopped on and the person's answers, from every round so far, written out; empty when there is nothing.",
+    schema = { type = "string" }
+  },
   base = {
     description = "The commit the review diffs from.",
     schema = { type = "string", minLength = 1 }
