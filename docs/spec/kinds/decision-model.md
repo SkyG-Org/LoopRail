@@ -67,14 +67,14 @@ Each question is written `[step.<name>.questions.<question>]`. Its outputs depen
 
 | Type | Outputs |
 |---|---|
-| `yes-no` | `<question>`, a float from 0 to 1 |
-| `choice` | `<question>`, an enum of its criteria keys, and `<question>_confidence`, a float from 0 to 1 |
-| `score` | `<question>`, a float from 0 to the index of its last level, and `<question>_confidence`, a float from 0 to 1 |
+| `yes-no` | `<question>`, `{ type = "number", minimum = 0, maximum = 1 }` |
+| `choice` | `<question>`, `{ type = "string", enum = [<its criteria keys>] }`, and `<question>_confidence`, `{ type = "number", minimum = 0, maximum = 1 }` |
+| `score` | `<question>`, `{ type = "number", minimum = 0, maximum = <the index of its last level> }`, and `<question>_confidence`, `{ type = "number", minimum = 0, maximum = 1 }` |
 
-With `probabilities = true`, a `choice` or `score` also sets `<question>_probabilities`, a list with one item per answer.
+With `probabilities = true`, a `choice` or `score` also sets `<question>_probabilities`, an `array` with one item per answer.
 
 - A choice's items are `{value, probability}`.
-- A score's items are `{level, probability}`, with `level` an int.
+- A score's items are `{level, probability}`, with `level` `{ type = "integer" }`.
 
 A question may not be named like an output another question sets.
 
@@ -112,17 +112,13 @@ run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{i
 
 [step.fetch.outputs]
 issues = {
-  type = "list",
   description = "The open issues.",
-  items = {
-    number = {
-      type = "int"
-    },
-    title = {
-      type = "string"
-    },
-    body = {
-      type = "string"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["number", "title", "body"],
+      properties = { number = { type = "integer" }, title = { type = "string" }, body = { type = "string" } }
     }
   }
 }
@@ -159,9 +155,8 @@ brief = "briefs/report.md"
 
 [step.report.outputs]
 report = {
-  type = "string",
   description = "The report, as Markdown.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [agents.claude-sonnet]

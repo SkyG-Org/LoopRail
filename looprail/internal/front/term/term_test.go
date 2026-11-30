@@ -7,12 +7,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
-
-func intp(n spec.Int) *spec.Int { return &n }
-
-func floatp(f float64) *float64 { return &f }
 
 func TestStepLabels(t *testing.T) {
 	for _, c := range []struct {
@@ -27,17 +22,6 @@ func TestStepLabels(t *testing.T) {
 		if got := stepLabel(c.s); got != c.want {
 			t.Errorf("got  %q\nwant %q", got, c.want)
 		}
-	}
-}
-
-func TestDescribe(t *testing.T) {
-	d := spec.Decl{Type: "float", Min: floatp(0), Max: floatp(1.5)}
-	if got := Describe(d); got != "float, min 0, max 1.5" {
-		t.Errorf("got %q", got)
-	}
-	d = spec.Decl{Type: "string", MaxLength: intp(40), Default: "x"}
-	if got := Describe(d); got != "string, max_length 40, default x" {
-		t.Errorf("got %q", got)
 	}
 }
 

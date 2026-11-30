@@ -184,8 +184,8 @@ func TestPassedInputs(t *testing.T) {
 spec_version = "1.0.0"
 name = "p"
 [inputs.static]
-tag = { type = "string", description = "The tag." }
-other = { type = "string", description = "Not the child's." }
+tag = { description = "The tag.", schema = { type = "string" } }
+other = { description = "Not the child's.", schema = { type = "string" } }
 [inputs.derived]
 branch = "release/{{ inputs.tag }}"
 [[step.list]]
@@ -193,7 +193,7 @@ kind = "shell"
 description = "Lists."
 run = ["true"]
 [step.list.outputs]
-items = { type = "list", description = "The items." }
+items = { description = "The items.", schema = { type = "array" } }
 
 [[step.once]]
 kind = "looprail"
@@ -211,9 +211,9 @@ needs = ["list"]
 spec_version = "1.0.0"
 name = "c"
 [inputs.static]
-tag = { type = "string", description = "The tag." }
-branch = { type = "string", description = "The branch." }
-missing = { type = "string", default = "x", description = "Has a default." }
+tag = { description = "The tag.", schema = { type = "string" } }
+branch = { description = "The branch.", schema = { type = "string" } }
+missing = { description = "Has a default.", schema = { type = "string" }, default = "x" }
 ` + shellStep,
 	})
 	f, err := loadWithRuns(t, dir, "parent.toml")

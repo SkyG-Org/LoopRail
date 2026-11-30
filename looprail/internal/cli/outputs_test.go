@@ -19,8 +19,14 @@ description = "Builds."
 run = ["""echo '{"path":"out/app","files":[{"name":"a"},{"name":"b"}]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.build.outputs]
-path = { type = "string", description = "The binary." }
-files = { type = "list", description = "The files.", items = { name = { type = "string" } } }
+path = { description = "The binary.", schema = { type = "string" } }
+files = {
+  description = "The files.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["name"], properties = { name = { type = "string" } } }
+  }
+}
 
 [[step.ship]]
 kind = "shell"
@@ -29,7 +35,7 @@ needs = ["build"]
 run = ["""%s"""]
 
 [step.ship.outputs]
-url = { type = "string", description = "Where it went." }
+url = { description = "Where it went.", schema = { type = "string" } }
 
 [outputs.artifact]
 description = "The binary."

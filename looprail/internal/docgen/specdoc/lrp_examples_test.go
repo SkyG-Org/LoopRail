@@ -64,7 +64,7 @@ func lrpBlocks(t *testing.T, number int) []string {
 		}
 		var out []string
 		for _, m := range tomlBlockRe.FindAllStringSubmatch(p.Body, -1) {
-			out = append(out, atCurrentSpec(m[1]))
+			out = append(out, withSchemas(atCurrentSpec(m[1])))
 		}
 		return out
 	}
@@ -201,8 +201,8 @@ func TestLRP0029ExamplesLoad(t *testing.T) {
 			Rule: "no-such-state", Err: `{{ state.nope }}: no state is named "nope"`,
 		},
 		{
-			Name: "enum with no default", TOML: "\n" + checkFix + "\n[state.mode]\ntype = \"enum\"\ndescription = \"How hard to check.\"\nvalues = [\"fast\", \"full\"]\n", Files: brief,
-			Rule: "state-enum-default", Err: "state.mode.default: is required",
+			Name: "enum with no default", TOML: "\n" + checkFix + "\n[state.mode]\ndescription = \"How hard to check.\"\nschema = { type = \"string\", enum = [\"fast\", \"full\"] }\n", Files: brief,
+			Rule: "state-default-required", Err: "state.mode.default: is required",
 		},
 		{
 			Name: "env sets the state", TOML: "\n" + swap(checkFix, "brief = \"fix.md\"\n", "brief = \"fix.md\"\nenv = { LOOPRAIL_STATE_UPDATES = \"x\" }\n"), Files: brief,
@@ -225,7 +225,7 @@ func TestLRP0026ExamplesLoad(t *testing.T) {
 		t.Fatalf("LRP-0026 has %d TOML examples, want the build, the call and the bad steps", len(files))
 	}
 	const top = "\n[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n"
-	const code = "\n[[step.code]]\nkind = \"shell\"\ndescription = \"Codes.\"\nrun = [\"true\"]\n\n[step.code.outputs]\nsummary = { type = \"string\", description = \"What changed.\" }\n"
+	const code = "\n[[step.code]]\nkind = \"shell\"\ndescription = \"Codes.\"\nrun = [\"true\"]\n\n[step.code.outputs]\nsummary = { description = \"What changed.\", schema = { type = \"string\" } }\n"
 	build := strings.Replace(files[0], "[[step.lint]]\n", "[[step.lint]]\nneeds = [\"code\"]\n", 1)
 	notify := strings.Replace(files[1], "[[step.notify]]\n", "[[step.notify]]\nneeds = [\"code\"]\n", 1)
 	bad := strings.Split(files[2], "\n[[step.")
@@ -261,8 +261,8 @@ func TestLRP0032ExamplesLoad(t *testing.T) {
 	const agents = "\n[agents.coder]\nlifetime = \"step\"\n\n[[agents.coder.llm]]\nprovider = \"claude\"\n"
 	const reviewer = "\n[agents.reviewer]\nlifetime = \"step\"\n\n[[agents.reviewer.llm]]\nprovider = \"claude\"\n"
 	const code = "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nagent = { name = \"coder\" }\nbrief = \"code.md\"\n"
-	const list = "\n[[step.list]]\nkind = \"shell\"\ndescription = \"Lists the packages.\"\nrun = [\"true\"]\n\n[step.list.outputs]\npackages = { type = \"list\", description = \"The packages.\", items = { path = { type = \"string\" } } }\n"
-	const failed = "{ type = \"list\", description = \"What failed.\", items = { name = { type = \"string\" }, report = { type = \"string\" } } }"
+	const list = "\n[[step.list]]\nkind = \"shell\"\ndescription = \"Lists the packages.\"\nrun = [\"true\"]\n\n[step.list.outputs]\npackages = {\n  description = \"The packages.\",\n  schema = {\n    type = \"array\",\n    items = { type = \"object\", required = [\"path\"], properties = { path = { type = \"string\" } } }\n  }\n}\n"
+	const failed = "{ description = \"What failed.\", schema = { type = \"array\", items = { type = \"object\", required = [\"name\", \"report\"], properties = { name = { type = \"string\" }, report = { type = \"string\" } } } } }"
 	child := "[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"checks\"\n\n[[step.run]]\nkind = \"shell\"\ndescription = \"Runs the checks.\"\nrun = [\"true\"]\n\n[step.run.outputs]\nfailures = " + failed + "\nchecks = " + failed + "\ntests = " + failed + "\n"
 	for _, name := range []string{"failures", "checks", "tests"} {
 		child += "\n[outputs." + name + "]\ndescription = \"What failed.\"\nfrom = \"{{ steps.run.outputs." + name + " }}\"\n"

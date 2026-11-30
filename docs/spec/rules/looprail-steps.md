@@ -166,12 +166,10 @@ description = "Runs plan."
 run = ["true"]
 [step.plan.outputs]
 changes = {
-  type = "list",
   description = "The changes.",
-  items = {
-    hard = {
-      type = "bool"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["hard"], properties = { hard = { type = "boolean" } } }
   }
 }
 [[step.c]]
@@ -220,12 +218,10 @@ description = "Runs plan."
 run = ["true"]
 [step.plan.outputs]
 changes = {
-  type = "list",
   description = "The changes.",
-  items = {
-    hard = {
-      type = "bool"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["hard"], properties = { hard = { type = "boolean" } } }
   }
 }
 [[step.c]]
@@ -293,12 +289,10 @@ description = "Runs plan."
 run = ["true"]
 [step.plan.outputs]
 changes = {
-  type = "list",
   description = "The changes.",
-  items = {
-    hard = {
-      type = "bool"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["hard"], properties = { hard = { type = "boolean" } } }
   }
 }
 [[step.c]]

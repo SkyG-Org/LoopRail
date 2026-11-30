@@ -522,7 +522,7 @@ func Prompt(s *spec.Step, brief string, failure error) string {
 	return b.String()
 }
 
-func describe(s *spec.Step, name string, d *spec.Decl) string {
+func describe(s *spec.Step, name string, d *spec.Declaration) string {
 	if s.Kind == spec.KindAgentGate && name == "verdict" {
 		return fmt.Sprintf("matches the JSON Schema {\"type\":\"string\"}; write exactly %q when the work passes, and anything else when it does not", s.Accept)
 	}
@@ -532,7 +532,7 @@ func describe(s *spec.Step, name string, d *spec.Decl) string {
 	return describeDecl(d) + ". " + d.Description
 }
 
-func describeDecl(d *spec.Decl) string {
+func describeDecl(d *spec.Declaration) string {
 	if d.Schema == nil {
 		return "any JSON value"
 	}
@@ -704,7 +704,7 @@ func StatePrompt(t *engine.Task) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\nThe run keeps a state, which lives across its steps. Read it with the tool %s, set one entry with %s and add entries to an array with %s. A change that breaks an entry's schema changes nothing, and the tool's error names the rule it broke. The state holds:\n\n", StateGetTool, StateSetTool, StateAppendTool)
 	for _, sv := range t.File.State {
-		fmt.Fprintf(&b, "- %s: %s. %s\n", sv.Name, describeDecl(&sv.Decl), sv.Description)
+		fmt.Fprintf(&b, "- %s: %s. %s\n", sv.Name, describeDecl(&sv.Declaration), sv.Description)
 	}
 	return b.String()
 }

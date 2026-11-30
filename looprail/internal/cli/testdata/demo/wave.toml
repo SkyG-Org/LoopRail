@@ -7,9 +7,8 @@ description = "A dummy single-ticket-wave for trying how the live page shows a w
 
 [inputs.static]
 ticket = {
-  type = "string",
   description = "The ticket's task, as plain text.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = "Show which wave a run is on"
 }
 
@@ -23,9 +22,15 @@ run = ["sh wave.sh ticket {{ inputs.ticket }}"]
 
 [step.ticket.outputs]
 items = {
-  type = "list",
   description = "One item with the task, which wave-implement takes as its input.",
-  items = { task = { type = "string" } }
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["task"],
+      properties = { task = { type = "string" } }
+    }
+  }
 }
 
 [[step.setup]]
@@ -42,9 +47,8 @@ run = ["sh wave.sh pr"]
 
 [step.pr.outputs]
 url = {
-  type = "string",
   description = "The pull request's URL.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.wave]]

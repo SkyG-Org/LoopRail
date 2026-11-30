@@ -7,12 +7,14 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 func TestCollectWaitsForInputsItAccepts(t *testing.T) {
 	s, in, out := pipe(t)
 	done := make(chan error, 1)
-	inputs := []spec.Input{{Name: "slug", Type: "string", Description: "A name."}}
+	str, _ := schema.Parse(map[string]any{"type": "string"})
+	inputs := []spec.Input{{Name: "slug", Declaration: spec.Declaration{Description: "A name.", Schema: str}}}
 	try := func(v map[string]any) []spec.InputError {
 		if v["slug"] == "" {
 			return []spec.InputError{{Field: "slug", Msg: "empty"}}

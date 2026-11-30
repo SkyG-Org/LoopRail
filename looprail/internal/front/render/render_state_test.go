@@ -78,7 +78,7 @@ func TestThePageCarriesTheStateOfTheDesign(t *testing.T) {
 		t.Errorf("the page's state data\n got  %s\n want %s", g, w)
 	}
 	state := want["state"].([]any)
-	if len(state) != 5 || state[0].(map[string]any)["default"] != "plan" || len(state[2].(map[string]any)["items"].([]any)) != 2 {
+	if len(state) != 5 || state[0].(map[string]any)["default"] != "plan" || len(state[2].(map[string]any)["schema"].(map[string]any)["items"].(map[string]any)["required"].([]any)) != 2 {
 		t.Errorf("the fixture's state is %v", state)
 	}
 	for _, s := range []string{`data-path="ticket/checks/lint"`, `class="stmode" href="#overview~state" data-to="state"`, pageAssets.StateJS, pageAssets.StateCSS} {

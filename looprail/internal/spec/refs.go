@@ -18,7 +18,7 @@ type scope struct {
 	each bool
 	// fields are what the items of the step's for_each list are known to
 	// hold, and closed is set when they hold nothing else.
-	fields map[string]*Decl
+	fields map[string]*Declaration
 	closed bool
 	// item is the schema of an item of the list, when it is known.
 	item *schema.Schema
@@ -114,7 +114,7 @@ func (v *validator) template(sc scope, field, text string) tmpl.Template {
 
 // ref checks that a reference resolves from the step and returns its
 // declaration when its type is known.
-func (v *validator) ref(sc scope, field string, r tmpl.Ref) (*Decl, bool) {
+func (v *validator) ref(sc scope, field string, r tmpl.Ref) (*Declaration, bool) {
 	d, err := v.resolve(sc, r)
 	if err != nil {
 		v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", err))
@@ -123,7 +123,7 @@ func (v *validator) ref(sc scope, field string, r tmpl.Ref) (*Decl, bool) {
 	return d, true
 }
 
-func (v *validator) resolve(sc scope, r tmpl.Ref) (*Decl, error) {
+func (v *validator) resolve(sc scope, r tmpl.Ref) (*Declaration, error) {
 	p := r.Parts
 	switch p[0] {
 	case "inputs":
@@ -145,13 +145,13 @@ func (v *validator) resolve(sc scope, r tmpl.Ref) (*Decl, error) {
 	return nil, ruleNamespace.Err(p[0])
 }
 
-func (v *validator) input(p []string) (*Decl, error) {
+func (v *validator) input(p []string) (*Declaration, error) {
 	if len(p) != 2 {
 		return nil, ruleInputForm.Err()
 	}
 	for i := range v.f.Static {
 		if v.f.Static[i].Name == p[1] {
-			return &v.f.Static[i].Decl, nil
+			return &v.f.Static[i].Declaration, nil
 		}
 	}
 	if slices.ContainsFunc(v.f.Derived, func(d Derived) bool { return d.Name == p[1] }) {
@@ -160,7 +160,7 @@ func (v *validator) input(p []string) (*Decl, error) {
 	return nil, ruleNoSuchInput.Err(p[1])
 }
 
-func (v *validator) stepRef(sc scope, p []string) (*Decl, error) {
+func (v *validator) stepRef(sc scope, p []string) (*Declaration, error) {
 	if len(p) < 3 {
 		return nil, ruleStepRefForm.Err()
 	}
@@ -191,7 +191,7 @@ func (v *validator) stepRef(sc scope, p []string) (*Decl, error) {
 // stepOutput resolves steps.<name>.outputs, or one output of it. An output
 // of a looprail step whose looprail has not loaded is accepted, with no
 // declaration: LoadRuns checks it once the looprail loads.
-func stepOutput(target *Step, p []string) (*Decl, error) {
+func stepOutput(target *Step, p []string) (*Declaration, error) {
 	if target.ForEach != "" {
 		if len(p) > 3 {
 			return nil, ruleForEachOutputs.Err(p[1])
@@ -289,13 +289,13 @@ func litType(v any) string {
 	return "number"
 }
 
-func declType(d *Decl) string {
+func declType(d *Declaration) string {
 	return string(d.Schema.Kind())
 }
 
 // isArray tells whether a value of the declaration may be an array: its type is
 // array, or not known.
-func isArray(d *Decl) bool {
+func isArray(d *Declaration) bool {
 	k := d.Schema.Kind()
 	return k == schema.KindArray || k == schema.KindUnknown
 }
@@ -330,7 +330,7 @@ func (f *File) Derive(static map[string]any) (map[string]any, error) {
 // of a list output declare theirs with items, and the entries of a for_each
 // step hold its source's item fields plus its own outputs. The shape is
 // closed only when every field is declared.
-func (v *validator) itemShape(r tmpl.Ref) (map[string]*Decl, bool) {
+func (v *validator) itemShape(r tmpl.Ref) (map[string]*Declaration, bool) {
 	p := r.Parts
 	if p[0] == StateNamespace && len(p) == 2 {
 		if d := v.f.StateDecl(p[1]); d != nil {
@@ -352,10 +352,10 @@ func (v *validator) itemShape(r tmpl.Ref) (map[string]*Decl, bool) {
 		}
 		return nil, false
 	}
-	fields, closed := map[string]*Decl{}, false
+	fields, closed := map[string]*Declaration{}, false
 	if t, err := tmpl.Parse(src.ForEach); err == nil {
 		if ref, ok := t.Single(); ok {
-			var from map[string]*Decl
+			var from map[string]*Declaration
 			from, closed = v.itemShape(ref)
 			for k, d := range from {
 				fields[k] = d
@@ -368,14 +368,14 @@ func (v *validator) itemShape(r tmpl.Ref) (map[string]*Decl, bool) {
 
 // itemFields lists the properties of the items of an array schema, or nil when
 // the items name none: no field is then known not to exist.
-func itemFields(arr *schema.Schema) map[string]*Decl {
+func itemFields(arr *schema.Schema) map[string]*Declaration {
 	props := arr.Items().Properties()
 	if len(props) == 0 {
 		return nil
 	}
-	out := make(map[string]*Decl, len(props))
+	out := make(map[string]*Declaration, len(props))
 	for _, p := range props {
-		out[p.Name] = &Decl{Schema: p.Schema}
+		out[p.Name] = &Declaration{Schema: p.Schema}
 	}
 	return out
 }
@@ -420,7 +420,7 @@ func (v *validator) outputFrom(field string, o *Output) {
 			v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", err))
 			return
 		}
-		o.Ref, o.Decl = r, d
+		o.Ref, o.Declaration = r, d
 		return
 	}
 	if !ok || r.Parts[0] != "steps" || len(r.Parts) < 3 || r.Parts[2] != "outputs" {
@@ -437,17 +437,17 @@ func (v *validator) outputFrom(field string, o *Output) {
 		v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", err))
 		return
 	}
-	o.Ref, o.Decl = r, d
+	o.Ref, o.Declaration = r, d
 }
 
 // outputDecls declares what each entry of [outputs] holds, as the looprail
 // step that runs the file reads it.
-func (f *File) outputDecls() map[string]*Decl {
-	out := map[string]*Decl{}
+func (f *File) outputDecls() map[string]*Declaration {
+	out := map[string]*Declaration{}
 	for _, o := range f.Outputs {
-		d := Decl{}
-		if o.Decl != nil {
-			d = *o.Decl
+		d := Declaration{}
+		if o.Declaration != nil {
+			d = *o.Declaration
 		}
 		d.Description = o.Description
 		out[o.Name] = &d
@@ -455,12 +455,12 @@ func (f *File) outputDecls() map[string]*Decl {
 	return out
 }
 
-func eachField(sc scope, p []string) (*Decl, error) {
+func eachField(sc scope, p []string) (*Declaration, error) {
 	if len(p) == 1 {
 		if sc.item == nil {
 			return nil, nil
 		}
-		return &Decl{Schema: sc.item}, nil
+		return &Declaration{Schema: sc.item}, nil
 	}
 	d, ok := sc.fields[p[1]]
 	switch {

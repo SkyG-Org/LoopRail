@@ -27,7 +27,7 @@ description = "Probes the build."
 run = ["echo probing"]
 
 [step.probe.outputs]
-report = { type = "string", description = "What the probe found." }
+report = { description = "What the probe found.", schema = { type = "string" } }
 
 [[step.verdict]]
 kind = "shell-gate"
@@ -53,8 +53,8 @@ name = "demo"
 description = "A gate, a loop and a looprail step."
 
 [inputs.static]
-tag = { type = "string", min_length = 1, description = "The tag to build." }
-deep = { type = "bool", default = false, description = "Whether to ship." }
+tag = { description = "The tag to build.", schema = { type = "string", minLength = 1 } }
+deep = { description = "Whether to ship.", schema = { type = "boolean" }, default = false }
 
 [inputs.derived]
 branch = "release/{{ inputs.tag }}"
@@ -68,7 +68,7 @@ description = "Builds the tag."
 run = ["make build"]
 
 [step.build.outputs]
-artifact = { type = "string", description = "What the build made." }
+artifact = { description = "What the build made.", schema = { type = "string" } }
 
 [[step.check]]
 kind = "agent-gate"
@@ -672,7 +672,7 @@ func TestRenderReadersReachThroughDerivedInputs(t *testing.T) {
 spec_version = "1.0.0"
 name = "grand"
 [inputs.static]
-branch = { type = "string", description = "The branch." }
+branch = { description = "The branch.", schema = { type = "string" } }
 [[step.deepest]]
 kind = "shell"
 description = "Reads the branch two blocks down."
@@ -684,7 +684,7 @@ run = ["echo {{ inputs.branch }}"]
 spec_version = "1.0.0"
 name = "kid"
 [inputs.static]
-branch = { type = "string", description = "The branch." }
+branch = { description = "The branch.", schema = { type = "string" } }
 [[step.far]]
 kind = "shell"
 description = "Reads the branch one block down."
@@ -700,7 +700,7 @@ looprail = %q
 spec_version = "1.0.0"
 name = "par"
 [inputs.static]
-tag = { type = "string", description = "The tag." }
+tag = { description = "The tag.", schema = { type = "string" } }
 [inputs.derived]
 branch = "r/{{ inputs.tag }}"
 [[step.near]]
@@ -732,9 +732,9 @@ func TestRenderSaysWhereEachItemsInputComesFrom(t *testing.T) {
 spec_version = "1.0.0"
 name = "each"
 [inputs.static]
-name = { type = "string", description = "The name." }
-mode = { type = "string", default = "fast", description = "The mode." }
-item = { type = "string", default = "", description = "The item." }
+name = { description = "The name.", schema = { type = "string" } }
+mode = { description = "The mode.", schema = { type = "string" }, default = "fast" }
+item = { description = "The item.", schema = { type = "string" }, default = "" }
 `+"[[step.s]]\nkind = \"shell\"\ndescription = \"Runs.\"\nrun = [\"true\"]\n")
 	parent := filepath.Join(dir, "parent.toml")
 	writeFile(t, parent, fmt.Sprintf(`
@@ -746,7 +746,7 @@ kind = "shell"
 description = "Lists."
 run = ["true"]
 [step.list.outputs]
-items = { type = "list", description = "The items." }
+items = { description = "The items.", schema = { type = "array" } }
 [[step.all]]
 kind = "looprail"
 description = "Runs all."
@@ -956,7 +956,7 @@ description = "Writes notes."
 run = ["echo notes"]
 
 [step.prep.outputs]
-notes = { type = "string", description = "The notes." }
+notes = { description = "The notes.", schema = { type = "string" } }
 
 [[step.judge]]
 kind = "agent"
@@ -977,7 +977,7 @@ spec_version = "1.0.0"
 name = "main"
 
 [inputs.static]
-tag = { type = "string", description = "The tag." }
+tag = { description = "The tag.", schema = { type = "string" } }
 
 [[step.gate]]
 kind = "agent-gate"

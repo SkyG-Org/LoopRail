@@ -5,8 +5,8 @@ description = "Decides whether the docs are stale and posts what changed."
 
 [inputs.static]
 change = {
-  type = "string",
   description = "The change to document.",
+  schema = { type = "string" },
   default = ""
 }
 

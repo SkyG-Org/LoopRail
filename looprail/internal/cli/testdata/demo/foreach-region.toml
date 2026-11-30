@@ -5,9 +5,8 @@ description = "One region of the foreach demo: lists its zones, then rolls out t
 
 [inputs.static]
 region = {
-  type = "string",
   description = "The region to roll out to.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.zones]]
@@ -17,9 +16,15 @@ run = ["sh rollout.sh zones {{ inputs.region }}"]
 
 [step.zones.outputs]
 zones = {
-  type = "list",
   description = "The region's zones.",
-  items = { region = { type = "string" }, zone = { type = "string" } }
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["region", "zone"],
+      properties = { region = { type = "string" }, zone = { type = "string" } }
+    }
+  }
 }
 
 [[step.zone]]

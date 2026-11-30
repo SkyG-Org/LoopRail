@@ -487,7 +487,7 @@ env = { %s = "" }
 brief = "brief.md"
 
 [step.agent.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 
 [[step.mcp]]
 kind = "mcp"

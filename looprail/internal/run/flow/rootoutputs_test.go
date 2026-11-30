@@ -24,14 +24,14 @@ kind = "shell"
 description = "Builds."
 run = ["echo path=out.bin >> $LOOPRAIL_OUTPUTS; echo x >> %[1]s/count"]
 [step.build.outputs]
-path = { type = "string", description = "The built file." }
+path = { description = "The built file.", schema = { type = "string" } }
 [[step.ship]]
 kind = "shell"
 description = "Ships, once the flag file is there."
 needs = ["build"]
 run = ["test -e %[1]s/flag && echo url=u >> $LOOPRAIL_OUTPUTS"]
 [step.ship.outputs]
-url = { type = "string", description = "Where it went." }
+url = { description = "Where it went.", schema = { type = "string" } }
 [outputs.artifact]
 description = "The built file."
 from = "{{ steps.build.outputs.path }}"

@@ -2,7 +2,7 @@
 lrp: 30
 title: Deprecate inline agents
 author: Ariel Sosnovsky
-status: implemented
+status: superseded
 type: change
 since: 0.9.0
 supersedes:

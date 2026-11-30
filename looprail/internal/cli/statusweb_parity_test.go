@@ -41,7 +41,7 @@ description = "Lists."
 run = ["echo listing", """echo '{"names":["a","b"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
-names = { type = "list", description = "The names." }
+names = { description = "The names.", schema = { type = "array" } }
 
 [[step.think]]
 kind = "agent"
@@ -51,7 +51,7 @@ brief = "brief.md"
 needs = ["list"]
 
 [step.think.outputs]
-summary = { type = "string", description = "What it thought." }
+summary = { description = "What it thought.", schema = { type = "string" } }
 
 [[step.checks]]
 kind = "looprail"
