@@ -115,6 +115,65 @@ export def --wrapped git-locked [...args: string] {
 
 export def failure-dir [top: path] { $top | path join .tmp checks }
 
+def ticket-key [branch: string, name: string] { $"branch.($branch).($name)" }
+
+# Records the ticket, issue NUMBER and its TITLE, that BRANCH is for, in the
+# local git config, where commit-message finds it. It is kept with the branch's
+# other settings, so a resumed run finds it, and goes when the branch does.
+export def record-ticket [top: path, branch: string, number: int, title: string] {
+  if ($title | str trim | is-empty) {
+    error make --unspanned { msg: $"Issue #($number) needs a title to record on ($branch)." }
+  }
+  git-locked -C $top config --local (ticket-key $branch issueNumber) ($number | into string) | ignore
+  git-locked -C $top config --local (ticket-key $branch issueTitle) $title | ignore
+}
+
+# Drops BRANCH's settings from the local git config, its recorded ticket with
+# them, as `git branch -d` does; a branch with none is left alone.
+export def drop-branch-config [top: path, branch: string] {
+  let section = $"branch.($branch)"
+  let keys = ^git -C $top config --local --name-only --get-regexp $"^($section | str replace --all --regex '[.^$*+?()\[\]{}|\\]' '\$0')\\." | complete
+  if $keys.exit_code == 0 and ($keys.stdout | str trim | is-not-empty) {
+    git-locked -C $top config --local --remove-section $section | ignore
+  }
+}
+
+# The ticket record-ticket recorded for the branch TOP is on, as
+# {number, title}, or null when there is none.
+export def branch-ticket [top: path] {
+  let branch = ^git -C $top branch --show-current | str trim
+  if ($branch | is-empty) { return null }
+  let number = ^git -C $top config --get (ticket-key $branch issueNumber) | complete
+  let title = ^git -C $top config --get (ticket-key $branch issueTitle) | complete
+  if $number.exit_code != 0 or $title.exit_code != 0 { return null }
+  let number = $number.stdout | str trim
+  let title = $title.stdout | str trim
+  if $number !~ '^[0-9]+$' or ($title | is-empty) { return null }
+  { number: ($number | into int), title: $title }
+}
+
+# The message of a commit looprail-dev makes in TOP with MESSAGE.
+#
+# On a branch with a recorded ticket it is `(issue-N): <title> - MESSAGE (#N)`,
+# or `(issue-N): <title> (#N)` when MESSAGE is the title, and a MESSAGE that
+# already starts with `(issue-N): ` is kept as it is, so nothing is prefixed
+# twice. With no ticket recorded it is MESSAGE, ending with ` (#<issue>)` when
+# --issue is given.
+export def commit-message [
+  top: path
+  message: string
+  --issue: int # the issue to name when the branch has no recorded ticket
+] {
+  let ticket = branch-ticket $top
+  if $ticket == null {
+    return (if $issue == null { $message } else { $"($message) \(#($issue)\)" })
+  }
+  let prefix = $"\(issue-($ticket.number)\): "
+  if ($message | str starts-with $prefix) { return $message }
+  let rest = if ($message | str trim) in ["" $ticket.title] { "" } else { $" - ($message)" }
+  $"($prefix)($ticket.title)($rest) \(#($ticket.number)\)"
+}
+
 export def work-branch [top: path] {
   let branch = ^git -C $top branch --show-current | str trim
   if $branch in ["" "main"] {

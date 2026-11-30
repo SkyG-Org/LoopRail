@@ -3,7 +3,7 @@ use std/assert
 use check.nu *
 use hook.nu *
 use test.nu *
-use shared.nu [go-packages packages_file failure-dir nix-files merging scratch-dir use-scratch-dir]
+use shared.nu [go-packages packages_file failure-dir nix-files merging scratch-dir use-scratch-dir commit-message record-ticket branch-ticket]
 use scratch.nu *
 use gen.nu [tree-state]
 use branch.nu *
@@ -758,7 +758,7 @@ def "test ticket read hands the code loop origin/main as its base" [] {
   let found = ticket-of { number: 7, title: "Fix it", body: "", comments: [], labels: [] } ".worktrees"
   assert equal $found.items.0.base "origin/main"
   assert equal $found.items.0.remote "origin/main"
-  assert equal $found.items.0.merge_main "Fix it (#7)"
+  assert equal $found.items.0.merge_main "Fix it"
   assert equal $found.branch "feature/7/fix-it"
 }
 
@@ -890,6 +890,66 @@ def "test every commit, merge and push looprail-dev makes skips the hooks" [] {
   rm --recursive --force $top $hooks
 }
 
+def "test commit-message prefixes a ticket branch's messages once and leaves other branches' alone" [] {
+  let top = repo
+  let title = "Make the outputs available, in every mode (web, std)"
+  ^git -C $top switch -q -c feature/473/make-the-outputs
+  assert equal (commit-message $top "Sync the docs") "Sync the docs" "a branch with no ticket keeps the message"
+  assert equal (commit-message $top "Sync the docs" --issue 473) "Sync the docs (#473)"
+  record-ticket $top feature/473/make-the-outputs 473 $title
+  assert equal (branch-ticket $top) { number: 473, title: $title }
+  let prefixed = $"\(issue-473\): ($title) - Sync the docs \(#473\)"
+  assert equal (commit-message $top "Sync the docs") $prefixed
+  assert equal (commit-message $top "Sync the docs" --issue 9) $prefixed "the recorded ticket wins over --issue"
+  assert equal (commit-message $top $title) $"\(issue-473\): ($title) \(#473\)"
+  assert equal (commit-message $top $prefixed) $prefixed "a prefixed message is prefixed twice"
+  ^git -C $top switch -q -c other
+  assert equal (commit-message $top "Sync the docs") "Sync the docs" "another branch takes the ticket's prefix"
+  rm --recursive --force $top
+}
+
+def "test worktree add records the ticket, its commits carry it once, and worktree remove drops it" [] {
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  let branch = "feature/5/fix-it"
+  let root = $top | path join .worktrees
+  let add = {|| do { cd $top; main worktree add $branch $root --issue 5 --title "Fix it" } | from json | get worktree }
+  let path = do $add
+  assert equal (do $add) $path "a resumed run keeps the worktree"
+  "work\n" | save ($path | path join work.txt)
+  do { cd $path; main branch commit "Fix it" } | ignore
+  "docs\n" | save ($path | path join docs.txt)
+  do { cd $path; main branch commit "(issue-5): Fix it - Sync the docs (#5)" } | ignore
+  assert equal (^git -C $path log --format=%s origin/main..HEAD | lines) [
+    "(issue-5): Fix it - Sync the docs (#5)"
+    "(issue-5): Fix it (#5)"
+  ]
+  ^git -C $path push -q origin $"($branch):main"
+  do { cd $top; main worktree remove $path }
+  assert equal (^git -C $top config --get-regexp '^branch\.feature/5/' | complete | get stdout) "" "the recorded ticket outlives the branch"
+  let alone = try { do { cd $top; main worktree add $branch $root --issue 5 }; false } catch { true }
+  assert $alone "--issue without --title is taken"
+  rm --recursive --force $top $origin
+}
+
+def "test every commit looprail-dev makes takes its message from commit-message, but the merge of origin/main" [] {
+  let sources = glob ($looprail_dev | path join "*.nu") | where {|f| ($f | path basename) not-in ["check_test.nu" "shared.nu"] }
+  let calls = $sources | each {|f|
+    open --raw $f | lines | enumerate
+      | where {|l| $l.item =~ '(\^git|git-locked)\b.*\scommit\s' or $l.item =~ '\^gh\s+pr\s+merge\b' }
+      | each {|l| { file: ($f | path basename), line: ($l.index + 1), text: ($l.item | str trim) } }
+  } | flatten
+  # The commit of a merge of origin/main keeps git's default message.
+  let merges = $calls | where {|c| $c.text =~ '\scommit\s.*--no-edit' }
+  assert equal ($merges | get file) ["merge.nu"]
+  let own = $calls | where {|c| $c.text !~ '\scommit\s.*--no-edit' }
+  assert (($own | length) >= 4) "the scan finds the commits of branch, merge and pr"
+  let plain = $own | where {|c| $c.text !~ '(-m|--subject) \(commit-message ' }
+  assert equal $plain [] "a commit in looprail-dev does not take its message from commit-message"
+}
+
 def "test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it" [] {
   let top = repo
   let cache = ^mktemp -d -t looprail-cache.XXXXXX | str trim
@@ -949,8 +1009,9 @@ def "test every command is nested under its use and no flat name is left" [] {
     assert ($name not-in $zsh_top) $"_looprail-dev still offers ($name)"
   }
   assert str contains $nu_completions "--base: string" "the nu completions lack worktree add --base"
-  assert str contains $bash "\"worktree add\") opts=\"--base\"" "looprail-dev.bash lacks worktree add --base"
+  assert str contains $bash "\"worktree add\") opts=\"--base --issue --title\"" "looprail-dev.bash lacks worktree add --base, --issue or --title"
   assert str contains $zsh "--base=" "_looprail-dev lacks worktree add --base"
+  for flag in ["--issue=" "--title="] { assert str contains $zsh $flag $"_looprail-dev lacks worktree add ($flag)" }
 }
 
 def main [] {
@@ -993,6 +1054,9 @@ def main [] {
     { name: "worktree remove keeps a branch that is not on origin/main, and --into takes the ticket branch it was merged into", run: { test worktree remove keeps a branch that is not on origin/main, and --into takes the ticket branch it was merged into } }
     { name: "merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge", run: { test merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge } }
     { name: "every commit, merge and push looprail-dev makes skips the hooks", run: { test every commit, merge and push looprail-dev makes skips the hooks } }
+    { name: "commit-message prefixes a ticket branch's messages once and leaves other branches' alone", run: { test commit-message prefixes a ticket branch's messages once and leaves other branches' alone } }
+    { name: "worktree add records the ticket, its commits carry it once, and worktree remove drops it", run: { test worktree add records the ticket, its commits carry it once, and worktree remove drops it } }
+    { name: "every commit looprail-dev makes takes its message from commit-message, but the merge of origin/main", run: { test every commit looprail-dev makes takes its message from commit-message, but the merge of origin/main } }
     { name: "use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it", run: { test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it } }
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
   ]

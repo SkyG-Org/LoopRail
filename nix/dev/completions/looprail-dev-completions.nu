@@ -76,6 +76,8 @@ export extern "looprail-dev worktree add" [
   branch: string
   root?: string
   --base: string
+  --issue: int
+  --title: string
 ]
 export extern "looprail-dev scratch" []
 export extern "looprail-dev worktree remove" [

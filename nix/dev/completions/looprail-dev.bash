@@ -32,7 +32,7 @@ _looprail_dev() {
           opts=""
         fi ;;
       gen\ *) opts="spec pages all --check" ;;
-      "worktree add") opts="--base" ;;
+      "worktree add") opts="--base --issue --title" ;;
       "worktree remove") opts="--into" ;;
       "ticket read") opts="--base --prefix" ;;
       "pr open") opts="--base --empty" ;;

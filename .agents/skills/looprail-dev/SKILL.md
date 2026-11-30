@@ -15,7 +15,7 @@ looprail-dev auto-fix list|all|<group>|<fixer>
 looprail-dev branch update-main
 looprail-dev branch commit <message> [--issue <n>] [--push]
 looprail-dev branch start [--base <rev>] [--message <msg>]
-looprail-dev worktree add <branch> [root] [--base <ref>]
+looprail-dev worktree add <branch> [root] [--base <ref>] [--issue <n> --title <t>]
 looprail-dev worktree remove <path> [--into <ref>]
 looprail-dev ticket read <issue> [root] [--base <branch>] [--prefix <name>]
 looprail-dev pr open <issue> <title> [--base <branch>] [--empty]
@@ -46,6 +46,8 @@ See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-
 `branch start` prints `{"base": "<sha>"}` for the code loop: with `--base` the merge base of that revision with HEAD, committing nothing; without it, it commits everything first when anything changed, then prints HEAD. `diff --base <rev>` prints the change since that revision, with the changes a merge of origin/main brought left out.
 
 `ticket read`, `worktree`, `branch commit` and `pr` are the git and GitHub steps of `.agents/looprails/single-ticket.toml`. Every push names the full refspec, so none can reach main. `--base` on `ticket read` and `pr open` aims a change at another branch than main, whose pull request has no closing keyword; `worktree remove --into` checks that branch for the merge instead of origin/main, and `pr open --empty` commits an empty commit for a branch with none yet. `.agents/looprails/single-ticket-wave.toml` uses them.
+
+`worktree add --issue --title` records the issue on the branch, and every commit `looprail-dev` makes there then starts with `(issue-<n>): <title>` and ends with `(#<n>)`, through `commit-message` in `shared.nu`; `branch commit --issue` only names the issue on a branch with none recorded. "Environment" in `docs/development.md` gives the format.
 
 `scope` holds the long steps of `.agents/looprails/plan-waves.toml`: `read` the task, `print` (with `--record`) checks the planner's plan, `issues` lists the issues that file it and `link` makes them sub-issues. With `--parent <n>` they file no parent and nest the waves under issue `n`.
 
