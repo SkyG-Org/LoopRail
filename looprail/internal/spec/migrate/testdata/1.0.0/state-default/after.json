@@ -1,0 +1,30 @@
+{
+  "metadata": {
+    "spec_version": "1.0.0",
+    "name": "ticket",
+    "description": "Works a ticket."
+  },
+  "state": {
+    "phase": {
+      "description": "Where the work is.",
+      "schema": {"type": "string", "enum": ["plan", "build"]}
+    },
+    "ticket": {
+      "description": "The ticket's text.",
+      "schema": {"type": "string", "minLength": 1}
+    },
+    "notes": {
+      "description": "What the work noted.",
+      "schema": {"type": "string"}
+    }
+  },
+  "step": {
+    "work": [
+      {
+        "kind": "shell",
+        "description": "Works.",
+        "run": ["./work.sh"]
+      }
+    ]
+  }
+}

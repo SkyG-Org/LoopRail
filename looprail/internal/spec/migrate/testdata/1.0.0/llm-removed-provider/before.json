@@ -1,0 +1,26 @@
+{
+  "metadata": {
+    "spec_version": "1.0.0",
+    "name": "local",
+    "description": "Asks a local model."
+  },
+  "agents": {
+    "local": {
+      "lifetime": "step",
+      "llm": [
+        {"provider": "claude", "model": "sonnet"},
+        {"provider": "ollama", "model": "qwen3:8b", "endpoint": "http://localhost:11434"}
+      ]
+    }
+  },
+  "step": {
+    "ask": [
+      {
+        "kind": "agent",
+        "description": "Asks.",
+        "agent": {"name": "local"},
+        "brief": "brief.md"
+      }
+    ]
+  }
+}
