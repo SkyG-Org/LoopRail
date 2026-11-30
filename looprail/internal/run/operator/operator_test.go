@@ -608,6 +608,8 @@ func TestTheFolderHidesWhatItWrites(t *testing.T) {
 		{Kind: EntryLoopChange, LoopChange: &LoopChange{Diff: "s3cret", Reason: "s3cret"}},
 		{Kind: EntryNote, Note: &Note{Text: "s3cret"}},
 		{Kind: EntryTitle, Title: &Title{Text: "s3cret"}},
+		{Kind: EntryProposedAnswer, Proposed: &ProposedAnswer{Value: "s3cret", Text: "s3cret", Evidence: "s3cret"}},
+		{Kind: EntryProposedAnswer, Proposed: &ProposedAnswer{Value: map[string]any{"token": "s3cret", "keys": []string{"s3cret"}}}},
 	} {
 		if err := j.Append(e); err != nil {
 			t.Fatal(err)
