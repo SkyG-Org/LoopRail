@@ -101,7 +101,7 @@ func activeRuns(project, home string) []activeRun {
 			if err != nil || st.Exit != nil || !mine(st) || rundir.Dead(dir, st) {
 				continue
 			}
-			act, _ := rundir.ReadActivity(dir)
+			act, _ := rundir.ReadNestedActivity(dir)
 			out = append(out, activeRun{id: e.Name(), dir: dir, st: st, act: act})
 		}
 	}
@@ -246,7 +246,7 @@ func hookMessage(in claudeInput, home string, now time.Time) string {
 	if err != nil {
 		return ""
 	}
-	act, _ := rundir.ReadActivity(dir)
+	act, _ := rundir.ReadNestedActivity(dir)
 	head := fmt.Sprintf("⚙ %s %s: %s, %s steps done", st.Looprail, id, runState(dir, st, act), stepsDone(st.Steps))
 	if t := engine.TotalTokens(st.Steps); t != nil && *t != (engine.Tokens{}) {
 		head += ", " + engine.CountTokens(t.In+t.Out+t.Context) + " tok"
