@@ -91,9 +91,8 @@ export def prs-for [prs: list, issue: int] {
 # A pull request is for the issue when it comes from this repo, not a fork,
 # and its branch is <type>/<issue>/<slug> or its body names the issue after a
 # closing keyword or "Part of". When several are, the one updated last is
-# given and the others are named on stderr. Prints {"found", "url", "number",
-# "branch", "base"}, with found false, the strings empty and number 0 when
-# there is none.
+# given and the others are named on stderr. Prints {"found", "url", "branch",
+# "base"}, with found false and the strings empty when there is none.
 export def "main ticket pr" [
   issue: int # the issue's number
 ] {
@@ -103,9 +102,9 @@ export def "main ticket pr" [
     print --stderr $"Issue #($issue) has ($found | length) open pull requests: ($found | get url | str join ', '). The one updated last is offered."
   }
   if ($found | is-empty) {
-    { found: false, url: "", number: 0, branch: "", base: "" } | to json --raw
+    { found: false, url: "", branch: "", base: "" } | to json --raw
   } else {
     let pr = $found.0
-    { found: true, url: $pr.url, number: $pr.number, branch: $pr.headRefName, base: $pr.baseRefName } | to json --raw
+    { found: true, url: $pr.url, branch: $pr.headRefName, base: $pr.baseRefName } | to json --raw
   }
 }
