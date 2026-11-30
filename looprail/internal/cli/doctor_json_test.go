@@ -309,7 +309,7 @@ spec_version = "1.0.0"
 name = "child"
 
 [inputs.static]
-slug = { type = "string", description = "The slug." }
+slug = { description = "The slug.", schema = { type = "string" } }
 `+agentStep("fix")+namedAgent("fix", good, "big"))
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(fmt.Sprintf(`
@@ -447,7 +447,7 @@ spec_version = "1.0.0"
 name = "child"
 
 [inputs.static]
-slug = { type = "string", description = "The slug." }
+slug = { description = "The slug.", schema = { type = "string" } }
 
 [harnesses.claude]
 command = %s

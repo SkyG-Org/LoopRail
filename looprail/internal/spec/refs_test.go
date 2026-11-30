@@ -10,9 +10,9 @@ const refsLooprail = `[metadata]
 spec_version = "1.0.0"
 name = "refs"
 [inputs.static]
-tag = { type = "string", description = "The tag." }
-deep = { type = "bool", default = false, description = "Whether to go deep." }
-dir = { type = "string", default = ".", description = "Where to work." }
+tag = { description = "The tag.", schema = { type = "string" } }
+deep = { description = "Whether to go deep.", schema = { type = "boolean" }, default = false }
+dir = { description = "Where to work.", schema = { type = "string" }, default = "." }
 
 [[step.list]]
 kind = "shell"
@@ -20,8 +20,8 @@ description = "Lists."
 cwd = "{{ inputs.dir }}/src"
 run = ["echo {{ inputs.tag }}"]
 [step.list.outputs]
-items = { type = "list", description = "The items." }
-token = { type = "string", description = "A token." }
+items = { description = "The items.", schema = { type = "array" } }
+token = { description = "A token.", schema = { type = "string" } }
 
 [[step.call]]
 kind = "api"
@@ -102,7 +102,7 @@ const refsChild = `[metadata]
 spec_version = "1.0.0"
 name = "child"
 [inputs.static]
-name = { type = "string", description = "The name." }
+name = { description = "The name.", schema = { type = "string" } }
 [[step.a]]
 kind = "agent"
 description = "Works."

@@ -93,7 +93,7 @@ func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, fl
 	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("Fix issue {{ inputs.issue }}.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n[inputs.static]\nissue = { type = \"int\", description = \"The issue.\" }\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n[inputs.static]\nissue = { description = \"The issue.\", schema = { type = \"integer\" } }\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ agent = { name = "code" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message.", min_length = 1, max_length = 12 }
+message = { description = "The message.", schema = { type = "string", minLength = 1, maxLength = 12 } }
 ` + codeAgent + `model = "big"
 `
 
@@ -305,7 +305,7 @@ brief = "brief.md"
 accept = "no blockers"
 
 [step.review.outputs]
-findings = { type = "list", description = "The findings." }
+findings = { description = "The findings.", schema = { type = "array" } }
 ` + reviewAgent
 
 func TestAgentGate(t *testing.T) {
@@ -402,7 +402,7 @@ func TestAgentCrashIsNotLimited(t *testing.T) {
 }
 
 func TestPromptDescribesListItems(t *testing.T) {
-	s := &spec.Step{Kind: spec.KindAgentGate, Accept: "ok", Out: map[string]*spec.Decl{
+	s := &spec.Step{Kind: spec.KindAgentGate, Accept: "ok", Out: map[string]*spec.Declaration{
 		"verdict": schemaDecl(t, map[string]any{"type": "string"}),
 		"findings": schemaDecl(t, map[string]any{"type": "array", "items": map[string]any{
 			"type": "object", "required": []any{"title", "verdict"},
@@ -420,7 +420,7 @@ func TestPromptDescribesListItems(t *testing.T) {
 }
 
 func TestPromptShowsOutputDescriptions(t *testing.T) {
-	s := &spec.Step{Kind: spec.KindAgent, Out: map[string]*spec.Decl{
+	s := &spec.Step{Kind: spec.KindAgent, Out: map[string]*spec.Declaration{
 		"summary": schemaDecl(t, map[string]any{"type": "string"}),
 		"n":       schemaDecl(t, map[string]any{"type": "integer"}),
 	}}
@@ -434,13 +434,13 @@ func TestPromptShowsOutputDescriptions(t *testing.T) {
 }
 
 // schemaDecl is the declaration of a schema written as a table.
-func schemaDecl(t *testing.T, table map[string]any) *spec.Decl {
+func schemaDecl(t *testing.T, table map[string]any) *spec.Declaration {
 	t.Helper()
 	s, problems := schema.Parse(table)
 	if len(problems) > 0 {
 		t.Fatal(problems)
 	}
-	return &spec.Decl{Schema: s}
+	return &spec.Declaration{Schema: s}
 }
 
 const reviewLoop = `
@@ -454,7 +454,13 @@ on_fail = "fixed"
 max_loops = 2
 
 [step.review.outputs]
-findings = { type = "list", description = "The findings.", items = { title = { type = "string" } } }
+findings = {
+  description = "The findings.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["title"], properties = { title = { type = "string" } } }
+  }
+}
 
 [[step.fix]]
 kind = "agent"
@@ -465,7 +471,7 @@ agent = { name = "fix" }
 brief = "brief.md"
 
 [step.fix.outputs]
-done = { type = "string", description = "The done." }
+done = { description = "The done.", schema = { type = "string" } }
 
 [[step.fixed]]
 kind = "shell"
@@ -601,7 +607,7 @@ agent = { name = "code" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 `+codeAgent, map[string][]string{"CODE": {"-reply", `not json`, "-failover-reply", `{"message":"second try"}`}}, "retry|End with the message field.")
 	st := r.st.get("code")
 	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Loops != 1 || st.Retry != 1 {

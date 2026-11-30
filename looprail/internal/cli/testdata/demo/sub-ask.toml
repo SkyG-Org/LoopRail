@@ -18,15 +18,17 @@ provider = "claude"
 model = "haiku"
 
 [inputs.static]
-id = { type = "int", description = "The sub-ask's number.", min = 1 }
+id = {
+  description = "The sub-ask's number.",
+  schema = { type = "integer", minimum = 1 }
+}
 ask = {
-  type = "string",
   description = "What this part of the request asks for.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 devices = {
-  type = "string",
   description = "The Home Assistant entities the house has, separated by spaces.",
+  schema = { type = "string" },
   default = "light.living_room_lamp light.living_room_strip cover.living_room_blinds media_player.living_room_tv lock.front_door lock.back_door climate.hallway_thermostat switch.popcorn_maker fan.bedroom_fan"
 }
 
@@ -38,14 +40,15 @@ brief = "draft.md"
 
 [step.draft.outputs]
 device = {
-  type = "string",
   description = "The entity id the sub-ask is about, from the list.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 action = {
-  type = "enum",
   description = "What to do to the device.",
-  values = ["turn_on", "turn_off", "toggle", "lock", "unlock", "open", "close"]
+  schema = {
+    type = "string",
+    enum = ["turn_on", "turn_off", "toggle", "lock", "unlock", "open", "close"]
+  }
 }
 
 [[step.refine]]
@@ -57,19 +60,19 @@ brief = "refine.md"
 
 [step.refine.outputs]
 device = {
-  type = "string",
   description = "The final entity id, from the list.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 action = {
-  type = "enum",
   description = "The final action.",
-  values = ["turn_on", "turn_off", "toggle", "lock", "unlock", "open", "close"]
+  schema = {
+    type = "string",
+    enum = ["turn_on", "turn_off", "toggle", "lock", "unlock", "open", "close"]
+  }
 }
 note = {
-  type = "string",
   description = "What the review changed or confirmed, in one sentence.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.verify]]

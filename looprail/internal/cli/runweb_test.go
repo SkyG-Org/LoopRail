@@ -34,7 +34,7 @@ description = "Probes."
 run = ["echo probing-the-child", "printf '{\"verdict\":\"fine\"}' > \"$LOOPRAIL_OUTPUTS\""]
 
 [step.probe.outputs]
-verdict = { type = "string", description = "What it found." }
+verdict = { description = "What it found.", schema = { type = "string" } }
 `
 
 // writeWebLooprail writes a looprail with an int input, a shell step that
@@ -53,7 +53,7 @@ spec_version = "1.0.0"
 name = "web"
 
 [inputs.static]
-count = { type = "int", description = "How many.", min = 1 }
+count = { description = "How many.", schema = { type = "integer", minimum = 1 } }
 
 [[step.write]]
 kind = "shell"

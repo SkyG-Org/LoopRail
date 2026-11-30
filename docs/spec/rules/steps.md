@@ -130,7 +130,7 @@ provider = "jev"
 spec_version = "1.0.0"
 name = "x"
 [state.passes]
-type = "int"
+schema = { type = "integer" }
 [[step.check]]
 kind = "shell"
 description = "Runs the checks."

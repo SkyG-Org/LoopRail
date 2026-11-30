@@ -21,17 +21,19 @@ import (
 
 const stateDecls = `
 [state.errors]
-type = "list"
 description = "The open errors."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 
 [state.passes]
-type = "int"
 description = "How many checks ran."
+schema = { type = "integer" }
 
 [state.ready]
-type = "bool"
 description = "Whether the work is ready."
+schema = { type = "boolean" }
 `
 
 func loadState(t *testing.T, text string) *spec.File {
@@ -338,7 +340,7 @@ func readStartState(t *testing.T, dir, rel string) map[string]any {
 }
 
 func TestEachUnitKeepsTheStateItStartedWith(t *testing.T) {
-	f := loadState(t, shell("a", "[step.a.outputs]\nlist = { type = \"list\", description = \"The list.\" }")+
+	f := loadState(t, shell("a", "[step.a.outputs]\nlist = { description = \"The list.\", schema = { type = \"array\" } }")+
 		shell("e", "needs = [\"a\"]\nfor_each = \"{{ steps.a.outputs.list }}\""))
 	fk := newFake()
 	fk.fn["a"] = func(_ context.Context, tk *Task, _ int) Result {
@@ -425,7 +427,7 @@ func loadUpdates(t *testing.T, text string) *spec.File {
 	return f
 }
 
-const fileList = `{ type = "list", description = "Files.", items = { file = { type = "string" } } }`
+const fileList = `{ description = "Files.", schema = { type = "array", items = { type = "object", required = ["file"], properties = { file = { type = "string" } } } } }`
 
 // files is a list of the items {file: name}, one per name.
 func files(names ...string) []any {
@@ -489,7 +491,7 @@ func TestAPassingStepPutsItsOutputsInTheState(t *testing.T) {
 [step.check.outputs]
 checks = `+fileList+`
 tests = `+fileList+`
-count = { type = "int", description = "How many ran." }`)+shell("after", `needs = ["check"]`))
+count = { description = "How many ran.", schema = { type = "integer" } }`)+shell("after", `needs = ["check"]`))
 	fk := newFake()
 	fk.fn["check"] = func(context.Context, *Task, int) Result {
 		return Result{Outputs: map[string]any{"checks": files("a.go"), "tests": files("a_test.go"), "count": int64(2)}}
@@ -592,7 +594,7 @@ state_update = { append = [{ errors = "{{ outputs.findings }}" }] }`)+shell("fix
 
 func TestAnUpdateThatBreaksTheStateFailsTheStepAndChangesNothing(t *testing.T) {
 	const update = `state_update = { set = { passes = "{{ outputs.count }}" }, append = [{ errors = "{{ outputs.findings }}" }] }`
-	const count = `count = { type = "int", description = "How many ran." }`
+	const count = `count = { description = "How many ran.", schema = { type = "integer" } }`
 	bad := map[string]any{"count": int64(3), "findings": []any{map[string]any{"line": int64(1)}}}
 
 	t.Run("a gate's rejection", func(t *testing.T) {
@@ -641,7 +643,7 @@ func TestAnUpdateThatBreaksTheStateFailsTheStepAndChangesNothing(t *testing.T) {
 }
 
 func TestAForEachStepAppendsInItemOrder(t *testing.T) {
-	f := loadUpdates(t, shell("list", "[step.list.outputs]\npackages = { type = \"list\", description = \"The packages.\", items = { path = { type = \"string\" } } }")+
+	f := loadUpdates(t, shell("list", "[step.list.outputs]\npackages = { description = \"The packages.\", schema = { type = \"array\", items = { type = \"object\", required = [\"path\"], properties = { path = { type = \"string\" } } } } }")+
 		shell("lint", `needs = ["list"]
 for_each = "{{ steps.list.outputs.packages }}"
 when = "{{ each.path != 'b' }}"

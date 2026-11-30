@@ -27,15 +27,9 @@ Written as `inputs.static.<name>`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `type` | string | yes | [0.1.0](proposals/0004.md) | The input's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int` or `float`. |
 | `description` | string | yes | [0.1.0](proposals/0004.md) | One sentence on what the input means. It is shown to whoever passes the input. Must not be blank. |
-| `default` | string, number, or true or false |  | [0.1.0](proposals/0005.md) | The value used when the caller gives none. It must check out against the declaration. An input without one is required. |
-| `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
-| `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
-| `max_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's greatest length, in characters. Not below `min_length`. |
-| `min` | number |  | [0.1.0](proposals/0005.md) | A number's lower bound. An int's bounds are whole numbers. |
-| `max` | number |  | [0.1.0](proposals/0005.md) | A number's upper bound. Not below `min`. |
-| `items` | - | not allowed | [0.1.0](proposals/0004.md) | Inputs cannot be lists, so they have no items. Setting it fails with `only a list has items`. |
+| `default` | any value |  | [0.1.0](proposals/0004.md) | The value used when the caller gives none. It must pass the `schema`. An input without one is required. |
+| `schema` | table, a JSON Schema | yes | [1.0.0](proposals/0031.md) | A JSON Schema for the value: a table, or in JSON an object. See [Types](types.md). |
 
 <a id="example-input-types"></a>**Each input type, with its bounds. An input with a default is optional.** (`input-types`) Loads.
 
@@ -46,32 +40,26 @@ name = "inputs"
 
 [inputs.static]
 title = {
-  type = "string",
   description = "The pull request's title.",
-  min_length = 1,
-  max_length = 80
+  schema = { type = "string", minLength = 1, maxLength = 80 }
 }
 label = {
-  type = "enum",
   description = "The label the pull request gets.",
-  values = ["bug", "chore"],
+  schema = { type = "string", enum = ["bug", "chore"] },
   default = "bug"
 }
 draft = {
-  type = "bool",
   description = "Whether the pull request opens as a draft.",
+  schema = { type = "boolean" },
   default = false
 }
 issue = {
-  type = "int",
   description = "The number of the issue it fixes.",
-  min = 1
+  schema = { type = "integer", minimum = 1 }
 }
 ratio = {
-  type = "float",
   description = "How much of the work to sample.",
-  min = 0,
-  max = 1,
+  schema = { type = "number", minimum = 0, maximum = 1 },
   default = 0.5
 }
 
@@ -84,7 +72,7 @@ description = "Runs show."
 run = ["echo {{ inputs.title }} {{ inputs.branch }} {{ inputs.draft }} {{ inputs.ratio }}"]
 ```
 
-<a id="example-input-list"></a>**An input cannot be a list.** (`input-list`) Fails to load, breaking [`type`](rules/types.md#type):
+<a id="example-input-array"></a>**An input may be any type, an array among them.** (`input-array`) Loads.
 
 ```toml
 [metadata]
@@ -93,18 +81,14 @@ name = "inputs"
 
 [inputs.static]
 issues = {
-  type = "list",
-  description = "The issues."
+  description = "The issues.",
+  schema = { type = "array" }
 }
 
 [[step.show]]
 kind = "shell"
 description = "Runs show."
 run = ["echo {{ inputs.issues }}"]
-```
-
-```
-inputs.static.issues.type: "list" is not a type; use one of string, enum, bool, int, float
 ```
 
 <a id="example-bad-default"></a>**A default must check out against its declaration.** (`bad-default`) Fails to load, breaking [`default`](rules/inputs.md#default):
@@ -116,9 +100,8 @@ name = "inputs"
 
 [inputs.static]
 slug = {
-  type = "string",
   description = "The slug.",
-  max_length = 4,
+  schema = { type = "string", maxLength = 4 },
   default = "too long"
 }
 

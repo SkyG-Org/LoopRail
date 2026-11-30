@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 // StepProviderMsg is the error of a decision-model step that sets provider.
@@ -155,18 +156,22 @@ var (
 	ruleEachFieldParts = rules.New(rules.ForEach, "each-field-parts", "A reference goes past an item field that has no fields.", "each.%s is %s, which has no fields")
 	ruleNoSuchItem     = rules.New(rules.ForEach, "no-such-item-field", "A reference names an item field the items are known not to have.", "the items have no field %q (they have %s)")
 
-	ruleType          = rules.New(rules.Types, "type", "A declaration's `type` is not one of the types it may have.", "%q is not a type; use one of %s")
-	ruleEnumValues    = rules.New(rules.Types, "enum-values", "An enum has no `values`, or an empty list.", "an enum needs values")
-	ruleValuesNotEnum = rules.New(rules.Types, "values-not-enum", "A type that is not an enum sets `values`.", "only an enum has values")
-	ruleBoundType     = rules.New(rules.Types, "bound-type", "A bound is set on a type it does not apply to: `min_length` or `max_length` on anything but a string, `min` or `max` on anything but an int or a float.", "%s has no %s")
-	ruleLengthNeg     = rules.New(rules.Types, "min-length-negative", "`min_length` is negative.", "must not be negative")
-	ruleLengthOrder   = rules.New(rules.Types, "length-order", "`min_length` exceeds `max_length`.", "%d exceeds max_length %d")
-	ruleBoundOrder    = rules.New(rules.Types, "bound-order", "`min` exceeds `max`.", "%s exceeds max %s")
-	ruleIntBound      = rules.New(rules.Types, "int-bound", "An int's `min` or `max` is not a whole number.", "an int bound must be a whole number, not %s")
-	ruleItemsNotList  = rules.New(rules.Types, "items-not-list", "A type that is not a list sets `items`.", "only a list has items")
-	ruleItemsEmpty    = rules.New(rules.Types, "items-empty", "A list's `items` names no fields.", "names no fields")
-	ruleItemDefault   = rules.New(rules.Types, "item-default", "An item field sets `default`.", "an item field has no default")
-	ruleDefault       = rules.New(rules.Inputs, "default", "The `default` of an input or a state entry is of the wrong type, or outside its bounds or its `values`.", "%v")
+	ruleSchemaRequired   = rules.New(rules.Types, "schema-required", "An input, an output or a state entry has no `schema`.", "is required; declare the value as a JSON Schema, such as schema = { type = \"string\" }")
+	ruleDeclFieldRemoved = rules.New(rules.Types, "decl-field-removed", "A declaration sets `type`, `values`, `min`, `max`, `min_length`, `max_length` or `items`, which spec 1.0.0 moved into `schema`.", "%s is no longer a field; spec 1.0.0 moved it into schema (LRP-0031), as the migration guide to 1.0.0 says")
+	// The messages of the rules below are the schema package's, which finds each
+	// keyword and place.
+	ruleSchemaTable       = rules.New(rules.Types, schema.RuleTable, "A `schema` is not a table, or a keyword that holds a schema holds a value that is neither a table nor `true` or `false`.", "%s")
+	ruleSchemaDraft       = rules.New(rules.Types, schema.RuleDraft, "A schema's `$schema` is not the 2020-12 draft.", "%s")
+	ruleSchemaUnknown     = rules.New(rules.Types, schema.RuleUnknownKeyword, "A schema has a key that is not a JSON Schema keyword, such as a misspelt one.", "%s")
+	ruleSchemaBanned      = rules.New(rules.Types, schema.RuleBannedKeyword, "A schema has a keyword looprail does not allow: `$ref` and the other keywords that resolve or fetch, `default`, a `description` at the top, `format` and the content keywords.", "%s")
+	ruleSchemaType        = rules.New(rules.Types, schema.RuleType, "A schema's `type` names something other than `string`, `integer`, `number`, `boolean`, `array` and `object`, or lists a type twice.", "%s")
+	ruleSchemaNull        = rules.New(rules.Types, schema.RuleNull, "A schema takes `null`: as a type, or as an `enum` or `const` value.", "%s")
+	ruleSchemaValue       = rules.New(rules.Types, schema.RuleKeywordValue, "A keyword holds a value the 2020-12 meta-schema does not allow, such as a negative `minLength` or a `required` that is not a list of strings.", "%s")
+	ruleSchemaKeywordType = rules.New(rules.Types, schema.RuleKeywordType, "A keyword applies only to a type the schema's own `type` excludes, such as `minLength` with `type = \"integer\"`.", "%s")
+	ruleSchemaPattern     = rules.New(rules.Types, schema.RulePattern, "A `pattern` or a name of `patternProperties` is not an RE2 regular expression.", "%s")
+	ruleBoundOrder        = rules.New(rules.Types, schema.RuleBoundOrder, "A schema's lower bound exceeds its upper bound: `minimum` and `maximum`, `minLength` and `maxLength`, `minItems` and `maxItems`, `minContains` and `maxContains`, `minProperties` and `maxProperties`.", "%s")
+	ruleEnumValues        = rules.New(rules.Types, schema.RuleEnumValues, "A schema's `enum` is empty.", "%s")
+	ruleDefault           = rules.New(rules.Inputs, "default", "The `default` of an input or a state entry does not pass its `schema`.", "%v")
 
 	ruleLimitNone = rules.New(rules.Limits, "limit-required", "A limit has no `max_parallel`.", "is required")
 	ruleLimitLow  = rules.New(rules.Limits, "limit-low", "A limit's `max_parallel` is below 1.", "%d is below 1")
@@ -178,8 +183,8 @@ var (
 	ruleRunNoAgents = rules.New(rules.Looprails, "looprail-override-no-agent", "A looprail step has overrides, but its looprail has no agent or agent-gate step.", "%s has no agent or agent-gate step for an override to replace")
 	ruleOutputFrom  = rules.New(rules.Looprails, "looprail-output-from", "An entry of `[outputs]` has no `from`, or one that is not one reference to a step's outputs or to the state.", "must be one reference to a step's outputs or to the state, such as {{ steps.build.outputs.path }} or {{ state.errors }}")
 
-	ruleStateEnumDefault = rules.New(rules.State, "state-enum-default", "An `enum` entry of `[state]` has no `default`, so the run would have no value to start it from.", "is required; an enum in [state] starts from its default, one of its values")
-	ruleStateNameTaken   = rules.New(rules.State, "state-name-taken", "A `[state]` entry is named like an input or a step.", "%q is also the name of %s")
+	ruleStateDefaultRequired = rules.New(rules.State, "state-default-required", "A `[state]` entry has no `default`, and its `schema` has no empty value for the run to start from: its `type` is not exactly one type, or the empty value of its type fails the schema, as with an `enum` or a `minLength` of 1.", "is required; this schema has no empty value for the run to start from")
+	ruleStateNameTaken       = rules.New(rules.State, "state-name-taken", "A `[state]` entry is named like an input or a step.", "%q is also the name of %s")
 
 	ruleStateUpdateKey         = rules.New(rules.State, "state-update-key", "A step's `state_update` sets a key other than `set` and `append`.", "%q is not a state_update key; use set or append")
 	ruleStateUpdateEmpty       = rules.New(rules.State, "state-update-empty", "A step's `state_update` sets neither `set` nor `append`, or sets an empty `set`, an empty `append` or an empty entry of `append`.", "%s")
@@ -209,14 +214,25 @@ func atErr(field, prefix string, err error) FieldError {
 	return fe
 }
 
-func (e FieldError) under(prefix string) FieldError {
-	e.Field = prefix + e.Field
-	return e
-}
-
 func article(name string) string {
 	if name != "" && strings.ContainsRune("aeiou", rune(name[0])) {
 		return "an " + name
 	}
 	return "a " + name
+}
+
+// schemaRules are the rules a schema's problems break, by the id the schema
+// package reports them with.
+var schemaRules = map[string]*rules.Rule{
+	schema.RuleTable:          ruleSchemaTable,
+	schema.RuleDraft:          ruleSchemaDraft,
+	schema.RuleUnknownKeyword: ruleSchemaUnknown,
+	schema.RuleBannedKeyword:  ruleSchemaBanned,
+	schema.RuleType:           ruleSchemaType,
+	schema.RuleNull:           ruleSchemaNull,
+	schema.RuleKeywordValue:   ruleSchemaValue,
+	schema.RuleKeywordType:    ruleSchemaKeywordType,
+	schema.RulePattern:        ruleSchemaPattern,
+	schema.RuleBoundOrder:     ruleBoundOrder,
+	schema.RuleEnumValues:     ruleEnumValues,
 }

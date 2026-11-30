@@ -12,14 +12,12 @@ enable_nix = true
 
 [inputs.static]
 issue = {
-  type = "int",
   description = "The number of the open GitHub issue to implement.",
-  min = 1
+  schema = { type = "integer", minimum = 1 }
 }
 worktrees_root = {
-  type = "string",
   description = "The folder the worktrees live in, relative to the main checkout.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = ".worktrees"
 }
 
@@ -51,27 +49,45 @@ agent = { name = "operator" }
 # ===============
 #
 [state.must_fix]
-type = "list"
 description = "The must_fix findings the code loop's last review left after the coder's rounds to fix them, each with a title and a body."
-items = { title = { type = "string" }, body = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
 
 [state.optional_fix]
-type = "list"
 description = "The findings the code loop's reviews sorted into optional_fix, each with a title and a body."
-items = { title = { type = "string" }, body = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
 
 [state.feedback]
-type = "list"
 description = "What the coder must fix in the last merge of origin/main, each with a title and a body; empty once the merge is committed."
-items = { title = { type = "string" }, body = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
 
 [state.follow_up_urls]
-type = "list"
 description = "The URL of the follow-up issue filed for the findings the reviews left; empty when none was filed."
+schema = { type = "array" }
 
 [state.follow_up_issue]
-type = "string"
 description = "The follow-up issue filed for the findings the reviews left; empty when none were filed."
+schema = { type = "string" }
 
 # ===============
 # Actual Loop
@@ -84,40 +100,41 @@ run = [
   "looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
-  issue = { type = "int", description = "The issue's number." },
+  issue = { description = "The issue's number.", schema = { type = "integer" } },
   title = {
-    type = "string",
     description = "The issue's title.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   area = {
-    type = "string",
     description = "The issue's area, from its area label, else repo-quality.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   branch = {
-    type = "string",
     description = "The branch of the change.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   worktree = {
-    type = "string",
     description = "The worktree's folder, relative to the main checkout.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   task = {
-    type = "string",
     description = "The issue with its comments, as the task.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   items = {
-    type = "list",
     description = "One item with the task, the worktree, the merge_main commit message and the base to review from, which the looprail steps take as inputs.",
-    items = {
-      task = { type = "string" },
-      worktree = { type = "string" },
-      merge_main = { type = "string" },
-      base = { type = "string" }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "merge_main", "base"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          merge_main = { type = "string" },
+          base = { type = "string" }
+        }
+      }
     }
   }
 }
@@ -162,9 +179,8 @@ run = [
 ]
 outputs = {
   url = {
-    type = "string",
     description = "The pull request's URL.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   }
 }
 
@@ -207,12 +223,18 @@ run = [
 ]
 outputs = {
   items = {
-    type = "list",
     description = "One item with the task, the worktree and the merge's feedback, which implement takes as inputs; empty when the merge left none.",
-    items = {
-      task = { type = "string" },
-      worktree = { type = "string" },
-      feedback = { type = "string" }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "feedback"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          feedback = { type = "string" }
+        }
+      }
     }
   }
 }
@@ -262,14 +284,20 @@ run = [
 ]
 outputs = {
   items = {
-    type = "list",
     description = "The one follow-up issue to file, as file-issue.toml takes it; empty when the reviews left no findings.",
-    items = {
-      title = { type = "string" },
-      body = { type = "string" },
-      area = { type = "string" },
-      type = { type = "string" },
-      urgent = { type = "bool" }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body", "area", "type", "urgent"],
+        properties = {
+          title = { type = "string" },
+          body = { type = "string" },
+          area = { type = "string" },
+          type = { type = "string" },
+          urgent = { type = "boolean" }
+        }
+      }
     }
   }
 }
