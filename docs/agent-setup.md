@@ -8,6 +8,7 @@ This page covers getting each agent backend looprail can prompt working: what to
 - A `provider` is a name looprail resolves to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to. looprail calls no backend itself.
 - Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
 - `looprail doctor <looprail>` starts each harness and model the file names, as [doctor](cli.md#doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
+- To check every backend below at once, run the [`hello-providers`](examples.md#hello-providers) example. It has each one write a file and read it back, and reports which passed, failed or were skipped. A backend added to this page needs a row and a step in it, or its test fails.
 - Check every file with `looprail validate` first, as in [validate](cli.md#validate). Each file below loads with any `brief.md` beside it, such as one that says `Say hello.`
 
 ## claude
