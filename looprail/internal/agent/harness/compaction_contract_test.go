@@ -224,7 +224,7 @@ func compactSession(t *testing.T, provider string, wait time.Duration, start fun
 // compaction call must be allowed and carry its tokens.
 func TestACPContractClaudeCompaction(t *testing.T) {
 	command := recipeCommand(t, "claude")
-	api := &fakeClaude{answer: "{}"}
+	api := &fakeClaude{Answer: "{}"}
 	heard := compactSession(t, "claude-agent-acp", contractWait, func(spec Spec) *Session {
 		spec.Command = command
 		s, _ := startClaudeSpec(t, api, spec)
