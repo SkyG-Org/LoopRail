@@ -70,6 +70,7 @@ format = [
     ]
   },
 ]
+lrp = [{ packages = ["./internal/spec/migrate"] }]
 std = [{ packages = ["./internal/front/std", "./internal/front/events"] }]
 parity = [
   {
