@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "single_ticket"
-description = "Takes one GitHub issue from a new worktree through the code loop, a draft pull request, a docs sync and a merge with main to its merge, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
+description = "Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through the code loop, a draft pull request, a docs sync and a merge with main to its merge, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
 spec_version = "1.0.0"
 
 [config]
@@ -94,15 +94,87 @@ schema = { type = "array" }
 description = "The follow-up issue filed for the findings the reviews left; empty when none were filed."
 schema = { type = "string" }
 
+[state.reuse]
+description = "The person's answer to whether the run continues the open pull request the issue already has, reuse or new; empty when it has none."
+schema = { type = "string" }
+
 # ===============
 # Actual Loop
 # ===============
 #
+[[step.existing]]
+kind = "shell"
+description = "Finds the open pull request the issue already has, into any branch."
+run = ["looprail-dev ticket pr {{ inputs.issue }} > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  found = {
+    description = "Whether the issue has an open pull request.",
+    schema = { type = "boolean" }
+  },
+  url = {
+    description = "The pull request's URL; empty when there is none.",
+    schema = { type = "string" }
+  },
+  branch = {
+    description = "The pull request's branch; empty when there is none.",
+    schema = { type = "string" }
+  },
+  base = {
+    description = "The branch the pull request merges into; empty when there is none.",
+    schema = { type = "string" }
+  }
+}
+
+[[step.ask-reuse]]
+kind = "human"
+description = "Asks a person whether to continue on the open pull request the issue already has, when it has one."
+needs = ["existing"]
+when = "{{ steps.existing.outputs.found }}"
+ask = """
+Issue #{{ inputs.issue }} already has the open pull request {{ steps.existing.outputs.url }}, on {{ steps.existing.outputs.branch }} into {{ steps.existing.outputs.base }}.
+
+Answer reuse to continue on it: origin/{{ inputs.base }} is merged into its branch, and the coder resolves the conflicts, before the work starts, and the pull request is moved to {{ inputs.base }} when it goes into another branch.
+
+Answer new to close it, delete its branch on origin and here, with its worktree and what is uncommitted in it, and start afresh.
+
+Reply stop to end the run."""
+choices = ["reuse", "new"]
+state_update = { set = { reuse = "{{ outputs.answer }}" } }
+
+[[step.decide]]
+kind = "shell"
+description = "Keeps the pull request's branch to continue on when the person answered reuse, or closes the pull request and deletes its branch, on origin and here, when they answered new; asks again on any other answer."
+needs = ["ask-reuse"]
+run = [
+  '''
+set -e
+case {{ state.reuse }} in
+  reuse) branch={{ steps.existing.outputs.branch }} ;;
+  new)
+    issue={{ inputs.issue }}
+    looprail-dev pr scrap {{ steps.existing.outputs.url }} --comment "Closed: a person chose to start #$issue afresh instead of continuing this pull request." >&2
+    branch= ;;
+  '') branch= ;;
+  *) echo "Answer reuse or new." >&2; exit 1 ;;
+esac
+jq -n --arg branch "$branch" '{reuse: $branch}' > "$LOOPRAIL_OUTPUTS"
+'''
+]
+on_fail = "ask-reuse"
+max_loops = 3
+outputs = {
+  reuse = {
+    description = "The branch of the pull request the run continues on; empty when it starts afresh.",
+    schema = { type = "string" }
+  }
+}
+
 [[step.ticket]]
 kind = "shell"
-description = "Reads the open issue, with its comments, as the task, and names its branch, worktree and area."
+description = "Reads the open issue, with its comments, as the task, and names its branch, the reused one or a new one, its worktree and area."
+needs = ["decide"]
 run = [
-  "looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"
+  "looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} --base {{ inputs.base }} --reuse {{ steps.decide.outputs.reuse }} > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
   issue = { description = "The issue's number.", schema = { type = "integer" } },
@@ -123,8 +195,29 @@ outputs = {
     schema = { type = "string", minLength = 1 }
   },
   task = {
-    description = "The issue with its comments, as the task.",
+    description = "The issue with its comments, as the task, which says the branch's earlier commits are part of the change when it is reused.",
     schema = { type = "string", minLength = 1 }
+  },
+  start = {
+    description = "The ref the worktree's branch starts from: origin/<the reused branch>, or else origin/<base>.",
+    schema = { type = "string", minLength = 1 }
+  },
+  catch_up = {
+    description = "One item with the task, the worktree, the merge_main commit message, the remote branch and resolve, which merge-main takes as inputs, when the branch is reused; empty otherwise.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "merge_main", "remote", "resolve"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          merge_main = { type = "string" },
+          remote = { type = "string" },
+          resolve = { type = "boolean" }
+        }
+      }
+    }
   },
   items = {
     description = "One item with the task, the worktree, the merge_main commit message, the base to review from and the remote branch the change merges into, which the looprail steps take as inputs.",
@@ -147,16 +240,23 @@ outputs = {
 
 [[step.setup]]
 kind = "shell"
-description = "Fetches the base and makes the worktree and branch from origin/<base>, or keeps the one an earlier run made, and records the issue on the branch, so looprail-dev prefixes its commits with it."
+description = "Fetches the base and makes the worktree and branch from origin/<base>, or from origin/<the reused branch>, or keeps the one an earlier run made, and records the issue on the branch, so looprail-dev prefixes its commits with it."
 needs = ["ticket"]
 run = [
-  "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }} --base origin/{{ inputs.base }} --issue {{ inputs.issue }} --title {{ steps.ticket.outputs.title }}"
+  "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }} --base {{ steps.ticket.outputs.start }} --issue {{ inputs.issue }} --title {{ steps.ticket.outputs.title }}"
 ]
+
+[[step.catch-up]]
+kind = "looprail"
+description = "On a reused branch, merges origin/<base> in, has the coder resolve the conflicts and fix what the merge broke, and commits the merge, before the work starts; skipped on a new branch."
+needs = ["setup"]
+for_each = "{{ steps.ticket.outputs.catch_up }}"
+looprail = ".agents/looprails/merge-main.toml"
 
 [[step.code]]
 kind = "looprail"
 description = "The code loop implements the issue, merges origin/main in, and reviews the change, keeping the must_fix findings left and the optional_fix ones."
-needs = ["setup"]
+needs = ["catch-up"]
 for_each = "{{ steps.ticket.outputs.items }}"
 looprail = ".agents/looprails/code.toml"
 state_update = {
@@ -175,7 +275,7 @@ run = ["looprail-dev branch commit {{ steps.ticket.outputs.title }} --push"]
 
 [[step.pr]]
 kind = "shell"
-description = "Opens a draft pull request into the base, that closes the issue when the base is main, or keeps the one the branch has."
+description = "Opens a draft pull request into the base, that closes the issue when the base is main, or keeps the one the branch has, moved to the base when it goes into another branch."
 needs = ["commit"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
 run = [

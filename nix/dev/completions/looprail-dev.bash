@@ -14,8 +14,8 @@ _looprail_dev() {
       branch) opts="update-main commit start" ;;
       merge) opts="start settle" ;;
       worktree) opts="add remove" ;;
-      ticket) opts="read" ;;
-      pr) opts="open merge" ;;
+      ticket) opts="read pr" ;;
+      pr) opts="open merge scrap" ;;
       scope) opts="read print issues link" ;;
       wave) opts="report open" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
@@ -34,7 +34,8 @@ _looprail_dev() {
       gen\ *) opts="spec pages all --check" ;;
       "worktree add") opts="--base --issue --title" ;;
       "worktree remove") opts="--into" ;;
-      "ticket read") opts="--base --prefix" ;;
+      "ticket read") opts="--base --prefix --reuse" ;;
+      "pr scrap") opts="--comment" ;;
       "pr open") opts="--base --empty" ;;
       "merge start"|"merge settle") opts="--remote" ;;
       "scope issues"|"scope link") opts="--title --summary --parent" ;;
