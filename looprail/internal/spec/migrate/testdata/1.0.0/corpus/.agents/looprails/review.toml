@@ -1,0 +1,176 @@
+# ===============
+# General Data
+# ===============
+#
+[metadata]
+name = "Review Loop"
+description = "Reviews the worktree's change since base once, sorts the findings into must_fix, optional_fix and ignore, all locally, and hands back the must_fix ones."
+spec_version = "0.6.0"
+
+[config]
+enable_nix = true
+
+[inputs.static]
+worktree = {
+  type = "string",
+  description = "The checkout to review, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
+task = {
+  type = "string",
+  description = "The task the change implements, which the review checks it against; empty skips that check.",
+  default = ""
+}
+summary = {
+  type = "string",
+  description = "What the coder says it changed and why, from implement's summary output; empty when there is none.",
+  default = ""
+}
+base = {
+  type = "string",
+  description = "The commit the diff starts from; empty diffs against where the worktree left the remote branch.",
+  default = ""
+}
+remote = {
+  type = "string",
+  description = "The remote branch the change leaves and merges into, which the diff leaves out the changes of.",
+  min_length = 1,
+  default = "origin/main"
+}
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.reviewer]
+lifetime = "step"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = { effort = "high" }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = { reasoning_effort = "high" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = { reasoning_effort = "high" }
+  },
+]
+
+[agents.auditor]
+lifetime = "step"
+llm = [
+  { command = ["cmd", "acp"], model = "deepseek/deepseek-v4.1-flash-fast" },
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = { effort = "medium" }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = { reasoning_effort = "medium" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = { reasoning_effort = "medium" }
+  },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.diff]]
+kind = "shell"
+description = "Writes the worktree's change since base, or since it left main with no base, committed or not, as one diff."
+cwd = "{{ inputs.worktree }}"
+run = [
+  "looprail-dev diff {{ inputs.remote }} --base {{ inputs.base }} > \"$LOOPRAIL_OUTPUTS.patch\"",
+  "jq -Rs '{diff: .}' \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
+]
+outputs = {
+  diff = {
+    type = "string",
+    description = "The diff of the worktree against base, or against the commit where it left main with no base."
+  }
+}
+
+[[step.review]]
+kind = "agent"
+description = "The reviewer reads the change and lists what it finds, changing nothing."
+needs = ["diff"]
+cwd = "{{ inputs.worktree }}"
+agent = { name = "reviewer" }
+brief = "briefs/review.md"
+outputs = {
+  clean = { type = "bool", description = "Whether the review found nothing." },
+  findings = {
+    type = "list",
+    description = "The problems the review found, each with a title and a body; empty when clean.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
+    }
+  }
+}
+
+[[step.audit]]
+kind = "agent"
+description = "The auditor sorts the review's findings into must_fix, optional_fix and ignore."
+needs = ["review"]
+when = "{{ steps.review.outputs.clean == false }}"
+cwd = "{{ inputs.worktree }}"
+agent = { name = "auditor" }
+brief = "briefs/audit.md"
+outputs = {
+  must_fix = {
+    type = "list",
+    description = "The findings that break the change or what it is for, fixed before the change goes on.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
+    }
+  },
+  optional_fix = {
+    type = "list",
+    description = "The findings that are real but nice to have, left for a follow-up.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
+    }
+  },
+  ignore = {
+    type = "list",
+    description = "The findings that are dropped, each with why.",
+    items = {
+      title = { type = "string", min_length = 1 },
+      body = { type = "string", min_length = 1 }
+    }
+  }
+}
+
+[outputs.must_fix]
+description = "The findings the audit sorted into must_fix, each with a title and a body; empty when there are none."
+from = "{{ steps.audit.outputs.must_fix }}"
+
+[outputs.optional_fix]
+description = "The findings the audit sorted into optional_fix, each with a title and a body; empty when there are none."
+from = "{{ steps.audit.outputs.optional_fix }}"

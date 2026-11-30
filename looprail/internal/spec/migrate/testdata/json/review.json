@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "spec_version": "0.10.0",
+    "name": "review",
+    "description": "Reviews a change and says whether it is clean."
+  },
+  "inputs": {
+    "static": {
+      "issue": {"type": "int", "description": "The issue to review.", "min": 1}
+    }
+  },
+  "agents": {
+    "reviewer": {
+      "lifetime": "step",
+      "llm": [
+        {"provider": "claude", "model": "sonnet", "config": {"effort": "low"}},
+        {
+          "provider": "ollama",
+          "model": "qwen3:8b",
+          "endpoint": "http://localhost:11434"
+        }
+      ]
+    }
+  },
+  "step": {
+    "review": [
+      {
+        "kind": "agent",
+        "description": "Reviews the change.",
+        "agent": {"name": "reviewer"},
+        "prompt": "Review issue {{ inputs.issue }}.\nSay \"clean\" when it is.",
+        "outputs": {
+          "clean": {"type": "bool", "description": "Whether it is clean."}
+        }
+      }
+    ],
+    "report": [
+      {
+        "kind": "shell",
+        "description": "Prints the result.",
+        "needs": ["review"],
+        "run": ["echo {{ steps.review.outputs.clean }}"],
+        "timeout": 1.5e2
+      }
+    ]
+  }
+}
