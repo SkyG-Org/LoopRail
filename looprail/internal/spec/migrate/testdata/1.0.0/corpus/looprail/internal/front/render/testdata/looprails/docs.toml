@@ -1,0 +1,34 @@
+[metadata]
+spec_version = "0.1.0"
+name = "docs"
+description = "Decides whether the docs are stale and posts what changed."
+
+[inputs.static]
+change = {
+  type = "string",
+  description = "The change to document.",
+  default = ""
+}
+
+[[decision-models.triage.llm]]
+provider = "jev"
+model = "jev-1.14.0"
+
+[[step.stale]]
+kind = "decision-model"
+description = "Decides whether the change makes the docs stale."
+decision-model = { name = "triage" }
+state = "{{ inputs.change }}"
+
+[step.stale.questions.stale]
+type = "choice"
+instructions = "Does the change make the docs stale?"
+criteria = { yes = "The docs no longer match.", no = "The docs still match." }
+
+[[step.post]]
+kind = "mcp"
+description = "Posts the summary through a team's tools."
+needs = ["stale"]
+url = "http://127.0.0.1:1985/mcp"
+tool = "post"
+arguments = { text = "{{ inputs.change }}" }
