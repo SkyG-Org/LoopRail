@@ -18,6 +18,7 @@ An agent step prompts an agent and reads its outputs from the reply.
 - **Agent.** A named agent: see [Agents](../agents.md).
 - **Prompt.** The brief with its references filled in, then a note listing the fields the final JSON must hold. A failover adds the failure.
 - **State.** In a file with a `[state]` table, the session gets the tools `state_get`, `state_set` and `state_append`, and the prompt lists the state: see [State](../state.md).
+- **Asking a person.** The session gets the tool `ask_human`, which puts one question to a person and waits for the answer, and the prompt says when to use it. It takes the question's `prompt`, its `kind`, `text`, `confirm`, `choice`, `multi_choice` or `form`, with the `options` or the form's `schema` the kind needs, a `default` and `attachments`. It returns the answer's `status` and `value`. The tool is always on, and while it waits the step waits too.
 - **Reply.** The last message of an agent or agent-gate step must end with a JSON object holding its outputs.
 - **Cut short.** A turn that ends for any reason but the end of the turn fails the step.
 

@@ -35,9 +35,9 @@ const (
 
 // quietCommands start no sender and record nothing. Claude Code runs hook
 // and statusline every few seconds, telemetry show must not change the
-// queue it prints, and the operator's and an agent step's state tool
-// servers write nothing but MCP.
-var quietCommands = []string{"hook", "statusline", "telemetry", operator.ToolsCommand, kinds.StateToolsCommand}
+// queue it prints, and the operator's tool server and an agent step's state
+// and ask tool servers write nothing but MCP.
+var quietCommands = []string{"hook", "statusline", "telemetry", operator.ToolsCommand, kinds.StateToolsCommand, kinds.AskToolsCommand}
 
 // quiet says whether the command a flag set or argument names is one of
 // quietCommands.
@@ -129,6 +129,8 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		return telemetryCmd(args[1:], stdout, stderr)
 	case operator.ToolsCommand:
 		return operatorToolsCmd(ctx, args[1:], stdin, stdout, stderr)
+	case kinds.AskToolsCommand:
+		return askToolsCmd(ctx, args[1:], stdin, stdout, stderr)
 	case kinds.StateToolsCommand:
 		return stateToolsCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "version":
