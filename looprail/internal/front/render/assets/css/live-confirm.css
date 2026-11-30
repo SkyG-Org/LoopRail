@@ -1,11 +1,13 @@
-/* What the request modal shows for the review of a new run and for the
-   inputs a run asks for, inside the smaller, amber sheet of live-modal.css,
-   which gives its overlay, scrim, scroll lock and toast: a head with the
-   title and the close button; a body that scrolls, with the Inputs, Models
-   and Limits of the run, each a short summary with Change, which opens its
-   editors in place; and a foot always in view with Start, Cancel and Copy
-   as command line. It is drawn with the colours and the buttons of the
-   cards, in both themes. A state colour marks an edge only, never text. */
+/* The request modal, inside the smaller, amber sheet of live-modal.css,
+   which gives its overlay, scrim, scroll lock and toast: the head with the
+   title and the close button and the foot always in view with the message
+   and the buttons, which every request it shows shares; and what it shows
+   for the review of a new run and for the inputs a run asks for: a body
+   that scrolls, with the Inputs, Models and Limits of the run, each a short
+   summary with Change, which opens its editors in place, and Start, Cancel
+   and Copy as command line in the foot. It is drawn with the colours and
+   the buttons of the page, in both themes. A state colour marks an edge
+   only, never text. */
 .lrc-sheet { overflow-wrap: anywhere }
 .lrc-mhead { padding: .65rem 1.1rem .6rem }
 .lrc-titlerow { display: flex; align-items: center; gap: .8rem }

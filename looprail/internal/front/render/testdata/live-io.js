@@ -5,7 +5,8 @@
 // sheet up from the bottom on a phone and centred on a desktop; Esc, the
 // scrim, the head's button and Close each close it; open answers null for
 // a node no one drew and while another modal of the shell is open; and an
-// Answer in it closes it before the looprail-answer it sends is heard.
+// Answer in it closes it before the looprail-answer it sends is heard,
+// which then opens the question's modal.
 document.addEventListener('DOMContentLoaded', async function () {
  const M = window.looprailModal, IO = window.looprailIO;
  const visible = e => !!e && e.getClientRects().length > 0;
@@ -83,17 +84,21 @@ document.addEventListener('DOMContentLoaded', async function () {
  IO.close(true);
  check(!IO.isOpen(), 'close did not close In and out');
 
- // An Answer in it closes it before the looprail-answer it sends is heard.
+ // An Answer in it closes it before the looprail-answer it sends is heard,
+ // and the question's modal opens once the shell is free.
  await send({ type: 'request', request: { id: 'q1', kind: 'question', step: 'notify', path: 'notify', ask: 'Go on?' } });
+ check(M.openName() === 'requests', 'the question did not open in the request modal by itself');
+ M.open().close();
  open();
  await until(() => visible($('.lio-live .lv-answer', sheet)), 'the Answer of notify in In and out');
  let heard = null;
  const watch = () => { heard = { open: IO.isOpen(), hidden: ov.hidden, inert: behind.some(e => e.inert) }; };
- document.addEventListener('looprail-answer', watch);
+ document.addEventListener('looprail-answer', watch, true);
  click($('.lio-live .lv-answer', sheet));
- document.removeEventListener('looprail-answer', watch);
+ document.removeEventListener('looprail-answer', watch, true);
  check(heard && !heard.open && heard.hidden && !heard.inert, 'In and out was still open when looprail-answer was heard: ' + JSON.stringify(heard));
- check(!IO.isOpen(), 'the Answer left In and out open');
+ check(!IO.isOpen() && M.openName() === 'requests', 'the Answer left In and out open, or did not open the question');
+ M.open().close();
  await send({ type: 'closed', id: 'q1' });
  pass();
 });
