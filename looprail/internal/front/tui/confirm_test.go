@@ -9,8 +9,8 @@ import (
 )
 
 const confirmEvent = `{"event":"confirm","file":"ship.toml","inputs":[` +
-	`{"name":"task","type":"string","description":"What to build.","value":"fix login","source":"given"},` +
-	`{"name":"count","type":"int","min":1,"default":2,"value":2,"source":"default"}],` +
+	`{"name":"task","description":"What to build.","schema":{"type":"string"},"value":"fix login","source":"given"},` +
+	`{"name":"count","default":2,"schema":{"type":"integer","minimum":1},"value":2,"source":"default"}],` +
 	`"agents":[{"name":"coder","models":["claude opus-5-5","codex gpt-5"]},{"name":"reviewer","models":["claude sonnet-5-5"]}],` +
 	`"limits":[{"key":"agent.claude-agent-acp","max":2,"source":"file"},{"key":"shell","source":"none"}],` +
 	`"kinds":[{"key":"agent","max":30,"source":"default"}]}`
