@@ -21,13 +21,19 @@ import (
 
 const stateDecls = `
 [state.errors]
-type = "list"
 description = "The open errors."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["file", "message"],
+    properties = { file = { type = "string" }, message = { type = "string" } }
+  }
+}
 
 [state.passes]
-type = "int"
 description = "How many times the check ran."
+schema = { type = "integer" }
 `
 
 var _ engine.StateObserver = (*stateStates)(nil)
@@ -444,7 +450,7 @@ func briefDir(t *testing.T) string {
 	return dir
 }
 
-const foundFiles = `{ type = "list", description = "Files.", items = { file = { type = "string" }, message = { type = "string" } } }`
+const foundFiles = `{ description = "Files.", schema = { type = "array", items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } } } }`
 
 func TestShellRetriesApplyTheUpdateOnceForTheLastAttempt(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "tried")

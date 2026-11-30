@@ -73,7 +73,7 @@ Each kind has a page with its fields, the outputs it sets and its examples.
 - Every kind must set `description`.
 - Every kind may set `needs`, `when`, `cwd`, `failover`, `on_fail`, `max_loops`, `max_retries`, `for_each` and `state_update`, except `looprail`, which may not set `when`, `cwd`, `failover`, `on_fail`, `max_loops` or `max_retries`.
 - A field the kind does not have fails, naming it. So does a missing field the kind needs.
-- These may not be empty: `run`, `accept_exit`, `agent.command`, `questions`, an enum's `values` and a list's `items`.
+- These may not be empty: `run`, `accept_exit`, `questions`, a `schema`'s `enum`.
 
 <a id="example-wrong-kind-field"></a>**A step may not set another kind's fields.** (`wrong-kind-field`) Fails to load, breaking [`kind-has-no`](rules/steps.md#kind-has-no):
 

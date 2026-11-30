@@ -24,7 +24,7 @@ brief = "brief.md"
 %LIMIT
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 ` + codeAgent
 
 // runBackground runs bgStep with the fake given these flags, a short grace

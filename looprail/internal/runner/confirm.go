@@ -44,8 +44,7 @@ func ConfirmEvent(f *spec.File, opts Options, given map[string]any) events.Confi
 	}
 	values, _ := f.CheckInputs(given)
 	for _, in := range f.Static {
-		c := events.ConfirmInput{Name: in.Name, Type: in.Type, Description: in.Description, Values: in.Values, Min: in.Min, Max: in.Max,
-			MinLength: in.MinLength, MaxLength: in.MaxLength, Default: in.Default, Schema: in.Schema.Table(), Source: events.SourceRequired}
+		c := events.ConfirmInput{Name: in.Name, Description: in.Description, Default: in.Default, Schema: in.Schema.Table(), Source: events.SourceRequired}
 		switch v, has := given[in.Name]; {
 		case has && v != nil:
 			c.Source, c.Value = events.SourceGiven, v

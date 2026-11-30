@@ -12,14 +12,12 @@ enable_nix = true
 
 [inputs.static]
 waves = {
-  type = "string",
   description = "The GitHub issue numbers, separated by commas, with a semicolon between waves, such as 16,17;19,20,21. Up to 50 waves.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 worktrees_root = {
-  type = "string",
   description = "The folder the worktrees live in, relative to the main checkout.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = ".worktrees"
 }
 
@@ -54,8 +52,8 @@ agent = { name = "operator" }
 # ===============
 #
 [state.parsed]
-type = "list"
 description = "The waves, in order, each a list of its tickets' issue numbers, parsed from the waves input."
+schema = { type = "array" }
 
 # ===============
 # Actual Loop
@@ -78,18 +76,26 @@ run = [
 ]
 outputs = {
   waves = {
-    type = "list",
-    description = "The waves, in order, each a list of its tickets' issue numbers."
+    description = "The waves, in order, each a list of its tickets' issue numbers.",
+    schema = { type = "array" }
   },
   wave = {
-    type = "int",
     description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.",
-    min = 0
+    schema = { type = "integer", minimum = 0 }
   },
   items = {
-    type = "list",
     description = "The open tickets of the wave, with what single-ticket takes as inputs.",
-    items = { issue = { type = "int" }, worktrees_root = { type = "string" } }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["issue", "worktrees_root"],
+        properties = {
+          issue = { type = "integer" },
+          worktrees_root = { type = "string" }
+        }
+      }
+    }
   }
 }
 state_update = { set = { parsed = "{{ outputs.waves }}" } }
@@ -124,14 +130,12 @@ needs = ["more"]
 run = ["looprail-dev wave report {{ inputs.waves }} > $LOOPRAIL_OUTPUTS"]
 outputs = {
   file = {
-    type = "string",
     description = "The path of the report file.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   open = {
-    type = "int",
     description = "How many tickets are still open when the run ends, 0 when every wave merged.",
-    min = 0
+    schema = { type = "integer", minimum = 0 }
   }
 }
 

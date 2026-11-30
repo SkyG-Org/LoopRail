@@ -5,11 +5,13 @@ description = "One task of the wave demo, standing in for implement: codes it, r
 
 [inputs.static]
 id = {
-  type = "string",
   description = "The task's id, as <wave>.<task>.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
-title = { type = "string", description = "The task's title.", min_length = 1 }
+title = {
+  description = "The task's title.",
+  schema = { type = "string", minLength = 1 }
+}
 
 [[step.init]]
 kind = "shell"

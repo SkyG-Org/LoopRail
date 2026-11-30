@@ -73,7 +73,7 @@ spec_version = "1.0.0"
 name = "parent"
 
 [inputs.static]
-who = { type = "string", description = "Who to greet." }
+who = { description = "Who to greet.", schema = { type = "string" } }
 
 [[step.greet]]
 kind = "looprail"

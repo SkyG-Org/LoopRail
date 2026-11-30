@@ -9,7 +9,7 @@ description = "Lists the languages."
 run = ["true"]
 
 [step.scan.outputs]
-languages = { type = "list", description = "The languages." }
+languages = { description = "The languages.", schema = { type = "array" } }
 
 [[step.structure]]
 kind = "shell"

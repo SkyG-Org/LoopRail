@@ -106,350 +106,27 @@
     },
     "input": {
       "additionalProperties": false,
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "string"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "min": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "enum"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false
-            },
-            "required": [
-              "values"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "bool"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "int"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "float"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        }
-      ],
       "properties": {
         "default": {
-          "description": "The value used when the caller gives none. It must check out against the declaration. An input without one is required.",
-          "type": [
-            "string",
-            "number",
-            "boolean"
-          ]
+          "description": "The value used when the caller gives none. It must pass the `schema`. An input without one is required."
         },
         "description": {
           "description": "One sentence on what the input means. It is shown to whoever passes the input.",
           "pattern": "\\S",
           "type": "string"
         },
-        "max": {
-          "description": "A number's upper bound. Not below `min`.",
-          "type": "number"
-        },
-        "max_length": {
-          "description": "A string's greatest length, in characters. Not below `min_length`.",
-          "type": "integer"
-        },
-        "min": {
-          "description": "A number's lower bound. An int's bounds are whole numbers.",
-          "type": "number"
-        },
-        "min_length": {
-          "description": "A string's least length, in characters.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": {
-          "description": "The input's type. See [Types](#types).",
-          "enum": [
-            "string",
-            "enum",
-            "bool",
-            "int",
-            "float"
-          ],
-          "type": "string"
-        },
-        "values": {
-          "description": "An enum's values. An enum needs them, and only an enum has them.",
-          "items": {
-            "type": "string"
+        "schema": {
+          "$ref": "#/$defs/schema",
+          "description": "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).",
+          "properties": {
+            "description": false
           },
-          "minItems": 1,
-          "type": "array"
-        }
-      },
-      "required": [
-        "type",
-        "description"
-      ],
-      "type": "object"
-    },
-    "item": {
-      "additionalProperties": false,
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "string"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "min": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "enum"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false
-            },
-            "required": [
-              "values"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "bool"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "int"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "float"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "list"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        }
-      ],
-      "properties": {
-        "description": {
-          "description": "What the field holds. Unlike an input's or an output's, it may be left out.",
-          "type": "string"
-        },
-        "items": {
-          "additionalProperties": {
-            "$ref": "#/$defs/item"
-          },
-          "description": "The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load.",
-          "minProperties": 1,
           "type": "object"
-        },
-        "max": {
-          "description": "A number's upper bound. Not below `min`.",
-          "type": "number"
-        },
-        "max_length": {
-          "description": "A string's greatest length, in characters. Not below `min_length`.",
-          "type": "integer"
-        },
-        "min": {
-          "description": "A number's lower bound. An int's bounds are whole numbers.",
-          "type": "number"
-        },
-        "min_length": {
-          "description": "A string's least length, in characters.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": {
-          "description": "The field's type. See [Types](#types).",
-          "enum": [
-            "string",
-            "enum",
-            "bool",
-            "int",
-            "float",
-            "list"
-          ],
-          "type": "string"
-        },
-        "values": {
-          "description": "An enum's values. An enum needs them, and only an enum has them.",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "type": "array"
         }
       },
       "required": [
-        "type"
+        "description",
+        "schema"
       ],
       "type": "object"
     },
@@ -579,190 +256,24 @@
     },
     "output": {
       "additionalProperties": false,
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "string"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "min": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "enum"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false
-            },
-            "required": [
-              "values"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "bool"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "int"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "float"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "list"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        }
-      ],
       "properties": {
         "description": {
-          "description": "One sentence on what the output holds. An agent step's prompt shows it beside the output's type. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none.",
+          "description": "One sentence on what the output holds. An agent step's prompt shows it beside the output's schema. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none.",
           "pattern": "\\S",
           "type": "string"
         },
-        "items": {
-          "additionalProperties": {
-            "$ref": "#/$defs/item"
+        "schema": {
+          "$ref": "#/$defs/schema",
+          "description": "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).",
+          "properties": {
+            "description": false
           },
-          "description": "The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load.",
-          "minProperties": 1,
           "type": "object"
-        },
-        "max": {
-          "description": "A number's upper bound. Not below `min`.",
-          "type": "number"
-        },
-        "max_length": {
-          "description": "A string's greatest length, in characters. Not below `min_length`.",
-          "type": "integer"
-        },
-        "min": {
-          "description": "A number's lower bound. An int's bounds are whole numbers.",
-          "type": "number"
-        },
-        "min_length": {
-          "description": "A string's least length, in characters.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": {
-          "description": "The output's type. See [Types](#types).",
-          "enum": [
-            "string",
-            "enum",
-            "bool",
-            "int",
-            "float",
-            "list"
-          ],
-          "type": "string"
-        },
-        "values": {
-          "description": "An enum's values. An enum needs them, and only an enum has them.",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "type": "array"
         }
       },
       "required": [
-        "type",
-        "description"
+        "description",
+        "schema"
       ],
       "type": "object"
     },
@@ -896,6 +407,217 @@
       ],
       "type": "object"
     },
+    "schema": {
+      "additionalProperties": false,
+      "description": "A JSON Schema, draft 2020-12, of the keywords a looprail schema may hold. A keyword that holds a schema holds one that follows these same rules, or `true` or `false`.",
+      "properties": {
+        "$comment": {
+          "type": "string"
+        },
+        "$schema": {
+          "const": "https://json-schema.org/draft/2020-12/schema"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/schema"
+        },
+        "allOf": {
+          "items": {
+            "$ref": "#/$defs/schema"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "anyOf": {
+          "items": {
+            "$ref": "#/$defs/schema"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "const": true,
+        "contains": {
+          "$ref": "#/$defs/schema"
+        },
+        "dependentRequired": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "dependentSchemas": {
+          "additionalProperties": {
+            "$ref": "#/$defs/schema"
+          },
+          "type": "object"
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "else": {
+          "$ref": "#/$defs/schema"
+        },
+        "enum": {
+          "minItems": 1,
+          "type": "array"
+        },
+        "examples": {
+          "type": "array"
+        },
+        "exclusiveMaximum": {
+          "type": "number"
+        },
+        "exclusiveMinimum": {
+          "type": "number"
+        },
+        "if": {
+          "$ref": "#/$defs/schema"
+        },
+        "items": {
+          "$ref": "#/$defs/schema"
+        },
+        "maxContains": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxItems": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxLength": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxProperties": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "minContains": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minItems": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minLength": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minProperties": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "multipleOf": {
+          "type": "number"
+        },
+        "not": {
+          "$ref": "#/$defs/schema"
+        },
+        "oneOf": {
+          "items": {
+            "$ref": "#/$defs/schema"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "patternProperties": {
+          "additionalProperties": {
+            "$ref": "#/$defs/schema"
+          },
+          "type": "object"
+        },
+        "prefixItems": {
+          "items": {
+            "$ref": "#/$defs/schema"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "properties": {
+          "additionalProperties": {
+            "$ref": "#/$defs/schema"
+          },
+          "type": "object"
+        },
+        "propertyNames": {
+          "$ref": "#/$defs/schema"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "required": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "then": {
+          "$ref": "#/$defs/schema"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "enum": [
+                "string",
+                "integer",
+                "number",
+                "boolean",
+                "array",
+                "object"
+              ]
+            },
+            {
+              "items": {
+                "enum": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean",
+                  "array",
+                  "object"
+                ]
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ]
+        },
+        "unevaluatedItems": {
+          "$ref": "#/$defs/schema"
+        },
+        "unevaluatedProperties": {
+          "$ref": "#/$defs/schema"
+        },
+        "uniqueItems": {
+          "type": "boolean"
+        },
+        "writeOnly": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "boolean"
+      ]
+    },
     "state-update": {
       "additionalProperties": false,
       "description": "Which of the step's outputs go into the run's state when it ends. It holds `set`, `append` or both.",
@@ -928,68 +650,25 @@
       "description": "One value of the run's state, declared as an output is, which lives for the whole run.",
       "properties": {
         "default": {
-          "description": "The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one.",
-          "type": [
-            "string",
-            "number",
-            "boolean",
-            "array"
-          ]
+          "description": "The value the run starts with, checked against the `schema` when the file loads. Without it the entry starts from the empty value of its `type`: `\"\"`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1."
         },
         "description": {
-          "description": "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value.",
+          "description": "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and schema, without the value.",
           "pattern": "\\S",
           "type": "string"
         },
-        "items": {
-          "additionalProperties": {
-            "$ref": "#/$defs/item"
+        "schema": {
+          "$ref": "#/$defs/schema",
+          "description": "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).",
+          "properties": {
+            "description": false
           },
-          "description": "The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load.",
-          "minProperties": 1,
           "type": "object"
-        },
-        "max": {
-          "description": "A number's upper bound. Not below `min`.",
-          "type": "number"
-        },
-        "max_length": {
-          "description": "A string's greatest length, in characters. Not below `min_length`.",
-          "type": "integer"
-        },
-        "min": {
-          "description": "A number's lower bound. An int's bounds are whole numbers.",
-          "type": "number"
-        },
-        "min_length": {
-          "description": "A string's least length, in characters.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": {
-          "description": "The value's type. See [Types](#types).",
-          "enum": [
-            "string",
-            "enum",
-            "bool",
-            "int",
-            "float",
-            "list"
-          ],
-          "type": "string"
-        },
-        "values": {
-          "description": "An enum's values. An enum needs them, and only an enum has them.",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "type": "array"
         }
       },
       "required": [
-        "type",
-        "description"
+        "description",
+        "schema"
       ],
       "type": "object"
     },

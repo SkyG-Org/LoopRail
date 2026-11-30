@@ -55,22 +55,24 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`unknown-field`](file.md#unknown-field) | [the file](file.md) | The file sets a field the format does not have. | yes |
 | [`whole-number`](file.md#whole-number) | [the file](file.md) | A field that takes a whole number holds a fraction, such as `max_loops = 2.5`, an infinity or NaN, or a value that is not a number. | yes |
 | [`whole-number-range`](file.md#whole-number-range) | [the file](file.md) | A field that takes a whole number holds a float of 2^53 or more, such as `max_loops = 1e300`, which the loader cannot hold exactly. | no |
-| [`default`](inputs.md#default) | [inputs](inputs.md) | The `default` of an input or a state entry is of the wrong type, or outside its bounds or its `values`. | no |
+| [`default`](inputs.md#default) | [inputs](inputs.md) | The `default` of an input or a state entry does not pass its `schema`. | no |
 | [`derived-ref`](inputs.md#derived-ref) | [inputs](inputs.md) | A derived input references anything but a static input. | no |
 | [`derived-shares-name`](inputs.md#derived-shares-name) | [inputs](inputs.md) | A derived input is named like a static input. | no |
-| [`bound-order`](types.md#bound-order) | [types](types.md) | `min` exceeds `max`. | no |
-| [`bound-type`](types.md#bound-type) | [types](types.md) | A bound is set on a type it does not apply to: `min_length` or `max_length` on anything but a string, `min` or `max` on anything but an int or a float. | yes |
-| [`enum-values`](types.md#enum-values) | [types](types.md) | An enum has no `values`, or an empty list. | yes |
-| [`int-bound`](types.md#int-bound) | [types](types.md) | An int's `min` or `max` is not a whole number. | no |
-| [`item-default`](types.md#item-default) | [types](types.md) | An item field sets `default`. | yes |
-| [`items-empty`](types.md#items-empty) | [types](types.md) | A list's `items` names no fields. | yes |
-| [`items-not-list`](types.md#items-not-list) | [types](types.md) | A type that is not a list sets `items`. | yes |
+| [`bound-order`](types.md#bound-order) | [types](types.md) | A schema's lower bound exceeds its upper bound: `minimum` and `maximum`, `minLength` and `maxLength`, `minItems` and `maxItems`, `minContains` and `maxContains`, `minProperties` and `maxProperties`. | no |
+| [`decl-field-removed`](types.md#decl-field-removed) | [types](types.md) | A declaration sets `type`, `values`, `min`, `max`, `min_length`, `max_length` or `items`, which spec 1.0.0 moved into `schema`. | yes |
+| [`enum-values`](types.md#enum-values) | [types](types.md) | A schema's `enum` is empty. | yes |
 | [`kind-output-declared`](types.md#kind-output-declared) | [types](types.md) | An api or mcp step declares an output its kind sets itself: `status_code` or `body` on an api step, `text` on an mcp step. | no |
-| [`length-order`](types.md#length-order) | [types](types.md) | `min_length` exceeds `max_length`. | no |
-| [`min-length-negative`](types.md#min-length-negative) | [types](types.md) | `min_length` is negative. | yes |
 | [`output-default`](types.md#output-default) | [types](types.md) | An output sets `default`. | yes |
-| [`type`](types.md#type) | [types](types.md) | A declaration's `type` is not one of the types it may have. | yes |
-| [`values-not-enum`](types.md#values-not-enum) | [types](types.md) | A type that is not an enum sets `values`. | yes |
+| [`schema-banned-keyword`](types.md#schema-banned-keyword) | [types](types.md) | A schema has a keyword looprail does not allow: `$ref` and the other keywords that resolve or fetch, `default`, a `description` at the top, `format` and the content keywords. | yes |
+| [`schema-draft`](types.md#schema-draft) | [types](types.md) | A schema's `$schema` is not the 2020-12 draft. | yes |
+| [`schema-keyword-type`](types.md#schema-keyword-type) | [types](types.md) | A keyword applies only to a type the schema's own `type` excludes, such as `minLength` with `type = "integer"`. | no |
+| [`schema-keyword-value`](types.md#schema-keyword-value) | [types](types.md) | A keyword holds a value the 2020-12 meta-schema does not allow, such as a negative `minLength` or a `required` that is not a list of strings. | yes |
+| [`schema-null`](types.md#schema-null) | [types](types.md) | A schema takes `null`: as a type, or as an `enum` or `const` value. | yes |
+| [`schema-pattern`](types.md#schema-pattern) | [types](types.md) | A `pattern` or a name of `patternProperties` is not an RE2 regular expression. | no |
+| [`schema-required`](types.md#schema-required) | [types](types.md) | An input, an output or a state entry has no `schema`. | yes |
+| [`schema-table`](types.md#schema-table) | [types](types.md) | A `schema` is not a table, or a keyword that holds a schema holds a value that is neither a table nor `true` or `false`. | yes |
+| [`schema-type`](types.md#schema-type) | [types](types.md) | A schema's `type` names something other than `string`, `integer`, `number`, `boolean`, `array` and `object`, or lists a type twice. | yes |
+| [`schema-unknown-keyword`](types.md#schema-unknown-keyword) | [types](types.md) | A schema has a key that is not a JSON Schema keyword, such as a misspelt one. | yes |
 | [`verdict-declared`](types.md#verdict-declared) | [types](types.md) | An agent-gate declares an output named `verdict`, which is its own. | no |
 | [`accept-exit-empty`](steps.md#accept-exit-empty) | [steps](steps.md) | A shell-gate's `accept_exit` is an empty list. | yes |
 | [`api-method`](steps.md#api-method) | [steps](steps.md) | An api step's `method` is not one of the methods. | yes |
@@ -201,7 +203,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`operator-agent-required`](operator.md#operator-agent-required) | [the operator](operator.md) | `[operator]` has no `agent`. | yes |
 | [`operator-budget-low`](operator.md#operator-budget-low) | [the operator](operator.md) | A field of `[operator.budget]` is below 1. | yes |
 | [`operator-stuck-after`](operator.md#operator-stuck-after) | [the operator](operator.md) | The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`. | no |
-| [`state-enum-default`](state.md#state-enum-default) | [run state](state.md) | An `enum` entry of `[state]` has no `default`, so the run would have no value to start it from. | no |
+| [`state-default-required`](state.md#state-default-required) | [run state](state.md) | A `[state]` entry has no `default`, and its `schema` has no empty value for the run to start from: its `type` is not exactly one type, or the empty value of its type fails the schema, as with an `enum` or a `minLength` of 1. | no |
 | [`state-name-taken`](state.md#state-name-taken) | [run state](state.md) | A `[state]` entry is named like an input or a step. | no |
 | [`state-update-append`](state.md#state-update-append) | [run state](state.md) | `state_update.append` names a state that is not a `list`. | no |
 | [`state-update-append-items`](state.md#state-update-append-items) | [run state](state.md) | `state_update.append` adds an output that is not a `list` to a state whose list declares `items`. | no |

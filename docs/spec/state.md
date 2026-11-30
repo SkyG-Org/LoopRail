@@ -12,15 +12,9 @@ Written as `[state.<name>]`. One value of the run's state, declared as an output
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `type` | string | yes | [0.5.0](proposals/0029.md) | The value's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
-| `description` | string | yes | [0.5.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value. Must not be blank. |
-| `default` | a value of the declared type |  | [0.5.0](proposals/0029.md) | The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one. |
-| `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
-| `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
-| `max_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's greatest length, in characters. Not below `min_length`. |
-| `min` | number |  | [0.1.0](proposals/0005.md) | A number's lower bound. An int's bounds are whole numbers. |
-| `max` | number |  | [0.1.0](proposals/0005.md) | A number's upper bound. Not below `min`. |
-| `items` | table of `<field>` to [item field](outputs.md#item-field-fields) |  | [0.1.0](proposals/0005.md) | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
+| `description` | string | yes | [0.5.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's name and schema, without the value. Must not be blank. |
+| `default` | any value |  | [0.5.0](proposals/0029.md) | The value the run starts with, checked against the `schema` when the file loads. Without it the entry starts from the empty value of its `type`: `""`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1. |
+| `schema` | table, a JSON Schema | yes | [1.0.0](proposals/0031.md) | A JSON Schema for the value: a table, or in JSON an object. See [Types](types.md). |
 
 <a id="example-state"></a>**A check that keeps the errors it finds, an agent that fixes them and clears what it fixed, and a gate that reads the state and sends the run back to the check until none is left. The file hands the errors still open back to a looprail step that runs it.** (`state`) Loads.
 
@@ -30,13 +24,15 @@ spec_version = "1.0.0"
 name = "check-fix"
 
 [state.errors]
-type = "list"
 description = "The check failures not yet fixed."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+}
 
 [state.passes]
-type = "int"
 description = "How many times the check has run."
+schema = { type = "integer" }
 
 [[step.check]]
 kind = "shell"
@@ -88,15 +84,16 @@ spec_version = "1.0.0"
 name = "review"
 
 [state.mode]
-type = "enum"
 description = "How hard to review."
-values = ["quick", "deep"]
+schema = { type = "string", enum = ["quick", "deep"] }
 default = "quick"
 
 [state.todo]
-type = "list"
 description = "The files left to review."
-items = { path = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
+}
 default = [{ path = "main.go" }]
 
 [[step.review]]
@@ -110,7 +107,7 @@ run = ["review {{ each.path }}"]
 ## Reading the state
 
 - `{{ state.<name> }}` is a reference wherever a step's reference may stand: in a brief, a `run` entry, `when`, `for_each` and a request field. It always has a value, so it never skips a step the way a reference with no value does.
-- The reference takes the type of the declaration: a `when` that compares an enum is checked against its `values`, and a `for_each` over a list gets its `items`.
+- The reference takes the type of the declaration: a `when` that compares a value whose schema has `enum` or `const` is checked against them, and a `for_each` over an `array` gets its `items`.
 - A step reads the state as it was when the step started, with its own changes on top. What another step changes while it runs is seen by the steps that start after the change.
 
 ## Changing the state
@@ -128,12 +125,12 @@ A file with no `[state]` runs as it always has: its agent sessions get no state 
 A step of any kind may put its outputs into the state when it ends, with `state_update`. It is the file's author moving a checked output, so a gate, a person's answer, an api call, a decision model and a looprail step may have one too.
 
 - **`set`** replaces a state's value with an output's, as `set = { findings = "{{ outputs.findings }}" }`. Both need the same type.
-- **`append`** is a list of such tables, each adding its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state, each with another output.
+- **`append`** is a list of such tables, each adding its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state, each with another output.
 - **Order.** `set` first, then the entries of `append` in the order written. A state named in both starts from the output `set` gives it and grows by each entry after.
 - **`{{ outputs.<output> }}`** names an output of the step itself: one it declares, or one its kind sets, such as `answer`, `verdict`, `status_code`, `body`, `text` or a question's. A looprail step's outputs are the `[outputs]` of the looprail it runs, and it updates the state of the file it is written in. The reference is valid only in `state_update`; a step still reads another step's output as `{{ steps.<name>.outputs.<output> }}`.
 - **When.** An update is applied when the step ends with a value for its output, before any step that needs it starts and before `on_fail` sends the run back, so the step the run returns to reads the new state. A gate that rejects applies its updates too, whether it fails or sends its rejection ahead. A looprail step that fails applies those of its outputs that have a value; one taken from the child's state always has one. Any other step that fails, and a skipped one, changes nothing.
 - **Each time.** A step applies its updates each time it runs: again after `on_fail` or a person's `retry` runs it again, and once, for the last attempt, when `retries` runs it more than once. A for_each step applies them item by item, in item order, once every item has ended, so it may only `append`.
-- **Checked at load:** the state, the output, their types, the fields the state's `items` declare and the `values` of an enum. **When applied:** the value against the state's declaration, its bounds, and the items of a list that declares none. A value that fails changes nothing and fails the step, naming the update, the state and the rule it broke. A gate it happens to then fails rather than rejects.
+- **Checked at load:** the state, the output, their types, the `properties` of the state's `items` and the `enum` of a string. **When applied:** the value against the state's whole `schema`. A value that fails changes nothing and fails the step, naming the update, the state and the rule it broke. A gate it happens to then fails rather than rejects.
 
 ### State update fields
 
@@ -152,9 +149,11 @@ spec_version = "1.0.0"
 name = "fix-until-green"
 
 [state.failures]
-type = "list"
 description = "The checks that failed in the last round."
-items = { name = { type = "string" }, report = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["name", "report"], properties = { name = { type = "string" }, report = { type = "string" } } }
+}
 
 [[step.code]]
 kind = "agent"
@@ -200,7 +199,13 @@ description = "Runs every check."
 run = ["./checks.sh --json > $LOOPRAIL_OUTPUTS"]
 
 [step.check.outputs]
-failures = { type = "list", description = "The checks that failed.", items = { name = { type = "string" }, report = { type = "string" } } }
+failures = {
+  description = "The checks that failed.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["name", "report"], properties = { name = { type = "string" }, report = { type = "string" } } }
+  }
+}
 
 [outputs.failures]
 description = "The checks that failed."
@@ -221,9 +226,11 @@ spec_version = "1.0.0"
 name = "lint-all"
 
 [state.problems]
-type = "list"
 description = "Every problem the linters found."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+}
 
 [[step.list]]
 kind = "shell"
@@ -231,7 +238,13 @@ description = "Lists the packages."
 run = ["./packages.sh > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
-packages = { type = "list", description = "The packages.", items = { path = { type = "string" } } }
+packages = {
+  description = "The packages.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
+  }
+}
 
 [[step.lint]]
 kind = "shell"
@@ -247,8 +260,20 @@ state_update = {
 }
 
 [step.lint.outputs]
-errors = { type = "list", description = "The errors in this package.", items = { file = { type = "string" }, message = { type = "string" } } }
-warnings = { type = "list", description = "The warnings in this package.", items = { file = { type = "string" }, message = { type = "string" } } }
+errors = {
+  description = "The errors in this package.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+  }
+}
+warnings = {
+  description = "The warnings in this package.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+  }
+}
 ```
 
 ## State across runs and looprails

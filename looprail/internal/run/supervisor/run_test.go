@@ -22,10 +22,10 @@ func TestRunFollowsEvents(t *testing.T) {
 	r := newRun("x-1", t.TempDir(), "/wf.toml")
 	r.proc = &proc{pid: 1}
 	feed(t, r,
-		`{"event":"inputs","fields":[{"name":"who","type":"string"}]}`,
+		`{"event":"inputs","fields":[{"name":"who","schema":{"type":"string"}}]}`,
 		`{"event":"error","error":"bad input","field":"who","message":"is required"}`,
 	)
-	if r.state != AwaitingInputs || len(r.pending) != 1 || len(r.pending[0].Errors) != 1 || string(r.pending[0].Schema) != `[{"name":"who","type":"string"}]` {
+	if r.state != AwaitingInputs || len(r.pending) != 1 || len(r.pending[0].Errors) != 1 || string(r.pending[0].Schema) != `[{"name":"who","schema":{"type":"string"}}]` {
 		t.Fatalf("after inputs: %s %+v", r.state, r.pending)
 	}
 	feed(t, r,

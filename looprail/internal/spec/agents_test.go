@@ -144,7 +144,7 @@ func TestRemovedAgentsAndProvidersFailInTheLRPsWords(t *testing.T) {
 		agentGone = "%s is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says"
 		llmGone   = "%s is no longer a field; spec 1.0.0 runs ACP harnesses only (LRP-0031), and a harness takes none"
 	)
-	override := "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\nfor_each = \"{{ steps.p.outputs.items }}\"\nneeds = [\"p\"]\n\n[[step.c.override]]\nmatch = { hard = true }\nagent = { model = \"opus\" }\n\n[[step.p]]\nkind = \"shell\"\ndescription = \"Plans.\"\nrun = [\"true\"]\n\n[step.p.outputs]\nitems = { type = \"list\", description = \"Items.\" }\n"
+	override := "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\nfor_each = \"{{ steps.p.outputs.items }}\"\nneeds = [\"p\"]\n\n[[step.c.override]]\nmatch = { hard = true }\nagent = { model = \"opus\" }\n\n[[step.p]]\nkind = \"shell\"\ndescription = \"Plans.\"\nrun = [\"true\"]\n\n[step.p.outputs]\nitems = { description = \"Items.\", schema = { type = \"array\" } }\n"
 	for _, tt := range []struct {
 		name, text string
 		files      map[string]string

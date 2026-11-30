@@ -111,18 +111,11 @@ var all = sync.OnceValues(specdoc.All)
 
 // Input is one static input. Required is true when it has no default.
 type Input struct {
-	Name        string   `json:"name"`
-	Type        string   `json:"type"`
-	Description string   `json:"description,omitempty"`
-	Required    bool     `json:"required"`
-	Default     any      `json:"default,omitempty"`
-	Values      []string `json:"values,omitempty"`
-	MinLength   *int     `json:"min_length,omitempty"`
-	MaxLength   *int     `json:"max_length,omitempty"`
-	Min         *float64 `json:"min,omitempty"`
-	Max         *float64 `json:"max,omitempty"`
-	// Schema is the input's JSON Schema. The fields above are the 0.x
-	// spelling of it, which a later version removes.
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required"`
+	Default     any    `json:"default,omitempty"`
+	// Schema is the input's JSON Schema.
 	Schema map[string]any `json:"schema,omitempty"`
 }
 
@@ -151,8 +144,7 @@ func Describe(path string) (Looprail, error) {
 	w := Looprail{Name: f.Name, Description: f.Description, Inputs: []Input{}}
 	for _, in := range f.Static {
 		w.Inputs = append(w.Inputs, Input{
-			Name: in.Name, Type: in.Type, Description: in.Description, Required: in.Default == nil, Default: in.Default, Values: in.Values,
-			MinLength: intPtr(in.MinLength), MaxLength: intPtr(in.MaxLength), Min: in.Min, Max: in.Max, Schema: in.Schema.Table(),
+			Name: in.Name, Description: in.Description, Required: in.Default == nil, Default: in.Default, Schema: in.Schema.Table(),
 		})
 	}
 	w.Limits = limits(f)
@@ -177,14 +169,4 @@ func limits(f *spec.File) []Limit {
 		out = append(out, Limit{Key: k, Max: f.Limits[k]})
 	}
 	return out
-}
-
-// intPtr turns the loader's whole-number type into a plain *int, so callers
-// outside looprail don't see looprail's internal types.
-func intPtr(n *spec.Int) *int {
-	if n == nil {
-		return nil
-	}
-	v := int(*n)
-	return &v
 }

@@ -18,8 +18,8 @@ spec_version = "1.0.0"
 name = "confirm"
 
 [inputs.static]
-count = { type = "int", description = "How many.", min = 1, default = 2 }
-slug = { type = "string", description = "A name." }
+count = { description = "How many.", schema = { type = "integer", minimum = 1 }, default = 2 }
+slug = { description = "A name.", schema = { type = "string" } }
 
 [limits.shell]
 max_parallel = 4

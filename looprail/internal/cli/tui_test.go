@@ -122,8 +122,8 @@ spec_version = "1.0.0"
 name = "flaky"
 
 [inputs.static]
-word = { type = "string", description = "A word." }
-work = { type = "string", description = "The work." }
+word = { description = "A word.", schema = { type = "string" } }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.flaky]]
 kind = "shell"
@@ -132,7 +132,7 @@ cwd = "{{ inputs.work }}"
 run = ["test -e tried || { touch tried; echo FIRST TRY; exit 1; }", "echo said={{ inputs.word }} >> $LOOPRAIL_OUTPUTS"]
 
 [step.flaky.outputs]
-said = { type = "string", description = "The word said." }
+said = { description = "The word said.", schema = { type = "string" } }
 `
 
 // TestTUIRun runs a looprail to its end at a terminal: the screen asks for

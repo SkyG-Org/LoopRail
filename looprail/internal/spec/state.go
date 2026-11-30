@@ -15,7 +15,7 @@ import (
 const StateNamespace = "state"
 
 // state checks the entries of [state]: each is declared as an output is,
-// may set a default that checks out against it, and an enum must. A name
+// may set a default that checks out against it, and one with no empty value must. A name
 // may not be an input's or a step's.
 func (v *validator) state() {
 	for i := range v.f.State {
@@ -30,18 +30,16 @@ func (v *validator) state() {
 			v.add(field, ruleStateNameTaken, s.Name, "a step")
 		}
 		s.Default = plain(s.Default)
-		errs := s.checkDecl(OutputTypes)
-		for _, e := range errs {
-			v.errs = append(v.errs, e.under(field+"."))
-		}
-		if len(errs) == 0 && s.Type == "enum" && s.Default == nil {
-			v.add(field+".default", ruleStateEnumDefault)
+		errs := s.check(field)
+		v.errs = append(v.errs, errs...)
+		if len(errs) == 0 && s.Default == nil && !s.hasEmpty() {
+			v.add(field+".default", ruleStateDefaultRequired)
 		}
 	}
 }
 
 // stateRef resolves state.<name> to the entry's declaration.
-func (v *validator) stateRef(p []string) (*Decl, error) {
+func (v *validator) stateRef(p []string) (*Declaration, error) {
 	if len(p) != 2 {
 		return nil, ruleStateForm.Err()
 	}
@@ -75,10 +73,10 @@ func plain(v any) any {
 
 // StateDecl is the declaration of the state entry name, nil when the file
 // declares none of that name.
-func (f *File) StateDecl(name string) *Decl {
+func (f *File) StateDecl(name string) *Declaration {
 	for i := range f.State {
 		if f.State[i].Name == name {
-			return &f.State[i].Decl
+			return &f.State[i].Declaration
 		}
 	}
 	return nil
@@ -163,7 +161,7 @@ func (f *File) describeState() string {
 
 // describeType names a declaration's type as an error about it does: an array,
 // a string, one of a, b.
-func describeType(d *Decl) string {
+func describeType(d *Declaration) string {
 	return typeWords(d.Schema)
 }
 
@@ -309,7 +307,7 @@ func stateName(name string) string { return "state " + tmpl.QuoteName(name) }
 
 // fitsState says why the output's declaration out cannot go into the
 // state's declaration st by the update's op.
-func fitsState(u StateUpdate, out, st *Decl) error {
+func fitsState(u StateUpdate, out, st *Declaration) error {
 	outName, stName := OutputsNamespace+"."+tmpl.QuoteName(u.Output), stateName(u.State)
 	if u.Op == StateAppend && out.Schema.Kind() != schema.KindArray {
 		if k := out.Schema.Kind(); itemFields(st.Schema) != nil && k != schema.KindUnknown && k != schema.KindObject {
@@ -357,4 +355,15 @@ func fits(outName, stName string, out, st *schema.Schema) error {
 		}
 	}
 	return nil
+}
+
+// hasEmpty tells whether the entry can start from the empty value of its type:
+// its schema has exactly one type, and the empty value of that type passes it.
+func (s StateValue) hasEmpty() bool {
+	v, ok := s.Schema.Empty()
+	if !ok {
+		return false
+	}
+	_, err := s.Schema.Check(v)
+	return err == nil
 }

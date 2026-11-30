@@ -135,8 +135,8 @@ func (q *Question) HasProbabilities() bool {
 }
 
 // outputs lists what the question named name sets.
-func (q *Question) outputs(name string) map[string]*Decl {
-	out := map[string]*Decl{name: q.decl()}
+func (q *Question) outputs(name string) map[string]*Declaration {
+	out := map[string]*Declaration{name: q.decl()}
 	if q.Type == QuestionYesNo {
 		return out
 	}
@@ -150,7 +150,7 @@ func (q *Question) outputs(name string) map[string]*Decl {
 	return out
 }
 
-func (q *Question) decl() *Decl {
+func (q *Question) decl() *Declaration {
 	switch q.Type {
 	case QuestionChoice:
 		return schemaDecl(q.choiceSchema())
@@ -197,4 +197,4 @@ func unitSchema() map[string]any {
 	return map[string]any{"type": "number", "minimum": int64(0), "maximum": int64(1)}
 }
 
-func unitDecl() *Decl { return schemaDecl(unitSchema()) }
+func unitDecl() *Declaration { return schemaDecl(unitSchema()) }

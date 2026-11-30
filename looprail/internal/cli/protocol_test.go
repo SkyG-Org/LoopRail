@@ -25,7 +25,7 @@ description = "Runs list."
 run = ["""echo '{"names":["a","b"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
-names = { type = "list", description = "The names." }
+names = { description = "The names.", schema = { type = "array" } }
 
 [[step.review]]
 kind = "human"
@@ -73,7 +73,7 @@ spec_version = "1.0.0"
 name = "limits"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [limits.shell]
 max_parallel = 1
@@ -99,7 +99,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 `
 
 // untilLimits reads events until a limits event for which ok holds.
@@ -184,7 +184,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.a.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 %s`, namedAgent("coder", agentVector(t, "-reply", `{"message":"done"}`, "-before", acptest.Script(edit, editDone, readF, readG, readGDone, create, createDone, failed, failedDone)), "")))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Say done.\n")
 	dir := filepath.Join(t.TempDir(), "run")

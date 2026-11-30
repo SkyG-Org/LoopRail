@@ -5,7 +5,7 @@
 A looprail hands values back to the step that runs it through its top-level `[outputs]` table. Each entry names a value and takes it, with `from`, from an output of one of its steps.
 
 - **Reading them.** The caller reads `{{ steps.<step>.outputs.<name> }}`, like any step's output. With `for_each`, each entry of `{{ steps.<step>.outputs }}` holds the item's fields and these outputs.
-- **Types.** An output has the type of what `from` references, with its `values` or `items`, so the caller's `when` and `for_each` are checked against it.
+- **Types.** An output has the type of what `from` references, with its `schema`, so the caller's `when` and `for_each` are checked against it.
 - **Checked twice.** Each `from` is checked when the looprail loads. The caller's references to them are checked once the looprail it runs has loaded too, so an output it does not declare fails at load.
 - **Set when its step passed.** An output whose step was skipped, failed or never ran has no value. A reference to it fails the step that uses it, and in `when` it equals nothing.
 - **A failed looprail** still hands back the outputs its passed steps set. The looprail step fails, and its state shows them.
@@ -52,8 +52,8 @@ run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
 
 [step.compile.outputs]
 path = {
-  type = "string",
-  description = "The binary."
+  description = "The binary.",
+  schema = { type = "string" }
 }
 
 [outputs.artifact]
@@ -75,8 +75,8 @@ run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
 
 [step.compile.outputs]
 path = {
-  type = "string",
-  description = "The binary."
+  description = "The binary.",
+  schema = { type = "string" }
 }
 
 [outputs.artifact]
@@ -121,8 +121,8 @@ run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
 
 [step.compile.outputs]
 path = {
-  type = "string",
-  description = "The binary."
+  description = "The binary.",
+  schema = { type = "string" }
 }
 
 [outputs.artifact]
