@@ -67,7 +67,7 @@ func toolSpecs() []toolSpec {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.start)
 			}},
 		{"Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder.",
-			`{"run_id":"release-3f9a01c2"}`, runIn{},
+			`{"run_id":"release-3f9a01c2"}`, resumeIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.resume)
 			}},

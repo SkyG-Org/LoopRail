@@ -22,7 +22,7 @@ Set it to an absolute path and every project shares the folder.
 
 | Path                   | Holds                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, the run's [`title`](operator.md#the-runs-title) in force with `title_by`, `person` or `operator`, the run's [`state`](glossary.md#run-state) for a file with a `[state]` table, and once it ends the `outputs` its `[outputs]` declare and its steps set, by name, those of the passed steps for a run that failed, left out when there are none, and its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. Replaced after every change by the runner. [Watching a run](#watching-a-run) says which commands still read it. |
+| `state.json`           | The looprail, the folder it started in, its hash, the inputs, every step's status, the lists [`for_each`](glossary.md#for_each) steps run over, the [limits](glossary.md#limits) in use, `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause), [`operator`](#the-operator-folder) for a run with an operator, the run's [`title`](operator.md#the-runs-title) in force with `title_by`, `person` or `operator`, the run's [`state`](glossary.md#run-state) for a file with a `[state]` table, and once it ends the `outputs` its `[outputs]` declare and its steps set, by name, those of the passed steps for a run that failed, left out when there are none, and its `exit` code and `end`: `passed`, `failed`, `cancelled` or `interrupted`. A run started with [`--unattended`](cli.md#arguments-of-run) that stopped where it would ask a person also has `needs_person`: its `question`, the first one it stopped at, whole, with the `step` that asked, a looprail step's run's step under the looprail step as `checks/review`, and an empty `id`, and `resume`, the command that continues the run with a person to ask. Replaced after every change by the runner. [Watching a run](#watching-a-run) says which commands still read it. |
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, its `start-state.json` for a looprail with `[state]`, and the run folder of a looprail step. |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
@@ -174,7 +174,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 | `--redo <step>`, with `--continue` | Runs that step, and every step that needs it, again. The state is kept: a step that runs again does not undo what it changed. |
 | `--fresh` | Starts from the first step and the state's defaults, and moves the old record, `logs/` and the earlier sessions' events and replies included, into `previous/`. |
 
-- Without `--force`, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and `--std` sends the `proceed` event and waits for the `continue` reply.
+- Without `--force`, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and `--std` sends the `proceed` event and waits for the `continue` reply. An [unattended](cli.md#arguments-of-run) run asks nobody, and is exit 2 here too.
 - When a file moved to another spec version, `--continue` names both: `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
 - `--continue` and `--fresh` cannot be passed together.
 
@@ -203,7 +203,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 
 | Call | Does |
 | ---- | ---- |
-| `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, then the run's outputs, under the run's [title](operator.md#the-runs-title) once a person or its operator set one. |
+| `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, then the question an unattended run stopped at with the command that continues it, then the run's outputs, under the run's [title](operator.md#the-runs-title) once a person or its operator set one. |
 | `status --json` | Prints the record, `state.json`, and the checkpoint. |
 | `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |
