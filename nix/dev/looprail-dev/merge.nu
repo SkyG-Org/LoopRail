@@ -1,5 +1,5 @@
 # Merging origin/main into the checkout's branch, for merge-main.toml.
-use shared.nu [root git-files git-locked merging]
+use shared.nu [root git-files git-locked merging commit-message]
 use looprail_state_handlers.nu [lr-get-state]
 
 # Commands for merging origin/main into the branch.
@@ -47,8 +47,8 @@ const no_merge = { conflicted: false, clean: [] }
 # With an empty MESSAGE it does nothing. An open merge is one the coder was
 # sent back to finish and the checks passed on, so it is committed. Otherwise
 # it fetches main, and when the branch does not hold origin/main, commits
-# everything in the checkout with MESSAGE and merges origin/main with
-# --no-commit. --remote merges another origin/<branch> instead, such as the
+# everything in the checkout with MESSAGE, through commit-message, and merges
+# origin/main with --no-commit, whose commit keeps git's default message. --remote merges another origin/<branch> instead, such as the
 # ticket branch a change leaves. Prints {"conflicted": <bool>, "clean": [...]}:
 # clean holds one item, the checkout as `worktree`, when the merge went through
 # and is open, for the auto-fixes and the checks to run on; otherwise it is empty.
@@ -69,7 +69,7 @@ export def "main merge start" [
   }
   ^git -C $top add --all
   if (^git -C $top diff --cached --quiet | complete).exit_code != 0 {
-    ^git -C $top commit --quiet --no-verify -m $message
+    ^git -C $top commit --quiet --no-verify -m (commit-message $top $message)
     print --stderr $"Committed the work: (^git -C $top log -1 --oneline | str trim)."
   }
   let merge = ^git -C $top merge --no-commit --no-edit $remote | complete

@@ -1,5 +1,5 @@
 # Worktrees for changes, made from an up-to-date origin/main.
-use shared.nu [git-locked sanitize-branch]
+use shared.nu [git-locked sanitize-branch record-ticket drop-branch-config]
 
 # Commands for the worktrees of changes.
 export def "main worktree" [] { help main worktree }
@@ -57,15 +57,23 @@ export def add-worktree [branch: string, root: string, base: string] {
 # Fetches main first. --base starts the branch from another commit or branch
 # instead. The branch does not track it, so a plain push can never reach main.
 # When the folder is already a worktree on BRANCH, from an earlier run on the
-# same change, it is kept as it is; any other folder there is an error. Prints
-# {"worktree": <path>}, the path relative to the directory it ran in, for a
-# looprail step's outputs.
+# same change, it is kept as it is; any other folder there is an error. With
+# --issue and --title, it records the ticket on the branch, made or kept, for
+# commit-message to prefix its commits with. Prints {"worktree": <path>}, the
+# path relative to the directory it ran in, for a looprail step's outputs.
 export def "main worktree add" [
   branch: string # the branch to make, such as feature/123/live-trace
   root: string = ".worktrees" # the folder the worktrees live in
   --base: string = "origin/main" # the commit or branch to start the branch from
+  --issue: int # the issue the branch is for, recorded with --title
+  --title: string = "" # the issue's full title
 ] {
-  { worktree: (add-worktree $branch $root $base) } | to json --raw
+  if ($issue == null) != ($title | is-empty) {
+    error make --unspanned { msg: "--issue and --title go together." }
+  }
+  let path = add-worktree $branch $root $base
+  if $issue != null { record-ticket $path $branch $issue $title }
+  { worktree: $path } | to json --raw
 }
 
 # Remove the worktree PATH and its branch, once the branch is merged into origin/main.
@@ -74,7 +82,8 @@ export def "main worktree add" [
 # an ancestor of origin/main. --into checks another remote branch instead, such
 # as the ticket branch a change was merged into, and fetches it too. The branch
 # is then deleted only while it is still at that commit, so nothing unmerged is
-# lost, and nothing is forced. The local main and the main checkout are never
+# lost, and nothing is forced, and its settings, the recorded ticket with them,
+# go with it. The local main and the main checkout are never
 # read or moved.
 export def "main worktree remove" [
   path: string # the worktree's folder
@@ -93,5 +102,8 @@ export def "main worktree remove" [
     error make --unspanned { msg: $"($branch) is not merged into ($into); ($path) is kept." }
   }
   git-locked worktree remove $path | ignore
-  if ($branch | is-not-empty) { git-locked update-ref -d $"refs/heads/($branch)" $head | ignore }
+  if ($branch | is-not-empty) {
+    git-locked update-ref -d $"refs/heads/($branch)" $head | ignore
+    drop-branch-config (^git rev-parse --show-toplevel | str trim) $branch
+  }
 }
