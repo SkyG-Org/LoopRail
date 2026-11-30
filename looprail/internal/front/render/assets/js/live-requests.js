@@ -8,7 +8,8 @@
 // checkpoint to continue from, or a run to proceed with. Only a question
 // that carries its failure is a failure. A row opens the failure modal
 // of live-failure.js, which also opens on its own when a failure arrives
-// that the page has not seen and no modal is open; while failures are open
+// that the page has not seen and no modal is open, neither one of the
+// shell window.looprailModal nor another dialog; while failures are open
 // the tab's title starts with "(<n>) failed ·". looprail-answer for the path
 // of a failure opens its modal, and for the path of any other request
 // brings its card into view. A question marked elsewhere, as status --web
@@ -139,9 +140,13 @@
     if (document.title !== want) document.title = want;
   }
 
-  // otherModal is whether a modal other than the failure modal is open.
+  // otherModal is whether a modal other than the failure modal is open: one
+  // of the shell, as window.looprailModal says, or a visible dialog that is
+  // not the shell's. It reads window.looprailModal when it is called, never
+  // as the script loads.
   function otherModal() {
-    return Array.from(document.querySelectorAll('[aria-modal="true"]')).some(function (e) { return !e.closest('.lrq-ov') && e.getClientRects().length > 0; });
+    var m = window.looprailModal;
+    return !!m && (m.openName() !== '' && m.openName() !== 'failure' || m.other());
   }
 
   // The cards.

@@ -165,8 +165,9 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	case refusedOut(err) && !concluded(res.entries):
 		// An agent that kept asking for calls it may not make is given up on
 		// as one that ran out of budget: what it has so far stands. One that
-		// already responded has its response.
-		res.ranOut = errors.New(o.hide(refusedText(res.refused)))
+		// already responded has its response. The text names the calls that
+		// ended the turn, not those the agent sent before it saw the end.
+		res.ranOut = errors.New(o.hide(refusedText(refusedAtEnd(err))))
 	case refusedOut(err):
 	case err != nil:
 		res.err = fmt.Errorf("turn %d: %w", turn.N, err)
@@ -181,6 +182,16 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 func refusedOut(err error) bool {
 	var perr *harness.PermissionError
 	return errors.As(err, &perr)
+}
+
+// refusedAtEnd is the calls the turn was refused up to the one that ended
+// it, as err holds them.
+func refusedAtEnd(err error) []harness.Refusal {
+	var perr *harness.PermissionError
+	if !errors.As(err, &perr) {
+		return nil
+	}
+	return perr.Calls
 }
 
 // refusedText says what the calls a turn was refused cost it: the turn ended
