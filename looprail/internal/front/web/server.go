@@ -320,6 +320,7 @@ type post struct {
 	// agent's question in its kind's shape.
 	Values  json.RawMessage `json:"values"`
 	Confirm *confirmPost    `json:"confirm"`
+	Migrate *migratePost    `json:"migrate"`
 }
 
 type reply struct {
@@ -390,6 +391,8 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 		return
 	}
 	switch req.Kind {
+	case model.KindMigrate:
+		w.answerMigrate(rw, r, req, p)
 	case model.KindConfirm:
 		w.answerConfirm(rw, r, req, p)
 	case model.KindInputs:
