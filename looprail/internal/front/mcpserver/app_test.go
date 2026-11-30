@@ -19,7 +19,10 @@ func TestRunAppRefreshesWhileAFieldIsHeld(t *testing.T) {
 			t.Errorf("the page still holds %q", gone)
 		}
 	}
-	for _, want := range []string{`"data-key": dk`, `"data-key": key + " text"`, `n.dataset.key === key`, "function fieldValue", "delete d.values[name]", "compositionstart"} {
+	for _, want := range []string{`"data-key": dk`, `"data-key": key + " text"`, `n.dataset.key === key`, "function fieldValue", "delete d.values[name]", "compositionstart",
+		// An agent's question: its text set as textContent, an answer of each
+		// kind, and decline.
+		"n.textContent = s", `p.source === "agent"`, `kind === "confirm"`, `kind === "choice"`, `kind === "multi_choice"`, `kind === "form"`, `{ action: "decline" }`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page holds no %q", want)
 		}
