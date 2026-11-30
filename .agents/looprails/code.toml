@@ -5,7 +5,7 @@
 [metadata]
 name = "code"
 description = "Commits the worktree first unless given a base, implements a task, merges origin/main in when asked, reviews the change since that commit, sends what the merge and the review leave for the coder back to implement, and after two rounds on the review hands its must_fix findings back with the optional_fix ones."
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true

@@ -2,38 +2,19 @@
 
 # Agents
 
-An [`agent`](kinds/agent.md) or [`agent-gate`](kinds/agent-gate.md) step prompts an agent:
+An [`agent`](kinds/agent.md) or [`agent-gate`](kinds/agent-gate.md) step prompts a named agent: an `[agents.<name>]` table, which a step names with `agent = { name = "<name>" }`. Its session can span steps.
 
-- **Inline**: written on the step. A new session per prompt. Deprecated since 0.9.0 by [LRP-0030](proposals/0030.md): use a named agent.
-- **Named**: an `[agents.<name>]` table. Its session can span steps.
+A named agent is declared once and named by every step that uses it, and by the looprails this one runs. Its `llm` rows give it models to fall back on, in order, and its `lifetime` lets one session carry its conversation across steps. Changing its models is then one edit.
 
-Prefer named agents. A named agent is declared once and named by every step that uses it, and by the looprails this one runs. Its `llm` rows give it models to fall back on, in order, and its `lifetime` lets one session carry its conversation across steps. Changing its models is then one edit. An inline agent still loads and runs, with a warning, and goes in the next major.
-
-## Inline agents
-
-**Deprecated** since 0.9.0 by [LRP-0030](proposals/0030.md), and removed in the next major. Write a named agent instead, with the inline `provider`, `command` and `model` on one llm row. A file that sets one loads and runs as before, and checking it or running it warns.
-
-Set `agent.provider`, `agent.command` or both.
-
-- **Provider.** Resolved to a command at load: the file's `[harnesses.<provider>]` first, then the built-in harness. Neither fails the load.
-- **Command.** Wins over `provider`.
-- **Limit.** `agent.<command[0]>`.
-- **Running.** The command starts in the step's `cwd` and speaks ACP over stdin and stdout.
-- **Model.** A name the harness offers, not an API model id. claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`.
-- **Wrong model.** One the harness does not offer or apply fails the step, naming it.
-
-See [Providers](providers.md) for `[harnesses.<name>]` and the backends looprail calls itself.
+An agent on a step, an override or `[operator]` holds `name` and nothing else. The inline agent, written with `provider`, `command` and `model` on the step, is gone since 1.0.0 ([LRP-0031](proposals/0031.md)): move those fields onto an llm row of a named agent with `lifetime = "step"`, which is the nearest to it.
 
 ### Agent fields
 
-Written as `agent = { ... }`, on a step, an override or `[operator]`. An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.
+Written as `agent = { ... }`, on a step, an override or `[operator]`. An agent sets `name`, the named agent it runs on, and nothing else.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `name` | string |  | [0.1.0](proposals/0016.md) | The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both. Must not be empty. |
-| `provider` | string |  | [0.1.0](proposals/0016.md) | **Deprecated** since 0.9.0 by [LRP-0030](proposals/0030.md), and removed in the next major. Use a row of the named agent's llm instead. An inline harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = "grok"` counts against `agent.grok`. A `command` set as well wins. |
-| `command` | list of strings |  | [0.1.0](proposals/0016.md) | **Deprecated** since 0.9.0 by [LRP-0030](proposals/0030.md), and removed in the next major. Use a row of the named agent's llm instead. An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set. Must not be empty. Each entry: must not be empty. |
-| `model` | string |  | [0.1.0](proposals/0016.md) | **Deprecated** since 0.9.0 by [LRP-0030](proposals/0030.md), and removed in the next major. Use `model` on a row of the named agent's llm instead. The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. Only with `provider` or `command`: a named agent's model is in its `llm`. |
+| `name` | string | yes | [0.1.0](proposals/0016.md) | The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Must not be empty. |
 | `lifetime` | - | not allowed | [0.1.0](proposals/0016.md) | A step's agent has no lifetime: it belongs to the named agent. Setting it fails with `lifetime belongs on [agents.<name>], not on a step's agent`. |
 
 ## Named agents
@@ -57,11 +38,9 @@ Name one with `agent = { name = "<name>" }`.
 
 A row sets `provider`, `command` or both.
 
-- A provider is:
-  - an ACP harness looprail knows,
-  - a `[harnesses.<name>]` of the file, or
-  - a backend looprail calls itself, over [HTTP](providers.md#http-providers) or on [local weights](providers.md#local-models).
-- `command` replaces the provider's own harness and arguments.
+- A provider is an ACP harness looprail knows, or a `[harnesses.<name>]` of the file: see [Providers](providers.md).
+- `command` replaces the provider's own harness and arguments, and its first word names the agent limit: `agent.<command[0]>`.
+- `model` is the model as the harness names it, not an API model id. A harness that does not offer it fails the row.
 - A claude-agent-acp row may pin a model version: `model = "claude-opus-5-5"`, or `"opus-5-5"`.
   - The session selects the family's alias, `opus`, and that row's harness alone starts with `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`.
   - The other rows of the agent get no Claude variable, and a step's `env` that sets it wins.
@@ -75,8 +54,7 @@ A row sets `provider`, `command` or both.
 - **Usage limit.** A usage-limit failure closes the session, marks that row exhausted for the rest of the run, and starts the next row that `LOOPRAIL_MODELS` allows, with the original brief plus the failure and a note that another model stopped at a usage limit. Files on disk remain. Every named agent skips a row whose `provider`, `model`, and `command` (when set) match an exhausted row. A step that finds its live session on an exhausted row closes it and starts the next row, with no usage limit of its own. Switching counts toward neither loops nor `max_retries`. A person's `retry` after a limited failure runs the last limited row again. After the last row, the step fails as `limited` and failover applies.
 - **Reuse.** The session lasts the agent's `lifetime` and takes every later prompt, `on_fail` and human retries included. So each prompt names its own step's fields.
 - **Failover.** `failover = "agent"` closes the session and starts a new one, which stays. Once every row is exhausted, it starts no session and fails as `limited`.
-- **Inline.** An inline agent's session closes when its step ends. A usage-limit failure on it goes to failover.
-- **Failures.** The live session writes a failure's summary and fix, and answers a person's `feedback` and `ask` on a failed gate: see [Failure](failure.md). An inline session is gone by then.
+- **Failures.** The live session writes a failure's summary and fix, and answers a person's `feedback` and `ask` on a failed gate: see [Failure](failure.md).
 
 ### Named agent fields
 
@@ -93,10 +71,8 @@ Written as `[[agents.<name>.llm]]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `provider` | string |  | [0.1.0](proposals/0016.md) | **Deprecated** since 0.10.0 by [LRP-0035](proposals/0035.md), and removed in the next major, for an llm row of `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` or `goinfer`, with no `command`. Use an ACP harness: pi or goose, or a [harnesses.<name>] table instead. Who runs the model: an ACP harness (`claude`, `codex`, `grok`, `goose` or `pi`, or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (`openrouter`, `openai`, `openai-compatible`, `ollama`, `goinfer` or `commandcode`). With `command`, any name is a label. Set `provider`, `command` or both. |
-| `model` | string |  | [0.1.0](proposals/0016.md) | **Deprecated** since 0.10.0 by [LRP-0035](proposals/0035.md), and removed in the next major, for the path to a `.gguf` file on a `goinfer` row. Use the model as the ACP harness names it instead. The model, as the provider names it; for `goinfer`, the path to a `.gguf` file, absolute or from the step's `cwd`. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family `opus`, `sonnet` or `haiku`. A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins. |
-| `endpoint` | string |  | [0.1.0](proposals/0016.md) | **Deprecated** since 0.10.0 by [LRP-0035](proposals/0035.md), and removed in the next major, for an llm row of `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` or `goinfer`, with no `command`. Use an ACP harness, which takes no endpoint instead. The base URL of an HTTP backend: required for `openai-compatible`, and an override for `openrouter`, `openai`, `openai-compatible`, `ollama` and `commandcode`. Any other provider, an ACP harness among them, takes none. Must start with `http://` or `https://`. |
-| `auth_env` | string |  | [0.1.0](proposals/0016.md) | **Deprecated** since 0.10.0 by [LRP-0035](proposals/0035.md), and removed in the next major, for an llm row of `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` or `goinfer`, with no `command`. Use an ACP harness, which takes no auth_env instead. The name of the environment variable that holds the API key. The file never holds the key. Capital letters, digits and `_`, not starting with a digit. |
+| `provider` | string |  | [0.1.0](proposals/0016.md) | Who runs the model: an ACP harness, a built-in one (`claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`)) or a `[harnesses.<name>]` of the file. With `command`, any name is a label. `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` and `goinfer` are no longer providers: a row that names one fails, unless the file has a `[harnesses]` table of that name or the row sets `command`. Set `provider`, `command` or both. |
+| `model` | string |  | [0.1.0](proposals/0016.md) | The model, as the harness names it. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family `opus`, `sonnet` or `haiku`. A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins. |
 | `command` | list of strings |  | [0.1.0](proposals/0016.md) | The ACP harness and its arguments, in place of the provider's own. Must not be empty. Each entry: must not be empty. |
 | `config` | table of `<option>` to any value |  | [0.1.0](proposals/0016.md) | Options of the session, such as `effort = "high"`, applied when it starts. A harness that does not offer one fails the session, naming it. Each value is a string, a number, or true or false. |
 
@@ -104,7 +80,7 @@ Written as `[[agents.<name>.llm]]`.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "code-loop"
 
 [agents.coder]
@@ -174,7 +150,7 @@ Review the change.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "tickets"
 
 [agents.coder]
@@ -219,7 +195,7 @@ Implement the ticket.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "implement"
 
 [[step.code]]
@@ -235,4 +211,4 @@ A step's `brief` is described in [Briefs](briefs.md).
 
 The load rules are in [Rules for named agents](rules/agents.md).
 
-What this page sets out was brought in by [LRP-0016](proposals/0016.md).
+What this page sets out was brought in by [LRP-0016](proposals/0016.md) and [LRP-0031](proposals/0031.md).

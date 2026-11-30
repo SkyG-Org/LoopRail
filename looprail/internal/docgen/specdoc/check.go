@@ -43,8 +43,10 @@ func (e example) Valid() bool { return e.Err == "" }
 // noExample names the rules no file can break, with the reason the spec
 // shows. Every other rule needs an example.
 var noExample = map[string]string{
-	"looprail-path": "it fails only when looprail cannot read its own working directory",
-	"json-encode":   "every JSON value looprail accepts has a TOML form",
+	"looprail-path":            "it fails only when looprail cannot read its own working directory",
+	"json-encode":              "every JSON value looprail accepts has a TOML form",
+	"spec-since":               "every field and kind entered the format in 1.0.0 or before, so no file that declares a spec version looprail reads can use one that is newer",
+	"override-reusable-inline": "an override's agent takes only a name, so no override puts an inline command in place of a named agent",
 }
 
 func (e example) load() (string, error) {

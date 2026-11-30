@@ -41,7 +41,7 @@ Written as `inputs.static.<name>`.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.static]
@@ -88,7 +88,7 @@ run = ["echo {{ inputs.title }} {{ inputs.branch }} {{ inputs.draft }} {{ inputs
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.static]
@@ -111,7 +111,7 @@ inputs.static.issues.type: "list" is not a type; use one of string, enum, bool, 
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.static]
@@ -136,7 +136,7 @@ inputs.static.slug.default: "too long" is 8 characters, above max_length 4
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.derived]

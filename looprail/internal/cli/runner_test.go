@@ -22,7 +22,7 @@ import (
 // askingLooprail runs a shell step, then waits for a person.
 const askingLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "asks"
 
 [[step.write]]

@@ -12,13 +12,12 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// setup is a looprail's Setup view: the named agents, decision models and
-// inline agents it and the looprails it runs use, and the limits a run of
+// setup is a looprail's Setup view: the named agents and decision models it
+// and the looprails it runs use, and the limits a run of
 // it counts against.
 type setup struct {
 	Agents []*namedAgentInfo
 	Models []*modelInfo
-	Inline []*inlineAgent
 	Limits []*limitRow
 }
 
@@ -59,15 +58,6 @@ type modelInfo struct {
 	model *spec.DecisionModel
 }
 
-type inlineAgent struct {
-	Step     link
-	Kind     string
-	Provider string
-	Command  string
-	Model    string
-	Key      string
-}
-
 type limitRow struct {
 	Key string
 	// Max is the max_parallel the run uses, 0 when nothing sets the key.
@@ -86,18 +76,6 @@ func (b *builder) setupOf(f *spec.File, u *unit) *setup {
 	st := &setup{}
 	b.agentsOf(st, f, u.cards)
 	b.modelsOf(st, f, u.cards)
-	for _, c := range u.cards {
-		if (c.Kind == spec.KindAgent || c.Kind == spec.KindAgentGate) && c.step.Agent != nil && c.step.Agent.Name == "" {
-			a := c.step.Agent
-			model := a.Model
-			if model == "" {
-				model = "the harness's default"
-			}
-			st.Inline = append(st.Inline, &inlineAgent{
-				Step: c.at(), Kind: c.Kind, Provider: a.Provider, Command: strings.Join(a.Command, " "), Model: model, Key: c.step.LimitKey(),
-			})
-		}
-	}
 	st.Limits = limitRows(f, u.cards)
 	return st
 }
@@ -173,16 +151,11 @@ func agentNames(s *spec.Step) []string {
 	return out
 }
 
-// llmRows shows one llm row. auth_env is the variable's name: the file
-// never holds the key, and the page never shows its value.
+// llmRows shows one llm row.
 func llmRows(l *spec.LLM, f *spec.File) []*row {
 	r := &rowList{}
 	r.text("provider", l.Provider)
 	r.text("model", l.Model)
-	r.text("endpoint", l.Endpoint)
-	if l.AuthEnv != "" {
-		r.add(&row{Label: "auth_env", Style: styleText, Text: l.AuthEnv, Note: "the variable's name; its value is never shown"})
-	}
 	r.code("command", strings.Join(l.Command, " "))
 	var config []string
 	for _, k := range slices.Sorted(maps.Keys(l.Config)) {
@@ -196,16 +169,13 @@ func llmRows(l *spec.LLM, f *spec.File) []*row {
 }
 
 // harnessOf is the harness a row starts: its own command, a
-// [harnesses.<name>] of the file, a built-in one, or none for a backend
-// looprail calls itself.
+// [harnesses.<name>] of the file, or a built-in one.
 func harnessOf(l *spec.LLM, f *spec.File) *row {
 	switch {
 	case len(l.Command) > 0:
 		return &row{Label: "harness", Style: styleText, Text: l.Command[0], Note: "the row's own command"}
 	case f.Harnesses[l.Provider] != nil:
 		return &row{Label: "harness", Style: styleText, Text: strings.Join(f.Harnesses[l.Provider].Command, " "), Note: "[harnesses." + l.Provider + "] of " + f.Name}
-	case slices.Contains(spec.HTTPProviders, l.Provider):
-		return &row{Label: "harness", Style: styleText, Text: "none", Note: "looprail calls " + l.Provider + " itself"}
 	}
 	for _, r := range harness.Recipes() {
 		if r.Provider == l.Provider {

@@ -8,30 +8,32 @@ Reading a step's brief. Every rule is in the [index of load rules](README.md).
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "coder"
 }
 brief = "briefs/missing.md"
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
 ```
 
-This file fails with `operator.brief: open briefs/operator.md: <the system's error>`:
+Adding this to the end of the [base file](README.md#base-file) fails with `operator.brief: open briefs/operator.md: <the system's error>`:
 
 ```toml
-[metadata]
-spec_version = "0.3.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [operator]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "watcher"
 }
 brief = "briefs/operator.md"
+[agents.watcher]
+lifetime = "step"
+[[agents.watcher.llm]]
+provider = "claude"
 ```

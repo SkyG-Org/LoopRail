@@ -46,15 +46,15 @@ func wantAll(t *testing.T, what, text string, wants ...string) {
 // limit key, and links each to the steps that name it.
 func TestSetupListsTheNamedAgents(t *testing.T) {
 	setup := setupOf(t, setupPage(t, nil))
-	coder := setup[strings.Index(setup, `data-agent="coder"`):strings.Index(setup, `data-agent="reviewer"`)]
+	coder := setup[strings.Index(setup, `data-agent="coder"`):strings.Index(setup, `data-agent="prober"`)]
 	wantAll(t, "the coder's card", coder,
 		`<span class="type">lifetime item</span>`, `counts against <code>agent.claude-agent-acp</code>`,
 		`Defined in this looprail <span class="path">`,
 		`<h4>llm 0</h4>`, `<dd><code>claude</code></dd>`, `<dd><code>opus</code></dd>`, `<dd><code>effort = high</code></dd>`,
 		`<dd><code>claude-agent-acp</code> <span class="note">the built-in claude harness</span></dd>`,
 		`<h4>llm 1</h4>`, `<dd><code>amp-acp --stdio</code> <span class="note">[harnesses.amp] of setup</span></dd>`,
-		`<h4>llm 2</h4>`, `<dd><code>https://api.groq.com/openai/v1</code></dd>`, `<dd><code>GROQ_API_KEY</code> <span class="note">the variable&#39;s name; its value is never shown</span></dd>`,
-		`<dd><code>none</code> <span class="note">looprail calls openai-compatible itself</span></dd>`,
+		`<h4>llm 2</h4>`, `<dd><code>openrouter/llama-3.3-70b-versatile</code></dd>`,
+		`<dd><code>pi-acp</code> <span class="note">the built-in pi harness</span></dd>`,
 		`Used by <a href="#step-code"><code>code</code></a>`,
 	)
 	if strings.Index(coder, "llm 0") > strings.Index(coder, "llm 1") || strings.Index(coder, "llm 1") > strings.Index(coder, "llm 2") {
@@ -84,19 +84,20 @@ func TestSetupShowsWhatSetPins(t *testing.T) {
 }
 
 // The decision models show their llm rows, jev-latest for a row that names
-// no model, their limit key and the steps that name them; the inline agents
-// show each step's provider, command, model and limit key.
-func TestSetupListsDecisionModelsAndInlineAgents(t *testing.T) {
+// no model, their limit key and the steps that name them. No section lists
+// inline agents, and no row names an endpoint or a key.
+func TestSetupListsDecisionModelsAndNothingInline(t *testing.T) {
 	setup := setupOf(t, setupPage(t, nil))
 	wantAll(t, "the Setup view", setup,
 		`<li class="sitem" data-model="triage">`, `counts against <code>decision-model.jev</code>`,
 		`<dt>llm 0</dt><dd><code>jev</code> <span class="note">model</span> <code>jev-latest</code></dd>`,
 		`Used by <a href="#step-stale"><code>stale</code></a>`,
-		`<tr><td><a href="#step-probe"><code>probe</code></a> <span class="note">agent-gate</span></td><td><span class="note">none</span></td><td><code>claude-agent-acp</code></td><td>sonnet</td><td><code>agent.claude-agent-acp</code></td></tr>`,
-		`<tr><td><a href="#step-sort"><code>sort</code></a> <span class="note">agent</span></td><td><code>grok</code></td><td><code>grok agent stdio</code></td><td>the harness&#39;s default</td><td><code>agent.grok</code></td></tr>`,
+		`data-agent="prober"`, `data-agent="sorter"`, `Used by <a href="#step-probe"><code>probe</code></a>`, `Used by <a href="#step-sort"><code>sort</code></a>`,
 	)
-	if strings.Contains(setup, `href="#step-code"><code>code</code></a> <span class="note">agent</span>`) {
-		t.Error("a step that names an agent is listed as an inline agent")
+	for _, gone := range []string{"Inline agents", `class="group sinline"`, "endpoint", "auth_env", "looprail calls", "runs over HTTP"} {
+		if strings.Contains(setup, gone) {
+			t.Errorf("the Setup view holds %q", gone)
+		}
 	}
 	docs := setupOf(t, filePage(t))
 	wantAll(t, "ship's Setup, whose decision model is in the looprail it runs", docs,
@@ -119,19 +120,6 @@ func TestSetupShowsTheLimits(t *testing.T) {
 	)
 	if strings.Contains(setup, `<th>In use</th>`) || strings.Contains(setup, "Kind limits") {
 		t.Error("a static page shows the slots of a run")
-	}
-}
-
-// No API key reaches the page, only the name of the variable that holds it.
-func TestSetupNeverShowsAKey(t *testing.T) {
-	const key = "gsk-never-on-the-page"
-	t.Setenv("GROQ_API_KEY", key)
-	page := setupPage(t, nil)
-	if strings.Contains(page, key) {
-		t.Error("the page shows a key's value")
-	}
-	if !strings.Contains(setupOf(t, page), `<dd><code>GROQ_API_KEY</code>`) {
-		t.Error("the page does not name the key's variable")
 	}
 }
 
@@ -158,7 +146,7 @@ func TestFolderStepNamedSetupKeepsTheAddress(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "x.toml")
 	err := os.WriteFile(file, []byte(`[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 
 [[step.setup]]

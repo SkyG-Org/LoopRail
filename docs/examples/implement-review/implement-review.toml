@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "implement-review"
 description = "Clears what an earlier run left, then a coder implements a task, checks send failures back to it, a reviewer sends must-fix findings back once, and then a person decides."
 

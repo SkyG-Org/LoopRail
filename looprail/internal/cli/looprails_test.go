@@ -382,7 +382,8 @@ func TestCodeLoopLooprail(t *testing.T) {
 		{args: []string{"--set", "@coder", "provider=claude,model=opus,config.effort=low"}, code: 0},
 		{args: []string{"--set", "@nosuch", "model=x"}, code: 2, err: `no named agent is named "nosuch"`},
 		{args: []string{"--set", "@coder", "llm=2"}, code: 2, err: "llm=2, but the agent has 2 llm rows"},
-		{args: []string{"--set", "code", "model=x"}, code: 2, err: "code uses the named agent coder"},
+		{args: []string{"--set", "code", "model=x"}, code: 2, err: "a step has no model: the named agent it uses holds it; set it with --set @<agent>"},
+		{args: []string{"--set", "*", "command=codex-acp"}, code: 2, err: "a step has no command: the named agent it uses holds it; set it with --set @<agent>"},
 	} {
 		code, out, errOut := runCLI(t, append(append([]string{"validate"}, tt.args...), path)...)
 		if code != tt.code || !strings.Contains(errOut, tt.err) {

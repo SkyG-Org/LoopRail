@@ -354,9 +354,6 @@ func TestTheRowsAnAgentTries(t *testing.T) {
 	limited := map[string]rowScript{"claude": {limit: true}, "codex": {limit: true}}
 	claudeLimited := map[string]rowScript{"claude": {limit: true}, "codex": {}}
 	claude := func(model string) string { return fmt.Sprintf(claudeRows, model) + namedCode }
-	// A model not offered is asked for again only of an inline agent, so these stay inline.
-	notOffered := strings.Replace(inlineCodeStep, `model = "big"`, `model = "huge"`, 1)
-	offersBig := map[string]rowScript{"code": {offered: []string{"small", "big"}}}
 	pinEnv := strings.Replace(namedCode, `brief = "brief.md"`, "brief = \"brief.md\"\nenv = { ANTHROPIC_DEFAULT_OPUS_MODEL = \"claude-opus-5-1\" }", 1)
 	for _, c := range []struct {
 		name    string
@@ -537,36 +534,6 @@ func TestTheRowsAnAgentTries(t *testing.T) {
 			last := r.prompts[len(r.prompts)-1]
 			if len(r.prompts) != 2+jsonFixes || !strings.HasPrefix(last, "Fix issue 7.") || !strings.Contains(last, "does not end with a JSON object") {
 				t.Errorf("prompts %q", r.prompts)
-			}
-		},
-	}, {
-		name: "a model not offered asks for another",
-		text: notOffered, rows: offersBig, answers: []string{"big"},
-		tried: []string{"code huge", "code big"},
-		check: func(t *testing.T, r agentRun, f *fakeRows) {
-			if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "code" {
-				t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
-			}
-			if len(r.asks) != 1 || r.asks[0].Step != "code" || !strings.Contains(r.asks[0].Ask, `"huge"`) || !strings.Contains(r.asks[0].Ask, "small, big") {
-				t.Errorf("asks %+v", r.asks)
-			}
-		},
-	}, {
-		name: "a model not offered and stop fails the step",
-		text: notOffered, rows: offersBig, answers: []string{"stop"},
-		tried: []string{"code huge"},
-		check: func(t *testing.T, r agentRun, f *fakeRows) {
-			if st := r.st.get("code"); r.code != 1 || st.Status != engine.Failed || !strings.Contains(st.Error, "model huge is not offered") {
-				t.Errorf("exit %d, %+v", r.code, st)
-			}
-		},
-	}, {
-		name: "a second model not offered asks again",
-		text: notOffered, rows: offersBig, answers: []string{"enormous", "big"},
-		tried: []string{"code huge", "code enormous", "code big"},
-		check: func(t *testing.T, r agentRun, f *fakeRows) {
-			if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || len(r.asks) != 2 {
-				t.Errorf("exit %d, %+v, %d asks", r.code, st, len(r.asks))
 			}
 		},
 	}, {

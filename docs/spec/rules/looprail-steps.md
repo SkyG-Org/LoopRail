@@ -8,7 +8,7 @@ Looprail steps, the files they run, and their overrides. Every rule is in the [i
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -37,7 +37,7 @@ Do it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.code]]
@@ -60,7 +60,7 @@ model = "opus"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.c]]
 kind = "looprail"
@@ -74,7 +74,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.d]]
@@ -106,7 +106,7 @@ looprail = "child.toml"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 ```
 
@@ -130,7 +130,7 @@ looprail = "middle.toml"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 ```
 
@@ -138,7 +138,7 @@ name = "child"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "middle"
 
 [[step.c]]
@@ -185,15 +185,20 @@ match = {
   hard = true
 }
 agent = {
-  command = ["claude-agent-acp"]
+  name = "coder"
 }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
 ```
 
 `child.toml`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.a]]
@@ -239,7 +244,7 @@ match = {
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.a]]
@@ -257,15 +262,20 @@ description = "Runs the child."
 looprail = "child.toml"
 [[step.c.override]]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "coder"
 }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
 ```
 
 `child.toml`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.a]]
@@ -302,15 +312,20 @@ match = {
   hard = [true]
 }
 agent = {
-  command = ["claude-agent-acp"]
+  name = "coder"
 }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
 ```
 
 `child.toml`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.a]]
@@ -319,65 +334,6 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="override-reusable-inline"></a>**`override-reusable-inline`**: An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`. This file, with the files below, fails with `step.c.override[0].agent: step "code" of child.toml uses agent "coder", whose session outlives a step; replace it with agent = { name = "<agent>" }`:
-
-```toml
-[metadata]
-spec_version = "0.1.0"
-name = "x"
-[[step.plan]]
-kind = "shell"
-description = "Runs plan."
-run = ["true"]
-[step.plan.outputs]
-changes = {
-  type = "list",
-  description = "The changes.",
-  items = {
-    hard = {
-      type = "bool"
-    }
-  }
-}
-[[step.c]]
-kind = "looprail"
-description = "Runs the child."
-looprail = "child.toml"
-needs = ["plan"]
-for_each = "{{ steps.plan.outputs.changes }}"
-[[step.c.override]]
-match = {
-  hard = true
-}
-agent = {
-  command = ["codex-acp"]
-}
-[agents.coder]
-lifetime = "item"
-[[agents.coder.llm]]
-provider = "claude"
-```
-
-`brief.md`:
-
-```markdown
-Do it.
-```
-
-`child.toml`:
-
-```toml
-[metadata]
-spec_version = "0.1.0"
-name = "child"
-
-[[step.code]]
-kind = "agent"
-description = "Codes."
-brief = "brief.md"
-agent = {
-  name = "coder"
-}
-```
+<a id="override-reusable-inline"></a>**`override-reusable-inline`**: An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`. No example: an override's agent takes only a name, so no override puts an inline command in place of a named agent.
 
 <a id="override-step"></a>**`override-step`**: An override sets anything but `match` and `agent`. The example [`looprail-override-step`](../kinds/looprail.md#example-looprail-override-step) fails with `step.change.override.kind: an override can only replace an agent; it cannot add, remove or reorder a step`.

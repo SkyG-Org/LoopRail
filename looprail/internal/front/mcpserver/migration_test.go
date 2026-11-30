@@ -90,8 +90,12 @@ func TestMigrationWithNoArgumentsIsTheIndex(t *testing.T) {
 func TestMigrationBetweenVersions(t *testing.T) {
 	h := startAliases(t, t.TempDir(), t.TempDir(), false)
 
-	got, isErr := h.call("get_looprail_migration", map[string]any{"from": "0.1.0"})
+	got, isErr := h.call("get_looprail_migration", map[string]any{"from": "1.0.0"})
 	if isErr || strings.Contains(got, "# Migrating to") || !strings.Contains(got, "no guide to apply") {
+		t.Fatalf("got %s", got)
+	}
+	got, isErr = h.call("get_looprail_migration", map[string]any{"from": "0.1.0"})
+	if isErr || !strings.Contains(got, "# Migrating from 0.1.0 to 1.0.0") || !strings.Contains(got, "# Migrating to 1.0.0") {
 		t.Fatalf("got %s", got)
 	}
 }

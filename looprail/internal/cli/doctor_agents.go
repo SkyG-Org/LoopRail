@@ -11,14 +11,9 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/Looprail/looprail/internal/agent/httpagent"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
-
-// modelListed are the HTTP providers whose rows doctor checks against the
-// models the provider lists.
-var modelListed = []string{"openrouter", "commandcode"}
 
 // namedAgentReport is a named agent of the file or of a looprail it runs,
 // with each of its llm rows as --set pins it.
@@ -37,8 +32,6 @@ type llmReport struct {
 	Provider string         `json:"provider,omitempty"`
 	Model    string         `json:"model"`
 	Pinned   string         `json:"pinned,omitempty"`
-	Endpoint string         `json:"endpoint,omitempty"`
-	AuthEnv  string         `json:"auth_env,omitempty"`
 	Command  []string       `json:"command,omitempty"`
 	Config   map[string]any `json:"config,omitempty"`
 	Checked  bool           `json:"checked"`
@@ -65,11 +58,9 @@ type namedUse struct {
 	row  int
 }
 
-// rowResult is one llm row checked under one env: the command it started,
-// or note when doctor did not start it.
+// rowResult is one llm row checked under one env: the command it started.
 type rowResult struct {
 	command []string
-	note    string
 	err     error
 }
 
@@ -148,22 +139,6 @@ func (rc rowChecker) check(ctx context.Context, u *namedUse, row spec.LLM) rowRe
 }
 
 func (rc rowChecker) start(ctx context.Context, u *namedUse, row spec.LLM) rowResult {
-	if len(row.Command) == 0 && slices.Contains(spec.HTTPProviders, row.Provider) {
-		if !slices.Contains(modelListed, row.Provider) {
-			return rowResult{note: "looprail calls " + row.Provider + " itself, so doctor does not start it"}
-		}
-		ctx, cancel := context.WithTimeout(ctx, doctorWait)
-		defer cancel()
-		env := harness.MergeEnv(os.Environ(), u.env)
-		err := httpagent.CheckModel(ctx, httpagent.Spec{
-			Provider: row.Provider, Model: row.Model, Endpoint: row.Endpoint, AuthEnv: row.AuthEnv,
-			Getenv: func(name string) (string, bool) { return lookupEnv(env, name) },
-		})
-		if err != nil {
-			return rowResult{err: fmt.Errorf("%s: %w", row.Provider, err)}
-		}
-		return rowResult{note: row.Provider + " lists the model"}
-	}
 	command, err := doctorRow(ctx, u, row, rc.stderr)
 	return rowResult{command: command, err: err}
 }
@@ -174,15 +149,6 @@ func harnessMap(f *spec.File) map[string][]string {
 		out[name] = h.Command
 	}
 	return out
-}
-
-func lookupEnv(env []string, name string) (string, bool) {
-	for _, kv := range slices.Backward(env) {
-		if k, v, ok := strings.Cut(kv, "="); ok && k == name {
-			return v, true
-		}
-	}
-	return "", false
 }
 
 // doctorRow starts an llm row's harness with its model, config and env, as
@@ -288,7 +254,7 @@ func llmRowReport(group []*namedUse, i int) llmReport {
 	row := group[0].agent.Row(i)
 	r := llmReport{
 		Index: i, Provider: row.Provider, Model: row.Model, Pinned: pinnedVersion(row, group[0].env),
-		Endpoint: row.Endpoint, AuthEnv: row.AuthEnv, Command: row.Command, Config: row.Config,
+		Command: row.Command, Config: row.Config,
 	}
 	passed := true
 	for _, u := range group {
@@ -297,7 +263,7 @@ func llmRowReport(group []*namedUse, i int) llmReport {
 			continue
 		}
 		if !r.Checked {
-			r.Checked, r.Note = true, res.note
+			r.Checked = true
 			if res.command != nil {
 				r.Command = res.command
 			}
@@ -363,9 +329,6 @@ func rowText(row spec.LLM, r rowResult, env map[string]string) string {
 	model := " (its default model)"
 	if text := row.ModelText(env); text != "" {
 		model = ", model " + text
-	}
-	if r.note != "" {
-		return row.Provider + model + ": " + r.note
 	}
 	return "harness " + r.command[0] + model
 }

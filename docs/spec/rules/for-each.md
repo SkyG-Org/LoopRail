@@ -8,7 +8,7 @@
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.list]]
 kind = "shell"
@@ -36,7 +36,7 @@ run = ["gofmt -l {{ each.path.dir }}"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -59,7 +59,7 @@ title = {
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.list]]
 kind = "shell"

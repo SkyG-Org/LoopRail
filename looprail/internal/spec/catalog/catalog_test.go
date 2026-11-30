@@ -9,10 +9,10 @@ import (
 func TestABrokenFileKeepsItsName(t *testing.T) {
 	dir := t.TempDir()
 	for file, text := range map[string]string{
-		"named.toml":  "[metadata]\nspec_version = \"0.1.0\"\nname = \"release\"\n[[step.a]]\nkind = \"nope\"\n",
-		"broken.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"release\n",
-		"named.json":  `{"metadata":{"spec_version":"0.1.0","name":"ship"},"step":3}`,
-		"blank.json":  `{"metadata":{"spec_version":"0.1.0","name":"  "}}`,
+		"named.toml":  "[metadata]\nspec_version = \"1.0.0\"\nname = \"release\"\n[[step.a]]\nkind = \"nope\"\n",
+		"broken.toml": "[metadata]\nspec_version = \"1.0.0\"\nname = \"release\n",
+		"named.json":  `{"metadata":{"spec_version":"1.0.0","name":"ship"},"step":3}`,
+		"blank.json":  `{"metadata":{"spec_version":"1.0.0","name":"  "}}`,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o644); err != nil {
 			t.Fatal(err)

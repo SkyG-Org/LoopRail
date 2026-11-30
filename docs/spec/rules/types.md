@@ -94,7 +94,7 @@ path = {
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "api"
@@ -136,7 +136,7 @@ title = {
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "x"
 [state.passes]
 type = "counter"

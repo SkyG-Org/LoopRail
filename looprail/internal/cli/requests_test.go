@@ -25,7 +25,7 @@ func TestStdAPIStepKeepsTheTokenOut(t *testing.T) {
 	defer srv.Close()
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "notify"
 
 [inputs.static]

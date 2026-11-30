@@ -32,10 +32,12 @@ type liveFake struct {
 	summarise func(context.Context) (string, error)
 	fix       func(context.Context, Investigation) (string, error)
 	closed    atomic.Bool
+	// exited makes the session report that its harness is gone.
+	exited atomic.Bool
 }
 
 func (s *liveFake) Close() error { s.closed.Store(true); return nil }
-func (s *liveFake) Exited() bool { return false }
+func (s *liveFake) Exited() bool { return s.exited.Load() }
 
 func (s *liveFake) Summarise(ctx context.Context, t *Task, failed *spec.Step, failure error) (string, error) {
 	s.mu.Lock()
@@ -69,13 +71,6 @@ func (p pooledAgent) Run(ctx context.Context, t *Task) Result {
 	return p.fake.Run(ctx, t)
 }
 
-// inlineAgentStep is a step on an inline agent, which starts no session: the tests
-// of an agent with no live session use it, and task 2.1 removes them with the
-// inline agent.
-func inlineAgentStep(name, body string) string {
-	return "\n[[step." + name + "]]\nkind = \"agent\"\ndescription = \"Runs it.\"\nagent = { command = [\"x\"] }\nbrief = \"b.md\"\n" + body + "\n"
-}
-
 // liveHarness runs text with a pooled session for its named agents, and
 // answers the questions in turn with answers; further ones are answered
 // stop.
@@ -84,7 +79,7 @@ func liveHarness(t *testing.T, text string, answers ...Answer) (*harness, *liveF
 	if err := os.WriteFile(filepath.Join(dir, "b.md"), []byte("do it"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +150,8 @@ func TestAFailureWithNoAgentUpstreamHasNoSummary(t *testing.T) {
 }
 
 func TestAnUpstreamAgentWithNoLiveSessionGivesNoSummary(t *testing.T) {
-	h, live, asked := liveHarness(t, inlineAgentStep("code", "")+shell("ci", `needs = ["code"]`), Answer{Action: ActionSkip})
+	h, live, asked := liveHarness(t, named("step")+coderStep("code", "")+shell("ci", `needs = ["code"]`), Answer{Action: ActionSkip})
+	live.exited.Store(true)
 	h.fake.fn["ci"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("exit 1")} }
 	if code := h.run(); code != 0 || len(*asked) != 1 || (*asked)[0].Failure.Summary != "" || len(live.summaries) != 0 {
 		t.Fatalf("exit %d, asked %+v, summarise calls %+v", code, *asked, live.summaries)

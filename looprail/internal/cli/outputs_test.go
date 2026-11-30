@@ -10,7 +10,7 @@ import (
 
 const outputsLooprail = `
 [metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "release"
 
 [[step.build]]

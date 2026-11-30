@@ -15,7 +15,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
-const head = "[metadata]\nspec_version = \"0.1.0\"\nname = \"%s\"\n"
+const head = "[metadata]\nspec_version = \"1.0.0\"\nname = \"%s\"\n"
 
 // listStep is a parent step listing items, and eachTicket the parent's
 // looprail step w running child.toml on each.

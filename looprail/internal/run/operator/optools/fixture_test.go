@@ -38,7 +38,7 @@ const (
 	codeLines   = 600
 	fixtureFile = "loop.toml"
 	fixtureLoop = `[metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "loop"
 `
 )

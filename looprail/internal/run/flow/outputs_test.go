@@ -48,7 +48,7 @@ func runOutputs(t *testing.T, child, parent string) (int, map[string]engine.Step
 }
 
 const outputsChild = `[metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "child"
 [[step.build]]
 kind = "shell"
@@ -74,7 +74,7 @@ from = "{{ steps.never.outputs.note }}"
 
 func TestALooprailStepHandsBackItsOutputs(t *testing.T) {
 	code, steps := runOutputs(t, outputsChild, `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.child]]
 kind = "looprail"
@@ -107,7 +107,7 @@ needs = ["build"]
 run = ["exit 1"]
 `
 	code, steps := runOutputs(t, child, `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.child]]
 kind = "looprail"
@@ -125,7 +125,7 @@ looprail = "child.toml"
 
 func TestALooprailStepWithForEachHandsBackOutputsPerItem(t *testing.T) {
 	child := `[metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "child"
 [inputs.static]
 n = { type = "int", description = "The number." }
@@ -140,7 +140,7 @@ description = "Twice n."
 from = "{{ steps.double.outputs.twice }}"
 `
 	code, steps := runOutputs(t, child, `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.list]]
 kind = "shell"

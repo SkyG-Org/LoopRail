@@ -12,8 +12,51 @@ import (
 
 var tomlBlockRe = regexp.MustCompile("(?s)```toml\n(.*?)```")
 
-// lrpFiles returns the TOML blocks of an LRP's examples, in order.
+var specVersionRe = regexp.MustCompile(`spec_version = "[0-9.]+"`)
+
+// atCurrentSpec moves a file of an LRP, whose text never changes, to the spec
+// this looprail reads.
+func atCurrentSpec(text string) string {
+	return specVersionRe.ReplaceAllString(text, `spec_version = "`+spec.Version+`"`)
+}
+
+// lrpFiles returns the TOML blocks of an LRP's examples, in order, each moved
+// to the spec this looprail reads, its inline agents named.
 func lrpFiles(t *testing.T, number int) []string {
+	t.Helper()
+	out := lrpBlocks(t, number)
+	for i, text := range out {
+		out[i] = withNamedAgents(text)
+	}
+	return out
+}
+
+var inlineAgentRe = regexp.MustCompile(`agent = \{ command = \["claude-agent-acp"\](?:, model = "([a-z]+)")? \}`)
+
+// withNamedAgents gives each inline claude agent of a file a named agent with
+// one llm row, as the migration guide to 1.0.0 says.
+func withNamedAgents(text string) string {
+	var tables string
+	seen := map[string]bool{}
+	text = inlineAgentRe.ReplaceAllStringFunc(text, func(m string) string {
+		name, model := "claude", inlineAgentRe.FindStringSubmatch(m)[1]
+		row := "provider = \"claude\"\n"
+		if model != "" {
+			name += "-" + model
+			row += "model = \"" + model + "\"\n"
+		}
+		if !seen[name] {
+			seen[name] = true
+			tables += "\n[agents." + name + "]\nlifetime = \"step\"\n\n[[agents." + name + ".llm]]\n" + row
+		}
+		return "agent = { name = \"" + name + "\" }"
+	})
+	return text + tables
+}
+
+// lrpBlocks returns the TOML blocks of an LRP's examples, in order, each moved
+// to the spec this looprail reads.
+func lrpBlocks(t *testing.T, number int) []string {
 	t.Helper()
 	for _, p := range embeddedLRPs(t).Proposals() {
 		if p.Number != number {
@@ -21,7 +64,7 @@ func lrpFiles(t *testing.T, number int) []string {
 		}
 		var out []string
 		for _, m := range tomlBlockRe.FindAllStringSubmatch(p.Body, -1) {
-			out = append(out, m[1])
+			out = append(out, atCurrentSpec(m[1]))
 		}
 		return out
 	}
@@ -112,15 +155,11 @@ func TestLRP0025ExamplesLoad(t *testing.T) {
 	for k, v := range spec.Files {
 		specFiles[k] = v
 	}
-	withOperator := strings.Replace(spec.TOML, `spec_version = "0.1.0"`, `spec_version = "0.3.0"`, 1) + "\n" + operator
+	withOperator := spec.TOML + "\n" + operator
 
 	got, err := checkExamples([]example{
 		{Name: "lrp change", TOML: "\n" + change, Files: briefs},
 		{Name: "spec change", TOML: withOperator, Files: specFiles},
-		{
-			Name: "too old", TOML: "\n" + strings.Replace(change, `spec_version = "0.3.0"`, `spec_version = "0.2.0"`, 1), Files: briefs,
-			Rule: "spec-since", Err: "operator: needs spec_version 0.3.0; this file declares 0.2.0",
-		},
 		{
 			Name: "no brief", TOML: "\n" + change, Files: map[string]string{"briefs/code.md": "Fix the issue.\n"},
 			Rule: "brief-read", Err: "operator.brief: open briefs/operator.md",
@@ -129,8 +168,8 @@ func TestLRP0025ExamplesLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 {
-		t.Errorf("failures %v, want the two invalid examples", got)
+	if len(got) != 1 {
+		t.Errorf("failures %v, want the one invalid example", got)
 	}
 }
 
@@ -178,14 +217,14 @@ func TestLRP0029ExamplesLoad(t *testing.T) {
 	}
 }
 
-// LRP-0026's examples load under a [metadata] of 0.4.0, with the steps they
+// LRP-0026's examples load under a [metadata] of this spec, with the steps they
 // name added, and each bad step fails as its comment says.
 func TestLRP0026ExamplesLoad(t *testing.T) {
 	files := lrpFiles(t, 26)
 	if len(files) != 3 {
 		t.Fatalf("LRP-0026 has %d TOML examples, want the build, the call and the bad steps", len(files))
 	}
-	const top = "\n[metadata]\nspec_version = \"0.4.0\"\nname = \"x\"\n"
+	const top = "\n[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n"
 	const code = "\n[[step.code]]\nkind = \"shell\"\ndescription = \"Codes.\"\nrun = [\"true\"]\n\n[step.code.outputs]\nsummary = { type = \"string\", description = \"What changed.\" }\n"
 	build := strings.Replace(files[0], "[[step.lint]]\n", "[[step.lint]]\nneeds = [\"code\"]\n", 1)
 	notify := strings.Replace(files[1], "[[step.notify]]\n", "[[step.notify]]\nneeds = [\"code\"]\n", 1)
@@ -197,7 +236,6 @@ func TestLRP0026ExamplesLoad(t *testing.T) {
 	got, err := checkExamples([]example{
 		{Name: "build", TOML: top + code + "\n" + build},
 		{Name: "notify", TOML: top + code + "\n" + notify},
-		{Name: "too old", TOML: strings.Replace(top, "0.4.0", "0.3.0", 1) + code + "\n" + build, Rule: "spec-since", Err: "step.lint.timeout: needs spec_version 0.4.0; this file declares 0.3.0"},
 		{Name: "bad timeout", TOML: top + "\n" + bad[0], Rule: "timeout", Err: `step.bad-timeout.timeout: "0s" is not a duration above zero`},
 		{Name: "bad retries", TOML: top + "\n[[step." + bad[1] + coder, Files: map[string]string{"briefs/fix.md": "Fix the build.\n"}, Rule: "kind-has-no", Err: "step.bad-retries.retries: an agent step has no retries"},
 		{Name: "bad delay", TOML: top + "\n[[step." + bad[2], Rule: "retry-delay-alone", Err: "step.bad-delay.retry_delay: there is no retry to pause before"},
@@ -205,8 +243,8 @@ func TestLRP0026ExamplesLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 4 {
-		t.Errorf("failures %v, want the four invalid examples", got)
+	if len(got) != 3 {
+		t.Errorf("failures %v, want the three invalid examples", got)
 	}
 }
 
@@ -264,6 +302,47 @@ func TestLRP0032ExamplesLoad(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), tt.err) || !slices.Contains(brokenRules(err), tt.rule) {
 				t.Errorf("err = %v (rules %v), want %q from %s", err, brokenRules(err), tt.err, tt.rule)
+			}
+		})
+	}
+}
+
+// LRP-0030 and LRP-0035 deprecated what 1.0.0 removes, and their texts never
+// change: the examples that used the deprecated form fail with the removal's
+// error, and the ones that moved to the named agent and the ACP harness load.
+func TestLRP0030And0035ExamplesFailAsTheyAreRemoved(t *testing.T) {
+	const top = "\n[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"x\"\n"
+	briefs := map[string]string{"briefs/code.md": "Fix it.\n", "briefs/hello.md": "Say hello.\n"}
+	inline, named := lrpBlocks(t, 30), lrpBlocks(t, 35)
+	if len(inline) != 2 || len(named) != 4 {
+		t.Fatalf("LRP-0030 has %d TOML examples and LRP-0035 has %d, want 2 and 4", len(inline), len(named))
+	}
+	ggufRow := top + "\n[agents.local]\nlifetime = \"step\"\n\n" + named[3] + "\n[[step.hello]]\nkind = \"agent\"\ndescription = \"Says hello.\"\nagent = { name = \"local\" }\nbrief = \"briefs/hello.md\"\n"
+	for _, tt := range []struct {
+		name, text string
+		rules      []string
+		err        string
+	}{
+		{"an inline agent", top + inline[0], []string{"agent-field-removed"}, "step.code.agent.provider: provider is no longer a field; spec 1.0.0 removed inline agents (LRP-0031)"},
+		{"the same step on a named agent", top + inline[1], nil, ""},
+		{"a row on ollama with an endpoint", top + named[0], []string{"llm-field-removed", "llm-provider-removed"}, `agents.local.llm[0].provider: "ollama" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031)`},
+		{"the same agent on pi", top + named[1], nil, ""},
+		{"a harness of the file's own", top + named[2] + "\n[[step.hello]]\nkind = \"agent\"\ndescription = \"Says hello.\"\nagent = { name = \"local\" }\nbrief = \"briefs/hello.md\"\n", nil, ""},
+		{"a .gguf row", ggufRow, []string{"llm-provider-removed"}, `"goinfer" is no longer a provider`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := example{Name: tt.name, TOML: tt.text, Files: briefs}.load()
+			if tt.rules == nil {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.err) {
+				t.Fatalf("err = %v, want %q", err, tt.err)
+			}
+			if got := brokenRules(err); !slices.Equal(slices.Sorted(slices.Values(got)), tt.rules) {
+				t.Errorf("rules %v, want %v", got, tt.rules)
 			}
 		})
 	}

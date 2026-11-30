@@ -1,7 +1,7 @@
 [metadata]
 name = "auto_fixes"
 description = "Runs every auto-fix group at once: formats the code, tidies go.mod and regenerates the generated files."
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true

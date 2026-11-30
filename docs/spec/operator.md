@@ -13,7 +13,7 @@ Written as `[operator]`. The run's operator: the agent it runs on, a brief added
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `enabled` | true or false |  | [0.3.0](proposals/0025.md) | `false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out. |
-| `agent` | [agent](agents.md#agent-fields) | yes | [0.3.0](proposals/0025.md) | The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = "<name>" }` for a named agent, which then counts as used, or an inline agent, which is deprecated. One agent runs every turn. |
+| `agent` | [agent](agents.md#agent-fields) | yes | [0.3.0](proposals/0025.md) | The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = "<name>" }`, a named agent, which then counts as used. One agent runs every turn. |
 | `brief` | string |  | [0.3.0](proposals/0025.md) | The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is. |
 | `stuck_after` | string |  | [0.3.0](proposals/0025.md) | How long a running step may go without an event before the operator checks on it: a duration such as `30m` or `2h`, more than zero. Unset, it is `30m`. A duration is a number and a unit, `ns`, `us`, `ms`, `s`, `m` or `h`, or several, as `1h30m`, and more than zero. Empty is the same as unset. |
 | `budget` | [operator budget](#operator-budget-fields) |  | [0.3.0](proposals/0025.md) | Caps on one turn of the operator. See [Operator budget fields](#operator-budget-fields). |
@@ -27,17 +27,15 @@ Written as `[operator.budget]`. Caps on one turn of the operator.
 | `max_turn_seconds` | whole number |  | [0.3.0](proposals/0025.md) | The wall time, in seconds, of one investigation, answer or reflection. Unset, it is 300. At least 1. |
 | `max_tokens_per_investigation` | whole number |  | [0.3.0](proposals/0025.md) | The tokens one investigation may spend. Unset, it is 200000. At least 1. |
 
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](agents.md) says.
-
-<a id="example-operator"></a>**An operator on an inline agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.** (`operator`) Loads.
+<a id="example-operator"></a>**An operator on a named agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.** (`operator`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "tests"
 
 [operator]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "claude-sonnet" }
 brief = "briefs/operator.md"
 stuck_after = "15m"
 
@@ -49,6 +47,13 @@ max_tokens_per_investigation = 100000
 kind = "shell"
 description = "Runs the tests."
 run = ["make test"]
+
+[agents.claude-sonnet]
+lifetime = "step"
+
+[[agents.claude-sonnet.llm]]
+provider = "claude"
+model = "sonnet"
 ```
 
 `briefs/operator.md`:
@@ -61,7 +66,7 @@ The tests need the fixtures in testdata/.
 
 ```toml
 [metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "tests"
 
 [agents.watcher]
