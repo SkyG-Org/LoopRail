@@ -347,7 +347,7 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 	if len(fields) != 1 {
 		t.Fatalf("fields %v", fields)
 	}
-	if f := fields[0].(map[string]any); f["name"] != "count" || f["describe"] != "int, min 1" || f["description"] != "How many." || f["required"] != true {
+	if f := fields[0].(map[string]any); f["name"] != "count" || f["describe"] != "integer, minimum 1" || f["description"] != "How many." || f["required"] != true {
 		t.Errorf("field %v", f)
 	}
 	code, body := r.post(map[string]any{"id": form["id"], "values": map[string]string{"count": "0"}})
