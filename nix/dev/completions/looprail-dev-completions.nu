@@ -59,10 +59,12 @@ export extern "looprail-dev diff" [
 export extern "looprail-dev merge" []
 export extern "looprail-dev merge start" [
   message?: string
+  --remote: string
 ]
 export extern "looprail-dev merge settle" [
   message: string
   conflicted: bool
+  --remote: string
 ]
 export extern "looprail-dev branch commit" [
   message: string
@@ -78,16 +80,21 @@ export extern "looprail-dev worktree add" [
 export extern "looprail-dev scratch" []
 export extern "looprail-dev worktree remove" [
   path: string
+  --into: string
 ]
 export extern "looprail-dev ticket" []
 export extern "looprail-dev ticket read" [
   issue: int
   root?: string
+  --base: string
+  --prefix: string
 ]
 export extern "looprail-dev pr" []
 export extern "looprail-dev pr open" [
   issue: int
   title: string
+  --base: string
+  --empty
 ]
 export extern "looprail-dev pr merge" [
   url: string
@@ -107,13 +114,20 @@ export extern "looprail-dev scope issues" [
   source?: string
   --title: string
   --summary: string
+  --parent: int
 ]
 export extern "looprail-dev scope link" [
   source?: string
   --title: string
   --summary: string
+  --parent: int
 ]
 export extern "looprail-dev wave" []
+export extern "looprail-dev wave open" [
+  waves: string
+  --base: string
+]
 export extern "looprail-dev wave report" [
   waves: string
+  --base: string
 ]

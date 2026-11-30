@@ -22,15 +22,20 @@ export def worktrees-at [path: string] {
   worktrees | where {|w| ($w.path | path expand) == $target }
 }
 
+# Fetches main, and REF's branch too when REF is another origin/<branch>.
+export def fetch-remote-ref [ref: string] {
+  git-locked fetch --quiet origin main | ignore
+  if ($ref | str starts-with "origin/") and $ref != "origin/main" {
+    git-locked fetch --quiet origin ($ref | str replace "origin/" "") | ignore
+  }
+}
+
 # Makes the worktree ROOT/<sanitized BRANCH> on a new branch BRANCH from BASE,
 # or keeps the one an earlier run made, and returns its path. Fetches main, and
 # BASE's branch too when it is another origin/<branch>.
 export def add-worktree [branch: string, root: string, base: string] {
   let path = $root | path join (sanitize-branch $branch)
-  git-locked fetch --quiet origin main | ignore
-  if ($base | str starts-with "origin/") and $base != "origin/main" {
-    git-locked fetch --quiet origin ($base | str replace "origin/" "") | ignore
-  }
+  fetch-remote-ref $base
   let target = $path | path expand
   if ($target | path exists) {
     let found = worktrees-at $target
@@ -66,23 +71,26 @@ export def "main worktree add" [
 # Remove the worktree PATH and its branch, once the branch is merged into origin/main.
 #
 # Fetches main, and refuses, touching nothing, while the branch's commit is not
-# an ancestor of origin/main. The branch is then deleted only while it is still
-# at that commit, so nothing unmerged is lost, and nothing is forced. The local
-# main and the main checkout are never read or moved.
+# an ancestor of origin/main. --into checks another remote branch instead, such
+# as the ticket branch a change was merged into, and fetches it too. The branch
+# is then deleted only while it is still at that commit, so nothing unmerged is
+# lost, and nothing is forced. The local main and the main checkout are never
+# read or moved.
 export def "main worktree remove" [
   path: string # the worktree's folder
+  --into: string = "origin/main" # the remote branch the branch must be merged into
 ] {
   let found = worktrees-at $path
   if ($found | is-empty) {
     error make --unspanned { msg: $"($path) is not a worktree of this repo" }
   }
-  git-locked fetch --quiet origin main | ignore
+  fetch-remote-ref $into
   let branch = $found.0.branch
   let head = if ($branch | is-empty) { "" } else {
     ^git rev-parse --verify --quiet $"refs/heads/($branch)^{commit}" | str trim
   }
-  if ($branch | is-not-empty) and (^git merge-base --is-ancestor $head origin/main | complete).exit_code != 0 {
-    error make --unspanned { msg: $"($branch) is not merged into origin/main; ($path) is kept." }
+  if ($branch | is-not-empty) and (^git merge-base --is-ancestor $head $into | complete).exit_code != 0 {
+    error make --unspanned { msg: $"($branch) is not merged into ($into); ($path) is kept." }
   }
   git-locked worktree remove $path | ignore
   if ($branch | is-not-empty) { git-locked update-ref -d $"refs/heads/($branch)" $head | ignore }

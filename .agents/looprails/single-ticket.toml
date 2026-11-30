@@ -20,6 +20,11 @@ worktrees_root = {
   schema = { type = "string", minLength = 1 },
   default = ".worktrees"
 }
+base = {
+  description = "The branch the pull request merges into, which the worktree branches from and merges in again; main unless the change is a task of a ticket branch. A pull request into another branch closes no issue.",
+  schema = { type = "string", minLength = 1 },
+  default = "main"
+}
 
 [limits.agent.claude-agent-acp]
 max_parallel = 2
@@ -97,7 +102,7 @@ schema = { type = "string" }
 kind = "shell"
 description = "Reads the open issue, with its comments, as the task, and names its branch, worktree and area."
 run = [
-  "looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"
+  "looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
   issue = { description = "The issue's number.", schema = { type = "integer" } },
@@ -122,17 +127,18 @@ outputs = {
     schema = { type = "string", minLength = 1 }
   },
   items = {
-    description = "One item with the task, the worktree, the merge_main commit message and the base to review from, which the looprail steps take as inputs.",
+    description = "One item with the task, the worktree, the merge_main commit message, the base to review from and the remote branch the change merges into, which the looprail steps take as inputs.",
     schema = {
       type = "array",
       items = {
         type = "object",
-        required = ["task", "worktree", "merge_main", "base"],
+        required = ["task", "worktree", "merge_main", "base", "remote"],
         properties = {
           task = { type = "string" },
           worktree = { type = "string" },
           merge_main = { type = "string" },
-          base = { type = "string" }
+          base = { type = "string" },
+          remote = { type = "string" }
         }
       }
     }
@@ -141,10 +147,10 @@ outputs = {
 
 [[step.setup]]
 kind = "shell"
-description = "Fetches main and makes the worktree and branch from origin/main, or keeps the one an earlier run made."
+description = "Fetches the base and makes the worktree and branch from origin/<base>, or keeps the one an earlier run made."
 needs = ["ticket"]
 run = [
-  "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }}"
+  "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }} --base origin/{{ inputs.base }}"
 ]
 
 [[step.code]]
@@ -171,11 +177,11 @@ run = [
 
 [[step.pr]]
 kind = "shell"
-description = "Opens a draft pull request that closes the issue, or keeps the one the branch has."
+description = "Opens a draft pull request into the base, that closes the issue when the base is main, or keeps the one the branch has."
 needs = ["commit"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
 run = [
-  "looprail-dev pr open {{ inputs.issue }} {{ steps.ticket.outputs.title }} > $LOOPRAIL_OUTPUTS"
+  "looprail-dev pr open {{ inputs.issue }} {{ steps.ticket.outputs.title }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
   url = {
@@ -257,7 +263,7 @@ max_loops = 3
 
 [[step.land]]
 kind = "shell"
-description = "Pushes the branch, marks the pull request ready, merges it into main, closing it and the issue, and deletes the branch on origin."
+description = "Pushes the branch, marks the pull request ready, merges it into the base, closing it, and the issue when the base is main, and deletes the branch on origin."
 needs = ["merged"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
 run = ["looprail-dev pr merge {{ steps.pr.outputs.url }}"]
@@ -320,9 +326,11 @@ run = [
 
 [[step.cleanup]]
 kind = "shell"
-description = "Removes the worktree and its branch once the branch is merged into origin/main, leaving the local main and the main checkout alone."
+description = "Removes the worktree and its branch once the branch is merged into origin/<base>, leaving the local main and the main checkout alone."
 needs = ["followups"]
-run = ["looprail-dev worktree remove {{ steps.ticket.outputs.worktree }}"]
+run = [
+  "looprail-dev worktree remove {{ steps.ticket.outputs.worktree }} --into origin/{{ inputs.base }}"
+]
 
 [outputs.pr]
 description = "The merged pull request's URL."
