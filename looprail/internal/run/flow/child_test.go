@@ -71,7 +71,7 @@ func TestChildRunsShowTheirOutputsAndInputs(t *testing.T) {
 		return path
 	}
 	write("child.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 [inputs.static]
 ticket = { type = "int", description = "The ticket." }
@@ -83,7 +83,7 @@ run = ["printf '{\"verdict\":\"fine %s\"}' {{ inputs.ticket }} > \"$LOOPRAIL_OUT
 verdict = { type = "string", description = "What it found." }
 `)
 	parent := write("parent.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.list]]
 kind = "shell"
@@ -187,7 +187,7 @@ func TestNestedLooprailsShareTheItemsSessions(t *testing.T) {
 	}
 	write("brief.md", "Do it.\n")
 	write("code-loop.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "code-loop"
 [agents.helper]
 lifetime = "item"
@@ -206,7 +206,7 @@ agent = { name = "helper" }
 brief = "brief.md"
 `)
 	write("ticket.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ticket"
 [inputs.static]
 ticket = { type = "int", description = "The ticket." }
@@ -222,7 +222,7 @@ needs = ["plan"]
 looprail = "code-loop.toml"
 `)
 	parent := write("parent.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [agents.coder]
 lifetime = "item"
@@ -296,7 +296,7 @@ func TestARecordObserverHearsTheChildRunsWithTheirPrefix(t *testing.T) {
 		return path
 	}
 	write("child.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 [[step.probe]]
 kind = "shell"
@@ -304,7 +304,7 @@ description = "Probes."
 run = ["true"]
 `)
 	parent := write("parent.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.list]]
 kind = "shell"
@@ -375,7 +375,7 @@ func TestEachLoopOfALooprailStepCarriesItsLoop(t *testing.T) {
 		return path
 	}
 	write("child.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 [[step.probe]]
 kind = "shell"
@@ -383,7 +383,7 @@ description = "Probes."
 run = ["true"]
 `)
 	parent := write("parent.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.w]]
 kind = "looprail"

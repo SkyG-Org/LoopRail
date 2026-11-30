@@ -76,6 +76,9 @@ func build(root reflect.Type, fields map[string]field, tables map[string]tableIn
 }
 
 func tomlKey(sf reflect.StructField) string {
+	if sf.Tag.Get("removed") != "" {
+		return ""
+	}
 	tag, _, _ := strings.Cut(sf.Tag.Get("toml"), ",")
 	if tag == "-" || !sf.IsExported() && tag == "" {
 		return ""

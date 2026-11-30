@@ -8,7 +8,7 @@ Where a reference may sit in a shell command. Every rule is in the [index of loa
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [inputs.static]
 title = {

@@ -25,7 +25,7 @@ A complete [looprail](docs/glossary.md#looprail) is one TOML file. This one, [`d
 <!-- BEGIN generated file docs/examples/tidy/tidy.toml -->
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "tidy"
 description = "Formats a folder, then has an agent check the result."
 

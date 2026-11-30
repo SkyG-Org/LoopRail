@@ -155,7 +155,7 @@ func lintOf(steps map[string]map[string]any, loopPath string) map[string]any {
 }
 
 const continuedState = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "count"
 
 [state.n]
@@ -241,7 +241,7 @@ func TestStatusWebShowsAContinuedRunsStateAsTheLiveRunDid(t *testing.T) {
 
 func TestContentGivesTheStateAnAgentStepStartedWith(t *testing.T) {
 	wf := writeLooprail(t, fmt.Sprintf(`[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "agent-state"
 
 [state.n]

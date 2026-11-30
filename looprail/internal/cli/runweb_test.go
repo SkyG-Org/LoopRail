@@ -25,7 +25,7 @@ import (
 
 const webChildLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "web-child"
 
 [[step.probe]]
@@ -49,7 +49,7 @@ func writeWebLooprail(t *testing.T) string {
 	wf := filepath.Join(dir, "wf.toml")
 	writeFile(t, wf, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "web"
 
 [inputs.static]
@@ -425,7 +425,7 @@ func waitingRunIn(t *testing.T, ctx context.Context, dir string) (*webRun, map[s
 	t.Helper()
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "waits"
 
 [[step.first]]
@@ -598,7 +598,7 @@ func TestWebAddr(t *testing.T) {
 func TestWebSetupShowsTheLimitsTheRunUses(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "waits"
 
 [limits.shell]
@@ -657,7 +657,7 @@ func TestWebServesOnTheAddrGiven(t *testing.T) {
 	}
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "passes"
 
 [[step.first]]

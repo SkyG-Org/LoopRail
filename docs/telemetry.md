@@ -154,8 +154,6 @@ What each event names:
 | --- | --- |
 | `invalid_invocation` | A command, flag, argument, --set or inputs were wrong, the looprail file could not be read, or run had no terminal for its UI. |
 | `invalid_file` | run or validate found a looprail file not valid, with each spec rule it breaks in rule. |
-| `harness_missing` | A harness an agent step names did not start, so the run did not. |
-| `model_refused` | A harness does not offer the model an agent step asks for, so the run did not start. |
 | `step_failed` | A step failed the run, with its kind in kind. |
 | `mcp_tool_error` | An MCP tool call failed, once per tool and session, with the tool in where. |
 | `run_dir_unreadable` | status could not find or read a run folder. |

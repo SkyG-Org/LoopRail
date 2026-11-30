@@ -29,7 +29,7 @@ An mcp step calls one tool on an MCP server. It needs no agent, so a scheduled l
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "post"
 
 [[step.post]]
@@ -70,7 +70,7 @@ arguments = {
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "post"
 
 [[step.post]]

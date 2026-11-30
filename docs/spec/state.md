@@ -22,13 +22,11 @@ Written as `[state.<name>]`. One value of the run's state, declared as an output
 | `max` | number |  | [0.1.0](proposals/0005.md) | A number's upper bound. Not below `min`. |
 | `items` | table of `<field>` to [item field](outputs.md#item-field-fields) |  | [0.1.0](proposals/0005.md) | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
 
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](agents.md) says.
-
 <a id="example-state"></a>**A check that keeps the errors it finds, an agent that fixes them and clears what it fixed, and a gate that reads the state and sends the run back to the check until none is left. The file hands the errors still open back to a looprail step that runs it.** (`state`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "check-fix"
 
 [state.errors]
@@ -53,7 +51,7 @@ run = [
 kind = "agent"
 description = "Fixes the open errors."
 needs = ["check"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "briefs/fix.md"
 
 [[step.clean]]
@@ -68,6 +66,12 @@ max_loops = 5
 [outputs.errors]
 description = "The errors still open when the run ended."
 from = "{{ state.errors }}"
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `briefs/fix.md`:
@@ -80,7 +84,7 @@ Read errors with state_get, fix each one, and set errors with state_set to the o
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "review"
 
 [state.mode]
@@ -145,7 +149,7 @@ Written as `state_update = { ... }`, on a step of any kind. Which of the step's 
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "fix-until-green"
 
 [state.failures]
@@ -156,7 +160,7 @@ items = { name = { type = "string" }, report = { type = "string" } }
 [[step.code]]
 kind = "agent"
 description = "Implements the task, or fixes the failures."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "code.md"
 
 [[step.checks]]
@@ -176,13 +180,19 @@ run = ["test \"$(jq '.failures | length' $LOOPRAIL_STATE)\" = 0"]
 accept_exit = [0]
 on_fail = "code"
 max_loops = 100
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `checks.toml`:
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "checks"
 
 [[step.check]]
@@ -208,7 +218,7 @@ Implement the task. Read failures with state_get, and fix each one.
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "lint-all"
 
 [state.problems]

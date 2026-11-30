@@ -84,7 +84,7 @@ func (r *opRun) file(text string) *spec.File {
 	if err := os.WriteFile(filepath.Join(r.work, "brief.md"), []byte("Answer with {}.\n"), 0o644); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("[metadata]\nspec_version = \"0.3.0\"\nname = \"w\"\n"+text), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"w\"\n"+text), 0o644); err != nil {
 		r.t.Fatal(err)
 	}
 	f, err := spec.Load(path)

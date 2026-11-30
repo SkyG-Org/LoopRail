@@ -299,13 +299,13 @@ func TestHelpJSONRepeatableFlagsAreTheFuncFlags(t *testing.T) {
 func TestRunRepeatableFlagsKeepEveryValue(t *testing.T) {
 	dir := t.TempDir()
 	first, second := filepath.Join(dir, "first.json"), filepath.Join(dir, "second.json")
-	writeFile(t, first, `{"c": ["model=m3"]}`)
-	writeFile(t, second, `{"d": ["model=m4"]}`)
+	writeFile(t, first, `{"c": ["idle_limit=3m"]}`)
+	writeFile(t, second, `{"d": ["idle_limit=4m"]}`)
 	opts, err := parseRunArgs([]string{
 		"--limit", "shell=1", "--limit", "agent.claude=2",
 		"--kind-limit", "agent=3", "--kind-limit", "shell=4",
 		"--continue", "--redo", "plan", "--redo", "review",
-		"--set", "a", "model=m1", "--set", "b", "model=m2",
+		"--set", "a", "idle_limit=1m", "--set", "b", "idle_limit=2m",
 		"--set-file", first, "--set-file", second,
 		"wf.toml",
 	}, io.Discard)

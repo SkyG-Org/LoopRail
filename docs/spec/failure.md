@@ -32,7 +32,7 @@ A `shell`, `shell-gate` or `api` step may cap how long it takes with `timeout`, 
 - The run goes back to the `on_fail` step while `max_loops` allows. Unset, there is no cap.
 - That step and everything downstream go back to pending. Any still running is cancelled.
 - `steps.<name>.loops` counts the runs.
-- A usage-limit failure does not loop. A named agent walks remaining llm rows first, as [Sessions](agents.md#sessions) says. After the last row, or for an inline agent, it goes to failover.
+- A usage-limit failure does not loop. A named agent walks remaining llm rows first, as [Sessions](agents.md#sessions) says. After the last row, it goes to failover.
 
 ## Handing over with failover
 
@@ -85,7 +85,7 @@ looprail fills the question's `summary` before asking.
 - **What.** At most four sentences on what failed and the likely cause. No new session.
 - **Where.** `failure-summary.md` in the step's folder. A retry passes it to the agent step it reruns.
 - **Time limit.** 10 seconds. Failing or slower, the summary is `could not generate summary`.
-- **None** with no live session: after an inline agent, or with no agent upstream.
+- **None** with no live session: with no agent upstream.
 - **Not asked for** when:
   - `on_fail` or `failover = "agent"` handles the failure,
   - a gate's rejection is sent ahead, or
@@ -108,7 +108,7 @@ A human step answered `stop` ends the run at once, with no failover.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.a]]
@@ -126,7 +126,7 @@ step.a.failover: only an agent or agent-gate step can fail over to an agent
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.build]]
@@ -147,7 +147,7 @@ max_loops = 2
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.build]]
@@ -179,7 +179,7 @@ max_loops = 3
 
 ```toml
 [metadata]
-spec_version = "0.4.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.code]]
@@ -210,7 +210,7 @@ step.code.retries: an agent step has no retries
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.check]]
@@ -235,7 +235,7 @@ step.check.max_loops: must be set, because on_fail sends this gate's rejection a
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.build]]
@@ -260,7 +260,7 @@ step.build.on_fail: "fix" is downstream of this step; only a gate without for_ea
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.build]]

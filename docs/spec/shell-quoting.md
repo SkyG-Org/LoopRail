@@ -26,7 +26,7 @@ The check prefers a load error to a risk, so it rejects some safe forms too, suc
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
@@ -60,7 +60,7 @@ run = [
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
@@ -83,7 +83,7 @@ step.a.run[0]: {{ inputs.title }} is inside quotes; a reference is quoted for yo
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
@@ -106,7 +106,7 @@ step.a.run[0]: {{ inputs.pr }} comes after a $(, ${, $((, backtick or similar, i
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
@@ -125,7 +125,7 @@ run = ["gh pr view {{ inputs.pr }} --json state --jq .state | grep -qx MERGED"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
@@ -148,7 +148,7 @@ step.a.run[0]: {{ inputs.title }} comes after a # comment, inside which the shel
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
@@ -171,7 +171,7 @@ step.a.run[0]: {{ inputs.var }} follows a $, which would change its quoting
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
@@ -194,7 +194,7 @@ step.a.run[0]: {{ inputs.body }} is inside a here-document, where quoting does n
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]

@@ -17,7 +17,7 @@ import (
 // exists, and whose [outputs] name the first step's output and the second's.
 func rootFile(dir string) string {
 	return fmt.Sprintf(`[metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "root"
 [[step.build]]
 kind = "shell"

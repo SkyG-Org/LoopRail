@@ -27,7 +27,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(shown(setup) && !shown($('.view .app')) && document.body.dataset.rail === 'off', 'the Setup does not show in place of the Line');
   check(setupTab.getAttribute('aria-current') === 'page' && !lineTab.hasAttribute('aria-current'), 'the header does not mark the Setup');
   check(document.title.startsWith('Setup - '), 'the title is ' + document.title);
-  check($$('[data-agent]', setup).map(e => e.dataset.agent).join(' ') === 'coder reviewer', 'the named agents are ' + $$('[data-agent]', setup).map(e => e.dataset.agent));
+  check($$('[data-agent]', setup).map(e => e.dataset.agent).join(' ') === 'coder prober sorter reviewer', 'the named agents are ' + $$('[data-agent]', setup).map(e => e.dataset.agent));
   check($('tr[data-limit="agent.grok"] .lmax', setup).textContent === 'no cap', 'agent.grok is not shown with no cap');
   check(!$('td.luse', setup), 'a static page counts slots');
 

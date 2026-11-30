@@ -546,7 +546,7 @@ func (a answerWith) Ask(context.Context, engine.Question) (engine.Answer, error)
 
 func TestAHumanChoiceOfStopInAnyCaseStopsTheRun(t *testing.T) {
 	f, err := spec.Parse([]byte(`[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "t"
 
 [[step.approve]]

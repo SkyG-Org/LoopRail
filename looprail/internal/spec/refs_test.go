@@ -7,7 +7,7 @@ import (
 )
 
 const refsLooprail = `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "refs"
 [inputs.static]
 tag = { type = "string", description = "The tag." }
@@ -53,7 +53,7 @@ accept_exit = [0]
 kind = "agent-gate"
 description = "Reviews."
 needs = ["gate"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "review.md"
 accept = "pass"
 
@@ -83,19 +83,37 @@ needs = ["list"]
 for_each = "{{ steps.list.outputs.items }}"
 [[step.each.override]]
 match = { name = "x" }
-agent = { command = ["other-acp"] }
+agent = { name = "other" }
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
+
+[agents.other]
+lifetime = "step"
+
+[[agents.other.llm]]
+command = ["other-acp"]
 `
 
 const refsChild = `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 [inputs.static]
 name = { type = "string", description = "The name." }
 [[step.a]]
 kind = "agent"
 description = "Works."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "child.md"
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 `
 
 func TestStepRefs(t *testing.T) {

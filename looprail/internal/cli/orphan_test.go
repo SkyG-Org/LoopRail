@@ -40,7 +40,7 @@ func TestAKilledRunLeavesNoStepProcessBehind(t *testing.T) {
 	}
 	path := writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "killed"
 
 [[step.sh]]
