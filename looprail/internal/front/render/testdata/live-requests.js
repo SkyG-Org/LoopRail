@@ -1,8 +1,8 @@
 // live-requests.js feeds the live page of ship.toml the requests a
-// run makes and answers them as a person would: the inputs form and a
-// refused answer, a question, one with choices, which is no failure, a
-// checkpoint, a proceed, and failed steps
-// through the failure bar and the failure modal, which opens on its own,
+// run makes and answers them as a person would: a question and a refused
+// answer, one with choices, which is no failure, a checkpoint, a proceed,
+// and failed steps through the failure bar and the failure modal, which
+// opens on its own,
 // with its keys, its Feedback and Ask box, a refused answer and two
 // failures at once. It checks what each posts, that the modal is a real
 // dialog whose decision bar stays in view, that two requests show on the
@@ -41,62 +41,6 @@ document.addEventListener('DOMContentLoaded', async function () {
   { name: 'code', path: 'code', kind: 'agent', status: 'passed' },
   { name: 'review', path: 'review', kind: 'agent', status: 'failed', started: '2026-11-12T01:00:00Z', finished: '2026-11-12T01:00:42Z' }], requests: [], limits: {} });
  check($('#requests').hidden, 'the requests show with none open');
-
- // The inputs form: a field per entry, a 422 under its fields, and closed.
- await send({ type: 'request', request: { id: 'in1', kind: 'inputs', fields: [
-  { name: 'task', schema: { type: 'string' }, describe: 'string', description: 'What to build.', required: true },
-  { name: 'branch', schema: { type: 'string' }, describe: 'string', default: 'main', required: false },
-  { name: 'mode', schema: { type: 'string', enum: ['fast', 'slow'] }, describe: 'one of fast, slow', given: 'slow', required: false }] } });
- const form = card('in1');
- check(!$('#requests').hidden && visible(form) && form.tagName === 'FORM', 'the inputs form does not show');
- const fields = $$('.lrq-field', form);
- check(fields.length === 3, 'the form has ' + fields.length + ' fields');
- check($('.lrq-name', fields[0]).textContent === 'task' && $('.lrq-req', fields[0]) && $('.lrq-desc', fields[0]).textContent === 'What to build.', 'the task field lacks its name, required or description');
- check(!$('.lrq-req', fields[1]) && $('.lrq-hint', fields[1]).textContent === 'Default: main', 'the branch field does not show its default');
- const select = $('select', fields[2]);
- check(select && select.value === 'slow' && [...select.options].map(o => o.value).join() === ',fast,slow', 'the mode field does not offer its values with slow given');
- check($('.lrq-type', fields[2]).textContent === 'one of fast, slow', 'the mode field does not say what it takes');
- for (const f of fields) {
-  const input = $('.lrq-input', f);
-  check($('label', f).htmlFor === input.id, 'a field label names no input');
- }
- type($('.lrq-input', fields[0]), 'x');
- type($('.lrq-input', fields[1]), 'dev');
- reply(422, { errors: [{ field: 'task', msg: 'task is too short' }, { field: '', msg: 'the inputs do not agree' }] });
- click(named(form, 'Start the run'));
- await answered({ id: 'in1', values: { task: 'x', branch: 'dev', mode: 'slow' } }, 'the inputs form');
- await until(() => $('.lrq-ferr', fields[0]).textContent === 'task is too short', 'the error under task');
- check($('.lrq-input', fields[0]).getAttribute('aria-invalid') === 'true' && !$('.lrq-input', fields[1]).getAttribute('aria-invalid'), 'the field in error is not marked');
- check($('.lrq-input', fields[0]).value === 'x' && $('.lrq-input', fields[1]).value === 'dev' && select.value === 'slow', 'the form did not keep what was typed');
- check(document.activeElement === $('.lrq-input', fields[0]), 'focus is not on the first field in error');
- check($('.lrq-msg', form).textContent === 'the inputs do not agree', 'the error with no field does not show');
- check(!named(form, 'Start the run').disabled, 'the form stays disabled after a 422');
- await send({ type: 'closed', id: 'in1' });
- check(!card('in1') && $('#requests').hidden, 'a closed request left its form');
-
- // A form takes any schema: an array or an object is a text area that takes
- // JSON, an integer a numeric line and a boolean a menu, and the run's message
- // for a wrong entry shows under the field.
- await send({ type: 'request', request: { id: 'in2', kind: 'inputs', fields: [
-  { name: 'count', schema: { type: 'integer' }, describe: 'integer', required: true },
-  { name: 'ready', schema: { type: 'boolean' }, describe: 'boolean', required: true },
-  { name: 'tags', schema: { type: 'array', items: { type: 'string' } }, describe: 'array of string', required: true },
-  { name: 'meta', schema: { type: 'object' }, describe: 'object', default: '{"a":1}', required: false },
-  { name: 'ratio', schema: { type: 'number' }, describe: 'number', required: false }] } });
- const form2 = card('in2'), ins = $$('.lrq-input', form2);
- check(ins.map(i => i.tagName).join() === 'INPUT,SELECT,TEXTAREA,TEXTAREA,INPUT', 'the controls are ' + ins.map(i => i.tagName));
- check(ins[0].inputMode === 'numeric' && ins[4].inputMode === 'decimal', 'a number does not take the numeric keyboard');
- check([...ins[1].options].map(o => o.value).join() === ',true,false', 'the boolean does not offer true and false');
- type(ins[0], '2');
- ins[1].value = 'true';
- type(ins[2], '["a","b"]');
- type(ins[3], '{"k": 1}');
- reply(422, { errors: [{ field: 'tags', msg: '"x" is not an array' }] });
- click(named(form2, 'Start the run'));
- await answered({ id: 'in2', values: { count: '2', ready: 'true', tags: '["a","b"]', meta: '{"k": 1}', ratio: '' } }, 'the JSON inputs form');
- await until(() => $('.lrq-ferr', $$('.lrq-field', form2)[2]).textContent === '"x" is not an array', 'the message of the schema under tags');
- check(ins[2].value === '["a","b"]', 'the form did not keep the JSON typed');
- await send({ type: 'closed', id: 'in2' });
 
  // A question: its step as a link, a refused answer, then the text.
  await send({ type: 'request', request: { id: 'q1', kind: 'question', step: 'review', path: 'review', ask: 'Ship it?' } });
