@@ -1,0 +1,51 @@
+[metadata]
+spec_version = "0.1.0"
+name = "lanes"
+description = "Two splits: a gate after one sends the run back past it, and a gate in the other sends it back up the line."
+
+[[step.code]]
+kind = "shell"
+description = "Builds the change."
+run = ["true"]
+
+[[step.lint]]
+kind = "shell"
+description = "Lints the change."
+needs = ["code"]
+run = ["true"]
+
+[[step.vet]]
+kind = "shell"
+description = "Vets the change."
+needs = ["code"]
+run = ["true"]
+
+[[step.join]]
+kind = "shell-gate"
+description = "Passes when lint and vet both passed."
+needs = ["lint", "vet"]
+run = ["true"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 2
+
+[[step.docs]]
+kind = "shell-gate"
+description = "Checks the docs."
+needs = ["join"]
+run = ["true"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 2
+
+[[step.notes]]
+kind = "shell"
+description = "Writes the release notes."
+needs = ["join"]
+run = ["true"]
+
+[[step.ship]]
+kind = "shell"
+description = "Ships the change."
+needs = ["docs", "notes"]
+run = ["true"]

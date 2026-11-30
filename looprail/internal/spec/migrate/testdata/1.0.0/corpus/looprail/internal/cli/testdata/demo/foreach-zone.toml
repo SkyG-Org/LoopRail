@@ -1,0 +1,39 @@
+[metadata]
+spec_version = "0.1.0"
+name = "foreach-zone"
+description = "One zone of the foreach demo: drains each of its hosts, runs a canary, and probes it, looping back to the canary when the probe fails. The probe of eu-west/b fails once on purpose."
+
+[inputs.static]
+region = { type = "string", description = "The zone's region.", min_length = 1 }
+zone = { type = "string", description = "The zone.", min_length = 1 }
+
+[[step.hosts]]
+kind = "shell"
+description = "Lists the zone's hosts."
+run = ["sh rollout.sh hosts {{ inputs.region }} {{ inputs.zone }}"]
+
+[step.hosts.outputs]
+hosts = { type = "list", description = "The host names, as plain strings." }
+
+[[step.drain]]
+kind = "shell-gate"
+description = "Drains each host before the new release goes on."
+needs = ["hosts"]
+for_each = "{{ steps.hosts.outputs.hosts }}"
+run = ["sh rollout.sh drain {{ each }}"]
+accept_exit = [0]
+
+[[step.canary]]
+kind = "shell"
+description = "Runs the new release on one host of the zone."
+needs = ["drain"]
+run = ["sh rollout.sh canary {{ inputs.region }} {{ inputs.zone }}"]
+
+[[step.probe]]
+kind = "shell-gate"
+description = "Probes the canary, and sends the zone back to it when the probe fails."
+needs = ["canary"]
+run = ["sh rollout.sh probe {{ inputs.region }} {{ inputs.zone }}"]
+accept_exit = [0]
+on_fail = "canary"
+max_loops = 2

@@ -1,0 +1,34 @@
+[metadata]
+spec_version = "0.1.0"
+name = "rows"
+description = "Lists checks and regions, runs each check, sending the run back to plan when one fails, and rolls out to each region."
+
+[[step.plan]]
+kind = "shell"
+description = "Lists the checks and the regions."
+run = ["true"]
+
+[step.plan.outputs]
+checks = { type = "list", description = "The checks." }
+regions = {
+  type = "list",
+  description = "The regions.",
+  items = { region = { type = "string" } }
+}
+
+[[step.check]]
+kind = "shell-gate"
+description = "Runs one check."
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.checks }}"
+run = ["echo {{ each }}"]
+accept_exit = [0]
+on_fail = "plan"
+max_loops = 1
+
+[[step.region]]
+kind = "looprail"
+description = "Rolls out to one region."
+looprail = "rows-region.toml"
+needs = ["check"]
+for_each = "{{ steps.plan.outputs.regions }}"
