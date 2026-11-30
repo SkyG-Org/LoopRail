@@ -77,7 +77,7 @@ func readLook(dir string, owned bool) (look, bool) {
 	// with no process.
 	if owned {
 		lk.pid, _ = rundir.Owner(dir)
-		if a, err := rundir.ReadActivity(dir); err == nil {
+		if a, err := rundir.ReadNestedActivity(dir); err == nil {
 			lk.open = a.Open
 		}
 	}
