@@ -183,12 +183,12 @@
   function field(f, form) {
     var id = 'lrq-in-' + (++seq), wrap = el('div', 'lrq-field'), lab = el('label', 'lrq-flabel'), described = [];
     lab.htmlFor = id;
-    lab.append(el('code', 'lrq-name', f.name), ' ', el('span', 'lrq-type', f.describe || f.type));
+    lab.append(el('code', 'lrq-name', f.name), ' ', el('span', 'lrq-type', f.describe || ''));
     if (f.required) lab.append(' ', el('span', 'lrq-req', 'required'));
     wrap.append(lab);
     if (f.description) { var d = el('p', 'lrq-desc', f.description); d.id = id + '-d'; described.push(d.id); wrap.append(d); }
     var input, given = f.given !== undefined && f.given !== null ? String(f.given) : '';
-    var values = f.type === 'bool' ? ['true', 'false'] : Array.isArray(f.values) ? f.values : null;
+    var ctl = window.LooprailKit.schema.control(f.schema), values = ctl.kind === 'select' ? ctl.values : null;
     if (values && values.length) {
       input = el('select');
       var none = el('option', '', f.default ? 'Default: ' + f.default : 'Choose a value');
@@ -196,14 +196,14 @@
       input.append(none);
       values.forEach(function (v) { var o = el('option', '', v); o.value = v; input.append(o); });
       if (given && values.indexOf(given) < 0) { var o = el('option', '', given); o.value = given; input.append(o); }
-    } else if (f.type === 'string') {
+    } else if (ctl.kind === 'string' || ctl.kind === 'json') {
       input = el('textarea');
       input.rows = 3;
+      if (ctl.kind === 'json') input.spellcheck = false;
     } else {
       input = el('input');
       input.type = 'text';
-      if (f.type === 'int') input.inputMode = 'numeric';
-      if (f.type === 'float') input.inputMode = 'decimal';
+      if (ctl.mode) input.inputMode = ctl.mode;
     }
     if (f.default && input.tagName !== 'SELECT') {
       input.placeholder = f.default;

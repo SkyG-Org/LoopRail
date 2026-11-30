@@ -11,6 +11,22 @@ interface LooprailKit {
   copy(text: string): Promise<boolean>;
   ready(fn: () => void): void;
   start(): void;
+  schema: LooprailSchema;
+}
+
+// LooprailSchema reads the JSON Schema of an input or a state entry, which
+// the forms and the state view draw from.
+interface LooprailSchema {
+  types(s: any): string[];
+  only(s: any, name: string): boolean;
+  numeric(s: any): boolean;
+  word(v: any): string;
+  choices(s: any): string[] | null;
+  typeWord(s: any): string;
+  control(s: any): { kind: string; values?: string[]; mode?: string };
+  read(s: any, text: string): any;
+  empty(s: any): any;
+  columns(s: any): { name: string; words: string; description: string }[];
 }
 
 interface LooprailTab {

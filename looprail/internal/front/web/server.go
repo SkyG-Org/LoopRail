@@ -18,7 +18,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // message is one server-sent event. Type says which of the other fields it
@@ -505,22 +504,23 @@ func (w *Web) answerInputs(rw http.ResponseWriter, r *http.Request, req *request
 	}
 }
 
-// convert turns the form's text into values as the terminal UI does. An
-// empty field is left out, so the invocation's value or the default holds.
-func convert(inputs []spec.Input, text map[string]string) (map[string]any, []fieldErr) {
+// convert turns the form's text into values by each input's schema, as
+// LRP-0031 reads text. An empty field is left out, so the invocation's value
+// or the default holds.
+func convert(inputs []formInput, text map[string]string) (map[string]any, []fieldErr) {
 	values := map[string]any{}
 	var bad []fieldErr
 	for _, in := range inputs {
-		s, ok := text[in.Name]
+		s, ok := text[in.name]
 		if !ok || s == "" {
 			continue
 		}
-		v, err := in.FromText(s)
+		v, err := in.schema.FromText(s)
 		if err != nil {
-			bad = append(bad, fieldErr{Field: in.Name, Msg: err.Error()})
+			bad = append(bad, fieldErr{Field: in.name, Msg: err.Error()})
 			continue
 		}
-		values[in.Name] = v
+		values[in.name] = v
 	}
 	return values, bad
 }

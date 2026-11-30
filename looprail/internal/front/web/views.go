@@ -3,17 +3,16 @@ package web
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 // runState is what the page's run message is built from, as the model
@@ -249,22 +248,31 @@ type request struct {
 	About string `json:"about,omitempty"`
 
 	// errorsOf are the ids of the replies Errors answer, and inputs the
-	// inputs form's fields as the text a person types is read by.
+	// inputs form's fields, each with the schema the text a person types is
+	// read by.
 	errorsOf []string
-	inputs   []spec.Input
+	inputs   []formInput
 	// confirmed is the confirm event the confirmation shows.
 	confirmed *events.Confirm
 }
 
+// field is an input as the page draws it: its schema, which the page picks
+// the control from, and the one line that says what to enter.
 type field struct {
-	Name        string   `json:"name"`
-	Type        string   `json:"type"`
-	Describe    string   `json:"describe"`
-	Description string   `json:"description,omitempty"`
-	Required    bool     `json:"required"`
-	Values      []string `json:"values,omitempty"`
-	Default     string   `json:"default,omitempty"`
-	Given       string   `json:"given,omitempty"`
+	Name        string         `json:"name"`
+	Schema      map[string]any `json:"schema,omitempty"`
+	Describe    string         `json:"describe"`
+	Description string         `json:"description,omitempty"`
+	Required    bool           `json:"required"`
+	Default     string         `json:"default,omitempty"`
+	Given       string         `json:"given,omitempty"`
+}
+
+// formInput is an input of the inputs form, with the schema its text is read
+// by.
+type formInput struct {
+	name   string
+	schema *schema.Schema
 }
 
 type fieldErr struct {
@@ -560,7 +568,7 @@ func (w *Web) requestOf(r *model.Request) *request {
 	}
 	for _, f := range r.Fields {
 		v.Fields = append(v.Fields, w.fieldOf(f))
-		v.inputs = append(v.inputs, spec.Input{Name: f.Name, Decl: declOf(f)})
+		v.inputs = append(v.inputs, formInput{name: f.Name, schema: schemaOf(f.Schema)})
 	}
 	for _, e := range r.Errors {
 		v.Errors = append(v.Errors, fieldErr{Field: e.Field, Msg: e.Message})
@@ -572,20 +580,66 @@ func (w *Web) requestOf(r *model.Request) *request {
 // fieldOf is the inputs form's field for the input f, as the inputs event
 // declares it, with what the invocation gave. w.mu must be held.
 func (w *Web) fieldOf(f events.Field) field {
-	out := field{Name: f.Name, Type: f.Type, Describe: term.Describe(declOf(f)), Description: f.Description, Required: f.Default == nil, Values: f.Values}
+	out := field{Name: f.Name, Schema: f.Schema, Describe: schemaOf(f.Schema).Describe(), Description: f.Description, Required: f.Default == nil}
 	if f.Default != nil {
-		out.Default = fmt.Sprint(f.Default)
+		out.Default = textOf(f.Default)
 	}
 	if v, ok := w.given[f.Name]; ok && v != nil {
-		out.Given = fmt.Sprint(v)
+		out.Given = textOf(v)
 	}
 	return out
 }
 
-// declOf is the declaration of the input the inputs event's field f shows.
-func declOf(f events.Field) spec.Decl {
-	return spec.Decl{Type: f.Type, Description: f.Description, Default: f.Default, Values: f.Values, MinLength: f.MinLength,
-		MaxLength: f.MaxLength, Min: f.Min, Max: f.Max}
+// schemaOf is the schema an event carries for an input. An event that
+// carries none, or one the load rules refuse, gives the schema that takes any
+// value.
+func schemaOf(table map[string]any) *schema.Schema {
+	if table != nil {
+		if s, problems := schema.Parse(plain(table)); len(problems) == 0 {
+			return s
+		}
+	}
+	s, _ := schema.Parse(map[string]any{})
+	return s
+}
+
+// plain is a decoded event value with its numbers as the schema package reads
+// them: a whole number as int64 and any other as float64, where the events'
+// decoder gives json.Number.
+func plain(v any) any {
+	switch t := v.(type) {
+	case json.Number:
+		if i, err := t.Int64(); err == nil {
+			return i
+		}
+		f, _ := t.Float64()
+		return f
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			out[k] = plain(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = plain(e)
+		}
+		return out
+	}
+	return v
+}
+
+// textOf is a value as the text a person edits: a string as it is, an array
+// or an object as JSON.
+func textOf(v any) string {
+	switch v.(type) {
+	case []any, map[string]any:
+		if b, err := json.Marshal(v); err == nil {
+			return string(b)
+		}
+	}
+	return confirm.ValueText(v)
 }
 
 func limitsOf(limits map[string]events.Limit) map[string]limitView {
