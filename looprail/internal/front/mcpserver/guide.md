@@ -212,7 +212,7 @@ needs = ["approve"]
 run = ["git tag v{{ inputs.version }}"]
 ```
 
-- `[metadata]` declares the spec the file is written for in `spec_version`, with its `name` and `description`. When `validate_looprail` reports a file of another spec major (`spec-major`), call `get_looprail_migration` with `file` for the guides that move it to the spec this looprail reads, change the file as they say, and validate it again.
+- `[metadata]` declares the spec the file is written for in `spec_version`, with its `name` and `description`. When `validate_looprail` reports a file of another spec major (`spec-major`), call `get_looprail_migration` with `file`: it says which steps are automatic for that file, each place left by hand with its line and guide step, and the guides that move it to the spec this looprail reads. For a file of an older major, `migrate_looprail` with `file` answers with the diff of the automatic steps and changes nothing; once the user agrees, call it with `write: true` to write the file and every looprail it runs. Change what is left by hand as the guides say, and validate the file again. `start_looprail` refuses a file that is, or runs, a file of an older major, and names the `migrate_looprail` call.
 - Each step is `[[step.<name>]]` with a `kind`: `shell`, `shell-gate`, `agent`, `agent-gate`, `decision-model`, `human`, `api`, `mcp` or `looprail`, which runs another looprail file.
 - `needs` orders the steps; steps with nothing between them run at the same time.
 - Every static input, step and declared output has a `description`, one sentence on what it is for; a file that leaves one out does not load.
