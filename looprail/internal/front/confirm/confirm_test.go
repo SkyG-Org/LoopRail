@@ -13,9 +13,9 @@ import (
 func event(t *testing.T) *events.Confirm {
 	t.Helper()
 	line, err := events.Decode([]byte(`{"event":"confirm","file":"wf.toml","inputs":[` +
-		`{"name":"task","type":"string","value":"fix","source":"given"},` +
-		`{"name":"count","type":"int","min":1,"default":2,"value":2,"source":"default"},` +
-		`{"name":"mode","type":"enum","values":["fast","slow"],"source":"required"}],` +
+		`{"name":"task","schema":{"type":"string"},"value":"fix","source":"given"},` +
+		`{"name":"count","default":2,"schema":{"type":"integer","minimum":1},"value":2,"source":"default"},` +
+		`{"name":"mode","schema":{"enum":["fast","slow"]},"source":"required"}],` +
 		`"agents":[{"name":"coder","models":["claude opus","codex gpt-5"]},{"name":"reviewer","models":["claude sonnet"]}],` +
 		`"limits":[{"key":"shell","max":4,"source":"file"},{"key":"agent.x","source":"none"}],` +
 		`"kinds":[{"key":"agent","max":30,"source":"default"}]}`))
@@ -148,5 +148,41 @@ func TestTheSummaryLinesSayModelsByNameAndLimitsByScope(t *testing.T) {
 	}
 	if d.ModelName(d.Ev.Agents[0]) != "codex gpt-5" {
 		t.Errorf("the model is %q", d.ModelName(d.Ev.Agents[0]))
+	}
+}
+
+func schemaEvent(t *testing.T) *events.Confirm {
+	t.Helper()
+	line, err := events.Decode([]byte(`{"event":"confirm","file":"wf.toml","inputs":[` +
+		`{"name":"tags","schema":{"type":"array","items":{"type":"string"}},"value":["a","b"],"source":"given"},` +
+		`{"name":"opts","schema":{"type":"object"},"value":{"deep":true},"source":"given"},` +
+		`{"name":"flag","schema":{"type":"boolean"},"value":false,"source":"given"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return line.Value.(*events.Confirm)
+}
+
+func TestAnArrayAndAnObjectAreShownAndEnteredAsJSON(t *testing.T) {
+	d := New(schemaEvent(t))
+	if got := d.Text.Inputs; got["tags"] != `["a","b"]` || got["opts"] != `{"deep":true}` || got["flag"] != "false" {
+		t.Fatalf("inputs %v", got)
+	}
+	d.Set("tags", `["x","y","z"]`)
+	ch, errs := d.Choice()
+	if len(errs) > 0 {
+		t.Fatalf("errors %v", errs)
+	}
+	if got := fmt.Sprint(ch.Inputs["tags"]); got != "[x y z]" {
+		t.Errorf("tags %v", ch.Inputs["tags"])
+	}
+	d.Set("tags", `["x", 2]`)
+	d.Set("flag", "1")
+	d.Check()
+	if got := d.Errors["tags"]; got != `[1]: 2 is not a string` {
+		t.Errorf("tags error %q", got)
+	}
+	if got := d.Errors["flag"]; got != "1 is not true or false" {
+		t.Errorf("flag error %q", got)
 	}
 }
