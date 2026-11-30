@@ -4,7 +4,7 @@
 
 Derived inputs, and the defaults of static ones. Every rule is in the [index of load rules](README.md).
 
-<a id="default"></a>**`default`**: An input's `default` is of the wrong type, or outside its bounds or its `values`. The example [`bad-default`](../inputs.md#example-bad-default) fails with `inputs.static.slug.default: "too long" is 8 characters, above max_length 4`. This file fails with `state.passes.default: 1.5 is not a whole number`:
+<a id="default"></a>**`default`**: The `default` of an input or a state entry is of the wrong type, or outside its bounds or its `values`. The example [`bad-default`](../inputs.md#example-bad-default) fails with `inputs.static.slug.default: "too long" is 8 characters, above maxLength 4`. This file fails with `state.passes.default: 1.5 is not a whole number`:
 
 ```toml
 [metadata]

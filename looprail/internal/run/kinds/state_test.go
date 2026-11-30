@@ -172,10 +172,10 @@ run = ["cp $LOOPRAIL_STATE `+seen+`"]
 
 func TestABadStateLineFailsTheStepAtItsCommand(t *testing.T) {
 	for _, tt := range []struct{ line, want string }{
-		{"errors=oops", "line 2: state errors: a list is written as JSON"},
-		{`errors+={"file": "a.go"}`, "line 2: state errors is a list: item 0 has no message"},
+		{"errors=oops", `line 2: state errors: "oops" is not an array`},
+		{`errors+={"file": "a.go"}`, "line 2: state errors is an array: [0]: has no message"},
 		{"passes=many", `line 2: state passes: "many" is not a whole number`},
-		{"passes+=1", "line 2: state passes is an int, and only a list takes append"},
+		{"passes+=1", "line 2: state passes is a whole number, and only a list takes append"},
 		{"nope=1", "line 2: state nope is not declared; the looprail declares errors, passes"},
 		{"no equals sign", `line 2: "no equals sign" is not KEY=value or KEY+=value`},
 	} {
@@ -321,9 +321,9 @@ brief = "brief.md"
 		isErr bool
 		has   string
 	}{
-		{true, `state errors is a list: "oops" is not a list`},
+		{true, `state errors is an array: "oops" is not an array`},
 		{false, `"file":"a.go"`},
-		{true, "state errors is a list: item 0 has no message"},
+		{true, "state errors is an array: [1]: has no message"},
 		{false, `"value":4`},
 		{false, `"value":4`},
 		{false, `"passes":4`},
@@ -401,7 +401,7 @@ accept = "yes"
 		t.Errorf("the gate changed the state: %v", st.last())
 	}
 	slices.Sort(prompts)
-	if len(prompts) != 2 || prompts[0] != "" || !strings.Contains(prompts[1], "- errors: a JSON array of objects") || !strings.Contains(prompts[1], StateAppendTool) {
+	if len(prompts) != 2 || prompts[0] != "" || !strings.Contains(prompts[1], "- errors: matches the JSON Schema {\"items\"") || !strings.Contains(prompts[1], StateAppendTool) {
 		t.Errorf("prompts %q, want the agent's alone to list the state and the tools", prompts)
 	}
 }

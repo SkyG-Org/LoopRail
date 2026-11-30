@@ -190,8 +190,9 @@ func TestTheDesignCarriesTheStateAndWhatStepsTakeOfIt(t *testing.T) {
 	f := loadFiles(t, [2]string{"main.toml", stateMain}, [2]string{"child.toml", stateChild}, [2]string{"grand.toml", stateGrand})
 	d := Of(f, f.Dir)
 	want := []events.DesignState{
-		{Name: "passes", Type: "int", Description: "How many passes ran."},
-		{Name: "mode", Type: "enum", Description: "How hard to look.", Default: "quick", Values: []string{"quick", "deep"}},
+		{Name: "passes", Type: "int", Description: "How many passes ran.", Schema: map[string]any{"type": "integer"}},
+		{Name: "mode", Type: "enum", Description: "How hard to look.", Default: "quick", Values: []string{"quick", "deep"},
+			Schema: map[string]any{"type": "string", "enum": []any{"quick", "deep"}}},
 	}
 	if !reflect.DeepEqual(d.State, want) {
 		t.Errorf("state %+v", d.State)
@@ -214,12 +215,16 @@ func TestTheDesignCarriesTheStateAndWhatStepsTakeOfIt(t *testing.T) {
 	}
 	runs := steps["child"].Runs
 	wantChild := []events.DesignState{{Name: "errors", Type: "list", Description: "The errors not yet fixed.",
-		Items: []events.DesignItem{{Name: "file", Type: "string"}, {Name: "message", Type: "string", Description: "What is wrong."}}}}
+		Items: []events.DesignItem{{Name: "file", Type: "string"}, {Name: "message", Type: "string", Description: "What is wrong."}},
+		Schema: map[string]any{"type": "array", "items": map[string]any{"type": "object", "required": []any{"file", "message"}, "properties": map[string]any{
+			"file":    map[string]any{"type": "string"},
+			"message": map[string]any{"type": "string", "description": "What is wrong."},
+		}}}}}
 	if !reflect.DeepEqual(runs.State, wantChild) || !reflect.DeepEqual(runs.StateOutputs, map[string]string{"open": "errors"}) {
 		t.Errorf("child runs %+v", runs)
 	}
 	grand := steps["child/grand"].Runs
-	if !reflect.DeepEqual(grand.State, []events.DesignState{{Name: "count", Type: "int", Description: "How many.", Default: int64(3)}}) ||
+	if !reflect.DeepEqual(grand.State, []events.DesignState{{Name: "count", Type: "int", Description: "How many.", Default: int64(3), Schema: map[string]any{"type": "integer"}}}) ||
 		!reflect.DeepEqual(grand.StateOutputs, map[string]string{"count": "count"}) {
 		t.Errorf("grand runs %+v", grand)
 	}

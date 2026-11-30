@@ -129,7 +129,7 @@ run = ["echo {{ inputs.slug }}"]
 ```
 
 ```
-inputs.static.slug.default: "too long" is 8 characters, above max_length 4
+inputs.static.slug.default: "too long" is 8 characters, above maxLength 4
 ```
 
 <a id="example-derived-from-step"></a>**A derived input may reference only static inputs.** (`derived-from-step`) Fails to load, breaking [`derived-ref`](rules/inputs.md#derived-ref):

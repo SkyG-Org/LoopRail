@@ -64,7 +64,7 @@ func TestListScopes(t *testing.T) {
 	}
 	entry, _ := json.Marshal(res.Looprails[0])
 	want := `{"name":"good","description":"Says hello.","scope":"project","file":` + strconv.Quote(good) +
-		`,"inputs":[{"name":"who","type":"string","description":"Who to greet.","min_length":1},{"name":"loud","type":"bool","description":"Whether to shout.","default":false}]` +
+		`,"inputs":[{"name":"who","type":"string","description":"Who to greet.","min_length":1,"schema":{"minLength":1,"type":"string"}},{"name":"loud","type":"bool","description":"Whether to shout.","default":false,"schema":{"type":"boolean"}}]` +
 		`,"steps":[{"name":"hello","kind":"shell","description":"Greets them."}]}`
 	if string(entry) != want {
 		t.Errorf("project entry %s\nwant %s", entry, want)

@@ -55,7 +55,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`unknown-field`](file.md#unknown-field) | [the file](file.md) | The file sets a field the format does not have. | yes |
 | [`whole-number`](file.md#whole-number) | [the file](file.md) | A field that takes a whole number holds a fraction, such as `max_loops = 2.5`, an infinity or NaN, or a value that is not a number. | yes |
 | [`whole-number-range`](file.md#whole-number-range) | [the file](file.md) | A field that takes a whole number holds a float of 2^53 or more, such as `max_loops = 1e300`, which the loader cannot hold exactly. | no |
-| [`default`](inputs.md#default) | [inputs](inputs.md) | An input's `default` is of the wrong type, or outside its bounds or its `values`. | no |
+| [`default`](inputs.md#default) | [inputs](inputs.md) | The `default` of an input or a state entry is of the wrong type, or outside its bounds or its `values`. | no |
 | [`derived-ref`](inputs.md#derived-ref) | [inputs](inputs.md) | A derived input references anything but a static input. | no |
 | [`derived-shares-name`](inputs.md#derived-shares-name) | [inputs](inputs.md) | A derived input is named like a static input. | no |
 | [`bound-order`](types.md#bound-order) | [types](types.md) | `min` exceeds `max`. | no |
@@ -164,13 +164,13 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`expr-number`](when.md#expr-number) | [`when`](when.md) | A number in `when` does not parse. | no |
 | [`expr-paren`](when.md#expr-paren) | [`when`](when.md) | A `(` in `when` has no closing `)`. | no |
 | [`when-compare-types`](when.md#when-compare-types) | [`when`](when.md) | `==` or `!=` compares two values whose types are known and differ. | no |
-| [`when-enum-value`](when.md#when-enum-value) | [`when`](when.md) | An enum is compared with a string that is not one of its values. | no |
+| [`when-enum-value`](when.md#when-enum-value) | [`when`](when.md) | A value whose schema has `enum` or `const` is compared with a string that is not one of them. | no |
 | [`when-form`](when.md#when-form) | [`when`](when.md) | `when` is not exactly one `{{ }}`. | no |
 | [`when-not-bool`](when.md#when-not-bool) | [`when`](when.md) | `when` is known not to be true or false. | no |
 | [`when-operand`](when.md#when-operand) | [`when`](when.md) | `!`, `&&` or `\|\|` has an operand known not to be true or false. | no |
 | [`each-field-parts`](for-each.md#each-field-parts) | [`for_each`](for-each.md) | A reference goes past an item field that has no fields. | no |
 | [`each-outside`](for-each.md#each-outside) | [`for_each`](for-each.md) | A step without `for_each` references `each`. | no |
-| [`for-each-not-list`](for-each.md#for-each-not-list) | [`for_each`](for-each.md) | `for_each` references something that is not a list. | no |
+| [`for-each-not-list`](for-each.md#for-each-not-list) | [`for_each`](for-each.md) | `for_each` references something that is not an array. | no |
 | [`for-each-outputs`](for-each.md#for-each-outputs) | [`for_each`](for-each.md) | A reference names one output of a for_each step, whose outputs are a list. | no |
 | [`for-each-single`](for-each.md#for-each-single) | [`for_each`](for-each.md) | `for_each` is not one reference. | no |
 | [`no-such-item-field`](for-each.md#no-such-item-field) | [`for_each`](for-each.md) | A reference names an item field the items are known not to have. | no |
