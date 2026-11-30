@@ -325,46 +325,102 @@ func TestAHarnessThatExitsAtOnceFailsToStart(t *testing.T) {
 	}
 }
 
+// A call a read-only session may not make is rejected, and the agent goes on
+// and answers: up to gateRefusals of them, each listed in the turn.
 func TestReadOnlyRefusesAllButReading(t *testing.T) {
-	s, stderr, err := start(t, "", true, "-edit", "-ask-times", fmt.Sprint(gateRefusals), "-reply", "{}")
+	for _, times := range []int{1, 3, gateRefusals} {
+		t.Run(fmt.Sprintf("%d refused", times), func(t *testing.T) {
+			s, stderr, err := start(t, "", true, "-edit", "-ask-times", fmt.Sprint(times), "-reply", "{}")
+			if err != nil {
+				t.Fatal(err)
+			}
+			turn, err := s.Prompt(context.Background(), "review")
+			if err != nil {
+				t.Fatalf("%d refused calls ended the turn: %v", times, err)
+			}
+			if !strings.Contains(turn.Text, "{}") {
+				t.Errorf("last message %q", turn.Text)
+			}
+			if n := strings.Count(stderr.String(), `looprail: refused "Edit main.go": a gate may only read, search and fetch`); n != times {
+				t.Errorf("%d refusals logged, want %d: %s", n, times, stderr)
+			}
+			if len(turn.Refused) != times || turn.Refused[0].Tool != `"Edit main.go"` || !strings.Contains(turn.Refused[0].Why, "may only read, search and fetch") {
+				t.Errorf("the turn lists %+v, want %d calls", turn.Refused, times)
+			}
+		})
+	}
+}
+
+// An agent that keeps asking for refused calls ends the turn once it asked
+// for more than gateRefusals, with an error that lists them.
+func TestReadOnlyEndsTheTurnPastTheRefusalLimit(t *testing.T) {
+	s, stderr, err := start(t, "", true, "-edit", "-ask-times", fmt.Sprint(gateRefusals+1), "-reply", "{}")
 	if err != nil {
 		t.Fatal(err)
 	}
+	began := time.Now()
 	turn, err := s.Prompt(context.Background(), "review")
-	if err != nil {
-		t.Fatalf("%d refused calls ended the turn: %v", gateRefusals, err)
+	var perr *PermissionError
+	if !errors.As(err, &perr) || !strings.Contains(err.Error(), "may only read, search and fetch") || len(perr.Calls) != gateRefusals+1 {
+		t.Fatalf("err %v", err)
 	}
-	if !strings.Contains(turn.Text, "{}") {
-		t.Errorf("last message %q", turn.Text)
+	if len(turn.Refused) != gateRefusals+1 || !strings.Contains(stderr.String(), "so the turn ends") {
+		t.Errorf("the turn lists %d calls: %s", len(turn.Refused), stderr)
 	}
-	if n := strings.Count(stderr.String(), `looprail: refused "Edit main.go": a gate may only read, search and fetch`); n != gateRefusals {
-		t.Errorf("%d refusals logged, want %d: %s", n, gateRefusals, stderr)
+	if time.Since(began) > 10*time.Second {
+		t.Errorf("the refusal took %v", time.Since(began))
 	}
-	path := filepath.Join(t.TempDir(), "f")
+}
+
+// A call that runs although it was rejected, or that was never asked for,
+// cannot be taken back, and counts as a refused one.
+func TestReadOnlyCountsACallThatRanAnyway(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		flags []string
+		want  int
 	}{
-		{"started without asking", []string{"-call", "edit"}},
-		{"run although refused", []string{"-edit", "-run-anyway"}},
-		{"asked for past the refusal limit", []string{"-edit", "-ask-times", fmt.Sprint(gateRefusals + 1)}},
-		{"a file written", []string{"-write", path}},
+		{"started without asking", []string{"-call", "edit"}, 1},
+		{"run although refused", []string{"-edit", "-run-anyway"}, 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _, err := start(t, "", true, append(tt.flags, "-reply", "{}")...)
 			if err != nil {
 				t.Fatal(err)
 			}
-			began := time.Now()
-			_, err = s.Prompt(context.Background(), "review")
-			var perr *PermissionError
-			if !errors.As(err, &perr) || !strings.Contains(err.Error(), "may only read, search and fetch") {
-				t.Errorf("err %v", err)
+			turn, err := s.Prompt(context.Background(), "review")
+			if err != nil || !strings.Contains(turn.Text, "{}") {
+				t.Fatalf("turn %q, err %v", turn.Text, err)
 			}
-			if time.Since(began) > 10*time.Second {
-				t.Errorf("the refusal took %v", time.Since(began))
+			if len(turn.Refused) != tt.want || !turn.Refused[0].Ran || !strings.Contains(turn.Refused[0].Why, "ran without being allowed") {
+				t.Errorf("the turn lists %+v", turn.Refused)
 			}
 		})
+	}
+	s, _, err := start(t, "", true, "-edit", "-run-anyway", "-ask-times", fmt.Sprint(gateRefusals+1), "-reply", "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var perr *PermissionError
+	if _, err := s.Prompt(context.Background(), "review"); !errors.As(err, &perr) {
+		t.Errorf("calls that ran past the limit ended the turn with %v", err)
+	}
+}
+
+// A refused write is an error for the agent, which goes on, and the file is
+// never written.
+func TestReadOnlyWriteDoesNotEndTheTurn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	s, _, err := start(t, "", true, "-write", path, "-reply", "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := s.Prompt(context.Background(), "review")
+	if err != nil || !strings.Contains(turn.Text, "{}") {
+		t.Fatalf("turn %q, err %v", turn.Text, err)
+	}
+	if len(turn.Refused) != 1 || turn.Refused[0].Tool != "writing "+path {
+		t.Errorf("the turn lists %+v", turn.Refused)
 	}
 	if _, err := os.Stat(path); err == nil {
 		t.Error("the gate wrote the file")
