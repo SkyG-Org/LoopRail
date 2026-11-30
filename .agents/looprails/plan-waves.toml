@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "plan_waves"
-description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan, hands it back as one JSON string per wave and, when asked, files it as a parent issue with a sub-issue per wave and per task."
+description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan, hands it back as one JSON string per wave and, when asked, files it as a parent issue, or under the open issue it was given, with a sub-issue per wave and per task."
 spec_version = "1.0.0"
 
 [config]
@@ -25,6 +25,11 @@ create_issue = {
   description = "Whether to file the plan as a new GitHub issue with a sub-issue per wave and per task.",
   schema = { type = "boolean" },
   default = false
+}
+parent = {
+  description = "With create_issue, the number of the open GitHub issue to nest the waves under, which is the same as issue: no new parent issue is filed, each wave becomes a sub-issue of it, and its body gains the list of waves. 0 files a new parent.",
+  schema = { type = "integer", minimum = 0 },
+  default = 0
 }
 
 [limits.agent.claude-agent-acp]
@@ -194,11 +199,11 @@ outputs = {
 
 [[step.list]]
 kind = "shell"
-description = "Lists the issues that file the plan, a parent, one per wave and one per task, and empties the state's filed, when create_issue is set."
+description = "Lists the issues that file the plan, a parent unless the waves nest under the given issue, one per wave and one per task, and empties the state's filed, when create_issue is set."
 needs = ["print"]
 when = "{{ inputs.create_issue }}"
 run = [
-  "looprail-dev scope issues {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS"
+  "looprail-dev scope issues {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} --parent {{ inputs.parent }} > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
   items = {
@@ -248,7 +253,7 @@ description = "Makes each wave's issue a sub-issue of the parent and each task's
 needs = ["file"]
 when = "{{ inputs.create_issue }}"
 run = [
-  "looprail-dev scope link {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS"
+  "looprail-dev scope link {{ steps.read.outputs.source }} --title {{ steps.planner.outputs.title }} --summary {{ steps.planner.outputs.summary }} --parent {{ inputs.parent }} > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
   url = {
@@ -272,3 +277,7 @@ from = "{{ steps.planner.outputs.title }}"
 [outputs.summary]
 description = "How the work was split and why, in a few sentences."
 from = "{{ steps.planner.outputs.summary }}"
+
+[outputs.waves]
+description = "With create_issue, the task issues the plan was filed as, commas between tasks and semicolons between waves, such as 16,17;19,20,21."
+from = "{{ steps.issues.outputs.waves }}"
