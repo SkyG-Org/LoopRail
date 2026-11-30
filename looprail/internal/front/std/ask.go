@@ -221,6 +221,9 @@ func (s *Std) take(key string, ans engine.Answer) (w *waiter, wasID bool, bad *e
 		if len(w.choices) == 0 {
 			e.Message = fmt.Sprintf("question %s offers no choices; answer it with text", w.id)
 		}
+		if w.agent {
+			e.ID = w.id
+		}
 		return nil, false, &e
 	}
 	if !w.agent && ans.Values != nil {
