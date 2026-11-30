@@ -2,8 +2,9 @@
 // #requests, in the order they arrived, with the failure bar, one slim row
 // per failed step that the run waits on (its step, its error on one line,
 // a chip for where the run's operator is with it, and Open), and a card per
-// other open request: the review of a new run, which live-confirm.js
-// draws, the inputs form, a step's question (a button per choice it
+// other open request but the offer to update the files, which
+// live-migrate.js draws in the same panel: the review of a new run, which
+// live-confirm.js draws, the inputs form, a step's question (a button per choice it
 // offers, and a question a step's agent asks as live-ask.js draws it), a
 // checkpoint to continue from, or a run to proceed with. Only a question
 // that carries its failure is a failure. A row opens the failure modal
@@ -65,6 +66,9 @@
   // none.
   function isFailure(r) { return r.kind === 'question' && !r.about && !!r.failure; }
   function isOperatorQueue(r) { return r.kind === 'question' && r.about === 'operator_queue'; }
+  // The offer to update the files is live-migrate.js's to draw.
+  function isMigrate(r) { return r.kind === 'migrate'; }
+  function migrates() { return window.looprailMigrate || null; }
 
   // askedBy names who asks a question: the operator, or the step.
   function askedBy(r, said) { return isOperatorQueue(r) ? el('p', 'lrq-from', 'The run ended, and its operator ' + said) : stepLink(r, said); }
@@ -332,7 +336,7 @@
 
   function paint() {
     if (!box) return;
-    var open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set(), fresh = null;
+    var open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r) && !isMigrate(r); }), ids = new Set(), fresh = null;
     others.forEach(function (r) {
       ids.add(r.id);
       var c = cards.get(r.id);
@@ -345,7 +349,7 @@
     heading.textContent = others.length === 1 ? 'The run asks' : 'The run asks ' + others.length + ' things';
     heading.hidden = list.hidden = !others.length;
     paintBar(fs);
-    box.hidden = open.length === 0;
+    box.hidden = open.length === 0 && !(migrates() && migrates().shows());
     if (fresh && window.looprailConfirm && document.activeElement === document.body) window.looprailConfirm.focusStart(fresh);
     // A failure the page has not seen opens the modal, unless a modal is open.
     var f = failing();
