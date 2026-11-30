@@ -992,7 +992,8 @@ def "test every commit looprail-dev makes takes its message from commit-message,
 
 def "test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it" [] {
   hide-env --ignore-errors LOOPRAIL_CURRENT_RUN_DIR
-  let top = repo
+  # Resolved, as git shows it: a run's TMPDIR can be a symlink.
+  let top = repo | path expand
   let cache = ^mktemp -d -t looprail-cache.XXXXXX | str trim
   with-env { XDG_CACHE_HOME: $cache } {
     let dir = scratch-dir $top
