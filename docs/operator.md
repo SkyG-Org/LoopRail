@@ -31,7 +31,7 @@ model = "sonnet"
 agent = { name = "watcher" }
 ```
 
-The agent is a named agent: `agent = { name = "<name>" }` is all an `[operator]` takes, and the inline agent is gone since spec 1.0.0.
+The agent is a named agent: `agent = { name = "<name>" }` is all an `[operator]` takes.
 
 - `enabled = false` turns it off again without removing the table.
 - `brief` adds instructions to the default [brief](glossary.md#brief) that ships with looprail. It does not replace it.
