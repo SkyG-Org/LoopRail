@@ -33,7 +33,7 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | `step` | A step, or one item of a for_each step, changed state. |
 | `state` | A run's [state] started or changed. |
 | `question` | A human step, a failover or a step's agent asks a person. |
-| `closed` | A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. |
+| `closed` | A question no longer waits: an answer that carries an id, or any answer to an agent's question, answered it, or the run stopped waiting, as when the run is cancelled or killed. |
 | `operator` | The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step, or, once the run ended with turns still queued, it asked whether to finish them and heard the answer. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md. |
 | `operator_work` | Only a run with an operator: each time one of the operator's running turns or its queue changes. |
 | `operator_turn` | Only a run with an operator: a turn ended, or a person stopped it while it waited. |
@@ -600,7 +600,7 @@ A run's [state] started or changed. Only a looprail that declares [state] sends 
 
 ### `question`
 
-A human step, a failover or a step's agent asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix. A question with about set is about no step, and its step is empty: about operator_queue is the run's operator asking, once the run ended and its result was recorded, whether to finish the turns it still has queued, the choices finish and close, before the done event. Answered close, or not answered in 30 seconds, the operator closes as a run with no question does. A question with source agent is one a step's agent asks: kind says the shape of the answer it wants, with options, schema, default and attachments, and proposal the answer the run's operator proposes, sent again under the same id once it has one. Its ask and choices stay as the agent's question fills them, so a client that reads only those can still answer it. Answered by its step name, with no reply id, it is followed by a closed event all the same.
+A human step, a failover or a step's agent asks a person. id is q1, q2, ... in the order the run asks, unique within the run. A failover's question carries failure and the choices retry, skip and stop, or skip and stop once the step spent its max_retries, with feedback (while retries are left) and ask after them when a failed gate's on_fail target, or the gate itself, names an agent whose session is live; a human step's carries the choices it declares. An answer to a failover that names no offered action is refused and the question asked again. A client that reads neither still gets an ask it can answer with text: a failover's ends in Continue, or stop? A question whose id already waits replaces it: the run's operator sends a failure's question again with its response in failure.operator and, when it proposes a fix step, the choice fix, and an answer is checked against the choices of the latest one. A client that keeps only the first still gets an answer accepted, but not fix. A question with about set is about no step, and its step is empty: about operator_queue is the run's operator asking, once the run ended and its result was recorded, whether to finish the turns it still has queued, the choices finish and close, before the done event. Answered close, or not answered in 30 seconds, the operator closes as a run with no question does. A question with source agent is one a step's agent asks: kind says the shape of the answer it wants, with options, schema, default and attachments, and proposal the answer the run's operator proposes, sent again under the same id once it has one. Its ask and choices stay as the agent's question fills them, so a client that reads only those can still answer it. Answered with no reply id, it is followed by a closed event all the same.
 
 ```json
 {
@@ -682,7 +682,7 @@ A human step, a failover or a step's agent asks a person. id is q1, q2, ... in t
 
 ### `closed`
 
-A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. An answer without an id is followed by none, so a client that sends no id reads the events it always has. A later answer to it gets not waiting.
+A question no longer waits: an answer that carries an id, or any answer to an agent's question, answered it, or the run stopped waiting, as when the run is cancelled or killed. An answer without an id to any other question is followed by none, so a client that sends no id reads the events it always has. A later answer to it gets not waiting.
 
 ```json
 {
@@ -696,7 +696,7 @@ A question no longer waits: an answer that carries an id answered it, or the run
 | --- | --- | --- |
 | `event` | string | Always closed. |
 | `id` | string | The question's id. |
-| `reply` | string | The id the answer that answered it carried. Absent when the run stopped waiting for it. |
+| `reply` | string | The id the answer that answered it carried. Absent when the run stopped waiting for it, or when the answer that closed an agent's question carried none. |
 
 ### `operator`
 
