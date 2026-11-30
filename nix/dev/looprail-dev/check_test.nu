@@ -581,6 +581,8 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   edit $top looprail/looprail.schema.json "What it does." "One sentence on what it does."
   edit $top looprail/internal/spec/since.go "The table." "The since table."
   assert equal (do $problems) "" "a change to wording alone is no format change"
+  edit $top looprail/looprail.schema.json "{\"type\": \"string\"," "{\"additionalProperties\": true, \"type\": \"string\","
+  assert equal (do $problems) "" "additionalProperties: true, the default, is no format change"
   edit $top looprail/internal/spec/since.go "1: {\"metadata\"}" "1: {\"metadata\"}, 2: {\"step.timeout\"}"
   let none = do $problems
   assert str contains $none "These files changed the looprail file format:\n  looprail/internal/spec/since.go"
