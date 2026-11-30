@@ -52,6 +52,29 @@ export def add-worktree [branch: string, root: string, base: string] {
   $path
 }
 
+# Makes a checkout of REF at PATH on a detached HEAD, with no branch, or moves
+# the one an earlier run made there to REF, and returns PATH. Fetches main, and
+# REF's branch too when it is another origin/<branch>. Any other folder there,
+# or a worktree on a branch, is an error. `main worktree remove` removes it.
+export def add-detached-worktree [path: string, ref: string = "origin/main"] {
+  fetch-remote-ref $ref
+  let target = $path | path expand
+  if ($target | path exists) {
+    let found = worktrees-at $target
+    if ($found | is-empty) {
+      error make --unspanned { msg: $"($path) exists and is not a worktree of this repo" }
+    }
+    if ($found.0.branch | is-not-empty) {
+      error make --unspanned { msg: $"($path) is a worktree on ($found.0.branch), not a detached checkout" }
+    }
+    git-locked -C $path checkout --quiet --detach $ref | ignore
+    print --stderr $"Reusing ($path), now at ($ref)."
+  } else {
+    git-locked worktree add --quiet --detach $path $ref | ignore
+  }
+  $path
+}
+
 # Make the worktree ROOT/<sanitized BRANCH> on a new branch BRANCH from origin/main.
 #
 # Fetches main first. --base starts the branch from another commit or branch
@@ -83,8 +106,9 @@ export def "main worktree add" [
 # as the ticket branch a change was merged into, and fetches it too. The branch
 # is then deleted only while it is still at that commit, so nothing unmerged is
 # lost, and nothing is forced, and its settings, the recorded ticket with them,
-# go with it. The local main and the main checkout are never
-# read or moved.
+# go with it. A checkout on a detached HEAD has no branch to check or delete,
+# and is removed. The local main and the main checkout are never read or
+# moved.
 export def "main worktree remove" [
   path: string # the worktree's folder
   --into: string = "origin/main" # the remote branch the branch must be merged into
