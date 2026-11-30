@@ -392,7 +392,7 @@ func parseOutputs(data []byte, decls map[string]*spec.Decl) (map[string]any, err
 		if !ok {
 			return nil, fmt.Errorf("output %s is not declared", key)
 		}
-		v, err := d.FromText(value)
+		v, err := d.Schema.FromText(value)
 		if err != nil {
 			return nil, fmt.Errorf("output %s: %w", key, err)
 		}
@@ -469,8 +469,8 @@ func applyUpdates(t *engine.Task, updates, stateFile string) error {
 	return writeState(t.State, stateFile)
 }
 
-// applyUpdate applies one KEY=value or KEY+=value line. A list, and an
-// entry appended to one, are JSON; any other value is text, as in
+// applyUpdate applies one KEY=value or KEY+=value line. An entry appended to a
+// list is JSON; any other value is read by the schema's text rule, as in
 // $LOOPRAIL_OUTPUTS.
 func applyUpdate(t *engine.Task, line string) error {
 	key, value, ok := strings.Cut(line, "=")
@@ -489,14 +489,7 @@ func applyUpdate(t *engine.Task, line string) error {
 		}
 		return t.State.Append(name, []any{entry})
 	}
-	if d.Type == "list" {
-		v, err := decodeJSON(value)
-		if err != nil {
-			return fmt.Errorf("state %s: a list is written as JSON: %w", name, err)
-		}
-		return t.State.Set(name, v)
-	}
-	v, err := d.FromText(value)
+	v, err := d.Schema.FromText(value)
 	if err != nil {
 		return fmt.Errorf("state %s: %w", name, err)
 	}

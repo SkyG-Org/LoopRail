@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -155,32 +156,26 @@ func TestQuestionOutputs(t *testing.T) {
 	if got := sortedKeys(out); !slices.Equal(got, want) {
 		t.Fatalf("outputs %v, want %v", got, want)
 	}
-	unit := func(name string, d *Decl) {
+	schemaJSON := func(d *Decl) string {
 		t.Helper()
-		if d.Type != "float" || *d.Min != 0 || *d.Max != 1 {
-			t.Errorf("%s: %+v", name, d)
+		b, err := json.Marshal(d.Schema.Table())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	const unit = `{"maximum":1,"minimum":0,"type":"number"}`
+	for name, want := range map[string]string{
+		"ok":                 unit,
+		"kind_confidence":    unit,
+		"risk_confidence":    unit,
+		"kind":               `{"enum":["bug","docs"],"type":"string"}`,
+		"risk":               `{"maximum":2,"minimum":0,"type":"number"}`,
+		"pick_probabilities": `{"items":{"properties":{"probability":` + unit + `,"value":{"enum":["a"],"type":"string"}},"required":["value","probability"],"type":"object"},"type":"array"}`,
+		"size_probabilities": `{"items":{"properties":{"level":{"maximum":1,"minimum":0,"type":"integer"},"probability":` + unit + `},"required":["level","probability"],"type":"object"},"type":"array"}`,
+	} {
+		if got := schemaJSON(out[name]); got != want {
+			t.Errorf("%s: schema %s, want %s", name, got, want)
 		}
 	}
-	unit("ok", out["ok"])
-	unit("kind_confidence", out["kind_confidence"])
-	unit("risk_confidence", out["risk_confidence"])
-	if d := out["kind"]; d.Type != "enum" || !slices.Equal(d.Values, []string{"bug", "docs"}) {
-		t.Errorf("kind: %+v", d)
-	}
-	if d := out["risk"]; d.Type != "float" || *d.Min != 0 || *d.Max != 2 {
-		t.Errorf("risk: %+v", d)
-	}
-	pick := out["pick_probabilities"]
-	if pick.Type != "list" || !slices.Equal(sortedKeys(pick.Items), []string{"probability", "value"}) || pick.Items["value"].Type != "enum" {
-		t.Errorf("pick_probabilities: %+v", pick)
-	}
-	unit("a choice's probability", pick.Items["probability"])
-	size := out["size_probabilities"]
-	if size.Type != "list" || !slices.Equal(sortedKeys(size.Items), []string{"level", "probability"}) {
-		t.Fatalf("size_probabilities: %+v", size)
-	}
-	if l := size.Items["level"]; l.Type != "int" || *l.Min != 0 || *l.Max != 1 {
-		t.Errorf("level: %+v", l)
-	}
-	unit("a score's probability", size.Items["probability"])
 }

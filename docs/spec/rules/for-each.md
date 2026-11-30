@@ -44,7 +44,7 @@ description = "Runs a."
 run = ["echo {{ each }}"]
 ```
 
-<a id="for-each-not-list"></a>**`for-each-not-list`**: `for_each` references something that is not a list. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.for_each: {{ inputs.title }} is not a list`:
+<a id="for-each-not-list"></a>**`for-each-not-list`**: `for_each` references something that is not an array. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.for_each: {{ inputs.title }} is not an array`:
 
 ```toml
 for_each = "{{ inputs.title }}"

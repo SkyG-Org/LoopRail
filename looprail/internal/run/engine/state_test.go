@@ -192,7 +192,7 @@ func TestAChangeThatBreaksTheDeclarationChangesNothing(t *testing.T) {
 	if code := e.Run(context.Background()); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	for i, want := range []string{`state errors is a list: "oops" is not a list`, "state errors is a list: item 0 has no file", "state passes is an int, and only a list takes append", "state nope is not declared"} {
+	for i, want := range []string{`state errors is an array: "oops" is not an array`, "state errors is an array: [0]: has no file", "state passes is a whole number, and only a list takes append", "state nope is not declared"} {
 		if errs[i] == nil || !strings.Contains(errs[i].Error(), want) {
 			t.Errorf("change %d: %v, want %q", i, errs[i], want)
 		}
@@ -614,7 +614,7 @@ func TestAnUpdateThatBreaksTheStateFailsTheStepAndChangesNothing(t *testing.T) {
 				review = StepState{Status: ev.Status, Outcome: ev.Outcome, Error: ev.Error}
 			}
 		}
-		if review.Status != Failed || review.Outcome != "" || !strings.Contains(review.Error, "step.review.state_update.append[0].errors: state errors is a list: item 0 has no file") {
+		if review.Status != Failed || review.Outcome != "" || !strings.Contains(review.Error, "step.review.state_update.append[0].errors: state errors is an array: [0]: has no file") {
 			t.Errorf("review %+v, want failed, not rejected, naming the update", review)
 		}
 		if h.fake.calls["fix"] != 0 || len(asked) != 1 {
