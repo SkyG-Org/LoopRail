@@ -107,8 +107,16 @@ func Plan(target string, opts Options) (*Result, error) {
 	return p.res, nil
 }
 
+// ownTestdata is this package's testdata folder, from the top of the repo.
+// It holds the looprails of past spec versions as they were written, which
+// the migrators are tested against and must never be migrated.
+const ownTestdata = "looprail/internal/spec/migrate/testdata"
+
 // looprailFiles lists the .toml and .json files under dir that declare a
-// spec_version, leaving out folders whose names start with a dot.
+// spec_version. It leaves out the folders whose names start with a dot, such
+// as .git, .worktrees and run folders, but walks .agents, which holds a
+// project's own looprails. It leaves out this package's testdata too, unless
+// dir is inside it.
 func looprailFiles(dir string) ([]string, error) {
 	var out []string
 	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
@@ -116,7 +124,13 @@ func looprailFiles(dir string) ([]string, error) {
 			return err
 		}
 		if e.IsDir() {
-			if path != dir && strings.HasPrefix(e.Name(), ".") {
+			if path == dir {
+				return nil
+			}
+			if strings.HasPrefix(e.Name(), ".") && e.Name() != ".agents" {
+				return filepath.SkipDir
+			}
+			if isOwnTestdata(path) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -139,6 +153,15 @@ func looprailFiles(dir string) ([]string, error) {
 		return nil
 	})
 	return out, err
+}
+
+// isOwnTestdata says whether the folder dir is this package's testdata.
+func isOwnTestdata(dir string) bool {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		abs = dir
+	}
+	return strings.HasSuffix(filepath.ToSlash(abs), "/"+ownTestdata)
 }
 
 type planner struct {
