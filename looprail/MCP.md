@@ -31,7 +31,7 @@ A question leaves the pending requests when its step, or its item of a `for_each
 
 ## Tools
 
-Each tool answers in plain text. Tools that report a run, a listing or capacity add the same as JSON in a second text block. A tool that cannot do what it was asked answers with an error result.
+Each tool answers in plain text. Tools that report a run, a listing, capacity, a file's validation or a migration plan add the same as JSON in a second text block. A tool that cannot do what it was asked answers with an error result.
 
 Claude Code (client name `claude-code`) gets no JSON block unless it declares the App UI extension, because it shows every block as it is, and only `structuredContent` when an answer has it. Its status line and hook read the run id from the text's `Run <id> (<looprail>) is <state>.` line.
 
