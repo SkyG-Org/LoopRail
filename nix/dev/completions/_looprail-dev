@@ -67,7 +67,7 @@ _looprail_dev() {
         merge) _arguments '1:action:(start settle)' ;;
         worktree)
           if [[ $words[2] == add ]]; then
-            _arguments '--base=[the commit or branch to start the branch from]:base:' '1:action:(add remove)' '2:branch:' '3:root:_files -/'
+            _arguments '--base=[the commit or branch to start the branch from]:base:' '--issue=[the issue the branch is for]:issue:' '--title=[the full title of the issue]:title:' '1:action:(add remove)' '2:branch:' '3:root:_files -/'
           else
             _arguments '1:action:(add remove)'
           fi ;;
