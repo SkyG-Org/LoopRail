@@ -54,7 +54,7 @@ Flags and the two arguments can come in any order.
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
 | 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
-| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |
+| 130  | A person cancelled the run before any step: at the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, or at its [inputs](../looprail/PROTOCOL.md#replies), on the page, in the terminal UI or with a `--std` inputs reply that has `"cancel": true`. |  |  |
 
 | Exit | `mcp`                     | `install`                                | `spec`                                         |
 | ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
@@ -67,7 +67,7 @@ Flags and the two arguments can come in any order.
 | 0    | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. |
 | 1    | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. |
 | 2    | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
-| 130  |  | Ctrl-C stopped watching. The run goes on. |  |  |
+| 130  | A person declined the run's [inputs](../looprail/PROTOCOL.md#replies), before any step. | Ctrl-C stopped watching. The run goes on. |  |  |
 
 `runs` and `list` exit 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `statusline` and `hook post-tool-use` exit 0 even on an error, which prints nothing, and 2 when the invocation was wrong. `version` exits 0, and `answer`, `ask` and `reflect` have tables in their sections below.
 
@@ -244,7 +244,7 @@ The Line view shows how the steps run. The Setup view shows their configuration.
   - A looprail step's row is the item's label and a small track of its run's steps, each the small shape of its kind in its state, with the step that runs named. A nested `for_each` shows its count of items passed. The label opens the item's own line in place, to any depth.
   - A list of more than 8 items folds what passed and what waits, and puts what asks, failed or runs first. More than 12 get a filter. A stop that is done with nothing amiss folds its rows.
   - A `for_each` stop in a lane sums its items up on its own line: a strip of one cell per item in its state, once the list is known and while it has at most 40 items, a count such as `7/9`, and Rows, which opens its rows under the line, inside the lane's card. Its rows start folded, and open once an item asks or failed. What a person chose holds over a repaint.
-  - In and out is the one way to a node's details: the button on every stop, row and nested stop, and a stop on a track, opens them in a modal. Pressing a stop or a row opens nothing under it, a looprail step is gone into and never opens in place, and a stop has no Show brief button and no link to a page of its own.
+  - In and out is the one way to a node's details: the button on every stop, row and nested stop, and a stop on a track, opens them in a modal with Close at its foot and the page behind it inert, and only while no other modal of the shell is open. Pressing a stop or a row opens nothing under it, a looprail step is gone into and never opens in place, and a stop has no Show brief button and no link to a page of its own.
   - The modal shows what the node does in the run: its state, stream, outputs, files, items and attempts, with the values the run gave the inputs of its run. An item's shows its stream, its `each` value and outputs, and a looprail item's its run inputs and what it gave back.
   - Under them it shows what the design says of the step: its flow, the looprail it runs, its brief, and its named agents with every file that defines them and their `llm` rows on one line.
   - A click in the trail shows its node on the Line. `o` or Enter there, and a click on a margin note's line, open the node's modal at that record.

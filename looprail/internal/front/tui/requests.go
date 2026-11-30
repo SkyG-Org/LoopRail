@@ -25,8 +25,9 @@ import (
 // person to answer, drawn in the box above the footer, which takes the
 // keys by itself when a request comes. It names every request that waits,
 // and the box shows one of them. The inputs form takes a value per field,
-// Enter moving to the next field and from the last to the button that
-// sends it; an input with values is picked with ←/→. A question of a human
+// Enter moving to the next field and from the last to Start, which sends
+// it, with Cancel beside Start to end the run instead; an input with values
+// is picked with ←/→. A question of a human
 // step, a checkpoint and a proceed take one of a choice list, a question's
 // own choices and a line typed as its answer; a question a step's agent
 // asks draws its kind's control, as ask.go says. A failure question is the
@@ -37,8 +38,11 @@ func init() {
 		New:   func() Pane { return newRequestsPane() }})
 }
 
-// startLabel is the inputs form's button.
-const startLabel = "Start the run now?"
+// startLabel and cancelLabel are the inputs form's buttons.
+const (
+	startLabel  = "Start the run now?"
+	cancelLabel = "Cancel"
+)
 
 // requestSentMsg says how appending the reply id, to the request req, went.
 type requestSentMsg struct {
@@ -71,8 +75,8 @@ func newRequestsPane() *requestsPane {
 }
 
 // requestForm is what a person types for the inputs form: a field per
-// input, and the button after them. at is the field the keys go to, and
-// len(fields) the button.
+// input, and the buttons after them. at is the field the keys go to,
+// len(fields) the Start button and len(fields)+1 the Cancel button.
 type requestForm struct {
 	fields []*inputField
 	at     int
@@ -239,9 +243,10 @@ func sameFields(have []*inputField, want []events.Field) bool {
 	})
 }
 
-// to moves the keys to the field i, or the button for len(fields).
+// to moves the keys to the field i, or Start for len(fields) and Cancel for
+// len(fields)+1.
 func (f *requestForm) to(i int) tea.Cmd {
-	i = min(max(i, 0), len(f.fields))
+	i = min(max(i, 0), f.cancelAt())
 	if i == f.at {
 		return nil
 	}
@@ -254,6 +259,10 @@ func (f *requestForm) to(i int) tea.Cmd {
 	}
 	return nil
 }
+
+// startAt and cancelAt are where the keys are on Start and on Cancel.
+func (f *requestForm) startAt() int  { return len(f.fields) }
+func (f *requestForm) cancelAt() int { return len(f.fields) + 1 }
 
 // typing says the keys go to a field's text.
 func (f *requestForm) typing() bool { return f.at < len(f.fields) && !f.fields[f.at].picked() }
@@ -367,17 +376,20 @@ func (p *requestsPane) boxKey(k tea.KeyMsg, st *State) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// formKey takes a key of the inputs form: Enter moves to the next field
-// and sends the form from the button, Tab and Down move on, Shift-Tab and
-// Up back, and the rest go to the field.
+// formKey takes a key of the inputs form: Enter moves to the next field,
+// sends the form from Start and declines it from Cancel, Tab and Down move
+// on, Shift-Tab and Up back, and the rest go to the field.
 func (p *requestsPane) formKey(k tea.KeyMsg, r *runmodel.Request, st *State) (tea.Cmd, bool) {
 	f := p.form(r)
 	switch k.String() {
 	case "esc":
 		return nil, true
 	case "enter":
-		if f.at == len(f.fields) {
+		switch f.at {
+		case f.startAt():
 			return p.sendInputs(r, st), false
+		case f.cancelAt():
+			return p.send(st, r, func(m events.ReplyMeta) any { return events.InputsReply{ReplyMeta: m, Cancel: true} }), false
 		}
 		return f.to(f.at + 1), false
 	case "tab", "down":
@@ -385,7 +397,7 @@ func (p *requestsPane) formKey(k tea.KeyMsg, r *runmodel.Request, st *State) (te
 	case "shift+tab", "up":
 		return f.to(f.at - 1), false
 	}
-	if f.at == len(f.fields) {
+	if f.at >= f.startAt() {
 		return nil, false
 	}
 	in := f.fields[f.at]
@@ -661,12 +673,16 @@ func (p *requestsPane) inputsBody(r *runmodel.Request, width int, focused bool) 
 			lines = append(lines, errStyle.Render("  ! "+msg))
 		}
 	}
-	button := "  " + labelStyle.Render("[ "+startLabel+" ]")
-	if f.at == len(f.fields) && focused {
+	if focused && f.at >= f.startAt() {
 		p.focusLine = len(lines)
-		button = choiceMark.Render("▸") + " " + choiceOn.Render("[ "+startLabel+" ]")
 	}
-	return append(lines, "", button)
+	button := func(at int, label string) string {
+		if f.at == at && focused {
+			return choiceMark.Render("▸") + " " + choiceOn.Render("[ "+label+" ]")
+		}
+		return "  " + labelStyle.Render("[ "+label+" ]")
+	}
+	return append(lines, "", button(f.startAt(), startLabel)+"  "+button(f.cancelAt(), cancelLabel))
 }
 
 // describeField is an input's type and bounds, as the form shows them.
@@ -695,8 +711,11 @@ func (p *requestsPane) boxHints(st *State) []string {
 		return listHints(p.list(r))
 	}
 	f := p.form(r)
-	if f.at == len(f.fields) {
+	switch f.at {
+	case f.startAt():
 		return []string{"enter starts the run", "esc answer later", "↑/↓ fields"}
+	case f.cancelAt():
+		return []string{"enter cancels the run", "esc answer later", "↑/↓ fields"}
 	}
 	hints := []string{"enter next field", "esc answer later"}
 	switch in := f.fields[f.at]; {
