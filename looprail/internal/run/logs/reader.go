@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path"
@@ -92,6 +93,12 @@ func Tail(dir string, n int, opts ...ReadOption) ([]Record, error) {
 	}
 	slices.Reverse(out)
 	return out, nil
+}
+
+// All is every record of the run folder dir, over every session, oldest
+// first, read as Tail reads them.
+func All(dir string, opts ...ReadOption) ([]Record, error) {
+	return Tail(dir, math.MaxInt, opts...)
 }
 
 // Follow notes where the logs of the run folder dir end, and returns a

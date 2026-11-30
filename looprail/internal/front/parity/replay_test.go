@@ -32,7 +32,7 @@ import (
 
 // factNames are the facts the replay reads off an element and its pane,
 // as parity.toml names them.
-var factNames = []string{"run", "steps", "counts", "items", "requests", "choices", "trail"}
+var factNames = []string{"run", "steps", "counts", "items", "requests", "asks", "choices", "trail"}
 
 // The recorded runs are the folders of testdata that hold an events.jsonl;
 // the page's side of the replay is the live prelude of front/render's
@@ -404,7 +404,12 @@ var (
 	// choiceShape is a row of a choice list: its number, then its label,
 	// the operator's recommendation starred.
 	choiceShape = regexp.MustCompile(`^(?:▸| ) (\d)  (?:★ )?(.+?)…?$`)
-	episode     = regexp.MustCompile(`^[▾▸] (.+?)(?:  run (\d+))?(?:  .*)?$`)
+	// optionShape is an option of an agent's question: its number, a box
+	// for multi_choice, its label, and its id when the label is not it.
+	optionShape = regexp.MustCompile(`^(?:▸| ) \d  (?:\[[ x]\] )?(.+?)(?:  · (\S+))?$`)
+	// kindHeads are the line above an agent's question's control, by kind.
+	kindHeads = map[string]string{"Yes or no": "confirm", "Pick one": "choice", "Pick any": "multi_choice", "Fill in the form": "form", "Your answer": "text"}
+	episode   = regexp.MustCompile(`^[▾▸] (.+?)(?:  run (\d+))?(?:  .*)?$`)
 )
 
 // screenReaders read each fact off the rows of a pane, in the words the
@@ -481,6 +486,38 @@ var screenReaders = map[string]func(rows []string) []string{
 			}
 		}
 		return out
+	},
+	// The agent's question the box shows is its kind, from the line above
+	// its control, the ids of the options under that line, and proposal
+	// when the operator's proposal shows.
+	"asks": func(rows []string) []string {
+		var words []string
+		proposal := false
+		for i, r := range rows {
+			r = strings.TrimRight(r, " ")
+			proposal = proposal || strings.Contains(r, "The run's operator proposes")
+			kind, ok := kindHeads[r]
+			if !ok || words != nil {
+				continue
+			}
+			words = []string{kind}
+			for _, o := range rows[i+1:] {
+				o = strings.TrimRight(o, " ")
+				if o == "" {
+					break
+				}
+				if m := optionShape.FindStringSubmatch(o); m != nil && (kind == "choice" || kind == "multi_choice") {
+					words = append(words, cmpOr(m[2], m[1]))
+				}
+			}
+		}
+		if words == nil {
+			return nil
+		}
+		if proposal {
+			words = append(words, "proposal")
+		}
+		return []string{strings.Join(words, " ")}
 	},
 	// The choices are the rows of the failure's choice list, numbered from
 	// 1 in turn: a row that breaks the count starts the list again.

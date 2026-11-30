@@ -13,6 +13,8 @@
 #             how many items a fold holds
 #   requests  the step each open request is about, or operator for the
 #             question of the turns the operator has queued at the end
+#   asks      each open question a step's agent asks: its kind, its
+#             option ids and proposal when the operator's proposal shows
 #   choices   the choices of the open failure
 #   trail     each run of a step the trail has an episode for: its step,
 #             item and run, once each, sorted. How the episodes split and
@@ -69,7 +71,7 @@ pane = "detail"
 [[element]]
 web = "requests"
 pane = "requests"
-facts = ["requests"]
+facts = ["requests", "asks"]
 
 [[element]]
 web = "failure"
