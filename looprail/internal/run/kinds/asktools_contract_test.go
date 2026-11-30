@@ -1,13 +1,17 @@
 package kinds
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
 	"io"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -17,6 +21,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // TestAskToolsServe is ask_human's tool server, as looprail ask-tools
@@ -75,6 +80,9 @@ command = [%q]
 		t.Fatal(err)
 	}
 	home := t.TempDir()
+	// It runs before the temp dirs are removed, as it is registered after
+	// the first of them.
+	t.Cleanup(func() { killStragglers(t, home) })
 	var stderr lockedBuffer
 	agent := Agent{
 		self: []string{self, "-test.run=^TestAskToolsServe$", "--"},
@@ -103,5 +111,30 @@ command = [%q]
 	}
 	if sent := api.Sent(); !strings.Contains(sent, `\"status\":\"answered\",\"value\":\"blue\"`) {
 		t.Errorf("the answer did not reach the model:\n%s", sent[max(0, len(sent)-4000):])
+	}
+}
+
+// killStragglers kills each process whose environment has home as its HOME,
+// such as a claude CLI that claude-agent-acp started and that outlives the
+// session, still writing to home/.claude, and waits for them to go. It reads
+// /proc, so it does nothing where there is none.
+func killStragglers(t *testing.T, home string) {
+	t.Helper()
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return
+	}
+	mark := []byte("\x00HOME=" + home + "\x00")
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == os.Getpid() {
+			continue
+		}
+		env, err := os.ReadFile(filepath.Join("/proc", e.Name(), "environ"))
+		if err != nil || !bytes.Contains(append([]byte{0}, env...), mark) {
+			continue
+		}
+		syscall.Kill(pid, syscall.SIGKILL)
+		waitfor.WaitFor(t, fmt.Sprintf("process %d to go after SIGKILL", pid), func() bool { return waitfor.Gone(pid) })
 	}
 }
