@@ -280,6 +280,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  await answered({ id: 'in1', values: { task: 'x', branch: 'dev', mode: 'slow' } }, 'the inputs');
  await until(() => ferr('task') === 'task is too short', 'the error beside task');
  check(msg() === 'the inputs do not agree' && !start().disabled && document.activeElement === field('task'), 'the refused inputs did not show their errors');
+ click(named(sheet(), 'Copy as command line'));
+ await until(() => visible($('.lrc-cmd', sheet())), 'the command line of the inputs');
+ check($('.lrc-cmd', sheet()).textContent === "looprail run path/to/looprail.toml '{\"task\":\"x\",\"branch\":\"dev\",\"mode\":\"slow\"}'", 'the command line of the inputs is ' + $('.lrc-cmd', sheet()).textContent);
  click(named(sheet(), 'Cancel'));
  await answered({ id: 'in1', cancel: true }, 'Cancel of the inputs');
  await until(() => ov().hidden, 'the modal to close after Cancel of the inputs');
