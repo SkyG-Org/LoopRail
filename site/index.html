@@ -372,8 +372,8 @@ looprail install</code></pre>
 <span class="tk-k">name</span> = <span class="tk-s">"change"</span>
 
 <span class="tk-h">[inputs.static]</span>
-<span class="tk-k">issue</span> = { <span class="tk-k">type</span> = <span class="tk-s">"int"</span>, <span class="tk-k">description</span> = <span class="tk-s">"The issue."</span>, <span class="tk-k">min</span> = <span class="tk-n">1</span> }
-<span class="tk-k">slug</span>  = { <span class="tk-k">type</span> = <span class="tk-s">"string"</span>, <span class="tk-k">description</span> = <span class="tk-s">"The slug."</span>, <span class="tk-k">min_length</span> = <span class="tk-n">1</span> }
+<span class="tk-k">issue</span> = { <span class="tk-k">description</span> = <span class="tk-s">"The issue."</span>, <span class="tk-k">schema</span> = { <span class="tk-k">type</span> = <span class="tk-s">"integer"</span>, <span class="tk-k">minimum</span> = <span class="tk-n">1</span> } }
+<span class="tk-k">slug</span>  = { <span class="tk-k">description</span> = <span class="tk-s">"The slug."</span>, <span class="tk-k">schema</span> = { <span class="tk-k">type</span> = <span class="tk-s">"string"</span>, <span class="tk-k">minLength</span> = <span class="tk-n">1</span> } }
 
 <span class="tk-h">[inputs.derived]</span>
 <span class="tk-k">branch</span> = <span class="tk-s">"feature/<span class="tk-t">{{ inputs.issue }}</span>/<span class="tk-t">{{ inputs.slug }}</span>"</span>
@@ -397,8 +397,8 @@ looprail install</code></pre>
 <span class="tk-k">agent</span> = { <span class="tk-k">name</span> = <span class="tk-s">"watcher"</span> }
 </span><span data-n="10">
 <span class="tk-h">[state.notes]</span>
-<span class="tk-k">type</span> = <span class="tk-s">"string"</span>
 <span class="tk-k">description</span> = <span class="tk-s">"What the coder wants the person who merges to know."</span>
+<span class="tk-k">schema</span> = { <span class="tk-k">type</span> = <span class="tk-s">"string"</span> }
 </span><span data-n="3">
 <span class="tk-h">[[step.branch]]</span>
 <span class="tk-k">kind</span> = <span class="tk-s">"shell"</span>
