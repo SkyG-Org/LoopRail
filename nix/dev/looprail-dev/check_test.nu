@@ -343,7 +343,7 @@ def "test every package in the packages file is in the checkout" [] {
   let top = ^git rev-parse --show-toplevel | str trim
   let go = $top | path join looprail
   let checks = registry | columns | where {|name| (go-packages $top checks | get --optional $name) != null }
-  assert equal $checks [parity generated format std mcp acp shell web]
+  assert equal $checks [lrp parity generated format std mcp acp shell web]
   let packages = $checks | each {|name| go-test-runs $top $name | flatten | where {|a| $a | str starts-with "." } } | flatten
   for dir in ([(go-packages $top generator) (go-packages $top binary) (go-packages $top demo)] ++ $packages) {
     assert ($go | path join $dir | path exists) $"looprail/($dir) is not in the checkout"
@@ -626,6 +626,44 @@ def "test the lrp check takes a draft LRP that the change implements" [] {
   assert str contains (do $problems) "No new LRP has since: 0.1.1"
   "---\nlrp: 1\nstatus: implemented\nsince: 0.1.1\n---\n" | save --force $lrp
   assert equal (do $problems) "" "implementing a draft LRP from main passes"
+  rm --recursive --force $top $r.origin
+}
+
+def "test the lrp check freezes the test data of a released migrator" [] {
+  let r = format-repo
+  let top = $r.top
+  let data = "looprail/internal/spec/migrate/testdata"
+  let files = {
+    $"($data)/0.1.0/spec-version/before.toml": "spec_version = \"0.0.1\"\n"
+    $"($data)/0.1.0/spec-version/after.toml": "spec_version = \"0.1.0\"\n"
+    $"($data)/0.2.0/timeout/after.toml": "timeout = \"1m\"\n"
+  }
+  for f in ($files | transpose path text) {
+    mkdir ($top | path join $f.path | path dirname)
+    $f.text | save ($top | path join $f.path)
+  }
+  ^git -C $top add -A
+  ^git -C $top commit -q -m "migrator test data"
+  ^git -C $top push -q origin feature/x:refs/heads/main
+  ^git -C $top fetch -q origin
+  let problems = {|| released-problems $top $top false | str join "\n" }
+  assert equal (do $problems) ""
+  edit $top $"($data)/0.1.0/spec-version/after.toml" "0.1.0" "0.1.1"
+  let found = do $problems
+  assert str contains $found $"changed or went:\n  ($data)/0.1.0/spec-version/after.toml"
+  assert str contains $found "a later change to the loader cannot break it"
+  ^git -C $top add -A
+  assert str contains (released-problems $top $top true | str join "\n") $"($data)/0.1.0/spec-version/after.toml" "the staged index is compared too"
+  ^git -C $top checkout -q HEAD -- $data
+  for f in [before after] {
+    let path = $top | path join $"($data)/0.1.0/steps/($f).toml"
+    mkdir ($path | path dirname)
+    "steps = []\n" | save $path
+  }
+  edit $top $"($data)/0.2.0/timeout/after.toml" "1m" "2m"
+  assert equal (do $problems) "" "a new pair of a released version and a change to an unreleased one pass"
+  rm ($top | path join $"($data)/0.1.0/spec-version/before.toml")
+  assert str contains (do $problems) $"($data)/0.1.0/spec-version/before.toml" "a released file may not go"
   rm --recursive --force $top $r.origin
 }
 
@@ -1148,6 +1186,7 @@ def main [] {
     { name: "test affected and race run go test on what the changes of the branch reach", run: { test test affected and race run go test on what the changes of the branch reach } }
     { name: "the lrp check needs a new LRP and a bump for a format change", run: { test the lrp check needs a new LRP and a bump for a format change } }
     { name: "the lrp check takes a draft LRP that the change implements", run: { test the lrp check takes a draft LRP that the change implements } }
+    { name: "the lrp check freezes the test data of a released migrator", run: { test the lrp check freezes the test data of a released migrator } }
     { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }
     { name: "every demo has its file and is completed", run: { test every demo has its file and is completed } }
     { name: "tree-state sees edited, untracked and removed files", run: { test tree-state sees edited, untracked and removed files } }
