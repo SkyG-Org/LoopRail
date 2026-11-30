@@ -1020,6 +1020,61 @@ def "test use-scratch-dir keeps the temp folders of a looprail run and makes no 
   rm --recursive --force $top $cache
 }
 
+def "test the launcher runs the scripts of the main checkout, the store or LOOPRAIL_DEV_SRC" [] {
+  let dir = ^mktemp -d -t looprail-launcher.XXXXXX | str trim | path expand
+  let store = $dir | path join store
+  mkdir $store
+  # A fake nu that prints each argument it was given on a line of its own.
+  let fake_nu = $dir | path join nu
+  "#!/bin/sh\nprintf '%s\\n' \"$@\"\n" | save $fake_nu
+  ^chmod +x $fake_nu
+  let launcher = $dir | path join looprail-dev
+  open --raw ($looprail_dev | path join .. looprail-dev-launcher.sh)
+    | str replace --all "@store@" $store | str replace --all "@nu@" $fake_nu | save $launcher
+  let args = [check "a b" ""]
+  let run = {|cwd: path, src: any|
+    do {
+      cd $cwd
+      hide-env --ignore-errors GIT_DIR GIT_WORK_TREE LOOPRAIL_DEV_SRC
+      let vars = if $src == null { {} } else { { LOOPRAIL_DEV_SRC: $src } }
+      with-env ({ GIT_CEILING_DIRECTORIES: $dir } | merge $vars) { ^sh $launcher ...$args | complete }
+    }
+  }
+  let ran = {|cwd: path, src: any|
+    let r = do $run $cwd $src
+    assert equal $r.exit_code 0 $r.stderr
+    let printed = $r.stdout | lines
+    assert equal ($printed | skip 2) $args "the arguments are passed through unchanged"
+    assert equal ($printed | first) "--no-config-file"
+    $printed | get 1 | path dirname
+  }
+
+  let main = repo
+  let scripts = $main | path join nix dev looprail-dev
+  mkdir $scripts
+  "" | save ($scripts | path join main.nu)
+  ^git -C $main add -A
+  ^git -C $main commit -q -m scripts
+  let wt = $main | path join .worktrees wt
+  ^git -C $main worktree add -q -b wt $wt
+  let other = repo
+  let outside = $dir | path join outside
+  mkdir $outside
+  let bare = $dir | path join bare
+  mkdir $bare
+
+  assert equal (do $ran $wt null) ($scripts | path expand) "a worktree runs its main checkout's scripts"
+  assert equal (do $ran $other null) $store "a repo with no scripts runs the store's"
+  assert equal (do $ran $outside null) $store "outside any repo runs the store's"
+  assert equal (do $ran $wt store) $store
+  assert equal (do $ran $outside ($wt | path join nix dev looprail-dev)) ($wt | path join nix dev looprail-dev)
+  let missing = do $run $wt $bare
+  assert equal $missing.exit_code 2
+  assert equal $missing.stdout ""
+  assert str contains $missing.stderr $"LOOPRAIL_DEV_SRC=($bare) holds no main.nu"
+  rm --recursive --force $dir $main $other
+}
+
 # Every command main.nu defines, as it is typed after `looprail-dev`.
 const nested_commands = [
   "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "run" "demo"
@@ -1115,6 +1170,7 @@ def main [] {
     { name: "ticket pr finds the pull requests of an issue by branch or body, never from a fork", run: { test ticket pr finds the pull requests of an issue by branch or body, never from a fork } }
     { name: "pr open names the issue in the body of a moved pull request the way its new base needs", run: { test pr open names the issue in the body of a moved pull request the way its new base needs } }
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
+    { name: "the launcher runs the scripts of the main checkout, the store or LOOPRAIL_DEV_SRC", run: { test the launcher runs the scripts of the main checkout, the store or LOOPRAIL_DEV_SRC } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }
