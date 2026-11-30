@@ -8,7 +8,9 @@
 // refused answer and two failures at once. With two open requests answering
 // the first shows the second, whatever its kind; a request the person
 // closed does not open again by itself; Esc closes a modal whose answer is
-// in flight; looprail-answer and a failure that arrive while a modal is
+// in flight; a request or a failure the run closes before the reply to its
+// answer moves the modal on at once, in arrival order, and the reply still
+// toasts; looprail-answer and a failure that arrive while a modal is
 // open wait as their rows; a request marked elsewhere shows read-only from
 // its row. It checks what each posts, that the modals are real dialogs
 // whose foot stays in view, that two requests show on the Line and beside
@@ -435,6 +437,44 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => $('.lm-toast').textContent === 'Sent: your answer.' && $('.lm-toast').classList.contains('is-on'), 'the toast of the answer sent from a closed modal');
  check(rov().hidden, 'the answer sent from a closed modal opened it again');
  await send({ type: 'closed', id: 'q4' });
+
+ // The run can close a request before the reply to its answer comes: the
+ // modal moves on at once, in arrival order, and the reply still toasts.
+ await send(question('q6', { ask: 'First?' }));
+ await send(question('q7', { step: 'approve', path: 'approve', ask: 'Second?' }));
+ check(rshown() && $('.lrq-ask', rsheet()).textContent === 'First?', 'the first question did not open');
+ type(rbox(), 'one');
+ const early = hold();
+ click(named(rsheet(), 'Send the answer'));
+ await until(() => sorted(last()) === sorted({ id: 'q6', text: 'one' }), 'the held answer to the first question posted');
+ await send({ type: 'closed', id: 'q6' });
+ check(rshown() && $('.lrq-ask', rsheet()).textContent === 'Second?' && document.activeElement === rbox(), 'the modal did not move on when the question closed before the reply');
+ $('.lm-toast').textContent = '';
+ early(200);
+ await until(() => $('.lm-toast').textContent === 'Sent: your answer.', 'the toast of an answer whose request closed before the reply');
+ check(rshown() && $('.lrq-ask', rsheet()).textContent === 'Second?', 'the late reply moved the modal off the second question');
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'q7' });
+ // A failure, then a question, then a failure: the first failure closing
+ // before its reply moves on to the question, which came first.
+ await send(failure('f12'));
+ await send(question('q8', { step: 'approve', path: 'approve', ask: 'Between?' }));
+ await send(failure('f13', { step: 'code', path: 'code' }));
+ check(!ov.hidden && $('#lrq-title').textContent === 'review failed', 'the first failure did not open');
+ const late = hold();
+ click(choice('Skip'));
+ await until(() => sorted(last()) === sorted({ id: 'f12', action: 'skip' }), 'the held Skip posted');
+ await send({ type: 'closed', id: 'f12' });
+ check(ov.hidden && rshown() && $('.lrq-ask', rsheet()).textContent === 'Between?', 'the failure that closed before its reply did not move on to the question that came first');
+ $('.lm-toast').textContent = '';
+ late(200);
+ await until(() => $('.lm-toast').textContent === 'Sent: Skip.', 'the toast of a failure that closed before the reply');
+ check(rshown() && ov.hidden, 'the late reply moved the modal off the question');
+ key(document.activeElement, 'Escape');
+ check(rov().hidden && !ov.hidden && $('#lrq-title').textContent === 'code failed', 'the second failure did not open once the question closed');
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'q8' });
+ await send({ type: 'closed', id: 'f13' });
 
  // A request marked elsewhere never opens by itself; its row's Show opens
  // it read-only. The contrast of the request modal and its rows.

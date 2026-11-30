@@ -18,7 +18,8 @@
 // sends the action decline. Focus lands on the first control of the answer
 // in the body; a yes-or-no question has none, so focus lands on the button
 // its default names, else on the modal's close button. Ctrl or Cmd with
-// Enter in the body sends the answer. A form missing a required field
+// Enter in the body sends the answer, and so does Enter in a line of text
+// of the answer, such as a form's field. A form missing a required field
 // shows the error on that field and sends nothing. While an answer is in
 // flight the modal is busy the shell's way; once the run took it
 // live-requests.js moves on, and a refusal shows in the modal, which stays
@@ -376,10 +377,12 @@ window.looprailAsk = (function () {
   function post(c, body, what) {
     if (c.busy) return;
     busy(c, true);
+    c.posting = true;
     say(c, '');
     live.answer(c.r.id, body).then(function (res) {
-      if (!c.alive()) return;
       if (res.status >= 200 && res.status < 300) { delete kept[c.r.id]; c.sent(what); return; }
+      c.posting = false;
+      if (!c.alive()) return;
       busy(c, false);
       var b = res.body || {};
       if (Array.isArray(b.errors) && b.errors.length) showErrors(c, b.errors, c.shows());
@@ -427,10 +430,13 @@ window.looprailAsk = (function () {
     return c.view.body.querySelector('.lra-answer :is(input, select, textarea):not([disabled])');
   }
 
-  // key sends the answer on Ctrl or Cmd with Enter in the body.
+  // key sends the answer on Ctrl or Cmd with Enter in the body, and on a
+  // plain Enter in a line of text of the answer, such as a form's field.
   function key(c, e) {
-    if (e.key !== 'Enter' || e.isComposing || !(e.ctrlKey || e.metaKey) || kindOf(c.r) === 'confirm') return false;
+    if (e.key !== 'Enter' || e.isComposing || kindOf(c.r) === 'confirm') return false;
     if (!(e.target instanceof Element) || !c.view.body.contains(e.target)) return false;
+    var line = e.target instanceof HTMLInputElement && e.target.type === 'text' && !!e.target.closest('.lra-answer');
+    if (!(e.ctrlKey || e.metaKey) && !(line && !e.altKey && !e.shiftKey)) return false;
     e.preventDefault();
     if (!c.busy) submit(c);
     return true;
