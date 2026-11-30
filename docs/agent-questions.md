@@ -68,7 +68,6 @@ The call blocks the agent's turn until the question ends. looprail sets no timeo
 - A step holds one open question, and each `for_each` item and each step that runs beside it one of its own. A second call while one is open is a tool error.
 - The agent's call being withdrawn, as when its harness cancels it, withdraws the question. Cancelling or stopping the run ends the call as `cancelled`.
 - When nobody can answer, as in a run with no front end left to ask, the call gets no result: the step fails with that error and the run stops, with no question about the failure.
-- A run started with `--unattended` stops in place of asking, as [Arguments of run](cli.md#arguments-of-run) says.
 - The step keeps its [slots](glossary.md#slot) under the run's [limits](glossary.md#limits) and those across runs while it waits.
 - A [pause](glossary.md#pause) holds only the units that have not started, so it leaves the question open, and a person may still answer it.
 - A step's `idle_limit` times only the wait for background tasks after a turn ends, so it never cuts the call short.
