@@ -38,9 +38,9 @@ run = ["echo {{ inputs.slug }}"]
 	}
 	got, _ := json.Marshal(w)
 	want := `{"Name":"demo","Description":"Does a thing.","Inputs":[` +
-		`{"name":"slug","type":"string","description":"The slug.","required":true,"min_length":1,"max_length":40},` +
-		`{"name":"count","type":"int","description":"The count.","required":false,"default":2,"min":1,"max":5},` +
-		`{"name":"mode","type":"enum","description":"The mode.","required":false,"default":"a","values":["a","b"]}],` +
+		`{"name":"slug","type":"string","description":"The slug.","required":true,"min_length":1,"max_length":40,"schema":{"maxLength":40,"minLength":1,"type":"string"}},` +
+		`{"name":"count","type":"int","description":"The count.","required":false,"default":2,"min":1,"max":5,"schema":{"maximum":5,"minimum":1,"type":"integer"}},` +
+		`{"name":"mode","type":"enum","description":"The mode.","required":false,"default":"a","values":["a","b"],"schema":{"enum":["a","b"],"type":"string"}}],` +
 		`"Limits":[{"key":"agent.claude-agent-acp","max":2},{"key":"shell"}]}`
 	if string(got) != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
