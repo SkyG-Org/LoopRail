@@ -143,4 +143,4 @@ reason = "The TUI shows no state yet, so its detail of a step says nothing of th
 [[exempt]]
 web = "run-outputs"
 what = "the run's outputs, once the run is over"
-reason = "The TUI's screen closes with the run, and its end summary prints the outputs below it; the page, which stays up, shows them beside the run."
+reason = "The TUI's screen closes with the run, and its end summary prints the outputs below it; the page, which stays up, shows them in a modal, opened by itself when the run ends and from a button of the run bar."
