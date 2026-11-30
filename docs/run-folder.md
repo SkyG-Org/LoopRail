@@ -176,6 +176,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 
 - Without `--force`, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and `--std` sends the `proceed` event and waits for the `continue` reply. An [unattended](cli.md#arguments-of-run) run asks nobody, and is exit 2 here too.
 - When a file moved to another spec version, `--continue` names both: `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
+- A run that continues from a checkpoint whose looprail, or a looprail it runs, declares an older spec major stops before any step with exit 2, and `--force` does not lift it: a run does not continue across a major, so start it over with `looprail run --fresh`, which can update the files first.
 - `--continue` and `--fresh` cannot be passed together.
 
 ## Listing and resuming runs
