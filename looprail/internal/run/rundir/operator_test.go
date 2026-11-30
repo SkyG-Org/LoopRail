@@ -205,3 +205,49 @@ func TestAnOperatorRecordJoinsAnEndedRun(t *testing.T) {
 		t.Errorf("the continue's records %+v", recs)
 	}
 }
+
+// An agent's question is recorded with every field, a revision with the
+// operator's proposal keeps its id, and the open question reads back with
+// them. Its answer is recorded with its values, files and whether it
+// declined, with the question's Hide run over each text.
+func TestAnAgentsQuestionAndItsAnswerAreRecords(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := engine.Question{Step: "code", Ask: "Which?", Choices: []string{"a", "b"}, Source: engine.SourceAgent, Kind: engine.QuestionChoice,
+		Options:     []engine.Option{{ID: "a", Label: "A", Description: "The first."}, {ID: "b"}},
+		Schema:      json.RawMessage(`{"type":"object"}`),
+		Default:     "a",
+		Attachments: []engine.Attachment{{Path: "/w/plan.md", Label: "plan", Size: 12, Type: "text/markdown"}},
+		Hide:        func(s string) string { return strings.ReplaceAll(s, "s3cret", "[hidden]") }}
+	id := rec.Question(q)
+	revised := q
+	revised.Proposal = &engine.Proposal{Value: "b", Text: "b is safer", Evidence: "the plan"}
+	if got, ok := rec.Revise(revised); !ok || got != id {
+		t.Fatalf("revise %q %v, want %q", got, ok, id)
+	}
+	act, err := ReadActivity(dir)
+	if err != nil || len(act.Open) != 1 {
+		t.Fatalf("activity %+v %v", act, err)
+	}
+	got := act.Open[0]
+	if got.ID != id || got.Source != engine.SourceAgent || got.Kind != engine.QuestionChoice || !reflect.DeepEqual(got.Options, q.Options) ||
+		string(got.Schema) != `{"type":"object"}` || got.Default != "a" || !reflect.DeepEqual(got.Attachments, q.Attachments) ||
+		!reflect.DeepEqual(got.Proposal, revised.Proposal) {
+		t.Errorf("open question %+v", got)
+	}
+
+	rec.Answer(id, revised, engine.Answer{Text: "s3cret note", Values: map[string]any{"k": []any{"s3cret", 1.0}}, Files: []string{"/w/s3cret.txt"}, Declined: true})
+	rec.Finish(0, EndPassed)
+	recs, err := logs.Tail(dir, 1)
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("records %+v %v", recs, err)
+	}
+	var a logs.AnswerData
+	if r := recs[0]; r.Kind != logs.KindAnswer || r.Text != "[hidden] note" || json.Unmarshal(r.Data, &a) != nil || a.ID != id || !a.Declined ||
+		!reflect.DeepEqual(a.Values, map[string]any{"k": []any{"[hidden]", 1.0}}) || !reflect.DeepEqual(a.Files, []string{"/w/[hidden].txt"}) {
+		t.Errorf("answer %+v %s", r, r.Data)
+	}
+}

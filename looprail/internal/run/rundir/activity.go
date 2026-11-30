@@ -15,14 +15,23 @@ import (
 
 // Question is a question a run asked and nobody has answered yet: its id
 // in the run's log, the choices an answer may name, and the failure it asks
-// about, with the operator's response once it investigated.
+// about, with the operator's response once it investigated. An agent's
+// question also holds its source, the shape of the answer it wants, the
+// files it shows and the operator's proposal.
 type Question struct {
-	ID      string          `json:"id"`
-	Step    string          `json:"step"`
-	Item    *int            `json:"item,omitempty"`
-	Ask     string          `json:"ask"`
-	Choices []string        `json:"choices,omitempty"`
-	Failure *engine.Failure `json:"failure,omitempty"`
+	ID          string              `json:"id"`
+	Step        string              `json:"step"`
+	Item        *int                `json:"item,omitempty"`
+	Ask         string              `json:"ask"`
+	Choices     []string            `json:"choices,omitempty"`
+	Failure     *engine.Failure     `json:"failure,omitempty"`
+	Source      string              `json:"source,omitempty"`
+	Kind        string              `json:"kind,omitempty"`
+	Options     []engine.Option     `json:"options,omitempty"`
+	Schema      json.RawMessage     `json:"schema,omitempty"`
+	Default     any                 `json:"default,omitempty"`
+	Attachments []engine.Attachment `json:"attachments,omitempty"`
+	Proposal    *engine.Proposal    `json:"proposal,omitempty"`
 }
 
 // Activity is what the run's own log says about a run: when it last
@@ -60,7 +69,7 @@ func ReadActivity(dir string) (Activity, error) {
 			if _, ok := open[d.ID]; !ok {
 				order = append(order, d.ID)
 			}
-			open[d.ID] = Question{ID: d.ID, Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, Failure: failureOf(dir, d)}
+			open[d.ID] = questionOf(dir, r, d)
 		case logs.KindAnswer:
 			var d logs.AnswerData
 			if json.Unmarshal(r.Data, &d) == nil {
@@ -75,6 +84,23 @@ func ReadActivity(dir string) (Activity, error) {
 		}
 	}
 	return a, nil
+}
+
+// questionOf is the question the run's log record r, with its data d,
+// asked.
+func questionOf(dir string, r logs.Record, d logs.QuestionData) Question {
+	q := Question{ID: d.ID, Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, Failure: failureOf(dir, d),
+		Source: d.Source, Kind: d.Kind, Schema: d.Schema, Default: d.Default}
+	for _, o := range d.Options {
+		q.Options = append(q.Options, engine.Option{ID: o.ID, Label: o.Label, Description: o.Description})
+	}
+	for _, a := range d.Attachments {
+		q.Attachments = append(q.Attachments, engine.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
+	}
+	if p := d.Proposal; p != nil {
+		q.Proposal = &engine.Proposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
+	}
+	return q
 }
 
 // failureOf is the failure a question's data holds, nil for a question

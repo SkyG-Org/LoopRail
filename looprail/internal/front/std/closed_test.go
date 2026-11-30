@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -26,7 +27,7 @@ func TestAnAnswerWithAnIDClosesTheQuestion(t *testing.T) {
 	if ev := out.next(); ev["event"] != "closed" || ev["id"] != "q1" || ev["reply"] != "r2" {
 		t.Errorf("event %v", ev)
 	}
-	if a := <-got; a != (engine.Answer{Action: "retry"}) {
+	if a := <-got; !reflect.DeepEqual(a, engine.Answer{Action: "retry"}) {
 		t.Errorf("answer %+v", a)
 	}
 	io.WriteString(in, `{"answer":"q1","action":"retry","id":"r3"}`+"\n")

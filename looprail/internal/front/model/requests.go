@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,8 +40,21 @@ type Request struct {
 	Failure  *events.Failure
 	Revision int
 	About    string
+	// Source is events.SourceAgent for a question a step's agent asks,
+	// with QuestionKind, the event's kind, Options, Schema, Default and
+	// Attachments the shape of the answer it wants and the files it shows,
+	// and Proposal the answer the run's operator proposes, as its latest
+	// revision has them.
+	Source       string
+	QuestionKind string
+	Options      []events.Option
+	Schema       json.RawMessage
+	Default      any
+	Attachments  []events.Attachment
+	Proposal     *events.Proposal
 	// Fields are the inputs form's, Confirm the confirmation's, and Errors
-	// what was wrong with the latest inputs or choice it got, one per field.
+	// what was wrong with the latest inputs, choice or answer to an agent's
+	// question it got, one per field.
 	Fields  []events.Field
 	Confirm *events.Confirm
 	Errors  []events.Error
@@ -134,6 +148,7 @@ func (m *Run) closeAsked(c *Change) {
 func (m *Run) question(ev *events.Question, c *Change) {
 	if r := m.Request(ev.ID); r != nil && r.Kind == KindQuestion {
 		r.Ask, r.Choices, r.Failure = ev.Ask, ev.Choices, ev.Failure
+		r.asked(ev)
 		r.Revision++
 		c.Requests = true
 		return
@@ -149,8 +164,16 @@ func (m *Run) question(ev *events.Question, c *Change) {
 			}
 		}
 	}
-	m.open(&Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Path: PathOf(ev.Step), Item: ev.Item, Ask: ev.Ask,
-		Choices: ev.Choices, Failure: ev.Failure, About: ev.About, at: at}, c)
+	r := &Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Path: PathOf(ev.Step), Item: ev.Item, Ask: ev.Ask,
+		Choices: ev.Choices, Failure: ev.Failure, About: ev.About, at: at}
+	r.asked(ev)
+	m.open(r, c)
+}
+
+// asked takes what an agent's question adds from ev.
+func (r *Request) asked(ev *events.Question) {
+	r.Source, r.QuestionKind, r.Options, r.Schema, r.Default, r.Attachments, r.Proposal =
+		ev.Source, ev.Kind, ev.Options, ev.Schema, ev.Default, ev.Attachments, ev.Proposal
 }
 
 // settleQuestions closes each question of ev's step, or item, that the
@@ -167,8 +190,9 @@ func (m *Run) closed(ev *events.Closed, c *Change) {
 }
 
 // error keeps an error event. One about an input while the inputs form is
-// open goes on the form: the errors of one reply replace those of the one
-// before.
+// open goes on the form, and a bad input that names an open question, as
+// the refusal of an answer to an agent's question does, on the question:
+// the errors of one reply replace those of the one before.
 func (m *Run) error(ev *events.Error, c *Change) {
 	if r := m.formOf(ev); r != nil {
 		if ev.Reply != r.reply {
@@ -186,10 +210,16 @@ func (m *Run) error(ev *events.Error, c *Change) {
 	c.Errors = true
 }
 
-// formOf is the open inputs form or confirmation a bad input error is
-// about, nil when it is about none.
+// formOf is the open inputs form, confirmation or question a bad input
+// error is about, nil when it is about none.
 func (m *Run) formOf(ev *events.Error) *Request {
 	if ev.Error != events.BadInput || ev.Field == "" {
+		return nil
+	}
+	if ev.ID != "" {
+		if r := m.Request(ev.ID); r != nil && r.Kind == KindQuestion {
+			return r
+		}
 		return nil
 	}
 	if r := m.Request(KindInputs); r != nil && slices.ContainsFunc(r.Fields, func(f events.Field) bool { return f.Name == ev.Field }) {

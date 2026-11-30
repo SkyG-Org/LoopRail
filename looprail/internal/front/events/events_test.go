@@ -71,7 +71,7 @@ func TestDecodeReadsEveryExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a, ok := line.Value.(*AnswerReply); !ok || *a != (AnswerReply{Answer: "q1", Action: "retry"}) {
+	if a, ok := line.Value.(*AnswerReply); !ok || !reflect.DeepEqual(*a, AnswerReply{Answer: "q1", Action: "retry"}) {
 		t.Errorf("answer %#v", line.Value)
 	}
 }
