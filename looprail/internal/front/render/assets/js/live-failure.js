@@ -1,6 +1,6 @@
 // live-failure.js draws the failure modal of the live page: the one
 // place a person reads a failed step and answers it. A failure is a
-// question that carries its failure or its choices. The modal holds a
+// question that carries its failure. The modal holds a
 // header with the step, its kind and how long it ran, and a tab per open
 // failure when there are several; on a desktop two columns, What went
 // wrong (the whole error, then tabs for the output with numbered lines and
@@ -50,7 +50,7 @@
   }
 
   function nameOf(r) { return (r.step || '') + (r.item !== undefined && r.item !== null ? '[' + r.item + ']' : ''); }
-  function isFailure(r) { return r.kind === 'question' && !r.about && (!!r.failure || Array.isArray(r.choices)); }
+  function isFailure(r) { return r.kind === 'question' && !r.about && !!r.failure; }
   function failures() { return live.requests().filter(isFailure); }
   function byId(id) { return failures().filter(function (r) { return r.id === id; })[0] || null; }
   function responseOf(r) { var o = r.failure && r.failure.operator; return o && typeof o === 'object' ? o : null; }
