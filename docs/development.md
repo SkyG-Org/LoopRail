@@ -19,10 +19,13 @@ This page covers working on this repo's code: the environment, where code goes, 
 - Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.
 - On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.
 
-`looprail-dev` is the build from when the shell was entered.
+`looprail-dev` runs the main checkout's `nix/dev/looprail-dev/*.nu` on every call, so a running looprail, the MCP server and an open shell all pick up a change to them on the next call. The main checkout is the one the worktrees hang off, found through `git rev-parse --git-common-dir`.
 
-- After changing `nix/dev/looprail-dev/*.nu`, or pulling such a change, re-enter `nix develop` or run `direnv reload`.
-- A new `.nu` file must be added to Git first, because the flake sees only tracked files.
+- The launcher, `nix/dev/looprail-dev-launcher.sh`, picks the scripts, and `looprail-dev check tooling` tests its choice.
+- A change to the scripts in the main checkout, pulled or edited, committed or not, takes effect on the next call.
+- A worktree runs main's scripts too, which match main's looprail files, and its own edits do not change the checks that judge it. To try a branch's scripts, set `LOOPRAIL_DEV_SRC=<worktree>/nix/dev/looprail-dev`. A folder with no `main.nu` fails the call.
+- `LOOPRAIL_DEV_SRC=store` runs the build from when the shell was entered. So does a call in a checkout whose main checkout has no `nix/dev/looprail-dev/main.nu`, such as another repo, or outside any checkout.
+- Adding a tool to the dev shell still needs `nix develop` re-entered, or `direnv reload`.
 
 ## Where code goes
 
