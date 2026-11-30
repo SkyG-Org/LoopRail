@@ -952,7 +952,7 @@ Answers a confirm event: start true starts the run with the choices, false cance
 
 ### `inputs`
 
-Answers an inputs event. Merged over the inputs the command line gave. Each input still wrong gets a bad input error, and the run waits again.
+Answers an inputs event. Merged over the inputs the command line gave. Each input still wrong gets a bad input error, and the run waits again. With cancel true it declines the inputs event instead: the run ends before any step, with exit 130, and the values are ignored. A cancel other than true or false gets a bad input error with field cancel.
 
 ```json
 {
@@ -964,6 +964,7 @@ Answers an inputs event. Merged over the inputs the command line gave. Each inpu
 
 | Field | Type | What |
 | --- | --- | --- |
+| `cancel` | boolean | True ends the run before any step, instead of giving the inputs. Absent or false gives them. |
 | `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
 | `from.mode` | string | The mode that process runs in, such as web or tui. |
 | `from.pid` | integer | The pid of the process that appended the reply. |
