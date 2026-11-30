@@ -27,7 +27,7 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 ## Confirming a new run
 
-A new run in the terminal UI or on the page shows what it is about to start with, and waits. Nothing runs, and no agent is started, until you confirm: no step, no gate, no check of a harness.
+A new run in the terminal UI or on the page, unless it is [unattended](cli.md#arguments-of-run), shows what it is about to start with, and waits. Nothing runs, and no agent is started, until you confirm: no step, no gate, no check of a harness.
 
 - It shows every static input with the value the run would take and where it comes from (`given` on the command line, its `default`, or `required` when nothing gave it), the models of each named agent, and the limits. It is the same on the page and in the terminal UI, and asks for a required input that nothing gave, so a run never needs the separate inputs form first.
 - **Inputs.** The confirmation and the inputs form pick each field's control from the input's [schema](spec/types.md) and show its `description` as one line under it: a menu for an `enum` or a `boolean`, a text area for a `string`, JSON for an `array` or an `object`, and a line otherwise, with the keyboard a number takes on the page. The text area holds in the inputs form and the terminal UI; on the page's confirmation a string is a line unless its value already has a line break. A boolean written as text is `true` or `false`. A value that does not fit its schema is refused beside its field. The page itself refuses only an empty text of an input with no default, which holds Start; the run reads the rest of the text by the schema and answers beside the field.
@@ -37,7 +37,7 @@ A new run in the terminal UI or on the page shows what it is about to start with
 - With nothing changed, one click on Start the run, or Enter, starts the run. Cancel ends it before any step, with exit 130 and the end `cancelled`.
 - On the page, each of Inputs, Models and Limits is a summary with Change, which opens its editors in place, and Copy as command line shows the `looprail run` command with the confirmed choices, and copies it. It holds the inputs and the `--limit`, `--kind-limit` and `--set @<agent> llm=<index>` that differ from the file, and none of the `--set` or `--set-file` the command line gave, which may hold a secret.
 - In the terminal UI, the summary lists the three sections, Start the run and Cancel, with the keys on Start. ↑ and ↓ move, Enter on a section opens its editor, `i`, `m` and `l` open Inputs, Models and Limits, and Esc goes back. In an editor, Enter and ↓ go to the next field, ←/→ pick, Ctrl-R resets the field and Reset and Done are at its foot. It fits 80 columns by 24 lines and marks every edit and error in words, so it reads with `NO_COLOR` set.
-- `--yes` skips the confirmation: `run --web --yes` and `run --tui --yes` start at once, as before, for a script. A run that continues from a checkpoint (`--continue`, `runs resume`), `--std`, `--detach` and the runs of an MCP server show none. `--std` sends no `confirm` event, and a program that wants one never sees it.
+- `--yes` skips the confirmation: `run --web --yes` and `run --tui --yes` start at once, as before, for a script. A run that continues from a checkpoint (`--continue`, `runs resume`), `--std`, `--detach`, an unattended run ([`--unattended`](cli.md#arguments-of-run), which needs no `--yes`) and the runs of an MCP server show none. `--std` sends no `confirm` event, and a program that wants one never sees it.
 
 ## In a terminal
 
