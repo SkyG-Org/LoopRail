@@ -12,11 +12,14 @@ import (
 )
 
 // CancelledExit is the exit code of a run a person cancelled at the
-// confirmation, before any step.
+// confirmation or at its inputs, before any step.
 const CancelledExit = 130
 
 // ErrCancelled is the error of a confirmation a person declined.
 var ErrCancelled = events.ErrDeclined
+
+// ErrInputsCancelled is the error of an inputs event a person declined.
+var ErrInputsCancelled = events.ErrInputsDeclined
 
 // confirmer is a front end that asks a person to confirm the run before it
 // starts: it sends the confirm event and calls try with each choice the

@@ -706,3 +706,40 @@ func TestAPageKeepsItsEventsAfterTheEndUntilClose(t *testing.T) {
 		t.Fatal("Close did not end the page's events")
 	}
 }
+
+// The inputs form takes cancel, which goes to the run as an inputs reply that
+// declines, answered once the run ends; any other request refuses it with
+// what it takes, and sends nothing.
+func TestOnlyTheInputsFormTakesCancel(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	a.feed(t, events.Run{Event: "run", State: events.RunStarting}, events.Inputs{Event: "inputs", Fields: []events.Field{{Name: "count"}}})
+	got := a.post("answer", `{"id":"inputs","cancel":true}`, nil)
+	r := a.reply(t, 1)
+	if in, ok := r["inputs"].(map[string]any); r["cancel"] != true || !ok || len(in) != 0 {
+		t.Errorf("the inputs reply %v", r)
+	}
+	a.feed(t, events.Done{Event: "done", Exit: 130, End: "cancelled"})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the cancel: %d %v", p.code, p.body)
+	}
+	for _, c := range []struct {
+		id    string
+		ev    any
+		takes string
+	}{
+		{"q1", events.Question{Event: "question", ID: "q1", Step: "ask", Ask: "Go on?"}, takesQuestion},
+		{"confirm", events.Confirm{Event: "confirm", File: "x.toml"}, takesConfirm},
+		{"checkpoint", events.Checkpoint{Event: "checkpoint", Dir: "/runs/x", Saved: time.Now().UTC()}, takesCheckpoint},
+		{"proceed", events.Proceed{Event: "proceed", Dir: "/runs/x", Why: "the file changed"}, takesProceed},
+	} {
+		a := attachTo(t, t.TempDir())
+		a.feed(t, events.Run{Event: "run", State: events.RunStarting}, c.ev)
+		p := answer(t, a.post("answer", `{"id":"`+c.id+`","cancel":true}`, nil))
+		if p.code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(p.body["error"]), c.takes) {
+			t.Errorf("a cancel of %s: %d %v", c.id, p.code, p.body)
+		}
+		if a.replied() != 0 {
+			t.Errorf("a cancel of %s went to the run", c.id)
+		}
+	}
+}
