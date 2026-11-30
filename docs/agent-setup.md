@@ -4,8 +4,8 @@ This page covers getting each agent backend looprail can prompt working: what to
 
 ## Before any backend
 
-- An `agent` or `agent-gate` [step](glossary.md#step) names its backend inline, as `agent = { ... }`, or through a named agent's `[[agents.<name>.llm]]` rows. [Agents](spec/agents.md) sets out both. The inline form is deprecated since spec 0.9.0, so write the rows.
-- A `provider` is a name looprail resolves: to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to, or to a backend it calls itself.
+- An `agent` or `agent-gate` [step](glossary.md#step) names a named agent, `agent = { name = "<name>" }`, and the agent's `[[agents.<name>.llm]]` rows name its backend. [Agents](spec/agents.md) sets this out. The inline agent is gone since spec 1.0.0 ([LRP-0031](spec/proposals/0031.md)).
+- A `provider` is a name looprail resolves to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to. looprail calls no backend itself.
 - Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
 - `looprail doctor <looprail>` starts each harness and model the file names, as [doctor](cli.md#doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
 - Check every file with `looprail validate` first, as in [validate](cli.md#validate). Each file below loads with any `brief.md` beside it, such as one that says `Say hello.`
@@ -14,11 +14,11 @@ This page covers getting each agent backend looprail can prompt working: what to
 
 - **Install.** The [Claude ACP adapter](https://github.com/agentclientprotocol/claude-agent-acp), so that `claude-agent-acp` is on `PATH`. Its README says each release attaches archives that hold it and the Claude CLI. Log in with Claude itself.
 - **Picked up as.** Provider `claude`, which resolves to `claude-agent-acp`. Write it on an llm row.
-- **Model.** An alias the adapter offers: `default`, `opus`, `fable`, `sonnet` or `haiku`. A versioned id, such as `claude-opus-5-5`, only on a named agent's llm row, which pins that version, as [LLM rows](spec/agents.md#llm-rows) says.
+- **Model.** An alias the adapter offers: `default`, `opus`, `fable`, `sonnet` or `haiku`. A versioned id, such as `claude-opus-5-5`, which pins that version, as [LLM rows](spec/agents.md#llm-rows) says.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "hello-claude"
 
 [agents.hello]
@@ -37,7 +37,6 @@ brief = "brief.md"
 
 - **Check.** `looprail doctor hello-claude.toml` starts the adapter and sets the model. A pinned row's line shows the version with its alias.
 - **Limits.**
-  - An inline versioned id loads, then fails the step: inline, the model is an alias. See [Agent fields](spec/agents.md#agent-fields).
   - Its steps count against the `agent.claude-agent-acp` [limit](spec/limits.md).
   - A usage limit on a named agent moves it to its next row, as [Sessions](spec/agents.md#sessions) says.
 
@@ -49,7 +48,7 @@ brief = "brief.md"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "hello-codex"
 
 [agents.hello]
@@ -67,7 +66,7 @@ brief = "brief.md"
 
 - **Check.** `looprail doctor hello-codex.toml` starts the adapter. `looprail doctor` with no file lists the models it offers.
 - **Limits.**
-  - Session options, such as `effort = "high"`, go in an llm row's `config`. An inline agent has none. See [LLM fields](spec/agents.md#llm-fields).
+  - Session options, such as `effort = "high"`, go in an llm row's `config`. See [LLM fields](spec/agents.md#llm-fields).
   - Its steps count against the `agent.codex-acp` [limit](spec/limits.md).
 
 ## grok
@@ -78,7 +77,7 @@ brief = "brief.md"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "hello-grok"
 
 [agents.hello]
@@ -108,7 +107,7 @@ brief = "brief.md"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "hello-pi"
 
 [agents.hello]
@@ -138,7 +137,7 @@ brief = "brief.md"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "hello-goose"
 
 [agents.hello]
@@ -158,86 +157,17 @@ brief = "brief.md"
 - **Limits.**
   - Its steps count against the `agent.goose` [limit](spec/limits.md).
 
-## ollama
-
-- **Deprecated.** The `ollama` provider, like every backend looprail calls itself, is deprecated since spec 0.10.0 ([LRP-0035](spec/proposals/0035.md)): `pi` or `goose` reach the same models. A file that sets it still loads, and checking or running it warns.
-- **Install.** [Ollama](https://ollama.com/download), whose page installs it on Linux and macOS with `curl -fsSL https://ollama.com/install.sh | sh`. Keep its server running, and pull the model the row names. It takes no key.
-- **Picked up as.** HTTP provider `ollama`: looprail calls the chat completions API at `http://127.0.0.1:11434/v1` itself. `endpoint` points it at another server.
-- **Where.** Only on a named agent's llm row. An inline `agent = { provider = "ollama" }` fails the load, since `ollama` is no harness.
-
-```toml
-[metadata]
-spec_version = "0.1.0"
-name = "hello-ollama"
-
-[agents.local]
-lifetime = "step"
-
-[[agents.local.llm]]
-provider = "ollama"
-model = "gemma4"
-
-[[step.hello]]
-kind = "agent"
-description = "Says hello."
-agent = { name = "local" }
-brief = "brief.md"
-```
-
-- **Check.** `doctor` does not check it: it notes that looprail calls `ollama` itself. A stopped server or a model not pulled shows only in a run.
-- **Limits.** [Removed providers](spec/providers.md#removed-providers) has the detail.
-  - No tools: the model reads the brief and answers. It cannot read or change files.
-  - No `config`.
-  - The reply must end with the step's JSON object.
-  - It takes no limit slot, as [Named agents and slots](spec/limits.md#named-agents-and-slots) says.
-  - It cannot run the [operator](spec/operator.md), which needs MCP servers that only an ACP harness takes.
-  - An agent step on it gets no [state](spec/state.md) tools, which are an MCP server too. It reads the state through its brief's references.
-
-## gguf
-
-- **Deprecated.** `goinfer` and a `.gguf` path as a `model` are deprecated since spec 0.10.0 ([LRP-0035](spec/proposals/0035.md)). A file that sets them still loads, and checking or running it warns.
-- **Install.** Nothing but a `.gguf` model file. It runs in looprail's own process, with no harness and no network.
-- **Picked up as.** Provider `goinfer`, whose `model` is the path to the file: absolute, from `~/`, or from the step's `cwd`.
-- **Where.** Only on a named agent's llm row. An inline `agent = { provider = "goinfer" }` fails the load, since `goinfer` is no harness.
-
-```toml
-[metadata]
-spec_version = "0.1.0"
-name = "hello-gguf"
-
-[agents.local]
-lifetime = "step"
-
-[[agents.local.llm]]
-provider = "goinfer"
-model = "models/qwen3-0.6b-q8_0.gguf"
-config = { max_tokens = 4096 }
-
-[[step.hello]]
-kind = "agent"
-description = "Says hello."
-agent = { name = "local" }
-brief = "brief.md"
-```
-
-- **Check.** `validate` does not look for the file, and `doctor` does not load it. A missing file fails the step's start.
-- **Limits.** [Removed providers](spec/providers.md#removed-providers) has the detail.
-  - One `config` option, `max_tokens`, the most tokens in a reply. Default 2048. Any other option fails the start.
-  - The model loads into looprail's memory, and unloads with the session.
-  - Each reply is held to the JSON object of the step's outputs.
-  - It takes no limit slot, cannot run the [operator](spec/operator.md) and gets no [state](spec/state.md) tools, as for ollama.
-
 ## Other
 
 - **Another ACP harness.** Install it as its own docs say, then name it in one of two ways:
   - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` on an llm row, as [Harnesses](spec/providers.md#harnesses) says;
   - `command` on an llm row, which replaces the provider's own harness.
 - **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `thinkingmachines/inkling-2-mini`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
-- **Another HTTP backend.** On an llm row only: `openai`, `openrouter`, `openai-compatible`, which needs `endpoint`, or `commandcode`. `auth_env` names the variable that holds the key. [Removed providers](spec/providers.md#removed-providers) lists each default endpoint and key variable, and shows a file with one.
+- **A backend looprail called itself.** `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` and `goinfer`, with `endpoint`, `auth_env` and a `.gguf` `model`, are gone since spec 1.0.0 ([LRP-0031](spec/proposals/0031.md)): a row that names one fails with `llm-provider-removed`, and `endpoint` or `auth_env` fails with `llm-field-removed`. Reach the same models through an ACP harness, such as `pi` or `goose`. [Removed providers](spec/providers.md#removed-providers) has the detail.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "hello-other"
 
 [harnesses.amp]
@@ -256,10 +186,9 @@ agent = { name = "hello" }
 brief = "brief.md"
 ```
 
-- **Check.** `doctor` starts every harness the file names, as for the built-in ones. An `openrouter` or `commandcode` row passes when its key is set and the provider lists its model. It does not check an `openai` or `openai-compatible` row.
+- **Check.** `doctor` starts every harness the file names, as for the built-in ones.
 - **Limits.**
   - A `[harnesses]` provider's steps count against `agent.<command[0]>`, here `agent.amp-acp`. See [Limits](spec/limits.md).
-  - An HTTP backend has the limits of ollama: no tools, no `config`, and a reply that ends with the step's JSON.
 
 ## When a harness compacts
 
