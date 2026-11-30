@@ -25,6 +25,11 @@ feedback = {
   schema = { type = "string" },
   default = ""
 }
+decisions = {
+  description = "What a person decided on what the coder stopped on in earlier runs, written out; empty when there is nothing.",
+  schema = { type = "string" },
+  default = ""
+}
 
 # ===============
 # Agent Setup
@@ -79,6 +84,20 @@ schema = {
   }
 }
 
+[state.answers]
+description = "What the coder stopped on in this run, each with its question and the person's answer, which the coder follows in its next round."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["question", "answer"],
+    properties = {
+      question = { type = "string" },
+      answer = { type = "string" }
+    }
+  }
+}
+
 # ===============
 # Actual Loop
 # ===============
@@ -102,13 +121,38 @@ outputs = {
   }
 }
 
+[[step.answer]]
+kind = "human"
+description = "Asks a person for a decision on what the coder stopped on, when it stopped."
+needs = ["code"]
+when = "{{ steps.code.outputs.blocked != '' }}"
+ask = """
+The coder stopped and needs a person:
+
+{{ steps.code.outputs.blocked }}
+
+Reply with your decision. It goes back to the coder, and to the reviewers so they do not raise it again. Reply stop to end the run."""
+
+[[step.record]]
+kind = "shell"
+description = "Adds what the coder stopped on and the person's answer to the state's answers, for the coder's next round."
+needs = ["answer"]
+when = "{{ steps.code.outputs.blocked != '' }}"
+run = [
+  '''jq -nr --arg question {{ steps.code.outputs.blocked }} --arg answer {{ steps.answer.outputs.answer }} '"answers+=" + ({question: $question, answer: $answer} | tojson)' >> "$LOOPRAIL_STATE_UPDATES"''',
+]
+
 [[step.unblocked]]
 kind = "shell-gate"
-description = "Passes when the coder's blocked output is empty."
-needs = ["code"]
+description = "Passes when the coder's blocked output is empty, and otherwise sends the run back to the coder, which gets the person's answer."
+needs = ["record"]
 cwd = "{{ inputs.worktree }}"
-run = ["test -z {{ steps.code.outputs.blocked }}"]
+run = [
+  "test -z {{ steps.code.outputs.blocked }} || { echo 'The coder is blocked, and its next round gets the answer to what it asked. When the loops run out, a retry of this gate tests the same blocked output again and fails: answer with feedback, which goes to the coder.' >&2; exit 1; }",
+]
 accept_exit = [0]
+on_fail = "code"
+max_loops = 5
 
 [[step.auto-fixes]]
 kind = "looprail"
@@ -135,3 +179,7 @@ max_loops = 20
 [outputs.summary]
 description = "What the coder changed and why, from its last round."
 from = "{{ steps.code.outputs.summary }}"
+
+[outputs.answers]
+description = "What the coder stopped on in this run, each with its question and the person's answer; empty when it never stopped."
+from = "{{ state.answers }}"
