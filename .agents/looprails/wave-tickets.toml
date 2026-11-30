@@ -106,7 +106,7 @@ outputs = {
 }
 state_update = { set = { parsed = "{{ outputs.waves }}" } }
 
-[[step.w]]
+[[step.single-ticket]]
 kind = "looprail"
 description = "Runs single-ticket on every open ticket of the wave, at the same time."
 needs = ["plan"]
@@ -116,7 +116,7 @@ looprail = ".agents/looprails/single-ticket.toml"
 [[step.more]]
 kind = "shell-gate"
 description = "Passes when no wave is left to run, or a ticket up to this wave has not landed, so no wave builds on a change that is not on its base; sends the run back to plan when every ticket so far has landed and a later wave has one that has not."
-needs = ["w"]
+needs = ["single-ticket"]
 run = [
   '''looprail-dev wave open {{ inputs.waves }} --base {{ inputs.base }} | jq -e --slurpfile state "$LOOPRAIL_STATE" --argjson wave {{ steps.plan.outputs.wave }} '
     map(.number) as $open
