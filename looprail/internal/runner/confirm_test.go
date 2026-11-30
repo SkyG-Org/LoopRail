@@ -3,12 +3,16 @@ package runner
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -213,5 +217,56 @@ func TestConfirmRunPassesACancelAndAnError(t *testing.T) {
 	}
 	if CancelledExit != 130 {
 		t.Errorf("the exit of a cancel is %d", CancelledExit)
+	}
+}
+
+// declining is a front end whose person declines the inputs event.
+type declining struct {
+	flow.Front
+	asked bool
+}
+
+func (d *declining) Collect(context.Context, []spec.Input, map[string]any, []spec.InputError, func(map[string]any) []spec.InputError) error {
+	d.asked = true
+	return events.ErrInputsDeclined
+}
+
+// A run whose person declines its inputs ends cancelled with exit 130: no
+// step runs and no run folder is claimed.
+func TestDeclinedInputsCancelTheRunBeforeAnyStep(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	path := filepath.Join(dir, "inputs.toml")
+	file := `
+[metadata]
+spec_version = "1.0.0"
+name = "inputs"
+
+[inputs.static]
+count = { description = "How many.", schema = { type = "integer" } }
+
+[[step.write]]
+kind = "shell"
+description = "Writes."
+run = ["touch ` + marker + `"]
+`
+	if err := os.WriteFile(path, []byte(file), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	claimed := false
+	front := &declining{}
+	var stderr strings.Builder
+	code, end := Run(t.Context(), Options{Path: path, claim: func(string) error { claimed = true; return nil }}, nil, front, &stderr, io.Discard, nil)
+	if code != CancelledExit || end != rundir.EndCancelled {
+		t.Errorf("exit %d, end %q; stderr %s", code, end, stderr.String())
+	}
+	if !front.asked || claimed {
+		t.Errorf("asked for the inputs %v, claimed a run folder %v", front.asked, claimed)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the step ran: %v", err)
+	}
+	if !strings.Contains(stderr.String(), "cancelled at its inputs, before any step ran") {
+		t.Errorf("stderr %q", stderr.String())
 	}
 }
