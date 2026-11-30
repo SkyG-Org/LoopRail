@@ -534,6 +534,23 @@ func TestTheConfirmationRequest(t *testing.T) {
 	}
 }
 
+// The offer to update the files opens on a run with no design, and closes
+// once the confirmation opens or the run ends.
+func TestTheMigrateRequest(t *testing.T) {
+	offer := `{"event":"migrate","file":"wf.toml","from_version":"0.9.0","to_version":"1.0.0","files":[{"path":"wf.toml","version":"0.9.0","automatic":14,"by_hand":0,"tracked":true,"dirty":false,"writable":true}]}`
+	m, c := replay(t, offer)
+	if len(m.Requests) != 1 || m.Requests[0].Kind != KindMigrate || m.Requests[0].Migrate == nil || m.Requests[0].Migrate.Files[0].Automatic != 14 || !c.Requests {
+		t.Fatalf("requests %+v, change %+v", m.Requests, c)
+	}
+	if c := m.Apply(&events.Done{Event: "done", Exit: 1, End: "cancelled"}); len(m.Requests) != 0 || !c.Requests {
+		t.Errorf("the offer stays open once the run ends: %+v", m.Requests)
+	}
+	m, _ = replay(t, offer, `{"event":"confirm","file":"wf.toml"}`)
+	if m.Request(KindMigrate) != nil || m.Request(KindConfirm) == nil {
+		t.Errorf("the confirmation leaves the offer open: %+v", m.Requests)
+	}
+}
+
 // An agent's question holds every field of its event, and its revision with
 // the operator's proposal keeps its id. A bad input naming it goes on it,
 // the errors of a later reply replacing those of the one before, and a
