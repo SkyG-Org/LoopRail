@@ -76,7 +76,7 @@ provider = "claude"
 Read errors with state_get, fix each one, and set errors with state_set to the ones you could not fix.
 ```
 
-<a id="example-state-defaults"></a>**Defaults. An enum needs one; the other types start empty without it. A `when` compares an enum against its values, and a `for_each` over a list knows its items' fields.** (`state-defaults`) Loads.
+<a id="example-state-defaults"></a>**Defaults. A schema with no empty value needs one; the others start empty without it. A `when` compares an enum against its values, and a `for_each` over a list knows its items' fields.** (`state-defaults`) Loads.
 
 ```toml
 [metadata]
@@ -139,7 +139,7 @@ Written as `state_update = { ... }`, on a step of any kind. Which of the step's 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `set` | table of `<state>` to string |  | [0.6.0](proposals/0032.md) | A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with nothing around it. The output's value replaces the state's, so both have the same type. A step with `for_each` may not set it, since each item would replace the last. Must not be empty. |
-| `append` | list of table of `<state>` to string |  | [0.6.0](proposals/0032.md) | Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state. Must not be empty. Each entry: must not be empty. |
+| `append` | list of table of `<state>` to string |  | [0.6.0](proposals/0032.md) | Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state. Must not be empty. Each entry: must not be empty. |
 
 <a id="example-state-from-a-looprail"></a>**A parent that runs the checks as a looprail, keeps what failed in the state, and sends the run back to the coder until nothing does. A round with no failure sets the list empty, so the gate passes.** (`state-from-a-looprail`) Loads.
 

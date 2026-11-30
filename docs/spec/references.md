@@ -178,7 +178,7 @@ step.report.when: == compares a number with a string
 
 ## for_each
 
-`for_each` is one reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`.
+`for_each` is one reference to a list: an `array` output, or another for_each step's `steps.<name>.outputs`.
 
 - **Running.** Once per item, all at the same time, each taking its own slot of the [limits](limits.md), in item order.
 - **The item.** `{{ each }}`, with `{{ each.<field> }}` for one field.

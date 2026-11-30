@@ -623,7 +623,7 @@
       "description": "Which of the step's outputs go into the run's state when it ends. It holds `set`, `append` or both.",
       "properties": {
         "append": {
-          "description": "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+          "description": "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
           "items": {
             "additionalProperties": {
               "type": "string"
@@ -1392,7 +1392,7 @@
           "type": "string"
         },
         "for_each": {
-          "description": "One reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
+          "description": "One reference to a list: an `array` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
           "type": "string"
         },
         "headers": {
