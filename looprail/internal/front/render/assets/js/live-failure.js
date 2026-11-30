@@ -16,7 +16,8 @@
 // while it is in flight the modal is busy, its choices disabled and focus
 // on its close button, so Esc still closes it; once sent the shell's toast
 // says what was sent, and window.looprailRequests moves on to the next open
-// request of any kind, else closes the modal. A failure opens by itself
+// request of any kind, else closes the modal, at once when the failure
+// closes before the reply comes. A failure opens by itself
 // through the shell's queue, under the key failure:<id>, which
 // live-requests.js fills; open takes it out of the queue, and closing the
 // modal without an answer (Esc, the scrim, the close button) tells
@@ -242,9 +243,13 @@
   // changed, the operator's column in place.
   function paint() {
     if (!openId || !modal) return;
-    var fs = failures();
+    var fs = failures(), answered = sending.has(openId);
     sending.forEach(function (id) { if (!fs.some(function (f) { return f.id === id; })) { sending.delete(id); tell(); } });
     var r = byId(openId);
+    // A failure that closes while its answer is in flight was answered: the
+    // closed event can come before the reply, so the modal moves on now to
+    // the next open request of any kind, in arrival order.
+    if (!r && answered && window.looprailRequests) { window.looprailRequests.moveOn(openId); return; }
     if (!r) {
       var next = fs.filter(function (f) { return !f.elsewhere && !sending.has(f.id); })[0] || (fs.length && fs.every(function (f) { return f.elsewhere; }) ? fs[0] : null);
       if (!next) { close(true); return; }

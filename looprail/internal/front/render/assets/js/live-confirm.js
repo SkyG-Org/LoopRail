@@ -32,7 +32,9 @@
 //   c.modal        The shell's modal, or null.
 //   c.busyChanged() Called when c.busy changes, to draw its row again.
 //   c.sent(what)   Called once the run took the answer, what as the toast
-//                  says it.
+//                  says it, even when the request closed before the reply.
+//   c.posting      Set true while an answer is in flight, so a request
+//                  that closes meanwhile moves the modal on.
 //   c.close()      Closes the modal without an answer.
 //
 // It is window.looprailConfirm:
@@ -565,10 +567,12 @@
   function send(c, body, what) {
     if (c.busy || !c.cf.answers) return;
     busy(c, true);
+    c.posting = true;
     say(c, '');
     live.answer(c.r.id, body).then(function (res) {
-      if (!c.alive()) return;
       if (res.status >= 200 && res.status < 300) { delete kept[c.r.id]; c.sent(what); return; }
+      c.posting = false;
+      if (!c.alive()) return;
       busy(c, false);
       var b = res.body || {};
       if (Array.isArray(b.errors) && b.errors.length) errors(c, b.errors, c.shows());

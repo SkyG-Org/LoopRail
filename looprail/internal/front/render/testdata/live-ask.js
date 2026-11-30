@@ -4,7 +4,8 @@
 // Yes and No for confirm, focus on the button its default names or on the
 // close button, radio buttons for choice and checkboxes for multi_choice,
 // focus on the first option, the form's fields, focus on the first, with a
-// required field left out that sends nothing, and a text box, focus in it.
+// required field left out that sends nothing and Enter in a field that
+// sends, and a text box, focus in it, where only Ctrl+Enter sends.
 // It checks what each posts, that a refused answer shows its reason in a
 // modal that still waits and again after a close and a reopen, that what
 // was picked or typed is kept across a close, that the prompt's HTML and
@@ -139,7 +140,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  control(3).dispatchEvent(new Event('change', { bubbles: true }));
  tick($('input[value="x"]', fields()[4]));
  reply(422, { errors: [{ field: 'count', msg: '3 is too many' }] });
- click(named(foot(), 'Send the answer'));
+ control(0).focus();
+ key(control(0), 'Enter');
  await answered({ id: 'a4', values: { name: 'v2', count: '3', env: 'dev', ok: true, tags: ['x'] } }, 'the form');
  await until(() => $('.lrq-ferr', fields()[1]).textContent === '3 is too many', 'the server\'s error under count');
  check(!$('.lrq-ferr', fields()[0]).textContent && control(0).value === 'v2', 'the form lost what was typed');
@@ -194,6 +196,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  key(document.activeElement, 'Escape');
  click(row('a6'));
  check($('textarea', body()).value === 'No, ship it.' && document.activeElement === $('textarea', body()), 'the reopened question lost what was typed');
+ n = posted().length;
+ key($('textarea', body()), 'Enter');
+ check(posted().length === n && shown(), 'a plain Enter in the text box sent the answer');
  reply(409, { error: 'the run is not waiting for that' });
  $('textarea', body()).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
  await answered({ id: 'a6', values: 'No, ship it.' }, 'the text');
