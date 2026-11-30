@@ -54,7 +54,7 @@ Flags and the two arguments can come in any order.
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
 | 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
-| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |
+| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, or declined the run's [inputs](../looprail/PROTOCOL.md#inputs), before any step. |  |  |
 
 | Exit | `mcp`                     | `install`                                | `spec`                                         |
 | ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
@@ -67,7 +67,7 @@ Flags and the two arguments can come in any order.
 | 0    | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. |
 | 1    | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. |
 | 2    | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
-| 130  |  | Ctrl-C stopped watching. The run goes on. |  |  |
+| 130  | A person declined the run's [inputs](../looprail/PROTOCOL.md#inputs), before any step. | Ctrl-C stopped watching. The run goes on. |  |  |
 
 `runs` and `list` exit 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `statusline` and `hook post-tool-use` exit 0 even on an error, which prints nothing, and 2 when the invocation was wrong. `version` exits 0, and `answer`, `ask` and `reflect` have tables in their sections below.
 
