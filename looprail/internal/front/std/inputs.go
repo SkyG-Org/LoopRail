@@ -18,14 +18,17 @@ type inputsState struct {
 	ch chan inputsGiven
 }
 
-// inputsGiven is the values of an inputs reply, and the reply's id.
+// inputsGiven is the values of an inputs reply, whether it declines, and the
+// reply's id.
 type inputsGiven struct {
 	values map[string]any
+	cancel bool
 	reply  string
 }
 
 // Collect sends the inputs event, reports what was wrong with the inputs
-// the invocation gave, and waits until try accepts a reply.
+// the invocation gave, and waits until try accepts a reply. A reply that
+// declines gives events.ErrInputsDeclined, and is never tried.
 func (s *Std) Collect(ctx context.Context, inputs []spec.Input, _ map[string]any, initial []spec.InputError, try func(map[string]any) []spec.InputError) error {
 	ch := make(chan inputsGiven, 1)
 	s.inputs.mu.Lock()
@@ -41,6 +44,9 @@ func (s *Std) Collect(ctx context.Context, inputs []spec.Input, _ map[string]any
 	for {
 		select {
 		case given := <-ch:
+			if given.cancel {
+				return events.ErrInputsDeclined
+			}
 			errs := try(given.values)
 			if len(errs) == 0 {
 				return nil
@@ -63,7 +69,8 @@ func (s *Std) inputErrors(errs []spec.InputError, reply string) {
 	}
 }
 
-// inputsReply hands the values of an inputs reply to Collect.
+// inputsReply hands the values of an inputs reply, and its cancel, to
+// Collect.
 func (s *Std) inputsReply(raw json.RawMessage, line []byte) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -72,12 +79,32 @@ func (s *Std) inputsReply(raw json.RawMessage, line []byte) {
 		s.refuseReply(line, badInput("", "inputs must be a JSON object"))
 		return
 	}
+	cancel, ok := cancelOf(line)
+	if !ok {
+		s.refuseReply(line, badInput("cancel", "cancel is true or false"))
+		return
+	}
 	s.inputs.mu.Lock()
 	ch := s.inputs.ch
 	s.inputs.mu.Unlock()
 	select {
-	case ch <- inputsGiven{values: values, reply: replyID(line)}:
+	case ch <- inputsGiven{values: values, cancel: cancel, reply: replyID(line)}:
 	default:
 		s.refuseReply(line, notWaiting("the inputs are already in"))
 	}
+}
+
+// cancelOf is the cancel the reply line holds, false when it holds none. It
+// is not ok when cancel is anything but true or false.
+func cancelOf(line []byte) (cancel, ok bool) {
+	var r map[string]json.RawMessage
+	json.Unmarshal(line, &r)
+	raw, has := r["cancel"]
+	if !has {
+		return false, true
+	}
+	var v any
+	json.Unmarshal(raw, &v)
+	cancel, ok = v.(bool)
+	return cancel, ok
 }
