@@ -90,13 +90,11 @@ Written as `[step.<name>.questions.<question>]`.
 | `levels` | list of strings |  | [0.1.0](../proposals/0011.md) | A score's levels, lowest first. A score needs them, and only a score has them. At most 10 entries. At least 2 entries. |
 | `probabilities` | true or false |  | [0.1.0](../proposals/0011.md) | Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false. |
 
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
-
 <a id="example-decision-model"></a>**A decision-model step that gives each open issue a category, for an agent to report on.** (`decision-model`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "issue-report"
 description = "Fetches open issues, categorises each, and writes a report."
 
@@ -155,8 +153,7 @@ kind = "agent"
 description = "An agent writes the report from the categorised issues."
 needs = ["categorise"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "sonnet"
+  name = "claude-sonnet"
 }
 brief = "briefs/report.md"
 
@@ -166,6 +163,13 @@ report = {
   description = "The report, as Markdown.",
   min_length = 1
 }
+
+[agents.claude-sonnet]
+lifetime = "step"
+
+[[agents.claude-sonnet.llm]]
+provider = "claude"
+model = "sonnet"
 ```
 
 `briefs/report.md`:

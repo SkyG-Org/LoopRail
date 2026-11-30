@@ -10,7 +10,7 @@ A step's name, kind and description, and the fields each kind needs, may set and
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "api"
@@ -23,7 +23,7 @@ method = "get"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "decision-model"
@@ -42,7 +42,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "human"
@@ -51,19 +51,23 @@ ask = "Ship it?"
 choices = []
 ```
 
-<a id="command-empty-arg"></a>**`command-empty-arg`**: An entry of an agent's or an llm row's `command` is empty. This file, with the files below, fails with `step.a.agent.command[1]: is empty`:
+<a id="command-empty-arg"></a>**`command-empty-arg`**: An entry of an llm row's `command` is empty. This file, with the files below, fails with `agents.coder.llm[0].command[1]: is empty`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
-[[step.a]]
+[[step.code]]
 kind = "agent"
-description = "Runs a."
-agent = {
-  command = ["claude-agent-acp", ""]
-}
+description = "Codes."
 brief = "brief.md"
+agent = {
+  name = "coder"
+}
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+command = ["claude-agent-acp", ""]
 ```
 
 `brief.md`:
@@ -72,19 +76,23 @@ brief = "brief.md"
 Do it.
 ```
 
-<a id="command-required"></a>**`command-required`**: An inline agent's or an llm row's `command` is an empty list. This file, with the files below, fails with `step.a.agent.command: is empty; name the harness and its arguments`:
+<a id="command-required"></a>**`command-required`**: An llm row's `command` is an empty list. This file, with the files below, fails with `agents.coder.llm[0].command: is empty; name the harness and its arguments`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
-[[step.a]]
+[[step.code]]
 kind = "agent"
-description = "Runs a."
-agent = {
-  command = []
-}
+description = "Codes."
 brief = "brief.md"
+agent = {
+  name = "coder"
+}
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+command = []
 ```
 
 `brief.md`:
@@ -97,7 +105,7 @@ Do it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "decision-model"
@@ -119,7 +127,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "x"
 [state.passes]
 type = "int"
@@ -133,18 +141,23 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "coder"
 }
 brief = "brief.md"
 env = {
   "1A" = "x"
 }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
 ```
 
 `brief.md`:
@@ -157,18 +170,23 @@ Do it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "agent"
 description = "Runs a."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "coder"
 }
 brief = "brief.md"
 env = {
   A = "a\u0000b"
 }
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "claude"
+model = "opus"
 ```
 
 `brief.md`:
@@ -193,7 +211,7 @@ failover = "nobody"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "bash"
@@ -215,7 +233,7 @@ description = "Runs the child."
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -235,7 +253,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "mcp"
@@ -248,7 +266,7 @@ tool = "post"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "mcp"
@@ -264,7 +282,7 @@ tool = "post"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "mcp"
@@ -282,7 +300,7 @@ tool = "post"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -302,7 +320,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -326,7 +344,7 @@ type = "yes-no"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "decision-model"
@@ -345,7 +363,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "decision-model"
@@ -359,69 +377,34 @@ questions = {}
 provider = "jev"
 ```
 
-<a id="retries-range"></a>**`retries-range`**: A shell, shell-gate or api step's `retries` is below 0 or above 100. This file fails with `step.a.retries: 101 is not from 0 to 100`:
+<a id="retries-range"></a>**`retries-range`**: A shell, shell-gate or api step's `retries` is below 0 or above 100. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.retries: 101 is not from 0 to 100`:
 
 ```toml
-[metadata]
-spec_version = "0.4.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 retries = 101
 ```
 
-This file fails with `step.a.retries: -1 is not from 0 to 100`:
+Adding this to the end of the [base file](README.md#base-file) fails with `step.a.retries: -1 is not from 0 to 100`:
 
 ```toml
-[metadata]
-spec_version = "0.4.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 retries = -1
 ```
 
-<a id="retry-delay"></a>**`retry-delay`**: A shell, shell-gate or api step's `retry_delay` is not a duration such as `2s` or `1m`, or is zero. This file fails with `step.a.retry_delay: "soon" is not a duration above zero, such as 2s or 1m`:
+<a id="retry-delay"></a>**`retry-delay`**: A shell, shell-gate or api step's `retry_delay` is not a duration such as `2s` or `1m`, or is zero. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.retry_delay: "soon" is not a duration above zero, such as 2s or 1m`:
 
 ```toml
-[metadata]
-spec_version = "0.4.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 retries = 1
 retry_delay = "soon"
 ```
 
-<a id="retry-delay-alone"></a>**`retry-delay-alone`**: A step sets `retry_delay` with `retries` unset or 0. This file fails with `step.a.retry_delay: there is no retry to pause before; set retries to 1 or more`:
+<a id="retry-delay-alone"></a>**`retry-delay-alone`**: A step sets `retry_delay` with `retries` unset or 0. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.retry_delay: there is no retry to pause before; set retries to 1 or more`:
 
 ```toml
-[metadata]
-spec_version = "0.4.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 retry_delay = "1s"
 ```
 
-This file fails with `step.a.retry_delay: there is no retry to pause before; set retries to 1 or more`:
+Adding this to the end of the [base file](README.md#base-file) fails with `step.a.retry_delay: there is no retry to pause before; set retries to 1 or more`:
 
 ```toml
-[metadata]
-spec_version = "0.4.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 retries = 0
 retry_delay = "1s"
 ```
@@ -432,7 +415,7 @@ retry_delay = "1s"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -451,7 +434,7 @@ This file fails with `step.d.questions.risk.levels: a score needs 2 to 10 levels
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -471,7 +454,7 @@ levels = ["low"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step."a{"]]
 kind = "shell"
@@ -479,28 +462,14 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="timeout"></a>**`timeout`**: A shell, shell-gate or api step's `timeout` is not a duration such as `30s` or `5m`, or is zero. This file fails with `step.a.timeout: "0s" is not a duration above zero, such as 30s or 5m; leave it unset for no timeout`:
+<a id="timeout"></a>**`timeout`**: A shell, shell-gate or api step's `timeout` is not a duration such as `30s` or `5m`, or is zero. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.timeout: "0s" is not a duration above zero, such as 30s or 5m; leave it unset for no timeout`:
 
 ```toml
-[metadata]
-spec_version = "0.4.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 timeout = "0s"
 ```
 
-This file fails with `step.a.timeout: "90" is not a duration above zero, such as 30s or 5m; leave it unset for no timeout`:
+Adding this to the end of the [base file](README.md#base-file) fails with `step.a.timeout: "90" is not a duration above zero, such as 30s or 5m; leave it unset for no timeout`:
 
 ```toml
-[metadata]
-spec_version = "0.4.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 timeout = "90"
 ```

@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "sub-ask"
 description = "One sub-ask: two agent steps work out a device and an action, and a shell gate checks them against the real list."
 

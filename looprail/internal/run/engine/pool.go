@@ -587,7 +587,7 @@ func (p *Pool) liveKey(keys []talkKey) talkKey {
 }
 
 func namedAgent(f *spec.File, s *spec.Step) *spec.NamedAgent {
-	if s.KindLimit() != spec.KindLimitAgent || s.Agent == nil || s.Agent.Name == "" {
+	if s.KindLimit() != spec.KindLimitAgent || s.Agent == nil {
 		return nil
 	}
 	return f.NamedAgent(s.Agent.Name)

@@ -8,7 +8,7 @@ Decision models, their llm rows, and the decision model a step names. Every rule
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -25,7 +25,7 @@ type = "yes-no"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -40,7 +40,7 @@ type = "yes-no"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -60,7 +60,7 @@ This file fails with `step.d.decision-model.model: model belongs on [[decision-m
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -80,7 +80,7 @@ This file fails with `step.d.decision-model.lifetime: a step's decision-model ha
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -100,7 +100,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -136,7 +136,7 @@ Do it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -154,7 +154,7 @@ type = "yes-no"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -173,7 +173,7 @@ This file fails with `decision-models.triage.llm[0].provider: "gpt" is not a pro
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -192,7 +192,7 @@ provider = "gpt"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"
@@ -218,7 +218,7 @@ provider = "jev"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.d]]
 kind = "decision-model"

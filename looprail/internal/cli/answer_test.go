@@ -106,7 +106,7 @@ func TestAnswerRetriesAStepOfAStdRun(t *testing.T) {
 	work := t.TempDir()
 	dir, stdout, wait := runInAnother(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "flaky"
 
 [[step.ci]]
@@ -171,7 +171,7 @@ run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; 
 func TestAnswerNeedsAnIDWhenTwoWait(t *testing.T) {
 	dir, _, wait := runInAnother(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "two"
 
 [[step.a]]
@@ -268,7 +268,7 @@ func TestAnswerGoesToTheRepliesOfARunner(t *testing.T) {
 	work := t.TempDir()
 	dir, stdout, wait := runInAnother(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "flaky"
 
 [[step.ci]]

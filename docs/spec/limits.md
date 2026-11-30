@@ -7,7 +7,7 @@ A limit caps how many steps run at once. Each step that takes a slot counts agai
 | Step | Key |
 |---|---|
 | shell, shell-gate | `shell` |
-| agent, agent-gate with an inline harness | `agent.<command[0]>` |
+| agent, agent-gate | `agent.<command[0]>`, from the first `llm` row of its named agent, or the row `--set @<agent> llm=<index>` pins |
 | decision-model | `decision-model.<provider>`, from the first `llm` row of its decision model |
 | human, looprail | none |
 
@@ -54,7 +54,7 @@ Written as `[limits.shell]`, `[limits.agent.<command>]` and `[limits.decision-mo
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "limits"
 
 [limits.shell]
@@ -76,7 +76,7 @@ run = ["true"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "limits"
 
 [limits.decision-model.gpt]

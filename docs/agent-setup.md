@@ -185,7 +185,7 @@ brief = "brief.md"
 ```
 
 - **Check.** `doctor` does not check it: it notes that looprail calls `ollama` itself. A stopped server or a model not pulled shows only in a run.
-- **Limits.** [HTTP providers](spec/providers.md#http-providers) has the detail.
+- **Limits.** [Removed providers](spec/providers.md#removed-providers) has the detail.
   - No tools: the model reads the brief and answers. It cannot read or change files.
   - No `config`.
   - The reply must end with the step's JSON object.
@@ -221,7 +221,7 @@ brief = "brief.md"
 ```
 
 - **Check.** `validate` does not look for the file, and `doctor` does not load it. A missing file fails the step's start.
-- **Limits.** [Local models](spec/providers.md#local-models) has the detail.
+- **Limits.** [Removed providers](spec/providers.md#removed-providers) has the detail.
   - One `config` option, `max_tokens`, the most tokens in a reply. Default 2048. Any other option fails the start.
   - The model loads into looprail's memory, and unloads with the session.
   - Each reply is held to the JSON object of the step's outputs.
@@ -233,7 +233,7 @@ brief = "brief.md"
   - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` on an llm row, as [Harnesses](spec/providers.md#harnesses) says;
   - `command` on an llm row, which replaces the provider's own harness.
 - **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `thinkingmachines/inkling-2-mini`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
-- **Another HTTP backend.** On an llm row only: `openai`, `openrouter`, `openai-compatible`, which needs `endpoint`, or `commandcode`. `auth_env` names the variable that holds the key. [HTTP providers](spec/providers.md#http-providers) lists each default endpoint and key variable, and shows a file with one.
+- **Another HTTP backend.** On an llm row only: `openai`, `openrouter`, `openai-compatible`, which needs `endpoint`, or `commandcode`. `auth_env` names the variable that holds the key. [Removed providers](spec/providers.md#removed-providers) lists each default endpoint and key variable, and shows a file with one.
 
 ```toml
 [metadata]

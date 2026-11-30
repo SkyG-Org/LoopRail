@@ -55,8 +55,8 @@ var subjects = []Page{
 }
 
 var subjectsAfterKinds = []Page{
-	{Name: "agents", Title: "Agents", Summary: "Inline agents, named agents, their llm rows and sessions."},
-	{Name: "providers", Title: "Providers", Summary: "Who runs an agent's model: extra ACP harnesses, HTTP backends and local models."},
+	{Name: "agents", Title: "Agents", Summary: "Named agents, their llm rows and sessions."},
+	{Name: "providers", Title: "Providers", Summary: "Who runs an agent's model: the built-in and extra ACP harnesses, and the providers removed in 1.0.0."},
 	{Name: "briefs", Title: "Briefs", Summary: "The file an agent step's prompt comes from, and how a changed brief stops a run from continuing."},
 	{Name: "outputs", Title: "Outputs", Summary: "What a step sets for later steps to read, and how each kind sets it."},
 	{Name: "looprail-outputs", Title: "Looprail outputs", Summary: "What a looprail hands back to the looprail step that runs it: the top-level `[outputs]` table."},

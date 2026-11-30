@@ -14,7 +14,7 @@ import (
 
 const confirmFile = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "confirm"
 
 [inputs.static]

@@ -16,7 +16,7 @@ import (
 func TestStdForEachQuestionsAnsweredByID(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ids"
 
 [[step.list]]
@@ -69,7 +69,7 @@ func limitsLooprail(t *testing.T, agent bool) string {
 
 const limitsText = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "limits"
 
 [inputs.static]
@@ -174,7 +174,7 @@ func TestStdChanges(t *testing.T) {
 	failedDone := `raw:{"sessionUpdate":"tool_call_update","toolCallId":"f1","status":"failed"}`
 	wf := writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "changes"
 
 [[step.a]]

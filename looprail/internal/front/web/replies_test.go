@@ -94,7 +94,7 @@ func TestARunFolderWithNoEventsTakesNoAnswer(t *testing.T) {
 
 const inputsLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.static]

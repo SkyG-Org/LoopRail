@@ -83,7 +83,7 @@ var tables = map[string]tableInfo{
 	"step": {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
 	"agent": {
 		Title: "Agent", Where: "`agent = { ... }`, on a step, an override or `[operator]`",
-		Desc: "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
+		Desc: "An agent sets `name`, the named agent it runs on, and nothing else.",
 	},
 	"named-agent":    {Title: "Named agent", Where: "`[agents.<name>]`"},
 	"llm":            {Title: "LLM", Where: "`[[agents.<name>.llm]]`"},
@@ -155,7 +155,7 @@ var fields = map[string]field{
 	},
 	"harnesses": {
 		Key: "name", Def: "harness",
-		Desc:   "Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file.",
+		Desc:   "Extra ACP harnesses, by name, which an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file.",
 		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
@@ -180,7 +180,7 @@ var fields = map[string]field{
 	"operator.enabled": {Desc: "`false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out."},
 	"operator.agent": {
 		Required: true, Def: "agent",
-		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }` for a named agent, which then counts as used, or an inline agent, which is deprecated. One agent runs every turn.",
+		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }`, a named agent, which then counts as used. One agent runs every turn.",
 	},
 	"operator.brief": {
 		Desc: "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
@@ -306,7 +306,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
 		Rules: []string{durationRule},
 	},
-	"step.agent": {Def: "agent", Desc: "The agent the step prompts: a named agent, or an ACP harness written inline, which is deprecated and which the step starts with the model it applies."},
+	"step.agent": {Def: "agent", Desc: "The named agent the step prompts, as `{ name = \"<name>\" }`."},
 	"step.env": {
 		Key:  "name",
 		Desc: "Environment variables for the harness of an agent or agent-gate step, or for the server an mcp step starts with `command`, merged over the environment looprail runs in: a variable set here replaces the one of the same name, and the others are passed on. Each value is taken as written, with no `{{ }}` references, and may be empty. A shell step's commands do not get them.",
@@ -400,19 +400,9 @@ var fields = map[string]field{
 	},
 
 	"agent.name": {
-		Desc:   "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both.",
-		Schema: map[string]any{"minLength": 1},
-	},
-	"agent.provider": {
-		Desc: "An inline harness by name: one of the file's `[harnesses]`, or a built-in one: " + harnessList() + ". Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = \"grok\"` counts against `agent.grok`. A `command` set as well wins.",
-	},
-	"agent.command": {
-		Desc:   "An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set.",
-		Schema: map[string]any{"minItems": 1},
-		Elem:   map[string]any{"minLength": 1},
-	},
-	"agent.model": {
-		Desc: "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. Only with `provider` or `command`: a named agent's model is in its `llm`.",
+		Required: true,
+		Desc:     "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it.",
+		Schema:   map[string]any{"minLength": 1},
 	},
 	"agent.lifetime": {Desc: "A step's agent has no lifetime: it belongs to the named agent.", Not: "lifetime belongs on [agents.<name>], not on a step's agent"},
 
@@ -427,19 +417,9 @@ var fields = map[string]field{
 		Schema: map[string]any{"minItems": 1},
 	},
 	"llm.provider": {
-		Desc: "Who runs the model: an ACP harness (" + codeList(spec.ACPProviders, "or") + ", or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (" + codeList(spec.HTTPProviders, "or") + "). With `command`, any name is a label. Set `provider`, `command` or both.",
+		Desc: "Who runs the model: an ACP harness, a built-in one (" + harnessList() + ") or a `[harnesses.<name>]` of the file. With `command`, any name is a label. " + codeList(spec.RemovedProviders, "and") + " are no longer providers: a row that names one fails, unless the file has a `[harnesses]` table of that name or the row sets `command`. Set `provider`, `command` or both.",
 	},
-	"llm.model": {Desc: "The model, as the provider names it; for `" + spec.ProviderGoinfer + "`, the path to a `.gguf` file, absolute or from the step's `cwd`. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family " + codeList(harness.ClaudeFamilies, "or") + ". A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins."},
-	"llm.endpoint": {
-		Desc:   "The base URL of an HTTP backend: required for `" + spec.EndpointRequired + "`, and an override for " + codeList(spec.EndpointProviders, "and") + ". Any other provider, an ACP harness among them, takes none.",
-		Schema: map[string]any{"pattern": "^https?://"},
-		Rules:  []string{"Must start with `http://` or `https://`."},
-	},
-	"llm.auth_env": {
-		Desc:   "The name of the environment variable that holds the API key. The file never holds the key.",
-		Schema: map[string]any{"pattern": `^[A-Z_][A-Z0-9_]*$`},
-		Rules:  []string{"Capital letters, digits and `_`, not starting with a digit."},
-	},
+	"llm.model": {Desc: "The model, as the harness names it. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family " + codeList(harness.ClaudeFamilies, "or") + ". A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins."},
 	"llm.command": {
 		Desc:   "The ACP harness and its arguments, in place of the provider's own.",
 		Schema: map[string]any{"minItems": 1},
@@ -583,7 +563,7 @@ var fields = map[string]field{
 	},
 	"override.agent": {
 		Required: true, Def: "agent",
-		Desc: "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for; an inline agent is deprecated, so name one. When several overrides match an item, the last one wins.",
+		Desc: "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins.",
 	},
 }
 
@@ -658,7 +638,7 @@ var providerDescs = map[string]string{
 
 func reservedEnvText() string {
 	return codeList(append(slices.Clone(spec.ReservedEnv), spec.ReservedEnvPrefix+"*"), "and") +
-		" (looprail finds `agent.command[0]` on its own `PATH`, starts the harness in the step's `cwd`, and sets `$" + kinds.CurrentRunDirEnv + "` for it)"
+		" (looprail finds the harness's command on its own `PATH`, starts the harness in the step's `cwd`, and sets `$" + kinds.CurrentRunDirEnv + "` for it)"
 }
 
 func harnessList() string {

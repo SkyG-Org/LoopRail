@@ -4,7 +4,7 @@ title: JSON Schema declarations and named ACP agents only
 author: Ariel Sosnovsky
 status: accepted
 type: breaking
-since:
+since: 1.0.0
 supersedes:
 migration: 1.0.0
 ---

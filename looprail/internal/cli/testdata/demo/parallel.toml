@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parallel"
 description = "A dummy parallel looprail for trying the live page: a haiku agent splits one request into six sub-asks, each runs through two agent steps and a shell gate at once, and one gate fails on purpose so a person has to step in. Needs claude-agent-acp, and costs 13 small haiku turns."
 

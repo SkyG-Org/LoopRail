@@ -69,7 +69,7 @@ func TestValidateWarnsOfTheLooprailsItRuns(t *testing.T) {
 	writeFile(t, "child.toml", goodLooprail)
 	writeFile(t, "parent.toml", `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [inputs.static]
@@ -87,10 +87,10 @@ looprail = "child.toml"
 }
 
 // inlineOperatorLooprail sets an inline agent on a disabled operator, which
-// loads and runs with nothing to start.
+// spec 1.0.0 no longer loads.
 const inlineOperatorLooprail = `
 [metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "inline"
 
 [[step.hello]]
@@ -103,21 +103,15 @@ enabled = false
 agent = { command = ["x"], model = "m" }
 `
 
-const inlineWarnings = "warning: operator.agent.command is deprecated since 0.9.0 (LRP-0030); use a row of the named agent's llm\n" +
-	"warning: operator.agent.model is deprecated since 0.9.0 (LRP-0030); use `model` on a row of the named agent's llm\n"
+const (
+	inlineRemoved   = "operator.agent.command: command is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says\n"
+	providerRemoved = "agents.local.llm[0].provider: \"ollama\" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use pi or goose, a [harnesses.<name>] of the file, or set command\n"
+	endpointRemoved = "agents.local.llm[0].endpoint: endpoint is no longer a field; spec 1.0.0 runs ACP harnesses only (LRP-0031), and a harness takes none\n"
+)
 
-func TestValidateWarnsOfAnInlineAgentAndExitsZero(t *testing.T) {
-	wf := writeLooprail(t, inlineOperatorLooprail)
-	code, out, errOut := runCLI(t, "validate", wf)
-	if code != 0 || out != wf+" is valid\n"+inlineWarnings || errOut != "" {
-		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
-	}
-}
-
-func TestValidateWarnsOfANonACPProvider(t *testing.T) {
-	wf := writeLooprail(t, `
+const removedProviderLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "local"
 
 [agents.local]
@@ -133,46 +127,47 @@ kind = "agent"
 description = "Says hello."
 agent = { name = "local" }
 brief = "brief.md"
-`)
+`
+
+// Nothing is deprecated at 1.0.0: what 0.9.0 and 0.10.0 deprecated, an inline
+// agent and a backend looprail called itself, no longer loads, so validate,
+// doctor and run refuse it instead of warning.
+func TestValidateRefusesAnInlineAgent(t *testing.T) {
+	wf := writeLooprail(t, inlineOperatorLooprail)
+	code, out, errOut := runCLI(t, "validate", wf)
+	if code != 2 || !strings.Contains(out, inlineRemoved) || strings.Contains(out, "warning") || errOut != "" {
+		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
+	}
+}
+
+func TestValidateRefusesARemovedProvider(t *testing.T) {
+	wf := writeLooprail(t, removedProviderLooprail)
 	writeFile(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Say hello.")
 	code, out, errOut := runCLI(t, "validate", wf)
-	want := wf + " is valid\n" +
-		"warning: agents.local.llm[0].provider \"ollama\" is deprecated since 0.10.0 (LRP-0035); use an ACP harness: pi or goose, or a [harnesses.<name>] table\n" +
-		"warning: agents.local.llm[0].endpoint is deprecated since 0.10.0 (LRP-0035); use an ACP harness, which takes no endpoint\n"
-	if code != 0 || out != want || errOut != "" {
+	if code != 2 || !strings.Contains(out, providerRemoved) || !strings.Contains(out, endpointRemoved) || strings.Contains(out, "warning") || errOut != "" {
 		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
 	}
 }
 
-func TestDoctorWarnsOfAnInlineAgentWithoutFailing(t *testing.T) {
+func TestDoctorRefusesAnInlineAgentAndTheProjectGivesNoWarning(t *testing.T) {
+	wf := writeLooprail(t, inlineOperatorLooprail)
+	if code, out, errOut := doctor(t, wf); code != 2 || out != "" || !strings.Contains(errOut, inlineRemoved) {
+		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
+	}
 	project := t.TempDir()
 	writeFile(t, filepath.Join(project, ".agents", "looprails", "inline.toml"), inlineOperatorLooprail)
-	got := projectWarnings(project)
-	path := filepath.Join(project, ".agents", "looprails", "inline.toml")
-	var want []string
-	for line := range strings.Lines(strings.ReplaceAll(inlineWarnings, "warning: ", "")) {
-		want = append(want, path+": "+strings.TrimSuffix(line, "\n"))
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
+	if got := projectWarnings(project); len(got) != 0 {
+		t.Errorf("a looprail that does not load warns of %q", got)
 	}
 }
 
-func TestRunWarnsOfAnInlineAgentAndRuns(t *testing.T) {
+func TestRunRefusesAnInlineAgent(t *testing.T) {
 	wf := writeLooprail(t, inlineOperatorLooprail)
 	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}")
-	if code := s.exit(); code != 0 {
+	if code := s.exit(); code != 2 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
 	}
-	if got := s.stderr.String(); !strings.Contains(got, inlineWarnings) {
-		t.Errorf("stderr %q, want it to hold %q", got, inlineWarnings)
-	}
-}
-
-func TestDoctorOfAFileListsInlineAgentWarningsAndExitsZero(t *testing.T) {
-	wf := writeLooprail(t, inlineOperatorLooprail)
-	code, out, errOut := doctor(t, wf)
-	if code != 0 || !strings.HasSuffix(out, inlineWarnings) {
-		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
+	if got := s.stderr.String(); !strings.Contains(got, inlineRemoved) {
+		t.Errorf("stderr %q, want it to hold %q", got, inlineRemoved)
 	}
 }

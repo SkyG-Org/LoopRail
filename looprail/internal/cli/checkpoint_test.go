@@ -17,7 +17,7 @@ import (
 
 const checkpointLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ck"
 
 [inputs.static]
@@ -183,7 +183,7 @@ func TestContinueSkipsFinishedCommands(t *testing.T) {
 func TestContinueForEachAtFirstUnfinishedItem(t *testing.T) {
 	sp := stopMidway(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 
 [inputs.static]
@@ -266,7 +266,7 @@ func TestContinueRefusedWhenTheRunDiffers(t *testing.T) {
 	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	refused(sp.inputs, "the looprail changed from spec 0.0.1 to 0.1.0 since the checkpoint")
+	refused(sp.inputs, "the looprail changed from spec 0.0.1 to 1.0.0 since the checkpoint")
 
 	if got := readLog(t, filepath.Join(sp.work, "log")); got != "a\nb0\nb1\n" {
 		t.Errorf("log %q", got)

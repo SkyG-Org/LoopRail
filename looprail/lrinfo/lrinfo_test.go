@@ -12,7 +12,7 @@ func TestDescribeListsTheStaticInputs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wf.toml")
 	os.WriteFile(path, []byte(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "demo"
 description = "Does a thing."
 
@@ -49,7 +49,7 @@ run = ["echo {{ inputs.slug }}"]
 
 func TestDescribeRefusesAnInvalidFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wf.toml")
-	os.WriteFile(path, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"nope\"\ndescription = \"Runs a.\"\n"), 0o644)
+	os.WriteFile(path, []byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"nope\"\ndescription = \"Runs a.\"\n"), 0o644)
 	if _, err := Describe(path); err == nil || !strings.Contains(err.Error(), "kind") {
 		t.Fatalf("err = %v", err)
 	}

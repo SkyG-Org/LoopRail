@@ -19,7 +19,7 @@ func TestRunResolvesABareName(t *testing.T) {
 	f := newListFixture(t)
 	t.Chdir(f.project)
 	f.add(t, f.project, "checks.toml", goodLooprail)
-	global := f.add(t, f.home, "other.json", `{"metadata":{"spec_version":"0.1.0","name":"other"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`)
+	global := f.add(t, f.home, "other.json", `{"metadata":{"spec_version":"1.0.0","name":"other"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`)
 
 	for _, name := range []string{"checks", "good"} {
 		if got, _, err := resolve(t, name, "", false); err != nil || filepath.Base(got) != "checks.toml" {

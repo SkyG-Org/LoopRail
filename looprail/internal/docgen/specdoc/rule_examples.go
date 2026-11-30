@@ -12,7 +12,7 @@ var examples = slices.Concat(sectionExamples, ruleOnlyExamples, agentRuleExample
 var exNextMinor = spec.SpecVersion{Major: spec.Current().Major, Minor: spec.Current().Minor + 1}.String()
 
 const (
-	exSpec  = "[metadata]\nspec_version = \"0.1.0\"\n"
+	exSpec  = "[metadata]\nspec_version = \"1.0.0\"\n"
 	exTop   = "\n" + exSpec + "name = \"x\"\n"
 	exNoVer = "\n[metadata]\nname = \"x\"\n"
 	exShell = "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
@@ -70,40 +70,40 @@ var agentRuleExamples = []example{
 	{Name: "harnesses-command", Rule: "harnesses-command", TOML: exBase + "\n[harnesses.amp]\ncommand = []\n", Err: "harnesses.amp.command: is required", SchemaRejects: true},
 	{Name: "llm-harness", Rule: "llm-harness", TOML: exLLM + "model = \"opus\"\n", Files: exBrief, Err: "agents.coder.llm[0]: an llm needs provider, command or both", SchemaRejects: true},
 	{Name: "llm-provider", Rule: "llm-provider", TOML: exLLM + "provider = \"acme\"\n", Files: exBrief, Err: `agents.coder.llm[0].provider: "acme" is not a provider`},
-	{Name: "llm-endpoint", Rule: "llm-endpoint", TOML: exLLM + "provider = \"openai-compatible\"\nmodel = \"llama-3.3-70b-versatile\"\n", Files: exBrief, Err: "agents.coder.llm[0].endpoint: openai-compatible needs an endpoint"},
-	{Name: "llm-endpoint-acp", Rule: "llm-endpoint", TOML: exLLM + "provider = \"claude\"\nendpoint = \"https://api.anthropic.com\"\n", Files: exBrief, Err: "agents.coder.llm[0].endpoint: an ACP harness takes no endpoint"},
-	{Name: "llm-endpoint-url", Rule: "llm-endpoint", TOML: exLLM + "provider = \"ollama\"\nendpoint = \"127.0.0.1:11434\"\n", Files: exBrief, Err: `"127.0.0.1:11434" is not an http:// or https:// URL`, SchemaRejects: true},
-	{Name: "llm-auth-env", Rule: "llm-auth-env", TOML: exLLM + "provider = \"openrouter\"\nauth_env = \"sk-or-123\"\n", Files: exBrief, Err: `agents.coder.llm[0].auth_env: "sk-or-123" is not a variable name`, SchemaRejects: true},
+	{Name: "llm-provider-removed", Rule: "llm-provider-removed", TOML: exLLM + "provider = \"ollama\"\nmodel = \"gemma4\"\n", Files: exBrief, Err: `agents.coder.llm[0].provider: "ollama" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031)`},
+	{Name: "llm-field-removed", Rule: "llm-field-removed", TOML: exLLM + "provider = \"claude\"\nendpoint = \"https://api.anthropic.com\"\n", Files: exBrief, Err: "agents.coder.llm[0].endpoint: endpoint is no longer a field; spec 1.0.0 runs ACP harnesses only (LRP-0031), and a harness takes none", SchemaRejects: true},
+	{Name: "llm-auth-env-removed", Rule: "llm-field-removed", TOML: exLLM + "provider = \"pi\"\nauth_env = \"OPENROUTER_API_KEY\"\n", Files: exBrief, Err: "agents.coder.llm[0].auth_env: auth_env is no longer a field; spec 1.0.0 runs ACP harnesses only (LRP-0031), and a harness takes none", SchemaRejects: true},
+	{Name: "agent-name-required", Rule: "agent-name-required", TOML: exTop + exCode + "agent = {}\n", Files: exBrief, Err: `step.code.agent.name: is required; an agent is { name = "<agent>" }`, SchemaRejects: true},
+	{Name: "agent-provider-removed", Rule: "agent-field-removed", TOML: exTop + exCode + "agent = {\n  provider = \"claude\"\n}\n", Files: exBrief, Err: "step.code.agent.provider: provider is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says", SchemaRejects: true},
+	{Name: "agent-command-removed", Rule: "agent-field-removed", TOML: exTop + exCode + "agent = {\n  command = [\"claude-agent-acp\"],\n  model = \"opus\"\n}\n", Files: exBrief, Err: "step.code.agent.command: command is no longer a field; spec 1.0.0 removed inline agents (LRP-0031)", SchemaRejects: true},
 	{Name: "llm-claude-family", Rule: "llm-claude-family", TOML: exLLM + "provider = \"claude\"\nmodel = \"claude-foo-1-0\"\n", Files: exBrief, Err: `agents.coder.llm[0].model: "claude-foo-1-0" names the Claude family "foo", which has no alias; use one of opus, sonnet, haiku`},
 	{Name: "llm-config-value", Rule: "llm-config-value", TOML: exLLM + "provider = \"codex\"\nconfig = {\n  effort = {\n    level = \"high\"\n  }\n}\n", Files: exBrief, Err: "agents.coder.llm[0].config.effort: must be a string, a number or true or false", SchemaRejects: true},
-	{Name: "agent-name-or-command", Rule: "agent-name-or-command", TOML: exTop + exCode + "agent = {\n  name = \"coder\",\n  command = [\"claude-agent-acp\"]\n}\n" + exCoder, Files: exBrief, Err: "step.code.agent: set name, or provider or command, not both", SchemaRejects: true},
 	{Name: "agent-name-missing", Rule: "agent-name-missing", TOML: exTop + exNamed, Files: exBrief, Err: `step.code.agent.name: no named agent is named "coder"`},
 	{Name: "agent-lifetime-on-step", Rule: "agent-lifetime-on-step", TOML: exTop + exCode + "agent = {\n  name = \"coder\",\n  lifetime = \"run\"\n}\n" + exCoder, Files: exBrief, Err: "step.code.agent.lifetime: lifetime belongs on [agents.<name>]", SchemaRejects: true},
-	{Name: "agent-model-with-name", Rule: "agent-model-with-name", TOML: exTop + exCode + "agent = {\n  name = \"coder\",\n  model = \"sonnet\"\n}\n" + exCoder, Files: exBrief, Err: "step.code.agent.model: a named agent's model is in its llm", SchemaRejects: true},
 	{Name: "lifetime-cwd-env", Rule: "lifetime-cwd-env", TOML: exTop + exNamed + "\n[[step.docs]]\nkind = \"agent\"\ndescription = \"Writes the docs.\"\nbrief = \"brief.md\"\nagent = {\n  name = \"coder\"\n}\ncwd = \"docs\"\n" + exItem, Files: exBrief, Err: `step.docs.cwd: steps "code" and "docs" share the session of agent "coder", but their cwd differ`},
 	{Name: "agents-redefine", Rule: "agents-redefine", TOML: exTop + exNamed + exRun + exItem, Files: map[string]string{"brief.md": "Do it.\n", "child.toml": exSpec + "name = \"child\"\n" + exNamed + exCoder}, Err: `step.c.looprail: child.toml defines agent "coder" with a different llm or lifetime`},
-	{Name: "override-reusable-inline", Rule: "override-reusable-inline", TOML: exTop + exEach + "\n[[step.c.override]]\nmatch = {\n  hard = true\n}\nagent = {\n  command = [\"codex-acp\"]\n}\n" + exItem, Files: map[string]string{"brief.md": "Do it.\n", "child.toml": exSpec + "name = \"child\"\n" + exNamed}, Err: `step.c.override[0].agent: step "code" of child.toml uses agent "coder", whose session outlives a step`},
 }
 
 const (
-	exOpTop   = "\n[metadata]\nspec_version = \"0.3.0\"\nname = \"x\"\n" + exShell
+	exOpTop   = "\n[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n" + exShell
 	exOp      = exOpTop + "\n[operator]\n"
-	exOpAgent = exOp + "agent = {\n  command = [\"claude-agent-acp\"]\n}\n"
+	exOpAgent = exOp + "agent = {\n  name = \"watcher\"\n}\n"
+	exWatcher = "\n[agents.watcher]\nlifetime = \"step\"\n\n[[agents.watcher.llm]]\nprovider = \"claude\"\n"
 )
 
 // operatorRuleExamples break the rules of the [operator] table, and the
 // rules of a step's agent and brief where the operator's break them.
 var operatorRuleExamples = []example{
-	{Name: "operator-agent-required", Rule: "operator-agent-required", TOML: exOp + "stuck_after = \"30m\"\n", Err: "operator.agent: is required", SchemaRejects: true},
-	{Name: "operator-agent-name-or-command", Rule: "agent-name-or-command", TOML: exOp + "agent = {\n  model = \"sonnet\"\n}\n", Err: "operator.agent: set name, for a named agent, or provider or command", SchemaRejects: true},
+	{Name: "operator-agent-required", Rule: "operator-agent-required", TOML: exOp + "stuck_after = \"30m\"\n", Err: "operator.agent: is required; the operator runs on a named agent", SchemaRejects: true},
+	{Name: "operator-agent-name-required", Rule: "agent-name-required", TOML: exOp + "agent = {}\n", Err: "operator.agent.name: is required", SchemaRejects: true},
+	{Name: "operator-agent-field-removed", Rule: "agent-field-removed", TOML: exOp + "agent = {\n  command = [\"claude-agent-acp\"]\n}\n", Err: "operator.agent.command: command is no longer a field", SchemaRejects: true},
 	{Name: "operator-agent-name-missing", Rule: "agent-name-missing", TOML: exOp + "agent = {\n  name = \"watcher\"\n}\n", Err: `operator.agent.name: no named agent is named "watcher"`},
-	{Name: "operator-brief-read", Rule: "brief-read", TOML: exOpAgent + "brief = \"briefs/operator.md\"\n", Err: "operator.brief: open briefs/operator.md: " + systemError},
-	{Name: "operator-stuck-after", Rule: "operator-stuck-after", TOML: exOpAgent + "stuck_after = \"0s\"\n", Err: `operator.stuck_after: "0s" is not a duration above zero, such as 30m or 2h`},
-	{Name: "operator-stuck-after-unlimited", Rule: "operator-stuck-after", TOML: exOpAgent + "stuck_after = \"unlimited\"\n", Err: `operator.stuck_after: "unlimited" is not a duration above zero`, SchemaRejects: true},
-	{Name: "operator-budget-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 0\n", Err: "operator.budget.max_turn_seconds: 0 is below 1", SchemaRejects: true},
-	{Name: "operator-budget-tokens-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_tokens_per_investigation = -5\n", Err: "operator.budget.max_tokens_per_investigation: -5 is below 1", SchemaRejects: true},
-	{Name: "operator-budget-whole", Rule: "whole-number", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 2.5\n", Err: "operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number", SchemaRejects: true},
-	{Name: "operator-spec-since", Rule: "spec-since", TOML: exBase + "\n[operator]\nagent = {\n  command = [\"claude-agent-acp\"]\n}\n", Err: "operator: needs spec_version 0.3.0; this file declares 0.1.0"},
+	{Name: "operator-brief-read", Rule: "brief-read", TOML: exOpAgent + "brief = \"briefs/operator.md\"\n" + exWatcher, Err: "operator.brief: open briefs/operator.md: " + systemError},
+	{Name: "operator-stuck-after", Rule: "operator-stuck-after", TOML: exOpAgent + "stuck_after = \"0s\"\n" + exWatcher, Err: `operator.stuck_after: "0s" is not a duration above zero, such as 30m or 2h`},
+	{Name: "operator-stuck-after-unlimited", Rule: "operator-stuck-after", TOML: exOpAgent + "stuck_after = \"unlimited\"\n" + exWatcher, Err: `operator.stuck_after: "unlimited" is not a duration above zero`, SchemaRejects: true},
+	{Name: "operator-budget-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 0\n" + exWatcher, Err: "operator.budget.max_turn_seconds: 0 is below 1", SchemaRejects: true},
+	{Name: "operator-budget-tokens-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_tokens_per_investigation = -5\n" + exWatcher, Err: "operator.budget.max_tokens_per_investigation: -5 is below 1", SchemaRejects: true},
+	{Name: "operator-budget-whole", Rule: "whole-number", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 2.5\n" + exWatcher, Err: "operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number", SchemaRejects: true},
 }
 
 // ruleOnlyExamples break the rules no example in a section shows. The
@@ -120,16 +120,16 @@ var ruleOnlyExamples = []example{
 	{Name: "spec-version-required", Rule: "spec-version-required", TOML: exNoVer + exShell, Err: `metadata.spec_version: is required; add spec_version = "` + spec.Version + `"`, SchemaRejects: true},
 	{Name: "spec-version-format", Rule: "spec-version-format", TOML: exNoVer + "spec_version = \"v0.1\"\n" + exShell, Err: `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "` + spec.Version + `"`, SchemaRejects: true},
 	{Name: "spec-too-new", Rule: "spec-too-new", TOML: exNoVer + "spec_version = \"" + exNextMinor + "\"\n" + exShell, Err: "metadata.spec_version: this file needs spec " + exNextMinor + "; this looprail supports up to " + spec.Version + ", so upgrade looprail"},
-	{Name: "spec-since", Rule: "spec-since", TOML: exBase + "\n[step.a.outputs]\no = { type = \"string\", description = \"What a wrote.\" }\n\n[outputs.o]\ndescription = \"What a wrote.\"\nfrom = \"{{ steps.a.outputs.o }}\"\n", Err: "outputs: needs spec_version 0.2.0; this file declares 0.1.0"},
-	{Name: "spec-major", Rule: "spec-major", TOML: exNoVer + "spec_version = \"1.0.0\"\n" + exShell, Err: "metadata.spec_version: this file is spec 1.0.0; this looprail reads 0.x, so upgrade looprail", SchemaRejects: true},
+	{Name: "spec-major-old", Rule: "spec-major", TOML: exNoVer + "spec_version = \"0.10.0\"\n" + exShell, Err: "metadata.spec_version: this file is spec 0.10.0; this looprail reads 1.x. See migration 1.0.0 (get_looprail_migration)", SchemaRejects: true},
+	{Name: "spec-major-new", Rule: "spec-major", TOML: exNoVer + "spec_version = \"2.0.0\"\n" + exShell, Err: "metadata.spec_version: this file is spec 2.0.0; this looprail reads 1.x, so upgrade looprail", SchemaRejects: true},
 	{Name: "no-steps", Rule: "no-steps", TOML: exTop, Err: "the file has no steps", SchemaRejects: true},
 	{Name: "step-twice", Rule: "step-twice", TOML: exBase + exShell, Err: `step.a: two steps share the name "a"`, SchemaRejects: true},
 	{Name: "json-object", Rule: "json-object", JSON: true, TOML: "\n[\"x\"]\n", Err: "the file is not a JSON object: it is an array", SchemaRejects: true},
-	{Name: "json-null", Rule: "json-null", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"0.1.0\", \"name\": \"x\", \"description\": null}, \"step\": {\"a\": {\"kind\": \"shell\", \"run\": [\"true\"]}}}\n", Err: "metadata.description: null is not allowed", SchemaRejects: true},
-	{Name: "json-number", Rule: "json-number", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"0.1.0\", \"name\": \"x\"}, \"step\": {\"a\": {\"kind\": \"shell\", \"description\": \"Runs a.\", \"run\": [\"true\"], \"accept_exit\": [1e999]}}}\n", Err: "step.a.accept_exit[0]: 1e999 is too large to hold", SchemaRejects: true},
-	{Name: "json-shape", Rule: "json-shape", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"0.1.0\", \"name\": \"x\"}, \"step\": {\"a\": {\"kind\": \"shell\", \"description\": \"Runs a.\", \"run\": [\"true\"]}}} {}\n", Err: jsonError, SchemaRejects: true},
-	{Name: "json-step", Rule: "json-step", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"0.1.0\", \"name\": \"x\"}, \"step\": [{\"kind\": \"shell\", \"run\": [\"true\"]}]}\n", Err: "step: must be an object of step name to step", SchemaRejects: true},
-	{Name: "json-step-entry", Rule: "json-step-entry", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"0.1.0\", \"name\": \"x\"}, \"step\": {\"a\": \"shell\"}}\n", Err: "step.a: must be an object, or a list holding one object", SchemaRejects: true},
+	{Name: "json-null", Rule: "json-null", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"1.0.0\", \"name\": \"x\", \"description\": null}, \"step\": {\"a\": {\"kind\": \"shell\", \"run\": [\"true\"]}}}\n", Err: "metadata.description: null is not allowed", SchemaRejects: true},
+	{Name: "json-number", Rule: "json-number", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"1.0.0\", \"name\": \"x\"}, \"step\": {\"a\": {\"kind\": \"shell\", \"description\": \"Runs a.\", \"run\": [\"true\"], \"accept_exit\": [1e999]}}}\n", Err: "step.a.accept_exit[0]: 1e999 is too large to hold", SchemaRejects: true},
+	{Name: "json-shape", Rule: "json-shape", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"1.0.0\", \"name\": \"x\"}, \"step\": {\"a\": {\"kind\": \"shell\", \"description\": \"Runs a.\", \"run\": [\"true\"]}}} {}\n", Err: jsonError, SchemaRejects: true},
+	{Name: "json-step", Rule: "json-step", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"1.0.0\", \"name\": \"x\"}, \"step\": [{\"kind\": \"shell\", \"run\": [\"true\"]}]}\n", Err: "step: must be an object of step name to step", SchemaRejects: true},
+	{Name: "json-step-entry", Rule: "json-step-entry", JSON: true, TOML: "\n{\"metadata\": {\"spec_version\": \"1.0.0\", \"name\": \"x\"}, \"step\": {\"a\": \"shell\"}}\n", Err: "step.a: must be an object, or a list holding one object", SchemaRejects: true},
 	{Name: "derived-shares-name", Rule: "derived-shares-name", TOML: exBase + "\n[inputs.static]\ntitle = {\n  type = \"string\",\n  description = \"The title.\"\n}\n\n[inputs.derived]\ntitle = \"{{ inputs.title }}!\"\n", Err: `a static input and a derived input share the name "title"`},
 	{Name: "step-name", Rule: "step-name", TOML: exTop + "\n[[step.\"a{\"]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", Err: "a step name must not be empty or hold", SchemaRejects: true},
 	{Name: "kind", Rule: "kind", TOML: exTop + "\n[[step.a]]\nkind = \"bash\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", Err: `step.a.kind: "bash" is not a kind`, SchemaRejects: true},
@@ -139,25 +139,24 @@ var ruleOnlyExamples = []example{
 	{Name: "max-retries-low", Rule: "max-retries-low", TOML: exBase + "max_retries = -1\n", Err: "step.a.max_retries: -1 is below 0", SchemaRejects: true},
 	{Name: "whole-number", Rule: "whole-number", TOML: exBase + "on_fail = \"a\"\nmax_loops = 2.5\n", Err: "step.a.max_loops: line 11: 2.5 is not a whole number", SchemaRejects: true},
 	{Name: "whole-number-range", Rule: "whole-number-range", TOML: exBase + "on_fail = \"a\"\nmax_loops = 1e300\n", Err: "step.a.max_loops: line 11: 1e+300 is not a whole number"},
-	{Name: "command-required", Rule: "command-required", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {\n  command = []\n}\nbrief = \"brief.md\"\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.agent.command: is empty", SchemaRejects: true},
-	{Name: "command-empty-arg", Rule: "command-empty-arg", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {\n  command = [\"claude-agent-acp\", \"\"]\n}\nbrief = \"brief.md\"\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.agent.command[1]: is empty", SchemaRejects: true},
-	{Name: "agent-provider", Rule: "agent-provider", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {\n  provider = \"nosuch\"\n}\nbrief = \"brief.md\"\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: `step.a.agent.provider: provider "nosuch" has no harness`},
-	{Name: "env-name", Rule: "env-name", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {\n  command = [\"claude-agent-acp\"]\n}\nbrief = \"brief.md\"\nenv = {\n  \"1A\" = \"x\"\n}\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.env.1A: a variable's name is letters, digits and _", SchemaRejects: true},
-	{Name: "env-nul", Rule: "env-nul", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {\n  command = [\"claude-agent-acp\"]\n}\nbrief = \"brief.md\"\nenv = {\n  A = \"a\\u0000b\"\n}\n", Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.env.A: holds a NUL character", SchemaRejects: true},
+	{Name: "command-required", Rule: "command-required", TOML: exLLM + "command = []\n", Files: exBrief, Err: "agents.coder.llm[0].command: is empty", SchemaRejects: true},
+	{Name: "command-empty-arg", Rule: "command-empty-arg", TOML: exLLM + "command = [\"claude-agent-acp\", \"\"]\n", Files: exBrief, Err: "agents.coder.llm[0].command[1]: is empty", SchemaRejects: true},
+	{Name: "env-name", Rule: "env-name", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {\n  name = \"coder\"\n}\nbrief = \"brief.md\"\nenv = {\n  \"1A\" = \"x\"\n}\n" + exCoder, Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.env.1A: a variable's name is letters, digits and _", SchemaRejects: true},
+	{Name: "env-nul", Rule: "env-nul", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {\n  name = \"coder\"\n}\nbrief = \"brief.md\"\nenv = {\n  A = \"a\\u0000b\"\n}\n" + exCoder, Files: map[string]string{"brief.md": "Do it.\n"}, Err: "step.a.env.A: holds a NUL character", SchemaRejects: true},
 	{Name: "questions-empty", Rule: "questions-empty", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = {\n  name = \"triage\"\n}\nstate = \"s\"\nquestions = {}\n" + exTriage, Err: "step.a.questions: names no questions", SchemaRejects: true},
 	{Name: "choice-criteria", Rule: "choice-criteria", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = {\n  name = \"triage\"\n}\nstate = \"s\"\n\n[step.a.questions.next]\ntype = \"choice\"\n" + exTriage, Err: "a choice needs criteria", SchemaRejects: true},
 	{Name: "criteria-not-choice", Rule: "criteria-not-choice", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = {\n  name = \"triage\"\n}\nstate = \"s\"\n\n[step.a.questions.ok]\ntype = \"yes-no\"\ncriteria = {\n  yes = \"It works.\"\n}\n" + exTriage, Err: "only a choice has criteria", SchemaRejects: true},
 	{Name: "question-type", Rule: "question-type", TOML: exTop + "\n[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = {\n  name = \"triage\"\n}\nstate = \"s\"\n\n[step.a.questions.q]\ntype = \"rank\"\n" + exTriage, Err: `"rank" is not a question type`, SchemaRejects: true},
 	{Name: "looprail-kind-needs", Rule: "kind-needs", TOML: exBase + "\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\n", Err: "step.c.looprail: a looprail step needs looprail", SchemaRejects: true},
-	{Name: "override-match-required", Rule: "override-match-required", TOML: exBase + exRun + "\n[[step.c.override]]\nagent = {\n  command = [\"claude-agent-acp\"]\n}\n", Files: map[string]string{"child.toml": exChild}, Err: "step.c.override[0].match: is required", SchemaRejects: true},
-	{Name: "override-match-value", Rule: "override-match-value", TOML: exBase + exEach + "\n[[step.c.override]]\nmatch = {\n  hard = [true]\n}\nagent = {\n  command = [\"claude-agent-acp\"]\n}\n", Files: map[string]string{"child.toml": exChild}, Err: "must be a string, a number or true or false", SchemaRejects: true},
+	{Name: "override-match-required", Rule: "override-match-required", TOML: exBase + exRun + "\n[[step.c.override]]\nagent = {\n  name = \"coder\"\n}\n" + exCoder, Files: map[string]string{"child.toml": exChild}, Err: "step.c.override[0].match: is required", SchemaRejects: true},
+	{Name: "override-match-value", Rule: "override-match-value", TOML: exBase + exEach + "\n[[step.c.override]]\nmatch = {\n  hard = [true]\n}\nagent = {\n  name = \"coder\"\n}\n" + exCoder, Files: map[string]string{"child.toml": exChild}, Err: "must be a string, a number or true or false", SchemaRejects: true},
 	{Name: "override-agent-required", Rule: "override-agent-required", TOML: exBase + exEach + "\n[[step.c.override]]\nmatch = {\n  hard = true\n}\n", Files: map[string]string{"child.toml": exChild}, Err: "step.c.override[0].agent: is required", SchemaRejects: true},
 	{Name: "no-such-step", Rule: "no-such-step", TOML: exBase + "needs = [\"build\"]\n", Err: `step.a.needs[0]: no step is named "build"`},
 	{Name: "needs-self", Rule: "needs-self", TOML: exBase + "needs = [\"a\"]\n", Err: "a step cannot need itself"},
 	{Name: "needs-twice", Rule: "needs-twice", TOML: exBase + "\n[[step.b]]\nkind = \"shell\"\ndescription = \"Runs b.\"\nneeds = [\"a\", \"a\"]\nrun = [\"true\"]\n", Err: `"a" is listed twice`},
 	{Name: "needs-cycle", Rule: "needs-cycle", TOML: exBase + "needs = [\"b\"]\n\n[[step.b]]\nkind = \"shell\"\ndescription = \"Runs b.\"\nneeds = [\"a\"]\nrun = [\"true\"]\n", Err: "the needs form a cycle"},
 	{Name: "on-fail-unrelated", Rule: "on-fail-unrelated", TOML: exBase + "\n[[step.check]]\nkind = \"shell-gate\"\ndescription = \"Runs check.\"\nrun = [\"true\"]\naccept_exit = [0]\non_fail = \"a\"\n", Err: `"a" is neither upstream nor downstream of this step`},
-	{Name: "brief-read", Rule: "brief-read", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {\n  command = [\"claude-agent-acp\"]\n}\nbrief = \"briefs/missing.md\"\n", Err: "step.a.brief: open briefs/missing.md: " + systemError},
+	{Name: "brief-read", Rule: "brief-read", TOML: exTop + "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {\n  name = \"coder\"\n}\nbrief = \"briefs/missing.md\"\n" + exCoder, Err: "step.a.brief: open briefs/missing.md: " + systemError},
 	{Name: "when-not-bool", Rule: "when-not-bool", TOML: exBase + "when = \"{{ inputs.title }}\"\n" + "\n[inputs.static]\ntitle = {\n  type = \"string\",\n  description = \"The title.\"\n}\n", Err: "step.a.when: is not a true or false expression"},
 	{Name: "when-operand", Rule: "when-operand", TOML: exBase + "when = \"{{ !inputs.title }}\"\n" + "\n[inputs.static]\ntitle = {\n  type = \"string\",\n  description = \"The title.\"\n}\n", Err: "! needs true or false, not a string"},
 	{Name: "for-each-single", Rule: "for-each-single", TOML: exBase + "for_each = \"files: {{ inputs.title }}\"\n" + "\n[inputs.static]\ntitle = {\n  type = \"string\",\n  description = \"The title.\"\n}\n", Err: "step.a.for_each: must be one reference to a list"},
@@ -186,7 +185,7 @@ var ruleOnlyExamples = []example{
 	{Name: "limit-low", Rule: "limit-low", TOML: exBase + "\n[limits.shell]\nmax_parallel = 0\n", Err: "limits.shell.max_parallel: 0 is below 1", SchemaRejects: true},
 	{Name: "looprail-invalid", Rule: "looprail-invalid", TOML: exBase + exRun, Files: map[string]string{"child.toml": exSpec + "name = \"child\"\n"}, Err: "step.c.looprail: child.toml is not valid:\nstep: the file has no steps"},
 	{Name: "looprail-nested", Rule: "looprail-nested", TOML: exBase + "\n[[step.m]]\nkind = \"looprail\"\ndescription = \"Runs the middle.\"\nlooprail = \"middle.toml\"\n", Files: map[string]string{"middle.toml": exSpec + "name = \"middle\"\n" + exRun, "child.toml": exSpec + "name = \"child\"\n"}, Err: "step.m.looprail: middle.toml:\nstep.c.looprail: child.toml is not valid"},
-	{Name: "looprail-override-no-agent", Rule: "looprail-override-no-agent", TOML: exBase + exEach + "\n[[step.c.override]]\nmatch = {\n  hard = true\n}\nagent = {\n  command = [\"claude-agent-acp\"]\n}\n", Files: map[string]string{"child.toml": exChild}, Err: "child.toml has no agent or agent-gate step for an override to replace"},
+	{Name: "looprail-override-no-agent", Rule: "looprail-override-no-agent", TOML: exBase + exEach + "\n[[step.c.override]]\nmatch = {\n  hard = true\n}\nagent = {\n  name = \"coder\"\n}\n" + exCoder, Files: map[string]string{"child.toml": exChild}, Err: "child.toml has no agent or agent-gate step for an override to replace"},
 	{Name: "template-unclosed", Rule: "template-unclosed", TOML: exTop + "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.title\"]\n", Err: "has no closing }}"},
 	{Name: "template-expression", Rule: "template-expression", TOML: exBase + "\n[[step.b]]\nkind = \"shell\"\ndescription = \"Runs b.\"\nneeds = [\"a\"]\nrun = [\"echo {{ steps.a.loops == 1 }}\"]\n", Err: "must hold one reference, not an expression"},
 	{Name: "when-form", Rule: "when-form", TOML: exBase + "\n[[step.b]]\nkind = \"shell\"\ndescription = \"Runs b.\"\nneeds = [\"a\"]\nwhen = \"steps.a.accepted\"\nrun = [\"true\"]\n", Err: "step.b.when: must be one {{ }} expression"},
@@ -205,7 +204,7 @@ var ruleOnlyExamples = []example{
 	{Name: "env-ref-form", Rule: "env-ref-form", TOML: exTop + "\n[[step.a]]\nkind = \"api\"\ndescription = \"Runs a.\"\nurl = \"https://example.com/{{ env.TOKEN.x }}\"\n", Err: "write a variable as env.<NAME>"},
 }
 
-const exAttempts = "\n[metadata]\nspec_version = \"0.4.0\"\nname = \"x\"\n" + exShell
+const exAttempts = "\n[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n" + exShell
 
 // attemptRuleExamples break the rules of timeout, retries and retry_delay.
 var attemptRuleExamples = []example{
@@ -216,5 +215,4 @@ var attemptRuleExamples = []example{
 	{Name: "retry-delay", Rule: "retry-delay", TOML: exAttempts + "retries = 1\nretry_delay = \"soon\"\n", Err: `step.a.retry_delay: "soon" is not a duration above zero, such as 2s or 1m`, SchemaRejects: true},
 	{Name: "retry-delay-alone", Rule: "retry-delay-alone", TOML: exAttempts + "retry_delay = \"1s\"\n", Err: "step.a.retry_delay: there is no retry to pause before; set retries to 1 or more"},
 	{Name: "retry-delay-no-retries", Rule: "retry-delay-alone", TOML: exAttempts + "retries = 0\nretry_delay = \"1s\"\n", Err: "step.a.retry_delay: there is no retry to pause before"},
-	{Name: "timeout-spec-since", Rule: "spec-since", TOML: exBase + "timeout = \"1m\"\n", Err: "step.a.timeout: needs spec_version 0.4.0; this file declares 0.1.0"},
 }

@@ -23,7 +23,7 @@ Written as `[outputs.<name>]`. A value the looprail hands back to the looprail s
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "release"
 
 [[step.build]]
@@ -42,7 +42,7 @@ run = ["upload {{ steps.build.outputs.artifact }}"]
 
 ```toml
 [metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "build"
 
 [[step.compile]]
@@ -65,7 +65,7 @@ from = "{{ steps.compile.outputs.path }}"
 
 ```toml
 [metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "build"
 
 [[step.compile]]
@@ -92,7 +92,7 @@ outputs.artifact.from: {{ steps.compile.outputs.binary }}: step "compile" has no
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "release"
 
 [[step.build]]
@@ -111,7 +111,7 @@ run = ["upload {{ steps.build.outputs.binary }}"]
 
 ```toml
 [metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "build"
 
 [[step.compile]]
@@ -138,7 +138,7 @@ step.publish.run[0]: {{ steps.build.outputs.binary }}: step "build" has no outpu
 
 ```toml
 [metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "build"
 
 [[step.compile]]

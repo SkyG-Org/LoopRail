@@ -42,7 +42,7 @@ The value is hidden from everything the step writes:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "notify"
 
 [inputs.static]
@@ -81,7 +81,7 @@ run = ["echo {{ steps.post.outputs.id }} {{ steps.post.outputs.status_code }}"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "leak"
 
 [[step.show]]
