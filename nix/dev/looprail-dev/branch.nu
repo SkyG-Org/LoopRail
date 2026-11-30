@@ -1,4 +1,4 @@
-use shared.nu [root git-locked work-branch push-branch]
+use shared.nu [root git-locked work-branch push-branch commit-message]
 
 export def "main branch" [] { help main branch }
 
@@ -22,22 +22,23 @@ export def "main branch update-main" [] {
 
 # Commit everything in the checkout with MESSAGE, when anything changed.
 #
-# With --issue, the message ends with " (#<issue>)". With --push, the branch
-# is then pushed to its own name on origin, also when nothing was committed;
-# on main it refuses before committing anything.
+# The message goes through commit-message: on a branch with a recorded
+# ticket it starts with `(issue-N): <title>` and ends with `(#N)`. --issue is
+# the fallback for a branch with none, and ends the message with " (#<issue>)".
+# With --push, the branch is then pushed to its own name on origin, also when
+# nothing was committed; on main it refuses before committing anything.
 export def "main branch commit" [
   message: string # the commit message
-  --issue: int # the issue the commit is for
+  --issue: int # the issue to name when the branch has no recorded ticket
   --push # push the branch afterwards
 ] {
   let top = root
   if $push { work-branch $top | ignore }
-  let message = if $issue == null { $message } else { $"($message) \(#($issue)\)" }
   ^git -C $top add --all
   if (^git -C $top diff --cached --quiet | complete).exit_code == 0 {
     print "Nothing to commit."
   } else {
-    ^git -C $top commit --quiet --no-verify -m $message
+    ^git -C $top commit --quiet --no-verify -m (commit-message $top $message --issue=$issue)
     print (^git -C $top log -1 --oneline | str trim)
   }
   if $push { push-branch $top }
@@ -48,8 +49,9 @@ export def "main branch commit" [
 # With a non-empty --base, it resolves the revision and prints its merge base
 # with HEAD, committing nothing: a commit HEAD contains is its own merge base,
 # and origin/main gives where the branch left main. Without one, it refuses on
-# main, commits everything in the checkout with MESSAGE when anything is
-# staged, with no empty commit, and prints HEAD.
+# main, commits everything in the checkout with MESSAGE, through
+# commit-message, when anything is staged, with no empty commit, and prints
+# HEAD.
 export def "main branch start" [
   --base: string = "" # the revision to diff from; empty commits the work first
   --message: string = "Work before the code loop" # the commit message of that commit
@@ -69,7 +71,7 @@ export def "main branch start" [
     work-branch $top | ignore
     ^git -C $top add --all
     if (^git -C $top diff --cached --quiet | complete).exit_code != 0 {
-      ^git -C $top commit --quiet --no-verify -m $message
+      ^git -C $top commit --quiet --no-verify -m (commit-message $top $message)
     }
     ^git -C $top rev-parse HEAD | str trim
   }
