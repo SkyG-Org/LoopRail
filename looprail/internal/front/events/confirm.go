@@ -79,6 +79,9 @@ type ConfirmLimit struct {
 // ErrDeclined is the error of a confirmation a person declined.
 var ErrDeclined = errors.New("cancelled at the confirmation, before any step ran")
 
+// ErrInputsDeclined is the error of an inputs event a person declined.
+var ErrInputsDeclined = errors.New("cancelled at its inputs, before any step ran")
+
 // ConfirmReply is the confirm reply: a person's choice on a confirm event.
 type ConfirmReply struct {
 	ReplyMeta
