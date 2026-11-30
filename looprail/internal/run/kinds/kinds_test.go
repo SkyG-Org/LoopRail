@@ -401,7 +401,7 @@ func TestShellOutputs(t *testing.T) {
 		{
 			name: "too long",
 			run:  `"printf '%s' '{\"msg\":\"far too long\",\"n\":3,\"labels\":[]}' > $LOOPRAIL_OUTPUTS"`,
-			err:  "output msg: \"far too long\" is 12 characters, above max_length 5",
+			err:  "output msg: \"far too long\" is 12 characters, above maxLength 5",
 		},
 		{
 			name: "undeclared",
@@ -416,7 +416,7 @@ func TestShellOutputs(t *testing.T) {
 		{
 			name: "list as a line",
 			run:  `"echo labels=a > $LOOPRAIL_OUTPUTS"`,
-			err:  "a list is written as JSON",
+			err:  `output labels: "a" is not an array`,
 		},
 	}
 	for _, tt := range tests {
@@ -758,6 +758,42 @@ run = ["echo item {{ each.name }}"]
 	for key := range want {
 		if !seen[key] {
 			t.Errorf("no event of %s that ran", key)
+		}
+	}
+}
+
+func TestShellTextOutputsAreReadBySchema(t *testing.T) {
+	for _, tt := range []struct {
+		line string
+		err  string
+		want any
+	}{
+		{line: "ok=true", want: true},
+		{line: "ok=false", want: false},
+		{line: "ok=1", err: `output ok: 1 is not true or false`},
+		{line: "ok=TRUE", err: `output ok: "TRUE" is not true or false`},
+		{line: "n=2.0", want: int64(2)},
+		{line: "n=0", err: "output n: 0 is below minimum 1"},
+	} {
+		name, _, _ := strings.Cut(tt.line, "=")
+		r := runLooprail(t, `
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["echo `+tt.line+` > $LOOPRAIL_OUTPUTS"]
+
+[step.a.outputs]
+`+name+` = { type = "`+map[string]string{"ok": "bool", "n": "int"}[name]+`", description = "The value."`+map[string]string{"n": ", min = 1"}[name]+` }
+`, nil)
+		st := r.st.get("a")
+		if tt.err != "" {
+			if r.code != 1 || !strings.Contains(st.Error, tt.err) {
+				t.Errorf("%s: exit %d, error %q, want %q", tt.line, r.code, st.Error, tt.err)
+			}
+			continue
+		}
+		if r.code != 0 || st.Outputs[name] != tt.want {
+			t.Errorf("%s: exit %d, %s = %#v, want %#v (%s)", tt.line, r.code, name, st.Outputs[name], tt.want, st.Error)
 		}
 	}
 }

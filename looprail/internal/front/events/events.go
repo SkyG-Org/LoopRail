@@ -54,6 +54,9 @@ type Field struct {
 	MinLength   *spec.Int `json:"min_length,omitempty"`
 	MaxLength   *spec.Int `json:"max_length,omitempty"`
 	Default     any       `json:"default,omitempty"`
+	// Schema is the input's JSON Schema, which the keys above spell out in the
+	// looprail format of 0.x.
+	Schema map[string]any `json:"schema,omitempty"`
 }
 
 // Doc describes one JSON field of a line: its type and what it holds.

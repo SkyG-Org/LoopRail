@@ -524,7 +524,7 @@ func Prompt(s *spec.Step, brief string, failure error) string {
 
 func describe(s *spec.Step, name string, d *spec.Decl) string {
 	if s.Kind == spec.KindAgentGate && name == "verdict" {
-		return fmt.Sprintf("a string; write exactly %q when the work passes, and anything else when it does not", s.Accept)
+		return fmt.Sprintf("matches the JSON Schema {\"type\":\"string\"}; write exactly %q when the work passes, and anything else when it does not", s.Accept)
 	}
 	if d.Description == "" {
 		return describeDecl(d)
@@ -533,48 +533,14 @@ func describe(s *spec.Step, name string, d *spec.Decl) string {
 }
 
 func describeDecl(d *spec.Decl) string {
-	var parts []string
-	switch d.Type {
-	case "string":
-		parts = append(parts, "a string")
-		if d.MinLength != nil {
-			parts = append(parts, fmt.Sprintf("at least %d characters", *d.MinLength))
-		}
-		if d.MaxLength != nil {
-			parts = append(parts, fmt.Sprintf("at most %d characters", *d.MaxLength))
-		}
-	case "enum":
-		parts = append(parts, "one of the strings "+strings.Join(quoted(d.Values), ", "))
-	case "bool":
-		parts = append(parts, "true or false")
-	case "int", "float":
-		parts = append(parts, map[string]string{"int": "a whole number", "float": "a number"}[d.Type])
-		if d.Min != nil {
-			parts = append(parts, fmt.Sprintf("at least %v", *d.Min))
-		}
-		if d.Max != nil {
-			parts = append(parts, fmt.Sprintf("at most %v", *d.Max))
-		}
-	case "list":
-		if d.Items == nil {
-			parts = append(parts, "a JSON array")
-			break
-		}
-		var fields []string
-		for _, f := range slices.Sorted(maps.Keys(d.Items)) {
-			fields = append(fields, fmt.Sprintf("%q (%s)", f, describeDecl(d.Items[f])))
-		}
-		parts = append(parts, "a JSON array of objects, each with "+strings.Join(fields, "; "))
+	if d.Schema == nil {
+		return "any JSON value"
 	}
-	return strings.Join(parts, ", ")
-}
-
-func quoted(values []string) []string {
-	out := make([]string, len(values))
-	for i, v := range values {
-		out[i] = fmt.Sprintf("%q", v)
+	b, err := json.Marshal(d.Schema.Table())
+	if err != nil {
+		return "any JSON value"
 	}
-	return out
+	return "matches the JSON Schema " + string(b)
 }
 
 // LastJSON returns the JSON object the text ends with. A closing code
@@ -736,7 +702,7 @@ func StatePrompt(t *engine.Task) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "\nThe run keeps a state, which lives across its steps. Read it with the tool %s, set one entry with %s and add entries to a list with %s. A change that breaks an entry's declaration changes nothing, and the tool's error names the rule it broke. The state holds:\n\n", StateGetTool, StateSetTool, StateAppendTool)
+	fmt.Fprintf(&b, "\nThe run keeps a state, which lives across its steps. Read it with the tool %s, set one entry with %s and add entries to an array with %s. A change that breaks an entry's schema changes nothing, and the tool's error names the rule it broke. The state holds:\n\n", StateGetTool, StateSetTool, StateAppendTool)
 	for _, sv := range t.File.State {
 		fmt.Fprintf(&b, "- %s: %s. %s\n", sv.Name, describeDecl(&sv.Decl), sv.Description)
 	}

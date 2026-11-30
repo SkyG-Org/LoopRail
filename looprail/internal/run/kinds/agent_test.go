@@ -18,6 +18,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 func TestFakeAgent(t *testing.T) { acptest.Serve() }
@@ -184,7 +185,7 @@ func TestAgentOutputsMatch(t *testing.T) {
 	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "fixed it" {
 		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
 	}
-	if len(r.prompts) != 1 || !strings.HasPrefix(r.prompts[0], "Fix issue 7.") || !strings.Contains(r.prompts[0], "- message: a string, at least 1 characters, at most 12 characters") {
+	if len(r.prompts) != 1 || !strings.HasPrefix(r.prompts[0], "Fix issue 7.") || !strings.Contains(r.prompts[0], `- message: matches the JSON Schema {"maxLength":12,"minLength":1,"type":"string"}. The message.`) {
 		t.Errorf("prompts %q", r.prompts)
 	}
 	if st.Usage == nil {
@@ -402,11 +403,17 @@ func TestAgentCrashIsNotLimited(t *testing.T) {
 
 func TestPromptDescribesListItems(t *testing.T) {
 	s := &spec.Step{Kind: spec.KindAgentGate, Accept: "ok", Out: map[string]*spec.Decl{
-		"verdict":  {Type: "string"},
-		"findings": {Type: "list", Items: map[string]*spec.Decl{"title": {Type: "string"}, "verdict": {Type: "bool"}}},
+		"verdict": schemaDecl(t, map[string]any{"type": "string"}),
+		"findings": schemaDecl(t, map[string]any{"type": "array", "items": map[string]any{
+			"type": "object", "required": []any{"title", "verdict"},
+			"properties": map[string]any{
+				"title":   map[string]any{"type": "string", "description": "What is wrong."},
+				"verdict": map[string]any{"type": "boolean"},
+			},
+		}}),
 	}}
 	got := Prompt(s, "Review it.", nil)
-	want := `- findings: a JSON array of objects, each with "title" (a string); "verdict" (true or false)`
+	want := `- findings: matches the JSON Schema {"items":{"properties":{"title":{"description":"What is wrong.","type":"string"},"verdict":{"type":"boolean"}},"required":["title","verdict"],"type":"object"},"type":"array"}`
 	if !strings.Contains(got, want) {
 		t.Errorf("prompt %q does not hold %q", got, want)
 	}
@@ -414,15 +421,26 @@ func TestPromptDescribesListItems(t *testing.T) {
 
 func TestPromptShowsOutputDescriptions(t *testing.T) {
 	s := &spec.Step{Kind: spec.KindAgent, Out: map[string]*spec.Decl{
-		"summary": {Type: "string", Description: "What you changed, in one sentence."},
-		"n":       {Type: "int"},
+		"summary": schemaDecl(t, map[string]any{"type": "string"}),
+		"n":       schemaDecl(t, map[string]any{"type": "integer"}),
 	}}
+	s.Out["summary"].Description = "What you changed, in one sentence."
 	got := Prompt(s, "Do it.", nil)
-	for _, want := range []string{"- summary: a string. What you changed, in one sentence.\n", "- n: a whole number\n"} {
+	for _, want := range []string{"- summary: matches the JSON Schema {\"type\":\"string\"}. What you changed, in one sentence.\n", "- n: matches the JSON Schema {\"type\":\"integer\"}\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt %q does not hold %q", got, want)
 		}
 	}
+}
+
+// schemaDecl is the declaration of a schema written as a table.
+func schemaDecl(t *testing.T, table map[string]any) *spec.Decl {
+	t.Helper()
+	s, problems := schema.Parse(table)
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	return &spec.Decl{Schema: s}
 }
 
 const reviewLoop = `

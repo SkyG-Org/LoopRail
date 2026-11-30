@@ -255,7 +255,7 @@ kind = "shell"
 description = "Runs show."
 run = ["echo {{ inputs.slug }}"]
 `,
-		Err: `inputs.static.slug.default: "too long" is 8 characters, above max_length 4`,
+		Err: `inputs.static.slug.default: "too long" is 8 characters, above maxLength 4`,
 	},
 	{
 		Name: "derived-from-step", Section: "inputs", Rule: "derived-ref",
