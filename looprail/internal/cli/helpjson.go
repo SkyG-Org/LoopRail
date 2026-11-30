@@ -66,7 +66,7 @@ var (
 		{0, "Every step passed or was skipped."},
 		{1, "A step failed and the file sent it nowhere else."},
 		{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
-		{130, "A person cancelled the confirmation of --web or --tui, or declined the run's inputs, before any step."},
+		{130, "A person cancelled the run before any step: at the confirmation of --web or --tui, or at its inputs, on the page, in the terminal UI or with a --std inputs reply that has \"cancel\": true."},
 	}
 )
 
