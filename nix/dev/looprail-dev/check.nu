@@ -261,7 +261,7 @@ export def registry [] {
       }
     }
     toml-format: { tier: commit, run: {|c| cd $c.root; logged $c tombi format --offline --check | ignore } }
-    toml-lint: { tier: commit, run: {|c| cd $c.root; logged $c tombi lint --offline | ignore } }
+    toml-lint: { tier: commit, run: {|c| cd $c.root; logged $c tombi lint --offline --error-on-warnings | ignore } }
     vet: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c go vet ./... | ignore } }
     staticcheck: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c staticcheck ./... | ignore } }
     tidy: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c go mod tidy -diff | ignore } }

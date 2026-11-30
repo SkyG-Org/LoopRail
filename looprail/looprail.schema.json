@@ -108,6 +108,7 @@
       "additionalProperties": false,
       "properties": {
         "default": {
+          "additionalProperties": true,
           "description": "The value used when the caller gives none. It must pass the `schema`. An input without one is required."
         },
         "description": {
@@ -117,6 +118,7 @@
         },
         "schema": {
           "$ref": "#/$defs/schema",
+          "additionalProperties": true,
           "description": "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).",
           "properties": {
             "description": false
@@ -170,6 +172,7 @@
         },
         "config": {
           "additionalProperties": {
+            "additionalProperties": true,
             "type": [
               "string",
               "number",
@@ -264,6 +267,7 @@
         },
         "schema": {
           "$ref": "#/$defs/schema",
+          "additionalProperties": true,
           "description": "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).",
           "properties": {
             "description": false
@@ -286,6 +290,7 @@
         },
         "match": {
           "additionalProperties": {
+            "additionalProperties": true,
             "type": [
               "string",
               "number",
@@ -650,6 +655,7 @@
       "description": "One value of the run's state, declared as an output is, which lives for the whole run.",
       "properties": {
         "default": {
+          "additionalProperties": true,
           "description": "The value the run starts with, checked against the `schema` when the file loads. Without it the entry starts from the empty value of its `type`: `\"\"`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1."
         },
         "description": {
@@ -659,6 +665,7 @@
         },
         "schema": {
           "$ref": "#/$defs/schema",
+          "additionalProperties": true,
           "description": "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).",
           "properties": {
             "description": false
@@ -1306,7 +1313,9 @@
           "description": "The named agent the step prompts, as `{ name = \"<name>\" }`."
         },
         "arguments": {
-          "additionalProperties": {},
+          "additionalProperties": {
+            "additionalProperties": true
+          },
           "description": "The arguments of an mcp step's tool call, sent as a JSON object. Each string in them is a template, and a string that is one reference alone takes the referenced value with its type, as in `body`. They may reference `env`.",
           "type": "object"
         },
@@ -1315,6 +1324,7 @@
           "type": "string"
         },
         "body": {
+          "additionalProperties": true,
           "description": "What an api step sends. A string is a template, rendered as plain text and sent as written. Any other value, most often a table, is sent as JSON, with `Content-Type: application/json` unless `headers` sets one: each string in it is a template, and a string that is one reference alone takes the referenced value with its type, so a list stays a list. Either may reference `env`."
         },
         "brief": {
