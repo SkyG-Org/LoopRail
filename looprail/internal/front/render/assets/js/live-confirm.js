@@ -167,7 +167,9 @@
       if (text.trim() || window.LooprailKit.schema.only(f.schema, 'string') && text) inputs[f.name] = typed(f, text);
     });
     want.push('looprail', 'run');
-    want.push(quote(cf.file || '-'));
+    // An inputs request names no file, and '-' would read a looprail from
+    // stdin: a placeholder path says what to put there.
+    want.push(c.r.kind === 'inputs' ? 'path/to/looprail.toml' : quote(cf.file || '-'));
     if (Object.keys(inputs).length) want.push(quote(JSON.stringify(inputs)));
     (cf.limits || []).forEach(function (l) {
       var now = (v[limitOf(l.key)] || '').trim();
