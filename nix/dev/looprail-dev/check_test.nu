@@ -10,7 +10,8 @@ use branch.nu *
 use diff.nu *
 use autofix.nu *
 use merge.nu *
-use ticket.nu [ticket-of]
+use ticket.nu [ticket-of prs-for]
+use pr.nu [body-for-base]
 use worktree.nu *
 use scope.nu [plan-issues]
 
@@ -773,6 +774,39 @@ def "test ticket read names a ticket branch and hands a task the ticket branch a
   assert equal $task.items.0.remote "origin/ticket/7/fix-it"
 }
 
+def "test ticket read --reuse starts from the earlier branch and catches it up with the base first" [] {
+  let issue = { number: 7, title: "Fix it", body: "", comments: [], labels: [] }
+  let fresh = ticket-of $issue ".worktrees" "ticket/3/x"
+  assert equal $fresh.start "origin/ticket/3/x"
+  assert equal $fresh.catch_up []
+  let reused = ticket-of $issue ".worktrees" "ticket/3/x" "" "bug/7/old"
+  assert equal $reused.branch "bug/7/old"
+  assert equal $reused.worktree ".worktrees/bug-7-old"
+  assert equal $reused.start "origin/bug/7/old"
+  assert equal ($reused.catch_up | length) 1
+  assert equal ($reused.catch_up.0 | reject task) { worktree: ".worktrees/bug-7-old", merge_main: "Fix it", remote: "origin/ticket/3/x", resolve: true }
+  assert str contains $reused.task "bug/7/old already holds work"
+}
+
+def "test ticket pr finds the pull requests of an issue by branch or body, never from a fork" [] {
+  let prs = [
+    { url: a, headRefName: "feature/7/x", body: "", isCrossRepository: false }
+    { url: b, headRefName: "feature/70/x", body: "Closes #70", isCrossRepository: false }
+    { url: c, headRefName: "y", body: "Part of #7.", isCrossRepository: false }
+    { url: d, headRefName: "z", body: "fixes #7", isCrossRepository: false }
+    { url: e, headRefName: "feature/7/x", body: null, isCrossRepository: true }
+  ]
+  assert equal (prs-for $prs 7 | get url) [a c d]
+}
+
+def "test pr open names the issue in the body of a moved pull request the way its new base needs" [] {
+  assert equal (body-for-base "Part of #7" 7 main) "Closes #7"
+  assert equal (body-for-base "Notes" 7 main) "Notes\n\nCloses #7"
+  assert equal (body-for-base "Fixes #7" 7 main) "Fixes #7"
+  assert equal (body-for-base "Closes #7" 7 "ticket/3/x") "Part of #7"
+  assert equal (body-for-base "" 7 "ticket/3/x") "Part of #7"
+}
+
 def "test plan-issues files no parent and names the given issue when it nests the waves" [] {
   let plan = {
     title: "Big", summary: "How."
@@ -976,7 +1010,7 @@ def "test use-scratch-dir makes the scratch folder of the checkout when it is mi
 const nested_commands = [
   "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "run" "demo"
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
-  "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "pr" "pr open" "pr merge"
+  "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
   "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "scratch"
 ]
 
@@ -1062,6 +1096,9 @@ def main [] {
     { name: "worktree add records the ticket, its commits carry it once, and worktree remove drops it", run: { test worktree add records the ticket, its commits carry it once, and worktree remove drops it } }
     { name: "every commit looprail-dev makes takes its message from commit-message, but the merge of origin/main", run: { test every commit looprail-dev makes takes its message from commit-message, but the merge of origin/main } }
     { name: "use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it", run: { test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it } }
+    { name: "ticket read --reuse starts from the earlier branch and catches it up with the base first", run: { test ticket read --reuse starts from the earlier branch and catches it up with the base first } }
+    { name: "ticket pr finds the pull requests of an issue by branch or body, never from a fork", run: { test ticket pr finds the pull requests of an issue by branch or body, never from a fork } }
+    { name: "pr open names the issue in the body of a moved pull request the way its new base needs", run: { test pr open names the issue in the body of a moved pull request the way its new base needs } }
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
   ]
   let failed = $tests | each {|t|

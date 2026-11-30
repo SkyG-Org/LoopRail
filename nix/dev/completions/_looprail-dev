@@ -19,8 +19,8 @@ _looprail_dev() {
     'diff:print the checkout patch against a remote branch'
     'merge:merge origin/main into the branch for merge-main.toml'
     'worktree:make or remove the worktree of a change'
-    'ticket:read a GitHub issue as the work for single-ticket'
-    'pr:open or merge the branch pull request'
+    'ticket:read a GitHub issue as the work for single-ticket, or find its open pull request'
+    'pr:open, merge or scrap the branch pull request'
     'scope:scope a task into waves for plan-waves'
     'wave:report the tickets of wave-tickets'
     'scratch:print the checkout scratch folder for TMPDIR and GOTMPDIR'
@@ -71,8 +71,8 @@ _looprail_dev() {
           else
             _arguments '1:action:(add remove)'
           fi ;;
-        ticket) _arguments '1:action:(read)' ;;
-        pr) _arguments '1:action:(open merge)' ;;
+        ticket) _arguments '1:action:(read pr)' ;;
+        pr) _arguments '1:action:(open merge scrap)' ;;
         scope) _arguments '1:action:(read print issues link)' ;;
         wave) _arguments '1:action:(report open)' ;;
         diff)
