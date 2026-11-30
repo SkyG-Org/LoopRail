@@ -47,6 +47,15 @@ document.addEventListener('DOMContentLoaded', async function () {
   requests: el => $$('.lrq-row', el).map(r => 'failure ' + text($('.lrq-rowstep', r)))
    .concat($$('.lrq', el).map(c => c.dataset.about === 'operator_queue' ? 'operator' : c.classList.contains('lrq-question') ? 'question ' + text($('.lrq-step', c))
     : ([...c.classList].find(k => k !== 'lrq' && k.startsWith('lrq-')) || 'lrq-?').slice(4))),
+  // asks: each card of a question a step's agent asks, its kind by the
+  // control it draws, the ids of its options, and proposal when the
+  // operator's proposal shows.
+  asks: el => $$('.lrq-agent', el).map(c => {
+   const kind = $('[data-lra="confirm"]', c) ? 'confirm' : $('.lra-choices input[type="radio"]', c) ? 'choice'
+    : $('.lra-choices input[type="checkbox"]', c) ? 'multi_choice' : $('textarea.lra-text', c) ? 'text'
+    : $('.lra-answer .lrq-field', c) ? 'form' : '?';
+   return [kind].concat($$('.lra-choices input', c).map(b => b.value), $('.lra-proposal', c) ? ['proposal'] : []).join(' ');
+  }),
   // choices: the decision bar of the failure shown, each button's words.
   choices: el => $$('.lrq-acts .lrq-btn', el).map(b => text($('span:not([class])', b)).replace(/…$/, '')),
   // trail: each run of a step the trail has an episode for, its step, as
