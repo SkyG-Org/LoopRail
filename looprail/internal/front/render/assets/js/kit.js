@@ -80,5 +80,89 @@ window.LooprailKit = (function () {
     try { return navigator.clipboard.writeText(text).then(function () { return true; }, field); } catch (e) { return Promise.resolve(field()); }
   }
 
-  return { mini: mini, icon: icon, defs: defs, esc: esc, short: short, count: count, copy: copy, ready: ready, start: start };
+  // ---- JSON Schema ----
+  // What the forms and the state view draw, they draw from the schema an
+  // input or a state entry carries (LRP-0031): its type names, its enum and,
+  // for an array of objects, the properties of its items. What the schema
+  // says beyond that is the server's to check.
+
+  // types(schema) -> the names of the schema's type, in the order written.
+  function types(s) {
+    var t = s && s.type;
+    return typeof t === 'string' ? [t] : Array.isArray(t) ? t.filter(function (x) { return typeof x === 'string'; }) : [];
+  }
+
+  // only(schema, name) -> whether name is the schema's one type.
+  function only(s, name) { var t = types(s); return t.length === 1 && t[0] === name; }
+
+  // numeric(schema) -> whether every type of the schema is a number's.
+  function numeric(s) {
+    var t = types(s);
+    return t.length > 0 && t.every(function (x) { return x === 'integer' || x === 'number'; });
+  }
+
+  // word(v) -> a value as a person types it: a string as it is, any other
+  // value as JSON.
+  function word(v) { return typeof v === 'string' ? v : JSON.stringify(v); }
+
+  // choices(schema) -> the texts of the schema's enum, or null.
+  function choices(s) { return s && Array.isArray(s.enum) && s.enum.length ? s.enum.map(word) : null; }
+
+  // typeWord(schema) -> the type as a pill says it.
+  function typeWord(s) {
+    if (s && Array.isArray(s.enum) && s.enum.length) return 'enum';
+    return types(s).join(' or ') || 'any';
+  }
+
+  // control(schema) -> how a form takes a value of the schema: a select of
+  // values for an enum and a boolean, a text area for a string, a text area of
+  // JSON for an array or an object, and a line for anything else, with the
+  // keyboard a number takes.
+  function control(s) {
+    var values = choices(s), t = types(s);
+    if (values) return { kind: 'select', values: values };
+    if (only(s, 'boolean')) return { kind: 'select', values: ['true', 'false'] };
+    if (only(s, 'string')) return { kind: 'string' };
+    if (t.length && t.every(function (x) { return x === 'array' || x === 'object'; })) return { kind: 'json' };
+    return { kind: 'text', mode: numeric(s) ? (t.indexOf('number') >= 0 ? 'decimal' : 'numeric') : '' };
+  }
+
+  // read(schema, text) -> the value text stands for, as the run reads text:
+  // a string is the text, an enum value its own text, and anything else its
+  // JSON when it is JSON, and the text when not, which the run refuses.
+  function read(s, text) {
+    if (only(s, 'string')) return text;
+    var t = text.trim();
+    if (s && Array.isArray(s.enum)) {
+      var hit = s.enum.filter(function (v) { return word(v) === t; });
+      if (hit.length) return hit[0];
+    }
+    try {
+      var v = JSON.parse(t);
+      if (v !== null) return v;
+    } catch (e) { /* not JSON: the text itself */ }
+    return t;
+  }
+
+  // empty(schema) -> the value of the schema's one type that holds nothing.
+  function empty(s) {
+    if (only(s, 'boolean')) return false;
+    if (numeric(s)) return 0;
+    if (only(s, 'array')) return [];
+    if (only(s, 'object')) return {};
+    return '';
+  }
+
+  // columns(schema) -> the name, type words and description of each property of the
+  // items of an array of objects, or [].
+  function columns(s) {
+    var items = s && s.items, props = items && typeof items === 'object' && items.properties;
+    if (!props || typeof props !== 'object') return [];
+    return Object.keys(props).map(function (name) {
+      var p = props[name] || {};
+      return { name: name, words: typeWord(p), description: typeof p.description === 'string' ? p.description : '' };
+    });
+  }
+  return { mini: mini, icon: icon, defs: defs, esc: esc, short: short, count: count, copy: copy, ready: ready, start: start,
+    schema: { types: types, only: only, numeric: numeric, word: word, choices: choices, typeWord: typeWord, control: control, read: read, empty: empty, columns: columns } };
 })();
