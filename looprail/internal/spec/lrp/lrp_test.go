@@ -2,6 +2,7 @@ package lrp
 
 import (
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -17,6 +18,47 @@ func TestTheEmbeddedSetPassesItsChecks(t *testing.T) {
 	}
 	if len(ps) < 2 || ps[0].Number != 0 || ps[1].Number != 1 {
 		t.Errorf("proposals: %+v", ps)
+	}
+}
+
+func TestTheGuideTo1HasItsMarkedSteps(t *testing.T) {
+	ms, err := MigrationsBetween("0.10.0", "1.0.0")
+	if err != nil || len(ms) != 1 {
+		t.Fatalf("guides to 1.0.0: %+v, %v", ms, err)
+	}
+	want := []string{
+		"spec-version automatic", "schema-from-type automatic", "items-to-object automatic",
+		"state-default by hand", "shell-boolean by hand", "agent-named automatic",
+		"llm-removed-provider by hand", "command-endpoint automatic",
+	}
+	var got []string
+	for _, st := range ms[0].Steps {
+		mark := markByHand
+		if st.Automatic {
+			mark = markAutomatic
+		}
+		got = append(got, st.ID+" "+mark)
+		if st.Text == "" || strings.HasPrefix(st.Text, "(") {
+			t.Errorf("step %s: text %q", st.ID, st.Text)
+		}
+	}
+	if strings.Join(got, ", ") != strings.Join(want, ", ") {
+		t.Errorf("steps:\n%s\nwant:\n%s", strings.Join(got, ", "), strings.Join(want, ", "))
+	}
+}
+
+func TestGuideStepsKeepTheirText(t *testing.T) {
+	files := valid()
+	files["migrations/1.0.0.md"] = file(guideWithSteps("1.0.0", "0.1.0", "1",
+		"Each step has a mark.\n\n1. `first-fix` (by hand): change\n   this field.\n2. `second-fix` (automatic) set it.\n\nThen load it.\n"))
+	s := load(t, files)
+	if err := s.Check(); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Migrations()[0].Steps
+	want := []Step{{ID: "first-fix", Text: "change this field."}, {ID: "second-fix", Automatic: true, Text: "set it."}}
+	if !slices.Equal(got, want) {
+		t.Errorf("steps: %+v, want %+v", got, want)
 	}
 }
 
@@ -122,6 +164,21 @@ func TestCheckFails(t *testing.T) {
 		{"a superseded LRP nothing supersedes", func(f fstest.MapFS) {
 			f["proposals/0002-x.md"] = file(proposalFile("2", "superseded", "feature", "", ""))
 		}, "LRP-0002 (proposals/0002-x.md) is superseded, but no LRP names it in supersedes"},
+		{"a guide with no steps", func(f fstest.MapFS) {
+			f["migrations/1.0.0.md"] = file("---\nto: 1.0.0\nfrom: 0.1.0\nlrp: 1\n---\n\nWhat changed.\n")
+		}, "migrations/1.0.0.md: has no ## Steps section"},
+		{"a step with no id", func(f fstest.MapFS) {
+			f["migrations/1.0.0.md"] = file(guideWithSteps("1.0.0", "0.1.0", "1", "1. `a` (automatic): a.\n2. Do it.\n"))
+		}, "migrations/1.0.0.md: step 2 has no fix id"},
+		{"an unmarked step", func(f fstest.MapFS) {
+			f["migrations/1.0.0.md"] = file(guideWithSteps("1.0.0", "0.1.0", "1", "1. `do-it`: do it.\n"))
+		}, "migrations/1.0.0.md: step 1 (do-it) has no mark"},
+		{"an unknown mark", func(f fstest.MapFS) {
+			f["migrations/1.0.0.md"] = file(guideWithSteps("1.0.0", "0.1.0", "1", "1. `do-it` (manual): do it.\n"))
+		}, `migrations/1.0.0.md: step 1 (do-it): unknown mark "manual"`},
+		{"a repeated id", func(f fstest.MapFS) {
+			f["migrations/1.0.0.md"] = file(guideWithSteps("1.0.0", "0.1.0", "1", "1. `do-it` (automatic): a.\n2. `do-it` (by hand): b.\n"))
+		}, "migrations/1.0.0.md: steps 1 and 2 both have the fix id do-it"},
 		{"a bad since", func(f fstest.MapFS) {
 			f["proposals/0002-x.md"] = file(proposalFile("2", "implemented", "feature", "v0.2", ""))
 		}, `since: "v0.2" is not MAJOR.MINOR.PATCH`},
@@ -186,5 +243,9 @@ func superseding(proposal, numbers string) string {
 }
 
 func guideFile(to, from, lrps string) string {
-	return "---\nto: " + to + "\nfrom: " + from + "\nlrp: " + lrps + "\n---\n\n## Steps\n\n1. Do it.\n"
+	return guideWithSteps(to, from, lrps, "1. `do-it` (automatic): do it.\n")
+}
+
+func guideWithSteps(to, from, lrps, steps string) string {
+	return "---\nto: " + to + "\nfrom: " + from + "\nlrp: " + lrps + "\n---\n\nWhat changed.\n\n## Steps\n\n" + steps + "\n## After\n\nMore.\n"
 }
