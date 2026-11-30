@@ -14,10 +14,16 @@
 // or the modal. A failure answered elsewhere, as status --web shows one,
 // shows with no decision bar. Every answer goes through looprailLive.answer;
 // while it is in flight the modal is busy, its choices disabled and focus
-// on its close button, so Esc still closes it; once sent the modal moves to
-// the next open failure, or closes, and the shell's toast says what was
-// sent. The modal is a wide, red one of the shell window.looprailModal,
-// made at ready time with the data-el failure: the shell
+// on its close button, so Esc still closes it; once sent the shell's toast
+// says what was sent, and window.looprailRequests moves on to the next open
+// request of any kind, else closes the modal, at once when the failure
+// closes before the reply comes. A failure opens by itself
+// through the shell's queue, under the key failure:<id>, which
+// live-requests.js fills; open takes it out of the queue, and closing the
+// modal without an answer (Esc, the scrim, the close button) tells
+// looprailRequests that the person closed the failure it shows. The modal
+// is a wide, red one of the shell window.looprailModal, made at ready time
+// with the data-el failure: the shell
 // gives the overlay, the scrim, the dialog, the inert page, the focus trap,
 // Esc, the scrim's click and the toast, and this script draws inside its
 // head, body and foot. It is window.looprailFailure:
@@ -237,9 +243,13 @@
   // changed, the operator's column in place.
   function paint() {
     if (!openId || !modal) return;
-    var fs = failures();
+    var fs = failures(), answered = sending.has(openId);
     sending.forEach(function (id) { if (!fs.some(function (f) { return f.id === id; })) { sending.delete(id); tell(); } });
     var r = byId(openId);
+    // A failure that closes while its answer is in flight was answered: the
+    // closed event can come before the reply, so the modal moves on now to
+    // the next open request of any kind, in arrival order.
+    if (!r && answered && window.looprailRequests) { window.looprailRequests.moveOn(openId); return; }
     if (!r) {
       var next = fs.filter(function (f) { return !f.elsewhere && !sending.has(f.id); })[0] || (fs.length && fs.every(function (f) { return f.elsewhere; }) ? fs[0] : null);
       if (!next) { close(true); return; }
@@ -302,11 +312,12 @@
     openId = id;
     reset();
     if (modal.isOpen()) {
+      window.looprailModal.queue.remove('failure:' + id);
       paint();
       if (!sheet.contains(document.activeElement)) focusFirst();
       return true;
     }
-    if (modal.open(from)) return true;
+    if (modal.open(from)) { window.looprailModal.queue.remove('failure:' + id); return true; }
     openId = was;
     return false;
   }
@@ -314,7 +325,7 @@
   // close shuts the modal, and the shell gives focus back to what opened
   // it, else to the failure bar; quiet gives it back only when focus was in
   // the modal.
-  function close(quiet) { if (modal) modal.close(quiet); }
+  function close(quiet, why) { if (modal) modal.close(quiet, why); }
 
   function say(words) { var m = foot && foot.querySelector('.lrq-msg'); if (m) m.textContent = words; }
 
@@ -333,10 +344,7 @@
         delete drafts[r.id];
         delete composer[r.id];
         delete fixes[r.id];
-        if (openId === r.id) {
-          var next = failures().filter(function (f) { return f.id !== r.id && !f.elsewhere && !sending.has(f.id); })[0];
-          if (next) open(next.id); else close();
-        }
+        if (openId === r.id && window.looprailRequests) window.looprailRequests.moveOn(r.id);
         return;
       }
       sending.delete(r.id);
@@ -422,7 +430,7 @@
     e.preventDefault();
     var v = b.dataset.value || '';
     switch (b.dataset.lrf) {
-      case 'dismiss': close(); return;
+      case 'dismiss': close(false, 'dismiss'); return;
       case 'tab': open(v); var on = /** @type {HTMLElement} */ (head.querySelector('.lrq-tab.is-on')); if (on) on.focus(); return;
       case 'etab':
         tabs[openId] = v;
@@ -470,7 +478,12 @@
       fallback: function () { return document.querySelector('#requests .lrq-row'); },
       onKey: keyInModal,
       onOpen: paint,
-      onClose: function () { openId = null; }
+      // A person who closes it without an answer closed the failure it
+      // shows: it opens again only from its row.
+      onClose: function (why) {
+        if (why !== 'call' && openId && window.looprailRequests) window.looprailRequests.closed(openId);
+        openId = null;
+      }
     });
     sheet = modal.sheet;
     head = modal.head;
