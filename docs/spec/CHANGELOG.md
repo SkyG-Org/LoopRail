@@ -4,13 +4,9 @@
 
 The LRPs each version of the spec implemented, the newest version first. [Proposals](proposals/README.md) lists every LRP, whatever its status.
 
-## Version 0.10.0
+## Version 1.0.0
 
-- [LRP-0035: Deprecate the non-ACP providers](proposals/0035.md), change.
-
-## Version 0.9.0
-
-- [LRP-0030: Deprecate inline agents](proposals/0030.md), change.
+- [LRP-0031: JSON Schema declarations and named ACP agents only](proposals/0031.md), breaking, with the guide [Migrating to 1.0.0](migrations/1.0.0.md).
 
 ## Version 0.8.0
 
@@ -47,7 +43,6 @@ The LRPs each version of the spec implemented, the newest version first. [Propos
 - [LRP-0002: The file format](proposals/0002.md), feature.
 - [LRP-0003: Config](proposals/0003.md), feature.
 - [LRP-0004: Inputs](proposals/0004.md), feature.
-- [LRP-0005: Types](proposals/0005.md), feature.
 - [LRP-0006: Steps](proposals/0006.md), feature.
 - [LRP-0007: Agent steps](proposals/0007.md), feature.
 - [LRP-0008: Shell steps](proposals/0008.md), feature.

@@ -178,13 +178,13 @@ func document(e example) (any, bool) {
 
 func TestSchemaRejects(t *testing.T) {
 	c := loadSchema(t)
-	const top = "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n"
+	const top = "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n"
 	for _, tt := range []struct{ name, toml, want string }{
-		{"no name", "[metadata]\nspec_version = \"0.1.0\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "name is required"},
+		{"no name", "[metadata]\nspec_version = \"1.0.0\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "name is required"},
 		{"no steps", top, "step is required"},
 		{"bad kind", top + "[[step.a]]\nkind = \"bash\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "is not one of"},
-		{"enum without values", top + "[inputs.static]\nm = { type = \"enum\", description = \"The m.\" }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "values is required"},
-		{"bound on the wrong type", top + "[inputs.static]\nn = { type = \"int\", description = \"The n.\", min_length = 1 }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "min_length: not allowed"},
+		{"an empty enum", top + "[inputs.static]\nm = { description = \"The m.\", schema = { type = \"string\", enum = [] } }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "has fewer than 1 items"},
+		{"a keyword the schema does not allow", top + "[inputs.static]\nn = { description = \"The n.\", schema = { type = \"integer\", format = \"uri\" } }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "format: not allowed"},
 		{"choice without criteria", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n[step.d.questions.q]\ntype = \"choice\"\n", "criteria is required"},
 		{"score without levels", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n[step.d.questions.q]\ntype = \"score\"\n", "levels is required"},
 		{"a step-level provider", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\nprovider = \"jev\"\nstate = \"s\"\n[step.d.questions.q]\ntype = \"yes-no\"\n", "decision-model is required"},
@@ -201,7 +201,7 @@ func TestSchemaRejects(t *testing.T) {
 func TestJSONStepsMatchTheSchema(t *testing.T) {
 	c := loadSchema(t)
 	var v any
-	if err := json.Unmarshal([]byte(`{"metadata": {"spec_version": "0.1.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "description": "Says hello.", "run": ["echo hello"]}}}`), &v); err != nil {
+	if err := json.Unmarshal([]byte(`{"metadata": {"spec_version": "1.0.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "description": "Says hello.", "run": ["echo hello"]}}}`), &v); err != nil {
 		t.Fatal(err)
 	}
 	if errs := c.check(c.root, v, "file"); len(errs) > 0 {
@@ -253,7 +253,7 @@ func TestEveryKindTypeAndProviderNeedsADescription(t *testing.T) {
 }
 
 func TestExamplesMustDoWhatTheySay(t *testing.T) {
-	good := example{Name: "good", TOML: "\n[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"}
+	good := example{Name: "good", TOML: "\n[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"}
 	broken := good
 	broken.Name, broken.TOML = "broken", strings.Replace(good.TOML, `run = ["true"]`, `run = []`, 1)
 	twice := broken
@@ -274,7 +274,7 @@ func TestExamplesMustDoWhatTheySay(t *testing.T) {
 			t.Errorf("%s: want %q, got %v", tt.ex.Name, tt.want, err)
 		}
 	}
-	got, err := checkExamples([]example{good, {Name: "brief", TOML: "\n[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { command = [\"a\"] }\nbrief = \"b/brief.md\"\n", Files: map[string]string{"b/brief.md": "{{ inputs.nope }}"}, Err: "no input", Rule: "no-such-input"}})
+	got, err := checkExamples([]example{good, {Name: "brief", TOML: "\n[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { name = \"a\" }\nbrief = \"b/brief.md\"\n\n[agents.a]\nlifetime = \"step\"\n\n[[agents.a.llm]]\nprovider = \"claude\"\n", Files: map[string]string{"b/brief.md": "{{ inputs.nope }}"}, Err: "no input", Rule: "no-such-input"}})
 	if err != nil || got["brief"] != `step.a.brief: {{ inputs.nope }}: no input is named "nope"` {
 		t.Errorf("an example's error is not shown relative to its folder: %q, %v", got["brief"], err)
 	}
@@ -328,30 +328,6 @@ func TestOutputIsDeterministic(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestTypeFieldsMatchTheLoader(t *testing.T) {
-	values := map[string]string{
-		"min_length": "1", "max_length": "2", "min": "1", "max": "2",
-		"values": `["a"]`, "items": "{ f = { type = \"string\" } }",
-	}
-	for _, typ := range spec.OutputTypes {
-		for _, f := range slices.Sorted(maps.Keys(values)) {
-			text := fmt.Sprintf("[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n[step.a.outputs]\no = { type = %q, description = \"An output.\", %s = %s%s }\n", typ, f, values[f], enumValues(typ, f))
-			_, err := spec.Parse([]byte(text), spec.Source{})
-			allowed := slices.Contains(typeFields[typ], f)
-			if allowed && err != nil || !allowed && err == nil {
-				t.Errorf("%s with %s: typeFields says allowed=%v, the loader says %v", typ, f, allowed, err)
-			}
-		}
-	}
-}
-
-func enumValues(typ, f string) string {
-	if typ == "enum" && f != "values" {
-		return `, values = ["a"]`
-	}
-	return ""
 }
 
 // changed copies the page templates, with edit applied to one.
@@ -523,7 +499,7 @@ func TestEverySinceIsChecked(t *testing.T) {
 		edit func(map[string]spec.Since)
 		want string
 	}{
-		{"a field with none", func(m map[string]spec.Since) { delete(m, "agent.model") }, `the field agent.model has no since; add "agent.model" to SinceTable`},
+		{"a field with none", func(m map[string]spec.Since) { delete(m, "agent.name") }, `the field agent.name has no since; add "agent.name" to SinceTable`},
 		{"a kind with none", func(m map[string]spec.Since) { delete(m, spec.KindPlace(spec.KindMCP)) }, `the kind mcp has no since; add "kind:mcp"`},
 		{"no such place", func(m map[string]spec.Since) { m["step.owner"] = spec.Since{Version: "0.1.0", LRP: 1} }, "SinceTable in spec/since.go has step.owner, which is no field or kind"},
 		{"no such LRP", func(m map[string]spec.Since) { m["step.when"] = spec.Since{Version: "0.1.0", LRP: 999} }, "the since of step.when names LRP-0999, which does not exist"},
@@ -607,19 +583,20 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		t.Fatal(err)
 	}
 	const (
-		top   = "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n"
+		top   = "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n"
 		shell = "[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
-		agent = "[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { command = [\"a\"] }\n"
-		gate  = "[[step.a]]\nkind = \"agent-gate\"\ndescription = \"Runs a.\"\nagent = { command = [\"a\"] }\n"
+		agent = "[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { name = \"a\" }\n"
+		gate  = "[[step.a]]\nkind = \"agent-gate\"\ndescription = \"Runs a.\"\nagent = { name = \"a\" }\n"
 		human = "[[step.a]]\nkind = \"human\"\ndescription = \"Runs a.\"\n"
 		run   = "[[step.r]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n"
 		sgate = "[[step.a]]\nkind = \"shell-gate\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
-		str   = "[inputs.static.s]\ndescription = \"The s.\"\ntype = \"string\"\n"
+		str   = "[inputs.static.s]\ndescription = \"The s.\"\n"
 		model = "[[decision-models.t.llm]]\nprovider = \"jev\"\n"
 		dm    = "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n"
 		yesNo = "[step.a.questions.q]\ntype = \"yes-no\"\n"
 		score = "[step.a.questions.q]\ntype = \"score\"\n"
 		pick  = "[step.a.questions.q]\ntype = \"choice\"\ncriteria = { a = \"An a.\" }\n"
+		defs  = "[agents.a]\nlifetime = \"step\"\n\n[[agents.a.llm]]\nprovider = \"claude\"\n"
 	)
 	for _, tt := range []struct {
 		name, toml string
@@ -639,30 +616,34 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"max_loops with empty on_fail", top + shell + "on_fail = \"\"\nmax_loops = 1\n", false},
 		{"max_loops with no on_fail", top + shell + "max_loops = 1\n", false},
 		{"max_loops below 1", top + shell + "on_fail = \"a\"\nmax_loops = 0\n", false},
-		{"agent", top + agent + "brief = \"b.md\"\n", true},
-		{"agent failover empty", top + agent + "brief = \"b.md\"\nfailover = \"\"\n", true},
-		{"agent failover agent", top + agent + "brief = \"b.md\"\nfailover = \"agent\"\n", true},
-		{"agent with empty brief", top + agent + "brief = \"\"\n", false},
-		{"agent with no brief", top + agent, false},
-		{"agent with empty model", top + agent[:len(agent)-3] + ", model = \"\" }\nbrief = \"b.md\"\n", true},
+		{"agent", top + agent + "brief = \"b.md\"\n" + defs, true},
+		{"agent failover empty", top + agent + "brief = \"b.md\"\nfailover = \"\"\n" + defs, true},
+		{"agent failover agent", top + agent + "brief = \"b.md\"\nfailover = \"agent\"\n" + defs, true},
+		{"agent with empty brief", top + agent + "brief = \"\"\n" + defs, false},
+		{"agent with no brief", top + agent + defs, false},
+		{"agent with a model", top + agent[:len(agent)-3] + ", model = \"\" }\nbrief = \"b.md\"\n" + defs, false},
 		{"agent with an empty command", top + "[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { command = [\"\"] }\nbrief = \"b.md\"\n", false},
-		{"agent env", top + agent + "brief = \"b.md\"\nenv = { A_1 = \"x\", _B = \"\" }\n", true},
-		{"agent empty env", top + agent + "brief = \"b.md\"\nenv = {}\n", true},
-		{"agent-gate env", top + gate + "brief = \"b.md\"\naccept = \"ok\"\nenv = { A = \"x\" }\n", true},
-		{"env PATH", top + agent + "brief = \"b.md\"\nenv = { PATH = \"/bin\" }\n", false},
-		{"env PWD", top + agent + "brief = \"b.md\"\nenv = { PWD = \"/\" }\n", false},
-		{"env LOOPRAIL_CURRENT_RUN_DIR", top + agent + "brief = \"b.md\"\nenv = { LOOPRAIL_CURRENT_RUN_DIR = \"/tmp\" }\n", false},
-		{"env LOOPRAIL_ANY", top + agent + "brief = \"b.md\"\nenv = { LOOPRAIL_ANY = \"x\" }\n", false},
-		{"env LOOPRAILX", top + agent + "brief = \"b.md\"\nenv = { LOOPRAILX = \"x\" }\n", true},
-		{"env name with a digit first", top + agent + "brief = \"b.md\"\nenv = { 1A = \"x\" }\n", false},
-		{"env name with a dash", top + agent + "brief = \"b.md\"\nenv = { A-B = \"x\" }\n", false},
-		{"env value with a NUL", top + agent + "brief = \"b.md\"\nenv = { A = \"x\\u0000y\" }\n", false},
-		{"env value not a string", top + agent + "brief = \"b.md\"\nenv = { A = 1 }\n", false},
+		{"agent with a provider", top + "[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = { name = \"a\", provider = \"claude\" }\nbrief = \"b.md\"\n" + defs, false},
+		{"agent with no name", top + "[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nagent = {}\nbrief = \"b.md\"\n" + defs, false},
+		{"an llm row with an endpoint", top + agent + "brief = \"b.md\"\n" + defs + "endpoint = \"http://h/v1\"\n", false},
+		{"an llm row with an auth_env", top + agent + "brief = \"b.md\"\n" + defs + "auth_env = \"KEY\"\n", false},
+		{"agent env", top + agent + "brief = \"b.md\"\nenv = { A_1 = \"x\", _B = \"\" }\n" + defs, true},
+		{"agent empty env", top + agent + "brief = \"b.md\"\nenv = {}\n" + defs, true},
+		{"agent-gate env", top + gate + "brief = \"b.md\"\naccept = \"ok\"\nenv = { A = \"x\" }\n" + defs, true},
+		{"env PATH", top + agent + "brief = \"b.md\"\nenv = { PATH = \"/bin\" }\n" + defs, false},
+		{"env PWD", top + agent + "brief = \"b.md\"\nenv = { PWD = \"/\" }\n" + defs, false},
+		{"env LOOPRAIL_CURRENT_RUN_DIR", top + agent + "brief = \"b.md\"\nenv = { LOOPRAIL_CURRENT_RUN_DIR = \"/tmp\" }\n" + defs, false},
+		{"env LOOPRAIL_ANY", top + agent + "brief = \"b.md\"\nenv = { LOOPRAIL_ANY = \"x\" }\n" + defs, false},
+		{"env LOOPRAILX", top + agent + "brief = \"b.md\"\nenv = { LOOPRAILX = \"x\" }\n" + defs, true},
+		{"env name with a digit first", top + agent + "brief = \"b.md\"\nenv = { 1A = \"x\" }\n" + defs, false},
+		{"env name with a dash", top + agent + "brief = \"b.md\"\nenv = { A-B = \"x\" }\n" + defs, false},
+		{"env value with a NUL", top + agent + "brief = \"b.md\"\nenv = { A = \"x\\u0000y\" }\n" + defs, false},
+		{"env value not a string", top + agent + "brief = \"b.md\"\nenv = { A = 1 }\n" + defs, false},
 		{"shell env", top + shell + "env = { A = \"x\" }\n", false},
 		{"human env", top + human + "ask = \"Go?\"\nenv = { A = \"x\" }\n", false},
-		{"agent-gate", top + gate + "brief = \"b.md\"\naccept = \"ok\"\n", true},
-		{"agent-gate with empty accept", top + gate + "brief = \"b.md\"\naccept = \"\"\n", false},
-		{"agent-gate with empty brief", top + gate + "brief = \"\"\naccept = \"ok\"\n", false},
+		{"agent-gate", top + gate + "brief = \"b.md\"\naccept = \"ok\"\n" + defs, true},
+		{"agent-gate with empty accept", top + gate + "brief = \"b.md\"\naccept = \"\"\n" + defs, false},
+		{"agent-gate with empty brief", top + gate + "brief = \"\"\naccept = \"ok\"\n" + defs, false},
 		{"decision-model", top + model + dm + yesNo, true},
 		{"decision-model with a model", top + "[[decision-models.t.llm]]\nprovider = \"jev\"\nmodel = \"jev-1.14.0\"\n" + dm + yesNo, true},
 		{"decision-model with its header", top + "[decision-models.t]\n" + model + dm + yesNo, true},
@@ -692,20 +673,20 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"human with empty ask", top + human + "ask = \"\"\n", false},
 		{"human with empty brief", top + human + "ask = \"Go?\"\nbrief = \"\"\n", true},
 		{"looprail", top + run, true},
-		{"looprail with an override", top + run + "[[step.r.override]]\nmatch = { hard = true }\nagent = { command = [\"a\"] }\n", true},
+		{"looprail with an override", top + run + "[[step.r.override]]\nmatch = { hard = true }\nagent = { name = \"a\" }\n" + defs, true},
 		{"looprail with empty looprail", top + "[[step.r]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"\"\n", false},
 		{"looprail with no looprail", top + "[[step.r]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\n", false},
 		{"looprail with when", top + run + "when = \"{{ inputs.x }}\"\n", false},
 		{"looprail with on_fail", top + run + "on_fail = \"r\"\n", false},
 		{"looprail with failover human", top + run + "failover = \"human\"\n", false},
 		{"looprail with run", top + run + "run = [\"true\"]\n", false},
-		{"looprail with outputs", top + run + "[step.r.outputs]\no = { type = \"string\", description = \"An o.\" }\n", false},
-		{"looprail with for_each and needs", top + shell + "[step.a.outputs]\nl = { type = \"list\", description = \"The l.\" }\n" + run + "needs = [\"a\"]\nfor_each = \"{{ steps.a.outputs.l }}\"\n", true},
+		{"looprail with outputs", top + run + "[step.r.outputs]\no = { description = \"An o.\", schema = { type = \"string\" } }\n", false},
+		{"looprail with for_each and needs", top + shell + "[step.a.outputs]\nl = { description = \"The l.\", schema = { type = \"array\" } }\n" + run + "needs = [\"a\"]\nfor_each = \"{{ steps.a.outputs.l }}\"\n", true},
 		{"shell with an override", top + shell + "[[step.a.override]]\nmatch = { hard = true }\nagent = { command = [\"a\"] }\n", false},
 		{"shell with looprail", top + shell + "looprail = \"c.toml\"\n", false},
 		{"a top-level run", "run = \"c.toml\"\n" + top + shell, false},
 		{"empty step name", top + "[[step.\"\"]]\nkind = \"shell\"\nrun = [\"true\"]\n", false},
-		{"blank name", "[metadata]\nspec_version = \"0.1.0\"\nname = \" \"\n" + shell, false},
+		{"blank name", "[metadata]\nspec_version = \"1.0.0\"\nname = \" \"\n" + shell, false},
 		{"no spec_version", "[metadata]\nname = \"x\"\n" + shell, false},
 		{"a name at the top level", "name = \"x\"\n" + shell, false},
 		{"a name at the top level and in [metadata]", "name = \"x\"\n" + top + shell, false},
@@ -717,12 +698,12 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"accept_exit [1.5]", top + sgate + "accept_exit = [0, 1.5]\n", false},
 		{"max_parallel 2.0", top + shell + "[limits.shell]\nmax_parallel = 2.0\n", true},
 		{"max_parallel 2.5", top + shell + "[limits.shell]\nmax_parallel = 2.5\n", false},
-		{"min_length 1.0", top + str + "min_length = 1.0\nmax_length = 3.0\n" + shell, true},
-		{"min_length 1.5", top + str + "min_length = 1.5\n" + shell, false},
-		{"max_length 2.5", top + str + "max_length = 2.5\n" + shell, false},
-		{"output max_length 2.0", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\ntype = \"string\"\nmax_length = 2.0\n", true},
-		{"output max_length 2.5", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\ntype = \"string\"\nmax_length = 2.5\n", false},
-		{"int input bounds and default 2.0", top + "[inputs.static.i]\ndescription = \"The i.\"\ntype = \"int\"\nmin = 1.0\nmax = 3.0\ndefault = 2.0\n" + shell, true},
+		{"minLength 1.0", top + str + "schema = { type = \"string\", minLength = 1.0, maxLength = 3.0 }\n" + shell, true},
+		{"minLength 1.5", top + str + "schema = { type = \"string\", minLength = 1.5 }\n" + shell, false},
+		{"maxLength 2.5", top + str + "schema = { type = \"string\", maxLength = 2.5 }\n" + shell, false},
+		{"output max_length 2.0", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\nschema = { type = \"string\", maxLength = 2.0 }\n", true},
+		{"output max_length 2.5", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\nschema = { type = \"string\", maxLength = 2.5 }\n", false},
+		{"int input bounds and default 2.0", top + "[inputs.static.i]\ndescription = \"The i.\"\nschema = { type = \"integer\", minimum = 1.0, maximum = 3.0 }\ndefault = 2.0\n" + shell, true},
 	} {
 		errs := c.check(c.root, tomlAsJSON(t, tt.toml), "file")
 		var doc map[string]any
@@ -790,7 +771,10 @@ func TestPlatformTextIsElided(t *testing.T) {
 func TestFieldTablesMarkADeprecatedField(t *testing.T) {
 	table := spec.DeprecatedTable
 	t.Cleanup(func() { spec.DeprecatedTable = table })
-	spec.DeprecatedTable = map[string]spec.Deprecated{"step.when": {Version: "0.1.0", LRP: 1, Use: "`needs`"}}
+	spec.DeprecatedTable = map[string]spec.Deprecated{
+		"step.when":    {Version: "0.1.0", LRP: 1, Use: "`needs`"},
+		"step.timeout": {Version: "0.1.0", LRP: 1, Use: "an ACP harness, which takes no endpoint, or a [harnesses.<name>] table"},
+	}
 	m, err := newModel()
 	if err != nil {
 		t.Fatal(err)
@@ -803,11 +787,15 @@ func TestFieldTablesMarkADeprecatedField(t *testing.T) {
 	if i < 0 {
 		t.Fatal("no steps.md page")
 	}
-	want := "| `when` | string |  | [0.1.0](proposals/0019.md) | **Deprecated** since 0.1.0 by [LRP-0001](proposals/0001.md), and removed in the next major. Use `needs` instead. Not for "
+	want := "| `when` | string |  | [0.1.0](proposals/0019.md) | **Deprecated** since 0.1.0 by [LRP-0001](proposals/0001.md), and removed in the next major. Instead, use `needs`. Not for "
 	if !bytes.Contains(pages[i].Text, []byte(want)) {
 		t.Errorf("steps.md has no row %q", want)
 	}
-	if n := bytes.Count(pages[i].Text, []byte("**Deprecated**")); n != 1 {
-		t.Errorf("steps.md marks %d fields deprecated, want 1", n)
+	wantUse := "Instead, use an ACP harness, which takes no endpoint, or a [harnesses.\\<name>] table."
+	if !bytes.Contains(pages[i].Text, []byte(wantUse)) {
+		t.Errorf("steps.md has no %q: the wrapper reads badly or <name> is not escaped", wantUse)
+	}
+	if n := bytes.Count(pages[i].Text, []byte("**Deprecated**")); n != 2 {
+		t.Errorf("steps.md marks %d fields deprecated, want 2", n)
 	}
 }

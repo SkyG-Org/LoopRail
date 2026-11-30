@@ -30,10 +30,10 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 A new run in the terminal UI or on the page shows what it is about to start with, and waits. Nothing runs, and no agent is started, until you confirm: no step, no gate, no check of a harness.
 
 - It shows every static input with the value the run would take and where it comes from (`given` on the command line, its `default`, or `required` when nothing gave it), the models of each named agent, and the limits. It is the same on the page and in the terminal UI, and asks for a required input that nothing gave, so a run never needs the separate inputs form first.
-- **Inputs.** Each is editable by its type: a line, a menu for a `bool` or an enum. A value that does not fit its type, bounds or length is refused beside its field.
+- **Inputs.** The confirmation and the inputs form pick each field's control from the input's [schema](spec/types.md) and show its `description` as one line under it: a menu for an `enum` or a `boolean`, a text area for a `string`, JSON for an `array` or an `object`, and a line otherwise, with the keyboard a number takes on the page. The text area holds in the inputs form and the terminal UI; on the page's confirmation a string is a line unless its value already has a line break. A boolean written as text is `true` or `false`. A value that does not fit its schema is refused beside its field. The page itself refuses only an empty text of an input with no default, which holds Start; the run reads the rest of the text by the schema and answers beside the field.
 - **Models.** An agent with more than one `llm` row has a menu with exactly two choices. **Failover** uses its models in the order the file gives. **Pin model** shows a menu of that agent's configured models, by name, and uses only the one you pick, with no failover, as `--set @<agent> llm=<index>` does. An agent with one model is shown, and cannot be changed. There is no way to type a model, replace one or change a row's options here. A model the harness then refuses ends the run with an error that names the step, and no other model is offered in its place: change it in the looprail, or with `--set` on the command line.
 - **Limits.** The caps on this run, per key, such as `shell` or `agent.claude-agent-acp`, each with where it comes from: the looprail, a looprail it runs, or `--limit`. Under them, the kind limits that cap steps of a kind across every run in your home, with `built in` or `--kind-limit` as their source. A key with no cap can be given one, and a cap must be a whole number of at least 1. A change here is as `--limit` and `--kind-limit` set it.
-- An edited field is marked `edited` and resets on its own, and a section resets as a whole. What is wrong blocks Start, and the keys go to the first field in error. The run checks the choice again, and says what it finds wrong beside the field too.
+- An edited field is marked `edited` and resets on its own, and a section resets as a whole. In the terminal UI, what is wrong blocks Start, and the keys go to the first field in error; the run checks the choice again, and says what it finds wrong beside the field too.
 - With nothing changed, one click on Start the run, or Enter, starts the run. Cancel ends it before any step, with exit 130 and the end `cancelled`.
 - On the page, each of Inputs, Models and Limits is a summary with Change, which opens its editors in place, and Copy as command line shows the `looprail run` command with the confirmed choices, and copies it. It holds the inputs and the `--limit`, `--kind-limit` and `--set @<agent> llm=<index>` that differ from the file, and none of the `--set` or `--set-file` the command line gave, which may hold a secret.
 - In the terminal UI, the summary lists the three sections, Start the run and Cancel, with the keys on Start. ↑ and ↓ move, Enter on a section opens its editor, `i`, `m` and `l` open Inputs, Models and Limits, and Esc goes back. In an editor, Enter and ↓ go to the next field, ←/→ pick, Ctrl-R resets the field and Reset and Done are at its foot. It fits 80 columns by 24 lines and marks every edit and error in words, so it reads with `NO_COLOR` set.
@@ -49,7 +49,7 @@ The checks that come before the run stay in `run` itself, as with `--std`: the p
 - For 800 ms after the box opens by itself it drops every key but `q` and Ctrl-C, so a key meant for the screen never answers it. It never takes the keys while you type on a line of a view or have `?` or Ctrl-P open: it takes them once you are done.
 - Esc answers later: the box shrinks to one dim line and the keys go back to the screen. `a` or Enter brings it back. While it waits dim, `o` opens what is selected in a view, as Enter does when nothing waits.
 - A revised request, such as a failure the operator has answered, keeps the choice you moved to and the line you are typing.
-- Enter confirms, everywhere. In the form, Enter goes to the next field and from the last to the button Start the run now?, and only Enter on the button sends the form. Tab or ↓ and Shift-Tab or ↑ also move between the fields and the button. Alt-Enter or Ctrl-J adds a line to a string field, and pasted text keeps its lines. An input with `values`, or a `bool`, is picked with ← and →. A value that does not convert, or one the run refuses, keeps the form, with the error under its field and the keys on the first such field.
+- Enter confirms, everywhere. In the form, Enter goes to the next field and from the last to the button Start the run now?, and only Enter on the button sends the form. Tab or ↓ and Shift-Tab or ↑ also move between the fields and the button. Alt-Enter or Ctrl-J adds a line to a string, an array or an object field, the array and the object entered as JSON, and pasted text keeps its lines. A menu field, an `enum` (or a `const`) or a `boolean`, is picked with ← and →. A value that does not convert, or one the run refuses, keeps the form, with the error under its field and the keys on the first such field.
 - Every other answer is a list of choices: ↑ and ↓ move, Enter confirms, and a number picks. A question lists its choices, then Type another answer…, which opens a line that Enter sends and Esc leaves. A checkpoint offers Continue from the checkpoint or Start over, and one that does not match Proceed or Stop. A failure lists [its choices](#answering-a-failure). The kill confirm and the leave prompt of `run` are the same list, with the choice that changes nothing selected first.
 - The run bar shows the tokens and what the agents changed and read, as in `+12 -3, 4 files read`. The counts come from their tool calls, not git.
 - Once the run is over, the screen closes by itself, except while the operator asks whether to finish its queued turns or close the run ([details](operator.md#when-the-run-ends-with-turns-queued)), and `run` prints how it ended: each step and its state, the error of each step that failed, the run's errors, and `looprail: exit <code>`. Then come the looprail's own outputs, those its `[outputs]` declare and its steps set, as a table of each name and its value, for a run that failed too, which has those of its passed steps. A value that does not fit a line ends in `...` there, and is printed whole under the table. A looprail with no `[outputs]` shows, when it passed, every step's outputs instead. A run that passed then adds the banner. A run that stopped with its checkpoint kept prints the command that continues it on stderr. The exit codes are the same as with `--std`.
@@ -142,7 +142,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - `looprail status <run-id>` attaches to it, and [`looprail answer`](cli.md#answer) answers its questions, the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) included, which closes after 30 seconds with no answer.
 - A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
 - A file that does not load is exit 2, with the errors on stderr.
-- A file that sets a deprecated field still runs: `run` prints a `warning:` line for each on stderr as it starts, as [`validate`](cli.md#validate) does, and goes on.
+- No field is deprecated in spec 1.0.0, as [`validate`](cli.md#validate) says.
 
 ## From an agent
 
@@ -187,20 +187,18 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 | Form                                                                                                     | Changes                                                               |
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `--set <step> model=<model>,command=<command>,idle_limit=<limit>`                                        | An agent step's harness, model or [`idle_limit`](spec/kinds/agent.md) |
+| `--set <step> idle_limit=<limit>`                                                                        | An agent step's [`idle_limit`](spec/kinds/agent.md)                  |
 | `--set <step> env.NAME=value`                                                                            | One variable of the step's `env`                                      |
 | `--set @<agent> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` | Pins a named agent for the whole run                                  |
-| `--set '[operator]' model=<model>,command=<command>`                                                     | The inline agent of the file's [operator](glossary.md#operator)       |
 
 Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set @coder llm=1`.
 
 - `*` is every agent step. A step named on its own wins over `*`.
-- A command with a space in an argument is a JSON array: `command=["my agent","--flag"]`.
 - `env.NAME` comes last in its `--set`, because the value may contain a comma. Each variable takes its own flag.
 - `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
-- A step that names a named agent takes no `model` or `command` of its own.
+- `model=` and `command=` on a step, on `*` or on `[operator]` fail: the named agent holds them, so set them with `--set @<agent>`.
 - `llm=<index>` starts only that row of a named agent, which never switches: a usage-limit failure on it goes to failover.
-- `[operator]` takes `model` and `command` alone. It reaches the operator of the file run, never one of a looprail it runs, and an operator on a named agent is pinned with `--set @<agent>`. `*` does not reach it.
+- The operator runs on a named agent, so `--set '[operator]'` takes nothing: pin its agent with `--set @<agent>`.
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](spec/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones.
@@ -211,7 +209,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 Any user of the machine can read a process's arguments, so a token in `--set <step> env.TOKEN=...` is not private. `--set-file <path>` reads the same sets from a JSON file instead: each key is a step, `*`, `@<agent>` or `[operator]`, and each value a list of settings, each as one `--set` takes them.
 
 ```json
-{ "*": ["env.RELAY_TOKEN=..."], "code": ["model=opus", "env.RELAY_URL=https://relay/u/a,b"] }
+{ "*": ["env.RELAY_TOKEN=..."], "code": ["env.RELAY_URL=https://relay/u/a,b"] }
 ```
 
 - `run`, `doctor` and `validate` all take it, and it may be repeated.
@@ -239,7 +237,7 @@ All runs in your home share a limit per step kind, whoever started them, counted
 
 How an agent step is written is in [Agents](spec/agents.md). This section is what looprail does around the harness while it runs.
 
-- If the harness does not offer `agent.model`, the step asks a person which model to use, unless the run was [confirmed](#confirming-a-new-run): there the run ends with an error that names the step, and no other model is offered in its place.
+- A row whose model the harness does not offer fails to start, and the agent walks its remaining llm rows. When none starts, the step fails with `no llm row started`, naming the model and what the harness offers. No other model is asked for or offered in its place, as [confirming a new run](#confirming-a-new-run) says.
 - looprail allows every tool call the harness asks about.
 - The harness gets looprail's environment, with the run's [temp folder](run-folder.md#where-the-temp-folders-go) variables merged over it, then the step's `env`, then `LOOPRAIL_CURRENT_RUN_DIR`.
 - Shell steps' output goes to the run's [`output.log`](run-folder.md#what-a-run-folder-holds) and, with `--std` or `--web`, to stderr. It never goes to stdout.
@@ -247,12 +245,11 @@ How an agent step is written is in [Agents](spec/agents.md). This section is wha
 
 ### Usage limits
 
-A usage or rate limit is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](spec/agents.md#sessions) says. `on_fail` does not loop. Failover waits until no row remains. An inline agent, a pinned row (`--set @<name> llm=<index>`), and a step with no remaining row go to failover. A switch, or a held session moved off a row an earlier step exhausted, sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on. A turn is `limited` when:
+A usage or rate limit is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](spec/agents.md#sessions) says. `on_fail` does not loop. Failover waits until no row remains. A pinned row (`--set @<name> llm=<index>`) and a step with no remaining row go to failover. A switch, or a held session moved off a row an earlier step exhausted, sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on. A turn is `limited` when:
 
 - the harness's error has the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`,
-- its message starts with `API Error: 429` or `API Error: 529`,
-- its last line starts like a limit notice, such as `You've hit your limit`, or
-- an HTTP provider answers `429`, or `403` with the code `upgrade_required` (see [providers](spec/providers.md)).
+- its message starts with `API Error: 429` or `API Error: 529`, or
+- its last line starts like a limit notice, such as `You've hit your limit`.
 
 The last case applies to an error with no `errorKind`, and to a turn with any stop reason except `refusal`, `end_turn` included. claude-agent-acp sends a 529 with the kind `server_error`. An error that only mentions a 429, a quota or a rate limit further in is still a crash.
 

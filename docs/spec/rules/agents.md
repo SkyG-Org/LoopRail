@@ -4,11 +4,70 @@
 
 Named agents, their llm rows, harnesses, and the agent a step names. Every rule is in the [index of load rules](README.md).
 
+<a id="agent-field-removed"></a>**`agent-field-removed`**: A step's, an override's or the operator's `agent` sets `provider`, `command` or `model`, which an inline agent set and are no longer fields. This file, with the files below, fails with `step.code.agent.provider: provider is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says`:
+
+```toml
+[metadata]
+spec_version = "1.0.0"
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = {
+  provider = "claude"
+}
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+This file, with the files below:
+
+```toml
+[metadata]
+spec_version = "1.0.0"
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = {
+  command = ["claude-agent-acp"],
+  model = "opus"
+}
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+It fails with:
+
+```
+step.code.agent.command: command is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says
+step.code.agent.model: model is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says
+```
+
+Adding this to the end of the [base file](README.md#base-file) fails with `operator.agent.command: command is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says`:
+
+```toml
+[operator]
+agent = {
+  command = ["claude-agent-acp"]
+}
+```
+
 <a id="agent-lifetime-on-step"></a>**`agent-lifetime-on-step`**: A step's or an override's `agent` sets `lifetime`, which belongs to the named agent. This file, with the files below, fails with `step.code.agent.lifetime: lifetime belongs on [agents.<name>], not on a step's agent`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -31,38 +90,11 @@ model = "opus"
 Do it.
 ```
 
-<a id="agent-model-with-name"></a>**`agent-model-with-name`**: A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`. This file, with the files below, fails with `step.code.agent.model: a named agent's model is in its llm; --set @<agent> model=<model> changes it for a run`:
-
-```toml
-[metadata]
-spec_version = "0.1.0"
-name = "x"
-[[step.code]]
-kind = "agent"
-description = "Codes."
-brief = "brief.md"
-agent = {
-  name = "coder",
-  model = "sonnet"
-}
-[agents.coder]
-lifetime = "step"
-[[agents.coder.llm]]
-provider = "claude"
-model = "opus"
-```
-
-`brief.md`:
-
-```markdown
-Do it.
-```
-
 <a id="agent-name-missing"></a>**`agent-name-missing`**: `agent.name` names no named agent of the file or of a looprail that runs it. This file, with the files below, fails with `step.code.agent.name: no named agent is named "coder"`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -79,41 +111,26 @@ agent = {
 Do it.
 ```
 
-This file fails with `operator.agent.name: no named agent is named "watcher"`:
+Adding this to the end of the [base file](README.md#base-file) fails with `operator.agent.name: no named agent is named "watcher"`:
 
 ```toml
-[metadata]
-spec_version = "0.3.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [operator]
 agent = {
   name = "watcher"
 }
 ```
 
-<a id="agent-name-or-command"></a>**`agent-name-or-command`**: A step's or an override's `agent` sets `name` with `provider` or `command`, or none of them. This file, with the files below, fails with `step.code.agent: set name, or provider or command, not both`:
+<a id="agent-name-required"></a>**`agent-name-required`**: A step's, an override's or the operator's `agent` has no `name`. This file, with the files below, fails with `step.code.agent.name: is required; an agent is { name = "<agent>" }`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
 description = "Codes."
 brief = "brief.md"
-agent = {
-  name = "coder",
-  command = ["claude-agent-acp"]
-}
-[agents.coder]
-lifetime = "step"
-[[agents.coder.llm]]
-provider = "claude"
-model = "opus"
+agent = {}
 ```
 
 `brief.md`:
@@ -122,48 +139,18 @@ model = "opus"
 Do it.
 ```
 
-This file fails with `operator.agent: set name, for a named agent, or provider or command`:
+Adding this to the end of the [base file](README.md#base-file) fails with `operator.agent.name: is required; an agent is { name = "<agent>" }`:
 
 ```toml
-[metadata]
-spec_version = "0.3.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [operator]
-agent = {
-  model = "sonnet"
-}
-```
-
-<a id="agent-provider"></a>**`agent-provider`**: An inline agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`, and has no `command`. This file, with the files below, fails with `step.a.agent.provider: provider "nosuch" has no harness: use one of claude, codex, grok, goose, pi, or add [harnesses.nosuch] with a command`:
-
-```toml
-[metadata]
-spec_version = "0.1.0"
-name = "x"
-[[step.a]]
-kind = "agent"
-description = "Runs a."
-agent = {
-  provider = "nosuch"
-}
-brief = "brief.md"
-```
-
-`brief.md`:
-
-```markdown
-Do it.
+agent = {}
 ```
 
 <a id="agents-lifetime-required"></a>**`agents-lifetime-required`**: A named agent's `lifetime` is missing, empty, or not `step`, `item` or `run`. This file, with the files below, fails with `agents.coder.lifetime: "forever" is not a lifetime; use step, item or run`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -188,7 +175,7 @@ Do it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -211,7 +198,7 @@ Do it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -260,7 +247,7 @@ command = ["amp-acp"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -289,37 +276,11 @@ provider = "claude"
 Do it.
 ```
 
-<a id="llm-auth-env"></a>**`llm-auth-env`**: An llm row's `auth_env` is not a variable name: capital letters, digits and `_`, not starting with a digit. This file, with the files below, fails with `agents.coder.llm[0].auth_env: "sk-or-123" is not a variable name; auth_env names the variable that holds the key, never the key`:
-
-```toml
-[metadata]
-spec_version = "0.1.0"
-name = "x"
-[[step.code]]
-kind = "agent"
-description = "Codes."
-brief = "brief.md"
-agent = {
-  name = "coder"
-}
-[agents.coder]
-lifetime = "step"
-[[agents.coder.llm]]
-provider = "openrouter"
-auth_env = "sk-or-123"
-```
-
-`brief.md`:
-
-```markdown
-Do it.
-```
-
 <a id="llm-claude-family"></a>**`llm-claude-family`**: A claude-agent-acp llm row's `model` is a versioned id, `claude-<family>-<version>` or `<family>-<version>`, of a family with no alias to select: only `opus`, `sonnet` and `haiku` have one. This file, with the files below, fails with `agents.coder.llm[0].model: "claude-foo-1-0" names the Claude family "foo", which has no alias; use one of opus, sonnet, haiku`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -345,7 +306,7 @@ Do it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -371,37 +332,11 @@ config = {
 Do it.
 ```
 
-<a id="llm-endpoint"></a>**`llm-endpoint`**: An `openai-compatible` llm row has no `endpoint`, an `endpoint` is not an `http://` or `https://` URL, or a provider that takes no endpoint, such as an ACP harness, sets one. This file, with the files below, fails with `agents.coder.llm[0].endpoint: openai-compatible needs an endpoint, the base URL of the server`:
+<a id="llm-field-removed"></a>**`llm-field-removed`**: An llm row sets `endpoint` or `auth_env`, which are no longer fields. This file, with the files below, fails with `agents.coder.llm[0].endpoint: endpoint is no longer a field; spec 1.0.0 runs ACP harnesses only (LRP-0031), and a harness takes none`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
-name = "x"
-[[step.code]]
-kind = "agent"
-description = "Codes."
-brief = "brief.md"
-agent = {
-  name = "coder"
-}
-[agents.coder]
-lifetime = "step"
-[[agents.coder.llm]]
-provider = "openai-compatible"
-model = "llama-3.3-70b-versatile"
-```
-
-`brief.md`:
-
-```markdown
-Do it.
-```
-
-This file, with the files below, fails with `agents.coder.llm[0].endpoint: an ACP harness takes no endpoint; only openrouter, openai, openai-compatible, ollama, commandcode do`:
-
-```toml
-[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -423,11 +358,11 @@ endpoint = "https://api.anthropic.com"
 Do it.
 ```
 
-This file, with the files below, fails with `agents.coder.llm[0].endpoint: "127.0.0.1:11434" is not an http:// or https:// URL`:
+This file, with the files below, fails with `agents.coder.llm[0].auth_env: auth_env is no longer a field; spec 1.0.0 runs ACP harnesses only (LRP-0031), and a harness takes none`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -439,8 +374,8 @@ agent = {
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
-provider = "ollama"
-endpoint = "127.0.0.1:11434"
+provider = "pi"
+auth_env = "OPENROUTER_API_KEY"
 ```
 
 `brief.md`:
@@ -453,7 +388,7 @@ Do it.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -474,11 +409,11 @@ model = "opus"
 Do it.
 ```
 
-<a id="llm-provider"></a>**`llm-provider`**: An llm row's `provider` is not a built-in provider or an extra harness of the file, and the row has no `command`. This file, with the files below, fails with `agents.coder.llm[0].provider: "acme" is not a provider; use one of claude, codex, grok, goose, pi, openrouter, openai, openai-compatible, ollama, goinfer, commandcode, a [harnesses.<name>] of the file, or set command`:
+<a id="llm-provider"></a>**`llm-provider`**: An llm row's `provider` is not an ACP harness (`claude`, `codex`, `grok`, `pi` or `goose`) or an extra harness of the file, and the row has no `command`. This file, with the files below, fails with `agents.coder.llm[0].provider: "acme" is not a provider; use one of claude, codex, grok, goose, pi, a [harnesses.<name>] of the file, or set command`:
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.code]]
 kind = "agent"
@@ -491,6 +426,32 @@ agent = {
 lifetime = "step"
 [[agents.coder.llm]]
 provider = "acme"
+```
+
+`brief.md`:
+
+```markdown
+Do it.
+```
+
+<a id="llm-provider-removed"></a>**`llm-provider-removed`**: An llm row names `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` or `goinfer`, which are no longer providers, with no `command` and no `[harnesses]` table of that name. This file, with the files below, fails with `agents.coder.llm[0].provider: "ollama" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use pi or goose, a [harnesses.<name>] of the file, or set command`:
+
+```toml
+[metadata]
+spec_version = "1.0.0"
+name = "x"
+[[step.code]]
+kind = "agent"
+description = "Codes."
+brief = "brief.md"
+agent = {
+  name = "coder"
+}
+[agents.coder]
+lifetime = "step"
+[[agents.coder.llm]]
+provider = "ollama"
+model = "gemma4"
 ```
 
 `brief.md`:

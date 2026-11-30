@@ -155,12 +155,12 @@ func lintOf(steps map[string]map[string]any, loopPath string) map[string]any {
 }
 
 const continuedState = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "count"
 
 [state.n]
-type = "int"
 description = "A count."
+schema = { type = "integer" }
 
 [[step.count]]
 kind = "shell"
@@ -241,12 +241,12 @@ func TestStatusWebShowsAContinuedRunsStateAsTheLiveRunDid(t *testing.T) {
 
 func TestContentGivesTheStateAnAgentStepStartedWith(t *testing.T) {
 	wf := writeLooprail(t, fmt.Sprintf(`[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "agent-state"
 
 [state.n]
-type = "int"
 description = "A count."
+schema = { type = "integer" }
 
 [[step.count]]
 kind = "shell"
@@ -257,12 +257,12 @@ run = ["echo n=4 >> $LOOPRAIL_STATE_UPDATES"]
 kind = "agent"
 description = "Codes."
 needs = ["count"]
-agent = { command = %s, model = "m1" }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
-`, agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`)))
+message = { description = "The message.", schema = { type = "string" } }
+%s`, namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`), "m1")))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Code it.\n")
 	dir := filepath.Join(t.TempDir(), "run")
 	var stderr bytes.Buffer

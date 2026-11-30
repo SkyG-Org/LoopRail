@@ -38,17 +38,19 @@ func TestRunStateIsTheStateEvent(t *testing.T) {
 }
 
 const seenParent = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [state.done]
-type = "int"
 description = "How many items are done."
+schema = { type = "integer" }
 
 [state.items]
-type = "list"
 description = "The items to run the child on."
-items = { n = { type = "int" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["n"], properties = { n = { type = "integer" } } }
+}
 default = [{ n = 1 }, { n = 2 }, { n = 3 }]
 
 [[step.plan]]
@@ -65,13 +67,15 @@ for_each = "{{ state.items }}"
 `
 
 const seenChild = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "child"
 
 [state.seen]
-type = "list"
 description = "What the child saw."
-items = { n = { type = "int" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["n"], properties = { n = { type = "integer" } } }
+}
 
 [[step.see]]
 kind = "shell"
@@ -160,7 +164,7 @@ func TestARunWithStateSendsEachRunsStateEvents(t *testing.T) {
 
 func TestARunWithNoStateSendsNoStateEvent(t *testing.T) {
 	plain := `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [[step.plan]]
@@ -175,7 +179,7 @@ looprail = "child.toml"
 needs = ["plan"]
 `
 	child := `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.see]]

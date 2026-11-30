@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestLLMLabelNamesTheModelAndNothingSecret(t *testing.T) {
+func TestLLMLabelNamesTheModelAndNeverTheCommand(t *testing.T) {
 	for _, c := range []struct {
 		row  LLM
 		want string
@@ -15,7 +15,7 @@ func TestLLMLabelNamesTheModelAndNothingSecret(t *testing.T) {
 		{LLM{Provider: "claude", Model: "opus-5-5"}, "claude opus-5-5"},
 		{LLM{Provider: "claude"}, "claude (default model)"},
 		{LLM{Command: []string{"my-agent", "--key=secret"}, Model: "m"}, "my-agent m"},
-		{LLM{Provider: "openai-compatible", Model: "llama", Endpoint: "http://x", AuthEnv: "KEY"}, "openai-compatible llama"},
+		{LLM{Provider: "pi", Model: "openrouter/llama"}, "pi openrouter/llama"},
 		{LLM{Model: "bare"}, "bare"},
 	} {
 		if got := c.row.Label(); got != c.want {
@@ -32,7 +32,7 @@ func pinnable(t *testing.T) *File {
 	}
 	f, err := Parse([]byte(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "pin"
 
 [agents.coder]

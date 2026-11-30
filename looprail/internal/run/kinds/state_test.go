@@ -21,13 +21,19 @@ import (
 
 const stateDecls = `
 [state.errors]
-type = "list"
 description = "The open errors."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["file", "message"],
+    properties = { file = { type = "string" }, message = { type = "string" } }
+  }
+}
 
 [state.passes]
-type = "int"
 description = "How many times the check ran."
+schema = { type = "integer" }
 `
 
 var _ engine.StateObserver = (*stateStates)(nil)
@@ -91,9 +97,9 @@ accept_exit = [0]
 kind = "agent"
 description = "Fixes."
 needs = ["gate"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "brief.md"
-`, map[string]engine.Runner{spec.KindAgent: r})
+`+claudeAgent, map[string]engine.Runner{spec.KindAgent: r})
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
@@ -172,10 +178,10 @@ run = ["cp $LOOPRAIL_STATE `+seen+`"]
 
 func TestABadStateLineFailsTheStepAtItsCommand(t *testing.T) {
 	for _, tt := range []struct{ line, want string }{
-		{"errors=oops", "line 2: state errors: a list is written as JSON"},
-		{`errors+={"file": "a.go"}`, "line 2: state errors is a list: item 0 has no message"},
+		{"errors=oops", `line 2: state errors: "oops" is not an array`},
+		{`errors+={"file": "a.go"}`, "line 2: state errors is an array: [0]: has no message"},
 		{"passes=many", `line 2: state passes: "many" is not a whole number`},
-		{"passes+=1", "line 2: state passes is an int, and only a list takes append"},
+		{"passes+=1", "line 2: state passes is a whole number, and only a list takes append"},
 		{"nope=1", "line 2: state nope is not declared; the looprail declares errors, passes"},
 		{"no equals sign", `line 2: "no equals sign" is not KEY=value or KEY+=value`},
 	} {
@@ -311,9 +317,9 @@ func TestTheStateToolsChangeTheState(t *testing.T) {
 [[step.fix]]
 kind = "agent"
 description = "Fixes."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "brief.md"
-`, map[string]engine.Runner{spec.KindAgent: r})
+`+claudeAgent, map[string]engine.Runner{spec.KindAgent: r})
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s\n%s", code, out, st.get("fix").Error)
 	}
@@ -321,9 +327,9 @@ brief = "brief.md"
 		isErr bool
 		has   string
 	}{
-		{true, `state errors is a list: "oops" is not a list`},
+		{true, `state errors is an array: "oops" is not an array`},
 		{false, `"file":"a.go"`},
-		{true, "state errors is a list: item 0 has no message"},
+		{true, "state errors is an array: [1]: has no message"},
 		{false, `"value":4`},
 		{false, `"value":4`},
 		{false, `"passes":4`},
@@ -343,21 +349,31 @@ brief = "brief.md"
 	}
 }
 
+// claudeAgent is the named agent of the steps that run on a fake runner, so its
+// command is never started.
+const claudeAgent = `
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+command = ["claude-agent-acp"]
+`
+
 func TestAnAgentGateGetsNoStateTools(t *testing.T) {
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+`
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+stateDecls+`
 [[step.fix]]
 kind = "agent"
 description = "Fixes."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "brief.md"
 
 [[step.judge]]
 kind = "agent-gate"
 description = "Judges."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "brief.md"
 accept = "yes"
-`), spec.Source{Dir: briefDir(t)})
+`+claudeAgent), spec.Source{Dir: briefDir(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,13 +407,13 @@ accept = "yes"
 		t.Errorf("the gate changed the state: %v", st.last())
 	}
 	slices.Sort(prompts)
-	if len(prompts) != 2 || prompts[0] != "" || !strings.Contains(prompts[1], "- errors: a JSON array of objects") || !strings.Contains(prompts[1], StateAppendTool) {
+	if len(prompts) != 2 || prompts[0] != "" || !strings.Contains(prompts[1], "- errors: matches the JSON Schema {\"items\"") || !strings.Contains(prompts[1], StateAppendTool) {
 		t.Errorf("prompts %q, want the agent's alone to list the state and the tools", prompts)
 	}
 }
 
 func TestStateToolsJoinTheSession(t *testing.T) {
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { command = [\"claude-agent-acp\"] }\nbrief = \"brief.md\"\n"), spec.Source{Dir: briefDir(t)})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+stateDecls+"\n[[step.fix]]\nkind = \"agent\"\ndescription = \"Fixes.\"\nagent = { name = \"claude\" }\nbrief = \"brief.md\"\n"+claudeAgent), spec.Source{Dir: briefDir(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +450,7 @@ func briefDir(t *testing.T) string {
 	return dir
 }
 
-const foundFiles = `{ type = "list", description = "Files.", items = { file = { type = "string" }, message = { type = "string" } } }`
+const foundFiles = `{ description = "Files.", schema = { type = "array", items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } } } }`
 
 func TestShellRetriesApplyTheUpdateOnceForTheLastAttempt(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "tried")

@@ -38,7 +38,9 @@ func (l *lockedBuilder) String() string {
 // finds OnCompaction hears each, as it starts and as it ends, while Stderr
 // holds their lines.
 func TestAnOutsideSessionHearsEachCompaction(t *testing.T) {
-	f := parseFile(t, "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
+	f := parseFile(t, "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"+operatorAgent(t, "-reply", "ok",
+		"-before", acptest.Script("compact:claude:c1", `compacted:c1:completed:{"trigger":"auto","preTokens":182000,"postTokens":41000,"durationMs":12300}`),
+		"-after", acptest.Script("compact:codex:c2", `compacted:c2:completed:{"trigger":"auto","preTokens":90000,"postTokens":20000}`)))
 	var mu sync.Mutex
 	var heard []string
 	lines := func() []string {
@@ -49,10 +51,7 @@ func TestAnOutsideSessionHearsEachCompaction(t *testing.T) {
 	var stderr lockedBuilder
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := acptest.Command(t, "TestFakeAgent", "-reply", "ok",
-		"-before", acptest.Script("compact:claude:c1", `compacted:c1:completed:{"trigger":"auto","preTokens":182000,"postTokens":41000,"durationMs":12300}`),
-		"-after", acptest.Script("compact:codex:c2", `compacted:c2:completed:{"trigger":"auto","preTokens":90000,"postTokens":20000}`))
-	s, err := StartOutside(ctx, OutsideSpec{File: f, Agent: &spec.Agent{Command: cmd}, Name: "operator", Cwd: t.TempDir(), RunDir: t.TempDir(), Stderr: &stderr,
+	s, err := StartOutside(ctx, OutsideSpec{File: f, Agent: &spec.Agent{Name: "ops"}, Name: "operator", Cwd: t.TempDir(), RunDir: t.TempDir(), Stderr: &stderr,
 		OnCompaction: func(c harness.Compaction) {
 			mu.Lock()
 			defer mu.Unlock()

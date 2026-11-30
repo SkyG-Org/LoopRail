@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/rules"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 // StepProviderMsg is the error of a decision-model step that sets provider.
@@ -65,52 +66,51 @@ var (
 	ruleRetryDelay    = rules.New(rules.Steps, "retry-delay", "A shell, shell-gate or api step's `retry_delay` is not a duration such as `2s` or `1m`, or is zero.", "%q is not a duration above zero, such as 2s or 1m")
 	ruleRetryAlone    = rules.New(rules.Steps, "retry-delay-alone", "A step sets `retry_delay` with `retries` unset or 0.", "there is no retry to pause before; set retries to 1 or more")
 	// --set env.NAME=VALUE checks the same as the env rules, with their messages.
-	ruleEnvName          = rules.New(rules.Steps, "env-name", "A name in a step's `env` is not letters, digits and `_`, or starts with a digit.", "a variable's name is letters, digits and _, not starting with a digit")
-	ruleEnvReserved      = rules.New(rules.Steps, "env-reserved", "A step's `env` sets a variable looprail uses itself.", "%s is reserved; %s may not set %s, or a variable starting with %s, which looprail uses itself")
-	ruleEnvNUL           = rules.New(rules.Steps, "env-nul", "A value in a step's `env` holds a NUL character.", "holds a NUL character, which no variable can hold")
-	ruleMethod           = rules.New(rules.Steps, "api-method", "An api step's `method` is not one of the methods.", "%q is not a method; use one of %s")
-	ruleMCPServer        = rules.New(rules.Steps, "mcp-server", "An mcp step sets neither `url` nor `command`, or both.", "an mcp step %s")
-	ruleMCPHeaders       = rules.New(rules.Steps, "mcp-headers", "An mcp step sets `headers` with `command`: headers go to a server it reaches at `url`.", "headers go with url; a server started with command gets env instead")
-	ruleMCPEnv           = rules.New(rules.Steps, "mcp-env", "An mcp step sets `env` with `url`: env goes to a server it starts with `command`.", "env goes with command; a server reached at url gets headers instead")
-	ruleMCPCommand       = rules.New(rules.Steps, "mcp-command", "An mcp step's `command` is an empty list, or holds an empty entry.", "is empty")
-	ruleProvider         = rules.New(rules.Limits, "provider", "A decision-model limit names a provider looprail does not have.", "%q is not a provider; use one of %s")
-	ruleCommandNone      = rules.New(rules.Steps, "command-required", "An inline agent's or an llm row's `command` is an empty list.", "is empty; name the harness and its arguments")
-	ruleCommandEmpty     = rules.New(rules.Steps, "command-empty-arg", "An entry of an agent's or an llm row's `command` is empty.", "is empty")
-	ruleQuestionsNone    = rules.New(rules.Steps, "questions-empty", "A decision-model step's `questions` names no questions.", "names no questions")
-	ruleCriteriaNone     = rules.New(rules.Steps, "choice-criteria", "A `choice` question has no criteria.", "a choice needs criteria")
-	ruleCriteriaNot      = rules.New(rules.Steps, "criteria-not-choice", "A question that is not a `choice` sets `criteria`.", "only a choice has criteria")
-	ruleQuestionType     = rules.New(rules.Steps, "question-type", "A question's `type` is not one of the question types.", "%q is not a question type; use %s")
-	ruleScoreLevels      = rules.New(rules.Steps, "score-levels", "A `score` question has no `levels`, too few or too many.", "a score needs %d to %d levels, lowest first, and has %d")
-	ruleLevelsNotScore   = rules.New(rules.Steps, "levels-not-score", "A question that is not a `score` sets `levels`.", "only a score has levels")
-	ruleProbsYesNo       = rules.New(rules.Steps, "probabilities-yes-no", "A `yes-no` question sets `probabilities`.", "a yes-no question has no probabilities; only a choice or a score does")
-	ruleQuestionOutput   = rules.New(rules.Steps, "question-output-name", "A question is named like an output another question sets, such as `category_confidence` beside `category`.", "%q is an output question %q sets")
-	ruleVerdict          = rules.New(rules.Types, "verdict-declared", "An agent-gate declares an output named `verdict`, which is its own.", "verdict is the gate's own output")
-	ruleKindOutput       = rules.New(rules.Types, "kind-output-declared", "An api or mcp step declares an output its kind sets itself: `status_code` or `body` on an api step, `text` on an mcp step.", "%s is %s step's own output")
-	ruleOutputDefault    = rules.New(rules.Types, "output-default", "An output sets `default`.", "an output has no default")
-	ruleMatchNone        = rules.New(rules.Looprails, "override-match-required", "An override has no `match`, or an empty one.", "is required")
-	ruleMatchValue       = rules.New(rules.Looprails, "override-match-value", "An override's `match` holds a value that is not a string, a number or a boolean.", "must be a string, a number or true or false")
-	ruleOverrideAgent    = rules.New(rules.Looprails, "override-agent-required", "An override has no `agent`.", "is required")
-	ruleAgentsName       = rules.New(rules.Agents, "agents-name", "A named agent's name is empty or holds `\"`, `{` or `}`.", "a named agent's name must not be empty or hold \", { or }")
-	ruleAgentsUnused     = rules.New(rules.Agents, "agents-unused", "No step of the file, or of a looprail it runs, names a named agent.", "no step names the agent %q")
-	ruleAgentsLLMEmpty   = rules.New(rules.Agents, "agents-llm-empty", "A named agent has no `llm`, or an empty one.", "is required; list at least one llm")
-	ruleAgentsLifetime   = rules.New(rules.Agents, "agents-lifetime-required", "A named agent's `lifetime` is missing, empty, or not `step`, `item` or `run`.", "%s")
-	ruleHarnessesName    = rules.New(rules.Agents, "harnesses-name", "An extra harness's name is empty or holds `\"`, `{` or `}`.", "a harness's name must not be empty or hold \", { or }")
-	ruleHarnessesCommand = rules.New(rules.Agents, "harnesses-command", "An extra harness has no `command`, an empty one, or an empty entry in it.", "%s")
-	ruleLLMHarness       = rules.New(rules.Agents, "llm-harness", "An llm row sets neither `provider` nor `command`.", "an llm needs provider, command or both")
-	ruleLLMProvider      = rules.New(rules.Agents, "llm-provider", "An llm row's `provider` is not a built-in provider or an extra harness of the file, and the row has no `command`.", "%q is not a provider; use one of %s, a [harnesses.<name>] of the file, or set command")
-	ruleLLMEndpoint      = rules.New(rules.Agents, "llm-endpoint", "An `openai-compatible` llm row has no `endpoint`, an `endpoint` is not an `http://` or `https://` URL, or a provider that takes no endpoint, such as an ACP harness, sets one.", "%s")
-	ruleLLMAuthEnv       = rules.New(rules.Agents, "llm-auth-env", "An llm row's `auth_env` is not a variable name: capital letters, digits and `_`, not starting with a digit.", "%q is not a variable name; auth_env names the variable that holds the key, never the key")
-	ruleLLMClaudeFamily  = rules.New(rules.Agents, "llm-claude-family", "A claude-agent-acp llm row's `model` is a versioned id, `claude-<family>-<version>` or `<family>-<version>`, of a family with no alias to select: only `opus`, `sonnet` and `haiku` have one.", "%q names the Claude family %q, which has no alias; use one of %s")
-	ruleLLMConfig        = rules.New(rules.Agents, "llm-config-value", "A value of an llm row's `config` is not a string, a number or a boolean.", "must be a string, a number or true or false")
-	ruleAgentNameCommand = rules.New(rules.Agents, "agent-name-or-command", "A step's or an override's `agent` sets `name` with `provider` or `command`, or none of them.", "%s")
-	ruleAgentProvider    = rules.New(rules.Agents, "agent-provider", "An inline agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`, and has no `command`.", "%v")
-	ruleAgentNameMissing = rules.New(rules.Agents, "agent-name-missing", "`agent.name` names no named agent of the file or of a looprail that runs it.", "no named agent is named %q")
-	ruleAgentLifetime    = rules.New(rules.Agents, "agent-lifetime-on-step", "A step's or an override's `agent` sets `lifetime`, which belongs to the named agent.", "lifetime belongs on [agents.<name>], not on a step's agent")
-	ruleAgentModelName   = rules.New(rules.Agents, "agent-model-with-name", "A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`.", "a named agent's model is in its llm; --set @<agent> model=<model> changes it for a run")
-	ruleLifetimeCwdEnv   = rules.New(rules.Agents, "lifetime-cwd-env", "Two steps share the session of a named agent whose `lifetime` is `item` or `run`, neither needs the other, and their literal `cwd` or their `env` differ.", "steps %q and %q share the session of agent %q, but their %s differ; a session runs in one cwd and env")
-	ruleAgentsRedefine   = rules.New(rules.Looprails, "agents-redefine", "A looprail a looprail step runs defines a named agent of the file, or of a looprail that runs it, with a different `llm` or `lifetime`.", "%s defines agent %q with a different llm or lifetime")
-	ruleModelsRedefine   = rules.New(rules.Looprails, "decision-models-redefine", "A looprail a looprail step runs defines a decision model of the file, or of a looprail that runs it, with different `llm` rows.", "%s defines decision model %q with different llm rows")
-	ruleOverrideInline   = rules.New(rules.Looprails, "override-reusable-inline", "An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`.", "step %q of %s uses agent %q, whose session outlives a step; replace it with agent = { name = \"<agent>\" }")
+	ruleEnvName            = rules.New(rules.Steps, "env-name", "A name in a step's `env` is not letters, digits and `_`, or starts with a digit.", "a variable's name is letters, digits and _, not starting with a digit")
+	ruleEnvReserved        = rules.New(rules.Steps, "env-reserved", "A step's `env` sets a variable looprail uses itself.", "%s is reserved; %s may not set %s, or a variable starting with %s, which looprail uses itself")
+	ruleEnvNUL             = rules.New(rules.Steps, "env-nul", "A value in a step's `env` holds a NUL character.", "holds a NUL character, which no variable can hold")
+	ruleMethod             = rules.New(rules.Steps, "api-method", "An api step's `method` is not one of the methods.", "%q is not a method; use one of %s")
+	ruleMCPServer          = rules.New(rules.Steps, "mcp-server", "An mcp step sets neither `url` nor `command`, or both.", "an mcp step %s")
+	ruleMCPHeaders         = rules.New(rules.Steps, "mcp-headers", "An mcp step sets `headers` with `command`: headers go to a server it reaches at `url`.", "headers go with url; a server started with command gets env instead")
+	ruleMCPEnv             = rules.New(rules.Steps, "mcp-env", "An mcp step sets `env` with `url`: env goes to a server it starts with `command`.", "env goes with command; a server reached at url gets headers instead")
+	ruleMCPCommand         = rules.New(rules.Steps, "mcp-command", "An mcp step's `command` is an empty list, or holds an empty entry.", "is empty")
+	ruleProvider           = rules.New(rules.Limits, "provider", "A decision-model limit names a provider looprail does not have.", "%q is not a provider; use one of %s")
+	ruleCommandNone        = rules.New(rules.Steps, "command-required", "An llm row's `command` is an empty list.", "is empty; name the harness and its arguments")
+	ruleCommandEmpty       = rules.New(rules.Steps, "command-empty-arg", "An entry of an llm row's `command` is empty.", "is empty")
+	ruleQuestionsNone      = rules.New(rules.Steps, "questions-empty", "A decision-model step's `questions` names no questions.", "names no questions")
+	ruleCriteriaNone       = rules.New(rules.Steps, "choice-criteria", "A `choice` question has no criteria.", "a choice needs criteria")
+	ruleCriteriaNot        = rules.New(rules.Steps, "criteria-not-choice", "A question that is not a `choice` sets `criteria`.", "only a choice has criteria")
+	ruleQuestionType       = rules.New(rules.Steps, "question-type", "A question's `type` is not one of the question types.", "%q is not a question type; use %s")
+	ruleScoreLevels        = rules.New(rules.Steps, "score-levels", "A `score` question has no `levels`, too few or too many.", "a score needs %d to %d levels, lowest first, and has %d")
+	ruleLevelsNotScore     = rules.New(rules.Steps, "levels-not-score", "A question that is not a `score` sets `levels`.", "only a score has levels")
+	ruleProbsYesNo         = rules.New(rules.Steps, "probabilities-yes-no", "A `yes-no` question sets `probabilities`.", "a yes-no question has no probabilities; only a choice or a score does")
+	ruleQuestionOutput     = rules.New(rules.Steps, "question-output-name", "A question is named like an output another question sets, such as `category_confidence` beside `category`.", "%q is an output question %q sets")
+	ruleVerdict            = rules.New(rules.Types, "verdict-declared", "An agent-gate declares an output named `verdict`, which is its own.", "verdict is the gate's own output")
+	ruleKindOutput         = rules.New(rules.Types, "kind-output-declared", "An api or mcp step declares an output its kind sets itself: `status_code` or `body` on an api step, `text` on an mcp step.", "%s is %s step's own output")
+	ruleOutputDefault      = rules.New(rules.Types, "output-default", "An output sets `default`.", "an output has no default")
+	ruleMatchNone          = rules.New(rules.Looprails, "override-match-required", "An override has no `match`, or an empty one.", "is required")
+	ruleMatchValue         = rules.New(rules.Looprails, "override-match-value", "An override's `match` holds a value that is not a string, a number or a boolean.", "must be a string, a number or true or false")
+	ruleOverrideAgent      = rules.New(rules.Looprails, "override-agent-required", "An override has no `agent`.", "is required")
+	ruleAgentsName         = rules.New(rules.Agents, "agents-name", "A named agent's name is empty or holds `\"`, `{` or `}`.", "a named agent's name must not be empty or hold \", { or }")
+	ruleAgentsUnused       = rules.New(rules.Agents, "agents-unused", "No step of the file, or of a looprail it runs, names a named agent.", "no step names the agent %q")
+	ruleAgentsLLMEmpty     = rules.New(rules.Agents, "agents-llm-empty", "A named agent has no `llm`, or an empty one.", "is required; list at least one llm")
+	ruleAgentsLifetime     = rules.New(rules.Agents, "agents-lifetime-required", "A named agent's `lifetime` is missing, empty, or not `step`, `item` or `run`.", "%s")
+	ruleHarnessesName      = rules.New(rules.Agents, "harnesses-name", "An extra harness's name is empty or holds `\"`, `{` or `}`.", "a harness's name must not be empty or hold \", { or }")
+	ruleHarnessesCommand   = rules.New(rules.Agents, "harnesses-command", "An extra harness has no `command`, an empty one, or an empty entry in it.", "%s")
+	ruleLLMHarness         = rules.New(rules.Agents, "llm-harness", "An llm row sets neither `provider` nor `command`.", "an llm needs provider, command or both")
+	ruleLLMProvider        = rules.New(rules.Agents, "llm-provider", "An llm row's `provider` is not an ACP harness (`claude`, `codex`, `grok`, `pi` or `goose`) or an extra harness of the file, and the row has no `command`.", "%q is not a provider; use one of %s, a [harnesses.<name>] of the file, or set command")
+	ruleLLMProviderRemoved = rules.New(rules.Agents, "llm-provider-removed", "An llm row names `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` or `goinfer`, which are no longer providers, with no `command` and no `[harnesses]` table of that name.", "%q is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use pi or goose, a [harnesses.<name>] of the file, or set command")
+	ruleLLMFieldRemoved    = rules.New(rules.Agents, "llm-field-removed", "An llm row sets `endpoint` or `auth_env`, which are no longer fields.", "%s is no longer a field; spec 1.0.0 runs ACP harnesses only (LRP-0031), and a harness takes none")
+	ruleAgentNameRequired  = rules.New(rules.Agents, "agent-name-required", "A step's, an override's or the operator's `agent` has no `name`.", "is required; an agent is { name = \"<agent>\" }")
+	ruleAgentFieldRemoved  = rules.New(rules.Agents, "agent-field-removed", "A step's, an override's or the operator's `agent` sets `provider`, `command` or `model`, which an inline agent set and are no longer fields.", "%s is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says")
+	ruleLLMClaudeFamily    = rules.New(rules.Agents, "llm-claude-family", "A claude-agent-acp llm row's `model` is a versioned id, `claude-<family>-<version>` or `<family>-<version>`, of a family with no alias to select: only `opus`, `sonnet` and `haiku` have one.", "%q names the Claude family %q, which has no alias; use one of %s")
+	ruleLLMConfig          = rules.New(rules.Agents, "llm-config-value", "A value of an llm row's `config` is not a string, a number or a boolean.", "must be a string, a number or true or false")
+	ruleAgentNameMissing   = rules.New(rules.Agents, "agent-name-missing", "`agent.name` names no named agent of the file or of a looprail that runs it.", "no named agent is named %q")
+	ruleAgentLifetime      = rules.New(rules.Agents, "agent-lifetime-on-step", "A step's or an override's `agent` sets `lifetime`, which belongs to the named agent.", "lifetime belongs on [agents.<name>], not on a step's agent")
+	ruleLifetimeCwdEnv     = rules.New(rules.Agents, "lifetime-cwd-env", "Two steps share the session of a named agent whose `lifetime` is `item` or `run`, neither needs the other, and their literal `cwd` or their `env` differ.", "steps %q and %q share the session of agent %q, but their %s differ; a session runs in one cwd and env")
+	ruleAgentsRedefine     = rules.New(rules.Looprails, "agents-redefine", "A looprail a looprail step runs defines a named agent of the file, or of a looprail that runs it, with a different `llm` or `lifetime`.", "%s defines agent %q with a different llm or lifetime")
+	ruleModelsRedefine     = rules.New(rules.Looprails, "decision-models-redefine", "A looprail a looprail step runs defines a decision model of the file, or of a looprail that runs it, with different `llm` rows.", "%s defines decision model %q with different llm rows")
+	_                      = rules.New(rules.Looprails, "override-reusable-inline", "An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`.", "step %q of %s uses agent %q, whose session outlives a step; replace it with agent = { name = \"<agent>\" }")
 
 	ruleStepProvider           = rules.New(rules.Decisions, "step-provider", "A decision-model step sets `provider`, which belongs on an llm row of a decision model.", StepProviderMsg)
 	ruleDecisionModelOnlyName  = rules.New(rules.Decisions, "decision-model-only-name", "A step's `decision-model` sets anything but `name`.", "%s")
@@ -134,9 +134,9 @@ var (
 	ruleWhenNotBool    = rules.New(rules.When, "when-not-bool", "`when` is known not to be true or false.", "is not a true or false expression")
 	ruleWhenOperand    = rules.New(rules.When, "when-operand", "`!`, `&&` or `||` has an operand known not to be true or false.", "%s needs true or false, not %s")
 	ruleWhenTypes      = rules.New(rules.When, "when-compare-types", "`==` or `!=` compares two values whose types are known and differ.", "%s compares %s with %s")
-	ruleWhenEnum       = rules.New(rules.When, "when-enum-value", "An enum is compared with a string that is not one of its values.", "%q is not one of the values of %s (%s)")
+	ruleWhenEnum       = rules.New(rules.When, "when-enum-value", "A value whose schema has `enum` or `const` is compared with a string that is not one of them.", "%q is not one of the values of %s (%s)")
 	ruleForEachSingle  = rules.New(rules.ForEach, "for-each-single", "`for_each` is not one reference.", "must be one reference to a list, such as {{ steps.review.outputs.findings }}")
-	ruleForEachList    = rules.New(rules.ForEach, "for-each-not-list", "`for_each` references something that is not a list.", "{{ %s }} is not a list")
+	ruleForEachList    = rules.New(rules.ForEach, "for-each-not-list", "`for_each` references something that is not an array.", "{{ %s }} is not an array")
 	ruleEachOutside    = rules.New(rules.ForEach, "each-outside", "A step without `for_each` references `each`.", "each is only valid in a step with for_each")
 	ruleNamespace      = rules.New(rules.References, "namespace", "A reference starts with something other than `inputs`, `steps`, `state`, `each`, `env` or `outputs`.", "%q is not a namespace; use inputs, steps, state, each or env")
 	ruleOutputsPlace   = rules.New(rules.References, "outputs-ref-place", "An `outputs` reference sits anywhere but a value of a step's `state_update`.", "outputs may only be referenced in a step's state_update; reference a step's output as steps.<name>.outputs.<output>")
@@ -156,18 +156,22 @@ var (
 	ruleEachFieldParts = rules.New(rules.ForEach, "each-field-parts", "A reference goes past an item field that has no fields.", "each.%s is %s, which has no fields")
 	ruleNoSuchItem     = rules.New(rules.ForEach, "no-such-item-field", "A reference names an item field the items are known not to have.", "the items have no field %q (they have %s)")
 
-	ruleType          = rules.New(rules.Types, "type", "A declaration's `type` is not one of the types it may have.", "%q is not a type; use one of %s")
-	ruleEnumValues    = rules.New(rules.Types, "enum-values", "An enum has no `values`, or an empty list.", "an enum needs values")
-	ruleValuesNotEnum = rules.New(rules.Types, "values-not-enum", "A type that is not an enum sets `values`.", "only an enum has values")
-	ruleBoundType     = rules.New(rules.Types, "bound-type", "A bound is set on a type it does not apply to: `min_length` or `max_length` on anything but a string, `min` or `max` on anything but an int or a float.", "%s has no %s")
-	ruleLengthNeg     = rules.New(rules.Types, "min-length-negative", "`min_length` is negative.", "must not be negative")
-	ruleLengthOrder   = rules.New(rules.Types, "length-order", "`min_length` exceeds `max_length`.", "%d exceeds max_length %d")
-	ruleBoundOrder    = rules.New(rules.Types, "bound-order", "`min` exceeds `max`.", "%s exceeds max %s")
-	ruleIntBound      = rules.New(rules.Types, "int-bound", "An int's `min` or `max` is not a whole number.", "an int bound must be a whole number, not %s")
-	ruleItemsNotList  = rules.New(rules.Types, "items-not-list", "A type that is not a list sets `items`.", "only a list has items")
-	ruleItemsEmpty    = rules.New(rules.Types, "items-empty", "A list's `items` names no fields.", "names no fields")
-	ruleItemDefault   = rules.New(rules.Types, "item-default", "An item field sets `default`.", "an item field has no default")
-	ruleDefault       = rules.New(rules.Inputs, "default", "An input's `default` is of the wrong type, or outside its bounds or its `values`.", "%v")
+	ruleSchemaRequired   = rules.New(rules.Types, "schema-required", "An input, an output or a state entry has no `schema`.", "is required; declare the value as a JSON Schema, such as schema = { type = \"string\" }")
+	ruleDeclFieldRemoved = rules.New(rules.Types, "decl-field-removed", "A declaration sets `type`, `values`, `min`, `max`, `min_length`, `max_length` or `items`, which spec 1.0.0 moved into `schema`.", "%s is no longer a field; spec 1.0.0 moved it into schema (LRP-0031), as the migration guide to 1.0.0 says")
+	// The messages of the rules below are the schema package's, which finds each
+	// keyword and place.
+	ruleSchemaTable       = rules.New(rules.Types, schema.RuleTable, "A `schema` is not a table, or a keyword that holds a schema holds a value that is neither a table nor `true` or `false`.", "%s")
+	ruleSchemaDraft       = rules.New(rules.Types, schema.RuleDraft, "A schema's `$schema` is not the 2020-12 draft.", "%s")
+	ruleSchemaUnknown     = rules.New(rules.Types, schema.RuleUnknownKeyword, "A schema has a key that is not a JSON Schema keyword, such as a misspelt one.", "%s")
+	ruleSchemaBanned      = rules.New(rules.Types, schema.RuleBannedKeyword, "A schema has a keyword looprail does not allow: `$ref` and the other keywords that resolve or fetch, `default`, a `description` at the top, `format` and the content keywords.", "%s")
+	ruleSchemaType        = rules.New(rules.Types, schema.RuleType, "A schema's `type` names something other than `string`, `integer`, `number`, `boolean`, `array` and `object`, or lists a type twice.", "%s")
+	ruleSchemaNull        = rules.New(rules.Types, schema.RuleNull, "A schema takes `null`: as a type, or as an `enum` or `const` value.", "%s")
+	ruleSchemaValue       = rules.New(rules.Types, schema.RuleKeywordValue, "A keyword holds a value the 2020-12 meta-schema does not allow, such as a negative `minLength` or a `required` that is not a list of strings.", "%s")
+	ruleSchemaKeywordType = rules.New(rules.Types, schema.RuleKeywordType, "A keyword applies only to a type the schema's own `type` excludes, such as `minLength` with `type = \"integer\"`.", "%s")
+	ruleSchemaPattern     = rules.New(rules.Types, schema.RulePattern, "A `pattern` or a name of `patternProperties` is not an RE2 regular expression.", "%s")
+	ruleBoundOrder        = rules.New(rules.Types, schema.RuleBoundOrder, "A schema's lower bound exceeds its upper bound: `minimum` and `maximum`, `minLength` and `maxLength`, `minItems` and `maxItems`, `minContains` and `maxContains`, `minProperties` and `maxProperties`.", "%s")
+	ruleEnumValues        = rules.New(rules.Types, schema.RuleEnumValues, "A schema's `enum` is empty.", "%s")
+	ruleDefault           = rules.New(rules.Inputs, "default", "The `default` of an input or a state entry does not pass its `schema`.", "%v")
 
 	ruleLimitNone = rules.New(rules.Limits, "limit-required", "A limit has no `max_parallel`.", "is required")
 	ruleLimitLow  = rules.New(rules.Limits, "limit-low", "A limit's `max_parallel` is below 1.", "%d is below 1")
@@ -179,8 +183,8 @@ var (
 	ruleRunNoAgents = rules.New(rules.Looprails, "looprail-override-no-agent", "A looprail step has overrides, but its looprail has no agent or agent-gate step.", "%s has no agent or agent-gate step for an override to replace")
 	ruleOutputFrom  = rules.New(rules.Looprails, "looprail-output-from", "An entry of `[outputs]` has no `from`, or one that is not one reference to a step's outputs or to the state.", "must be one reference to a step's outputs or to the state, such as {{ steps.build.outputs.path }} or {{ state.errors }}")
 
-	ruleStateEnumDefault = rules.New(rules.State, "state-enum-default", "An `enum` entry of `[state]` has no `default`, so the run would have no value to start it from.", "is required; an enum in [state] starts from its default, one of its values")
-	ruleStateNameTaken   = rules.New(rules.State, "state-name-taken", "A `[state]` entry is named like an input or a step.", "%q is also the name of %s")
+	ruleStateDefaultRequired = rules.New(rules.State, "state-default-required", "A `[state]` entry has no `default`, and its `schema` has no empty value for the run to start from: its `type` is not exactly one type, or the empty value of its type fails the schema, as with an `enum` or a `minLength` of 1.", "is required; this schema has no empty value for the run to start from")
+	ruleStateNameTaken       = rules.New(rules.State, "state-name-taken", "A `[state]` entry is named like an input or a step.", "%q is also the name of %s")
 
 	ruleStateUpdateKey         = rules.New(rules.State, "state-update-key", "A step's `state_update` sets a key other than `set` and `append`.", "%q is not a state_update key; use set or append")
 	ruleStateUpdateEmpty       = rules.New(rules.State, "state-update-empty", "A step's `state_update` sets neither `set` nor `append`, or sets an empty `set`, an empty `append` or an empty entry of `append`.", "%s")
@@ -193,7 +197,7 @@ var (
 	ruleStateUpdateItemField   = rules.New(rules.State, "state-update-item-field", "A `state_update` puts a list output whose `items` lack a field the state's `items` declare.", "the items of %s have no field %q, which the items of %s have")
 	ruleStateUpdateEnum        = rules.New(rules.State, "state-update-enum", "A `state_update` puts an enum output, or an enum field of its items, where the state's enum lacks one of its values.", "%s may be %q, which is not one of the values of %s (%s)")
 
-	ruleOperatorAgent      = rules.New(rules.Operator, "operator-agent-required", "`[operator]` has no `agent`.", "is required; the operator runs on an agent, inline or { name = \"<agent>\" }")
+	ruleOperatorAgent      = rules.New(rules.Operator, "operator-agent-required", "`[operator]` has no `agent`.", "is required; the operator runs on a named agent, { name = \"<agent>\" }")
 	ruleOperatorStuckAfter = rules.New(rules.Operator, "operator-stuck-after", "The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`.", "%q is not a duration above zero, such as 30m or 2h")
 	ruleOperatorBudgetLow  = rules.New(rules.Operator, "operator-budget-low", "A field of `[operator.budget]` is below 1.", "%d is below 1")
 )
@@ -210,14 +214,25 @@ func atErr(field, prefix string, err error) FieldError {
 	return fe
 }
 
-func (e FieldError) under(prefix string) FieldError {
-	e.Field = prefix + e.Field
-	return e
-}
-
 func article(name string) string {
 	if name != "" && strings.ContainsRune("aeiou", rune(name[0])) {
 		return "an " + name
 	}
 	return "a " + name
+}
+
+// schemaRules are the rules a schema's problems break, by the id the schema
+// package reports them with.
+var schemaRules = map[string]*rules.Rule{
+	schema.RuleTable:          ruleSchemaTable,
+	schema.RuleDraft:          ruleSchemaDraft,
+	schema.RuleUnknownKeyword: ruleSchemaUnknown,
+	schema.RuleBannedKeyword:  ruleSchemaBanned,
+	schema.RuleType:           ruleSchemaType,
+	schema.RuleNull:           ruleSchemaNull,
+	schema.RuleKeywordValue:   ruleSchemaValue,
+	schema.RuleKeywordType:    ruleSchemaKeywordType,
+	schema.RulePattern:        ruleSchemaPattern,
+	schema.RuleBoundOrder:     ruleBoundOrder,
+	schema.RuleEnumValues:     ruleEnumValues,
 }

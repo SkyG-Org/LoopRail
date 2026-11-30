@@ -28,7 +28,7 @@ A `shell`, `shell-gate` or `api` step may cap how long it takes with `timeout`, 
 - The run goes back to the `on_fail` step while `max_loops` allows. Unset, there is no cap.
 - That step and everything downstream go back to pending. Any still running is cancelled.
 - `steps.<name>.loops` counts the runs.
-- A usage-limit failure does not loop. A named agent walks remaining llm rows first, as [Sessions](#sessions) says. After the last row, or for an inline agent, it goes to failover.
+- A usage-limit failure does not loop. A named agent walks remaining llm rows first, as [Sessions](#sessions) says. After the last row, it goes to failover.
 
 ## Handing over with failover
 
@@ -81,7 +81,7 @@ looprail fills the question's `summary` before asking.
 - **What.** At most four sentences on what failed and the likely cause. No new session.
 - **Where.** `failure-summary.md` in the step's folder. A retry passes it to the agent step it reruns.
 - **Time limit.** 10 seconds. Failing or slower, the summary is `could not generate summary`.
-- **None** with no live session: after an inline agent, or with no agent upstream.
+- **None** with no live session: with no agent upstream.
 - **Not asked for** when:
   - `on_fail` or `failover = "agent"` handles the failure,
   - a gate's rejection is sent ahead, or

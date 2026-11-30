@@ -14,8 +14,8 @@ import (
 // the table's name and the field's TOML key, as in step.kind: the
 // generator walks the schema structs and fails on a field with no entry,
 // and on an entry no field has. Keying by place rather than by struct tag
-// lets one Go type mean different things in different places: a Decl is a
-// static input, an output or a list item's field, and only an input has a
+// lets one Go type mean different things in different places: a Declaration is a
+// static input, an output or a state entry, and only an input and a state entry have a
 // default.
 type field struct {
 	Desc     string
@@ -83,7 +83,7 @@ var tables = map[string]tableInfo{
 	"step": {Title: "Step", Where: "`[[step.<name>]]`", Desc: "One step. Which fields it needs and may set depends on its kind."},
 	"agent": {
 		Title: "Agent", Where: "`agent = { ... }`, on a step, an override or `[operator]`",
-		Desc: "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
+		Desc: "An agent sets `name`, the named agent it runs on, and nothing else.",
 	},
 	"named-agent":    {Title: "Named agent", Where: "`[agents.<name>]`"},
 	"llm":            {Title: "LLM", Where: "`[[agents.<name>.llm]]`"},
@@ -95,10 +95,8 @@ var tables = map[string]tableInfo{
 		Desc: "The decision model the step asks, by name. Its provider and model are on the decision model's `llm` rows.",
 	},
 	"question": {Title: "Question", Where: "`[step.<name>.questions.<question>]`"},
-	"decl":     {Title: "Declaration"},
-	"input":    {Title: "Static input", Where: "`inputs.static.<name>`", Base: "decl"},
-	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output", Base: "decl"},
-	"item":     {Title: "Item field", Where: "`items = { <field> = { ... } }`, on a `list`", Base: "decl"},
+	"input":    {Title: "Static input", Where: "`inputs.static.<name>`"},
+	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output"},
 	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
 	"operator": {
 		Title: "Operator", Where: "`[operator]`",
@@ -109,7 +107,7 @@ var tables = map[string]tableInfo{
 		Desc: "Caps on one turn of the operator.",
 	},
 	"state-value": {
-		Title: "State value", Where: "`[state.<name>]`", Base: "decl",
+		Title: "State value", Where: "`[state.<name>]`",
 		Desc: "One value of the run's state, declared as an output is, which lives for the whole run.",
 	},
 	"state-update": {
@@ -155,7 +153,7 @@ var fields = map[string]field{
 	},
 	"harnesses": {
 		Key: "name", Def: "harness",
-		Desc:   "Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file.",
+		Desc:   "Extra ACP harnesses, by name, which an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file.",
 		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
@@ -180,7 +178,7 @@ var fields = map[string]field{
 	"operator.enabled": {Desc: "`false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out."},
 	"operator.agent": {
 		Required: true, Def: "agent",
-		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }` for a named agent, which then counts as used, or an inline agent, which is deprecated. One agent runs every turn.",
+		Desc: "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }`, a named agent, which then counts as used. One agent runs every turn.",
 	},
 	"operator.brief": {
 		Desc: "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",
@@ -282,7 +280,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"minimum": 0},
 	},
 	"step.for_each": {
-		Desc: "One reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
+		Desc: "One reference to a list: an `array` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
 	},
 	"step.run": {
 		Desc:   "Shell commands, each run through `sh -c` in order, with stdin closed. The step stops at the first that fails. Each is a template under the [shell quoting rules](#shell-quoting).",
@@ -306,7 +304,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
 		Rules: []string{durationRule},
 	},
-	"step.agent": {Def: "agent", Desc: "The agent the step prompts: a named agent, or an ACP harness written inline, which is deprecated and which the step starts with the model it applies."},
+	"step.agent": {Def: "agent", Desc: "The named agent the step prompts, as `{ name = \"<name>\" }`."},
 	"step.env": {
 		Key:  "name",
 		Desc: "Environment variables for the harness of an agent or agent-gate step, or for the server an mcp step starts with `command`, merged over the environment looprail runs in: a variable set here replaces the one of the same name, and the others are passed on. Each value is taken as written, with no `{{ }}` references, and may be empty. A shell step's commands do not get them.",
@@ -387,7 +385,7 @@ var fields = map[string]field{
 	},
 	"state-update.append": {
 		Key:    "state",
-		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
 		Schema: map[string]any{"minItems": 1},
 		Elem:   map[string]any{"minProperties": 1},
 	},
@@ -400,19 +398,9 @@ var fields = map[string]field{
 	},
 
 	"agent.name": {
-		Desc:   "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both.",
-		Schema: map[string]any{"minLength": 1},
-	},
-	"agent.provider": {
-		Desc: "An inline harness by name: one of the file's `[harnesses]`, or a built-in one: " + harnessList() + ". Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = \"grok\"` counts against `agent.grok`. A `command` set as well wins.",
-	},
-	"agent.command": {
-		Desc:   "An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set.",
-		Schema: map[string]any{"minItems": 1},
-		Elem:   map[string]any{"minLength": 1},
-	},
-	"agent.model": {
-		Desc: "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. Only with `provider` or `command`: a named agent's model is in its `llm`.",
+		Required: true,
+		Desc:     "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it.",
+		Schema:   map[string]any{"minLength": 1},
 	},
 	"agent.lifetime": {Desc: "A step's agent has no lifetime: it belongs to the named agent.", Not: "lifetime belongs on [agents.<name>], not on a step's agent"},
 
@@ -427,19 +415,9 @@ var fields = map[string]field{
 		Schema: map[string]any{"minItems": 1},
 	},
 	"llm.provider": {
-		Desc: "Who runs the model: an ACP harness (" + codeList(spec.ACPProviders, "or") + ", or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (" + codeList(spec.HTTPProviders, "or") + "). With `command`, any name is a label. Set `provider`, `command` or both.",
+		Desc: "Who runs the model: an ACP harness, a built-in one (" + harnessList() + ") or a `[harnesses.<name>]` of the file. With `command`, any name is a label. " + codeList(spec.RemovedProviders, "and") + " are no longer providers: a row that names one fails, unless the file has a `[harnesses]` table of that name or the row sets `command`. Set `provider`, `command` or both.",
 	},
-	"llm.model": {Desc: "The model, as the provider names it; for `" + spec.ProviderGoinfer + "`, the path to a `.gguf` file, absolute or from the step's `cwd`. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family " + codeList(harness.ClaudeFamilies, "or") + ". A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins."},
-	"llm.endpoint": {
-		Desc:   "The base URL of an HTTP backend: required for `" + spec.EndpointRequired + "`, and an override for " + codeList(spec.EndpointProviders, "and") + ". Any other provider, an ACP harness among them, takes none.",
-		Schema: map[string]any{"pattern": "^https?://"},
-		Rules:  []string{"Must start with `http://` or `https://`."},
-	},
-	"llm.auth_env": {
-		Desc:   "The name of the environment variable that holds the API key. The file never holds the key.",
-		Schema: map[string]any{"pattern": `^[A-Z_][A-Z0-9_]*$`},
-		Rules:  []string{"Capital letters, digits and `_`, not starting with a digit."},
-	},
+	"llm.model": {Desc: "The model, as the harness names it. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family " + codeList(harness.ClaudeFamilies, "or") + ". A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins."},
 	"llm.command": {
 		Desc:   "The ACP harness and its arguments, in place of the provider's own.",
 		Schema: map[string]any{"minItems": 1},
@@ -494,11 +472,6 @@ var fields = map[string]field{
 		Desc: "Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false.",
 	},
 
-	"input.type": {
-		Required: true,
-		Desc:     "The input's type. See [Types](#types).",
-		Schema:   map[string]any{"enum": spec.InputTypes},
-	},
 	"input.description": {
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
@@ -509,59 +482,23 @@ var fields = map[string]field{
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the output holds. An agent step's prompt shows it beside the output's type. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none.",
+		Desc:     "One sentence on what the output holds. An agent step's prompt shows it beside the output's schema. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none.",
 	},
-	"item.description": {Desc: "What the field holds. Unlike an input's or an output's, it may be left out."},
-	"output.type": {
-		Required: true,
-		Desc:     "The output's type. See [Types](#types).",
-		Schema:   map[string]any{"enum": spec.OutputTypes},
-	},
-	"item.type": {
-		Required: true,
-		Desc:     "The field's type. See [Types](#types).",
-		Schema:   map[string]any{"enum": spec.OutputTypes},
-	},
-	"decl.default": {
-		Desc:   "The value used when the caller gives none. It must check out against the declaration. An input without one is required.",
-		Type:   "string, number, or true or false",
-		Schema: anyScalar,
-	},
-	"output.default": {Desc: "Outputs have no default.", Not: "an output has no default"},
-	"item.default":   {Desc: "Item fields have no default.", Not: "an item field has no default"},
-	"decl.values": {
-		Desc:   "An enum's values. An enum needs them, and only an enum has them.",
-		Schema: map[string]any{"minItems": 1},
-	},
-	"decl.min_length": {
-		Desc:   "A string's least length, in characters.",
-		Schema: map[string]any{"minimum": 0},
-	},
-	"decl.max_length": {Desc: "A string's greatest length, in characters. Not below `min_length`."},
-	"decl.min":        {Desc: "A number's lower bound. An int's bounds are whole numbers."},
-	"decl.max":        {Desc: "A number's upper bound. Not below `min`."},
-	"decl.items": {
-		Key: "field", Def: "item",
-		Desc:   "The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load.",
-		Schema: map[string]any{"minProperties": 1},
-	},
-	"input.items": {Desc: "Inputs cannot be lists, so they have no items.", Not: "only a list has items"},
+	"input.schema":       {Required: true, Desc: "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).", Type: "table, a JSON Schema", Schema: schemaRef},
+	"output.schema":      {Required: true, Desc: "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).", Type: "table, a JSON Schema", Schema: schemaRef},
+	"state-value.schema": {Required: true, Desc: "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).", Type: "table, a JSON Schema", Schema: schemaRef},
+	"input.default":      {Desc: "The value used when the caller gives none. It must pass the `schema`. An input without one is required.", Type: "any value"},
+	"output.default":     {Desc: "Outputs have no default.", Not: "an output has no default"},
 
-	"state-value.type": {
-		Required: true,
-		Desc:     "The value's type. See [Types](#types).",
-		Schema:   map[string]any{"enum": spec.OutputTypes},
-	},
 	"state-value.description": {
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value.",
+		Desc:     "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and schema, without the value.",
 	},
 	"state-value.default": {
-		Desc:   "The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one.",
-		Type:   "a value of the declared type",
-		Schema: map[string]any{"type": []string{"string", "number", "boolean", "array"}},
+		Desc: "The value the run starts with, checked against the `schema` when the file loads. Without it the entry starts from the empty value of its `type`: `\"\"`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1.",
+		Type: "any value",
 	},
 	"looprail-output.description": {
 		Required: true,
@@ -583,22 +520,11 @@ var fields = map[string]field{
 	},
 	"override.agent": {
 		Required: true, Def: "agent",
-		Desc: "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for; an inline agent is deprecated, so name one. When several overrides match an item, the last one wins.",
+		Desc: "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins.",
 	},
 }
 
-// typeFields lists the fields each declaration type may set besides type
-// and default. TestTypeFieldsMatchTheLoader checks it against the loader.
-var typeFields = map[string][]string{
-	"string": {"min_length", "max_length"},
-	"enum":   {"values"},
-	"bool":   {},
-	"int":    {"min", "max"},
-	"float":  {"min", "max"},
-	"list":   {"items"},
-}
-
-// kindDescs describes each step kind, typeDescs each declaration type, and
+// kindDescs describes each step kind, and
 // providerDescs each decision-model provider. The generator fails on one the
 // code lists without a description here.
 var kindDescs = map[string]string{
@@ -611,15 +537,6 @@ var kindDescs = map[string]string{
 	spec.KindAPI:           "Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect is not followed: it is the answer, and like any status outside 2xx it fails the step. Its outputs are `status_code` and `body`, plus those it declares, picked by name from the JSON object the response holds.",
 	spec.KindLooprail:      "Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. Its steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`. See [Looprail steps](#looprail-steps).",
 	spec.KindMCP:           "Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. A redirect from `url` is not followed, and fails the step. A result marked as an error fails it. Its output is `text`, the result's text, plus those it declares, picked by name from the structured content, or from the text when it is a JSON object.",
-}
-
-var typeDescs = map[string]string{
-	"string": "Text. `min_length` and `max_length` count characters.",
-	"enum":   "One of `values`.",
-	"bool":   "true or false.",
-	"int":    "A whole number, within `min` and `max`.",
-	"float":  "A number, within `min` and `max`.",
-	"list":   "A JSON list. With `items`, each item is an object holding those fields.",
 }
 
 // kindOutputDescs says what outputs a kind sets itself, for the kinds
@@ -635,7 +552,7 @@ var kindOutputDescs = map[string]string{
 var groupDescs = map[string]string{
 	"file":            "Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.",
 	"inputs":          "Derived inputs, and the defaults of static ones.",
-	"types":           "The declarations of inputs, outputs and item fields: their types, bounds and defaults.",
+	"types":           "The `schema` of an input, an output and a state entry, and the declaration around it.",
 	"steps":           "A step's name, kind and description, and the fields each kind needs, may set and may not.",
 	"agents":          "Named agents, their llm rows, harnesses, and the agent a step names.",
 	"decision-models": "Decision models, their llm rows, and the decision model a step names.",
@@ -658,7 +575,7 @@ var providerDescs = map[string]string{
 
 func reservedEnvText() string {
 	return codeList(append(slices.Clone(spec.ReservedEnv), spec.ReservedEnvPrefix+"*"), "and") +
-		" (looprail finds `agent.command[0]` on its own `PATH`, starts the harness in the step's `cwd`, and sets `$" + kinds.CurrentRunDirEnv + "` for it)"
+		" (looprail finds the harness's command on its own `PATH`, starts the harness in the step's `cwd`, and sets `$" + kinds.CurrentRunDirEnv + "` for it)"
 }
 
 func harnessList() string {

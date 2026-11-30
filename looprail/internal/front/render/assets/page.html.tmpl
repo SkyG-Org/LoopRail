@@ -337,7 +337,7 @@
 <ul class="list">
 {{- range $a := .Agents }}
 <li class="sitem" data-agent="{{ .Name }}">
-<div class="inhead"><code class="inname">{{ .Name }}</code><span class="type">lifetime {{ .Lifetime }}</span><span class="type">counts against {{ if .Key }}<code>{{ .Key }}</code>{{ else }}no limit key: it runs over HTTP{{ end }}</span></div>
+<div class="inhead"><code class="inname">{{ .Name }}</code><span class="type">lifetime {{ .Lifetime }}</span><span class="type">counts against {{ if .Key }}<code>{{ .Key }}</code>{{ else }}no limit key{{ end }}</span></div>
 {{- template "where" .Where }}
 {{- with .Pins }}
 <p class="from">Pinned for this run by <code>--set @{{ $a.Name }}</code>: {{ range $i, $p := . }}{{ if $i }}, {{ end }}<code>{{ $p }}</code>{{ end }}</p>
@@ -374,21 +374,6 @@
 </ul>
 {{- else }}
 <p class="empty">Uses no decision model.</p>
-{{- end }}
-</div>
-<div class="group sinline">
-<h3>Inline agents</h3>
-{{- if .Inline }}
-<div class="stable"><table>
-<thead><tr><th>Step</th><th>Provider</th><th>Command</th><th>Model</th><th>Limit key</th></tr></thead>
-<tbody>
-{{- range .Inline }}
-<tr><td><a href="#{{ .Step.ID }}"><code>{{ .Step.Name }}</code></a> <span class="note">{{ .Kind }}</span></td><td>{{ with .Provider }}<code>{{ . }}</code>{{ else }}<span class="note">none</span>{{ end }}</td><td><code>{{ .Command }}</code></td><td>{{ .Model }}</td><td>{{ with .Key }}<code>{{ . }}</code>{{ end }}</td></tr>
-{{- end }}
-</tbody>
-</table></div>
-{{- else }}
-<p class="empty">No step writes its agent inline.</p>
 {{- end }}
 </div>
 <div class="group slimits">

@@ -185,7 +185,7 @@ var outputCases = map[string][]outputCase{
 		{"a run waiting on a question", func(t *testing.T) []string {
 			dir, _, _ := runInAnother(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "fails"
 
 [[step.ci]]
@@ -209,7 +209,7 @@ run = ["exit 1"]
 			wf := filepath.Join(dir, "wf.toml")
 			writeFile(t, wf, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "d"
 
 [harnesses.claude]
@@ -244,13 +244,13 @@ brief = "brief.md"
 // schemaLooprail is a looprail file that loads, with an input and a step.
 const schemaLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "good"
 description = "Says hello."
 
-[inputs.who]
-type = "enum"
-values = ["you", "me"]
+[inputs.static.who]
+description = "Who to greet."
+schema = { type = "string", enum = ["you", "me"] }
 default = "you"
 
 [[step.hello]]

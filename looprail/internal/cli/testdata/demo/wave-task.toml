@@ -1,15 +1,17 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "wave-task"
 description = "One task of the wave demo, standing in for implement: codes it, runs the auto-fixes, the checks and the tests, and loops back to the auto-fixes when ci fails. The ci of tasks 1.2 and 2.3 fails once on purpose."
 
 [inputs.static]
 id = {
-  type = "string",
   description = "The task's id, as <wave>.<task>.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
-title = { type = "string", description = "The task's title.", min_length = 1 }
+title = {
+  description = "The task's title.",
+  schema = { type = "string", minLength = 1 }
+}
 
 [[step.init]]
 kind = "shell"

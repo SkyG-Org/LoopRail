@@ -16,8 +16,6 @@ type Operator struct {
 	// BriefText is the brief file's text as written, which is added to the
 	// default brief.
 	BriefText string `toml:"-"`
-	// Set is what --set '[operator]' changed on the operator's agent.
-	Set *AgentSet `toml:"-"`
 }
 
 // OperatorBudget is the [operator.budget] table: caps on one turn of the
@@ -34,8 +32,9 @@ const (
 	DefaultMaxTokensInvestigation = 200000
 )
 
-// OperatorSet is the --set key of the operator's inline agent. Its brackets
-// keep it from being mistaken for a step of the file.
+// OperatorSet is the --set key of the operator, which takes no setting: it runs
+// on a named agent, which --set @<agent> changes. Its brackets keep it from
+// being mistaken for a step of the file.
 const OperatorSet = "[operator]"
 
 // OperatorEnabled tells whether the file's operator runs: it has an

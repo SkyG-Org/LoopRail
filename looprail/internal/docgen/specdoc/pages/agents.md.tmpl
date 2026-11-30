@@ -1,24 +1,8 @@
-An [`agent`](#agent-steps) or [`agent-gate`](#agent-gate-steps) step prompts an agent:
+An [`agent`](#agent-steps) or [`agent-gate`](#agent-gate-steps) step prompts a named agent: an `[agents.<name>]` table, which a step names with `agent = { name = "<name>" }`. Its session can span steps.
 
-- **Inline**: written on the step. A new session per prompt. Deprecated since 0.9.0 by [LRP-0030](#lrp-0030-deprecate-inline-agents): use a named agent.
-- **Named**: an `[agents.<name>]` table. Its session can span steps.
+A named agent is declared once and named by every step that uses it, and by the looprails this one runs. Its `llm` rows give it models to fall back on, in order, and its `lifetime` lets one session carry its conversation across steps. Changing its models is then one edit.
 
-Prefer named agents. A named agent is declared once and named by every step that uses it, and by the looprails this one runs. Its `llm` rows give it models to fall back on, in order, and its `lifetime` lets one session carry its conversation across steps. Changing its models is then one edit. An inline agent still loads and runs, with a warning, and goes in the next major.
-
-## Inline agents
-
-**Deprecated** since 0.9.0 by [LRP-0030](#lrp-0030-deprecate-inline-agents), and removed in the next major. Write a named agent instead, with the inline `provider`, `command` and `model` on one llm row. A file that sets one loads and runs as before, and checking it or running it warns.
-
-Set `agent.provider`, `agent.command` or both.
-
-- **Provider.** Resolved to a command at load: the file's `[harnesses.<provider>]` first, then the built-in harness. Neither fails the load.
-- **Command.** Wins over `provider`.
-- **Limit.** `agent.<command[0]>`.
-- **Running.** The command starts in the step's `cwd` and speaks ACP over stdin and stdout.
-- **Model.** A name the harness offers, not an API model id. claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`.
-- **Wrong model.** One the harness does not offer or apply fails the step, naming it.
-
-See [Providers](#providers) for `[harnesses.<name>]` and the backends looprail calls itself.
+An agent on a step, an override or `[operator]` holds `name` and nothing else. The inline agent, written with `provider`, `command` and `model` on the step, is gone since 1.0.0 ([LRP-0031](#lrp-0031-json-schema-declarations-and-named-acp-agents-only)): move those fields onto an llm row of a named agent with `lifetime = "step"`, which is the nearest to it.
 
 {% table "agent" %}
 ## Named agents
@@ -42,11 +26,9 @@ Name one with `agent = { name = "<name>" }`.
 
 A row sets `provider`, `command` or both.
 
-- A provider is:
-  - an ACP harness looprail knows,
-  - a `[harnesses.<name>]` of the file, or
-  - a backend looprail calls itself, over [HTTP](#http-providers) or on [local weights](#local-models).
-- `command` replaces the provider's own harness and arguments.
+- A provider is an ACP harness looprail knows, or a `[harnesses.<name>]` of the file: see [Providers](#providers).
+- `command` replaces the provider's own harness and arguments, and its first word names the agent limit: `agent.<command[0]>`.
+- `model` is the model as the harness names it, not an API model id. A harness that does not offer it fails the row.
 - A claude-agent-acp row may pin a model version: `model = "claude-opus-5-5"`, or `"opus-5-5"`.
   - The session selects the family's alias, `opus`, and that row's harness alone starts with `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`.
   - The other rows of the agent get no Claude variable, and a step's `env` that sets it wins.
@@ -60,8 +42,7 @@ A row sets `provider`, `command` or both.
 - **Usage limit.** A usage-limit failure closes the session, marks that row exhausted for the rest of the run, and starts the next row that `LOOPRAIL_MODELS` allows, with the original brief plus the failure and a note that another model stopped at a usage limit. Files on disk remain. Every named agent skips a row whose `provider`, `model`, and `command` (when set) match an exhausted row. A step that finds its live session on an exhausted row closes it and starts the next row, with no usage limit of its own. Switching counts toward neither loops nor `max_retries`. A person's `retry` after a limited failure runs the last limited row again. After the last row, the step fails as `limited` and failover applies.
 - **Reuse.** The session lasts the agent's `lifetime` and takes every later prompt, `on_fail` and human retries included. So each prompt names its own step's fields.
 - **Failover.** `failover = "agent"` closes the session and starts a new one, which stays. Once every row is exhausted, it starts no session and fails as `limited`.
-- **Inline.** An inline agent's session closes when its step ends. A usage-limit failure on it goes to failover.
-- **Failures.** The live session writes a failure's summary and fix, and answers a person's `feedback` and `ask` on a failed gate: see [Failure](#failure). An inline session is gone by then.
+- **Failures.** The live session writes a failure's summary and fix, and answers a person's `feedback` and `ask` on a failed gate: see [Failure](#failure).
 
 {% table "named-agent" %}
 {% table "llm" %}
@@ -71,4 +52,4 @@ A step's `brief` is described in [Briefs](#briefs).
 
 {% rulesOf "agents" %}
 
-{% lrps 16 %}
+{% lrps 16 31 %}

@@ -3,7 +3,7 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 ## Declared outputs
 
 - Agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs in `[step.<name>.outputs]`.
-- A step must set exactly those. A missing or undeclared output, a wrong type or a value out of bounds fails the step.
+- A step must set exactly those. A missing or undeclared output, or a value that fails its `schema`, fails the step.
 - An api or mcp step picks them out of an answer that may hold more.
 - A looprail step declares no outputs of its own: it gets them from the looprail it runs. See [Looprail outputs](looprail-outputs.md).
 
@@ -11,18 +11,18 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 
 | Kind | Outputs |
 |---|---|
-| human | `answer`, a string |
-| agent-gate | `verdict`, a string, besides those it declares |
-| api | `status_code`, an int, and `body`, a string, besides those it declares: see [`api` steps](#api-steps) |
-| mcp | `text`, a string, besides those it declares: see [`mcp` steps](#mcp-steps) |
+| human | `answer`, `{ type = "string" }` |
+| agent-gate | `verdict`, `{ type = "string" }`, besides those it declares |
+| api | `status_code`, `{ type = "integer" }`, and `body`, `{ type = "string" }`, besides those it declares: see [`api` steps](#api-steps) |
+| mcp | `text`, `{ type = "string" }`, besides those it declares: see [`mcp` steps](#mcp-steps) |
 | looprail | the `[outputs]` of the looprail it runs: see [Looprail outputs](looprail-outputs.md) |
 | decision-model | one per question, of the same name: see [Questions](#questions) |
 
 A decision-model question sets:
 
-- `choice`: an enum of its criteria keys.
-- `yes-no`: a float from 0 to 1.
-- `score`: a float from 0 to the index of its last level.
+- `choice`: `{ type = "string", enum = [<its criteria keys>] }`.
+- `yes-no`: `{ type = "number", minimum = 0, maximum = 1 }`.
+- `score`: `{ type = "number", minimum = 0, maximum = <the index of its last level> }`.
 - `choice` and `score` also set `<question>_confidence` and, with `probabilities = true`, `<question>_probabilities`.
 
 These outputs are never declared, so they have no `description`. Only a declared output needs one.
@@ -37,18 +37,15 @@ These outputs are never declared, so they have no `description`. Only a declared
 
 - `KEY=value` lines, or one JSON object.
 - Any command may append lines. A later line wins.
-- A `list` must be JSON.
+- An `array` or `object` must be JSON, and so must a boolean, which is `true` or `false`; text for a `string` is the value as it stands. See [Types](#types).
 - `${% .CurrentRunDirEnv %}` holds the run folder's absolute path, for files a later step reads.
 
 **Agent.** The last message must end with one JSON object holding the outputs.
 
 - A closing code fence after it is allowed.
-- The prompt lists the fields it must hold.
+- The prompt lists the fields it must hold, each with its schema and description.
 
 {% table "output" %}
-{% table "item" %}
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](#lrp-0030-deprecate-inline-agents): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](#agents) says.
-
 {% examples "outputs" %}
 
 {% rulesOf "types" "steps" %}

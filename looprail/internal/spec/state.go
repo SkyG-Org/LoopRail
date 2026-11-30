@@ -2,9 +2,11 @@ package spec
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
@@ -13,7 +15,7 @@ import (
 const StateNamespace = "state"
 
 // state checks the entries of [state]: each is declared as an output is,
-// may set a default that checks out against it, and an enum must. A name
+// may set a default that checks out against it, and one with no empty value must. A name
 // may not be an input's or a step's.
 func (v *validator) state() {
 	for i := range v.f.State {
@@ -28,18 +30,16 @@ func (v *validator) state() {
 			v.add(field, ruleStateNameTaken, s.Name, "a step")
 		}
 		s.Default = plain(s.Default)
-		errs := s.check(OutputTypes)
-		for _, e := range errs {
-			v.errs = append(v.errs, e.under(field+"."))
-		}
-		if len(errs) == 0 && s.Type == "enum" && s.Default == nil {
-			v.add(field+".default", ruleStateEnumDefault)
+		errs := s.check(field)
+		v.errs = append(v.errs, errs...)
+		if len(errs) == 0 && s.Default == nil && !s.hasEmpty() {
+			v.add(field+".default", ruleStateDefaultRequired)
 		}
 	}
 }
 
 // stateRef resolves state.<name> to the entry's declaration.
-func (v *validator) stateRef(p []string) (*Decl, error) {
+func (v *validator) stateRef(p []string) (*Declaration, error) {
 	if len(p) != 2 {
 		return nil, ruleStateForm.Err()
 	}
@@ -73,10 +73,10 @@ func plain(v any) any {
 
 // StateDecl is the declaration of the state entry name, nil when the file
 // declares none of that name.
-func (f *File) StateDecl(name string) *Decl {
+func (f *File) StateDecl(name string) *Declaration {
 	for i := range f.State {
 		if f.State[i].Name == name {
-			return &f.State[i].Decl
+			return &f.State[i].Declaration
 		}
 	}
 	return nil
@@ -86,19 +86,12 @@ func (f *File) StateDecl(name string) *Decl {
 // or the empty value of its type.
 func (s StateValue) Initial() any {
 	if s.Default != nil {
-		if v, err := s.Check(s.Default); err == nil {
-			return Normalize(v)
+		if v, err := s.Schema.Check(plain(s.Default)); err == nil {
+			return v
 		}
 	}
-	switch s.Type {
-	case "bool":
-		return false
-	case "int":
-		return int64(0)
-	case "float":
-		return float64(0)
-	case "list":
-		return []any{}
+	if v, ok := s.Schema.Empty(); ok {
+		return v
 	}
 	return ""
 }
@@ -132,25 +125,25 @@ func (f *File) ChangeState(cur any, op, name string, value any) (any, error) {
 	value = Normalize(plain(value))
 	switch op {
 	case StateSet:
-		v, err := d.Check(value)
+		v, err := d.Schema.Check(value)
 		if err != nil {
 			return nil, fmt.Errorf("state %s is %s: %w", name, describeType(d), err)
 		}
-		return Normalize(v), nil
+		return v, nil
 	case StateAppend:
-		if d.Type != "list" {
+		if !isArrayType(d.Schema) {
 			return nil, fmt.Errorf("state %s is %s, and only a list takes append", name, describeType(d))
 		}
 		entries, ok := value.([]any)
 		if !ok {
 			return nil, fmt.Errorf("state %s: append takes a list of the entries to add, not %s", name, show(value))
 		}
-		checked, err := d.Check(entries)
+		was, _ := cur.([]any)
+		checked, err := d.Schema.Check(append(slices.Clone(was), entries...))
 		if err != nil {
 			return nil, fmt.Errorf("state %s is %s: %w", name, describeType(d), err)
 		}
-		was, _ := cur.([]any)
-		return append(slices.Clone(was), checked.([]any)...), nil
+		return checked, nil
 	}
 	return nil, fmt.Errorf("%q is not a change of state; use %s or %s", op, StateSet, StateAppend)
 }
@@ -166,13 +159,15 @@ func (f *File) describeState() string {
 	return "the looprail declares " + strings.Join(names, ", ")
 }
 
-// describeType names a declaration's type as an error about it does: a
-// list, an int, an enum of a, b.
-func describeType(d *Decl) string {
-	if d.Type == "enum" {
-		return "an enum of " + strings.Join(d.Values, ", ")
-	}
-	return article(d.Type)
+// describeType names a declaration's type as an error about it does: an array,
+// a string, one of a, b.
+func describeType(d *Declaration) string {
+	return typeWords(d.Schema)
+}
+
+// isArrayType tells whether the type of a schema is exactly array.
+func isArrayType(s *schema.Schema) bool {
+	return slices.Equal(s.Types(), []string{"array"})
 }
 
 // OutputsNamespace starts a reference to an output of the step it is
@@ -271,7 +266,7 @@ func (v *validator) update(s *Step, u StateUpdate, value string) {
 	}
 	u.Output = out
 	s.Updates = append(s.Updates, u)
-	if u.Op == StateAppend && st.Type != "list" {
+	if u.Op == StateAppend && !isArrayType(st.Schema) {
 		v.add(u.Field, ruleStateUpdateAppend, stateName(u.State), describeType(st))
 		return
 	}
@@ -312,44 +307,63 @@ func stateName(name string) string { return "state " + tmpl.QuoteName(name) }
 
 // fitsState says why the output's declaration out cannot go into the
 // state's declaration st by the update's op.
-func fitsState(u StateUpdate, out, st *Decl) error {
+func fitsState(u StateUpdate, out, st *Declaration) error {
 	outName, stName := OutputsNamespace+"."+tmpl.QuoteName(u.Output), stateName(u.State)
-	if u.Op == StateAppend && out.Type != "list" {
-		if st.Items != nil && out.Type != "" {
+	if u.Op == StateAppend && out.Schema.Kind() != schema.KindArray {
+		if k := out.Schema.Kind(); itemFields(st.Schema) != nil && k != schema.KindUnknown && k != schema.KindObject {
 			return ruleStateUpdateAppendItems.Err(outName, describeType(out), stName)
 		}
 		return nil
 	}
-	return fits(outName, stName, out, st)
+	return fits(outName, stName, out.Schema, st.Schema)
 }
 
 // fits says why a value declared by out cannot stand where st declares one:
 // another type, an enum value st lacks, or a field st's items declare that
 // out's items lack or type otherwise.
-func fits(outName, stName string, out, st *Decl) error {
+func fits(outName, stName string, out, st *schema.Schema) error {
+	outKind, stKind := out.Kind(), st.Kind()
+	svals, sHas := st.Values()
+	ovals, oHas := out.Values()
+	wholeOut, wholeSt := slices.Equal(out.Types(), []string{"number"}), slices.Equal(st.Types(), []string{"integer"})
 	switch {
-	case out.Type == "":
+	case outKind == schema.KindUnknown:
 		return nil
-	case out.Type != st.Type:
-		return ruleStateUpdateType.Err(outName, describeType(out), stName, describeType(st))
-	case out.Type == "enum":
-		for _, val := range out.Values {
-			if !slices.Contains(st.Values, val) {
-				return ruleStateUpdateEnum.Err(outName, val, stName, strings.Join(st.Values, ", "))
+	case stKind != schema.KindUnknown && outKind != stKind, sHas && !oHas, wholeOut && wholeSt:
+		return ruleStateUpdateType.Err(outName, typeWords(out), stName, typeWords(st))
+	case sHas && oHas:
+		for _, val := range ovals {
+			if !slices.ContainsFunc(svals, func(x any) bool { return reflect.DeepEqual(x, val) }) {
+				return ruleStateUpdateEnum.Err(outName, valueTexts([]any{val})[0], stName, strings.Join(valueTexts(svals), ", "))
 			}
 		}
-	case out.Type == "list" && out.Items != nil && st.Items != nil:
-		for _, f := range sortedKeys(st.Items) {
-			o := out.Items[f]
+	case outKind == schema.KindArray:
+		outItems, stItems := itemFields(out), itemFields(st)
+		if outItems == nil || stItems == nil {
+			return nil
+		}
+		for _, f := range sortedKeys(stItems) {
+			o := outItems[f]
 			if o == nil {
 				return ruleStateUpdateItemField.Err(outName, f, stName)
 			}
 			of := fmt.Sprintf("the field %s of the items of %s", tmpl.QuoteName(f), outName)
 			sf := fmt.Sprintf("the field %s of the items of %s", tmpl.QuoteName(f), stName)
-			if err := fits(of, sf, o, st.Items[f]); err != nil {
+			if err := fits(of, sf, o.Schema, stItems[f].Schema); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// hasEmpty tells whether the entry can start from the empty value of its type:
+// its schema has exactly one type, and the empty value of that type passes it.
+func (s StateValue) hasEmpty() bool {
+	v, ok := s.Schema.Empty()
+	if !ok {
+		return false
+	}
+	_, err := s.Schema.Check(v)
+	return err == nil
 }

@@ -5,32 +5,30 @@
 [metadata]
 name = "plan_waves"
 description = "Scopes a task, given as text or as a GitHub issue, into tasks and waves of tasks that can be worked on at the same time, prints the plan, hands it back as one JSON string per wave and, when asked, files it as a parent issue, or under the open issue it was given, with a sub-issue per wave and per task."
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true
 
 [inputs.static]
 task = {
-  type = "string",
   description = "The task to scope, as text. Empty when issue is given.",
+  schema = { type = "string" },
   default = ""
 }
 issue = {
-  type = "int",
   description = "The number of the open GitHub issue to scope instead of task. 0 when task is given.",
-  min = 0,
+  schema = { type = "integer", minimum = 0 },
   default = 0
 }
 create_issue = {
-  type = "bool",
   description = "Whether to file the plan as a new GitHub issue with a sub-issue per wave and per task.",
+  schema = { type = "boolean" },
   default = false
 }
 parent = {
-  type = "int",
   description = "With create_issue, the number of the open GitHub issue to nest the waves under, which is the same as issue: no new parent issue is filed, each wave becomes a sub-issue of it, and its body gains the list of waves. 0 files a new parent.",
-  min = 0,
+  schema = { type = "integer", minimum = 0 },
   default = 0
 }
 
@@ -72,41 +70,57 @@ agent = { name = "operator" }
 # ===============
 #
 [state.scoped_task]
-type = "list"
 description = "The task to scope, as one entry with where it came from, its title and its text: the text given, or the issue's body and comments."
-items = {
-  source = { type = "string" },
-  title = { type = "string" },
-  text = { type = "string" }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["source", "title", "text"],
+    properties = {
+      source = { type = "string" },
+      title = { type = "string" },
+      text = { type = "string" }
+    }
+  }
 }
 
 [state.plan]
-type = "list"
 description = "The planner's waves, in order, each with its number, title, goal and tasks, each task with its id, title, body, type, category, files and, if it has one, its area."
-items = {
-  number = { type = "int" },
-  title = { type = "string" },
-  goal = { type = "string" },
-  tasks = {
-    type = "list",
-    items = {
-      id = { type = "string" },
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["number", "title", "goal", "tasks"],
+    properties = {
+      number = { type = "integer" },
       title = { type = "string" },
-      body = { type = "string" },
-      type = { type = "enum", values = ["feature", "bug", "chore"] },
-      category = { type = "enum", values = ["easy", "hard"] },
-      files = { type = "list" }
+      goal = { type = "string" },
+      tasks = {
+        type = "array",
+        items = {
+          type = "object",
+          required = ["id", "title", "body", "type", "category", "files"],
+          properties = {
+            id = { type = "string" },
+            title = { type = "string" },
+            body = { type = "string" },
+            type = { type = "string", enum = ["feature", "bug", "chore"] },
+            category = { type = "string", enum = ["easy", "hard"] },
+            files = { type = "array" }
+          }
+        }
+      }
     }
   }
 }
 
 [state.plan_problems]
-type = "list"
 description = "What was wrong with the last plan, one line each; empty when it was valid."
+schema = { type = "array" }
 
 [state.filed]
-type = "list"
 description = "The number of each issue file-issue filed for the plan, in the order the list step lists them."
+schema = { type = "array" }
 
 # ===============
 # Actual Loop
@@ -120,14 +134,12 @@ run = [
 ]
 outputs = {
   source = {
-    type = "string",
     description = "Where the task came from: text, or #<issue>.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   title = {
-    type = "string",
     description = "The issue's title, or the task's first line.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   }
 }
 
@@ -139,24 +151,20 @@ agent = { name = "planner" }
 brief = "briefs/plan-waves.md"
 outputs = {
   title = {
-    type = "string",
     description = "The plan's title, in one line.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   summary = {
-    type = "string",
     description = "How the work was split and why, in a few sentences.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   waves = {
-    type = "int",
     description = "How many waves the plan has.",
-    min = 1
+    schema = { type = "integer", minimum = 1 }
   },
   tasks = {
-    type = "int",
     description = "How many tasks the plan has, over every wave.",
-    min = 1
+    schema = { type = "integer", minimum = 1 }
   }
 }
 
@@ -172,23 +180,20 @@ on_fail = "planner"
 max_loops = 3
 outputs = {
   waves = {
-    type = "int",
     description = "How many waves the plan has.",
-    min = 1
+    schema = { type = "integer", minimum = 1 }
   },
   tasks = {
-    type = "int",
     description = "How many tasks the plan has.",
-    min = 1
+    schema = { type = "integer", minimum = 1 }
   },
   plan = {
-    type = "string",
     description = "The plan as Markdown: the summary, then each wave with its tasks.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   wave_json = {
-    type = "list",
-    description = "The checked plan's waves, in order, at least one, each a string holding the wave as compact JSON with its number, title, goal and tasks."
+    description = "The checked plan's waves, in order, at least one, each a string holding the wave as compact JSON with its number, title, goal and tasks.",
+    schema = { type = "array" }
   }
 }
 
@@ -202,28 +207,34 @@ run = [
 ]
 outputs = {
   items = {
-    type = "list",
     description = "The issues to file, as file-issue.toml takes them, each with its key: parent, wave-<n> or task-<id>.",
-    items = {
-      key = { type = "string" },
-      title = { type = "string" },
-      body = { type = "string" },
-      area = {
-        type = "enum",
-        values = [
-          "engine",
-          "spec",
-          "cli",
-          "web",
-          "mcp",
-          "agents",
-          "install",
-          "telemetry",
-          "docs",
-          "repo-quality"
-        ]
-      },
-      type = { type = "enum", values = ["bug", "feature", "chore"] }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["key", "title", "body", "area", "type"],
+        properties = {
+          key = { type = "string" },
+          title = { type = "string" },
+          body = { type = "string" },
+          area = {
+            type = "string",
+            enum = [
+              "engine",
+              "spec",
+              "cli",
+              "web",
+              "mcp",
+              "agents",
+              "install",
+              "telemetry",
+              "docs",
+              "repo-quality"
+            ]
+          },
+          type = { type = "string", enum = ["bug", "feature", "chore"] }
+        }
+      }
     }
   }
 }
@@ -246,14 +257,12 @@ run = [
 ]
 outputs = {
   url = {
-    type = "string",
     description = "The parent issue's URL.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   waves = {
-    type = "string",
     description = "The task issues, commas between tasks and semicolons between waves, such as 16,17;19,20,21.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   }
 }
 

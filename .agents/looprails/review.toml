@@ -5,37 +5,35 @@
 [metadata]
 name = "Review Loop"
 description = "Reviews the worktree's change since base once, sorts the findings into must_fix, optional_fix and ignore, all locally, and hands back the must_fix ones."
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true
 
 [inputs.static]
 worktree = {
-  type = "string",
   description = "The checkout to review, relative to the directory looprail runs in.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = "."
 }
 task = {
-  type = "string",
   description = "The task the change implements, which the review checks it against; empty skips that check.",
+  schema = { type = "string" },
   default = ""
 }
 summary = {
-  type = "string",
   description = "What the coder says it changed and why, from implement's summary output; empty when there is none.",
+  schema = { type = "string" },
   default = ""
 }
 base = {
-  type = "string",
   description = "The commit the diff starts from; empty diffs against where the worktree left the remote branch.",
+  schema = { type = "string" },
   default = ""
 }
 remote = {
-  type = "string",
   description = "The remote branch the change leaves and merges into, which the diff leaves out the changes of.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = "origin/main"
 }
 
@@ -108,8 +106,8 @@ run = [
 ]
 outputs = {
   diff = {
-    type = "string",
-    description = "The diff of the worktree against base, or against the commit where it left main with no base."
+    description = "The diff of the worktree against base, or against the commit where it left main with no base.",
+    schema = { type = "string" }
   }
 }
 
@@ -121,13 +119,22 @@ cwd = "{{ inputs.worktree }}"
 agent = { name = "reviewer" }
 brief = "briefs/review.md"
 outputs = {
-  clean = { type = "bool", description = "Whether the review found nothing." },
+  clean = {
+    description = "Whether the review found nothing.",
+    schema = { type = "boolean" }
+  },
   findings = {
-    type = "list",
     description = "The problems the review found, each with a title and a body; empty when clean.",
-    items = {
-      title = { type = "string", min_length = 1 },
-      body = { type = "string", min_length = 1 }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body"],
+        properties = {
+          title = { type = "string", minLength = 1 },
+          body = { type = "string", minLength = 1 }
+        }
+      }
     }
   }
 }
@@ -142,27 +149,45 @@ agent = { name = "auditor" }
 brief = "briefs/audit.md"
 outputs = {
   must_fix = {
-    type = "list",
     description = "The findings that break the change or what it is for, fixed before the change goes on.",
-    items = {
-      title = { type = "string", min_length = 1 },
-      body = { type = "string", min_length = 1 }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body"],
+        properties = {
+          title = { type = "string", minLength = 1 },
+          body = { type = "string", minLength = 1 }
+        }
+      }
     }
   },
   optional_fix = {
-    type = "list",
     description = "The findings that are real but nice to have, left for a follow-up.",
-    items = {
-      title = { type = "string", min_length = 1 },
-      body = { type = "string", min_length = 1 }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body"],
+        properties = {
+          title = { type = "string", minLength = 1 },
+          body = { type = "string", minLength = 1 }
+        }
+      }
     }
   },
   ignore = {
-    type = "list",
     description = "The findings that are dropped, each with why.",
-    items = {
-      title = { type = "string", min_length = 1 },
-      body = { type = "string", min_length = 1 }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body"],
+        properties = {
+          title = { type = "string", minLength = 1 },
+          body = { type = "string", minLength = 1 }
+        }
+      }
     }
   }
 }

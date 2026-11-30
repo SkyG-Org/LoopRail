@@ -17,7 +17,7 @@ import (
 
 const renderChildLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child-check"
 description = "Checks what the build left."
 
@@ -27,7 +27,7 @@ description = "Probes the build."
 run = ["echo probing"]
 
 [step.probe.outputs]
-report = { type = "string", description = "What the probe found." }
+report = { description = "What the probe found.", schema = { type = "string" } }
 
 [[step.verdict]]
 kind = "shell-gate"
@@ -48,13 +48,13 @@ func writeRenderLooprail(t *testing.T) string {
 	parent := filepath.Join(dir, "parent.toml")
 	writeFile(t, parent, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "demo"
 description = "A gate, a loop and a looprail step."
 
 [inputs.static]
-tag = { type = "string", min_length = 1, description = "The tag to build." }
-deep = { type = "bool", default = false, description = "Whether to ship." }
+tag = { description = "The tag to build.", schema = { type = "string", minLength = 1 } }
+deep = { description = "Whether to ship.", schema = { type = "boolean" }, default = false }
 
 [inputs.derived]
 branch = "release/{{ inputs.tag }}"
@@ -68,13 +68,13 @@ description = "Builds the tag."
 run = ["make build"]
 
 [step.build.outputs]
-artifact = { type = "string", description = "What the build made." }
+artifact = { description = "What the build made.", schema = { type = "string" } }
 
 [[step.check]]
 kind = "agent-gate"
 description = "Reviews the build."
 needs = ["build"]
-agent = { command = ["claude-agent-acp"], model = "opus" }
+agent = { name = "reviewer" }
 brief = "review.md"
 accept = "pass"
 on_fail = "build"
@@ -92,6 +92,13 @@ description = "Ships the branch."
 needs = ["checks"]
 when = "{{ inputs.deep }}"
 ask = "Ship {{ inputs.branch }}?"
+
+[agents.reviewer]
+lifetime = "step"
+
+[[agents.reviewer.llm]]
+command = ["claude-agent-acp"]
+model = "opus"
 `, relative(t, child)))
 	return parent
 }
@@ -145,9 +152,9 @@ func TestRenderShowsEveryStepAndItsKind(t *testing.T) {
 		"build", "check", "checks", "ship", // the parent's steps
 		"child-check", "probe", "verdict", // the child's name and steps
 		"shell", "agent-gate", "looprail step", "human", "shell-gate", // every kind
-		"tag", "string, min_length 1", "deep", "bool, default false", // the inputs
+		"tag", "string, minLength 1", "deep", "boolean, default false", // the inputs
 		"branch", "release/{{ inputs.tag }}", // the derived input
-		"max_parallel", "claude-agent-acp", "model opus",
+		"max_parallel", "claude-agent-acp", "Named agents", `<code class="inname">reviewer</code>`, "<dd><code>opus</code></dd>", // the named agent, in Setup
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page does not show %q", want)
@@ -374,7 +381,7 @@ func selfContained(t *testing.T, page string) {
 func TestRenderEscapesTheLooprailsText(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "escapes"
 description = "<script>alert('x')</script> & <b>bold</b>"
 
@@ -452,9 +459,9 @@ func TestRenderReportsTheSameErrorsAsValidate(t *testing.T) {
 func TestRenderReportsAChildsError(t *testing.T) {
 	dir := t.TempDir()
 	child := filepath.Join(dir, "child.toml")
-	writeFile(t, child, "[metadata]\nspec_version = \"0.1.0\"\ndescription = \"no name\"\n[[step.a]]\nkind = \"shell\"\nrun = [\"true\"]\n")
+	writeFile(t, child, "[metadata]\nspec_version = \"1.0.0\"\ndescription = \"no name\"\n[[step.a]]\nkind = \"shell\"\nrun = [\"true\"]\n")
 	wf := filepath.Join(dir, "parent.toml")
-	writeFile(t, wf, "[metadata]\nspec_version = \"0.1.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = "+fmt.Sprintf("%q", relative(t, child))+"\n")
+	writeFile(t, wf, "[metadata]\nspec_version = \"1.0.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = "+fmt.Sprintf("%q", relative(t, child))+"\n")
 	code, _, errOut := runCLI(t, "render", wf)
 	if code != 2 || !strings.Contains(errOut, ".looprail: ") || !strings.Contains(errOut, "\nmetadata.name: is required") {
 		t.Errorf("exit %d, stderr %q", code, errOut)
@@ -601,7 +608,7 @@ func TestRenderRawAndOutWriteNoTempFile(t *testing.T) {
 func TestRenderStepsTopToBottomInAColumn(t *testing.T) {
 	page := renderPage(t, writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "columns"
 
 [[step.a1]]
@@ -662,10 +669,10 @@ func TestRenderReadersReachThroughDerivedInputs(t *testing.T) {
 	grand := filepath.Join(dir, "grand.toml")
 	writeFile(t, grand, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "grand"
 [inputs.static]
-branch = { type = "string", description = "The branch." }
+branch = { description = "The branch.", schema = { type = "string" } }
 [[step.deepest]]
 kind = "shell"
 description = "Reads the branch two blocks down."
@@ -674,10 +681,10 @@ run = ["echo {{ inputs.branch }}"]
 	child := filepath.Join(dir, "child.toml")
 	writeFile(t, child, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kid"
 [inputs.static]
-branch = { type = "string", description = "The branch." }
+branch = { description = "The branch.", schema = { type = "string" } }
 [[step.far]]
 kind = "shell"
 description = "Reads the branch one block down."
@@ -690,10 +697,10 @@ looprail = %q
 	parent := filepath.Join(dir, "parent.toml")
 	writeFile(t, parent, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "par"
 [inputs.static]
-tag = { type = "string", description = "The tag." }
+tag = { description = "The tag.", schema = { type = "string" } }
 [inputs.derived]
 branch = "r/{{ inputs.tag }}"
 [[step.near]]
@@ -722,24 +729,24 @@ func TestRenderSaysWhereEachItemsInputComesFrom(t *testing.T) {
 	child := filepath.Join(dir, "child.toml")
 	writeFile(t, child, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 [inputs.static]
-name = { type = "string", description = "The name." }
-mode = { type = "string", default = "fast", description = "The mode." }
-item = { type = "string", default = "", description = "The item." }
+name = { description = "The name.", schema = { type = "string" } }
+mode = { description = "The mode.", schema = { type = "string" }, default = "fast" }
+item = { description = "The item.", schema = { type = "string" }, default = "" }
 `+"[[step.s]]\nkind = \"shell\"\ndescription = \"Runs.\"\nrun = [\"true\"]\n")
 	parent := filepath.Join(dir, "parent.toml")
 	writeFile(t, parent, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "loop"
 [[step.list]]
 kind = "shell"
 description = "Lists."
 run = ["true"]
 [step.list.outputs]
-items = { type = "list", description = "The items." }
+items = { description = "The items.", schema = { type = "array" } }
 [[step.all]]
 kind = "looprail"
 description = "Runs all."
@@ -768,7 +775,7 @@ func writeRenderFolder(t *testing.T) string {
 	writeFile(t, sub, renderChildLooprail)
 	writeFile(t, filepath.Join(dir, "main.toml"), fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "main"
 description = "Builds, then runs the checks."
 
@@ -828,7 +835,7 @@ func TestRenderFolderShowsEveryLooprail(t *testing.T) {
 
 func TestRenderFolderListsAFileThatDoesNotLoad(t *testing.T) {
 	dir := writeRenderFolder(t)
-	writeFile(t, filepath.Join(dir, "broken.toml"), "[metadata]\nspec_version = \"0.1.0\"\nname = \"broken\"\n[[step.a]]\nkind = \"<shell>\"\ndescription = \"Breaks.\"\n")
+	writeFile(t, filepath.Join(dir, "broken.toml"), "[metadata]\nspec_version = \"1.0.0\"\nname = \"broken\"\n[[step.a]]\nkind = \"<shell>\"\ndescription = \"Breaks.\"\n")
 	code, page, errOut := runCLI(t, "render", "--raw", dir)
 	if code != 0 {
 		t.Fatalf("exit %d, want 0 while two looprails render; stderr %q", code, errOut)
@@ -854,7 +861,7 @@ func TestRenderFolderListsAFileThatDoesNotLoad(t *testing.T) {
 
 func TestRenderFolderWhereNothingLoads(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "a.toml"), "[metadata]\nspec_version = \"0.1.0\"\ndescription = \"no name\"\n")
+	writeFile(t, filepath.Join(dir, "a.toml"), "[metadata]\nspec_version = \"1.0.0\"\ndescription = \"no name\"\n")
 	writeFile(t, filepath.Join(dir, "b.json"), "{")
 	code, out, errOut := runCLI(t, "render", "--raw", dir)
 	if code != 2 || out != "" {
@@ -940,7 +947,7 @@ func writeBriefLooprails(t *testing.T) string {
 	writeFile(t, filepath.Join(dir, "briefs", "judge.md"), "Judge {{ steps.prep.outputs.notes }}.\nSecond line.\n")
 	writeFile(t, child, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "review"
 
 [[step.prep]]
@@ -949,27 +956,33 @@ description = "Writes notes."
 run = ["echo notes"]
 
 [step.prep.outputs]
-notes = { type = "string", description = "The notes." }
+notes = { description = "The notes.", schema = { type = "string" } }
 
 [[step.judge]]
 kind = "agent"
 description = "Judges the notes."
 needs = ["prep"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "judge" }
 brief = "briefs/judge.md"
+
+[agents.judge]
+lifetime = "step"
+
+[[agents.judge.llm]]
+command = ["claude-agent-acp"]
 `)
 	writeFile(t, filepath.Join(dir, "main.toml"), fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "main"
 
 [inputs.static]
-tag = { type = "string", description = "The tag." }
+tag = { description = "The tag.", schema = { type = "string" } }
 
 [[step.gate]]
 kind = "agent-gate"
 description = "Checks the tag."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "gatekeeper" }
 brief = "gate.md"
 accept = "pass"
 
@@ -978,6 +991,11 @@ kind = "looprail"
 description = "Runs checks."
 looprail = %q
 needs = ["gate"]
+[agents.gatekeeper]
+lifetime = "step"
+
+[[agents.gatekeeper.llm]]
+command = ["claude-agent-acp"]
 `, relative(t, child)))
 	return dir
 }

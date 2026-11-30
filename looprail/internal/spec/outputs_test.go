@@ -1,12 +1,13 @@
 package spec
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
 
 const childWithOutputs = `[metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.build]]
@@ -15,9 +16,15 @@ description = "Builds."
 run = ["echo path=out >> $LOOPRAIL_OUTPUTS"]
 
 [step.build.outputs]
-path = { type = "string", description = "The built file." }
-mode = { type = "enum", description = "The mode.", values = ["fast", "full"] }
-files = { type = "list", description = "The files.", items = { name = { type = "string" } } }
+path = { description = "The built file.", schema = { type = "string" } }
+mode = { description = "The mode.", schema = { type = "string", enum = ["fast", "full"] } }
+files = {
+  description = "The files.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["name"], properties = { name = { type = "string" } } }
+  }
+}
 
 [outputs.built]
 description = "What was built."
@@ -34,7 +41,7 @@ from = "{{ steps.build.outputs.files }}"
 
 func parent(steps string) string {
 	return `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [[step.child]]
@@ -72,10 +79,10 @@ run = ["echo {{ each.name }}"]
 		t.Fatalf("outputs %+v, want built, mode and files in file order", child.Outputs)
 	}
 	out := f.Step("child").Out
-	if d := out["built"]; d == nil || d.Type != "string" || d.Description != "What was built." {
+	if d := out["built"]; d == nil || !slices.Equal(d.Schema.Types(), []string{"string"}) || d.Description != "What was built." {
 		t.Errorf("built %+v, want a string with the output's description", d)
 	}
-	if d := out["files"]; d == nil || d.Items["name"] == nil {
+	if d := out["files"]; d == nil || d.Schema.Items().Properties()[0].Name != "name" {
 		t.Errorf("files %+v, want the source's items", d)
 	}
 }
@@ -131,7 +138,7 @@ func TestLooprailOutputsFailToLoad(t *testing.T) {
 			name:   "parent goes over an output that is not a list",
 			child:  childWithOutputs,
 			parent: parent("\n[[step.use]]\nkind = \"shell\"\ndescription = \"Uses it.\"\nneeds = [\"child\"]\nfor_each = \"{{ steps.child.outputs.built }}\"\nrun = [\"true\"]\n"),
-			want:   `step.use.for_each: {{ steps.child.outputs.built }} is not a list`,
+			want:   `step.use.for_each: {{ steps.child.outputs.built }} is not an array`,
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -156,7 +163,7 @@ func TestLooprailOutputsThroughTwoLevels(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"leaf.toml": childWithOutputs,
 		"child.toml": `[metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "middle"
 
 [[step.leaf]]
@@ -196,8 +203,8 @@ func TestLooprailOutputsBeforeTheChildLoads(t *testing.T) {
 }
 
 func TestLooprailOutputsKeepJSONOrder(t *testing.T) {
-	f, err := Parse([]byte(`{"metadata": {"spec_version": "0.2.0", "name": "j"},
-"step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "outputs": {"x": {"type": "string", "description": "X."}}}},
+	f, err := Parse([]byte(`{"metadata": {"spec_version": "1.0.0", "name": "j"},
+"step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "outputs": {"x": {"description": "X.", "schema": {"type": "string"}}}}},
 "outputs": {"zed": {"description": "Z.", "from": "{{ steps.a.outputs.x }}"}, "alpha": {"description": "A.", "from": "{{ steps.a.outputs.x }}"}}}`), Source{Path: "j.json", JSON: true})
 	if err != nil {
 		t.Fatal(err)
@@ -207,15 +214,16 @@ func TestLooprailOutputsKeepJSONOrder(t *testing.T) {
 	}
 }
 
-func TestLooprailOutputsNeedSpec020(t *testing.T) {
-	old := strings.Replace(childWithOutputs, `spec_version = "0.2.0"`, `spec_version = "0.1.0"`, 1)
-	_, err := Parse([]byte(old), Source{Path: "child.toml"})
+func TestLooprailOutputsNeedTheirSpec(t *testing.T) {
+	laterSpec(t, "outputs")
+	_, err := Parse([]byte(childWithOutputs), Source{Path: "child.toml"})
 	got := sinceErrors(err)
-	want := "needs spec_version 0.2.0; this file declares 0.1.0"
+	want := "needs spec_version 1.0.1; this file declares 1.0.0"
 	if len(got) == 0 || got[0].Field != "outputs" || got[0].Msg != want {
-		t.Errorf("a 0.1.0 file with [outputs]: got %v, want outputs: %s", got, want)
+		t.Errorf("a 1.0.0 file with [outputs]: got %v, want outputs: %s", got, want)
 	}
-	if _, err := Parse([]byte(childWithOutputs), Source{Path: "child.toml"}); err != nil {
-		t.Errorf("a 0.2.0 file with [outputs]: %v", err)
+	newer := strings.Replace(childWithOutputs, `spec_version = "1.0.0"`, `spec_version = "1.0.1"`, 1)
+	if _, err := Parse([]byte(newer), Source{Path: "child.toml"}); err != nil {
+		t.Errorf("a 1.0.1 file with [outputs]: %v", err)
 	}
 }

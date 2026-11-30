@@ -21,8 +21,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // The two directions of a line: an event looprail writes, a reply it reads.
@@ -34,26 +32,28 @@ const (
 // Message is one line of the --std protocol, an event looprail writes or a
 // reply it reads, as PROTOCOL.md shows it.
 type Message struct {
-	Name      string  `json:"name"`
-	Direction string  `json:"direction"` // "event" or "reply"
-	When      string  `json:"when"`
-	Example   string  `json:"example"`
-	Fields    []Field `json:"fields"`
+	Name      string         `json:"name"`
+	Direction string         `json:"direction"` // "event" or "reply"
+	When      string         `json:"when"`
+	Example   string         `json:"example"`
+	Fields    []MessageField `json:"fields"`
+}
+
+// MessageField is one field of a line, as the protocol's tables document it.
+type MessageField struct {
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	Description string `json:"description,omitempty"`
 }
 
 // Field is one static input as the inputs event shows it: what a form needs
-// to ask for it. An input with no default is required. A Message's fields
-// use it too, with only a name, a type and a description.
+// to ask for it. An input with no default is required.
 type Field struct {
-	Name        string    `json:"name"`
-	Type        string    `json:"type"`
-	Description string    `json:"description,omitempty"`
-	Values      []string  `json:"values,omitempty"`
-	Min         *float64  `json:"min,omitempty"`
-	Max         *float64  `json:"max,omitempty"`
-	MinLength   *spec.Int `json:"min_length,omitempty"`
-	MaxLength   *spec.Int `json:"max_length,omitempty"`
-	Default     any       `json:"default,omitempty"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Default     any    `json:"default,omitempty"`
+	// Schema is the input's JSON Schema: its type and bounds.
+	Schema map[string]any `json:"schema,omitempty"`
 }
 
 // Doc describes one JSON field of a line: its type and what it holds.
@@ -197,14 +197,14 @@ func (e entry) message() (Message, error) {
 		names = append(names, k)
 	}
 	sort.Strings(names)
-	fields := make([]Field, len(names))
+	fields := make([]MessageField, len(names))
 	var missing []string
 	for i, k := range names {
 		doc := docs[k]
 		if doc.What == "" {
 			missing = append(missing, k)
 		}
-		fields[i] = Field{Name: k, Type: doc.Type, Description: doc.What}
+		fields[i] = MessageField{Name: k, Type: doc.Type, Description: doc.What}
 	}
 	if len(missing) > 0 {
 		return Message{}, fmt.Errorf("--std %s %s has no description for %s", e.direction, e.name, strings.Join(missing, ", "))

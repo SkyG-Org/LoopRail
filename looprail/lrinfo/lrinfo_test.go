@@ -12,14 +12,14 @@ func TestDescribeListsTheStaticInputs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wf.toml")
 	os.WriteFile(path, []byte(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "demo"
 description = "Does a thing."
 
 [inputs.static]
-slug = { type = "string", description = "The slug.", min_length = 1, max_length = 40 }
-count = { type = "int", description = "The count.", min = 1, max = 5, default = 2 }
-mode = { type = "enum", description = "The mode.", values = ["a", "b"], default = "a" }
+slug = { description = "The slug.", schema = { type = "string", minLength = 1, maxLength = 40 } }
+count = { description = "The count.", schema = { type = "integer", minimum = 1, maximum = 5 }, default = 2 }
+mode = { description = "The mode.", schema = { type = "string", enum = ["a", "b"] }, default = "a" }
 
 [inputs.derived]
 branch = "x-{{ inputs.slug }}"
@@ -38,9 +38,9 @@ run = ["echo {{ inputs.slug }}"]
 	}
 	got, _ := json.Marshal(w)
 	want := `{"Name":"demo","Description":"Does a thing.","Inputs":[` +
-		`{"name":"slug","type":"string","description":"The slug.","required":true,"min_length":1,"max_length":40},` +
-		`{"name":"count","type":"int","description":"The count.","required":false,"default":2,"min":1,"max":5},` +
-		`{"name":"mode","type":"enum","description":"The mode.","required":false,"default":"a","values":["a","b"]}],` +
+		`{"name":"slug","description":"The slug.","required":true,"schema":{"maxLength":40,"minLength":1,"type":"string"}},` +
+		`{"name":"count","description":"The count.","required":false,"default":2,"schema":{"maximum":5,"minimum":1,"type":"integer"}},` +
+		`{"name":"mode","description":"The mode.","required":false,"default":"a","schema":{"enum":["a","b"],"type":"string"}}],` +
 		`"Limits":[{"key":"agent.claude-agent-acp","max":2},{"key":"shell"}]}`
 	if string(got) != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
@@ -49,7 +49,7 @@ run = ["echo {{ inputs.slug }}"]
 
 func TestDescribeRefusesAnInvalidFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "wf.toml")
-	os.WriteFile(path, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"nope\"\ndescription = \"Runs a.\"\n"), 0o644)
+	os.WriteFile(path, []byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"nope\"\ndescription = \"Runs a.\"\n"), 0o644)
 	if _, err := Describe(path); err == nil || !strings.Contains(err.Error(), "kind") {
 		t.Fatalf("err = %v", err)
 	}

@@ -1,7 +1,15 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "fanout"
 description = "Lists the checks, runs each, and reports the ones that failed."
+
+[agents.reporter]
+lifetime = "step"
+
+[[agents.reporter.llm]]
+provider = "claude"
+command = ["claude-agent-acp"]
+model = "sonnet"
 
 [[step.list]]
 kind = "shell"
@@ -10,9 +18,15 @@ run = ["true"]
 
 [step.list.outputs]
 checks = {
-  type = "list",
   description = "The checks.",
-  items = { name = { type = "string" } }
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["name"],
+      properties = { name = { type = "string" } }
+    }
+  }
 }
 
 [[step.check]]
@@ -27,5 +41,5 @@ run = ["echo {{ each.name }}"]
 kind = "agent"
 description = "Writes the report of the failed checks."
 needs = ["check"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "reporter" }
 brief = "briefs/report.md"

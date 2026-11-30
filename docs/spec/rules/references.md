@@ -8,7 +8,7 @@ What a reference may name, and where it may appear. Every rule is in the [index 
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "api"
@@ -22,7 +22,7 @@ url = "https://example.com/{{ env.TOKEN.x }}"
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -34,7 +34,7 @@ run = ["echo {{ inputs }}"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -46,7 +46,7 @@ run = ["echo {{ vars.HOME }}"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -58,35 +58,49 @@ run = ["echo {{ inputs.title }}"]
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "x"
 [state.notes]
-type = "list"
 description = "What the steps noted."
-items = { text = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["text"], properties = { text = { type = "string" } } }
+}
 [state.last]
-type = "string"
 description = "The last note."
+schema = { type = "string" }
 [[step.note]]
 kind = "shell"
 description = "Notes what it found."
 run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
 state_update = { set = { last = "{{ outputs.title }}" } }
 [step.note.outputs]
-found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
-lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
-summary = { type = "string", description = "One line on it." }
+found = {
+  description = "What it found.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["text"], properties = { text = { type = "string" } } }
+  }
+}
+lines = {
+  description = "The lines it read.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["line"], properties = { line = { type = "integer" } } }
+  }
+}
+summary = { description = "One line on it.", schema = { type = "string" } }
 ```
 
 <a id="no-such-state"></a>**`no-such-state`**: A reference names a state entry the file's `[state]` does not declare. This file fails with `step.check.run[0]: {{ state.nope }}: no state is named "nope"`:
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "x"
 [state.passes]
-type = "int"
 description = "How many times the check ran."
+schema = { type = "integer" }
 [[step.check]]
 kind = "shell"
 description = "Runs the checks."
@@ -97,11 +111,11 @@ This file fails with `outputs.passes.from: {{ state.runs }}: no state is named "
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "x"
 [state.passes]
-type = "int"
 description = "How many times the check ran."
+schema = { type = "integer" }
 [[step.check]]
 kind = "shell"
 description = "Runs the checks."
@@ -125,34 +139,48 @@ run = ["echo {{ steps.a.outputs }}"]
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "x"
 [state.notes]
-type = "list"
 description = "What the steps noted."
-items = { text = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["text"], properties = { text = { type = "string" } } }
+}
 [state.last]
-type = "string"
 description = "The last note."
+schema = { type = "string" }
 [[step.note]]
 kind = "shell"
 description = "Notes what it found."
 run = ["echo {{ outputs.summary }}"]
 [step.note.outputs]
-found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
-lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
-summary = { type = "string", description = "One line on it." }
+found = {
+  description = "What it found.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["text"], properties = { text = { type = "string" } } }
+  }
+}
+lines = {
+  description = "The lines it read.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["line"], properties = { line = { type = "integer" } } }
+  }
+}
+summary = { description = "One line on it.", schema = { type = "string" } }
 ```
 
 <a id="state-ref-form"></a>**`state-ref-form`**: A state reference is not `state.<name>`: `state` on its own, or a reference past the entry. This file fails with `step.check.run[0]: {{ state }}: write a value of the state as state.<name>`:
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "x"
 [state.passes]
-type = "int"
 description = "How many times the check ran."
+schema = { type = "integer" }
 [[step.check]]
 kind = "shell"
 description = "Runs the checks."

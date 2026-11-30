@@ -6,10 +6,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
-var listDecl = &Decl{Type: "list"}
+var listDecl = typeDecl("array")
 
 // scope is what a step's references may see.
 type scope struct {
@@ -17,8 +18,10 @@ type scope struct {
 	each bool
 	// fields are what the items of the step's for_each list are known to
 	// hold, and closed is set when they hold nothing else.
-	fields map[string]*Decl
+	fields map[string]*Declaration
 	closed bool
+	// item is the schema of an item of the list, when it is known.
+	item *schema.Schema
 	// env is set in the request fields of an api or mcp step, the only
 	// place an env reference may go.
 	env bool
@@ -34,7 +37,7 @@ func (v *validator) refs(s *Step) {
 		e, err := tmpl.ParseWhen(s.When)
 		if err != nil {
 			v.errs = append(v.errs, atErr(s.Field+".when", "", err))
-		} else if t := v.exprType(sc, s.Field+".when", e); t != "" && t != "bool" {
+		} else if t := v.exprType(sc, s.Field+".when", e); t != "" && t != string(schema.KindBoolean) {
 			v.add(s.Field+".when", ruleWhenNotBool)
 		} else {
 			s.WhenExpr = e
@@ -83,12 +86,13 @@ func (v *validator) forEach(s *Step, sc *scope) {
 		sc.each = true
 		return
 	}
-	if d == nil || d.Type != "list" {
+	if d == nil || !isArray(d) {
 		v.add(field, ruleForEachList, r)
 		return
 	}
 	s.ForEachRef = &r
 	sc.each = true
+	sc.item = d.Schema.Items()
 	sc.fields, sc.closed = v.itemShape(r)
 }
 
@@ -110,7 +114,7 @@ func (v *validator) template(sc scope, field, text string) tmpl.Template {
 
 // ref checks that a reference resolves from the step and returns its
 // declaration when its type is known.
-func (v *validator) ref(sc scope, field string, r tmpl.Ref) (*Decl, bool) {
+func (v *validator) ref(sc scope, field string, r tmpl.Ref) (*Declaration, bool) {
 	d, err := v.resolve(sc, r)
 	if err != nil {
 		v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", err))
@@ -119,7 +123,7 @@ func (v *validator) ref(sc scope, field string, r tmpl.Ref) (*Decl, bool) {
 	return d, true
 }
 
-func (v *validator) resolve(sc scope, r tmpl.Ref) (*Decl, error) {
+func (v *validator) resolve(sc scope, r tmpl.Ref) (*Declaration, error) {
 	p := r.Parts
 	switch p[0] {
 	case "inputs":
@@ -141,22 +145,22 @@ func (v *validator) resolve(sc scope, r tmpl.Ref) (*Decl, error) {
 	return nil, ruleNamespace.Err(p[0])
 }
 
-func (v *validator) input(p []string) (*Decl, error) {
+func (v *validator) input(p []string) (*Declaration, error) {
 	if len(p) != 2 {
 		return nil, ruleInputForm.Err()
 	}
 	for i := range v.f.Static {
 		if v.f.Static[i].Name == p[1] {
-			return &v.f.Static[i].Decl, nil
+			return &v.f.Static[i].Declaration, nil
 		}
 	}
 	if slices.ContainsFunc(v.f.Derived, func(d Derived) bool { return d.Name == p[1] }) {
-		return &Decl{Type: "string"}, nil
+		return typeDecl("string"), nil
 	}
 	return nil, ruleNoSuchInput.Err(p[1])
 }
 
-func (v *validator) stepRef(sc scope, p []string) (*Decl, error) {
+func (v *validator) stepRef(sc scope, p []string) (*Declaration, error) {
 	if len(p) < 3 {
 		return nil, ruleStepRefForm.Err()
 	}
@@ -173,11 +177,11 @@ func (v *validator) stepRef(sc scope, p []string) (*Decl, error) {
 		}
 		switch p[2] {
 		case "status":
-			return &Decl{Type: "enum", Values: Statuses}, nil
+			return statusDecl(), nil
 		case "loops":
-			return &Decl{Type: "int"}, nil
+			return typeDecl("integer"), nil
 		case "accepted":
-			return &Decl{Type: "bool"}, nil
+			return typeDecl("boolean"), nil
 		}
 		return nil, ruleStepField.Err(p[2])
 	}
@@ -187,7 +191,7 @@ func (v *validator) stepRef(sc scope, p []string) (*Decl, error) {
 // stepOutput resolves steps.<name>.outputs, or one output of it. An output
 // of a looprail step whose looprail has not loaded is accepted, with no
 // declaration: LoadRuns checks it once the looprail loads.
-func stepOutput(target *Step, p []string) (*Decl, error) {
+func stepOutput(target *Step, p []string) (*Declaration, error) {
 	if target.ForEach != "" {
 		if len(p) > 3 {
 			return nil, ruleForEachOutputs.Err(p[1])
@@ -214,8 +218,8 @@ func describeOutputs(s *Step) string {
 	return strings.Join(sortedKeys(s.Out), ", ")
 }
 
-// exprType checks a when expression and returns its type: bool, string,
-// number, list, or "" when it is not known until the run.
+// exprType checks a when expression and returns its type: boolean, string,
+// number, array, object, or "" when it is not known until the run.
 func (v *validator) exprType(sc scope, field string, e tmpl.Expr) string {
 	switch e := e.(type) {
 	case tmpl.Lit:
@@ -228,21 +232,21 @@ func (v *validator) exprType(sc scope, field string, e tmpl.Expr) string {
 		return declType(d)
 	case tmpl.Not:
 		v.boolOperand(sc, field, "!", e.X)
-		return "bool"
+		return string(schema.KindBoolean)
 	case tmpl.Binary:
 		if e.Op == "&&" || e.Op == "||" {
 			v.boolOperand(sc, field, e.Op, e.L)
 			v.boolOperand(sc, field, e.Op, e.R)
-			return "bool"
+			return string(schema.KindBoolean)
 		}
 		v.compare(sc, field, e)
-		return "bool"
+		return string(schema.KindBoolean)
 	}
 	return ""
 }
 
 func (v *validator) boolOperand(sc scope, field, op string, e tmpl.Expr) {
-	if t := v.exprType(sc, field, e); t != "" && t != "bool" {
+	if t := v.exprType(sc, field, e); t != "" && t != string(schema.KindBoolean) {
 		v.add(field, ruleWhenOperand, op, article(t))
 	}
 }
@@ -262,11 +266,15 @@ func (v *validator) compare(sc scope, field string, e tmpl.Binary) {
 			continue
 		}
 		d, err := v.resolve(sc, ref.Ref)
-		if err != nil || d == nil || d.Type != "enum" {
+		if err != nil || d == nil {
 			continue
 		}
-		if s, ok := lit.Value.(string); ok && !slices.Contains(d.Values, s) {
-			v.add(field, ruleWhenEnum, s, ref.Ref, strings.Join(d.Values, ", "))
+		values, ok := d.Schema.Values()
+		if !ok {
+			continue
+		}
+		if s, ok := lit.Value.(string); ok && !hasValue(values, s) {
+			v.add(field, ruleWhenEnum, s, ref.Ref, strings.Join(valueTexts(values), ", "))
 		}
 	}
 }
@@ -276,19 +284,20 @@ func litType(v any) string {
 	case string:
 		return "string"
 	case bool:
-		return "bool"
+		return string(schema.KindBoolean)
 	}
 	return "number"
 }
 
-func declType(d *Decl) string {
-	switch d.Type {
-	case "string", "enum":
-		return "string"
-	case "int", "float":
-		return "number"
-	}
-	return d.Type
+func declType(d *Declaration) string {
+	return string(d.Schema.Kind())
+}
+
+// isArray tells whether a value of the declaration may be an array: its type is
+// array, or not known.
+func isArray(d *Declaration) bool {
+	k := d.Schema.Kind()
+	return k == schema.KindArray || k == schema.KindUnknown
 }
 
 type inputValues map[string]any
@@ -321,11 +330,13 @@ func (f *File) Derive(static map[string]any) (map[string]any, error) {
 // of a list output declare theirs with items, and the entries of a for_each
 // step hold its source's item fields plus its own outputs. The shape is
 // closed only when every field is declared.
-func (v *validator) itemShape(r tmpl.Ref) (map[string]*Decl, bool) {
+func (v *validator) itemShape(r tmpl.Ref) (map[string]*Declaration, bool) {
 	p := r.Parts
 	if p[0] == StateNamespace && len(p) == 2 {
-		if d := v.f.StateDecl(p[1]); d != nil && d.Items != nil {
-			return d.Items, true
+		if d := v.f.StateDecl(p[1]); d != nil {
+			if fields := itemFields(d.Schema); fields != nil {
+				return fields, true
+			}
 		}
 		return nil, false
 	}
@@ -334,16 +345,17 @@ func (v *validator) itemShape(r tmpl.Ref) (map[string]*Decl, bool) {
 	}
 	src := v.byName[p[1]]
 	if len(p) == 4 {
-		d := src.Out[p[3]]
-		if d == nil || d.Items == nil {
-			return nil, false
+		if d := src.Out[p[3]]; d != nil {
+			if fields := itemFields(d.Schema); fields != nil {
+				return fields, true
+			}
 		}
-		return d.Items, true
+		return nil, false
 	}
-	fields, closed := map[string]*Decl{}, false
+	fields, closed := map[string]*Declaration{}, false
 	if t, err := tmpl.Parse(src.ForEach); err == nil {
 		if ref, ok := t.Single(); ok {
-			var from map[string]*Decl
+			var from map[string]*Declaration
 			from, closed = v.itemShape(ref)
 			for k, d := range from {
 				fields[k] = d
@@ -352,6 +364,20 @@ func (v *validator) itemShape(r tmpl.Ref) (map[string]*Decl, bool) {
 	}
 	maps.Copy(fields, src.Out)
 	return fields, closed && !v.unloaded(r)
+}
+
+// itemFields lists the properties of the items of an array schema, or nil when
+// the items name none: no field is then known not to exist.
+func itemFields(arr *schema.Schema) map[string]*Declaration {
+	props := arr.Items().Properties()
+	if len(props) == 0 {
+		return nil
+	}
+	out := make(map[string]*Declaration, len(props))
+	for _, p := range props {
+		out[p.Name] = &Declaration{Schema: p.Schema}
+	}
+	return out
 }
 
 // unloaded tells whether r names a looprail step whose looprail has not
@@ -394,7 +420,7 @@ func (v *validator) outputFrom(field string, o *Output) {
 			v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", err))
 			return
 		}
-		o.Ref, o.Decl = r, d
+		o.Ref, o.Declaration = r, d
 		return
 	}
 	if !ok || r.Parts[0] != "steps" || len(r.Parts) < 3 || r.Parts[2] != "outputs" {
@@ -411,17 +437,17 @@ func (v *validator) outputFrom(field string, o *Output) {
 		v.errs = append(v.errs, atErr(field, "{{ "+r.String()+" }}: ", err))
 		return
 	}
-	o.Ref, o.Decl = r, d
+	o.Ref, o.Declaration = r, d
 }
 
 // outputDecls declares what each entry of [outputs] holds, as the looprail
 // step that runs the file reads it.
-func (f *File) outputDecls() map[string]*Decl {
-	out := map[string]*Decl{}
+func (f *File) outputDecls() map[string]*Declaration {
+	out := map[string]*Declaration{}
 	for _, o := range f.Outputs {
-		d := Decl{}
-		if o.Decl != nil {
-			d = *o.Decl
+		d := Declaration{}
+		if o.Declaration != nil {
+			d = *o.Declaration
 		}
 		d.Description = o.Description
 		out[o.Name] = &d
@@ -429,14 +455,17 @@ func (f *File) outputDecls() map[string]*Decl {
 	return out
 }
 
-func eachField(sc scope, p []string) (*Decl, error) {
+func eachField(sc scope, p []string) (*Declaration, error) {
 	if len(p) == 1 {
-		return nil, nil
+		if sc.item == nil {
+			return nil, nil
+		}
+		return &Declaration{Schema: sc.item}, nil
 	}
 	d, ok := sc.fields[p[1]]
 	switch {
 	case ok && len(p) > 2:
-		return nil, ruleEachFieldParts.Err(tmpl.QuoteName(p[1]), article(d.Type))
+		return nil, ruleEachFieldParts.Err(tmpl.QuoteName(p[1]), refTypeName(d.Schema))
 	case !ok && sc.closed:
 		return nil, ruleNoSuchItem.Err(p[1], strings.Join(sortedKeys(sc.fields), ", "))
 	}
@@ -469,4 +498,14 @@ func exprRefs(e tmpl.Expr) []tmpl.Ref {
 		return append(exprRefs(e.L), exprRefs(e.R)...)
 	}
 	return nil
+}
+
+// refTypeName names the type of a schema as a load message does: a string, a
+// number, a boolean, an array or an object, and the schema's own types when it
+// has no one kind.
+func refTypeName(s *schema.Schema) string {
+	if k := s.Kind(); k != schema.KindUnknown {
+		return article(string(k))
+	}
+	return s.TypeName()
 }

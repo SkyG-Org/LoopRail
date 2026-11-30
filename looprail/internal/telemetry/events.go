@@ -47,8 +47,6 @@ type ErrorClass string
 const (
 	ClassInvalidInvocation ErrorClass = "invalid_invocation"
 	ClassInvalidFile       ErrorClass = "invalid_file"
-	ClassHarnessMissing    ErrorClass = "harness_missing"
-	ClassModelRefused      ErrorClass = "model_refused"
 	ClassStepFailed        ErrorClass = "step_failed"
 	ClassMCPToolError      ErrorClass = "mcp_tool_error"
 	ClassRunDirUnreadable  ErrorClass = "run_dir_unreadable"
@@ -89,8 +87,6 @@ func ErrorClasses() []ErrorClassInfo {
 	return []ErrorClassInfo{
 		{Class: ClassInvalidInvocation, When: "A command, flag, argument, --set or inputs were wrong, the looprail file could not be read, or run had no terminal for its UI."},
 		{Class: ClassInvalidFile, When: "run or validate found a looprail file not valid, with each spec rule it breaks in rule."},
-		{Class: ClassHarnessMissing, When: "A harness an agent step names did not start, so the run did not."},
-		{Class: ClassModelRefused, When: "A harness does not offer the model an agent step asks for, so the run did not start."},
 		{Class: ClassStepFailed, When: "A step failed the run, with its kind in kind."},
 		{Class: ClassMCPToolError, When: "An MCP tool call failed, once per tool and session, with the tool in where."},
 		{Class: ClassRunDirUnreadable, When: "status could not find or read a run folder."},

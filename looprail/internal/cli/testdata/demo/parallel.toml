@@ -1,14 +1,21 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parallel"
 description = "A dummy parallel looprail for trying the live page: a haiku agent splits one request into six sub-asks, each runs through two agent steps and a shell gate at once, and one gate fails on purpose so a person has to step in. Needs claude-agent-acp, and costs 13 small haiku turns."
 
 # Run it with: looprail-dev demo parallel
 
+[agents.splitter]
+lifetime = "step"
+
+[[agents.splitter.llm]]
+provider = "claude"
+model = "haiku"
+
 [inputs.static]
 request = {
-  type = "string",
   description = "What the person asked the house.",
+  schema = { type = "string" },
   default = "Get the house ready for a movie night: dim the living room, close the blinds, start the TV, lock up, set the thermostat, and start the popcorn maker."
 }
 
@@ -18,21 +25,29 @@ max_parallel = 3
 [[step.split]]
 kind = "agent"
 description = "Haiku splits the request into six sub-asks."
-agent = { command = ["claude-agent-acp"], model = "haiku" }
+agent = { name = "splitter" }
 brief = "split.md"
 on_fail = "split"
 max_loops = 2
 
 [step.split.outputs]
 count = {
-  type = "int",
   description = "How many sub-asks there are, at least 5.",
-  min = 5
+  schema = { type = "integer", minimum = 5 }
 }
 items = {
-  type = "list",
   description = "The sub-asks, numbered from 1.",
-  items = { id = { type = "int" }, ask = { type = "string", min_length = 1 } }
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["id", "ask"],
+      properties = {
+        id = { type = "integer" },
+        ask = { type = "string", minLength = 1 }
+      }
+    }
+  }
 }
 
 [[step.each]]

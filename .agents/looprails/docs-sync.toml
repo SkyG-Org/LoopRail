@@ -5,22 +5,20 @@
 [metadata]
 name = "docs_sync"
 description = "Checks a checkout's change since it left main against the docs, updates the ones it makes out of date and regenerates the generated ones."
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true
 
 [inputs.static]
 worktree = {
-  type = "string",
   description = "The checkout that holds the change, relative to the directory looprail runs in.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = "."
 }
 remote = {
-  type = "string",
   description = "The remote branch the change merges into, where the diff starts from.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = "origin/main"
 }
 
@@ -88,13 +86,19 @@ agent = { name = "operator" }
 # ===============
 #
 [state.changes]
-type = "list"
 description = "The doc changes the investigator found the change needs, each with a title and a body."
-items = { title = { type = "string" }, body = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
 
 [state.done]
-type = "list"
 description = "What each updater changed in the docs, one entry per doc change."
+schema = { type = "array" }
 
 # ===============
 # Actual Loop
@@ -110,8 +114,8 @@ run = [
 ]
 outputs = {
   diff = {
-    type = "string",
-    description = "The diff of the worktree against the commit where it left main."
+    description = "The diff of the worktree against the commit where it left main.",
+    schema = { type = "string" }
   }
 }
 
@@ -124,11 +128,17 @@ agent = { name = "investigator" }
 brief = "briefs/docs-investigate.md"
 outputs = {
   changes = {
-    type = "list",
     description = "The doc changes needed, each with a title and a body; empty when the docs are current.",
-    items = {
-      title = { type = "string", min_length = 1 },
-      body = { type = "string", min_length = 1 }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body"],
+        properties = {
+          title = { type = "string", minLength = 1 },
+          body = { type = "string", minLength = 1 }
+        }
+      }
     }
   }
 }
@@ -144,9 +154,8 @@ agent = { name = "updater" }
 brief = "briefs/docs-update.md"
 outputs = {
   done = {
-    type = "string",
     description = "What the updater changed in the docs.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   }
 }
 state_update = { append = [{ done = "{{ outputs.done }}" }] }

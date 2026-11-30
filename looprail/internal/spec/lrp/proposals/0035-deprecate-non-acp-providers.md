@@ -2,7 +2,7 @@
 lrp: 35
 title: Deprecate the non-ACP providers
 author: Ariel Sosnovsky
-status: implemented
+status: superseded
 type: change
 since: 0.10.0
 supersedes:
