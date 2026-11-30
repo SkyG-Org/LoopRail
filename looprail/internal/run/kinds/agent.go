@@ -53,7 +53,11 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("brief: %w", err)}
 	}
-	prompt := Prompt(t.Step, brief, failure) + StatePrompt(t) + AskPrompt(t) + RetryPrompt(t.Retry)
+	answered, err := AnsweredPrompt(t)
+	if err != nil && t.Output != nil {
+		fmt.Fprintf(t.Output, "looprail: step %s: reading the questions answered before: %v\n", t.Step.Name, err)
+	}
+	prompt := Prompt(t.Step, brief, failure) + StatePrompt(t) + AskPrompt(t) + answered + RetryPrompt(t.Retry)
 	if err := os.WriteFile(filepath.Join(t.Dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
 		return engine.Result{Err: err}
 	}
