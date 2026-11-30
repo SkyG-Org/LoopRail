@@ -11,7 +11,7 @@
 document.addEventListener('DOMContentLoaded', async function () {
  const snap = window.testSnapshot;
  const text = e => (e ? e.textContent : '').replace(/\s+/g, ' ').trim();
- const isFailure = r => r.kind === 'question' && !r.about && !!(r.failure || (r.choices || []).length);
+ const isFailure = r => r.kind === 'question' && !r.about && !!r.failure;
  const stops = el => $$('.rl-item[data-path]', el);
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');

@@ -4,14 +4,15 @@ This page covers the routes the server of `run --web` and `status --web` answers
 
 ## Routes
 
-The server answers four routes under the address, and any other is status 404:
+The server answers five routes under the address, and any other is status 404:
 
 | Route | What it is |
 | --- | --- |
 | `GET <address>` | The page. |
 | `GET <address>events` | The run's state, then each change, as server-sent events. |
-| `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control`, `operator` or `title`. |
-| `GET <address>content?of=<what>` | What the events point to: `search`, a page of the log records; `note`, the operator's note; `transcript` and `lines`, a turn's; `output`, a shell step's `output.log`; `brief`, a brief the design names; `state`, what a step run saw of the [run state](glossary.md#run-state) at its start. |
+| `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control`, `operator` or `title`. `values` names the inputs form's texts or, for an agent's question, its answer in the question kind's shape: the server checks it first, one that does not fit is 422 with `errors` per field and never reaches the run, and `{"action": "decline"}` leaves the answer to the agent. |
+| `POST <address>upload?id=<question>&name=<file name>` | A file a person sends with their answer to the open agent's question `<question>`, posted as `application/octet-stream`. It is stored under the run folder's `questions/<question>/`, its name made safe and numbered when taken and over 20 MiB refused, and answered with `{"ok": true, "files": [...]}`, the names of every file uploaded for the question so far; the question's answer then carries the stored paths in `files`. It is refused from another site as a reply is, any other content type is 403, a question that is not an open agent's question is 409, and a file the store refuses is 422. |
+| `GET <address>content?of=<what>` | What the events point to: `search`, a page of the log records; `note`, the operator's note; `transcript` and `lines`, a turn's; `output`, a shell step's `output.log`; `brief`, a brief the design names; `state`, what a step run saw of the [run state](glossary.md#run-state) at its start; `attachment`, a file an open agent's question shows. |
 
 - A reloaded page gets the whole state, then live changes. That holds the run's design, its last 10 log records, and each new one comes as a `record` event. The page follows a search by the records it hears.
 - For a looprail that declares [run state](glossary.md#run-state), or runs one that does, the page also gets `states`: the state of each run that has one, the run's own and that of each run of a looprail step and of its items. Each starts or changes as a `state` event. One holds the run's `key`, the `loop_path` of its [`state` events](../looprail/PROTOCOL.md#events), and `prefix`, the prefix its steps show under; `values`, the whole state now; `changes`, how many changes it had since the run started; `entries`, each entry a step changed, with its count of changes, the steps seen writing it and its last change; and `units`, each run of a step or an item that changed it, with its changes by entry. A looprail step that runs again starts a new run, with a new key, from the defaults. Every other run sends none.
@@ -36,6 +37,7 @@ The server answers four routes under the address, and any other is status 404:
 - The confirmation of a new run is answered as `{"reply": "answer", "id": "confirm", "confirm": {"start": true, "inputs": {"name": "text"}, "models": {"agent": 1}, "limits": {"key": "4"}, "kinds": {"agent": "10"}}}`, a model its index or `null` for Failover, and `"start": false` cancels the run. A field it leaves out keeps what the confirmation showed. A wrong value is status 422 with `{"errors": [{"field": "...", "msg": "..."}]}`, the field an input's name, `models.<agent>`, `limits.<key>` or `kinds.<kind>`.
 - A control is `{"reply": "control", "action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.
 - `GET <address>content?of=output&step=<name>` answers a shell step's whole `output.log` as `{"output": "..."}`, with `&item=<n>` an item's, `content?of=brief&path=<path>` a brief the design names as `{"brief": "..."}`, and `content?of=state&path=<start_state>` the `start-state.json` a step event named in `start_state` as `{"state": {...}}`, what that run of the step, or of an item, saw at its start. Each is status 404 for a file the run does not name.
+- `GET <address>content?of=attachment&id=<question>&index=<n>` answers the file the open agent's question shows at index `n`, read from the path the question holds, so a `path` the page sends is never read. An image goes out in place with its media type, any other file as `application/octet-stream` with a download disposition. It is status 404 once the question closed, for an index out of range, and for a question that is not an agent's.
 
 ## The operator's replies and content
 
