@@ -35,5 +35,5 @@ Update the matching doc in the same change. The `looprail-docs` skill says which
 
 A task can need what you must not do alone, such as a change to the looprail file format that no LRP specifies ("Behaviour you must not break" in `AGENTS.md`).
 
-- Implement nothing. Set your `blocked` output to what you need and why, change nothing else, and end your step. The run then asks a person, and your next round gets their answer, as your brief says.
-- A person's answer settles the question. Follow it, and set `blocked` back to empty unless you need something else.
+- Implement nothing, and change nothing else. When your brief declares a `blocked` output, set it to what you need and why, and end your step: the run then asks a person, and your next round gets their answer, as your brief says. Their answer settles the question: follow it, and set `blocked` back to empty unless you need something else.
+- When your brief declares no `blocked` output, fail the step with what you need and why instead, which asks a person through the failure.
