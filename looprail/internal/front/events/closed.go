@@ -10,12 +10,12 @@ type Closed struct {
 func init() {
 	register(entry{
 		order: 55, name: "closed", direction: DirEvent,
-		when:    "A question no longer waits: an answer that carries an id answered it, or the run stopped waiting for it, as when the run is cancelled or killed. An answer without an id is followed by none, so a client that sends no id reads the events it always has. A later answer to it gets not waiting.",
+		when:    "A question no longer waits: an answer that carries an id, or any answer to an agent's question, answered it, or the run stopped waiting, as when the run is cancelled or killed. An answer without an id to any other question is followed by none, so a client that sends no id reads the events it always has. A later answer to it gets not waiting.",
 		example: Closed{Event: "closed", ID: "q3", Reply: "r2"},
 		fields: map[string]Doc{
 			"event": {Type: "string", What: "Always closed."},
 			"id":    {Type: "string", What: "The question's id."},
-			"reply": {Type: "string", What: "The id the answer that answered it carried. Absent when the run stopped waiting for it."},
+			"reply": {Type: "string", What: "The id the answer that answered it carried. Absent when the run stopped waiting for it, or when the answer that closed an agent's question carried none."},
 		},
 	})
 }
