@@ -1,0 +1,51 @@
+[metadata]
+name = "auto_fixes"
+description = "Runs every auto-fix group at once: formats the code, tidies go.mod and regenerates the generated files."
+spec_version = "1.0.0"
+
+[config]
+enable_nix = true
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+[inputs.static]
+worktree = {
+  description = "The checkout to fix, relative to the directory looprail runs in.",
+  schema = { type = "string", minLength = 1 },
+  default = "."
+}
+
+[[step.list]]
+kind = "shell"
+description = "Lists the auto-fix groups to run."
+cwd = "{{ inputs.worktree }}"
+run = ["looprail-dev auto-fix list > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  groups = {
+    description = "The auto-fix groups, by name.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["name"],
+        properties = { name = { type = "string" } }
+      }
+    }
+  }
+}
+
+[[step.fix]]
+kind = "shell"
+description = "Runs the fixers of one group, one after another."
+needs = ["list"]
+cwd = "{{ inputs.worktree }}"
+for_each = "{{ steps.list.outputs.groups }}"
+run = ["looprail-dev auto-fix {{ each.name }}"]

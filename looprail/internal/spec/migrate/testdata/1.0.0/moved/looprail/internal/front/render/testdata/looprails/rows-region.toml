@@ -1,0 +1,32 @@
+[metadata]
+spec_version = "1.0.0"
+name = "rows-region"
+description = "One region: lists its zones and rolls out to each."
+
+[inputs.static]
+region = { description = "The region.", schema = { type = "string" } }
+
+[[step.zones]]
+kind = "shell"
+description = "Lists the zones."
+run = ["true"]
+
+[step.zones.outputs]
+zones = {
+  description = "The zones.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["region", "zone"],
+      properties = { region = { type = "string" }, zone = { type = "string" } }
+    }
+  }
+}
+
+[[step.zone]]
+kind = "looprail"
+description = "Rolls out to one zone."
+looprail = "rows-zone.toml"
+needs = ["zones"]
+for_each = "{{ steps.zones.outputs.zones }}"
