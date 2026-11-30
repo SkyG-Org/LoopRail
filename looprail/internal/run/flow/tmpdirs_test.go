@@ -13,16 +13,13 @@ import (
 )
 
 func TestTmpdirsReachShellStepsAndChildrenAndAreRemoved(t *testing.T) {
-	home, err := os.UserHomeDir()
+	// Steps see the folders through a short link, so the cache's own path
+	// may be as long as a test folder's.
+	cache := t.TempDir()
+	resolved, err := filepath.EvalSymlinks(cache)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The path of a temp folder must be short, which a test folder's is not.
-	cache, err := os.MkdirTemp(filepath.Join(home, ".cache"), "t")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(cache) })
 	t.Setenv("XDG_CACHE_HOME", cache)
 	out := t.TempDir()
 	dir := writeLooprails(t, map[string]string{
@@ -47,7 +44,7 @@ GOCACHE = { max_size = "1KB", on_full = "fail" }
 [[step.a]]
 kind = "shell"
 description = "Shows the folders, and leaves a file."
-run = ["echo \"$TMPDIR|$PRIV|$GOCACHE|$(ls -A $TMPDIR | wc -l)\" > %[1]s/a.out", "touch $TMPDIR/left"]
+run = ["echo \"$TMPDIR|$PRIV|$GOCACHE|$(ls -A $TMPDIR | wc -l)|$(cd $TMPDIR && pwd -P)\" > %[1]s/a.out", "touch $TMPDIR/left"]
 [[step.child]]
 kind = "looprail"
 description = "Runs the child."
@@ -86,8 +83,8 @@ run = ["head -c 2000 /dev/zero > $GOCACHE/big"]
 		return strings.Split(strings.TrimSpace(string(b)), "|")
 	}
 	a, c := read("a.out"), read("child.out")
-	if a[0] == "" || a[1] == "" || a[0] == a[1] || a[0] == a[2] || a[3] != "0" || !strings.HasPrefix(a[0], cache) {
-		t.Errorf("a saw %v: want two different folders under %s, the first empty", a, cache)
+	if a[0] == "" || a[1] == "" || a[0] == a[1] || a[0] == a[2] || a[3] != "0" || !strings.HasPrefix(a[4], resolved+string(filepath.Separator)) {
+		t.Errorf("a saw %v: want two different folders under %s, the first empty", a, resolved)
 	}
 	if c[0] != a[0] || c[1] != "" || c[2] != a[2] || c[3] == "" {
 		t.Errorf("the child saw %v; want the parent's shared folders, not PRIV, and its own CHILDONLY", c)

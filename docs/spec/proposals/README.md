@@ -43,7 +43,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 
 ## Migration guides
 
-A file moves to a new major version by hand, with the guide of each breaking version between its own and the one it moves to.
+A file moves to a new major version by the guide of each breaking version between its own and the one it moves to. A guide marks each step automatic, which a migrator makes, or by hand, which the author makes.
 
 | Guide | From | To | LRPs | `page` |
 |---|---|---|---|---|
