@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -246,6 +247,26 @@ type request struct {
 	Failure *events.Failure `json:"failure,omitempty"`
 	// About is a question's about no step, as operator_queue.
 	About string `json:"about,omitempty"`
+	// Source is agent for a question a step's agent asks, which the rest
+	// of these describe: Prompt is its ask without the text that tells a
+	// client that reads only ask how to answer, QuestionKind the shape of
+	// its answer, with Options, Form and Default, Attachments the files it
+	// shows, Proposal the answer the run's operator proposes and Uploads
+	// the names of the files a person sent with the answer so far.
+	Source       string           `json:"source,omitempty"`
+	Prompt       string           `json:"prompt,omitempty"`
+	QuestionKind string           `json:"question_kind,omitempty"`
+	Options      []events.Option  `json:"options,omitempty"`
+	Form         []formField      `json:"form,omitempty"`
+	Default      any              `json:"default,omitempty"`
+	Attachments  []attachmentView `json:"attachments,omitempty"`
+	Proposal     *events.Proposal `json:"proposal,omitempty"`
+	Uploads      []string         `json:"uploads,omitempty"`
+
+	// question is an agent's question as askhuman checks an answer to it,
+	// and attached the paths of the files it shows.
+	question *askhuman.Request
+	attached []string
 
 	// errorsOf are the ids of the replies Errors answer, and inputs the
 	// inputs form's fields, each with the schema the text a person types is
@@ -548,6 +569,7 @@ func (w *Web) changedRequests(run *model.Run) {
 	for _, r := range w.requests {
 		if !open[r.ID] {
 			delete(w.sent, "request "+r.ID)
+			delete(w.uploads, r.ID)
 			w.broadcast(message{Type: "closed", ID: r.ID})
 		}
 	}
@@ -561,6 +583,10 @@ func (w *Web) requestOf(r *model.Request) *request {
 		Dir: r.Dir, Saved: r.Saved, Finished: r.Finished, Why: r.Why}
 	if r.Kind == model.KindConfirm {
 		w.confirmOf(v, r)
+		return v
+	}
+	if r.Kind == model.KindQuestion && r.Source == events.SourceAgent {
+		w.askedOf(v, r)
 		return v
 	}
 	if r.Kind != model.KindInputs {

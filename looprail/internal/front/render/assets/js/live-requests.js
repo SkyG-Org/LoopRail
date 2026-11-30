@@ -3,8 +3,10 @@
 // per failed step that the run waits on (its step, its error on one line,
 // a chip for where the run's operator is with it, and Open), and a card per
 // other open request: the review of a new run, which live-confirm.js
-// draws, the inputs form, a step's question, a checkpoint to continue
-// from, or a run to proceed with. A row opens the failure modal
+// draws, the inputs form, a step's question (a button per choice it
+// offers, and a question a step's agent asks as live-ask.js draws it), a
+// checkpoint to continue from, or a run to proceed with. Only a question
+// that carries its failure is a failure. A row opens the failure modal
 // of live-failure.js, which also opens on its own when a failure arrives
 // that the page has not seen and no modal is open; while failures are open
 // the tab's title starts with "(<n>) failed ·". looprail-answer for the path
@@ -57,15 +59,21 @@
     return p;
   }
 
-  // A failure is a question that carries its failure or its choices; the
-  // wording of ask never decides it. A question about no step, such as the
-  // operator's once the run ended with turns queued, is none.
-  function isFailure(r) { return r.kind === 'question' && !r.about && (!!r.failure || Array.isArray(r.choices)); }
+  // A failure is a question that carries its failure, as the TUI has it;
+  // its choices and the wording of ask never decide it. A question about no
+  // step, such as the operator's once the run ended with turns queued, is
+  // none.
+  function isFailure(r) { return r.kind === 'question' && !r.about && !!r.failure; }
   function isOperatorQueue(r) { return r.kind === 'question' && r.about === 'operator_queue'; }
 
   // askedBy names who asks a question: the operator, or the step.
   function askedBy(r, said) { return isOperatorQueue(r) ? el('p', 'lrq-from', 'The run ended, and its operator ' + said) : stepLink(r, said); }
   function answerable(r) { return !r.elsewhere; }
+  function asks() { var a = window.looprailAsk; return a || null; }
+  function isAgent(r) { return !!asks() && asks().is(r); }
+  // choicesOf are a step's question's usable choices.
+  function choicesOf(r) { return (Array.isArray(r.choices) ? r.choices : []).filter(function (c) { return typeof c === 'string' && c !== ''; }); }
+  function capital(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
   function textBox(label, holder) {
     var id = 'lrq-box-' + (++seq), lab = el('label', 'lrq-label', label), ta = el('textarea', 'lrq-box');
@@ -149,13 +157,20 @@
       e.append(el('p', 'lrq-text lrq-where', 'Answer it where the run was started: this page only follows the run.'));
       return;
     }
+    if (isAgent(r)) { asks().fill(c); return; }
     if (isOperatorQueue(r)) {
       e.append(askedBy(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
       (r.choices || []).forEach(function (c, i) { acts.append(button(c === 'finish' ? 'Finish the turns' : c === 'close' ? 'Close the run' : c, i === 0 ? 'primary' : '', 'action', c)); });
     } else if (r.kind === 'question') {
       e.append(stepLink(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
-      textBox('Your answer', e);
-      acts.append(button('Send the answer', 'primary', 'submit'));
+      var picks = choicesOf(r);
+      if (picks.length) {
+        textBox('A note with your choice (optional)', e);
+        picks.forEach(function (p, i) { acts.append(button(capital(p), i === 0 ? 'primary' : '', 'action', p)); });
+      } else {
+        textBox('Your answer', e);
+        acts.append(button('Send the answer', 'primary', 'submit'));
+      }
     } else if (r.kind === 'checkpoint') {
       var from = el('p', 'lrq-from', 'A checkpoint is in ');
       from.append(el('code', '', r.dir || ''));
@@ -277,7 +292,9 @@
       var values = {};
       (c.fields || []).forEach(function (x) { values[x.f.name] = x.input.value; });
       post(c, { values: values }, c.el.querySelector('button[type="submit"]'));
-    } else if (c.r.kind === 'question' && answerable(c.r)) {
+    } else if (isAgent(c.r)) {
+      asks().submit(c);
+    } else if (c.r.kind === 'question' && answerable(c.r) && !choicesOf(c.r).length) {
       post(c, { text: textIn(c.el) }, c.el.querySelector('button[type="submit"]'));
     }
   }
@@ -300,11 +317,12 @@
   // typed and shows the errors it carries; another card is drawn again and
   // keeps the text in its box.
   function update(c, r) {
-    var kindWas = c.r.kind, answerableWas = answerable(c.r);
+    var old = c.r, kindWas = c.r.kind, answerableWas = answerable(c.r);
     c.r = r;
     if (r.kind === 'inputs' && kindWas === 'inputs') { showErrors(c, r.errors, false); return false; }
     if (r.kind === 'confirm' && kindWas === 'confirm' && window.looprailConfirm && c.cf) { window.looprailConfirm.update(c, r); return false; }
-    if (r.kind !== kindWas || answerable(r) !== answerableWas) return true;
+    if (r.kind !== kindWas || answerable(r) !== answerableWas || isAgent(r) !== isAgent(old)) return true;
+    if (isAgent(r)) { c.r = old; asks().update(c, r); return false; }
     var text = textIn(c.el);
     fill(c);
     var ta = c.el.querySelector('textarea.lrq-box');
@@ -348,7 +366,10 @@
     if (!c || b.disabled) return;
     e.preventDefault();
     if (b.dataset.lrq === 'continue') post(c, { continue: b.dataset.value === 'true' }, b);
-    else if (b.dataset.lrq === 'action') post(c, { action: b.dataset.value }, b);
+    else if (b.dataset.lrq === 'action') {
+      var note = textIn(c.el).trim();
+      post(c, note ? { action: b.dataset.value, text: note } : { action: b.dataset.value }, b);
+    }
   });
 
   document.addEventListener('submit', function (e) {
@@ -421,6 +442,7 @@
     list = el('div', 'lrq-list');
     box.append(bar, heading, list);
     if (window.looprailConfirm) window.looprailConfirm.use(function (id) { return cards.get(id); });
+    if (asks()) asks().use(function (id) { return cards.get(id); }, stepLink);
     live.onPaint(paint);
     live.onOperator(paint);
     if (failing()) failing().onChange(paint);
