@@ -33,10 +33,23 @@ var (
 )
 
 // Ended reads every event of the run in dir, whose runner is gone, into a
-// model of the run, which End writes the end of.
+// model of the run, which End writes the end of. A run that ended at the
+// offer to update the files, cancelled or with steps left by hand, keeps
+// the offer open in the model, which the end of a run otherwise closes, so
+// End can say so.
 func Ended(ctx context.Context, dir string) (*runmodel.Run, error) {
 	var run *runmodel.Run
-	err := attach.Attach(ctx, dir, attach.Adapt(ender{keep: func(r *runmodel.Run) { run = r }}))
+	keep := func(r *runmodel.Run) {
+		if run == nil {
+			run = r
+			return
+		}
+		if offer := run.Request(runmodel.KindMigrate); offer != nil && r.Exit != nil && r.Request(runmodel.KindMigrate) == nil {
+			r.Requests = append(r.Requests, offer)
+		}
+		run = r
+	}
+	err := attach.Attach(ctx, dir, attach.Adapt(ender{keep: keep}))
 	if run == nil {
 		run = runmodel.New()
 	}
@@ -63,6 +76,9 @@ func End(out io.Writer, run *runmodel.Run, exit int, color bool) {
 	var b strings.Builder
 	if lines := endSteps(run, paint); len(lines) > 0 {
 		b.WriteString("\n" + strings.Join(lines, "\n") + "\n")
+	}
+	if r := run.Request(runmodel.KindMigrate); r != nil && r.Migrate != nil {
+		b.WriteString(endOffer(r.Migrate, paint))
 	}
 	for _, e := range run.Errors {
 		b.WriteString(paint(term.Red, "looprail: "+runError(e)) + "\n")
@@ -111,6 +127,23 @@ func endSteps(run *runmodel.Run, paint func(code, text string) string) []string 
 		}
 	}
 	return out
+}
+
+// endOffer says the run ended at the offer to update the files: cancelled,
+// with nothing written, or stopped with steps left by hand, each place
+// named with its step of the guide.
+func endOffer(m *events.Migrate, paint func(code, text string) string) string {
+	if !m.ByHand() {
+		return "\n" + paint(term.Yellow, "looprail: the offer to update "+offerFiles(m)+" was cancelled: nothing was written and no step ran") + "\n"
+	}
+	var b strings.Builder
+	b.WriteString("\n" + paint(term.Yellow, "looprail: the run ended at the offer to update "+offerFiles(m)+": no step ran, and these places are left by hand:") + "\n")
+	for _, f := range m.Files {
+		for _, pl := range f.Places {
+			b.WriteString("  " + f.Path + ": " + placeText(pl) + "\n")
+		}
+	}
+	return b.String()
 }
 
 // runError says what an error event of the run says.

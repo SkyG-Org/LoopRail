@@ -43,6 +43,7 @@ var boxKeys = [][2]string{
 	{"enter", "confirm a choice, go to the next field, send"},
 	{"1-9", "pick a choice by its number, or tick an agent's option"},
 	{"y/n", "answer an agent's yes or no question"},
+	{"u/d/c", "update the files before the run, show their diff, or cancel"},
 	{keyDecline, "let the agent decide its question"},
 	{keyProposal, "answer an agent's question with the operator's proposal"},
 	{keyAddFile, "add a file to send with an agent's answer"},
