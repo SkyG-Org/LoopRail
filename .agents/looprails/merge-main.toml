@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "merge_main"
-description = "Commits the work and merges origin/main in when main moved, checks a clean merge, and commits it or hands back what the coder must fix."
+description = "Commits the work and merges origin/main in when main moved, checks a clean merge, and commits it or hands back what the coder must fix; with resolve, has the coder fix it and commits the finished merge instead."
 spec_version = "1.0.0"
 
 [config]
@@ -25,6 +25,16 @@ remote = {
   description = "The remote branch merged in, origin/main unless the change merges into another branch.",
   schema = { type = "string", minLength = 1 },
   default = "origin/main"
+}
+resolve = {
+  description = "Whether the coder fixes what the merge leaves, its conflicts and the checks it broke, until the merge is committed, instead of handing it back.",
+  schema = { type = "boolean" },
+  default = false
+}
+task = {
+  description = "The change the branch makes, which the coder keeps in mind while it fixes the merge; needed with resolve.",
+  schema = { type = "string" },
+  default = ""
 }
 
 # ===============
@@ -57,6 +67,17 @@ schema = {
       status = { type = "string", enum = ["passed", "failed"] },
       report = { type = "string" }
     }
+  }
+}
+
+[state.feedback]
+description = "What the coder must fix in the open merge, from the last settle, each with a title and a body; empty once the merge is committed."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
   }
 }
 
@@ -128,7 +149,51 @@ outputs = {
     }
   }
 }
+state_update = { set = { feedback = "{{ outputs.feedback }}" } }
+
+[[step.resolve-round]]
+kind = "shell"
+description = "With resolve, hands the coder the task, the checkout and what settle left; otherwise, or when settle left nothing, hands it nothing."
+needs = ["settle"]
+run = [
+  '''jq --argjson resolve {{ inputs.resolve }} --arg task {{ inputs.task }} --arg worktree {{ inputs.worktree }} '{items: (if ($resolve | not) or (.feedback | length) == 0 then [] elif $task == "" then error("resolve needs the task.") else [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n"))}] end)}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+]
+outputs = {
+  items = {
+    description = "One item with the task, the checkout and settle's feedback, which implement takes as inputs; empty without resolve or when settle left none.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "feedback"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          feedback = { type = "string" }
+        }
+      }
+    }
+  }
+}
+
+[[step.resolve]]
+kind = "looprail"
+description = "The coder fixes what the merge left, until every check passes, and leaves the merge open."
+needs = ["resolve-round"]
+for_each = "{{ steps.resolve-round.outputs.items }}"
+looprail = ".agents/looprails/implement.toml"
+
+[[step.resolved]]
+kind = "shell-gate"
+description = "Passes without resolve, or once settle left nothing, and otherwise sends the run back to merge, which commits the merge the coder finished."
+needs = ["resolve"]
+run = [
+  "test {{ inputs.resolve }} = false || test \"$(jq '.feedback | length' \"$LOOPRAIL_STATE\")\" = 0"
+]
+accept_exit = [0]
+on_fail = "merge"
+max_loops = 3
 
 [outputs.feedback]
-description = "What the coder must fix in the open merge, each with a title and a body; empty when the merge was committed or there was none."
+description = "What the coder must fix in the open merge, each with a title and a body; empty when the merge was committed or there was none. With resolve it is always empty, since the run fails when the coder cannot finish the merge."
 from = "{{ steps.settle.outputs.feedback }}"
