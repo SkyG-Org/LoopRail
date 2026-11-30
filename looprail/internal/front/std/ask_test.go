@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -182,7 +183,7 @@ func TestARevisedQuestionIsSentAgainAndTakesFix(t *testing.T) {
 	}
 
 	io.WriteString(in, `{"answer":"q1","action":"fix","text":"cp testdata/g.json .tmp/"}`+"\n")
-	if a := <-got; a != (engine.Answer{Action: engine.ActionFix, Text: "cp testdata/g.json .tmp/"}) {
+	if a := <-got; !reflect.DeepEqual(a, engine.Answer{Action: engine.ActionFix, Text: "cp testdata/g.json .tmp/"}) {
 		t.Errorf("answer %+v", a)
 	}
 	s.Revise(q)
