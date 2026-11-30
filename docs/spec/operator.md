@@ -24,8 +24,8 @@ Written as `[operator.budget]`. Caps on one turn of the operator.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `max_turn_seconds` | whole number |  | [0.3.0](proposals/0025.md) | The wall time, in seconds, of one investigation, answer or reflection. Unset, it is 300. At least 1. |
-| `max_tokens_per_investigation` | whole number |  | [0.3.0](proposals/0025.md) | The tokens one investigation may spend. Unset, it is 200000. At least 1. |
+| `max_turn_seconds` | whole number |  | [0.3.0](proposals/0025.md) | The wall time, in seconds, of one investigation, answer, proposal or reflection. Unset, it is 300. At least 1. |
+| `max_tokens_per_investigation` | whole number |  | [0.3.0](proposals/0025.md) | The tokens one investigation or proposal may spend. Unset, it is 200000. At least 1. |
 
 <a id="example-operator"></a>**An operator on a named agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.** (`operator`) Loads.
 
@@ -90,7 +90,7 @@ run = ["make test"]
 
 - It is declared like a step's agent and runs like one: in the run's working folder, with the run's environment. It is not in the step order, it has its own slot, and it writes only to a place of its own in the run, never to the working folder.
 - Its turns take slots of its own limit key, `operator`. They take none of the agent slots the steps share (see [Limits](limits.md)), and its tokens are not added to the run's totals or limits.
-- Beyond the budget, it makes one investigation per failure and proposes at most one fix step per failure. When a turn runs out of budget, it gives up with what it has so far.
+- Beyond the budget, it makes one investigation per failure, proposes at most one fix step per failure, and proposes at most one answer to each question a step's agent asks. When a turn runs out of budget, it gives up with what it has so far.
 - It starts when the run starts and stops when the run ends, or after a reflection. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.
 - Several failures at once are investigated two at a time, newest first. A failure gets one response with an earlier failure when their causes match, only if the earlier investigation ended before its own started: two failures investigated at the same time each get a response of their own, also when the causes match.
 - It is not a step and has no `on_fail`. When it fails, the run says so, and the failure question stands as it would without an operator (see [Failure](failure.md)).
@@ -106,6 +106,7 @@ run = ["make test"]
 | run started | Reads the file and briefs. Writes a "run started" note. |
 | step ended | Reads the step's log. Writes one short paragraph and a list of issues it saw, which the run shows on the step. A step skipped by its `when` gets a note that says so, `<step> was skipped: its when was false.` No note when a step starts. |
 | failure question posted | Investigates, then responds in fixed sections: what happened; likely cause and how sure; recommended answer with feedback text; a fix step, when one helps; access it did not have; what else would help. The response is attached to the question. |
+| a step's agent asks a person | Proposes an answer in the shape the question asks for, with a note and its evidence, which the question then carries. A person accepts or overrides it, and the run goes on only once they answer. |
 | step outcome `limited` | Writes a note with the reset time and recommends resume once it has passed. |
 | no event for `stuck_after` | Checks the step, and writes a note if it is stuck. It never cancels. |
 | a person asks a question | Answers from the run's state, its notes and the logs. |
