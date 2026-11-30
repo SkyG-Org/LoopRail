@@ -220,7 +220,7 @@ func extensionOf(init map[string]any, name string) any {
 func TestMCPTasksFollowARunThatAsks(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[inputs.static]\nwho = { type = \"string\", description = \"Who.\" }\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it, {{ inputs.who }}?\"\n")
+	writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[inputs.static]\nwho = { description = \"Who.\", schema = { type = \"string\" } }\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it, {{ inputs.who }}?\"\n")
 	c, init := startRawMCP(t, project, `{"tasks":{}}`)
 	if capsOf(init)["tasks"] == nil || extensionOf(init, mcpserver.TasksExtension) == nil {
 		t.Fatalf("capabilities %v", capsOf(init))

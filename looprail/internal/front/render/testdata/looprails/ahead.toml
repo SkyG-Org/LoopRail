@@ -4,7 +4,7 @@ name = "ahead"
 description = "A review whose rejection goes on to a fix, which returns to the review."
 
 [inputs.static]
-task = { type = "string", description = "What to build." }
+task = { description = "What to build.", schema = { type = "string" } }
 
 [agents.coder]
 lifetime = "step"

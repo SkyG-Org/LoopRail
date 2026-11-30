@@ -156,7 +156,7 @@ func TestQuestionOutputs(t *testing.T) {
 	if got := sortedKeys(out); !slices.Equal(got, want) {
 		t.Fatalf("outputs %v, want %v", got, want)
 	}
-	schemaJSON := func(d *Decl) string {
+	schemaJSON := func(d *Declaration) string {
 		t.Helper()
 		b, err := json.Marshal(d.Schema.Table())
 		if err != nil {

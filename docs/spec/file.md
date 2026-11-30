@@ -145,7 +145,7 @@ A JSON looprail holds the same fields.
 
 ## Errors
 
-- Every load error names its field by its path: `step.code.outputs.message.max_length`, `inputs.static.issue.min`, `step.fix.run[0]`, `step.code.override[1].agent`.
+- Every load error names its field by its path: `step.code.outputs.message.schema.maxLength`, `inputs.static.issue.schema.minimum`, `step.fix.run[0]`, `step.code.override[1].agent`.
 - The loader lists every error, not just the first.
 
 <a id="example-unknown-field"></a>**A field the format does not have fails, naming it.** (`unknown-field`) Fails to load, breaking [`unknown-field`](rules/file.md#unknown-field):

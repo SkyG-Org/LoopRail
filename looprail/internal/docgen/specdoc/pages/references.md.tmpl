@@ -11,9 +11,9 @@ A template is text with references in `{{ }}`. Each `{{ }}` holds one reference,
 | `{{ inputs.<name> }}` | A static or derived input. |
 | `{{ steps.<name>.outputs.<output> }}` | One output of a step. |
 | `{{ steps.<name>.outputs }}` | A for_each step's entries: a list. |
-| `{{ steps.<name>.status }}` | One of {% orList .Statuses %}. |
-| `{{ steps.<name>.loops }}` | How many times the step has run, from 1. |
-| `{{ steps.<name>.accepted }}` | Whether a gate passed. |
+| `{{ steps.<name>.status }}` | One of {% orList .Statuses %}: `{ enum = [{% statusList %}] }`. |
+| `{{ steps.<name>.loops }}` | How many times the step has run, from 1: `{ type = "integer" }`. |
+| `{{ steps.<name>.accepted }}` | Whether a gate passed: `{ type = "boolean" }`. |
 | `{{ state.<name> }}` | A value of the run's state, as the step saw it when it started. It always has a value. See [State](#state). |
 | `{{ each }}` and `{{ each.<field> }}` | The item of a for_each step, and one of its fields. |
 | `{{ outputs.<output> }}` | An output of the step it is written on, only in a value of its `state_update`. See [State from outputs](#state-from-outputs). |
@@ -43,7 +43,7 @@ A template is text with references in `{{ }}`. Each `{{ }}` holds one reference,
 
 - **Comparing.** Numbers compare by value. Values of different types are never equal.
 - **Types.** Comparing two known, different types fails at load. So does a known non-boolean with `!`, `&&` or `||`.
-- **Enums.** Comparing an enum with a string that is not one of its values fails at load. Enums are an enum input or output, a `choice` question and a step's `status`.
+- **Enums.** Comparing an enum with a string that is not one of its values fails at load. A value is an enum when its schema has `enum` or `const`: an input, an output or a state entry that has one, a `choice` question and a step's `status`.
 - **No value.** A reference with no value equals nothing: `==` is false, `!=` true.
 - **With for_each,** `when` is checked per item. Items where it is false are skipped. A step with every item skipped, or an empty list, is skipped.
 
@@ -51,7 +51,7 @@ A template is text with references in `{{ }}`. Each `{{ }}` holds one reference,
 
 ## for_each
 
-`for_each` is one reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`.
+`for_each` is one reference to a list: an `array` output, or another for_each step's `steps.<name>.outputs`.
 
 - **Running.** Once per item, all at the same time, each taking its own slot of the [limits](#limits), in item order.
 - **The item.** `{{ each }}`, with `{{ each.<field> }}` for one field.
@@ -60,9 +60,9 @@ A template is text with references in `{{ }}`. Each `{{ }}` holds one reference,
 
 `each.<field>` is checked at load when the items' shape is known.
 
-- **The shape** is the `items` of a `list` output. For a for_each step's entries, it is the source's item fields plus the step's own outputs.
+- **The shape** is the `properties` of the `items` of an `array` output. For a for_each step's entries, it is the source's item fields plus the step's own outputs.
 - **Known shape.** A field it does not name fails, naming the fields it has. `when` checks against the field's type.
-- **Unknown shape,** when a list on the way has no `items`. A named field is still typed, and any other field is accepted at load. An item without the field has no value at run time.
+- **Unknown shape,** when a list on the way has no `items` with `properties`. A named field is still typed, and any other field is accepted at load. An item without the field has no value at run time.
 
 {% examples "for_each" %}
 

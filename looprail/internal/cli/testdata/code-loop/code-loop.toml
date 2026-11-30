@@ -24,8 +24,8 @@ model = "sonnet"
 
 [inputs.static]
 task = {
-  type = "string",
   description = "What to change.",
+  schema = { type = "string" },
   default = "Add a greeting to the README."
 }
 

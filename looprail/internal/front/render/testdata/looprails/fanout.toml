@@ -18,9 +18,15 @@ run = ["true"]
 
 [step.list.outputs]
 checks = {
-  type = "list",
   description = "The checks.",
-  items = { name = { type = "string" } }
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["name"],
+      properties = { name = { type = "string" } }
+    }
+  }
 }
 
 [[step.check]]

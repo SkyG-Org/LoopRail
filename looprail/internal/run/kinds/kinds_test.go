@@ -66,7 +66,7 @@ func runLooprailWith(t *testing.T, text string, inputs map[string]any, att engin
 	t.Helper()
 	decls := ""
 	for k := range inputs {
-		decls += k + " = { type = \"string\", description = \"The " + k + ".\" }\n"
+		decls += k + " = { description = \"The " + k + ".\", schema = { type = \"string\" } }\n"
 	}
 	f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n[inputs.static]\n"+decls+text), spec.Source{Dir: t.TempDir()})
 	if err != nil {
@@ -311,7 +311,13 @@ description = "Lists."
 run = ["echo '{\"items\": [{\"name\": \"a\"}, {\"name\": \"b\"}]}' > \"$LOOPRAIL_OUTPUTS\""]
 
 [step.list.outputs]
-items = { type = "list", description = "The items.", items = { name = { type = "string" } } }
+items = {
+  description = "The items.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["name"], properties = { name = { type = "string" } } }
+  }
+}
 
 [[step.each]]
 kind = "shell"
@@ -428,9 +434,9 @@ description = "Runs a."
 run = [`+tt.run+`]
 
 [step.a.outputs]
-msg = { type = "string", description = "The msg.", max_length = 5 }
-n = { type = "int", description = "The n." }
-labels = { type = "list", description = "The labels." }
+msg = { description = "The msg.", schema = { type = "string", maxLength = 5 } }
+n = { description = "The n.", schema = { type = "integer" } }
+labels = { description = "The labels.", schema = { type = "array" } }
 `, nil)
 			st := r.st.get("a")
 			if tt.err != "" {
@@ -477,7 +483,7 @@ description = "Runs src."
 run = ["""printf '%s' '{"labels":["bug","it'"'"'s; rm -rf /"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.src.outputs]
-labels = { type = "list", description = "The labels." }
+labels = { description = "The labels.", schema = { type = "array" } }
 
 [[step.use]]
 kind = "shell"
@@ -711,7 +717,13 @@ description = "Lists."
 run = ["echo listing; echo '{\"items\": [{\"name\": \"a\"}, {\"name\": \"b\"}]}' > \"$LOOPRAIL_OUTPUTS\""]
 
 [step.list.outputs]
-items = { type = "list", description = "The items.", items = { name = { type = "string" } } }
+items = {
+  description = "The items.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["name"], properties = { name = { type = "string" } } }
+  }
+}
 
 [[step.each]]
 kind = "shell"
@@ -783,7 +795,7 @@ description = "Runs a."
 run = ["echo `+tt.line+` > $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
-`+name+` = { type = "`+map[string]string{"ok": "bool", "n": "int"}[name]+`", description = "The value."`+map[string]string{"n": ", min = 1"}[name]+` }
+`+name+` = { description = "The value.", schema = { type = "`+map[string]string{"ok": "boolean", "n": "integer"}[name]+`"`+map[string]string{"n": ", minimum = 1"}[name]+` } }
 `, nil)
 		st := r.st.get("a")
 		if tt.err != "" {

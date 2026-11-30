@@ -595,7 +595,7 @@ func TestAResumedSessionWaitsForAFreeSlot(t *testing.T) {
 func TestPausedItemSessionsDoNotStarveTheItemsSteps(t *testing.T) {
 	const items, slots = 4, 3
 	text := named("item") + "\n[agents.reviewer]\nlifetime = \"step\"\n\n[[agents.reviewer.llm]]\nprovider = \"claude\"\n" +
-		shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }") +
+		shell("src", "[step.src.outputs]\nl = { description = \"The list.\", schema = { type = \"array\" } }") +
 		coderStep("code", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"") +
 		"\n[[step.review]]\nkind = \"agent\"\ndescription = \"Runs it.\"\nagent = { name = \"reviewer\" }\nbrief = \"b.md\"\nneeds = [\"code\"]\nfor_each = \"{{ steps.src.outputs.l }}\"\n" +
 		coderStep("fix", "needs = [\"review\"]\nfor_each = \"{{ steps.src.outputs.l }}\"")
@@ -634,7 +634,7 @@ func TestPausedItemSessionsDoNotStarveTheItemsSteps(t *testing.T) {
 func TestFinishedItemsCloseTheirSessions(t *testing.T) {
 	for _, lifetime := range []string{"step", "item"} {
 		t.Run(lifetime, func(t *testing.T) {
-			p := newPoolRun(t, named(lifetime)+shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }")+
+			p := newPoolRun(t, named(lifetime)+shell("src", "[step.src.outputs]\nl = { description = \"The list.\", schema = { type = \"array\" } }")+
 				coderStep("code", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"")+shell("after", `needs = ["code"]`))
 			p.e.Pool = NewPool()
 			p.shell.fn["src"] = func(context.Context, *Task, int) Result {

@@ -21,8 +21,8 @@ name = "good"
 description = "Says hello."
 
 [inputs.static]
-who = { type = "string", description = "Who to greet.", min_length = 1 }
-loud = { type = "bool", description = "Whether to shout.", default = false }
+who = { description = "Who to greet.", schema = { type = "string", minLength = 1 } }
+loud = { description = "Whether to shout.", schema = { type = "boolean" }, default = false }
 
 [[step.hello]]
 kind = "shell"

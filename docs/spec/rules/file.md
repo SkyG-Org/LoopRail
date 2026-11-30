@@ -244,7 +244,7 @@ Adding this to the end of the [base file](README.md#base-file) fails with `confi
 enable_nix = "yes"
 ```
 
-This file fails with `step.note.state_update.append: line 19: is a table, but must be a list`:
+This file fails with `step.note.state_update.append: line 21: is a table, but must be a list`:
 
 ```toml
 [metadata]
@@ -252,13 +252,15 @@ spec_version = "1.0.0"
 name = "x"
 
 [state.notes]
-type = "list"
 description = "What the steps noted."
-items = { text = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["text"], properties = { text = { type = "string" } } }
+}
 
 [state.last]
-type = "string"
 description = "The last note."
+schema = { type = "string" }
 
 [[step.note]]
 kind = "shell"
@@ -267,9 +269,21 @@ run = ["./note.sh > $LOOPRAIL_OUTPUTS"]
 state_update = { append = { notes = "{{ outputs.found }}" } }
 
 [step.note.outputs]
-found = { type = "list", description = "What it found.", items = { text = { type = "string" } } }
-lines = { type = "list", description = "The lines it read.", items = { line = { type = "int" } } }
-summary = { type = "string", description = "One line on it." }
+found = {
+  description = "What it found.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["text"], properties = { text = { type = "string" } } }
+  }
+}
+lines = {
+  description = "The lines it read.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["line"], properties = { line = { type = "integer" } } }
+  }
+}
+summary = { description = "One line on it.", schema = { type = "string" } }
 ```
 
 Adding this to the end of the [base file](README.md#base-file) fails with `config.tmpdirs.TMPDIR.share: line 12: is a string, but must be true or false`:

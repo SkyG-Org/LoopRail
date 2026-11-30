@@ -14,8 +14,8 @@ import (
 // the table's name and the field's TOML key, as in step.kind: the
 // generator walks the schema structs and fails on a field with no entry,
 // and on an entry no field has. Keying by place rather than by struct tag
-// lets one Go type mean different things in different places: a Decl is a
-// static input, an output or a list item's field, and only an input has a
+// lets one Go type mean different things in different places: a Declaration is a
+// static input, an output or a state entry, and only an input and a state entry have a
 // default.
 type field struct {
 	Desc     string
@@ -95,10 +95,8 @@ var tables = map[string]tableInfo{
 		Desc: "The decision model the step asks, by name. Its provider and model are on the decision model's `llm` rows.",
 	},
 	"question": {Title: "Question", Where: "`[step.<name>.questions.<question>]`"},
-	"decl":     {Title: "Declaration"},
-	"input":    {Title: "Static input", Where: "`inputs.static.<name>`", Base: "decl"},
-	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output", Base: "decl"},
-	"item":     {Title: "Item field", Where: "`items = { <field> = { ... } }`, on a `list`", Base: "decl"},
+	"input":    {Title: "Static input", Where: "`inputs.static.<name>`"},
+	"output":   {Title: "Output", Where: "`[step.<name>.outputs]`, one key per output"},
 	"override": {Title: "Override", Where: "`[[step.<name>.override]]`, after its `[[step.<name>]]`"},
 	"operator": {
 		Title: "Operator", Where: "`[operator]`",
@@ -109,7 +107,7 @@ var tables = map[string]tableInfo{
 		Desc: "Caps on one turn of the operator.",
 	},
 	"state-value": {
-		Title: "State value", Where: "`[state.<name>]`", Base: "decl",
+		Title: "State value", Where: "`[state.<name>]`",
 		Desc: "One value of the run's state, declared as an output is, which lives for the whole run.",
 	},
 	"state-update": {
@@ -282,7 +280,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"minimum": 0},
 	},
 	"step.for_each": {
-		Desc: "One reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
+		Desc: "One reference to a list: an `array` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
 	},
 	"step.run": {
 		Desc:   "Shell commands, each run through `sh -c` in order, with stdin closed. The step stops at the first that fails. Each is a template under the [shell quoting rules](#shell-quoting).",
@@ -387,7 +385,7 @@ var fields = map[string]field{
 	},
 	"state-update.append": {
 		Key:    "state",
-		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
 		Schema: map[string]any{"minItems": 1},
 		Elem:   map[string]any{"minProperties": 1},
 	},
@@ -474,11 +472,6 @@ var fields = map[string]field{
 		Desc: "Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false.",
 	},
 
-	"input.type": {
-		Required: true,
-		Desc:     "The input's type. See [Types](#types).",
-		Schema:   map[string]any{"enum": spec.InputTypes},
-	},
 	"input.description": {
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
@@ -489,59 +482,23 @@ var fields = map[string]field{
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the output holds. An agent step's prompt shows it beside the output's type. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none.",
+		Desc:     "One sentence on what the output holds. An agent step's prompt shows it beside the output's schema. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none.",
 	},
-	"item.description": {Desc: "What the field holds. Unlike an input's or an output's, it may be left out."},
-	"output.type": {
-		Required: true,
-		Desc:     "The output's type. See [Types](#types).",
-		Schema:   map[string]any{"enum": spec.OutputTypes},
-	},
-	"item.type": {
-		Required: true,
-		Desc:     "The field's type. See [Types](#types).",
-		Schema:   map[string]any{"enum": spec.OutputTypes},
-	},
-	"decl.default": {
-		Desc:   "The value used when the caller gives none. It must check out against the declaration. An input without one is required.",
-		Type:   "string, number, or true or false",
-		Schema: anyScalar,
-	},
-	"output.default": {Desc: "Outputs have no default.", Not: "an output has no default"},
-	"item.default":   {Desc: "Item fields have no default.", Not: "an item field has no default"},
-	"decl.values": {
-		Desc:   "An enum's values. An enum needs them, and only an enum has them.",
-		Schema: map[string]any{"minItems": 1},
-	},
-	"decl.min_length": {
-		Desc:   "A string's least length, in characters.",
-		Schema: map[string]any{"minimum": 0},
-	},
-	"decl.max_length": {Desc: "A string's greatest length, in characters. Not below `min_length`."},
-	"decl.min":        {Desc: "A number's lower bound. An int's bounds are whole numbers."},
-	"decl.max":        {Desc: "A number's upper bound. Not below `min`."},
-	"decl.items": {
-		Key: "field", Def: "item",
-		Desc:   "The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load.",
-		Schema: map[string]any{"minProperties": 1},
-	},
-	"input.items": {Desc: "Inputs cannot be lists, so they have no items.", Not: "only a list has items"},
+	"input.schema":       {Required: true, Desc: "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).", Type: "table, a JSON Schema", Schema: schemaRef},
+	"output.schema":      {Required: true, Desc: "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).", Type: "table, a JSON Schema", Schema: schemaRef},
+	"state-value.schema": {Required: true, Desc: "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).", Type: "table, a JSON Schema", Schema: schemaRef},
+	"input.default":      {Desc: "The value used when the caller gives none. It must pass the `schema`. An input without one is required.", Type: "any value"},
+	"output.default":     {Desc: "Outputs have no default.", Not: "an output has no default"},
 
-	"state-value.type": {
-		Required: true,
-		Desc:     "The value's type. See [Types](#types).",
-		Schema:   map[string]any{"enum": spec.OutputTypes},
-	},
 	"state-value.description": {
 		Required: true,
 		Schema:   map[string]any{"pattern": `\S`},
 		Rules:    []string{"Must not be blank."},
-		Desc:     "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value.",
+		Desc:     "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and schema, without the value.",
 	},
 	"state-value.default": {
-		Desc:   "The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one.",
-		Type:   "a value of the declared type",
-		Schema: map[string]any{"type": []string{"string", "number", "boolean", "array"}},
+		Desc: "The value the run starts with, checked against the `schema` when the file loads. Without it the entry starts from the empty value of its `type`: `\"\"`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1.",
+		Type: "any value",
 	},
 	"looprail-output.description": {
 		Required: true,
@@ -567,18 +524,7 @@ var fields = map[string]field{
 	},
 }
 
-// typeFields lists the fields each declaration type may set besides type
-// and default. TestTypeFieldsMatchTheLoader checks it against the loader.
-var typeFields = map[string][]string{
-	"string": {"min_length", "max_length"},
-	"enum":   {"values"},
-	"bool":   {},
-	"int":    {"min", "max"},
-	"float":  {"min", "max"},
-	"list":   {"items"},
-}
-
-// kindDescs describes each step kind, typeDescs each declaration type, and
+// kindDescs describes each step kind, and
 // providerDescs each decision-model provider. The generator fails on one the
 // code lists without a description here.
 var kindDescs = map[string]string{
@@ -591,15 +537,6 @@ var kindDescs = map[string]string{
 	spec.KindAPI:           "Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect is not followed: it is the answer, and like any status outside 2xx it fails the step. Its outputs are `status_code` and `body`, plus those it declares, picked by name from the JSON object the response holds.",
 	spec.KindLooprail:      "Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. Its steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`. See [Looprail steps](#looprail-steps).",
 	spec.KindMCP:           "Calls `tool` on an MCP server, reached at `url` or started with `command`, with `arguments`. A redirect from `url` is not followed, and fails the step. A result marked as an error fails it. Its output is `text`, the result's text, plus those it declares, picked by name from the structured content, or from the text when it is a JSON object.",
-}
-
-var typeDescs = map[string]string{
-	"string": "Text. `min_length` and `max_length` count characters.",
-	"enum":   "One of `values`.",
-	"bool":   "true or false.",
-	"int":    "A whole number, within `min` and `max`.",
-	"float":  "A number, within `min` and `max`.",
-	"list":   "A JSON list. With `items`, each item is an object holding those fields.",
 }
 
 // kindOutputDescs says what outputs a kind sets itself, for the kinds
@@ -615,7 +552,7 @@ var kindOutputDescs = map[string]string{
 var groupDescs = map[string]string{
 	"file":            "Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.",
 	"inputs":          "Derived inputs, and the defaults of static ones.",
-	"types":           "The declarations of inputs, outputs and item fields: their types, bounds and defaults.",
+	"types":           "The `schema` of an input, an output and a state entry, and the declaration around it.",
 	"steps":           "A step's name, kind and description, and the fields each kind needs, may set and may not.",
 	"agents":          "Named agents, their llm rows, harnesses, and the agent a step names.",
 	"decision-models": "Decision models, their llm rows, and the decision model a step names.",

@@ -43,7 +43,7 @@ brief = "brief.md"
 on_fail = "code"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 
 [[step.again]]
 kind = "agent"
@@ -53,7 +53,7 @@ brief = "brief.md"
 needs = ["code"]
 
 [step.again.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 
 [[step.review]]
 kind = "agent"
@@ -63,7 +63,7 @@ brief = "brief.md"
 needs = ["again"]
 
 [step.review.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 `
 
 func limitFile() string {
@@ -197,7 +197,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 
 [[step.review]]
 kind = "agent"
@@ -207,7 +207,7 @@ brief = "brief.md"
 needs = ["code"]
 
 [step.review.outputs]
-notes = { type = "string", description = "The notes." }
+notes = { description = "The notes.", schema = { type = "string" } }
 
 [[step.again]]
 kind = "agent"
@@ -217,7 +217,7 @@ brief = "brief.md"
 needs = ["review"]
 
 [step.again.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 `
 
 const limitMessage = "You've hit your limit · resets 5pm (UTC)"

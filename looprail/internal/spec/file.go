@@ -276,42 +276,42 @@ type Question struct {
 }
 
 type Step struct {
-	Kind          string               `toml:"kind"`
-	Description   string               `toml:"description"`
-	Needs         []string             `toml:"needs"`
-	When          string               `toml:"when"`
-	Cwd           string               `toml:"cwd"`
-	Failover      string               `toml:"failover"`
-	OnFail        string               `toml:"on_fail"`
-	MaxLoops      *Int                 `toml:"max_loops"`
-	MaxRetries    *Int                 `toml:"max_retries"`
-	ForEach       string               `toml:"for_each"`
-	Run           []string             `toml:"run"`
-	AcceptExit    []Int                `toml:"accept_exit"`
-	Timeout       string               `toml:"timeout"`
-	AutoRetries   *Int                 `toml:"retries"`
-	RetryDelay    string               `toml:"retry_delay"`
-	Agent         *Agent               `toml:"agent"`
-	Env           map[string]string    `toml:"env"`
-	Brief         string               `toml:"brief"`
-	Accept        string               `toml:"accept"`
-	IdleLimit     string               `toml:"idle_limit"`
-	DecisionModel *StepDecisionModel   `toml:"decision-model"`
-	State         string               `toml:"state"`
-	Questions     map[string]*Question `toml:"questions"`
-	Ask           string               `toml:"ask"`
-	Choices       []string             `toml:"choices"`
-	Method        string               `toml:"method"`
-	URL           string               `toml:"url"`
-	Headers       map[string]string    `toml:"headers"`
-	Body          any                  `toml:"body"`
-	Command       []string             `toml:"command"`
-	Tool          string               `toml:"tool"`
-	Arguments     map[string]any       `toml:"arguments"`
-	Outputs       map[string]*Decl     `toml:"outputs"`
-	StateUpdate   *StateUpdates        `toml:"state_update"`
-	Looprail      string               `toml:"looprail"`
-	Override      []*Override          `toml:"override"`
+	Kind          string                  `toml:"kind"`
+	Description   string                  `toml:"description"`
+	Needs         []string                `toml:"needs"`
+	When          string                  `toml:"when"`
+	Cwd           string                  `toml:"cwd"`
+	Failover      string                  `toml:"failover"`
+	OnFail        string                  `toml:"on_fail"`
+	MaxLoops      *Int                    `toml:"max_loops"`
+	MaxRetries    *Int                    `toml:"max_retries"`
+	ForEach       string                  `toml:"for_each"`
+	Run           []string                `toml:"run"`
+	AcceptExit    []Int                   `toml:"accept_exit"`
+	Timeout       string                  `toml:"timeout"`
+	AutoRetries   *Int                    `toml:"retries"`
+	RetryDelay    string                  `toml:"retry_delay"`
+	Agent         *Agent                  `toml:"agent"`
+	Env           map[string]string       `toml:"env"`
+	Brief         string                  `toml:"brief"`
+	Accept        string                  `toml:"accept"`
+	IdleLimit     string                  `toml:"idle_limit"`
+	DecisionModel *StepDecisionModel      `toml:"decision-model"`
+	State         string                  `toml:"state"`
+	Questions     map[string]*Question    `toml:"questions"`
+	Ask           string                  `toml:"ask"`
+	Choices       []string                `toml:"choices"`
+	Method        string                  `toml:"method"`
+	URL           string                  `toml:"url"`
+	Headers       map[string]string       `toml:"headers"`
+	Body          any                     `toml:"body"`
+	Command       []string                `toml:"command"`
+	Tool          string                  `toml:"tool"`
+	Arguments     map[string]any          `toml:"arguments"`
+	Outputs       map[string]*Declaration `toml:"outputs"`
+	StateUpdate   *StateUpdates           `toml:"state_update"`
+	Looprail      string                  `toml:"looprail"`
+	Override      []*Override             `toml:"override"`
 	// OldProvider is decoded only so that loading can say where a step's
 	// provider went.
 	OldProvider *string `toml:"provider"`
@@ -326,7 +326,7 @@ type Step struct {
 	// Out holds every output the step has, declared or set by its kind. A
 	// looprail step's are the [outputs] of its looprail, once LoadRuns has
 	// loaded it.
-	Out map[string]*Decl `toml:"-"`
+	Out map[string]*Declaration `toml:"-"`
 	// Ahead is set on a gate whose on_fail names a step downstream of it: a
 	// rejection goes on to that step, and the run then returns to the gate.
 	Ahead bool `toml:"-"`
@@ -367,9 +367,9 @@ type Output struct {
 	From        string
 	// Ref is the reference From holds, once the file is validated.
 	Ref tmpl.Ref
-	// Decl declares what Ref names. It is nil while the looprail step Ref
+	// Declaration declares what Ref names. It is nil while the looprail step Ref
 	// names has not loaded the looprail it runs.
-	Decl *Decl
+	Declaration *Declaration
 }
 
 // StateValue is an entry of the file's [state] table: one value of the
@@ -377,7 +377,7 @@ type Output struct {
 // from.
 type StateValue struct {
 	Name string
-	Decl
+	Declaration
 }
 
 type rawOutput struct {
@@ -508,15 +508,15 @@ func joinOr(names []string) string {
 type rawFile struct {
 	Metadata rawMetadata `toml:"metadata"`
 	Inputs   struct {
-		Static  map[string]*Decl  `toml:"static"`
-		Derived map[string]string `toml:"derived"`
+		Static  map[string]*Declaration `toml:"static"`
+		Derived map[string]string       `toml:"derived"`
 	} `toml:"inputs"`
 	Agents         map[string]*NamedAgent    `toml:"agents"`
 	Harnesses      map[string]*Harness       `toml:"harnesses"`
 	DecisionModels map[string]*DecisionModel `toml:"decision-models"`
 	Step           map[string][]*Step        `toml:"step"`
 	Outputs        map[string]*rawOutput     `toml:"outputs"`
-	State          map[string]*Decl          `toml:"state"`
+	State          map[string]*Declaration   `toml:"state"`
 	Limits         rawLimits                 `toml:"limits"`
 	Config         Config                    `toml:"config"`
 	Operator       *Operator                 `toml:"operator"`
@@ -748,12 +748,19 @@ func undecoded(md toml.MetaData) Errors {
 		if len(k) > 4 && k[0] == "agents" && k[2] == "llm" && k[3] == "config" {
 			continue
 		}
-		if len(k) > 3 && k[0] == "state" && k[2] == "default" {
-			continue
-		}
 		rule := ruleUnknownField
 		var args []any
 		switch {
+		case declField(k) > 0:
+			i := declField(k)
+			if k[i] == "schema" || k[i] == "default" {
+				continue
+			}
+			if slices.Contains(removedFields, k[i]) {
+				k = k[:i+1]
+				rule = ruleDeclFieldRemoved
+				args = []any{k[i]}
+			}
 		case len(k) >= 4 && k[0] == "step" && k[2] == "override":
 			k = k[:4]
 			rule = ruleOverrideStep
@@ -813,7 +820,7 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 	var errs Errors
 	for _, name := range ordered(ord.static, raw.Inputs.Static) {
 		if d := raw.Inputs.Static[name]; d != nil {
-			f.Static = append(f.Static, Input{Name: name, Decl: *d})
+			f.Static = append(f.Static, Input{Name: name, Declaration: *d})
 		}
 	}
 	for _, name := range ordered(ord.derived, raw.Inputs.Derived) {
@@ -826,7 +833,7 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 	}
 	for _, name := range ordered(ord.state, raw.State) {
 		if d := raw.State[name]; d != nil {
-			f.State = append(f.State, StateValue{Name: name, Decl: *d})
+			f.State = append(f.State, StateValue{Name: name, Declaration: *d})
 		}
 	}
 	f.NamedAgents = map[string]*NamedAgent{}
@@ -992,4 +999,20 @@ func jsonKeys(raw json.RawMessage) []string {
 		}
 	}
 	return keys
+}
+
+// declField is the index of the field of a declaration that key names, as in
+// inputs.static.<name>.<field>, state.<name>.<field> and
+// step.<step>.outputs.<name>.<field>, and 0 when key is not inside a
+// declaration.
+func declField(key []string) int {
+	switch {
+	case len(key) > 3 && key[0] == "inputs" && key[1] == "static":
+		return 3
+	case len(key) > 2 && key[0] == "state":
+		return 2
+	case len(key) > 4 && key[0] == "step" && key[2] == "outputs":
+		return 4
+	}
+	return 0
 }

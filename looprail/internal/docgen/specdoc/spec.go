@@ -52,9 +52,7 @@ func (m *model) schema() ([]byte, error) {
 		"if":   map[string]any{"required": []string{"max_loops"}},
 		"then": map[string]any{"required": []string{"on_fail"}, "properties": map[string]any{"on_fail": map[string]any{"minLength": 1}}},
 	})
-	m.defs["input"]["allOf"] = typeRules(spec.InputTypes)
-	m.defs["output"]["allOf"] = typeRules(spec.OutputTypes)
-	m.defs["item"]["allOf"] = typeRules(spec.OutputTypes)
+	m.defs["schema"] = schemaDef()
 	m.defs["question"]["allOf"] = questionRules()
 	m.defs["agent"]["anyOf"] = []any{map[string]any{"required": []string{"name"}}, map[string]any{"required": []string{"provider"}}, map[string]any{"required": []string{"command"}}}
 	m.defs["agent"]["allOf"] = []any{map[string]any{

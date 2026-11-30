@@ -25,7 +25,7 @@ kind = "shell"
 description = "Lists the tickets."
 run = ["printf '{\"items\":%s}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-items = { type = "list", description = "The tickets." }
+items = { description = "The tickets.", schema = { type = "array" } }
 `
 
 const eachTicket = `
@@ -123,7 +123,7 @@ run = ["exit 3"]
 func TestAFailedItemIsTheOneItsStepNames(t *testing.T) {
 	p := newParent(t, fmt.Sprintf(listStep, `[{\"ticket\":7},{\"ticket\":8}]`)+eachTicket, `
 [inputs.static]
-ticket = { type = "int", description = "The ticket." }
+ticket = { description = "The ticket.", schema = { type = "integer" } }
 [[step.probe]]
 kind = "shell"
 description = "Probes."
@@ -140,7 +140,7 @@ run = ["test {{ inputs.ticket }} != 8"]
 func TestAChildWithoutItsInputsDoesNotStart(t *testing.T) {
 	child := `
 [inputs.static]
-ticket = { type = "int", description = "The ticket." }
+ticket = { description = "The ticket.", schema = { type = "integer" } }
 [[step.probe]]
 kind = "shell"
 description = "Probes."

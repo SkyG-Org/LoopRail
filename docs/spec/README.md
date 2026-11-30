@@ -75,15 +75,12 @@ description = "One change, coded, reviewed and fixed."
 
 [inputs.static]
 issue = {
-  type = "int",
   description = "The issue.",
-  min = 1
+  schema = { type = "integer", minimum = 1 }
 }
 slug = {
-  type = "string",
   description = "The slug.",
-  min_length = 1,
-  max_length = 40
+  schema = { type = "string", minLength = 1, maxLength = 40 }
 }
 
 [inputs.derived]
@@ -109,9 +106,8 @@ failover = "agent"
 
 [step.code.outputs]
 summary = {
-  type = "string",
   description = "What the agent changed, in a sentence or two.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.review]]
@@ -128,14 +124,13 @@ max_loops = 3
 
 [step.review.outputs]
 findings = {
-  type = "list",
   description = "What needs fixing, one item per problem.",
-  items = {
-    title = {
-      type = "string"
-    },
-    body = {
-      type = "string"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["title", "body"],
+      properties = { title = { type = "string" }, body = { type = "string" } }
     }
   }
 }
@@ -244,7 +239,7 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [Load rules](rules/README.md) | `rules` | `looprail://spec/rules` | Every load rule, the file most of their examples build on, and what the schema can't check. |
 | [Rules for the file](rules/file.md) | `rules/file` | `looprail://spec/rules/file` | Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers. |
 | [Rules for inputs](rules/inputs.md) | `rules/inputs` | `looprail://spec/rules/inputs` | Derived inputs, and the defaults of static ones. |
-| [Rules for types](rules/types.md) | `rules/types` | `looprail://spec/rules/types` | The declarations of inputs, outputs and item fields: their types, bounds and defaults. |
+| [Rules for types](rules/types.md) | `rules/types` | `looprail://spec/rules/types` | The `schema` of an input, an output and a state entry, and the declaration around it. |
 | [Rules for steps](rules/steps.md) | `rules/steps` | `looprail://spec/rules/steps` | A step's name, kind and description, and the fields each kind needs, may set and may not. |
 | [Rules for named agents](rules/agents.md) | `rules/agents` | `looprail://spec/rules/agents` | Named agents, their llm rows, harnesses, and the agent a step names. |
 | [Rules for decision models](rules/decision-models.md) | `rules/decision-models` | `looprail://spec/rules/decision-models` | Decision models, their llm rows, and the decision model a step names. |
@@ -265,7 +260,7 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0002: The file format](proposals/0002.md) | `proposals/0002` | `looprail://spec/proposals/0002` | An implemented feature proposal, since 0.1.0. |
 | [LRP-0003: Config](proposals/0003.md) | `proposals/0003` | `looprail://spec/proposals/0003` | An implemented feature proposal, since 0.1.0. |
 | [LRP-0004: Inputs](proposals/0004.md) | `proposals/0004` | `looprail://spec/proposals/0004` | An implemented feature proposal, since 0.1.0. |
-| [LRP-0005: Types](proposals/0005.md) | `proposals/0005` | `looprail://spec/proposals/0005` | An implemented feature proposal, since 0.1.0. |
+| [LRP-0005: Types](proposals/0005.md) | `proposals/0005` | `looprail://spec/proposals/0005` | A superseded feature proposal, since 0.1.0. |
 | [LRP-0006: Steps](proposals/0006.md) | `proposals/0006` | `looprail://spec/proposals/0006` | An implemented feature proposal, since 0.1.0. |
 | [LRP-0007: Agent steps](proposals/0007.md) | `proposals/0007` | `looprail://spec/proposals/0007` | An implemented feature proposal, since 0.1.0. |
 | [LRP-0008: Shell steps](proposals/0008.md) | `proposals/0008` | `looprail://spec/proposals/0008` | An implemented feature proposal, since 0.1.0. |
@@ -288,11 +283,11 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0025: The operator](proposals/0025.md) | `proposals/0025` | `looprail://spec/proposals/0025` | An implemented feature proposal, since 0.3.0. |
 | [LRP-0026: Step timeouts and retries](proposals/0026.md) | `proposals/0026` | `looprail://spec/proposals/0026` | An implemented feature proposal, since 0.4.0. |
 | [LRP-0029: Run state](proposals/0029.md) | `proposals/0029` | `looprail://spec/proposals/0029` | An implemented feature proposal, since 0.5.0. |
-| [LRP-0030: Deprecate inline agents](proposals/0030.md) | `proposals/0030` | `looprail://spec/proposals/0030` | An implemented change proposal, since 0.9.0. |
-| [LRP-0031: JSON Schema declarations and named ACP agents only](proposals/0031.md) | `proposals/0031` | `looprail://spec/proposals/0031` | An accepted breaking proposal, since 1.0.0. |
+| [LRP-0030: Deprecate inline agents](proposals/0030.md) | `proposals/0030` | `looprail://spec/proposals/0030` | A superseded change proposal, since 0.9.0. |
+| [LRP-0031: JSON Schema declarations and named ACP agents only](proposals/0031.md) | `proposals/0031` | `looprail://spec/proposals/0031` | An implemented breaking proposal, since 1.0.0. |
 | [LRP-0032: State from outputs](proposals/0032.md) | `proposals/0032` | `looprail://spec/proposals/0032` | An implemented feature proposal, since 0.6.0. |
 | [LRP-0033: Version bump by type](proposals/0033.md) | `proposals/0033` | `looprail://spec/proposals/0033` | An implemented change proposal, since 0.8.0. |
 | [LRP-0034: Temp folders for a run](proposals/0034.md) | `proposals/0034` | `looprail://spec/proposals/0034` | An implemented feature proposal, since 0.7.0. |
-| [LRP-0035: Deprecate the non-ACP providers](proposals/0035.md) | `proposals/0035` | `looprail://spec/proposals/0035` | An implemented change proposal, since 0.10.0. |
+| [LRP-0035: Deprecate the non-ACP providers](proposals/0035.md) | `proposals/0035` | `looprail://spec/proposals/0035` | A superseded change proposal, since 0.10.0. |
 | [Migrating to 1.0.0](migrations/1.0.0.md) | `migrations/1.0.0` | `looprail://spec/migrations/1.0.0` | How to move a file from 0.10.0 to 1.0.0, by hand. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |

@@ -71,9 +71,7 @@ func (v *validator) inputs() {
 		static[in.Name] = true
 		field := "inputs.static." + tmpl.QuoteName(in.Name)
 		v.description(field, in.Description)
-		for _, e := range in.checkDecl(InputTypes) {
-			v.errs = append(v.errs, e.under(field+"."))
-		}
+		v.errs = append(v.errs, in.check(field)...)
 	}
 	for i := range v.f.Derived {
 		d := &v.f.Derived[i]
@@ -148,7 +146,7 @@ var KindDenies = map[string][]string{
 // KindOutputs are the outputs an api or mcp step sets itself, besides the
 // ones it declares.
 var KindOutputs = map[string]map[string]string{
-	KindAPI: {"status_code": "int", "body": "string"},
+	KindAPI: {"status_code": "integer", "body": "string"},
 	KindMCP: {"text": "string"},
 }
 
@@ -352,9 +350,7 @@ func (v *validator) output(s *Step, name string) {
 		v.add(field+".default", ruleOutputDefault)
 		d.Default = nil
 	}
-	for _, e := range d.checkDecl(OutputTypes) {
-		v.errs = append(v.errs, e.under(field+"."))
-	}
+	v.errs = append(v.errs, d.check(field)...)
 }
 
 func (v *validator) overrides(s *Step) {
@@ -457,8 +453,8 @@ func (v *validator) onFail(s *Step) {
 
 // outputs lists every output a step has: the declared ones, plus what its
 // kind sets.
-func outputs(s *Step) map[string]*Decl {
-	out := map[string]*Decl{}
+func outputs(s *Step) map[string]*Declaration {
+	out := map[string]*Declaration{}
 	for k, d := range s.Outputs {
 		out[k] = d
 	}
@@ -473,7 +469,7 @@ func outputs(s *Step) map[string]*Decl {
 		}
 	}
 	for name, typ := range KindOutputs[s.Kind] {
-		out[name] = typeDecl(jsonType(typ))
+		out[name] = typeDecl(typ)
 	}
 	return out
 }

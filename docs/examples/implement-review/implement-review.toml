@@ -5,9 +5,8 @@ description = "Clears what an earlier run left, then a coder implements a task, 
 
 [inputs.static]
 task = {
-  type = "string",
   description = "What to build or fix.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 # One coder session for the whole run: when a check or the review sends the
@@ -38,9 +37,8 @@ brief = "briefs/code.md"
 
 [step.code.outputs]
 summary = {
-  type = "string",
   description = "What the coder changed and why.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.checks]]

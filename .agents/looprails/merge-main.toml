@@ -12,14 +12,13 @@ enable_nix = true
 
 [inputs.static]
 worktree = {
-  type = "string",
   description = "The checkout whose branch origin/main is merged into, relative to the directory looprail runs in.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = "."
 }
 merge_main = {
-  type = "string",
   description = "The message the work is committed with before origin/main is merged in; empty merges and commits nothing.",
+  schema = { type = "string" },
   default = ""
 }
 
@@ -42,12 +41,18 @@ agent = { name = "operator" }
 # ===============
 #
 [state.failures]
-type = "list"
 description = "The checks and tests that failed on a clean merge, each with its name and its output as its report."
-items = {
-  name = { type = "string" },
-  status = { type = "enum", values = ["passed", "failed"] },
-  report = { type = "string" }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["name", "status", "report"],
+    properties = {
+      name = { type = "string" },
+      status = { type = "string", enum = ["passed", "failed"] },
+      report = { type = "string" }
+    }
+  }
 }
 
 # ===============
@@ -60,11 +65,20 @@ description = "With merge_main, commits a merge the coder finished, or commits t
 cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev merge start {{ inputs.merge_main }} > $LOOPRAIL_OUTPUTS"]
 outputs = {
-  conflicted = { type = "bool", description = "Whether the merge conflicted." },
+  conflicted = {
+    description = "Whether the merge conflicted.",
+    schema = { type = "boolean" }
+  },
   clean = {
-    type = "list",
     description = "One item, the checkout, when the merge went through and is open; otherwise empty.",
-    items = { worktree = { type = "string" } }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["worktree"],
+        properties = { worktree = { type = "string" } }
+      }
+    }
   }
 }
 
@@ -93,11 +107,17 @@ run = [
 ]
 outputs = {
   feedback = {
-    type = "list",
     description = "What the coder must fix in the open merge, each with a title and a body; empty when the merge was committed or there was none.",
-    items = {
-      title = { type = "string", min_length = 1 },
-      body = { type = "string", min_length = 1 }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body"],
+        properties = {
+          title = { type = "string", minLength = 1 },
+          body = { type = "string", minLength = 1 }
+        }
+      }
     }
   }
 }

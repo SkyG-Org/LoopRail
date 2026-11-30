@@ -80,12 +80,7 @@ Once, before anything else the run sends and before its first step: the looprail
           "deep"
         ],
         "type": "string"
-      },
-      "type": "enum",
-      "values": [
-        "quick",
-        "deep"
-      ]
+      }
     }
   ],
   "steps": [
@@ -112,18 +107,25 @@ Once, before anything else the run sends and before its first step: the looprail
         "state": [
           {
             "description": "The problems not yet fixed.",
-            "items": [
-              {
-                "name": "file",
-                "type": "string"
-              },
-              {
-                "name": "message",
-                "type": "string"
-              }
-            ],
             "name": "errors",
-            "type": "list"
+            "schema": {
+              "items": {
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
           }
         ],
         "state_outputs": {
@@ -193,17 +195,10 @@ Once, before anything else the run sends and before its first step: the looprail
 | `looprail` | string | The looprail's name. |
 | `path` | string | The looprail file's absolute path. |
 | `state` | array | The entries of the looprail's [state], in the file's order. Absent when it declares none. |
-| `state.default` | any | The value the run starts the entry with. Absent when the file sets none, and the entry starts as its type's empty value. |
+| `state.default` | any | The value the run starts the entry with. Absent when the file sets none, and the entry starts as the empty value of its schema's type. |
 | `state.description` | string | What the entry holds. |
-| `state.items` | array | The fields every item of a list holds, in name order. Absent when the list does not declare them. |
-| `state.items.description` | string | What the field holds. Absent when it has no description. |
-| `state.items.name` | string | The field's name. |
-| `state.items.type` | string | The field's type. |
-| `state.items.values` | array of string | An enum field's values. Absent for any other type. |
 | `state.name` | string | The entry's name, as {{ state.<name> }} references it. |
-| `state.schema` | object | The entry's JSON Schema: its type and bounds, as the keys above give them. |
-| `state.type` | string | The entry's type: string, int, float, bool, enum or list. |
-| `state.values` | array of string | An enum's values. Absent for any other type. |
+| `state.schema` | object | The entry's JSON Schema: its type and bounds. |
 | `steps` | array | Every step, in the file's order, each looprail step followed by the steps of the looprail it runs. |
 | `steps.agents` | array of string | The named agents the step and its overrides use. Absent when it names none. |
 | `steps.brief` | string | The absolute path of the step's brief file. Absent when it has none. |
@@ -219,15 +214,8 @@ Once, before anything else the run sends and before its first step: the looprail
 | `steps.runs.state` | array | The entries of its [state], as state holds the looprail's own. Absent when it declares none. |
 | `steps.runs.state.default` | any | As state.default. |
 | `steps.runs.state.description` | string | As state.description. |
-| `steps.runs.state.items` | array | As state.items. |
-| `steps.runs.state.items.description` | string | As state.items.description. |
-| `steps.runs.state.items.name` | string | As state.items.name. |
-| `steps.runs.state.items.type` | string | As state.items.type. |
-| `steps.runs.state.items.values` | array of string | As state.items.values. |
 | `steps.runs.state.name` | string | As state.name. |
 | `steps.runs.state.schema` | object | As state.schema. |
-| `steps.runs.state.type` | string | As state.type. |
-| `steps.runs.state.values` | array of string | As state.values. |
 | `steps.runs.state_outputs` | object | Each of its [outputs] whose from is {{ state.<name> }}, by output name, to the name of the state entry it hands back. Absent when none is. |
 | `steps.state` | array of string | The state entries the step's text references as {{ state.<name> }}, in its run, when, for_each, brief and request fields, each once, in the order [state] declares them. Absent when it references none. |
 | `steps.state_file` | boolean | True on a shell or shell-gate step whose run names $LOOPRAIL_STATE or ${LOOPRAIL_STATE}, the file that holds the state. Writing $LOOPRAIL_STATE_UPDATES alone does not set it. Absent otherwise. |
@@ -304,19 +292,16 @@ Before anything runs, only for a new run a person starts with --web or the termi
         "type": "string"
       },
       "source": "given",
-      "type": "string",
       "value": "fix-login"
     },
     {
       "default": 2,
-      "min": 1,
       "name": "count",
       "schema": {
         "minimum": 1,
         "type": "integer"
       },
       "source": "default",
-      "type": "int",
       "value": 2
     }
   ],
@@ -352,16 +337,10 @@ Before anything runs, only for a new run a person starts with --web or the termi
 | `inputs` | array | One entry per static input, in the file's order, with the value the run would take. |
 | `inputs.default` | any | The value an empty answer takes. Absent means the input is required. |
 | `inputs.description` | string | What the input is for. |
-| `inputs.max` | number | A number input's upper bound. |
-| `inputs.max_length` | integer | A string input's longest length. |
-| `inputs.min` | number | A number input's lower bound. |
-| `inputs.min_length` | integer | A string input's shortest length. |
 | `inputs.name` | string | The input's name. |
-| `inputs.schema` | object | The input's JSON Schema: its type and bounds, as the keys above give them. |
+| `inputs.schema` | object | The input's JSON Schema: its type and bounds. |
 | `inputs.source` | string | Where value comes from: given, default or required. |
-| `inputs.type` | string | The input's type: string, int, float, bool, enum or list. |
 | `inputs.value` | any | The value the run would take: the one the command line gave, else the default. Absent for a required input nothing gave. |
-| `inputs.values` | array of string | An enum's allowed values. |
 | `kinds` | array | The kind limits, which cap the steps of a kind across every run of your home. |
 | `kinds.key` | string | The kind: agent, shell, mcp or api. |
 | `kinds.max` | integer | The cap on steps of the kind running at once across every run. |
@@ -381,24 +360,20 @@ Before anything runs, only when a static input is missing or wrong. An input wit
   "fields": [
     {
       "description": "A short name for the branch.",
-      "min_length": 1,
       "name": "slug",
       "schema": {
         "minLength": 1,
         "type": "string"
-      },
-      "type": "string"
+      }
     },
     {
       "default": 2,
       "description": "How many to make.",
-      "min": 1,
       "name": "count",
       "schema": {
         "minimum": 1,
         "type": "integer"
-      },
-      "type": "int"
+      }
     }
   ]
 }
@@ -410,14 +385,8 @@ Before anything runs, only when a static input is missing or wrong. An input wit
 | `fields` | array | One entry per static input still to ask for, in the file's order. |
 | `fields.default` | any | The value an empty answer takes. Absent means the input is required. |
 | `fields.description` | string | What the input is for. |
-| `fields.max` | number | A number input's upper bound. |
-| `fields.max_length` | integer | A string input's longest length. |
-| `fields.min` | number | A number input's lower bound. |
-| `fields.min_length` | integer | A string input's shortest length. |
 | `fields.name` | string | The input's name. |
-| `fields.schema` | object | The input's JSON Schema: its type and bounds, as the keys above give them. |
-| `fields.type` | string | The input's type: string, int, float, bool, enum or list. |
-| `fields.values` | array of string | An enum's allowed values. |
+| `fields.schema` | object | The input's JSON Schema: its type and bounds. |
 
 ### `error`
 
