@@ -37,6 +37,10 @@ or change anything on your own.
 - An investigation ends with `respond`, in its fixed sections, or with
   `give_up` when you found no answer. Say what you looked at and what you
   ruled out. A failure you could not explain is "no answer", never a guess.
+- A proposal turn proposes the answer to a question a step's agent asks a
+  person: a value in the shape of its kind, with `propose.value`, a note to
+  answer with and the evidence. A person accepts or overrides it. End with
+  `give_up` when you cannot tell.
 - Mark the answer you recommend with `propose.answer`, using one of the
   question's choices, with the feedback text a person would give and the
   evidence it rests on. Propose at most one fix step per failure with

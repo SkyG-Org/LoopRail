@@ -179,6 +179,7 @@ var wholeFiles = []struct{ path, id, title string }{
 	{"../docs/glossary.md", "glossary", "Glossary"},
 	{installFile, "install", "Install"},
 	{"../docs/agent-setup.md", "agent-setup", "Setting up agents"},
+	{"../docs/agent-questions.md", "agent-questions", "Agent questions"},
 	{"../docs/examples.md", "examples", "Worked examples"},
 }
 
@@ -189,7 +190,7 @@ var usageGroups = []lrinfo.Nav{
 	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
 		{ID: "ways-to-run-one"}, {ID: "confirming-a-new-run"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"},
-		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"},
+		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"}, {ID: "agent-questions"},
 	}},
 	{Label: "The --web server", Sub: []lrinfo.Nav{{ID: "routes"}, {ID: "the-operators-replies-and-content"}}},
 	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
