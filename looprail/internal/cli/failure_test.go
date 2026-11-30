@@ -265,3 +265,44 @@ func TestWebFailureRetry(t *testing.T) {
 		t.Fatalf("exit %d\nstderr: %s", res.code, res.stderr)
 	}
 }
+
+// With --unattended, the failure a person would be asked about stops the
+// run: no question event is sent, status names the step and shows its
+// question with the command that continues the run, which leaves the flag
+// out, and continuing it so asks a person.
+func TestStdUnattendedStopsAtTheFailure(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	wf := writeLooprail(t, failingLooprail)
+	s := start(t, nil, "run", "--std", "--unattended", "--dir", dir, wf)
+	if code := s.exit(); code != 1 {
+		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
+	}
+	for _, ev := range s.seen {
+		if ev["event"] == "question" {
+			t.Errorf("a question was sent: %v", ev)
+		}
+	}
+	if got := s.steps(); got["ci"] != "failed" || got["after"] == "passed" {
+		t.Errorf("steps %v", got)
+	}
+	var out, errb strings.Builder
+	if code := statusCmd(t.Context(), []string{dir}, strings.NewReader(""), &out, &errb); code != 0 {
+		t.Fatalf("status: exit %d: %s", code, errb.String())
+	}
+	for _, want := range []string{"needs a person", "and step ci asked\n", "    ask: Step ci failed: run[0] (echo FAIL TestLogin; exit 1) exited 1",
+		"    choices: retry, skip, stop\n", "    continue it attended: looprail run --continue --dir "} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in the status:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "--unattended") {
+		t.Errorf("the command that continues the run carries --unattended:\n%s", out.String())
+	}
+
+	s = start(t, nil, "run", "--std", "--continue", "--dir", dir, wf)
+	s.want(s.until(), map[string]any{"event": "question", "step": "ci"})
+	s.send(`{"answer":"ci","action":"stop"}`)
+	if code := s.exit(); code != 1 {
+		t.Fatalf("continued: exit %d\nstderr: %s", code, s.stderr)
+	}
+}

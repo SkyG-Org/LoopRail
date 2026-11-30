@@ -301,7 +301,7 @@ func (a *aliases) call(ctx context.Context, req *mcp.CallToolRequest, al alias, 
 	if st := all[0]; filepath.Clean(st.File) != filepath.Clean(al.file) {
 		return nil, fmt.Errorf("run %s is a run of %s, not of %s; resume it with %s or resume_looprail", runID, runOf(st), al.looprail, aliasHint(st))
 	}
-	res, _, err := a.h.resume(ctx, nil, runIn{RunID: runID})
+	res, _, err := a.h.resume(ctx, nil, resumeIn{RunID: runID})
 	return res, err
 }
 

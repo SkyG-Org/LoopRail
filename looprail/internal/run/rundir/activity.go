@@ -103,6 +103,13 @@ func questionOf(dir string, r logs.Record, d logs.QuestionData) Question {
 	return q
 }
 
+// QuestionOf is the question q, with no id.
+func QuestionOf(q engine.Question) Question {
+	return Question{Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure,
+		Source: q.Source, Kind: q.Kind, Options: q.Options, Schema: q.Schema, Default: q.Default,
+		Attachments: q.Attachments, Proposal: q.Proposal}
+}
+
 // failureOf is the failure a question's data holds, nil for a question
 // about none. Its log folder, relative to the run folder dir in the data,
 // is a path again.

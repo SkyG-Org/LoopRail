@@ -248,7 +248,7 @@ func TestSpawnTellsTheRunnerItRunsForMCP(t *testing.T) {
 	// The runner is a shell that writes its env and its options and exits,
 	// whatever arguments follow it.
 	s := New(Config{Scope: project, Cwd: project, Command: []string{"sh", "-c", `env > "$0"; head -n 1 > "$0.opts"`, env}, KindLimits: map[string]int{"agent": 2}})
-	st, err := s.Start(context.Background(), wf, nil, Fresh)
+	st, err := s.Start(context.Background(), wf, nil, Fresh, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestSpawnTellsTheRunnerItRunsForMCP(t *testing.T) {
 	if b, err := os.ReadFile(env + ".opts"); err != nil || json.Unmarshal(b, &opts) != nil {
 		t.Fatalf("the runner's options: %v\n%s", err, b)
 	}
-	if opts.Via != telemetry.ViaMCP || opts.Path != wf || opts.Dir != st.Dir || opts.Mode != flow.Fresh || opts.Kinds["agent"] != 2 || opts.Parent != os.Getpid() {
+	if opts.Via != telemetry.ViaMCP || opts.Path != wf || opts.Dir != st.Dir || opts.Mode != flow.Fresh || opts.Kinds["agent"] != 2 || opts.Parent != os.Getpid() || !opts.Unattended {
 		t.Errorf("the runner's options %+v", opts)
 	}
 }
