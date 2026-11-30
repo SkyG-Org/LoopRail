@@ -280,7 +280,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"minimum": 0},
 	},
 	"step.for_each": {
-		Desc: "One reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
+		Desc: "One reference to a list: an `array` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
 	},
 	"step.run": {
 		Desc:   "Shell commands, each run through `sh -c` in order, with stdin closed. The step stops at the first that fails. Each is a template under the [shell quoting rules](#shell-quoting).",
@@ -385,7 +385,7 @@ var fields = map[string]field{
 	},
 	"state-update.append": {
 		Key:    "state",
-		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
 		Schema: map[string]any{"minItems": 1},
 		Elem:   map[string]any{"minProperties": 1},
 	},

@@ -72,7 +72,7 @@ provider = "claude"
 	},
 	{
 		Name: "state-defaults", Section: "state",
-		Title: "Defaults. An enum needs one; the other types start empty without it. A `when` compares an enum against its values, and a `for_each` over a list knows its items' fields.",
+		Title: "Defaults. A schema with no empty value needs one; the others start empty without it. A `when` compares an enum against its values, and a `for_each` over a list knows its items' fields.",
 		TOML: `
 [metadata]
 spec_version = "1.0.0"
