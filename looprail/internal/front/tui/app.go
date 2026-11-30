@@ -700,6 +700,7 @@ const bodyRows = 4
 // dock is the box above the footer, in at most room lines, leaving
 // bodyRows of them to the view: a dialog of the screen, or what the run
 // asks, bright while it has the keys and one dim line while it does not.
+// The offer to update the files, before a design, takes the view's rows too.
 // With nothing asked it is the line that says a failure closed, if one did.
 func (a *app) dock(width, room int) []string {
 	if room <= 0 {
@@ -707,6 +708,10 @@ func (a *app) dock(width, room int) []string {
 	}
 	inner := max(width-4, 10)
 	most := max(min(room, max(room-bodyRows, 3))-2, 1)
+	whole := a.dialog == nil && offerScreen(&a.st, a.boxed)
+	if whole {
+		most = max(room-2, 1)
+	}
 	var lines []string
 	style := boxOn
 	r := current(&a.st)
@@ -742,6 +747,9 @@ func (a *app) dock(width, room int) []string {
 		// What is cut is the middle: the title and the choices at the end
 		// stay in sight.
 		lines = append(lines[:1], lines[len(lines)-max(most-1, 0):]...)
+	}
+	if whole {
+		lines = append(lines, make([]string, most-len(lines))...)
 	}
 	cut := lipgloss.NewStyle().MaxWidth(inner)
 	for i, l := range lines {
