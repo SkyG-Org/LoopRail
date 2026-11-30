@@ -53,6 +53,7 @@ The last output in a status leaves out colour codes and the harness's debug line
 | `get_looprail_file_spec` | `page` | Return the looprail file format, one page at a time. |
 | `get_looprail_guide` | none | Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource looprail://guide. |
 | `get_looprail_migration` | `file`, `from`, `to` | Return the migration guides that move a looprail file to the spec this looprail reads. |
+| `migrate_looprail` | `file`, `write` | Move a looprail file of an older spec major, and every looprail it runs, to the spec this looprail reads, by the automatic steps of the migration guides. |
 | `get_looprail_cli` | `command` | Return the looprail command line as JSON, the same as looprail help --json: each command's arguments, flags, exit codes and the JSON Schema of its --json output. |
 
 ### `validate_looprail`
@@ -185,7 +186,7 @@ Return the looprail file format, one page at a time. With no page, the index: wh
 
 ### `get_looprail_migration`
 
-Return the migration guides that move a looprail file to the spec this looprail reads. With file, every guide from the spec_version the file declares, in order; it reads only that, so it works on a file that does not load. With from, and to (the spec this looprail reads by default), the guides between those versions. With nothing, the index of guides. Each guide is the resource looprail://spec/migrations/<version>. The answer ends with the call to make next.
+Return the migration guides that move a looprail file to the spec this looprail reads. With file, every guide from the spec_version the file declares, in order, after what the plan of that file says: each file it reaches with its counts, the automatic steps migrate_looprail makes, and each place left by hand with its line and guide step. It does not load the file, so it works on one that does not load. With from, and to (the spec this looprail reads by default), the guides between those versions. With nothing, the index of guides. Each guide is the resource looprail://spec/migrations/<version>. The answer ends with the call to make next.
 
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
@@ -195,6 +196,19 @@ Return the migration guides that move a looprail file to the spec this looprail 
 
 ```json
 {"file":".agents/looprails/release.toml"}
+```
+
+### `migrate_looprail`
+
+Move a looprail file of an older spec major, and every looprail it runs, to the spec this looprail reads, by the automatic steps of the migration guides. A file is only rewritten when write is true, so ask the user first: without write it answers with each file's diff and the places left by hand, and changes nothing. With write true it writes each file whole or not at all, and answers with what changed, the copy kept of a file git does not track (<file>.<version>.bak), what is left by hand with its line and guide step, and the call to make next, validate_looprail.
+
+| Argument | Required | Type | What |
+| --- | --- | --- | --- |
+| `file` | yes | string | the looprail file, absolute or relative to the project folder; every looprail it runs is migrated with it |
+| `write` | no | boolean | true writes the files, each whole or not at all; left out, the answer is the diff and nothing changes. Ask the user before you set it |
+
+```json
+{"file":".agents/looprails/release.toml","write":false}
 ```
 
 ### `get_looprail_cli`
