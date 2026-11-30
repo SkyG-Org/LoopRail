@@ -131,20 +131,8 @@ description = "What was wrong with the grouper's last groups, one line each; emp
 schema = { type = "array", items = { type = "string" } }
 
 [state.filed]
-description = "The issue file-issue.toml filed for each group, with the group's key, the issue's number and link, and the open issues it overlaps."
-schema = {
-  type = "array",
-  items = {
-    type = "object",
-    required = ["key", "number", "url", "related"],
-    properties = {
-      key = { type = "string" },
-      number = { type = "integer" },
-      url = { type = "string" },
-      related = { type = "string" }
-    }
-  }
-}
+description = "The number of the issue file-issue.toml filed for each group, in the groups' order."
+schema = { type = "array", items = { type = "integer" } }
 
 # ===============
 # Actual Loop
@@ -271,7 +259,7 @@ choices = ["file", "stop"]
 
 [[step.items]]
 kind = "shell"
-description = "Turns each group into the inputs file-issue.toml takes: a needs-scoping issue, filed without asking about overlaps, whose body holds the summary, why, where, the findings linked to their follow-ups and a proposal not scoped yet."
+description = "Turns each group into the inputs file-issue.toml takes: a needs-scoping issue, filed without asking about overlaps, whose body holds the summary, why, where, the findings linked to their follow-ups and a proposal not scoped yet, in the groups' order, and empties the state's filed."
 needs = ["approve"]
 run = [
   "looprail-dev followup items {{ steps.approve.outputs.answer }} --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
@@ -313,24 +301,16 @@ outputs = {
 
 [[step.file]]
 kind = "looprail"
-description = "Files each group through file-issue.toml, which rates its effort and priority, labels it chore and needs: scoping and puts it in the Needs Scoping column."
+description = "Files each group through file-issue.toml, which rates its effort and priority, labels it chore and needs: scoping and puts it in the Needs Scoping column, and appends each issue's number to the state's filed, in item order."
 needs = ["items"]
 for_each = "{{ steps.items.outputs.items }}"
 looprail = ".agents/looprails/file-issue.toml"
-
-[[step.record]]
-kind = "shell"
-description = "Appends each group's key with the number, link and related issues of the issue filed for it to the state's filed, which a looprail step's state_update cannot build from its item and outputs."
-needs = ["file"]
-for_each = "{{ steps.file.outputs }}"
-run = [
-  "looprail-dev followup record {{ each.key }} {{ each.number }} {{ each.url }} {{ each.related }}"
-]
+state_update = { append = [{ filed = "{{ outputs.number }}" }] }
 
 [[step.close]]
 kind = "shell"
 description = "Labels every new issue merged-followup, closes each follow-up whose findings were merged as not planned with a comment naming the issues they went into, and closes each one found obsolete as completed with the dropped findings and why, skipping what is closed or labelled already."
-needs = ["record"]
+needs = ["file"]
 run = [
   "looprail-dev followup close --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
 ]
@@ -343,10 +323,10 @@ outputs = {
 
 [[step.report]]
 kind = "shell"
-description = "Writes a Markdown report to .tmp/merge-followups/<UTC timestamp>.md: the origin/main commit, each new issue with the follow-ups merged into it, the follow-ups closed as obsolete with why, and each new issue's potential duplicates."
+description = "Writes a Markdown report to .tmp/merge-followups/<UTC timestamp>.md: the origin/main commit, each new issue with the follow-ups merged into it, the follow-ups closed as obsolete with why, and each new issue's potential duplicates, matching the groups to file-issue.toml's outputs by item order."
 needs = ["close"]
 run = [
-  "looprail-dev followup report --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
+  "looprail-dev followup report {{ steps.file.outputs }} --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
   file = {

@@ -27,9 +27,9 @@ looprail-dev scope print|issues|link [source] --title <t> --summary <s> [--paren
 looprail-dev wave open <waves> [--base <branch>]
 looprail-dev wave report <waves> [--base <branch>]
 looprail-dev followup list [root]
-looprail-dev followup check|close|report [--sha <sha>]
+looprail-dev followup check|close [--sha <sha>]
+looprail-dev followup report [filed...] [--sha <sha>]
 looprail-dev followup items <answer> [--sha <sha>]
-looprail-dev followup record <key> <number> <url> [related]
 looprail-dev diff [remote/branch] [--base <rev>]
 looprail-dev scratch
 looprail-dev merge start [message] [--remote <ref>]
@@ -61,7 +61,7 @@ See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-
 
 `wave report` writes the report of `.agents/looprails/wave-tickets.toml`: each wave's tickets and whether they are closed. `wave open` lists the tickets not landed; with `--base <branch>` other than main, a ticket is landed once its pull request into that branch is merged, not when its issue closes. Its other steps are `gh` and `jq` inline.
 
-`followup` holds the steps of `.agents/looprails/merge-followups.toml`: `list` lists the open issues whose Status on the Looprails: Roadmap project is Follow Up and checks out origin/main on a detached HEAD to verify them against, `check` checks the grouper's groups and prints the plan, `items` turns each group into file-issue.toml's inputs once a person answers `file`, `record` adds each issue filed to the run state, `close` labels the new issues `merged-followup` and closes the follow-ups they merged and those found obsolete, and `report` writes the report to `.tmp/merge-followups/`. `worktree remove` removes the detached checkout too.
+`followup` holds the steps of `.agents/looprails/merge-followups.toml`: `list` lists the open issues whose Status on the Looprails: Roadmap project is Follow Up and checks out origin/main on a detached HEAD to verify them against, `check` checks the grouper's groups and prints the plan, `items` turns each group into file-issue.toml's inputs once a person answers `file`, `close` labels the new issues `merged-followup` and closes the follow-ups they merged and those found obsolete, and `report` writes the report to `.tmp/merge-followups/` from file-issue.toml's outputs, matched to the groups by item order. `worktree remove` removes the detached checkout too.
 
 `merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix. With its `resolve` input, merge-main.toml runs the coder on that itself and commits the finished merge.
 

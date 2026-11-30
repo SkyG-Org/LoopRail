@@ -78,9 +78,9 @@ _looprail_dev() {
         wave) _arguments '1:action:(report open)' ;;
         followup)
           if [[ $words[2] == (check|items|close|report) ]]; then
-            _arguments '--sha=[the origin/main commit the findings were verified against]:sha:' '1:action:(list check items record close report)'
+            _arguments '--sha=[the origin/main commit the findings were verified against]:sha:' '1:action:(list check items close report)'
           else
-            _arguments '1:action:(list check items record close report)'
+            _arguments '1:action:(list check items close report)'
           fi ;;
         diff)
           local -a branches
