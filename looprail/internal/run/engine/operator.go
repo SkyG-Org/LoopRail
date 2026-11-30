@@ -31,6 +31,22 @@ type Operator interface {
 	Investigate(context.Context, Question) (*OperatorResponse, error)
 }
 
+// Proposer is an Operator that proposes an answer to the question a step's
+// agent asks, once it is posted. It returns the proposal, or nil when it
+// has none, and stops when ctx ends, which is when the question is answered
+// or no longer asked.
+type Proposer interface {
+	Propose(context.Context, Question) (*Proposal, error)
+}
+
+// Waiter is an Operator that takes a unit as waiting for a person, and so
+// not stuck, while a question it asks waits for its answer, whatever asks
+// it: Waits marks the unit of q's step and item until ctx ends, which is
+// when the question is answered or no longer asked. It must not block.
+type Waiter interface {
+	Waits(ctx context.Context, q Question)
+}
+
 // Reviser is an Attention that can replace the open question of q's step
 // and item with q, keeping its id, so the operator's response and the fix
 // choice reach a question already asked. A question no longer open is left
