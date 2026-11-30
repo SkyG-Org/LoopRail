@@ -50,9 +50,18 @@ func appendReplies(dir string) int {
 	return 0
 }
 
+// runDirOwnedEnv holds the runs folder the top-level test process made. A test
+// binary that a test starts again reuses the folder in LOOPRAIL_RUN_DIR only
+// when this marker holds the same path, so a folder set from outside is never
+// shared between packages.
+const runDirOwnedEnv = "LR_TEST_RUN_DIR_OWNED"
+
 // TestMain keeps the runs of tests that do not pick their own folder out of
-// the source tree. A test binary that an MCP test starts again inherits the
-// folder its parent made, so only the process that made it removes it.
+// the source tree. The top-level test process always makes its own runs
+// folder and marks it with runDirOwnedEnv, even when LOOPRAIL_RUN_DIR is set
+// from outside. A test binary that a test starts again finds the marker equal
+// to the folder it inherited and reuses it, so only the process that made the
+// folder removes it.
 // Telemetry stays off unless a test turns it on with telemetrytest.
 func TestMain(m *testing.M) {
 	if dir := os.Getenv(holdRunEnv); dir != "" {
@@ -62,7 +71,7 @@ func TestMain(m *testing.M) {
 		os.Exit(appendReplies(dir))
 	}
 	os.Setenv(telemetry.EnvTelemetry, "off")
-	if _, ok := os.LookupEnv(RunDirEnv); ok {
+	if dir := os.Getenv(RunDirEnv); dir != "" && os.Getenv(runDirOwnedEnv) == dir {
 		os.Exit(m.Run())
 	}
 	dir, err := os.MkdirTemp("", "looprail-runs-")
@@ -71,6 +80,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	os.Setenv(RunDirEnv, dir)
+	os.Setenv(runDirOwnedEnv, dir)
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

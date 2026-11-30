@@ -45,7 +45,7 @@ Tools:
 - Every status answer starts with "## Show the user": show the user that part (the state, the steps table, the tokens spent and the changes) after each call. It ends with "## Next", the one call to make next; follow it.
 - A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers it: inputs for the input form (its schema is in the pending request), action (one of the question's choices) or text for a question, named by the question's id, or continue for a checkpoint.
 - ask_operator puts a person's question to the operator of a running or ended run whose looprail has one, and reflect has it look back at an ended run; each answers with what the operator wrote, and the operator never answers the run's questions on its own.
-- cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a cancelled or interrupted run from that checkpoint. Interrupted runs found when the server started are listed by get_looprail_status and are never restarted on their own.
+- cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a cancelled or interrupted run from that checkpoint. Interrupted runs found in the runs folder are listed by get_looprail_status and are never restarted on their own. A run another process runs, such as looprail run --detach, is reported by get_looprail_status, by its id or its run folder, but only that process can cancel, resume or answer it.
 - get_looprail_capacity shows the active runs, the steps of each kind running in your home against their kind limits, and the limit slots the runs hold. A looprail's limits.*.max_parallel caps each run on its own.
 - Every looprail of the project and of the home directory also has its own tool, looprail_<name>, whose arguments are the looprail's inputs: it starts a run of that file, or with run_id resumes a stopped run of it. The list changes as the looprail files do.
 - get_looprail_file_spec returns the looprail file format one page at a time: with no page the index, which says what a looprail is and names every page, and with page that page, such as kinds/api. The index is the resource ` + SpecURI + `, and each page the resource ` + SpecURI + `/<page>.
@@ -280,7 +280,7 @@ func (h *handlers) cancel(ctx context.Context, _ *mcp.CallToolRequest, in runIn)
 }
 
 type statusIn struct {
-	RunID       string `json:"run_id,omitempty" jsonschema:"the run to report; every run the server owns when left out"`
+	RunID       string `json:"run_id,omitempty" jsonschema:"the run to report, by its id or the path of its run folder in the project's runs folder, including a run another process started, such as looprail run --detach; every run the server owns, and every live or interrupted one it found there, when left out"`
 	Step        string `json:"step,omitempty" jsonschema:"with run_id, a step of the run, such as code or single[0]/review, whose files read and edited and commands run the status lists; no step lists them when left out"`
 	WaitSeconds *int   `json:"wait_seconds,omitempty" jsonschema:"when the run is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300"`
 }
@@ -294,7 +294,7 @@ func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in stat
 		return stepStatusResult(all[0], in.Step), nil, nil
 	}
 	if len(all) == 0 {
-		return text("The server owns no runs, and found no interrupted run in " + h.o.Supervisor.RunsDir() + ".\n"), nil, nil
+		return text("The server owns no runs, and found no running or interrupted run in " + h.o.Supervisor.RunsDir() + ".\n"), nil, nil
 	}
 	var b strings.Builder
 	for i, st := range all {
