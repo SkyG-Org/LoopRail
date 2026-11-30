@@ -1,6 +1,7 @@
 package tmpdirs
 
 import (
+	"crypto/rand"
 	"net"
 	"os"
 	"path/filepath"
@@ -12,20 +13,56 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
+// cache points the cache at a test folder, however long its path: steps see
+// the folders through a short link.
 func cache(t *testing.T) string {
 	t.Helper()
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The path must be short enough to make a Unix socket in, which a test folder is not.
-	dir, err := os.MkdirTemp(filepath.Join(home, ".cache"), "t")
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := t.TempDir()
 	t.Cleanup(func() { removeAll(dir) })
 	t.Setenv("XDG_CACHE_HOME", dir)
 	return filepath.Join(dir, "looprails")
+}
+
+// link makes a symlink in the first link folder to target, as a run's
+// link, and removes it when the test ends.
+func link(t *testing.T, target string) string {
+	t.Helper()
+	path := filepath.Join(linkDirs()[0], linkPrefix+"t"+strings.ToLower(rand.Text()[:8]))
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(path) })
+	return path
+}
+
+// checkLinked fails unless each path is a numbered folder of a short link
+// in dir to a run's folder under base, with room for Chromium's socket.
+func checkLinked(t *testing.T, env map[string]string, dir, base string) {
+	t.Helper()
+	realBase, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range env {
+		l := filepath.Dir(path)
+		if filepath.Dir(l) != dir || !strings.HasPrefix(filepath.Base(l), linkPrefix) {
+			t.Errorf("%s = %s, not through a short link in %s", name, path, dir)
+		}
+		if info, err := os.Lstat(l); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s: %s is not a symlink: %v", name, l, err)
+		}
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil || !strings.HasPrefix(resolved, realBase+string(filepath.Separator)) {
+			t.Errorf("%s = %s leads to %s, not under %s: %v", name, path, resolved, base, err)
+		}
+		// The longest socket the path leaves room for, as Chromium makes one.
+		l2, err := net.Listen("unix", filepath.Join(path, strings.Repeat("s", socketRoom)))
+		if err != nil {
+			t.Errorf("%s: a socket cannot be made in it: %v", name, err)
+			continue
+		}
+		l2.Close()
+	}
 }
 
 func write(t *testing.T, path string, size int, age time.Duration) {
@@ -55,26 +92,32 @@ func TestFoldersAreDistinctEmptyAndRemoved(t *testing.T) {
 		t.Fatalf("env %v: want two folders", env)
 	}
 	for name, path := range env {
-		if !strings.HasPrefix(path, base+string(filepath.Separator)) {
-			t.Errorf("%s = %s, not under %s", name, path, base)
-		}
 		entries, err := os.ReadDir(path)
 		if err != nil || len(entries) != 0 {
 			t.Errorf("%s: %v, %v; want an existing, empty folder", name, entries, err)
 		}
-		l, err := net.Listen("unix", filepath.Join(path, "sock"))
-		if err != nil {
-			t.Errorf("%s: a socket cannot be made in it: %v", name, err)
-			continue
-		}
-		l.Close()
 	}
+	checkLinked(t, env, linkDirs()[0], base)
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if left, _ := os.ReadDir(base); len(left) != 0 {
 		t.Errorf("after Close the cache holds %v", left)
 	}
+	if exists(filepath.Dir(env["TMPDIR"])) {
+		t.Errorf("after Close the link %s stays", filepath.Dir(env["TMPDIR"]))
+	}
+}
+
+func TestLinkFallsBackToTmpWithoutRuntimeDir(t *testing.T) {
+	base := cache(t)
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	s, err := Open(nil, map[string]spec.Tmpdir{"TMPDIR": {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	checkLinked(t, s.Env(), "/tmp", base)
 }
 
 func TestChildSharing(t *testing.T) {
@@ -227,12 +270,21 @@ func TestSweepRemovesTheFoldersOfDeadRunsOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	deadLink := link(t, dead)
+	dangling := link(t, filepath.Join(base, "rcrashed"))
+	elsewhere := link(t, filepath.Join(t.TempDir(), "rgone"))
 	sweep(base)
-	if exists(dead) {
-		t.Errorf("the folder of a run that died stays")
+	if exists(dead) || exists(deadLink) {
+		t.Errorf("the folder of a run that died, or its link, stays")
 	}
-	if !exists(young) || !exists(live.root) {
-		t.Errorf("a young folder and a live run's folder must stay")
+	if exists(dangling) {
+		t.Errorf("a link to a run's folder that is gone stays")
+	}
+	if !exists(young) || !exists(live.root) || !exists(live.link) {
+		t.Errorf("a young folder, and a live run's folder and link, must stay")
+	}
+	if !exists(elsewhere) {
+		t.Errorf("a link that does not point into the cache must stay")
 	}
 	if err := syscall.Flock(int(live.lock.Fd()), syscall.LOCK_EX); err != nil {
 		t.Fatal(err)
