@@ -157,10 +157,22 @@ func TestLiveElementsAreFoundByTheirName(t *testing.T) {
 	liveScenario(t, "rows.toml", "live-elements.js")
 }
 
-// What the run produced shows once it is over, a row per output with its
-// value whole and a copy button, and not while it goes, as
-// testdata/live-outputs.js checks.
+// What the run produced shows once it is over, and not while it goes: the
+// run bar's Outputs (n) button and the Outputs modal, a row per output
+// with its value whole and Copy, and Copy all. The modal opens by itself
+// when the page sees the run end, at most once and only once no other
+// modal is open; a page opened on a run already over, ?phase=over, shows
+// the button only, as testdata/live-outputs.js checks at a phone's size
+// and a desktop's.
 func TestLiveOutputs(t *testing.T) {
 	browserTest(t)
-	liveScenario(t, "ship.toml", "live-outputs.js")
+	file := liveFile(t, "ship.toml", "live-outputs.js")
+	for _, size := range []string{"390,844", "1440,1000"} {
+		for _, phase := range []string{"", "?phase=over"} {
+			t.Run(size+phase, func(t *testing.T) {
+				t.Parallel()
+				browse(t, size, "file://"+file+phase)
+			})
+		}
+	}
 }

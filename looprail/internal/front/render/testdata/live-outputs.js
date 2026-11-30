@@ -1,27 +1,117 @@
-// live-outputs.js feeds the live page of ship.toml a run and checks that
-// what the run produced shows once it is over: nothing while the run goes,
-// then a row per output of the looprail, by name, with its value whole, a
-// list or an object as JSON, a failed run's partial outputs too, and gone
-// again for a run that has none.
+// live-outputs.js feeds the live page of ship.toml a run and checks what
+// the run produced, once it is over: nothing while the run goes and no
+// section in the page's flow; then the run bar's Outputs (n) button and
+// the Outputs modal, a small, green dialog of the shell with a row per
+// output, by name, its value whole, a list or an object as JSON, Copy and
+// Copy all, and focus on Close and back on the button; a failed run's
+// partial outputs; the modal that waits while another modal is open and
+// opens by itself once it closes, at most once per page; no button for a
+// run with none; and the button that stays once looprail is gone. With
+// ?phase=over the page opens on a run that is already over, and shows the
+// button only.
+const copied = [];
+Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: text => { copied.push(text); return Promise.resolve(); } } });
+
 document.addEventListener('DOMContentLoaded', async function () {
+ const M = window.looprailModal, live = window.looprailLive;
  const visible = e => !!e && e.getClientRects().length > 0;
- const box = () => $('#runouts');
- const rows = () => $$('.rout', box()).map(r => r.dataset.output + '=' + $('.rout-value', r).textContent);
+ const key = (target, k) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+ const ov = () => $('.lm-ov[data-el="run-outputs"]'), sheet = () => $('.lm-sheet', ov());
+ const button = () => $('#runbar .runouts-open'), close = () => $('.rout-close', ov()), all = () => $('.rout-all', ov());
+ const rows = () => $$('.rout', ov()).map(r => r.dataset.output + '=' + $('.rout-value', r).textContent);
+ const shown = () => M.openName() === 'run-outputs' && visible(sheet());
  const steps = [{ name: 'code', path: 'code', kind: 'agent', status: 'passed' }];
+ const outputs = { report: 'one\ntwo', artifact: 'out/app', files: ['a', 'b'] };
+ const ended = (exit, more) => ({ type: 'run', run: Object.assign({ state: 'done', loop: 'ship', dir: '/tmp/runs/ship-1', exit, verdict: exit ? 'a step failed' : 'every step passed' }, more) });
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
- check(!!box() && !visible(box()), 'the outputs show before any run');
- await send({ type: 'snapshot', run: { state: 'running', loop: 'ship', dir: '/tmp/runs/ship-1' }, steps, requests: [], limits: {} });
- check(!visible(box()), 'the outputs show while the run goes');
+ check(!$('#runouts') && !$('.runouts'), 'the page still has an Outputs section in its flow');
+ check(ov() && ov().hidden && !button().matches('[data-el]') && !visible(button()), 'the Outputs modal or button shows before any run');
 
- const outputs = { artifact: 'out/app', files: ['a', 'b'], report: 'one\ntwo' };
- await send({ type: 'run', run: { state: 'done', loop: 'ship', dir: '/tmp/runs/ship-1', exit: 1, verdict: 'a step failed', outputs } });
- await until(() => visible(box()), 'the outputs once the run is over');
+ // A page opened on a run that is already over shows the button only.
+ if (new URLSearchParams(location.search).get('phase') === 'over') {
+  await send({ type: 'snapshot', run: ended(1, { outputs }).run, steps, requests: [], limits: {} });
+  check(visible(button()) && button().textContent === 'Outputs (3)', 'the button reads ' + button().textContent);
+  check(!M.open() && !M.queue.has('run-outputs'), 'the modal opened by itself on a run that was already over');
+  click(button());
+  check(shown() && rows().length === 3, 'the button does not open the modal');
+  pass();
+  return;
+ }
+
+ await send({ type: 'snapshot', run: { state: 'running', loop: 'ship', dir: '/tmp/runs/ship-1' }, steps, requests: [], limits: {} });
+ check(!visible(button()) && !M.open(), 'the outputs show while the run goes');
+
+ // The run ends while another modal is open: the button shows at once,
+ // and the Outputs modal waits its turn.
+ const other = M.make({ el: 'demo', label: 'demo-t' });
+ other.head.innerHTML = '<h2 id="demo-t">Another</h2>';
+ other.foot.innerHTML = '<button type="button">OK</button>';
+ check(other.open(null), 'the other modal did not open');
+ await send(ended(1, { outputs }));
+ check(visible(button()) && button().textContent === 'Outputs (3)', 'the button reads ' + button().textContent);
+ check(M.openName() === 'demo' && M.queue.has('run-outputs'), 'the Outputs modal did not wait for the other one: ' + M.openName());
+ other.close();
+ await until(shown, 'the Outputs modal once the other one closed');
+ check(!M.queue.has('run-outputs'), 'the Outputs modal is still queued');
+
+ // A small, green dialog with a labelled title, focus on Close.
+ const s = sheet(), title = document.getElementById(s.getAttribute('aria-labelledby') || '');
+ check(s.getAttribute('role') === 'dialog' && s.getAttribute('aria-modal') === 'true' && title && title.textContent === 'Outputs' && s.contains(title), 'the modal is not a labelled dialog');
+ check(ov().dataset.size === 'default' && ov().dataset.tint === 'out', 'the modal is ' + ov().dataset.size + ', ' + ov().dataset.tint);
+ check(document.activeElement === close(), 'focus is on ' + (document.activeElement && document.activeElement.className));
+ check(close().closest('.lm-foot') && all().closest('.lm-foot'), 'Close and Copy all are not in the foot');
+ check($('.rout-sub', ov()).textContent.includes('before the run failed'), 'a failed run\'s outputs read ' + $('.rout-sub', ov()).textContent);
+ const r = s.getBoundingClientRect(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+ if (innerWidth < 900) check(Math.abs(r.width - innerWidth) < 2, 'on a phone the modal is ' + r.width + ' of ' + innerWidth + ' wide');
+ else check(r.width >= 32 * rem - 1 && r.width <= 52 * rem + 1, 'the modal is ' + r.width / rem + 'rem wide');
+ const foot = $('.lm-foot', ov()).getBoundingClientRect();
+ check(foot.top >= 0 && foot.bottom <= innerHeight + 1, 'the foot is out of view');
+ // Its top edge is green in both themes.
+ const probe = document.createElement('span');
+ probe.style.color = 'var(--st-running)';
+ ov().append(probe);
+ const theme = document.documentElement.dataset.theme;
+ for (const t of ['light', 'dark']) {
+  document.documentElement.dataset.theme = t;
+  check(getComputedStyle(s).borderTopColor === getComputedStyle(probe).color, 'in the ' + t + ' theme the edge is ' + getComputedStyle(s).borderTopColor);
+ }
+ document.documentElement.dataset.theme = theme;
+ probe.remove();
+
+ // A row per output, by name, its value whole, and Copy.
  const got = rows();
  check(got.length === 3 && got[0] === 'artifact=out/app' && got[1] === 'files=[\n  "a",\n  "b"\n]' && got[2] === 'report=one\ntwo', 'the outputs are ' + JSON.stringify(got));
- check($$('.rout-copy', box()).length === 3, 'a row has no copy button');
+ const copies = $$('.rout-copy', ov());
+ check(copies.length === 3, 'a row has no copy button');
+ click(copies[1]);
+ await until(() => copied.length === 1, 'the value copied');
+ check(copied[0] === '[\n  "a",\n  "b"\n]', 'Copy copied ' + copied[0]);
+ await until(() => copies[1].textContent === 'Copied', 'Copy to say it copied');
+ click(all());
+ await until(() => copied.length === 2, 'every output copied');
+ check(copied[1] === JSON.stringify({ artifact: 'out/app', files: ['a', 'b'], report: 'one\ntwo' }, null, 2), 'Copy all copied ' + copied[1]);
 
- await send({ type: 'run', run: { state: 'done', loop: 'ship', dir: '/tmp/runs/ship-1', exit: 0, verdict: 'every step passed' } });
- await until(() => !visible(box()), 'the outputs to go with a run that has none');
+ // Close gives focus back to the button, which opens the modal again.
+ click(close());
+ check(!M.open() && document.activeElement === button(), 'Close left focus on ' + (document.activeElement && document.activeElement.className));
+ click(button());
+ check(shown() && document.activeElement === close(), 'the button does not open the modal');
+ key(close(), 'Escape');
+ check(!M.open() && document.activeElement === button(), 'Esc did not close the modal back to the button');
+
+ // A run with no outputs has no button; with them again, the modal does
+ // not open by itself a second time.
+ await send(ended(0));
+ check(!visible(button()) && !M.open(), 'a run with no outputs shows the button');
+ await send(ended(0, { outputs: { artifact: 'out/app' } }));
+ check(visible(button()) && button().textContent === 'Outputs (1)' && !M.open() && !M.queue.has('run-outputs'), 'the modal opened by itself twice');
+
+ // Once looprail stopped serving the page, the button stays and opens it.
+ window.feed.onerror(new Event('error'));
+ await until(() => live.gone(), 'looprail gone');
+ check(visible(button()) && !button().disabled, 'the button left once looprail was gone');
+ click(button());
+ check(shown() && rows().join() === 'artifact=out/app', 'the button does not open the modal once looprail is gone');
  pass();
 });
