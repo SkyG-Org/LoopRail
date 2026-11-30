@@ -6,6 +6,7 @@ description: Use when a person asks you to work directly on the Looprail reposit
 # An agent a person talks to directly
 
 Use the job skills listed in AGENTS.md and run the checks and tests that cover your change.
+Always present the human with a plan before you take action. No execptions.
 
 ## Git
 
