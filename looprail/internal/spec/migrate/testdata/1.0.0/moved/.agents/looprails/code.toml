@@ -1,0 +1,196 @@
+# ===============
+# General Data
+# ===============
+#
+[metadata]
+name = "code"
+description = "Commits the worktree first unless given a base, implements a task, merges origin/main in when asked, reviews the change since that commit, sends what the merge and the review leave for the coder back to implement, and after two rounds on the review hands its must_fix findings back with the optional_fix ones."
+spec_version = "1.0.0"
+
+[config]
+enable_nix = true
+
+[inputs.static]
+task = {
+  description = "What to build or fix.",
+  schema = { type = "string", minLength = 1 }
+}
+worktree = {
+  description = "The checkout to work in, relative to the directory looprail runs in.",
+  schema = { type = "string", minLength = 1 },
+  default = "."
+}
+merge_main = {
+  description = "The message the work is committed with before origin/main is merged in, between implement and review; empty merges and commits nothing.",
+  schema = { type = "string" },
+  default = ""
+}
+base = {
+  description = "The commit the review diffs from: a commit or branch, which the loop reduces to its merge base with HEAD. Empty commits everything in the worktree first and reviews from that commit.",
+  schema = { type = "string" },
+  default = ""
+}
+remote = {
+  description = "The remote branch the change merges into: the one merge_main merges in, and the one the review's diff leaves the changes of out.",
+  schema = { type = "string", minLength = 1 },
+  default = "origin/main"
+}
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.feedback]
+description = "What the merge and the review left for the coder, each with a title and a body; round hands it to implement and empties it."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
+
+[state.optional_fix]
+description = "The findings each review sorted into optional_fix, each with a title and a body, left for a follow-up."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.start]]
+kind = "shell"
+description = "Resolves base to its merge base with HEAD, or with no base commits everything in the worktree and takes HEAD, so the review sees only what the loop changes."
+cwd = "{{ inputs.worktree }}"
+run = [
+  "looprail-dev branch start --base {{ inputs.base }} --message 'Work before the code loop' > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  base = {
+    description = "The commit the review diffs from.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
+[[step.round]]
+kind = "shell"
+description = "Hands implement the task and the checkout, with the state's feedback written out as its feedback, then empties the state's feedback."
+needs = ["start"]
+run = [
+  '''jq --arg task {{ inputs.task }} --arg worktree {{ inputs.worktree }} '{items: [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n"))}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+  '''echo 'feedback=[]' >> "$LOOPRAIL_STATE_UPDATES"''',
+]
+outputs = {
+  items = {
+    description = "One item with the task, the checkout and the feedback, which implement takes as inputs.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "feedback"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          feedback = { type = "string" }
+        }
+      }
+    }
+  }
+}
+
+[[step.implement]]
+kind = "looprail"
+description = "Implements the task, or fixes the feedback, until every check passes."
+needs = ["round"]
+for_each = "{{ steps.round.outputs.items }}"
+looprail = ".agents/looprails/implement.toml"
+
+[[step.merge]]
+kind = "looprail"
+description = "With merge_main, merges origin/main in, and adds what the coder must fix in the merge to the state's feedback."
+needs = ["implement"]
+looprail = ".agents/looprails/merge-main.toml"
+state_update = { append = [{ feedback = "{{ outputs.feedback }}" }] }
+
+[[step.merged]]
+kind = "shell-gate"
+description = "Passes when the merge left no feedback, and otherwise sends it back to implement through round."
+needs = ["merge"]
+run = ["test \"$(jq '.feedback | length' $LOOPRAIL_STATE)\" = 0"]
+accept_exit = [0]
+on_fail = "round"
+max_loops = 4
+
+[[step.review-round]]
+kind = "shell"
+description = "Adds the commit to diff from and the remote branch to each of implement's entries, which already hold the task, the checkout and the coder's summary, for review to take as inputs."
+needs = ["merged"]
+for_each = "{{ steps.implement.outputs }}"
+run = [
+  "echo base={{ steps.start.outputs.base }} > $LOOPRAIL_OUTPUTS",
+  "echo remote={{ inputs.remote }} >> $LOOPRAIL_OUTPUTS",
+]
+outputs = {
+  base = {
+    description = "The commit the review diffs from.",
+    schema = { type = "string", minLength = 1 }
+  },
+  remote = {
+    description = "The remote branch the change merges into.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
+[[step.review]]
+kind = "looprail"
+description = "Reviews the change since base against the task and the coder's summary, adds the must_fix findings to the state's feedback and keeps the optional_fix ones."
+needs = ["review-round"]
+for_each = "{{ steps.review-round.outputs }}"
+looprail = ".agents/looprails/review.toml"
+state_update = {
+  append = [
+    { feedback = "{{ outputs.must_fix }}" },
+    { optional_fix = "{{ outputs.optional_fix }}" },
+  ]
+}
+
+[[step.reviewed]]
+kind = "shell-gate"
+description = "Passes when the review left no must_fix finding, or once the coder has had two rounds to fix them, so the third review's are handed back; otherwise sends the findings back to implement through round."
+needs = ["review"]
+run = [
+  "test {{ steps.review.loops }} -ge 3 || test \"$(jq '.feedback | length' $LOOPRAIL_STATE)\" = 0"
+]
+accept_exit = [0]
+on_fail = "round"
+max_loops = 2
+
+[outputs.must_fix]
+description = "The must_fix findings the last review left after the coder's two rounds to fix them, each with a title and a body; empty when it left none."
+from = "{{ state.feedback }}"
+
+[outputs.optional_fix]
+description = "The findings the reviews sorted into optional_fix, each with a title and a body, left for a follow-up."
+from = "{{ state.optional_fix }}"

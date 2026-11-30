@@ -1,0 +1,156 @@
+# ===============
+# General Data
+# ===============
+#
+[metadata]
+name = "wave_tickets"
+description = "Takes tickets in waves, runs single-ticket on every ticket of a wave at the same time, and starts the next wave only when every ticket before it has landed: its issue is closed when it merges into main, its pull request is merged when it merges into another branch."
+spec_version = "1.0.0"
+
+[config]
+enable_nix = true
+
+[inputs.static]
+waves = {
+  description = "The GitHub issue numbers, separated by commas, with a semicolon between waves, such as 16,17;19,20,21. Up to 50 waves.",
+  schema = { type = "string", minLength = 1 }
+}
+worktrees_root = {
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  schema = { type = "string", minLength = 1 },
+  default = ".worktrees"
+}
+base = {
+  description = "The branch the tickets' pull requests merge into. main lands a ticket when its issue is closed; any other branch, which closes no issue, lands it when its pull request into that branch is merged.",
+  schema = { type = "string", minLength = 1 },
+  default = "main"
+}
+
+[limits.agent.claude-agent-acp]
+max_parallel = 8
+
+[limits.agent.codex-acp]
+max_parallel = 8
+
+[limits.agent.grok]
+max_parallel = 8
+
+[limits.shell]
+max_parallel = 4
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.parsed]
+description = "The waves, in order, each a list of its tickets' issue numbers, parsed from the waves input."
+schema = { type = "array" }
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.plan]]
+kind = "shell"
+description = "Parses the waves into the state's parsed, finds the first wave with an open ticket and turns its open tickets into single-ticket runs."
+run = [
+  '''looprail-dev wave open {{ inputs.waves }} --base {{ inputs.base }} | jq --arg waves {{ inputs.waves }} --arg root {{ inputs.worktrees_root }} --arg base {{ inputs.base }} '
+    map(.number) as $open
+    | ($waves | split(";") | map(split(",") | map(gsub("[\\s#]"; "") | select(. != "") | tonumber))) as $w
+    | if ($w | length) > 50 then error("At most 50 waves, got \($w | length).") else . end
+    | ([range($w | length) | select(any($w[.][]; IN($open[])))] | first // -1) as $i
+    | {
+        waves: $w,
+        wave: ($i + 1),
+        items: (if $i < 0 then [] else $w[$i] | map(select(IN($open[])) | {issue: ., worktrees_root: $root, base: $base}) end)
+      }' > $LOOPRAIL_OUTPUTS''',
+]
+outputs = {
+  waves = {
+    description = "The waves, in order, each a list of its tickets' issue numbers.",
+    schema = { type = "array" }
+  },
+  wave = {
+    description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.",
+    schema = { type = "integer", minimum = 0 }
+  },
+  items = {
+    description = "The open tickets of the wave, with what single-ticket takes as inputs.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["issue", "worktrees_root", "base"],
+        properties = {
+          issue = { type = "integer" },
+          worktrees_root = { type = "string" },
+          base = { type = "string" }
+        }
+      }
+    }
+  }
+}
+state_update = { set = { parsed = "{{ outputs.waves }}" } }
+
+[[step.w]]
+kind = "looprail"
+description = "Runs single-ticket on every open ticket of the wave, at the same time."
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.items }}"
+looprail = ".agents/looprails/single-ticket.toml"
+
+[[step.more]]
+kind = "shell-gate"
+description = "Passes when no wave is left to run, or a ticket up to this wave has not landed, so no wave builds on a change that is not on its base; sends the run back to plan when every ticket so far has landed and a later wave has one that has not."
+needs = ["w"]
+run = [
+  '''looprail-dev wave open {{ inputs.waves }} --base {{ inputs.base }} | jq -e --slurpfile state "$LOOPRAIL_STATE" --argjson wave {{ steps.plan.outputs.wave }} '
+    map(.number) as $open
+    | $state[0].parsed as $w
+    | $wave == 0
+      or any($w[:$wave][][]; IN($open[]))
+      or (any($w[$wave:][][]; IN($open[])) | not)' > /dev/null''',
+]
+accept_exit = [0]
+on_fail = "plan"
+max_loops = 60
+
+[[step.report]]
+kind = "shell"
+description = "Prints and gives back whether every ticket is closed, with the tickets of each wave and their state."
+needs = ["more"]
+run = [
+  "looprail-dev wave report {{ inputs.waves }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  file = {
+    description = "The path of the report file.",
+    schema = { type = "string", minLength = 1 }
+  },
+  open = {
+    description = "How many tickets are still open when the run ends, 0 when every wave merged.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[outputs.open]
+description = "How many tickets are still open when the run ends, 0 when every wave merged."
+from = "{{ steps.report.outputs.open }}"
+
+[outputs.report]
+description = "The path of the report file, which lists each wave's tickets and their state."
+from = "{{ steps.report.outputs.file }}"

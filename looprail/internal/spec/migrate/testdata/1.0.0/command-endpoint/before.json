@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "spec_version": "1.0.0",
+    "name": "mine",
+    "description": "Asks my harness."
+  },
+  "agents": {
+    "mine": {
+      "lifetime": "step",
+      "llm": [
+        {
+          "command": ["my-acp", "--stdio"],
+          "endpoint": "https://api.example.com/v1",
+          "auth_env": "EXAMPLE_KEY",
+          "model": "large"
+        },
+        {
+          "provider": "openai",
+          "endpoint": "https://api.openai.com/v1",
+          "auth_env": "OPENAI_API_KEY"
+        }
+      ]
+    }
+  },
+  "step": {
+    "ask": [
+      {
+        "kind": "agent",
+        "description": "Asks.",
+        "agent": {"name": "mine"},
+        "brief": "brief.md"
+      }
+    ]
+  }
+}
