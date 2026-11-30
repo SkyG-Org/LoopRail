@@ -43,15 +43,15 @@ func TestACPContractClaudeServerTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(t.TempDir(), "called")
-	api := &fakeClaude{answer: "{}"}
+	api := &fakeClaude{Answer: "{}"}
 	s, work := startClaudeSpec(t, api, Spec{ReadOnly: true, ServerTools: []string{"ops"}, MCPServers: []MCPServer{
 		{Name: "ops", Command: self, Args: []string{"-test.run=^TestToolsStub$"}, Env: map[string]string{toolsStubMarker: marker}},
 	}})
 	written, pwn := filepath.Join(work, "written"), filepath.Join(work, "pwn")
-	api.script(
-		fakeCall{"mcp__ops__notes_read", `{}`},
-		fakeCall{"Write", fmt.Sprintf(`{"file_path":%q,"content":"x"}`, written)},
-		fakeCall{"Bash", fmt.Sprintf(`{"command":"touch %s","description":"Touch a file"}`, pwn)},
+	api.Script(
+		fakeCall{Tool: "mcp__ops__notes_read", Input: `{}`},
+		fakeCall{Tool: "Write", Input: fmt.Sprintf(`{"file_path":%q,"content":"x"}`, written)},
+		fakeCall{Tool: "Bash", Input: fmt.Sprintf(`{"command":"touch %s","description":"Touch a file"}`, pwn)},
 	)
 	ctx, cancel := context.WithTimeout(context.Background(), contractWait)
 	defer cancel()
@@ -61,7 +61,7 @@ func TestACPContractClaudeServerTools(t *testing.T) {
 	if _, err := os.Stat(marker); err != nil {
 		t.Errorf("the server's tool was not called: %v", err)
 	}
-	if sent := api.sent(); !strings.Contains(sent, "the notes looprail-marker") {
+	if sent := api.Sent(); !strings.Contains(sent, "the notes looprail-marker") {
 		t.Errorf("the tool's result did not reach the model:\n%s", sent)
 	}
 	for _, path := range []string{written, pwn} {

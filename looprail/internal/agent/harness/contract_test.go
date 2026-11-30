@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
 	acp "github.com/coder/acp-go-sdk"
 )
 
@@ -41,26 +42,6 @@ func recipeCommand(t *testing.T, provider string) []string {
 	return command
 }
 
-// isolatedEnv is the environment with home as HOME and the XDG directories
-// under it, and no harness's key or setting, so a test sees neither the
-// developer's login nor their configuration. PATH stays as it is.
-func isolatedEnv(home string) []string {
-	var env []string
-	for _, kv := range os.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		if slices.Contains(homeVars, k) || slices.ContainsFunc(harnessPrefixes, func(p string) bool { return strings.HasPrefix(k, p) }) {
-			continue
-		}
-		env = append(env, kv)
-	}
-	return append(env, "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, ".config"))
-}
-
-var (
-	homeVars        = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}
-	harnessPrefixes = []string{"ANTHROPIC", "CLAUDE", "OPENAI", "CODEX", "GOOSE", "GROK", "XAI", "PI_"}
-)
-
 // handshake starts command as Start does for a step, in a temporary
 // directory with an empty home, and returns the open session or the error
 // that stopped it.
@@ -69,7 +50,7 @@ func handshake(t *testing.T, command []string, wait time.Duration) (*Session, er
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	t.Cleanup(cancel)
 	stderr := &syncBuffer{}
-	s, err := Start(ctx, Spec{Command: command, Cwd: t.TempDir(), Env: isolatedEnv(t.TempDir()), Stderr: stderr})
+	s, err := Start(ctx, Spec{Command: command, Cwd: t.TempDir(), Env: acptest.IsolatedEnv(t.TempDir()), Stderr: stderr})
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("%s output:\n%s", strings.Join(command, " "), stderr.String())
@@ -130,7 +111,7 @@ func checkContract(t *testing.T, provider string) {
 }
 
 func TestACPContractClaude(t *testing.T) {
-	api := &fakeClaude{answer: "{}"}
+	api := &fakeClaude{Answer: "{}"}
 	command := recipeCommand(t, "claude")
 	s, _ := startClaudeSpec(t, api, Spec{ReadOnly: true, Command: command})
 	if s.Protocol != acp.ProtocolVersionNumber {
@@ -206,7 +187,7 @@ func TestIsolatedEnvHidesTheDevelopersHome(t *testing.T) {
 	t.Setenv("GOOSE_PROVIDER", "anthropic")
 	t.Setenv("PI_CODING_AGENT_DIR", "/home/dev/.pi")
 	home := t.TempDir()
-	env := isolatedEnv(home)
+	env := acptest.IsolatedEnv(home)
 	vars := map[string][]string{}
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
