@@ -1,6 +1,7 @@
 // live-requests.js feeds the live page of ship.toml the requests a
 // run makes and answers them as a person would: the inputs form and a
-// refused answer, a question, a checkpoint, a proceed, and failed steps
+// refused answer, a question, one with choices, which is no failure, a
+// checkpoint, a proceed, and failed steps
 // through the failure bar and the failure modal, which opens on its own,
 // with its keys, its Feedback and Ask box, a refused answer and two
 // failures at once. It checks what each posts, that the modal is a real
@@ -317,26 +318,34 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'closed', id: 'f6' });
 
  // Choices that are not non-empty strings are left out.
- await send({ type: 'request', request: { id: 'f7', kind: 'question', step: 'review', path: 'review', ask: 'Step review failed.', choices: [null, '', 'retry'] } });
+ await send({ type: 'request', request: { id: 'f7', kind: 'question', step: 'review', path: 'review', ask: 'Step review failed.', choices: [null, '', 'retry'], failure: {} } });
  check(!ov.hidden && labels().join() === 'Retry review', 'bad choices offer ' + labels());
  check($('#lrq-error', sheet).textContent === 'Step review failed.' && !$('.lrq-etab', sheet), 'with no failure.error the modal does not fall back to ask');
  key(document.activeElement, 'Escape');
  await send({ type: 'closed', id: 'f7' });
  check(ov.hidden, 'closing the request left its modal open');
- await send({ type: 'request', request: { id: 'f8', kind: 'question', step: 'review', path: 'review', ask: 'Step review failed.', choices: [null, 7] } });
+ await send({ type: 'request', request: { id: 'f8', kind: 'question', step: 'review', path: 'review', ask: 'Step review failed.', choices: [null, 7], failure: {} } });
  check(labels().join() === 'Continue,Stop the run', 'no usable choice offers ' + labels());
  click(choice('Continue'));
  await answered({ id: 'f8', text: 'continue' }, 'Continue on a failure with no choice');
  await send({ type: 'closed', id: 'f8' });
 
- // looprail-answer opens the modal of a failure seen before, and a
- // question with choices is a failure.
- await send({ type: 'request', request: { id: 'q2', kind: 'question', step: 'approve', path: 'approve', ask: 'Approve the change?', choices: ['approve', 'reject'] } });
- check(labels().join() === 'Approve,Reject', 'the choices show as ' + labels());
+ // looprail-answer opens the modal of a failure seen before.
+ await send(failure('f9'));
  key(document.activeElement, 'Escape');
- check(live.answerAt('approve') === true && !ov.hidden, 'looprail-answer for approve opened nothing');
- click(choice('Reject'));
- await answered({ id: 'q2', action: 'reject' }, 'a choice');
+ check(ov.hidden && live.answerAt('review') === true && !ov.hidden, 'looprail-answer for review did not open its failure');
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'f9' });
+
+ // A human step's question with choices is no failure: a card with a
+ // button per choice, which sends the note beside it.
+ await send({ type: 'request', request: { id: 'q2', kind: 'question', step: 'approve', path: 'approve', ask: 'Approve the change?', choices: ['approve', 'reject'] } });
+ check(ov.hidden && !$('.lrq-row') && visible(card('q2')), 'a question with choices opened the failure modal');
+ check(buttons(card('q2')).join() === 'Approve,Reject', 'the choices show as ' + buttons(card('q2')));
+ check(live.answerAt('approve') === true && card('q2').classList.contains('is-called') && ov.hidden, 'looprail-answer for approve did not call up its card');
+ type($('textarea', card('q2')), 'Too risky today.');
+ click(named(card('q2'), 'Reject'));
+ await answered({ id: 'q2', action: 'reject', text: 'Too risky today.' }, 'a choice');
  await send({ type: 'closed', id: 'q2' });
  check(!live.answerAt('review'), 'looprail-answer took a path nothing asks about');
 
