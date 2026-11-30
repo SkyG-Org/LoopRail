@@ -13,19 +13,22 @@ enable_nix = true
 [inputs.static]
 waves = {
   description = "The GitHub issue numbers, separated by commas, with a semicolon between waves, such as 16,17;19,20,21. Up to 50 waves.",
-  schema = { type = "string", minLength = 1 }
+
 }
 worktrees_root = {
   description = "The folder the worktrees live in, relative to the main checkout.",
-  schema = { type = "string", minLength = 1 },
-  default = ".worktrees"
+schema = { type = "string", minLength = 1 },
+
 }
 base = {
   description = "The branch the tickets' pull requests merge into. main lands a ticket when its issue is closed; any other branch, which closes no issue, lands it when its pull request into that branch is merged.",
-  schema = { type = "string", minLength = 1 },
-  default = "main"
+schema = { type = "string", minLength = 1 },
+
 }
 
+schema = { type = "string", minLength = 1 }
+default = ".worktrees"
+default = "main"
 [limits.agent.claude-agent-acp]
 max_parallel = 8
 
@@ -65,6 +68,28 @@ schema = { type = "array" }
 # ===============
 #
 [[step.plan]]
+outputs = {
+  waves = {
+    description = "The waves, in order, each a list of its tickets' issue numbers.",
+  },
+wave = {
+    description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.",
+  },
+items = {
+    description = "The open tickets of the wave, with what single-ticket takes as inputs.",
+schema = {
+      type = "array",
+items = {
+        type = "object",
+required = ["issue", "worktrees_root", "base"],
+properties = {
+          issue = { type = "integer" },
+worktrees_root = { type = "string" },
+        }
+      }
+    }
+  }
+}
 kind = "shell"
 description = "Parses the waves into the state's parsed, finds the first wave with an open ticket and turns its open tickets into single-ticket runs."
 run = [
@@ -79,34 +104,12 @@ run = [
         items: (if $i < 0 then [] else $w[$i] | map(select(IN($open[])) | {issue: ., worktrees_root: $root, base: $base}) end)
       }' > $LOOPRAIL_OUTPUTS''',
 ]
-outputs = {
-  waves = {
-    description = "The waves, in order, each a list of its tickets' issue numbers.",
-    schema = { type = "array" }
-  },
-  wave = {
-    description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.",
-    schema = { type = "integer", minimum = 0 }
-  },
-  items = {
-    description = "The open tickets of the wave, with what single-ticket takes as inputs.",
-    schema = {
-      type = "array",
-      items = {
-        type = "object",
-        required = ["issue", "worktrees_root", "base"],
-        properties = {
-          issue = { type = "integer" },
-          worktrees_root = { type = "string" },
-          base = { type = "string" }
-        }
-      }
-    }
-  }
-}
+schema = { type = "array" }
+schema = { type = "integer", minimum = 0 }
+base = { type = "string" }
 state_update = { set = { parsed = "{{ outputs.waves }}" } }
 
-[[step.w]]
+[[step.single-ticket]]
 kind = "looprail"
 description = "Runs single-ticket on every open ticket of the wave, at the same time."
 needs = ["plan"]
@@ -116,7 +119,7 @@ looprail = ".agents/looprails/single-ticket.toml"
 [[step.more]]
 kind = "shell-gate"
 description = "Passes when no wave is left to run, or a ticket up to this wave has not landed, so no wave builds on a change that is not on its base; sends the run back to plan when every ticket so far has landed and a later wave has one that has not."
-needs = ["w"]
+needs = ["single-ticket"]
 run = [
   '''looprail-dev wave open {{ inputs.waves }} --base {{ inputs.base }} | jq -e --slurpfile state "$LOOPRAIL_STATE" --argjson wave {{ steps.plan.outputs.wave }} '
     map(.number) as $open
@@ -130,23 +133,23 @@ on_fail = "plan"
 max_loops = 60
 
 [[step.report]]
+outputs = {
+  file = {
+    description = "The path of the report file.",
+  },
+open = {
+    description = "How many tickets are still open when the run ends, 0 when every wave merged.",
+  }
+}
+
 kind = "shell"
 description = "Prints and gives back whether every ticket is closed, with the tickets of each wave and their state."
 needs = ["more"]
 run = [
-  "looprail-dev wave report {{ inputs.waves }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"
+  "looprail-dev wave report {{ inputs.waves }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS",
 ]
-outputs = {
-  file = {
-    description = "The path of the report file.",
-    schema = { type = "string", minLength = 1 }
-  },
-  open = {
-    description = "How many tickets are still open when the run ends, 0 when every wave merged.",
-    schema = { type = "integer", minimum = 0 }
-  }
-}
-
+schema = { type = "string", minLength = 1 }
+schema = { type = "integer", minimum = 0 }
 [outputs.open]
 description = "How many tickets are still open when the run ends, 0 when every wave merged."
 from = "{{ steps.report.outputs.open }}"
