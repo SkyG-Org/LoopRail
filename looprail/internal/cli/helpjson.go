@@ -17,6 +17,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
@@ -165,6 +166,15 @@ var commandDetails = map[string]commandDetail{
 			{2, "The invocation or the file was wrong."},
 		},
 		output: outputOf[doctorReport],
+	},
+	"migrate": {
+		arguments: []argument{{name: "looprail", required: true, about: "A looprail file, with every looprail its looprail steps run, or a folder, with every looprail file under it."}},
+		exits: []exitCode{
+			{0, "Nothing is left by hand: every file is at the target, or can be updated to it, and loads."},
+			{1, "A step is left by hand, or a file does not load once updated."},
+			{2, "The invocation was wrong, a file could not be read, planned or written, a file is of a spec above the target, or the folder holds no looprail file."},
+		},
+		output: outputOf[migrate.Result],
 	},
 	"spec": {
 		arguments: []argument{{name: "page", about: "A page of the format, such as kinds/api. The index when left out. Not with --all or --json."}},
