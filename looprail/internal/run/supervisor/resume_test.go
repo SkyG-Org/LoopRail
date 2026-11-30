@@ -63,7 +63,7 @@ func TestResumeRefusesARunItCannotContinue(t *testing.T) {
 		{"x-nocheckpoint", "run x-nocheckpoint has no checkpoint to continue from"},
 		{"x-badcheckpoint", rundir.CheckpointFile},
 	} {
-		st, err := s.Resume(context.Background(), tc.id)
+		st, err := s.Resume(context.Background(), tc.id, false)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("resume %s: %v, want an error with %q", tc.id, err, tc.want)
 		}
@@ -95,7 +95,7 @@ func TestResumeContinuesAStoppedRunInItsOwnFolder(t *testing.T) {
 	// before the test's folders go.
 	t.Cleanup(s.Shutdown)
 
-	st, err := s.Resume(context.Background(), "x-1")
+	st, err := s.Resume(context.Background(), "x-1", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestResumeContinuesAStoppedRunInItsOwnFolder(t *testing.T) {
 	if err := json.Unmarshal([]byte(got.Inputs), &inputs); err != nil {
 		t.Fatalf("the runner's inputs %q: %v", got.Inputs, err)
 	}
-	if got.Dir != dir || got.Mode != flow.Continue || got.Path != wf || inputs["who"] != "ari" || inputs["n"] != 2.0 || len(inputs) != 2 {
+	if got.Dir != dir || got.Mode != flow.Continue || got.Path != wf || inputs["who"] != "ari" || inputs["n"] != 2.0 || len(inputs) != 2 || got.Unattended {
 		t.Errorf("the runner's options %+v, inputs %v", got, inputs)
 	}
 	s.mu.Lock()
@@ -131,7 +131,7 @@ func TestResumeFailsTheRunWhenItsRunnerCannotStart(t *testing.T) {
 	// before the test's folders go.
 	t.Cleanup(s.Shutdown)
 
-	if _, err := s.Resume(context.Background(), "x-1"); err == nil || !strings.Contains(err.Error(), "starting looprail run") {
+	if _, err := s.Resume(context.Background(), "x-1", false); err == nil || !strings.Contains(err.Error(), "starting looprail run") {
 		t.Fatalf("resume with a runner that cannot start: %v", err)
 	}
 	all, err := s.Status(context.Background(), "x-1", 0)
@@ -155,7 +155,7 @@ func TestResumeRefusesOnceTheServerShutsDown(t *testing.T) {
 	s.Discover()
 	s.Shutdown()
 
-	if _, err := s.Resume(context.Background(), "x-1"); err == nil || !strings.Contains(err.Error(), "the server is shutting down") {
+	if _, err := s.Resume(context.Background(), "x-1", false); err == nil || !strings.Contains(err.Error(), "the server is shutting down") {
 		t.Fatalf("resume after shutdown: %v", err)
 	}
 	if _, err := os.Stat(opts); err == nil {

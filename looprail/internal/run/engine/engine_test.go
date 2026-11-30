@@ -477,6 +477,44 @@ func TestAgentFailover(t *testing.T) {
 	}
 }
 
+// With nobody to ask, a failure that would ask a person stops the run with
+// it, and says it needs one, while failover = "agent" still hands the step
+// to its agent.
+func TestNobodyToAskStopsAFailureButNotAnAgentFailover(t *testing.T) {
+	nobody := askFunc(func(_ context.Context, q Question) (string, error) {
+		return "", &NobodyError{Step: q.Step, Ask: q.Ask}
+	})
+	h := newHarness(t, shell("a", "")+shell("b", `needs = ["a"]`))
+	h.ask = nobody
+	h.fake.fn["a"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("exit 3")} }
+	if code := h.run(); code != 1 || h.fake.calls["b"] != 0 {
+		t.Errorf("exit %d, calls %v", code, h.fake.calls)
+	}
+	if s := h.state("a"); s.Status != Failed || s.Error != "it needs a person to decide what happens next, and nobody can be asked, after: exit 3" {
+		t.Errorf("a %+v", s)
+	}
+
+	dir := t.TempDir()
+	if err := writeFile(dir+"/b.md", "do it"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+named("step")+
+		"\n[[step.code]]\nkind = \"agent\"\ndescription = \"Runs code.\"\nagent = { name = \"coder\" }\nbrief = \"b.md\"\nfailover = \"agent\"\n"), spec.Source{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h = &harness{t: t, f: f, fake: newFake(), ev: &events{}, ask: nobody}
+	h.fake.fn["code"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("model gave up")} }
+	took := make(chan error, 1)
+	h.extra = map[string]Runner{spec.KindAgent: failoverFake{h.fake, took}}
+	if code := h.run(); code != 0 {
+		t.Fatalf("failover = agent with nobody to ask: exit %d", code)
+	}
+	if err := <-took; err.Error() != "model gave up" {
+		t.Errorf("failover got %v", err)
+	}
+}
+
 func TestCancelStops(t *testing.T) {
 	f := load(t, shell("a", "")+shell("b", `needs = ["a"]`))
 	ctx, cancel := context.WithCancel(context.Background())

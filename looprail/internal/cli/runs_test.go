@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -183,5 +184,30 @@ func TestRunsShowAPausedRun(t *testing.T) {
 	lock.Close()
 	if runs, err = listRuns(p); err != nil || len(runs) != 1 || runs[0].State != "unfinished" {
 		t.Errorf("a paused run nobody holds lists as %+v, %v", runs, err)
+	}
+}
+
+// runs resume passes --unattended on to run, which hands it to the runner,
+// and leaves it out when it was not given.
+func TestRunsResumePassesUnattended(t *testing.T) {
+	for _, given := range []bool{false, true} {
+		p, name := resumableRun(t)
+		args := []string{"--dir", p, name}
+		if given {
+			args = append([]string{"--unattended"}, args...)
+		}
+		var got []string
+		start := func(_ context.Context, a []string, _ io.Reader, _, _ io.Writer) int {
+			got = a
+			return 0
+		}
+		var stderr bytes.Buffer
+		if code := resumeWith(t.Context(), args, strings.NewReader(""), io.Discard, &stderr, start); code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr.String())
+		}
+		opts, err := parseRunArgs(got, io.Discard)
+		if err != nil || opts.run().Unattended != given {
+			t.Errorf("--unattended %v: run %q is unattended %v, %v", given, got, opts.unattended, err)
+		}
 	}
 }

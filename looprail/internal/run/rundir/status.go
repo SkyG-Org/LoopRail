@@ -64,6 +64,7 @@ func Format(w io.Writer, st State) {
 		}
 	}
 	fmt.Fprintf(w, "\n%s\n", summary(st.Steps))
+	neededPerson(w, st.NeedsPerson)
 	if len(st.Outputs) > 0 {
 		fmt.Fprint(w, "\n")
 		FormatOutputs(w, st.Outputs)
@@ -192,41 +193,64 @@ func Waiting(w io.Writer, run string, open []Question) {
 		} else {
 			fmt.Fprintf(w, "\n  question %s, step %s\n", q.ID, step)
 		}
-		indent(w, "    ask: ", q.Ask)
-		agent, isAgent := q.Agent()
-		if isAgent {
-			for _, line := range agent.Lines() {
-				fmt.Fprintf(w, "    %s\n", line)
-			}
-		} else if len(q.Choices) > 0 {
-			fmt.Fprintf(w, "    choices: %s\n", strings.Join(q.Choices, ", "))
-		}
-		if f := q.Failure; f != nil {
-			if f.Error != "" {
-				indent(w, "    error: ", f.Error)
-			}
-			if f.Summary != "" {
-				indent(w, "    summary: ", f.Summary)
-			}
-			if f.Reply != "" {
-				indent(w, "    agent's reply: ", f.Reply)
-			}
-			if f.SessionError != "" {
-				indent(w, "    session error: ", f.SessionError)
-			}
-			if f.Log != "" {
-				fmt.Fprintf(w, "    log: %s\n", f.Log)
-			}
-			operatorResponse(w, f.Operator)
-		}
+		questionBody(w, q)
 		fmt.Fprintf(w, "    answer: %s\n", answerCommand(run, q))
-		if isAgent {
+		if agent, isAgent := q.Agent(); isAgent {
 			fmt.Fprintf(w, "    or decline: %s\n", DeclineCommand(run, q.ID))
 			if cmd := ProposalCommand(run, q.ID, agent.Kind, agent.Proposal); cmd != "" {
 				fmt.Fprintf(w, "    the operator's proposal, only if you take it: %s\n", cmd)
 			}
 		}
 	}
+}
+
+// questionBody writes q's ask, its kind and options or its choices, and the
+// failure it asks about with the operator's response.
+func questionBody(w io.Writer, q Question) {
+	indent(w, "    ask: ", q.Ask)
+	if agent, isAgent := q.Agent(); isAgent {
+		for _, line := range agent.Lines() {
+			fmt.Fprintf(w, "    %s\n", line)
+		}
+	} else if len(q.Choices) > 0 {
+		fmt.Fprintf(w, "    choices: %s\n", strings.Join(q.Choices, ", "))
+	}
+	f := q.Failure
+	if f == nil {
+		return
+	}
+	if f.Error != "" {
+		indent(w, "    error: ", f.Error)
+	}
+	if f.Summary != "" {
+		indent(w, "    summary: ", f.Summary)
+	}
+	if f.Reply != "" {
+		indent(w, "    agent's reply: ", f.Reply)
+	}
+	if f.SessionError != "" {
+		indent(w, "    session error: ", f.SessionError)
+	}
+	if f.Log != "" {
+		fmt.Fprintf(w, "    log: %s\n", f.Log)
+	}
+	operatorResponse(w, f.Operator)
+}
+
+// neededPerson writes the question an unattended run stopped at, and the
+// command that continues it with a person to ask.
+func neededPerson(w io.Writer, n *NeedsPerson) {
+	if n == nil {
+		return
+	}
+	q := n.Question
+	step := q.Step
+	if q.Item != nil {
+		step += fmt.Sprintf(" (item %d)", *q.Item)
+	}
+	fmt.Fprintf(w, "\nStopped for a person: the run was unattended, and step %s asked\n", step)
+	questionBody(w, q)
+	fmt.Fprintf(w, "    continue it attended: %s\n", n.Resume)
 }
 
 // operatorResponse writes the operator's sections of a failure question,

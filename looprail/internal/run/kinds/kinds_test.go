@@ -15,9 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type states struct {
@@ -577,6 +579,20 @@ run = ["true"]
 			t.Errorf("%+v: exit %d, after %+v", answer, code, st.get("after"))
 		}
 	}
+
+	st := &states{}
+	e := &engine.Engine{File: f, Runners: Runners(), Observer: st, Attention: nobodyToAsk{}, RunDir: t.TempDir(), Output: &bytes.Buffer{}}
+	want := "step approve asks a person, and nobody can be asked: Go on?"
+	if code := e.Run(context.Background()); code != 1 || st.get("approve").Error != want || st.get("after").Status == engine.Passed {
+		t.Errorf("nobody to ask: exit %d, approve %+v, after %+v", code, st.get("approve"), st.get("after"))
+	}
+}
+
+// nobodyToAsk is the Attention of a run nobody watches.
+type nobodyToAsk struct{}
+
+func (nobodyToAsk) Ask(_ context.Context, q engine.Question) (engine.Answer, error) {
+	return engine.Answer{}, &engine.NobodyError{Step: q.Step, Item: q.Item, Ask: q.Ask}
 }
 
 // outputLog reads the output.log of the one run of step in the run folder
@@ -807,5 +823,96 @@ run = ["echo `+tt.line+` > $LOOPRAIL_OUTPUTS"]
 		if r.code != 0 || st.Outputs[name] != tt.want {
 			t.Errorf("%s: exit %d, %s = %#v, want %#v (%s)", tt.line, r.code, name, st.Outputs[name], tt.want, st.Error)
 		}
+	}
+}
+
+// replyConv is a session that keeps its first prompt and replies with
+// reply.
+type replyConv struct {
+	reply  string
+	mu     sync.Mutex
+	prompt string
+}
+
+func (c *replyConv) Prompt(_ context.Context, text string) (harness.Turn, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.prompt == "" {
+		c.prompt = text
+	}
+	return harness.Turn{Text: c.reply}, nil
+}
+
+func (c *replyConv) BackgroundTasks() bool      { return false }
+func (c *replyConv) SetIdleLimit(time.Duration) {}
+func (c *replyConv) Exited() bool               { return false }
+func (c *replyConv) Close() error               { return nil }
+
+// An agent cannot tell a run nobody watches from one a person does: its
+// prompt.md, its MCP servers and the ask_human tool they serve, with its
+// description and schemas, are byte for byte the same.
+func TestAnAgentSeesTheSameAskToolWithNobodyToAsk(t *testing.T) {
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+strings.ReplaceAll(codeStep, "%CODE", `["fake-acp"]`)), spec.Source{Dir: briefDir(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := func(att engine.Attention) (prompt, servers, tools string) {
+		t.Helper()
+		conv := &replyConv{reply: `{"message":"fixed it"}`}
+		var specs []harness.MCPServer
+		agent := Agent{self: []string{"/bin/looprail"}, spawn: func(_ context.Context, sp harness.Spec) (conversation, error) {
+			specs = sp.MCPServers
+			return conv, nil
+		}}
+		runners := Runners()
+		runners[spec.KindAgent] = agent
+		runDir := t.TempDir()
+		e := &engine.Engine{File: f, Inputs: map[string]any{"issue": int64(1)}, Runners: runners, Attention: att, Observer: &states{}, RunDir: runDir, Output: &bytes.Buffer{}}
+		if code := e.Run(context.Background()); code != 0 {
+			t.Fatalf("exit %d", code)
+		}
+		b, err := os.ReadFile(filepath.Join(runDir, "steps", "code", "1", "prompt.md"))
+		if err != nil || string(b) != conv.prompt {
+			t.Fatalf("prompt.md %q, %v, the session got %q", b, err, conv.prompt)
+		}
+		var socket string
+		for i, m := range specs {
+			if m.Name == AskToolsServerName {
+				socket = m.Args[len(m.Args)-1]
+				specs[i].Args = append(slices.Clone(m.Args[:len(m.Args)-1]), "SOCKET")
+			}
+		}
+		if socket == "" {
+			t.Fatalf("the session got no %s: %+v", AskToolsServerName, specs)
+		}
+		server := mcp.NewServer(&mcp.Implementation{Name: AskToolsServerName, Version: "test"}, nil)
+		(&AskTools{socket: socket}).Register(server)
+		st, ct := mcp.NewInMemoryTransports()
+		ss, err := server.Connect(context.Background(), st, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ss.Close()
+		cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(), ct, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cs.Close()
+		list, err := cs.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, _ := json.Marshal(specs)
+		l, _ := json.Marshal(list.Tools)
+		return strings.ReplaceAll(string(b), runDir, "RUN"), string(s), string(l)
+	}
+	p := &person{answer: func(context.Context, engine.Question) (engine.Answer, error) { return engine.Answer{Text: "blue"}, nil }}
+	prompt, servers, tools := seen(p)
+	nPrompt, nServers, nTools := seen(nobodyToAsk{})
+	if !strings.Contains(prompt, AskHumanTool) || !strings.Contains(tools, askDescription) {
+		t.Fatalf("an attended agent is not offered %s: %s\n%s", AskHumanTool, prompt, tools)
+	}
+	if nPrompt != prompt || nServers != servers || nTools != tools {
+		t.Errorf("with nobody to ask the agent sees\n%s\n%s\n%s\nnot\n%s\n%s\n%s", nPrompt, nServers, nTools, prompt, servers, tools)
 	}
 }

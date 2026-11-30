@@ -5,7 +5,7 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--unattended] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
 looprail render [--raw | --out file] [looprail|folder]
@@ -15,7 +15,7 @@ looprail answer [--project path] [--id question] <run folder | run id> <action> 
 looprail ask [--project path] <run folder | run id> <question>
 looprail reflect [--project path] <run folder | run id>
 looprail runs [--json] [--dir path]
-looprail runs resume [--web | --tui | --std | --detach] [--force] [--redo step]... [--dir path] [run]
+looprail runs resume [--web | --tui | --std | --detach] [--force] [--unattended] [--redo step]... [--dir path] [run]
 looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
 looprail install [--json] [--dir path] [--global]
 looprail statusline
@@ -45,6 +45,7 @@ Flags and the two arguments can come in any order.
 - `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, and is exit 2 for a run that needs inputs it was not given.
 - A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory. If both folders have the name, `run` asks which, and `--std` fails at once.
 - `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices. `--web` and `--tui` first show a new run's [confirmation](running.md#confirming-a-new-run) and wait for a person, so a script that passes either passes `--yes` too; `--std`, `--detach`, `--continue` and an MCP server never ask.
+- `--unattended` is for a run nobody watches, such as one in CI or cron, in any mode. The run asks nobody, and stops wherever it would wait for a person: a failed step with no `on_fail` to go to, which would ask a person, stops the run with its failure, a `human` step stops it, and an agent's `ask_human` question stops it at that step. A step with `failover = "agent"` is still handed to its agent, and the agent's tool, its description and the note in its prompt are the same as in any run. Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says. Inputs it was not given, and a checkpoint with neither `--continue` nor `--fresh`, are exit 2 rather than a question, and no confirmation is shown. The flag holds for one invocation and is not stored: a continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it. The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
 
 ## Exit codes
 
@@ -106,11 +107,10 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 ## answer
 
-`looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
+`looprail answer <run> <action> [text]` answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin. The run is a run folder or a run id, found as `status` finds it, under `--project`.
 
 - `looprail status <run>` lists the open questions under "Waiting on you", each with its id, its step, choices, the failure, the [operator](glossary.md#operator)'s response and the `answer` command that answers it. A question a step's agent asks also shows its kind, its options or its form's fields, its default, its attachments by path, size and type, the operator's proposal, and the commands that decline it and that give the proposal, which only a person decides to send. `status --watch` shows its kind, options, proposal and `answer` command too. `status --json` lists them in `waiting`. `status` and the MCP `get_looprail_status` also list the run's outputs once it ended, by name with each value whole, those of its passed steps for a run that failed, and `status --json` has them in `state.outputs`. `status --web` and `status --watch` get them in the `done` event, and a run started with `--detach` keeps them in its record after the runner is gone.
 - The open questions include those of steps inside the run's looprail steps, at any depth. Such a question's step and id carry the path of the looprail steps it runs under, as the terminal UI shows them: step `code[0]/implement/unblocked`, id `code[0]/implement/1-1`.
-- The run is a run folder or a run id, found as `status` finds it, under `--project`.
 - The action is one of the question's choices. Text goes with it: a retry's or feedback's text, or with `fix` the edited command or brief of the fix the operator proposed. `--text` alone gives a text answer, as a human step with no choices takes.
 - A step's agent's question takes the action `decline`, which leaves the answer to the agent, and an answer of its kind: `--text` for `text`, `yes` or `no` for `confirm`, an option id for `choice`, and `--value` with a JSON list of option ids for `multi_choice` or a JSON object of its fields for `form`. `--value` takes any kind's JSON value, and `--text` beside it is a note. Each `--file` is copied into `questions/<id>/` in the run folder, and the agent gets its path. A value the run refuses, such as one of the wrong shape, exits 1 with the reason, and the question still waits. Another question takes no `--value` or `--file`.
 - `--id` names the question. With one open question it may be left out. With more, `answer` lists them and exits 1.
