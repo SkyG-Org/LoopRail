@@ -81,7 +81,7 @@ def conflicts [c: record] {
 const docs_max_lines = 300
 
 # Generated reference pages that may run past docs_max_lines: a path, or a folder ending in /.
-const docs_long = [docs/spec/rules/ looprail/PROTOCOL.md]
+const docs_long = [docs/spec/rules/ looprail/PROTOCOL.md looprail/MCP.md]
 
 # The Markdown files of TOP, tracked or not, that are longer than docs_max_lines
 # and not let off, each as {file, lines}.

@@ -193,7 +193,12 @@ func Waiting(w io.Writer, run string, open []Question) {
 			fmt.Fprintf(w, "\n  question %s, step %s\n", q.ID, step)
 		}
 		indent(w, "    ask: ", q.Ask)
-		if len(q.Choices) > 0 {
+		agent, isAgent := q.Agent()
+		if isAgent {
+			for _, line := range agent.Lines() {
+				fmt.Fprintf(w, "    %s\n", line)
+			}
+		} else if len(q.Choices) > 0 {
 			fmt.Fprintf(w, "    choices: %s\n", strings.Join(q.Choices, ", "))
 		}
 		if f := q.Failure; f != nil {
@@ -215,6 +220,12 @@ func Waiting(w io.Writer, run string, open []Question) {
 			operatorResponse(w, f.Operator)
 		}
 		fmt.Fprintf(w, "    answer: %s\n", answerCommand(run, q))
+		if isAgent {
+			fmt.Fprintf(w, "    or decline: %s\n", DeclineCommand(run, q.ID))
+			if cmd := ProposalCommand(run, q.ID, agent.Kind, agent.Proposal); cmd != "" {
+				fmt.Fprintf(w, "    the operator's proposal, only if you take it: %s\n", cmd)
+			}
+		}
 	}
 }
 
@@ -275,11 +286,11 @@ func operatorResponse(w io.Writer, op *engine.OperatorResponse) {
 
 // answerCommand is the looprail answer command that answers q.
 func answerCommand(run string, q Question) string {
-	cmd := "looprail answer " + shellWord(run) + " --id " + q.ID
-	if len(q.Choices) == 0 {
-		return cmd + " --text <answer>"
+	kind := ""
+	if q.Source == engine.SourceAgent {
+		kind = KindOf(q.Kind)
 	}
-	return cmd + " <" + strings.Join(q.Choices, " | ") + "> [text]"
+	return AnswerCommand(run, q.ID, kind, q.Choices)
 }
 
 // shellWord quotes s for a POSIX shell when it needs it.
