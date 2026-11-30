@@ -32,9 +32,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const request = (extra) => ({ type: 'request', request: Object.assign({ id: 'confirm', kind: 'confirm', confirm: {
   file: 'ship.toml',
   inputs: [
-   { name: 'task', type: 'string', describe: 'string', description: 'What to build.', required: true, value: 'fix login', source: 'given' },
-   { name: 'count', type: 'int', describe: 'int, min 1, default 2', required: false, default: '2', value: '2', source: 'default' },
-   { name: 'mode', type: 'enum', describe: 'one of fast, slow', values: ['fast', 'slow'], required: false, default: 'fast', value: 'fast', source: 'default' }],
+   { name: 'task', schema: { type: 'string' }, describe: 'string', description: 'What to build.', required: true, value: 'fix login', source: 'given' },
+   { name: 'count', schema: { type: 'integer', minimum: 1 }, describe: 'integer, minimum 1', required: false, default: '2', value: '2', source: 'default' },
+   { name: 'mode', schema: { type: 'string', enum: ['fast', 'slow'] }, describe: 'one of fast, slow', required: false, default: 'fast', value: 'fast', source: 'default' }],
   agents: [{ name: 'coder', models: ['claude opus-5-5', 'codex gpt-5'] }, { name: 'reviewer', models: ['claude sonnet-5-5'] }],
   limits: [{ key: 'agent.claude-agent-acp', max: 2, source: 'file' }, { key: 'shell', source: 'none' }],
   kinds: [{ key: 'agent', max: 30, source: 'default' }] } }, extra) });
@@ -126,8 +126,28 @@ document.addEventListener('DOMContentLoaded', async function () {
  await answered({ id: 'confirm', confirm: { start: false } }, 'Cancel');
  await send({ type: 'closed', id: 'confirm' });
 
+ // An object or an array input is entered as JSON: its value shows as JSON, the
+ // command line carries it as JSON, and a wrong entry shows the run's message.
+ await send(request({ confirm: { file: 'ship.toml', inputs: [
+  { name: 'meta', schema: { type: 'object' }, describe: 'object', required: true, value: '{"a":1}', source: 'given' },
+  { name: 'tags', schema: { type: 'array', items: { type: 'string' } }, describe: 'array of string', required: false, default: '[]', value: '["x"]', source: 'given' },
+  { name: 'depth', schema: { type: 'integer' }, describe: 'integer', required: false, default: '3', value: '3', source: 'default' }] } }));
+ check(sum('inputs') === 'meta={"a":1};tags=["x"];depth=3', 'the JSON inputs summary is ' + sum('inputs'));
+ click(named(section('inputs'), 'Change'));
+ check(field('meta').tagName === 'TEXTAREA' && field('tags').tagName === 'TEXTAREA' && field('depth').tagName === 'INPUT', 'the controls of the JSON inputs are ' + field('meta').tagName + ' ' + field('tags').tagName + ' ' + field('depth').tagName);
+ type(field('meta'), '{"a": 2, "b": [1]}');
+ click(named(card(), 'Copy as command line'));
+ await until(() => visible($('.lrc-cmd', card())), 'the command line of the JSON inputs');
+ check($('.lrc-cmd', card()).textContent === "looprail run ship.toml '{\"meta\":{\"a\":2,\"b\":[1]},\"tags\":[\"x\"],\"depth\":3}'", 'the command line is ' + $('.lrc-cmd', card()).textContent);
+ type(field('tags'), 'x');
+ reply(422, { errors: [{ field: 'tags', msg: 'x is not an array' }] });
+ click(named(card(), 'Start the run'));
+ await answered({ id: 'confirm', confirm: { start: true, inputs: { meta: '{"a": 2, "b": [1]}', tags: 'x', depth: '3' }, models: {}, limits: {}, kinds: {} } }, 'Start with JSON');
+ await until(() => $('.lrq-ferr', field('tags').closest('.lrc-field')).textContent === 'x is not an array', 'the message of the schema beside tags');
+ await send({ type: 'closed', id: 'confirm' });
+
  // A required input nothing gave stops Start until it is filled in.
- await send(request({ confirm: { file: 'ship.toml', inputs: [{ name: 'task', type: 'string', describe: 'string', required: true, value: '', source: 'required' }] } }));
+ await send(request({ confirm: { file: 'ship.toml', inputs: [{ name: 'task', schema: { type: 'string' }, describe: 'string', required: true, value: '', source: 'required' }] } }));
  check(card().textContent.includes('required') && $('.lrc-start', card()).getAttribute('aria-disabled') === 'true', 'a required input with no value does not hold Start');
  const m = posted().length;
  click(named(card(), 'Start the run'));

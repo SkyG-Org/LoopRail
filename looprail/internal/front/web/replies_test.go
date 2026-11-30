@@ -127,7 +127,7 @@ func TestTheInputsFormRepliesWithTheValues(t *testing.T) {
 	reqs := a.snapshot(t)["requests"].([]any)
 	form := reqs[0].(map[string]any)
 	field := form["fields"].([]any)[0].(map[string]any)
-	if form["id"] != "inputs" || field["describe"] != "int, min 1" || field["required"] != true || field["given"] != "0" {
+	if form["id"] != "inputs" || field["describe"] != "integer, minimum 1" || field["required"] != true || field["given"] != "0" {
 		t.Errorf("the form %v", form)
 	}
 	for _, bad := range []string{"many", "0"} {

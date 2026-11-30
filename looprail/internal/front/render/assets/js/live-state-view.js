@@ -151,16 +151,16 @@
     return v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).map(function (k) { return cell(v[k]); }).join(' · ') : cell(v);
   }
 
-  // listed is a list's entries: a table of the fields its items declare,
-  // as the design names them, or JSON when they declare none.
+  // listed is a list's entries: a table of the properties its items' schema
+  // names, as the design carries it, or JSON when it names none.
   function listed(v, decl) {
-    var fields = decl && Array.isArray(decl.items) ? decl.items : [], keys = fields.map(function (f) { return f.name; });
+    var fields = decl ? K.schema.columns(decl.schema) : [], keys = fields.map(function (f) { return f.name; });
     if (!keys.length) return el('pre', 'stv-json', JSON.stringify(v, null, 2));
     var t = el('table', 'stv-items'), hr = el('tr');
     fields.forEach(function (f) {
       var th = el('th', '', f.name);
       th.scope = 'col';
-      th.title = f.type + (f.description ? ': ' + f.description : '');
+      th.title = f.words + (f.description ? ': ' + f.description : '');
       hr.append(th);
     });
     var tb = el('tbody');
@@ -195,7 +195,7 @@
 
   function valueOf(id, v, decl, story) {
     var s = S(), box = el('div', 'stv-value');
-    if (decl.type === 'list' && Array.isArray(v) && v.length) {
+    if (K.schema.only(decl.schema, 'array') && Array.isArray(v) && v.length) {
       var d = /** @type {HTMLDetailsElement} */ (el('details', 'stv-list'));
       var sum = el('summary', '');
       sum.dataset.focus = 'list|' + id;
@@ -207,7 +207,7 @@
       return box;
     }
     box.append(s.value(v, decl));
-    if ((decl.type === 'int' || decl.type === 'float') && story && story.res && story.res.status === 200) {
+    if (K.schema.numeric(decl.schema) && story && story.res && story.res.status === 200) {
       var line = spark([story.res.start].concat(story.res.changes.map(function (c) { return c.after; })).filter(function (n) { return typeof n === 'number'; }));
       if (line) box.append(line);
     }
@@ -313,7 +313,7 @@
   function entryRows(node, decl, values, from) {
     var key = node.key, name = decl.name, id = key + '|' + name, v = node.view, e = v && v.entries ? v.entries[name] : null;
     var n = e ? e.changes || 0 : 0, open = opened.has(id), t = touchList(S().touches(key, name));
-    var num = decl.type === 'int' || decl.type === 'float';
+    var num = K.schema.numeric(decl.schema);
     var got = open || (num && n) ? story(key, name, n) : null;
     var sig = JSON.stringify([values[name], n, e && e.last, open, lists.has(id), got && got.res ? got.res.changes.length + ':' + got.res.status : got ? 'wait' : '', t]);
     var had = rows.get(name);
@@ -323,7 +323,7 @@
     tr.dataset.entry = name;
     tr.dataset.run = key;
     var who1 = el('td', 'stv-entry'), nm = el('p', 'stv-nm');
-    nm.append(code(name), el('span', 'pill stv-type', decl.type));
+    nm.append(code(name), el('span', 'pill stv-type', K.schema.typeWord(decl.schema)));
     if (!n) {
       var tag = el('span', 'stv-default', 'default');
       tag.title = 'No step changed it: it holds the value the run started with';

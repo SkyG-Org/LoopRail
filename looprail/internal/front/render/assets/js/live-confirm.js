@@ -79,17 +79,12 @@
     return '';
   }
 
-  // problem is what is wrong with a field's text, or ''. The run checks it
-  // again; this is what a person sees before Start.
+  // problem is what is wrong with a field's text, or ''. Only an empty text of
+  // an input with no default is the page's to say: what the schema makes of the
+  // rest is the run's, which answers it beside the field.
   function problem(f, text) {
-    var t = text.trim();
-    if (f.type === 'string') t = text;
-    if (!t.trim()) return f.required ? 'is required' : '';
-    if (f.type === 'int' && !/^[+-]?\d+$/.test(t)) return t + ' is not a whole number';
-    if (f.type === 'float' && (isNaN(Number(t)) || !/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t))) return t + ' is not a number';
-    if (f.type === 'bool' && t !== 'true' && t !== 'false') return t + ' is not true or false';
-    if (f.type === 'enum' && f.values && f.values.indexOf(t) < 0) return t + ' is not one of ' + f.values.join(', ');
-    return '';
+    var t = window.LooprailKit.schema.only(f.schema, 'string') ? text : text.trim();
+    return !t.trim() && f.required ? 'is required' : '';
   }
 
   function limitProblem(text, capped) {
@@ -105,18 +100,14 @@
     return "'" + s.replace(/'/g, "'\\''") + "'";
   }
 
-  function typed(f, text) {
-    var t = text.trim();
-    if (f.type === 'int' || f.type === 'float') return Number(t);
-    if (f.type === 'bool') return t === 'true';
-    return f.type === 'string' ? text : t;
-  }
+  // typed is the JSON value of a field's text, as the run reads it.
+  function typed(f, text) { return window.LooprailKit.schema.read(f.schema, text); }
 
   function commandOf(c) {
     var cf = c.r.confirm || {}, v = c.cf.values, want = [], inputs = {};
     (cf.inputs || []).forEach(function (f) {
       var text = v[f.name] || '';
-      if (text.trim() || f.type === 'string' && text) inputs[f.name] = typed(f, text);
+      if (text.trim() || window.LooprailKit.schema.only(f.schema, 'string') && text) inputs[f.name] = typed(f, text);
     });
     want.push('looprail', 'run');
     want.push(quote(cf.file || '-'));
@@ -136,24 +127,25 @@
     return want.join(' ');
   }
 
-  // fieldsOf draws the editor of an input: a menu for a bool or an enum, a
-  // line for the rest, and a box for a string of several lines.
+  // inputEditor draws the editor of an input from its schema: a menu for a
+  // boolean or an enum, a box for JSON or for a string of several lines, and a
+  // line for the rest.
   function inputEditor(c, f, wrap) {
     var id = 'lrc-in-' + (++seq), input, text = c.cf.values[f.name] || '';
-    var values = f.type === 'bool' ? ['true', 'false'] : Array.isArray(f.values) && f.values.length ? f.values : null;
+    var ctl = window.LooprailKit.schema.control(f.schema), values = ctl.kind === 'select' ? ctl.values : null;
     if (values) {
       input = el('select');
       if (!f.required || text === '') { var none = el('option', '', f.default ? 'Default: ' + f.default : 'Choose a value'); none.value = ''; input.append(none); }
       values.forEach(function (x) { var o = el('option', '', x); o.value = x; input.append(o); });
       if (text && values.indexOf(text) < 0) { var odd = el('option', '', text); odd.value = text; input.append(odd); }
-    } else if (f.type === 'string' && text.indexOf('\n') >= 0) {
+    } else if (ctl.kind === 'json' || ctl.kind === 'string' && text.indexOf('\n') >= 0) {
       input = el('textarea');
       input.rows = 3;
+      if (ctl.kind === 'json') input.spellcheck = false;
     } else {
       input = el('input');
       input.type = 'text';
-      if (f.type === 'int') input.inputMode = 'numeric';
-      if (f.type === 'float') input.inputMode = 'decimal';
+      if (ctl.mode) input.inputMode = ctl.mode;
     }
     input.id = id;
     input.className = 'lrq-input';
@@ -211,7 +203,7 @@
       row.append(dt, dd);
       sum.append(row);
       rows[f.name] = { val: val, mark: mark, tag: tag, source: f.source };
-      body.append(field(c, f.name, f.name, f.describe || f.type, function (wrap) {
+      body.append(field(c, f.name, f.name, f.describe || '', function (wrap) {
         if (f.description) wrap.append(el('p', 'lrq-desc', f.description));
         return inputEditor(c, f, wrap);
       }));
