@@ -56,6 +56,10 @@ type Options struct {
 	// limits before anything runs, when the front end can ask. A run that
 	// continues from a checkpoint asks nothing.
 	Confirm bool `json:"confirm,omitempty"`
+	// Unattended has the run ask nobody: whatever would ask a person stops
+	// it instead, as flow.Config.Unattended says. It holds for this
+	// invocation only, and the command that continues the run leaves it out.
+	Unattended bool `json:"unattended,omitempty"`
 
 	// claim takes the run folder once runFile knows it, opened hears that
 	// the run's record is open, and closed that flow is done with it. The
@@ -266,7 +270,7 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	if c, ok := front.(confirmer); ok && opts.Confirm && opts.Mode != flow.Continue {
+	if c, ok := front.(confirmer); ok && opts.Confirm && opts.Mode != flow.Continue && !opts.Unattended {
 		if given, err = confirmRun(ctx, f, &opts, given, c); err != nil {
 			if errors.Is(err, ErrCancelled) {
 				tel.report.End = rundir.EndCancelled
@@ -280,7 +284,11 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 			return 2
 		}
 	}
-	static, err := collectInputs(ctx, f, given, front)
+	collect := collectInputs
+	if opts.Unattended {
+		collect = givenInputs
+	}
+	static, err := collect(ctx, f, given, front)
 	if err != nil {
 		if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
 			tel.fail(telemetry.ClassInvalidInvocation)
@@ -316,8 +324,13 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 	if opts.opened != nil {
 		opened = func(log *logs.Log) { opts.opened(dir, log) }
 	}
+	resume := ""
+	if opts.Unattended {
+		resume = ResumeCommand(Folder{Dir: dir, Path: opts.Path, Static: static})
+	}
 	code, err := flow.Run(ctx, flow.Config{
 		File: f, Static: static, Dir: dir, Mode: opts.Mode, Force: opts.Force, Redo: opts.Redo,
+		Unattended: opts.Unattended, Resume: resume,
 		Limits:    spec.ResolveLimits(f.Limits, f.ChildLimits(), opts.Limits),
 		KindSlots: KindSlots(opts.Kinds),
 		Gate:      ctl.gate,
@@ -372,6 +385,20 @@ func collectInputs(ctx context.Context, f *spec.File, given map[string]any, fron
 		return errs
 	})
 	return values, err
+}
+
+// givenInputs checks the inputs the invocation gave, of an unattended run,
+// which asks nobody for the rest.
+func givenInputs(_ context.Context, f *spec.File, given map[string]any, _ Front) (map[string]any, error) {
+	values, errs := f.CheckInputs(given)
+	if len(errs) == 0 {
+		return values, nil
+	}
+	msgs := make([]string, len(errs))
+	for i, e := range errs {
+		msgs[i] = e.Error()
+	}
+	return nil, fmt.Errorf("the run is unattended, so nobody can give its inputs: %s", strings.Join(msgs, "; "))
 }
 
 // KindSlots are the kind limits every run in the home shares: the defaults,

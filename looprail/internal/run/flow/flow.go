@@ -165,6 +165,14 @@ type Config struct {
 	// Opened, when set, is called once the run's record is open, with its
 	// log, before the run writes anything to Output.
 	Opened func(*logs.Log)
+	// Unattended has the run ask nobody: each question goes in the run's
+	// log, the first also in its record's NeedsPerson, and no front end is
+	// asked it. engine.NobodyError answers it. A looprail step's run
+	// inherits it.
+	Unattended bool
+	// Resume is the command that continues the run, attended, which an
+	// unattended run records with the question it stopped at.
+	Resume string
 
 	// runners replace the runners of the kinds they name, in this run and
 	// the looprails it runs. Only tests set them.
@@ -182,6 +190,9 @@ type Config struct {
 	tmpdirs *tmpdirs.Set
 	// child is a looprail step's run.
 	child bool
+	// nobody is the parent's, under the looprail step, for an unattended
+	// looprail step's run.
+	nobody *nobody
 }
 
 // Report is what a run tells its caller about itself once it ends: whether
@@ -390,7 +401,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		// The operator's question is in the run's record, as a step's is, so
 		// looprail answer finds it, but not among the run's questions.
 		var ask engine.Attention
-		if cfg.Front != nil {
+		if cfg.Front != nil && !cfg.Unattended {
 			ask = &recorded{a: cfg.Front, rec: rec, track: &tracker{}}
 		}
 		op = makeOperator(OperatorSeat{Dir: cfg.Dir, File: f, Slots: slots, Emit: operatorSink(cfg.Dir, rec, cfg.Front), Watch: watch, Ask: ask})
@@ -400,13 +411,21 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 			of.SetOperator(h)
 		}
 	}
+	attention := &recorded{a: cfg.Front, rec: rec, track: track}
+	none := cfg.nobody
+	if cfg.Unattended {
+		if none == nil {
+			none = &nobody{rec: rec, resume: cfg.Resume}
+		}
+		attention = &recorded{a: none, rec: rec, track: &tracker{}}
+	}
 	runners := kinds.Runners()
 	maps.Copy(runners, cfg.runners)
 	tally := engine.NewTally(cfg.Tally)
 	runners[spec.KindLooprail] = &runBlock{
 		slots: slots, kinds: cfg.KindSlots, gate: cfg.Gate, tally: tally, runners: cfg.runners,
 		rec: rec, cont: resume != nil, front: cfg.Front, output: cfg.Output, track: track, operator: op,
-		gone: cfg.Gone,
+		gone: cfg.Gone, nobody: none,
 	}
 	ended := &last{}
 	obs := observers{rec, cfg.Front, ended}
@@ -426,7 +445,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		Tally:     tally,
 		Pool:      pool,
 		Within:    cfg.Within,
-		Attention: &recorded{a: cfg.Front, rec: rec, track: track},
+		Attention: attention,
 		Limits:    cfg.Limits,
 		Observer:  obs,
 		RunDir:    cfg.Dir,
@@ -494,6 +513,9 @@ func decide(ctx context.Context, cfg Config) (*rundir.Checkpoint, error) {
 		return nil, &SetupError{Err: err}
 	}
 	cont := cfg.Mode == Continue
+	if cfg.Mode == Ask && cfg.Unattended {
+		return nil, &SetupError{Err: fmt.Errorf("%s has a checkpoint, and the run is unattended, so nobody can say whether to continue from it: pass --continue or --fresh", cfg.Dir)}
+	}
 	if cfg.Mode == Ask {
 		cont, err = cfg.Front.Resume(ctx, CheckpointInfo{Dir: cfg.Dir, Saved: cp.Saved, Finished: cp.Finished()})
 		if err != nil {
@@ -509,7 +531,7 @@ func decide(ctx context.Context, cfg Config) (*rundir.Checkpoint, error) {
 			fmt.Fprintf(cfg.Output, "looprail: continuing anyway (--force): %s\n", why)
 		} else {
 			c, ok := cfg.Front.(Cautious)
-			if !ok {
+			if !ok || cfg.Unattended {
 				return nil, refused
 			}
 			yes, err := c.Proceed(ctx, cfg.Dir, why)
@@ -637,4 +659,30 @@ func (r *recorded) Revise(q engine.Question) {
 	if rv, ok := r.a.(engine.Reviser); ok {
 		rv.Revise(q)
 	}
+}
+
+// nobody is the Attention of an unattended run: it asks no one, keeps the
+// first question in the record of the run nobody watches, the one a
+// looprail step's run's question shows under its looprail step in, and
+// answers each with engine.NobodyError.
+type nobody struct {
+	rec    *rundir.Record
+	resume string
+	// prefix is the looprail steps a child run's steps show under, as
+	// checks[1]/, and empty for the run itself.
+	prefix string
+}
+
+func (n *nobody) Ask(_ context.Context, q engine.Question) (engine.Answer, error) {
+	q.Step = n.prefix + q.Step
+	n.rec.NeededPerson(q, n.resume)
+	return engine.Answer{}, &engine.NobodyError{Step: q.Step, Item: q.Item, Ask: q.Ask}
+}
+
+// under is n for the run of the looprail step prefix names.
+func (n *nobody) under(prefix string) *nobody {
+	if n == nil {
+		return nil
+	}
+	return &nobody{rec: n.rec, resume: n.resume, prefix: n.prefix + prefix}
 }

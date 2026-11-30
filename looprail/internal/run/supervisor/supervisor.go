@@ -358,8 +358,9 @@ func (s *Supervisor) claim() error {
 // said what it is doing, or after a few seconds. inputs is nil when the
 // caller gave none, and the child then asks for them. In Continue mode the
 // latest run of the same file that stopped with a checkpoint, and whose
-// inputs match when inputs are given, is resumed instead.
-func (s *Supervisor) Start(ctx context.Context, file string, inputs map[string]any, mode Mode) (Status, error) {
+// inputs match when inputs are given, is resumed instead. unattended has
+// the run ask nobody, as runner.Options.Unattended says.
+func (s *Supervisor) Start(ctx context.Context, file string, inputs map[string]any, mode Mode, unattended bool) (Status, error) {
 	s.Discover()
 	if file == "" {
 		return Status{}, errors.New("start_looprail needs the looprail file")
@@ -381,7 +382,7 @@ func (s *Supervisor) Start(ctx context.Context, file string, inputs map[string]a
 	note := ""
 	if mode == Continue {
 		if id := s.latestResumable(file, inputs); id != "" {
-			return s.Resume(ctx, id)
+			return s.Resume(ctx, id, unattended)
 		}
 		note = "no earlier run of this looprail left a checkpoint to continue from, so this run starts from the first step"
 	}
@@ -393,7 +394,7 @@ func (s *Supervisor) Start(ctx context.Context, file string, inputs map[string]a
 	id := s.newID(file)
 	r := newRun(id, filepath.Join(s.RunsDir(), id), file)
 	r.note = note
-	if err := s.spawn(r, Fresh, given); err != nil {
+	if err := s.spawn(r, Fresh, given, unattended); err != nil {
 		s.mu.Unlock()
 		return Status{}, err
 	}
@@ -440,7 +441,8 @@ func sameInputs(dir string, inputs map[string]any) bool {
 }
 
 // Resume continues a stopped run from its checkpoint, in its own folder.
-func (s *Supervisor) Resume(ctx context.Context, id string) (Status, error) {
+// unattended has it ask nobody this time, as runner.Options.Unattended says.
+func (s *Supervisor) Resume(ctx context.Context, id string, unattended bool) (Status, error) {
 	id, err := s.sync(id)
 	if err != nil {
 		return Status{}, err
@@ -480,7 +482,7 @@ func (s *Supervisor) Resume(ctx context.Context, id string) (Status, error) {
 		return Status{}, err
 	}
 	r.reset()
-	if err := s.spawn(r, Continue, string(inputs)); err != nil {
+	if err := s.spawn(r, Continue, string(inputs), unattended); err != nil {
 		r.state = Failed
 		r.errors = append(r.errors, err.Error())
 		s.notify()
@@ -497,7 +499,7 @@ func (s *Supervisor) Resume(ctx context.Context, id string) (Status, error) {
 // server's child, in a process group of its own: it stops its run when the
 // server goes away, which the next server then finds interrupted. It must
 // be called with s.mu held.
-func (s *Supervisor) spawn(r *run, mode Mode, inputs string) error {
+func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) error {
 	if err := os.MkdirAll(r.dir, 0o755); err != nil {
 		return err
 	}
@@ -522,7 +524,7 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string) error {
 		Env:  append(os.Environ(), EnvKillAfter+"="+s.cfg.KillAfter.String(), telemetry.EnvVia+"="+string(telemetry.ViaMCP)),
 		Attr: childAttr(), Wait: p.wait, Stderr: errW,
 	}
-	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run"})
+	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended})
 	if err != nil {
 		errW.Close()
 		lock.Close()

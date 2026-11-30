@@ -331,6 +331,43 @@ func TestFormatShowsTheOperatorsNotes(t *testing.T) {
 	}
 }
 
+// The record keeps the first question an unattended run stopped at, whole,
+// and Format shows it with the command that continues the run.
+func TestTheQuestionAnUnattendedRunStoppedAtIsRecordedAndShown(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := 1
+	rec.NeededPerson(engine.Question{Step: "w/probe", Item: &item, Ask: "Step probe failed: exit 3. Continue, or stop?", Choices: engine.FinalChoices,
+		Failure: &engine.Failure{Error: "exit 3", Summary: "the fixture\nis gone"}}, "looprail runs resume w-1")
+	rec.NeededPerson(engine.Question{Step: "later", Ask: "Go on?"}, "looprail runs resume w-1")
+	if err := rec.Finish(1, EndFailed); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := st.NeedsPerson
+	if n == nil || n.Question.Step != "w/probe" || *n.Question.Item != 1 || n.Question.Failure.Summary != "the fixture\nis gone" || n.Resume != "looprail runs resume w-1" {
+		t.Fatalf("the record keeps %+v", n)
+	}
+	var b bytes.Buffer
+	Format(&b, st)
+	want := "\nStopped for a person: the run was unattended, and step w/probe (item 1) asked\n" +
+		"    ask: Step probe failed: exit 3. Continue, or stop?\n" +
+		"    choices: " + strings.Join(engine.FinalChoices, ", ") + "\n" +
+		"    error: exit 3\n" +
+		"    summary: the fixture\n" +
+		"             is gone\n" +
+		"    continue it attended: looprail runs resume w-1\n"
+	if !strings.Contains(b.String(), want) {
+		t.Errorf("no\n%s\nin:\n%s", want, b.String())
+	}
+}
+
 func TestFormatPutsTheRunsTitleAboveItsName(t *testing.T) {
 	steps := []engine.StepState{{Name: "a", Kind: "shell", Status: engine.Passed, Loops: 1}}
 	var b bytes.Buffer
