@@ -5,9 +5,9 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
-looprail doctor [--json] [--set step|*|@agent|[operator] key=V,...]... [--set-file path]... [looprail]
-looprail validate [--json] [--set step|@agent|[operator] key=V,...]... [--set-file path]... looprail
+looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
+looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
 looprail render [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
@@ -290,7 +290,7 @@ The MCP server gives the same JSON as the resource `looprail://cli`, and as the 
 
 ## version
 
-`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 0.10.0)`.
+`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 1.0.0)`.
 
 - The version is `YYYY.MM.DD-HHMMSS-<short commit>`, from the commit's UTC time.
 - A Nix build of a tree with uncommitted changes ends in `-dirty`.
