@@ -41,7 +41,11 @@ var whereOrder = []string{whereAnywhere, whereView, whereStep, whereTrail, where
 var boxKeys = [][2]string{
 	{"↑/↓ tab", "move between the choices, or the fields"},
 	{"enter", "confirm a choice, go to the next field, send"},
-	{"1-9", "pick a choice by its number"},
+	{"1-9", "pick a choice by its number, or tick an agent's option"},
+	{"y/n", "answer an agent's yes or no question"},
+	{keyDecline, "let the agent decide its question"},
+	{keyProposal, "answer an agent's question with the operator's proposal"},
+	{keyAddFile, "add a file to send with an agent's answer"},
 	{"←/→", "pick an input's value, or a failure's evidence"},
 	{"alt+enter", "a new line in a text field, as ctrl+j"},
 	{"pgup/pgdn", "scroll a failure's evidence"},
