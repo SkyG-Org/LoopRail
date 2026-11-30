@@ -142,7 +142,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - `looprail status <run-id>` attaches to it, and [`looprail answer`](cli.md#answer) answers its questions, the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) included, which closes after 30 seconds with no answer.
 - A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
 - A file that does not load is exit 2, with the errors on stderr.
-- A file that sets a deprecated field still runs: `run` prints a `warning:` line for each on stderr as it starts, as [`validate`](cli.md#validate) does, and goes on.
+- No field is deprecated in spec 1.0.0. The inline agent, the non-ACP providers, `endpoint`, `auth_env` and a `.gguf` `model` were removed by [LRP-0031](spec/proposals/0031.md), so a file that sets one fails to load, as [`validate`](cli.md#validate) says.
 
 ## From an agent
 
@@ -237,7 +237,7 @@ All runs in your home share a limit per step kind, whoever started them, counted
 
 How an agent step is written is in [Agents](spec/agents.md). This section is what looprail does around the harness while it runs.
 
-- If the harness does not offer `agent.model`, the step asks a person which model to use, unless the run was [confirmed](#confirming-a-new-run): there the run ends with an error that names the step, and no other model is offered in its place.
+- A row whose model the harness does not offer fails to start, and the agent walks its remaining llm rows. When none starts, the step fails with `no llm row started`, naming the model and what the harness offers. No other model is asked for or offered in its place, as [confirming a new run](#confirming-a-new-run) says.
 - looprail allows every tool call the harness asks about.
 - The harness gets looprail's environment, with the run's [temp folder](run-folder.md#where-the-temp-folders-go) variables merged over it, then the step's `env`, then `LOOPRAIL_CURRENT_RUN_DIR`.
 - Shell steps' output goes to the run's [`output.log`](run-folder.md#what-a-run-folder-holds) and, with `--std` or `--web`, to stderr. It never goes to stdout.
