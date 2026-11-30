@@ -1,13 +1,28 @@
 // live-outputs.js shows what the run produced on the live page, once the run
 // is over: the looprail's own outputs, by name, as the run's done event
-// carries them, each with its value whole and a button that copies it. A
-// run that failed shows the outputs its passed steps set. The section
-// stays hidden while the run goes on, and when the looprail declares none
-// or none has a value.
+// carries them. A run that failed shows the outputs its passed steps set.
+// While the run goes, and when the looprail declares none or none has a
+// value, it shows nothing. Otherwise the run bar gets an Outputs (n)
+// button, beside the words that say the run is over, which stays for as
+// long as the page is open, also once looprail stopped serving it. The
+// button opens the Outputs modal: a row per output, its name, a Copy
+// button and its value whole, which scrolls, a string as it is and
+// anything else as pretty JSON; Copy all, which copies every output as
+// one pretty JSON object keyed by name; and Close, where focus lands.
+// Focus goes back to the button once it closes. When the page sees the run
+// end with outputs, the modal goes into the shell's queue, and opens by
+// itself at most once per page: at once when no modal or dialog is open,
+// else once the page is free and its turn comes. A page opened on a run
+// that was already over shows the button only. The modal is a small,
+// green one of the shell window.looprailModal, made at ready time with the
+// data-el run-outputs: the shell gives the overlay, the dialog, the focus
+// trap, Esc and the scrim's click, and this script draws inside its head,
+// body and foot.
 (function () {
   'use strict';
   var live = window.looprailLive;
-  var box = null, shown = '';
+  var KEY = 'run-outputs';
+  var open = null, modal = null, outputs = {}, names = [], shown = '', going = false, queued = false;
 
   function el(tag, cls, words) {
     var e = document.createElement(tag);
@@ -16,45 +31,108 @@
     return e;
   }
 
+  function button(words, cls) {
+    var b = el('button', cls, words);
+    b.type = 'button';
+    return b;
+  }
+
   // text is a value whole: a string as it is, anything else as JSON.
   function text(v) {
     if (typeof v === 'string') return v;
     try { return JSON.stringify(v, null, 2); } catch (e) { return String(v); }
   }
 
-  function row(name, value) {
-    var whole = text(value);
-    var r = el('div', 'rout');
-    r.dataset.output = name;
-    var copy = el('button', 'btn rout-copy', 'Copy');
-    copy.type = 'button';
-    copy.title = 'Copy the value of ' + name;
-    copy.setAttribute('aria-label', copy.title);
-    copy.addEventListener('click', function () {
-      window.LooprailKit.copy(whole).then(function (ok) {
-        copy.textContent = ok ? 'Copied' : 'Select and copy';
-        setTimeout(function () { copy.textContent = 'Copy'; }, 1500);
+  // all is every output as one pretty JSON object keyed by name.
+  function all() {
+    var o = {};
+    names.forEach(function (n) { o[n] = outputs[n]; });
+    try { return JSON.stringify(o, null, 2); } catch (e) { return String(o); }
+  }
+
+  // copier makes b copy what() on a click, and say whether it did.
+  function copier(b, what) {
+    var words = b.textContent;
+    b.addEventListener('click', function () {
+      window.LooprailKit.copy(what()).then(function (ok) {
+        b.textContent = ok ? 'Copied' : 'Select and copy';
+        setTimeout(function () { b.textContent = words; }, 1500);
       });
     });
+    return b;
+  }
+
+  function row(name) {
+    var whole = text(outputs[name]);
+    var r = el('div', 'rout');
+    r.dataset.output = name;
+    var copy = copier(button('Copy', 'btn rout-copy'), function () { return whole; });
+    copy.title = 'Copy the value of ' + name;
+    copy.setAttribute('aria-label', copy.title);
     var pre = el('pre', 'rout-value', whole);
+    pre.tabIndex = 0;
+    pre.setAttribute('aria-label', 'The value of ' + name);
     r.append(el('code', 'rout-name', name), copy, pre);
     return r;
   }
 
-  function paint() {
-    var run = live.run(), outputs = live.over() ? run.outputs : null;
-    var names = outputs ? Object.keys(outputs).sort() : [];
-    var key = JSON.stringify(names.map(function (n) { return [n, outputs[n]]; }));
-    if (key === shown) return;
-    shown = key;
-    box.hidden = !names.length;
-    var rows = names.map(function (n) { return row(n, outputs[n]); });
-    box.replaceChildren.apply(box, [el('h2', 'rout-title', 'Outputs')].concat(rows));
+  function draw() {
+    var n = names.length, exit = live.run().exit, failed = typeof exit === 'number' && exit !== 0;
+    var sub = (n === 1 ? '1 output' : n + ' outputs') + (failed ? ', set by the steps that passed before the run failed' : ' of the run');
+    var title = el('h2', 'rout-title', 'Outputs');
+    title.id = 'rout-title';
+    modal.head.replaceChildren(title, el('p', 'rout-sub', sub));
+    modal.body.replaceChildren.apply(modal.body, names.map(row));
   }
 
+  function paint() {
+    var run = live.run(), over = live.over();
+    // The run view is a placeholder in the state starting until the first
+    // snapshot: a page that sees running saw the run go.
+    if (!over && run.state === 'running') going = true;
+    var o = over && run.outputs && typeof run.outputs === 'object' ? run.outputs : {};
+    var ns = Object.keys(o).sort();
+    var key = JSON.stringify([run.exit, ns.map(function (n) { return [n, o[n]]; })]);
+    if (key !== shown) {
+      shown = key;
+      outputs = o;
+      names = ns;
+      open.hidden = !names.length;
+      open.textContent = 'Outputs (' + names.length + ')';
+      draw();
+      if (!names.length) {
+        window.looprailModal.queue.remove(KEY);
+        modal.close(true);
+      }
+    }
+    // The page saw the run end with outputs: the modal opens by itself, once.
+    if (names.length && going && !queued) {
+      queued = true;
+      window.looprailModal.queue.add(KEY, function () { if (names.length) modal.open(null); });
+    }
+  }
+
+  // This script loads before live-modal.js, so it makes its modal at ready
+  // time, never as it loads.
   window.LooprailKit.ready(function () {
-    box = document.getElementById('runouts');
-    if (!live || !box) return;
+    var bar = document.getElementById('runbar'), words = bar && bar.querySelector('.runtext');
+    if (!live || !words || !window.looprailModal) return;
+    modal = window.looprailModal.make({
+      el: 'run-outputs', tint: 'out', label: 'rout-title', close: '.rout-close',
+      cls: { head: 'rout-head', body: 'rout-body', foot: 'rout-foot' },
+      fallback: function () { return open; }
+    });
+    var close = button('Close', 'btn primary rout-close');
+    close.addEventListener('click', function () { modal.close(); });
+    var copyAll = copier(button('Copy all', 'btn rout-all'), all);
+    copyAll.title = 'Copy every output as one JSON object keyed by name';
+    modal.foot.append(copyAll, close);
+    open = button('Outputs (0)', 'btn runouts-open');
+    open.title = 'Show what the run produced';
+    open.setAttribute('aria-haspopup', 'dialog');
+    open.hidden = true;
+    open.addEventListener('click', function () { modal.open(open); });
+    words.after(open);
     live.onPaint(paint);
   });
 })();
