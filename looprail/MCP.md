@@ -26,7 +26,7 @@ A run waits on a pending request of one of three kinds:
 | Kind | Carries | Answer with |
 | --- | --- | --- |
 | `inputs` | the form's schema | `inputs` |
-| `question` | the question id, its choices and, for a failure, what failed | `action`, `text` or both |
+| `question` | the question id, its choices and, for a failure, what failed; a step's agent's question with its kind, its options or its form's schema, its default, its attachments and the operator's proposal | `action`, `text` or both; an agent's question also takes `values` in its kind's shape, `files`, or the action `decline`, and `action` or `text` alone answers only a `text`, `confirm` or `choice` one |
 | `checkpoint` | | `continue`, true or false |
 
 A question leaves the pending requests when its step, or its item of a `for_each` step, stops running without an answer, as when the step times out. An answer that cannot be written to the run leaves its request pending. A run with an operator sends a failure's question again, under the same id, once the operator responded: the request takes its response and its choices, `fix` among them when it proposed a fix step, and no second request opens. A status names the run by its title, a person's over the one the operator set, and shows the operator's note on each step's line, its state, and its response under the request, above the choices, with the full command or brief of a proposed fix and the call that gives the recommended answer. The operator recommends and the user decides: nothing answers on its own. When the operator failed, the status says so and the question stands as it would with no operator.
