@@ -1,0 +1,96 @@
+[metadata]
+spec_version = "1.0.0"
+name = "wave-tasks"
+description = "One wave of the wave demo, standing in for parallel-implement: implements the wave's tasks at once through wave-task.toml, then merges them, looping back to merge after a conflict. Wave 2's first merge conflicts on purpose."
+
+[inputs.static]
+wave = {
+  description = "The wave's number, from 1.",
+  schema = { type = "integer", minimum = 1 }
+}
+tasks = {
+  description = "The wave's tasks, as a JSON list of {\"id\", \"title\"}.",
+  schema = { type = "string", minLength = 2 }
+}
+
+[[step.plan]]
+kind = "shell"
+description = "Turns the wave's tasks into one item each."
+run = ["sh wave.sh plan {{ inputs.wave }} {{ inputs.tasks }}"]
+
+[step.plan.outputs]
+count = {
+  description = "How many tasks the wave has.",
+  schema = { type = "integer", minimum = 1 }
+}
+items = {
+  description = "The wave's tasks, which wave-task takes as inputs.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["id", "title"],
+      properties = { id = { type = "string" }, title = { type = "string" } }
+    }
+  }
+}
+
+[[step.setup]]
+kind = "shell"
+description = "Makes each task's worktree and branch from the branch."
+needs = ["plan"]
+for_each = "{{ steps.plan.outputs.items }}"
+run = ["sh wave.sh worktree {{ each.id }}"]
+
+[[step.implement]]
+kind = "looprail"
+description = "Implements every task at once, through wave-task.toml."
+looprail = "wave-task.toml"
+needs = ["setup"]
+for_each = "{{ steps.plan.outputs.items }}"
+
+[[step.merge]]
+kind = "shell"
+description = "Merges each task's branch into the branch in order, stopping at a conflict."
+needs = ["implement"]
+run = ["sh wave.sh merge {{ inputs.wave }}"]
+
+[step.merge.outputs]
+conflicted = {
+  description = "Whether a merge conflicted.",
+  schema = { type = "boolean" }
+}
+
+[[step.resolve]]
+kind = "shell"
+description = "Resolves the open merge's conflicts, when one conflicted."
+needs = ["merge"]
+when = "{{ steps.merge.outputs.conflicted }}"
+run = ["sh wave.sh resolve {{ inputs.wave }}"]
+
+[[step.merged]]
+kind = "shell-gate"
+description = "Passes once every task is merged, and otherwise sends the run back to merge."
+needs = ["resolve"]
+run = ["sh wave.sh merged {{ inputs.wave }}"]
+accept_exit = [0]
+on_fail = "merge"
+max_loops = 3
+
+[[step.cleanup]]
+kind = "shell"
+description = "Removes each merged task's worktree and branch."
+needs = ["merged"]
+run = ["sh wave.sh remove {{ inputs.wave }}"]
+
+[[step.verify]]
+kind = "shell"
+description = "Runs every check and the tests on the merged branch, as verify.toml would."
+needs = ["cleanup"]
+run = ["sh wave.sh verify {{ inputs.wave }}"]
+
+[[step.commit]]
+kind = "shell"
+description = "Commits what verify changed on the branch, when it changed anything."
+needs = ["verify"]
+run = ["sh wave.sh wave-commit {{ inputs.wave }}"]

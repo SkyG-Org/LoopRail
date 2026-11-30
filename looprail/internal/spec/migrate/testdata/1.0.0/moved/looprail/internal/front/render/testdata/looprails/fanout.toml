@@ -1,0 +1,45 @@
+[metadata]
+spec_version = "1.0.0"
+name = "fanout"
+description = "Lists the checks, runs each, and reports the ones that failed."
+
+[agents.reporter]
+lifetime = "step"
+
+[[agents.reporter.llm]]
+provider = "claude"
+command = ["claude-agent-acp"]
+model = "sonnet"
+
+[[step.list]]
+kind = "shell"
+description = "Lists the checks."
+run = ["true"]
+
+[step.list.outputs]
+checks = {
+  description = "The checks.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["name"],
+      properties = { name = { type = "string" } }
+    }
+  }
+}
+
+[[step.check]]
+kind = "shell-gate"
+accept_exit = [0]
+description = "Runs one check."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.checks }}"
+run = ["echo {{ each.name }}"]
+
+[[step.report]]
+kind = "agent"
+description = "Writes the report of the failed checks."
+needs = ["check"]
+agent = { name = "reporter" }
+brief = "briefs/report.md"

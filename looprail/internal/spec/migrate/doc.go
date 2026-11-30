@@ -718,7 +718,9 @@ func (d *Doc) insertHeader(p Key) error {
 }
 
 // encode writes v as a value of the file: in JSON, laid out over lines with
-// indent before each when multi, or on one line.
+// indent before each when multi, or on one line, with a space after each
+// colon and comma as a person writes it. An array of plain values stays on
+// one line either way.
 func (d *Doc) encode(v any, indent string, multi bool) (string, error) {
 	if !d.json {
 		return tomlValue(v)
@@ -727,14 +729,103 @@ func (d *Doc) encode(v any, indent string, multi bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !multi || !bytes.ContainsAny(b, "{[") {
-		return string(b), nil
+	f := &jsonLayout{src: b, unit: d.unit()}
+	f.value(indent, multi)
+	return f.out.String(), nil
+}
+
+// jsonLayout lays out the compact JSON that marshalJSON writes.
+type jsonLayout struct {
+	src  []byte
+	i    int
+	unit string
+	out  strings.Builder
+}
+
+func (f *jsonLayout) value(indent string, multi bool) {
+	switch f.src[f.i] {
+	case '{', '[':
+		f.list(indent, multi)
+	case '"':
+		start := f.i
+		for f.i++; f.src[f.i] != '"'; f.i++ {
+			if f.src[f.i] == '\\' {
+				f.i++
+			}
+		}
+		f.i++
+		f.out.Write(f.src[start:f.i])
+	default:
+		start := f.i
+		for f.i < len(f.src) && !strings.ContainsRune(",]}", rune(f.src[f.i])) {
+			f.i++
+		}
+		f.out.Write(f.src[start:f.i])
 	}
-	var out bytes.Buffer
-	if err := json.Indent(&out, b, indent, d.unit()); err != nil {
-		return "", err
+}
+
+func (f *jsonLayout) list(indent string, multi bool) {
+	open, table := f.src[f.i], f.src[f.i] == '{'
+	end := byte(']')
+	if table {
+		end = '}'
 	}
-	return out.String(), nil
+	f.i++
+	f.out.WriteByte(open)
+	if f.src[f.i] == end {
+		f.i++
+		f.out.WriteByte(end)
+		return
+	}
+	if !table && !f.nested() {
+		multi = false
+	}
+	inner := indent + f.unit
+	for first := true; ; first = false {
+		switch {
+		case multi && first:
+			f.out.WriteString("\n" + inner)
+		case multi:
+			f.out.WriteString(",\n" + inner)
+		case !first:
+			f.out.WriteString(", ")
+		}
+		if table {
+			f.value(inner, multi)
+			f.i++
+			f.out.WriteString(": ")
+		}
+		f.value(inner, multi)
+		if f.src[f.i] == end {
+			break
+		}
+		f.i++
+	}
+	f.i++
+	if multi {
+		f.out.WriteString("\n" + indent)
+	}
+	f.out.WriteByte(end)
+}
+
+// nested says whether the array at f.i holds an object or an array, which
+// lays it out over lines.
+func (f *jsonLayout) nested() bool {
+	for i := f.i; i < len(f.src); i++ {
+		switch f.src[i] {
+		case '"':
+			for i++; f.src[i] != '"'; i++ {
+				if f.src[i] == '\\' {
+					i++
+				}
+			}
+		case '{', '[':
+			return true
+		case ']':
+			return false
+		}
+	}
+	return false
 }
 
 func marshalJSON(v any) ([]byte, error) {

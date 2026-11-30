@@ -1,0 +1,69 @@
+{
+  "metadata": {
+    "spec_version": "0.10.0",
+    "name": "build",
+    "description": "Builds, reviews and fixes."
+  },
+  "agents": {
+    "review": {
+      "lifetime": "run",
+      "llm": [{"provider": "codex"}]
+    },
+    "code": {"lifetime": "step", "llm": [{"command": ["claude-agent-acp"], "model": "sonnet"}]},
+    "review-2": {"lifetime": "step", "llm": [{"provider": "claude", "model": "opus"}]},
+    "region-override": {"lifetime": "step", "llm": [{"provider": "goose"}]},
+    "operator": {"lifetime": "step", "llm": [{"provider": "claude", "model": "haiku"}]}
+  },
+  "operator": {
+    "agent": {"name": "operator"}
+  },
+  "step": {
+    "code": [
+      {
+        "kind": "agent",
+        "description": "Writes the code.",
+        "agent": {"name": "code"},
+        "brief": "brief.md"
+      }
+    ],
+    "review": [
+      {
+        "kind": "agent-gate",
+        "description": "Reviews the code.",
+        "agent": {"name": "review-2"},
+        "brief": "brief.md",
+        "accept": "clean",
+        "needs": ["code"]
+      }
+    ],
+    "fix": [
+      {
+        "kind": "agent",
+        "description": "Fixes what the review found.",
+        "agent": {"name": "code"},
+        "brief": "brief.md",
+        "needs": ["review"]
+      }
+    ],
+    "plan": [
+      {
+        "kind": "shell",
+        "description": "Lists the regions.",
+        "run": ["./regions.sh > $LOOPRAIL_OUTPUTS"],
+        "outputs": {"regions": {"type": "list", "description": "The regions."}}
+      }
+    ],
+    "region": [
+      {
+        "kind": "looprail",
+        "description": "Rolls out each region.",
+        "looprail": "region.toml",
+        "for_each": "{{ steps.plan.outputs.regions }}",
+        "needs": ["plan"],
+        "override": [
+          {"match": {"region": "eu"}, "agent": {"name": "region-override"}}
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+[metadata]
+spec_version = "1.0.0"
+name = "rows-zone"
+description = "One zone: a canary, and a probe that sends it back to the canary when it fails."
+
+[inputs.static]
+region = { description = "The region.", schema = { type = "string" } }
+zone = { description = "The zone.", schema = { type = "string" } }
+
+[[step.canary]]
+kind = "shell"
+description = "Runs the canary."
+run = ["echo {{ inputs.zone }}"]
+
+[[step.probe]]
+kind = "shell-gate"
+description = "Probes the canary."
+needs = ["canary"]
+run = ["true"]
+accept_exit = [0]
+on_fail = "canary"
+max_loops = 2
