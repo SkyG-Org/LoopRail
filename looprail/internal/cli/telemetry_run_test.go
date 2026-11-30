@@ -54,7 +54,7 @@ name = "zebraloop"
 description = "A small looprail."
 
 [inputs.static]
-word = { type = "string", description = "A word." }
+word = { description = "A word.", schema = { type = "string" } }
 
 [[step.zebrawrite]]
 kind = "shell"
@@ -570,7 +570,7 @@ spec_version = "1.0.0"
 name = "sleeps"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.wait]]
 kind = "shell"

@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -15,9 +16,15 @@ description = "Builds."
 run = ["echo path=out >> $LOOPRAIL_OUTPUTS"]
 
 [step.build.outputs]
-path = { type = "string", description = "The built file." }
-mode = { type = "enum", description = "The mode.", values = ["fast", "full"] }
-files = { type = "list", description = "The files.", items = { name = { type = "string" } } }
+path = { description = "The built file.", schema = { type = "string" } }
+mode = { description = "The mode.", schema = { type = "string", enum = ["fast", "full"] } }
+files = {
+  description = "The files.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["name"], properties = { name = { type = "string" } } }
+  }
+}
 
 [outputs.built]
 description = "What was built."
@@ -72,10 +79,10 @@ run = ["echo {{ each.name }}"]
 		t.Fatalf("outputs %+v, want built, mode and files in file order", child.Outputs)
 	}
 	out := f.Step("child").Out
-	if d := out["built"]; d == nil || d.Type != "string" || d.Description != "What was built." {
+	if d := out["built"]; d == nil || !slices.Equal(d.Schema.Types(), []string{"string"}) || d.Description != "What was built." {
 		t.Errorf("built %+v, want a string with the output's description", d)
 	}
-	if d := out["files"]; d == nil || d.Items["name"] == nil {
+	if d := out["files"]; d == nil || d.Schema.Items().Properties()[0].Name != "name" {
 		t.Errorf("files %+v, want the source's items", d)
 	}
 }
@@ -197,7 +204,7 @@ func TestLooprailOutputsBeforeTheChildLoads(t *testing.T) {
 
 func TestLooprailOutputsKeepJSONOrder(t *testing.T) {
 	f, err := Parse([]byte(`{"metadata": {"spec_version": "1.0.0", "name": "j"},
-"step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "outputs": {"x": {"type": "string", "description": "X."}}}},
+"step": {"a": {"kind": "shell", "description": "Runs a.", "run": ["true"], "outputs": {"x": {"description": "X.", "schema": {"type": "string"}}}}},
 "outputs": {"zed": {"description": "Z.", "from": "{{ steps.a.outputs.x }}"}, "alpha": {"description": "A.", "from": "{{ steps.a.outputs.x }}"}}}`), Source{Path: "j.json", JSON: true})
 	if err != nil {
 		t.Fatal(err)

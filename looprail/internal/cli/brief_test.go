@@ -11,7 +11,7 @@ import (
 
 const waitingStep = `
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.a]]
 kind = "shell"
@@ -35,7 +35,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 %s`, waitingStep, namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`), "m1")))
 	brief = filepath.Join(filepath.Dir(wf), "brief.md")
 	writeBrief(t, brief, "Change it.\n")

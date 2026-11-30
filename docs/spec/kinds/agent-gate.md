@@ -76,13 +76,15 @@ spec_version = "1.0.0"
 name = "review-loop"
 
 [state.direction]
-type = "string"
 description = "What the person asked for."
+schema = { type = "string" }
 
 [state.findings]
-type = "list"
 description = "What the last review asked to have fixed."
-items = { title = { type = "string" }, body = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["title", "body"], properties = { title = { type = "string" }, body = { type = "string" } } }
+}
 
 [[step.ask]]
 kind = "human"
@@ -114,9 +116,11 @@ state_update = {
 
 [step.review.outputs]
 findings = {
-  type = "list",
   description = "What needs fixing.",
-  items = { title = { type = "string" }, body = { type = "string" } }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["title", "body"], properties = { title = { type = "string" }, body = { type = "string" } } }
+  }
 }
 
 [agents.claude]

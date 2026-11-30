@@ -142,7 +142,7 @@ description = "Runs slugs."
 run = ["""echo '{"items":[{"slug":"x"}]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.slugs.outputs]
-items = { type = "list", description = "The items." }
+items = { description = "The items.", schema = { type = "array" } }
 
 [[step.plain]]
 kind = "looprail"
@@ -169,7 +169,7 @@ spec_version = "1.0.0"
 name = "child"
 
 [inputs.static]
-slug = { type = "string", description = "The slug." }
+slug = { description = "The slug.", schema = { type = "string" } }
 
 [[step.code]]
 kind = "agent"

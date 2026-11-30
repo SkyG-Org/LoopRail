@@ -12,8 +12,8 @@ spec_version = "1.0.0"
 name = "x"
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 [[step.a]]
 kind = "shell"
