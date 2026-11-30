@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
 
@@ -51,7 +52,7 @@ func TestRequestRefs(t *testing.T) {
 	if want := []string{"HOST", "KEY", "TOKEN"}; !reflect.DeepEqual(s.EnvRefs, want) {
 		t.Errorf("env refs %v, want %v", s.EnvRefs, want)
 	}
-	if s.Out["text"] == nil || s.Out["text"].Type != "string" {
+	if s.Out["text"] == nil || s.Out["text"].Schema.Kind() != schema.KindString {
 		t.Errorf("outputs %v", s.Out)
 	}
 	sc := resolver{"inputs.channel": "C1", "steps.find.outputs.ids": []any{"a", "b"}, "env.TOKEN": "t", "env.KEY": "k"}

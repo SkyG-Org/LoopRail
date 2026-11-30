@@ -278,9 +278,9 @@ func TestStdRun(t *testing.T) {
 	ev := s.next()
 	s.want(ev, map[string]any{"event": "inputs"})
 	wantFields := []any{
-		map[string]any{"name": "title", "type": "string", "description": "The title.", "min_length": 1.0, "max_length": 20.0},
-		map[string]any{"name": "count", "type": "int", "description": "The count.", "min": 1.0, "default": 2.0},
-		map[string]any{"name": "work", "type": "string", "description": "The work."},
+		map[string]any{"name": "title", "type": "string", "description": "The title.", "min_length": 1.0, "max_length": 20.0, "schema": map[string]any{"type": "string", "minLength": 1.0, "maxLength": 20.0}},
+		map[string]any{"name": "count", "type": "int", "description": "The count.", "min": 1.0, "default": 2.0, "schema": map[string]any{"type": "integer", "minimum": 1.0}},
+		map[string]any{"name": "work", "type": "string", "description": "The work.", "schema": map[string]any{"type": "string"}},
 	}
 	if !reflect.DeepEqual(ev["fields"], wantFields) {
 		t.Fatalf("fields %v", ev["fields"])

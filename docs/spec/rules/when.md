@@ -28,7 +28,7 @@ run = ["true"]
 
 <a id="when-compare-types"></a>**`when-compare-types`**: `==` or `!=` compares two values whose types are known and differ. The example [`when-types`](../references.md#example-when-types) fails with `step.report.when: == compares a number with a string`.
 
-<a id="when-enum-value"></a>**`when-enum-value`**: An enum is compared with a string that is not one of its values. The example [`when-enum`](../references.md#example-when-enum) fails with `step.report.when: "quick" is not one of the values of inputs.mode (fast, full)`.
+<a id="when-enum-value"></a>**`when-enum-value`**: A value whose schema has `enum` or `const` is compared with a string that is not one of them. The example [`when-enum`](../references.md#example-when-enum) fails with `step.report.when: "quick" is not one of the values of inputs.mode (fast, full)`.
 
 <a id="when-form"></a>**`when-form`**: `when` is not exactly one `{{ }}`. Adding this to the end of the [base file](README.md#base-file) fails with `step.b.when: must be one {{ }} expression, such as {{ steps.review.accepted == false }}`:
 

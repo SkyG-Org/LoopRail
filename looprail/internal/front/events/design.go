@@ -24,6 +24,9 @@ type DesignState struct {
 	Default     any          `json:"default,omitempty"`
 	Values      []string     `json:"values,omitempty"`
 	Items       []DesignItem `json:"items,omitempty"`
+	// Schema is the entry's JSON Schema, which the keys above spell out in the
+	// looprail format of 0.x.
+	Schema map[string]any `json:"schema,omitempty"`
 }
 
 // DesignItem is one field every item of a list state entry holds.
@@ -91,7 +94,8 @@ func init() {
 		order: 5, name: "design", direction: DirEvent,
 		when: "Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text.",
 		example: Design{Event: "design", Looprail: "change", Description: "Changes the code and checks it.", Path: "/w/.agents/looprails/change.toml",
-			State: []DesignState{{Name: "mode", Type: "enum", Description: "How careful the review is.", Default: "quick", Values: []string{"quick", "deep"}}},
+			State: []DesignState{{Name: "mode", Type: "enum", Description: "How careful the review is.", Default: "quick", Values: []string{"quick", "deep"},
+				Schema: map[string]any{"type": "string", "enum": []any{"quick", "deep"}}}},
 			Steps: []DesignStep{
 				{Step: "code", Kind: "agent", Description: "Writes the change.", Brief: "/w/.agents/briefs/code.md", Agents: []string{"coder"}},
 				{Step: "review", Kind: "looprail", Description: "Reviews the change.", Needs: []string{"code"}, ForEach: "{{ steps.code.outputs.parts }}",
@@ -121,6 +125,7 @@ func init() {
 			"state.type":              {Type: "string", What: "The entry's type: string, int, float, bool, enum or list."},
 			"state.description":       {Type: "string", What: "What the entry holds."},
 			"state.default":           {Type: "any", What: "The value the run starts the entry with. Absent when the file sets none, and the entry starts as its type's empty value."},
+			"state.schema":            {Type: "object", What: "The entry's JSON Schema: its type and bounds, as the keys above give them."},
 			"state.values":            {Type: "array of string", What: "An enum's values. Absent for any other type."},
 			"state.items":             {Type: "array", What: "The fields every item of a list holds, in name order. Absent when the list does not declare them."},
 			"state.items.name":        {Type: "string", What: "The field's name."},
@@ -150,6 +155,7 @@ func init() {
 			"steps.runs.state.type":              {Type: "string", What: "As state.type."},
 			"steps.runs.state.description":       {Type: "string", What: "As state.description."},
 			"steps.runs.state.default":           {Type: "any", What: "As state.default."},
+			"steps.runs.state.schema":            {Type: "object", What: "As state.schema."},
 			"steps.runs.state.values":            {Type: "array of string", What: "As state.values."},
 			"steps.runs.state.items":             {Type: "array", What: "As state.items."},
 			"steps.runs.state.items.name":        {Type: "string", What: "As state.items.name."},
