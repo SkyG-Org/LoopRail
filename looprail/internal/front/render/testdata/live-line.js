@@ -162,7 +162,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  click($('.rl-iob', stop('lint')));
  const flow = $$('.lio-sec').filter(s => $('h3', s).textContent === 'Flow')[0];
  check(!modal.hidden && flow && flow.textContent.includes('code'), 'the modal of lint shows no flow: ' + $('.lio-body').textContent);
- window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+ /** @type {HTMLElement} */ (document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
  check(modal.hidden, 'Esc did not close the modal');
  await send(step('review', 'passed'));
  await until(() => inView('approve'), 'the running stop in view once the brief closed');

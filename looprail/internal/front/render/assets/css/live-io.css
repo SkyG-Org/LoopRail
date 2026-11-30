@@ -1,16 +1,9 @@
-/* The modal of In and out on the live page, from live-io.js: a sheet up
-   from the bottom on a phone and centred on a desktop, with what a node
-   does, took and gave in the run, then what its step reads and writes, its
-   brief, scripts, models and configuration. */
-.lio-ov { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center }
-.lio-ov[hidden] { display: none }
-.lio-scrim { position: absolute; inset: 0; background: var(--ink); opacity: .35; animation: lio-fade .2s ease-out }
-.lio-sheet {
-  position: relative; display: flex; flex-direction: column; width: 100%; max-width: 56rem; max-height: 90%; color: var(--fg);
-  background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-bottom: 0;
-  border-radius: 3px 3px 0 0; animation: lio-up .22s ease-out;
-}
-.lio-head { flex: none; display: flex; align-items: flex-start; gap: .75rem; padding: .8rem .8rem .6rem 1.1rem; border-bottom: 1px solid var(--line) }
+/* The modal of In and out on the live page, from live-io.js: a pink,
+   bottom modal of the shell, live-modal.css, which draws its overlay,
+   scrim, sheet and scroll lock. Here are its head, its body and foot, and
+   what a node does, took and gave in the run, then what its step reads and
+   writes, its brief, scripts, models and configuration. */
+.lio-head { display: flex; align-items: flex-start; gap: .75rem; padding: .8rem .8rem .6rem 1.1rem }
 .lio-names { flex: 1; min-width: 0 }
 .lio-names h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0; font-size: 1.1rem }
 .lio-name { font-family: var(--mono); overflow-wrap: anywhere }
@@ -18,7 +11,9 @@
 .lio-sub:empty { display: none }
 .lio-x { flex: none; width: 44px; height: 44px; padding: 0; justify-content: center }
 .lio-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
-.lio-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .2rem 1.1rem 1.4rem; font-size: .9rem; overflow-wrap: anywhere }
+.lio-body { padding: .2rem 1.1rem 1.4rem; font-size: .9rem; overflow-wrap: anywhere }
+.lio-foot { display: flex; justify-content: flex-end; padding: .6rem 1.1rem calc(.6rem + env(safe-area-inset-bottom, 0px)) }
+.lio-close { min-height: 44px; padding: 0 1.2rem }
 .lio-sec > h3, .lio-body .rl-io-part h4 { margin: 1rem 0 .4rem; padding-bottom: .25rem; font: 700 .74rem/1.3 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line) }
 .lio-body .lv-more { margin: 0; color: var(--muted) }
 .lio-body .rl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: .4rem }
@@ -36,14 +31,6 @@
 .lio-sec ol.llm { margin: .4rem 0 0; padding-left: 1.2rem }
 .lio-sec ol.llm h4 { margin: .3rem 0 .2rem; font-size: .82rem }
 .lio-sec .inhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem }
-body.lio-open { overflow: hidden }
-@keyframes lio-up { from { transform: translateY(24px); opacity: 0 } }
-@keyframes lio-fade { from { opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { .lio-sheet, .lio-scrim { animation: none } }
-@media (min-width: 900px) {
-  .lio-ov { align-items: center }
-  .lio-sheet { max-height: 86%; border-bottom: 1px solid var(--line); border-radius: 3px }
-}
 .lio-live:not(:empty) { margin-top: .9rem }
 .lio-live .lv { margin: 0 }
 .lio-live .lv-feed { max-height: 22rem }
