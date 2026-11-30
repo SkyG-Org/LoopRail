@@ -77,7 +77,7 @@
   if (!path) return design.state;
   return design.steps.filter(s => s.step === path)[0].runs.state;
  };
- const initial = d => d.default !== undefined ? d.default : { bool: false, int: 0, float: 0, list: [] }[d.type] ?? '';
+ const initial = d => d.default !== undefined ? d.default : ({ boolean: false, integer: 0, number: 0, array: [], object: {} }[[].concat(d.schema.type)[0]] ?? '');
  const copy = v => JSON.parse(JSON.stringify(v));
 
  const view = (key, t) => {

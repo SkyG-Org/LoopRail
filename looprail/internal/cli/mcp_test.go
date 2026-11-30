@@ -377,8 +377,8 @@ spec_version = "1.0.0"
 name = "greet"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
-who = { type = "string", description = "The who.", min_length = 1 }
+work = { description = "The work.", schema = { type = "string" } }
+who = { description = "The who.", schema = { type = "string", minLength = 1 } }
 
 [[step.write]]
 kind = "shell"
@@ -399,7 +399,7 @@ func TestMCPInputsThenRun(t *testing.T) {
 		t.Fatalf("after start: %+v", st)
 	}
 	var fields []map[string]any
-	if err := json.Unmarshal(st.Pending[0].Schema, &fields); err != nil || len(fields) != 2 || fields[0]["name"] != "work" || fields[1]["min_length"] != 1.0 {
+	if err := json.Unmarshal(st.Pending[0].Schema, &fields); err != nil || len(fields) != 2 || fields[0]["name"] != "work" || fields[1]["schema"].(map[string]any)["minLength"] != 1.0 {
 		t.Fatalf("schema %s", st.Pending[0].Schema)
 	}
 	if !strings.HasPrefix(st.Dir, filepath.Join(shared, "greet-")) || filepath.Base(st.Dir) != st.ID {
@@ -444,7 +444,7 @@ description = "Runs list."
 run = ["""echo '{"names":["a","b"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
-names = { type = "list", description = "The names." }
+names = { description = "The names.", schema = { type = "array" } }
 
 [[step.review]]
 kind = "human"
@@ -525,7 +525,7 @@ spec_version = "1.0.0"
 name = "ck"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.a]]
 kind = "shell"
@@ -818,7 +818,7 @@ func TestMCPStatusWaits(t *testing.T) {
 func TestMCPServersShareTheKindLimits(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	work := t.TempDir()
-	wf := writeLooprail(t, "[metadata]\nspec_version = \"1.0.0\"\nname = \"wait\"\n[inputs.static]\nwork = { type = \"string\", description = \"The work.\" }\n"+
+	wf := writeLooprail(t, "[metadata]\nspec_version = \"1.0.0\"\nname = \"wait\"\n[inputs.static]\nwork = { description = \"The work.\", schema = { type = \"string\" } }\n"+
 		"[[step.wait]]\nkind = \"shell\"\ndescription = \"Runs wait.\"\ncwd = \"{{ inputs.work }}\"\nrun = [\"while [ ! -f go ]; do sleep 0.05; done\"]\n")
 	h1 := startMCP(t, t.TempDir(), "--kind-limit", "shell=1")
 	h2 := startMCP(t, t.TempDir(), "--kind-limit", "shell=1")

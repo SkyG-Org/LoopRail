@@ -248,9 +248,9 @@ spec_version = "1.0.0"
 name = "good"
 description = "Says hello."
 
-[inputs.who]
-type = "enum"
-values = ["you", "me"]
+[inputs.static.who]
+description = "Who to greet."
+schema = { type = "string", enum = ["you", "me"] }
 default = "you"
 
 [[step.hello]]

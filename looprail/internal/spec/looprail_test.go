@@ -22,9 +22,12 @@ name = "demo-change"
 description = "One change, from issue to merge."
 
 [inputs.static]
-issue = { type = "int", description = "The issue.", min = 1 }
-label = { type = "enum", description = "The label.", values = ["bug", "chore", "enhancement", "new-feature", "other"] }
-slug = { type = "string", description = "The slug.", min_length = 1, max_length = 40 }
+issue = { description = "The issue.", schema = { type = "integer", minimum = 1 } }
+label = {
+  description = "The label.",
+  schema = { type = "string", enum = ["bug", "chore", "enhancement", "new-feature", "other"] }
+}
+slug = { description = "The slug.", schema = { type = "string", minLength = 1, maxLength = 40 } }
 
 [inputs.derived]
 branch = "{{ inputs.label }}/{{ inputs.issue }}/{{ inputs.slug }}"
@@ -69,7 +72,7 @@ agent = { name = "opus" }
 brief = "briefs/code.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message.", min_length = 1, max_length = 72 }
+message = { description = "The message.", schema = { type = "string", minLength = 1, maxLength = 72 } }
 
 [[step.commit]]
 kind = "shell"
@@ -100,7 +103,7 @@ brief = "briefs/review.md"
 accept = "no blockers"
 
 [step.review.outputs]
-findings = { type = "list", description = "The findings." }
+findings = { description = "The findings.", schema = { type = "array" } }
 
 [[step.file]]
 kind = "decision-model"
@@ -156,7 +159,7 @@ run = [
 ]
 
 [step.pr.outputs]
-url = { type = "string", description = "The url." }
+url = { description = "The url.", schema = { type = "string" } }
 
 [[step.ci]]
 kind = "shell-gate"
@@ -221,7 +224,7 @@ brief = "briefs/intake.md"
 failover = "human"
 
 [step.intake.outputs]
-groups = { type = "list", description = "The groups." }
+groups = { description = "The groups.", schema = { type = "array" } }
 
 [[step.run]]
 kind = "looprail"
@@ -317,7 +320,7 @@ func TestExamplesLoad(t *testing.T) {
 	if d := f.Step("file").Out["disposition"]; !reflect.DeepEqual(d.Schema.Table(), map[string]any{"type": "string", "enum": []any{"backlog", "dismiss", "fix_now"}}) {
 		t.Errorf("disposition decl %+v", d)
 	}
-	if got := f.Step("code").Outputs["message"]; *got.MaxLength != 72 {
+	if got := f.Step("code").Outputs["message"]; got.Schema.Table()["maxLength"] != int64(72) {
 		t.Errorf("code outputs %+v", got)
 	}
 
@@ -438,14 +441,18 @@ func TestEmptyListsJSON(t *testing.T) {
 func TestWholeFloats(t *testing.T) {
 	const shell = `"kind":"shell","description":"Runs a.","run":["true"]`
 	doc := func(step, extra string) []byte {
-		return []byte(`{"metadata":{"spec_version":"1.0.0","name":"x"},"inputs":{"static":{"s":{"type":"string","description":"A string.","min_length":1.0,"max_length":3.0}}},"step":{"a":{` + step + `}}` + extra + `}`)
+		return []byte(`{"metadata":{"spec_version":"1.0.0","name":"x"},"inputs":{"static":{"s":{"description":"A string.","schema":{"type":"string","minLength":1.0,"maxLength":3.0}}}},"step":{"a":{` + step + `}}` + extra + `}`)
 	}
 	f, err := Parse(doc(shell+`,"on_fail":"a","max_loops":2.0`, `,"limits":{"shell":{"max_parallel":4.0}}`), Source{JSON: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := f.Static[0]; *f.Step("a").MaxLoops != 2 || f.Limits["shell"] != 4 || *s.MinLength != 1 || *s.MaxLength != 3 {
-		t.Errorf("max_loops %d, limits %v, min_length %d, max_length %d", *f.Step("a").MaxLoops, f.Limits, *s.MinLength, *s.MaxLength)
+	s := f.Static[0]
+	_, short := s.Schema.Check("")
+	_, long := s.Schema.Check("abcd")
+	_, fits := s.Schema.Check("abc")
+	if *f.Step("a").MaxLoops != 2 || f.Limits["shell"] != 4 || short == nil || long == nil || fits != nil {
+		t.Errorf("max_loops %d, limits %v, minLength 1 and maxLength 3 check %v, %v, %v", *f.Step("a").MaxLoops, f.Limits, short, long, fits)
 	}
 	g, err := Parse(doc(`"kind":"shell-gate","description":"Runs a.","run":["true"],"accept_exit":[0,1.0]`, ""), Source{JSON: true})
 	if err != nil || !slices.Equal(g.Step("a").AcceptExit, []Int{0, 1}) {
@@ -456,7 +463,7 @@ func TestWholeFloats(t *testing.T) {
 		{"max_loops string", shell + `,"on_fail":"a","max_loops":"2"`, "", `step.a.max_loops: "2" is not a whole number`},
 		{"accept_exit", `"kind":"shell-gate","description":"Runs a.","run":["true"],"accept_exit":[0,1.5]`, "", "step.a.accept_exit: 1.5 is not a whole number"},
 		{"max_parallel", shell, `,"limits":{"shell":{"max_parallel":2.5}}`, "limits.shell.max_parallel: 2.5 is not a whole number"},
-		{"output max_length", shell + `,"outputs":{"o":{"type":"string","max_length":2.5}}`, "", "step.a.outputs.o.max_length: 2.5 is not a whole number"},
+		{"output maxLength", shell + `,"outputs":{"o":{"description":"O.","schema":{"type":"string","maxLength":2.5}}}`, "", "step.a.outputs.o.schema.maxLength: maxLength must be a whole number of 0 or more"},
 		{"huge", shell + `,"on_fail":"a","max_loops":1e300`, "", "step.a.max_loops: 1e+300 is not a whole number"},
 	} {
 		_, err := Parse(doc(tt.step, tt.extra), Source{JSON: true})
@@ -486,8 +493,8 @@ spec_version = "1.0.0"
 name = "t"
 
 [inputs.static]
-n = { type = "int", description = "The n.", min = 1, max = 9 }
-mode = { type = "enum", description = "The mode.", values = ["a", "b"], default = "a" }
+n = { description = "The n.", schema = { type = "integer", minimum = 1, maximum = 9 } }
+mode = { description = "The mode.", schema = { type = "string", enum = ["a", "b"] }, default = "a" }
 
 [inputs.derived]
 dir = "d-{{ inputs.n }}"
@@ -498,8 +505,8 @@ description = "Runs one."
 run = ["true"]
 
 [step.one.outputs]
-list = { type = "list", description = "The list." }
-word = { type = "string", description = "The word." }
+list = { description = "The list.", schema = { type = "array" } }
+word = { description = "The word.", schema = { type = "string" } }
 
 [[step.pick]]
 kind = "decision-model"
@@ -527,7 +534,7 @@ func TestValidation(t *testing.T) {
 		{name: "step without description", replace: [2]string{`description = "Runs one."`, ""}, field: "step.one.description", msg: "is required"},
 		{name: "blank step description", replace: [2]string{`description = "Runs one."`, `description = " "`}, field: "step.one.description", msg: "is required"},
 		{name: "input without description", replace: [2]string{`description = "The n.", `, ""}, field: "inputs.static.n.description", msg: "is required"},
-		{name: "output without description", replace: [2]string{`description = "The word." `, ""}, field: "step.one.outputs.word.description", msg: "is required"},
+		{name: "output without description", replace: [2]string{`word = { description = "The word.", `, `word = { `}, field: "step.one.outputs.word.description", msg: "is required"},
 		{name: "missing name", replace: [2]string{`name = "t"`, ""}, field: "metadata.name", msg: "is required"},
 		{name: "field of another kind", extra: "\n[step.one.agent]\ncommand=[\"x\"]\n", field: "step.one.agent", msg: "a shell step has no agent"},
 		{name: "unknown field", replace: [2]string{`kind = "shell"`, "kind = \"shell\"\nbogus = 1"}, field: "step.one.bogus", msg: "unknown field"},
@@ -536,16 +543,29 @@ func TestValidation(t *testing.T) {
 		{name: "static and derived share a name", replace: [2]string{`dir = "d-`, `n = "d-`}, field: "inputs.derived.n", msg: "share the name"},
 		{name: "derived references derived", extra: "", replace: [2]string{`dir = "d-{{ inputs.n }}"`, "dir = \"x\"\ndir2 = \"{{ inputs.dir }}\""}, field: "inputs.derived.dir2", msg: "may only reference a static input"},
 		{name: "derived references step", replace: [2]string{`dir = "d-{{ inputs.n }}"`, `dir = "{{ steps.one.status }}"`}, field: "inputs.derived.dir", msg: "may only reference a static input"},
-		{name: "enum without values", replace: [2]string{`values = ["a", "b"], default = "a"`, ``}, field: "inputs.static.mode.values", msg: "an enum needs values"},
-		{name: "values on int", replace: [2]string{`min = 1, max = 9`, `values = ["1"]`}, field: "inputs.static.n.values", msg: "only an enum has values"},
-		{name: "max_length on int", replace: [2]string{`min = 1, max = 9`, `max_length = 3`}, field: "inputs.static.n.max_length", msg: "an int has no max_length"},
-		{name: "min on string", replace: [2]string{`word = { type = "string"`, `word = { type = "string", min = 1`}, field: "step.one.outputs.word.min", msg: "a string has no min"},
-		{name: "min exceeds max", replace: [2]string{`min = 1, max = 9`, `min = 10, max = 9`}, field: "inputs.static.n.min", msg: "10 exceeds max 9"},
-		{name: "min_length exceeds max_length", replace: [2]string{`word = { type = "string"`, `word = { type = "string", min_length = 5, max_length = 2`}, field: "step.one.outputs.word.min_length", msg: "5 exceeds max_length 2"},
+		{name: "enum without values", replace: [2]string{`enum = ["a", "b"] }, default = "a"`, `enum = [] }`}, field: "inputs.static.mode.schema.enum", msg: "an enum needs at least one value"},
+		{name: "values removed", replace: [2]string{`maximum = 9 } }`, `maximum = 9 }, values = ["1"] }`}, field: "inputs.static.n.values", msg: "values is no longer a field; spec 1.0.0 moved it into schema (LRP-0031), as the migration guide to 1.0.0 says"},
+		{name: "maxLength on integer", replace: [2]string{`minimum = 1, maximum = 9`, `maxLength = 3`}, field: "inputs.static.n.schema.maxLength", msg: "maxLength applies to a string, and this schema's type is integer"},
+		{name: "minimum on string", replace: [2]string{`word = { description = "The word.", schema = { type = "string"`, `word = { description = "The word.", schema = { type = "string", minimum = 1`}, field: "step.one.outputs.word.schema.minimum", msg: "minimum applies to a number, and this schema's type is string"},
+		{name: "minimum exceeds maximum", replace: [2]string{`minimum = 1, maximum = 9`, `minimum = 10, maximum = 9`}, field: "inputs.static.n.schema.minimum", msg: "minimum 10 exceeds maximum 9"},
+		{name: "minLength exceeds maxLength", replace: [2]string{`word = { description = "The word.", schema = { type = "string"`, `word = { description = "The word.", schema = { type = "string", minLength = 5, maxLength = 2`}, field: "step.one.outputs.word.schema.minLength", msg: "minLength 5 exceeds maxLength 2"},
 		{name: "bad default", replace: [2]string{`default = "a"`, `default = "c"`}, field: "inputs.static.mode.default", msg: `"c" is not one of "a", "b"`},
-		{name: "default out of bounds", replace: [2]string{`min = 1, max = 9`, `min = 1, max = 9, default = 10`}, field: "inputs.static.n.default", msg: "10 is above maximum 9"},
-		{name: "list input", replace: [2]string{`type = "int"`, `type = "list"`}, field: "inputs.static.n.type", msg: `"list" is not a type`},
-		{name: "output default", replace: [2]string{`word = { type = "string"`, `word = { type = "string", default = "x"`}, field: "step.one.outputs.word.default", msg: "an output has no default"},
+		{name: "default out of bounds", replace: [2]string{`maximum = 9 } }`, `maximum = 9 }, default = 10 }`}, field: "inputs.static.n.default", msg: "10 is above maximum 9"},
+		{name: "an old type name", replace: [2]string{`type = "integer", minimum`, `type = "int", minimum`}, field: "inputs.static.n.schema.type", msg: `"int" is not a JSON Schema type; use integer`},
+		{name: "schema required", replace: [2]string{`schema = { type = "integer", minimum = 1, maximum = 9 }`, ``}, field: "inputs.static.n.schema", msg: `is required; declare the value as a JSON Schema, such as schema = { type = "string" }`},
+		{name: "schema not a table", replace: [2]string{`schema = { type = "integer", minimum = 1, maximum = 9 }`, `schema = "integer"`}, field: "inputs.static.n.schema", msg: "must be a table holding a JSON Schema"},
+		{name: "output schema required", replace: [2]string{`word = { description = "The word.", schema = { type = "string" } }`, `word = { description = "The word." }`}, field: "step.one.outputs.word.schema", msg: "is required; declare the value as a JSON Schema"},
+		{name: "a schema keyword with a bad value", replace: [2]string{`minimum = 1, maximum = 9`, `minLength = -1`}, field: "inputs.static.n.schema.minLength", msg: "minLength must be a whole number of 0 or more"},
+		{name: "a misspelt keyword", replace: [2]string{`minimum = 1, maximum = 9`, `minmum = 1`}, field: "inputs.static.n.schema.minmum", msg: `"minmum" is not a JSON Schema keyword`},
+		{name: "a banned keyword", replace: [2]string{`minimum = 1, maximum = 9`, `"$ref" = "#/x"`}, field: "inputs.static.n.schema.$ref", msg: `"$ref" is not allowed in a looprail schema`},
+		{name: "a bad pattern", replace: [2]string{`word = { description = "The word.", schema = { type = "string"`, `word = { description = "The word.", schema = { type = "string", pattern = "("`}, field: "step.one.outputs.word.schema.pattern", msg: `"(" is not a regular expression looprail reads`},
+		{name: "the old key type", replace: [2]string{`n = { description = "The n.", `, `n = { type = "int", description = "The n.", `}, field: "inputs.static.n.type", msg: "type is no longer a field; spec 1.0.0 moved it into schema (LRP-0031), as the migration guide to 1.0.0 says"},
+		{name: "the old key min", replace: [2]string{`n = { description = "The n.", `, `n = { min = 1, description = "The n.", `}, field: "inputs.static.n.min", msg: "min is no longer a field"},
+		{name: "the old key max", replace: [2]string{`n = { description = "The n.", `, `n = { max = 1, description = "The n.", `}, field: "inputs.static.n.max", msg: "max is no longer a field"},
+		{name: "the old key min_length", replace: [2]string{`n = { description = "The n.", `, `n = { min_length = 1, description = "The n.", `}, field: "inputs.static.n.min_length", msg: "min_length is no longer a field"},
+		{name: "the old key max_length", replace: [2]string{`n = { description = "The n.", `, `n = { max_length = 1, description = "The n.", `}, field: "inputs.static.n.max_length", msg: "max_length is no longer a field"},
+		{name: "the old key items", replace: [2]string{`n = { description = "The n.", `, `n = { items = { x = { type = "string" } }, description = "The n.", `}, field: "inputs.static.n.items", msg: "items is no longer a field"},
+		{name: "output default", replace: [2]string{`word = { description = "The word.", schema = { type = "string" } }`, `word = { description = "The word.", schema = { type = "string" }, default = "x" }`}, field: "step.one.outputs.word.default", msg: "an output has no default"},
 		{name: "unresolved input", extra: step("two", `run = ["echo {{ inputs.nope }}"]`), field: "step.two.run[0]", msg: `no input is named "nope"`},
 		{name: "unknown namespace", extra: step("two", `run = ["echo {{ nope.x }}"]`), field: "step.two.run[0]", msg: "not a namespace"},
 		{name: "unknown step", extra: step("two", `run = ["echo {{ steps.nope.status }}"]`), field: "step.two.run[0]", msg: `no step is named "nope"`},
@@ -581,14 +601,14 @@ func TestValidation(t *testing.T) {
 		{name: "gate with empty accept_exit", extra: step("two", "kind = \"shell-gate\"\nrun = [\"true\"]\naccept_exit = []", true), field: "step.two.accept_exit", msg: "is empty"},
 		{name: "accept_exit on shell", extra: step("two", "accept_exit = [0]\nrun = [\"true\"]"), field: "step.two.accept_exit", msg: "a shell step has no accept_exit"},
 		{name: "human without ask", extra: step("two", "kind = \"human\"", true), field: "step.two.ask", msg: "a human step needs ask"},
-		{name: "human with outputs", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { x = { type = \"string\" } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
+		{name: "human with outputs", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { x = { description = \"The x.\", schema = { type = \"string\" } } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
 		{name: "agent without a name", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = {}", true), field: "step.two.agent.name", msg: "is required; an agent is { name = \"<agent>\" }"},
 		{name: "agent with a model and no name", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { model = \"o3\" }", true), field: "step.two.agent.model", msg: "model is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says"},
 		{name: "agent without brief", extra: step("two", "kind = \"agent\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.brief", msg: "needs brief"},
 		{name: "brief missing", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/nope.md\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.brief", msg: "no such file"},
 		{name: "brief with bad reference", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/fix.md\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.brief", msg: "each is only valid"},
 		{name: "gate without accept", extra: step("two", "kind = \"agent-gate\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.accept", msg: "needs accept"},
-		{name: "gate declares verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }\noutputs = { verdict = { type = \"string\" } }", true) + agentA, field: "step.two.outputs.verdict", msg: "the gate's own output"},
+		{name: "gate declares verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }\noutputs = { verdict = { description = \"The verdict.\", schema = { type = \"string\" } } }", true) + agentA, field: "step.two.outputs.verdict", msg: "the gate's own output"},
 		{name: "accept on agent", extra: step("two", "kind = \"agent\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.accept", msg: "an agent step has no accept"},
 		{name: "failover unknown", extra: step("two", "failover = \"nobody\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "not a failover"},
 		{name: "failover agent on shell", extra: step("two", "failover = \"agent\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "only an agent or agent-gate step"},
@@ -596,9 +616,9 @@ func TestValidation(t *testing.T) {
 		{name: "bad question type", replace: [2]string{`type = "choice"`, `type = "maybe"`}, field: "step.pick.questions.q.type", msg: "not a question type"},
 		{name: "choice without criteria", replace: [2]string{"[step.pick.questions.q.criteria]\nyes = \"y\"\nno = \"n\"", ""}, field: "step.pick.questions.q.criteria", msg: "a choice needs criteria"},
 		{name: "criteria on score", replace: [2]string{`type = "choice"`, `type = "score"`}, field: "step.pick.questions.q.criteria", msg: "only a choice has criteria"},
-		{name: "decision-model with outputs", replace: [2]string{`state = "s"`, "state = \"s\"\noutputs = { x = { type = \"string\" } }"}, field: "step.pick.outputs", msg: "has no outputs"},
-		{name: "human describes answer", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { answer = { type = \"string\", description = \"The answer.\" } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
-		{name: "gate describes verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }\noutputs = { verdict = { type = \"bool\", description = \"The verdict.\" } }", true) + agentA, field: "step.two.outputs.verdict", msg: "the gate's own output"},
+		{name: "decision-model with outputs", replace: [2]string{`state = "s"`, "state = \"s\"\noutputs = { x = { description = \"The x.\", schema = { type = \"string\" } } }"}, field: "step.pick.outputs", msg: "has no outputs"},
+		{name: "human describes answer", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { answer = { description = \"The answer.\", schema = { type = \"string\" } } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
+		{name: "gate describes verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }\noutputs = { verdict = { description = \"The verdict.\", schema = { type = \"boolean\" } } }", true) + agentA, field: "step.two.outputs.verdict", msg: "the gate's own output"},
 		{name: "question with description", replace: [2]string{`type = "choice"`, "type = \"choice\"\ndescription = \"The question.\""}, field: "step.pick.questions.q.description", msg: "unknown field"},
 		{name: "limit without max_parallel", extra: "[limits.shell]\n", field: "limits.shell.max_parallel", msg: "is required"},
 		{name: "limit below 1", extra: "[limits.agent.x]\nmax_parallel = 0\n", field: "limits.agent.x.max_parallel", msg: "0 is below 1"},
@@ -612,12 +632,12 @@ func TestValidation(t *testing.T) {
 		{name: "override without match", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nagent = { name = \"a\" }\n" + agentA, field: "step.run.override[0].match", msg: "is required"},
 		{name: "a top-level run", replace: [2]string{"[metadata]", "run = \"w.toml\"\n\n[metadata]"}, field: "run", msg: "unknown field"},
 		{name: "looprail step with when", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nwhen = \"{{ inputs.n == 1 }}\"\n", field: "step.run.when", msg: "a looprail step has no when"},
-		{name: "looprail step with outputs", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[step.run.outputs]\nx = { type = \"string\", description = \"The x.\" }\n", field: "step.run.outputs", msg: "a looprail step has no outputs"},
+		{name: "looprail step with outputs", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[step.run.outputs]\nx = { description = \"The x.\", schema = { type = \"string\" } }\n", field: "step.run.outputs", msg: "a looprail step has no outputs"},
 		{name: "step name with brace", extra: step(`"a{b"`, `run = ["true"]`), field: `step."a{b"`, msg: "must not be empty"},
 		{name: "max_loops not whole", extra: step("two", "needs = [\"one\"]\non_fail = \"one\"\nmax_loops = 2.5\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "line 45: 2.5 is not a whole number"},
 		{name: "accept_exit not whole", extra: step("two", "kind = \"shell-gate\"\nrun = [\"true\"]\naccept_exit = [0, 1.5]", true), field: "step.two.accept_exit", msg: "1.5 is not a whole number"},
 		{name: "max_parallel not whole", extra: "[limits.shell]\nmax_parallel = 2.5\n", field: "limits.shell.max_parallel", msg: "2.5 is not a whole number"},
-		{name: "min_length not whole", extra: step("two", "run = [\"true\"]\noutputs = { x = { type = \"string\", min_length = 0.5 } }"), field: "step.two.outputs.x.min_length", msg: "0.5 is not a whole number"},
+		{name: "minLength not whole", extra: step("two", "run = [\"true\"]\noutputs = { x = { description = \"The x.\", schema = { type = \"string\", minLength = 0.5 } } }"), field: "step.two.outputs.x.schema.minLength", msg: "minLength must be a whole number of 0 or more"},
 		{name: "toml type error", replace: [2]string{`run = ["true"]`, `run = "true"`}, field: "step.one.run", msg: "is a string, but must be a list"},
 	}
 	for _, tt := range tests {
@@ -751,9 +771,11 @@ func TestCheckInputs(t *testing.T) {
 }
 
 func TestCheckOutputs(t *testing.T) {
-	max := Int(3)
-	one := 1.0
-	decls := map[string]*Decl{"m": built(Decl{Type: "string", MaxLength: &max}), "n": built(Decl{Type: "int"}), "count": built(Decl{Type: "int", Min: &one})}
+	decls := map[string]*Declaration{
+		"m":     schemaDecl(map[string]any{"type": "string", "maxLength": int64(3)}),
+		"n":     typeDecl("integer"),
+		"count": schemaDecl(map[string]any{"type": "integer", "minimum": int64(1)}),
+	}
 	if out, err := CheckOutputs(decls, map[string]any{"m": "abc", "n": 2.0, "count": 1}); err != nil || out["n"] != int64(2) {
 		t.Errorf("%v %v", out, err)
 	}
@@ -770,12 +792,6 @@ func TestCheckOutputs(t *testing.T) {
 		if _, err := CheckOutputs(decls, tt.values); err == nil || err.Error() != tt.err {
 			t.Errorf("%v: got %v, want %s", tt.values, err, tt.err)
 		}
-	}
-	if v, err := (&Decl{Type: "bool"}).FromText("true"); err != nil || v != true {
-		t.Errorf("%v %v", v, err)
-	}
-	if v, err := (&Decl{Type: "float"}).FromText("0.25"); err != nil || v != 0.25 {
-		t.Errorf("%v %v", v, err)
 	}
 }
 
@@ -935,8 +951,11 @@ brief = "briefs/docs.md"
 }
 
 func TestListItems(t *testing.T) {
-	d := &Decl{Type: "list", Items: map[string]*Decl{"title": {Type: "string"}, "n": {Type: "int"}}}
-	got, err := d.Check([]any{map[string]any{"title": "a", "n": 1.0, "extra": true}})
+	d := schemaDecl(map[string]any{"type": "array", "items": map[string]any{
+		"type": "object", "required": []any{"title", "n"},
+		"properties": map[string]any{"title": map[string]any{"type": "string"}, "n": map[string]any{"type": "integer"}},
+	}})
+	got, err := d.Schema.Check([]any{map[string]any{"title": "a", "n": 1.0, "extra": true}})
 	if err != nil || got.([]any)[0].(map[string]any)["n"] != int64(1) {
 		t.Errorf("%v %v", got, err)
 	}
@@ -944,19 +963,21 @@ func TestListItems(t *testing.T) {
 		v   []any
 		err string
 	}{
-		{[]any{"a"}, `item 0: "a" is not an object`},
-		{[]any{map[string]any{"title": "a"}}, "item 0 has no n"},
-		{[]any{map[string]any{"title": 1, "n": 1}}, "item 0: title: 1 is not a string"},
+		{[]any{"a"}, `[0]: "a" is not an object`},
+		{[]any{map[string]any{"title": "a"}}, "[0]: has no n"},
+		{[]any{map[string]any{"title": 1, "n": 1}}, "[0].title: 1 is not a string"},
 	} {
-		if _, err := d.Check(tt.v); err == nil || err.Error() != tt.err {
+		if _, err := d.Schema.Check(tt.v); err == nil || err.Error() != tt.err {
 			t.Errorf("%v: got %v, want %s", tt.v, err, tt.err)
 		}
 	}
 }
 
 func TestEachFields(t *testing.T) {
-	items := strings.Replace(base, `list = { type = "list"`, `list = { type = "list", items = { x = { type = "int" }, tag = { type = "enum", values = ["a", "b"] } }`, 1)
-	loop := step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"echo {{ each.x }} {{ each.tag }}\"]\n[step.two.outputs]\ndone = { type = \"bool\", description = \"The done.\" }")
+	items := strings.Replace(base, `schema = { type = "array" } }
+word`, `schema = { type = "array", items = { type = "object", required = ["x", "tag"], properties = { x = { type = "integer" }, tag = { type = "string", enum = ["a", "b"] } } } } }
+word`, 1)
+	loop := step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"echo {{ each.x }} {{ each.tag }}\"]\n[step.two.outputs]\ndone = { description = \"The done.\", schema = { type = \"boolean\" } }")
 	tests := []struct {
 		name, file, err string
 	}{
@@ -971,10 +992,10 @@ func TestEachFields(t *testing.T) {
 		{name: "undeclared through a for_each step", file: items + loop + step("three", "needs = [\"two\"]\nfor_each = \"{{ steps.two.outputs }}\"\nrun = [\"echo {{ each.dnoe }}\"]"),
 			err: `the items have no field "dnoe" (they have done, tag, x)`},
 		{name: "open without items", file: base + step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"echo {{ each.anything }}\"]")},
-		{name: "items on a string", file: strings.Replace(base, `word = { type = "string"`, `word = { type = "string", items = { x = { type = "int" } }`, 1),
-			err: "step.one.outputs.word.items: only a list has items"},
-		{name: "bad item type", file: strings.Replace(base, `list = { type = "list"`, `list = { type = "list", items = { x = { type = "map" } }`, 1),
-			err: `step.one.outputs.list.items.x.type: "map" is not a type`},
+		{name: "items on a string", file: strings.Replace(base, `schema = { type = "string" } }`, `schema = { type = "string", items = { type = "integer" } } }`, 1),
+			err: "step.one.outputs.word.schema.items: items applies to an array, and this schema's type is string"},
+		{name: "bad item type", file: strings.Replace(base, `schema = { type = "array" } }`, `schema = { type = "array", items = { type = "object", properties = { x = { type = "map" } } } } }`, 1),
+			err: `step.one.outputs.list.schema.items.properties.x.type: "map" is not a JSON Schema type`},
 	}
 	for _, tt := range tests {
 		_, err := parse(t, tt.file)
@@ -987,14 +1008,6 @@ func TestEachFields(t *testing.T) {
 	}
 }
 
-// built is the declaration with the schema its 0.x fields convert to.
-func built(d Decl) *Decl {
-	if err := d.build(); err != nil {
-		panic(err)
-	}
-	return &d
-}
-
 // TestAppendChecksTheListItLeaves checks that append passes the whole schema of
 // the entry, maxItems among it, and that only an array takes append.
 func TestAppendChecksTheListItLeaves(t *testing.T) {
@@ -1003,7 +1016,7 @@ func TestAppendChecksTheListItLeaves(t *testing.T) {
 	if len(problems)+len(problems2) > 0 {
 		t.Fatal(problems, problems2)
 	}
-	f := &File{State: []StateValue{{Name: "labels", Decl: Decl{Schema: arr}}, {Name: "note", Decl: Decl{Schema: str}}}}
+	f := &File{State: []StateValue{{Name: "labels", Declaration: Declaration{Schema: arr}}, {Name: "note", Declaration: Declaration{Schema: str}}}}
 	got, err := f.ChangeState([]any{"a"}, StateAppend, "labels", []any{"b"})
 	if err != nil || !reflect.DeepEqual(got, []any{"a", "b"}) {
 		t.Fatalf("append within maxItems: %v, %v", got, err)

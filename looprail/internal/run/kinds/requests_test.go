@@ -149,7 +149,7 @@ description = "Lists the tags."
 run = ["echo '{\"tags\": [\"a\", \"b\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
-tags = { type = "list", description = "The tags." }
+tags = { description = "The tags.", schema = { type = "array" } }
 
 [[step.post]]
 kind = "api"
@@ -161,9 +161,9 @@ headers = { Authorization = "Bearer {{ env.WF_TOKEN }}" }
 body = { title = "{{ inputs.title }}", tags = "{{ steps.list.outputs.tags }}", pinned = true }
 
 [step.post.outputs]
-id = { type = "string", description = "The id." }
-count = { type = "int", description = "The count." }
-echo = { type = "string", description = "What the server saw." }
+id = { description = "The id.", schema = { type = "string" } }
+count = { description = "The count.", schema = { type = "integer" } }
+echo = { description = "What the server saw.", schema = { type = "string" } }
 `, map[string]any{"base": srv.URL, "title": "Hello"})
 	post := r.st.get("post")
 	if r.code != 0 {
@@ -355,8 +355,8 @@ tool = "post"
 arguments = { channel = "C1", text = "{{ inputs.text }}", tags = ["a", "b"] }
 
 [step.post.outputs]
-ts = { type = "string", description = "The timestamp." }
-seen = { type = "string", description = "What the server saw." }
+ts = { description = "The timestamp.", schema = { type = "string" } }
+seen = { description = "What the server saw.", schema = { type = "string" } }
 `, map[string]any{"base": srv.URL, "text": "hi"})
 	post := r.st.get("post")
 	if r.code != 0 {
@@ -437,8 +437,8 @@ tool = "post"
 arguments = { channel = "C2", text = "{{ inputs.text }}" }
 
 [step.post.outputs]
-ts = { type = "string", description = "The timestamp." }
-seen = { type = "string", description = "What the server saw." }
+ts = { description = "The timestamp.", schema = { type = "string" } }
+seen = { description = "What the server saw.", schema = { type = "string" } }
 `, map[string]any{"bin": os.Args[0], "text": "yo"})
 	post := r.st.get("post")
 	if r.code != 0 {

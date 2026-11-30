@@ -4,8 +4,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // Confirm is the confirm event: everything a run is about to start with,
@@ -48,13 +46,7 @@ const (
 // run would take.
 type ConfirmInput struct {
 	Name        string         `json:"name"`
-	Type        string         `json:"type"`
 	Description string         `json:"description,omitempty"`
-	Values      []string       `json:"values,omitempty"`
-	Min         *float64       `json:"min,omitempty"`
-	Max         *float64       `json:"max,omitempty"`
-	MinLength   *spec.Int      `json:"min_length,omitempty"`
-	MaxLength   *spec.Int      `json:"max_length,omitempty"`
 	Default     any            `json:"default,omitempty"`
 	Schema      map[string]any `json:"schema,omitempty"`
 	Value       any            `json:"value,omitempty"`
@@ -63,8 +55,7 @@ type ConfirmInput struct {
 
 // Field is the input as the inputs event shows it.
 func (c ConfirmInput) Field() Field {
-	return Field{Name: c.Name, Type: c.Type, Description: c.Description, Values: c.Values, Min: c.Min, Max: c.Max,
-		MinLength: c.MinLength, MaxLength: c.MaxLength, Default: c.Default, Schema: c.Schema}
+	return Field{Name: c.Name, Description: c.Description, Default: c.Default, Schema: c.Schema}
 }
 
 // ConfirmAgent is a named agent with more than one model of its own, the
@@ -114,14 +105,13 @@ const (
 
 func init() {
 	three := 3
-	low := 1.0
 	register(entry{
 		order: 8, name: "confirm", direction: DirEvent,
 		when: "Before anything runs, only for a new run a person starts with --web or the terminal UI. Never with --std or --detach, for a run an MCP server starts, for one that continues from a checkpoint, or with --yes. The run waits for the confirm reply: start true starts it, false cancels it. A wrong value gets a bad input error, with field an input's name, or models.<agent>, limits.<key> or kinds.<kind>, and the run waits again. It replaces the inputs event: a required input is asked for here.",
 		example: Confirm{Event: "confirm", File: "looprail.toml",
 			Inputs: []ConfirmInput{
-				{Name: "slug", Type: "string", Description: "A short name for the branch.", Schema: map[string]any{"type": "string"}, Value: "fix-login", Source: SourceGiven},
-				{Name: "count", Type: "int", Min: &low, Default: 2, Schema: map[string]any{"type": "integer", "minimum": 1.0}, Value: 2, Source: SourceDefault},
+				{Name: "slug", Description: "A short name for the branch.", Schema: map[string]any{"type": "string"}, Value: "fix-login", Source: SourceGiven},
+				{Name: "count", Default: 2, Schema: map[string]any{"type": "integer", "minimum": 1.0}, Value: 2, Source: SourceDefault},
 			},
 			Agents: []ConfirmAgent{{Name: "coder", Models: []string{"claude opus-5-5", "codex gpt-5"}, Pinned: &three}},
 			Limits: []ConfirmLimit{{Key: "agent.claude-agent-acp", Max: 2, Source: LimitFile}, {Key: "shell", Source: LimitNone}},
@@ -133,15 +123,9 @@ func init() {
 
 			"inputs":             {Type: "array", What: "One entry per static input, in the file's order, with the value the run would take."},
 			"inputs.name":        {Type: "string", What: "The input's name."},
-			"inputs.type":        {Type: "string", What: "The input's type: string, int, float, bool, enum or list."},
 			"inputs.description": {Type: "string", What: "What the input is for."},
-			"inputs.values":      {Type: "array of string", What: "An enum's allowed values."},
-			"inputs.min":         {Type: "number", What: "A number input's lower bound."},
-			"inputs.max":         {Type: "number", What: "A number input's upper bound."},
-			"inputs.min_length":  {Type: "integer", What: "A string input's shortest length."},
-			"inputs.max_length":  {Type: "integer", What: "A string input's longest length."},
 			"inputs.default":     {Type: "any", What: "The value an empty answer takes. Absent means the input is required."},
-			"inputs.schema":      {Type: "object", What: "The input's JSON Schema: its type and bounds, as the keys above give them."},
+			"inputs.schema":      {Type: "object", What: "The input's JSON Schema: its type and bounds."},
 			"inputs.value":       {Type: "any", What: "The value the run would take: the one the command line gave, else the default. Absent for a required input nothing gave."},
 			"inputs.source":      {Type: "string", What: "Where value comes from: given, default or required."},
 

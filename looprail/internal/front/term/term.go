@@ -7,7 +7,6 @@ import (
 	"unicode"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // lineWidth is how many characters Cut keeps of a line.
@@ -17,31 +16,6 @@ const lineWidth = 160
 func IsTerminal(f *os.File) bool {
 	st, err := f.Stat()
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
-}
-
-// Describe says an input's type and bounds, as the form shows them.
-func Describe(d spec.Decl) string {
-	parts := []string{d.Type}
-	if d.Type == "enum" {
-		parts[0] = "one of " + strings.Join(d.Values, ", ")
-	}
-	bound := func(name string, v any) { parts = append(parts, fmt.Sprintf("%s %v", name, v)) }
-	if d.MinLength != nil {
-		bound("min_length", *d.MinLength)
-	}
-	if d.MaxLength != nil {
-		bound("max_length", *d.MaxLength)
-	}
-	if d.Min != nil {
-		bound("min", *d.Min)
-	}
-	if d.Max != nil {
-		bound("max", *d.Max)
-	}
-	if d.Default != nil {
-		bound("default", d.Default)
-	}
-	return strings.Join(parts, ", ")
 }
 
 // Marks is the two-character mark of each step status.

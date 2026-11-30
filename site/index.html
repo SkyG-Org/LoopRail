@@ -327,7 +327,7 @@ looprail install</code></pre>
     <g data-n="6"><path class="e fail" d="M92 276H70V174H90" marker-end="url(#arr)"/><path class="e fail" d="M92 380H44V188H90" marker-end="url(#arr)"/>
       <text class="fl" x="92" y="492">⟲ checks rejects → on_fail = "code", max_loops = 5</text><text class="fl" x="92" y="510">⟲ review rejects → on_fail = "code", max_loops = 1</text></g>
     <g data-n="9"><text class="tm" x="192" y="273">⏱ 10m · ×2</text><text class="tm" x="92" y="528">⏱ checks → timeout = "10m", retries = 1</text></g>
-    <g data-n="1"><g transform="translate(92 22)" data-mini="inputs" data-px="36"></g><text class="lbl" x="142" y="37">inputs</text><text class="sub" x="142" y="52">issue: int ≥ 1 · slug: string · branch derived</text></g>
+    <g data-n="1"><g transform="translate(92 22)" data-mini="inputs" data-px="36"></g><text class="lbl" x="142" y="37">inputs</text><text class="sub" x="142" y="52">issue: integer, minimum 1 · slug: string · branch derived</text></g>
     <g data-n="3"><g transform="translate(92 92)" data-mini="shell" data-px="36"></g><text class="lbl" x="142" y="107">branch</text><text class="sub" x="142" y="122">shell · git switch -c {{ inputs.branch }}</text></g>
     <g data-n="3"><g transform="translate(92 162)" data-mini="agent" data-px="36"></g><text class="lbl" x="142" y="177">code</text></g>
     <g data-n="8"><text class="sub" x="142" y="192">agent · coder · opus, then codex</text></g>
@@ -372,8 +372,8 @@ looprail install</code></pre>
 <span class="tk-k">name</span> = <span class="tk-s">"change"</span>
 
 <span class="tk-h">[inputs.static]</span>
-<span class="tk-k">issue</span> = { <span class="tk-k">type</span> = <span class="tk-s">"int"</span>, <span class="tk-k">description</span> = <span class="tk-s">"The issue."</span>, <span class="tk-k">min</span> = <span class="tk-n">1</span> }
-<span class="tk-k">slug</span>  = { <span class="tk-k">type</span> = <span class="tk-s">"string"</span>, <span class="tk-k">description</span> = <span class="tk-s">"The slug."</span>, <span class="tk-k">min_length</span> = <span class="tk-n">1</span> }
+<span class="tk-k">issue</span> = { <span class="tk-k">description</span> = <span class="tk-s">"The issue."</span>, <span class="tk-k">schema</span> = { <span class="tk-k">type</span> = <span class="tk-s">"integer"</span>, <span class="tk-k">minimum</span> = <span class="tk-n">1</span> } }
+<span class="tk-k">slug</span>  = { <span class="tk-k">description</span> = <span class="tk-s">"The slug."</span>, <span class="tk-k">schema</span> = { <span class="tk-k">type</span> = <span class="tk-s">"string"</span>, <span class="tk-k">minLength</span> = <span class="tk-n">1</span> } }
 
 <span class="tk-h">[inputs.derived]</span>
 <span class="tk-k">branch</span> = <span class="tk-s">"feature/<span class="tk-t">{{ inputs.issue }}</span>/<span class="tk-t">{{ inputs.slug }}</span>"</span>
@@ -397,8 +397,8 @@ looprail install</code></pre>
 <span class="tk-k">agent</span> = { <span class="tk-k">name</span> = <span class="tk-s">"watcher"</span> }
 </span><span data-n="10">
 <span class="tk-h">[state.notes]</span>
-<span class="tk-k">type</span> = <span class="tk-s">"string"</span>
 <span class="tk-k">description</span> = <span class="tk-s">"What the coder wants the person who merges to know."</span>
+<span class="tk-k">schema</span> = { <span class="tk-k">type</span> = <span class="tk-s">"string"</span> }
 </span><span data-n="3">
 <span class="tk-h">[[step.branch]]</span>
 <span class="tk-k">kind</span> = <span class="tk-s">"shell"</span>

@@ -31,8 +31,8 @@ name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.labels]]
@@ -42,8 +42,8 @@ run = ["echo '{\"labels\": [\"bug\", \"ci\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.labels.outputs]
 labels = {
-  type = "list",
-  description = "The labels."
+  description = "The labels.",
+  schema = { type = "array" }
 }
 
 [[step.issue]]
@@ -65,8 +65,8 @@ name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -88,8 +88,8 @@ name = "shell"
 
 [inputs.static]
 pr = {
-  type = "int",
-  description = "The pr."
+  description = "The pr.",
+  schema = { type = "integer" }
 }
 
 [[step.a]]
@@ -111,8 +111,8 @@ name = "shell"
 
 [inputs.static]
 pr = {
-  type = "int",
-  description = "The pr."
+  description = "The pr.",
+  schema = { type = "integer" }
 }
 
 [[step.a]]
@@ -130,8 +130,8 @@ name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -153,8 +153,8 @@ name = "shell"
 
 [inputs.static]
 var = {
-  type = "string",
-  description = "The var."
+  description = "The var.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -176,8 +176,8 @@ name = "shell"
 
 [inputs.static]
 body = {
-  type = "string",
-  description = "The body."
+  description = "The body.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -199,8 +199,8 @@ name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
