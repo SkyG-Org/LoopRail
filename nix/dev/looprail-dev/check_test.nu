@@ -944,7 +944,10 @@ def "test every commit looprail-dev makes takes its message from commit-message,
   # The commit of a merge of origin/main keeps git's default message.
   let merges = $calls | where {|c| $c.text =~ '\scommit\s.*--no-edit' }
   assert equal ($merges | get file) ["merge.nu"]
-  let own = $calls | where {|c| $c.text !~ '\scommit\s.*--no-edit' }
+  # A pull request merged from a branch with no ticket keeps GitHub's default subject.
+  let defaults = $calls | where {|c| $c.text =~ '^\^gh\s+pr\s+merge\s+\$url\s+--merge$' }
+  assert equal ($defaults | get file) ["pr.nu"]
+  let own = $calls | where {|c| $c.text !~ '\scommit\s.*--no-edit' and $c not-in $defaults }
   assert (($own | length) >= 4) "the scan finds the commits of branch, merge and pr"
   let plain = $own | where {|c| $c.text !~ '(-m|--subject) \(commit-message ' }
   assert equal $plain [] "a commit in looprail-dev does not take its message from commit-message"
