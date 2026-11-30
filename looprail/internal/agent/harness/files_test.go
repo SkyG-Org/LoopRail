@@ -99,15 +99,26 @@ func TestWriteTextFile(t *testing.T) {
 	}
 }
 
-func TestAReadOnlyWriteFailsTheSession(t *testing.T) {
+// A read-only write is an error for the agent and a refused call of the
+// turn, which ends only once the agent asked for more than it may.
+func TestAReadOnlyWriteIsARefusedCall(t *testing.T) {
 	for _, commands := range []bool{false, true} {
 		var failed error
 		c := &client{readOnly: true, commands: commands, refuse: func(err error) { failed = err }}
 		path := filepath.Join(t.TempDir(), "f.txt")
-		_, err := c.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: path, Content: "x"})
+		for i := range gateRefusals + 1 {
+			_, err := c.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: path, Content: "x"})
+			var perr *PermissionError
+			if !errors.As(err, &perr) {
+				t.Fatalf("commands %v: err %v", commands, err)
+			}
+			if wantFailed := i == gateRefusals; (failed != nil) != wantFailed {
+				t.Fatalf("commands %v: after %d writes the session was told %v", commands, i+1, failed)
+			}
+		}
 		var perr *PermissionError
-		if !errors.As(err, &perr) || failed != err {
-			t.Fatalf("commands %v: err %v, the session was told %v", commands, err, failed)
+		if !errors.As(failed, &perr) || len(perr.Calls) != gateRefusals+1 {
+			t.Errorf("commands %v: the session was told %v", commands, failed)
 		}
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("commands %v: the file exists: %v", commands, err)
