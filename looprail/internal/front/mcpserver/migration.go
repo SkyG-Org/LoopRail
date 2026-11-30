@@ -16,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
@@ -32,7 +33,7 @@ func (h *handlers) migration(_ context.Context, _ *mcp.CallToolRequest, in migra
 	case in.File != "" && (in.From != "" || in.To != ""):
 		err = errors.New("get_looprail_migration takes file, or from and to, not both")
 	case in.File != "":
-		s, err = fileMigration(in.File, h.abs(in.File))
+		s, err = h.fileMigration(in.File)
 	case in.From != "":
 		s, err = migrationPath(in.From, in.To)
 	case in.To != "":
@@ -75,8 +76,8 @@ func declaredVersion(path string) (string, error) {
 	return head.Metadata.SpecVersion, nil
 }
 
-func fileMigration(file, path string) (string, error) {
-	from, err := declaredVersion(path)
+func (h *handlers) fileMigration(file string) (string, error) {
+	from, err := declaredVersion(h.abs(file))
 	if err != nil {
 		return "", err
 	}
@@ -93,8 +94,20 @@ func fileMigration(file, path string) (string, error) {
 	case len(guides) == 0:
 		fmt.Fprintf(&b, "%s is spec %s, which this looprail reads, so it needs no guide.\n\n## Next\nCall %s to see whether anything else is wrong.\n", file, from, validate)
 	default:
+		res, err := h.plan(file)
+		if err != nil {
+			return "", err
+		}
+		h.writePlan(&b, res)
+		b.WriteString("\n## Guides\n\n")
 		writeGuides(&b, guides)
-		fmt.Fprintf(&b, "\n## Next\nChange %s as the guides say, in order, then call %s and fix what it names.\n", file, validate)
+		b.WriteString("\n## Next\n")
+		if slices.ContainsFunc(res.Files, func(f migrate.File) bool { return len(f.Changes) > 0 }) {
+			fmt.Fprintf(&b, "Call migrate_looprail %s for the diff of the automatic steps, and once the user agrees, call it with write true. Then change", call(map[string]any{"file": file}))
+		} else {
+			fmt.Fprintf(&b, "Change %s and", file)
+		}
+		fmt.Fprintf(&b, " what is left by hand as the guides say, in order, then call %s and fix what it names.\n", validate)
 	}
 	return b.String(), nil
 }
@@ -180,7 +193,7 @@ func migrationIndex() (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Migration guides\n\nThis looprail reads spec %s. Each breaking version of the spec has a guide that moves a file to it by hand, from the version before it.\n\n", spec.Version)
+	fmt.Fprintf(&b, "# Migration guides\n\nThis looprail reads spec %s. Each breaking version of the spec has a guide that moves a file to it from the version before it. Each step of a guide is marked automatic, which migrate_looprail makes, or by hand, which the author makes.\n\n", spec.Version)
 	if len(guides) == 0 {
 		b.WriteString("No version has a guide yet.\n")
 	} else {
@@ -190,15 +203,20 @@ func migrationIndex() (string, error) {
 		}
 	}
 	fmt.Fprintf(&b, "\nEvery proposal to change the format, an LRP, is a page of the spec too: get_looprail_file_spec %s lists them, and each is the resource %s/proposals/<NNNN>.\n", call(map[string]any{"page": "proposals"}), SpecURI)
-	fmt.Fprintf(&b, "\n## Next\nCall get_looprail_migration %s for the guides a looprail file needs, or with from (and to) for the guides between two versions.\n", call(map[string]any{"file": "<path>"}))
+	fmt.Fprintf(&b, "\n## Next\nCall get_looprail_migration %s for what a looprail file needs, the steps that are automatic for it and the guides, or with from (and to) for the guides between two versions.\n", call(map[string]any{"file": "<path>"}))
 	return b.String(), nil
 }
 
 // migrationNext is the Next of validate_looprail for a file of another
-// major, and empty for any other file.
-func migrationNext(file string, v catalog.Validation) string {
+// major, and empty for any other file. For a file of an older major it
+// names migrate_looprail too.
+func (h *handlers) migrationNext(file string, v catalog.Validation) string {
 	if !slices.ContainsFunc(v.Errors, func(e catalog.LoadError) bool { return e.Rule == "spec-major" }) {
 		return ""
 	}
-	return fmt.Sprintf("## Next\nCall get_looprail_migration %s for the guides that move the file to spec %s, change it as they say, then call validate_looprail again.\n", call(map[string]any{"file": file}), spec.Version)
+	args := call(map[string]any{"file": file})
+	if from, err := declaredVersion(h.abs(file)); err == nil && newer(spec.Version, from) {
+		return fmt.Sprintf("## Next\nCall get_looprail_migration %s for the automatic steps, the places left by hand and the guides that move the file to spec %s, and migrate_looprail %s for the diff of the automatic steps, which it writes only once the user agrees. Change what is left as the guides say, then call validate_looprail again.\n", args, spec.Version, args)
+	}
+	return fmt.Sprintf("## Next\nCall get_looprail_migration %s for the guides that move the file to spec %s, change it as they say, then call validate_looprail again.\n", args, spec.Version)
 }
