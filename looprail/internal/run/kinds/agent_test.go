@@ -92,7 +92,7 @@ func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, fl
 	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("Fix issue {{ inputs.issue }}.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n[inputs.static]\nissue = { type = \"int\", description = \"The issue.\" }\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n[inputs.static]\nissue = { type = \"int\", description = \"The issue.\" }\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,19 +178,6 @@ command = %FIX
 `
 )
 
-// inlineCodeStep is codeStep with an inline agent, for the tests whose subject
-// is the inline agent; task 2.1 removes them with the inline agent.
-const inlineCodeStep = `
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = %CODE, model = "big" }
-brief = "brief.md"
-
-[step.code.outputs]
-message = { type = "string", description = "The message.", min_length = 1, max_length = 12 }
-`
-
 func TestAgentOutputsMatch(t *testing.T) {
 	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "small,big", "-reply", `{"message":"fixed it"}`}})
 	st := r.st.get("code")
@@ -224,7 +211,7 @@ func TestAgentOutputsMatch(t *testing.T) {
 }
 
 func TestAgentStartsTheHarnessItsProviderNames(t *testing.T) {
-	text := "\n[harnesses.fake]\ncommand = %CODE\n" + strings.Replace(inlineCodeStep, "command = %CODE", `provider = "fake"`, 1)
+	text := "\n[harnesses.fake]\ncommand = %CODE\n" + strings.Replace(codeStep, "command = %CODE", `provider = "fake"`, 1)
 	r := runAgents(t, text, map[string][]string{"CODE": {"-models", "small,big", "-reply", `{"message":"fixed it"}`}})
 	if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || len(r.prompts) != 1 {
 		t.Fatalf("exit %d, %+v, prompts %q\n%s", r.code, st, r.prompts, r.output)
@@ -298,7 +285,7 @@ func TestLastJSONSaysWhyItsJSONDoesNotParse(t *testing.T) {
 }
 
 func TestAgentModelNotApplied(t *testing.T) {
-	r := runAgents(t, inlineCodeStep, map[string][]string{"CODE": {"-models", "small,big", "-no-apply", "-reply", `{"message":"x"}`}})
+	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "small,big", "-no-apply", "-reply", `{"message":"x"}`}})
 	st := r.st.get("code")
 	if st.Status != engine.Failed || !strings.Contains(st.Error, "model big was not applied") {
 		t.Fatalf("%+v", st)
@@ -402,27 +389,6 @@ on_fail = "code"
 				t.Errorf("status:\n%s", status.String())
 			}
 		})
-	}
-}
-
-// A named agent moves to its next llm row on a usage limit and has none to fail
-// over to, so this stays on an inline agent, which task 2.1 removes.
-func TestAgentLimitedGoesToFailover(t *testing.T) {
-	r := runAgents(t, `
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = %CODE }
-brief = "brief.md"
-on_fail = "code"
-failover = "agent"
-`, map[string][]string{"CODE": append([]string{"-failover-reply", "{}"}, limitCases["end_turn with a limit notice"]...)})
-	st := r.st.get("code")
-	if st.Status != engine.Passed || st.Failover == "" || st.Returns != 0 {
-		t.Fatalf("%+v", st)
-	}
-	if len(r.prompts) != 2 || !strings.Contains(r.prompts[1], "usage limit") {
-		t.Errorf("prompts %q", r.prompts)
 	}
 }
 

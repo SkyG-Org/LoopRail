@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "wave-implement"
 description = "The wave-implement of the wave demo: a dummy planner writes 3 waves of 3, 4 and 2 tasks into this run's folder, next picks the first wave not yet merged, w builds it through wave-tasks.toml, and more sends the run back to next while a wave is left. Then the review sends the run back to pending once."
 

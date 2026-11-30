@@ -112,7 +112,7 @@ func writeLooprail(t *testing.T, dir, file, text string) string {
 }
 
 func looprailText(name, description, inputs string) string {
-	return "[metadata]\nspec_version = \"0.1.0\"\nname = \"" + name + "\"\ndescription = \"" + description + "\"\n" + inputs +
+	return "[metadata]\nspec_version = \"1.0.0\"\nname = \"" + name + "\"\ndescription = \"" + description + "\"\n" + inputs +
 		"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n"
 }
 
@@ -125,7 +125,7 @@ channel = { type = "enum", values = ["stable", "beta"], default = "stable", desc
 func TestAliasesListTheLooprailsWithTheirInputs(t *testing.T) {
 	project, home := t.TempDir(), t.TempDir()
 	release := writeLooprail(t, project, "release.toml", looprailText("release", "Cuts a release.", releaseInputs))
-	writeLooprail(t, project, "bad.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"bad\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
+	writeLooprail(t, project, "bad.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"bad\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
 	writeLooprail(t, home, "tidy.toml", looprailText("tidy up", "Tidies.", ""))
 	h := startAliases(t, project, home, false)
 
@@ -265,7 +265,7 @@ func TestAliasesFollowTheFolder(t *testing.T) {
 	}
 
 	n = h.changed.Load()
-	if err := os.WriteFile(path, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"release\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"release\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	notified("tools/list_changed after the file broke", n)
@@ -345,7 +345,7 @@ func TestAliasNameIsNeverBareOrShared(t *testing.T) {
 
 func TestAliasBrokenProjectFileShadowsHome(t *testing.T) {
 	project, home := t.TempDir(), t.TempDir()
-	broken := writeLooprail(t, project, "release.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"release\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
+	broken := writeLooprail(t, project, "release.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"release\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
 	theirs := writeLooprail(t, home, "release.toml", looprailText("release", "Home release.", ""))
 	h := startAliases(t, project, home, false)
 	if got := h.aliasNames(); len(got) != 0 {

@@ -48,7 +48,7 @@ pkgs.mkShell {
     # The repo's looprail gates read $LOOPRAIL_STATE with jq.
     jq
     # The doctor and acp tests talk to the real Claude Code agent. codex-acp,
-    # grok, goose and ollama stay out of the shell: the scheduled
+    # grok and goose stay out of the shell: the scheduled
     # contract-tests workflow installs their latest releases, unpinned, and
     # docs/checks.md lists them.
     claudeAgentAcp

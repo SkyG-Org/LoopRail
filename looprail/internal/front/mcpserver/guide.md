@@ -174,7 +174,7 @@ Put a project's looprails in `.agents/looprails/<name>.toml`, and your own in `~
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "release"
 description = "Tag a release after the tests pass and a person agrees."
 

@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "setup"
 description = "Builds a change with a named coder, sorts it, triages it and has it reviewed."
 
@@ -21,10 +21,21 @@ config = { effort = "high" }
 provider = "amp"
 
 [[agents.coder.llm]]
-provider = "openai-compatible"
-endpoint = "https://api.groq.com/openai/v1"
-auth_env = "GROQ_API_KEY"
-model = "llama-3.3-70b-versatile"
+provider = "pi"
+model = "openrouter/llama-3.3-70b-versatile"
+
+[agents.prober]
+lifetime = "step"
+
+[[agents.prober.llm]]
+provider = "claude"
+model = "sonnet"
+
+[agents.sorter]
+lifetime = "step"
+
+[[agents.sorter.llm]]
+provider = "grok"
 
 [decision-models.triage]
 llm = [{ provider = "jev" }]
@@ -51,7 +62,7 @@ run = ["echo lint"]
 kind = "agent-gate"
 description = "Probes the change."
 needs = ["lint"]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "prober" }
 brief = "briefs/review.md"
 accept = "accept"
 
@@ -59,7 +70,7 @@ accept = "accept"
 kind = "agent"
 description = "Sorts what the change touches."
 needs = ["probe"]
-agent = { provider = "grok" }
+agent = { name = "sorter" }
 brief = "briefs/code.md"
 
 [[step.stale]]

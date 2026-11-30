@@ -15,7 +15,7 @@ import (
 
 const changeTOML = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "demo-change"
 description = "One change, from issue to merge."
 
@@ -63,7 +63,7 @@ kind = "agent"
 description = "Runs code."
 needs = ["worktree"]
 cwd = "{{ inputs.worktree }}"
-agent = { command = ["claude-agent-acp"], model = "claude-opus-5-5" }
+agent = { name = "opus" }
 brief = "briefs/code.md"
 
 [step.code.outputs]
@@ -93,7 +93,7 @@ kind = "agent-gate"
 description = "Runs review."
 needs = ["checks"]
 cwd = "{{ inputs.worktree }}"
-agent = { command = ["claude-agent-acp"], model = "claude-sonnet-5-5" }
+agent = { name = "sonnet" }
 brief = "briefs/review.md"
 accept = "no blockers"
 
@@ -131,7 +131,7 @@ description = "Runs fix."
 needs = ["file"]
 for_each = "{{ steps.file.outputs }}"
 cwd = "{{ inputs.worktree }}"
-agent = { command = ["claude-agent-acp"], model = "claude-opus-5-5" }
+agent = { name = "opus" }
 brief = "briefs/fix.md"
 when = "{{ each.disposition == 'fix_now' }}"
 on_fail = "review"
@@ -184,11 +184,25 @@ run = [
   "git worktree remove {{ inputs.worktree }}",
   "git branch -d {{ inputs.branch }}",
 ]
+
+[agents.opus]
+lifetime = "step"
+
+[[agents.opus.llm]]
+provider = "claude"
+model = "claude-opus-5-5"
+
+[agents.sonnet]
+lifetime = "step"
+
+[[agents.sonnet.llm]]
+provider = "claude"
+model = "claude-sonnet-5-5"
 `
 
 const batchTOML = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "demo-batch"
 
 [limits.agent.claude-agent-acp]
@@ -200,7 +214,7 @@ max_parallel = 1
 [[step.intake]]
 kind = "agent"
 description = "Runs intake."
-agent = { command = ["claude-agent-acp"], model = "claude-opus-5-5" }
+agent = { name = "opus" }
 brief = "briefs/intake.md"
 failover = "human"
 
@@ -216,14 +230,35 @@ needs = ["intake"]
 
 [[step.run.override]]
 match = { label = "needs-evidence" }
-agent = { command = ["codex-acp"], model = "gpt-5.5" }
+agent = { name = "fast" }
 
 [[step.docs]]
 kind = "agent"
 description = "Runs docs."
 needs = ["run"]
-agent = { command = ["claude-agent-acp"], model = "claude-sonnet-5-5" }
+agent = { name = "sonnet" }
 brief = "briefs/docs.md"
+
+[agents.opus]
+lifetime = "step"
+
+[[agents.opus.llm]]
+provider = "claude"
+model = "claude-opus-5-5"
+
+[agents.sonnet]
+lifetime = "step"
+
+[[agents.sonnet.llm]]
+provider = "claude"
+model = "claude-sonnet-5-5"
+
+[agents.fast]
+lifetime = "step"
+
+[[agents.fast.llm]]
+provider = "codex"
+model = "gpt-5.5"
 `
 
 func writeDir(t *testing.T, files map[string]string) string {
@@ -291,7 +326,7 @@ func TestExamplesLoad(t *testing.T) {
 	if got := names(b); !reflect.DeepEqual(got, []string{"intake", "run", "docs"}) {
 		t.Errorf("batch nodes %v", got)
 	}
-	if r := b.Step("run"); r.Kind != KindLooprail || r.Looprail != "looprails/demo-change.toml" || r.Override[0].Agent.Command[0] != "codex-acp" {
+	if r := b.Step("run"); r.Kind != KindLooprail || r.Looprail != "looprails/demo-change.toml" || r.Override[0].Agent.Name != "fast" {
 		t.Errorf("looprail step %+v", r)
 	}
 }
@@ -348,11 +383,11 @@ func TestJSONMatchesTOML(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "step.fix.max_loops") {
 		t.Errorf("JSON type error %v", err)
 	}
-	_, err = Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"],"bogus":1}}}`), Source{JSON: true})
+	_, err = Parse([]byte(`{"metadata":{"spec_version":"1.0.0","name":"x"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"],"bogus":1}}}`), Source{JSON: true})
 	if err == nil || !strings.Contains(err.Error(), "step.a.bogus: unknown field") {
 		t.Errorf("JSON unknown field %v", err)
 	}
-	_, err = Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":null}}`), Source{JSON: true})
+	_, err = Parse([]byte(`{"metadata":{"spec_version":"1.0.0","name":null}}`), Source{JSON: true})
 	if err == nil || !strings.Contains(err.Error(), "metadata.name: null") {
 		t.Errorf("JSON null %v", err)
 	}
@@ -375,7 +410,7 @@ func TestJSONStepAsTOMLDecodesIt(t *testing.T) {
 		t.Error("the step code is missing")
 	}
 	for _, step := range []string{`[]`, `[{"kind":"shell","description":"Runs a.","run":["true"]},{"kind":"shell","description":"Runs a.","run":["true"]}]`, `"shell"`} {
-		_, err := Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"step":{"a":`+step+`}}`), Source{JSON: true})
+		_, err := Parse([]byte(`{"metadata":{"spec_version":"1.0.0","name":"x"},"step":{"a":`+step+`}}`), Source{JSON: true})
 		if err == nil || !strings.Contains(err.Error(), "step.a: must be an object, or a list holding one object") {
 			t.Errorf("%s: %v", step, err)
 		}
@@ -390,7 +425,7 @@ func TestEmptyListsJSON(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"step":{"a":`+tt.step+`}}`), Source{JSON: true})
+			_, err := Parse([]byte(`{"metadata":{"spec_version":"1.0.0","name":"x"},"step":{"a":`+tt.step+`}}`), Source{JSON: true})
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("want %q, got %v", tt.want, err)
 			}
@@ -401,7 +436,7 @@ func TestEmptyListsJSON(t *testing.T) {
 func TestWholeFloats(t *testing.T) {
 	const shell = `"kind":"shell","description":"Runs a.","run":["true"]`
 	doc := func(step, extra string) []byte {
-		return []byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"inputs":{"static":{"s":{"type":"string","description":"A string.","min_length":1.0,"max_length":3.0}}},"step":{"a":{` + step + `}}` + extra + `}`)
+		return []byte(`{"metadata":{"spec_version":"1.0.0","name":"x"},"inputs":{"static":{"s":{"type":"string","description":"A string.","min_length":1.0,"max_length":3.0}}},"step":{"a":{` + step + `}}` + extra + `}`)
 	}
 	f, err := Parse(doc(shell+`,"on_fail":"a","max_loops":2.0`, `,"limits":{"shell":{"max_parallel":4.0}}`), Source{JSON: true})
 	if err != nil {
@@ -428,7 +463,7 @@ func TestWholeFloats(t *testing.T) {
 		}
 	}
 	for _, v := range []string{"nan", "inf", "-inf"} {
-		_, err := Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\non_fail = \"a\"\nmax_loops = "+v+"\n"), Source{})
+		_, err := Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\non_fail = \"a\"\nmax_loops = "+v+"\n"), Source{})
 		if err == nil || !strings.Contains(err.Error(), "step.a.max_loops: ") || !strings.Contains(err.Error(), "is not a whole number") {
 			t.Errorf("max_loops = %s: got %v", v, err)
 		}
@@ -437,7 +472,7 @@ func TestWholeFloats(t *testing.T) {
 			t.Errorf("max_loops = %s: rules %v, want whole-number", v, errs)
 		}
 	}
-	z, err := Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n[[step.a]]\nkind = \"shell-gate\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\naccept_exit = [-0.0]\n"), Source{})
+	z, err := Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n[[step.a]]\nkind = \"shell-gate\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\naccept_exit = [-0.0]\n"), Source{})
 	if err != nil || !slices.Equal(z.Step("a").AcceptExit, []Int{0}) {
 		t.Errorf("accept_exit = [-0.0]: %v %v", z, err)
 	}
@@ -445,7 +480,7 @@ func TestWholeFloats(t *testing.T) {
 
 const base = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "t"
 
 [inputs.static]
@@ -545,14 +580,14 @@ func TestValidation(t *testing.T) {
 		{name: "accept_exit on shell", extra: step("two", "accept_exit = [0]\nrun = [\"true\"]"), field: "step.two.accept_exit", msg: "a shell step has no accept_exit"},
 		{name: "human without ask", extra: step("two", "kind = \"human\"", true), field: "step.two.ask", msg: "a human step needs ask"},
 		{name: "human with outputs", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { x = { type = \"string\" } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
-		{name: "agent without name or command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { model = \"m\" }", true), field: "step.two.agent", msg: "set name, for a named agent, or provider or command"},
-		{name: "agent with an empty command", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { command = [] }", true), field: "step.two.agent.command", msg: "is empty"},
-		{name: "agent without brief", extra: step("two", "kind = \"agent\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "needs brief"},
-		{name: "brief missing", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/nope.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "no such file"},
-		{name: "brief with bad reference", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/fix.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.brief", msg: "each is only valid"},
-		{name: "gate without accept", extra: step("two", "kind = \"agent-gate\"\nbrief = \"briefs/code.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.accept", msg: "needs accept"},
-		{name: "gate declares verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { command = [\"a\"] }\noutputs = { verdict = { type = \"string\" } }", true), field: "step.two.outputs.verdict", msg: "the gate's own output"},
-		{name: "accept on agent", extra: step("two", "kind = \"agent\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { command = [\"a\"] }", true), field: "step.two.accept", msg: "an agent step has no accept"},
+		{name: "agent without a name", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = {}", true), field: "step.two.agent.name", msg: "is required; an agent is { name = \"<agent>\" }"},
+		{name: "agent with a model and no name", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/code.md\"\nagent = { model = \"o3\" }", true), field: "step.two.agent.model", msg: "model is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says"},
+		{name: "agent without brief", extra: step("two", "kind = \"agent\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.brief", msg: "needs brief"},
+		{name: "brief missing", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/nope.md\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.brief", msg: "no such file"},
+		{name: "brief with bad reference", extra: step("two", "kind = \"agent\"\nbrief = \"briefs/fix.md\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.brief", msg: "each is only valid"},
+		{name: "gate without accept", extra: step("two", "kind = \"agent-gate\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.accept", msg: "needs accept"},
+		{name: "gate declares verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }\noutputs = { verdict = { type = \"string\" } }", true) + agentA, field: "step.two.outputs.verdict", msg: "the gate's own output"},
+		{name: "accept on agent", extra: step("two", "kind = \"agent\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.accept", msg: "an agent step has no accept"},
 		{name: "failover unknown", extra: step("two", "failover = \"nobody\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "not a failover"},
 		{name: "failover agent on shell", extra: step("two", "failover = \"agent\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "only an agent or agent-gate step"},
 		{name: "bad provider", replace: [2]string{`provider = "jev"`, `provider = "nope"`}, field: "decision-models.triage.llm[0].provider", msg: `"nope" is not a provider`},
@@ -561,7 +596,7 @@ func TestValidation(t *testing.T) {
 		{name: "criteria on score", replace: [2]string{`type = "choice"`, `type = "score"`}, field: "step.pick.questions.q.criteria", msg: "only a choice has criteria"},
 		{name: "decision-model with outputs", replace: [2]string{`state = "s"`, "state = \"s\"\noutputs = { x = { type = \"string\" } }"}, field: "step.pick.outputs", msg: "has no outputs"},
 		{name: "human describes answer", extra: step("two", "kind = \"human\"\nask = \"?\"\noutputs = { answer = { type = \"string\", description = \"The answer.\" } }", true), field: "step.two.outputs", msg: "a human step has no outputs"},
-		{name: "gate describes verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { command = [\"a\"] }\noutputs = { verdict = { type = \"bool\", description = \"The verdict.\" } }", true), field: "step.two.outputs.verdict", msg: "the gate's own output"},
+		{name: "gate describes verdict", extra: step("two", "kind = \"agent-gate\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }\noutputs = { verdict = { type = \"bool\", description = \"The verdict.\" } }", true) + agentA, field: "step.two.outputs.verdict", msg: "the gate's own output"},
 		{name: "question with description", replace: [2]string{`type = "choice"`, "type = \"choice\"\ndescription = \"The question.\""}, field: "step.pick.questions.q.description", msg: "unknown field"},
 		{name: "limit without max_parallel", extra: "[limits.shell]\n", field: "limits.shell.max_parallel", msg: "is required"},
 		{name: "limit below 1", extra: "[limits.agent.x]\nmax_parallel = 0\n", field: "limits.agent.x.max_parallel", msg: "0 is below 1"},
@@ -569,10 +604,10 @@ func TestValidation(t *testing.T) {
 		{name: "run without looprail", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nneeds = [\"one\"]\n", field: "step.run.looprail", msg: "a looprail step needs looprail"},
 		{name: "run needs unknown", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nneeds = [\"nope\"]\n", field: "step.run.needs[0]", msg: `no step is named "nope"`},
 		{name: "run for_each not a list", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nneeds = [\"one\"]\nfor_each = \"{{ steps.one.outputs.word }}\"\n", field: "step.run.for_each", msg: "is not a list"},
-		{name: "override adds a step", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\nagent = { command = [\"x\"] }\n[step.run.override.step.extra]\nkind = \"shell\"\n", field: "step.run.override.step", msg: "cannot add, remove or reorder a step"},
+		{name: "override adds a step", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\nagent = { name = \"a\" }\n[step.run.override.step.extra]\nkind = \"shell\"\n" + agentA, field: "step.run.override.step", msg: "cannot add, remove or reorder a step"},
 		{name: "override reorders", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\nneeds = [\"x\"]\n", field: "step.run.override.needs", msg: "cannot add, remove or reorder a step"},
 		{name: "override without agent", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\n", field: "step.run.override[0].agent", msg: "is required"},
-		{name: "override without match", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nagent = { command = [\"x\"] }\n", field: "step.run.override[0].match", msg: "is required"},
+		{name: "override without match", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nagent = { name = \"a\" }\n" + agentA, field: "step.run.override[0].match", msg: "is required"},
 		{name: "a top-level run", replace: [2]string{"[metadata]", "run = \"w.toml\"\n\n[metadata]"}, field: "run", msg: "unknown field"},
 		{name: "looprail step with when", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nwhen = \"{{ inputs.n == 1 }}\"\n", field: "step.run.when", msg: "a looprail step has no when"},
 		{name: "looprail step with outputs", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[step.run.outputs]\nx = { type = \"string\", description = \"The x.\" }\n", field: "step.run.outputs", msg: "a looprail step has no outputs"},
@@ -614,6 +649,9 @@ func TestValidation(t *testing.T) {
 }
 
 // step writes a step table. With own set the body carries its own kind.
+// agentA is the named agent the steps of the cases above use.
+const agentA = "\n[agents.a]\nlifetime = \"step\"\n\n[[agents.a.llm]]\nprovider = \"claude\"\n"
+
 func step(name, body string, own ...bool) string {
 	kind := "kind = \"shell\"\n"
 	if len(own) > 0 {
@@ -784,16 +822,19 @@ func TestLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for step, key := range map[string]string{"ticket": "shell", "checks": "shell", "code": "agent.claude-agent-acp", "file": "decision-model.jev", "unresolved": ""} {
+	for step, key := range map[string]string{"ticket": "shell", "checks": "shell", "code": "", "file": "decision-model.jev", "unresolved": ""} {
 		if got := f.Step(step).LimitKey(); got != key {
 			t.Errorf("%s limit key %q, want %q", step, got, key)
 		}
+	}
+	if got := f.AgentLimitKey(f.NamedAgent("opus")); got != "agent.claude-agent-acp" {
+		t.Errorf("the opus agent's limit key %q", got)
 	}
 }
 
 func TestConfig(t *testing.T) {
 	file := func(extra string) string {
-		return extra + "\n[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
+		return extra + "\n[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
 	}
 	for _, tt := range []struct {
 		name, extra string
@@ -814,7 +855,7 @@ func TestConfig(t *testing.T) {
 		}
 	}
 
-	f, err := Parse([]byte(`{"metadata":{"spec_version":"0.1.0","name":"x"},"config":{"enable_nix":true},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`), Source{JSON: true})
+	f, err := Parse([]byte(`{"metadata":{"spec_version":"1.0.0","name":"x"},"config":{"enable_nix":true},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`), Source{JSON: true})
 	if err != nil || !f.Config.EnableNix {
 		t.Errorf("JSON config: %+v, %v", f, err)
 	}
@@ -840,50 +881,51 @@ func TestConfig(t *testing.T) {
 	}
 }
 
-func TestAgentProvider(t *testing.T) {
-	file := func(agent, extra string) string {
-		return "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n" + extra + `
+func TestAnLLMRowResolvesItsHarnessAndLimitKey(t *testing.T) {
+	file := func(row, extra string) string {
+		return "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n" + extra + `
 [limits.agent.grok]
 max_parallel = 3
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+` + row + `
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = ` + agent + `
+agent = { name = "coder" }
 brief = "briefs/docs.md"
 `
 	}
 	mine := "\n[harnesses.mine]\ncommand = [\"my-acp\", \"--stdio\"]\n"
 	for _, tt := range []struct {
-		agent, extra string
-		argv         []string
-		key          string
+		row, extra string
+		key        string
 	}{
-		{agent: `{ provider = "grok" }`, argv: []string{"grok", "agent", "stdio"}, key: "agent.grok"},
-		{agent: `{ provider = "codex", model = "o3" }`, argv: []string{"codex-acp"}, key: "agent.codex-acp"},
-		{agent: `{ provider = "mine" }`, extra: mine, argv: []string{"my-acp", "--stdio"}, key: "agent.my-acp"},
-		{agent: `{ provider = "grok", command = ["other-acp"] }`, argv: []string{"other-acp"}, key: "agent.other-acp"},
-		{agent: `{ command = ["claude-agent-acp"] }`, argv: []string{"claude-agent-acp"}, key: "agent.claude-agent-acp"},
+		{row: `provider = "grok"`, key: "agent.grok"},
+		{row: "provider = \"codex\"\nmodel = \"o3\"", key: "agent.codex-acp"},
+		{row: `provider = "mine"`, extra: mine, key: "agent.my-acp"},
+		{row: "provider = \"grok\"\ncommand = [\"other-acp\"]", key: "agent.other-acp"},
+		{row: `command = ["claude-agent-acp"]`, key: "agent.claude-agent-acp"},
+		{row: `provider = "ollama"`, extra: "\n[harnesses.ollama]\ncommand = [\"ollama-acp\"]\n", key: "agent.ollama-acp"},
+		{row: "provider = \"ollama\"\ncommand = [\"my-acp\"]", key: "agent.my-acp"},
 	} {
-		f, err := parse(t, file(tt.agent, tt.extra))
+		f, err := parse(t, file(tt.row, tt.extra))
 		if err != nil {
-			t.Errorf("%s: %v", tt.agent, err)
+			t.Errorf("%s: %v", tt.row, err)
 			continue
 		}
-		s := f.Step("code")
-		if !slices.Equal(s.Agent.Command, tt.argv) || s.LimitKey() != tt.key || f.Limits["agent.grok"] != 3 {
-			t.Errorf("%s: %v %q %v", tt.agent, s.Agent.Command, s.LimitKey(), f.Limits)
+		if got := f.AgentLimitKey(f.NamedAgent("coder")); got != tt.key || f.Limits["agent.grok"] != 3 {
+			t.Errorf("%s: limit key %q, limits %v, want %q", tt.row, got, f.Limits, tt.key)
+		}
+		if key := f.Step("code").LimitKey(); key != "" {
+			t.Errorf("%s: the step takes the limit %q itself, but a named agent's harness counts", tt.row, key)
 		}
 	}
-	for agent, want := range map[string]string{
-		`{ provider = "nosuch" }`: `step.code.agent.provider: provider "nosuch" has no harness`,
-		`{ model = "o3" }`:        "step.code.agent: set name, for a named agent, or provider or command",
-	} {
-		if _, err := parse(t, file(agent, "")); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want %s", agent, err, want)
-		}
-	}
-	if _, err := parse(t, file(`{ provider = "mine" }`, "\n[harnesses.mine]\ncommand = []\n")); err == nil || !strings.Contains(err.Error(), "harnesses.mine.command: is required") {
+	if _, err := parse(t, file(`provider = "mine"`, "\n[harnesses.mine]\ncommand = []\n")); err == nil || !strings.Contains(err.Error(), "harnesses.mine.command: is required") {
 		t.Errorf("empty harness: %v", err)
 	}
 }

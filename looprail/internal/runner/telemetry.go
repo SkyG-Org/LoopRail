@@ -71,20 +71,6 @@ func (t *runTelemetry) invalidFile(err error) {
 	}
 }
 
-// models records why verifyModels stopped the run.
-func (t *runTelemetry) models(err error) {
-	var ve *verifyError
-	if !errors.As(err, &ve) {
-		return
-	}
-	if ve.missing {
-		t.fail(telemetry.ClassHarnessMissing)
-	}
-	if ve.refused {
-		t.fail(telemetry.ClassModelRefused)
-	}
-}
-
 // end records the run's error events and its run_end event.
 func (t *runTelemetry) end(ctx context.Context, code int) {
 	ev := t.runEnd(ctx, code)
@@ -205,18 +191,13 @@ func harnesses(f *spec.File) []string {
 			out = append(out, name)
 		}
 	}
-	for _, sa := range f.Agents() {
-		add(harnessName(sa.Agent.Provider, sa.Agent.Command))
-	}
 	for _, s := range f.Steps {
 		if !IsAgentStep(s) || s.Agent.Name == "" {
 			continue
 		}
 		if named := f.NamedAgents[s.Agent.Name]; named != nil {
 			for _, llm := range named.LLM {
-				if llm.Endpoint == "" {
-					add(harnessName(llm.Provider, llm.Command))
-				}
+				add(harnessName(llm.Provider, llm.Command))
 			}
 		}
 	}

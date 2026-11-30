@@ -237,11 +237,10 @@ func (r *run) fixNode(n *node, req *fixRequest) (*node, string, error) {
 		}
 	}
 	var agent *spec.Agent
-	var set *spec.AgentSet
 	if p.Kind == spec.KindAgent {
-		agent, set = r.fixAgent(n)
+		agent = r.fixAgent(n)
 	}
-	s, err := spec.FixStep(name, p.Kind, p.Description, commands, brief, n.step, agent, set)
+	s, err := spec.FixStep(name, p.Kind, p.Description, commands, brief, n.step, agent)
 	if err != nil {
 		return nil, "", err
 	}
@@ -253,17 +252,17 @@ func (r *run) fixNode(n *node, req *fixRequest) (*node, string, error) {
 
 // fixAgent is the agent an agent fix of n runs: n's own, else that of the
 // nearest agent step n needs, else the operator's.
-func (r *run) fixAgent(n *node) (*spec.Agent, *spec.AgentSet) {
+func (r *run) fixAgent(n *node) *spec.Agent {
 	if isAgent(n.step) && n.step.Agent != nil {
-		return n.step.Agent, n.step.Set
+		return n.step.Agent
 	}
 	if up := upstreamAgent(n); up != nil && up.step.Agent != nil {
-		return up.step.Agent, up.step.Set
+		return up.step.Agent
 	}
 	if o := r.e.File.Operator; o != nil {
-		return o.Agent, o.Set
+		return o.Agent
 	}
-	return nil, nil
+	return nil
 }
 
 func lines(text string) []string {

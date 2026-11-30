@@ -47,9 +47,9 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	15: {KindPlace(KindLooprail), "step.looprail", "step.override", "override.match", "override.agent"},
 	16: {
 		"agents", "harnesses", "step.agent", "step.brief",
-		"agent.name", "agent.provider", "agent.command", "agent.model", "agent.lifetime",
+		"agent.name", "agent.lifetime",
 		"named-agent.lifetime", "named-agent.llm",
-		"llm.provider", "llm.model", "llm.endpoint", "llm.auth_env", "llm.command", "llm.config",
+		"llm.provider", "llm.model", "llm.command", "llm.config",
 		"harness.command",
 	},
 	17: {"step.outputs", "output.type", "output.description", "output.default"},
@@ -168,6 +168,9 @@ func structOf(t reflect.Type) reflect.Type {
 }
 
 func tomlTag(sf reflect.StructField) string {
+	if sf.Tag.Get("removed") != "" {
+		return ""
+	}
 	tag, _, _ := strings.Cut(sf.Tag.Get("toml"), ",")
 	if tag == "-" || !sf.IsExported() {
 		return ""

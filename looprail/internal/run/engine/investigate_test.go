@@ -78,8 +78,9 @@ func TestAFailureOffersNoInvestigation(t *testing.T) {
 }
 
 func TestARetryAfterAnAgentWithNoLiveSessionIsNotFixedFirst(t *testing.T) {
-	h, live, asked := liveHarness(t, inlineAgentStep("code", "")+shell("ci", `needs = ["code"]`),
+	h, live, asked := liveHarness(t, named("step")+coderStep("code", "")+shell("ci", `needs = ["code"]`),
 		Answer{Action: ActionRetry, Text: "fix it"}, Answer{Action: ActionSkip})
+	live.exited.Store(true)
 	failCI(h)
 	if code := h.run(); code != 0 || h.fake.calls["ci"] != 2 || len(*asked) != 2 || len(live.fixes) != 0 {
 		t.Fatalf("exit %d, calls %v, asked %+v, fixes %+v", code, h.fake.calls, *asked, live.fixes)

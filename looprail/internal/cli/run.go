@@ -150,7 +150,7 @@ const (
 func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string) func() error {
 	type given struct{ set, file string }
 	var raw []given
-	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's model, command, idle_limit or env.NAME, a named agent's model, provider, command, llm or config.OPTION, or with [operator] the operator's model or command (repeatable)", func(s string) error {
+	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use (repeatable)", func(s string) error {
 		raw = append(raw, given{set: s})
 		return nil
 	})
@@ -221,7 +221,7 @@ func pairSets(args []string) ([]string, error) {
 			need--
 		}
 		if i+need >= len(args) {
-			return nil, errors.New("--set needs a step, or '*' for every agent step, then its settings: --set code model=opus")
+			return nil, errors.New("--set needs a step, or '*' for every agent step, then its settings: --set code idle_limit=1h, or --set @coder model=opus")
 		}
 		if !inline {
 			step = args[i+1]

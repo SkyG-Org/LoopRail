@@ -57,7 +57,7 @@ func TestAPauseHoldsTheNestedSteps(t *testing.T) {
 		return path
 	}
 	write("child.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 [[step.a]]
 kind = "shell"
@@ -70,7 +70,7 @@ needs = ["a"]
 run = ["true"]
 `)
 	parent := write("parent.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.w]]
 kind = "looprail"

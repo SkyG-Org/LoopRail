@@ -17,7 +17,7 @@ import (
 
 const renderChildLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child-check"
 description = "Checks what the build left."
 
@@ -48,7 +48,7 @@ func writeRenderLooprail(t *testing.T) string {
 	parent := filepath.Join(dir, "parent.toml")
 	writeFile(t, parent, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "demo"
 description = "A gate, a loop and a looprail step."
 
@@ -381,7 +381,7 @@ func selfContained(t *testing.T, page string) {
 func TestRenderEscapesTheLooprailsText(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "escapes"
 description = "<script>alert('x')</script> & <b>bold</b>"
 
@@ -459,9 +459,9 @@ func TestRenderReportsTheSameErrorsAsValidate(t *testing.T) {
 func TestRenderReportsAChildsError(t *testing.T) {
 	dir := t.TempDir()
 	child := filepath.Join(dir, "child.toml")
-	writeFile(t, child, "[metadata]\nspec_version = \"0.1.0\"\ndescription = \"no name\"\n[[step.a]]\nkind = \"shell\"\nrun = [\"true\"]\n")
+	writeFile(t, child, "[metadata]\nspec_version = \"1.0.0\"\ndescription = \"no name\"\n[[step.a]]\nkind = \"shell\"\nrun = [\"true\"]\n")
 	wf := filepath.Join(dir, "parent.toml")
-	writeFile(t, wf, "[metadata]\nspec_version = \"0.1.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = "+fmt.Sprintf("%q", relative(t, child))+"\n")
+	writeFile(t, wf, "[metadata]\nspec_version = \"1.0.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = "+fmt.Sprintf("%q", relative(t, child))+"\n")
 	code, _, errOut := runCLI(t, "render", wf)
 	if code != 2 || !strings.Contains(errOut, ".looprail: ") || !strings.Contains(errOut, "\nmetadata.name: is required") {
 		t.Errorf("exit %d, stderr %q", code, errOut)
@@ -608,7 +608,7 @@ func TestRenderRawAndOutWriteNoTempFile(t *testing.T) {
 func TestRenderStepsTopToBottomInAColumn(t *testing.T) {
 	page := renderPage(t, writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "columns"
 
 [[step.a1]]
@@ -669,7 +669,7 @@ func TestRenderReadersReachThroughDerivedInputs(t *testing.T) {
 	grand := filepath.Join(dir, "grand.toml")
 	writeFile(t, grand, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "grand"
 [inputs.static]
 branch = { type = "string", description = "The branch." }
@@ -681,7 +681,7 @@ run = ["echo {{ inputs.branch }}"]
 	child := filepath.Join(dir, "child.toml")
 	writeFile(t, child, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kid"
 [inputs.static]
 branch = { type = "string", description = "The branch." }
@@ -697,7 +697,7 @@ looprail = %q
 	parent := filepath.Join(dir, "parent.toml")
 	writeFile(t, parent, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "par"
 [inputs.static]
 tag = { type = "string", description = "The tag." }
@@ -729,7 +729,7 @@ func TestRenderSaysWhereEachItemsInputComesFrom(t *testing.T) {
 	child := filepath.Join(dir, "child.toml")
 	writeFile(t, child, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 [inputs.static]
 name = { type = "string", description = "The name." }
@@ -739,7 +739,7 @@ item = { type = "string", default = "", description = "The item." }
 	parent := filepath.Join(dir, "parent.toml")
 	writeFile(t, parent, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "loop"
 [[step.list]]
 kind = "shell"
@@ -775,7 +775,7 @@ func writeRenderFolder(t *testing.T) string {
 	writeFile(t, sub, renderChildLooprail)
 	writeFile(t, filepath.Join(dir, "main.toml"), fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "main"
 description = "Builds, then runs the checks."
 
@@ -835,7 +835,7 @@ func TestRenderFolderShowsEveryLooprail(t *testing.T) {
 
 func TestRenderFolderListsAFileThatDoesNotLoad(t *testing.T) {
 	dir := writeRenderFolder(t)
-	writeFile(t, filepath.Join(dir, "broken.toml"), "[metadata]\nspec_version = \"0.1.0\"\nname = \"broken\"\n[[step.a]]\nkind = \"<shell>\"\ndescription = \"Breaks.\"\n")
+	writeFile(t, filepath.Join(dir, "broken.toml"), "[metadata]\nspec_version = \"1.0.0\"\nname = \"broken\"\n[[step.a]]\nkind = \"<shell>\"\ndescription = \"Breaks.\"\n")
 	code, page, errOut := runCLI(t, "render", "--raw", dir)
 	if code != 0 {
 		t.Fatalf("exit %d, want 0 while two looprails render; stderr %q", code, errOut)
@@ -861,7 +861,7 @@ func TestRenderFolderListsAFileThatDoesNotLoad(t *testing.T) {
 
 func TestRenderFolderWhereNothingLoads(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "a.toml"), "[metadata]\nspec_version = \"0.1.0\"\ndescription = \"no name\"\n")
+	writeFile(t, filepath.Join(dir, "a.toml"), "[metadata]\nspec_version = \"1.0.0\"\ndescription = \"no name\"\n")
 	writeFile(t, filepath.Join(dir, "b.json"), "{")
 	code, out, errOut := runCLI(t, "render", "--raw", dir)
 	if code != 2 || out != "" {
@@ -947,7 +947,7 @@ func writeBriefLooprails(t *testing.T) string {
 	writeFile(t, filepath.Join(dir, "briefs", "judge.md"), "Judge {{ steps.prep.outputs.notes }}.\nSecond line.\n")
 	writeFile(t, child, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "review"
 
 [[step.prep]]
@@ -973,7 +973,7 @@ command = ["claude-agent-acp"]
 `)
 	writeFile(t, filepath.Join(dir, "main.toml"), fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "main"
 
 [inputs.static]

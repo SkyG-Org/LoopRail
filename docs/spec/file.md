@@ -17,7 +17,7 @@ A looprail file, as TOML decodes it or as JSON writes it.
 | `metadata` | [metadata](#metadata-fields) | yes | [0.1.0](proposals/0001.md) | The file's spec version, name and description. See [Metadata](#metadata). |
 | `inputs` | [inputs](inputs.md#inputs-fields) |  | [0.1.0](proposals/0004.md) | The inputs the looprail takes. |
 | `agents` | table of `<name>` to [named agent](agents.md#named-agent-fields) |  | [0.1.0](proposals/0016.md) | Named agents, by name, which agent and agent-gate steps use with `agent = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](agents.md#named-agents). A name must not be empty or hold `"`, `{` or `}`. |
-| `harnesses` | table of `<name>` to [harness](providers.md#harness-fields) |  | [0.1.0](proposals/0016.md) | Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
+| `harnesses` | table of `<name>` to [harness](providers.md#harness-fields) |  | [0.1.0](proposals/0016.md) | Extra ACP harnesses, by name, which an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file. A name must not be empty or hold `"`, `{` or `}`. |
 | `decision-models` | table of `<name>` to [decision model](kinds/decision-model.md#decision-model-fields) |  | [0.1.0](proposals/0011.md) | Decision models, by name, which decision-model steps use with `decision-model = { name = "<name>" }`. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See [Decision models](kinds/decision-model.md#decision-models). A name must not be empty or hold `"`, `{` or `}`. |
 | `step` | table of `<name>` to [step](steps.md#step-fields) | yes | [0.1.0](proposals/0006.md) | The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order. Must not be empty. A name must not be empty or hold `"`, `{` or `}`. |
 | `outputs` | table of `<name>` to [looprail output](looprail-outputs.md#looprail-output-fields) |  | [0.2.0](proposals/0024.md) | What the looprail hands back to the looprail step that runs it, by name, which the caller reads as `{{ steps.<step>.outputs.<name> }}`. A file no looprail step runs may set them too, and they go unread. See [Looprail outputs](looprail-outputs.md). |
@@ -39,7 +39,7 @@ Written as `[metadata]`. What the file is: the spec version it is written to, it
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 0, no higher than 0.10.0: no leading `v`, no pre-release and no part left out. |
+| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 1, no higher than 1.0.0: no leading `v`, no pre-release and no part left out. |
 | `name` | string | yes | [0.1.0](proposals/0001.md) | The looprail's name. Must not be blank. |
 | `description` | string |  | [0.1.0](proposals/0001.md) | One sentence on what the looprail does. |
 
@@ -47,7 +47,7 @@ Written as `[metadata]`. What the file is: the spec version it is written to, it
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "hello"
 description = "Prints a greeting."
 
@@ -67,7 +67,7 @@ run = ["echo hello"]
 
 The type of an LRP picks the part it bumps, as [LRP-0000](proposals/0000.md) sets out. Versions up to 0.7.0 bumped the minor for a feature and a change alike, and keep their numbers.
 
-**What loads.** This looprail reads spec 0.10.0.
+**What loads.** This looprail reads spec 1.0.0.
 
 - It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.
 - A higher version or a newer major needs a newer looprail.
@@ -100,13 +100,13 @@ Written as `[config]`.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `enable_nix` | true or false |  | [0.1.0](proposals/0003.md) | Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin. |
-| `tmpdirs` | table of `<name>` to [tmpdir](tmpdirs.md#tmpdir-fields) |  | [0.7.0](proposals/0034.md) | The temp folders of the run, by the name of the environment variable that points at each, such as `TMPDIR`, `GOCACHE` or `MYTMPFOLDER`. Each is made new and empty before the first step, set for every step that starts a process, and removed when the run ends. See [Temp folders](tmpdirs.md). A name is letters, digits and `_`, not starting with a digit. The names looprail uses itself are reserved, and fail at load: `PATH`, `PWD` and `LOOPRAIL_*` (looprail finds `agent.command[0]` on its own `PATH`, starts the harness in the step's `cwd`, and sets `$LOOPRAIL_CURRENT_RUN_DIR` for it). |
+| `tmpdirs` | table of `<name>` to [tmpdir](tmpdirs.md#tmpdir-fields) |  | [0.7.0](proposals/0034.md) | The temp folders of the run, by the name of the environment variable that points at each, such as `TMPDIR`, `GOCACHE` or `MYTMPFOLDER`. Each is made new and empty before the first step, set for every step that starts a process, and removed when the run ends. See [Temp folders](tmpdirs.md). A name is letters, digits and `_`, not starting with a digit. The names looprail uses itself are reserved, and fail at load: `PATH`, `PWD` and `LOOPRAIL_*` (looprail finds the harness's command on its own `PATH`, starts the harness in the step's `cwd`, and sets `$LOOPRAIL_CURRENT_RUN_DIR` for it). |
 
 <a id="example-config"></a>**Turning a setting on.** (`config`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "config"
 
 [config]
@@ -137,7 +137,7 @@ A JSON looprail holds the same fields.
 - A step may also be a list holding one object, as TOML decodes `[[step.<name>]]`. So the JSON of a decoded TOML file loads:
 
 ```json
-{"metadata": {"spec_version": "0.1.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "run": ["echo hello"]}}}
+{"metadata": {"spec_version": "1.0.0", "name": "hello"}, "step": {"hello": {"kind": "shell", "run": ["echo hello"]}}}
 ```
 
 - JSON becomes the same TOML document before decoding, so both give the same errors and field names.
@@ -152,7 +152,7 @@ A JSON looprail holds the same fields.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "typo"
 
 [[step.hello]]
@@ -170,7 +170,7 @@ step.hello.nedes: unknown field
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "quoted"
 
 [[step."needs work"]]

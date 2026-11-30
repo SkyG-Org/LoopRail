@@ -81,13 +81,11 @@ Written as `items = { <field> = { ... } }`, on a `list`.
 | `max` | number |  | [0.1.0](proposals/0005.md) | A number's upper bound. Not below `min`. |
 | `items` | table of `<field>` to [item field](#item-field-fields) |  | [0.1.0](proposals/0005.md) | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
 
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](agents.md) says.
-
 <a id="example-shell-outputs"></a>**A shell step writes its outputs to `$LOOPRAIL_OUTPUTS`, as KEY=value lines or one JSON object.** (`shell-outputs`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.pr]]
@@ -125,7 +123,7 @@ files = {
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.a]]
@@ -149,7 +147,7 @@ step.a.outputs.n.default: an output has no default
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.count]]
@@ -171,7 +169,7 @@ step.count.outputs.n.description: is required
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.ask]]
@@ -194,14 +192,14 @@ step.ask.outputs: a human step has no outputs
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "review.md"
 accept = "accept"
@@ -211,6 +209,12 @@ verdict = {
   type = "string",
   description = "The verdict."
 }
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `review.md`:

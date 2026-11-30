@@ -32,7 +32,7 @@ func writeParityLooprail(t *testing.T) string {
 	wf := filepath.Join(dir, "wf.toml")
 	writeFile(t, wf, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parity"
 
 [[step.list]]
@@ -568,7 +568,7 @@ func TestStatusWebPageDrawsARunWhoseFileIsGone(t *testing.T) {
 	browsertest.Chromium(t)
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "gone"
 description = "Its file is deleted while it runs."
 

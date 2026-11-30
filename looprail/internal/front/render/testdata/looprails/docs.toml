@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "docs"
 description = "Decides whether the docs are stale and posts what changed."
 

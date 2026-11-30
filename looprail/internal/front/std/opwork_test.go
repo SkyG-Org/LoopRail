@@ -151,7 +151,7 @@ func TestAnAskedTurnIsReadFromItsFolder(t *testing.T) {
 		quoted[i] = strconv.Quote(arg)
 	}
 	path := filepath.Join(work, "w.toml")
-	text := "[metadata]\nspec_version = \"0.3.0\"\nname = \"w\"\n\n[agents.watcher]\nlifetime = \"run\"\n\n[[agents.watcher.llm]]\ncommand = [" + strings.Join(quoted, ", ") + "]\n\n[operator]\nagent = { name = \"watcher\" }\n\n" +
+	text := "[metadata]\nspec_version = \"1.0.0\"\nname = \"w\"\n\n[agents.watcher]\nlifetime = \"run\"\n\n[[agents.watcher.llm]]\ncommand = [" + strings.Join(quoted, ", ") + "]\n\n[operator]\nagent = { name = \"watcher\" }\n\n" +
 		"[[step.ok]]\nkind = \"shell\"\ndescription = \"Passes.\"\nrun = [\"true\"]\n"
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)

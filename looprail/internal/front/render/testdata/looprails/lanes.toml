@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "lanes"
 description = "Two splits: a gate after one sends the run back past it, and a gate in the other sends it back up the line."
 

@@ -87,14 +87,17 @@ func Schema() reflect.Type {
 	return reflect.TypeFor[rawFile]()
 }
 
-// Agent is a step's or an override's agent: a named agent by Name, or a
-// harness written inline with Provider or Command, and Model.
+// Agent is a step's, an override's or the operator's agent: a named agent by
+// Name. Provider, Command and Model, which an inline agent set, are decoded
+// only so that loading can say they are gone; they are no field of the
+// format.
 type Agent struct {
-	Name     string   `toml:"name"`
-	Provider string   `toml:"provider"`
-	Command  []string `toml:"command"`
-	Model    string   `toml:"model"`
-	Lifetime string   `toml:"lifetime"`
+	Name     string `toml:"name"`
+	Lifetime string `toml:"lifetime"`
+
+	Provider *string  `toml:"provider" removed:"true"`
+	Command  []string `toml:"command" removed:"true"`
+	Model    *string  `toml:"model" removed:"true"`
 }
 
 const (
@@ -172,10 +175,13 @@ func (a *NamedAgent) Row(i int) LLM {
 type LLM struct {
 	Provider string         `toml:"provider"`
 	Model    string         `toml:"model"`
-	Endpoint string         `toml:"endpoint"`
-	AuthEnv  string         `toml:"auth_env"`
 	Command  []string       `toml:"command"`
 	Config   map[string]any `toml:"config"`
+
+	// Endpoint and AuthEnv are decoded only so that loading can say they are
+	// gone; they are no field of the format.
+	Endpoint *string `toml:"endpoint" removed:"true"`
+	AuthEnv  *string `toml:"auth_env" removed:"true"`
 }
 
 // ModelText is the row's model as a person reads it, under a step's env: a
@@ -212,14 +218,12 @@ func (f *File) RowModelAt(name string, i int, env map[string]string) string {
 	}
 	l := a.Row(i)
 	what := l.Provider
-	if len(l.Command) > 0 || !slices.Contains(HTTPProviders, l.Provider) {
-		commands := map[string][]string{}
-		for name, h := range f.Harnesses {
-			commands[name] = h.Command
-		}
-		if argv, err := harness.ResolveCommand(l.Provider, l.Command, commands); err == nil {
-			what = argv[0]
-		}
+	commands := map[string][]string{}
+	for name, h := range f.Harnesses {
+		commands[name] = h.Command
+	}
+	if argv, err := harness.ResolveCommand(l.Provider, l.Command, commands); err == nil {
+		what = argv[0]
 	}
 	return what + " " + cmp.Or(l.ModelText(env), "default model")
 }
@@ -229,22 +233,14 @@ type Harness struct {
 	Command []string `toml:"command"`
 }
 
-// ACPProviders run through an ACP harness, and HTTPProviders in looprail
-// itself, over HTTP or on local weights.
-var (
-	ACPProviders  = harness.Providers()
-	HTTPProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", ProviderGoinfer, "commandcode"}
-)
+// ACPProviders run through an ACP harness, which is every provider an llm
+// row may name, besides a harness of the file.
+var ACPProviders = harness.Providers()
 
-// ProviderGoinfer runs a local GGUF model in looprail's own process; an llm
-// row's model is the path to its file.
-const ProviderGoinfer = "goinfer"
-
-// EndpointRequired names the provider that has no endpoint of its own, and
-// EndpointProviders those that take one.
-const EndpointRequired = "openai-compatible"
-
-var EndpointProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", "commandcode"}
+// RemovedProviders are the backends looprail used to call itself, which
+// spec 1.0.0 no longer runs: a row that names one fails unless the file has a
+// harness of that name or the row sets command.
+var RemovedProviders = []string{"ollama", "openai", "openrouter", "openai-compatible", "commandcode", "goinfer"}
 
 // DecisionModel is a [decision-models.<name>] table.
 type DecisionModel struct {
@@ -323,9 +319,6 @@ type Step struct {
 	// Child is the looprail a looprail step runs, once LoadRuns has loaded
 	// it.
 	Child *File `toml:"-"`
-	// Set is what --set changed on the step's agent. It applies over an
-	// override's agent too.
-	Set *AgentSet `toml:"-"`
 
 	Name string `toml:"-"`
 	// Field is how errors name the step: step.code.

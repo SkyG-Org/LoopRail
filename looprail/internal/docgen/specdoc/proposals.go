@@ -127,7 +127,6 @@ func proposalPage(p lrp.Proposal, byNumber map[int]lrp.Proposal) string {
 			fmt.Fprintf(&b, "| %s | %s |\n", k, v)
 		}
 	}
-	row("LRP", fmt.Sprintf("%04d", p.Number))
 	row("Author", cell(p.Author))
 	row("Status", string(p.Status))
 	row("Type", string(p.Type))

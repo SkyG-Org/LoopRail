@@ -11,7 +11,7 @@ This page defines the words the other pages use, each once, and links to where t
 | <a id="gate"></a>Gate | A step that passes or rejects the work: a `shell-gate` by its command's exit code, an `agent-gate` by an agent's verdict. A rejection fails the step, unless `on_fail` sends the run somewhere. | [Kinds](spec/steps.md#kinds) |
 | <a id="agent-gate"></a>Agent-gate | A gate whose verdict an agent gives, and which changes nothing. It passes when the verdict equals its `accept`. | [`agent-gate` steps](spec/kinds/agent-gate.md) |
 | <a id="harness"></a>Harness | The agent program looprail starts for an agent step, such as Claude Code or Codex, through its ACP adapter. | [Agents](spec/agents.md) |
-| <a id="acp"></a>ACP | Agent Client Protocol: how looprail talks to a harness, in JSON over the harness's stdin and stdout. | [Inline agents](spec/agents.md#inline-agents) |
+| <a id="acp"></a>ACP | Agent Client Protocol: how looprail talks to a harness, in JSON over the harness's stdin and stdout. | [Providers](spec/providers.md#harnesses) |
 | <a id="mcp"></a>MCP | Model Context Protocol: how an agent calls outside tools. `looprail mcp` is an MCP server, so an agent can start and answer runs. | [The MCP server](../looprail/MCP.md) |
 | <a id="brief"></a>Brief | The file that holds an agent step's prompt, a path relative to the looprail. Its `{{ }}` references are filled in before it is sent. | [Briefs](spec/briefs.md) |
 | <a id="needs"></a>`needs` | The steps a step waits for. It sets the order, not the position in the file, and steps that do not need each other may run at once. | [Steps](spec/steps.md) |
