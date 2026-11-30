@@ -3,6 +3,7 @@ package std
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -21,12 +22,15 @@ type askState struct {
 	asked   int
 }
 
-// waiter is a question waiting for its answer.
+// waiter is a question waiting for its answer. agent marks an agent's
+// question, and check is the question's check of an answer.
 type waiter struct {
 	id      string
 	step    string
 	item    *int
 	choices []string
+	agent   bool
+	check   func(engine.Answer) error
 	ch      chan engine.Answer
 }
 
@@ -35,13 +39,16 @@ type waiter struct {
 // so the ids go out in the order the questions wait. A question the run
 // stops waiting for, as when ctx is cancelled, is sent as closed.
 func (s *Std) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
-	w := &waiter{step: q.Step, item: q.Item, choices: q.Choices, ch: make(chan engine.Answer, 1)}
+	w := &waiter{step: q.Step, item: q.Item, choices: q.Choices, agent: q.Source == engine.SourceAgent, check: q.Check, ch: make(chan engine.Answer, 1)}
 	s.ask.mu.Lock()
 	s.ask.asked++
 	w.id = questionID(s.ask.asked)
 	s.ask.waiting = append(s.ask.waiting, w)
 	s.emit(questionEvent(w.id, q))
 	s.ask.mu.Unlock()
+	if q.Sent != nil {
+		q.Sent(w.id)
+	}
 	var err error
 	select {
 	case a := <-w.ch:
@@ -70,8 +77,8 @@ func (s *Std) Ask(ctx context.Context, q engine.Question) (engine.Answer, error)
 
 // Revise sends the question event of the question waiting for q's step and
 // item again, under its id, with q's content, and the question takes q's
-// choices from then on. It makes Std an engine.Reviser. A question no
-// longer waiting is left alone.
+// choices from then on, and its check when it has one. It makes Std an
+// engine.Reviser. A question no longer waiting is left alone.
 func (s *Std) Revise(q engine.Question) {
 	s.ask.mu.Lock()
 	defer s.ask.mu.Unlock()
@@ -81,6 +88,9 @@ func (s *Std) Revise(q engine.Question) {
 	}
 	w := s.ask.waiting[i]
 	w.choices = q.Choices
+	if q.Check != nil {
+		w.check = q.Check
+	}
 	s.emit(questionEvent(w.id, q))
 }
 
@@ -93,7 +103,18 @@ func questionID(n int) string {
 }
 
 func questionEvent(id string, q engine.Question) events.Question {
-	return events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: failure(q.Failure), About: q.About}
+	ev := events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: failure(q.Failure), About: q.About,
+		Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
+	for _, o := range q.Options {
+		ev.Options = append(ev.Options, events.Option{ID: o.ID, Label: o.Label, Description: o.Description})
+	}
+	for _, a := range q.Attachments {
+		ev.Attachments = append(ev.Attachments, events.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
+	}
+	if p := q.Proposal; p != nil {
+		ev.Proposal = &events.Proposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
+	}
+	return ev
 }
 
 func failure(f *engine.Failure) *events.Failure {
@@ -123,34 +144,49 @@ func operatorResponse(o *engine.OperatorResponse) *events.OperatorResponse {
 }
 
 // answerReply hands an answer to the question it names. An answer that
-// carries an id closes the question with a closed event naming it.
+// carries an id closes the question with a closed event naming it, and so
+// does any answer to an agent's question: its step's status does not change
+// when it is answered, so nothing else would close it.
 func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 	var a struct {
-		Answer *string `json:"answer"`
-		Text   *string `json:"text"`
-		Action *string `json:"action"`
-		ID     *string `json:"id"`
+		Answer *string         `json:"answer"`
+		Text   *string         `json:"text"`
+		Action *string         `json:"action"`
+		Values json.RawMessage `json:"values"`
+		Files  []string        `json:"files"`
+		ID     *string         `json:"id"`
 	}
-	if err := json.Unmarshal(line, &a); err != nil || a.Answer == nil || a.Text == nil && a.Action == nil {
-		s.refuseReply(line, badInput("", `an answer is {"answer":"<question id or step>","text":"..."} or {"answer":"<question id or step>","action":"<choice>"}`))
+	err := json.Unmarshal(line, &a)
+	hasValues := len(a.Values) > 0 && string(a.Values) != "null"
+	if err != nil || a.Answer == nil || a.Text == nil && a.Action == nil && !hasValues {
+		s.refuseReply(line, badInput("", `an answer is {"answer":"<question id or step>","text":"..."}, {"answer":"<question id or step>","action":"<choice>"} or {"answer":"<question id or step>","values":<value>}`))
 		return
 	}
-	ans := engine.Answer{}
+	ans := engine.Answer{Files: a.Files}
 	if a.Text != nil {
 		ans.Text = *a.Text
 	}
 	if a.Action != nil {
 		ans.Action = *a.Action
 	}
-	w, wasID, bad := s.take(*a.Answer, ans.Action)
+	if hasValues {
+		json.Unmarshal(a.Values, &ans.Values)
+	}
+	w, wasID, bad := s.take(*a.Answer, ans)
 	switch {
-	case bad != "":
-		s.refuseReply(line, badInput("action", bad))
+	case bad != nil:
+		s.refuseReply(line, *bad)
 	case w != nil:
+		if w.agent {
+			ans.Declined = ans.Action == engine.ActionDecline
+		}
 		// The closed event goes out before the run hears the answer, so it
 		// comes ahead of what the answer makes the run send.
-		if a.ID != nil {
+		switch {
+		case a.ID != nil:
 			s.emit(events.Closed{Event: "closed", ID: w.id, Reply: *a.ID})
+		case w.agent:
+			s.emit(events.Closed{Event: "closed", ID: w.id})
 		}
 		w.ch <- ans
 	case wasID:
@@ -163,8 +199,11 @@ func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 // take removes and returns the question whose id is key or, when none
 // waiting has that id, the oldest question waiting for the step named key.
 // wasID says no question is taken and key is the id of one asked before.
-// An action the question does not offer takes nothing, and bad says why.
-func (s *Std) take(key, action string) (w *waiter, wasID bool, bad string) {
+// An answer the question refuses takes nothing, and bad says why: an
+// action it does not offer, values for a question that is not an agent's,
+// or what its check finds wrong. An agent's question always takes decline,
+// which its check does not see.
+func (s *Std) take(key string, ans engine.Answer) (w *waiter, wasID bool, bad *events.Error) {
 	s.ask.mu.Lock()
 	defer s.ask.mu.Unlock()
 	i := slices.IndexFunc(s.ask.waiting, func(w *waiter) bool { return w.id == key })
@@ -173,15 +212,32 @@ func (s *Std) take(key, action string) (w *waiter, wasID bool, bad string) {
 	}
 	if i < 0 {
 		n, err := strconv.Atoi(strings.TrimPrefix(key, "q"))
-		return nil, err == nil && n >= 1 && n <= s.ask.asked && key == questionID(n), ""
+		return nil, err == nil && n >= 1 && n <= s.ask.asked && key == questionID(n), nil
 	}
 	w = s.ask.waiting[i]
-	if action != "" && !slices.Contains(w.choices, action) {
+	declined := w.agent && ans.Action == engine.ActionDecline
+	if ans.Action != "" && !declined && !slices.Contains(w.choices, ans.Action) {
+		e := badInput("action", fmt.Sprintf("%q is not a choice of question %s; choose %s", ans.Action, w.id, strings.Join(w.choices, ", ")))
 		if len(w.choices) == 0 {
-			return nil, false, fmt.Sprintf("question %s offers no choices; answer it with text", w.id)
+			e.Message = fmt.Sprintf("question %s offers no choices; answer it with text", w.id)
 		}
-		return nil, false, fmt.Sprintf("%q is not a choice of question %s; choose %s", action, w.id, strings.Join(w.choices, ", "))
+		return nil, false, &e
+	}
+	if !w.agent && ans.Values != nil {
+		e := badInput("values", fmt.Sprintf("question %s takes no values; answer it with text or action", w.id))
+		return nil, false, &e
+	}
+	if w.check != nil && !declined {
+		if err := w.check(ans); err != nil {
+			e := badInput("values", err.Error())
+			var ba *engine.BadAnswer
+			if errors.As(err, &ba) && ba.Field != "" {
+				e.Field = ba.Field
+			}
+			e.ID = w.id
+			return nil, false, &e
+		}
 	}
 	s.ask.waiting = slices.Delete(s.ask.waiting, i, i+1)
-	return w, false, ""
+	return w, false, nil
 }

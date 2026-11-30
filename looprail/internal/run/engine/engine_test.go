@@ -783,3 +783,20 @@ func TestStepFilesStayWithinTheCap(t *testing.T) {
 		t.Errorf("code's changes %+v", st.Changes)
 	}
 }
+
+// The error of a run with nobody to ask names the step, the item and the
+// question, and is found through a wrapped error.
+func TestNobodyErrorNamesTheQuestion(t *testing.T) {
+	item := 2
+	err := fmt.Errorf("ask: %w", &NobodyError{Step: "code", Item: &item, Ask: "Which migration?"})
+	var nobody *NobodyError
+	if !errors.As(err, &nobody) || nobody.Step != "code" {
+		t.Fatalf("%v is no NobodyError", err)
+	}
+	if want := "ask: step code[2] asks a person, and nobody can be asked: Which migration?"; err.Error() != want {
+		t.Errorf("got  %s\nwant %s", err, want)
+	}
+	if got := (&NobodyError{Step: "code", Ask: "Which?"}).Error(); got != "step code asks a person, and nobody can be asked: Which?" {
+		t.Errorf("without an item: %s", got)
+	}
+}
