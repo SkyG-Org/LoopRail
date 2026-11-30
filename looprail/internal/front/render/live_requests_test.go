@@ -35,3 +35,12 @@ func TestLiveConfirm(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-confirm.js", "390,844", "1400,1000")
 }
+
+// The live page draws a question of each kind a step's agent asks with its
+// own control, its files, a file sent with the answer and the operator's
+// proposal, and answers each in its kind's shape, as testdata/live-ask.js
+// says.
+func TestLiveAsk(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "ship.toml", "live-ask.js")
+}
