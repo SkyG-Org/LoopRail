@@ -26,6 +26,11 @@ summary = {
   schema = { type = "string" },
   default = ""
 }
+decisions = {
+  description = "What a person decided on what the coder stopped on, written out, which settles those questions for the review; empty when there is nothing.",
+  schema = { type = "string" },
+  default = ""
+}
 base = {
   description = "The commit the diff starts from; empty diffs against where the worktree left the remote branch.",
   schema = { type = "string" },
