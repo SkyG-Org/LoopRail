@@ -139,6 +139,14 @@ outputs = {
     description = "The issue with its comments, as the task.",
     schema = { type = "string", minLength = 1 }
   },
+  start = {
+    description = "The ref the worktree's branch starts from, origin/main.",
+    schema = { type = "string", minLength = 1 }
+  },
+  catch_up = {
+    description = "Always empty here: ticket read fills it only with --reuse, which single-ticket-wave never passes.",
+    schema = { type = "array", maxItems = 0 }
+  },
   items = {
     description = "One item with the task, the worktree and the merge_main commit message, which the looprail steps take as inputs.",
     schema = {
