@@ -1,28 +1,41 @@
 // live-requests.js lets the live page answer the run. It fills
 // #requests, in the order they arrived, with the failure bar, one slim row
 // per failed step that the run waits on (its step, its error on one line,
-// a chip for where the run's operator is with it, and Open), and a card per
-// other open request: the review of a new run, which live-confirm.js
-// draws, the inputs form, a step's question (a button per choice it
-// offers, and a question a step's agent asks as live-ask.js draws it), a
-// checkpoint to continue from, or a run to proceed with. Only a question
-// that carries its failure is a failure. A row opens the failure modal
-// of live-failure.js, which also opens on its own when a failure arrives
-// that the page has not seen and no modal is open, neither one of the
-// shell window.looprailModal nor another dialog; while failures are open
-// the tab's title starts with "(<n>) failed ·". looprail-answer for the path
-// of a failure opens its modal, and for the path of any other request
-// brings its card into view. A question marked elsewhere, as status --web
-// shows one, is drawn with no way to answer it, and its failure modal
-// shows read-only: it is answered where the run was started. Every answer
-// goes through looprailLive.answer, and clicks bind by delegation on
-// document.
+// a chip for where the run's operator is with it, and Open), a slim row
+// for each request the request modal shows, and a card per other open
+// request: a step's question (a button per choice it offers, and a
+// question a step's agent asks as live-ask.js draws it), a checkpoint to
+// continue from, or a run to proceed with. Only a question that carries
+// its failure is a failure. A row opens the failure modal of
+// live-failure.js, which also opens on its own when a failure arrives that
+// the page has not seen and no modal is open, neither one of the shell
+// window.looprailModal nor another dialog; while failures are open the
+// tab's title starts with "(<n>) failed ·". The request modal is the
+// shell's smaller, amber one with the data-el requests, which this script
+// makes once at ready time, never as it loads. It shows the review of a
+// new run, a request of the confirm kind, and the inputs a run asks for,
+// one of the inputs kind, as live-confirm.js draws them. Such a request
+// that can be answered goes into the shell's queue as it arrives and opens
+// by itself once per page: at once when no modal is open, else when the
+// queue reaches it. Closing the modal without an answer sends nothing, and
+// the run keeps waiting; its row, "The run waits for you to start it" or
+// "The run needs its inputs" with Open, brings it back as it was left.
+// Once the run took an answer the modal closes and the shell's toast says
+// what was sent. looprail-answer for the path of a failure opens its
+// modal, and for the path of any other request brings its card into view.
+// A request marked elsewhere, as status --web shows one, is drawn with no
+// way to answer it: a question's card says where to answer it, a failure's
+// modal shows read-only, and the request modal never opens by itself but
+// shows read-only from its row's Show. Every answer goes through
+// looprailLive.answer, and clicks bind by delegation on document.
 (function () {
   'use strict';
   var live = window.looprailLive;
   if (!live) return;
-  var cards = new Map(), rows = new Map(), seen = new Set(), seq = 0;
+  var cards = new Map(), rows = new Map(), seen = new Set(), auto = new Set(), seq = 0;
   var box = null, bar = null, lead = null, rowList = null, heading = null, list = null;
+  // modal is the request modal, and openId the request it shows.
+  var modal = null, openId = null;
   var TITLED = /^\(\d+\) failed · /;
 
   function el(tag, cls, words) {
@@ -71,6 +84,11 @@
   function askedBy(r, said) { return isOperatorQueue(r) ? el('p', 'lrq-from', 'The run ended, and its operator ' + said) : stepLink(r, said); }
   function answerable(r) { return !r.elsewhere; }
   function asks() { var a = window.looprailAsk; return a || null; }
+  function confirms() { return window.looprailConfirm || null; }
+  // inModal is whether the request modal shows r: the review of a new run
+  // and the inputs a run asks for.
+  function inModal(r) { return (r.kind === 'confirm' || r.kind === 'inputs') && !!confirms(); }
+  function queueKey(id) { return 'request:' + id; }
   function isAgent(r) { return !!asks() && asks().is(r); }
   // choicesOf are a step's question's usable choices.
   function choicesOf(r) { return (Array.isArray(r.choices) ? r.choices : []).filter(function (c) { return typeof c === 'string' && c !== ''; }); }
@@ -151,12 +169,13 @@
 
   // The cards.
 
-  // fill draws a request's card, all but the inputs form's fields.
+  // fill draws a request's card, or the slim row of one the request modal
+  // shows.
   function fill(c) {
     var r = c.r, e = c.el, acts = el('div', 'lrq-acts');
     e.replaceChildren();
     e.className = 'lrq lrq-' + r.kind + (answerable(r) ? '' : ' is-elsewhere');
-    if (r.kind === 'confirm' && answerable(r) && window.looprailConfirm) { window.looprailConfirm.fill(c); return; }
+    if (inModal(r)) { slim(c); return; }
     if (!answerable(r)) {
       e.append(askedBy(r, 'asks'), el('pre', 'lrq-ask', r.ask || ''));
       e.append(el('p', 'lrq-text lrq-where', 'Answer it where the run was started: this page only follows the run.'));
@@ -189,10 +208,6 @@
       head.append(el('code', '', r.dir || ''), ' does not match the looprail');
       e.append(head, el('pre', 'lrq-ask', r.why || ''), el('p', 'lrq-text', 'Finished steps are not run again, even if they changed.'));
       acts.append(button('Proceed', 'primary', 'continue', true), button('Stop', '', 'continue', false));
-    } else if (r.kind === 'inputs') {
-      e.append(el('p', 'lrq-from', 'The run needs its inputs'));
-      c.fields = (r.fields || []).map(function (f) { return field(f, e); });
-      acts.append(button('Start the run', 'primary', 'submit'));
     } else {
       e.append(el('p', 'lrq-from', 'The run asks something this page cannot answer.'));
     }
@@ -200,67 +215,75 @@
     if (c.busy) busy(c, true);
   }
 
-  function field(f, form) {
-    var id = 'lrq-in-' + (++seq), wrap = el('div', 'lrq-field'), lab = el('label', 'lrq-flabel'), described = [];
-    lab.htmlFor = id;
-    lab.append(el('code', 'lrq-name', f.name), ' ', el('span', 'lrq-type', f.describe || ''));
-    if (f.required) lab.append(' ', el('span', 'lrq-req', 'required'));
-    wrap.append(lab);
-    if (f.description) { var d = el('p', 'lrq-desc', f.description); d.id = id + '-d'; described.push(d.id); wrap.append(d); }
-    var input, given = f.given !== undefined && f.given !== null ? String(f.given) : '';
-    var ctl = window.LooprailKit.schema.control(f.schema), values = ctl.kind === 'select' ? ctl.values : null;
-    if (values && values.length) {
-      input = el('select');
-      var none = el('option', '', f.default ? 'Default: ' + f.default : 'Choose a value');
-      none.value = '';
-      input.append(none);
-      values.forEach(function (v) { var o = el('option', '', v); o.value = v; input.append(o); });
-      if (given && values.indexOf(given) < 0) { var o = el('option', '', given); o.value = given; input.append(o); }
-    } else if (ctl.kind === 'string' || ctl.kind === 'json') {
-      input = el('textarea');
-      input.rows = 3;
-      if (ctl.kind === 'json') input.spellcheck = false;
-    } else {
-      input = el('input');
-      input.type = 'text';
-      if (ctl.mode) input.inputMode = ctl.mode;
-    }
-    if (f.default && input.tagName !== 'SELECT') {
-      input.placeholder = f.default;
-      var h = el('p', 'lrq-hint', 'Default: ' + f.default);
-      h.id = id + '-h';
-      described.push(h.id);
-      wrap.append(h);
-    }
-    input.id = id;
-    input.name = f.name;
-    input.className = 'lrq-input';
-    input.value = given;
-    if (f.required) input.setAttribute('aria-required', 'true');
-    var err = el('p', 'lrq-ferr');
-    err.id = id + '-e';
-    described.push(err.id);
-    input.setAttribute('aria-describedby', described.join(' '));
-    wrap.insertBefore(input, wrap.querySelector('.lrq-hint'));
-    wrap.append(err);
-    form.append(wrap);
-    return { f: f, input: input, err: err };
+  // The request modal.
+
+  // slim draws the row of a request the request modal shows: what asks,
+  // and Open, or Show when it is answered elsewhere.
+  function slim(c) {
+    var r = c.r, ro = !answerable(r);
+    var words = r.kind === 'inputs' ? 'The run needs its inputs' : ro ? 'The run waits to be started' : 'The run waits for you to start it';
+    var open = button(c.busy ? 'Sending…' : ro ? 'Show' : 'Open', 'lrq-slimopen', 'review');
+    open.setAttribute('aria-label', (ro ? 'Show: ' : 'Open: ') + words);
+    c.el.classList.add('lrq-slim');
+    c.el.replaceChildren(el('span', 'lrq-slimt', words), open);
   }
 
-  // showErrors puts each error under its field, and what names no field in
-  // the card's message. With focus it moves to the first field in error.
-  function showErrors(c, errs, focus) {
-    var general = [], first = null, byName = new Map();
-    (c.fields || []).forEach(function (x) { x.err.textContent = ''; x.input.removeAttribute('aria-invalid'); byName.set(x.f.name, x); });
-    (errs || []).forEach(function (e) {
-      var x = e && byName.get(e.field);
-      if (x) { x.err.textContent = x.err.textContent ? x.err.textContent + ' ' + e.msg : e.msg; x.input.setAttribute('aria-invalid', 'true'); }
-      else if (e) general.push((e.field ? e.field + ': ' : '') + e.msg);
-    });
-    (c.fields || []).forEach(function (x) { if (!first && x.input.getAttribute('aria-invalid')) first = x.input; });
-    say(c, general.join('\n'));
-    if (focus && first) first.focus();
+  // mount puts the parts of the request the modal shows in its head, body
+  // and foot.
+  function mount() {
+    var c = openId === null ? null : cards.get(openId);
+    if (!modal || !c || !c.view) return;
+    modal.head.replaceChildren(c.view.head);
+    modal.body.replaceChildren(c.view.body);
+    modal.foot.replaceChildren(c.view.foot);
+    if (c.busy) modal.busy(true);
   }
+
+  // openRequest shows the request id in the modal, giving focus back to
+  // from once it closes; false when id is not the modal's or another modal
+  // is open. It takes id out of the queue.
+  function openRequest(id, from) {
+    var c = cards.get(id);
+    if (!modal || !c || !inModal(c.r)) return false;
+    window.looprailModal.queue.remove(queueKey(id));
+    var was = openId;
+    openId = id;
+    if (modal.isOpen()) { mount(); modal.focusIn(); return true; }
+    if (modal.open(from)) return true;
+    openId = was;
+    return false;
+  }
+
+  // modalSide gives c what live-confirm.js asks of the request it draws.
+  function modalSide(c) {
+    c.modal = modal;
+    c.shows = function () { return !!modal && modal.isOpen() && openId === c.r.id && cards.get(c.r.id) === c; };
+    c.busyChanged = function () { if (c.alive()) slim(c); };
+    c.close = function () { if (c.shows()) modal.close(); };
+    c.sent = function (what) {
+      window.looprailModal.toast('Sent: ' + what + '.');
+      if (c.shows()) modal.close();
+    };
+  }
+
+  // queued puts each request of the modal that can be answered, and that
+  // the page has not seen, in the shell's queue: it opens once, when no
+  // modal is open.
+  function queued(open) {
+    var m = window.looprailModal;
+    if (!modal || !m) return;
+    open.forEach(function (r) {
+      if (!inModal(r) || !answerable(r) || auto.has(r.id)) return;
+      auto.add(r.id);
+      var id = r.id;
+      m.queue.add(queueKey(id), function () {
+        var c = cards.get(id);
+        if (c && !c.busy && answerable(c.r)) openRequest(id, document.activeElement);
+      });
+    });
+  }
+
+  // The cards.
 
   function say(c, words) { var m = c.el.querySelector('.lrq-msg'); if (m) m.textContent = words; }
 
@@ -281,7 +304,6 @@
       if (res.status >= 200 && res.status < 300) return;
       busy(c, false);
       var b = res.body || {};
-      if (c.r.kind === 'inputs' && Array.isArray(b.errors) && b.errors.length) { showErrors(c, b.errors, true); return; }
       say(c, b.error || 'The run refused the answer (' + res.status + ').');
       if (from && from.isConnected && document.activeElement === document.body) from.focus();
     });
@@ -293,11 +315,7 @@
   }
 
   function submit(c) {
-    if (c.r.kind === 'inputs') {
-      var values = {};
-      (c.fields || []).forEach(function (x) { values[x.f.name] = x.input.value; });
-      post(c, { values: values }, c.el.querySelector('button[type="submit"]'));
-    } else if (isAgent(c.r)) {
+    if (isAgent(c.r)) {
       asks().submit(c);
     } else if (c.r.kind === 'question' && answerable(c.r) && !choicesOf(c.r).length) {
       post(c, { text: textIn(c.el) }, c.el.querySelector('button[type="submit"]'));
@@ -305,28 +323,27 @@
   }
 
   function build(r) {
-    var tag = answerable(r) && (r.kind === 'inputs' || r.kind === 'question' || r.kind === 'confirm') && !isOperatorQueue(r) ? 'form' : 'article';
-    var c = { r: r, el: el(tag), busy: false, fields: null, alive: function () { return cards.get(r.id) === c; } };
+    var tag = answerable(r) && r.kind === 'question' && !isOperatorQueue(r) ? 'form' : 'article';
+    var c = { r: r, el: el(tag), busy: false, alive: function () { return cards.get(r.id) === c; } };
     c.el.dataset.lrqId = r.id;
     c.el.dataset.kind = r.kind;
     if (r.about) c.el.dataset.about = r.about;
     if (r.path) c.el.dataset.path = r.path;
     if (tag === 'form') c.el.noValidate = true;
     c.el.setAttribute('aria-label', isOperatorQueue(r) ? 'The operator asks' : r.kind === 'question' ? 'Step ' + nameOf(r) + ' asks' : r.kind === 'inputs' ? 'The run needs its inputs' : r.kind === 'confirm' ? 'Review the run before it starts' : 'The checkpoint');
+    if (inModal(r)) { modalSide(c); confirms().fill(c); }
     fill(c);
-    if (r.kind === 'inputs' && r.errors) showErrors(c, r.errors, false);
     return c;
   }
 
-  // update takes a request that came again: the inputs form keeps what was
-  // typed and shows the errors it carries; another card is drawn again and
-  // keeps the text in its box.
+  // update takes a request that came again: one of the request modal keeps
+  // what was typed and shows the errors it carries; another card is drawn
+  // again and keeps the text in its box.
   function update(c, r) {
     var old = c.r, kindWas = c.r.kind, answerableWas = answerable(c.r);
     c.r = r;
-    if (r.kind === 'inputs' && kindWas === 'inputs') { showErrors(c, r.errors, false); return false; }
-    if (r.kind === 'confirm' && kindWas === 'confirm' && window.looprailConfirm && c.cf) { window.looprailConfirm.update(c, r); return false; }
     if (r.kind !== kindWas || answerable(r) !== answerableWas || isAgent(r) !== isAgent(old)) return true;
+    if (inModal(r) && c.view) { confirms().update(c, r); slim(c); return false; }
     if (isAgent(r)) { c.r = old; asks().update(c, r); return false; }
     var text = textIn(c.el);
     fill(c);
@@ -335,23 +352,38 @@
     return false;
   }
 
+  // drop takes the card of a request that closed, or that is drawn again,
+  // off the page, and out of the queue and the modal.
+  function drop(c, id) {
+    c.el.remove();
+    cards.delete(id);
+    if (window.looprailModal) window.looprailModal.queue.remove(queueKey(id));
+  }
+
   function paint() {
     if (!box) return;
-    var open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set(), fresh = null;
+    var open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set(), again = false;
     others.forEach(function (r) {
       ids.add(r.id);
       var c = cards.get(r.id);
-      if (c && c.r !== r && update(c, r)) { c.el.remove(); cards.delete(r.id); c = null; }
-      if (!c) { c = build(r); cards.set(r.id, c); list.append(c.el); if (r.kind === 'confirm') fresh = c; }
+      if (c && c.r !== r && update(c, r)) { drop(c, r.id); c = null; }
+      if (!c) { c = build(r); cards.set(r.id, c); list.append(c.el); if (openId === r.id) again = true; }
     });
-    cards.forEach(function (c, id) { if (!ids.has(id)) { c.el.remove(); cards.delete(id); } });
+    cards.forEach(function (c, id) { if (!ids.has(id)) drop(c, id); });
     var order = others.map(function (r) { return cards.get(r.id).el; });
     if (order.some(function (e, i) { return list.children[i] !== e; })) order.forEach(function (e) { list.append(e); });
     heading.textContent = others.length === 1 ? 'The run asks' : 'The run asks ' + others.length + ' things';
     heading.hidden = list.hidden = !others.length;
     paintBar(fs);
     box.hidden = open.length === 0;
-    if (fresh && window.looprailConfirm && document.activeElement === document.body) window.looprailConfirm.focusStart(fresh);
+    // The modal closes once its request does, and shows a request drawn
+    // again anew.
+    if (modal && modal.isOpen() && openId !== null) {
+      var shown = cards.get(openId);
+      if (!shown || !inModal(shown.r)) modal.close(true);
+      else if (again) { mount(); modal.focusIn(); }
+    }
+    queued(others);
     // A failure the page has not seen opens the modal, unless a modal is open.
     var f = failing();
     fs.forEach(function (r) {
@@ -371,6 +403,7 @@
     if (!c || b.disabled) return;
     e.preventDefault();
     if (b.dataset.lrq === 'continue') post(c, { continue: b.dataset.value === 'true' }, b);
+    else if (b.dataset.lrq === 'review') openRequest(c.r.id, b);
     else if (b.dataset.lrq === 'action') {
       var note = textIn(c.el).trim();
       post(c, note ? { action: b.dataset.value, text: note } : { action: b.dataset.value }, b);
@@ -421,12 +454,13 @@
   }
 
   // looprail-answer for a path opens the failure modal of a failure there,
-  // and brings any other request there into view in #requests.
+  // or the request modal of its request, and brings any other request there
+  // into view in #requests.
   document.addEventListener('looprail-answer', function (e) {
     var d = e.detail || {}, f = requestAt(d.path, d.item, isFailure);
     if (f) { if (failing() && failing().open(f.id, document.activeElement)) e.preventDefault(); return; }
     var r = requestAt(d.path, d.item, function () { return true; }), c = r && cards.get(r.id);
-    if (c && showCard(c)) e.preventDefault();
+    if (c && (inModal(c.r) ? openRequest(c.r.id, document.activeElement) : showCard(c))) e.preventDefault();
   });
 
   // page.js sets the tab's text again on each navigation, so the count goes
@@ -446,8 +480,22 @@
     heading = el('h2', 'lrq-heading', 'The run asks');
     list = el('div', 'lrq-list');
     box.append(bar, heading, list);
-    if (window.looprailConfirm) window.looprailConfirm.use(function (id) { return cards.get(id); });
+    if (confirms()) confirms().use(function (id) { return cards.get(id); });
     if (asks()) asks().use(function (id) { return cards.get(id); }, stepLink);
+    // This script loads before live-modal.js, so it makes the request modal
+    // at ready time, never as it loads.
+    if (confirms() && window.looprailModal) {
+      modal = window.looprailModal.make({
+        el: 'requests', tint: 'ask', label: 'lrc-title', describe: 'lrc-sub',
+        cls: { ov: 'lrc-ov', sheet: 'lrc-sheet', head: 'lrc-mhead', body: 'lrc-main', foot: 'lrc-foot' },
+        close: '.lrc-x',
+        first: function () { var c = openId === null ? null : cards.get(openId); return c ? confirms().first(c) : null; },
+        fallback: function () { var c = openId === null ? null : cards.get(openId); return c ? c.el.querySelector('[data-lrq="review"]') : null; },
+        onKey: function (e) { var c = openId === null ? null : cards.get(openId); return !!c && confirms().key(c, e); },
+        onOpen: mount,
+        onClose: function () { openId = null; }
+      });
+    }
     live.onPaint(paint);
     live.onOperator(paint);
     if (failing()) failing().onChange(paint);

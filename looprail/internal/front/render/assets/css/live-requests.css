@@ -1,6 +1,8 @@
 /* What the run asks on the live page: #requests, at the top of the Line and
    of a step's details, with the failure bar, a slim row per failed step,
-   and a card per other request; and what the failure modal draws inside
+   a slim row per request the request modal shows, and a card per other
+   request; the close button the failure modal and the request modal
+   share; and what the failure modal draws inside
    the wide sheet of live-modal.css, which gives its overlay, scrim, scroll
    lock and toast: the evidence above the operator on a phone and two
    columns on a desktop, with one decision bar always in view at its foot. A state colour marks an edge or a fill only,
@@ -77,6 +79,12 @@ textarea.lrq-input, .lrq-box { resize: vertical; min-height: 4.5rem }
 .lrq-ferr:empty, .lrq-msg:empty { display: none }
 .lrq-ferr, .lrq-msg { font-size: .85rem; font-weight: 650; color: var(--fail); white-space: pre-line }
 .lrq-ferr { margin-top: .3rem }
+
+/* The slim row of a request the request modal shows, in place of its card. */
+.lrq.lrq-slim { display: flex; align-items: center; gap: .65rem; min-height: 44px; padding: .3rem .5rem .3rem .9rem }
+.lrq.lrq-slim > * + * { margin-top: 0 }
+.lrq-slimt { flex: 1 1 auto; min-width: 0; font-weight: 650 }
+.lrq-slimopen { flex: none; min-height: 40px; font-weight: 650 }
 
 .lrq-acts { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem }
 .lrq-acts .btn { min-height: 44px; min-width: 44px; justify-content: center }
