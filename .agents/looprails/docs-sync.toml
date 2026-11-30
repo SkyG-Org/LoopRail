@@ -16,6 +16,11 @@ worktree = {
   schema = { type = "string", minLength = 1 },
   default = "."
 }
+remote = {
+  description = "The remote branch the change merges into, where the diff starts from.",
+  schema = { type = "string", minLength = 1 },
+  default = "origin/main"
+}
 
 [limits.agent.claude-agent-acp]
 max_parallel = 1
@@ -104,7 +109,7 @@ kind = "shell"
 description = "Writes the worktree's change since it left main, committed or not, as one diff."
 cwd = "{{ inputs.worktree }}"
 run = [
-  "looprail-dev diff > \"$LOOPRAIL_OUTPUTS.patch\"",
+  "looprail-dev diff {{ inputs.remote }} > \"$LOOPRAIL_OUTPUTS.patch\"",
   "jq -Rs '{diff: .}' \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {

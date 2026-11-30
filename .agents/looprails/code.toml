@@ -30,6 +30,11 @@ base = {
   schema = { type = "string" },
   default = ""
 }
+remote = {
+  description = "The remote branch the change merges into: the one merge_main merges in, and the one the review's diff leaves the changes of out.",
+  schema = { type = "string", minLength = 1 },
+  default = "origin/main"
+}
 
 # ===============
 # Agent Setup
@@ -140,13 +145,20 @@ max_loops = 4
 
 [[step.review-round]]
 kind = "shell"
-description = "Adds the commit to diff from to each of implement's entries, which already hold the task, the checkout and the coder's summary, for review to take as inputs."
+description = "Adds the commit to diff from and the remote branch to each of implement's entries, which already hold the task, the checkout and the coder's summary, for review to take as inputs."
 needs = ["merged"]
 for_each = "{{ steps.implement.outputs }}"
-run = ["echo base={{ steps.start.outputs.base }} > $LOOPRAIL_OUTPUTS"]
+run = [
+  "echo base={{ steps.start.outputs.base }} > $LOOPRAIL_OUTPUTS",
+  "echo remote={{ inputs.remote }} >> $LOOPRAIL_OUTPUTS",
+]
 outputs = {
   base = {
     description = "The commit the review diffs from.",
+    schema = { type = "string", minLength = 1 }
+  },
+  remote = {
+    description = "The remote branch the change merges into.",
     schema = { type = "string", minLength = 1 }
   }
 }
