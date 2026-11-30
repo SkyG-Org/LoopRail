@@ -139,7 +139,7 @@ func TestTheInputsFormIsFocusedWhenTheRunOpensWithInputsMissing(t *testing.T) {
 	}
 	d.after(time.Second)
 	screen := d.screen()
-	for _, want := range []string{"The run needs its inputs", "▸ slug", "[ Start the run now? ]", "● 1 needs you", "enter next field"} {
+	for _, want := range []string{"The run needs its inputs", "▸ slug", "[ Start the run now? ]    [ Cancel ]", "● 1 needs you", "enter next field"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("the screen shows no %q:\n%s", want, screen)
 		}
@@ -166,13 +166,35 @@ func TestEnterWalksTheFieldsToTheButtonAndOnlyTheButtonSends(t *testing.T) {
 	if foot := d.footer(); !strings.HasPrefix(foot, "enter starts the run") || !strings.HasSuffix(foot, suffix) {
 		t.Errorf("the footer on the button: %q", foot)
 	}
-	d.press("up", "shift+tab", "tab", "down")
+	d.press("tab", "down")
+	if f := p.form(r); f.at != 3 || p.sent[r.ID] != "" {
+		t.Fatalf("the moves past Start left the keys on %d, sent %q, want Cancel", f.at, p.sent[r.ID])
+	}
+	if !strings.Contains(d.screen(), "[ Start the run now? ]  ▸ [ Cancel ]") {
+		t.Errorf("the screen does not mark Cancel:\n%s", d.screen())
+	}
+	if foot := d.footer(); !strings.HasPrefix(foot, "enter cancels the run") {
+		t.Errorf("the footer on Cancel: %q", foot)
+	}
+	d.press("up", "up", "shift+tab", "tab", "down")
 	if f := p.form(r); f.at != 2 || p.sent[r.ID] != "" {
 		t.Fatalf("the moves left the keys on %d, sent %q", f.at, p.sent[r.ID])
 	}
 	d.press("enter")
 	if p.sent[r.ID] == "" {
 		t.Error("Enter on the button sent nothing")
+	}
+}
+
+func TestCancelOnTheInputsFormSendsTheDecliningReply(t *testing.T) {
+	replies, _ := answering(t, []string{`{"event":"run","state":"starting"}`, inputsEvent}, 1,
+		typing("fix-login"), press("enter"), press("enter"), press("tab"), press("enter"))
+	if len(replies) != 1 {
+		t.Fatalf("replies %v, want one", replies)
+	}
+	got := replies[0]
+	if got["cancel"] != true || got["inputs"] != nil || got["id"] == "" {
+		t.Errorf("the inputs reply %v, want cancel true and no values", got)
 	}
 }
 
