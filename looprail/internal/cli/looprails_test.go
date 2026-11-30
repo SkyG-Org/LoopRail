@@ -368,6 +368,105 @@ func TestWaveDemoLooprail(t *testing.T) {
 	})
 }
 
+// TestHelloProvidersLooprail ties docs/examples/hello-providers to the
+// backends docs/agent-setup.md sets up, one llm row and one step for each, so
+// a backend documented there cannot be left out of it. It runs hello.sh, with
+// a fake looprail, and report.sh on a skipped, a passed and a failed backend.
+func TestHelloProvidersLooprail(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "docs", "examples", "hello-providers")
+	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "agent-setup.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, backends, _ := strings.Cut(string(doc), "\n## Before any backend\n")
+	backends, other, _ := strings.Cut(backends, "\n## Other\n")
+	var want []string
+	for _, line := range strings.Split(backends, "\n") {
+		if name, ok := strings.CutPrefix(line, "## "); ok {
+			want = append(want, name)
+		}
+	}
+	if len(want) == 0 || !strings.Contains(other, "`cmd acp`") {
+		t.Fatalf("agent-setup.md lists the backends %v, and Command Code's cmd acp under Other: %v", want, strings.Contains(other, "`cmd acp`"))
+	}
+	want = append(want, "cmd")
+
+	child, err := spec.Load(filepath.Join(dir, "hello-provider.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []string
+	if a := child.NamedAgent("hello"); a != nil {
+		for _, row := range a.LLM {
+			rows = append(rows, row.Provider)
+			if row.Model != "" || (row.Provider == "cmd") != (strings.Join(row.Command, " ") == "cmd acp") {
+				t.Errorf("row %+v sets a model, or a command other than cmd acp's own", row)
+			}
+		}
+	}
+	if strings.Join(rows, " ") != strings.Join(want, " ") {
+		t.Errorf("hello-provider.toml has the rows %v, want one per backend of agent-setup.md, in its order: %v", rows, want)
+	}
+
+	top, err := spec.Load(filepath.Join(dir, "hello-providers.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := top.Config.Tmpdirs["TMPDIR"]; !ok {
+		t.Error("hello-providers.toml gives the run no TMPDIR of its own")
+	}
+	for i, name := range want {
+		s := top.Step(name)
+		if run := "sh {{ inputs.dir }}/hello.sh " + name + " " + strconv.Itoa(i); s == nil || s.Kind != spec.KindShell || len(s.Needs) != 0 || len(s.Run) != 1 || s.Run[0] != run {
+			t.Errorf("step %s is %+v, want a shell step with no needs that runs %q", name, s, run)
+		}
+	}
+	if s := top.Step("report"); s == nil || strings.Join(s.Needs, " ") != strings.Join(want, " ") {
+		t.Errorf("report is %+v, want it to need every backend's step", s)
+	}
+
+	bin := t.TempDir()
+	// DOCTOR is doctor's exit code. With 1 it prints the line of a backend
+	// that is not set up, with 3 it exits 1 with another FAIL line, and with
+	// 2 it prints an error to stderr, as it does when the file does not load.
+	// run exits 2 without --fresh, as the real one does on an earlier check's
+	// checkpoint when unattended.
+	fake := "#!/bin/sh\ncase $1 in\ndoctor) case $DOCTOR in\n" +
+		"1) echo 'FAIL  hello: agent hello: no llm row started: llm[1]: codex-acp: not on PATH' ;;\n" +
+		"2) echo 'looprail: unknown agent @hello' >&2 ;;\n" +
+		"3) echo 'FAIL  nix: not on PATH'; exit 1 ;;\nesac\nexit $DOCTOR ;;\n" +
+		"run) case \" $* \" in *\" --fresh \"*) exit $RUN ;; esac; exit 2 ;;\nstatus) echo '    error: the files differ' ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(bin, "looprail"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ doctor, run, want string }{
+		{"1", "0", "status=skipped\nreason=codex-acp: not on PATH\n"},
+		{"2", "0", "status=failed\nreason=looprail doctor exited 2: looprail: unknown agent @hello"},
+		{"3", "0", "status=failed\nreason=looprail doctor exited 1:  FAIL  nix: not on PATH"},
+		{"0", "0", "status=passed\n"},
+		{"0", "1", "status=failed\nreason=the files differ (run folder "},
+	} {
+		out := filepath.Join(t.TempDir(), "outputs")
+		cmd := exec.Command("sh", filepath.Join(dir, "hello.sh"), "codex", "1")
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "LOOPRAIL_OUTPUTS="+out, "LOOPRAIL_CURRENT_RUN_DIR="+t.TempDir(), "DOCTOR="+tt.doctor, "RUN="+tt.run)
+		stdout, err := cmd.CombinedOutput()
+		got, _ := os.ReadFile(out)
+		if err != nil || !strings.HasPrefix(string(got), tt.want) {
+			t.Errorf("hello.sh with doctor exiting %s and run %s: outputs %q, want them to start %q; %s, %v", tt.doctor, tt.run, got, tt.want, stdout, err)
+		}
+	}
+
+	report := func(args ...string) error {
+		return exec.Command("sh", append([]string{filepath.Join(dir, "report.sh")}, args...)...).Run()
+	}
+	if err := report("claude", "passed", "ok", "codex", "skipped", "not on PATH"); err != nil {
+		t.Errorf("report fails with no backend failed: %v", err)
+	}
+	if err := report("claude", "passed", "ok", "goose", "failed", "no credits"); err == nil {
+		t.Error("report passes with a backend failed")
+	}
+}
+
 // TestCodeLoopLooprail validates the named-agent code loop in testdata, and
 // the --set of a named agent against it.
 func TestCodeLoopLooprail(t *testing.T) {
