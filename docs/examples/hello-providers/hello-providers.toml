@@ -1,0 +1,100 @@
+[metadata]
+spec_version = "1.0.0"
+name = "hello-providers"
+description = "Asks every agent backend docs/agent-setup.md sets up, all at once, to write a file under the run's $TMPDIR and read it back, then reports which passed, failed or were skipped."
+
+[inputs.static]
+dir = {
+  description = "The folder that holds this file and its scripts, from where the run starts.",
+  schema = { type = "string", minLength = 1 },
+  default = "docs/examples/hello-providers"
+}
+
+# A temp folder of the run's own: each backend writes its file in it, and it
+# is removed when the run ends.
+[config.tmpdirs]
+TMPDIR = {}
+
+# One step per row of hello-provider.toml's agent, with no needs, so they all
+# start at once. Each runs that file as a run of its own, pinned to its row, so
+# a backend that fails fails only that run: the step still passes, with the
+# backend's status and reason as its outputs.
+[[step.claude]]
+kind = "shell"
+description = "Checks claude."
+run = ["sh {{ inputs.dir }}/hello.sh claude 0"]
+outputs = {
+  status = {
+    description = "passed, failed or skipped.",
+    schema = { enum = ["passed", "failed", "skipped"] }
+  },
+  reason = { description = "Why.", schema = { type = "string" } }
+}
+
+[[step.codex]]
+kind = "shell"
+description = "Checks codex."
+run = ["sh {{ inputs.dir }}/hello.sh codex 1"]
+outputs = {
+  status = {
+    description = "passed, failed or skipped.",
+    schema = { enum = ["passed", "failed", "skipped"] }
+  },
+  reason = { description = "Why.", schema = { type = "string" } }
+}
+
+[[step.grok]]
+kind = "shell"
+description = "Checks grok."
+run = ["sh {{ inputs.dir }}/hello.sh grok 2"]
+outputs = {
+  status = {
+    description = "passed, failed or skipped.",
+    schema = { enum = ["passed", "failed", "skipped"] }
+  },
+  reason = { description = "Why.", schema = { type = "string" } }
+}
+
+[[step.pi]]
+kind = "shell"
+description = "Checks pi."
+run = ["sh {{ inputs.dir }}/hello.sh pi 3"]
+outputs = {
+  status = {
+    description = "passed, failed or skipped.",
+    schema = { enum = ["passed", "failed", "skipped"] }
+  },
+  reason = { description = "Why.", schema = { type = "string" } }
+}
+
+[[step.goose]]
+kind = "shell"
+description = "Checks goose."
+run = ["sh {{ inputs.dir }}/hello.sh goose 4"]
+outputs = {
+  status = {
+    description = "passed, failed or skipped.",
+    schema = { enum = ["passed", "failed", "skipped"] }
+  },
+  reason = { description = "Why.", schema = { type = "string" } }
+}
+
+[[step.cmd]]
+kind = "shell"
+description = "Checks Command Code's own harness, cmd acp."
+run = ["sh {{ inputs.dir }}/hello.sh cmd 5"]
+outputs = {
+  status = {
+    description = "passed, failed or skipped.",
+    schema = { enum = ["passed", "failed", "skipped"] }
+  },
+  reason = { description = "Why.", schema = { type = "string" } }
+}
+
+[[step.report]]
+kind = "shell"
+description = "Prints each backend's status and reason, and fails when any backend failed."
+needs = ["claude", "codex", "grok", "pi", "goose", "cmd"]
+run = [
+  "sh {{ inputs.dir }}/report.sh claude {{ steps.claude.outputs.status }} {{ steps.claude.outputs.reason }} codex {{ steps.codex.outputs.status }} {{ steps.codex.outputs.reason }} grok {{ steps.grok.outputs.status }} {{ steps.grok.outputs.reason }} pi {{ steps.pi.outputs.status }} {{ steps.pi.outputs.reason }} goose {{ steps.goose.outputs.status }} {{ steps.goose.outputs.reason }} cmd {{ steps.cmd.outputs.status }} {{ steps.cmd.outputs.reason }}"
+]
