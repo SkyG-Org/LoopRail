@@ -69,6 +69,19 @@ type State struct {
 	// run ended, by name: those of its passed steps, even when it failed. A
 	// looprail step's run records them too.
 	Outputs map[string]any `json:"outputs,omitempty"`
+	// NeedsPerson is the question an unattended run stopped at, nil for a
+	// run that stopped at none.
+	NeedsPerson *NeedsPerson `json:"needs_person,omitempty"`
+}
+
+// NeedsPerson is the first question an unattended run stopped at, as nobody
+// could be asked it: the step that asked, as a looprail step's run's step
+// shows under the looprail step, the question whole, and the command that
+// continues the run, attended, from its checkpoint. The question has no id,
+// as nobody can answer it.
+type NeedsPerson struct {
+	Question Question `json:"question"`
+	Resume   string   `json:"resume"`
 }
 
 // How a run ended, as State.End and the std done event say it.
@@ -324,6 +337,18 @@ func (r *Record) writeQuestion(id string, q engine.Question, revised bool) {
 		}
 	}
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: q.Step, Item: q.Item, Text: q.Ask, Data: data})
+}
+
+// NeededPerson records q as the question the unattended run stopped at,
+// with resume, the command that continues it. Only the first is kept.
+func (r *Record) NeededPerson(q engine.Question, resume string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.st.NeedsPerson != nil || r.closed {
+		return
+	}
+	r.st.NeedsPerson = &NeedsPerson{Question: QuestionOf(q), Resume: resume}
+	r.keep(r.write())
 }
 
 // inFolder is path relative to the run folder dir, with slashes, when it

@@ -36,7 +36,7 @@ Each looprail also has its own tool, `looprail_<name>` (`looprail_release` for t
 {"version": "1.4.0"}
 ```
 
-`"mode": "continue"` resumes the latest stopped run of the same file that left a checkpoint (with the same inputs, when you give them) instead of starting a new one. With none, the run starts from the first step and its status says so.
+`"mode": "continue"` resumes the latest stopped run of the same file that left a checkpoint (with the same inputs, when you give them) instead of starting a new one. With none, the run starts from the first step and its status says so. `"unattended": true` is for a run nobody will answer, such as one a scheduled job starts. A failed step that would ask a person, a `human` step and a step's agent's `ask_human` question each stop the run rather than wait, and inputs left out or wrong fail it. A step with `failover = "agent"` is still handed to its agent. The step that stopped the run fails with an error that says it needs a person, and `resume_looprail` without `unattended` continues the run with a person to ask. It holds for that one start or resume, which `resume_looprail` also takes it for.
 
 ## Watch a run
 

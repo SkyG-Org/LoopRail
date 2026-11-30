@@ -51,6 +51,8 @@ type runOptions struct {
 	// confirm has the runner ask for the confirmation, as --web and --tui
 	// set it for a run that is new and not skipped.
 	confirm bool
+	// unattended has the run ask nobody, as runner.Options.Unattended says.
+	unattended bool
 }
 
 // run is the options the runner takes.
@@ -58,6 +60,7 @@ func (o runOptions) run() runner.Options {
 	return runner.Options{
 		Path: o.path, Inputs: o.inputs, Dir: o.dir, Mode: o.mode, Force: o.force, Redo: o.redo,
 		Limits: o.limits, Kinds: o.kinds, Sets: o.sets, Via: o.via(), Loaded: o.loaded, Confirm: o.confirm,
+		Unattended: o.unattended,
 	}
 }
 
@@ -70,6 +73,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
 	fs.BoolVar(&opts.yes, "yes", false, "with --web or --tui, start without asking to confirm the inputs, models and limits first")
 	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id and return; it goes on until it ends")
+	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
 	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
@@ -349,7 +353,7 @@ func matchList(found []catalog.Match) string {
 
 // confirms says the run shows the confirmation before it starts: a new run
 // of --web or --tui, unless --yes skips it. A run that continues from a
-// checkpoint, --std, --detach and an MCP server's run never do.
+// checkpoint, --std, --detach, --unattended and an MCP server's run never do.
 func (o runOptions) confirms() bool {
-	return !o.yes && !o.viaMCP && o.mode != flow.Continue
+	return !o.yes && !o.viaMCP && !o.unattended && o.mode != flow.Continue
 }
