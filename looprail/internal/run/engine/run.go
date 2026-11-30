@@ -884,7 +884,10 @@ func (r *run) takeOver(ctx context.Context, n *node, fc *failureCase, sc *scope,
 		shown := v.answered()
 		choices := shown.Choices
 		text := strings.TrimSpace(answer.Text)
+		var nobody *NobodyError
 		switch {
+		case errors.As(err, &nobody):
+			return Result{Err: fmt.Errorf("it needs a person to decide what happens next, and nobody can be asked, after: %w", failure)}, "", nil, nil
 		case err != nil:
 			return Result{Err: fmt.Errorf("%w (and no answer came: %v)", failure, err)}, "", nil, nil
 		case answer.Stops():
