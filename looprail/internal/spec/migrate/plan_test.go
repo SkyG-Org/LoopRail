@@ -179,6 +179,25 @@ looprail = "sub/hello.toml"
 	}
 }
 
+func TestPlanProjectRootFindsAgentsLooprailsNotTheCorpus(t *testing.T) {
+	dir := t.TempDir()
+	own := filepath.Join(dir, ".agents", "looprails", "hello.toml")
+	writeFile(t, own, hello)
+	writeFile(t, filepath.Join(dir, ".git", "hello.toml"), hello)
+	writeFile(t, filepath.Join(dir, ".worktrees", "other", ".agents", "looprails", "hello.toml"), hello)
+	corpus := filepath.Join(dir, filepath.FromSlash(ownTestdata), "1.0.0", "corpus")
+	writeFile(t, filepath.Join(corpus, ".agents", "looprails", "hello.toml"), hello)
+	writeFile(t, filepath.Join(corpus, "docs", "hello.toml"), hello)
+	r := plan(t, dir, dir)
+	var got []string
+	for _, f := range r.Files {
+		got = append(got, f.Path)
+	}
+	if !slices.Equal(got, []string{own}) {
+		t.Errorf("planned %v, want %v", got, []string{own})
+	}
+}
+
 func TestWriteLeavesTrackedFilesToGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
