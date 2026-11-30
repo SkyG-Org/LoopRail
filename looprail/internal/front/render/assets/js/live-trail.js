@@ -6,9 +6,11 @@
 // fetched a page at a time through search, and drops them again once they
 // are folded away; folds an episode by the rules of looprailItems; orders
 // them, follows the run live, scopes them to a node and keeps a selection;
-// and draws the head: the scope, the jump bar of failures and send-backs,
-// the follow button and the view toggle. A click on a row or a header opens
-// its node on the Line with looprailNodes. As window.looprailTrail:
+// and draws the head: the scope, the jump bar that counts the failures and
+// send-backs and opens their index, grouped by step, which jumps to one and
+// flashes it, the follow button and the view toggle. A click on a row or a
+// header opens its node on the Line with looprailNodes. As
+// window.looprailTrail:
 //
 //   view(name, { label, steps, draw(host, model, trail) })  Registers a view; the
 //                          first registered draws until another is shown.
@@ -54,16 +56,18 @@
 // handles them. After every draw it dispatches looprail-trail on document.
 window.looprailTrail = (function () {
   'use strict';
-  var L = window.looprailLive, M = window.looprailItems, R = window.looprailRecords, P = window.looprailPanel;
+  var L = window.looprailLive, M = window.looprailItems, R = window.looprailRecords, P = window.looprailPanel, TN = window.looprailTrailNames;
   // PER rows of an episode are drawn at first, STEP more each time; BUDGET
   // rows are drawn in all and KIDS episodes of one for_each. PAGE records
   // are fetched at a time, HOLD are held per episode and CAP in all, by at
   // most FETCHES requests at once. LINES lines of a failed output show.
-  var PER = 30, STEP = 30, BUDGET = 300, KIDS = 100, PAGE = 50, HOLD = 400, CAP = 3000, FETCHES = 4, LINES = 12, JUMPS = 12;
+  // What a jump in the jump index reaches flashes for FLASH ms.
+  var PER = 30, STEP = 30, BUDGET = 300, KIDS = 100, PAGE = 50, HOLD = 400, CAP = 3000, FETCHES = 4, LINES = 12, FLASH = 1500;
   var views = [], current = null, held = new Map(), dropped = new Set(), calls = new Map(), activity = new Map();
   var S = {
     follow: true, scope: '', sel: null, focus: null, opened: new Map(), quiet: new Set(), more: new Set(), windows: new Map(),
-    expanded: new Set(), all: new Set(), frozen: null, fresh: 0, lastBlock: new Map()
+    expanded: new Set(), all: new Set(), frozen: null, fresh: 0, lastBlock: new Map(),
+    index: false, shut: new Set(), raw: new Set(), flash: null
   };
   var head = null, body = null, host = null, pill = null, scopeBar = null, jumps = null, followBtn = null, toggle = null, slotEl = null;
   var model = { roots: [], list: [], byId: new Map() }, queued = false, mine = -1, told = '', running = 0, waiting = [];
@@ -487,25 +491,107 @@ window.looprailTrail = (function () {
     return h;
   }
 
-  function said(e) { var c = chain(e); return c.slice(-2).map(function (x) { return x.label; }).join(' · ') + (e.many ? ' r' + e.loop : ''); }
+  // ---- the jump index ----
 
-  function jumpHTML(m) {
-    var h = [], when = [];
+  function path(e) { return chain(e).map(function (c) { return c.label; }).join(' ▸ '); }
+
+  // index is the failures and send-backs of the run grouped as the jump
+  // index lists them: a failure under the step that failed, a send-back
+  // under the step it sent the run back to, the groups by their first
+  // entry and each group's entries oldest first. An entry names the item it
+  // ran for and its run when its step ran more than once.
+  function index(m) {
+    var marks = [];
     m.all.forEach(function (e) {
       var t = time(e.finished) || e.last;
-      if (e.bad && !e.kids.some(function (k) { return k.bad; })) when.push([t, 0, h.length]) && h.push('<button type="button" class="tr-jump" data-act="jump" data-ep="' + esc(e.id) + '" title="' + esc(chain(e).map(function (c) { return c.label; }).join(' ▸ ') + ' failed') + '">✗ ' + esc(said(e)) + '</button>');
-      if (e.back) when.push([t, 1, h.length]) && h.push('<button type="button" class="tr-jump is-back" data-act="jump" data-back="' + esc(e.id) + '" title="' + esc(said(e) + ' sent the run back to ' + e.back.to) + '">↩ ' + esc(e.back.to) + '</button>');
+      if (e.bad && !e.kids.some(function (k) { return k.bad; })) marks.push({ e: e, back: false, t: t, n: marks.length });
+      if (e.back) marks.push({ e: e, back: true, t: t, n: marks.length });
     });
-    h = when.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; }).map(function (w) { return h[w[2]]; });
-    if (h.length > JUMPS) h = h.slice(0, JUMPS).concat(['<span class="tr-jn">+' + (h.length - JUMPS) + ' more</span>']);
-    return h.length ? '<span class="tr-jl">jump:</span>' + h.join('') : '';
+    marks.sort(function (a, b) { return a.t - b.t || (a.back ? 1 : 0) - (b.back ? 1 : 0) || a.n - b.n; });
+    var groups = [], by = new Map();
+    marks.forEach(function (x) {
+      var e = x.e, s = e.item ? e.parent : e, at = null, key = s.key.replace(/\[\d+\]/g, '');
+      for (var y = e; y && !at; y = y.parent) if (y.item) at = y;
+      var id = x.back ? 'b:' + e.back.to : 'f:' + key, g = by.get(id);
+      if (!g) {
+        g = { id: id, back: x.back, title: x.back ? e.back.to : s.title, tip: x.back ? 'sent back to ' + e.back.to : key + ' failed', rows: [] };
+        by.set(id, g);
+        groups.push(g);
+      }
+      var item = TN.named(at ? at.title : '');
+      g.rows.push({
+        id: x.back ? e.id + '~back' : e.id, ep: e.id, back: x.back, t: x.t, lead: x.back ? s.title : '', item: item, run: s.many ? 'r' + s.loop : '',
+        tip: x.back ? path(e) + ' sent the run back to ' + e.back.to : path(e) + ' failed'
+      });
+    });
+    // A group leaves out the path all its items end in.
+    groups.forEach(function (g) {
+      var tail = TN.tail(g.rows.filter(function (r) { return r.item.text && !r.item.raw; }).map(function (r) { return r.item.text; }));
+      g.rows.forEach(function (r) {
+        var it = !r.item.raw && tail ? r.item.text.slice(0, r.item.text.length - tail.length) : r.item.text;
+        r.name = [r.lead, it].filter(Boolean).join(' · ') + (r.run ? ' ' + r.run : '');
+        if (!r.name) r.name = 'run ' + r.ep.slice(r.ep.lastIndexOf('~') + 1);
+      });
+    });
+    return groups;
+  }
+
+  // jumpHTML is the jump bar: one line counting the failures and
+  // send-backs, and below it, once opened, the index of them, which
+  // scrolls within itself.
+  function jumpHTML(m) {
+    var groups = index(m), fails = 0, backs = 0;
+    if (!groups.length) return '';
+    groups.forEach(function (g) { if (g.back) backs += g.rows.length; else fails += g.rows.length; });
+    var h = '<div class="tr-jbar"><span class="tr-jl">jump:</span>' +
+      (fails ? '<span class="tr-jc" title="' + fails + (fails === 1 ? ' failure' : ' failures') + '"><span class="tr-jx">✗</span> ' + fails + '</span>' : '') +
+      (backs ? '<span class="tr-jc" title="' + backs + (backs === 1 ? ' send-back' : ' send-backs') + '"><span class="tr-jb">↩</span> ' + backs + '</span>' : '') +
+      '<button type="button" class="tr-jo" data-act="jindex" aria-expanded="' + S.index + '">' + (S.index ? '▾ hide index' : '▸ show index') + '</button></div>';
+    if (!S.index) return h;
+    h += '<div class="tr-jidx" role="group" aria-label="Failures and send-backs">';
+    groups.forEach(function (g) {
+      var shut = S.shut.has(g.id);
+      h += '<button type="button" class="tr-jg" data-act="jgroup" data-group="' + esc(g.id) + '" aria-expanded="' + !shut + '" title="' + esc(g.tip) + '">' +
+        '<span class="tr-jt">' + (shut ? '▸' : '▾') + '</span>' + (g.back ? '<span class="tr-jb">↩</span>' : '<span class="tr-jx">✗</span>') +
+        '<span class="tr-jw">' + esc(TN.cut(g.title)) + '</span><span class="tr-jn">(' + g.rows.length + ')</span></button>';
+      if (shut) return;
+      g.rows.forEach(function (r) {
+        var here = !!S.sel && S.sel.id === r.id, raw = !!r.item.raw && S.raw.has(r.id);
+        h += '<div class="tr-ji' + (here ? ' is-cur' : '') + '"><button type="button" class="tr-jump" data-act="jump" data-' + (r.back ? 'back' : 'ep') + '="' + esc(r.ep) + '" title="' + esc(r.tip) + '"' + (here ? ' aria-current="true"' : '') + '>' +
+          '<span class="tr-jw" title="' + esc(r.name) + '">' + esc(TN.cut(r.name)) + '</span><span class="tr-jtime">' + (r.t ? clock(r.t) : '') + '</span></button>' +
+          (r.item.raw ? '<button type="button" class="tr-jraw" data-act="jraw" data-raw="' + esc(r.id) + '" aria-expanded="' + raw + '" title="Show the raw value">{…}</button>' : '') + '</div>';
+        if (raw) h += '<pre class="tr-jrv">' + esc(r.item.raw) + '</pre>';
+      });
+    });
+    return h + '</div>';
   }
 
   function set(el, h) { if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } }
 
+  // keyOf is a selector for a control of the jump bar, to find it again
+  // once the bar is drawn anew.
+  function keyOf(el) {
+    var d = el.dataset, sel = '[data-act="' + d.act + '"]';
+    if (!d.act) return '';
+    ['ep', 'back', 'group', 'raw'].forEach(function (k) { if (given(d[k])) sel += '[data-' + k + '="' + d[k].replace(/["\\]/g, '\\$&') + '"]'; });
+    return sel;
+  }
+
+  // paintJumps draws the jump bar, keeping where its index was scrolled to
+  // and which of its controls had the focus.
+  function paintJumps(m) {
+    var ix = jumps.querySelector('.tr-jidx'), top = ix ? ix.scrollTop : 0, a = /** @type {HTMLElement} */ (document.activeElement);
+    var focus = a && a !== document.body && jumps.contains(a) ? keyOf(a) : '';
+    set(jumps, jumpHTML(m));
+    ix = jumps.querySelector('.tr-jidx');
+    if (ix) ix.scrollTop = top;
+    var f = focus ? /** @type {HTMLElement} */ (jumps.querySelector(focus)) : null;
+    if (f && f !== document.activeElement) f.focus({ preventScroll: true });
+  }
+
   function paintHead(m) {
     set(scopeBar, scopeHTML());
-    set(jumps, jumpHTML(m));
+    paintJumps(m);
     followBtn.textContent = S.follow ? 'following' : 'paused';
     followBtn.classList.toggle('is-on', S.follow);
     followBtn.setAttribute('aria-pressed', S.follow);
@@ -576,6 +662,11 @@ window.looprailTrail = (function () {
     host.querySelectorAll('.is-sel').forEach(function (el) { el.classList.remove('is-sel'); });
     var sel = S.sel && find(S.sel.id);
     if (sel) sel.classList.add('is-sel');
+    // What a jump reached flashes, for as long as FLASH lasts.
+    if (S.flash && Date.now() >= S.flash.until) S.flash = null;
+    var lit = S.flash && find(S.flash.id);
+    host.querySelectorAll('.is-flash').forEach(function (el) { if (el !== lit) el.classList.remove('is-flash'); });
+    if (lit) lit.classList.add('is-flash');
     host.querySelectorAll('[data-started]').forEach(function (t) { t.textContent = L.elapsed(t.dataset.started); });
     if (S.follow) scrollTo(body.scrollHeight);
     else if (a) {
@@ -721,6 +812,8 @@ window.looprailTrail = (function () {
     fetch(e, first ? { before: R.id(first) } : null);
   }
 
+  function flip(set0, id) { if (set0.has(id)) set0.delete(id); else set0.add(id); }
+
   function act(b, e) {
     var x = b.closest('[data-key]'), at = x ? rowAt(x) : null, ep = b.dataset.ep && model.byId.get(b.dataset.ep);
     switch (b.dataset.act) {
@@ -735,7 +828,16 @@ window.looprailTrail = (function () {
         if (set0.has(id)) set0.delete(id); else set0.add(id);
         queue();
         break;
-      case 'jump': if (b.dataset.back) reveal(b.dataset.back, true); else reveal(b.dataset.ep); break;
+      case 'jump':
+        var to = b.dataset.back || b.dataset.ep;
+        // A flash already lit starts again: the reflow ends its animation.
+        host.querySelectorAll('.is-flash').forEach(function (el) { el.classList.remove('is-flash'); void (/** @type {HTMLElement} */ (el)).offsetWidth; });
+        S.flash = { id: b.dataset.back ? to + '~back' : to, until: Date.now() + FLASH };
+        reveal(to, !!b.dataset.back);
+        break;
+      case 'jindex': S.index = !S.index; queue(); break;
+      case 'jgroup': flip(S.shut, b.dataset.group); queue(); break;
+      case 'jraw': flip(S.raw, b.dataset.raw); queue(); break;
       case 'view': api.show(b.dataset.view); break;
       case 'follow': setFollow(!S.follow); break;
       case 'pill': api.bottom(); break;
@@ -928,7 +1030,7 @@ window.looprailTrail = (function () {
     repaint: queue
   };
 
-  if (L && M && R && P) {
+  if (L && M && R && P && TN) {
     L.onRecord(heard);
     // The rows of a step that moved to an earlier loop are that loop's:
     // its episode under the old name starts again.

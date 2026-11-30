@@ -66,6 +66,12 @@ interface Window {
   looprailTabTitle: (title: string) => void;
   looprailTrack: any;
   looprailTrail: any;
+  looprailTrailNames: {
+    named(label: string): { text: string; raw: string };
+    tail(labels: string[]): string;
+    cut(text: string): string;
+    WIDE: number;
+  };
   feed: any;
   testBriefs: any;
   testDesign: any;
