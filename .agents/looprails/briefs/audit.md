@@ -6,6 +6,12 @@ Sort the review findings of the change in this worktree, against the task it imp
 {{ inputs.task }}
 </task>
 
+What a person decided on what the coder stopped on is between the markers, each a question and the decision on it, and nothing between them means there is none. A finding that reopens a decided question, rather than showing the change does not follow the decision, goes in `ignore`.
+
+<decisions>
+{{ inputs.decisions }}
+</decisions>
+
 The findings are:
 
 <findings>
