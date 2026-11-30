@@ -12,6 +12,7 @@ import (
 
 // The kinds of request.
 const (
+	KindMigrate    = "migrate"
 	KindConfirm    = "confirm"
 	KindInputs     = "inputs"
 	KindQuestion   = "question"
@@ -19,8 +20,8 @@ const (
 	KindProceed    = "proceed"
 )
 
-// Request is something the run waits for a person to answer: the
-// confirmation of a new run, the inputs form, a question, whether to
+// Request is something the run waits for a person to answer: the offer to
+// update the files of an older spec major, the confirmation of a new run, the inputs form, a question, whether to
 // continue from a checkpoint, or whether to proceed although what it was
 // saved from changed.
 type Request struct {
@@ -52,6 +53,9 @@ type Request struct {
 	Default      any
 	Attachments  []events.Attachment
 	Proposal     *events.Proposal
+	// Migrate is the offer to update the files, which a run may hold
+	// before it has a design.
+	Migrate *events.Migrate
 	// Fields are the inputs form's, Confirm the confirmation's, and Errors
 	// what was wrong with the latest inputs, choice or answer to an agent's
 	// question it got, one per field.
@@ -112,7 +116,16 @@ func (m *Run) drop(c *Change, gone func(*Request) bool) {
 	}
 }
 
+// migrate opens the offer to update the files. It closes once the
+// confirmation opens, the run's steps start or the run ends.
+func (m *Run) migrate(ev *events.Migrate, c *Change) {
+	m.open(&Request{ID: KindMigrate, Kind: KindMigrate, Migrate: ev}, c)
+}
+
+// confirm opens the confirmation, which comes once the offer to update the
+// files was taken.
 func (m *Run) confirm(ev *events.Confirm, c *Change) {
+	m.drop(c, func(r *Request) bool { return r.Kind == KindMigrate })
 	m.open(&Request{ID: KindConfirm, Kind: KindConfirm, Confirm: ev}, c)
 }
 

@@ -194,6 +194,8 @@ func (m *Run) Apply(event any) Change {
 		c.Design = true
 	case *events.Step:
 		m.step(ev, &c)
+	case *events.Migrate:
+		m.migrate(ev, &c)
 	case *events.Confirm:
 		m.confirm(ev, &c)
 	case *events.Inputs:
@@ -235,6 +237,8 @@ func (m *Run) applyValue(event any) Change {
 	case events.Design:
 		return m.Apply(&ev)
 	case events.Step:
+		return m.Apply(&ev)
+	case events.Migrate:
 		return m.Apply(&ev)
 	case events.Confirm:
 		return m.Apply(&ev)
