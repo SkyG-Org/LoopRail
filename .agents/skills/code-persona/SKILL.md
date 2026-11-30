@@ -18,7 +18,7 @@ You are one step of a looprail. Your brief holds the task and the values of this
 
 - You already run inside the dev shell: call `looprail-dev`, `go` and the other tools directly, never through `nix develop -c`.
 - Load the skill for the job, from the table in `AGENTS.md`, before you start it.
-- `looprail-dev` keeps its temp files in the checkout's scratch folder on its own. For the commands you run outside it, export `TMPDIR` and `GOTMPDIR` to `looprail-dev scratch`. Never use `/tmp`, whose tmpfs fills up.
+- The run gives every step its own `TMPDIR` and `GOTMPDIR`. Never point them elsewhere, and never use `/tmp`, whose tmpfs fills up.
 
 ## Checks and tests
 

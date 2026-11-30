@@ -6,6 +6,10 @@ spec_version = "1.0.0"
 [config]
 enable_nix = true
 
+[config.tmpdirs]
+TMPDIR = {}
+GOTMPDIR = {}
+
 [agents.operator]
 lifetime = "run"
 
