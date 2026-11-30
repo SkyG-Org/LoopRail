@@ -59,7 +59,7 @@ func TestAnAgentFailureNamesItsLogFolder(t *testing.T) {
 	}
 	text := named("step") + coderStep("ci", "") + shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }") +
 		coderStep("each", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"")
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,6 @@ Every load error comes from one of these rules, and nothing else fails a load.
 
 - Each rule has an example that breaks it.
 - The generator loads every example and checks it fails with that rule alone, so this list cannot fall behind the loader.
-- An example that writes an agent inline, `agent = { ... }`, uses a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): it also warns, which never fails a load.
 - The rules are in `internal/spec/rules.go` and `internal/spec/tmpl/rules.go`.
 
 **A new check** needs:
@@ -40,7 +39,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`name-required`](file.md#name-required) | [the file](file.md) | `[metadata]` has no `name`, or a blank one. | yes |
 | [`no-steps`](file.md#no-steps) | [the file](file.md) | The file has no step. | yes |
 | [`spec-major`](file.md#spec-major) | [the file](file.md) | `spec_version` has a major other than the one this looprail reads. | yes |
-| [`spec-since`](file.md#spec-since) | [the file](file.md) | A file sets a field, or uses a kind, that entered the format in a spec version higher than its `spec_version`. | no |
+| [`spec-since`](file.md#spec-since) | [the file](file.md) | A file sets a field, or uses a kind, that entered the format in a spec version higher than its `spec_version`. | not known: no example |
 | [`spec-too-new`](file.md#spec-too-new) | [the file](file.md) | `spec_version` has the major this looprail reads, but is higher than the version it supports. | no |
 | [`spec-version-format`](file.md#spec-version-format) | [the file](file.md) | `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. | yes |
 | [`spec-version-required`](file.md#spec-version-required) | [the file](file.md) | `[metadata]` has no `spec_version`, or a blank one. | yes |
@@ -77,8 +76,8 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`api-method`](steps.md#api-method) | [steps](steps.md) | An api step's `method` is not one of the methods. | yes |
 | [`choice-criteria`](steps.md#choice-criteria) | [steps](steps.md) | A `choice` question has no criteria. | yes |
 | [`choices`](steps.md#choices) | [steps](steps.md) | A human step's `choices` is an empty list, or holds a blank or repeated choice. | yes |
-| [`command-empty-arg`](steps.md#command-empty-arg) | [steps](steps.md) | An entry of an agent's or an llm row's `command` is empty. | yes |
-| [`command-required`](steps.md#command-required) | [steps](steps.md) | An inline agent's or an llm row's `command` is an empty list. | yes |
+| [`command-empty-arg`](steps.md#command-empty-arg) | [steps](steps.md) | An entry of an llm row's `command` is empty. | yes |
+| [`command-required`](steps.md#command-required) | [steps](steps.md) | An llm row's `command` is an empty list. | yes |
 | [`criteria-not-choice`](steps.md#criteria-not-choice) | [steps](steps.md) | A question that is not a `choice` sets `criteria`. | yes |
 | [`description-required`](steps.md#description-required) | [steps](steps.md) | A static input, a step, a declared output, an entry of `[outputs]` or an entry of `[state]` has no `description`, or a blank one. The outputs a kind sets itself (`answer`, `verdict`, a decision-model step's questions) are never declared, so they carry none. | yes |
 | [`env-name`](steps.md#env-name) | [steps](steps.md) | A name in a step's `env` is not letters, digits and `_`, or starts with a digit. | yes |
@@ -106,11 +105,10 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`score-levels`](steps.md#score-levels) | [steps](steps.md) | A `score` question has no `levels`, too few or too many. | yes |
 | [`step-name`](steps.md#step-name) | [steps](steps.md) | A step name is empty or holds `"`, `{` or `}`. | yes |
 | [`timeout`](steps.md#timeout) | [steps](steps.md) | A shell, shell-gate or api step's `timeout` is not a duration such as `30s` or `5m`, or is zero. | no |
+| [`agent-field-removed`](agents.md#agent-field-removed) | [named agents](agents.md) | A step's, an override's or the operator's `agent` sets `provider`, `command` or `model`, which an inline agent set and are no longer fields. | yes |
 | [`agent-lifetime-on-step`](agents.md#agent-lifetime-on-step) | [named agents](agents.md) | A step's or an override's `agent` sets `lifetime`, which belongs to the named agent. | yes |
-| [`agent-model-with-name`](agents.md#agent-model-with-name) | [named agents](agents.md) | A step's or an override's `agent` sets `model` with `name`: a named agent's model is in its `llm`. | yes |
 | [`agent-name-missing`](agents.md#agent-name-missing) | [named agents](agents.md) | `agent.name` names no named agent of the file or of a looprail that runs it. | no |
-| [`agent-name-or-command`](agents.md#agent-name-or-command) | [named agents](agents.md) | A step's or an override's `agent` sets `name` with `provider` or `command`, or none of them. | yes |
-| [`agent-provider`](agents.md#agent-provider) | [named agents](agents.md) | An inline agent names a `provider` that is neither a built-in harness nor one of the file's `[harnesses]`, and has no `command`. | no |
+| [`agent-name-required`](agents.md#agent-name-required) | [named agents](agents.md) | A step's, an override's or the operator's `agent` has no `name`. | yes |
 | [`agents-lifetime-required`](agents.md#agents-lifetime-required) | [named agents](agents.md) | A named agent's `lifetime` is missing, empty, or not `step`, `item` or `run`. | yes |
 | [`agents-llm-empty`](agents.md#agents-llm-empty) | [named agents](agents.md) | A named agent has no `llm`, or an empty one. | yes |
 | [`agents-name`](agents.md#agents-name) | [named agents](agents.md) | A named agent's name is empty or holds `"`, `{` or `}`. | yes |
@@ -118,12 +116,12 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`harnesses-command`](agents.md#harnesses-command) | [named agents](agents.md) | An extra harness has no `command`, an empty one, or an empty entry in it. | yes |
 | [`harnesses-name`](agents.md#harnesses-name) | [named agents](agents.md) | An extra harness's name is empty or holds `"`, `{` or `}`. | yes |
 | [`lifetime-cwd-env`](agents.md#lifetime-cwd-env) | [named agents](agents.md) | Two steps share the session of a named agent whose `lifetime` is `item` or `run`, neither needs the other, and their literal `cwd` or their `env` differ. | no |
-| [`llm-auth-env`](agents.md#llm-auth-env) | [named agents](agents.md) | An llm row's `auth_env` is not a variable name: capital letters, digits and `_`, not starting with a digit. | yes |
 | [`llm-claude-family`](agents.md#llm-claude-family) | [named agents](agents.md) | A claude-agent-acp llm row's `model` is a versioned id, `claude-<family>-<version>` or `<family>-<version>`, of a family with no alias to select: only `opus`, `sonnet` and `haiku` have one. | no |
 | [`llm-config-value`](agents.md#llm-config-value) | [named agents](agents.md) | A value of an llm row's `config` is not a string, a number or a boolean. | yes |
-| [`llm-endpoint`](agents.md#llm-endpoint) | [named agents](agents.md) | An `openai-compatible` llm row has no `endpoint`, an `endpoint` is not an `http://` or `https://` URL, or a provider that takes no endpoint, such as an ACP harness, sets one. | no |
+| [`llm-field-removed`](agents.md#llm-field-removed) | [named agents](agents.md) | An llm row sets `endpoint` or `auth_env`, which are no longer fields. | yes |
 | [`llm-harness`](agents.md#llm-harness) | [named agents](agents.md) | An llm row sets neither `provider` nor `command`. | yes |
-| [`llm-provider`](agents.md#llm-provider) | [named agents](agents.md) | An llm row's `provider` is not a built-in provider or an extra harness of the file, and the row has no `command`. | no |
+| [`llm-provider`](agents.md#llm-provider) | [named agents](agents.md) | An llm row's `provider` is not an ACP harness (`claude`, `codex`, `grok`, `pi` or `goose`) or an extra harness of the file, and the row has no `command`. | no |
+| [`llm-provider-removed`](agents.md#llm-provider-removed) | [named agents](agents.md) | An llm row names `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` or `goinfer`, which are no longer providers, with no `command` and no `[harnesses]` table of that name. | no |
 | [`decision-model-name-missing`](decision-models.md#decision-model-name-missing) | [decision models](decision-models.md) | `decision-model.name` names no decision model of the file or of a looprail that runs it. | no |
 | [`decision-model-name-required`](decision-models.md#decision-model-name-required) | [decision models](decision-models.md) | A step's `decision-model` has no `name`, or an empty one. | yes |
 | [`decision-model-only-name`](decision-models.md#decision-model-only-name) | [decision models](decision-models.md) | A step's `decision-model` sets anything but `name`. | yes |
@@ -194,7 +192,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`override-agent-required`](looprail-steps.md#override-agent-required) | [looprail steps](looprail-steps.md) | An override has no `agent`. | yes |
 | [`override-match-required`](looprail-steps.md#override-match-required) | [looprail steps](looprail-steps.md) | An override has no `match`, or an empty one. | yes |
 | [`override-match-value`](looprail-steps.md#override-match-value) | [looprail steps](looprail-steps.md) | An override's `match` holds a value that is not a string, a number or a boolean. | yes |
-| [`override-reusable-inline`](looprail-steps.md#override-reusable-inline) | [looprail steps](looprail-steps.md) | An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`. | no |
+| [`override-reusable-inline`](looprail-steps.md#override-reusable-inline) | [looprail steps](looprail-steps.md) | An override puts an inline `command` in place of a named agent whose `lifetime` is `item` or `run`. | not known: no example |
 | [`override-step`](looprail-steps.md#override-step) | [looprail steps](looprail-steps.md) | An override sets anything but `match` and `agent`. | yes |
 | [`limit-low`](limits.md#limit-low) | [limits](limits.md) | A limit's `max_parallel` is below 1. | yes |
 | [`limit-required`](limits.md#limit-required) | [limits](limits.md) | A limit has no `max_parallel`. | yes |
@@ -222,7 +220,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "shell"

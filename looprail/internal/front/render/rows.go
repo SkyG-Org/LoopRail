@@ -124,15 +124,7 @@ func (l *rowList) agent(s *spec.Step) {
 	if s.Agent == nil {
 		return
 	}
-	if s.Agent.Name != "" {
-		l.add(&row{Label: "agent", Style: styleText, Text: s.Agent.Name, Note: "a named agent"})
-		return
-	}
-	note := "model " + s.Agent.Model
-	if s.Agent.Model == "" {
-		note = "the harness's default model"
-	}
-	l.add(&row{Label: "agent", Style: styleText, Text: strings.Join(s.Agent.Command, " "), Note: note})
+	l.add(&row{Label: "agent", Style: styleText, Text: s.Agent.Name, Note: "a named agent"})
 }
 
 // env shows the names only, because a value may hold a secret.
@@ -180,14 +172,7 @@ func agentText(a *spec.Agent) string {
 	if a == nil {
 		return ""
 	}
-	if a.Name != "" {
-		return "the named agent " + a.Name
-	}
-	cmd := strings.Join(a.Command, " ")
-	if a.Model == "" {
-		return cmd + ", the harness's default model"
-	}
-	return cmd + ", model " + a.Model
+	return "the named agent " + a.Name
 }
 
 func headers(s *spec.Step) []string {

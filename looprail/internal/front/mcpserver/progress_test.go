@@ -35,7 +35,7 @@ func startProgress(t *testing.T, o Options) *progressHarness {
 	t.Helper()
 	h := &progressHarness{t: t, dir: t.TempDir()}
 	h.file = filepath.Join(h.dir, "wf.toml")
-	if err := os.WriteFile(h.file, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"wf\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(h.file, []byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"wf\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	self, err := os.Executable()

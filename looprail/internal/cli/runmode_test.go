@@ -16,7 +16,7 @@ import (
 // passingLooprail has one shell step, which passes.
 const passingLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "passes"
 
 [[step.first]]
@@ -271,7 +271,7 @@ func TestThePickedModeRuns(t *testing.T) {
 	t.Run("detach", func(t *testing.T) {
 		wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "needs"
 
 [inputs.static.slug]

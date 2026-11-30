@@ -5,7 +5,7 @@
 [metadata]
 name = "Implement Code Change"
 description = "Only implements a coding change and ensures that all deterministic gates are followed"
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true

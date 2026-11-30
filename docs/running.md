@@ -142,7 +142,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - `looprail status <run-id>` attaches to it, and [`looprail answer`](cli.md#answer) answers its questions, the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) included, which closes after 30 seconds with no answer.
 - A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
 - A file that does not load is exit 2, with the errors on stderr.
-- A file that sets a deprecated field still runs: `run` prints a `warning:` line for each on stderr as it starts, as [`validate`](cli.md#validate) does, and goes on.
+- No field is deprecated in spec 1.0.0. The inline agent, the non-ACP providers, `endpoint`, `auth_env` and a `.gguf` `model` were removed by [LRP-0031](spec/proposals/0031.md), so a file that sets one fails to load, as [`validate`](cli.md#validate) says.
 
 ## From an agent
 
@@ -187,20 +187,18 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 | Form                                                                                                     | Changes                                                               |
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `--set <step> model=<model>,command=<command>,idle_limit=<limit>`                                        | An agent step's harness, model or [`idle_limit`](spec/kinds/agent.md) |
+| `--set <step> idle_limit=<limit>`                                                                        | An agent step's [`idle_limit`](spec/kinds/agent.md)                  |
 | `--set <step> env.NAME=value`                                                                            | One variable of the step's `env`                                      |
 | `--set @<agent> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` | Pins a named agent for the whole run                                  |
-| `--set '[operator]' model=<model>,command=<command>`                                                     | The inline agent of the file's [operator](glossary.md#operator)       |
 
 Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set @coder llm=1`.
 
 - `*` is every agent step. A step named on its own wins over `*`.
-- A command with a space in an argument is a JSON array: `command=["my agent","--flag"]`.
 - `env.NAME` comes last in its `--set`, because the value may contain a comma. Each variable takes its own flag.
 - `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
-- A step that names a named agent takes no `model` or `command` of its own.
+- `model=` and `command=` on a step, on `*` or on `[operator]` fail: the named agent holds them, so set them with `--set @<agent>`.
 - `llm=<index>` starts only that row of a named agent, which never switches: a usage-limit failure on it goes to failover.
-- `[operator]` takes `model` and `command` alone. It reaches the operator of the file run, never one of a looprail it runs, and an operator on a named agent is pinned with `--set @<agent>`. `*` does not reach it.
+- The operator runs on a named agent, so `--set '[operator]'` takes nothing: pin its agent with `--set @<agent>`.
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](spec/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones.
@@ -211,7 +209,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 Any user of the machine can read a process's arguments, so a token in `--set <step> env.TOKEN=...` is not private. `--set-file <path>` reads the same sets from a JSON file instead: each key is a step, `*`, `@<agent>` or `[operator]`, and each value a list of settings, each as one `--set` takes them.
 
 ```json
-{ "*": ["env.RELAY_TOKEN=..."], "code": ["model=opus", "env.RELAY_URL=https://relay/u/a,b"] }
+{ "*": ["env.RELAY_TOKEN=..."], "code": ["env.RELAY_URL=https://relay/u/a,b"] }
 ```
 
 - `run`, `doctor` and `validate` all take it, and it may be repeated.
@@ -239,7 +237,7 @@ All runs in your home share a limit per step kind, whoever started them, counted
 
 How an agent step is written is in [Agents](spec/agents.md). This section is what looprail does around the harness while it runs.
 
-- If the harness does not offer `agent.model`, the step asks a person which model to use, unless the run was [confirmed](#confirming-a-new-run): there the run ends with an error that names the step, and no other model is offered in its place.
+- A row whose model the harness does not offer fails to start, and the agent walks its remaining llm rows. When none starts, the step fails with `no llm row started`, naming the model and what the harness offers. No other model is asked for or offered in its place, as [confirming a new run](#confirming-a-new-run) says.
 - looprail allows every tool call the harness asks about.
 - The harness gets looprail's environment, with the run's [temp folder](run-folder.md#where-the-temp-folders-go) variables merged over it, then the step's `env`, then `LOOPRAIL_CURRENT_RUN_DIR`.
 - Shell steps' output goes to the run's [`output.log`](run-folder.md#what-a-run-folder-holds) and, with `--std` or `--web`, to stderr. It never goes to stdout.
@@ -247,12 +245,11 @@ How an agent step is written is in [Agents](spec/agents.md). This section is wha
 
 ### Usage limits
 
-A usage or rate limit is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](spec/agents.md#sessions) says. `on_fail` does not loop. Failover waits until no row remains. An inline agent, a pinned row (`--set @<name> llm=<index>`), and a step with no remaining row go to failover. A switch, or a held session moved off a row an earlier step exhausted, sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on. A turn is `limited` when:
+A usage or rate limit is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](spec/agents.md#sessions) says. `on_fail` does not loop. Failover waits until no row remains. A pinned row (`--set @<name> llm=<index>`) and a step with no remaining row go to failover. A switch, or a held session moved off a row an earlier step exhausted, sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on. A turn is `limited` when:
 
 - the harness's error has the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`,
-- its message starts with `API Error: 429` or `API Error: 529`,
-- its last line starts like a limit notice, such as `You've hit your limit`, or
-- an HTTP provider answers `429`, or `403` with the code `upgrade_required` (see [providers](spec/providers.md)).
+- its message starts with `API Error: 429` or `API Error: 529`, or
+- its last line starts like a limit notice, such as `You've hit your limit`.
 
 The last case applies to an error with no `errorKind`, and to a turn with any stop reason except `refusal`, `end_turn` included. claude-agent-acp sends a 529 with the kind `server_error`. An error that only mentions a 429, a quota or a rate limit further in is still a crash.
 

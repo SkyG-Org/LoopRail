@@ -15,10 +15,8 @@ import (
 )
 
 // OutsideSpec is a session of an agent that is no step's, such as the run's
-// operator: the agent, inline or named, started as a step's would be, with
-// Servers as its only MCP servers. It is read-only but for the tools of
-// those servers, so it needs an ACP harness: a row reached over HTTP or run
-// in looprail's process cannot take MCP servers.
+// operator: the named agent, started as a step's would be, with Servers as its only
+// MCP servers. It is read-only but for the tools of those servers.
 type OutsideSpec struct {
 	File  *spec.File
 	Agent *spec.Agent
@@ -74,12 +72,10 @@ func StartOutside(ctx context.Context, o OutsideSpec) (*Outside, error) {
 	for i, m := range o.Servers {
 		names[i] = m.Name
 	}
-	u := unit{t: t, log: newAgentLog(nil), runDir: runDir, servers: o.Servers, readOnly: true, serverTools: names, needMCP: true, onTool: o.OnTool, onCompaction: o.OnCompaction}
+	u := unit{t: t, log: newAgentLog(nil), runDir: runDir, servers: o.Servers, readOnly: true, serverTools: names, onTool: o.OnTool, onCompaction: o.OnCompaction}
 	var a Agent
 	var s *live
-	if o.Agent.Name == "" {
-		s, err = a.startInline(ctx, u)
-	} else if named := o.File.NamedAgent(o.Agent.Name); named == nil {
+	if named := o.File.NamedAgent(o.Agent.Name); named == nil {
 		err = fmt.Errorf("agent.name: no named agent is called %s", o.Agent.Name)
 	} else {
 		s, err = a.startNamed(ctx, u, named, -1)

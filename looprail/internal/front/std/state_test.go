@@ -38,7 +38,7 @@ func TestRunStateIsTheStateEvent(t *testing.T) {
 }
 
 const seenParent = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [state.done]
@@ -65,7 +65,7 @@ for_each = "{{ state.items }}"
 `
 
 const seenChild = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "child"
 
 [state.seen]
@@ -160,7 +160,7 @@ func TestARunWithStateSendsEachRunsStateEvents(t *testing.T) {
 
 func TestARunWithNoStateSendsNoStateEvent(t *testing.T) {
 	plain := `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [[step.plan]]
@@ -175,7 +175,7 @@ looprail = "child.toml"
 needs = ["plan"]
 `
 	child := `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.see]]

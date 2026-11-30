@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(agent && $('.inname', agent).textContent === 'coder', 'the Setup does not name the agent coder');
  check(!$('.setup ol.llm') && !/Used by no step|Defined in/.test($('.setup').textContent), 'the Setup still draws an llm box or a sentence of files');
  const llm = $('.sllm', agent).textContent;
- check(llm === "claude / opus→amp / the harness's default→openai-compatible / llama-3.3-70b-versatile", 'the coder\'s models read ' + llm);
+ check(llm === "claude / opus→amp / the harness's default→pi / openrouter/llama-3.3-70b-versatile", 'the coder\'s models read ' + llm);
  check($('.schip.own', agent) && $('.schip.own', agent).textContent === 'setup', 'the coder\'s own file is not a chip named setup');
  const steps = $('.inhead button.sbadge', agent), used = $('.used', agent);
  check(steps && steps.textContent === '1 step' && used.hidden, 'the coder\'s badge reads ' + (steps && steps.textContent));

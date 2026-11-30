@@ -109,26 +109,6 @@ func TestARetryGoesIntoTheStepSession(t *testing.T) {
 	}
 }
 
-func TestAnInlineAgentGetsASessionPerStep(t *testing.T) {
-	r := runSessions(t, `
-[[step.one]]
-kind = "agent"
-description = "Runs one."
-agent = { command = %CODE }
-brief = "brief.md"
-
-[[step.two]]
-kind = "agent"
-description = "Runs two."
-needs = ["one"]
-agent = { command = %CODE }
-brief = "brief.md"
-`, map[string][]string{"CODE": {"-reply", `{}`}}, nil)
-	if r.code != 0 || !slices.Equal(r.calls, []string{"session/new", "session/prompt", "session/new", "session/prompt"}) {
-		t.Fatalf("exit %d, calls %q\n%s", r.code, r.calls, r.output)
-	}
-}
-
 func TestAFailoverClosesThePooledSessionAndStartsAnother(t *testing.T) {
 	text := fmt.Sprintf(coder, "item") + strings.Replace(namedCode, `brief = "brief.md"`, "brief = \"brief.md\"\nfailover = \"agent\"", 1)
 	r := runSessions(t, text, map[string][]string{"CODE": {"-reply", `not json`, "-failover-reply", `{"message":"second try"}`}}, nil)

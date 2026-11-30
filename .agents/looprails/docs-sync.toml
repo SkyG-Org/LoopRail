@@ -5,7 +5,7 @@
 [metadata]
 name = "docs_sync"
 description = "Checks a checkout's change since it left main against the docs, updates the ones it makes out of date and regenerates the generated ones."
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true

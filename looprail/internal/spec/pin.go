@@ -7,7 +7,7 @@ import (
 )
 
 // Label names the row's model as a person chooses it, its provider and its
-// model, never its endpoint, command or the name of its key's variable.
+// model, never its command.
 func (l LLM) Label() string {
 	who := l.Provider
 	if who == "" && len(l.Command) > 0 {

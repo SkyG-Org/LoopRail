@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "fanout"
 description = "Lists the checks, runs each, and reports the ones that failed."
 

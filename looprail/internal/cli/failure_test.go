@@ -20,7 +20,7 @@ import (
 
 const failingLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "fails"
 
 [[step.ci]]
@@ -112,7 +112,7 @@ func TestStdFailureQuestionCarriesTheFailure(t *testing.T) {
 func TestStdHumanChoices(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "choices"
 
 [[step.ship]]

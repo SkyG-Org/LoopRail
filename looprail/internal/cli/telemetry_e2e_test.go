@@ -99,7 +99,7 @@ func probeMCP(t *testing.T, project, wf string) cliProbe {
 
 const envLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "zebraloop"
 description = "Writes its env."
 
@@ -122,7 +122,7 @@ accept_exit = [0]
 
 const zebraFailLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "zebrafail"
 description = "Fails."
 
@@ -134,7 +134,7 @@ run = ["false"]
 
 const invalidLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "zebrabad"
 
 [limits.shell]

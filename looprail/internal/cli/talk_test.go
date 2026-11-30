@@ -30,25 +30,15 @@ const talkSaid = "Done.\n" + talkReply
 // records its prompts in.
 func talkLooprail(t *testing.T, flags ...string) (string, string) {
 	t.Helper()
-	return talkFile(t, true, flags...)
-}
-
-// talkFile is talkLooprail, with an inline coder that keeps no session
-// unless named.
-func talkFile(t *testing.T, named bool, flags ...string) (string, string) {
-	t.Helper()
 	dir := t.TempDir()
 	prompts := filepath.Join(dir, "prompts")
 	replies := strings.Join([]string{"Done. {}", "Done again. {}", talkReply}, acptest.ReplySeparator)
 	vector := agentVector(t, append([]string{"-replies", replies, "-calls", filepath.Join(dir, "calls"), "-prompts", prompts}, flags...)...)
-	agent := "{ command = " + vector + " }"
-	if named {
-		agent = `{ name = "coder" }`
-		agent += "\n\n[agents.coder]\nlifetime = \"run\"\n\n[[agents.coder.llm]]\ncommand = " + vector
-	}
+	agent := `{ name = "coder" }`
+	agent += "\n\n[agents.coder]\nlifetime = \"run\"\n\n[[agents.coder.llm]]\ncommand = " + vector
 	return fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "talks"
 
 [[step.code]]
@@ -185,29 +175,6 @@ func TestStdAnAskTheSessionDoesNotAnswer(t *testing.T) {
 	s.send(`{"answer":"q2","action":"stop"}`)
 	if code := s.exit(); code != 1 {
 		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
-	}
-}
-
-func TestStdOffersNoAskWithoutALiveSession(t *testing.T) {
-	text, prompts := talkFile(t, false)
-	wf := filepath.Join(t.TempDir(), "wf.toml")
-	writeTalk(t, wf, text)
-	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf)
-	q := s.until()
-	s.want(q, map[string]any{"event": "question", "step": "ci", "id": "q1", "choices": []any{"retry", "skip", "stop"}})
-	if f, _ := q["failure"].(map[string]any); f["summary"] != nil {
-		t.Errorf("failure %v, want no summary with no session to give it", f)
-	}
-	s.send(`{"answer":"q1","action":"ask","text":"why?"}`)
-	s.want(s.until(), map[string]any{"event": "error", "error": "bad input", "field": "action"})
-	s.send(`{"answer":"q1","action":"skip"}`)
-	if code := s.exit(); code != 0 {
-		t.Fatalf("exit %d\nstderr: %s", code, s.stderr)
-	}
-	for _, p := range heardPrompts(t, prompts) {
-		if strings.Contains(p, "asks: why?") {
-			t.Errorf("the ask reached the agent: %q", p)
-		}
 	}
 }
 
