@@ -223,6 +223,7 @@ type startIn struct {
 	Inputs      map[string]any `json:"inputs,omitempty" jsonschema:"the looprail's static inputs; leave out to have the run ask for them"`
 	Mode        string         `json:"mode,omitempty" jsonschema:"fresh starts from the first step (the default); continue resumes the latest stopped run of this file with a checkpoint, and with these inputs when they are given"`
 	WaitSeconds *int           `json:"wait_seconds,omitempty" jsonschema:"once the run has started and while it is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300"`
+	Unattended  bool           `json:"unattended,omitempty" jsonschema:"true when nobody will answer the run, as in CI or cron: a failure that would ask a person, a human step and an agent's ask_human question stop the run instead, and missing inputs fail it; for this start only"`
 }
 
 const startHint = "The run goes on after this answer. Tell the user it started, show them the part under \"## Show the user\", and follow \"## Next\"."
@@ -245,7 +246,7 @@ func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in start
 	default:
 		return nil, nil, fmt.Errorf("mode is fresh or continue, not %q", in.Mode)
 	}
-	st, err := h.o.Supervisor.Start(ctx, h.abs(in.File), in.Inputs, mode)
+	st, err := h.o.Supervisor.Start(ctx, h.abs(in.File), in.Inputs, mode, in.Unattended)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -263,8 +264,13 @@ type runIn struct {
 	RunID string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
 }
 
-func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, any, error) {
-	st, err := h.o.Supervisor.Resume(ctx, in.RunID)
+type resumeIn struct {
+	RunID      string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
+	Unattended bool   `json:"unattended,omitempty" jsonschema:"true when nobody will answer the run, as start_looprail's unattended says; for this resume only, as a run does not keep it"`
+}
+
+func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resumeIn) (*mcp.CallToolResult, any, error) {
+	st, err := h.o.Supervisor.Resume(ctx, in.RunID, in.Unattended)
 	if err != nil {
 		return nil, nil, err
 	}

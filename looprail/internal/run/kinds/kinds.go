@@ -27,6 +27,10 @@ func (Human) Run(ctx context.Context, t *engine.Task) engine.Result {
 		q.Item = &i
 	}
 	answer, err := t.Attention.Ask(ctx, q)
+	var nobody *engine.NobodyError
+	if errors.As(err, &nobody) {
+		return engine.Result{Err: nobody, Stop: true}
+	}
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("no answer came: %w", err), Stop: true}
 	}

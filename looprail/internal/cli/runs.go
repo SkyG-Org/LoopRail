@@ -232,6 +232,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	std := fs.Bool("std", false, "use --std events instead of the terminal UI; needs the run named")
 	detach := fs.Bool("detach", false, "continue the run in the background, print its run id and return, as run --detach does")
 	force := fs.Bool("force", false, "go on even if the looprail, a brief or the inputs changed")
+	unattended := fs.Bool("unattended", false, "nobody watches the run, as run --unattended says; it holds for this resume only")
 	var redo []string
 	fs.Func("redo", "run `step` and everything downstream of it again (repeatable)", func(s string) error {
 		redo = append(redo, s)
@@ -240,7 +241,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	pos, err := parseFlags(fs, args)
 	if err != nil || len(pos) > 1 {
 		if err == nil {
-			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web | --tui | --std | --detach] [--force] [--redo step] [--dir d] [run]")
+			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web | --tui | --std | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]")
 		}
 		return 2
 	}
@@ -302,7 +303,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	for _, f := range []struct {
 		name string
 		set  bool
-	}{{"--web", *web}, {"--tui", *tui}, {"--std", *std}, {"--detach", *detach}, {"--force", *force}} {
+	}{{"--web", *web}, {"--tui", *tui}, {"--std", *std}, {"--detach", *detach}, {"--force", *force}, {"--unattended", *unattended}} {
 		if f.set {
 			runArgs = append(runArgs, f.name)
 		}
