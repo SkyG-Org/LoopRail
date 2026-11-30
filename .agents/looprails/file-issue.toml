@@ -14,6 +14,10 @@ spec_version = "1.0.0"
 [config]
 enable_nix = true
 
+[config.tmpdirs]
+TMPDIR = {}
+GOTMPDIR = {}
+
 [inputs.static]
 title = {
   description = "The issue's title, in one line.",

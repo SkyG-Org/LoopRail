@@ -10,6 +10,10 @@ spec_version = "1.0.0"
 [config]
 enable_nix = true
 
+[config.tmpdirs]
+TMPDIR = {}
+GOTMPDIR = {}
+
 [inputs.static]
 worktree = {
   description = "The checkout that holds the change, relative to the directory looprail runs in.",
