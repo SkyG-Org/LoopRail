@@ -169,6 +169,85 @@ run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; 
 	}
 }
 
+func TestAnswerAQuestionOfANestedLooprail(t *testing.T) {
+	files, work := t.TempDir(), t.TempDir()
+	inner := filepath.Join(files, "inner.toml")
+	writeFile(t, inner, fmt.Sprintf(`
+[metadata]
+spec_version = "1.0.0"
+name = "inner"
+
+[[step.unblocked]]
+kind = "shell"
+description = "Fails the first time."
+run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; exit 1; fi"]
+`, work))
+	middle := filepath.Join(files, "middle.toml")
+	writeFile(t, middle, fmt.Sprintf(`
+[metadata]
+spec_version = "1.0.0"
+name = "middle"
+
+[[step.implement]]
+kind = "looprail"
+description = "Runs the inner looprail."
+looprail = %q
+`, relative(t, inner)))
+	dir, stdout, wait := runInAnother(t, fmt.Sprintf(`
+[metadata]
+spec_version = "1.0.0"
+name = "outer"
+
+[[step.list]]
+kind = "shell"
+description = "Lists."
+run = ["""echo '{"names":["a"]}' > $LOOPRAIL_OUTPUTS"""]
+
+[step.list.outputs]
+names = { description = "The names.", schema = { type = "array" } }
+
+[[step.code]]
+kind = "looprail"
+description = "Runs the middle looprail for each name."
+looprail = %q
+for_each = "{{ steps.list.outputs.names }}"
+needs = ["list"]
+`, relative(t, middle)))
+
+	var q rundir.Question
+	waitfor.WaitFor(t, "the nested question", func() bool {
+		act, err := rundir.ReadNestedActivity(dir)
+		if err != nil || len(act.Open) != 1 {
+			return false
+		}
+		q = act.Open[0]
+		return true
+	})
+	if q.Step != "code[0]/implement/unblocked" || !strings.HasPrefix(q.ID, "code[0]/implement/") {
+		t.Fatalf("the nested question is %s of step %s", q.ID, q.Step)
+	}
+	code, out, errOut := cli("status", dir)
+	if code != 0 {
+		t.Fatalf("status exit %d: %s", code, errOut)
+	}
+	for _, want := range []string{"Waiting on you:", "question " + q.ID + ", step code[0]/implement/unblocked", "choices: retry, skip, stop"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in status:\n%s", want, out)
+		}
+	}
+
+	code, out, errOut = cli("answer", dir, "retry")
+	if code != 0 || !strings.Contains(out, "answered question "+q.ID+" of step code[0]/implement/unblocked with retry") {
+		t.Fatalf("answer retry: exit %d, %s %s", code, out, errOut)
+	}
+	if err := wait(); err != nil {
+		t.Fatalf("the run: %v\nstdout: %s", err, stdout.String())
+	}
+	if !exists(filepath.Join(work, "passed")) {
+		t.Error("unblocked did not run again")
+	}
+}
+
 func TestAnswerNeedsAnIDWhenTwoWait(t *testing.T) {
 	dir, _, wait := runInAnother(t, `
 [metadata]

@@ -151,17 +151,17 @@ func (r *replayer) poll(st rundir.State) bool {
 	if r.done {
 		return true
 	}
-	runs := append([]childRun{{st: st}}, childRuns(r.dir, "", "", "")...)
+	runs := append([]rundir.ChildRun{{State: st}}, rundir.ChildRuns(r.dir)...)
 	run := events.Run{Event: "run", State: events.RunRunning, Dir: r.dir, Logs: "logs", Checkpoint: rundir.CheckpointFile,
 		Pause: st.Pause, Inputs: map[string]map[string]any{}}
 	for _, c := range runs {
-		run.Inputs[c.prefix] = maps.Clone(c.st.Inputs)
+		run.Inputs[c.Prefix] = maps.Clone(c.State.Inputs)
 	}
 	run.Title, run.TitleBy = st.ShownTitle()
 	r.once("run", run)
 	r.once("design", design(st, runs[1:]))
 	for _, c := range runs {
-		for _, s := range c.st.Steps {
+		for _, s := range c.State.Steps {
 			r.steps(c, s, st)
 		}
 	}
@@ -183,7 +183,7 @@ func (r *replayer) poll(st rundir.State) bool {
 // far, with their kinds, each looprail step with the looprail it runs. The
 // records keep no more of it. A looprail step's run found later sends it
 // again, grown, which a front end's model takes as it takes the first.
-func design(st rundir.State, runs []childRun) events.Design {
+func design(st rundir.State, runs []rundir.ChildRun) events.Design {
 	file := recordedFile(st, st.Project)
 	d := events.Design{Event: "design", Looprail: st.Looprail, Path: file, Steps: []events.DesignStep{}}
 	at := map[string]int{}
@@ -197,14 +197,14 @@ func design(st rundir.State, runs []childRun) events.Design {
 		add(s.Name, s.Kind)
 	}
 	for _, c := range runs {
-		prefix := itemIndex.ReplaceAllString(c.prefix, "")
+		prefix := itemIndex.ReplaceAllString(c.Prefix, "")
 		if prefix == "" {
 			continue
 		}
 		if i, ok := at[strings.TrimSuffix(prefix, "/")]; ok && d.Steps[i].Runs == nil {
-			d.Steps[i].Runs = &events.DesignRuns{Looprail: c.st.Looprail, Path: recordedFile(c.st, st.Project)}
+			d.Steps[i].Runs = &events.DesignRuns{Looprail: c.State.Looprail, Path: recordedFile(c.State, st.Project)}
 		}
-		for _, s := range c.st.Steps {
+		for _, s := range c.State.Steps {
 			add(prefix+s.Name, s.Kind)
 		}
 	}
@@ -232,8 +232,8 @@ func recordedFile(st rundir.State, project string) string {
 
 // steps sends the events of the step s of the run c, and of its items.
 // top is the run's own record, whose changes and notes they carry.
-func (r *replayer) steps(c childRun, s engine.StepState, top rundir.State) {
-	name, key := c.prefix+s.Name, c.prefix+s.Name
+func (r *replayer) steps(c rundir.ChildRun, s engine.StepState, top rundir.State) {
+	name, key := c.Prefix+s.Name, c.Prefix+s.Name
 	ev := events.Step{Event: "step", Step: name, Status: s.Status, Loops: s.Loops, Error: s.Error, Outcome: s.Outcome,
 		Started: s.Started, Finished: s.Finished, Model: s.Model, Brief: s.Brief, Input: s.Input, Output: s.Output,
 		Tokens: tokens(s.Tokens), Changes: changes(s.Changes), Run: changes(top.Changes), Files: files(s.Files),
@@ -243,8 +243,8 @@ func (r *replayer) steps(c childRun, s engine.StepState, top rundir.State) {
 		ev.Accepted = &accepted
 	}
 	ended := s.Status != engine.Running && s.Status != engine.Pending
-	if c.looped != "" {
-		ev.LoopPath = c.looped + s.Name
+	if c.Looped != "" {
+		ev.LoopPath = c.Looped + s.Name
 		key = ev.LoopPath
 	}
 	if ended {
@@ -255,10 +255,10 @@ func (r *replayer) steps(c childRun, s engine.StepState, top rundir.State) {
 			ev.Outputs = map[string]any{"entries": s.Entries}
 		}
 	}
-	if top.Operator != nil && c.prefix == "" {
+	if top.Operator != nil && c.Prefix == "" {
 		ev.Note = top.Operator.Notes[s.Name]
 	}
-	each := c.st.Each[s.Name]
+	each := c.State.Each[s.Name]
 	perItem := len(s.Items) > 0 || len(each) > 0
 	if !perItem && s.Loops > 0 {
 		ev.Log, ev.OutputLog = r.unitLogs(c, s, nil)
@@ -281,22 +281,22 @@ func (r *replayer) steps(c childRun, s engine.StepState, top rundir.State) {
 // unitLogs are the log folder and, for a shell step, the output.log of the
 // latest run of step s of the run c, or of its item, relative to the run
 // folder, each empty when the run folder holds none.
-func (r *replayer) unitLogs(c childRun, s engine.StepState, item *int) (log, output string) {
+func (r *replayer) unitLogs(c rundir.ChildRun, s engine.StepState, item *int) (log, output string) {
 	producer := url.PathEscape(s.Name) + "~" + strconv.Itoa(s.Loops)
 	if item != nil {
 		producer += "~" + strconv.Itoa(*item)
 	}
-	runDir := filepath.Join(r.dir, filepath.FromSlash(c.rel))
+	runDir := filepath.Join(r.dir, filepath.FromSlash(c.Rel))
 	matches, _ := filepath.Glob(filepath.Join(runDir, "logs", "*", producer))
 	slices.Sort(matches)
 	if len(matches) > 0 {
 		session := filepath.Base(filepath.Dir(matches[len(matches)-1]))
-		log = path.Join(c.rel, "logs", session, producer)
+		log = path.Join(c.Rel, "logs", session, producer)
 	}
 	if s.Kind != spec.KindShell && s.Kind != spec.KindShellGate {
 		return log, ""
 	}
-	unit := path.Join(c.rel, "steps", url.PathEscape(s.Name), strconv.Itoa(s.Loops))
+	unit := path.Join(c.Rel, "steps", url.PathEscape(s.Name), strconv.Itoa(s.Loops))
 	if s.Retry > 0 {
 		unit = path.Join(unit, "retry-"+strconv.Itoa(s.Retry))
 	}
@@ -312,17 +312,17 @@ func (r *replayer) unitLogs(c childRun, s engine.StepState, item *int) (log, out
 // questions sends each question of the runs' latest sessions still open,
 // once, and closes each sent that is no longer. A looprail step's run
 // numbers its own questions, so its ids are prefixed as its steps are.
-func (r *replayer) questions(runs []childRun) {
+func (r *replayer) questions(runs []rundir.ChildRun) {
 	open := map[string]bool{}
 	for _, c := range runs {
-		a, err := rundir.ReadActivity(filepath.Join(r.dir, filepath.FromSlash(c.rel)))
+		a, err := rundir.ReadActivity(filepath.Join(r.dir, filepath.FromSlash(c.Rel)))
 		if err != nil {
 			continue
 		}
 		for _, q := range a.Open {
-			id := c.prefix + q.ID
+			id := c.Prefix + q.ID
 			open[id] = true
-			ev := events.Question{Event: "question", ID: id, Step: c.prefix + q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices,
+			ev := events.Question{Event: "question", ID: id, Step: c.Prefix + q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices,
 				Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
 			for _, o := range q.Options {
 				ev.Options = append(ev.Options, events.Option{ID: o.ID, Label: o.Label, Description: o.Description})
@@ -407,82 +407,6 @@ func (r *replayer) turns() {
 func turn(t operator.TurnRecord) events.Turn {
 	return events.Turn{ID: "turn-" + strconv.Itoa(t.N), Kind: string(t.Kind), Step: t.Step, Item: t.Item, Steps: t.Steps, Ask: t.Ask, Queued: t.Queued,
 		Started: t.Started, Ended: t.Ended, Outcome: t.Outcome, Verdict: t.Verdict, Error: t.Error, Dir: operator.TurnRel(t.N)}
-}
-
-// childRun is a run folder of the replayed run: the run itself, or a
-// looprail step's, with its record, its path relative to the run folder,
-// the prefix its steps show under, and that prefix with the loop of each
-// looprail step in it, as the step events' loop_path has it.
-type childRun struct {
-	st     rundir.State
-	rel    string
-	prefix string
-	looped string
-}
-
-// childRuns are the run folders of the looprail steps of the run folder
-// rel, under prefix and looped, recursively: for each step the run of each
-// of its loops, oldest first, or the run of each item of each loop.
-func childRuns(root, rel, prefix, looped string) []childRun {
-	var out []childRun
-	steps, _ := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel), "steps"))
-	for _, s := range steps {
-		name, err := url.PathUnescape(s.Name())
-		if err != nil || !s.IsDir() {
-			continue
-		}
-		for _, loop := range loopFolders(filepath.Join(root, filepath.FromSlash(rel), "steps", s.Name())) {
-			base := path.Join(rel, "steps", s.Name(), strconv.Itoa(loop))
-			at := looped + name + "@" + strconv.Itoa(loop)
-			found := []childRun{{rel: path.Join(base, "run"), prefix: prefix + name + "/", looped: at + "/"}}
-			items, _ := os.ReadDir(filepath.Join(root, filepath.FromSlash(base), "items"))
-			slices.SortFunc(items, func(a, b os.DirEntry) int { return byNumber(a.Name(), b.Name()) })
-			for _, it := range items {
-				found = append(found, childRun{rel: path.Join(base, "items", it.Name(), "run"), prefix: prefix + name + "[" + it.Name() + "]/",
-					looped: at + "[" + it.Name() + "]/"})
-			}
-			for _, c := range found {
-				st, err := rundir.Read(filepath.Join(root, filepath.FromSlash(c.rel)))
-				if err != nil {
-					continue
-				}
-				c.st = st
-				out = append(out, c)
-				out = append(out, childRuns(root, c.rel, c.prefix, c.looped)...)
-			}
-		}
-	}
-	return out
-}
-
-// loopFolders are the numbers of the loop folders of a step's folder, in
-// order.
-func loopFolders(dir string) []int {
-	entries, _ := os.ReadDir(dir)
-	var out []int
-	for _, e := range entries {
-		if n, err := strconv.Atoi(e.Name()); err == nil && e.IsDir() {
-			out = append(out, n)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
-// byNumber orders two folder names by their numbers, and any other name
-// after them by its text.
-func byNumber(a, b string) int {
-	x, errA := strconv.Atoi(a)
-	y, errB := strconv.Atoi(b)
-	switch {
-	case errA == nil && errB == nil:
-		return x - y
-	case errA == nil:
-		return -1
-	case errB == nil:
-		return 1
-	}
-	return strings.Compare(a, b)
 }
 
 func label(v any) string {
