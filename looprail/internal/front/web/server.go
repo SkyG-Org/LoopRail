@@ -120,8 +120,9 @@ func (w *Web) sendRaw(b []byte) {
 }
 
 // Handler serves the page at /token/ and its events at /token/events,
-// takes what a person does on the page at /token/reply, and serves what the
-// events point to at /token/content. It refuses a request whose Host is not
+// takes what a person does on the page at /token/reply and the files they
+// send with an answer at /token/upload, and serves what the events point to
+// at /token/content. It refuses a request whose Host is not
 // this server's loopback address, and a post from another site.
 func (w *Web) Handler() http.Handler {
 	return http.HandlerFunc(w.serve)
@@ -129,7 +130,8 @@ func (w *Web) Handler() http.Handler {
 
 // routes are the paths under /token/ the server answers, each with the one
 // method it takes.
-var routes = map[string]string{"": http.MethodGet, "events": http.MethodGet, "reply": http.MethodPost, "content": http.MethodGet}
+var routes = map[string]string{"": http.MethodGet, "events": http.MethodGet, "reply": http.MethodPost, "content": http.MethodGet,
+	"upload": http.MethodPost}
 
 func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 	if !w.hostOK(r.Host) {
@@ -156,6 +158,8 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		w.serveEvents(rw, r)
 	case sub == "reply":
 		w.serveReply(rw, r)
+	case sub == "upload":
+		w.serveUpload(rw, r)
 	default:
 		w.serveContent(rw, r)
 	}
@@ -183,7 +187,7 @@ func (w *Web) servePage(rw http.ResponseWriter) {
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Frame-Options", "DENY")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data: 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
 	rw.Write(page)
 }
 
@@ -308,12 +312,14 @@ func (w *Web) snapshot() message {
 
 // post is the body a page posts to answer a request, with reply answer.
 type post struct {
-	ID       string            `json:"id"`
-	Action   *string           `json:"action"`
-	Text     *string           `json:"text"`
-	Continue *bool             `json:"continue"`
-	Values   map[string]string `json:"values"`
-	Confirm  *confirmPost      `json:"confirm"`
+	ID       string  `json:"id"`
+	Action   *string `json:"action"`
+	Text     *string `json:"text"`
+	Continue *bool   `json:"continue"`
+	// Values are the inputs form's texts by name, or the answer to an
+	// agent's question in its kind's shape.
+	Values  json.RawMessage `json:"values"`
+	Confirm *confirmPost    `json:"confirm"`
 }
 
 type reply struct {
@@ -334,14 +340,23 @@ func respond(rw http.ResponseWriter, code int, v any) {
 // site in Sec-Fetch-Site. The JSON body also needs a content type no plain
 // form can send.
 func (w *Web) sameSite(r *http.Request) error {
+	if err := sameOrigin(r); err != nil {
+		return err
+	}
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		return errors.New("an answer is posted as application/json")
+	}
+	return nil
+}
+
+// sameOrigin holds when the browser names no other site as the post's
+// origin.
+func sameOrigin(r *http.Request) error {
 	if o := r.Header.Get("Origin"); o != "" && !strings.EqualFold(o, "http://"+r.Host) {
 		return fmt.Errorf("a post from %s is refused: only the run's own page may answer", o)
 	}
 	if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" && s != "none" {
 		return fmt.Errorf("a %s post is refused: only the run's own page may answer", s)
-	}
-	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
-		return errors.New("an answer is posted as application/json")
 	}
 	return nil
 }
@@ -380,6 +395,10 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 	case model.KindInputs:
 		w.answerInputs(rw, r, req, p)
 	case model.KindQuestion:
+		if req.Source == events.SourceAgent && (len(p.Values) > 0 || p.Action != nil && *p.Action == actionDecline) {
+			w.answerAgent(rw, r, req, p)
+			return
+		}
 		w.answerQuestion(rw, r, req, p)
 	default:
 		if p.Continue == nil {
@@ -392,8 +411,12 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 }
 
 // answerQuestion answers the question req with the text or the choice p
-// posts.
+// posts. Values answer an agent's question alone, which answerAgent takes.
 func (w *Web) answerQuestion(rw http.ResponseWriter, r *http.Request, req *request, p post) {
+	if len(p.Values) > 0 {
+		respond(rw, http.StatusBadRequest, reply{Error: "only an agent's question is answered with values"})
+		return
+	}
 	if p.Text == nil && p.Action == nil {
 		respond(rw, http.StatusBadRequest, reply{Error: `a question is answered with {"id": "...", "text": "..."} or {"id": "...", "action": "<choice>"}`})
 		return
@@ -465,11 +488,12 @@ func (w *Web) answered(rw http.ResponseWriter, r *http.Request, id, key string, 
 // turned from its text as the terminal UI does: what is wrong with one is
 // answered at once, and what the run finds wrong as its error events say.
 func (w *Web) answerInputs(rw http.ResponseWriter, r *http.Request, req *request, p post) {
-	if p.Values == nil {
+	var text map[string]string
+	if json.Unmarshal(p.Values, &text) != nil || text == nil {
 		respond(rw, http.StatusBadRequest, reply{Error: `the inputs form posts {"id": "...", "values": {"name": "text"}}`})
 		return
 	}
-	values, bad := convert(req.inputs, p.Values)
+	values, bad := convert(req.inputs, text)
 	if len(bad) > 0 {
 		respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
 		return

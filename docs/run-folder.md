@@ -32,7 +32,7 @@ Set it to an absolute path and every project shares the folder.
 | `keep`                 | Keeps the run going once the process that started its runner is gone. [Leaving a run](running.md#leaving-a-run) says who writes it. |
 | `title.txt`            | The run's [title](operator.md#the-runs-title) a person set, one line, which wins over the operator's `operator/title.txt`. Gone once they clear it. A resume keeps it, and a new run in the folder moves it into `previous/`. One set once the run ended also appends the run's last `run` event to `events.jsonl` again with it, so every front shows it. |
 | `operator/`            | What the run's [operator](glossary.md#operator) writes, and nothing else does. [The operator folder](#the-operator-folder) lays it out. |
-| `questions/<id>/`      | The files a person gave with the answer to the [agent question](glossary.md#agent-question) of that id, copied there for the agent. [Attachments](agent-questions.md#attachments) says which. |
+| `questions/<id>/`      | The files a person gave with the answer to the [agent question](glossary.md#agent-question) of that id, copied there for the agent, each under the name they sent it, made safe and numbered when the name is taken. [Attachments](agent-questions.md#attachments) says which. |
 | `previous/<started>/`  | The record of an earlier run in the same folder, its `operator/` included.                                          |
 
 Each run of an agent step writes these into its `steps/<step>/<loop>/`:
