@@ -25,7 +25,6 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | --- | --- |
 | `design` | Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text. |
 | `run` | The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A title a person sets once the run ended appends the run's last run event to events.jsonl again, after the done event, with that title, so a front that reads the events later shows it. A file that does not load sends none. |
-| `migrate` | Before the confirm event and before anything runs, when the looprail, or a looprail it runs, declares an older spec major: only for a new run a person starts with --web or the terminal UI, whose front end asked for the offer. Never with plain --std, with --detach or --yes, for a run an MCP server starts, or for one that continues from a checkpoint. The run waits for the migrate reply: update true writes the automatic steps of every file and goes on to the confirmation, or, when a step is left by hand, writes them and ends the run, naming each place; false cancels the run. An update that fails gets an error event naming the reply, and the run waits again. |
 | `confirm` | Before anything runs, only for a new run a person starts with --web or the terminal UI. |
 | `inputs` | Before anything runs, only when a static input is missing or wrong. |
 | `error` | A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. |
@@ -266,74 +265,6 @@ The run's own state, whole, each time a part of it changes: starting once the lo
 | `state` | string | starting, running or done. |
 | `title` | string | The run's title, once a person or its operator set one: a person's, set with the title reply, wins over the operator's. Absent before. |
 | `title_by` | string | Who set title: operator or person. Absent with title. |
-
-### `migrate`
-
-Before the confirm event and before anything runs, when the looprail, or a looprail it runs, declares an older spec major: only for a new run a person starts with --web or the terminal UI, whose front end asked for the offer. Never with plain --std, with --detach or --yes, for a run an MCP server starts, or for one that continues from a checkpoint. The run waits for the migrate reply: update true writes the automatic steps of every file and goes on to the confirmation, or, when a step is left by hand, writes them and ends the run, naming each place; false cancels the run. An update that fails gets an error event naming the reply, and the run waits again.
-
-```json
-{
-  "event": "migrate",
-  "file": "looprail.toml",
-  "files": [
-    {
-      "automatic": 14,
-      "by_hand": 0,
-      "diff": "--- looprail.toml\n+++ looprail.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
-      "dirty": false,
-      "path": "looprail.toml",
-      "tracked": true,
-      "version": "0.9.0",
-      "writable": true
-    },
-    {
-      "automatic": 6,
-      "backup": "review.toml.bak",
-      "by_hand": 1,
-      "diff": "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
-      "dirty": true,
-      "path": "review.toml",
-      "places": [
-        {
-          "field": "agents.reviewer.llm[0].provider",
-          "fix": "llm-removed-provider",
-          "line": 12,
-          "text": "Replace an llm row of a removed provider with a harness and a model."
-        }
-      ],
-      "step": "code/review",
-      "tracked": false,
-      "version": "0.9.0",
-      "writable": true
-    }
-  ],
-  "from_version": "0.9.0",
-  "to_version": "1.0.0"
-}
-```
-
-| Field | Type | What |
-| --- | --- | --- |
-| `event` | string | Always migrate. |
-| `file` | string | The looprail the run was started on. |
-| `files` | array | One entry per file the run would load, the looprail first. |
-| `files.automatic` | integer | The count of the file's automatic steps, which updating it writes. |
-| `files.backup` | string | The path of the copy the file would get before it is written. Absent when it would get none. |
-| `files.by_hand` | integer | The count of the file's steps left by hand, which updating it leaves untouched. |
-| `files.diff` | string | The unified diff of the automatic steps. Absent when none changes the file. |
-| `files.dirty` | boolean | True when the file has changes git has not committed. |
-| `files.path` | string | The file's path. |
-| `files.places` | array | One entry per place of the file left by hand. |
-| `files.places.field` | string | The field of the place. |
-| `files.places.fix` | string | The fix id of the guide's step. |
-| `files.places.line` | integer | The line of the place in the file. |
-| `files.places.text` | string | The text of the guide's step. |
-| `files.step` | string | The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on. |
-| `files.tracked` | boolean | True when git tracks the file. |
-| `files.version` | string | The spec version the file declares. |
-| `files.writable` | boolean | True when the file can be written. |
-| `from_version` | string | The spec version the looprail declares. |
-| `to_version` | string | The spec version the files would be updated to. |
 
 ### `confirm`
 
@@ -977,7 +908,6 @@ Always the last line of a session, but for a run event that carries a title a pe
 <!-- BEGIN generated replies -->
 | Name | When |
 | --- | --- |
-| `migrate` | Answers a migrate event: update true updates the files, false cancels the run before any step. |
 | `confirm` | Answers a confirm event: start true starts the run with the choices, false cancels it before any step. |
 | `inputs` | Answers an inputs event. |
 | `continue` | Answers a checkpoint event. |
@@ -985,27 +915,6 @@ Always the last line of a session, but for a run event that carries a title a pe
 | `control` | Pauses, resumes or kills the run, once it takes controls, as the run event's controls says. |
 | `operator` | Puts a person's question to the run's operator, has it reflect on a run that ended, or stops a turn by its id, once the run has an operator, as the run event's operator says. |
 | `title` | Sets the run's title a person gives, while the run goes: on one line of at most 80 characters, with control characters dropped and the values of the variables the file's steps take as {{ env.<NAME> }} hidden. The run keeps it in its folder, sends the run event with it, and its operator sets no title while it stands. An empty title clears it, and the operator's last title is the run's again. Anything but a string gets bad input with field title, and one while the run takes none, before its folder is known or once it ended, gets not waiting. |
-
-### `migrate`
-
-Answers a migrate event: update true updates the files, false cancels the run before any step.
-
-```json
-{
-  "migrate": {
-    "update": true
-  }
-}
-```
-
-| Field | Type | What |
-| --- | --- | --- |
-| `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
-| `from.mode` | string | The mode that process runs in, such as web or tui. |
-| `from.pid` | integer | The pid of the process that appended the reply. |
-| `id` | string | Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own. |
-| `migrate` | object | The answer. |
-| `migrate.update` | boolean | True updates the files, false cancels the run. |
 
 ### `confirm`
 
