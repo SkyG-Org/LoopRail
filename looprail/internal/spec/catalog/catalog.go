@@ -16,7 +16,6 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -332,11 +331,11 @@ func errorLines(errs []LoadError) []string {
 }
 
 func describe(in spec.Input) string {
-	d := term.Describe(in.Decl)
+	d := in.Schema.Describe()
 	if in.Default == nil {
-		d += ", required"
+		return d + ", required"
 	}
-	return d
+	return fmt.Sprintf("%s, default %v", d, in.Default)
 }
 
 // nameOf is the name of a looprail file that does not load, from [metadata]

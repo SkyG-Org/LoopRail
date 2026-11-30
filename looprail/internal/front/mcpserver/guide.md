@@ -1,6 +1,6 @@
 # Running and writing looprails
 
-A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide covers running one through this MCP server, and writing and changing one. The file format itself, every field with examples, is the spec, in pages: `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page, and with `page` one page, such as `kinds/api` or `rules/steps`. The index starts with the spec version this looprail reads, as `This is spec 0.7.0`. It is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
+A looprail is a TOML (or JSON) file that runs steps in order: shell commands, gates, agents, decisions, questions for a person, and other looprail files. This guide covers running one through this MCP server, and writing and changing one. The file format itself, every field with examples, is the spec, in pages: `get_looprail_file_spec` with no page returns its index, which says what a looprail is and names every page, and with `page` one page, such as `kinds/api` or `rules/steps`. It is the resource `looprail://spec`, and each page `looprail://spec/<page>`.
 
 Before you run a `looprail` command you have not used, call `get_looprail_cli` with it, such as `{"command": "runs resume"}`: it gives the command's arguments, flags, exit codes and the shape of its `--json` output, as `looprail help --json` does. The resource `looprail://cli` holds every command.
 
@@ -28,7 +28,7 @@ Before you run a `looprail` command you have not used, call `get_looprail_cli` w
 
 Each run gets its own run folder under the runs folder (`LOOPRAIL_RUN_DIR`, by default `.tmp/agents/looprail/runs`), as `<run_id>`, so two runs of the same looprail with the same inputs never share one. The run works in the server's project folder, the folder it was started in unless it was given `--dir`.
 
-Leave `inputs` out, or give some of them, and the run is `awaiting_inputs`: its pending request of kind `inputs` carries the form's schema, one field per static input with its `name`, `type`, `description` and any `values`, `min`, `max`, `min_length`, `max_length` and `default`. A field with no default is required.
+Leave `inputs` out, or give some of them, and the run is `awaiting_inputs`: its pending request of kind `inputs` carries the form's schema, one field per static input with its `name`, `description`, `default` if it has one and its `schema`, a JSON Schema. A field with no default is required.
 
 Each looprail also has its own tool, `looprail_<name>` (`looprail_release` for the one above), whose arguments are the looprail's inputs. Calling it is `start_looprail` with that file, and calling it with only `run_id` is `resume_looprail` for that run, which must be a run of the same looprail.
 
