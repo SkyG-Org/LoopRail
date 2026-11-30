@@ -6,11 +6,12 @@ import (
 	"testing"
 )
 
-// The page modules that decide with no page under them, live-notes-model.js
-// and line-fit.js, run under node --test: what a note says, where the notes
-// go for a width, the toggle's stored choice, and when the Line draws its
-// rows anew. The tests are nodetest/*.test.js, and a browser test of the
-// same rules would only be slower and flakier.
+// The page modules that decide with no page under them, live-notes-model.js,
+// line-fit.js and live-trail-names.js, run under node --test: what a note
+// says, where the notes go for a width, the toggle's stored choice, when the
+// Line draws its rows anew, and how the trail's jump index names an item.
+// The tests are nodetest/*.test.js, and a browser test of the same rules
+// would only be slower and flakier.
 func TestPageModulesInNode(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -19,7 +20,7 @@ func TestPageModulesInNode(t *testing.T) {
 		}
 		t.Skip("node not found; run the test in nix develop")
 	}
-	if out, err := exec.Command(node, "--test", "nodetest/live-notes-model.test.js", "nodetest/line-fit.test.js").CombinedOutput(); err != nil {
+	if out, err := exec.Command(node, "--test", "nodetest/live-notes-model.test.js", "nodetest/line-fit.test.js", "nodetest/live-trail-names.test.js").CombinedOutput(); err != nil {
 		t.Fatalf("node --test: %v\n%s", err, out)
 	}
 }

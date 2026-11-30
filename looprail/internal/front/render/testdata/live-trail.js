@@ -180,19 +180,35 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  if (stop <= 2) return;
 
- // ---- the jump bar reaches every failure and send-back ----
+ // ---- the jump bar counts the failures and send-backs, its index reaches each ----
+ const counts = () => $$('.lp .tr-jc').map(e => e.textContent).join('|');
+ check(counts() === '✗ 2|↩ 2' && $('.lp [data-act="jindex"]').textContent === '▸ show index' && !$('.lp .tr-jidx'), 'the jump bar says ' + $('.lp .tr-jumps').textContent);
+ await tap($('.lp [data-act="jindex"]'));
+ const groups = () => $$('.lp .tr-jg').map(g => g.textContent).join('|');
+ check(groups() === '▾✗check(1)|▾↩plan(1)|▾✗probe(1)|▾↩canary(1)', 'the index groups ' + groups());
  const jumps = () => $$('.lp .tr-jump');
- check(jumps().map(b => b.textContent).join('|') === '✗ check · tls|↩ plan|✗ eu/b · probe|↩ canary', 'the jump bar holds ' + jumps().map(b => b.textContent));
+ const names = () => jumps().map(b => $('.tr-jw', b).textContent).join('|');
+ check(names() === 'tls r1|check r1|eu/b|probe · eu/b' && jumps().every(b => /^\d\d:\d\d:\d\d$/.test($('.tr-jtime', b).textContent)), 'the index lists ' + jumps().map(b => b.textContent));
+ check(getComputedStyle($('.lp .tr-jidx')).overflowY === 'auto' && getComputedStyle($('.lp .tr-jidx')).maxHeight === '220px', 'the index does not scroll within itself');
  const box = el => el.getBoundingClientRect(), body = $('.lp-body');
  const seen = el => { const r = box(el), b = box(body); return r.height > 0 && r.bottom > b.top && r.top < b.bottom; };
  await tap($(':scope > .tr-h [data-act="fold"]', sec('region[0]/zone[1]/probe', 1)));
  check(!open('region[0]/zone[1]/probe', 1), 'the probe did not fold');
  for (const [i, sel] of /** @type {[number, () => Element][]} */ ([[0, () => ep('check[1]', 1)], [1, () => sec('check', 1).nextElementSibling], [2, () => ep('region[0]/zone[1]/probe', 1)], [3, () => sec('region[0]/zone[1]/probe', 1).nextElementSibling]])) {
   await tap(jumps()[i]);
-  check(sel() && sel().classList.contains('is-sel') && seen(sel()), 'the jump ' + jumps()[i].textContent + ' did not reach ' + (sel() && sel().outerHTML.slice(0, 120)));
+  check(sel() && sel().classList.contains('is-sel') && sel().classList.contains('is-flash') && seen(sel()), 'the jump ' + jumps()[i].textContent + ' did not reach or flash ' + (sel() && sel().outerHTML.slice(0, 120)));
+  check($$('.lp .tr-ji.is-cur').length === 1 && $$('.lp .tr-ji')[i].classList.contains('is-cur'), 'the index marks ' + $$('.lp .tr-ji.is-cur').map(e => e.textContent) + ' as where the jump went');
  }
  check(open('region[0]/zone[1]/probe', 1), 'a jump left its failure folded');
  check(!T.follow(), 'a jump left the trail following');
+ // A group folds and opens; the index closes to its one line.
+ await tap($('.lp .tr-jg[data-group="f:check"]'));
+ check(groups().startsWith('▸✗check(1)|') && jumps().length === 3, 'the check group did not fold: ' + groups());
+ await tap($('.lp .tr-jg[data-group="f:check"]'));
+ check(jumps().length === 4, 'the check group did not open again');
+ await tap($('.lp [data-act="jindex"]'));
+ check(!$('.lp .tr-jidx') && counts() === '✗ 2|↩ 2', 'the index did not close');
+ T.follow(false);
  await tap($('.tr-follow'));
  check(T.follow() && $('.tr-follow').textContent === 'following', 'the follow button did not resume');
 
@@ -284,6 +300,9 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // ---- 300 items stay within bounds ----
  const many = Array.from({ length: 300 }, (_, i) => '"x' + i + '"');
+ // x292 fails with a label that is JSON cut short.
+ const json = '{"against":"","base":"origin/main","branch":"bug/410/kill-a-step-s-process-group-at-once-when-the-timeout';
+ many[292] = json;
  const items = many.map((_, index) => ({ index, status: index < 290 ? 'passed' : index < 294 ? 'failed' : 'running', ended: at(21), error: index >= 290 && index < 294 ? 'exit 1' : undefined })).filter(it => it.status !== 'running');
  const begun2 = {};
  many.forEach((_, i) => { begun2[i] = at(20); });
@@ -311,6 +330,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  }
  const most = $$('.lp .tr-r').length;
  check(most <= 300 && most > rowsDrawn && $$('.lp .tr-gap [data-act="show"]').length, 'with every earlier row asked for, the trail draws ' + most + ' rows');
+ // The index names x292 by its branch, cut in the middle, and shows its JSON on demand.
+ check(counts() === '✗ 6|↩ 2', 'with the failed items the jump bar says ' + counts());
+ await tap($('.lp [data-act="jindex"]'));
+ const rawBtn = $('.lp .tr-jraw'), full = 'bug/410/kill-a-step-s-process-group-at-once-when-the-timeout r2', jw = rawBtn && $('.tr-jw', rawBtn.previousElementSibling);
+ check(jw && jw.textContent === window.looprailTrailNames.cut(full) && jw.textContent.includes('…') && jw.title === full && !$('.lp .tr-jrv'), 'the JSON item says ' + (jw && jw.textContent));
+ await tap(rawBtn);
+ check($('.lp .tr-jrv') && $('.lp .tr-jrv').textContent === json, 'the JSON item shows ' + ($('.lp .tr-jrv') || {}).textContent);
  check(document.body.dataset.failure === undefined, document.body.dataset.failure || '');
  pass();
 });

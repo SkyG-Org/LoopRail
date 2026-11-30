@@ -23,12 +23,37 @@
 .lp .tr-follow:not(.is-on) { color: color-mix(in srgb, var(--st-asking) 70%, var(--fg)); border-color: var(--st-asking) }
 .lp .tr-slot:empty, .lp .tr-jumps:empty { display: none }
 .lp .tr-slot { margin-top: 5px }
-.lp .tr-jumps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; font-size: .72rem; color: var(--muted) }
-.lp .tr-jump {
-  min-height: 22px; padding: 0 7px; font: 650 .7rem var(--sans); white-space: nowrap; cursor: pointer; border-radius: 8px;
-  color: var(--fail); border: 1px solid var(--fail); background: color-mix(in srgb, var(--fail) 9%, var(--bg))
+/* The jump bar: one line of counts, and the index it opens, grouped by
+   step and scrolling within itself. Only ✗ is red and ↩ amber. */
+.lp .tr-jumps { margin-top: 5px; font-size: .72rem; color: var(--muted) }
+.lp .tr-jbar { display: flex; align-items: center; gap: 14px; min-height: 22px; white-space: nowrap }
+.lp .tr-jc { font: 650 .74rem var(--sans); color: var(--fg); font-variant-numeric: tabular-nums }
+.lp .tr-jx { color: var(--fail) }
+.lp .tr-jb { color: var(--st-asking) }
+.lp .tr-jumps button { min-height: 0; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+.lp .tr-jumps .tr-jo { font: 600 .74rem var(--sans); color: var(--accent) }
+.lp .tr-jo:hover { text-decoration: underline }
+.lp .tr-jidx {
+  max-height: 220px; overflow: auto; margin-top: 4px; font: .72rem/1.4 var(--mono); color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 3px
 }
-.lp .tr-jump.is-back { color: color-mix(in srgb, var(--st-asking) 70%, var(--fg)); border-color: var(--st-asking); background: color-mix(in srgb, var(--st-asking) 10%, var(--bg)) }
+.lp .tr-jumps .tr-jg, .lp .tr-jumps .tr-jump {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 22px; padding: 0 8px; text-align: left; white-space: nowrap;
+  border-left: 2px solid transparent
+}
+.lp .tr-jumps .tr-jump { flex: 1 1 auto; padding-left: 28px; color: var(--muted) }
+.lp .tr-jg:hover, .lp .tr-jump:hover { background: var(--hover) }
+.lp .tr-jt { flex: none; width: 10px; color: var(--accent) }
+.lp .tr-jw { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.lp .tr-jn, .lp .tr-jtime { flex: none; color: var(--muted); font-variant-numeric: tabular-nums }
+.lp .tr-ji { display: flex; align-items: center; min-width: 0 }
+.lp .tr-ji.is-cur .tr-jump { color: var(--accent); border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)) }
+.lp .tr-jumps .tr-jraw { flex: none; margin: 0 8px; color: var(--accent) }
+.lp .tr-jrv { margin: 0; padding: 2px 8px 2px 28px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); background: var(--card) }
+/* What a jump reached flashes once. */
+.lp .tr-host .is-flash { animation: tr-flash 1.2s ease-out }
+@keyframes tr-flash { from { background: color-mix(in srgb, var(--accent) 35%, var(--bg)) } }
+@media (prefers-reduced-motion: reduce) { .lp .tr-host .is-flash { animation: none } }
 .lp button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
 .lp .tr-host button, .lp .tr-scope button { min-height: 0 }
 
