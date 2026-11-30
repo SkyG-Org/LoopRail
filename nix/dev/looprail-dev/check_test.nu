@@ -581,6 +581,8 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   edit $top looprail/looprail.schema.json "What it does." "One sentence on what it does."
   edit $top looprail/internal/spec/since.go "The table." "The since table."
   assert equal (do $problems) "" "a change to wording alone is no format change"
+  edit $top looprail/looprail.schema.json "{\"type\": \"string\"," "{\"additionalProperties\": true, \"type\": \"string\","
+  assert equal (do $problems) "" "additionalProperties: true, the default, is no format change"
   edit $top looprail/internal/spec/since.go "1: {\"metadata\"}" "1: {\"metadata\"}, 2: {\"step.timeout\"}"
   let none = do $problems
   assert str contains $none "These files changed the looprail file format:\n  looprail/internal/spec/since.go"
@@ -990,7 +992,8 @@ def "test every commit looprail-dev makes takes its message from commit-message,
 
 def "test use-scratch-dir makes the scratch folder of the checkout when it is missing and points the temp folders at it" [] {
   hide-env --ignore-errors LOOPRAIL_CURRENT_RUN_DIR
-  let top = repo
+  # Resolved, as git shows it: a run's TMPDIR can be a symlink.
+  let top = repo | path expand
   let cache = ^mktemp -d -t looprail-cache.XXXXXX | str trim
   with-env { XDG_CACHE_HOME: $cache } {
     let dir = scratch-dir $top

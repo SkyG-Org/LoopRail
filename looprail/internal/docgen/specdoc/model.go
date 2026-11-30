@@ -255,6 +255,10 @@ func (m *model) value(t reflect.Type, f field, where string) (map[string]any, st
 		s["type"] = "number"
 		return s, "number"
 	case reflect.Interface:
+		// additionalProperties applies only to objects, so it accepts no more
+		// files; it tells strict-mode tools such as tombi that a table here is
+		// open.
+		s["additionalProperties"] = true
 		return s, "any value"
 	}
 	m.fail("the field %s has the Go type %s, which the generator does not handle", where, t)
