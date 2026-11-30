@@ -91,7 +91,7 @@ var (
 		"session.transcript",
 		"notes.read", "notes.write", "notes.title",
 		"script.write", "script.run", "script.list",
-		"propose.answer", "propose.fix_step", "propose.loop_change",
+		"propose.answer", "propose.value", "propose.fix_step", "propose.loop_change",
 		"request_access", "give_up", "respond",
 	}
 )

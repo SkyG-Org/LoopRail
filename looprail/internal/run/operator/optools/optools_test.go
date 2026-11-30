@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
@@ -21,7 +22,7 @@ func TestNamesAreTheTicketsTools(t *testing.T) {
 		"log.read", "log.search", "log.summary", "log.fix",
 		"repo.list", "repo.read", "repo.git_status", "repo.git_log", "repo.git_diff",
 		"session.transcript", "notes.read", "notes.write", "notes.title", "script.write", "script.run", "script.list",
-		"propose.answer", "propose.fix_step", "propose.loop_change", "request_access", "give_up", "respond",
+		"propose.answer", "propose.value", "propose.fix_step", "propose.loop_change", "request_access", "give_up", "respond",
 	}
 	if got := Names(true); !slices.Equal(got, want) {
 		t.Errorf("Names(true) = %v\nwant %v", got, want)
@@ -526,6 +527,46 @@ func TestProposeTools(t *testing.T) {
 		t.Errorf("journal = %+v", entries)
 	}
 	c.fails("propose.answer", map[string]any{"choice": "retry"})
+}
+
+func TestProposeValueChecksTheValueAgainstTheQuestion(t *testing.T) {
+	f := newFixture(t)
+	c := connect(t, f.runDir)
+	turn := startTurn(t, f.runDir, operator.TurnProposal)
+	folder, _ := operator.Open(f.runDir)
+	q := askhuman.Request{Prompt: "Ship it?", Kind: askhuman.KindConfirm}
+	if err := folder.WriteQuestion(turn.N, q); err != nil {
+		t.Fatal(err)
+	}
+	if msg := c.fails("propose.value", map[string]any{"value": "maybe"}); !strings.Contains(msg, "does not fit this confirm question") {
+		t.Errorf("a value of the wrong shape: %s", msg)
+	}
+	if msg := c.fails("propose.answer", map[string]any{"choice": "retry"}); !strings.Contains(msg, "investigation") {
+		t.Errorf("propose.answer in a proposal turn: %s", msg)
+	}
+	c.call("request_access", map[string]any{"what": "the plan"}, nil)
+	c.call("propose.value", map[string]any{"value": "yes", "text": "ship", "evidence": []string{"the tests pass"}}, nil)
+	if msg := c.fails("propose.value", map[string]any{"value": true}); !strings.Contains(msg, "already ended") {
+		t.Errorf("a second propose.value: %s", msg)
+	}
+	entries := journal(t, f.runDir, turn)
+	if len(entries) != 2 || entries[1].Kind != operator.EntryProposedAnswer || entries[1].Proposed.Value != true ||
+		entries[1].Proposed.Text != "ship" || entries[1].Proposed.Evidence != "the tests pass" {
+		t.Errorf("journal = %+v", entries)
+	}
+
+	turn = startTurn(t, f.runDir, operator.TurnProposal)
+	if err := folder.WriteQuestion(turn.N, q); err != nil {
+		t.Fatal(err)
+	}
+	c.call("give_up", map[string]any{"looked_at": []string{"the log"}}, nil)
+	if entries := journal(t, f.runDir, turn); len(entries) != 1 || entries[0].Kind != operator.EntryGiveUp {
+		t.Errorf("journal = %+v", entries)
+	}
+	startTurn(t, f.runDir, operator.TurnInvestigation)
+	if msg := c.fails("propose.value", map[string]any{"value": true}); !strings.Contains(msg, "proposal") {
+		t.Errorf("propose.value in an investigation: %s", msg)
+	}
 }
 
 func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {

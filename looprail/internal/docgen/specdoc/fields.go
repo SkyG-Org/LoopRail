@@ -190,11 +190,11 @@ var fields = map[string]field{
 	},
 	"operator.budget": {Def: "operator-budget", Desc: "Caps on one turn of the operator. See [Operator budget fields](#operator-budget-fields)."},
 	"operator-budget.max_turn_seconds": {
-		Desc:   "The wall time, in seconds, of one investigation, answer or reflection. Unset, it is 300.",
+		Desc:   "The wall time, in seconds, of one investigation, answer, proposal or reflection. Unset, it is 300.",
 		Schema: map[string]any{"minimum": 1},
 	},
 	"operator-budget.max_tokens_per_investigation": {
-		Desc:   "The tokens one investigation may spend. Unset, it is 200000.",
+		Desc:   "The tokens one investigation or proposal may spend. Unset, it is 200000.",
 		Schema: map[string]any{"minimum": 1},
 	},
 

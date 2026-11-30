@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 )
 
 // TurnKind is what one turn of the operator is for.
@@ -21,9 +23,12 @@ const (
 	TurnAnswer        TurnKind = "answer"
 	TurnReflection    TurnKind = "reflection"
 	TurnStuckCheck    TurnKind = "stuck_check"
+	// TurnProposal proposes an answer to the question a step's agent asks,
+	// which turns/<n>/question.json holds.
+	TurnProposal TurnKind = "proposal"
 )
 
-var turnKinds = []TurnKind{TurnNote, TurnInvestigation, TurnAnswer, TurnReflection, TurnStuckCheck}
+var turnKinds = []TurnKind{TurnNote, TurnInvestigation, TurnAnswer, TurnReflection, TurnStuckCheck, TurnProposal}
 
 func (k TurnKind) check() error {
 	if slices.Contains(turnKinds, k) {
@@ -206,4 +211,32 @@ func ParseLines(b []byte) []TurnLine {
 	}
 	slices.SortFunc(out, func(a, b TurnLine) int { return cmp.Compare(a.N, b.N) })
 	return out
+}
+
+// questionFile is the file of a proposal turn's folder that holds the
+// agent's question, so the tool server checks a proposed value against it.
+const questionFile = "question.json"
+
+// WriteQuestion writes the question a proposal turn n proposes an answer to,
+// its prompt with the secrets hidden.
+func (f *Folder) WriteQuestion(n int, q askhuman.Request) error {
+	q.Prompt = f.hidden(q.Prompt)
+	b, err := json.Marshal(q)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(f.TurnDir(n), questionFile), append(b, '\n'))
+}
+
+// ReadQuestion reads the question of proposal turn n.
+func (f *Folder) ReadQuestion(n int) (askhuman.Request, error) {
+	var q askhuman.Request
+	b, err := os.ReadFile(filepath.Join(f.TurnDir(n), questionFile))
+	if err != nil {
+		return q, fmt.Errorf("turn %d holds no question: %w", n, err)
+	}
+	if err := json.Unmarshal(b, &q); err != nil {
+		return q, fmt.Errorf("%s of turn %d: %w", questionFile, n, err)
+	}
+	return q, nil
 }

@@ -1,0 +1,45 @@
+/* The card of a question a step's agent asks, in #requests: its prompt as
+   Markdown, the files it shows, the operator's proposal, the kind's
+   control and the files a person sends with the answer. */
+.lra-prompt { font-size: .95rem; line-height: 1.5 }
+.lra-prompt > * + * { margin-top: .45rem }
+.lra-prompt h4, .lra-prompt h5, .lra-prompt h6 { font-size: 1rem; font-weight: 700 }
+.lra-prompt pre { padding: .5rem .65rem; font: .85rem/1.45 var(--mono); background: var(--code); border-radius: 3px; overflow-x: auto; white-space: pre-wrap }
+.lra-prompt code { font: .88em var(--mono); background: var(--code); padding: 0 .2rem; border-radius: 2px }
+.lra-prompt ul, .lra-prompt ol { padding-left: 1.4rem }
+.lra-prompt blockquote { padding-left: .7rem; border-left: 3px solid var(--line); color: var(--fg) }
+.lra-prompt a { color: var(--accent); text-underline-offset: 3px }
+
+.lra-files { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; list-style: none }
+.lra-file { display: grid; gap: .2rem; max-width: 16rem; padding: .4rem .55rem; background: var(--bg); border: 1px solid var(--line); border-radius: 3px }
+.lra-preview { display: block; max-width: 100%; max-height: 10rem; object-fit: contain; background: var(--code); border-radius: 2px }
+.lra-flink { display: inline-flex; align-items: center; min-height: 32px; font-weight: 650; color: var(--accent); text-underline-offset: 3px; overflow-wrap: anywhere }
+.lra-fabout { font-size: .78rem; color: var(--muted) }
+
+.lra-proposal { padding: .55rem .7rem; background: color-mix(in srgb, var(--accent) 7%, var(--card)); border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 3px }
+.lra-proposal > * + * { margin-top: .35rem }
+.lra-plead { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--fg) }
+.lra-pvalue { font-weight: 650; white-space: pre-line }
+.lra-pnote, .lra-pwhy { font-size: .88rem; white-space: pre-line }
+.lra-proposal .btn { min-height: 44px }
+
+.lra-choices { margin: 0; padding: 0; border: 0; display: grid; gap: .35rem }
+.lra-choices legend { margin-bottom: .25rem; padding: 0 }
+.lra-checks { display: grid; gap: .3rem; margin-top: .35rem }
+.lra-opt { display: flex; align-items: flex-start; gap: .55rem; min-height: 44px; padding: .45rem .6rem; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; cursor: pointer }
+.lra-opt:hover { border-color: var(--muted) }
+.lra-opt:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.lra-opt input { flex: none; width: 1.1rem; height: 1.1rem; margin-top: .15rem; accent-color: var(--accent) }
+.lra-otext { display: grid; gap: .1rem }
+.lra-olabel { font-weight: 650 }
+.lra-odesc { font-size: .85rem; color: var(--fg) }
+.lra-checks[aria-invalid="true"] { outline: 2px solid var(--fail); outline-offset: 2px; border-radius: 3px }
+
+.lra-uploads { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem }
+.lra-upin { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none }
+.lra-add { min-height: 44px; cursor: pointer }
+.lra-upin:focus-visible + .lra-add { outline: 2px solid var(--accent); outline-offset: 2px }
+.lra-upin:disabled + .lra-add { opacity: .55; cursor: default }
+.lra-sent { display: flex; flex-wrap: wrap; gap: .3rem; padding: 0; list-style: none; font: .82rem var(--mono) }
+.lra-sent li { padding: .1rem .45rem; background: var(--code); border-radius: 3px }
+.lra-sent li::before { content: "↑ "; color: var(--muted) }

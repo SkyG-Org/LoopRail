@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -55,67 +53,25 @@ const stateGet = "get"
 // stateBridge listens, for one session, for the calls its state tool
 // server passes on, and answers each from the unit the session is bound to.
 type stateBridge struct {
-	ln  net.Listener
-	dir string
-	b   *binding
-	wg  sync.WaitGroup
-
-	mu     sync.Mutex
-	conns  map[net.Conn]bool
-	closed bool
+	*socketBridge
+	b *binding
 }
 
-// startStateBridge listens on a socket of its own in a new folder under the
-// temp folder, whose path stays short enough for a socket.
+// startStateBridge listens on a socket of its own, as listenBridge says.
 func startStateBridge(b *binding) (*stateBridge, error) {
-	dir, err := os.MkdirTemp("", "lrs-")
-	if err != nil {
+	sb := &stateBridge{b: b}
+	var err error
+	if sb.socketBridge, err = listenBridge("lrs-", sb.serve); err != nil {
 		return nil, err
 	}
-	ln, err := net.Listen("unix", filepath.Join(dir, "s"))
-	if err != nil {
-		os.RemoveAll(dir)
-		return nil, err
-	}
-	sb := &stateBridge{ln: ln, dir: dir, b: b, conns: map[net.Conn]bool{}}
-	sb.wg.Add(1)
-	go sb.accept()
 	return sb, nil
 }
-
-func (sb *stateBridge) socket() string { return sb.ln.Addr().String() }
 
 // server is the MCP server the harness starts for the session: looprail
 // itself, by self, serving StateToolsCommand on the bridge's socket.
 func (sb *stateBridge) server(self []string) harness.MCPServer {
 	args := append(append([]string{}, self[1:]...), StateToolsCommand, sb.socket())
 	return harness.MCPServer{Name: StateToolsServerName, Command: self[0], Args: args}
-}
-
-func (sb *stateBridge) accept() {
-	defer sb.wg.Done()
-	for {
-		conn, err := sb.ln.Accept()
-		if err != nil {
-			return
-		}
-		sb.mu.Lock()
-		if sb.closed {
-			sb.mu.Unlock()
-			conn.Close()
-			return
-		}
-		sb.conns[conn] = true
-		sb.mu.Unlock()
-		sb.wg.Add(1)
-		go func() {
-			defer sb.wg.Done()
-			sb.serve(conn)
-			sb.mu.Lock()
-			delete(sb.conns, conn)
-			sb.mu.Unlock()
-		}()
-	}
 }
 
 func (sb *stateBridge) serve(conn net.Conn) {
@@ -185,21 +141,6 @@ func declaredNames(decls []spec.StateValue) string {
 		names[i] = d.Name
 	}
 	return strings.Join(names, ", ")
-}
-
-// close stops listening, drops the connections a tool server that
-// outlived its session still holds, waits for the calls in flight and
-// removes the socket's folder.
-func (sb *stateBridge) close() {
-	sb.ln.Close()
-	sb.mu.Lock()
-	sb.closed = true
-	for conn := range sb.conns {
-		conn.Close()
-	}
-	sb.mu.Unlock()
-	sb.wg.Wait()
-	os.RemoveAll(sb.dir)
 }
 
 // StateTools is the client side of the bridge: the state tools a

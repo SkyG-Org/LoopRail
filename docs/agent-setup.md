@@ -211,7 +211,7 @@ A [harness](glossary.md#harness) compacts a long session's conversation by itsel
 
 ## A tool call that waits for a person
 
-A tool such as `ask_human` blocks the agent's turn inside one MCP tool call until a person answers, for minutes or hours. Looprail times nothing inside a turn, so any cap on the call is the harness's own. The `*BlockingTool` [contract tests](checks.md#harness-contract-tests) prove how long each harness lets the call run.
+A tool such as `ask_human` blocks the agent's turn inside one MCP tool call until a person answers, for minutes or hours. Looprail sets no cap of its own, so any cap on the call is the harness's own; on grok its own `ask_human` server answers a call still waiting with `pending` before the cap, as [Agent questions](agent-questions.md#blocking) says. The `*BlockingTool` [contract tests](checks.md#harness-contract-tests) prove how long each harness lets the call run.
 
 | Harness | Its cap on one MCP tool call | What looprail configures | 65-minute run |
 | ------- | ---------------------------- | ------------------------ | ------------- |

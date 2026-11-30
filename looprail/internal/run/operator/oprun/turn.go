@@ -2,6 +2,7 @@ package oprun
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -42,6 +43,8 @@ type turnResult struct {
 	// err is an error of the operator itself, which stops it.
 	err      error
 	response *engine.OperatorResponse
+	// proposal is the answer a proposal turn proposed.
+	proposal *engine.Proposal
 	// turn is the turn's record once it started, and result what it gave.
 	turn   *operator.TurnRecord
 	result string
@@ -91,6 +94,11 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 		return turnResult{err: err}
 	}
 	dir := o.folder.TurnDir(turn.N)
+	if j.request != nil {
+		if err := o.folder.WriteQuestion(turn.N, *j.request); err != nil {
+			return turnResult{err: err}
+		}
+	}
 	text := j.prompt
 	if !s.briefed {
 		text = o.brief() + "\n" + o.digest(j) + "\n" + j.prompt
@@ -185,10 +193,10 @@ func refusedText(calls []harness.Refusal) string {
 	return fmt.Sprintf("the turn asked for %d calls it may not make: %s", len(calls), strings.Join(tools, ", "))
 }
 
-// concluded says the entries hold a respond or a give_up.
+// concluded says the entries hold a respond, a proposed answer or a give_up.
 func concluded(entries []operator.Entry) bool {
 	return slices.ContainsFunc(entries, func(e operator.Entry) bool {
-		return e.Kind == operator.EntryResponse || e.Kind == operator.EntryGiveUp
+		return e.Kind == operator.EntryResponse || e.Kind == operator.EntryGiveUp || e.Kind == operator.EntryProposedAnswer
 	})
 }
 
@@ -210,6 +218,15 @@ func (o *Operator) settle(j *job, res turnResult) turnResult {
 		return res
 	case operator.TurnReflection:
 		res.result = reflectionText(res)
+		return res
+	case operator.TurnProposal:
+		res.proposal = proposed(j.request, res.entries)
+		if res.proposal != nil {
+			res.result = "proposed " + valueText(res.proposal.Value)
+		} else if res.ranOut == nil && !gaveUp {
+			o.emit(engine.OperatorEvent{Kind: engine.OperatorGaveUp, Step: j.step, Item: j.item, Verdict: engine.VerdictGiveUp,
+				Text: "no proposal: the turn ended without one it could use" + journalSoFar(res.entries), Tokens: &res.tokens, Seconds: res.seconds})
+		}
 		return res
 	case operator.TurnInvestigation:
 	default:
@@ -464,6 +481,12 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 			text += ": " + p.Description
 		}
 		return engine.OperatorEvent{Kind: engine.OperatorProposal, Step: t.j.step, Item: t.j.item, Text: hide(text)}, true
+	case operator.EntryProposedAnswer:
+		text := "proposed an answer to the agent's question: " + valueText(e.Proposed.Value)
+		if e.Proposed.Text != "" {
+			text += ", with: " + e.Proposed.Text
+		}
+		return engine.OperatorEvent{Kind: engine.OperatorProposal, Step: t.j.step, Item: t.j.item, Text: hide(text)}, true
 	case operator.EntryGiveUp:
 		text := "no answer"
 		if len(e.GiveUp.WouldHelp) > 0 {
@@ -575,4 +598,13 @@ func (t *transcript) close() {
 	t.flush()
 	t.f.Close()
 	t.f = nil
+}
+
+// valueText is a proposed value as one line of JSON.
+func valueText(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
 }
