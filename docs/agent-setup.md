@@ -4,7 +4,7 @@ This page covers getting each agent backend looprail can prompt working: what to
 
 ## Before any backend
 
-- An `agent` or `agent-gate` [step](glossary.md#step) names a named agent, `agent = { name = "<name>" }`, and the agent's `[[agents.<name>.llm]]` rows name its backend. [Agents](spec/agents.md) sets this out. The inline agent is gone since spec 1.0.0 ([LRP-0031](spec/proposals/0031.md)).
+- An `agent` or `agent-gate` [step](glossary.md#step) names a named agent, `agent = { name = "<name>" }`, and the agent's `[[agents.<name>.llm]]` rows name its backend. [Agents](spec/agents.md) sets this out.
 - A `provider` is a name looprail resolves to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to. looprail calls no backend itself.
 - Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
 - `looprail doctor <looprail>` starts each harness and model the file names, as [doctor](cli.md#doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
@@ -163,7 +163,7 @@ brief = "brief.md"
   - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` on an llm row, as [Harnesses](spec/providers.md#harnesses) says;
   - `command` on an llm row, which replaces the provider's own harness.
 - **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `thinkingmachines/inkling-2-mini`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
-- **A backend looprail called itself.** `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` and `goinfer`, with `endpoint`, `auth_env` and a `.gguf` `model`, are gone since spec 1.0.0 ([LRP-0031](spec/proposals/0031.md)): a row that names one fails with `llm-provider-removed`, and `endpoint` or `auth_env` fails with `llm-field-removed`. Reach the same models through an ACP harness, such as `pi` or `goose`. [Removed providers](spec/providers.md#removed-providers) has the detail.
+- **A local model or another API.** It runs through an ACP harness, `pi` or `goose`, set up in that tool. looprail calls no model itself, and [Removed providers](spec/providers.md#removed-providers) says what a file written for an older spec must change.
 
 ```toml
 [metadata]
