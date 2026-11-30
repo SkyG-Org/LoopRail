@@ -131,7 +131,7 @@ func (p confirmPost) choose(ev *events.Confirm) (map[string]any, []fieldErr) {
 // and what the run finds wrong as its error events say.
 func (w *Web) answerConfirm(rw http.ResponseWriter, r *http.Request, req *request, p post) {
 	if p.Confirm == nil {
-		respond(rw, http.StatusBadRequest, reply{Error: `the confirmation posts {"id": "confirm", "confirm": {"start": true, "inputs": {"name": "text"}}}`})
+		respond(rw, http.StatusBadRequest, reply{Error: takesConfirm})
 		return
 	}
 	choice := events.ConfirmChoice{}
