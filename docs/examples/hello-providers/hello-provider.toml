@@ -1,0 +1,62 @@
+[metadata]
+spec_version = "1.0.0"
+name = "hello-provider"
+description = "One agent backend writes a file under $TMPDIR and reads it back. hello-providers runs it once per backend, pinning that backend's row."
+
+# One row per agent backend docs/agent-setup.md sets up, in its order, each on
+# the harness's default model. A run pins one row with --set @hello
+# llm=<index>, so it never moves on to the next.
+[agents.hello]
+lifetime = "step"
+
+[[agents.hello.llm]]
+provider = "claude"
+
+[[agents.hello.llm]]
+provider = "codex"
+
+[[agents.hello.llm]]
+provider = "grok"
+
+[[agents.hello.llm]]
+provider = "pi"
+
+[[agents.hello.llm]]
+provider = "goose"
+
+[[agents.hello.llm]]
+provider = "cmd"
+command = ["cmd", "acp"]
+
+[[step.hello]]
+kind = "agent"
+description = "The agent writes a file under $TMPDIR, reads it back and says whether the two match."
+agent = { name = "hello" }
+brief = "briefs/hello.md"
+failover = "agent"
+
+[step.hello.outputs]
+wrote = {
+  description = "Whether the agent wrote the file.",
+  schema = { type = "boolean" }
+}
+read_back = {
+  description = "Whether the agent read the file back.",
+  schema = { type = "boolean" }
+}
+matches = {
+  description = "Whether what the agent read is what it wrote.",
+  schema = { type = "boolean" }
+}
+note = {
+  description = "The file's path, or what went wrong.",
+  schema = { type = "string", minLength = 1 }
+}
+
+[[step.verify]]
+kind = "shell"
+description = "Fails with the agent's note unless it wrote the file, read it back and found the two match."
+needs = ["hello"]
+run = [
+  "[ {{ steps.hello.outputs.wrote }}{{ steps.hello.outputs.read_back }}{{ steps.hello.outputs.matches }} = truetruetrue ] || { echo {{ steps.hello.outputs.note }} >&2; exit 1; }"
+]
