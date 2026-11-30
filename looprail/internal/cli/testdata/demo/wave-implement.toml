@@ -1,13 +1,12 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "wave-implement"
 description = "The wave-implement of the wave demo: a dummy planner writes 3 waves of 3, 4 and 2 tasks into this run's folder, next picks the first wave not yet merged, w builds it through wave-tasks.toml, and more sends the run back to next while a wave is left. Then the review sends the run back to pending once."
 
 [inputs.static]
 task = {
-  type = "string",
   description = "The task to implement, as plain text.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.prepare]]
@@ -35,14 +34,19 @@ run = ["sh wave.sh next"]
 
 [step.next.outputs]
 wave = {
-  type = "int",
   description = "The number of the wave that runs now, from 1, or 0 when every wave is merged.",
-  min = 0
+  schema = { type = "integer", minimum = 0 }
 }
 items = {
-  type = "list",
   description = "One item with the wave's number and its tasks as a JSON list, which wave-tasks takes as inputs; empty when every wave is merged.",
-  items = { wave = { type = "int" }, tasks = { type = "string" } }
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["wave", "tasks"],
+      properties = { wave = { type = "integer" }, tasks = { type = "string" } }
+    }
+  }
 }
 
 [[step.w]]

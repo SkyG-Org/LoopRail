@@ -17,6 +17,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -112,20 +113,24 @@ func writeLooprail(t *testing.T, dir, file, text string) string {
 }
 
 func looprailText(name, description, inputs string) string {
-	return "[metadata]\nspec_version = \"0.1.0\"\nname = \"" + name + "\"\ndescription = \"" + description + "\"\n" + inputs +
+	return "[metadata]\nspec_version = \"1.0.0\"\nname = \"" + name + "\"\ndescription = \"" + description + "\"\n" + inputs +
 		"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n"
 }
 
 const releaseInputs = `
 [inputs.static]
-version = { type = "string", description = "The version to release." }
-channel = { type = "enum", values = ["stable", "beta"], default = "stable", description = "Where it goes." }
+version = { description = "The version to release.", schema = { type = "string" } }
+channel = {
+  description = "Where it goes.",
+  schema = { type = "string", enum = ["stable", "beta"] },
+  default = "stable"
+}
 `
 
 func TestAliasesListTheLooprailsWithTheirInputs(t *testing.T) {
 	project, home := t.TempDir(), t.TempDir()
 	release := writeLooprail(t, project, "release.toml", looprailText("release", "Cuts a release.", releaseInputs))
-	writeLooprail(t, project, "bad.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"bad\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
+	writeLooprail(t, project, "bad.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"bad\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
 	writeLooprail(t, home, "tidy.toml", looprailText("tidy up", "Tidies.", ""))
 	h := startAliases(t, project, home, false)
 
@@ -265,7 +270,7 @@ func TestAliasesFollowTheFolder(t *testing.T) {
 	}
 
 	n = h.changed.Load()
-	if err := os.WriteFile(path, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"release\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"release\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	notified("tools/list_changed after the file broke", n)
@@ -345,7 +350,7 @@ func TestAliasNameIsNeverBareOrShared(t *testing.T) {
 
 func TestAliasBrokenProjectFileShadowsHome(t *testing.T) {
 	project, home := t.TempDir(), t.TempDir()
-	broken := writeLooprail(t, project, "release.toml", "[metadata]\nspec_version = \"0.1.0\"\nname = \"release\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
+	broken := writeLooprail(t, project, "release.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"release\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
 	theirs := writeLooprail(t, home, "release.toml", looprailText("release", "Home release.", ""))
 	h := startAliases(t, project, home, false)
 	if got := h.aliasNames(); len(got) != 0 {
@@ -353,5 +358,60 @@ func TestAliasBrokenProjectFileShadowsHome(t *testing.T) {
 	}
 	if log := h.log.String(); !strings.Contains(log, "looprail_release is the tool of "+broken+", so "+theirs+" has none") {
 		t.Errorf("log %q", log)
+	}
+}
+
+func TestAliasInputsAreTheirSchemasWithDescriptionAndDefault(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	writeLooprail(t, project, "mix.toml", looprailText("mix", "Mixes.", `
+[inputs.static]
+channel = { description = "Where it goes.", schema = { type = "string", enum = ["stable", "beta"] } }
+count = { description = "How many.", schema = { type = "integer", minimum = 1, maximum = 9 } }
+dry = { description = "Only show.", schema = { type = "boolean" }, default = false }
+`))
+	h := startAliases(t, project, home, false)
+	tool := h.tools()["looprail_mix"]
+	if tool == nil {
+		t.Fatalf("no tool: %s", h.log.String())
+	}
+	b, _ := json.Marshal(tool.InputSchema)
+	var schema struct {
+		Else       struct{ Required []string }
+		Properties map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(b, &schema); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"channel", "count"}; !reflect.DeepEqual(schema.Else.Required, want) {
+		t.Errorf("required %v, want %v", schema.Else.Required, want)
+	}
+	want := map[string]string{
+		"channel": `{"type":"string","enum":["stable","beta"],"description":"Where it goes."}`,
+		"count":   `{"type":"integer","minimum":1,"maximum":9,"description":"How many."}`,
+		"dry":     `{"type":"boolean","default":false,"description":"Only show."}`,
+	}
+	for name, w := range want {
+		var got, exp any
+		if err := json.Unmarshal(schema.Properties[name], &got); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := json.Unmarshal([]byte(w), &exp); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, exp) {
+			t.Errorf("%s is %s, want %s", name, schema.Properties[name], w)
+		}
+	}
+}
+
+func TestInputSchemaKeepsAnArraySchemaAsWritten(t *testing.T) {
+	table := map[string]any{"type": "array", "items": map[string]any{"type": "string"}}
+	got := inputSchema([]std.Field{{Name: "tags", Description: "Labels.", Schema: table}})
+	prop := got["properties"].(map[string]any)["tags"].(map[string]any)
+	if prop["type"] != "array" || prop["items"] == nil || prop["description"] != "Labels." {
+		t.Errorf("tags %v", prop)
+	}
+	if _, ok := table["description"]; ok {
+		t.Errorf("the field's own schema was changed: %v", table)
 	}
 }

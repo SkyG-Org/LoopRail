@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const opTop = "[metadata]\nspec_version = \"0.3.0\"\nname = \"x\"\n" + shellStep
+const opTop = "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n" + shellStep
 
 func TestAFileWithoutAnOperatorHasNone(t *testing.T) {
 	f, err := parse(t, opTop)
@@ -19,7 +19,7 @@ func TestAFileWithoutAnOperatorHasNone(t *testing.T) {
 }
 
 func TestOperatorDefaults(t *testing.T) {
-	f, err := parse(t, opTop+"\n[operator]\nagent = { provider = \"claude\" }\n")
+	f, err := parse(t, opTop+watcher+"\n[operator]\nagent = { name = \"watcher\" }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,9 +30,6 @@ func TestOperatorDefaults(t *testing.T) {
 	if o.StuckWait() != 30*time.Minute || o.TurnSeconds() != 300 || o.TokensPerInvestigation() != 200000 {
 		t.Errorf("defaults %v, %d, %d", o.StuckWait(), o.TurnSeconds(), o.TokensPerInvestigation())
 	}
-	if len(o.Agent.Command) == 0 {
-		t.Error("an inline agent by provider gets no command, as a step's does")
-	}
 }
 
 func TestOperatorFields(t *testing.T) {
@@ -41,14 +38,14 @@ func TestOperatorFields(t *testing.T) {
 		"x.toml": opTop + `
 [operator]
 enabled = false
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "watcher" }
 brief = "op.md"
 stuck_after = "1h30m"
 
 [operator.budget]
 max_turn_seconds = 60
 max_tokens_per_investigation = 5000
-`,
+` + watcher,
 	})
 	f, err := Load(dir + "/x.toml")
 	if err != nil {
@@ -74,36 +71,26 @@ func TestOperatorRules(t *testing.T) {
 		name, table, field, rule string
 	}{
 		{"no agent", "stuck_after = \"30m\"\n", "operator.agent", "operator-agent-required"},
-		{"agent with neither", "agent = { model = \"opus\" }\n", "operator.agent", "agent-name-or-command"},
-		{"agent both", "agent = { name = \"a\", command = [\"x\"] }\n", "operator.agent", "agent-name-or-command"},
-		{"no such named agent", "agent = { name = \"watcher\" }\n", "operator.agent.name", "agent-name-missing"},
-		{"lifetime on the agent", "agent = { command = [\"x\"], lifetime = \"run\" }\n", "operator.agent.lifetime", "agent-lifetime-on-step"},
-		{"unknown provider", "agent = { provider = \"acme\" }\n", "operator.agent.provider", "agent-provider"},
-		{"missing brief", "agent = { command = [\"x\"] }\nbrief = \"nope.md\"\n", "operator.brief", "brief-read"},
-		{"zero wait", "agent = { command = [\"x\"] }\nstuck_after = \"0s\"\n", "operator.stuck_after", "operator-stuck-after"},
-		{"unlimited wait", "agent = { command = [\"x\"] }\nstuck_after = \"unlimited\"\n", "operator.stuck_after", "operator-stuck-after"},
-		{"not a duration", "agent = { command = [\"x\"] }\nstuck_after = \"soon\"\n", "operator.stuck_after", "operator-stuck-after"},
-		{"turn below 1", "agent = { command = [\"x\"] }\n[operator.budget]\nmax_turn_seconds = 0\n", "operator.budget.max_turn_seconds", "operator-budget-low"},
-		{"tokens below 1", "agent = { command = [\"x\"] }\n[operator.budget]\nmax_tokens_per_investigation = -1\n", "operator.budget.max_tokens_per_investigation", "operator-budget-low"},
-		{"a fraction", "agent = { command = [\"x\"] }\n[operator.budget]\nmax_turn_seconds = 1.5\n", "operator.budget.max_turn_seconds", "whole-number"},
-		{"unknown field", "agent = { command = [\"x\"] }\ntiers = 2\n", "operator.tiers", "unknown-field"},
-		{"unknown budget field", "agent = { command = [\"x\"] }\n[operator.budget]\nmax_notes = 2\n", "operator.budget.max_notes", "unknown-field"},
+		{"agent with no name", "agent = {}\n", "operator.agent.name", "agent-name-required"},
+		{"an inline command", "agent = { command = [\"x\"], model = \"opus\" }\n", "operator.agent.command", "agent-field-removed"},
+		{"an inline model", "agent = { command = [\"x\"], model = \"opus\" }\n", "operator.agent.model", "agent-field-removed"},
+		{"no such named agent", "agent = { name = \"nobody\" }\n", "operator.agent.name", "agent-name-missing"},
+		{"lifetime on the agent", "agent = { name = \"watcher\", lifetime = \"run\" }\n", "operator.agent.lifetime", "agent-lifetime-on-step"},
+		{"an inline provider", "agent = { provider = \"claude\" }\n", "operator.agent.provider", "agent-field-removed"},
+		{"missing brief", "agent = { name = \"watcher\" }\nbrief = \"nope.md\"\n", "operator.brief", "brief-read"},
+		{"zero wait", "agent = { name = \"watcher\" }\nstuck_after = \"0s\"\n", "operator.stuck_after", "operator-stuck-after"},
+		{"unlimited wait", "agent = { name = \"watcher\" }\nstuck_after = \"unlimited\"\n", "operator.stuck_after", "operator-stuck-after"},
+		{"not a duration", "agent = { name = \"watcher\" }\nstuck_after = \"soon\"\n", "operator.stuck_after", "operator-stuck-after"},
+		{"turn below 1", "agent = { name = \"watcher\" }\n[operator.budget]\nmax_turn_seconds = 0\n", "operator.budget.max_turn_seconds", "operator-budget-low"},
+		{"tokens below 1", "agent = { name = \"watcher\" }\n[operator.budget]\nmax_tokens_per_investigation = -1\n", "operator.budget.max_tokens_per_investigation", "operator-budget-low"},
+		{"a fraction", "agent = { name = \"watcher\" }\n[operator.budget]\nmax_turn_seconds = 1.5\n", "operator.budget.max_turn_seconds", "whole-number"},
+		{"unknown field", "agent = { name = \"watcher\" }\ntiers = 2\n", "operator.tiers", "unknown-field"},
+		{"unknown budget field", "agent = { name = \"watcher\" }\n[operator.budget]\nmax_notes = 2\n", "operator.budget.max_notes", "unknown-field"},
 	} {
-		_, err := parse(t, opTop+"\n[operator]\n"+tt.table)
+		_, err := parse(t, opTop+"\n[operator]\n"+tt.table+watcher)
 		errs, ok := err.(Errors)
 		if !ok || !hasError(errs, tt.field, tt.rule) {
 			t.Errorf("%s: %v, want %s from %s", tt.name, err, tt.field, tt.rule)
-		}
-	}
-}
-
-func TestOperatorNeedsSpec030(t *testing.T) {
-	text := strings.Replace(opTop, "0.3.0", "0.2.0", 1) + "\n[operator]\nagent = { command = [\"x\"] }\n\n[operator.budget]\nmax_turn_seconds = 5\n"
-	_, err := parse(t, text)
-	errs, _ := err.(Errors)
-	for _, field := range []string{"operator", "operator.agent", "operator.budget", "operator.budget.max_turn_seconds"} {
-		if !hasError(errs, field, "spec-since") {
-			t.Errorf("%s: no spec-since in %v", field, err)
 		}
 	}
 }
@@ -122,7 +109,7 @@ func TestANamedAgentTheOperatorNamesIsUsed(t *testing.T) {
 func TestAChildLooprailWithAnOperatorLoads(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"parent.toml": opTop + "\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\nlooprail = \"child.toml\"\n",
-		"child.toml":  "[metadata]\nspec_version = \"0.3.0\"\nname = \"child\"\n" + shellStep + watcher + "\n[operator]\nagent = { name = \"watcher\" }\n",
+		"child.toml":  "[metadata]\nspec_version = \"1.0.0\"\nname = \"child\"\n" + shellStep + watcher + "\n[operator]\nagent = { name = \"watcher\" }\n",
 	})
 	f, err := loadWithRuns(t, dir, "parent.toml")
 	if err != nil {
@@ -133,49 +120,28 @@ func TestAChildLooprailWithAnOperatorLoads(t *testing.T) {
 	}
 }
 
-func TestSetReachesTheOperatorsAgent(t *testing.T) {
-	str := func(s string) *string { return &s }
-	inline := opTop + "\n[operator]\nagent = { command = [\"claude-agent-acp\"], model = \"sonnet\" }\n"
-	f, err := parse(t, inline)
+func TestSetCannotChangeTheOperatorsAgent(t *testing.T) {
+	for _, text := range []string{"model=haiku", "command=codex-acp", "model=haiku,command=codex-acp", "idle_limit=10m", "env.TOKEN=x"} {
+		_, err := ParseSet(OperatorSet, text)
+		if err == nil || !strings.Contains(err.Error(), "--set @<agent>") {
+			t.Errorf("%s: %v, want an error that names --set @<agent>", text, err)
+		}
+	}
+	f, err := parse(t, opTop+watcher+"\n[operator]\nagent = { name = \"watcher\" }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	set, err := ParseSet(OperatorSet, "model=haiku,command=codex-acp")
+	if err := f.ApplySets(Sets{OperatorSet: AgentSet{Model: new("haiku")}}); err == nil || !strings.Contains(err.Error(), "--set @<agent>") {
+		t.Errorf("a set of the operator: %v", err)
+	}
+	set, err := ParseSet(AgentPrefix+"watcher", "model=haiku")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.ApplySets(Sets{OperatorSet: set}); err != nil {
-		t.Fatal(err)
+	if err := f.ApplySets(Sets{AgentPrefix + "watcher": set}); err != nil {
+		t.Fatalf("--set @watcher: %v", err)
 	}
-	if a := f.Operator.Agent; a.Model != "haiku" || len(a.Command) != 1 || a.Command[0] != "codex-acp" || f.Operator.Set == nil {
-		t.Errorf("agent %+v, set %v", a, f.Operator.Set)
-	}
-	if err := f.ApplySets(Sets{AllSteps: {Model: str("opus")}}); err == nil {
-		t.Error("'*' on a file with no agent step passes")
-	}
-	if f.Operator.Agent.Model != "haiku" {
-		t.Error("'*' reaches the operator")
-	}
-
-	for _, tt := range []struct{ name, text, set, want string }{
-		{"no operator", opTop, "model=opus", "the looprail has no [operator] table"},
-		{"named agent", opTop + watcher + "\n[operator]\nagent = { name = \"watcher\" }\n", "model=opus", "set them with --set @watcher"},
-	} {
-		f, err := parse(t, tt.text)
-		if err != nil {
-			t.Fatal(err)
-		}
-		set, err := ParseSet(OperatorSet, tt.set)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := f.ApplySets(Sets{OperatorSet: set}); err == nil || !strings.Contains(err.Error(), tt.want) {
-			t.Errorf("%s: %v, want %q", tt.name, err, tt.want)
-		}
-	}
-	for _, text := range []string{"idle_limit=10m", "env.TOKEN=x"} {
-		if _, err := ParseSet(OperatorSet, text); err == nil || !strings.Contains(err.Error(), "takes model and command") {
-			t.Errorf("%s: %v", text, err)
-		}
+	if got := f.Operator.Agent.Name; got != "watcher" {
+		t.Errorf("the operator's agent is %q", got)
 	}
 }

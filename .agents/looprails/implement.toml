@@ -5,26 +5,24 @@
 [metadata]
 name = "Implement Code Change"
 description = "Only implements a coding change and ensures that all deterministic gates are followed"
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true
 
 [inputs.static]
 task = {
-  type = "string",
   description = "What to build or fix.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 worktree = {
-  type = "string",
   description = "The checkout to work in, relative to the directory looprail runs in.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = "."
 }
 feedback = {
-  type = "string",
   description = "What to fix in work already done in the checkout, such as a merge's conflicts or a review's findings; empty implements the task.",
+  schema = { type = "string" },
   default = ""
 }
 
@@ -67,12 +65,18 @@ agent = { name = "operator" }
 # ===============
 #
 [state.failures]
-type = "list"
 description = "The checks and tests that failed, each with its name and its output as its report."
-items = {
-  name = { type = "string" },
-  status = { type = "enum", values = ["passed", "failed"] },
-  report = { type = "string" }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["name", "status", "report"],
+    properties = {
+      name = { type = "string" },
+      status = { type = "string", enum = ["passed", "failed"] },
+      report = { type = "string" }
+    }
+  }
 }
 
 # ===============
@@ -89,13 +93,12 @@ brief = "briefs/implement-code.md"
 idle_limit = "10m"
 outputs = {
   summary = {
-    type = "string",
     description = "What the coder changed and why.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   blocked = {
-    type = "string",
-    description = "What the coder needs from a person and why, or an empty string if the task is unblocked."
+    description = "What the coder needs from a person and why, or an empty string if the task is unblocked.",
+    schema = { type = "string" }
   }
 }
 

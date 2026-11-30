@@ -31,11 +31,11 @@ model = "sonnet"
 agent = { name = "watcher" }
 ```
 
-An inline `agent = { command = [...], model = "..." }` also works, but it is [deprecated](spec/agents.md), and every check and run of it warns, so name an agent.
+The agent is a named agent: `agent = { name = "<name>" }` is all an `[operator]` takes.
 
 - `enabled = false` turns it off again without removing the table.
 - `brief` adds instructions to the default [brief](glossary.md#brief) that ships with looprail. It does not replace it.
-- `--set '[operator]' model=<model>` changes its model for one run, as [Changing a step for one run](running.md#changing-a-step-for-one-run) says.
+- `--set '[operator]'` takes nothing, since the operator runs on a named agent: pin that agent with `--set @<agent>`, as [Changing a step for one run](running.md#changing-a-step-for-one-run) says.
 
 ## What it does on each event
 

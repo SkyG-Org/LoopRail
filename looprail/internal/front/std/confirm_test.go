@@ -13,7 +13,7 @@ import (
 func TestConfirmWaitsForAChoiceItAccepts(t *testing.T) {
 	s, in, out := pipe(t)
 	done := make(chan error, 1)
-	ev := events.Confirm{Event: "confirm", File: "wf.toml", Inputs: []events.ConfirmInput{{Name: "slug", Type: "string", Source: events.SourceRequired}}}
+	ev := events.Confirm{Event: "confirm", File: "wf.toml", Inputs: []events.ConfirmInput{{Name: "slug", Source: events.SourceRequired}}}
 	var tried []events.ConfirmChoice
 	try := func(ch events.ConfirmChoice) []events.Error {
 		tried = append(tried, ch)

@@ -36,31 +36,17 @@
           ]
         }
       ],
-      "description": "An agent sets `name`, for a named agent, or an inline harness by `provider`, `command` or both.",
+      "description": "An agent sets `name`, the named agent it runs on, and nothing else.",
       "properties": {
-        "command": {
-          "description": "An inline harness and its arguments, started afresh for every prompt. `command[0]` is found on `PATH`, and names the agent limit. Needed when neither `name` nor `provider` is set.",
-          "items": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "minItems": 1,
-          "type": "array"
-        },
-        "model": {
-          "description": "The model of an inline harness, as the harness names it in its session's model option: claude-agent-acp offers `default`, `opus`, `fable`, `sonnet` and `haiku`, so an API model id such as `claude-opus-5-5` fails. The step fails when the harness does not offer the model or does not apply it. Unset, the harness's default applies. Only with `provider` or `command`: a named agent's model is in its `llm`.",
-          "type": "string"
-        },
         "name": {
-          "description": "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it. Set `name`, or `provider` and `command`, not both.",
+          "description": "The named agent, an `[agents.<name>]` of this file or of a looprail that runs it.",
           "minLength": 1,
-          "type": "string"
-        },
-        "provider": {
-          "description": "An inline harness by name: one of the file's `[harnesses]`, or a built-in one: `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`). Loading fills in `command` from it, so `command[0]` of that argv names the agent limit: `provider = \"grok\"` counts against `agent.grok`. A `command` set as well wins.",
           "type": "string"
         }
       },
+      "required": [
+        "name"
+      ],
       "type": "object"
     },
     "decision-llm": {
@@ -120,350 +106,27 @@
     },
     "input": {
       "additionalProperties": false,
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "string"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "min": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "enum"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false
-            },
-            "required": [
-              "values"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "bool"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "int"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "float"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        }
-      ],
       "properties": {
         "default": {
-          "description": "The value used when the caller gives none. It must check out against the declaration. An input without one is required.",
-          "type": [
-            "string",
-            "number",
-            "boolean"
-          ]
+          "description": "The value used when the caller gives none. It must pass the `schema`. An input without one is required."
         },
         "description": {
           "description": "One sentence on what the input means. It is shown to whoever passes the input.",
           "pattern": "\\S",
           "type": "string"
         },
-        "max": {
-          "description": "A number's upper bound. Not below `min`.",
-          "type": "number"
-        },
-        "max_length": {
-          "description": "A string's greatest length, in characters. Not below `min_length`.",
-          "type": "integer"
-        },
-        "min": {
-          "description": "A number's lower bound. An int's bounds are whole numbers.",
-          "type": "number"
-        },
-        "min_length": {
-          "description": "A string's least length, in characters.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": {
-          "description": "The input's type. See [Types](#types).",
-          "enum": [
-            "string",
-            "enum",
-            "bool",
-            "int",
-            "float"
-          ],
-          "type": "string"
-        },
-        "values": {
-          "description": "An enum's values. An enum needs them, and only an enum has them.",
-          "items": {
-            "type": "string"
+        "schema": {
+          "$ref": "#/$defs/schema",
+          "description": "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).",
+          "properties": {
+            "description": false
           },
-          "minItems": 1,
-          "type": "array"
-        }
-      },
-      "required": [
-        "type",
-        "description"
-      ],
-      "type": "object"
-    },
-    "item": {
-      "additionalProperties": false,
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "string"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "min": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "enum"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false
-            },
-            "required": [
-              "values"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "bool"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "int"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "float"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "list"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        }
-      ],
-      "properties": {
-        "description": {
-          "description": "What the field holds. Unlike an input's or an output's, it may be left out.",
-          "type": "string"
-        },
-        "items": {
-          "additionalProperties": {
-            "$ref": "#/$defs/item"
-          },
-          "description": "The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load.",
-          "minProperties": 1,
           "type": "object"
-        },
-        "max": {
-          "description": "A number's upper bound. Not below `min`.",
-          "type": "number"
-        },
-        "max_length": {
-          "description": "A string's greatest length, in characters. Not below `min_length`.",
-          "type": "integer"
-        },
-        "min": {
-          "description": "A number's lower bound. An int's bounds are whole numbers.",
-          "type": "number"
-        },
-        "min_length": {
-          "description": "A string's least length, in characters.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": {
-          "description": "The field's type. See [Types](#types).",
-          "enum": [
-            "string",
-            "enum",
-            "bool",
-            "int",
-            "float",
-            "list"
-          ],
-          "type": "string"
-        },
-        "values": {
-          "description": "An enum's values. An enum needs them, and only an enum has them.",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "type": "array"
         }
       },
       "required": [
-        "type"
+        "description",
+        "schema"
       ],
       "type": "object"
     },
@@ -496,11 +159,6 @@
         }
       ],
       "properties": {
-        "auth_env": {
-          "description": "The name of the environment variable that holds the API key. The file never holds the key.",
-          "pattern": "^[A-Z_][A-Z0-9_]*$",
-          "type": "string"
-        },
         "command": {
           "description": "The ACP harness and its arguments, in place of the provider's own.",
           "items": {
@@ -521,17 +179,12 @@
           "description": "Options of the session, such as `effort = \"high\"`, applied when it starts. A harness that does not offer one fails the session, naming it.",
           "type": "object"
         },
-        "endpoint": {
-          "description": "The base URL of an HTTP backend: required for `openai-compatible`, and an override for `openrouter`, `openai`, `openai-compatible`, `ollama` and `commandcode`. Any other provider, an ACP harness among them, takes none.",
-          "pattern": "^https?://",
-          "type": "string"
-        },
         "model": {
-          "description": "The model, as the provider names it; for `goinfer`, the path to a `.gguf` file, absolute or from the step's `cwd`. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family `opus`, `sonnet` or `haiku`. A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins.",
+          "description": "The model, as the harness names it. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family `opus`, `sonnet` or `haiku`. A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins.",
           "type": "string"
         },
         "provider": {
-          "description": "Who runs the model: an ACP harness (`claude`, `codex`, `grok`, `goose` or `pi`, or a `[harnesses.<name>]` of the file), or a backend looprail calls itself (`openrouter`, `openai`, `openai-compatible`, `ollama`, `goinfer` or `commandcode`). With `command`, any name is a label. Set `provider`, `command` or both.",
+          "description": "Who runs the model: an ACP harness, a built-in one (`claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`)) or a `[harnesses.<name>]` of the file. With `command`, any name is a label. `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` and `goinfer` are no longer providers: a row that names one fails, unless the file has a `[harnesses]` table of that name or the row sets `command`. Set `provider`, `command` or both.",
           "type": "string"
         }
       },
@@ -603,190 +256,24 @@
     },
     "output": {
       "additionalProperties": false,
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "string"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "min": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "enum"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false
-            },
-            "required": [
-              "values"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "bool"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "int"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "float"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "items": false,
-              "max_length": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "list"
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "max": false,
-              "max_length": false,
-              "min": false,
-              "min_length": false,
-              "values": false
-            }
-          }
-        }
-      ],
       "properties": {
         "description": {
-          "description": "One sentence on what the output holds. An agent step's prompt shows it beside the output's type. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none.",
+          "description": "One sentence on what the output holds. An agent step's prompt shows it beside the output's schema. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none.",
           "pattern": "\\S",
           "type": "string"
         },
-        "items": {
-          "additionalProperties": {
-            "$ref": "#/$defs/item"
+        "schema": {
+          "$ref": "#/$defs/schema",
+          "description": "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).",
+          "properties": {
+            "description": false
           },
-          "description": "The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load.",
-          "minProperties": 1,
           "type": "object"
-        },
-        "max": {
-          "description": "A number's upper bound. Not below `min`.",
-          "type": "number"
-        },
-        "max_length": {
-          "description": "A string's greatest length, in characters. Not below `min_length`.",
-          "type": "integer"
-        },
-        "min": {
-          "description": "A number's lower bound. An int's bounds are whole numbers.",
-          "type": "number"
-        },
-        "min_length": {
-          "description": "A string's least length, in characters.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": {
-          "description": "The output's type. See [Types](#types).",
-          "enum": [
-            "string",
-            "enum",
-            "bool",
-            "int",
-            "float",
-            "list"
-          ],
-          "type": "string"
-        },
-        "values": {
-          "description": "An enum's values. An enum needs them, and only an enum has them.",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "type": "array"
         }
       },
       "required": [
-        "type",
-        "description"
+        "description",
+        "schema"
       ],
       "type": "object"
     },
@@ -795,7 +282,7 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for; an inline agent is deprecated, so name one. When several overrides match an item, the last one wins."
+          "description": "The agent that replaces the agent of every agent and agent-gate step of the looprail, for the items `match` holds for. When several overrides match an item, the last one wins."
         },
         "match": {
           "additionalProperties": {
@@ -920,12 +407,223 @@
       ],
       "type": "object"
     },
+    "schema": {
+      "additionalProperties": false,
+      "description": "A JSON Schema, draft 2020-12, of the keywords a looprail schema may hold. A keyword that holds a schema holds one that follows these same rules, or `true` or `false`.",
+      "properties": {
+        "$comment": {
+          "type": "string"
+        },
+        "$schema": {
+          "const": "https://json-schema.org/draft/2020-12/schema"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/schema"
+        },
+        "allOf": {
+          "items": {
+            "$ref": "#/$defs/schema"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "anyOf": {
+          "items": {
+            "$ref": "#/$defs/schema"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "const": true,
+        "contains": {
+          "$ref": "#/$defs/schema"
+        },
+        "dependentRequired": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "dependentSchemas": {
+          "additionalProperties": {
+            "$ref": "#/$defs/schema"
+          },
+          "type": "object"
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "else": {
+          "$ref": "#/$defs/schema"
+        },
+        "enum": {
+          "minItems": 1,
+          "type": "array"
+        },
+        "examples": {
+          "type": "array"
+        },
+        "exclusiveMaximum": {
+          "type": "number"
+        },
+        "exclusiveMinimum": {
+          "type": "number"
+        },
+        "if": {
+          "$ref": "#/$defs/schema"
+        },
+        "items": {
+          "$ref": "#/$defs/schema"
+        },
+        "maxContains": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxItems": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxLength": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxProperties": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "minContains": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minItems": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minLength": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minProperties": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "multipleOf": {
+          "type": "number"
+        },
+        "not": {
+          "$ref": "#/$defs/schema"
+        },
+        "oneOf": {
+          "items": {
+            "$ref": "#/$defs/schema"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "patternProperties": {
+          "additionalProperties": {
+            "$ref": "#/$defs/schema"
+          },
+          "type": "object"
+        },
+        "prefixItems": {
+          "items": {
+            "$ref": "#/$defs/schema"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "properties": {
+          "additionalProperties": {
+            "$ref": "#/$defs/schema"
+          },
+          "type": "object"
+        },
+        "propertyNames": {
+          "$ref": "#/$defs/schema"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "required": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "then": {
+          "$ref": "#/$defs/schema"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "enum": [
+                "string",
+                "integer",
+                "number",
+                "boolean",
+                "array",
+                "object"
+              ]
+            },
+            {
+              "items": {
+                "enum": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean",
+                  "array",
+                  "object"
+                ]
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ]
+        },
+        "unevaluatedItems": {
+          "$ref": "#/$defs/schema"
+        },
+        "unevaluatedProperties": {
+          "$ref": "#/$defs/schema"
+        },
+        "uniqueItems": {
+          "type": "boolean"
+        },
+        "writeOnly": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "boolean"
+      ]
+    },
     "state-update": {
       "additionalProperties": false,
       "description": "Which of the step's outputs go into the run's state when it ends. It holds `set`, `append` or both.",
       "properties": {
         "append": {
-          "description": "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+          "description": "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
           "items": {
             "additionalProperties": {
               "type": "string"
@@ -952,68 +650,25 @@
       "description": "One value of the run's state, declared as an output is, which lives for the whole run.",
       "properties": {
         "default": {
-          "description": "The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one.",
-          "type": [
-            "string",
-            "number",
-            "boolean",
-            "array"
-          ]
+          "description": "The value the run starts with, checked against the `schema` when the file loads. Without it the entry starts from the empty value of its `type`: `\"\"`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1."
         },
         "description": {
-          "description": "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value.",
+          "description": "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and schema, without the value.",
           "pattern": "\\S",
           "type": "string"
         },
-        "items": {
-          "additionalProperties": {
-            "$ref": "#/$defs/item"
+        "schema": {
+          "$ref": "#/$defs/schema",
+          "description": "A JSON Schema for the value: a table, or in JSON an object. See [Types](#types).",
+          "properties": {
+            "description": false
           },
-          "description": "The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load.",
-          "minProperties": 1,
           "type": "object"
-        },
-        "max": {
-          "description": "A number's upper bound. Not below `min`.",
-          "type": "number"
-        },
-        "max_length": {
-          "description": "A string's greatest length, in characters. Not below `min_length`.",
-          "type": "integer"
-        },
-        "min": {
-          "description": "A number's lower bound. An int's bounds are whole numbers.",
-          "type": "number"
-        },
-        "min_length": {
-          "description": "A string's least length, in characters.",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "type": {
-          "description": "The value's type. See [Types](#types).",
-          "enum": [
-            "string",
-            "enum",
-            "bool",
-            "int",
-            "float",
-            "list"
-          ],
-          "type": "string"
-        },
-        "values": {
-          "description": "An enum's values. An enum needs them, and only an enum has them.",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "type": "array"
         }
       },
       "required": [
-        "type",
-        "description"
+        "description",
+        "schema"
       ],
       "type": "object"
     },
@@ -1648,7 +1303,7 @@
         },
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The agent the step prompts: a named agent, or an ACP harness written inline, which is deprecated and which the step starts with the model it applies."
+          "description": "The named agent the step prompts, as `{ name = \"<name>\" }`."
         },
         "arguments": {
           "additionalProperties": {},
@@ -1737,7 +1392,7 @@
           "type": "string"
         },
         "for_each": {
-          "description": "One reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
+          "description": "One reference to a list: an `array` output, or another for_each step's `steps.<name>.outputs`. The step runs once per item, the items at the same time, and `{{ each }}` is the item. See [for_each](#for_each).",
           "type": "string"
         },
         "headers": {
@@ -1947,7 +1602,7 @@
       "type": "object"
     }
   },
-  "$id": "https://looprails.skyg.ca/looprail-0.schema.json",
+  "$id": "https://looprails.skyg.ca/looprail-1.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "allOf": [
@@ -2037,7 +1692,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/harness"
       },
-      "description": "Extra ACP harnesses, by name, which an inline agent's or an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file.",
+      "description": "Extra ACP harnesses, by name, which an llm row's `provider` may name, besides the built-in ones. One named like a built-in provider replaces its command in this file.",
       "propertyNames": {
         "pattern": "^[^\"{}]+$"
       },
@@ -2109,7 +1764,7 @@
         },
         "spec_version": {
           "description": "The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions).",
-          "pattern": "^0\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
           "type": "string"
         }
       },
@@ -2125,7 +1780,7 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/agent",
-          "description": "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }` for a named agent, which then counts as used, or an inline agent, which is deprecated. One agent runs every turn."
+          "description": "The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = \"<name>\" }`, a named agent, which then counts as used. One agent runs every turn."
         },
         "brief": {
           "description": "The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is.",

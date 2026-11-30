@@ -3,8 +3,8 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -15,9 +15,10 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 // The requests pane is the page's requests: what the run waits for a
@@ -79,12 +80,14 @@ type requestForm struct {
 	refocused string
 }
 
-// inputField is one input of the form: picked from its values, or typed
-// in a textarea for a string and a textinput for any other type.
+// inputField is one input of the form: picked from its values, or typed in
+// a textarea for a string, an array and an object, and a textinput for any
+// other schema.
 type inputField struct {
-	f    events.Field
-	area *textarea.Model
-	line *textinput.Model
+	f      events.Field
+	schema *schema.Schema
+	area   *textarea.Model
+	line   *textinput.Model
 	// values are what a picked input is picked from, and pick the one
 	// picked, -1 for none.
 	values []string
@@ -107,17 +110,20 @@ func newTextarea() textarea.Model {
 }
 
 func newField(f events.Field) *inputField {
-	in := &inputField{f: f, pick: -1}
+	in := &inputField{f: f, schema: confirm.FieldSchema(f.Schema), pick: -1}
 	def := ""
 	if f.Default != nil {
-		def = fmt.Sprint(f.Default)
+		def = confirm.ValueText(f.Default)
 	}
-	switch {
-	case len(f.Values) > 0:
-		in.values = f.Values
-	case f.Type == "bool":
+	values, enum := in.schema.Values()
+	switch kind := in.schema.Kind(); {
+	case enum:
+		for _, v := range values {
+			in.values = append(in.values, confirm.ValueText(v))
+		}
+	case kind == schema.KindBoolean:
 		in.values = []string{"true", "false"}
-	case f.Type == "string":
+	case kind == schema.KindString, kind == schema.KindArray, kind == schema.KindObject:
 		t := newTextarea()
 		t.Placeholder = def
 		in.area = &t
@@ -225,7 +231,9 @@ func (p *requestsPane) form(r *runmodel.Request) *requestForm {
 }
 
 func sameFields(have []*inputField, want []events.Field) bool {
-	return slices.EqualFunc(have, want, func(in *inputField, f events.Field) bool { return in.f.Name == f.Name && in.f.Type == f.Type })
+	return slices.EqualFunc(have, want, func(in *inputField, f events.Field) bool {
+		return in.f.Name == f.Name && reflect.DeepEqual(in.f.Schema, f.Schema)
+	})
 }
 
 // to moves the keys to the field i, or the button for len(fields).
@@ -456,8 +464,7 @@ func (p *requestsPane) sendInputs(r *runmodel.Request, st *State) tea.Cmd {
 		if text == "" {
 			continue
 		}
-		d := spec.Decl{Type: in.f.Type, Values: in.f.Values, Min: in.f.Min, Max: in.f.Max, MinLength: in.f.MinLength, MaxLength: in.f.MaxLength}
-		v, err := d.FromText(text)
+		v, err := in.schema.FromText(text)
 		if err != nil {
 			f.bad[in.f.Name] = err.Error()
 			if first < 0 {
@@ -653,26 +660,11 @@ func (p *requestsPane) inputsBody(r *runmodel.Request, width int, focused bool) 
 
 // describeField is an input's type and bounds, as the form shows them.
 func describeField(f events.Field) string {
-	parts := []string{f.Type}
-	if len(f.Values) > 0 {
-		parts[0] = "one of " + strings.Join(f.Values, ", ")
-	}
-	if f.MinLength != nil {
-		parts = append(parts, fmt.Sprintf("min_length %v", *f.MinLength))
-	}
-	if f.MaxLength != nil {
-		parts = append(parts, fmt.Sprintf("max_length %v", *f.MaxLength))
-	}
-	if f.Min != nil {
-		parts = append(parts, "min "+strconv.FormatFloat(*f.Min, 'f', -1, 64))
-	}
-	if f.Max != nil {
-		parts = append(parts, "max "+strconv.FormatFloat(*f.Max, 'f', -1, 64))
-	}
+	line := confirm.FieldSchema(f.Schema).Describe()
 	if f.Default != nil {
-		parts = append(parts, fmt.Sprintf("default %v", f.Default))
+		line += ", default " + confirm.ValueText(f.Default)
 	}
-	return strings.Join(parts, ", ")
+	return line
 }
 
 // boxHints are the keys the footer names while the box shows a request of

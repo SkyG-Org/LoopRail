@@ -23,43 +23,37 @@ func doctor(t *testing.T, path string) (int, string, string) {
 	return code, out.String(), errOut.String()
 }
 
+// agentStep is an agent step, named name, that runs the named agent of the
+// same name.
+func agentStep(name string) string {
+	return fmt.Sprintf("\n[[step.%s]]\nkind = \"agent\"\ndescription = \"Runs %s.\"\nagent = { name = %q }\nbrief = \"brief.md\"\n", name, name, name)
+}
+
 func TestDoctor(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	good := agentVector(t, "-models", "small,big")
-	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
+	child := writeChild(t, t.TempDir(), `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [inputs.static]
-slug = { type = "string", description = "The slug." }
-
-[[step.fix]]
-kind = "agent"
-description = "Runs fix."
-agent = { command = %s, model = "big" }
-brief = "brief.md"
-`, good))
+slug = { description = "The slug.", schema = { type = "string" } }
+`+agentStep("fix")+namedAgent("fix", good, "big"))
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "d"
 
 [inputs.static]
-issue = { type = "int", description = "The issue." }
-
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = %s, model = "big" }
-brief = "brief.md"
-
+issue = { description = "The issue.", schema = { type = "integer" } }
+`+agentStep("code")+`
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
-agent = { command = %s, model = "big" }
+agent = { name = "review" }
 brief = "brief.md"
 accept = "ok"
 
@@ -67,10 +61,12 @@ accept = "ok"
 kind = "looprail"
 description = "Runs run."
 looprail = %q
-`, good, good, child)), 0o644)
+`, child)+namedAgent("code", good, "big")+namedAgent("review", good, "big")), 0o644)
 	code, out, errOut := doctor(t, wf)
-	if code != 0 || !strings.Contains(out, "ok    code, review, run/fix: harness ") || !strings.Contains(out, ", model big") {
-		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	for _, want := range []string{"ok    code: agent code llm[0]: harness ", "ok    review: agent review llm[0]: harness ", "ok    run/fix: agent fix llm[0]: harness ", ", model big"} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Fatalf("exit %d, no %q\n%s\n%s", code, want, out, errOut)
+		}
 	}
 }
 
@@ -78,29 +74,11 @@ func TestDoctorFails(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	wf := filepath.Join(dir, "wf.toml")
-	os.WriteFile(wf, []byte(fmt.Sprintf(`
+	os.WriteFile(wf, []byte(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "d"
-
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = %s, model = "huge" }
-brief = "brief.md"
-
-[[step.ok]]
-kind = "agent"
-description = "Runs ok."
-agent = { command = %s }
-brief = "brief.md"
-
-[[step.missing]]
-kind = "agent"
-description = "Runs missing."
-agent = { command = ["looprail-no-such-harness"] }
-brief = "brief.md"
-
+`+agentStep("code")+agentStep("ok")+agentStep("missing")+`
 [[step.file]]
 kind = "decision-model"
 description = "Runs file."
@@ -112,14 +90,14 @@ type = "yes-no"
 
 [[decision-models.triage.llm]]
 provider = "jev"
-`, agentVector(t, "-models", "small,big"), agentVector(t))), 0o644)
+`+namedAgent("code", agentVector(t, "-models", "small,big"), "huge")+namedAgent("ok", agentVector(t), "")+namedAgent("missing", `["looprail-no-such-harness"]`, "")), 0o644)
 	code, out, _ := doctor(t, wf)
 	for _, want := range []string{
-		"FAIL  code: harness ",
+		"FAIL  code: agent code: agent code: no llm row started: llm[0]: ",
 		"model huge is not offered; the harness offers small, big",
-		"ok    ok: harness ",
+		"ok    ok: agent ok llm[0]: harness ",
 		"(its default model)",
-		"FAIL  missing: harness looprail-no-such-harness (its default model): starting looprail-no-such-harness",
+		"FAIL  missing: agent missing: agent missing: no llm row started: llm[0]: looprail-no-such-harness: starting looprail-no-such-harness",
 		"FAIL  file: decision-model provider jev is not implemented",
 	} {
 		if !strings.Contains(out, want) {
@@ -130,7 +108,7 @@ provider = "jev"
 		t.Errorf("exit %d", code)
 	}
 
-	os.WriteFile(wf, []byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"d\"\n[[step.x]]\nkind = \"agent\"\ndescription = \"Runs x.\"\n"), 0o644)
+	os.WriteFile(wf, []byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"d\"\n[[step.x]]\nkind = \"agent\"\ndescription = \"Runs x.\"\n"), 0o644)
 	if code, _, errOut := doctor(t, wf); code != 2 || !strings.Contains(errOut, "step.x.agent: an agent step needs agent") {
 		t.Errorf("invalid file: exit %d, %s", code, errOut)
 	}
@@ -179,7 +157,7 @@ func TestDoctorRowChoice(t *testing.T) {
 	wf := filepath.Join(dir, "wf.toml")
 	writeFile(t, wf, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "d"
 
 [agents.coder]
@@ -269,24 +247,24 @@ func TestDoctorClaudeAgentACP(t *testing.T) {
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "d"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"], model = "looprail-no-such-model" }
+agent = { name = "code" }
 brief = "brief.md"
 
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "review" }
 brief = "brief.md"
 accept = "ok"
-`), 0o644)
+`+namedAgent("code", `["claude-agent-acp"]`, "looprail-no-such-model")+namedAgent("review", `["claude-agent-acp"]`, "sonnet")), 0o644)
 	code, out, errOut := doctor(t, wf)
-	if code != 1 || !strings.Contains(out, "FAIL  code: harness claude-agent-acp, model looprail-no-such-model") || !strings.Contains(out, "ok    review: harness claude-agent-acp, model sonnet") {
+	if code != 1 || !strings.Contains(out, "FAIL  code: agent code: agent code: no llm row started: llm[0]: claude-agent-acp: ") || !strings.Contains(out, "ok    review: agent review llm[0]: harness claude-agent-acp, model sonnet") {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
 	t.Logf("%s", out)

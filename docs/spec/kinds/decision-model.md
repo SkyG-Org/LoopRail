@@ -67,14 +67,14 @@ Each question is written `[step.<name>.questions.<question>]`. Its outputs depen
 
 | Type | Outputs |
 |---|---|
-| `yes-no` | `<question>`, a float from 0 to 1 |
-| `choice` | `<question>`, an enum of its criteria keys, and `<question>_confidence`, a float from 0 to 1 |
-| `score` | `<question>`, a float from 0 to the index of its last level, and `<question>_confidence`, a float from 0 to 1 |
+| `yes-no` | `<question>`, `{ type = "number", minimum = 0, maximum = 1 }` |
+| `choice` | `<question>`, `{ type = "string", enum = [<its criteria keys>] }`, and `<question>_confidence`, `{ type = "number", minimum = 0, maximum = 1 }` |
+| `score` | `<question>`, `{ type = "number", minimum = 0, maximum = <the index of its last level> }`, and `<question>_confidence`, `{ type = "number", minimum = 0, maximum = 1 }` |
 
-With `probabilities = true`, a `choice` or `score` also sets `<question>_probabilities`, a list with one item per answer.
+With `probabilities = true`, a `choice` or `score` also sets `<question>_probabilities`, an `array` with one item per answer.
 
 - A choice's items are `{value, probability}`.
-- A score's items are `{level, probability}`, with `level` an int.
+- A score's items are `{level, probability}`, with `level` `{ type = "integer" }`.
 
 A question may not be named like an output another question sets.
 
@@ -90,13 +90,11 @@ Written as `[step.<name>.questions.<question>]`.
 | `levels` | list of strings |  | [0.1.0](../proposals/0011.md) | A score's levels, lowest first. A score needs them, and only a score has them. At most 10 entries. At least 2 entries. |
 | `probabilities` | true or false |  | [0.1.0](../proposals/0011.md) | Also sets `<question>_probabilities`, how likely each answer is. Only a `choice` or a `score` may set it, to true or to false. |
 
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](../proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](../agents.md) says.
-
 <a id="example-decision-model"></a>**A decision-model step that gives each open issue a category, for an agent to report on.** (`decision-model`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "issue-report"
 description = "Fetches open issues, categorises each, and writes a report."
 
@@ -114,17 +112,13 @@ run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{i
 
 [step.fetch.outputs]
 issues = {
-  type = "list",
   description = "The open issues.",
-  items = {
-    number = {
-      type = "int"
-    },
-    title = {
-      type = "string"
-    },
-    body = {
-      type = "string"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["number", "title", "body"],
+      properties = { number = { type = "integer" }, title = { type = "string" }, body = { type = "string" } }
     }
   }
 }
@@ -155,17 +149,22 @@ kind = "agent"
 description = "An agent writes the report from the categorised issues."
 needs = ["categorise"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "sonnet"
+  name = "claude-sonnet"
 }
 brief = "briefs/report.md"
 
 [step.report.outputs]
 report = {
-  type = "string",
   description = "The report, as Markdown.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
+
+[agents.claude-sonnet]
+lifetime = "step"
+
+[[agents.claude-sonnet.llm]]
+provider = "claude"
+model = "sonnet"
 ```
 
 `briefs/report.md`:

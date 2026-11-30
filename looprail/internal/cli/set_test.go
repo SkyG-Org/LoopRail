@@ -31,17 +31,24 @@ func TestPairSets(t *testing.T) {
 }
 
 func TestParseRunArgsSets(t *testing.T) {
-	opts, err := parseRunArgs([]string{"--set", "*", "model=sonnet", "wf.toml", "--set", "code", "command=codex-acp", "--set", "code", "model=opus"}, os.Stderr)
+	opts, err := parseRunArgs([]string{"--set", "*", "idle_limit=5m", "wf.toml", "--set", "@coder", "command=codex-acp", "--set", "@coder", "model=opus", "--set", "code", "idle_limit=unlimited"}, os.Stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sonnet, opus := "sonnet", "opus"
-	want := spec.Sets{"*": {Model: &sonnet}, "code": {Command: []string{"codex-acp"}, Model: &opus}}
+	five, unlimited, opus := "5m", "unlimited", "opus"
+	want := spec.Sets{"*": {IdleLimit: &five}, "code": {IdleLimit: &unlimited}, "@coder": {Command: []string{"codex-acp"}, Model: &opus}}
 	if !reflect.DeepEqual(opts.sets, want) || opts.path != "wf.toml" {
 		t.Errorf("got %+v", opts)
 	}
 	if _, err := parseRunArgs([]string{"--set", "code", "speed=fast", "wf.toml"}, os.Stderr); err == nil || !strings.Contains(err.Error(), `"speed" is not a key`) {
 		t.Errorf("unknown key: %v", err)
+	}
+	for _, step := range []string{"code", "*", spec.OperatorSet} {
+		for _, text := range []string{"model=sonnet", "command=codex-acp"} {
+			if _, err := parseRunArgs([]string{"--set", step, text, "wf.toml"}, os.Stderr); err == nil || !strings.Contains(err.Error(), "--set @<agent>") {
+				t.Errorf("--set %s %s: %v, want an error that names --set @<agent>", step, text, err)
+			}
+		}
 	}
 }
 
@@ -59,13 +66,13 @@ func TestRunSetReachesTheHarness(t *testing.T) {
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "s"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["looprail-no-such-harness"], model = "huge" }
+agent = { name = "coder" }
 brief = "brief.md"
 env = { RELAY = "file", KEPT = "file", ALSO = "file" }
 
@@ -73,12 +80,12 @@ env = { RELAY = "file", KEPT = "file", ALSO = "file" }
 kind = "shell"
 description = "Runs lint."
 run = ["true"]
-`), 0o644)
+`+namedAgent("coder", `["looprail-no-such-harness"]`, "huge")), 0o644)
 	good := agentVector(t, "-models", "small,big", "-env-file", envFile, "-argv-file", argvFile, "-reply", "{}")
 	sets := writeSetFile(t, `{"*": ["env.RELAY_TOKEN=`+token+`"], "code": ["env.RELAY_URL=http://relay/u/a,b"]}`)
 	run := filepath.Join(t.TempDir(), "run")
 	args := []string{"run", "--std", "--dir", run,
-		"--set", "*", "command=" + good, "--set", "code", "model=big",
+		"--set", "@coder", "command=" + good, "--set", "@coder", "model=big",
 		"--set", "*", "env.RELAY=star", "--set", "*", "env.ALSO=star", "--set", "code", "env.RELAY=http://relay/u/a,b", "--set", "code", "env.NEW=",
 		"--set", "code", "env.RELAY_URL=http://before", "--set-file", sets, "--set", "*", "env.LATER=argv",
 		wf, "{}"}
@@ -115,9 +122,13 @@ run = ["true"]
 		set  []string
 		want string
 	}{
-		{[]string{"nope", "model=big"}, `--set nope: no step is named "nope"; the agent steps are code`},
-		{[]string{"lint", "model=big"}, "--set lint: lint is a shell step; only agent and agent-gate steps take --set"},
+		{[]string{"nope", "idle_limit=1m"}, `--set nope: no step is named "nope"; the agent steps are code`},
+		{[]string{"lint", "idle_limit=1m"}, "--set lint: lint is a shell step; only agent and agent-gate steps take --set"},
 		{[]string{"code", "env.LOOPRAIL_OUTPUTS=/tmp/x"}, "env.LOOPRAIL_OUTPUTS: LOOPRAIL_OUTPUTS is reserved"},
+		{[]string{"code", "model=big"}, "--set code model=big: a step has no model: the named agent it uses holds it; set it with --set @<agent>"},
+		{[]string{"*", "command=codex-acp"}, "a step has no command"},
+		{[]string{spec.OperatorSet, "model=big"}, "the operator runs on a named agent; set its model, provider or command with --set @<agent>"},
+		{[]string{"@nosuch", "model=big"}, `--set @nosuch: no named agent is named "nosuch"; the named agents are coder`},
 	} {
 		var errOut strings.Builder
 		code := Run(context.Background(), append([]string{"run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), "--set"}, append(tt.set, wf, "{}")...), strings.NewReader(""), io.Discard, &errOut)
@@ -130,13 +141,13 @@ run = ["true"]
 func TestRunSetBadKey(t *testing.T) {
 	var errOut strings.Builder
 	code := Run(context.Background(), []string{"run", "--std", "--set", "code", "size=big", "wf.toml"}, strings.NewReader(""), io.Discard, &errOut)
-	if code != 2 || !strings.Contains(errOut.String(), `--set code size=big: "size" is not a key; use model, command, idle_limit or env.<NAME>`) {
+	if code != 2 || !strings.Contains(errOut.String(), `--set code size=big: "size" is not a key; use idle_limit or env.<NAME>`) {
 		t.Errorf("exit %d, stderr %s", code, errOut.String())
 	}
 }
 
 func TestParseSetEnv(t *testing.T) {
-	big := "big"
+	ten := "10m"
 	for _, tt := range []struct {
 		text string
 		want spec.AgentSet
@@ -144,8 +155,7 @@ func TestParseSetEnv(t *testing.T) {
 		{"env.RELAY=http://relay/u/a,b", spec.AgentSet{Env: map[string]string{"RELAY": "http://relay/u/a,b"}}},
 		{"env.EMPTY=", spec.AgentSet{Env: map[string]string{"EMPTY": ""}}},
 		{"env.A=x=y", spec.AgentSet{Env: map[string]string{"A": "x=y"}}},
-		{"model=big,env.A=1", spec.AgentSet{Model: &big, Env: map[string]string{"A": "1"}}},
-		{"command=codex-acp,env.A=1", spec.AgentSet{Command: []string{"codex-acp"}, Env: map[string]string{"A": "1"}}},
+		{"idle_limit=10m,env.A=1", spec.AgentSet{IdleLimit: &ten, Env: map[string]string{"A": "1"}}},
 	} {
 		got, err := spec.ParseSet("code", tt.text)
 		if err != nil || !reflect.DeepEqual(got, tt.want) {
@@ -192,16 +202,16 @@ func TestContinueWithOtherEnvValues(t *testing.T) {
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ck"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.a]]
 kind = "agent"
 description = "Runs a."
-agent = { command = %s }
+agent = { name = "first" }
 brief = "brief.md"
 
 [[step.b]]
@@ -215,9 +225,9 @@ run = ["echo b >> log; if [ ! -f flag ]; then touch flag waiting; sleep 60; fi"]
 kind = "agent"
 description = "Runs c."
 needs = ["b"]
-agent = { command = %s }
+agent = { name = "second" }
 brief = "brief.md"
-`, agentVector(t, "-env-file", first, "-reply", "{}"), agentVector(t, "-env-file", second, "-reply", "{}"))), 0o644)
+%s%s`, namedAgent("first", agentVector(t, "-env-file", first, "-reply", "{}"), ""), namedAgent("second", agentVector(t, "-env-file", second, "-reply", "{}"), ""))), 0o644)
 	work, run := t.TempDir(), filepath.Join(t.TempDir(), "run")
 	b, _ := json.Marshal(map[string]any{"work": work})
 	inputs := string(b)
@@ -299,15 +309,15 @@ func TestRunSetIdleLimit(t *testing.T) {
 	agent := agentVector(t, "-air", "-before", acptest.Script("spawn:b1:shell:sleep 600"), "-reply", "I'll wait for the background notification.")
 	os.WriteFile(wf, []byte(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "s"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = `+agent+` }
+agent = { name = "waiter" }
 brief = "brief.md"
-`), 0o644)
+`+namedAgent("waiter", agent, "")), 0o644)
 	s := start(t, nil, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), "--set", "code", "idle_limit=300ms", wf, "{}")
 	var waiting, failed map[string]any
 	for failed == nil {
@@ -352,14 +362,14 @@ func writeSetFile(t *testing.T, text string) string {
 
 // --set-file and --set apply in the order given, a later one winning.
 func TestSetFileTakesItsPlaceAmongTheSets(t *testing.T) {
-	sets := writeSetFile(t, `{"code": ["env.A=file", "model=file-model"]}`)
+	sets := writeSetFile(t, `{"code": ["env.A=file", "idle_limit=5m"]}`)
 	for _, tt := range []struct {
 		args []string
 		want spec.AgentSet
 	}{
-		{[]string{"--set-file", sets, "--set", "code", "env.A=argv"}, spec.AgentSet{Model: new("file-model"), Env: map[string]string{"A": "argv"}}},
-		{[]string{"--set", "code", "env.A=argv", "--set", "code", "model=argv-model", "--set-file", sets}, spec.AgentSet{Model: new("file-model"), Env: map[string]string{"A": "file"}}},
-		{[]string{"--set-file", sets, "--set-file", writeSetFile(t, `{"code": ["env.B=second"]}`)}, spec.AgentSet{Model: new("file-model"), Env: map[string]string{"A": "file", "B": "second"}}},
+		{[]string{"--set-file", sets, "--set", "code", "env.A=argv"}, spec.AgentSet{IdleLimit: new("5m"), Env: map[string]string{"A": "argv"}}},
+		{[]string{"--set", "code", "env.A=argv", "--set", "code", "idle_limit=6m", "--set-file", sets}, spec.AgentSet{IdleLimit: new("5m"), Env: map[string]string{"A": "file"}}},
+		{[]string{"--set-file", sets, "--set-file", writeSetFile(t, `{"code": ["env.B=second"]}`)}, spec.AgentSet{IdleLimit: new("5m"), Env: map[string]string{"A": "file", "B": "second"}}},
 	} {
 		opts, err := parseRunArgs(append(tt.args, "wf.toml"), io.Discard)
 		if err != nil {
@@ -378,17 +388,17 @@ func TestDoctorAndValidateTakeASetFile(t *testing.T) {
 	wf := filepath.Join(dir, "wf.toml")
 	os.WriteFile(wf, []byte(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "s"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "coder" }
 brief = "brief.md"
 env = { KEPT = "file" }
-`), 0o644)
-	code, r := doctorJSON(t, "--set-file", writeSetFile(t, `{"code": ["env.RELAY=x", "model=big"]}`), wf)
+`+namedAgent("coder", `["claude-agent-acp"]`, "")), 0o644)
+	code, r := doctorJSON(t, "--set-file", writeSetFile(t, `{"code": ["env.RELAY=x"], "@coder": ["model=big"]}`), wf)
 	if s := byField(r["steps"], "step", "code"); code != 0 || fmt.Sprint(s["env"]) != "[KEPT RELAY]" || s["model"] != "big" || s["ok"] != true {
 		t.Errorf("doctor: exit %d, code %v", code, s)
 	}
@@ -398,7 +408,7 @@ env = { KEPT = "file" }
 		t.Errorf("validate: exit %d, stderr %s", code, errOut.String())
 	}
 	errOut.Reset()
-	if code := Run(context.Background(), []string{"validate", "--set-file", writeSetFile(t, `{"nosuch": ["model=x"]}`), wf}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), `no step is named "nosuch"`) {
+	if code := Run(context.Background(), []string{"validate", "--set-file", writeSetFile(t, `{"nosuch": ["idle_limit=1m"]}`), wf}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), `no step is named "nosuch"`) {
 		t.Errorf("validate with an unknown step: exit %d, stderr %s", code, errOut.String())
 	}
 }

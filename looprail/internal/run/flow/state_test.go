@@ -20,17 +20,23 @@ import (
 // one a pass, and the gate sends the run back to the check until none is
 // left.
 const checkFix = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "check-fix"
 
 [state.errors]
-type = "list"
 description = "The check failures not yet fixed."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["file", "message"],
+    properties = { file = { type = "string" }, message = { type = "string" } }
+  }
+}
 
 [state.passes]
-type = "int"
 description = "How many times the check has run."
+schema = { type = "integer" }
 
 [[step.check]]
 kind = "shell"
@@ -118,13 +124,15 @@ func TestTheCheckFixLoopRunsUntilNoErrorIsLeft(t *testing.T) {
 func TestAParentReadsItsChildsState(t *testing.T) {
 	child := strings.Replace(checkFix, `run = ["test -f fixed-a && test -f fixed-b"]`, `run = ["true"]`, 1)
 	dir := writeLooprails(t, map[string]string{"check-fix.toml": child, "release.toml": `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "release"
 
 [state.open_errors]
-type = "list"
 description = "The errors the check-fix run left open."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 
 [[step.child]]
 kind = "looprail"
@@ -160,13 +168,15 @@ run = ["N={{ steps.child.outputs.passes }}; test \"$N\" = 1"]
 
 func TestAChildHandsBackTheStateItEndedWith(t *testing.T) {
 	child := `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "child"
 
 [state.errors]
-type = "list"
 description = "The open errors."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 
 [[step.check]]
 kind = "shell"
@@ -178,13 +188,15 @@ description = "The open errors."
 from = "{{ state.errors }}"
 `
 	dir := writeLooprails(t, map[string]string{"child.toml": child, "parent.toml": `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [state.open_errors]
-type = "list"
 description = "The errors the child left open."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 
 [[step.child]]
 kind = "looprail"
@@ -217,12 +229,12 @@ run = ["F={{ each.file }}; printf 'open_errors+={\"file\": \"%s\"}\\n' \"$F\" >>
 
 func TestContinueKeepsTheStateAndFreshStartsOver(t *testing.T) {
 	dir := writeLooprails(t, map[string]string{"count.toml": `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "count"
 
 [state.passes]
-type = "int"
 description = "How many times a ran."
+schema = { type = "integer" }
 
 [[step.a]]
 kind = "shell"
@@ -313,24 +325,24 @@ func newStateFront() *stateFront {
 
 func TestAFrontHearsEachRunsState(t *testing.T) {
 	dir := writeLooprails(t, map[string]string{"inner.toml": `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "inner"
 
 [state.count]
-type = "int"
 description = "How many times bump ran."
+schema = { type = "integer" }
 
 [[step.bump]]
 kind = "shell"
 description = "Counts."
 run = ["echo count=1 >> $LOOPRAIL_STATE_UPDATES"]
 `, "mid.toml": `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "mid"
 
 [state.tries]
-type = "int"
 description = "Never changed."
+schema = { type = "integer" }
 
 [[step.checks]]
 kind = "looprail"
@@ -346,19 +358,25 @@ accept_exit = [0]
 on_fail = "checks"
 max_loops = 3
 `, "top.toml": `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "top"
 
 [state.rounds]
-type = "int"
 description = "How many rounds ran."
+schema = { type = "integer" }
 
 [[step.list]]
 kind = "shell"
 description = "Lists the tickets."
 run = ["echo rounds=1 >> $LOOPRAIL_STATE_UPDATES; printf '{\"items\":[{\"n\":7}]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-items = { type = "list", description = "The tickets.", items = { n = { type = "int" } } }
+items = {
+  description = "The tickets.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["n"], properties = { n = { type = "integer" } } }
+  }
+}
 
 [[step.ticket]]
 kind = "looprail"
@@ -437,12 +455,12 @@ for_each = "{{ steps.list.outputs.items }}"
 
 func TestAContinuedRunsFirstStateIsTheKeptOne(t *testing.T) {
 	dir := writeLooprails(t, map[string]string{"count.toml": `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "count"
 
 [state.passes]
-type = "int"
 description = "How many times a ran."
+schema = { type = "integer" }
 
 [[step.a]]
 kind = "shell"
@@ -489,13 +507,15 @@ spec_version = "` + spec.Version + `"
 name = "finder"
 
 [inputs.static.name]
-type = "string"
 description = "What to check."
+schema = { type = "string" }
 
 [state.errors]
-type = "list"
 description = "The errors found."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 
 [[step.check]]
 kind = "shell"
@@ -518,13 +538,15 @@ spec_version = "` + spec.Version + `"
 name = "mid"
 
 [inputs.static.name]
-type = "string"
 description = "What to check."
+schema = { type = "string" }
 
 [state.found]
-type = "list"
 description = "What the finders found."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 
 [[step.first]]
 kind = "looprail"
@@ -547,16 +569,24 @@ spec_version = "` + spec.Version + `"
 name = "top"
 
 [state.all]
-type = "list"
 description = "Every error found."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 
 [[step.list]]
 kind = "shell"
 description = "Lists the names."
 run = ["echo '{\"names\": [{\"name\": \"a\"}, {\"name\": \"b\"}, {\"name\": \"c\"}]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-names = { type = "list", description = "The names.", items = { name = { type = "string" } } }
+names = {
+  description = "The names.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["name"], properties = { name = { type = "string" } } }
+  }
+}
 
 [[step.each]]
 kind = "looprail"
@@ -600,13 +630,15 @@ spec_version = "` + spec.Version + `"
 name = "parent"
 
 [inputs.static.name]
-type = "string"
 description = "What to check."
+schema = { type = "string" }
 
 [state.found]
-type = "list"
 description = "What the finder found."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 
 [[step.find]]
 kind = "looprail"

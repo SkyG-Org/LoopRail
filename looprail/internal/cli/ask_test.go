@@ -111,17 +111,18 @@ func TestAskAndReflectOnARunAndAfterIt(t *testing.T) {
 	path := filepath.Join(project, "flaky.toml")
 	writeFile(t, path, fmt.Sprintf(`
 [metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "flaky"
 
 [operator]
-agent = { command = %s }
+agent = { name = "watcher" }
 
 [[step.ci]]
 kind = "shell"
 description = "Fails the first time."
 run = ["if [ -f %[2]s/tried ]; then touch %[2]s/passed; else touch %[2]s/tried; exit 1; fi"]
-`, agentVector(t, "-play", plays, "-log", log), work))
+%[1]s
+`, namedAgent("watcher", agentVector(t, "-play", plays, "-log", log), ""), work))
 	_, wait := runInAnotherAt(t, dir, project, path)
 	waitOpen(t, dir, 1)
 
@@ -190,7 +191,7 @@ run = ["if [ -f %[2]s/tried ]; then touch %[2]s/passed; else touch %[2]s/tried; 
 func TestAskAndReflectNeedAnOperator(t *testing.T) {
 	dir, _, wait := runInAnother(t, `
 [metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "plain"
 
 [[step.a]]
@@ -258,17 +259,17 @@ func TestMCPAskOperatorAndReflect(t *testing.T) {
 	acptest.WritePlays(t, plays, acptest.Plays{})
 	writeProjectLooprail(t, project, "op.toml", fmt.Sprintf(`
 [metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "op"
 
 [operator]
-agent = { command = %s }
+agent = { name = "watcher" }
 
 [[step.approve]]
 kind = "human"
 description = "Asks for approval."
 ask = "Ship it?"
-`, agentVector(t, "-play", plays, "-log", log)))
+%s`, namedAgent("watcher", agentVector(t, "-play", plays, "-log", log), "")))
 	h := startMCP(t, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/op.toml"})
 	const reflection = "# Reflection\n\nThe run asked once and passed.\n"
@@ -331,17 +332,17 @@ func TestAskGoesToTheRepliesOfARunner(t *testing.T) {
 	path := filepath.Join(project, "fails.toml")
 	writeFile(t, path, fmt.Sprintf(`
 [metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "fails"
 
 [operator]
-agent = { command = %s }
+agent = { name = "watcher" }
 
 [[step.ci]]
 kind = "shell"
 description = "Fails."
 run = ["exit 1"]
-`, agentVector(t, "-play", plays, "-log", log)))
+%s`, namedAgent("watcher", agentVector(t, "-play", plays, "-log", log), "")))
 	_, wait := runInAnotherAt(t, dir, project, path)
 	waitOpen(t, dir, 1)
 	if !rundir.RunnerRuns(dir) {

@@ -16,13 +16,13 @@ import (
 
 const goodLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "good"
 description = "Says hello."
 
 [inputs.static]
-who = { type = "string", description = "Who to greet.", min_length = 1 }
-loud = { type = "bool", description = "Whether to shout.", default = false }
+who = { description = "Who to greet.", schema = { type = "string", minLength = 1 } }
+loud = { description = "Whether to shout.", schema = { type = "boolean" }, default = false }
 
 [[step.hello]]
 kind = "shell"
@@ -104,9 +104,9 @@ func TestValidateNamesAMissingDescription(t *testing.T) {
 func TestValidateReportsAChildsError(t *testing.T) {
 	dir := t.TempDir()
 	child := filepath.Join(dir, "child.toml")
-	writeFile(t, child, "[metadata]\nspec_version = \"0.1.0\"\ndescription = \"no name\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
+	writeFile(t, child, "[metadata]\nspec_version = \"1.0.0\"\ndescription = \"no name\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
 	wf := filepath.Join(dir, "parent.toml")
-	writeFile(t, wf, "[metadata]\nspec_version = \"0.1.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = "+strconv.Quote(relative(t, child))+"\n")
+	writeFile(t, wf, "[metadata]\nspec_version = \"1.0.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = "+strconv.Quote(relative(t, child))+"\n")
 	code, out, _ := runCLI(t, "validate", wf)
 	if code != 2 || !strings.Contains(out, ".looprail: ") || !strings.Contains(out, "\nmetadata.name: is required") {
 		t.Errorf("exit %d, out %q", code, out)

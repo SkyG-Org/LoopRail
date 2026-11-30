@@ -157,8 +157,8 @@ func initialState(f *spec.File, resume *Checkpoint) map[string]any {
 		if !ok {
 			continue
 		}
-		if v, err := sv.Check(kept); err == nil {
-			st[sv.Name] = spec.Normalize(v)
+		if v, err := sv.Schema.Check(kept); err == nil {
+			st[sv.Name] = v
 		}
 	}
 	return st

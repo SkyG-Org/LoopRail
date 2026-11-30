@@ -57,7 +57,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 `
 
 func TestAStepSessionTakesTheOnFailRetry(t *testing.T) {
@@ -67,21 +67,21 @@ func TestAStepSessionTakesTheOnFailRetry(t *testing.T) {
 kind = "agent-gate"
 description = "Runs review."
 needs = ["code"]
-agent = { command = %REVIEW }
+agent = { name = "review" }
 brief = "brief.md"
 accept = "ok"
 on_fail = "code"
 max_loops = 1
-`, map[string][]string{
+`+reviewAgent, map[string][]string{
 		"CODE":   {"-reply", `{"message":"fixed it"}`},
 		"REVIEW": {"-calls", filepath.Join(dir, "reviews"), "-replies", `{"verdict":"no"}` + acptest.ReplySeparator + `{"verdict":"ok"}`},
 	}, nil)
 	if st := r.st.get("review"); r.code != 0 || st.Status != engine.Passed || !st.Accepted {
 		t.Fatalf("exit %d, review %+v\n%s", r.code, st, r.output)
 	}
-	// The coder opens one session and the review, inline, one per run.
-	if got := count(r.calls, "session/new"); got != 3 {
-		t.Errorf("%d session/new, want 1 for the coder and 2 for the review: %q", got, r.calls)
+	// The coder and the review each open one session, kept through the on_fail loop.
+	if got := count(r.calls, "session/new"); got != 2 {
+		t.Errorf("%d session/new, want 1 for the coder and 1 for the review: %q", got, r.calls)
 	}
 	if got := count(r.calls, "session/prompt"); got != 4 {
 		t.Errorf("%d session/prompt, want 2 for the coder and 2 for the review: %q", got, r.calls)
@@ -106,26 +106,6 @@ func TestARetryGoesIntoTheStepSession(t *testing.T) {
 	last := r.prompts[len(r.prompts)-1]
 	if !strings.Contains(last, failedMarker) || !strings.Contains(last, "A person reviewed the failure and says: End with the message field.") {
 		t.Errorf("the retry's prompt:\n%s", last)
-	}
-}
-
-func TestAnInlineAgentGetsASessionPerStep(t *testing.T) {
-	r := runSessions(t, `
-[[step.one]]
-kind = "agent"
-description = "Runs one."
-agent = { command = %CODE }
-brief = "brief.md"
-
-[[step.two]]
-kind = "agent"
-description = "Runs two."
-needs = ["one"]
-agent = { command = %CODE }
-brief = "brief.md"
-`, map[string][]string{"CODE": {"-reply", `{}`}}, nil)
-	if r.code != 0 || !slices.Equal(r.calls, []string{"session/new", "session/prompt", "session/new", "session/prompt"}) {
-		t.Fatalf("exit %d, calls %q\n%s", r.code, r.calls, r.output)
 	}
 }
 
@@ -159,7 +139,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.docs.outputs]
-done = { type = "string", description = "The done." }
+done = { description = "The done.", schema = { type = "string" } }
 `, map[string][]string{"CODE": {"-calls", calls, "-replies", strings.Join([]string{`{"message":"a"}`, `{"message":"a"}`, `{"done":"b"}`}, acptest.ReplySeparator)}}, nil)
 	if st := r.st.get("docs"); r.code != 0 || st.Status != engine.Passed || st.Outputs["done"] != "b" {
 		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)

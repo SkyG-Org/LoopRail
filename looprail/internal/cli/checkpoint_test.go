@@ -17,11 +17,11 @@ import (
 
 const checkpointLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ck"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.a]]
 kind = "shell"
@@ -30,7 +30,7 @@ cwd = "{{ inputs.work }}"
 run = ["echo a >> log", "echo first=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
-first = { type = "int", description = "The first." }
+first = { description = "The first.", schema = { type = "integer" } }
 
 [[step.b]]
 kind = "shell"
@@ -44,7 +44,7 @@ run = [
 ]
 
 [step.b.outputs]
-x = { type = "string", description = "The x." }
+x = { description = "The x.", schema = { type = "string" } }
 `
 
 type stopped struct {
@@ -183,11 +183,11 @@ func TestContinueSkipsFinishedCommands(t *testing.T) {
 func TestContinueForEachAtFirstUnfinishedItem(t *testing.T) {
 	sp := stopMidway(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [limits.shell]
 max_parallel = 1
@@ -198,7 +198,7 @@ description = "Runs list."
 run = ["""echo '{"items":[1,2,3]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
-items = { type = "list", description = "The items." }
+items = { description = "The items.", schema = { type = "array" } }
 
 [[step.each]]
 kind = "shell"
@@ -266,7 +266,7 @@ func TestContinueRefusedWhenTheRunDiffers(t *testing.T) {
 	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	refused(sp.inputs, "the looprail changed from spec 0.0.1 to 0.1.0 since the checkpoint")
+	refused(sp.inputs, "the looprail changed from spec 0.0.1 to 1.0.0 since the checkpoint")
 
 	if got := readLog(t, filepath.Join(sp.work, "log")); got != "a\nb0\nb1\n" {
 		t.Errorf("log %q", got)

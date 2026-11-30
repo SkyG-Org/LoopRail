@@ -240,12 +240,12 @@ func TestDetachLeavesTheRunGoing(t *testing.T) {
 func TestDetachFailsOnMissingInputs(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "needs"
 
 [inputs.static.slug]
-type = "string"
 description = "A slug."
+schema = { type = "string" }
 
 [[step.write]]
 kind = "shell"

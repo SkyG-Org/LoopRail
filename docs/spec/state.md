@@ -12,33 +12,27 @@ Written as `[state.<name>]`. One value of the run's state, declared as an output
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `type` | string | yes | [0.5.0](proposals/0029.md) | The value's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
-| `description` | string | yes | [0.5.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's name and type, without the value. Must not be blank. |
-| `default` | a value of the declared type |  | [0.5.0](proposals/0029.md) | The value the run starts with, checked against the declaration when the file loads. Without it a `string` starts empty, a `bool` as `false`, an `int` as `0`, a `float` as `0.0` and a `list` empty. An `enum` needs one. |
-| `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
-| `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
-| `max_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's greatest length, in characters. Not below `min_length`. |
-| `min` | number |  | [0.1.0](proposals/0005.md) | A number's lower bound. An int's bounds are whole numbers. |
-| `max` | number |  | [0.1.0](proposals/0005.md) | A number's upper bound. Not below `min`. |
-| `items` | table of `<field>` to [item field](outputs.md#item-field-fields) |  | [0.1.0](proposals/0005.md) | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
-
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](agents.md) says.
+| `description` | string | yes | [0.5.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's name and schema, without the value. Must not be blank. |
+| `default` | any value |  | [0.5.0](proposals/0029.md) | The value the run starts with, checked against the `schema` when the file loads. Without it the entry starts from the empty value of its `type`: `""`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1. |
+| `schema` | table, a JSON Schema | yes | [1.0.0](proposals/0031.md) | A JSON Schema for the value: a table, or in JSON an object. See [Types](types.md). |
 
 <a id="example-state"></a>**A check that keeps the errors it finds, an agent that fixes them and clears what it fixed, and a gate that reads the state and sends the run back to the check until none is left. The file hands the errors still open back to a looprail step that runs it.** (`state`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "check-fix"
 
 [state.errors]
-type = "list"
 description = "The check failures not yet fixed."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+}
 
 [state.passes]
-type = "int"
 description = "How many times the check has run."
+schema = { type = "integer" }
 
 [[step.check]]
 kind = "shell"
@@ -53,7 +47,7 @@ run = [
 kind = "agent"
 description = "Fixes the open errors."
 needs = ["check"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "briefs/fix.md"
 
 [[step.clean]]
@@ -68,6 +62,12 @@ max_loops = 5
 [outputs.errors]
 description = "The errors still open when the run ended."
 from = "{{ state.errors }}"
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `briefs/fix.md`:
@@ -76,23 +76,24 @@ from = "{{ state.errors }}"
 Read errors with state_get, fix each one, and set errors with state_set to the ones you could not fix.
 ```
 
-<a id="example-state-defaults"></a>**Defaults. An enum needs one; the other types start empty without it. A `when` compares an enum against its values, and a `for_each` over a list knows its items' fields.** (`state-defaults`) Loads.
+<a id="example-state-defaults"></a>**Defaults. A schema with no empty value needs one; the others start empty without it. A `when` compares an enum against its values, and a `for_each` over a list knows its items' fields.** (`state-defaults`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "review"
 
 [state.mode]
-type = "enum"
 description = "How hard to review."
-values = ["quick", "deep"]
+schema = { type = "string", enum = ["quick", "deep"] }
 default = "quick"
 
 [state.todo]
-type = "list"
 description = "The files left to review."
-items = { path = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
+}
 default = [{ path = "main.go" }]
 
 [[step.review]]
@@ -106,15 +107,14 @@ run = ["review {{ each.path }}"]
 ## Reading the state
 
 - `{{ state.<name> }}` is a reference wherever a step's reference may stand: in a brief, a `run` entry, `when`, `for_each` and a request field. It always has a value, so it never skips a step the way a reference with no value does.
-- The reference takes the type of the declaration: a `when` that compares an enum is checked against its `values`, and a `for_each` over a list gets its `items`.
+- The reference takes the type of the declaration: a `when` that compares a value whose schema has `enum` or `const` is checked against them, and a `for_each` over an `array` gets its `items`.
 - A step reads the state as it was when the step started, with its own changes on top. What another step changes while it runs is seen by the steps that start after the change.
 
 ## Changing the state
 
 Only agent and shell steps change the state while they run. Any step may also put its outputs into it when it ends: see [State from outputs](#state-from-outputs). A change either sets a value or appends entries to a list. Each is checked against its declaration first, and a change that fails changes nothing.
 
-- **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list. A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again. The prompt names each value with its type and description, but does not hold the value: the agent reads one with `state_get` when it needs it, so a long value, such as a ticket's text, adds nothing to the prompt. A session over HTTP or on a local model gets no tools, so it reads the state only through its brief.
-- **Shell.** `$LOOPRAIL_STATE` names a file holding the state as one JSON object, written when the step starts. `$LOOPRAIL_STATE_UPDATES` names a file, empty when the step starts, that the commands write to: `KEY=value` sets a value, `KEY+=value` appends one entry to a list, and a list or an appended entry is JSON. After each entry of `run` that exits 0, looprail applies the lines in order, empties the file and writes `$LOOPRAIL_STATE` again, so the next entry, its `{{ state.<name> }}` references and the steps that start after it see the change. A line that fails the check fails the step at that entry, naming the line, the state and the rule.
+- **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list. A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again. The prompt names each value with its type and description, but does not hold the value: the agent reads one with `state_get` when it needs it, so a long value, such as a ticket's text, adds nothing to the prompt.- **Shell.** `$LOOPRAIL_STATE` names a file holding the state as one JSON object, written when the step starts. `$LOOPRAIL_STATE_UPDATES` names a file, empty when the step starts, that the commands write to: `KEY=value` sets a value, `KEY+=value` appends one entry to a list, and a list or an appended entry is JSON. After each entry of `run` that exits 0, looprail applies the lines in order, empties the file and writes `$LOOPRAIL_STATE` again, so the next entry, its `{{ state.<name> }}` references and the steps that start after it see the change. A line that fails the check fails the step at that entry, naming the line, the state and the rule.
 - **Gates** read the state and do not change it while they run: an agent-gate gets no state tools, and a shell-gate gets `$LOOPRAIL_STATE` but no `$LOOPRAIL_STATE_UPDATES`. Other kinds read it through references only.
 - Changes apply in the order they reach the run. Two steps that set the same value at once leave the last one's, and two that append to the same list leave both their entries.
 
@@ -125,12 +125,12 @@ A file with no `[state]` runs as it always has: its agent sessions get no state 
 A step of any kind may put its outputs into the state when it ends, with `state_update`. It is the file's author moving a checked output, so a gate, a person's answer, an api call, a decision model and a looprail step may have one too.
 
 - **`set`** replaces a state's value with an output's, as `set = { findings = "{{ outputs.findings }}" }`. Both need the same type.
-- **`append`** is a list of such tables, each adding its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state, each with another output.
+- **`append`** is a list of such tables, each adding its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state, each with another output.
 - **Order.** `set` first, then the entries of `append` in the order written. A state named in both starts from the output `set` gives it and grows by each entry after.
 - **`{{ outputs.<output> }}`** names an output of the step itself: one it declares, or one its kind sets, such as `answer`, `verdict`, `status_code`, `body`, `text` or a question's. A looprail step's outputs are the `[outputs]` of the looprail it runs, and it updates the state of the file it is written in. The reference is valid only in `state_update`; a step still reads another step's output as `{{ steps.<name>.outputs.<output> }}`.
 - **When.** An update is applied when the step ends with a value for its output, before any step that needs it starts and before `on_fail` sends the run back, so the step the run returns to reads the new state. A gate that rejects applies its updates too, whether it fails or sends its rejection ahead. A looprail step that fails applies those of its outputs that have a value; one taken from the child's state always has one. Any other step that fails, and a skipped one, changes nothing.
 - **Each time.** A step applies its updates each time it runs: again after `on_fail` or a person's `retry` runs it again, and once, for the last attempt, when `retries` runs it more than once. A for_each step applies them item by item, in item order, once every item has ended, so it may only `append`.
-- **Checked at load:** the state, the output, their types, the fields the state's `items` declare and the `values` of an enum. **When applied:** the value against the state's declaration, its bounds, and the items of a list that declares none. A value that fails changes nothing and fails the step, naming the update, the state and the rule it broke. A gate it happens to then fails rather than rejects.
+- **Checked at load:** the state, the output, their types, the `properties` of the state's `items` and the `enum` of a string. **When applied:** the value against the state's whole `schema`. A value that fails changes nothing and fails the step, naming the update, the state and the rule it broke. A gate it happens to then fails rather than rejects.
 
 ### State update fields
 
@@ -139,24 +139,26 @@ Written as `state_update = { ... }`, on a step of any kind. Which of the step's 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `set` | table of `<state>` to string |  | [0.6.0](proposals/0032.md) | A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with nothing around it. The output's value replaces the state's, so both have the same type. A step with `for_each` may not set it, since each item would replace the last. Must not be empty. |
-| `append` | list of table of `<state>` to string |  | [0.6.0](proposals/0032.md) | Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to a `list` state: a `list` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state. Must not be empty. Each entry: must not be empty. |
+| `append` | list of table of `<state>` to string |  | [0.6.0](proposals/0032.md) | Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state. Must not be empty. Each entry: must not be empty. |
 
 <a id="example-state-from-a-looprail"></a>**A parent that runs the checks as a looprail, keeps what failed in the state, and sends the run back to the coder until nothing does. A round with no failure sets the list empty, so the gate passes.** (`state-from-a-looprail`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "fix-until-green"
 
 [state.failures]
-type = "list"
 description = "The checks that failed in the last round."
-items = { name = { type = "string" }, report = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["name", "report"], properties = { name = { type = "string" }, report = { type = "string" } } }
+}
 
 [[step.code]]
 kind = "agent"
 description = "Implements the task, or fixes the failures."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "claude" }
 brief = "code.md"
 
 [[step.checks]]
@@ -176,13 +178,19 @@ run = ["test \"$(jq '.failures | length' $LOOPRAIL_STATE)\" = 0"]
 accept_exit = [0]
 on_fail = "code"
 max_loops = 100
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `checks.toml`:
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "checks"
 
 [[step.check]]
@@ -191,7 +199,13 @@ description = "Runs every check."
 run = ["./checks.sh --json > $LOOPRAIL_OUTPUTS"]
 
 [step.check.outputs]
-failures = { type = "list", description = "The checks that failed.", items = { name = { type = "string" }, report = { type = "string" } } }
+failures = {
+  description = "The checks that failed.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["name", "report"], properties = { name = { type = "string" }, report = { type = "string" } } }
+  }
+}
 
 [outputs.failures]
 description = "The checks that failed."
@@ -208,13 +222,15 @@ Implement the task. Read failures with state_get, and fix each one.
 
 ```toml
 [metadata]
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 name = "lint-all"
 
 [state.problems]
-type = "list"
 description = "Every problem the linters found."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+}
 
 [[step.list]]
 kind = "shell"
@@ -222,7 +238,13 @@ description = "Lists the packages."
 run = ["./packages.sh > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
-packages = { type = "list", description = "The packages.", items = { path = { type = "string" } } }
+packages = {
+  description = "The packages.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
+  }
+}
 
 [[step.lint]]
 kind = "shell"
@@ -238,8 +260,20 @@ state_update = {
 }
 
 [step.lint.outputs]
-errors = { type = "list", description = "The errors in this package.", items = { file = { type = "string" }, message = { type = "string" } } }
-warnings = { type = "list", description = "The warnings in this package.", items = { file = { type = "string" }, message = { type = "string" } } }
+errors = {
+  description = "The errors in this package.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+  }
+}
+warnings = {
+  description = "The warnings in this package.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+  }
+}
 ```
 
 ## State across runs and looprails

@@ -30,15 +30,14 @@ End your reply with a JSON object whose `verdict` is `clean` when you found noth
 <!-- BEGIN generated file examples/implement-review/implement-review.toml -->
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "implement-review"
 description = "Clears what an earlier run left, then a coder implements a task, checks send failures back to it, a reviewer sends must-fix findings back once, and then a person decides."
 
 [inputs.static]
 task = {
-  type = "string",
   description = "What to build or fix.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 # One coder session for the whole run: when a check or the review sends the
@@ -69,9 +68,8 @@ brief = "briefs/code.md"
 
 [step.code.outputs]
 summary = {
-  type = "string",
   description = "What the coder changed and why.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.checks]]

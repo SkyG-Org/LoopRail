@@ -118,12 +118,12 @@ func exitOf(t *testing.T, code chan int, term *terminal, stderr *lockedBuffer) i
 
 const flakyLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "flaky"
 
 [inputs.static]
-word = { type = "string", description = "A word." }
-work = { type = "string", description = "The work." }
+word = { description = "A word.", schema = { type = "string" } }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.flaky]]
 kind = "shell"
@@ -132,7 +132,7 @@ cwd = "{{ inputs.work }}"
 run = ["test -e tried || { touch tried; echo FIRST TRY; exit 1; }", "echo said={{ inputs.word }} >> $LOOPRAIL_OUTPUTS"]
 
 [step.flaky.outputs]
-said = { type = "string", description = "The word said." }
+said = { description = "The word said.", schema = { type = "string" } }
 `
 
 // TestTUIRun runs a looprail to its end at a terminal: the screen asks for
@@ -171,7 +171,7 @@ func TestTUIRun(t *testing.T) {
 // TestTUIRunThatFailsShowsItsErrorAndExitsOne answers a person's step
 // with stop, and the end names the step's error and exit 1.
 func TestTUIRunThatFailsShowsItsErrorAndExitsOne(t *testing.T) {
-	wf := writeLooprail(t, "[metadata]\nspec_version = \"0.1.0\"\nname = \"w\"\n\n[[step.approve]]\nkind = \"human\"\ndescription = \"Approves.\"\nask = \"Ship it?\"\n")
+	wf := writeLooprail(t, "[metadata]\nspec_version = \"1.0.0\"\nname = \"w\"\n\n[[step.approve]]\nkind = \"human\"\ndescription = \"Approves.\"\nask = \"Ship it?\"\n")
 	term := newTerminal(t)
 	var stderr lockedBuffer
 	code := runAtTerminal(t, context.Background(), runOptions{path: wf, inputs: "{}"}, term, &stderr)
@@ -192,7 +192,7 @@ func TestTUIRunThatFailsShowsItsErrorAndExitsOne(t *testing.T) {
 // a step runs, picks the choice that keeps the run going, and the run goes
 // on in its runner, named by the command that follows it again.
 func TestLeavingTheTUIAndKeepingTheRunKeepsIt(t *testing.T) {
-	wf := writeLooprail(t, "[metadata]\nspec_version = \"0.1.0\"\nname = \"w\"\n\n[[step.wait]]\nkind = \"shell\"\ndescription = \"Waits.\"\nrun = [\"sleep 30\"]\n")
+	wf := writeLooprail(t, "[metadata]\nspec_version = \"1.0.0\"\nname = \"w\"\n\n[[step.wait]]\nkind = \"shell\"\ndescription = \"Waits.\"\nrun = [\"sleep 30\"]\n")
 	term := newTerminal(t)
 	var stderr lockedBuffer
 	code := runAtTerminal(t, context.Background(), runOptions{path: wf, inputs: "{}"}, term, &stderr)

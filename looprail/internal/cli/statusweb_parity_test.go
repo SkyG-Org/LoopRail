@@ -32,7 +32,7 @@ func writeParityLooprail(t *testing.T) string {
 	wf := filepath.Join(dir, "wf.toml")
 	writeFile(t, wf, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parity"
 
 [[step.list]]
@@ -41,17 +41,17 @@ description = "Lists."
 run = ["echo listing", """echo '{"names":["a","b"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
-names = { type = "list", description = "The names." }
+names = { description = "The names.", schema = { type = "array" } }
 
 [[step.think]]
 kind = "agent"
 description = "Thinks."
-agent = { command = %s, model = "m1" }
+agent = { name = "thinker" }
 brief = "brief.md"
 needs = ["list"]
 
 [step.think.outputs]
-summary = { type = "string", description = "What it thought." }
+summary = { description = "What it thought.", schema = { type = "string" } }
 
 [[step.checks]]
 kind = "looprail"
@@ -71,7 +71,7 @@ kind = "human"
 description = "Asks."
 needs = ["think", "checks", "each"]
 ask = "Ship it?"
-`, agentVector(t, "-models", "m1", "-think", "pondering the list", "-reply", `{"summary":"thought"}`), relative(t, child), relative(t, child)))
+%s`, relative(t, child), relative(t, child), namedAgent("thinker", agentVector(t, "-models", "m1", "-think", "pondering the list", "-reply", `{"summary":"thought"}`), "m1")))
 	return wf
 }
 
@@ -568,7 +568,7 @@ func TestStatusWebPageDrawsARunWhoseFileIsGone(t *testing.T) {
 	browsertest.Chromium(t)
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "gone"
 description = "Its file is deleted while it runs."
 

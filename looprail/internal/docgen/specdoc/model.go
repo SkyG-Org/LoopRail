@@ -76,6 +76,9 @@ func build(root reflect.Type, fields map[string]field, tables map[string]tableIn
 }
 
 func tomlKey(sf reflect.StructField) string {
+	if sf.Tag.Get("removed") != "" {
+		return ""
+	}
 	tag, _, _ := strings.Cut(sf.Tag.Get("toml"), ",")
 	if tag == "-" || !sf.IsExported() && tag == "" {
 		return ""
@@ -389,36 +392,6 @@ func kindOwnFields() []string {
 		}
 	}
 	return own
-}
-
-func typeRules(types []string) []any {
-	var all []string
-	for _, t := range types {
-		for _, f := range typeFields[t] {
-			if !slices.Contains(all, f) {
-				all = append(all, f)
-			}
-		}
-	}
-	slices.Sort(all)
-	var out []any
-	for _, t := range types {
-		props := map[string]any{}
-		for _, f := range all {
-			if !slices.Contains(typeFields[t], f) {
-				props[f] = false
-			}
-		}
-		then := map[string]any{"properties": props}
-		if t == "enum" {
-			then["required"] = []string{"values"}
-		}
-		out = append(out, map[string]any{
-			"if":   map[string]any{"properties": map[string]any{"type": map[string]any{"const": t}}, "required": []string{"type"}},
-			"then": then,
-		})
-	}
-	return out
 }
 
 func questionRules() []any {

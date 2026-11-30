@@ -10,15 +10,16 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
-const doctorWait = runner.CheckWait
+// doctorWait bounds how long one harness has to start and close.
+const doctorWait = 2 * time.Minute
 
 // knownHarnesses are the harnesses doctor looks for on PATH, besides the
 // ones a looprail names: the built-in recipes.
@@ -114,7 +115,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return 2
 	}
 	if fs.NArg() > 1 || fs.NArg() == 0 && len(sets) > 0 {
-		fmt.Fprintln(stderr, "looprail: doctor takes one looprail file, or none to check the harnesses on PATH: looprail doctor [--json] [--set step model=M]... [looprail.toml]")
+		fmt.Fprintln(stderr, "looprail: doctor takes one looprail file, or none to check the harnesses on PATH: looprail doctor [--json] [--set @agent model=M]... [looprail.toml]")
 		return 2
 	}
 	if !*asJSON {
@@ -138,12 +139,10 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 			return 2
 		}
 	}
-	var checks []*runner.Check
 	var named []*namedUse
 	if f != nil {
-		checks = runner.CheckSteps(ctx, f, stderr)
 		named = checkNamed(ctx, f, stderr)
-		r.Steps = stepReports(f, checks, named)
+		r.Steps = stepReports(f, named)
 		r.Agents = namedAgentReports(named)
 	}
 	r.Harnesses = []harnessReport{}
@@ -170,7 +169,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return r.Exit
 	}
 	if f != nil {
-		printSteps(stdout, checks, named, r)
+		printSteps(stdout, named, r)
 	} else {
 		printHarnesses(stdout, r)
 	}
@@ -217,43 +216,15 @@ func doctorExit(r doctorReport) int {
 	return 0
 }
 
-func stepReports(f *spec.File, checks []*runner.Check, named []*namedUse) []stepReport {
-	out := []stepReport{}
-	for _, c := range checks {
-		for _, sa := range c.Steps {
-			s := stepReport{
-				Step: sa.Step, Kind: sa.Kind, Description: sa.Description, Command: sa.Agent.Command, Model: sa.Agent.Model,
-				Env: slices.Sorted(maps.Keys(sa.Env)), OK: c.Err == nil,
-			}
-			if s.Env == nil {
-				s.Env = []string{}
-			}
-			if c.Err != nil {
-				s.Error = c.Err.Error()
-			}
-			out = append(out, s)
-		}
-	}
-	out = append(out, namedReports(named)...)
+func stepReports(f *spec.File, named []*namedUse) []stepReport {
+	out := namedReports(named)
 	for _, d := range decisionSteps(f, "") {
 		out = append(out, stepReport{Step: d.name, Kind: spec.KindDecisionModel, Description: d.description, Provider: d.provider, Env: []string{}, Error: providerNote(d.provider)})
 	}
 	return out
 }
 
-func printSteps(w io.Writer, checks []*runner.Check, named []*namedUse, r doctorReport) {
-	for _, c := range checks {
-		var names []string
-		for _, sa := range c.Steps {
-			names = append(names, sa.Step)
-		}
-		line := fmt.Sprintf("%s: harness %s%s", strings.Join(names, ", "), c.Agent.Agent.Command[0], runner.ModelText(c.Agent.Agent))
-		if c.Err != nil {
-			fmt.Fprintf(w, "FAIL  %s: %v\n", line, c.Err)
-			continue
-		}
-		fmt.Fprintf(w, "ok    %s\n", line)
-	}
+func printSteps(w io.Writer, named []*namedUse, r doctorReport) {
 	printNamed(w, named, r.Agents)
 	for _, s := range r.Steps {
 		if s.Kind == spec.KindDecisionModel {
@@ -324,9 +295,6 @@ func harnessReports(ctx context.Context, f *spec.File, named []*namedUse, stderr
 		}
 	}
 	if f != nil {
-		for _, sa := range f.Agents() {
-			add(sa.Agent.Command)
-		}
 		for _, u := range named {
 			for _, i := range slices.Sorted(maps.Keys(u.rows)) {
 				add(u.rows[i].command)

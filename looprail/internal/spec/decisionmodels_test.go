@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,13 +11,13 @@ import (
 )
 
 const (
-	dmTop   = "[metadata]\nspec_version = \"0.1.0\"\nname = \"x\"\n"
+	dmTop   = "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n"
 	dmStep  = "\n[[step.d]]\nkind = \"decision-model\"\ndescription = \"Decides.\"\nstate = \"s\"\n"
 	dmUses  = dmStep + "decision-model = { name = \"triage\" }\n"
 	dmYesNo = "\n[step.d.questions.ok]\ntype = \"yes-no\"\n"
 	dmRow   = "\n[[decision-models.triage.llm]]\nprovider = \"jev\"\n"
 	dmFile  = dmUses + dmYesNo + dmRow
-	dmChild = "[metadata]\nspec_version = \"0.1.0\"\nname = \"c\"\n" + dmUses + dmYesNo
+	dmChild = "[metadata]\nspec_version = \"1.0.0\"\nname = \"c\"\n" + dmUses + dmYesNo
 	dmRun   = "\n[[step.c]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n"
 	dmAgent = "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Codes.\"\nbrief = \"b.md\"\nagent = { name = \"triage\" }\n\n[agents.triage]\nlifetime = \"step\"\n\n[[agents.triage.llm]]\nprovider = \"claude\"\n"
 )
@@ -51,7 +52,7 @@ func TestDecisionModelRules(t *testing.T) {
 		{name: "3 row with an unknown provider", text: dmTop + dmUses + dmYesNo + "\n[[decision-models.triage.llm]]\nprovider = \"gpt\"\n", rule: "decision-models-llm-provider", field: "decision-models.triage.llm[0].provider", msg: `"gpt" is not a provider`},
 		{name: "4 shares a name with an agent", text: dmTop + dmFile + dmAgent, rule: "decision-models-agent-name", field: "decision-models.triage", msg: `share the name "triage"`},
 		{name: "5 unused", text: dmTop + "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n" + dmRow, rule: "decision-models-unused", field: "decision-models.triage", msg: `no step names the decision model "triage"`},
-		{name: "5 unused by the file and what it runs", text: dmTop + dmRun + dmRow, files: map[string]string{"c.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"c\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"}, rule: "decision-models-unused", field: "decision-models.triage", msg: "no step names"},
+		{name: "5 unused by the file and what it runs", text: dmTop + dmRun + dmRow, files: map[string]string{"c.toml": "[metadata]\nspec_version = \"1.0.0\"\nname = \"c\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"}, rule: "decision-models-unused", field: "decision-models.triage", msg: "no step names"},
 		{name: "6 child redefines it", text: dmTop + dmRun + dmRow, files: map[string]string{"c.toml": dmChild + dmRow + "model = \"other\"\n"}, rule: "decision-models-redefine", field: "step.c.looprail", msg: `c.toml defines decision model "triage" with different llm rows`},
 		{name: "7 score with no levels", text: dmTop + dmUses + dmRow + dmQuestion("q", "type = \"score\""), rule: "score-levels", field: "step.d.questions.q.levels", msg: "needs 2 to 10 levels"},
 		{name: "7 score with one level", text: dmTop + dmUses + dmRow + dmQuestion("q", "type = \"score\"\nlevels = [\"a\"]"), rule: "score-levels", field: "step.d.questions.q.levels", msg: "has 1"},
@@ -92,7 +93,7 @@ func TestDecisionModelRules(t *testing.T) {
 
 func TestDecisionModelSharesNameWithInheritedAgent(t *testing.T) {
 	parentAgent := dmTop + dmRun + "\n[agents.triage]\nlifetime = \"step\"\n\n[[agents.triage.llm]]\nprovider = \"claude\"\n"
-	childAgent := "[metadata]\nspec_version = \"0.1.0\"\nname = \"c\"\n" + dmAgent
+	childAgent := "[metadata]\nspec_version = \"1.0.0\"\nname = \"c\"\n" + dmAgent
 	for name, tt := range map[string]struct{ text, child string }{
 		"the parent's agent":          {parentAgent, dmChild + dmRow},
 		"the parent's decision model": {dmTop + dmUses + dmYesNo + dmRow + dmRun, childAgent},
@@ -155,32 +156,26 @@ func TestQuestionOutputs(t *testing.T) {
 	if got := sortedKeys(out); !slices.Equal(got, want) {
 		t.Fatalf("outputs %v, want %v", got, want)
 	}
-	unit := func(name string, d *Decl) {
+	schemaJSON := func(d *Declaration) string {
 		t.Helper()
-		if d.Type != "float" || *d.Min != 0 || *d.Max != 1 {
-			t.Errorf("%s: %+v", name, d)
+		b, err := json.Marshal(d.Schema.Table())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	const unit = `{"maximum":1,"minimum":0,"type":"number"}`
+	for name, want := range map[string]string{
+		"ok":                 unit,
+		"kind_confidence":    unit,
+		"risk_confidence":    unit,
+		"kind":               `{"enum":["bug","docs"],"type":"string"}`,
+		"risk":               `{"maximum":2,"minimum":0,"type":"number"}`,
+		"pick_probabilities": `{"items":{"properties":{"probability":` + unit + `,"value":{"enum":["a"],"type":"string"}},"required":["value","probability"],"type":"object"},"type":"array"}`,
+		"size_probabilities": `{"items":{"properties":{"level":{"maximum":1,"minimum":0,"type":"integer"},"probability":` + unit + `},"required":["level","probability"],"type":"object"},"type":"array"}`,
+	} {
+		if got := schemaJSON(out[name]); got != want {
+			t.Errorf("%s: schema %s, want %s", name, got, want)
 		}
 	}
-	unit("ok", out["ok"])
-	unit("kind_confidence", out["kind_confidence"])
-	unit("risk_confidence", out["risk_confidence"])
-	if d := out["kind"]; d.Type != "enum" || !slices.Equal(d.Values, []string{"bug", "docs"}) {
-		t.Errorf("kind: %+v", d)
-	}
-	if d := out["risk"]; d.Type != "float" || *d.Min != 0 || *d.Max != 2 {
-		t.Errorf("risk: %+v", d)
-	}
-	pick := out["pick_probabilities"]
-	if pick.Type != "list" || !slices.Equal(sortedKeys(pick.Items), []string{"probability", "value"}) || pick.Items["value"].Type != "enum" {
-		t.Errorf("pick_probabilities: %+v", pick)
-	}
-	unit("a choice's probability", pick.Items["probability"])
-	size := out["size_probabilities"]
-	if size.Type != "list" || !slices.Equal(sortedKeys(size.Items), []string{"level", "probability"}) {
-		t.Fatalf("size_probabilities: %+v", size)
-	}
-	if l := size.Items["level"]; l.Type != "int" || *l.Min != 0 || *l.Max != 1 {
-		t.Errorf("level: %+v", l)
-	}
-	unit("a score's probability", size.Items["probability"])
 }

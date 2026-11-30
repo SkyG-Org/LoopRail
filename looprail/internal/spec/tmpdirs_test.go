@@ -30,7 +30,7 @@ func TestParseSize(t *testing.T) {
 }
 
 func TestTmpdirRules(t *testing.T) {
-	const head = "[metadata]\nspec_version = \"0.7.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n\n[config.tmpdirs]\n"
+	const head = "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n\n[config.tmpdirs]\n"
 	for _, tt := range []struct {
 		name, tmpdirs, field, rule string
 	}{

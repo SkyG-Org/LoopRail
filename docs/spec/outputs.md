@@ -7,7 +7,7 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 ## Declared outputs
 
 - Agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs in `[step.<name>.outputs]`.
-- A step must set exactly those. A missing or undeclared output, a wrong type or a value out of bounds fails the step.
+- A step must set exactly those. A missing or undeclared output, or a value that fails its `schema`, fails the step.
 - An api or mcp step picks them out of an answer that may hold more.
 - A looprail step declares no outputs of its own: it gets them from the looprail it runs. See [Looprail outputs](looprail-outputs.md).
 
@@ -15,18 +15,18 @@ Later steps read a step's outputs as `{{ steps.<name>.outputs.<output> }}`, and 
 
 | Kind | Outputs |
 |---|---|
-| human | `answer`, a string |
-| agent-gate | `verdict`, a string, besides those it declares |
-| api | `status_code`, an int, and `body`, a string, besides those it declares: see [`api` steps](kinds/api.md) |
-| mcp | `text`, a string, besides those it declares: see [`mcp` steps](kinds/mcp.md) |
+| human | `answer`, `{ type = "string" }` |
+| agent-gate | `verdict`, `{ type = "string" }`, besides those it declares |
+| api | `status_code`, `{ type = "integer" }`, and `body`, `{ type = "string" }`, besides those it declares: see [`api` steps](kinds/api.md) |
+| mcp | `text`, `{ type = "string" }`, besides those it declares: see [`mcp` steps](kinds/mcp.md) |
 | looprail | the `[outputs]` of the looprail it runs: see [Looprail outputs](looprail-outputs.md) |
 | decision-model | one per question, of the same name: see [Questions](kinds/decision-model.md#questions) |
 
 A decision-model question sets:
 
-- `choice`: an enum of its criteria keys.
-- `yes-no`: a float from 0 to 1.
-- `score`: a float from 0 to the index of its last level.
+- `choice`: `{ type = "string", enum = [<its criteria keys>] }`.
+- `yes-no`: `{ type = "number", minimum = 0, maximum = 1 }`.
+- `score`: `{ type = "number", minimum = 0, maximum = <the index of its last level> }`.
 - `choice` and `score` also set `<question>_confidence` and, with `probabilities = true`, `<question>_probabilities`.
 
 These outputs are never declared, so they have no `description`. Only a declared output needs one.
@@ -41,13 +41,13 @@ These outputs are never declared, so they have no `description`. Only a declared
 
 - `KEY=value` lines, or one JSON object.
 - Any command may append lines. A later line wins.
-- A `list` must be JSON.
+- An `array` or `object` must be JSON, and so must a boolean, which is `true` or `false`; text for a `string` is the value as it stands. See [Types](types.md).
 - `$LOOPRAIL_CURRENT_RUN_DIR` holds the run folder's absolute path, for files a later step reads.
 
 **Agent.** The last message must end with one JSON object holding the outputs.
 
 - A closing code fence after it is allowed.
-- The prompt lists the fields it must hold.
+- The prompt lists the fields it must hold, each with its schema and description.
 
 ### Output fields
 
@@ -55,39 +55,15 @@ Written as `[step.<name>.outputs]`, one key per output.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `type` | string | yes | [0.1.0](proposals/0017.md) | The output's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
-| `description` | string | yes | [0.1.0](proposals/0017.md) | One sentence on what the output holds. An agent step's prompt shows it beside the output's type. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none. Must not be blank. |
+| `description` | string | yes | [0.1.0](proposals/0017.md) | One sentence on what the output holds. An agent step's prompt shows it beside the output's schema. The outputs a kind sets itself, such as `answer` or `verdict`, are never declared, so they have none. Must not be blank. |
 | `default` | - | not allowed | [0.1.0](proposals/0017.md) | Outputs have no default. Setting it fails with `an output has no default`. |
-| `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
-| `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
-| `max_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's greatest length, in characters. Not below `min_length`. |
-| `min` | number |  | [0.1.0](proposals/0005.md) | A number's lower bound. An int's bounds are whole numbers. |
-| `max` | number |  | [0.1.0](proposals/0005.md) | A number's upper bound. Not below `min`. |
-| `items` | table of `<field>` to [item field](#item-field-fields) |  | [0.1.0](proposals/0005.md) | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
-
-### Item field fields
-
-Written as `items = { <field> = { ... } }`, on a `list`.
-
-| Field | Type | Required | Since | Description |
-|---|---|---|---|---|
-| `type` | string | yes | [0.1.0](proposals/0005.md) | The field's type. See [Types](types.md). Must be one of `string`, `enum`, `bool`, `int`, `float` or `list`. |
-| `description` | string |  | [0.1.0](proposals/0005.md) | What the field holds. Unlike an input's or an output's, it may be left out. |
-| `default` | - | not allowed | [0.1.0](proposals/0005.md) | Item fields have no default. Setting it fails with `an item field has no default`. |
-| `values` | list of strings |  | [0.1.0](proposals/0005.md) | An enum's values. An enum needs them, and only an enum has them. Must not be empty. |
-| `min_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's least length, in characters. At least 0. |
-| `max_length` | whole number |  | [0.1.0](proposals/0005.md) | A string's greatest length, in characters. Not below `min_length`. |
-| `min` | number |  | [0.1.0](proposals/0005.md) | A number's lower bound. An int's bounds are whole numbers. |
-| `max` | number |  | [0.1.0](proposals/0005.md) | A number's upper bound. Not below `min`. |
-| `items` | table of `<field>` to [item field](#item-field-fields) |  | [0.1.0](proposals/0005.md) | The fields every item of a list holds. Each item must then be an object holding those fields with those types, and may hold others too. A list without `items` holds anything, and `each.<field>` on its items is not checked at load. Must not be empty. |
-
-The examples write `agent = { ... }` inline, a form deprecated since 0.9.0 by [LRP-0030](proposals/0030.md): a file that copies one loads and runs, and checking it warns, so name an agent as [Agents](agents.md) says.
+| `schema` | table, a JSON Schema | yes | [1.0.0](proposals/0031.md) | A JSON Schema for the value: a table, or in JSON an object. See [Types](types.md). |
 
 <a id="example-shell-outputs"></a>**A shell step writes its outputs to `$LOOPRAIL_OUTPUTS`, as KEY=value lines or one JSON object.** (`shell-outputs`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.pr]]
@@ -100,12 +76,12 @@ run = [
 
 [step.pr.outputs]
 url = {
-  type = "string",
-  description = "The pull request's URL."
+  description = "The pull request's URL.",
+  schema = { type = "string" }
 }
 draft = {
-  type = "bool",
-  description = "Whether it opened as a draft."
+  description = "Whether it opened as a draft.",
+  schema = { type = "boolean" }
 }
 
 [[step.report]]
@@ -116,8 +92,8 @@ run = ["echo '{\"files\": [\"a.go\", \"b.go\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.report.outputs]
 files = {
-  type = "list",
-  description = "The paths of the changed files."
+  description = "The paths of the changed files.",
+  schema = { type = "array" }
 }
 ```
 
@@ -125,7 +101,7 @@ files = {
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.a]]
@@ -135,8 +111,8 @@ run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = {
-  type = "int",
   description = "The n.",
+  schema = { type = "integer" },
   default = 0
 }
 ```
@@ -149,7 +125,7 @@ step.a.outputs.n.default: an output has no default
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.count]]
@@ -159,7 +135,7 @@ run = ["echo n=$(ls *.go | wc -l) >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 n = {
-  type = "int"
+  schema = { type = "integer" }
 }
 ```
 
@@ -171,7 +147,7 @@ step.count.outputs.n.description: is required
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.ask]]
@@ -181,8 +157,8 @@ ask = "Which branch?"
 
 [step.ask.outputs]
 answer = {
-  type = "string",
-  description = "The answer."
+  description = "The answer.",
+  schema = { type = "string" }
 }
 ```
 
@@ -194,23 +170,29 @@ step.ask.outputs: a human step has no outputs
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "review.md"
 accept = "accept"
 
 [step.review.outputs]
 verdict = {
-  type = "string",
-  description = "The verdict."
+  description = "The verdict.",
+  schema = { type = "string" }
 }
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 ```
 
 `review.md`:

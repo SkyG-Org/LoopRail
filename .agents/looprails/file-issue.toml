@@ -9,46 +9,48 @@
 [metadata]
 name = "file_issue"
 description = "Files one GitHub issue: looks for open duplicates, rates its effort and priority, creates it with its type and area labels and issue type, sets its Priority and Effort issue fields, and puts it on the Looprails: Roadmap project with the Status Community, Follow Up, Needs Scoping or Ready for Work."
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true
 
 [inputs.static]
 title = {
-  type = "string",
   description = "The issue's title, in one line.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 body = {
-  type = "string",
   description = "The issue's body, with the Summary, Why, Where, Proposal and Acceptance criteria sections the github-issues skill gives.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 area = {
-  type = "enum",
   description = "What the issue is about, labelled area: <area>: engine (the run engine and flow), spec (the file format, load rules and LRPs), cli (the looprail command line), web (render and the web pages), mcp (the MCP server), agents (harnesses and providers), install (looprail install and its targets), telemetry, docs (docs only) or repo-quality (this repo's dev tooling, CI, checks and looprails).",
-  values = [
-    "engine",
-    "spec",
-    "cli",
-    "web",
-    "mcp",
-    "agents",
-    "install",
-    "telemetry",
-    "docs",
-    "repo-quality"
-  ]
+  schema = {
+    type = "string",
+    enum = [
+      "engine",
+      "spec",
+      "cli",
+      "web",
+      "mcp",
+      "agents",
+      "install",
+      "telemetry",
+      "docs",
+      "repo-quality"
+    ]
+  }
 }
 type = {
-  type = "enum",
   description = "The kind of issue, which picks its labels and issue type: bug, feature, chore, follow-up (the follow-ups a review left) or needs-scoping (work still to be scoped).",
-  values = ["bug", "feature", "chore", "follow-up", "needs-scoping"]
+  schema = {
+    type = "string",
+    enum = ["bug", "feature", "chore", "follow-up", "needs-scoping"]
+  }
 }
 urgent = {
-  type = "bool",
   description = "Whether the issue is filed with the Priority Urgent instead of the one the priority agent rates.",
+  schema = { type = "boolean" },
   default = false
 }
 
@@ -99,25 +101,22 @@ agent = { name = "operator" }
 # ===============
 #
 [state.related]
-type = "string"
 description = "The open issues the new one overlaps, as a Markdown list, filed under Related issues; empty when none does."
+schema = { type = "string" }
 
 [state.effort]
-type = "enum"
 description = "The Effort the issue is filed with."
-values = ["High", "Medium", "Low"]
+schema = { type = "string", enum = ["High", "Medium", "Low"] }
 default = "Medium"
 
 [state.priority]
-type = "enum"
 description = "The Priority the issue is filed with."
-values = ["Urgent", "High", "Medium", "Low"]
+schema = { type = "string", enum = ["Urgent", "High", "Medium", "Low"] }
 default = "Medium"
 
 [state.readiness]
-type = "enum"
 description = "Whether the issue as written is complete enough to implement; needs-scoping until the readiness agent rates it ready."
-values = ["ready", "needs-scoping"]
+schema = { type = "string", enum = ["ready", "needs-scoping"] }
 default = "needs-scoping"
 
 # ===============
@@ -131,12 +130,12 @@ agent = { name = "issue-duplicates" }
 brief = "briefs/file-issue-duplicates.md"
 outputs = {
   found = {
-    type = "bool",
-    description = "Whether any open issue overlaps the new one."
+    description = "Whether any open issue overlaps the new one.",
+    schema = { type = "boolean" }
   },
   related = {
-    type = "string",
-    description = "The overlapping open issues as a Markdown list, one line each: #<n> (open) <full link>, then why it overlaps. Empty when found is false."
+    description = "The overlapping open issues as a Markdown list, one line each: #<n> (open) <full link>, then why it overlaps. Empty when found is false.",
+    schema = { type = "string" }
   }
 }
 state_update = { set = { related = "{{ outputs.related }}" } }
@@ -156,9 +155,8 @@ agent = { name = "issue-effort" }
 brief = "briefs/file-issue-effort.md"
 outputs = {
   effort = {
-    type = "enum",
     description = "The issue's effort: Low (hours, one file), Medium (about a day) or High (multi-day).",
-    values = ["High", "Medium", "Low"]
+    schema = { type = "string", enum = ["High", "Medium", "Low"] }
   }
 }
 state_update = { set = { effort = "{{ outputs.effort }}" } }
@@ -171,9 +169,8 @@ agent = { name = "issue-priority" }
 brief = "briefs/file-issue-priority.md"
 outputs = {
   priority = {
-    type = "enum",
     description = "The issue's priority: High, Medium or Low, never Urgent.",
-    values = ["High", "Medium", "Low"]
+    schema = { type = "string", enum = ["High", "Medium", "Low"] }
   }
 }
 state_update = { set = { priority = "{{ outputs.priority }}" } }
@@ -194,13 +191,12 @@ jq -n --arg login "$LOGIN" --argjson maintainer "$MAINTAINER" '{login: $login, m
 ]
 outputs = {
   login = {
-    type = "string",
     description = "The GitHub login that files the issue.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   maintainer = {
-    type = "bool",
-    description = "Whether the login is asosnovsky or hermenix, compared without regard to case."
+    description = "Whether the login is asosnovsky or hermenix, compared without regard to case.",
+    schema = { type = "boolean" }
   }
 }
 
@@ -213,9 +209,8 @@ agent = { name = "issue-readiness" }
 brief = "briefs/file-issue-readiness.md"
 outputs = {
   readiness = {
-    type = "enum",
     description = "ready when the issue can be implemented as written, needs-scoping when it still needs scoping work.",
-    values = ["ready", "needs-scoping"]
+    schema = { type = "string", enum = ["ready", "needs-scoping"] }
   }
 }
 state_update = { set = { readiness = "{{ outputs.readiness }}" } }
@@ -274,11 +269,13 @@ jq -n --arg url "$URL" '{url: $url, number: ($url | split("/") | last | tonumber
 ]
 outputs = {
   url = {
-    type = "string",
     description = "The issue's full link.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
-  number = { type = "int", description = "The issue's number.", min = 1 }
+  number = {
+    description = "The issue's number.",
+    schema = { type = "integer", minimum = 1 }
+  }
 }
 
 [[step.fields]]
@@ -310,14 +307,12 @@ jq -e --arg p "$PRIORITY" --arg e "$EFFORT" '.priority == $p and .effort == $e' 
 ]
 outputs = {
   priority = {
-    type = "enum",
     description = "The Priority the issue now shows.",
-    values = ["Urgent", "High", "Medium", "Low"]
+    schema = { type = "string", enum = ["Urgent", "High", "Medium", "Low"] }
   },
   effort = {
-    type = "enum",
     description = "The Effort the issue now shows.",
-    values = ["High", "Medium", "Low"]
+    schema = { type = "string", enum = ["High", "Medium", "Low"] }
   }
 }
 
@@ -344,9 +339,11 @@ jq -n --arg status "$STATUS" '{status: $status}' > "$LOOPRAIL_OUTPUTS"
 ]
 outputs = {
   status = {
-    type = "enum",
     description = "The Status the issue was put on the project with.",
-    values = ["Community", "Follow Up", "Needs Scoping", "Ready for Work"]
+    schema = {
+      type = "string",
+      enum = ["Community", "Follow Up", "Needs Scoping", "Ready for Work"]
+    }
   }
 }
 

@@ -13,15 +13,14 @@ Write up (or get an agent to write one) your first looprail!
 ```toml
 # tidy.toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "tidy"
 description = "Formats a folder, then has an agent check the result."
 
 [inputs.static]
 target = {
-  type = "string",
   description = "The folder to tidy.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 # The agent that checks: a fresh session each step, on Claude's sonnet.

@@ -1,44 +1,51 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "demo"
 description = "A dummy smart-home looprail for trying the live page: an agent gate with haiku splits a question into intent, action and device, a shell step checks the device against the real list, and a shell step prints the Home Assistant call. Needs claude-agent-acp, and costs one small haiku turn."
 
 # Run it with: looprail-dev demo
 
+[agents.understander]
+lifetime = "step"
+
+[[agents.understander.llm]]
+provider = "claude"
+model = "haiku"
+
 [inputs.static]
 question = {
-  type = "string",
   description = "What the person asked the house.",
+  schema = { type = "string" },
   default = "can we turn the lights on in the kitchen?"
 }
 devices = {
-  type = "string",
   description = "The Home Assistant entities the house has, separated by spaces.",
+  schema = { type = "string" },
   default = "light.kitchen light.living_room_lamp light.bedroom_ceiling switch.coffee_maker fan.bedroom_fan lock.front_door climate.hallway_thermostat"
 }
 
 [[step.understand]]
 kind = "agent-gate"
 description = "Haiku splits the question into the person's intent, an action and one of the devices."
-agent = { command = ["claude-agent-acp"], model = "haiku" }
+agent = { name = "understander" }
 brief = "understand.md"
 accept = "understood"
 
 [step.understand.outputs]
 human_intent = {
-  type = "string",
   description = "What the person wants, in one short sentence.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 action = {
-  type = "enum",
   description = "What to do to the device.",
-  values = ["turn_on", "turn_off", "toggle", "lock", "unlock"]
+  schema = {
+    type = "string",
+    enum = ["turn_on", "turn_off", "toggle", "lock", "unlock"]
+  }
 }
 device = {
-  type = "string",
   description = "The entity id of the device, from the list.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.verify]]
@@ -51,9 +58,8 @@ run = [
 
 [step.verify.outputs]
 domain = {
-  type = "string",
   description = "The device's domain, the part of its entity id before the dot.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.call]]
@@ -66,7 +72,6 @@ run = [
 
 [step.call.outputs]
 request = {
-  type = "string",
   description = "The curl command that makes the call.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }

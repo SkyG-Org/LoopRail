@@ -170,7 +170,7 @@ func newPoolRun(t *testing.T, text string) *poolRun {
 	if err := os.WriteFile(filepath.Join(dir, "b.md"), []byte("do it"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +431,8 @@ func TestARetryKeepsTheSession(t *testing.T) {
 
 func TestACancelledSlotWaitReleasesTheSessionKey(t *testing.T) {
 	p := newPoolRun(t, "\n[agents.coder]\nlifetime = \"run\"\n\n[[agents.coder.llm]]\ncommand = [\"x\"]\n"+
-		agentStep("busy", "")+shell("ready", "")+coderStep("code", `needs = ["ready"]`))
+		"\n[agents.busy]\nlifetime = \"step\"\n\n[[agents.busy.llm]]\ncommand = [\"x\"]\n"+
+		strings.Replace(coderStep("busy", ""), `name = "coder"`, `name = "busy"`, 1)+shell("ready", "")+coderStep("code", `needs = ["ready"]`))
 	p.e.Pool = NewPool()
 	p.e.Slots = NewSlots(map[string]int{"agent.x": 1})
 	key := SessionKey("run", "coder", nil, "", nil)
@@ -484,8 +485,9 @@ func TestACancelledSlotWaitReleasesTheSessionKey(t *testing.T) {
 	if entry != nil || locked != 0 || waiting != 0 {
 		t.Errorf("the cancelled wait left an entry %v, the key locked %v and %d waiting", entry != nil, locked != 0, waiting)
 	}
-	if pool.Live() != 0 || p.runner.calls["code"] != 0 || len(p.runner.sessions) != 0 {
-		t.Errorf("%d live, code ran %d times on %d sessions, want none", pool.Live(), p.runner.calls["code"], len(p.runner.sessions))
+	// Busy, a named agent too, opened the one session; code opened none.
+	if pool.Live() != 0 || p.runner.calls["code"] != 0 || len(p.runner.sessions) != 1 || len(p.runner.used["code"]) != 0 {
+		t.Errorf("%d live, code ran %d times on %d sessions, want busy's one and none for code", pool.Live(), p.runner.calls["code"], len(p.runner.sessions))
 	}
 }
 
@@ -593,7 +595,7 @@ func TestAResumedSessionWaitsForAFreeSlot(t *testing.T) {
 func TestPausedItemSessionsDoNotStarveTheItemsSteps(t *testing.T) {
 	const items, slots = 4, 3
 	text := named("item") + "\n[agents.reviewer]\nlifetime = \"step\"\n\n[[agents.reviewer.llm]]\nprovider = \"claude\"\n" +
-		shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }") +
+		shell("src", "[step.src.outputs]\nl = { description = \"The list.\", schema = { type = \"array\" } }") +
 		coderStep("code", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"") +
 		"\n[[step.review]]\nkind = \"agent\"\ndescription = \"Runs it.\"\nagent = { name = \"reviewer\" }\nbrief = \"b.md\"\nneeds = [\"code\"]\nfor_each = \"{{ steps.src.outputs.l }}\"\n" +
 		coderStep("fix", "needs = [\"review\"]\nfor_each = \"{{ steps.src.outputs.l }}\"")
@@ -632,7 +634,7 @@ func TestPausedItemSessionsDoNotStarveTheItemsSteps(t *testing.T) {
 func TestFinishedItemsCloseTheirSessions(t *testing.T) {
 	for _, lifetime := range []string{"step", "item"} {
 		t.Run(lifetime, func(t *testing.T) {
-			p := newPoolRun(t, named(lifetime)+shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }")+
+			p := newPoolRun(t, named(lifetime)+shell("src", "[step.src.outputs]\nl = { description = \"The list.\", schema = { type = \"array\" } }")+
 				coderStep("code", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"")+shell("after", `needs = ["code"]`))
 			p.e.Pool = NewPool()
 			p.shell.fn["src"] = func(context.Context, *Task, int) Result {

@@ -86,7 +86,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($('.stv-crumb').textContent === 'ship-tickets' && /Declared by state\.toml, it is kept for the whole run\./.test($('.stv-lead').textContent), 'the head says ' + $('.stv-head').textContent);
  check(values() === 'phase=planbuildmergedone,merged=0,open_tickets=empty list,blocked=false,summary=empty', 'the run holds ' + values());
  check($$('.lst-enum .is-on', row('phase')).map(e => e.textContent).join() === 'plan', 'phase is not at plan');
- check($('.stv-type', row('open_tickets')).textContent === 'list' && $('.stv-ds', row('open_tickets')).textContent === 'The tickets not yet merged.', 'open_tickets shows ' + row('open_tickets').textContent);
+ check($('.stv-type', row('open_tickets')).textContent === 'array' && $('.stv-ds', row('open_tickets')).textContent === 'The tickets not yet merged.', 'open_tickets shows ' + row('open_tickets').textContent);
  check($$('.stv-row').every(r => $('.stv-default', r) && $('.stv-never', r).textContent === 'Never changed'), 'an entry does not say default and Never changed');
  check($('.stv-touch', row('phase')).textContent === 'Referenced bydone' && $('.stv-touch', row('open_tickets')).textContent === 'Referenced byticket and done (the whole state file)', 'phase and open_tickets are touched by ' + $('.stv-touch', row('phase')).textContent + ' | ' + $('.stv-touch', row('open_tickets')).textContent);
  click($('[data-act="history"]', row('merged')));

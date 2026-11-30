@@ -25,7 +25,7 @@ import (
 
 const webChildLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "web-child"
 
 [[step.probe]]
@@ -34,7 +34,7 @@ description = "Probes."
 run = ["echo probing-the-child", "printf '{\"verdict\":\"fine\"}' > \"$LOOPRAIL_OUTPUTS\""]
 
 [step.probe.outputs]
-verdict = { type = "string", description = "What it found." }
+verdict = { description = "What it found.", schema = { type = "string" } }
 `
 
 // writeWebLooprail writes a looprail with an int input, a shell step that
@@ -49,11 +49,11 @@ func writeWebLooprail(t *testing.T) string {
 	wf := filepath.Join(dir, "wf.toml")
 	writeFile(t, wf, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "web"
 
 [inputs.static]
-count = { type = "int", description = "How many.", min = 1 }
+count = { description = "How many.", schema = { type = "integer", minimum = 1 } }
 
 [[step.write]]
 kind = "shell"
@@ -347,7 +347,7 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 	if len(fields) != 1 {
 		t.Fatalf("fields %v", fields)
 	}
-	if f := fields[0].(map[string]any); f["name"] != "count" || f["describe"] != "int, min 1" || f["description"] != "How many." || f["required"] != true {
+	if f := fields[0].(map[string]any); f["name"] != "count" || f["describe"] != "integer, minimum 1" || f["description"] != "How many." || f["required"] != true {
 		t.Errorf("field %v", f)
 	}
 	code, body := r.post(map[string]any{"id": form["id"], "values": map[string]string{"count": "0"}})
@@ -425,7 +425,7 @@ func waitingRunIn(t *testing.T, ctx context.Context, dir string) (*webRun, map[s
 	t.Helper()
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "waits"
 
 [[step.first]]
@@ -598,7 +598,7 @@ func TestWebAddr(t *testing.T) {
 func TestWebSetupShowsTheLimitsTheRunUses(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "waits"
 
 [limits.shell]
@@ -657,7 +657,7 @@ func TestWebServesOnTheAddrGiven(t *testing.T) {
 	}
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "passes"
 
 [[step.first]]

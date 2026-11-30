@@ -27,7 +27,7 @@ func TestTmpdirsReachShellStepsAndChildrenAndAreRemoved(t *testing.T) {
 	out := t.TempDir()
 	dir := writeLooprails(t, map[string]string{
 		"child.toml": fmt.Sprintf(`[metadata]
-spec_version = "0.7.0"
+spec_version = "1.0.0"
 name = "child"
 [config.tmpdirs]
 CHILDONLY = {}
@@ -38,7 +38,7 @@ description = "Shows the folders."
 run = ["echo \"$TMPDIR|$PRIV|$GOCACHE|$CHILDONLY\" > %[1]s/child.out"]
 `, out),
 		"parent.toml": fmt.Sprintf(`[metadata]
-spec_version = "0.7.0"
+spec_version = "1.0.0"
 name = "parent"
 [config.tmpdirs]
 TMPDIR = {}

@@ -41,7 +41,7 @@ func unitRecords(t *testing.T, dir string) []logs.Record {
 }
 
 func TestEachUnitWritesItsOwnProducer(t *testing.T) {
-	h := newHarness(t, shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }")+
+	h := newHarness(t, shell("src", "[step.src.outputs]\nl = { description = \"The list.\", schema = { type = \"array\" } }")+
 		shell("each", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\""))
 	src := heardLogs(h, "src", func(*Task, int) Result { return Result{Outputs: map[string]any{"l": []any{"x", "y"}}} })
 	each := heardLogs(h, "each", nil)
