@@ -4,7 +4,7 @@ name = "setup"
 description = "Builds a change with a named coder, sorts it, triages it and has it reviewed."
 
 [inputs.static]
-task = { type = "string", description = "What to build." }
+task = { description = "What to build.", schema = { type = "string" } }
 
 [harnesses.amp]
 command = ["amp-acp", "--stdio"]

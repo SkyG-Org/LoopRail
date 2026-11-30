@@ -29,15 +29,12 @@ description = "One change, coded, reviewed and fixed."
 
 [inputs.static]
 issue = {
-  type = "int",
   description = "The issue.",
-  min = 1
+  schema = { type = "integer", minimum = 1 }
 }
 slug = {
-  type = "string",
   description = "The slug.",
-  min_length = 1,
-  max_length = 40
+  schema = { type = "string", minLength = 1, maxLength = 40 }
 }
 
 [inputs.derived]
@@ -63,9 +60,8 @@ failover = "agent"
 
 [step.code.outputs]
 summary = {
-  type = "string",
   description = "What the agent changed, in a sentence or two.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.review]]
@@ -82,14 +78,13 @@ max_loops = 3
 
 [step.review.outputs]
 findings = {
-  type = "list",
   description = "What needs fixing, one item per problem.",
-  items = {
-    title = {
-      type = "string"
-    },
-    body = {
-      type = "string"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["title", "body"],
+      properties = { title = { type = "string" }, body = { type = "string" } }
     }
   }
 }
@@ -174,32 +169,26 @@ name = "inputs"
 
 [inputs.static]
 title = {
-  type = "string",
   description = "The pull request's title.",
-  min_length = 1,
-  max_length = 80
+  schema = { type = "string", minLength = 1, maxLength = 80 }
 }
 label = {
-  type = "enum",
   description = "The label the pull request gets.",
-  values = ["bug", "chore"],
+  schema = { type = "string", enum = ["bug", "chore"] },
   default = "bug"
 }
 draft = {
-  type = "bool",
   description = "Whether the pull request opens as a draft.",
+  schema = { type = "boolean" },
   default = false
 }
 issue = {
-  type = "int",
   description = "The number of the issue it fixes.",
-  min = 1
+  schema = { type = "integer", minimum = 1 }
 }
 ratio = {
-  type = "float",
   description = "How much of the work to sample.",
-  min = 0,
-  max = 1,
+  schema = { type = "number", minimum = 0, maximum = 1 },
   default = 0.5
 }
 
@@ -213,8 +202,8 @@ run = ["echo {{ inputs.title }} {{ inputs.branch }} {{ inputs.draft }} {{ inputs
 `,
 	},
 	{
-		Name: "input-list", Section: "inputs", Rule: "type",
-		Title: "An input cannot be a list.",
+		Name: "input-array", Section: "inputs",
+		Title: "An input may be any type, an array among them.",
 		TOML: `
 [metadata]
 spec_version = "1.0.0"
@@ -222,8 +211,8 @@ name = "inputs"
 
 [inputs.static]
 issues = {
-  type = "list",
-  description = "The issues."
+  description = "The issues.",
+  schema = { type = "array" }
 }
 
 [[step.show]]
@@ -231,8 +220,51 @@ kind = "shell"
 description = "Runs show."
 run = ["echo {{ inputs.issues }}"]
 `,
-		Err:           `inputs.static.issues.type: "list" is not a type; use one of string, enum, bool, int, float`,
-		SchemaRejects: true,
+	},
+	{
+		Name: "schemas", Section: "types",
+		Title: "An input, a declared output and a state entry, each with a schema. The state entry holds what the old types could not say: a pattern, a list of strings and at most three of them.",
+		TOML: `
+[metadata]
+spec_version = "1.0.0"
+name = "review"
+
+[inputs.static]
+issue = {
+  description = "The issue to fix.",
+  schema = { type = "integer", minimum = 1 }
+}
+mode = {
+  description = "How hard to check.",
+  schema = { type = "string", enum = ["fast", "full"] },
+  default = "fast"
+}
+
+[state.labels]
+description = "The labels the pull request gets, at most three."
+schema = { type = "array", items = { type = "string", pattern = "^[a-z-]+$" }, maxItems = 3, uniqueItems = true }
+
+[[step.review]]
+kind = "shell"
+description = "Reviews the change."
+run = ["echo issue {{ inputs.issue }} {{ inputs.mode }}"]
+
+[step.review.outputs]
+findings = {
+  description = "One item per problem.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["title", "line"],
+      properties = {
+        title = { type = "string", minLength = 1 },
+        line = { type = "integer", minimum = 1 }
+      }
+    }
+  }
+}
+`,
 	},
 	{
 		Name: "bad-default", Section: "inputs", Rule: "default",
@@ -244,9 +276,8 @@ name = "inputs"
 
 [inputs.static]
 slug = {
-  type = "string",
   description = "The slug.",
-  max_length = 4,
+  schema = { type = "string", maxLength = 4 },
   default = "too long"
 }
 
@@ -348,17 +379,13 @@ run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{i
 
 [step.fetch.outputs]
 issues = {
-  type = "list",
   description = "The open issues.",
-  items = {
-    number = {
-      type = "int"
-    },
-    title = {
-      type = "string"
-    },
-    body = {
-      type = "string"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["number", "title", "body"],
+      properties = { number = { type = "integer" }, title = { type = "string" }, body = { type = "string" } }
     }
   }
 }
@@ -395,9 +422,8 @@ brief = "briefs/report.md"
 
 [step.report.outputs]
 report = {
-  type = "string",
   description = "The report, as Markdown.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [agents.claude-sonnet]
@@ -634,8 +660,8 @@ name = "notify"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title of the note."
+  description = "The title of the note.",
+  schema = { type = "string" }
 }
 
 [[step.post]]
@@ -653,8 +679,8 @@ body = {
 
 [step.post.outputs]
 id = {
-  type = "string",
-  description = "The new note's id."
+  description = "The new note's id.",
+  schema = { type = "string" }
 }
 
 [[step.show]]
@@ -687,8 +713,8 @@ arguments = {
 
 [step.post.outputs]
 ts = {
-  type = "string",
-  description = "The message's timestamp."
+  description = "The message's timestamp.",
+  schema = { type = "string" }
 }
 
 [[step.list]]
@@ -756,12 +782,12 @@ run = [
 
 [step.pr.outputs]
 url = {
-  type = "string",
-  description = "The pull request's URL."
+  description = "The pull request's URL.",
+  schema = { type = "string" }
 }
 draft = {
-  type = "bool",
-  description = "Whether it opened as a draft."
+  description = "Whether it opened as a draft.",
+  schema = { type = "boolean" }
 }
 
 [[step.report]]
@@ -772,8 +798,8 @@ run = ["echo '{\"files\": [\"a.go\", \"b.go\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.report.outputs]
 files = {
-  type = "list",
-  description = "The paths of the changed files."
+  description = "The paths of the changed files.",
+  schema = { type = "array" }
 }
 `,
 	},
@@ -792,8 +818,8 @@ run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = {
-  type = "int",
   description = "The n.",
+  schema = { type = "integer" },
   default = 0
 }
 `,
@@ -815,7 +841,7 @@ run = ["echo n=$(ls *.go | wc -l) >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 n = {
-  type = "int"
+  schema = { type = "integer" }
 }
 `,
 		Err:           "step.count.outputs.n.description: is required",
@@ -836,8 +862,8 @@ ask = "Which branch?"
 
 [step.ask.outputs]
 answer = {
-  type = "string",
-  description = "The answer."
+  description = "The answer.",
+  schema = { type = "string" }
 }
 `,
 		Err:           "step.ask.outputs: a human step has no outputs",
@@ -862,8 +888,8 @@ accept = "accept"
 
 [step.review.outputs]
 verdict = {
-  type = "string",
-  description = "The verdict."
+  description = "The verdict.",
+  schema = { type = "string" }
 }
 
 [agents.claude]
@@ -890,8 +916,8 @@ run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = {
-  type = "int",
-  description = "The n."
+  description = "The n.",
+  schema = { type = "integer" }
 }
 
 [[step.b]]
@@ -932,9 +958,8 @@ name = "when"
 
 [inputs.static]
 mode = {
-  type = "enum",
   description = "The mode.",
-  values = ["fast", "full"],
+  schema = { type = "string", enum = ["fast", "full"] },
   default = "full"
 }
 
@@ -962,9 +987,8 @@ name = "when"
 
 [inputs.static]
 mode = {
-  type = "enum",
   description = "The mode.",
-  values = ["fast", "full"]
+  schema = { type = "string", enum = ["fast", "full"] }
 }
 
 [[step.report]]
@@ -985,8 +1009,8 @@ name = "when"
 
 [inputs.static]
 n = {
-  type = "int",
-  description = "The n."
+  description = "The n.",
+  schema = { type = "integer" }
 }
 
 [[step.report]]
@@ -1012,12 +1036,10 @@ run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = {
-  type = "list",
   description = "The files.",
-  items = {
-    path = {
-      type = "string"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
   }
 }
 
@@ -1045,12 +1067,10 @@ run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = {
-  type = "list",
   description = "The files.",
-  items = {
-    path = {
-      type = "string"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
   }
 }
 
@@ -1063,8 +1083,8 @@ run = ["wc -l < {{ each.path }} | sed 's/^/lines=/' >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 lines = {
-  type = "int",
-  description = "The lines."
+  description = "The lines.",
+  schema = { type = "integer" }
 }
 
 [[step.big]]
@@ -1086,8 +1106,8 @@ name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.labels]]
@@ -1097,8 +1117,8 @@ run = ["echo '{\"labels\": [\"bug\", \"ci\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.labels.outputs]
 labels = {
-  type = "list",
-  description = "The labels."
+  description = "The labels.",
+  schema = { type = "array" }
 }
 
 [[step.issue]]
@@ -1121,8 +1141,8 @@ name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1142,8 +1162,8 @@ name = "shell"
 
 [inputs.static]
 pr = {
-  type = "int",
-  description = "The pr."
+  description = "The pr.",
+  schema = { type = "integer" }
 }
 
 [[step.a]]
@@ -1163,8 +1183,8 @@ name = "shell"
 
 [inputs.static]
 pr = {
-  type = "int",
-  description = "The pr."
+  description = "The pr.",
+  schema = { type = "integer" }
 }
 
 [[step.a]]
@@ -1183,8 +1203,8 @@ name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1204,8 +1224,8 @@ name = "shell"
 
 [inputs.static]
 var = {
-  type = "string",
-  description = "The var."
+  description = "The var.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1225,8 +1245,8 @@ name = "shell"
 
 [inputs.static]
 body = {
-  type = "string",
-  description = "The body."
+  description = "The body.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1246,8 +1266,8 @@ name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1415,17 +1435,13 @@ run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}, {\
 
 [step.plan.outputs]
 changes = {
-  type = "list",
   description = "The changes.",
-  items = {
-    issue = {
-      type = "int"
-    },
-    slug = {
-      type = "string"
-    },
-    hard = {
-      type = "bool"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["issue", "slug", "hard"],
+      properties = { issue = { type = "integer" }, slug = { type = "string" }, hard = { type = "boolean" } }
     }
   }
 }
@@ -1465,12 +1481,12 @@ name = "change"
 
 [inputs.static]
 issue = {
-  type = "int",
-  description = "The issue."
+  description = "The issue.",
+  schema = { type = "integer" }
 }
 slug = {
-  type = "string",
-  description = "The slug."
+  description = "The slug.",
+  schema = { type = "string" }
 }
 
 [[step.code]]
@@ -1545,8 +1561,8 @@ when = "{{ inputs.go }}"
 
 [inputs.static]
 go = {
-  type = "bool",
-  description = "Whether to run it."
+  description = "Whether to run it.",
+  schema = { type = "boolean" }
 }
 `,
 		Files:         map[string]string{"change.toml": "[metadata]\nspec_version = \"1.0.0\"\nname = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
@@ -1583,8 +1599,8 @@ run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
 
 [step.compile.outputs]
 path = {
-  type = "string",
-  description = "The binary."
+  description = "The binary.",
+  schema = { type = "string" }
 }
 
 [outputs.artifact]
@@ -1607,8 +1623,8 @@ run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
 
 [step.compile.outputs]
 path = {
-  type = "string",
-  description = "The binary."
+  description = "The binary.",
+  schema = { type = "string" }
 }
 
 [outputs.artifact]
@@ -1647,8 +1663,8 @@ run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
 
 [step.compile.outputs]
 path = {
-  type = "string",
-  description = "The binary."
+  description = "The binary.",
+  schema = { type = "string" }
 }
 
 [outputs.artifact]
@@ -1931,8 +1947,8 @@ model = "opus"
 
 [inputs.static]
 tickets = {
-  type = "string",
-  description = "The tickets, as a JSON list."
+  description = "The tickets, as a JSON list.",
+  schema = { type = "string" }
 }
 
 [[step.list]]
@@ -1942,8 +1958,8 @@ run = ["echo {{ inputs.tickets }}"]
 
 [step.list.outputs]
 tickets = {
-  type = "list",
-  description = "The tickets."
+  description = "The tickets.",
+  schema = { type = "array" }
 }
 
 [[step.each]]

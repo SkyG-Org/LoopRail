@@ -57,7 +57,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 `
 
 func TestAStepSessionTakesTheOnFailRetry(t *testing.T) {
@@ -139,7 +139,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.docs.outputs]
-done = { type = "string", description = "The done." }
+done = { description = "The done.", schema = { type = "string" } }
 `, map[string][]string{"CODE": {"-calls", calls, "-replies", strings.Join([]string{`{"message":"a"}`, `{"message":"a"}`, `{"done":"b"}`}, acptest.ReplySeparator)}}, nil)
 	if st := r.st.get("docs"); r.code != 0 || st.Status != engine.Passed || st.Outputs["done"] != "b" {
 		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)

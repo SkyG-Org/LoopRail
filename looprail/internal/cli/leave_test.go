@@ -244,8 +244,8 @@ spec_version = "1.0.0"
 name = "needs"
 
 [inputs.static.slug]
-type = "string"
 description = "A slug."
+schema = { type = "string" }
 
 [[step.write]]
 kind = "shell"

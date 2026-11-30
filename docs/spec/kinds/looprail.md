@@ -68,17 +68,13 @@ run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}, {\
 
 [step.plan.outputs]
 changes = {
-  type = "list",
   description = "The changes.",
-  items = {
-    issue = {
-      type = "int"
-    },
-    slug = {
-      type = "string"
-    },
-    hard = {
-      type = "bool"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["issue", "slug", "hard"],
+      properties = { issue = { type = "integer" }, slug = { type = "string" }, hard = { type = "boolean" } }
     }
   }
 }
@@ -121,12 +117,12 @@ name = "change"
 
 [inputs.static]
 issue = {
-  type = "int",
-  description = "The issue."
+  description = "The issue.",
+  schema = { type = "integer" }
 }
 slug = {
-  type = "string",
-  description = "The slug."
+  description = "The slug.",
+  schema = { type = "string" }
 }
 
 [[step.code]]
@@ -219,8 +215,8 @@ when = "{{ inputs.go }}"
 
 [inputs.static]
 go = {
-  type = "bool",
-  description = "Whether to run it."
+  description = "Whether to run it.",
+  schema = { type = "boolean" }
 }
 ```
 

@@ -112,17 +112,13 @@ run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{i
 
 [step.fetch.outputs]
 issues = {
-  type = "list",
   description = "The open issues.",
-  items = {
-    number = {
-      type = "int"
-    },
-    title = {
-      type = "string"
-    },
-    body = {
-      type = "string"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["number", "title", "body"],
+      properties = { number = { type = "integer" }, title = { type = "string" }, body = { type = "string" } }
     }
   }
 }
@@ -159,9 +155,8 @@ brief = "briefs/report.md"
 
 [step.report.outputs]
 report = {
-  type = "string",
   description = "The report, as Markdown.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [agents.claude-sonnet]

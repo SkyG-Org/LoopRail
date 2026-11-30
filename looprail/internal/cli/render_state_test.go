@@ -21,13 +21,19 @@ name = "fix-part"
 description = "Fixes one part until nothing is left."
 
 [state.errors]
-type = "list"
 description = "The errors not yet fixed."
-items = { file = { type = "string" }, message = { type = "string", description = "What is wrong." } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["file", "message"],
+    properties = { file = { type = "string" }, message = { type = "string", description = "What is wrong." } }
+  }
+}
 
 [state.tries]
-type = "int"
 description = "How many fixes ran."
+schema = { type = "integer" }
 default = 1
 
 [[step.fix]]
@@ -64,22 +70,21 @@ name = "ship"
 description = "Ships each part."
 
 [state.mode]
-type = "enum"
 description = "How hard to look."
-values = ["quick", "deep"]
+schema = { type = "string", enum = ["quick", "deep"] }
 default = "quick"
 
 [state.done]
-type = "bool"
 description = "Whether every part shipped."
+schema = { type = "boolean" }
 
 [state.note]
-type = "string"
 description = "One line on how it went."
+schema = { type = "string" }
 
 [state.score]
-type = "float"
 description = "How well it went."
+schema = { type = "number" }
 default = 0.5
 
 [[step.plan]]

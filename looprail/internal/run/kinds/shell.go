@@ -351,7 +351,7 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 	return res
 }
 
-func readOutputs(path string, decls map[string]*spec.Decl) (map[string]any, error) {
+func readOutputs(path string, decls map[string]*spec.Declaration) (map[string]any, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -366,7 +366,7 @@ func readOutputs(path string, decls map[string]*spec.Decl) (map[string]any, erro
 	return spec.CheckOutputs(decls, values)
 }
 
-func parseOutputs(data []byte, decls map[string]*spec.Decl) (map[string]any, error) {
+func parseOutputs(data []byte, decls map[string]*spec.Declaration) (map[string]any, error) {
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
 		values := map[string]any{}
 		dec := json.NewDecoder(bytes.NewReader(data))

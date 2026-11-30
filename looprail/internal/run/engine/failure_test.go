@@ -57,7 +57,7 @@ func TestAnAgentFailureNamesItsLogFolder(t *testing.T) {
 	if err := writeFile(dir+"/b.md", "do it"); err != nil {
 		t.Fatal(err)
 	}
-	text := named("step") + coderStep("ci", "") + shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }") +
+	text := named("step") + coderStep("ci", "") + shell("src", "[step.src.outputs]\nl = { description = \"The list.\", schema = { type = \"array\" } }") +
 		coderStep("each", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"")
 	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
 	if err != nil {
@@ -371,7 +371,7 @@ func TestAnAskWithNoTextAsksAboutTheError(t *testing.T) {
 // gate is ci's kind and the rest of its table, and after any steps that
 // follow it.
 func perItemGate(lifetime, gate, after string) string {
-	return named(lifetime) + shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }") +
+	return named(lifetime) + shell("src", "[step.src.outputs]\nl = { description = \"The list.\", schema = { type = \"array\" } }") +
 		coderStep("code", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\"") +
 		"\n[[step.ci]]\ndescription = \"Runs it.\"\nneeds = [\"code\"]\nfor_each = \"{{ steps.src.outputs.l }}\"\non_fail = \"code\"\nmax_loops = 1\n" + gate + "\n" + after
 }

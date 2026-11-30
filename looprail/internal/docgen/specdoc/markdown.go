@@ -32,9 +32,6 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 	if err := described("kind", spec.Kinds, kindDescs); err != nil {
 		return nil, err
 	}
-	if err := described("type", spec.OutputTypes, typeDescs); err != nil {
-		return nil, err
-	}
 	if err := described("provider", spec.Providers, providerDescs); err != nil {
 		return nil, err
 	}
@@ -44,11 +41,6 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 	}
 	if err := described("rule group", groups, groupDescs); err != nil {
 		return nil, err
-	}
-	for _, t := range spec.OutputTypes {
-		if _, ok := typeFields[t]; !ok {
-			return nil, fmt.Errorf("spec: the type %s has no entry in typeFields in fields.go", t)
-		}
 	}
 	errs, err := checkExamples(exs)
 	if err != nil {
@@ -63,17 +55,17 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 		r.lrps[p.Number] = p
 	}
 	r.funcs = template.FuncMap{
-		"table":     r.table,
-		"examples":  r.section,
-		"kinds":     r.kinds,
-		"types":     r.types,
-		"list":      func(items []string) string { return codeList(items, "and") },
-		"orList":    func(items []string) string { return codeList(items, "or") },
-		"providers": providerList,
-		"ruleIndex": r.ruleIndex,
-		"rulesOf":   rulesOf,
-		"lrps":      r.proposalsOf,
-		"pages":     r.pageList,
+		"table":      r.table,
+		"examples":   r.section,
+		"kinds":      r.kinds,
+		"list":       func(items []string) string { return codeList(items, "and") },
+		"orList":     func(items []string) string { return codeList(items, "or") },
+		"statusList": statusList,
+		"providers":  providerList,
+		"ruleIndex":  r.ruleIndex,
+		"rulesOf":    rulesOf,
+		"lrps":       r.proposalsOf,
+		"pages":      r.pageList,
 	}
 	r.data = map[string]any{
 		"Generator":        Generator,
@@ -84,8 +76,6 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 		"Providers":        spec.Providers,
 		"DecisionLLM":      spec.DefaultDecisionLLM,
 		"Statuses":         spec.Statuses,
-		"InputTypes":       spec.InputTypes,
-		"OutputTypes":      spec.OutputTypes,
 		"Questions":        spec.QuestionTypes,
 		"OutputsEnv":       kinds.OutputsEnv,
 		"CurrentRunDirEnv": kinds.CurrentRunDirEnv,
@@ -522,23 +512,6 @@ func article(typ string) string {
 	return "a"
 }
 
-func (r *renderer) types() string {
-	var b strings.Builder
-	b.WriteString("| Type | Input | Output or item field | Fields besides `type` | Holds |\n|---|---|---|---|---|\n")
-	for _, t := range spec.OutputTypes {
-		in := "no"
-		if slices.Contains(spec.InputTypes, t) {
-			in = "yes"
-		}
-		extra := codeList(typeFields[t], "and")
-		if extra == "" {
-			extra = "none"
-		}
-		fmt.Fprintf(&b, "| `%s` | %s | yes | %s | %s |\n", t, in, extra, cell(typeDescs[t]))
-	}
-	return b.String()
-}
-
 // pageList is the index's table of every other page.
 func (r *renderer) pageList() string {
 	var b strings.Builder
@@ -598,4 +571,13 @@ func fileLang(name string) string {
 		return "toml"
 	}
 	return "markdown"
+}
+
+// statusList is the statuses as an enum lists them.
+func statusList() string {
+	quoted := make([]string, len(spec.Statuses))
+	for i, s := range spec.Statuses {
+		quoted[i] = fmt.Sprintf("%q", s)
+	}
+	return strings.Join(quoted, ", ")
 }

@@ -119,8 +119,12 @@ func looprailText(name, description, inputs string) string {
 
 const releaseInputs = `
 [inputs.static]
-version = { type = "string", description = "The version to release." }
-channel = { type = "enum", values = ["stable", "beta"], default = "stable", description = "Where it goes." }
+version = { description = "The version to release.", schema = { type = "string" } }
+channel = {
+  description = "Where it goes.",
+  schema = { type = "string", enum = ["stable", "beta"] },
+  default = "stable"
+}
 `
 
 func TestAliasesListTheLooprailsWithTheirInputs(t *testing.T) {
@@ -361,9 +365,9 @@ func TestAliasInputsAreTheirSchemasWithDescriptionAndDefault(t *testing.T) {
 	project, home := t.TempDir(), t.TempDir()
 	writeLooprail(t, project, "mix.toml", looprailText("mix", "Mixes.", `
 [inputs.static]
-channel = { type = "enum", values = ["stable", "beta"], description = "Where it goes." }
-count = { type = "int", min = 1, max = 9, description = "How many." }
-dry = { type = "bool", default = false, description = "Only show." }
+channel = { description = "Where it goes.", schema = { type = "string", enum = ["stable", "beta"] } }
+count = { description = "How many.", schema = { type = "integer", minimum = 1, maximum = 9 } }
+dry = { description = "Only show.", schema = { type = "boolean" }, default = false }
 `))
 	h := startAliases(t, project, home, false)
 	tool := h.tools()["looprail_mix"]

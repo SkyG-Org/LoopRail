@@ -18,18 +18,24 @@ agent = { name = "operator" }
 
 [inputs.static]
 worktree = {
-  type = "string",
   description = "The checkout to check.",
+  schema = { type = "string" },
   default = "."
 }
 
 [state.failures]
-type = "list"
 description = "The checks and tests that failed, each with its name and its output as its report."
-items = {
-  name = { type = "string" },
-  status = { type = "enum", values = ["passed", "failed"] },
-  report = { type = "string" }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["name", "status", "report"],
+    properties = {
+      name = { type = "string" },
+      status = { type = "string", enum = ["passed", "failed"] },
+      report = { type = "string" }
+    }
+  }
 }
 
 [[step.list]]
@@ -39,9 +45,15 @@ cwd = "{{ inputs.worktree }}"
 run = ["looprail-dev check list > $LOOPRAIL_OUTPUTS"]
 outputs = {
   checks = {
-    type = "list",
     description = "The checks, by name.",
-    items = { name = { type = "string" } }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["name"],
+        properties = { name = { type = "string" } }
+      }
+    }
   }
 }
 
