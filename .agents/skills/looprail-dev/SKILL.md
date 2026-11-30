@@ -47,7 +47,7 @@ See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-
 
 `ticket read`, `worktree`, `branch commit` and `pr` are the git and GitHub steps of `.agents/looprails/single-ticket.toml`. Every push names the full refspec, so none can reach main. `--base` on `ticket read` and `pr open` aims a change at another branch than main, whose pull request has no closing keyword; `worktree remove --into` checks that branch for the merge instead of origin/main, and `pr open --empty` commits an empty commit for a branch with none yet. `.agents/looprails/single-ticket-wave.toml` uses them.
 
-`worktree add --issue --title` records the issue on the branch, and every commit `looprail-dev` makes there then starts with `(issue-<n>): <title>` and ends with `(#<n>)`, through `commit-message` in `shared.nu`; `branch commit --issue` only names the issue on a branch with none recorded. "Environment" in `docs/development.md` gives the format.
+`worktree add --issue --title` records the issue on the branch, and every commit `looprail-dev` makes there but the merge of origin/main then starts with `(issue-<n>): <title>` and ends with `(#<n>)`, through `commit-message` in `shared.nu`; `branch commit --issue` only names the issue on a branch with none recorded. "Environment" in `docs/development.md` gives the format.
 
 `scope` holds the long steps of `.agents/looprails/plan-waves.toml`: `read` the task, `print` (with `--record`) checks the planner's plan, `issues` lists the issues that file it and `link` makes them sub-issues. With `--parent <n>` they file no parent and nest the waves under issue `n`.
 
