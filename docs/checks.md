@@ -162,34 +162,6 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 - A missing `node` skips the test, or fails it when `CI` is set.
 - A new pure script goes in the list of that test and in `pageScripts` or, when its name starts with `live`, is carried by the live page on its own.
 
-## HTTP contract tests
-
-`looprail/internal/agent/httpagent/contract_test.go` checks what the HTTP client sends to a chat completions server and reads back, against an `httptest` server using the replies in `testdata/`. These tests always run and need no daemon or API key.
-
-- `TestContractReadsEachFixture`: each reply in `testdata/`, from ollama, OpenAI, OpenRouter and Command Code, is read for its text and its usage, a refusal is an error, and a cut-off reply is not. Each request goes to `POST {endpoint}/chat/completions` with only `model` and `messages`, and `Authorization: Bearer` only when the provider has a key.
-- `TestContractSendsTheConversation`: a second turn sends the first one back, the reply as it came.
-- `TestEachProviderHasItsDefaults`: each provider's default endpoint and key variable.
-- `TestEachProviderPostsToItsHost`, in `httpagent_test.go`, posts through a fake transport to each provider's default host.
-
-Every client reads `choices[0].message.content`. The Command Code reply is written from its docs, not recorded.
-
-`TestLiveOllama` (in `live_test.go`) asks the ollama at `OLLAMA_HOST`, or `127.0.0.1:11434`, for its tags, then asks its models of 4 GiB or less, smallest first, for `{}`.
-
-- A model that cannot run passes the turn to the next one.
-- It skips when nothing answers `/api/tags` with a tag list, the daemon stops answering, or no small model can run.
-- It also skips when a model takes over five minutes to reply, its load included.
-- Any other error from `/v1/chat/completions` fails it, which means ollama changed the API.
-- `go test -short` skips it. With `LOOPRAIL_HARNESS_TESTS=1`, every skip but the slow reply is a failure: a slow machine never tried the API, so it proves no break.
-
-Nothing calls api.openai.com, OpenRouter or Command Code.
-
-## goinfer generation tests
-
-`TestGoinfer*` in `looprail/internal/agent/localagent/goinfer_test.go` load the GGUF file `LOOPRAIL_TEST_GOINFER_MODEL` names, such as `qwen2.5-0.5b-instruct-q4_k_m.gguf`, and generate with it.
-
-- They skip without the variable or the file, or fail when `LOOPRAIL_HARNESS_TESTS=1` is set.
-- One holds a reply to a JSON schema with an enum, which exercises goinfer's grammar.
-
 ## System One live tests
 
 `TestLive*` in `looprail/internal/systemone/live_test.go` call the real System One API at `https://api.typesafe.ai/v1`, through the `jev` backend from `systemone.Lookup("jev")`.
@@ -206,7 +178,6 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 | Area | Not tested | Why it is accepted | What covers part of it |
 | ---- | ---------- | ------------------ | ---------------------- |
 | Platforms | linux arm64 and darwin arm64, which `nix/packages/release-targets.json` ships beside linux amd64. Every job of `.github/workflows/main-checks.yml` runs on the self-hosted NixOS runner, so the tests run on linux amd64 only. `proc_linux.go` and its test are Linux only, and `proc_other.go`, in `internal/run/supervisor`, runs in no test | No runner of another platform | `nix-build` and the `build` job build the package for the current platform; `proc_other.go` is a small file |
-| goinfer without a model | `TestGoinfer*` skip without a GGUF file, so `goinfer.go` is nearly unreached on a push | The model is too big for each push | The weekly `goinfer` job of the contract workflow supplies one, as [goinfer generation tests](#goinfer-generation-tests) says |
 | System One live calls | `TestLive*` run in no CI job, and no production package imports `systemone` yet | No API key in CI | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
 | The page's JavaScript | Which lines the tests reach in `internal/front/render/assets/js/`; nothing measures it | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep | Headless Chromium tests and `tsc --checkJs`, in the `web` check |
 | Smaller | `nix/packages/install.sh` is run by no test, and the only fuzz target is `FuzzValidate` in `internal/scripting`; the spec loader and `spec/tmpl` have none | A short script, and a loader the format tests already pin | `TestSite*` reads the script's base address; the `format` check's tests of the loader and `spec/tmpl` |
@@ -216,11 +187,11 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 `.github/workflows/contract-tests.yml` runs the contract tests.
 
 - The contract jobs run weekly or by hand with `gh workflow run contract-tests`, and never on a push or pull request.
-- `-f tool=<job>` takes `all` (the default) or a tool name: `claude`, `codex`, `grok`, `goose`, `pi`, `ollama` or `goinfer`.
+- `-f tool=<job>` takes `all` (the default) or a tool name: `claude`, `codex`, `grok`, `goose` or `pi`.
 - Its `setup` job, on a GitHub-hosted runner, builds the matrix from that choice, so a single-tool dispatch starts only that tool's job on the self-hosted runner.
 - Its `attributes` job, on a GitHub-hosted runner, evaluates each nixpkgs-unstable attribute the jobs install. It runs only for `all` or on a pull request that changes the workflow, the one pull-request exception. A single-tool dispatch skips it.
 - Scheduled and dispatched runs wait for each other, so two never run at once. A pull request's run waits on neither, and a newer push to the pull request cancels it.
-- Each job installs a tool's latest release, deliberately unpinned. The `goinfer` job installs nothing: goinfer is a module of looprail.
+- Each job installs a tool's latest release, deliberately unpinned.
 - It runs the tool's tests with `LOOPRAIL_HARNESS_TESTS=1`.
 
 | Job      | Installs                                                        | Runs                                                               |
@@ -230,8 +201,6 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 | `grok`   | `grok-build` from nixpkgs-unstable                              | `TestACPContractGrok`, `TestACPContractFailsOnABrokenCommand`      |
 | `goose`  | `goose-cli` from nixpkgs-unstable                               | `TestACPContractGoose`                                             |
 | `pi`     | `pi-acp` and `@mariozechner/pi-coding-agent` from npm           | `TestACPContractPi`                                                |
-| `ollama` | `ollama` from nixpkgs-unstable, serving `qwen2.5:0.5b` it pulls | the `internal/agent/httpagent` tests matching `Contract` or `Live` |
-| `goinfer` | nothing; it fetches Qwen2.5-0.5B-Instruct's Q4_K_M GGUF, pinned by revision and sha256, and caches it | the `internal/agent/localagent` tests matching `Goinfer` |
 
 - The jobs need no API keys. They have none, so of the compaction tests they run only claude's, which needs no login.
 - A job whose tests failed opens the issue `Contract test failed: <tool>` with the end of its log, labelled `contract-test`, or comments on it if it is already open.
