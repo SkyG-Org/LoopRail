@@ -28,7 +28,8 @@ import (
 // Enter moving to the next field and from the last to the button that
 // sends it; an input with values is picked with ←/→. A question of a human
 // step, a checkpoint and a proceed take one of a choice list, a question's
-// own choices and a line typed as its answer. A failure question is the
+// own choices and a line typed as its answer; a question a step's agent
+// asks draws its kind's control, as ask.go says. A failure question is the
 // failure pane's, which the box draws instead.
 func init() {
 	panes.Register(PaneDef{Name: "requests", Place: PlaceDock,
@@ -53,6 +54,8 @@ type requestsPane struct {
 	lists map[string]*choiceList
 	// confirms are the confirmations being answered, by request id.
 	confirms map[string]*confirmState
+	// asks are the agents' questions being answered, by request id.
+	asks map[string]*agentAsk
 	// sent is the id of the latest reply to each request, and said what
 	// came of it that the request does not show: a refusal, or why it
 	// could not be appended.
@@ -64,7 +67,7 @@ type requestsPane struct {
 }
 
 func newRequestsPane() *requestsPane {
-	return &requestsPane{forms: map[string]*requestForm{}, lists: map[string]*choiceList{}, confirms: map[string]*confirmState{}, sent: map[string]string{}, said: map[string]string{}}
+	return &requestsPane{forms: map[string]*requestForm{}, lists: map[string]*choiceList{}, confirms: map[string]*confirmState{}, asks: map[string]*agentAsk{}, sent: map[string]string{}, said: map[string]string{}}
 }
 
 // requestForm is what a person types for the inputs form: a field per
@@ -320,6 +323,8 @@ func (p *requestsPane) boxTyping(st *State) bool {
 		return p.confirmOf(r).typing()
 	case r.Kind == runmodel.KindInputs:
 		return p.form(r).typing()
+	case isAgent(r):
+		return p.askOf(r).typing()
 	}
 	return p.list(r).typing
 }
@@ -336,6 +341,9 @@ func (p *requestsPane) boxKey(k tea.KeyMsg, st *State) (tea.Cmd, bool) {
 	}
 	if r.Kind == runmodel.KindInputs {
 		return p.formKey(k, r, st)
+	}
+	if isAgent(r) {
+		return p.agentKey(k, r, st)
 	}
 	move, cmd := p.list(r).key(k)
 	switch {
@@ -395,6 +403,7 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 		}
 	}
 	p.settleConfirm(run)
+	p.settleAsks(run)
 	for id := range p.lists {
 		if run.Request(id) == nil {
 			delete(p.lists, id)
@@ -555,6 +564,8 @@ func (p *requestsPane) body(st *State, r *runmodel.Request, width, height int) [
 			why = "The step left no error."
 		}
 		body = []string{why}
+	case isAgent(r):
+		body = p.agentBody(r, width, focused)
 	case r.Kind == runmodel.KindQuestion:
 		body = append([]string{Markdown(r.Ask, width), ""}, p.list(r).view(width, focused)...)
 	case r.Kind == runmodel.KindCheckpoint:
@@ -676,6 +687,9 @@ func (p *requestsPane) boxHints(st *State) []string {
 	}
 	if r.Kind == runmodel.KindConfirm {
 		return p.confirmHints(r)
+	}
+	if isAgent(r) {
+		return p.agentHints(r)
 	}
 	if r.Kind != runmodel.KindInputs {
 		return listHints(p.list(r))

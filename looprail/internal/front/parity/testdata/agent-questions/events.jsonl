@@ -1,0 +1,22 @@
+{"event":"design","looprail":"plan","description":"Plans a change, asking a person on the way.","path":"/w/002/plan.toml","steps":[{"step":"plan","kind":"agent","description":"Plans the change."},{"step":"ship","kind":"shell","description":"Ships it.","needs":["plan"]}]}
+{"event":"run","state":"starting"}
+{"event":"run","state":"starting","dir":"/w/001/plan-1","logs":"logs","checkpoint":"checkpoint.json"}
+{"event":"run","state":"running","dir":"/w/001/plan-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"operator":true}
+{"event":"step","step":"plan","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.007663777Z","input":"Plans the change."}
+{"event":"step","step":"ship","status":"pending","loops":0,"input":"Ships it. [needs plan]"}
+{"event":"question","id":"q1","step":"plan","ask":"Open a pull request when the plan is done?","source":"agent","kind":"confirm","default":true}
+{"event":"question","id":"q1","step":"plan","ask":"Open a pull request when the plan is done?","source":"agent","kind":"confirm","default":true,"proposal":{"value":true,"evidence":"Every earlier run of this looprail opened one."}}
+{"event":"closed","id":"q1","reply":"r1"}
+{"event":"question","id":"q2","step":"plan","ask":"Which way should the fix go?","source":"agent","kind":"choice","options":[{"id":"patch","label":"Patch the parser","description":"Small, and fixes this case only."},{"id":"rewrite","label":"Rewrite the lexer","description":"Fixes the whole class of bugs."},{"id":"defer"}],"attachments":[{"path":"/w/001/plan-1/plan.md","label":"The draft plan","size":2048,"type":"text/markdown"}]}
+{"event":"closed","id":"q2","reply":"r2"}
+{"event":"question","id":"q3","step":"plan","ask":"Which checks should run before it ships?","source":"agent","kind":"multi_choice","options":[{"id":"unit","label":"Unit tests"},{"id":"lint","label":"Lint"},{"id":"e2e","label":"End-to-end tests","description":"Slow."}],"default":["unit"],"proposal":{"value":["unit","lint"],"text":"End-to-end tests flaked on the last three runs.","evidence":"runs 41 to 43 failed in e2e only."}}
+{"event":"closed","id":"q3","reply":"r3"}
+{"event":"question","id":"q4","step":"plan","ask":"Fill in the release.","source":"agent","kind":"form","schema":{"type":"object","properties":{"version":{"type":"string","title":"Version","minLength":1},"notes":{"type":"string"},"public":{"type":"boolean","default":false}},"required":["version"]}}
+{"event":"closed","id":"q4","reply":"r4"}
+{"event":"question","id":"q5","step":"plan","ask":"What should the branch be called?","source":"agent","kind":"text","default":"fix-lexer"}
+{"event":"closed","id":"q5","reply":"r5"}
+{"event":"step","step":"plan","status":"passed","loops":1,"started_at":"2026-11-24T23:42:26.007663777Z","finished_at":"2026-11-24T23:42:30.032903523Z","input":"Plans the change."}
+{"event":"step","step":"ship","status":"running","loops":1,"started_at":"2026-11-24T23:42:30.039199288Z","input":"Ships it. [needs plan]"}
+{"event":"step","step":"ship","status":"passed","loops":1,"started_at":"2026-11-24T23:42:30.039199288Z","finished_at":"2026-11-24T23:42:30.054908309Z","input":"Ships it. [needs plan]"}
+{"event":"run","state":"done","dir":"/w/001/plan-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}},"operator":true}
+{"event":"done","exit":0,"end":"passed"}
