@@ -50,6 +50,7 @@ type Std struct {
 
 	ask        askState
 	inputs     inputsState
+	migrate    migrateState
 	confirm    confirmState
 	checkpoint checkpointState
 	limits     limitsState
@@ -137,6 +138,7 @@ var replies = []struct {
 	key    string
 	handle func(s *Std, raw json.RawMessage, line []byte)
 }{
+	{migrateKey, (*Std).migrateReply},
 	{confirmKey, (*Std).confirmReply},
 	{"inputs", (*Std).inputsReply},
 	{"continue", (*Std).continueReply},
@@ -170,8 +172,9 @@ func (s *Std) dispatch(line []byte) {
 			r.handle(s, msg[r.key], line)
 			return
 		}
-		// A run no one confirms takes no confirm reply, so --std never names it.
-		if r.key != confirmKey {
+		// A run no one confirms takes no confirm reply, and one whose front
+		// end asked for no offer no migrate reply, so --std names neither.
+		if r.key != confirmKey && r.key != migrateKey {
 			keys = append(keys, r.key)
 		}
 	}
