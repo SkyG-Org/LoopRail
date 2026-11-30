@@ -87,6 +87,8 @@ def "test the plan summary and the report name the groups, what they merge and t
   assert not ($report | str contains "the source") "a follow-up of the run is a potential duplicate"
   assert not ($report | str contains "obsolete source") "an obsolete follow-up of the run is a potential duplicate"
   assert equal (filter-related "- https://x/issues/3 the source\nnot a line with a number\n" [3]) ["not a line with a number"]
+  let swapped = try { report-markdown $findings $dropped $groups ($filed | reverse) abc123; "" } catch {|e| $e.msg }
+  assert str contains $swapped "filed for the group a is the one of b"
 }
 
 def "test group-item files a needs-scoping issue with the findings linked and no question on duplicates" [] {
@@ -99,10 +101,9 @@ def "test group-item files a needs-scoping issue with the findings linked and no
 }
 
 def "test merged-into names every new issue a source went into and refuses a group not filed" [] {
-  let filed = [{ key: "a", number: 11, url: "u", related: "" } { key: "b", number: 9, url: "u", related: "" } { key: "b", number: 12, url: "u", related: "" }]
-  assert equal (merged-into $groups $filed) [{ issue: 3, into: [11 12] } { issue: 5, into: [11] }] "the last record of a group wins"
-  let missing = try { merged-into $groups ($filed | first 1); "" } catch {|e| $e.msg }
-  assert str contains $missing "group(s) b"
+  assert equal (merged-into $groups [11 12]) [{ issue: 3, into: [11 12] } { issue: 5, into: [11] }]
+  let missing = try { merged-into $groups [11]; "" } catch {|e| $e.msg }
+  assert str contains $missing "2 group(s), but 1 issue(s) were filed; nothing is closed"
   assert equal (obsolete-comment $dropped 7 abc123) "Verified obsolete on main@abc123.\n\n- D is wrong.: D was fixed in #40."
 }
 

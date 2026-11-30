@@ -1026,7 +1026,7 @@ const nested_commands = [
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
   "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report"
-  "followup" "followup list" "followup check" "followup items" "followup record" "followup close" "followup report" "scratch"
+  "followup" "followup list" "followup check" "followup items" "followup close" "followup report" "scratch"
 ]
 
 # The commands looprail-dev had before it was cut down, none of which is left.

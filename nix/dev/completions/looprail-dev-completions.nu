@@ -152,15 +152,10 @@ export extern "looprail-dev followup items" [
   answer: string
   --sha: string
 ]
-export extern "looprail-dev followup record" [
-  key: string
-  number: int
-  url: string
-  related?: string
-]
 export extern "looprail-dev followup close" [
   --sha: string
 ]
 export extern "looprail-dev followup report" [
+  ...filed: string
   --sha: string
 ]

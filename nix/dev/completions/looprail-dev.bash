@@ -18,7 +18,7 @@ _looprail_dev() {
       pr) opts="open merge scrap" ;;
       scope) opts="read print issues link" ;;
       wave) opts="report open" ;;
-      followup) opts="list check items record close report" ;;
+      followup) opts="list check items close report" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
     esac
   else
