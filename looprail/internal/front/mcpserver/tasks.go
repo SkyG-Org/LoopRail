@@ -70,7 +70,11 @@ func taskMessage(st supervisor.Status, state supervisor.State) string {
 	case supervisor.AwaitingInputs, supervisor.NeedsInput:
 		var asks []string
 		for _, p := range st.Pending {
-			asks = append(asks, p.ID+" ("+p.Kind+")")
+			kind := p.Kind
+			if p.Agent() {
+				kind = "the agent's " + p.KindName() + " " + kind
+			}
+			asks = append(asks, p.ID+" ("+kind+")")
 		}
 		return "waits for " + strings.Join(asks, ", ") + "; answer with provide_looprail_input"
 	case supervisor.Interrupted:

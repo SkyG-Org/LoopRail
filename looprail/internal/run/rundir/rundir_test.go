@@ -448,6 +448,13 @@ func TestWaitingListsEachOpenQuestion(t *testing.T) {
 				Fix:         &engine.FixProposal{Number: 1, Kind: "shell", Description: "Restore the fixture.", Commands: []string{"git checkout testdata/login.json"}}},
 		}},
 		{ID: "1-2", Step: "tag", Item: &item, Ask: "Name it"},
+		{ID: "q3", Step: "code", Ask: "Which?", Source: engine.SourceAgent, Kind: engine.QuestionMultiChoice,
+			Options:     []engine.Option{{ID: "api", Label: "The API", Description: "server side"}, {ID: "ui"}},
+			Attachments: []engine.Attachment{{Path: "/w/plan.md", Size: 12, Type: "text/markdown", Label: "the plan"}},
+			Proposal:    &engine.Proposal{Value: []any{"api"}, Evidence: "the plan names it"}},
+		{ID: "q4", Step: "code", Ask: "Ship?", Source: engine.SourceAgent, Kind: engine.QuestionConfirm, Choices: []string{"yes", "no"}},
+		{ID: "q5", Step: "code", Ask: "Fill", Source: engine.SourceAgent, Kind: engine.QuestionForm,
+			Schema: json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer","title":"How many"}},"required":["n"]}`)},
 	})
 	for _, want := range []string{
 		"Waiting on you:\n",
@@ -459,6 +466,15 @@ func TestWaitingListsEachOpenQuestion(t *testing.T) {
 		"    answer: looprail answer '/runs/my run' --id 1-1 <retry | skip | stop | fix> [text]\n",
 		"  question 1-2, step tag (item 2)\n",
 		"    answer: looprail answer '/runs/my run' --id 1-2 --text <answer>\n",
+		"    kind: multi_choice (answer with a JSON list of option ids, or decline)\n    options:\n      - api: The API (server side)\n      - ui\n",
+		"    attachments:\n      - /w/plan.md (12 bytes, text/markdown): the plan\n",
+		"    the operator proposes: [\"api\"] (it proposes; a person decides)\n      evidence: the plan names it\n",
+		"    answer: looprail answer '/runs/my run' --id q3 --value '[\"<option id>\", ...]'\n    or decline: looprail answer '/runs/my run' --id q3 decline\n",
+		"    the operator's proposal, only if you take it: looprail answer '/runs/my run' --id q3 --value '[\"api\"]'\n",
+		"    kind: confirm (answer yes or no, or decline)\n",
+		"    answer: looprail answer '/runs/my run' --id q4 <yes | no> [text]\n",
+		"    fields:\n      - n (integer, required): How many\n",
+		"    answer: looprail answer '/runs/my run' --id q5 --value '{\"<field>\": <value>, ...}'\n",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("no %q in:\n%s", want, b.String())

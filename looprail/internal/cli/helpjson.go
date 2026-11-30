@@ -108,12 +108,12 @@ var commandDetails = map[string]commandDetail{
 	"answer": {
 		arguments: []argument{
 			{name: "run", required: true, about: "A run folder, or the id of a run under --project."},
-			{name: "action", about: "One of the question's choices, such as retry, skip, stop, feedback or fix. Needed unless --text gives a text answer."},
+			{name: "action", about: "One of the question's choices, such as retry, skip, stop, feedback or fix; for a step's agent's question, yes or no for a confirm, an option id for a choice, or decline, which leaves the answer to the agent. Needed unless --text or --value gives the answer. Not with --value."},
 			{name: "text", about: "The text that goes with the action: a retry's or feedback's text, or the edited command or brief of a fix. Not with --text."},
 		},
 		exits: []exitCode{
 			{0, "The run took the answer and recorded it."},
-			{1, "Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits and --id was left out, the question does not offer the action, or the run refused it."},
+			{1, "Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits and --id was left out, the question does not offer the action, --value is not JSON, or the run refused the answer, such as a value that does not fit the question's kind, which still waits."},
 			{2, "The invocation was wrong, or the run folder could not be found or read."},
 		},
 	},
