@@ -39,6 +39,7 @@ interface LooprailTab {
 
 interface Window {
   LooprailKit: LooprailKit;
+  looprailAsk: any;
   looprailConfirm: any;
   looprailDesign: any;
   looprailDetail: any;
