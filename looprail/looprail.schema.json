@@ -242,12 +242,12 @@
       "description": "Caps on one turn of the operator.",
       "properties": {
         "max_tokens_per_investigation": {
-          "description": "The tokens one investigation may spend. Unset, it is 200000.",
+          "description": "The tokens one investigation or proposal may spend. Unset, it is 200000.",
           "minimum": 1,
           "type": "integer"
         },
         "max_turn_seconds": {
-          "description": "The wall time, in seconds, of one investigation, answer or reflection. Unset, it is 300.",
+          "description": "The wall time, in seconds, of one investigation, answer, proposal or reflection. Unset, it is 300.",
           "minimum": 1,
           "type": "integer"
         }
