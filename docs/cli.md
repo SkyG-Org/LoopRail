@@ -8,6 +8,7 @@ This page covers every `looprail` command: its arguments, what it prints and its
 looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--unattended] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
+looprail migrate [--json] [--write] file|folder
 looprail render [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
@@ -49,25 +50,12 @@ Flags and the two arguments can come in any order.
 
 ## Exit codes
 
-| Exit | `run`                                                             | `validate`                                 | `doctor`                              |
-| ---- | ----------------------------------------------------------------- | ------------------------------------------ | ------------------------------------- |
-| 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
-| 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
-| 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
-| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |
-
-| Exit | `mcp`                     | `install`                                | `spec`                                         |
-| ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
-| 0    | Stdin ended.              | Every file was written or already right. | Printed.                                       |
-| 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
-| 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
-
-| Exit | `runs resume` | `status` | `render` | `telemetry` |
-| ---- | ------------- | -------- | -------- | ----------- |
-| 0    | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. |
-| 1    | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. |
-| 2    | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
-| 130  |  | Ctrl-C stopped watching. The run goes on. |  |  |
+| Exit | `run` | `validate` | `doctor` | `mcp` | `install` | `spec` | `runs resume` | `status` | `render` | `telemetry` |
+| ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. | Stdin ended. | Every file was written or already right. | Printed. | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. |
+| 1    | A step failed and the file sent it nowhere else. |  | A harness or model failed. | The session failed. | A file could not be merged. | It could not print. | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. |
+| 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. | The invocation was wrong. | The invocation was wrong. | No such page, or the invocation was wrong. | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`, or the looprail, or one it runs, declares an older spec major, which `run --fresh` starts over. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
+| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |  |  |  |  | Ctrl-C stopped watching. The run goes on. |  |  |
 
 `runs` and `list` exit 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `statusline` and `hook post-tool-use` exit 0 even on an error, which prints nothing, and 2 when the invocation was wrong. `version` exits 0, and `answer`, `ask` and `reflect` have tables in their sections below.
 
@@ -160,6 +148,16 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. `run` prints any warnings to stderr as it starts, and goes on.
 - A warning for a file a looprail step runs starts with that file's path.
 - With `--json` the warnings go to stderr.
+
+## migrate
+
+`migrate file|folder` plans the update of a looprail of an older spec major to the spec version the binary reads: the file, or every looprail file under the folder, with each file a looprail step of those runs, each once. It changes nothing without `--write`.
+
+| Flag | Does |
+| ---- | ---- |
+| none | Prints the plan: each file with the version it declares and its status, the changes the update makes, and each place a step marks by hand. |
+| `--write` | Writes each file the plan rewrites, whole or not at all: the automatic steps of [the guides](spec/proposals/README.md#migration-guides) made, the places a step marks by hand left for the author. A file git tracks is left to git to undo, and the plan says when it had changes not yet committed; any other is first copied beside itself to `<file>.<version>.bak`. A file that cannot be written, or that changed since it was planned, is left as it was. |
+| `--json` | Prints the plan as JSON. |
 
 ## list
 
