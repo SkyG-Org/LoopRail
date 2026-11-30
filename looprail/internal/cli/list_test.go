@@ -74,7 +74,7 @@ func TestListScopes(t *testing.T) {
 	}
 	_, out, _ := runCLI(t, "list", "--dir", f.project)
 	for _, line := range []string{
-		"good (project) " + good + "\n  Says hello.\n  input who: string, min_length 1, required\n    Who to greet.\n  input loud: bool, default false\n    Whether to shout.\n  step hello (shell)\n    Greets them.\n",
+		"good (project) " + good + "\n  Says hello.\n  input who: string, minLength 1, required\n    Who to greet.\n  input loud: boolean, default false\n    Whether to shout.\n  step hello (shell)\n    Greets them.\n",
 		"other (global) ",
 	} {
 		if !strings.Contains(out, line) {
