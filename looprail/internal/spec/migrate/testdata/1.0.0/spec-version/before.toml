@@ -1,0 +1,10 @@
+# Says hello.
+[metadata]
+spec_version = "0.10.0" # the version the file was written for
+name = "hello"
+description = "Says hello."
+
+[[step.hello]]
+kind = "shell"
+description = "Says hello."
+run = ["echo hello"]

@@ -1,0 +1,36 @@
+# Reviews an issue.
+[metadata]
+spec_version = "0.10.0"
+name = "review"
+description = "Reviews an issue."
+
+[inputs.static]
+issue = { type = "int", description = "The issue to review.", min = 1 }
+# How strict the review is.
+level = {
+  type = "enum",
+  description = "How strict the review is.",
+  values = ["light", "full"], # full reads every file
+  default = "full"
+}
+
+# Counts the passes.
+[state.passes]
+type = "int"
+description = "How many times the review ran."
+default = 0
+
+[[step.review]]
+kind = "shell"
+description = "Reviews the change."
+run = ["./review.sh {{ inputs.issue }} > $LOOPRAIL_OUTPUTS"]
+
+[step.review.outputs]
+clean = { type = "bool", description = "Whether the review found nothing." }
+score = { type = "float", description = "The review's score.", min = 0, max = 1 }
+title = { type = "string", description = "A title for the review.", min_length = 1, max_length = 80 }
+findings = {
+  type = "list",
+  description = "The problems it found.",
+  items = { title = { type = "string" } }
+}
