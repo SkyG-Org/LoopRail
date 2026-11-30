@@ -162,7 +162,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  click($('.rl-iob', stop('lint')));
  const flow = $$('.lio-sec').filter(s => $('h3', s).textContent === 'Flow')[0];
  check(!modal.hidden && flow && flow.textContent.includes('code'), 'the modal of lint shows no flow: ' + $('.lio-body').textContent);
- window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+ /** @type {HTMLElement} */ (document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
  check(modal.hidden, 'Esc did not close the modal');
  await send(step('review', 'passed'));
  await until(() => inView('approve'), 'the running stop in view once the brief closed');
@@ -206,11 +206,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'closed', id: 'f' });
  check(!$('.rl-answer', stop('review')), 'the Answer button stays once the failure closed');
  await send({ type: 'request', request: { id: 'n', kind: 'question', step: 'notify', path: 'notify', item: 2, ask: 'Post it?' } });
+ const esc = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+ check(!$('.lrc-ov').hidden && $('#requests .lrq-qrow[data-lrq-req="n"]'), 'the question did not open in the request modal by itself, with its row');
+ esc();
  click($(':scope > .rl-row .rl-answer', stop('notify')));
  check(answers.length === 2 && answers[1].path === 'notify' && answers[1].item === 2, 'Answer dispatched ' + JSON.stringify(answers));
- const asked = $('#requests [data-lrq-id="n"]');
- check(asked && asked.classList.contains('is-called') && document.activeElement === $('textarea', asked), 'Answer did not call up the question\'s card');
+ check(!$('.lrc-ov').hidden && document.activeElement === $('.lrc-sheet textarea'), 'Answer did not open the question\'s modal with focus in its box');
  check($('.lrq-ov').hidden, 'Answer on a question opened the failure modal');
+ esc();
  await send({ type: 'closed', id: 'n' });
  check(!$('.rl-answer', stop('notify')), 'the Answer button stays once the request closed');
  document.removeEventListener('looprail-answer', watch);

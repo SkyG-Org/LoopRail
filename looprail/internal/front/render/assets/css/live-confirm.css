@@ -1,12 +1,28 @@
-/* The review of a new run, in the card the run asks first: the Inputs,
-   Models and Limits of the run, each a short summary with Change, which
-   opens its editors in place, and Start, Cancel and Copy as command line at
-   the foot. It is drawn with the colours and the buttons of the other cards,
-   in both themes. A state colour marks an edge only, never text. */
-.lrc { border-left-color: var(--accent) }
-.lrc-lead { font-size: .88rem; color: var(--muted) }
-.lrc-sec { padding: .55rem 0 .6rem; border-top: 1px solid var(--line) }
-.lrc-sec:first-of-type { margin-top: .6rem }
+/* The request modal, inside the smaller, amber sheet of live-modal.css,
+   which gives its overlay, scrim, scroll lock and toast: the head with the
+   title and the close button and the foot always in view with the message
+   and the buttons, which every request it shows shares; and what it shows
+   for the review of a new run and for the inputs a run asks for: a body
+   that scrolls, with the Inputs, Models and Limits of the run, each a short
+   summary with Change, which opens its editors in place, and Start, Cancel
+   and Copy as command line in the foot. It is drawn with the colours and
+   the buttons of the page, in both themes. A state colour marks an edge
+   only, never text. */
+.lrc-sheet { overflow-wrap: anywhere }
+.lrc-mhead { padding: .65rem 1.1rem .6rem }
+.lrc-titlerow { display: flex; align-items: center; gap: .8rem }
+.lrc-tt { flex: 1; min-width: 0 }
+.lrc-tt h2 { margin: 0; font-size: 1.15rem; line-height: 1.25 }
+.lrc-sub { margin-top: .15rem; font-size: .85rem; color: var(--fg) }
+.lrc-sub code { font-size: .9em }
+.lrc-main { padding: .3rem 1.1rem .8rem }
+.lrc-foot { padding: .6rem 1.1rem calc(.7rem + env(safe-area-inset-bottom, 0px)) }
+.lrc-foot .lrq-acts { margin-top: 0 }
+.lrc-foot .lrq-msg { margin-bottom: .45rem }
+.lrc-sheet :is(.lrq-x, .lrc-change, .lrc-reset, .lrc-resetsec):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+
+.lrc-sec { padding: .55rem 0 .6rem }
+.lrc-sec + .lrc-sec { border-top: 1px solid var(--line) }
 .lrc-head { display: flex; align-items: center; gap: .6rem }
 .lrc-title { margin: 0; font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fg) }
 .lrc-count { flex: 1 1 auto; font-size: .78rem; font-weight: 650; color: var(--accent) }
@@ -31,10 +47,14 @@
 .lrc-resetsec { margin-top: .6rem }
 .lrc-how, .lrc-pin { display: block }
 .lrc-pin { margin-top: .4rem }
-.lrc-hint { margin-top: .3rem }
 .lrc-start[aria-disabled="true"] { opacity: .6 }
 .lrc-cmd { margin: .6rem 0 0; padding: .5rem .7rem; font: .82rem/1.45 var(--mono); color: var(--fg); background: var(--code); border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
 @media (max-width: 760px) {
   .lrc-row { grid-template-columns: minmax(0, 1fr); gap: 0 }
   .lrc-row dd { margin-bottom: .3rem }
+}
+@media (max-width: 899px) {
+  .lrc-mhead, .lrc-main, .lrc-foot { padding-left: .85rem; padding-right: .85rem }
+  .lrc-foot .lrq-acts { display: grid; grid-template-columns: 1fr 1fr }
+  .lrc-foot .lrc-start { grid-column: 1 / -1 }
 }

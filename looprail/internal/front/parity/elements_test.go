@@ -59,9 +59,10 @@ func readElements(t *testing.T) elements {
 	return e
 }
 
-// dataEl finds a data-el in the template, in markup a script writes, or
-// set through dataset or setAttribute.
-var dataEl = regexp.MustCompile(`data-el=\\?["']([a-z][a-z-]*)|dataset\.el\s*=\s*'([a-z][a-z-]*)'|setAttribute\('data-el',\s*'([a-z][a-z-]*)'\)`)
+// dataEl finds a data-el in the template, in markup a script writes, set
+// through dataset or setAttribute, or given as the literal el first in the
+// options of looprailModal.make, which sets it on the modal's overlay.
+var dataEl = regexp.MustCompile(`data-el=\\?["']([a-z][a-z-]*)|dataset\.el\s*=\s*'([a-z][a-z-]*)'|setAttribute\('data-el',\s*'([a-z][a-z-]*)'\)|\bmake\(\{\s*el:\s*'([a-z][a-z-]*)'`)
 
 // webElements is each data-el the page's assets name, once, sorted.
 func webElements(t *testing.T, root string) []string {
@@ -79,7 +80,7 @@ func webElements(t *testing.T, root string) []string {
 			return err
 		}
 		for _, m := range dataEl.FindAllStringSubmatch(string(b), -1) {
-			name := m[1] + m[2] + m[3]
+			name := m[1] + m[2] + m[3] + m[4]
 			if !slices.Contains(out, name) {
 				out = append(out, name)
 			}
