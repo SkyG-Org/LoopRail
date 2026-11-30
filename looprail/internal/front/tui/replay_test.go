@@ -91,6 +91,12 @@ var namedKeys = map[string]tea.KeyMsg{
 	"ctrl+j":    {Type: tea.KeyCtrlJ},
 	"ctrl+n":    {Type: tea.KeyCtrlN},
 	"ctrl+p":    {Type: tea.KeyCtrlP},
+	"ctrl+d":    {Type: tea.KeyCtrlD},
+	"ctrl+o":    {Type: tea.KeyCtrlO},
+	"ctrl+f":    {Type: tea.KeyCtrlF},
+	"ctrl+a":    {Type: tea.KeyCtrlA},
+	"ctrl+g":    {Type: tea.KeyCtrlG},
+	"ctrl+l":    {Type: tea.KeyCtrlL},
 	"ctrl+c":    ctrlC,
 }
 
