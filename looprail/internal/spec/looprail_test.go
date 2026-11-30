@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 const changeTOML = `
@@ -312,7 +314,7 @@ func TestExamplesLoad(t *testing.T) {
 	if !reflect.DeepEqual(f.Limits, wantLimits) {
 		t.Errorf("limits %v", f.Limits)
 	}
-	if d := f.Step("file").Out["disposition"]; d.Type != "enum" || !reflect.DeepEqual(d.Values, []string{"backlog", "dismiss", "fix_now"}) {
+	if d := f.Step("file").Out["disposition"]; !reflect.DeepEqual(d.Schema.Table(), map[string]any{"type": "string", "enum": []any{"backlog", "dismiss", "fix_now"}}) {
 		t.Errorf("disposition decl %+v", d)
 	}
 	if got := f.Step("code").Outputs["message"]; *got.MaxLength != 72 {
@@ -540,8 +542,8 @@ func TestValidation(t *testing.T) {
 		{name: "min on string", replace: [2]string{`word = { type = "string"`, `word = { type = "string", min = 1`}, field: "step.one.outputs.word.min", msg: "a string has no min"},
 		{name: "min exceeds max", replace: [2]string{`min = 1, max = 9`, `min = 10, max = 9`}, field: "inputs.static.n.min", msg: "10 exceeds max 9"},
 		{name: "min_length exceeds max_length", replace: [2]string{`word = { type = "string"`, `word = { type = "string", min_length = 5, max_length = 2`}, field: "step.one.outputs.word.min_length", msg: "5 exceeds max_length 2"},
-		{name: "bad default", replace: [2]string{`default = "a"`, `default = "c"`}, field: "inputs.static.mode.default", msg: `"c" is not one of a, b`},
-		{name: "default out of bounds", replace: [2]string{`min = 1, max = 9`, `min = 1, max = 9, default = 10`}, field: "inputs.static.n.default", msg: "10 is above max 9"},
+		{name: "bad default", replace: [2]string{`default = "a"`, `default = "c"`}, field: "inputs.static.mode.default", msg: `"c" is not one of "a", "b"`},
+		{name: "default out of bounds", replace: [2]string{`min = 1, max = 9`, `min = 1, max = 9, default = 10`}, field: "inputs.static.n.default", msg: "10 is above maximum 9"},
 		{name: "list input", replace: [2]string{`type = "int"`, `type = "list"`}, field: "inputs.static.n.type", msg: `"list" is not a type`},
 		{name: "output default", replace: [2]string{`word = { type = "string"`, `word = { type = "string", default = "x"`}, field: "step.one.outputs.word.default", msg: "an output has no default"},
 		{name: "unresolved input", extra: step("two", `run = ["echo {{ inputs.nope }}"]`), field: "step.two.run[0]", msg: `no input is named "nope"`},
@@ -554,7 +556,7 @@ func TestValidation(t *testing.T) {
 		{name: "reference in double quotes", extra: step("two", `run = ["echo \"n={{ inputs.n }}\""]`), field: "step.two.run[0]", msg: "inside quotes"},
 		{name: "reference after a dollar", extra: step("two", `run = ["echo ${{ inputs.n }}"]`), field: "step.two.run[0]", msg: "follows a $"},
 		{name: "each without for_each", extra: step("two", `run = ["echo {{ each.x }}"]`), field: "step.two.run[0]", msg: "each is only valid in a step with for_each"},
-		{name: "for_each not a list", extra: step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.word }}\"\nrun = [\"true\"]"), field: "step.two.for_each", msg: "is not a list"},
+		{name: "for_each not a list", extra: step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.word }}\"\nrun = [\"true\"]"), field: "step.two.for_each", msg: "is not an array"},
 		{name: "for_each not a reference", extra: step("two", "for_each = \"x {{ inputs.n }}\"\nrun = [\"true\"]"), field: "step.two.for_each", msg: "must be one reference"},
 		{name: "for_each output path", extra: step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"true\"]") + step("three", "needs = [\"two\"]\nrun = [\"echo {{ steps.two.outputs.x }}\"]"), field: "step.three.run[0]", msg: "its outputs are a list of entries"},
 		{name: "choice compared with unknown value", extra: step("two", "needs = [\"pick\"]\nwhen = \"{{ steps.pick.outputs.q == 'maybe' }}\"\nrun = [\"true\"]"), field: "step.two.when", msg: `"maybe" is not one of the values of steps.pick.outputs.q (no, yes)`},
@@ -603,7 +605,7 @@ func TestValidation(t *testing.T) {
 		{name: "limit bad provider", extra: "[limits.decision-model.nope]\nmax_parallel = 1\n", field: "limits.decision-model.nope", msg: "not a provider"},
 		{name: "run without looprail", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nneeds = [\"one\"]\n", field: "step.run.looprail", msg: "a looprail step needs looprail"},
 		{name: "run needs unknown", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nneeds = [\"nope\"]\n", field: "step.run.needs[0]", msg: `no step is named "nope"`},
-		{name: "run for_each not a list", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nneeds = [\"one\"]\nfor_each = \"{{ steps.one.outputs.word }}\"\n", field: "step.run.for_each", msg: "is not a list"},
+		{name: "run for_each not a list", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nneeds = [\"one\"]\nfor_each = \"{{ steps.one.outputs.word }}\"\n", field: "step.run.for_each", msg: "is not an array"},
 		{name: "override adds a step", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\nagent = { name = \"a\" }\n[step.run.override.step.extra]\nkind = \"shell\"\n" + agentA, field: "step.run.override.step", msg: "cannot add, remove or reorder a step"},
 		{name: "override reorders", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\nneeds = [\"x\"]\n", field: "step.run.override.needs", msg: "cannot add, remove or reorder a step"},
 		{name: "override without agent", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[[step.run.override]]\nmatch = { a = \"b\" }\n", field: "step.run.override[0].agent", msg: "is required"},
@@ -726,9 +728,9 @@ func TestCheckInputs(t *testing.T) {
 	}
 	_, errs = f.CheckInputs(map[string]any{"issue": json.Number("0"), "label": "nope", "slug": strings.Repeat("x", 41), "extra": 1})
 	want := []string{
-		"issue: 0 is below min 1",
-		"label: \"nope\" is not one of bug, chore, enhancement, new-feature, other",
-		"slug: \"" + strings.Repeat("x", 41) + "\" is 41 characters, above max_length 40",
+		"issue: 0 is below minimum 1",
+		"label: \"nope\" is not one of \"bug\", \"chore\", \"enhancement\", \"new-feature\", \"other\"",
+		"slug: \"" + strings.Repeat("x", 41) + "\" is 41 characters, above maxLength 40",
 		"extra: is not an input of this looprail",
 	}
 	var got []string
@@ -750,18 +752,20 @@ func TestCheckInputs(t *testing.T) {
 
 func TestCheckOutputs(t *testing.T) {
 	max := Int(3)
-	decls := map[string]*Decl{"m": {Type: "string", MaxLength: &max}, "n": {Type: "int"}}
-	if out, err := CheckOutputs(decls, map[string]any{"m": "abc", "n": 2.0}); err != nil || out["n"] != int64(2) {
+	one := 1.0
+	decls := map[string]*Decl{"m": built(Decl{Type: "string", MaxLength: &max}), "n": built(Decl{Type: "int"}), "count": built(Decl{Type: "int", Min: &one})}
+	if out, err := CheckOutputs(decls, map[string]any{"m": "abc", "n": 2.0, "count": 1}); err != nil || out["n"] != int64(2) {
 		t.Errorf("%v %v", out, err)
 	}
 	for _, tt := range []struct {
 		values map[string]any
 		err    string
 	}{
-		{map[string]any{"m": "abcd", "n": 1}, "output m: \"abcd\" is 4 characters, above max_length 3"},
-		{map[string]any{"m": "a"}, "output n is missing"},
-		{map[string]any{"m": "a", "n": 1, "x": 1}, "output x is not declared"},
-		{map[string]any{"m": "a", "n": "1"}, "output n: \"1\" is not a whole number"},
+		{map[string]any{"m": "a", "n": 1, "count": 0}, "output count: 0 is below minimum 1"},
+		{map[string]any{"m": "abcd", "n": 1, "count": 1}, "output m: \"abcd\" is 4 characters, above maxLength 3"},
+		{map[string]any{"m": "a", "count": 1}, "output n is missing"},
+		{map[string]any{"m": "a", "n": 1, "count": 1, "x": 1}, "output x is not declared"},
+		{map[string]any{"m": "a", "n": "1", "count": 1}, "output n: \"1\" is not a whole number"},
 	} {
 		if _, err := CheckOutputs(decls, tt.values); err == nil || err.Error() != tt.err {
 			t.Errorf("%v: got %v, want %s", tt.values, err, tt.err)
@@ -960,7 +964,7 @@ func TestEachFields(t *testing.T) {
 		{name: "undeclared field", file: items + step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"echo {{ each.y }}\"]"),
 			err: `step.two.run[0]: {{ each.y }}: the items have no field "y" (they have tag, x)`},
 		{name: "a field has no fields", file: items + step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nrun = [\"echo {{ each.x.y }}\"]"),
-			err: "each.x is an int, which has no fields"},
+			err: "each.x is a number, which has no fields"},
 		{name: "a field's values", file: items + step("two", "needs = [\"one\"]\nfor_each = \"{{ steps.one.outputs.list }}\"\nwhen = \"{{ each.tag == 'c' }}\"\nrun = [\"true\"]"),
 			err: `"c" is not one of the values of each.tag`},
 		{name: "through a for_each step", file: items + loop + step("three", "needs = [\"two\"]\nfor_each = \"{{ steps.two.outputs }}\"\nwhen = \"{{ each.done && each.x == 1 }}\"\nrun = [\"echo {{ each.tag }}\"]")},
@@ -980,5 +984,34 @@ func TestEachFields(t *testing.T) {
 		case tt.err != "" && (err == nil || !strings.Contains(err.Error(), tt.err)):
 			t.Errorf("%s: got %v, want %s", tt.name, err, tt.err)
 		}
+	}
+}
+
+// built is the declaration with the schema its 0.x fields convert to.
+func built(d Decl) *Decl {
+	if err := d.build(); err != nil {
+		panic(err)
+	}
+	return &d
+}
+
+// TestAppendChecksTheListItLeaves checks that append passes the whole schema of
+// the entry, maxItems among it, and that only an array takes append.
+func TestAppendChecksTheListItLeaves(t *testing.T) {
+	arr, problems := schema.Parse(map[string]any{"type": "array", "maxItems": int64(2), "items": map[string]any{"type": "string"}})
+	str, problems2 := schema.Parse(map[string]any{"type": "string"})
+	if len(problems)+len(problems2) > 0 {
+		t.Fatal(problems, problems2)
+	}
+	f := &File{State: []StateValue{{Name: "labels", Decl: Decl{Schema: arr}}, {Name: "note", Decl: Decl{Schema: str}}}}
+	got, err := f.ChangeState([]any{"a"}, StateAppend, "labels", []any{"b"})
+	if err != nil || !reflect.DeepEqual(got, []any{"a", "b"}) {
+		t.Fatalf("append within maxItems: %v, %v", got, err)
+	}
+	if _, err := f.ChangeState([]any{"a", "b"}, StateAppend, "labels", []any{"c"}); err == nil || err.Error() != "state labels is an array: has 3 items, above maxItems 2" {
+		t.Errorf("append past maxItems: %v", err)
+	}
+	if _, err := f.ChangeState("", StateAppend, "note", []any{"c"}); err == nil || err.Error() != "state note is a string, and only a list takes append" {
+		t.Errorf("append to a string: %v", err)
 	}
 }

@@ -308,7 +308,7 @@ func (c *fakeSession) Prompt(_ context.Context, text string) (harness.Turn, erro
 	}
 	fields := map[string]string{}
 	for _, line := range strings.Split(text, "\n") {
-		if name, _, ok := strings.Cut(line, ": a string"); ok && strings.HasPrefix(name, "- ") {
+		if name, schema, ok := strings.Cut(line, ": matches the JSON Schema "); ok && strings.HasPrefix(name, "- ") && strings.Contains(schema, `"type":"string"`) {
 			fields[name[2:]] = c.name
 		}
 	}

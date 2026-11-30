@@ -282,7 +282,7 @@ lines = { type = "list", description = "The lines it read.", items = { line = { 
 summary = { type = "string", description = "One line on it." }
 ```
 
-<a id="state-update-type"></a>**`state-update-type`**: A `state_update` puts an output into a state of another type, with `set` or as the list `append` joins, or a field the state's items declare has another type in the output's items. This file fails with `step.note.state_update.set.last: outputs.found is a list, and state last is a string; they need the same type`:
+<a id="state-update-type"></a>**`state-update-type`**: A `state_update` puts an output into a state of another type, with `set` or as the list `append` joins, or a field the state's items declare has another type in the output's items. This file fails with `step.note.state_update.set.last: outputs.found is an array, and state last is a string; they need the same type`:
 
 ```toml
 [metadata]
