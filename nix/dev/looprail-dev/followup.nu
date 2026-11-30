@@ -190,13 +190,15 @@ export def group-item [group: record, findings: list, sha: string, repo_url: str
 }
 
 # Turn each group in the run state into the inputs file-issue.toml takes,
-# once a person has answered file.
+# once a person has answered file, and empty the state's filed.
 #
 # Fails, filing nothing, unless ANSWER is file. Each group becomes a
 # needs-scoping issue with ask_on_duplicates false, whose body holds the
 # Summary, Why and Where sections, the findings with links to the issues they
-# came from, and a Proposal that says it is not scoped yet. Prints {"items":
-# [{"key", "title", "body", "area", "type", "ask_on_duplicates"}]}.
+# came from, and a Proposal that says it is not scoped yet. The items keep
+# the groups' order, which the numbers file-issue.toml appends to filed
+# follow. Prints {"items": [{"key", "title", "body", "area", "type",
+# "ask_on_duplicates"}]}.
 export def "main followup items" [
   answer: string # the person's answer to the plan, which must be file
   --sha: string = "" # the origin/main commit the findings were verified against
@@ -207,39 +209,34 @@ export def "main followup items" [
   let groups = lr-get-state groups
   let findings = lr-get-state findings
   let repo_url = ^gh repo view --json url | from json | get url
+  lr-set-state filed "[]"
   { items: ($groups | each {|g| group-item $g $findings $sha $repo_url }) } | to json --raw
 }
 
-# Record an issue file-issue.toml filed for a group, appending {"key",
-# "number", "url", "related"} to the run state's filed.
-export def "main followup record" [
-  key: string # the group's key
-  number: int # the new issue's number
-  url: string # the new issue's link
-  related: string = "" # the open issues it overlaps, as file-issue.toml lists them
-] {
-  lr-append-state filed ({ key: $key, number: $number, url: $url, related: $related } | to json --raw)
-  print --stderr $"Group ($key) was filed as #($number)."
-}
-
-# The issue FILED records for the group KEY, the last one when it was
-# recorded twice, or null when there is none.
-def filed-for [filed: list, key: string] {
-  let found = $filed | where key == $key
-  if ($found | is-empty) { null } else { $found | last }
+# Each group of GROUPS with the entry of FILED at its place, as [{"group",
+# "filed"}]: file-issue.toml files the items in the groups' order. Fails,
+# naming WHAT, unless there is one entry per group, and an entry that holds a
+# key holds its group's.
+export def filed-groups [groups: list, filed: list, what: string] {
+  if ($filed | length) != ($groups | length) {
+    error make --unspanned { msg: $"There are ($groups | length) group\(s\), but ($filed | length) issue\(s\) were filed; ($what)." }
+  }
+  let pairs = $groups | zip $filed | each {|p| { group: $p.0, filed: $p.1 } }
+  for p in $pairs {
+    let key = if ($p.filed | describe | str starts-with record) { $p.filed | get --optional key } else { null }
+    if $key != null and $key != $p.group.key {
+      error make --unspanned { msg: $"The issue filed for the group ($p.group.key) is the one of ($key); ($what)." }
+    }
+  }
+  $pairs
 }
 
 # The new issues the findings of each source issue went into, as [{"issue",
-# "into": [<numbers>]}] sorted by issue, from GROUPS and FILED. Fails when a
-# group was not filed.
-export def merged-into [groups: list, filed: list] {
-  let missing = $groups | where {|g| (filed-for $filed $g.key) == null } | each {|g| $g.key }
-  if ($missing | is-not-empty) {
-    error make --unspanned { msg: $"No issue was filed for the group\(s\) ($missing | str join ', '); nothing is closed." }
-  }
-  let pairs = $groups | each {|g|
-    let number = (filed-for $filed $g.key).number
-    issues-of $g.findings | each {|n| { issue: $n, into: $number } }
+# "into": [<numbers>]}] sorted by issue, from GROUPS and NUMBERS, the issues
+# filed for them in their order. Fails unless each group has its number.
+export def merged-into [groups: list, numbers: list] {
+  let pairs = filed-groups $groups $numbers "nothing is closed" | each {|p|
+    issues-of $p.group.findings | each {|n| { issue: $n, into: $p.filed } }
   } | flatten
   issues-of $pairs | each {|n| { issue: $n, into: ($pairs | where issue == $n | each {|p| $p.into } | uniq | sort) } }
 }
@@ -273,24 +270,25 @@ export def obsolete-comment [dropped: list, issue: int, sha: string] {
 # Label the new issues and close the follow-ups they merge, and those found
 # obsolete, from the run state.
 #
-# Makes the merged-followup label when the repo lacks it and adds it to every
-# issue in the state's filed. Each source issue with findings that still
-# apply is commented "Merged into #N", naming every new issue its findings
-# went into, and closed as not planned. Each issue whose findings were all
-# dropped is commented "Verified obsolete on main@<sha>" with the dropped
-# findings and their reasons, and closed as completed. Safe to run again: it
-# skips the issues closed already and the labels already there. Fails,
-# closing nothing, when a group was not filed. Prints {"closed": <the
+# The state's filed holds the number of the issue filed for each group, in
+# the groups' order. Makes the merged-followup label when the repo lacks it
+# and adds it to every one. Each source issue with findings that still apply
+# is commented "Merged into #N", naming every new issue its findings went
+# into, and closed as not planned. Each issue whose findings were all dropped
+# is commented "Verified obsolete on main@<sha>" with the dropped findings
+# and their reasons, and closed as completed. Safe to run again: it skips the
+# issues closed already and the labels already there. Fails, closing
+# nothing, unless one issue was filed per group. Prints {"closed": <the
 # follow-ups closed, now or by an earlier attempt>}.
 export def "main followup close" [
   --sha: string = "" # the origin/main commit the findings were verified against
 ] {
   let dropped = lr-get-state dropped
-  let filed = lr-get-state filed
+  let filed = lr-get-state filed | default []
   let merged = merged-into (lr-get-state groups) $filed
   let obsolete = obsolete-issues (lr-get-state findings) $dropped
   if ($filed | is-not-empty) { ensure-label }
-  for n in ($filed | each {|f| $f.number } | uniq) {
+  for n in ($filed | uniq) {
     let labels = ^gh issue view $n --json labels | from json | get labels | each {|l| $l.name }
     if $merged_label not-in $labels { ^gh issue edit $n --add-label $merged_label | ignore }
   }
@@ -315,13 +313,15 @@ def cell [text: string] { $text | str replace --all "|" "\\|" | str replace --al
 # The report as Markdown: the origin/main commit, each new issue with the
 # follow-ups merged into it, the follow-ups closed as obsolete with why, and
 # each new issue's potential duplicates, the follow-ups of this run left out.
+# FILED holds file-issue.toml's outputs for each group, in the groups' order:
+# its number, url and related, and the item's key.
 export def report-markdown [findings: list, dropped: list, groups: list, filed: list, sha: string] {
   let obsolete = obsolete-issues $findings $dropped
   let sources = (issues-of $findings) ++ (issues-of $dropped) | uniq
-  let rows = $groups | each {|g|
-    let f = filed-for $filed $g.key
-    if $f != null { { number: $f.number, url: $f.url, title: $g.title, merges: (issues-of $g.findings), related: $f.related } }
-  } | compact
+  let rows = filed-groups $groups $filed "the report cannot match them" | each {|p|
+    let f = $p.filed
+    { number: $f.number, url: $f.url, title: $p.group.title, merges: (issues-of $p.group.findings), related: (text-of ($f | get --optional related)) }
+  }
   let table = if ($rows | is-empty) { "No issue was filed." } else {
     ["| New issue | Title | Merges |" "| --- | --- | --- |" ...($rows | each {|r| $"| [#($r.number)]\(($r.url)\) | (cell $r.title) | (refs $r.merges) |" })] | str join "\n"
   }
@@ -334,21 +334,23 @@ export def report-markdown [findings: list, dropped: list, groups: list, filed: 
 
 # Write the report of the run to .tmp/merge-followups/<UTC timestamp>.md.
 #
-# The report, from the run state, holds the origin/main commit, a table of
-# each new issue with the follow-ups merged into it, the follow-ups closed as
-# obsolete with why, and the potential duplicates: each new issue's related
-# issues from file-issue.toml, with this run's follow-ups left out. Prints the
-# report on stderr and {"file": <its path>, "filed": <how many issues were
-# filed>}.
+# The report, from the run state and FILED, holds the origin/main commit, a
+# table of each new issue with the follow-ups merged into it, the follow-ups
+# closed as obsolete with why, and the potential duplicates: each new issue's
+# related issues from file-issue.toml, with this run's follow-ups left out.
+# Fails unless FILED has one entry per group, in the groups' order. Prints
+# the report on stderr and {"file": <its path>, "filed": <how many issues
+# were filed>}.
 export def "main followup report" [
   --sha: string = "" # the origin/main commit the findings were verified against
+  ...filed: string # file-issue.toml's outputs for each group, as JSON, in the groups' order
 ] {
-  let filed = lr-get-state filed
+  let filed = $filed | each {|f| $f | from json }
   let text = report-markdown (lr-get-state findings) (lr-get-state dropped) (lr-get-state groups) $filed $sha
   let dir = root | path join .tmp merge-followups
   mkdir $dir
   let file = $dir | path join $"(date now | date to-timezone UTC | format date '%Y%m%dT%H%M%SZ').md"
   $text | save --raw --force $file
   print --stderr $text
-  { file: $file, filed: ($filed | each {|f| $f.key } | uniq | length) } | to json --raw
+  { file: $file, filed: ($filed | length) } | to json --raw
 }
