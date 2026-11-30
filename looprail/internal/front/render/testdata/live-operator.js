@@ -14,7 +14,6 @@
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
  const item = path => $('.railhost .rl-item[data-path="' + path + '"]');
- const card = id => $('[data-lrq-id="' + id + '"]', $('#requests'));
  const named = (root, words) => $$('button', root).find(b => b.textContent === words);
  const key = (target, k) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
  const said = () => $('.lop-ask .lrq-msg');

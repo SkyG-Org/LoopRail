@@ -1,20 +1,22 @@
 /* What the run asks on the live page: #requests, at the top of the Line and
-   of a step's details, with the failure bar, a slim row per failed step,
-   a slim row per request the request modal shows, and a card per other
-   request; the close button the failure modal and the request modal
-   share; and what the failure modal draws inside
-   the wide sheet of live-modal.css, which gives its overlay, scrim, scroll
-   lock and toast: the evidence above the operator on a phone and two
-   columns on a desktop, with one decision bar always in view at its foot. A state colour marks an edge or a fill only,
-   never text. */
+   of a step's details, with rows only: the failure bar, a slim row per
+   failed step, and a slim row per other request, which opens the request
+   modal; the close button the failure modal and the request modal share;
+   the ask, the fields and the buttons the request modal draws for a step's
+   question, the operator queue, a checkpoint and a mismatch, inside the
+   smaller sheet of live-modal.css, as live-confirm.css draws its head and
+   foot; and what the failure modal draws inside the wide sheet of
+   live-modal.css, which gives its overlay, scrim, scroll lock and toast:
+   the evidence above the operator on a phone and two columns on a desktop,
+   with one decision bar always in view at its foot. A state colour marks
+   an edge or a fill only, never text. */
 .requests { flex: none; padding: .75rem 1.25rem .9rem; background: var(--panel); border-bottom: 1px solid var(--line) }
 body[data-rail="on"] > .requests { max-height: 45vh; max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain }
 .requests > * { max-width: 60rem; margin-left: auto; margin-right: auto }
-.lrq-heading { margin-bottom: .5rem; font-size: .95rem; font-weight: 700; color: var(--fg) }
+.lrq-heading { margin-bottom: .4rem; font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fg) }
 .lrq-bar + .lrq-heading:not([hidden]) { margin-top: .75rem }
-.lrq-list { display: grid; gap: .6rem }
 
-/* The failure bar. */
+/* The rows: the failure bar's, and those of the other requests. */
 .lrq-lead { margin-bottom: .4rem; font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fg) }
 .lrq-rows { display: grid; gap: .35rem }
 .lrq-row {
@@ -25,10 +27,14 @@ body[data-rail="on"] > .requests { max-height: 45vh; max-height: 45dvh; overflow
 .lrq-row:hover { border-color: var(--st-failed); background: color-mix(in srgb, var(--st-failed) 6%, var(--card)) }
 .lrq-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .lrq-row.is-sending .lrq-rowopen { color: var(--muted) }
-.lrq-rowx { display: grid; place-items: center; width: 1.3rem; height: 1.3rem; font-size: .7rem; font-weight: 800; color: var(--card); background: var(--fail); border-radius: 50% }
+.lrq-qrow { grid-template-columns: auto auto minmax(0, 1fr) auto; border-left-color: var(--st-asking) }
+.lrq-qrow:hover { border-color: var(--st-asking); background: color-mix(in srgb, var(--st-asking) 6%, var(--card)) }
+.lrq-rowx, .lrq-rowq { display: grid; place-items: center; width: 1.3rem; height: 1.3rem; font-size: .7rem; font-weight: 800; color: var(--card); background: var(--fail); border-radius: 50% }
+.lrq-rowq { color: var(--fg); background: transparent; border: 2px solid var(--st-asking) }
 .lrq-rowt { white-space: nowrap; font-weight: 650 }
 .lrq-rowstep { font: 700 .92rem var(--mono) }
-.lrq-rowerr { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: .82rem var(--mono); color: var(--muted) }
+.lrq-rowerr, .lrq-rowask { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: .82rem var(--mono); color: var(--muted) }
+.lrq-rowask { font: .86rem var(--sans) }
 .lrq-rowopen { padding: 0 .3rem; font-weight: 650; color: var(--accent); white-space: nowrap }
 .lrq-rowopen::after { content: " →" }
 .lrq-chip { display: inline-flex; align-items: center; gap: .35rem; max-width: 22rem; padding: .1rem .5rem; font-size: .8rem; color: var(--fg); background: var(--code); border-radius: 3px; white-space: nowrap }
@@ -42,21 +48,16 @@ body[data-rail="on"] > .requests { max-height: 45vh; max-height: 45dvh; overflow
 @keyframes lrq-spin { to { transform: rotate(360deg) } }
 @media (max-width: 760px) {
   .lrq-row { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: .15rem }
-  .lrq-rowerr { grid-column: 2 / 4; grid-row: 2 }
+  .lrq-rowerr, .lrq-rowask { grid-column: 2 / 4; grid-row: 2 }
   .lrq-chip { grid-column: 2 / 4; grid-row: 3; justify-self: start; max-width: 100% }
   .lrq-rowopen { grid-column: 3; grid-row: 1 }
 }
 
-/* The cards. */
-.lrq {
-  display: block; margin: 0; padding: .75rem .9rem .8rem 1rem; color: var(--fg); background: var(--card);
-  border: 1px solid var(--line); border-left: 4px solid var(--st-asking); border-radius: 3px; overflow-wrap: anywhere;
-}
-.lrq > * + * { margin-top: .5rem }
-.lrq-from { font-weight: 650 }
-.lrq-from code { font-size: .85em }
-.lrq-step { font: 700 .92rem var(--mono); color: var(--accent) }
-a.lrq-step { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 3px }
+/* What the request modal draws for a step's question, the operator queue,
+   a checkpoint and a mismatch, and the fields live-confirm.js and
+   live-ask.js draw in it. */
+.lrq-vbody, .lra-vbody { padding: .45rem 0 .2rem }
+.lrq-vbody > * + *, .lra-vbody > * + * { margin-top: .65rem }
 .lrq-ask, .lrq-pre { color: var(--fg); background: var(--code); max-height: 16rem; overflow-y: auto }
 .lrq-text, .lrq-desc { font-size: .9rem }
 .lrq-label { display: block; font-size: .85rem; font-weight: 600 }
@@ -80,21 +81,10 @@ textarea.lrq-input, .lrq-box { resize: vertical; min-height: 4.5rem }
 .lrq-ferr, .lrq-msg { font-size: .85rem; font-weight: 650; color: var(--fail); white-space: pre-line }
 .lrq-ferr { margin-top: .3rem }
 
-/* The slim row of a request the request modal shows, in place of its card. */
-.lrq.lrq-slim { display: flex; align-items: center; gap: .65rem; min-height: 44px; padding: .3rem .5rem .3rem .9rem }
-.lrq.lrq-slim > * + * { margin-top: 0 }
-.lrq-slimt { flex: 1 1 auto; min-width: 0; font-weight: 650 }
-.lrq-slimopen { flex: none; min-height: 40px; font-weight: 650 }
-
 .lrq-acts { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem }
 .lrq-acts .btn { min-height: 44px; min-width: 44px; justify-content: center }
-.lrq[aria-busy="true"] { cursor: progress }
-/* An Answer elsewhere on the page called this card up. */
-.lrq.is-called { outline: 2px solid var(--accent); outline-offset: 2px; animation: lrq-called 1.6s ease-out }
-@keyframes lrq-called { 0%, 60% { outline-color: var(--accent) } 100% { outline-color: transparent } }
 @media (max-width: 899px) {
   .requests { padding: .6rem .75rem .75rem }
-  .lrq { padding: .65rem .75rem .7rem .8rem }
   .lrq-acts .btn { flex: 1 1 auto }
 }
 
@@ -231,5 +221,5 @@ textarea.lrq-input, .lrq-box { resize: vertical; min-height: 4.5rem }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lrq.is-called, .lrq-st, .lrq-opcol.is-new, .lrq-spin, .lrq-dot.is-working, .lrq-now::after { animation: none }
+  .lrq-st, .lrq-opcol.is-new, .lrq-spin, .lrq-dot.is-working, .lrq-now::after { animation: none }
 }

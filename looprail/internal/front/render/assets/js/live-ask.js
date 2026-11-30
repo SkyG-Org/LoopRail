@@ -1,26 +1,52 @@
-// live-ask.js draws the card of a question a step's agent asks, one whose
-// source is agent, in the panel live-requests.js fills. The prompt shows as
-// Markdown, built from text so its raw HTML shows as text, an image as its
-// alt text, and a link opens only on a click, in a new tab. The answer's
-// control is the kind's: Yes and No for confirm, a radio button per option
-// for choice and a checkbox per option for multi_choice, each with its label
-// and description, the form's fields for form, each with its error, and a
-// text box for text, with the question's default filled in. The files the
-// question shows are listed by name, an image previewed, and fetched by the
-// question's id and index. Add files sends files with the answer, and lists
-// them. The run's operator's proposal shows as a suggestion with its
-// evidence and Use this answer; nothing is sent without a click. Let the
-// agent decide sends the action decline. A form missing a required field
-// shows the error on that field and sends nothing; what the run refuses
-// shows on the card, which stays open. Every answer goes through
-// looprailLive.answer, every file through looprailLive.upload, and clicks
-// bind by delegation on document.
+// live-ask.js draws a question a step's agent asks, one whose source is
+// agent, in the request modal that live-requests.js makes and mounts: the
+// parts it draws for a request c, c.view, are its head (the title, whose id
+// names the dialog, and the close button, through
+// window.looprailRequests.head, read at fill time, never as this script
+// loads), its body and its foot. The body holds the prompt as Markdown,
+// built from text so its raw HTML shows as text, an image as its alt text,
+// and a link opens only on a click, in a new tab; the files the question
+// shows, listed by name, an image previewed, and fetched by the question's
+// id and index; the run's operator's proposal, as a suggestion with its
+// evidence and Use this answer, so nothing is sent without a click; the
+// answer's control, the kind's: a radio button per option for choice and a
+// checkbox per option for multi_choice, each with its label and
+// description, the form's fields for form, each with its error, and a text
+// box for text, with the question's default filled in; and Add files,
+// which sends files with the answer and lists them. The foot holds Yes and
+// No for confirm, else Send the answer, and Let the agent decide, which
+// sends the action decline. Focus lands on the first control of the answer
+// in the body; a yes-or-no question has none, so focus lands on the button
+// its default names, else on the modal's close button. Ctrl or Cmd with
+// Enter in the body sends the answer. A form missing a required field
+// shows the error on that field and sends nothing. While an answer is in
+// flight the modal is busy the shell's way; once the run took it
+// live-requests.js moves on, and a refusal shows in the modal, which stays
+// open. What was picked or typed, and the errors that show, stay by
+// request id while the page is open: across a close, a reopen and a redraw.
+// Every answer goes through looprailLive.answer, every file through
+// looprailLive.upload, and clicks bind by delegation on document. It is
+// window.looprailAsk:
+//
+//   is(r)          Whether r is a question a step's agent asks, to answer
+//                  on this page.
+//   fill(c)        Draws c.view for the request c.r.
+//   update(c, r)   Takes the question again: the proposal, the files sent
+//                  and the errors change in place, and anything else draws
+//                  the parts again, with what was entered kept.
+//   submit(c)      Sends the answer the control holds.
+//   first(c)       Where focus lands when the modal opens.
+//   key(c, e)      Hears a key pressed in the modal first.
+//   use(find)      find(id) gives the request c by its id.
 window.looprailAsk = (function () {
   'use strict';
   var live = window.looprailLive;
   if (!live) return null;
-  var seq = 0, stepLink = null;
+  var seq = 0;
   var finder = /** @type {(id: string) => any} */ (function () { return null; });
+  // kept holds, by request id, what was entered, and the errors and the
+  // message that show: { entered, errors, msg }.
+  var kept = {};
 
   function el(tag, cls, words) {
     var e = document.createElement(tag);
@@ -29,10 +55,13 @@ window.looprailAsk = (function () {
     return e;
   }
 
+  // button makes a button of the parts; one that answers carries
+  // data-answer, which the shell disables while the answer is in flight.
   function button(words, cls, how, value) {
     var b = /** @type {HTMLButtonElement} */ (el('button', 'btn' + (cls ? ' ' + cls : ''), words));
-    b.type = how === 'submit' ? 'submit' : 'button';
-    if (how && how !== 'submit') b.dataset.lra = how;
+    b.type = 'button';
+    if (how) b.dataset.lra = how;
+    b.dataset.answer = '';
     if (value !== undefined) b.dataset.value = String(value);
     return b;
   }
@@ -41,6 +70,8 @@ window.looprailAsk = (function () {
   function kindOf(r) { return r.question_kind || 'text'; }
   function given(v) { return v !== undefined && v !== null; }
   function optionWords(o) { return o.label || o.id; }
+  function nameOf(r) { return (r.step || '') + (r.item !== undefined && r.item !== null ? '[' + r.item + ']' : ''); }
+  function keptOf(id) { return kept[id] || (kept[id] = { entered: null, errors: null, msg: '' }); }
 
   // prompt is the question's Markdown as elements. looprailMarkdown builds
   // them from text, and every link it makes opens in a new tab, on a click.
@@ -191,13 +222,15 @@ window.looprailAsk = (function () {
     return { f: f, input: input, err: err };
   }
 
+  function checked(root) { return Array.from(root.querySelectorAll('input:checked')).map(function (b) { return /** @type {HTMLInputElement} */ (b).value; }); }
+
   // valueOf reads a form field: a list of the boxes checked, true or false,
   // or the text typed, which the server reads by the field's type;
   // undefined when it is left empty.
   function valueOf(x) {
     var f = x.f, input = x.input;
     if (input.tagName === 'DIV') {
-      var picked = Array.from(input.querySelectorAll('input:checked')).map(function (b) { return b.value; });
+      var picked = checked(input);
       return picked.length ? picked : undefined;
     }
     if (f.type === 'boolean') return input.value === 'true' ? true : input.value === 'false' ? false : undefined;
@@ -206,30 +239,66 @@ window.looprailAsk = (function () {
     return v === '' ? undefined : v;
   }
 
-  // fill draws the card c of an agent's question.
+  // entered is what the control holds now, to draw it again as it was.
+  function entered(c) {
+    var k = kindOf(c.r), body = c.view.body;
+    if (k === 'choice') { var p = /** @type {HTMLInputElement} */ (body.querySelector('.lra-choices input:checked')); return p ? p.value : null; }
+    if (k === 'multi_choice') return checked(body.querySelector('.lra-choices') || body);
+    if (k === 'form') {
+      var o = {};
+      (c.fields || []).forEach(function (x) { o[x.f.name] = x.input.tagName === 'DIV' ? checked(x.input) : x.input.value; });
+      return o;
+    }
+    if (k === 'text') { var ta = /** @type {HTMLTextAreaElement} */ (body.querySelector('textarea.lra-text')); return ta ? ta.value : null; }
+    return null;
+  }
+
+  // restore puts back in the control what was entered, where it still fits.
+  function restore(c, v) {
+    var k = kindOf(c.r), body = c.view.body;
+    if (v === null || v === undefined) return;
+    if (k === 'choice' || k === 'multi_choice') {
+      var want = Array.isArray(v) ? v : [v];
+      body.querySelectorAll('.lra-choices input').forEach(function (/** @type {HTMLInputElement} */ b) { b.checked = want.indexOf(b.value) >= 0; });
+    } else if (k === 'form' && typeof v === 'object') {
+      (c.fields || []).forEach(function (x) {
+        var w = v[x.f.name];
+        if (w === undefined) return;
+        if (x.input.tagName === 'DIV') x.input.querySelectorAll('input').forEach(function (/** @type {HTMLInputElement} */ b) { b.checked = Array.isArray(w) && w.indexOf(b.value) >= 0; });
+        else x.input.value = String(w);
+      });
+    } else if (k === 'text') {
+      var ta = /** @type {HTMLTextAreaElement} */ (body.querySelector('textarea.lra-text'));
+      if (ta) ta.value = String(v);
+    }
+  }
+
+  // fill draws the parts of c, whose request is c.r, in c.view.
   function fill(c) {
-    var r = c.r, e = c.el, k = kindOf(r), def = r.default, acts = el('div', 'lrq-acts');
+    var r = c.r, k = kindOf(r), def = r.default, acts = el('div', 'lrq-acts lrc-acts'), R = window.looprailRequests;
+    var v = c.view || (c.view = { head: el('div', 'lrc-vhead'), body: el('div', 'lrc-vbody lra-vbody'), foot: el('div', 'lrc-vfoot') });
+    [v.head, v.body, v.foot].forEach(function (p) { p.replaceChildren(); p.dataset.lrqId = r.id; });
     c.fields = null;
-    c.ask = { kind: k };
-    e.replaceChildren();
-    e.className = 'lrq lrq-question lrq-agent';
-    e.append(stepLink ? stepLink(r, 'asks') : el('p', 'lrq-from', 'An agent asks'), prompt(r));
-    if ((r.attachments || []).length) e.append(files(r));
+    c.yes = c.no = null;
+    v.head.append(R.head(r, [el('code', '', nameOf(r)), ' asks'], ['Its agent asks, and the run waits for your answer.']));
+    v.body.append(prompt(r));
+    if ((r.attachments || []).length) v.body.append(files(r));
     var p = proposal(r);
-    if (p) e.append(p);
-    var body = el('div', 'lra-answer');
+    if (p) v.body.append(p);
+    var answer = el('div', 'lra-answer');
     if (k === 'confirm') {
-      var yes = button('Yes', def === true ? 'primary' : '', 'confirm', true), no = button('No', def === false ? 'primary' : '', 'confirm', false);
-      acts.append(yes, no);
+      c.yes = button('Yes', def === true ? 'primary' : '', 'confirm', true);
+      c.no = button('No', def === false ? 'primary' : '', 'confirm', false);
+      acts.append(c.yes, c.no);
     } else if (k === 'choice') {
-      body.append(choiceList(r, 'radio', given(def) ? [def] : []));
+      answer.append(choiceList(r, 'radio', given(def) ? [def] : []));
       acts.append(button('Send the answer', 'primary', 'submit'));
     } else if (k === 'multi_choice') {
-      body.append(choiceList(r, 'checkbox', Array.isArray(def) ? def : []));
+      answer.append(choiceList(r, 'checkbox', Array.isArray(def) ? def : []));
       acts.append(button('Send the answer', 'primary', 'submit'));
     } else if (k === 'form') {
       var values = def && typeof def === 'object' ? def : {};
-      c.fields = (r.form || []).map(function (f) { return formField(f, given(values[f.name]) ? values[f.name] : f.default, body); });
+      c.fields = (r.form || []).map(function (f) { return formField(f, given(values[f.name]) ? values[f.name] : f.default, answer); });
       acts.append(button('Send the answer', 'primary', 'submit'));
     } else {
       var id = 'lra-box-' + (++seq), lab = el('label', 'lrq-label', 'Your answer'), ta = /** @type {HTMLTextAreaElement} */ (el('textarea', 'lrq-box lra-text'));
@@ -237,17 +306,19 @@ window.looprailAsk = (function () {
       ta.rows = 3;
       lab.htmlFor = id;
       if (typeof def === 'string') ta.value = def;
-      body.append(lab, ta);
+      answer.append(lab, ta);
       acts.append(button('Send the answer', 'primary', 'submit'));
     }
-    if (body.children.length) e.append(body);
-    e.append(uploads(c));
+    if (answer.children.length) v.body.append(answer);
+    v.body.append(uploads(c));
     acts.append(button('Let the agent decide', '', 'decline'));
-    var msg = el('p', 'lrq-msg');
-    msg.setAttribute('role', 'alert');
-    e.append(acts, msg);
-    if (r.errors) showErrors(c, r.errors, false);
-    if (c.busy) busy(c, true);
+    c.msg = el('p', 'lrq-msg');
+    c.msg.setAttribute('role', 'alert');
+    v.foot.append(c.msg, acts);
+    var k2 = keptOf(r.id), msg = k2.msg;
+    restore(c, k2.entered);
+    showErrors(c, r.errors || k2.errors || [], false);
+    if (msg) say(c, msg);
   }
 
   // uploads is Add files and the names of the files the answer gives.
@@ -256,6 +327,7 @@ window.looprailAsk = (function () {
     input.type = 'file';
     input.multiple = true;
     input.id = id;
+    input.dataset.answer = '';
     lab.htmlFor = id;
     box.append(input, lab, el('ul', 'lra-sent'));
     paintUploads(c, box);
@@ -263,24 +335,28 @@ window.looprailAsk = (function () {
   }
 
   function paintUploads(c, box) {
-    var list = (box || c.el).querySelector('.lra-sent'), names = c.uploads || c.r.uploads || [];
+    var list = (box || c.view.body).querySelector('.lra-sent'), names = c.uploads || c.r.uploads || [];
     if (!list) return;
     list.replaceChildren.apply(list, names.map(function (n) { return el('li', '', n); }));
     list.setAttribute('aria-label', names.length ? 'Files sent with the answer' : '');
     list.hidden = !names.length;
   }
 
-  function say(c, words) { var m = c.el.querySelector('.lrq-msg'); if (m) m.textContent = words; }
+  // say shows words in the foot's message, and keeps them for the request.
+  function say(c, words) {
+    if (c.msg) c.msg.textContent = words;
+    keptOf(c.r.id).msg = words;
+  }
 
   function busy(c, on) {
     c.busy = on;
-    if (on) c.el.setAttribute('aria-busy', 'true'); else c.el.removeAttribute('aria-busy');
-    c.el.querySelectorAll('button, input[type="file"]').forEach(function (b) { b.disabled = on; });
+    if (c.shows()) c.modal.busy(on);
+    c.busyChanged();
   }
 
   // showErrors puts each error under its form field, and what names no
-  // field in the card's message. With focus it moves to the first field in
-  // error.
+  // field in the foot's message, and keeps them for the request. With focus
+  // it moves to the first field in error.
   function showErrors(c, errs, focus) {
     var general = [], first = null, byName = new Map();
     (c.fields || []).forEach(function (x) { x.err.textContent = ''; x.input.removeAttribute('aria-invalid'); byName.set(x.f.name, x); });
@@ -289,38 +365,42 @@ window.looprailAsk = (function () {
       if (x) { x.err.textContent = x.err.textContent ? x.err.textContent + ' ' + e.msg : e.msg; x.input.setAttribute('aria-invalid', 'true'); if (!first) first = x.input; }
       else if (e) general.push(e.msg);
     });
+    keptOf(c.r.id).errors = errs && errs.length ? errs : null;
     say(c, general.join('\n'));
     if (focus && first) (first.tagName === 'DIV' ? first.querySelector('input') : first).focus();
   }
 
-  // post sends an answer. The buttons stay disabled until the question
-  // closes, or until the server refuses the answer, whose reason shows.
-  function post(c, body, from) {
+  // post sends an answer, what as the toast says it. The modal is busy
+  // until the run takes it; a refusal gives the buttons back and shows its
+  // reason, which stays for the request.
+  function post(c, body, what) {
     if (c.busy) return;
     busy(c, true);
     say(c, '');
     live.answer(c.r.id, body).then(function (res) {
       if (!c.alive()) return;
-      if (res.status >= 200 && res.status < 300) return;
+      if (res.status >= 200 && res.status < 300) { delete kept[c.r.id]; c.sent(what); return; }
       busy(c, false);
       var b = res.body || {};
-      if (Array.isArray(b.errors) && b.errors.length) { showErrors(c, b.errors, true); return; }
-      say(c, b.error || 'The run refused the answer (' + res.status + ').');
-      if (from && from.isConnected && document.activeElement === document.body) from.focus();
+      if (Array.isArray(b.errors) && b.errors.length) showErrors(c, b.errors, c.shows());
+      else say(c, b.error || 'The run refused the answer (' + res.status + ').');
+      if (!c.shows()) return;
+      var a = document.activeElement;
+      if (!c.modal.sheet.contains(a) || a.closest('.lrc-x')) { var f = first(c); if (f) f.focus({ preventScroll: true }); }
     });
   }
 
-  // submit sends the answer the card's control holds, in the kind's shape.
-  // A form missing a required field, or a choice with none picked and no
-  // default, sends nothing and says why.
+  // submit sends the answer the control holds, in the kind's shape. A form
+  // missing a required field, or a choice with none picked and no default,
+  // sends nothing and says why.
   function submit(c) {
-    var r = c.r, k = kindOf(r), from = c.el.querySelector('button[type="submit"]');
+    var r = c.r, k = kindOf(r), body = c.view.body;
     if (k === 'choice') {
-      var picked = c.el.querySelector('.lra-choices input:checked');
+      var picked = /** @type {HTMLInputElement} */ (body.querySelector('.lra-choices input:checked'));
       if (!picked && !given(r.default)) { say(c, 'Pick an option first.'); return; }
-      post(c, { values: picked ? picked.value : '' }, from);
+      post(c, { values: picked ? picked.value : '' }, 'your answer');
     } else if (k === 'multi_choice') {
-      post(c, { values: Array.from(c.el.querySelectorAll('.lra-choices input:checked')).map(function (b) { return b.value; }) }, from);
+      post(c, { values: checked(body.querySelector('.lra-choices') || body) }, 'your answer');
     } else if (k === 'form') {
       var values = {}, errs = [];
       (c.fields || []).forEach(function (x) {
@@ -330,12 +410,30 @@ window.looprailAsk = (function () {
       });
       if (errs.length) { showErrors(c, errs, true); return; }
       showErrors(c, [], false);
-      post(c, { values: values }, from);
+      post(c, { values: values }, 'your answer');
     } else if (k === 'text') {
-      var ta = /** @type {HTMLTextAreaElement} */ (c.el.querySelector('textarea.lra-text')), text = ta ? ta.value : '';
+      var ta = /** @type {HTMLTextAreaElement} */ (body.querySelector('textarea.lra-text')), text = ta ? ta.value : '';
       if (!text.trim() && !given(r.default)) { say(c, 'Write an answer first, or let the agent decide.'); return; }
-      post(c, { values: text }, from);
+      post(c, { values: text }, 'your answer');
     }
+  }
+
+  // first is the first control of the answer in the body, or for a
+  // yes-or-no question the button its default names; null leaves focus to
+  // the shell, which puts it on the close button.
+  function first(c) {
+    if (!c.view || c.busy) return null;
+    if (kindOf(c.r) === 'confirm') return c.r.default === true ? c.yes : c.r.default === false ? c.no : null;
+    return c.view.body.querySelector('.lra-answer :is(input, select, textarea):not([disabled])');
+  }
+
+  // key sends the answer on Ctrl or Cmd with Enter in the body.
+  function key(c, e) {
+    if (e.key !== 'Enter' || e.isComposing || !(e.ctrlKey || e.metaKey) || kindOf(c.r) === 'confirm') return false;
+    if (!(e.target instanceof Element) || !c.view.body.contains(e.target)) return false;
+    e.preventDefault();
+    if (!c.busy) submit(c);
+    return true;
   }
 
   // sendFiles uploads each file picked, one after another, and lists what
@@ -363,53 +461,66 @@ window.looprailAsk = (function () {
     });
   }
 
-  // sameShape says the request r asks what the card c draws, so taking it
-  // again keeps what the person entered.
-  function shape(r) { return JSON.stringify([r.prompt, r.ask, r.question_kind, r.options, r.form, r.default, r.attachments]); }
+  // shape says what the parts draw, so taking the request again with the
+  // same shape keeps the controls as they are.
+  function shape(r) { return JSON.stringify([r.prompt, r.ask, r.step, r.item, r.question_kind, r.options, r.form, r.default, r.attachments]); }
 
-  // update takes the question again: the proposal, the files sent and the
-  // errors change in place, and anything else draws the card again.
   function update(c, r) {
     var before = c.r;
     c.r = r;
-    if (shape(before) !== shape(r)) { fill(c); return; }
+    if (shape(before) !== shape(r)) {
+      keptOf(r.id).entered = entered(c);
+      fill(c);
+      if (c.busy && c.shows()) c.modal.busy(true);
+      return;
+    }
     if (JSON.stringify(before.proposal || null) !== JSON.stringify(r.proposal || null)) {
-      var old = c.el.querySelector('.lra-proposal'), p = proposal(r);
+      var body = c.view.body, old = body.querySelector('.lra-proposal'), p = proposal(r);
       if (old && p) old.replaceWith(p);
       else if (old) old.remove();
-      else if (p) { var at = c.el.querySelector('.lra-files') || c.el.querySelector('.lra-prompt'); at.after(p); }
-      if (c.busy) busy(c, true);
+      else if (p) (body.querySelector('.lra-files') || body.querySelector('.lra-prompt')).after(p);
+      if (c.busy && c.shows()) c.modal.busy(true);
     }
     if (r.uploads) c.uploads = r.uploads;
     paintUploads(c);
     if (r.errors) showErrors(c, r.errors, false);
   }
 
+  function reqOf(t) {
+    var holder = /** @type {HTMLElement} */ (t.closest('[data-lrq-id]')), c = holder && finder(holder.dataset.lrqId);
+    return c && c.view && is(c.r) ? c : null;
+  }
+
   document.addEventListener('click', function (e) {
     var t = e.target instanceof Element ? e.target : null, b = /** @type {HTMLButtonElement} */ (t && t.closest('[data-lra]'));
-    if (!b) return;
-    var holder = /** @type {HTMLElement} */ (b.closest('[data-lrq-id]')), c = holder && finder(holder.dataset.lrqId);
-    if (!c || b.disabled || !is(c.r)) return;
+    var c = b && reqOf(b);
+    if (!c || b.disabled) return;
     e.preventDefault();
-    if (b.dataset.lra === 'confirm') post(c, { values: b.dataset.value === 'true' }, b);
-    else if (b.dataset.lra === 'decline') post(c, { action: 'decline' }, b);
-    else if (b.dataset.lra === 'proposal') post(c, proposalBody(c.r), b);
+    var how = b.dataset.lra;
+    if (how === 'confirm') post(c, { values: b.dataset.value === 'true' }, b.textContent);
+    else if (how === 'decline') post(c, { action: 'decline' }, 'Let the agent decide');
+    else if (how === 'proposal') post(c, proposalBody(c.r), 'the operator\'s answer');
+    else if (how === 'submit') submit(c);
   });
 
-  document.addEventListener('change', function (e) {
-    var input = e.target instanceof HTMLInputElement && e.target.type === 'file' ? e.target : null;
-    if (!input || !input.classList.contains('lra-upin')) return;
-    var holder = /** @type {HTMLElement} */ (input.closest('[data-lrq-id]')), c = holder && finder(holder.dataset.lrqId);
-    if (c && is(c.r)) sendFiles(c, input);
-  });
+  // What is picked or typed stays for the request, and a file picked is
+  // sent.
+  function edited(e) {
+    var t = e.target instanceof Element ? e.target : null, c = t && reqOf(t);
+    if (!c) return;
+    if (t instanceof HTMLInputElement && t.type === 'file') { if (e.type === 'change' && t.classList.contains('lra-upin')) sendFiles(c, t); return; }
+    keptOf(c.r.id).entered = entered(c);
+  }
+  document.addEventListener('input', edited);
+  document.addEventListener('change', edited);
 
   return {
     is: is,
     fill: fill,
     update: update,
     submit: submit,
-    // use gives the card of a request by its id, as live-requests.js keeps
-    // it, and the link to the step a request comes from.
-    use: function (find, link) { finder = find; stepLink = link; }
+    first: first,
+    key: key,
+    use: function (find) { finder = find; }
   };
 })();

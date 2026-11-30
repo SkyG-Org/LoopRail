@@ -3,8 +3,9 @@
 // checks the page draws the run as run --web's does: an episode per step
 // run in the trail, a settled step's rows fetched through search, the
 // notes beside the nodes, the for_each items by name, and the question as
-// one to answer on this page, with its box and its button, and its stop's
-// button that opens it. It posts no answer. It runs after
+// one to answer on this page: a row in #requests, and the request modal,
+// which opens by itself and from the row, with its box and its button,
+// and its stop's button. It posts no answer. It runs after
 // testdata/live-prelude.js of the render package.
 document.addEventListener('DOMContentLoaded', async function () {
  const R = window.looprailRecords, fed = window.statusFed;
@@ -16,6 +17,11 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="approve"]'), 'the Line view');
  window.searchRecords = fed.records;
  await send(fed.snapshot);
+ // The question opens by itself in the request modal; Esc closes it, and
+ // its row stays.
+ const esc = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+ await until(() => !$('.lrc-ov').hidden, 'the question in the request modal');
+ esc();
  await until(() => $('.lp .tr-h'), 'the episodes');
  await frame();
 
@@ -48,10 +54,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => noteOf(node('each[0]', '.rl-r.is-rail')), 'the note of the item a');
 
  // ---- the question, as run --web shows it, to answer here ----
- const card = $('#requests [data-kind="question"]');
- check(card && !$('#requests').hidden && !card.classList.contains('is-elsewhere'), 'the question is shown as one asked elsewhere: ' + (card && card.outerHTML.slice(0, 300)));
- check($('.lrq-ask', card).textContent === 'Ship it?' && !/where the run was started/.test(card.textContent), 'the question card says ' + card.textContent);
- check(card.tagName === 'FORM' && $('textarea', card) && $('button', card), 'the question card offers no way to answer it: ' + card.outerHTML.slice(0, 300));
+ const row = $('#requests .lrq-qrow[data-kind="question"]');
+ check(row && !$('#requests').hidden && $('.lrq-rowopen', row).textContent === 'Open', 'the question is shown as one asked elsewhere: ' + (row && row.outerHTML.slice(0, 300)));
+ check(!$('#requests :is(form, textarea, .lrq-acts)'), 'the question shows as a card in #requests');
+ click(row);
+ const sheet = $('.lrc-sheet');
+ check(!$('.lrc-ov').hidden && sheet.dataset.lrqId === row.dataset.lrqReq, 'the row did not open the question');
+ check($('.lrq-ask', sheet).textContent === 'Ship it?' && !/where the run was started/.test(sheet.textContent), 'the question says ' + sheet.textContent);
+ check($('textarea', sheet) && $('.lrc-foot .lrq-acts button', sheet), 'the question offers no way to answer it: ' + sheet.outerHTML.slice(0, 300));
+ esc();
  const stop = node('approve', '.rl-item');
  await until(() => $('.rl-answer', stop), 'the button of the approve stop');
  check($('.rl-answer', stop).textContent === 'Answer', 'the approve stop offers ' + $('.rl-answer', stop).textContent);

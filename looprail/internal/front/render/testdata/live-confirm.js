@@ -24,7 +24,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  };
  const ov = () => $('.lrc-ov'), sheet = () => $('.lrc-sheet');
  const shown = () => !ov().hidden && visible(sheet());
- const row = id => $('.lrq-slim[data-lrq-id="' + id + '"]', $('#requests'));
+ const row = id => $('.lrq-qrow[data-lrq-req="' + id + '"]', $('#requests'));
+ const says = id => $('.lrq-rowopen', row(id)).textContent;
  const named = (root, words) => $$('button', root).find(b => b.textContent === words);
  const start = () => named(sheet(), 'Start the run');
  const section = key => $('[data-sec="' + key + '"]', sheet());
@@ -77,7 +78,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(sheet().getAttribute('role') === 'dialog' && sheet().getAttribute('aria-modal') === 'true' && sheet().getAttribute('aria-labelledby') === 'lrc-title', 'the modal is not a labelled modal dialog');
  check($('#lrc-title').textContent === 'Review the run before it starts' && $('#lrc-sub').textContent.includes('Nothing runs until you start'), 'the modal is titled ' + $('.lrc-mhead').textContent);
  check(ov().dataset.el === 'requests' && ov().dataset.tint === 'ask', 'the modal is not the amber one of the requests');
- check(visible(row('confirm')) && row('confirm').textContent.includes('The run waits for you to start it') && named(row('confirm'), 'Open'), 'the review has no row in #requests');
+ check(visible(row('confirm')) && row('confirm').textContent.includes('The run waits for you to start it') && says('confirm') === 'Open', 'the review has no row in #requests');
  check($('#requests').inert, 'the page behind the modal is not inert');
  check($$('.lrc-sec', sheet()).map(s => $('.lrc-title', s).textContent).join() === 'Inputs,Models,Limits', 'the sections are not Inputs, Models and Limits');
  check(sum('inputs') === 'task=fix login;count=2;mode=fast', 'the inputs summary is ' + sum('inputs'));
@@ -95,7 +96,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => ov().hidden, 'the modal to close after Start');
  check($('.lm-toast').textContent === 'Sent: Start the run.', 'the toast says ' + $('.lm-toast').textContent);
  check(document.activeElement === opener, 'focus did not go back to what had it');
- check(named(row('confirm'), 'Sending…'), 'the row does not say the answer is on its way');
+ check(says('confirm') === 'Sending…', 'the row does not say the answer is on its way');
  await send({ type: 'closed', id: 'confirm' });
  check(!row('confirm') && $('#requests').hidden, 'a closed review left its row');
 
@@ -170,13 +171,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  key(document.activeElement, 'Escape');
  check(ov().hidden && posted().length === n, 'Esc did not close the review without answering');
  check(visible(row('c2')) && !$('#requests').inert, 'closing the review left no row');
- click(named(row('c2'), 'Open'));
+ click(row('c2'));
  check(shown() && document.activeElement === start(), 'the row did not open the review with the keys on Start');
  check(field('limits.shell').value === '4' && field('kinds.agent').value === '12' && $('[data-part="pin"]', section('models')).value === '1', 'the review did not keep the edits');
  check(ferr('task') === 'task is too short' && field('task').getAttribute('aria-invalid') === 'true', 'the review did not keep the refusal beside task');
  click($('.lrc-x', sheet()));
- check(ov().hidden && document.activeElement === named(row('c2'), 'Open'), 'the close button did not close the review and give focus back to the row');
- click(named(row('c2'), 'Open'));
+ check(ov().hidden && document.activeElement === row('c2'), 'the close button did not close the review and give focus back to the row');
+ click(row('c2'));
 
  // The command line reflects the choices, and no secret configuration.
  click(named(sheet(), 'Copy as command line'));
@@ -228,14 +229,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  click(start());
  await until(() => msg() === 'the inputs do not agree', 'the refusal that names no field');
  key(document.activeElement, 'Escape');
- click(named(row('c5'), 'Open'));
+ click(row('c5'));
  check(msg() === 'the inputs do not agree', 'the refusal that names no field did not show again: ' + msg());
  reply(409, { error: 'the run no longer waits for this answer' });
  click(start());
  await until(() => msg() === 'the run no longer waits for this answer', 'the plain error');
  check(!start().disabled && document.activeElement === start(), 'a refused answer did not give Start back with the keys');
  key(document.activeElement, 'Escape');
- click(named(row('c5'), 'Open'));
+ click(row('c5'));
  check(msg() === 'the run no longer waits for this answer', 'the plain error did not show again: ' + msg());
  key(document.activeElement, 'Escape');
  await send({ type: 'closed', id: 'c5' });
@@ -249,7 +250,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(document.activeElement === $('.lrc-x', sheet()), 'the keys are not on the close button while the answer is on its way');
  key(document.activeElement, 'Escape');
  check(ov().hidden, 'Esc did not close the busy modal');
- check(named(row('c6'), 'Sending…'), 'the row does not say the answer is on its way');
+ check(says('c6') === 'Sending…', 'the row does not say the answer is on its way');
  await until(() => sorted(last()) === sorted({ id: 'c6', confirm: { start: true, inputs: { task: 'fix login', count: '2', mode: 'fast' }, models: { coder: null }, limits: { 'agent.claude-agent-acp': '2', shell: '' }, kinds: { agent: '30' } } }), 'the held Start posted');
  done(200);
  await until(() => $('.lm-toast').textContent === 'Sent: Start the run.' && $('.lm-toast').classList.contains('is-on'), 'the toast of the answer sent from a closed modal');
@@ -266,8 +267,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(sum('inputs') === 'task=—;branch=main;mode=slow', 'the inputs summary is ' + sum('inputs'));
  check($('.lrc-tag', $$('.lrc-row', section('inputs'))[1]).textContent === 'default', 'the default is not marked as the default');
  check(document.activeElement === start() && named(sheet(), 'Cancel') && named(sheet(), 'Copy as command line'), 'the inputs modal lacks Start with the keys, Cancel or Copy as command line');
- check(visible(row('in1')) && row('in1').textContent.includes('The run needs its inputs') && named(row('in1'), 'Open'), 'the inputs have no row');
- check($$('.lrq-field', $('#requests')).length === 0 && $$('[data-lrq-id="in1"]').length === 1, 'a second inputs form shows');
+ check(visible(row('in1')) && row('in1').textContent.includes('The run needs its inputs') && says('in1') === 'Open', 'the inputs have no row');
+ check($$('.lrq-field', $('#requests')).length === 0 && $$('[data-lrq-req="in1"]').length === 1, 'a second inputs form shows');
  n = posted().length;
  click(start());
  check(posted().length === n && ferr('task') === 'is required' && document.activeElement === field('task'), 'Start sent an empty required input');
@@ -291,8 +292,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  // A request answered elsewhere never opens by itself; its row shows it
  // read-only.
  await send(request('c7', { elsewhere: true }));
- check(ov().hidden && named(row('c7'), 'Show'), 'a review answered elsewhere opened by itself, or has no Show');
- click(named(row('c7'), 'Show'));
+ check(ov().hidden && says('c7') === 'Show', 'a review answered elsewhere opened by itself, or has no Show');
+ click(row('c7'));
  check(shown() && sheet().textContent.includes('Answer it where the run was started') && !start() && !named(sheet(), 'Cancel') && !named(sheet(), 'Change'), 'the review answered elsewhere is not read-only');
  key(document.activeElement, 'Escape');
  await send({ type: 'closed', id: 'c7' });
