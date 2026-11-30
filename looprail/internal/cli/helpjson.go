@@ -91,7 +91,7 @@ var commandDetails = map[string]commandDetail{
 		conflicts: [][]string{{"web", "tui", "std", "detach"}},
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
-			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force."},
+			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force, or the looprail, or one it runs, declares an older spec major, which run --fresh starts over."},
 		},
 	},
 	"status": {

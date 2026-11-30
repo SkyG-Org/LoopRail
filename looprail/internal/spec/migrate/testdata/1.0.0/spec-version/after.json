@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "spec_version": "1.0.0",
+    "name": "hello",
+    "description": "Says hello."
+  },
+  "step": {
+    "hello": [
+      {
+        "kind": "shell",
+        "description": "Says hello.",
+        "run": ["echo hello"]
+      }
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+[metadata]
+spec_version = "1.0.0"
+name = "forks"
+description = "Takes no inputs, starts with two lanes the build joins, and ends with two lanes nothing joins."
+
+[[step.fetch]]
+kind = "shell"
+description = "Fetches the sources."
+run = ["true"]
+
+[[step.unpack]]
+kind = "shell"
+description = "Unpacks the sources."
+needs = ["fetch"]
+run = ["true"]
+
+[[step.setup]]
+kind = "shell"
+description = "Sets up the tools."
+run = ["true"]
+
+[[step.build]]
+kind = "shell"
+description = "Builds the change."
+needs = ["unpack", "setup"]
+run = ["true"]
+
+[[step.docs]]
+kind = "shell"
+description = "Builds the docs."
+needs = ["build"]
+run = ["true"]
+
+[[step.notes]]
+kind = "shell"
+description = "Writes the release notes."
+needs = ["build"]
+run = ["true"]
+
+[[step.post]]
+kind = "shell"
+description = "Posts the release notes."
+needs = ["notes"]
+run = ["true"]

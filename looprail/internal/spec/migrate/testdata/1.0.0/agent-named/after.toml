@@ -1,0 +1,78 @@
+# code and fix share one agent, review's clashes with [agents.review], and
+# the override and the operator get their own.
+[metadata]
+spec_version = "0.10.0"
+name = "build"
+description = "Builds, reviews and fixes."
+
+[agents.review]
+lifetime = "run"
+llm = [{ provider = "codex" }]
+
+[agents.code]
+lifetime = "step"
+
+[[agents.code.llm]]
+command = ["claude-agent-acp"]
+model = "sonnet"
+
+[agents.review-2]
+lifetime = "step"
+
+[[agents.review-2.llm]]
+provider = "claude"
+model = "opus"
+
+[agents.region-override]
+lifetime = "step"
+
+[[agents.region-override.llm]]
+provider = "goose"
+
+[agents.operator]
+lifetime = "step"
+
+[[agents.operator.llm]]
+provider = "claude"
+model = "haiku"
+
+[operator]
+agent = { name = "operator" } # watches the run
+
+[[step.code]]
+kind = "agent"
+description = "Writes the code."
+agent = { name = "code" }
+brief = "brief.md"
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the code."
+agent = { name = "review-2" }
+brief = "brief.md"
+accept = "clean"
+needs = ["code"]
+
+[[step.fix]]
+kind = "agent"
+description = "Fixes what the review found."
+agent = { name = "code" }
+brief = "brief.md"
+needs = ["review"]
+
+[[step.plan]]
+kind = "shell"
+description = "Lists the regions."
+run = ["./regions.sh > $LOOPRAIL_OUTPUTS"]
+outputs = { regions = { type = "list", description = "The regions." } }
+
+[[step.region]]
+kind = "looprail"
+description = "Rolls out each region."
+looprail = "region.toml"
+for_each = "{{ steps.plan.outputs.regions }}"
+needs = ["plan"]
+
+[[step.region.override]]
+match = { region = "eu" }
+agent = { name = "region-override" }

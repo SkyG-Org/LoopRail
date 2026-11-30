@@ -1,0 +1,22 @@
+# Left by hand: phase and ticket need a default, notes starts from "".
+[metadata]
+spec_version = "1.0.0"
+name = "ticket"
+description = "Works a ticket."
+
+[state.phase]
+description = "Where the work is."
+schema = { type = "string", enum = ["plan", "build"] }
+
+[state.ticket]
+description = "The ticket's text."
+schema = { type = "string", minLength = 1 } # never empty
+
+[state.notes]
+description = "What the work noted."
+schema = { type = "string" }
+
+[[step.work]]
+kind = "shell"
+description = "Works."
+run = ["./work.sh"]

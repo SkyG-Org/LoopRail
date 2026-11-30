@@ -1,0 +1,51 @@
+[metadata]
+spec_version = "1.0.0"
+name = "ahead"
+description = "A review whose rejection goes on to a fix, which returns to the review."
+
+[inputs.static]
+task = { description = "What to build.", schema = { type = "string" } }
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "claude"
+command = ["claude-agent-acp"]
+model = "sonnet"
+
+[agents.reviewer]
+lifetime = "step"
+
+[[agents.reviewer.llm]]
+provider = "claude"
+command = ["claude-agent-acp"]
+model = "sonnet"
+
+[[step.code]]
+kind = "agent"
+description = "The coder builds the change."
+agent = { name = "coder" }
+brief = "briefs/code.md"
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change."
+needs = ["code"]
+agent = { name = "reviewer" }
+brief = "briefs/review.md"
+accept = "accept"
+on_fail = "push-fix"
+max_loops = 2
+
+[[step.push-fix]]
+kind = "shell"
+description = "Pushes a fix for what the review rejected."
+needs = ["review"]
+run = ["true"]
+
+[[step.ship]]
+kind = "shell"
+description = "Ships the change."
+needs = ["push-fix"]
+run = ["true"]

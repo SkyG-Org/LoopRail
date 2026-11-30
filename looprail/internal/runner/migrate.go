@@ -1,0 +1,332 @@
+package runner
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
+)
+
+// The values of Options.Migrate: whether a run of a looprail of an older
+// spec major updates the files before it starts.
+const (
+	// MigrateNever asks nobody and writes nothing: the run fails, naming
+	// the files and the command that updates them.
+	MigrateNever = ""
+	// MigrateAsk offers the update to a person, when the front end can ask.
+	MigrateAsk = "ask"
+	// MigrateAuto updates the files without asking, when no step is left by
+	// hand.
+	MigrateAuto = "auto"
+)
+
+// migrater is a front end that offers to update the files of an older spec
+// major before the run starts: it sends the migrate event and calls try with
+// each update the person replies with, until try finds no error, and gives
+// ErrCancelled when the person cancels.
+type migrater interface {
+	Migrate(ctx context.Context, ev events.Migrate, try func(events.MigrateChoice) []events.Error) error
+}
+
+// planMigration plans every file the run would load when the looprail, or a
+// looprail it runs, declares an older spec major, and is nil when none does.
+// parsed is the looprail when it parsed, which names the looprails it runs
+// when it came on stdin.
+func planMigration(data []byte, src spec.Source, parsed *spec.File) *migrate.Result {
+	if src.Path != "" {
+		res, err := migrate.Plan(src.Path, migrate.Options{Base: "."})
+		if err != nil || !slices.ContainsFunc(res.Files, rewrites) {
+			return nil
+		}
+		return res
+	}
+	res := &migrate.Result{To: spec.Version}
+	if f, after := planStdin(data); f != nil {
+		res.Files = append(res.Files, *f)
+		if parsed == nil {
+			parsed, _ = spec.Parse(after, src)
+		}
+	}
+	if parsed != nil {
+		for _, s := range parsed.Steps {
+			if s.Kind != spec.KindLooprail {
+				continue
+			}
+			child, err := migrate.Plan(filepath.Join(".", s.Looprail), migrate.Options{Base: "."})
+			if err != nil {
+				continue
+			}
+			for _, f := range child.Files {
+				if len(f.RunBy) == 0 {
+					f.RunBy = []migrate.RunBy{{File: "-", Step: s.Name}}
+				}
+				res.Files = append(res.Files, f)
+			}
+		}
+	}
+	if !slices.ContainsFunc(res.Files, rewrites) {
+		return nil
+	}
+	return res
+}
+
+// planStdin plans the looprail on stdin, in memory, when it declares an
+// older spec major, and returns it as the migrators leave it, which names
+// the looprails it runs.
+func planStdin(data []byte) (*migrate.File, []byte) {
+	d, err := migrate.Parse("", data)
+	if err != nil {
+		return nil, nil
+	}
+	from, ok := d.GetString(migrate.Key{"metadata", "spec_version"})
+	if !ok || !olderMajor(from) {
+		return nil, nil
+	}
+	f := &migrate.File{Path: "-", From: from, Status: migrate.Rewrite}
+	if chain, err := migrate.Path(from, spec.Version); err == nil {
+		f.Changes, f.ByHand, _ = migrate.Run(d, chain)
+	}
+	return f, d.Bytes()
+}
+
+func rewrites(f migrate.File) bool { return f.Status == migrate.Rewrite }
+
+func olderMajor(version string) bool {
+	v, err := spec.ParseVersion(version)
+	cur, _ := spec.ParseVersion(spec.Version)
+	return err == nil && v.Major < cur.Major
+}
+
+// MigrateEvent is the offer to update the files of the plan res, as opts
+// started the run: each file the migrators rewrite, with the step that runs
+// it, its counts, its diff, what git knows of it, the copy it would get and
+// whether it can be written, and each place left by hand with its guide's
+// step.
+func MigrateEvent(res *migrate.Result, opts Options) events.Migrate {
+	ev := events.Migrate{Event: "migrate", File: opts.Path, To: res.To}
+	if FromStdin(opts.Path) {
+		ev.File = "-"
+	}
+	if len(res.Files) > 0 {
+		ev.From = res.Files[0].From
+	}
+	steps := map[string]string{}
+	for _, f := range res.Files {
+		if len(f.RunBy) > 0 {
+			by := f.RunBy[0]
+			steps[f.Path] = strings.TrimPrefix(steps[by.File]+"/"+by.Step, "/")
+		}
+		if !rewrites(f) {
+			continue
+		}
+		mf := events.MigrateFile{Path: f.Path, Version: f.From, Step: steps[f.Path],
+			Automatic: len(f.Changes), ByHand: len(f.ByHand)}
+		if f.After != f.Before {
+			mf.Diff = f.Diff
+		}
+		if f.Path != "-" {
+			mf.Tracked, mf.Dirty = gitState(f.Path)
+			if !mf.Tracked {
+				mf.Backup = f.Path + "." + f.From + ".bak"
+			}
+			mf.Writable = writable(f.Path) == nil
+		}
+		texts := guideSteps(f.From, res.To)
+		for _, c := range f.ByHand {
+			mf.Places = append(mf.Places, events.MigratePlace{Fix: c.Fix, Text: cmp.Or(texts[c.Fix], c.Note), Field: c.Key, Line: c.Line})
+		}
+		ev.Files = append(ev.Files, mf)
+	}
+	return ev
+}
+
+// guideSteps is the text of each step of the guides from one version to
+// another, by its fix id.
+func guideSteps(from, to string) map[string]string {
+	out := map[string]string{}
+	guides, err := lrp.MigrationsBetween(from, to)
+	if err != nil {
+		return out
+	}
+	for _, g := range guides {
+		for _, s := range g.Steps {
+			out[s.ID] = s.Text
+		}
+	}
+	return out
+}
+
+// offerMigration updates the files of the plan res, as opts and the front
+// end allow, before the run loads them. It says whether the files were
+// updated so the run goes on and loads them again, and otherwise the exit
+// code the run ends with, having said why on stderr.
+func offerMigration(ctx context.Context, opts Options, res *migrate.Result, front Front, stderr io.Writer) (bool, int) {
+	ev := MigrateEvent(res, opts)
+	fail := func(msg string) (bool, int) {
+		fmt.Fprintf(stderr, "looprail: %s\n", msg)
+		return false, 2
+	}
+	m, asks := front.(migrater)
+	switch {
+	case opts.Mode == flow.Continue:
+		return fail(older(ev) + "; a run does not continue across a major, so start it over with looprail run --fresh, which can update the files first\n" + summary(ev))
+	case FromStdin(opts.Path):
+		return fail(older(ev) + "; the looprail on stdin cannot be rewritten: save it to a file and update it with looprail migrate --write <file>\n" + summary(ev))
+	case opts.Migrate == MigrateAuto:
+		if ev.ByHand() {
+			return fail(older(ev) + ", and a step is left by hand, so nothing was written\n" + summary(ev) + "Change each place by hand, then run looprail migrate --write " + ShellQuote(opts.Path))
+		}
+		if err := writePlan(res); err != nil {
+			return fail(err.Error())
+		}
+		fmt.Fprint(stderr, updated(res))
+		return true, 0
+	case opts.Migrate == MigrateAsk && asks && !opts.Unattended:
+		err := m.Migrate(ctx, ev, func(events.MigrateChoice) []events.Error {
+			if err := writePlan(res); err != nil {
+				return []events.Error{{Event: "error", Error: events.Refused, Field: "migrate", Message: err.Error()}}
+			}
+			return nil
+		})
+		if errors.Is(err, ErrCancelled) {
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			return false, CancelledExit
+		}
+		if err != nil {
+			return fail(err.Error())
+		}
+		fmt.Fprint(stderr, updated(res))
+		if ev.ByHand() {
+			return fail("the automatic steps are written, and a step is left by hand, so the run did not start\n" + places(ev) + "Change each place, then run the looprail again")
+		}
+		return true, 0
+	}
+	return fail(older(ev) + "; update it before it runs\n" + summary(ev) + "Update the files with looprail migrate --write " + ShellQuote(opts.Path))
+}
+
+// older says the looprail, or a looprail it runs, is of an older spec major.
+func older(ev events.Migrate) string {
+	name := ev.File
+	if name == "-" {
+		name = "the looprail on stdin"
+	}
+	if len(ev.Files) > 0 && ev.Files[0].Step == "" {
+		return fmt.Sprintf("%s declares spec %s, and this looprail reads %s", name, ev.From, ev.To)
+	}
+	return fmt.Sprintf("%s runs a looprail of an older spec major, and this looprail reads %s", name, ev.To)
+}
+
+// summary lists each file of ev with its counts, and each place left by
+// hand, a line each.
+func summary(ev events.Migrate) string {
+	var b strings.Builder
+	for _, f := range ev.Files {
+		by := ""
+		if f.Step != "" {
+			by = ", run by step " + f.Step
+		}
+		fmt.Fprintf(&b, "  %s (spec %s%s): %s\n", f.Path, f.Version, by, f.Counts())
+	}
+	b.WriteString(places(ev))
+	return b.String()
+}
+
+// places lists each place of ev left by hand, with its guide's step.
+func places(ev events.Migrate) string {
+	var b strings.Builder
+	for _, f := range ev.Files {
+		for _, p := range f.Places {
+			fmt.Fprintf(&b, "  %s:%d %s (%s): %s\n", f.Path, p.Line, p.Field, p.Fix, p.Text)
+		}
+	}
+	return b.String()
+}
+
+// updated says what writing the plan res did, a line for each file written.
+func updated(res *migrate.Result) string {
+	var b strings.Builder
+	for _, f := range res.Files {
+		if !f.Written {
+			continue
+		}
+		kept := ""
+		if f.Backup != "" {
+			kept = ", the old file kept as " + f.Backup
+		}
+		fmt.Fprintf(&b, "looprail: updated %s from spec %s to %s%s\n", f.Path, f.From, res.To, kept)
+	}
+	return b.String()
+}
+
+// writePlan writes each file of the plan res not yet written. It first
+// checks every one can be written, and writes none when one cannot.
+func writePlan(res *migrate.Result) error {
+	var pending []int
+	var bad []string
+	for i, f := range res.Files {
+		if !rewrites(f) || f.Written || f.After == f.Before {
+			continue
+		}
+		pending = append(pending, i)
+		if err := writable(f.Path); err != nil {
+			bad = append(bad, fmt.Sprintf("  %s: %v", f.Path, err))
+		}
+	}
+	if len(bad) > 0 {
+		return fmt.Errorf("these files cannot be written, so none was:\n%s", strings.Join(bad, "\n"))
+	}
+	sub := &migrate.Result{To: res.To}
+	for _, i := range pending {
+		sub.Files = append(sub.Files, res.Files[i])
+	}
+	err := migrate.Write(sub)
+	for j, i := range pending {
+		res.Files[i] = sub.Files[j]
+	}
+	if err != nil {
+		return fmt.Errorf("updating the files failed: %w", err)
+	}
+	return nil
+}
+
+// writable says why the file at path cannot be replaced as migrate.Write
+// replaces it: opened for writing, and a file made and renamed beside it.
+// It changes nothing.
+func writable(path string) error {
+	fh, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_ = fh.Close()
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	_ = tmp.Close()
+	return os.Remove(tmp.Name())
+}
+
+// gitState says whether git tracks path, and whether it has changes not yet
+// committed, as migrate.Write finds them. Without git, or outside a
+// repository, it tracks nothing.
+func gitState(path string) (tracked, dirty bool) {
+	dir, base := filepath.Dir(path), filepath.Base(path)
+	if exec.Command("git", "-C", dir, "ls-files", "--error-unmatch", "--", base).Run() != nil {
+		return false, false
+	}
+	out, err := exec.Command("git", "-C", dir, "status", "--porcelain", "--", base).Output()
+	return true, err == nil && len(bytes.TrimSpace(out)) > 0
+}
