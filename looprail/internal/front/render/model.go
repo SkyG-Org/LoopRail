@@ -532,7 +532,7 @@ func newScope(f *spec.File, id string, crumbs []link) *scope {
 	}
 	for _, in := range f.Static {
 		sc.static[in.Name] = &input{
-			Key: id + "." + in.Name, Name: in.Name, Type: typeOf(in.Decl),
+			Key: id + "." + in.Name, Name: in.Name, Type: typeOf(in.Declaration),
 			Required: in.Default == nil, Description: in.Description,
 		}
 		sc.info.Inputs = append(sc.info.Inputs, sc.static[in.Name])
@@ -716,7 +716,7 @@ var statusFields = map[string]struct {
 
 // typeOf is the type the page shows for a declaration: its schema in a line,
 // and its default.
-func typeOf(d spec.Decl) string {
+func typeOf(d spec.Declaration) string {
 	line := d.Schema.Describe()
 	if d.Default != nil {
 		line += fmt.Sprintf(", default %v", d.Default)

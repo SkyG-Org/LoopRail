@@ -15,7 +15,7 @@ spec_version = "1.0.0"
 name = "post"
 
 [inputs.static]
-channel = { type = "string", description = "The channel." }
+channel = { description = "The channel.", schema = { type = "string" } }
 
 [[step.find]]
 kind = "shell"
@@ -23,7 +23,7 @@ description = "Finds the ids."
 run = ["true"]
 
 [step.find.outputs]
-ids = { type = "list", description = "The ids." }
+ids = { description = "The ids.", schema = { type = "array" } }
 
 [[step.post]]
 kind = "mcp"

@@ -2,7 +2,7 @@
 lrp: 5
 title: Types
 author: Ariel Sosnovsky
-status: implemented
+status: superseded
 type: feature
 since: 0.1.0
 supersedes:

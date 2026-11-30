@@ -47,8 +47,8 @@ arguments = {
 
 [step.post.outputs]
 ts = {
-  type = "string",
-  description = "The message's timestamp."
+  description = "The message's timestamp.",
+  schema = { type = "string" }
 }
 
 [[step.list]]

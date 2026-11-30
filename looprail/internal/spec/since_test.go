@@ -30,7 +30,7 @@ func TestSinceGatesEachPlace(t *testing.T) {
 	}{
 		{"step field", "step.when", metaStep + "when = \"{{ true }}\"\n", "step.a.when", ""},
 		{"nested field", "llm.model", "\n[[step.a]]\nkind = \"agent\"\ndescription = \"Runs a.\"\nbrief = \"b.md\"\nagent = { name = \"x\" }\n\n[agents.x]\nlifetime = \"step\"\n\n[[agents.x.llm]]\nprovider = \"claude\"\nmodel = \"m\"\n", "agents.x.llm.model", ""},
-		{"base field", "decl.min_length", "\n[inputs.static.who]\ntype = \"string\"\ndescription = \"Who.\"\nmin_length = 1\n" + metaStep, "inputs.static.who.min_length", ""},
+		{"base field", "input.default", "\n[inputs.static.who]\ndescription = \"Who.\"\nschema = { type = \"string\" }\ndefault = \"x\"\n" + metaStep, "inputs.static.who.default", ""},
 		{"implicit table", "agents", "\n[[agents.x.llm]]\nprovider = \"claude\"\n" + metaStep, "agents", ""},
 		{"kind", KindPlace(KindShell), metaStep, "step.a.kind", "the kind shell "},
 	} {

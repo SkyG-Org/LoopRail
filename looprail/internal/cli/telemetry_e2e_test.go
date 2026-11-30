@@ -104,8 +104,8 @@ name = "zebraloop"
 description = "Writes its env."
 
 [inputs.static]
-word = { type = "string", description = "A word." }
-out = { type = "string", description = "Where the env goes." }
+word = { description = "A word.", schema = { type = "string" } }
+out = { description = "Where the env goes.", schema = { type = "string" } }
 
 [[step.zebrawrite]]
 kind = "shell"

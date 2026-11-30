@@ -183,8 +183,8 @@ func TestSchemaRejects(t *testing.T) {
 		{"no name", "[metadata]\nspec_version = \"1.0.0\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "name is required"},
 		{"no steps", top, "step is required"},
 		{"bad kind", top + "[[step.a]]\nkind = \"bash\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "is not one of"},
-		{"enum without values", top + "[inputs.static]\nm = { type = \"enum\", description = \"The m.\" }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "values is required"},
-		{"bound on the wrong type", top + "[inputs.static]\nn = { type = \"int\", description = \"The n.\", min_length = 1 }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "min_length: not allowed"},
+		{"an empty enum", top + "[inputs.static]\nm = { description = \"The m.\", schema = { type = \"string\", enum = [] } }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "has fewer than 1 items"},
+		{"a keyword the schema does not allow", top + "[inputs.static]\nn = { description = \"The n.\", schema = { type = \"integer\", format = \"uri\" } }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "format: not allowed"},
 		{"choice without criteria", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n[step.d.questions.q]\ntype = \"choice\"\n", "criteria is required"},
 		{"score without levels", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n[step.d.questions.q]\ntype = \"score\"\n", "levels is required"},
 		{"a step-level provider", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\nprovider = \"jev\"\nstate = \"s\"\n[step.d.questions.q]\ntype = \"yes-no\"\n", "decision-model is required"},
@@ -328,30 +328,6 @@ func TestOutputIsDeterministic(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestTypeFieldsMatchTheLoader(t *testing.T) {
-	values := map[string]string{
-		"min_length": "1", "max_length": "2", "min": "1", "max": "2",
-		"values": `["a"]`, "items": "{ f = { type = \"string\" } }",
-	}
-	for _, typ := range spec.OutputTypes {
-		for _, f := range slices.Sorted(maps.Keys(values)) {
-			text := fmt.Sprintf("[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n[step.a.outputs]\no = { type = %q, description = \"An output.\", %s = %s%s }\n", typ, f, values[f], enumValues(typ, f))
-			_, err := spec.Parse([]byte(text), spec.Source{})
-			allowed := slices.Contains(typeFields[typ], f)
-			if allowed && err != nil || !allowed && err == nil {
-				t.Errorf("%s with %s: typeFields says allowed=%v, the loader says %v", typ, f, allowed, err)
-			}
-		}
-	}
-}
-
-func enumValues(typ, f string) string {
-	if typ == "enum" && f != "values" {
-		return `, values = ["a"]`
-	}
-	return ""
 }
 
 // changed copies the page templates, with edit applied to one.
@@ -614,7 +590,7 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		human = "[[step.a]]\nkind = \"human\"\ndescription = \"Runs a.\"\n"
 		run   = "[[step.r]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n"
 		sgate = "[[step.a]]\nkind = \"shell-gate\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
-		str   = "[inputs.static.s]\ndescription = \"The s.\"\ntype = \"string\"\n"
+		str   = "[inputs.static.s]\ndescription = \"The s.\"\n"
 		model = "[[decision-models.t.llm]]\nprovider = \"jev\"\n"
 		dm    = "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n"
 		yesNo = "[step.a.questions.q]\ntype = \"yes-no\"\n"
@@ -704,8 +680,8 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"looprail with on_fail", top + run + "on_fail = \"r\"\n", false},
 		{"looprail with failover human", top + run + "failover = \"human\"\n", false},
 		{"looprail with run", top + run + "run = [\"true\"]\n", false},
-		{"looprail with outputs", top + run + "[step.r.outputs]\no = { type = \"string\", description = \"An o.\" }\n", false},
-		{"looprail with for_each and needs", top + shell + "[step.a.outputs]\nl = { type = \"list\", description = \"The l.\" }\n" + run + "needs = [\"a\"]\nfor_each = \"{{ steps.a.outputs.l }}\"\n", true},
+		{"looprail with outputs", top + run + "[step.r.outputs]\no = { description = \"An o.\", schema = { type = \"string\" } }\n", false},
+		{"looprail with for_each and needs", top + shell + "[step.a.outputs]\nl = { description = \"The l.\", schema = { type = \"array\" } }\n" + run + "needs = [\"a\"]\nfor_each = \"{{ steps.a.outputs.l }}\"\n", true},
 		{"shell with an override", top + shell + "[[step.a.override]]\nmatch = { hard = true }\nagent = { command = [\"a\"] }\n", false},
 		{"shell with looprail", top + shell + "looprail = \"c.toml\"\n", false},
 		{"a top-level run", "run = \"c.toml\"\n" + top + shell, false},
@@ -722,12 +698,12 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"accept_exit [1.5]", top + sgate + "accept_exit = [0, 1.5]\n", false},
 		{"max_parallel 2.0", top + shell + "[limits.shell]\nmax_parallel = 2.0\n", true},
 		{"max_parallel 2.5", top + shell + "[limits.shell]\nmax_parallel = 2.5\n", false},
-		{"min_length 1.0", top + str + "min_length = 1.0\nmax_length = 3.0\n" + shell, true},
-		{"min_length 1.5", top + str + "min_length = 1.5\n" + shell, false},
-		{"max_length 2.5", top + str + "max_length = 2.5\n" + shell, false},
-		{"output max_length 2.0", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\ntype = \"string\"\nmax_length = 2.0\n", true},
-		{"output max_length 2.5", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\ntype = \"string\"\nmax_length = 2.5\n", false},
-		{"int input bounds and default 2.0", top + "[inputs.static.i]\ndescription = \"The i.\"\ntype = \"int\"\nmin = 1.0\nmax = 3.0\ndefault = 2.0\n" + shell, true},
+		{"minLength 1.0", top + str + "schema = { type = \"string\", minLength = 1.0, maxLength = 3.0 }\n" + shell, true},
+		{"minLength 1.5", top + str + "schema = { type = \"string\", minLength = 1.5 }\n" + shell, false},
+		{"maxLength 2.5", top + str + "schema = { type = \"string\", maxLength = 2.5 }\n" + shell, false},
+		{"output max_length 2.0", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\nschema = { type = \"string\", maxLength = 2.0 }\n", true},
+		{"output max_length 2.5", top + shell + "[step.a.outputs.o]\ndescription = \"The o.\"\nschema = { type = \"string\", maxLength = 2.5 }\n", false},
+		{"int input bounds and default 2.0", top + "[inputs.static.i]\ndescription = \"The i.\"\nschema = { type = \"integer\", minimum = 1.0, maximum = 3.0 }\ndefault = 2.0\n" + shell, true},
 	} {
 		errs := c.check(c.root, tomlAsJSON(t, tt.toml), "file")
 		var doc map[string]any

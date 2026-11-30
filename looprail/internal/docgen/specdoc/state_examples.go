@@ -7,7 +7,7 @@ const exUpdateVer = "1.0.0"
 
 const (
 	exStateTop   = "\n[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n"
-	exStatePass  = "\n[state.passes]\ntype = \"int\"\ndescription = \"How many times the check ran.\"\n"
+	exStatePass  = "\n[state.passes]\ndescription = \"How many times the check ran.\"\nschema = { type = \"integer\" }\n"
 	exStateCheck = "\n[[step.check]]\nkind = \"shell\"\ndescription = \"Runs the checks.\"\n"
 )
 
@@ -23,13 +23,15 @@ spec_version = "1.0.0"
 name = "check-fix"
 
 [state.errors]
-type = "list"
 description = "The check failures not yet fixed."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+}
 
 [state.passes]
-type = "int"
 description = "How many times the check has run."
+schema = { type = "integer" }
 
 [[step.check]]
 kind = "shell"
@@ -70,22 +72,23 @@ provider = "claude"
 	},
 	{
 		Name: "state-defaults", Section: "state",
-		Title: "Defaults. An enum needs one; the other types start empty without it. A `when` compares an enum against its values, and a `for_each` over a list knows its items' fields.",
+		Title: "Defaults. A schema with no empty value needs one; the others start empty without it. A `when` compares an enum against its values, and a `for_each` over a list knows its items' fields.",
 		TOML: `
 [metadata]
 spec_version = "1.0.0"
 name = "review"
 
 [state.mode]
-type = "enum"
 description = "How hard to review."
-values = ["quick", "deep"]
+schema = { type = "string", enum = ["quick", "deep"] }
 default = "quick"
 
 [state.todo]
-type = "list"
 description = "The files left to review."
-items = { path = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
+}
 default = [{ path = "main.go" }]
 
 [[step.review]]
@@ -96,11 +99,10 @@ when = "{{ state.mode == 'deep' }}"
 run = ["review {{ each.path }}"]
 `,
 	},
-	{Name: "state-no-description", Rule: "description-required", TOML: exStateTop + "\n[state.passes]\ntype = \"int\"\n" + exStateCheck + "run = [\"true\"]\n", Err: "state.passes.description: is required", SchemaRejects: true},
-	{Name: "state-bad-type", Rule: "type", TOML: exStateTop + "\n[state.passes]\ntype = \"counter\"\ndescription = \"How many times the check ran.\"\n" + exStateCheck + "run = [\"true\"]\n", Err: `state.passes.type: "counter" is not a type; use one of string, enum, bool, int, float, list`, SchemaRejects: true},
-	{Name: "state-enum-default", Rule: "state-enum-default", TOML: exStateTop + "\n[state.mode]\ntype = \"enum\"\ndescription = \"How hard to check.\"\nvalues = [\"fast\", \"full\"]\n" + exStateCheck + "run = [\"true\"]\n", Err: "state.mode.default: is required; an enum in [state] starts from its default, one of its values"},
-	{Name: "state-bad-default", Rule: "default", TOML: exStateTop + "\n[state.passes]\ntype = \"int\"\ndescription = \"How many times the check ran.\"\ndefault = 1.5\n" + exStateCheck + "run = [\"true\"]\n", Err: "state.passes.default: 1.5 is not a whole number"},
-	{Name: "state-name-taken", Rule: "state-name-taken", TOML: exStateTop + "\n[state.check]\ntype = \"bool\"\ndescription = \"Whether the check passed.\"\n" + exStateCheck + "run = [\"true\"]\n", Err: `state.check: "check" is also the name of a step`},
+	{Name: "state-no-description", Rule: "description-required", TOML: exStateTop + "\n[state.passes]\nschema = { type = \"integer\" }\n" + exStateCheck + "run = [\"true\"]\n", Err: "state.passes.description: is required", SchemaRejects: true},
+	{Name: "state-default-required", Rule: "state-default-required", TOML: exStateTop + "\n[state.mode]\ndescription = \"How hard to check.\"\nschema = { type = \"string\", enum = [\"fast\", \"full\"] }\n" + exStateCheck + "run = [\"true\"]\n", Err: "state.mode.default: is required; this schema has no empty value for the run to start from"},
+	{Name: "state-bad-default", Rule: "default", TOML: exStateTop + "\n[state.passes]\ndescription = \"How many times the check ran.\"\nschema = { type = \"integer\" }\ndefault = 1.5\n" + exStateCheck + "run = [\"true\"]\n", Err: "state.passes.default: 1.5 is not a whole number"},
+	{Name: "state-name-taken", Rule: "state-name-taken", TOML: exStateTop + "\n[state.check]\ndescription = \"Whether the check passed.\"\nschema = { type = \"boolean\" }\n" + exStateCheck + "run = [\"true\"]\n", Err: `state.check: "check" is also the name of a step`},
 	{Name: "no-such-state", Rule: "no-such-state", TOML: exStateTop + exStatePass + exStateCheck + "run = [\"echo {{ state.nope }}\"]\n", Err: `step.check.run[0]: {{ state.nope }}: no state is named "nope"`},
 	{Name: "state-ref-form", Rule: "state-ref-form", TOML: exStateTop + exStatePass + exStateCheck + "run = [\"echo {{ state }}\"]\n", Err: "step.check.run[0]: {{ state }}: write a value of the state as state.<name>"},
 	{Name: "state-output-from", Rule: "no-such-state", TOML: exStateTop + exStatePass + exStateCheck + "run = [\"true\"]\n\n[outputs.passes]\ndescription = \"How many times the check ran.\"\nfrom = \"{{ state.runs }}\"\n", Err: `outputs.passes.from: {{ state.runs }}: no state is named "runs"`},
@@ -108,9 +110,9 @@ run = ["review {{ each.path }}"]
 
 const (
 	exUpdateTop   = "\n[metadata]\nspec_version = \"" + exUpdateVer + "\"\nname = \"x\"\n"
-	exUpdateState = "\n[state.notes]\ntype = \"list\"\ndescription = \"What the steps noted.\"\nitems = { text = { type = \"string\" } }\n\n[state.last]\ntype = \"string\"\ndescription = \"The last note.\"\n"
+	exUpdateState = "\n[state.notes]\ndescription = \"What the steps noted.\"\nschema = {\n  type = \"array\",\n  items = { type = \"object\", required = [\"text\"], properties = { text = { type = \"string\" } } }\n}\n\n[state.last]\ndescription = \"The last note.\"\nschema = { type = \"string\" }\n"
 	exUpdateStep  = "\n[[step.note]]\nkind = \"shell\"\ndescription = \"Notes what it found.\"\nrun = [\"./note.sh > $LOOPRAIL_OUTPUTS\"]\n"
-	exUpdateOuts  = "\n[step.note.outputs]\nfound = { type = \"list\", description = \"What it found.\", items = { text = { type = \"string\" } } }\nlines = { type = \"list\", description = \"The lines it read.\", items = { line = { type = \"int\" } } }\nsummary = { type = \"string\", description = \"One line on it.\" }\n"
+	exUpdateOuts  = "\n[step.note.outputs]\nfound = {\n  description = \"What it found.\",\n  schema = {\n    type = \"array\",\n    items = { type = \"object\", required = [\"text\"], properties = { text = { type = \"string\" } } }\n  }\n}\nlines = {\n  description = \"The lines it read.\",\n  schema = {\n    type = \"array\",\n    items = { type = \"object\", required = [\"line\"], properties = { line = { type = \"integer\" } } }\n  }\n}\nsummary = { description = \"One line on it.\", schema = { type = \"string\" } }\n"
 )
 
 // exUpdate is a file whose note step sets state_update to update.
@@ -130,9 +132,11 @@ spec_version = "` + exUpdateVer + `"
 name = "fix-until-green"
 
 [state.failures]
-type = "list"
 description = "The checks that failed in the last round."
-items = { name = { type = "string" }, report = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["name", "report"], properties = { name = { type = "string" }, report = { type = "string" } } }
+}
 
 [[step.code]]
 kind = "agent"
@@ -176,7 +180,13 @@ description = "Runs every check."
 run = ["./checks.sh --json > $LOOPRAIL_OUTPUTS"]
 
 [step.check.outputs]
-failures = { type = "list", description = "The checks that failed.", items = { name = { type = "string" }, report = { type = "string" } } }
+failures = {
+  description = "The checks that failed.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["name", "report"], properties = { name = { type = "string" }, report = { type = "string" } } }
+  }
+}
 
 [outputs.failures]
 description = "The checks that failed."
@@ -193,13 +203,15 @@ spec_version = "` + exUpdateVer + `"
 name = "review-loop"
 
 [state.direction]
-type = "string"
 description = "What the person asked for."
+schema = { type = "string" }
 
 [state.findings]
-type = "list"
 description = "What the last review asked to have fixed."
-items = { title = { type = "string" }, body = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["title", "body"], properties = { title = { type = "string" }, body = { type = "string" } } }
+}
 
 [[step.ask]]
 kind = "human"
@@ -231,9 +243,11 @@ state_update = {
 
 [step.review.outputs]
 findings = {
-  type = "list",
   description = "What needs fixing.",
-  items = { title = { type = "string" }, body = { type = "string" } }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["title", "body"], properties = { title = { type = "string" }, body = { type = "string" } } }
+  }
 }
 
 [agents.claude]
@@ -256,9 +270,11 @@ spec_version = "` + exUpdateVer + `"
 name = "lint-all"
 
 [state.problems]
-type = "list"
 description = "Every problem the linters found."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+}
 
 [[step.list]]
 kind = "shell"
@@ -266,7 +282,13 @@ description = "Lists the packages."
 run = ["./packages.sh > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
-packages = { type = "list", description = "The packages.", items = { path = { type = "string" } } }
+packages = {
+  description = "The packages.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
+  }
+}
 
 [[step.lint]]
 kind = "shell"
@@ -282,15 +304,27 @@ state_update = {
 }
 
 [step.lint.outputs]
-errors = { type = "list", description = "The errors in this package.", items = { file = { type = "string" }, message = { type = "string" } } }
-warnings = { type = "list", description = "The warnings in this package.", items = { file = { type = "string" }, message = { type = "string" } } }
+errors = {
+  description = "The errors in this package.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+  }
+}
+warnings = {
+  description = "The warnings in this package.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } }
+  }
+}
 `,
 	},
 	{Name: "state-update-key", Rule: "state-update-key", TOML: exUpdate(`{ put = { last = "{{ outputs.summary }}" } }`), Err: `step.note.state_update.put: "put" is not a state_update key; use set or append`, SchemaRejects: true},
 	{Name: "state-update-neither", Rule: "state-update-empty", TOML: exUpdate(`{}`), Err: "step.note.state_update: needs set, append or both", SchemaRejects: true},
 	{Name: "state-update-empty-set", Rule: "state-update-empty", TOML: exUpdate(`{ set = {} }`), Err: "step.note.state_update.set: is empty; name a state and the output it takes", SchemaRejects: true},
 	{Name: "state-update-empty-entry", Rule: "state-update-empty", TOML: exUpdate(`{ append = [{}] }`), Err: "step.note.state_update.append[0]: is empty", SchemaRejects: true},
-	{Name: "state-update-append-table", Rule: "toml-type", TOML: exUpdate(`{ append = { notes = "{{ outputs.found }}" } }`), Err: "step.note.state_update.append: line 19: is a table, but must be a list", SchemaRejects: true},
+	{Name: "state-update-append-table", Rule: "toml-type", TOML: exUpdate(`{ append = { notes = "{{ outputs.found }}" } }`), Err: "step.note.state_update.append: line 21: is a table, but must be a list", SchemaRejects: true},
 	{Name: "state-update-state", Rule: "state-update-state", TOML: exUpdate(`{ set = { nope = "{{ outputs.summary }}" } }`), Err: `step.note.state_update.set.nope: no state is named "nope"; the looprail declares notes, last`},
 	{Name: "state-update-value", Rule: "state-update-value", TOML: exUpdate(`{ set = { last = "{{ steps.note.outputs.summary }}" } }`), Err: "step.note.state_update.set.last: must be one reference to an output of this step, such as {{ outputs.<output> }}"},
 	{Name: "state-update-text", Rule: "state-update-value", TOML: exUpdate(`{ set = { last = "found: {{ outputs.summary }}" } }`), Err: "step.note.state_update.set.last: must be one reference to an output of this step"},
@@ -300,6 +334,6 @@ warnings = { type = "list", description = "The warnings in this package.", items
 	{Name: "state-update-append", Rule: "state-update-append", TOML: exUpdate(`{ append = [{ last = "{{ outputs.summary }}" }] }`), Err: "step.note.state_update.append[0].last: state last is a string, and only a list takes append"},
 	{Name: "state-update-append-items", Rule: "state-update-append-items", TOML: exUpdate(`{ append = [{ notes = "{{ outputs.summary }}" }] }`), Err: "step.note.state_update.append[0].notes: outputs.summary is a string, but state notes holds objects with items, and no output is an object"},
 	{Name: "state-update-item-field", Rule: "state-update-item-field", TOML: exUpdate(`{ append = [{ notes = "{{ outputs.lines }}" }] }`), Err: `step.note.state_update.append[0].notes: the items of outputs.lines have no field "text", which the items of state notes have`},
-	{Name: "state-update-enum", Rule: "state-update-enum", TOML: exUpdate(`{ set = { mode = "{{ outputs.mode }}" } }`) + "mode = { type = \"enum\", description = \"How hard to check next.\", values = [\"fast\", \"slow\"] }\n\n[state.mode]\ntype = \"enum\"\ndescription = \"How hard to check.\"\nvalues = [\"fast\", \"full\"]\ndefault = \"fast\"\n", Err: `step.note.state_update.set.mode: outputs.mode may be "slow", which is not one of the values of state mode (fast, full)`},
+	{Name: "state-update-enum", Rule: "state-update-enum", TOML: exUpdate(`{ set = { mode = "{{ outputs.mode }}" } }`) + "mode = { description = \"How hard to check next.\", schema = { type = \"string\", enum = [\"fast\", \"slow\"] } }\n\n[state.mode]\ndescription = \"How hard to check.\"\nschema = { type = \"string\", enum = [\"fast\", \"full\"] }\ndefault = \"fast\"\n", Err: `step.note.state_update.set.mode: outputs.mode may be "slow", which is not one of the values of state mode (fast, full)`},
 	{Name: "outputs-ref-place", Rule: "outputs-ref-place", TOML: exUpdateTop + exUpdateState + "\n[[step.note]]\nkind = \"shell\"\ndescription = \"Notes what it found.\"\nrun = [\"echo {{ outputs.summary }}\"]\n" + exUpdateOuts, Err: "step.note.run[0]: {{ outputs.summary }}: outputs may only be referenced in a step's state_update; reference a step's output as steps.<name>.outputs.<output>"},
 }

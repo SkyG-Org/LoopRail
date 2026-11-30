@@ -74,13 +74,13 @@ func TestChildRunsShowTheirOutputsAndInputs(t *testing.T) {
 spec_version = "1.0.0"
 name = "child"
 [inputs.static]
-ticket = { type = "int", description = "The ticket." }
+ticket = { description = "The ticket.", schema = { type = "integer" } }
 [[step.probe]]
 kind = "shell"
 description = "Probes."
 run = ["printf '{\"verdict\":\"fine %s\"}' {{ inputs.ticket }} > \"$LOOPRAIL_OUTPUTS\""]
 [step.probe.outputs]
-verdict = { type = "string", description = "What it found." }
+verdict = { description = "What it found.", schema = { type = "string" } }
 `)
 	parent := write("parent.toml", `[metadata]
 spec_version = "1.0.0"
@@ -90,7 +90,13 @@ kind = "shell"
 description = "Lists the tickets."
 run = ["printf '{\"items\":[{\"ticket\":7},{\"ticket\":8}]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-items = { type = "list", description = "The tickets.", items = { ticket = { type = "int" } } }
+items = {
+  description = "The tickets.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["ticket"], properties = { ticket = { type = "integer" } } }
+  }
+}
 [[step.w]]
 kind = "looprail"
 description = "Runs the child on each ticket."
@@ -209,7 +215,7 @@ brief = "brief.md"
 spec_version = "1.0.0"
 name = "ticket"
 [inputs.static]
-ticket = { type = "int", description = "The ticket." }
+ticket = { description = "The ticket.", schema = { type = "integer" } }
 [[step.plan]]
 kind = "agent"
 description = "Plans."
@@ -233,7 +239,13 @@ kind = "shell"
 description = "Lists the tickets."
 run = ["printf '{\"items\":[{\"ticket\":7},{\"ticket\":8}]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-items = { type = "list", description = "The tickets.", items = { ticket = { type = "int" } } }
+items = {
+  description = "The tickets.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["ticket"], properties = { ticket = { type = "integer" } } }
+  }
+}
 [[step.w]]
 kind = "looprail"
 description = "Runs each ticket."
@@ -311,7 +323,7 @@ kind = "shell"
 description = "Lists the tickets."
 run = ["printf '{\"items\":[1,2]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-items = { type = "list", description = "The tickets." }
+items = { description = "The tickets.", schema = { type = "array" } }
 [[step.w]]
 kind = "looprail"
 description = "Runs the child on each ticket."

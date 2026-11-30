@@ -131,7 +131,7 @@ accept_exit = [0]
 retries = 1
 
 [step.g.outputs]
-ok = { type = "string", description = "Whether it passed." }
+ok = { description = "Whether it passed.", schema = { type = "string" } }
 `, map[string]any{"work": work})
 	g := r.st.get("g")
 	if r.code != 0 || g.Status != engine.Passed || !g.Accepted || g.Outputs["ok"] != "yes" {
@@ -355,7 +355,7 @@ url = "{{ inputs.base }}"
 retries = 5
 
 [step.post.outputs]
-id = { type = "string", description = "The id." }
+id = { description = "The id.", schema = { type = "string" } }
 `, map[string]any{"base": srv.URL})
 	post := r.st.get("post")
 	if r.code != 0 || post.Outputs["id"] != "x1" || post.Outputs["status_code"] != int64(200) {
@@ -474,7 +474,7 @@ run = ["n=$(cat n 2>/dev/null || echo 0); echo x=$n > \"$LOOPRAIL_OUTPUTS\"", "`
 retries = 1
 
 [step.a.outputs]
-x = { type = "string", description = "The run it was written in." }
+x = { description = "The run it was written in.", schema = { type = "string" } }
 `), spec.Source{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)

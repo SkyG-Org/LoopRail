@@ -68,8 +68,8 @@ spec_version = "1.0.0"
 name = "change"
 
 [inputs.static]
-slug = { type = "string", description = "The slug." }
-label = { type = "string", description = "The label." }
+slug = { description = "The slug.", schema = { type = "string" } }
+label = { description = "The label.", schema = { type = "string" } }
 
 [[step.code]]
 kind = "agent"
@@ -78,7 +78,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 
 [[step.write]]
 kind = "shell"
@@ -98,7 +98,7 @@ description = "Runs intake."
 run = ["""echo '{"groups":[{"slug":"a","label":"plain"},{"slug":"b","label":"needs-evidence","extra":1}]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.intake.outputs]
-groups = { type = "list", description = "The groups." }
+groups = { description = "The groups.", schema = { type = "array" } }
 
 [[step.run]]
 kind = "looprail"
@@ -148,7 +148,7 @@ spec_version = "1.0.0"
 name = "child"
 
 [inputs.static]
-item = { type = "int", description = "The item." }
+item = { description = "The item.", schema = { type = "integer" } }
 
 [limits.shell]
 max_parallel = 1
@@ -169,7 +169,7 @@ description = "Runs list."
 run = ["""echo '{"items":[1,2,3,4]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
-items = { type = "list", description = "The items." }
+items = { description = "The items.", schema = { type = "array" } }
 
 [[step.run]]
 kind = "looprail"

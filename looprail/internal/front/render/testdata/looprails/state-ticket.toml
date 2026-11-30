@@ -4,31 +4,42 @@ name = "single-ticket"
 description = "Takes one ticket to a pull request: codes it, runs the checks, fixes what they found, and loops until nothing is left open."
 
 [inputs.static]
-id = { type = "string", description = "The ticket's number.", min_length = 1 }
-title = { type = "string", description = "The ticket's title.", min_length = 1 }
+id = {
+  description = "The ticket's number.",
+  schema = { type = "string", minLength = 1 }
+}
+title = {
+  description = "The ticket's title.",
+  schema = { type = "string", minLength = 1 }
+}
 
 [state.mode]
-type = "enum"
 description = "How hard the fix step works on failures."
-values = ["quick", "deep"]
+schema = { type = "string", enum = ["quick", "deep"] }
 default = "quick"
 
 [state.passes]
-type = "int"
 description = "How many times the checks have run."
+schema = { type = "integer" }
 
 [state.errors]
-type = "list"
 description = "The check failures not yet fixed."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["file", "message"],
+    properties = { file = { type = "string" }, message = { type = "string" } }
+  }
+}
 
 [state.ci_green]
-type = "bool"
 description = "Whether CI passed on the pull request."
+schema = { type = "boolean" }
 
 [state.pr_url]
-type = "string"
 description = "The pull request that carries the change."
+schema = { type = "string" }
 
 [[step.code]]
 kind = "shell"

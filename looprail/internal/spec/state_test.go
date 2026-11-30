@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 const stateFile = `[metadata]
@@ -13,24 +15,31 @@ spec_version = "1.0.0"
 name = "check-fix"
 
 [state.errors]
-type = "list"
 description = "The check failures not yet fixed."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["file", "message"],
+    properties = { file = { type = "string" }, message = { type = "string" } }
+  }
+}
 
 [state.passes]
-type = "int"
 description = "How many times the check has run."
+schema = { type = "integer" }
 
 [state.mode]
-type = "enum"
 description = "How hard to check."
-values = ["fast", "full"]
+schema = { type = "string", enum = ["fast", "full"] }
 default = "fast"
 
 [state.seen]
-type = "list"
 description = "What was seen before the run."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 default = [{ file = "a.go" }]
 
 [[step.check]]
@@ -67,10 +76,10 @@ func TestStateLoads(t *testing.T) {
 	if got := f.InitialState(); !reflect.DeepEqual(got, want) {
 		t.Errorf("InitialState = %#v, want %#v", got, want)
 	}
-	if o := f.Outputs[0]; o.Decl == nil || o.Decl.Type != "list" || o.Ref.String() != "state.errors" {
+	if o := f.Outputs[0]; o.Declaration == nil || o.Declaration.Schema.Kind() != schema.KindArray || o.Ref.String() != "state.errors" {
 		t.Errorf("outputs.errors = %+v, want the list state.errors", o)
 	}
-	if d := f.outputDecls()["errors"]; d.Items["file"] == nil {
+	if d := f.outputDecls()["errors"]; len(d.Schema.Items().Properties()) == 0 {
 		t.Errorf("the output from the state lost its items: %+v", d)
 	}
 }
@@ -91,12 +100,12 @@ spec_version = "1.0.0"
 name = "zero"
 
 [state]
-s = { type = "string", description = "S." }
-b = { type = "bool", description = "B." }
-i = { type = "int", description = "I." }
-x = { type = "float", description = "X." }
-l = { type = "list", description = "L." }
-d = { type = "float", description = "D.", default = 2 }
+s = { description = "S.", schema = { type = "string" } }
+b = { description = "B.", schema = { type = "boolean" } }
+i = { description = "I.", schema = { type = "integer" } }
+x = { description = "X.", schema = { type = "number" } }
+l = { description = "L.", schema = { type = "array" } }
+d = { description = "D.", schema = { type = "number" }, default = 2 }
 
 [[step.a]]
 kind = "shell"
@@ -113,23 +122,28 @@ run = ["true"]
 }
 
 func TestStateRules(t *testing.T) {
-	const top = "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[inputs.static.n]\ntype = \"int\"\ndescription = \"N.\"\n"
+	const top = "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[inputs.static.n]\ndescription = \"N.\"\nschema = { type = \"integer\" }\n"
 	const shell = "\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs.\"\nrun = [\"echo {{ inputs.n }}\"]\n"
 	for _, tt := range []struct {
 		name, text, field, rule, msg string
 	}{
-		{"no description", top + "\n[state.errors]\ntype = \"list\"\n" + shell, "state.errors.description", "description-required", "is required"},
-		{"bad type", top + "\n[state.errors]\ntype = \"map\"\ndescription = \"E.\"\n" + shell, "state.errors.type", "type", `"map" is not a type`},
-		{"enum without default", top + "\n[state.mode]\ntype = \"enum\"\ndescription = \"M.\"\nvalues = [\"a\", \"b\"]\n" + shell, "state.mode.default", "state-enum-default", "is required"},
-		{"default of the wrong type", top + "\n[state.passes]\ntype = \"int\"\ndescription = \"P.\"\ndefault = \"one\"\n" + shell, "state.passes.default", "default", `"one" is not a whole number`},
-		{"default outside the values", top + "\n[state.mode]\ntype = \"enum\"\ndescription = \"M.\"\nvalues = [\"a\"]\ndefault = \"b\"\n" + shell, "state.mode.default", "default", `"b" is not one of "a"`},
-		{"named like an input", top + "\n[state.n]\ntype = \"int\"\ndescription = \"N.\"\n" + shell, "state.n", "state-name-taken", `"n" is also the name of an input`},
-		{"named like a step", top + "\n[state.a]\ntype = \"int\"\ndescription = \"A.\"\n" + shell, "state.a", "state-name-taken", `"a" is also the name of a step`},
+		{"no description", top + "\n[state.errors]\nschema = { type = \"array\" }\n" + shell, "state.errors.description", "description-required", "is required"},
+		{"bad type", top + "\n[state.errors]\ndescription = \"E.\"\nschema = { type = \"map\" }\n" + shell, "state.errors.schema.type", "schema-type", `"map" is not a JSON Schema type`},
+		{"enum without default", top + "\n[state.mode]\ndescription = \"M.\"\nschema = { type = \"string\", enum = [\"a\", \"b\"] }\n" + shell, "state.mode.default", "state-default-required", "is required; this schema has no empty value for the run to start from"},
+		{"a minLength of 1 without default", top + "\n[state.name]\ndescription = \"N.\"\nschema = { type = \"string\", minLength = 1 }\n" + shell, "state.name.default", "state-default-required", "is required"},
+		{"several types without default", top + "\n[state.either]\ndescription = \"E.\"\nschema = { type = [\"string\", \"integer\"] }\n" + shell, "state.either.default", "state-default-required", "is required"},
+		{"no schema", top + "\n[state.errors]\ndescription = \"E.\"\n" + shell, "state.errors.schema", "schema-required", "is required; declare the value as a JSON Schema"},
+		{"schema not a table", top + "\n[state.errors]\ndescription = \"E.\"\nschema = \"array\"\n" + shell, "state.errors.schema", "schema-table", "must be a table holding a JSON Schema"},
+		{"old type field", top + "\n[state.errors]\ntype = \"list\"\ndescription = \"E.\"\n" + shell, "state.errors.type", "decl-field-removed", "type is no longer a field; spec 1.0.0 moved it into schema (LRP-0031)"},
+		{"default of the wrong type", top + "\n[state.passes]\ndescription = \"P.\"\nschema = { type = \"integer\" }\ndefault = \"one\"\n" + shell, "state.passes.default", "default", `"one" is not a whole number`},
+		{"default outside the values", top + "\n[state.mode]\ndescription = \"M.\"\nschema = { type = \"string\", enum = [\"a\"] }\ndefault = \"b\"\n" + shell, "state.mode.default", "default", `"b" is not one of "a"`},
+		{"named like an input", top + "\n[state.n]\ndescription = \"N.\"\nschema = { type = \"integer\" }\n" + shell, "state.n", "state-name-taken", `"n" is also the name of an input`},
+		{"named like a step", top + "\n[state.a]\ndescription = \"A.\"\nschema = { type = \"integer\" }\n" + shell, "state.a", "state-name-taken", `"a" is also the name of a step`},
 		{"no such state", top + strings.Replace(shell, "{{ inputs.n }}", "{{ state.nope }}", 1), "step.a.run[0]", "no-such-state", `{{ state.nope }}: no state is named "nope"`},
-		{"state alone", top + "\n[state.p]\ntype = \"int\"\ndescription = \"P.\"\n" + strings.Replace(shell, "{{ inputs.n }}", "{{ state }}", 1), "step.a.run[0]", "state-ref-form", "write a value of the state as state.<name>"},
-		{"past the entry", top + "\n[state.p]\ntype = \"int\"\ndescription = \"P.\"\n" + strings.Replace(shell, "{{ inputs.n }}", "{{ state.p.q }}", 1), "step.a.run[0]", "state-ref-form", "write a value of the state as state.<name>"},
-		{"enum compared with no value", top + "\n[state.mode]\ntype = \"enum\"\ndescription = \"M.\"\nvalues = [\"a\"]\ndefault = \"a\"\n" + shell + "when = \"{{ state.mode == 'b' }}\"\n", "step.a.when", "when-enum-value", `"b" is not one of the values of state.mode`},
-		{"for_each over a scalar", top + "\n[state.p]\ntype = \"int\"\ndescription = \"P.\"\n" + shell + "for_each = \"{{ state.p }}\"\n", "step.a.for_each", "for-each-not-list", "{{ state.p }} is not an array"},
+		{"state alone", top + "\n[state.p]\ndescription = \"P.\"\nschema = { type = \"integer\" }\n" + strings.Replace(shell, "{{ inputs.n }}", "{{ state }}", 1), "step.a.run[0]", "state-ref-form", "write a value of the state as state.<name>"},
+		{"past the entry", top + "\n[state.p]\ndescription = \"P.\"\nschema = { type = \"integer\" }\n" + strings.Replace(shell, "{{ inputs.n }}", "{{ state.p.q }}", 1), "step.a.run[0]", "state-ref-form", "write a value of the state as state.<name>"},
+		{"enum compared with no value", top + "\n[state.mode]\ndescription = \"M.\"\nschema = { type = \"string\", enum = [\"a\"] }\ndefault = \"a\"\n" + shell + "when = \"{{ state.mode == 'b' }}\"\n", "step.a.when", "when-enum-value", `"b" is not one of the values of state.mode`},
+		{"for_each over a scalar", top + "\n[state.p]\ndescription = \"P.\"\nschema = { type = \"integer\" }\n" + shell + "for_each = \"{{ state.p }}\"\n", "step.a.for_each", "for-each-not-list", "{{ state.p }} is not an array"},
 		{"output from no such state", top + shell + "\n[outputs.o]\ndescription = \"O.\"\nfrom = \"{{ state.nope }}\"\n", "outputs.o.from", "no-such-state", `no state is named "nope"`},
 		{"env sets the state file", top + shell + "\n[[step.b]]\nkind = \"agent\"\ndescription = \"Codes.\"\nagent = { name = \"a\" }\nbrief = \"briefs/code.md\"\nenv = { LOOPRAIL_STATE = \"x\" }\n" + agentA, "step.b.env.LOOPRAIL_STATE", "env-reserved", "LOOPRAIL_STATE is reserved"},
 	} {
@@ -236,23 +250,30 @@ spec_version = "` + Version + `"
 name = "updates"
 
 [state.direction]
-type = "string"
 description = "What the person asked for."
+schema = { type = "string" }
 
 [state.findings]
-type = "list"
 description = "What the last review asked to have fixed."
-items = { title = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["title"], properties = { title = { type = "string" } } }
+}
 
 [state.problems]
-type = "list"
 description = "Every problem the linters found."
-items = { file = { type = "string" }, message = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["file", "message"],
+    properties = { file = { type = "string" }, message = { type = "string" } }
+  }
+}
 
 [state.mode]
-type = "enum"
 description = "How hard to check."
-values = ["fast", "full", "slow"]
+schema = { type = "string", enum = ["fast", "full", "slow"] }
 default = "fast"
 
 [[step.ask]]
@@ -273,8 +294,18 @@ max_loops = 3
 state_update = { set = { findings = "{{ outputs.findings }}", mode = "{{ outputs.mode }}" } }
 
 [step.review.outputs]
-findings = { type = "list", description = "What needs fixing.", items = { title = { type = "string" }, body = { type = "string" } } }
-mode = { type = "enum", description = "How hard to check next.", values = ["fast", "full"] }
+findings = {
+  description = "What needs fixing.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["title", "body"],
+      properties = { title = { type = "string" }, body = { type = "string" } }
+    }
+  }
+}
+mode = { description = "How hard to check next.", schema = { type = "string", enum = ["fast", "full"] } }
 
 [[step.list]]
 kind = "shell"
@@ -282,7 +313,13 @@ description = "Lists the packages."
 run = ["true"]
 
 [step.list.outputs]
-packages = { type = "list", description = "The packages.", items = { path = { type = "string" } } }
+packages = {
+  description = "The packages.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
+  }
+}
 
 [[step.lint]]
 kind = "shell"
@@ -293,9 +330,29 @@ run = ["./lint.sh {{ each.path }} > $LOOPRAIL_OUTPUTS"]
 state_update = { append = [{ problems = "{{ outputs.errors }}" }, { problems = "{{ outputs.warnings }}", findings = "{{ outputs.summary }}" }] }
 
 [step.lint.outputs]
-errors = { type = "list", description = "The errors.", items = { file = { type = "string" }, message = { type = "string" } } }
-warnings = { type = "list", description = "The warnings.", items = { file = { type = "string" }, message = { type = "string" }, line = { type = "int" } } }
-summary = { type = "list", description = "One line." }
+errors = {
+  description = "The errors.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["file", "message"],
+      properties = { file = { type = "string" }, message = { type = "string" } }
+    }
+  }
+}
+warnings = {
+  description = "The warnings.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["file", "message", "line"],
+      properties = { file = { type = "string" }, message = { type = "string" }, line = { type = "integer" } }
+    }
+  }
+}
+summary = { description = "One line.", schema = { type = "array" } }
 
 [[step.tally]]
 kind = "shell"
@@ -307,9 +364,9 @@ state_update = {
 }
 
 [step.tally.outputs]
-checks = { type = "list", description = "The checks that failed." }
-tests = { type = "list", description = "The tests that failed." }
-note = { type = "string", description = "A note." }
+checks = { description = "The checks that failed.", schema = { type = "array" } }
+tests = { description = "The tests that failed.", schema = { type = "array" } }
+note = { description = "A note.", schema = { type = "string" } }
 
 [agents.claude]
 lifetime = "step"
@@ -402,9 +459,9 @@ func TestStateUpdateRules(t *testing.T) {
 		{"set a string into an enum", ask(`state_update = { set = { direction = "{{ outputs.answer }}", mode = "{{ outputs.answer }}" } }`), "step.ask.state_update.set.mode", "state-update-type", "outputs.answer is a string, and state mode is one of fast, full, slow"},
 		{"append to a string", ask(`state_update = { append = [{ direction = "{{ outputs.answer }}" }] }`), "step.ask.state_update.append[0].direction", "state-update-append", "state direction is a string, and only a list takes append"},
 		{"append a string to items", swap(`{ problems = "  {{ outputs.tests }}  " }`, `{ problems = "{{ outputs.note }}" }`), "step.tally.state_update.append[0].problems", "state-update-append-items", "outputs.note is a string, but state problems holds objects with items"},
-		{"items lack a field", swap(`warnings = { type = "list", description = "The warnings.", items = { file = { type = "string" }, message`, `warnings = { type = "list", description = "The warnings.", items = { path = { type = "string" }, message`), "step.lint.state_update.append[1].problems", "state-update-item-field", `the items of outputs.warnings have no field "file", which the items of state problems have`},
-		{"item field of another type", swap(`errors = { type = "list", description = "The errors.", items = { file = { type = "string" }`, `errors = { type = "list", description = "The errors.", items = { file = { type = "int" }`), "step.lint.state_update.append[0].problems", "state-update-type", "the field file of the items of outputs.errors is a whole number, and the field file of the items of state problems is a string"},
-		{"enum value the state lacks", swap(`values = ["fast", "full"] }`, `values = ["fast", "deep"] }`), "step.review.state_update.set.mode", "state-update-enum", `outputs.mode may be "deep", which is not one of the values of state mode (fast, full, slow)`},
+		{"items lack a field", swap(`properties = { file = { type = "string" }, message = { type = "string" }, line`, `properties = { path = { type = "string" }, message = { type = "string" }, line`), "step.lint.state_update.append[1].problems", "state-update-item-field", `the items of outputs.warnings have no field "file", which the items of state problems have`},
+		{"item field of another type", swap("properties = { file = { type = \"string\" }, message = { type = \"string\" } }\n    }\n  }\n}\nwarnings", "properties = { file = { type = \"integer\" }, message = { type = \"string\" } }\n    }\n  }\n}\nwarnings"), "step.lint.state_update.append[0].problems", "state-update-type", "the field file of the items of outputs.errors is a whole number, and the field file of the items of state problems is a string"},
+		{"enum value the state lacks", swap(`enum = ["fast", "full"] } }`, `enum = ["fast", "deep"] } }`), "step.review.state_update.set.mode", "state-update-enum", `outputs.mode may be "deep", which is not one of the values of state mode (fast, full, slow)`},
 		{"outputs in run", swap(`run = ["./lint.sh {{ each.path }}`, `run = ["./lint.sh {{ outputs.errors }}`), "step.lint.run[0]", "outputs-ref-place", "{{ outputs.errors }}: outputs may only be referenced in a step's state_update"},
 		{"outputs in ask", swap(`ask = "What should this change do?"`, `ask = "{{ outputs.answer }}?"`), "step.ask.ask", "outputs-ref-place", "outputs may only be referenced"},
 		{"outputs in when", swap(`max_loops = 3`, "max_loops = 3\nwhen = \"{{ outputs.mode == 'fast' }}\""), "step.review.when", "outputs-ref-place", "outputs may only be referenced"},
@@ -441,8 +498,18 @@ description = "Runs the checks."
 run = ["true"]
 
 [step.check.outputs]
-failed = { type = "list", description = "What failed.", items = { name = { type = "string" }, report = { type = "string" } } }
-count = { type = "int", description = "How many failed." }
+failed = {
+  description = "What failed.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["name", "report"],
+      properties = { name = { type = "string" }, report = { type = "string" } }
+    }
+  }
+}
+count = { description = "How many failed.", schema = { type = "integer" } }
 
 [outputs.failures]
 description = "What failed."
@@ -458,13 +525,15 @@ spec_version = "` + Version + `"
 name = "parent"
 
 [state.failures]
-type = "list"
 description = "The checks that failed."
-items = { name = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["name"], properties = { name = { type = "string" } } }
+}
 
 [state.count]
-type = "int"
 description = "How many failed."
+schema = { type = "integer" }
 
 [[step.child]]
 kind = "looprail"
