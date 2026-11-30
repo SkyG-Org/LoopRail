@@ -65,6 +65,6 @@ See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-
 
 `merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix. With its `resolve` input, merge-main.toml runs the coder on that itself and commits the finished merge.
 
-After a change to `nix/dev/looprail-dev/*.nu`, re-enter `nix develop`: "Environment" in `docs/development.md` says why.
+`looprail-dev` runs the main checkout's scripts, not your worktree's: "Environment" in `docs/development.md` says how to run a branch's scripts instead.
 
 If you add or rename a mode or flag in `nix/dev/looprail-dev/`, update the completions in `nix/dev/completions/` and this file.
