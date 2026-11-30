@@ -40,12 +40,47 @@ type Question struct {
 type Activity struct {
 	Last time.Time
 	Open []Question
+	// started is when the latest session's first record was written.
+	started time.Time
+}
+
+// ReadNestedActivity is ReadActivity of the run folder dir with the open
+// questions of the runs of its looprail steps, as ChildRuns finds them,
+// after the run's own. A looprail step's run records its questions in its
+// own log, and numbers them on its own, so each of its questions takes the
+// prefix its steps show under on its id and its step, as code[0]/1-2 and
+// code[0]/implement, the step the run's events name. A child run that
+// ended, or whose log has nothing since the run's latest session started,
+// asks nothing. Last is the latest change of any of them.
+func ReadNestedActivity(dir string) (Activity, error) {
+	a, err := ReadActivity(dir)
+	if err != nil {
+		return a, err
+	}
+	for _, c := range ChildRuns(dir) {
+		if c.State.Exit != nil {
+			continue
+		}
+		ca, err := ReadActivity(filepath.Join(dir, filepath.FromSlash(c.Rel)))
+		if err != nil || ca.Last.Before(a.started) {
+			continue
+		}
+		if ca.Last.After(a.Last) {
+			a.Last = ca.Last
+		}
+		for _, q := range ca.Open {
+			q.ID, q.Step = c.Prefix+q.ID, c.Prefix+q.Step
+			a.Open = append(a.Open, q)
+		}
+	}
+	return a, nil
 }
 
 // ReadActivity reads the looprail producer of the run folder's logs, not
-// those of its looprail steps. A folder without one has no activity. A
-// question of an earlier session can no longer be answered, so it is not
-// open. A revised question takes the place of the one it revises.
+// those of its looprail steps: ReadNestedActivity reads those too. A
+// folder without one has no activity. A question of an earlier session can
+// no longer be answered, so it is not open. A revised question takes the
+// place of the one it revises.
 func ReadActivity(dir string) (Activity, error) {
 	var a Activity
 	page, err := logs.Search(dir, logs.Query{}, logs.NoNested(), logs.OnlyProducer(logs.RunProducer))
@@ -59,6 +94,9 @@ func ReadActivity(dir string) (Activity, error) {
 	for _, r := range slices.Backward(page.Records) {
 		if r.Session != newest.Session {
 			continue
+		}
+		if a.started.IsZero() {
+			a.started = r.At
 		}
 		switch r.Kind {
 		case logs.KindQuestion:
