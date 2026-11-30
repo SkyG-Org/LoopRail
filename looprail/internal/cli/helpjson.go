@@ -66,7 +66,7 @@ var (
 		{0, "Every step passed or was skipped."},
 		{1, "A step failed and the file sent it nowhere else."},
 		{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
-		{130, "A person cancelled the confirmation of --web or --tui, before any step."},
+		{130, "A person cancelled the confirmation of --web or --tui, or declined the run's inputs, before any step."},
 	}
 )
 
@@ -91,6 +91,7 @@ var commandDetails = map[string]commandDetail{
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
 			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force."},
+			{130, "A person declined the run's inputs, before any step."},
 		},
 	},
 	"status": {
