@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
@@ -22,6 +23,7 @@ const (
 	headStepLimited   = "## Step limited: "
 	headStuck         = "## Stuck check: "
 	headInvestigation = "## Failure: "
+	headProposal      = "## Agent's question: "
 	headQuestion      = "## Question"
 	headRunEnded      = "## Run ended"
 	headReflection    = "## Reflection"
@@ -159,6 +161,55 @@ propose.answer, and propose a fix step with propose.fix_step when one
 helps. End with respond, in its sections, or with give_up when you find no
 answer. You have %d tokens for this.
 `, tokens)
+	return b.String()
+}
+
+// shapes say, for each kind of question, the value propose.value gives.
+var shapes = map[askhuman.Kind]string{
+	askhuman.KindText:        "a string",
+	askhuman.KindConfirm:     "true or false",
+	askhuman.KindChoice:      "the id of one option",
+	askhuman.KindMultiChoice: "a list of option ids",
+	askhuman.KindForm:        "an object of the form's fields, which the schema accepts",
+}
+
+// proposalPrompt is the prompt of a proposal turn on q, the question a
+// step's agent asks a person, as req has it.
+func proposalPrompt(q engine.Question, req askhuman.Request, tokens int) string {
+	step := stepKey(q.Step, q.Item)
+	kind := req.EffectiveKind()
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s%s\n\nThe agent of step %s asks a person:\n\n%s\n\nKind: %s\n", headProposal, step, step, req.Prompt, kind)
+	if len(req.Options) > 0 {
+		b.WriteString("\nOptions:\n\n")
+		for _, opt := range req.Options {
+			line := "- " + opt.ID
+			if opt.Label != "" {
+				line += ": " + opt.Label
+			}
+			if opt.Description != "" {
+				line += " (" + opt.Description + ")"
+			}
+			b.WriteString(line + "\n")
+		}
+	}
+	if len(req.Schema) > 0 {
+		fmt.Fprintf(&b, "\nThe form's schema:\n\n%s\n", req.Schema)
+	}
+	if req.Default != nil {
+		fmt.Fprintf(&b, "\nThe agent's default: %s\n", valueText(req.Default))
+	}
+	fmt.Fprintf(&b, `
+Propose the answer the person should give, for them to accept or override:
+you never answer it, and the run goes on only once they do. Read what you
+need to decide: the step's brief with run.brief, its log with log.read and
+log.search, the run with run.status, run.inputs and run.outputs, your notes
+with notes.read and the working folder with the repo tools. End with
+propose.value: the value, %s, a note to answer with when one helps, and the
+evidence. A value that does not fit the question is the tool's error: fix it
+and call again. End with give_up when you cannot tell. You have %d tokens
+for this.
+`, shapes[kind], tokens)
 	return b.String()
 }
 

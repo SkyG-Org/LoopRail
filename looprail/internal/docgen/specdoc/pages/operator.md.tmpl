@@ -26,6 +26,7 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 | run started | Reads the file and briefs. Writes a "run started" note. |
 | step ended | Reads the step's log. Writes one short paragraph and a list of issues it saw, which the run shows on the step. A step skipped by its `when` gets a note that says so, `<step> was skipped: its when was false.` No note when a step starts. |
 | failure question posted | Investigates, then responds in fixed sections: what happened; likely cause and how sure; recommended answer with feedback text; a fix step, when one helps; access it did not have; what else would help. The response is attached to the question. |
+| a step's agent asks a person | Proposes an answer in the shape the question asks for, with a note and its evidence, which the question then carries. A person accepts or overrides it, and the run goes on only once they answer. |
 | step outcome `limited` | Writes a note with the reset time and recommends resume once it has passed. |
 | no event for `stuck_after` | Checks the step, and writes a note if it is stuck. It never cancels. |
 | a person asks a question | Answers from the run's state, its notes and the logs. |
