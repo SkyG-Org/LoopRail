@@ -252,12 +252,12 @@ type stateGetIn struct {
 
 type stateSetIn struct {
 	Name  string `json:"name" jsonschema:"The entry of the state to set."`
-	Value any    `json:"value" jsonschema:"The new value, of the entry's type: a string, an enum's value, true or false, a number, or a JSON array for a list."`
+	Value any    `json:"value" jsonschema:"The new value, as the entry's JSON Schema allows: a string, a whole number, a number, true or false, an array or an object."`
 }
 
 type stateAppendIn struct {
-	Name    string `json:"name" jsonschema:"The list of the state to append to."`
-	Entries []any  `json:"entries" jsonschema:"The entries to add at the end of the list, each of the shape the list's items declare."`
+	Name    string `json:"name" jsonschema:"The entry of the state to append to, whose schema has type array."`
+	Entries []any  `json:"entries" jsonschema:"The entries to add at the end of the array, each as the array's items schema allows."`
 }
 
 type stateOut struct {
@@ -271,7 +271,7 @@ func (s *StateTools) Register(m *mcp.Server) {
 			v, err := s.call(stateRequest{Op: stateGet, Name: in.Name})
 			return nil, stateOut{Value: v}, err
 		})
-	mcp.AddTool(m, &mcp.Tool{Name: StateSetTool, Description: "Set one entry of the run's state. The value is checked against the entry's declaration; one that breaks it changes nothing, and the error names the rule."},
+	mcp.AddTool(m, &mcp.Tool{Name: StateSetTool, Description: "Set one entry of the run's state. The value is checked against the entry's JSON Schema; one that breaks it changes nothing, and the error names the keyword it breaks."},
 		func(_ context.Context, _ *mcp.CallToolRequest, in stateSetIn) (*mcp.CallToolResult, stateOut, error) {
 			raw, err := json.Marshal(in.Value)
 			if err != nil {
@@ -280,7 +280,7 @@ func (s *StateTools) Register(m *mcp.Server) {
 			v, err := s.call(stateRequest{Op: spec.StateSet, Name: in.Name, Value: raw})
 			return nil, stateOut{Value: v}, err
 		})
-	mcp.AddTool(m, &mcp.Tool{Name: StateAppendTool, Description: "Append entries to a list of the run's state. Each entry is checked against the list's items; if one breaks them nothing is appended, and the error names the rule."},
+	mcp.AddTool(m, &mcp.Tool{Name: StateAppendTool, Description: "Append entries to an array of the run's state. The array it leaves is checked against the entry's whole JSON Schema, maxItems and uniqueItems among it; if it breaks them nothing is appended, and the error names the keyword."},
 		func(_ context.Context, _ *mcp.CallToolRequest, in stateAppendIn) (*mcp.CallToolResult, stateOut, error) {
 			raw, err := json.Marshal(in.Entries)
 			if err != nil {

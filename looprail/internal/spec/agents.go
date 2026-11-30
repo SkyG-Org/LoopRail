@@ -5,15 +5,12 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
-
-var authEnvName = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
 func badName(name string) bool {
 	return name == "" || strings.ContainsAny(name, `"{}`)
@@ -69,28 +66,24 @@ func (v *validator) llm(field string, l *LLM) {
 		}
 	}
 	_, extra := v.f.Harnesses[l.Provider]
-	known := extra || slices.Contains(ACPProviders, l.Provider) || slices.Contains(HTTPProviders, l.Provider)
-	if l.Provider != "" && l.Command == nil && !known {
-		v.add(field+".provider", ruleLLMProvider, l.Provider, strings.Join(slices.Concat(ACPProviders, HTTPProviders), ", "))
+	if l.Provider != "" && l.Command == nil && !extra && !slices.Contains(ACPProviders, l.Provider) {
+		if slices.Contains(RemovedProviders, l.Provider) {
+			v.add(field+".provider", ruleLLMProviderRemoved, l.Provider)
+		} else {
+			v.add(field+".provider", ruleLLMProvider, l.Provider, strings.Join(ACPProviders, ", "))
+		}
 	}
-	takesEndpoint := !extra && slices.Contains(EndpointProviders, l.Provider)
-	switch {
-	case l.Endpoint == "" && l.Provider == EndpointRequired && !extra:
-		v.add(field+".endpoint", ruleLLMEndpoint, EndpointRequired+" needs an endpoint, the base URL of the server")
-	case l.Endpoint == "":
-	case !strings.HasPrefix(l.Endpoint, "http://") && !strings.HasPrefix(l.Endpoint, "https://"):
-		v.add(field+".endpoint", ruleLLMEndpoint, fmt.Sprintf("%q is not an http:// or https:// URL", l.Endpoint))
-	case !takesEndpoint:
-		v.add(field+".endpoint", ruleLLMEndpoint, "an ACP harness takes no endpoint; only "+strings.Join(EndpointProviders, ", ")+" do")
+	if l.Endpoint != nil {
+		v.add(field+".endpoint", ruleLLMFieldRemoved, "endpoint")
+	}
+	if l.AuthEnv != nil {
+		v.add(field+".auth_env", ruleLLMFieldRemoved, "auth_env")
 	}
 	if harness.IsClaude(l.Provider, l.Command) {
 		var unknown *harness.UnknownFamilyError
 		if _, err := harness.ParseClaudeModel(l.Model); errors.As(err, &unknown) {
 			v.add(field+".model", ruleLLMClaudeFamily, l.Model, unknown.Family, strings.Join(harness.ClaudeFamilies, ", "))
 		}
-	}
-	if l.AuthEnv != "" && !authEnvName.MatchString(l.AuthEnv) {
-		v.add(field+".auth_env", ruleLLMAuthEnv, l.AuthEnv)
 	}
 	for _, k := range sortedKeys(l.Config) {
 		switch l.Config[k].(type) {
@@ -101,52 +94,32 @@ func (v *validator) llm(field string, l *LLM) {
 	}
 }
 
-// agent checks a step's or an override's agent, and records the named agent
-// it uses. An inline agent named by provider alone gets the argv its provider
-// resolves to, so every step reaches the engine with the command it starts.
+// agent checks a step's, an override's or the operator's agent, and records
+// the named agent it uses. An agent is a name and nothing else: the fields of
+// an inline agent are gone.
 func (v *validator) agent(field string, a *Agent) {
 	if a.Lifetime != "" {
 		v.add(field+".lifetime", ruleAgentLifetime)
 	}
-	if a.Name != "" {
+	removed := false
+	for _, f := range []struct {
+		key string
+		set bool
+	}{{"provider", a.Provider != nil}, {"command", a.Command != nil}, {"model", a.Model != nil}} {
+		if f.set {
+			removed = true
+			v.add(field+"."+f.key, ruleAgentFieldRemoved, f.key)
+		}
+	}
+	switch {
+	case a.Name != "":
 		v.f.named[a.Name] = true
 		if v.f.NamedAgent(a.Name) == nil {
 			v.add(field+".name", ruleAgentNameMissing, a.Name)
 		}
+	case !removed:
+		v.add(field+".name", ruleAgentNameRequired)
 	}
-	inline := a.Command != nil || a.Provider != ""
-	switch {
-	case a.Name != "" && inline:
-		v.add(field, ruleAgentNameCommand, "set name, or provider or command, not both")
-	case a.Name == "" && !inline:
-		v.add(field, ruleAgentNameCommand, "set name, for a named agent, or provider or command")
-	case a.Name != "":
-		if a.Model != "" {
-			v.add(field+".model", ruleAgentModelName)
-		}
-	case a.Command == nil:
-		argv, err := harness.ResolveCommand(a.Provider, nil, v.harnessCommands())
-		if err != nil {
-			v.add(field+".provider", ruleAgentProvider, err)
-			return
-		}
-		a.Command = argv
-	case len(a.Command) == 0:
-		v.add(field+".command", ruleCommandNone)
-	}
-	for i, arg := range a.Command {
-		if arg == "" {
-			v.add(fmt.Sprintf("%s.command[%d]", field, i), ruleCommandEmpty)
-		}
-	}
-}
-
-func (v *validator) harnessCommands() map[string][]string {
-	out := make(map[string][]string, len(v.f.Harnesses))
-	for name, h := range v.f.Harnesses {
-		out[name] = h.Command
-	}
-	return out
 }
 
 // unused reports the named agents and decision models no step names. A file
@@ -212,20 +185,6 @@ func (f *File) childAgents(s *Step, child *File) Errors {
 	for _, name := range sortedKeys(child.NamedAgents) {
 		if a := f.NamedAgent(name); a != nil && !sameAgent(a, child.NamedAgents[name]) {
 			errs = append(errs, at(s.Field+".looprail", ruleAgentsRedefine, s.Looprail, name))
-		}
-	}
-	for i, o := range s.Override {
-		if o.Agent == nil || o.Agent.Name != "" {
-			continue
-		}
-		for _, cs := range child.Steps {
-			if !isAgent(cs) || cs.Agent == nil || cs.Agent.Name == "" {
-				continue
-			}
-			if a := child.NamedAgent(cs.Agent.Name); a != nil && a.Reusable() {
-				errs = append(errs, at(fmt.Sprintf("%s.override[%d].agent", s.Field, i), ruleOverrideInline, cs.Name, s.Looprail, cs.Agent.Name))
-				break
-			}
 		}
 	}
 	return errs

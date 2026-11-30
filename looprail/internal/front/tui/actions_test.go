@@ -207,7 +207,7 @@ var failsLoud = func() string {
 var longInputs = func() string {
 	var fields []string
 	for i := range 16 {
-		fields = append(fields, `{"name":"field`+strconv.Itoa(i)+`","type":"string","description":"Field number `+strconv.Itoa(i)+` of the form."}`)
+		fields = append(fields, `{"name":"field`+strconv.Itoa(i)+`","description":"Field number `+strconv.Itoa(i)+` of the form.","schema":{"type":"string"}}`)
 	}
 	return `{"event":"inputs","fields":[` + strings.Join(fields, ",") + `]}`
 }()

@@ -135,45 +135,66 @@ func (q *Question) HasProbabilities() bool {
 }
 
 // outputs lists what the question named name sets.
-func (q *Question) outputs(name string) map[string]*Decl {
-	out := map[string]*Decl{name: q.decl()}
+func (q *Question) outputs(name string) map[string]*Declaration {
+	out := map[string]*Declaration{name: q.decl()}
 	if q.Type == QuestionYesNo {
 		return out
 	}
 	out[name+ConfidenceSuffix] = unitDecl()
 	if q.HasProbabilities() {
-		out[name+ProbabilitiesSuffix] = &Decl{Type: "list", Items: q.probabilityItems()}
+		out[name+ProbabilitiesSuffix] = schemaDecl(map[string]any{
+			"type":  "array",
+			"items": q.probabilityItems(),
+		})
 	}
 	return out
 }
 
-func (q *Question) decl() *Decl {
+func (q *Question) decl() *Declaration {
 	switch q.Type {
 	case QuestionChoice:
-		return q.choiceDecl()
+		return schemaDecl(q.choiceSchema())
 	case QuestionScore:
-		return q.scoreDecl("float")
+		return schemaDecl(q.scoreSchema("number"))
 	}
 	return unitDecl()
 }
 
-func (q *Question) probabilityItems() map[string]*Decl {
+// probabilityItems is the schema of an item of <q>_probabilities.
+func (q *Question) probabilityItems() map[string]any {
+	first, firstSchema := "value", q.choiceSchema()
 	if q.Type == QuestionScore {
-		return map[string]*Decl{"level": q.scoreDecl("int"), "probability": unitDecl()}
+		first, firstSchema = "level", q.scoreSchema("integer")
 	}
-	return map[string]*Decl{"value": q.choiceDecl(), "probability": unitDecl()}
+	return map[string]any{
+		"type":     "object",
+		"required": []any{first, "probability"},
+		"properties": map[string]any{
+			first:         firstSchema,
+			"probability": unitSchema(),
+		},
+	}
 }
 
-func (q *Question) choiceDecl() *Decl {
-	return &Decl{Type: "enum", Values: sortedKeys(q.Criteria)}
+func (q *Question) choiceSchema() map[string]any {
+	names := sortedKeys(q.Criteria)
+	if len(names) == 0 {
+		// A choice with no criteria fails to load; it has no values to list.
+		return map[string]any{"type": "string"}
+	}
+	values := make([]any, len(names))
+	for i, n := range names {
+		values[i] = n
+	}
+	return map[string]any{"type": "string", "enum": values}
 }
 
-func (q *Question) scoreDecl(typ string) *Decl {
-	lowest, highest := 0.0, float64(len(q.Levels)-1)
-	return &Decl{Type: typ, Min: &lowest, Max: &highest}
+func (q *Question) scoreSchema(typ string) map[string]any {
+	return map[string]any{"type": typ, "minimum": int64(0), "maximum": int64(max(len(q.Levels)-1, 0))}
 }
 
-func unitDecl() *Decl {
-	zero, one := 0.0, 1.0
-	return &Decl{Type: "float", Min: &zero, Max: &one}
+func unitSchema() map[string]any {
+	return map[string]any{"type": "number", "minimum": int64(0), "maximum": int64(1)}
 }
+
+func unitDecl() *Declaration { return schemaDecl(unitSchema()) }

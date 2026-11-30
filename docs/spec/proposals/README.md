@@ -11,7 +11,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0002](0002.md) | The file format | implemented | feature | 0.1.0 | `proposals/0002` |
 | [LRP-0003](0003.md) | Config | implemented | feature | 0.1.0 | `proposals/0003` |
 | [LRP-0004](0004.md) | Inputs | implemented | feature | 0.1.0 | `proposals/0004` |
-| [LRP-0005](0005.md) | Types | implemented | feature | 0.1.0 | `proposals/0005` |
+| [LRP-0005](0005.md) | Types | superseded | feature | 0.1.0 | `proposals/0005` |
 | [LRP-0006](0006.md) | Steps | implemented | feature | 0.1.0 | `proposals/0006` |
 | [LRP-0007](0007.md) | Agent steps | implemented | feature | 0.1.0 | `proposals/0007` |
 | [LRP-0008](0008.md) | Shell steps | implemented | feature | 0.1.0 | `proposals/0008` |
@@ -34,12 +34,12 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0025](0025.md) | The operator | implemented | feature | 0.3.0 | `proposals/0025` |
 | [LRP-0026](0026.md) | Step timeouts and retries | implemented | feature | 0.4.0 | `proposals/0026` |
 | [LRP-0029](0029.md) | Run state | implemented | feature | 0.5.0 | `proposals/0029` |
-| [LRP-0030](0030.md) | Deprecate inline agents | implemented | change | 0.9.0 | `proposals/0030` |
-| [LRP-0031](0031.md) | JSON Schema declarations and named ACP agents only | accepted | breaking |  | `proposals/0031` |
+| [LRP-0030](0030.md) | Deprecate inline agents | superseded | change | 0.9.0 | `proposals/0030` |
+| [LRP-0031](0031.md) | JSON Schema declarations and named ACP agents only | implemented | breaking | 1.0.0 | `proposals/0031` |
 | [LRP-0032](0032.md) | State from outputs | implemented | feature | 0.6.0 | `proposals/0032` |
 | [LRP-0033](0033.md) | Version bump by type | implemented | change | 0.8.0 | `proposals/0033` |
 | [LRP-0034](0034.md) | Temp folders for a run | implemented | feature | 0.7.0 | `proposals/0034` |
-| [LRP-0035](0035.md) | Deprecate the non-ACP providers | implemented | change | 0.10.0 | `proposals/0035` |
+| [LRP-0035](0035.md) | Deprecate the non-ACP providers | superseded | change | 0.10.0 | `proposals/0035` |
 
 ## Migration guides
 

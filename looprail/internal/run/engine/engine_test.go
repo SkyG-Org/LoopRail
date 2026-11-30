@@ -81,7 +81,7 @@ func (e *events) statuses(step string) []string {
 
 func load(t *testing.T, text string) *spec.File {
 	t.Helper()
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+text), spec.Source{Dir: t.TempDir()})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+text), spec.Source{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,11 +374,11 @@ func TestNoAttentionFails(t *testing.T) {
 }
 
 func TestForEach(t *testing.T) {
-	h := newHarness(t, shell("review", "[step.review.outputs]\nfindings = { type = \"list\", description = \"The findings.\" }")+
-		shell("file", "needs = [\"review\"]\nfor_each = \"{{ steps.review.outputs.findings }}\"\nwhen = \"{{ each.n != 2 }}\"\n[step.file.outputs]\nout = { type = \"string\", description = \"The out.\" }")+
+	h := newHarness(t, shell("review", "[step.review.outputs]\nfindings = { description = \"The findings.\", schema = { type = \"array\" } }")+
+		shell("file", "needs = [\"review\"]\nfor_each = \"{{ steps.review.outputs.findings }}\"\nwhen = \"{{ each.n != 2 }}\"\n[step.file.outputs]\nout = { description = \"The out.\", schema = { type = \"string\" } }")+
 		shell("use", "needs = [\"file\"]\nfor_each = \"{{ steps.file.outputs }}\"\nwhen = \"{{ each.out == 'done-a' }}\"")+
 		shell("words", "needs = [\"review\"]\nfor_each = \"{{ steps.review.outputs.findings }}\"")+
-		shell("empty", "needs = [\"review\"]\nfor_each = \"{{ steps.review.outputs.none }}\"\n[step.review.outputs.none]\ndescription = \"The none.\"\ntype = \"list\""))
+		shell("empty", "needs = [\"review\"]\nfor_each = \"{{ steps.review.outputs.none }}\"\n[step.review.outputs.none]\ndescription = \"The none.\"\nschema = { type = \"array\" }"))
 	h.fake.fn["review"] = func(context.Context, *Task, int) Result {
 		return Result{Outputs: map[string]any{
 			"findings": []any{map[string]any{"title": "a", "n": int64(1)}, map[string]any{"title": "b", "n": int64(2)}, map[string]any{"title": "c", "n": int64(3)}},
@@ -428,7 +428,7 @@ func TestForEach(t *testing.T) {
 }
 
 func TestForEachItemFailureFailsTheStep(t *testing.T) {
-	h := newHarness(t, shell("src", "[step.src.outputs]\nl = { type = \"list\", description = \"The list.\" }")+shell("each", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\""))
+	h := newHarness(t, shell("src", "[step.src.outputs]\nl = { description = \"The list.\", schema = { type = \"array\" } }")+shell("each", "needs = [\"src\"]\nfor_each = \"{{ steps.src.outputs.l }}\""))
 	h.fake.fn["src"] = func(context.Context, *Task, int) Result {
 		return Result{Outputs: map[string]any{"l": []any{"x", "y"}}}
 	}
@@ -447,12 +447,12 @@ func TestForEachItemFailureFailsTheStep(t *testing.T) {
 }
 
 func TestAgentFailover(t *testing.T) {
-	text := "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Runs code.\"\nagent = { command = [\"x\"] }\nbrief = \"b.md\"\nfailover = \"agent\"\n"
+	text := named("step") + "\n[[step.code]]\nkind = \"agent\"\ndescription = \"Runs code.\"\nagent = { name = \"coder\" }\nbrief = \"b.md\"\nfailover = \"agent\"\n"
 	dir := t.TempDir()
 	if err := writeFile(dir+"/b.md", "do it"); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +505,7 @@ run = ["true"]
 accept_exit = [0]
 
 [step.review.outputs]
-findings = { type = "list", description = "The findings." }
+findings = { description = "The findings.", schema = { type = "array" } }
 `+shell("file", "needs = [\"review\"]\nfor_each = \"{{ steps.review.outputs.findings }}\""))
 	h.fake.fn["review"] = func(context.Context, *Task, int) Result {
 		return Result{Outputs: map[string]any{"findings": []any{"a", "b"}}, Err: errors.New("exit 1 is not accepted")}

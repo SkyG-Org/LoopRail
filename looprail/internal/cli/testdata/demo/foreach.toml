@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "foreach"
 description = "A dummy rollout for trying how the live page shows for_each steps: 14 preflight checks under a shell cap, one of which fails once and sends the whole run back to plan, five services built and published, and three regions rolled out through a zone looprail, three levels deep, where one zone's probe fails once and loops back. Shell steps only, each waiting one to four seconds, so it costs no agent turns."
 
@@ -15,22 +15,37 @@ run = ["sh rollout.sh plan"]
 
 [step.plan.outputs]
 regions = {
-  type = "list",
   description = "The regions to roll out to.",
-  items = { region = { type = "string" } }
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["region"],
+      properties = { region = { type = "string" } }
+    }
+  }
 }
 services = {
-  type = "list",
   description = "The services to build, and whether each is public.",
-  items = { service = { type = "string" }, public = { type = "bool" } }
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["service", "public"],
+      properties = {
+        service = { type = "string" },
+        public = { type = "boolean" }
+      }
+    }
+  }
 }
 checks = {
-  type = "list",
-  description = "The names of the preflight checks, as plain strings."
+  description = "The names of the preflight checks, as plain strings.",
+  schema = { type = "array" }
 }
 hotfixes = {
-  type = "list",
-  description = "The hotfixes to backport, none this time."
+  description = "The hotfixes to backport, none this time.",
+  schema = { type = "array" }
 }
 
 [[step.preflight]]
@@ -52,11 +67,13 @@ run = ["sh rollout.sh build {{ each.service }}"]
 
 [step.build.outputs]
 image = {
-  type = "string",
   description = "The image the build made.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
-size_mb = { type = "int", description = "The image's size in MB." }
+size_mb = {
+  description = "The image's size in MB.",
+  schema = { type = "integer" }
+}
 
 [[step.backport]]
 kind = "shell"
@@ -97,7 +114,6 @@ run = [
 
 [step.summary.outputs]
 report = {
-  type = "string",
   description = "One line on the whole rollout.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }

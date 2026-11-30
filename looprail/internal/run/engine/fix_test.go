@@ -376,7 +376,7 @@ func TestAnAgentFixRunsTheNearestAgent(t *testing.T) {
 	if err := writeFile(dir+"/b.md", "do it"); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n"+agentStep("code", "")+shell("ci", `needs = ["code"]`)), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+named("step")+coderStep("code", "")+shell("ci", `needs = ["code"]`)), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

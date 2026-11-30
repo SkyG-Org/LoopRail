@@ -61,12 +61,7 @@ func designSteps(out []events.DesignStep, f *spec.File, base, prefix string) []e
 func designState(f *spec.File) []events.DesignState {
 	var out []events.DesignState
 	for _, s := range f.State {
-		ds := events.DesignState{Name: s.Name, Type: s.Type, Description: s.Description, Default: s.Default, Values: s.Values}
-		for _, name := range slices.Sorted(maps.Keys(s.Items)) {
-			it := s.Items[name]
-			ds.Items = append(ds.Items, events.DesignItem{Name: name, Type: it.Type, Description: it.Description, Values: it.Values})
-		}
-		out = append(out, ds)
+		out = append(out, events.DesignState{Name: s.Name, Description: s.Description, Default: s.Default, Schema: s.Schema.Table()})
 	}
 	return out
 }

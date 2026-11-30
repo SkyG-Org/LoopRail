@@ -2,33 +2,140 @@
 
 # Types
 
-Inputs, outputs and the fields of a list's items declare a type. Inputs have the types `string`, `enum`, `bool`, `int` and `float`; outputs and item fields also have `list`.
+An input, a declared output and a state entry each declare their value as a `schema`: a table, or in JSON an object, that is a JSON Schema for the value. It is required, and it sits beside the declaration's `description` and, on an input or a state entry, its `default`.
 
-| Type | Input | Output or item field | Fields besides `type` | Holds |
-|---|---|---|---|---|
-| `string` | yes | yes | `min_length` and `max_length` | Text. `min_length` and `max_length` count characters. |
-| `enum` | yes | yes | `values` | One of `values`. |
-| `bool` | yes | yes | none | true or false. |
-| `int` | yes | yes | `min` and `max` | A whole number, within `min` and `max`. |
-| `float` | yes | yes | `min` and `max` | A number, within `min` and `max`. |
-| `list` | no | yes | `items` | A JSON list. With `items`, each item is an object holding those fields. |
+```toml
+[inputs.static]
+issue = { description = "The issue to fix.", schema = { type = "integer", minimum = 1 } }
+```
+
+`type`, `values`, `min`, `max`, `min_length`, `max_length` and `items` are not fields of a declaration: they fail with `decl-field-removed`, naming the field. A list's items are the `items` keyword of an `array` schema, and an item's fields are the `properties` of an `object` schema.
+
+## The schemas looprail reads
+
+A schema is JSON Schema draft 2020-12. `$schema` may be left out; when set, it must be `https://json-schema.org/draft/2020-12/schema`. In TOML a `$` key is quoted: `"$schema" = "..."`.
+
+| Keywords | Allowed |
+|---|---|
+| `type`, `enum`, `const`, `multipleOf`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`, `uniqueItems`, `minContains`, `maxContains`, `minProperties`, `maxProperties`, `required`, `dependentRequired` | Yes, as 2020-12 defines them |
+| `properties`, `patternProperties`, `additionalProperties`, `propertyNames`, `items`, `prefixItems`, `contains`, `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then`, `else`, `dependentSchemas`, `unevaluatedItems`, `unevaluatedProperties` | Yes, holding schemas that follow these same rules |
+| `$comment`, `title`, `examples`, `deprecated`, `readOnly`, `writeOnly`, and `description` below the top | Yes, as annotations that check nothing. A nested `description` is shown to an agent with its property |
+| `$ref`, `$defs`, `definitions`, `$id`, `$anchor`, `$dynamicRef`, `$dynamicAnchor`, `$vocabulary` | No: a schema is self-contained, and nothing is fetched or resolved |
+| `default`, anywhere in the schema | No: an input's or a state entry's `default` stands beside `schema`, and nothing fills in a default inside a value |
+| `description` at the top of the schema | No: it stands beside `schema` |
+| `format`, `contentEncoding`, `contentMediaType`, `contentSchema` | No: they would check nothing |
+| Any other key | No: it fails, so a misspelt keyword does not pass unchecked |
+
+- The top of `schema` is a table. A boolean schema, `true` or `false`, may stand where a keyword holds a schema, as in `additionalProperties = false`.
+- `type` is one of `string`, `integer`, `number`, `boolean`, `array` and `object`, or a list of them. `null` is not a type here, and `enum` and `const` hold no null: no value in a looprail is null.
+- `pattern` and `patternProperties` are regular expressions in RE2 syntax: no back-references and no look-around.
+- An empty schema, `schema = {}`, takes any value.
+- The JSON Schema of the format, `looprail.schema.json`, holds this table as one recursive `$defs/schema`.
+
+## Load rules for a schema
+
+A schema fails to load when it breaks the 2020-12 meta-schema (`minLength = -1`, `required = "x"`), or any of these:
+
+- a keyword the table above does not allow, or one it does not know;
+- a keyword that applies only to a type the schema's own `type` excludes, as `minLength` with `type = "integer"`, or `items` with `type = "object"`;
+- a lower bound above its upper bound on the same schema: `minimum` and `maximum`, `minLength` and `maxLength`, `minItems` and `maxItems`, `minContains` and `maxContains`, `minProperties` and `maxProperties`;
+- an empty `enum`;
+- a `pattern` that is not RE2.
+
+A keyword that takes a whole number takes a float such as `2.0` too, as 2020-12 counts it whole. A `default` must pass the `schema`. An error names the field down to the keyword: `inputs.static.issue.schema.minimum`, `step.review.outputs.findings.schema.items.properties.title.minLength`.
+
+## Required values and defaults
+
+- An input with no `default` is required. A step must set every output it declares and none it does not. Neither is written with `required`, which applies inside an `object`.
+- A state entry starts from its `default`. With none, it starts from the empty value of its `type`: `""`, `false`, `0`, `0.0`, `[]` or `{}`. It needs a `default` when its `type` is not exactly one type, or when that empty value fails its schema, as with an `enum` or a `minLength` of 1.
+- An item of a list holds the properties its schema's `required` names.
+- `additionalProperties` is left to the author. Left out, an object may hold properties its schema does not name.
+
+## Checking a value
+
+Every value looprail takes is checked against its schema before it is used: an input before any step runs, an output before the step passes, a state change before it is applied, and a default when the file loads. A value that fails changes nothing, and the error names the first rule it breaks.
+
+- **Numbers.** JSON Schema's rules hold: a number with no fraction is an `integer` whatever its form, so `2.0` and `2e0` pass `type = "integer"`. A value that passes `integer` is handed on as a whole number, so `{{ ... }}` renders `2.0` as `2`. Whole numbers from -2^63 to 2^63-1 are held exactly; any other number is a 64-bit float.
+- **Text.** Some values arrive as text: a shell step's `KEY=value` line in `$LOOPRAIL_OUTPUTS` and `$LOOPRAIL_STATE_UPDATES`, and an input a caller gives as text. When `type` is `"string"`, the text is the value. When `type` names no `string`, the text is read as JSON, so a boolean is `true` or `false` and a list or an object is JSON. Otherwise, with `type` left out or naming `string` among others, the text is read as JSON when that is JSON and passes the schema, and is the text itself when it is not.
+- **Inputs** may have any schema. An `array` or `object` input given as text is JSON, by the rule above.
+- **Append.** `append` to a state entry takes a list of entries; it is allowed when the entry's `type` is `"array"`, and the list it leaves must pass the whole schema, `maxItems` and `uniqueItems` among it.
+
+A value that fails its schema fails with `<where>: <message>`. `<where>` is the place inside the value, as `[2].title`, left out at its top. Each message names the first keyword the value breaks:
+
+| Keyword | Message |
+|---|---|
+| `type` | `<v> is not <a string, a whole number, a number, true or false, an array or an object>`, several joined with `or` |
+| `enum`, `const` | `<v> is not one of <values>`; `<v> is not <value>` |
+| `minLength`, `maxLength` | `"<s>" is <n> characters, below minLength <m>`; `above maxLength <m>` |
+| `pattern` | `"<s>" does not match pattern "<re>"` |
+| `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` | `<v> is below minimum <m>`; `is above maximum <m>`; `is not above <m>`; `is not below <m>`; `is not a multiple of <m>` |
+| `minItems`, `maxItems`, `uniqueItems`, `contains` | `has <n> items, below minItems <m>`; `above maxItems <m>`; `items <i> and <j> are equal`; `has no item that matches contains` |
+| `required`, `dependentRequired`, `additionalProperties`, `unevaluatedProperties`, `minProperties`, `maxProperties` | `has no <name>`; `has <name>, which the schema does not allow`; `has <n> properties, below minProperties <m>` or `above maxProperties <m>` |
+| `allOf`, `anyOf`, `oneOf`, `not`, `if` | the message of the `allOf` or `then`/`else` schema it fails; `matches none of anyOf`; `matches none of oneOf` or `matches more than one of oneOf`; `matches not` |
+
+`<v>` is the value as JSON, a string quoted. Text read as a value that is not JSON fails as `type` does: `"abc" is not a whole number`.
+
+## What a reference knows of its type
+
+Load-time checks of references read a schema's top level only:
+
+- Its type is its `type` when that is one type, the type of every `enum` or `const` value when they share one, and unknown otherwise. `integer` and `number` compare as numbers.
+- A `when` that compares a value whose schema has `enum` or `const` with a string checks the string against them.
+- `for_each` needs a reference whose type is `array`, or unknown. `each` takes the schema's `items`, and `each.<field>` is checked against that schema's `properties` when it names any.
+- No reference reaches inside an `object` value. It renders as JSON, as a list does.
 
 ## Descriptions
 
-- Every static input, step and declared output needs a `description`.
+- Every static input, step, declared output and state entry needs a `description`.
 - One sentence on what it means, does or holds, for someone who did not write the looprail.
 - Missing or blank, it fails at load, naming the field: `inputs.static.slug.description`, `step.code.description` or `step.code.outputs.message.description`.
-- Optional on an item field.
 
-## Bounds
+The fields of a declaration are in the [static input fields](inputs.md#static-input-fields), [output fields](outputs.md#output-fields) and [state value fields](state.md#state-value-fields) tables.
 
-- A bound applies to its own type only. `min_length` on an `int` fails, naming the field.
-- `min` may not exceed `max`, nor `min_length` `max_length`.
-- An `int`'s bounds are whole numbers.
-- An empty `values` or `items` fails.
+<a id="example-schemas"></a>**An input, a declared output and a state entry, each with a schema. The state entry holds what the old types could not say: a pattern, a list of strings and at most three of them.** (`schemas`) Loads.
 
-The fields of a declaration are in the [static input fields](inputs.md#static-input-fields), [output fields](outputs.md#output-fields) and [item field fields](outputs.md#item-field-fields) tables.
+```toml
+[metadata]
+spec_version = "1.0.0"
+name = "review"
+
+[inputs.static]
+issue = {
+  description = "The issue to fix.",
+  schema = { type = "integer", minimum = 1 }
+}
+mode = {
+  description = "How hard to check.",
+  schema = { type = "string", enum = ["fast", "full"] },
+  default = "fast"
+}
+
+[state.labels]
+description = "The labels the pull request gets, at most three."
+schema = { type = "array", items = { type = "string", pattern = "^[a-z-]+$" }, maxItems = 3, uniqueItems = true }
+
+[[step.review]]
+kind = "shell"
+description = "Reviews the change."
+run = ["echo issue {{ inputs.issue }} {{ inputs.mode }}"]
+
+[step.review.outputs]
+findings = {
+  description = "One item per problem.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["title", "line"],
+      properties = {
+        title = { type = "string", minLength = 1 },
+        line = { type = "integer", minimum = 1 }
+      }
+    }
+  }
+}
+```
 
 The load rules are in [Rules for types](rules/types.md).
 
-What this page sets out was brought in by [LRP-0005](proposals/0005.md).
+What this page sets out was brought in by [LRP-0031](proposals/0031.md).

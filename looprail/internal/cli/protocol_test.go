@@ -16,7 +16,7 @@ import (
 func TestStdForEachQuestionsAnsweredByID(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ids"
 
 [[step.list]]
@@ -25,7 +25,7 @@ description = "Runs list."
 run = ["""echo '{"names":["a","b"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
-names = { type = "list", description = "The names." }
+names = { description = "The names.", schema = { type = "array" } }
 
 [[step.review]]
 kind = "human"
@@ -62,18 +62,18 @@ func limitsLooprail(t *testing.T, agent bool) string {
 	if !agent {
 		return writeLooprail(t, limitsText)
 	}
-	wf := writeLooprail(t, limitsText+fmt.Sprintf(limitsAgentText, agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`)))
+	wf := writeLooprail(t, limitsText+limitsAgentText+namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`), "m1"))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Say done.\n")
 	return wf
 }
 
 const limitsText = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "limits"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [limits.shell]
 max_parallel = 1
@@ -95,11 +95,11 @@ const limitsAgentText = `
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %s, model = "m1" }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 `
 
 // untilLimits reads events until a limits event for which ok holds.
@@ -174,18 +174,18 @@ func TestStdChanges(t *testing.T) {
 	failedDone := `raw:{"sessionUpdate":"tool_call_update","toolCallId":"f1","status":"failed"}`
 	wf := writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "changes"
 
 [[step.a]]
 kind = "agent"
 description = "Edits and reads."
-agent = { command = %s }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [step.a.outputs]
-message = { type = "string", description = "The message." }
-`, agentVector(t, "-reply", `{"message":"done"}`, "-before", acptest.Script(edit, editDone, readF, readG, readGDone, create, createDone, failed, failedDone))))
+message = { description = "The message.", schema = { type = "string" } }
+%s`, namedAgent("coder", agentVector(t, "-reply", `{"message":"done"}`, "-before", acptest.Script(edit, editDone, readF, readG, readGDone, create, createDone, failed, failedDone)), "")))
 	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Say done.\n")
 	dir := filepath.Join(t.TempDir(), "run")
 	s := start(t, nil, "run", "--std", "--dir", dir, wf)

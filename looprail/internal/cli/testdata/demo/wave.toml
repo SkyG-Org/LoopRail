@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "wave"
 description = "A dummy single-ticket-wave for trying how the live page shows a wave run, nested four deep: one ticket runs through wave-implement, whose planner writes 3 waves of 3, 4 and 2 tasks, and more sends the run back to next until every wave is merged. Each wave fans out to its tasks at once; wave 2's first merge conflicts and loops back, the ci of tasks 1.2 and 2.3 fails once, and the first review sends the run back to pending. Shell steps only, each waiting one to three seconds, so it costs no agent turns."
 
@@ -7,9 +7,8 @@ description = "A dummy single-ticket-wave for trying how the live page shows a w
 
 [inputs.static]
 ticket = {
-  type = "string",
   description = "The ticket's task, as plain text.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = "Show which wave a run is on"
 }
 
@@ -23,9 +22,15 @@ run = ["sh wave.sh ticket {{ inputs.ticket }}"]
 
 [step.ticket.outputs]
 items = {
-  type = "list",
   description = "One item with the task, which wave-implement takes as its input.",
-  items = { task = { type = "string" } }
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["task"],
+      properties = { task = { type = "string" } }
+    }
+  }
 }
 
 [[step.setup]]
@@ -42,9 +47,8 @@ run = ["sh wave.sh pr"]
 
 [step.pr.outputs]
 url = {
-  type = "string",
   description = "The pull request's URL.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.wave]]

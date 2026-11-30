@@ -48,14 +48,14 @@ func runOutputs(t *testing.T, child, parent string) (int, map[string]engine.Step
 }
 
 const outputsChild = `[metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "child"
 [[step.build]]
 kind = "shell"
 description = "Builds."
 run = ["echo path=out.bin >> $LOOPRAIL_OUTPUTS"]
 [step.build.outputs]
-path = { type = "string", description = "The built file." }
+path = { description = "The built file.", schema = { type = "string" } }
 [[step.never]]
 kind = "shell"
 description = "Is skipped."
@@ -63,7 +63,7 @@ when = "{{ steps.build.outputs.path == 'other' }}"
 needs = ["build"]
 run = ["echo note=hi >> $LOOPRAIL_OUTPUTS"]
 [step.never.outputs]
-note = { type = "string", description = "A note." }
+note = { description = "A note.", schema = { type = "string" } }
 [outputs.built]
 description = "What was built."
 from = "{{ steps.build.outputs.path }}"
@@ -74,7 +74,7 @@ from = "{{ steps.never.outputs.note }}"
 
 func TestALooprailStepHandsBackItsOutputs(t *testing.T) {
 	code, steps := runOutputs(t, outputsChild, `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.child]]
 kind = "looprail"
@@ -86,7 +86,7 @@ description = "Reads what the child built."
 needs = ["child"]
 run = ["echo got={{ steps.child.outputs.built }} >> $LOOPRAIL_OUTPUTS"]
 [step.use.outputs]
-got = { type = "string", description = "What it read." }
+got = { description = "What it read.", schema = { type = "string" } }
 `)
 	if code != 0 {
 		t.Fatalf("exit %d, steps %+v", code, steps)
@@ -107,7 +107,7 @@ needs = ["build"]
 run = ["exit 1"]
 `
 	code, steps := runOutputs(t, child, `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.child]]
 kind = "looprail"
@@ -125,29 +125,35 @@ looprail = "child.toml"
 
 func TestALooprailStepWithForEachHandsBackOutputsPerItem(t *testing.T) {
 	child := `[metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "child"
 [inputs.static]
-n = { type = "int", description = "The number." }
+n = { description = "The number.", schema = { type = "integer" } }
 [[step.double]]
 kind = "shell"
 description = "Doubles n."
 run = ["N={{ inputs.n }}; echo twice=$((N * 2)) >> $LOOPRAIL_OUTPUTS"]
 [step.double.outputs]
-twice = { type = "int", description = "Twice n." }
+twice = { description = "Twice n.", schema = { type = "integer" } }
 [outputs.twice]
 description = "Twice n."
 from = "{{ steps.double.outputs.twice }}"
 `
 	code, steps := runOutputs(t, child, `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.list]]
 kind = "shell"
 description = "Lists the numbers."
 run = ["printf '{\"items\":[{\"n\":1},{\"n\":4}]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-items = { type = "list", description = "The numbers.", items = { n = { type = "int" } } }
+items = {
+  description = "The numbers.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["n"], properties = { n = { type = "integer" } } }
+  }
+}
 [[step.each]]
 kind = "looprail"
 description = "Runs the child on each number."

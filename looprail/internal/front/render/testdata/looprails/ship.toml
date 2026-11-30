@@ -1,20 +1,36 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ship"
 description = "Builds a change, checks it, has it reviewed and ships it."
 
 [inputs.static]
-task = { type = "string", description = "What to build." }
+task = { description = "What to build.", schema = { type = "string" } }
 branch = {
-  type = "string",
   description = "The branch to ship from.",
+  schema = { type = "string" },
   default = "main"
 }
+
+[agents.coder]
+lifetime = "step"
+
+[[agents.coder.llm]]
+provider = "claude"
+command = ["claude-agent-acp"]
+model = "sonnet"
+
+[agents.reviewer]
+lifetime = "step"
+
+[[agents.reviewer.llm]]
+provider = "claude"
+command = ["claude-agent-acp"]
+model = "sonnet"
 
 [[step.code]]
 kind = "agent"
 description = "The coder builds the task. It writes the change to the branch."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "coder" }
 brief = "briefs/code.md"
 
 [[step.lint]]
@@ -42,7 +58,7 @@ max_loops = 3
 kind = "agent-gate"
 description = "Reviews the change against the task."
 needs = ["join"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "reviewer" }
 brief = "briefs/review.md"
 accept = "accept"
 on_fail = "code"

@@ -22,14 +22,14 @@ import (
 
 const e2eLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "e2e"
 description = "A looprail with no git in it."
 
 [inputs.static]
-title = { type = "string", description = "The title.", min_length = 1, max_length = 20 }
-count = { type = "int", description = "The count.", min = 1, default = 2 }
-work = { type = "string", description = "The work." }
+title = { description = "The title.", schema = { type = "string", minLength = 1, maxLength = 20 } }
+count = { description = "The count.", schema = { type = "integer", minimum = 1 }, default = 2 }
+work = { description = "The work.", schema = { type = "string" } }
 
 [inputs.derived]
 file = "out-{{ inputs.count }}.txt"
@@ -48,7 +48,7 @@ run = [
 ]
 
 [step.write.outputs]
-lines = { type = "int", description = "The lines.", min = 1 }
+lines = { description = "The lines.", schema = { type = "integer", minimum = 1 } }
 
 [[step.check]]
 kind = "shell-gate"
@@ -64,7 +64,7 @@ description = "Runs labels."
 run = ["""echo '{"labels":["a","b c"]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.labels.outputs]
-labels = { type = "list", description = "The labels." }
+labels = { description = "The labels.", schema = { type = "array" } }
 
 [[step.approve]]
 kind = "human"
@@ -278,9 +278,9 @@ func TestStdRun(t *testing.T) {
 	ev := s.next()
 	s.want(ev, map[string]any{"event": "inputs"})
 	wantFields := []any{
-		map[string]any{"name": "title", "type": "string", "description": "The title.", "min_length": 1.0, "max_length": 20.0},
-		map[string]any{"name": "count", "type": "int", "description": "The count.", "min": 1.0, "default": 2.0},
-		map[string]any{"name": "work", "type": "string", "description": "The work."},
+		map[string]any{"name": "title", "description": "The title.", "schema": map[string]any{"type": "string", "minLength": 1.0, "maxLength": 20.0}},
+		map[string]any{"name": "count", "description": "The count.", "default": 2.0, "schema": map[string]any{"type": "integer", "minimum": 1.0}},
+		map[string]any{"name": "work", "description": "The work.", "schema": map[string]any{"type": "string"}},
 	}
 	if !reflect.DeepEqual(ev["fields"], wantFields) {
 		t.Fatalf("fields %v", ev["fields"])
@@ -371,7 +371,7 @@ func TestStdStop(t *testing.T) {
 
 func TestStdLooprailFromStdin(t *testing.T) {
 	dir := t.TempDir()
-	s := start(t, strings.NewReader(`{"metadata":{"spec_version":"0.1.0","name":"j"},"step":{"hi":{"kind":"shell","description":"Runs a.","run":["echo hi from json >&2"]}}}`), "run", "--std", "--dir", dir)
+	s := start(t, strings.NewReader(`{"metadata":{"spec_version":"1.0.0","name":"j"},"step":{"hi":{"kind":"shell","description":"Runs a.","run":["echo hi from json >&2"]}}}`), "run", "--std", "--dir", dir)
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d: %s", code, s.stderr)
 	}
@@ -381,7 +381,7 @@ func TestStdLooprailFromStdin(t *testing.T) {
 }
 
 func TestStdInvalidFile(t *testing.T) {
-	wf := writeLooprail(t, "[metadata]\nspec_version = \"0.1.0\"\nname = \"bad\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ steps.nope.status }}\"]\n")
+	wf := writeLooprail(t, "[metadata]\nspec_version = \"1.0.0\"\nname = \"bad\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ steps.nope.status }}\"]\n")
 	s := start(t, nil, "run", "--std", "--dir", t.TempDir(), wf)
 	if code := s.exit(); code != 2 {
 		t.Fatalf("exit %d", code)

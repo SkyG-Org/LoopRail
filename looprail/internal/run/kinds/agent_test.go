@@ -18,6 +18,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 func TestFakeAgent(t *testing.T) { acptest.Serve() }
@@ -92,7 +93,7 @@ func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, fl
 	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte("Fix issue {{ inputs.issue }}.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.1.0\"\nname = \"t\"\n[inputs.static]\nissue = { type = \"int\", description = \"The issue.\" }\n"+text), spec.Source{Dir: dir})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n[inputs.static]\nissue = { description = \"The issue.\", schema = { type = \"integer\" } }\n"+text), spec.Source{Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,12 +143,41 @@ const codeStep = `
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %CODE, model = "big" }
+agent = { name = "code" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message.", min_length = 1, max_length = 12 }
+message = { description = "The message.", schema = { type = "string", minLength = 1, maxLength = 12 } }
+` + codeAgent + `model = "big"
 `
+
+// codeAgent, reviewAgent and fixAgent are the named agents of the steps below:
+// each lives for a step and has one llm row that starts the fake which the
+// flags %CODE, %REVIEW or %FIX stand for. A const that appends a line to the
+// row sets its model.
+const (
+	codeAgent = `
+[agents.code]
+lifetime = "step"
+
+[[agents.code.llm]]
+command = %CODE
+`
+	reviewAgent = `
+[agents.review]
+lifetime = "step"
+
+[[agents.review.llm]]
+command = %REVIEW
+`
+	fixAgent = `
+[agents.fix]
+lifetime = "step"
+
+[[agents.fix.llm]]
+command = %FIX
+`
+)
 
 func TestAgentOutputsMatch(t *testing.T) {
 	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "small,big", "-reply", `{"message":"fixed it"}`}})
@@ -155,7 +185,7 @@ func TestAgentOutputsMatch(t *testing.T) {
 	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "fixed it" {
 		t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
 	}
-	if len(r.prompts) != 1 || !strings.HasPrefix(r.prompts[0], "Fix issue 7.") || !strings.Contains(r.prompts[0], "- message: a string, at least 1 characters, at most 12 characters") {
+	if len(r.prompts) != 1 || !strings.HasPrefix(r.prompts[0], "Fix issue 7.") || !strings.Contains(r.prompts[0], `- message: matches the JSON Schema {"maxLength":12,"minLength":1,"type":"string"}. The message.`) {
 		t.Errorf("prompts %q", r.prompts)
 	}
 	if st.Usage == nil {
@@ -270,13 +300,13 @@ const reviewStep = `
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
-agent = { command = %REVIEW }
+agent = { name = "review" }
 brief = "brief.md"
 accept = "no blockers"
 
 [step.review.outputs]
-findings = { type = "list", description = "The findings." }
-`
+findings = { description = "The findings.", schema = { type = "array" } }
+` + reviewAgent
 
 func TestAgentGate(t *testing.T) {
 	r := runAgents(t, reviewStep, map[string][]string{"REVIEW": {"-reply", `{"verdict":"no blockers","findings":[{"n":1}]}`}})
@@ -337,10 +367,10 @@ func TestAgentLimited(t *testing.T) {
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %CODE }
+agent = { name = "code" }
 brief = "brief.md"
 on_fail = "code"
-`, map[string][]string{"CODE": flags})
+`+codeAgent, map[string][]string{"CODE": flags})
 			st := r.st.get("code")
 			if st.Status != engine.Failed || st.Outcome != engine.Limited || st.Returns != 0 {
 				t.Fatalf("%+v", st)
@@ -363,25 +393,6 @@ on_fail = "code"
 	}
 }
 
-func TestAgentLimitedGoesToFailover(t *testing.T) {
-	r := runAgents(t, `
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = %CODE }
-brief = "brief.md"
-on_fail = "code"
-failover = "agent"
-`, map[string][]string{"CODE": append([]string{"-failover-reply", "{}"}, limitCases["end_turn with a limit notice"]...)})
-	st := r.st.get("code")
-	if st.Status != engine.Passed || st.Failover == "" || st.Returns != 0 {
-		t.Fatalf("%+v", st)
-	}
-	if len(r.prompts) != 2 || !strings.Contains(r.prompts[1], "usage limit") {
-		t.Errorf("prompts %q", r.prompts)
-	}
-}
-
 func TestAgentCrashIsNotLimited(t *testing.T) {
 	r := runAgents(t, codeStep, map[string][]string{"CODE": {"-models", "big", "-crash"}})
 	st := r.st.get("code")
@@ -391,53 +402,76 @@ func TestAgentCrashIsNotLimited(t *testing.T) {
 }
 
 func TestPromptDescribesListItems(t *testing.T) {
-	s := &spec.Step{Kind: spec.KindAgentGate, Accept: "ok", Out: map[string]*spec.Decl{
-		"verdict":  {Type: "string"},
-		"findings": {Type: "list", Items: map[string]*spec.Decl{"title": {Type: "string"}, "verdict": {Type: "bool"}}},
+	s := &spec.Step{Kind: spec.KindAgentGate, Accept: "ok", Out: map[string]*spec.Declaration{
+		"verdict": schemaDecl(t, map[string]any{"type": "string"}),
+		"findings": schemaDecl(t, map[string]any{"type": "array", "items": map[string]any{
+			"type": "object", "required": []any{"title", "verdict"},
+			"properties": map[string]any{
+				"title":   map[string]any{"type": "string", "description": "What is wrong."},
+				"verdict": map[string]any{"type": "boolean"},
+			},
+		}}),
 	}}
 	got := Prompt(s, "Review it.", nil)
-	want := `- findings: a JSON array of objects, each with "title" (a string); "verdict" (true or false)`
+	want := `- findings: matches the JSON Schema {"items":{"properties":{"title":{"description":"What is wrong.","type":"string"},"verdict":{"type":"boolean"}},"required":["title","verdict"],"type":"object"},"type":"array"}`
 	if !strings.Contains(got, want) {
 		t.Errorf("prompt %q does not hold %q", got, want)
 	}
 }
 
 func TestPromptShowsOutputDescriptions(t *testing.T) {
-	s := &spec.Step{Kind: spec.KindAgent, Out: map[string]*spec.Decl{
-		"summary": {Type: "string", Description: "What you changed, in one sentence."},
-		"n":       {Type: "int"},
+	s := &spec.Step{Kind: spec.KindAgent, Out: map[string]*spec.Declaration{
+		"summary": schemaDecl(t, map[string]any{"type": "string"}),
+		"n":       schemaDecl(t, map[string]any{"type": "integer"}),
 	}}
+	s.Out["summary"].Description = "What you changed, in one sentence."
 	got := Prompt(s, "Do it.", nil)
-	for _, want := range []string{"- summary: a string. What you changed, in one sentence.\n", "- n: a whole number\n"} {
+	for _, want := range []string{"- summary: matches the JSON Schema {\"type\":\"string\"}. What you changed, in one sentence.\n", "- n: matches the JSON Schema {\"type\":\"integer\"}\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt %q does not hold %q", got, want)
 		}
 	}
 }
 
+// schemaDecl is the declaration of a schema written as a table.
+func schemaDecl(t *testing.T, table map[string]any) *spec.Declaration {
+	t.Helper()
+	s, problems := schema.Parse(table)
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	return &spec.Declaration{Schema: s}
+}
+
 const reviewLoop = `
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
-agent = { command = %REVIEW }
+agent = { name = "review" }
 brief = "brief.md"
 accept = "no blockers"
 on_fail = "fixed"
 max_loops = 2
 
 [step.review.outputs]
-findings = { type = "list", description = "The findings.", items = { title = { type = "string" } } }
+findings = {
+  description = "The findings.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["title"], properties = { title = { type = "string" } } }
+  }
+}
 
 [[step.fix]]
 kind = "agent"
 description = "Runs fix."
 needs = ["review"]
 for_each = "{{ steps.review.outputs.findings }}"
-agent = { command = %FIX }
+agent = { name = "fix" }
 brief = "brief.md"
 
 [step.fix.outputs]
-done = { type = "string", description = "The done." }
+done = { description = "The done.", schema = { type = "string" } }
 
 [[step.fixed]]
 kind = "shell"
@@ -457,7 +491,7 @@ kind = "shell"
 description = "Runs pr."
 needs = ["unresolved"]
 run = ["true"]
-`
+` + reviewAgent + fixAgent
 
 const blockers = `{"verdict": "blockers", "findings": [{"title": "a"}, {"title": "b"}]}`
 
@@ -519,10 +553,10 @@ func TestAgentEnv(t *testing.T) {
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %CODE }
+agent = { name = "code" }
 brief = "brief.md"
 env = { FAKE_RELAY = "http://relay", EMPTY = "", WF_TEST_SHADOW = "new", GOCACHE = "mine" }
-`, map[string][]string{"CODE": {"-env-file", envFile, "-reply", "{}"}}, func(f *spec.File) error {
+`+codeAgent, map[string][]string{"CODE": {"-env-file", envFile, "-reply", "{}"}}, func(f *spec.File) error {
 		f.Config.Tmpdirs = map[string]spec.Tmpdir{"TMPDIR": {}, "GOCACHE": {}}
 		return nil
 	})
@@ -569,12 +603,12 @@ func TestARetriedAgentGetsTheErrorAndTheFeedback(t *testing.T) {
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %CODE }
+agent = { name = "code" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
-`, map[string][]string{"CODE": {"-reply", `not json`, "-failover-reply", `{"message":"second try"}`}}, "retry|End with the message field.")
+message = { description = "The message.", schema = { type = "string" } }
+`+codeAgent, map[string][]string{"CODE": {"-reply", `not json`, "-failover-reply", `{"message":"second try"}`}}, "retry|End with the message field.")
 	st := r.st.get("code")
 	if r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "second try" || st.Loops != 1 || st.Retry != 1 {
 		t.Fatalf("exit %d, %+v", r.code, st)

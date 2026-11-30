@@ -57,7 +57,7 @@ func (l *pauseLog) list() []string {
 // for_each item until the run resumes, and the run then ends as an unpaused
 // one does.
 func TestGateHoldsNewUnitsUntilResume(t *testing.T) {
-	f := load(t, shell("a", "[step.a.outputs]\nitems = { type = \"list\", description = \"The items.\" }")+
+	f := load(t, shell("a", "[step.a.outputs]\nitems = { description = \"The items.\", schema = { type = \"array\" } }")+
 		shell("slow", "")+
 		shell("b", `needs = ["a"]`)+
 		shell("each", "needs = [\"a\"]\nfor_each = \"{{ steps.a.outputs.items }}\""))

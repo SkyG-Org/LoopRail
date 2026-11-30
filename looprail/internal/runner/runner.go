@@ -266,9 +266,7 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	asked := false
 	if c, ok := front.(confirmer); ok && opts.Confirm && opts.Mode != flow.Continue {
-		asked = true
 		if given, err = confirmRun(ctx, f, &opts, given, c); err != nil {
 			if errors.Is(err, ErrCancelled) {
 				tel.report.End = rundir.EndCancelled
@@ -278,13 +276,6 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 			if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
 				tel.fail(telemetry.ClassInvalidInvocation)
 			}
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
-			return 2
-		}
-	}
-	if opts.Mode != flow.Continue {
-		if err := verifyModels(ctx, f, front, asked); err != nil {
-			tel.models(err)
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
 		}

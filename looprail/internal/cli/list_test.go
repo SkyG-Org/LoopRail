@@ -56,7 +56,7 @@ func TestListScopes(t *testing.T) {
 	}
 	good := f.add(t, f.project, "good.toml", goodLooprail)
 	f.add(t, f.project, "notes.md", "not a looprail")
-	f.add(t, f.home, "other.json", `{"metadata":{"spec_version":"0.1.0","name":"other"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`)
+	f.add(t, f.home, "other.json", `{"metadata":{"spec_version":"1.0.0","name":"other"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`)
 
 	res := f.listJSON(t)
 	if got := names(res); !reflect.DeepEqual(got, map[string]string{"good.toml": "project:good", "other.json": "global:other"}) {
@@ -64,7 +64,7 @@ func TestListScopes(t *testing.T) {
 	}
 	entry, _ := json.Marshal(res.Looprails[0])
 	want := `{"name":"good","description":"Says hello.","scope":"project","file":` + strconv.Quote(good) +
-		`,"inputs":[{"name":"who","type":"string","description":"Who to greet.","min_length":1},{"name":"loud","type":"bool","description":"Whether to shout.","default":false}]` +
+		`,"inputs":[{"name":"who","description":"Who to greet.","schema":{"minLength":1,"type":"string"}},{"name":"loud","description":"Whether to shout.","default":false,"schema":{"type":"boolean"}}]` +
 		`,"steps":[{"name":"hello","kind":"shell","description":"Greets them."}]}`
 	if string(entry) != want {
 		t.Errorf("project entry %s\nwant %s", entry, want)
@@ -74,7 +74,7 @@ func TestListScopes(t *testing.T) {
 	}
 	_, out, _ := runCLI(t, "list", "--dir", f.project)
 	for _, line := range []string{
-		"good (project) " + good + "\n  Says hello.\n  input who: string, min_length 1, required\n    Who to greet.\n  input loud: bool, default false\n    Whether to shout.\n  step hello (shell)\n    Greets them.\n",
+		"good (project) " + good + "\n  Says hello.\n  input who: string, minLength 1, required\n    Who to greet.\n  input loud: boolean, default false\n    Whether to shout.\n  step hello (shell)\n    Greets them.\n",
 		"other (global) ",
 	} {
 		if !strings.Contains(out, line) {

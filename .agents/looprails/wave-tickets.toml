@@ -5,27 +5,24 @@
 [metadata]
 name = "wave_tickets"
 description = "Takes tickets in waves, runs single-ticket on every ticket of a wave at the same time, and starts the next wave only when every ticket before it has landed: its issue is closed when it merges into main, its pull request is merged when it merges into another branch."
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true
 
 [inputs.static]
 waves = {
-  type = "string",
   description = "The GitHub issue numbers, separated by commas, with a semicolon between waves, such as 16,17;19,20,21. Up to 50 waves.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 worktrees_root = {
-  type = "string",
   description = "The folder the worktrees live in, relative to the main checkout.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = ".worktrees"
 }
 base = {
-  type = "string",
   description = "The branch the tickets' pull requests merge into. main lands a ticket when its issue is closed; any other branch, which closes no issue, lands it when its pull request into that branch is merged.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = "main"
 }
 
@@ -60,8 +57,8 @@ agent = { name = "operator" }
 # ===============
 #
 [state.parsed]
-type = "list"
 description = "The waves, in order, each a list of its tickets' issue numbers, parsed from the waves input."
+schema = { type = "array" }
 
 # ===============
 # Actual Loop
@@ -84,21 +81,26 @@ run = [
 ]
 outputs = {
   waves = {
-    type = "list",
-    description = "The waves, in order, each a list of its tickets' issue numbers."
+    description = "The waves, in order, each a list of its tickets' issue numbers.",
+    schema = { type = "array" }
   },
   wave = {
-    type = "int",
     description = "The number of the wave that runs now, from 1, or 0 when no ticket is open.",
-    min = 0
+    schema = { type = "integer", minimum = 0 }
   },
   items = {
-    type = "list",
     description = "The open tickets of the wave, with what single-ticket takes as inputs.",
-    items = {
-      issue = { type = "int" },
-      worktrees_root = { type = "string" },
-      base = { type = "string" }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["issue", "worktrees_root", "base"],
+        properties = {
+          issue = { type = "integer" },
+          worktrees_root = { type = "string" },
+          base = { type = "string" }
+        }
+      }
     }
   }
 }
@@ -136,14 +138,12 @@ run = [
 ]
 outputs = {
   file = {
-    type = "string",
     description = "The path of the report file.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   open = {
-    type = "int",
     description = "How many tickets are still open when the run ends, 0 when every wave merged.",
-    min = 0
+    schema = { type = "integer", minimum = 0 }
   }
 }
 

@@ -8,7 +8,7 @@
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.list]]
 kind = "shell"
@@ -16,12 +16,10 @@ description = "Runs list."
 run = ["true"]
 [step.list.outputs]
 files = {
-  type = "list",
   description = "The files.",
-  items = {
-    path = {
-      type = "string"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
   }
 }
 [[step.lint]]
@@ -36,7 +34,7 @@ run = ["gofmt -l {{ each.path.dir }}"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.a]]
 kind = "shell"
@@ -44,14 +42,14 @@ description = "Runs a."
 run = ["echo {{ each }}"]
 ```
 
-<a id="for-each-not-list"></a>**`for-each-not-list`**: `for_each` references something that is not a list. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.for_each: {{ inputs.title }} is not a list`:
+<a id="for-each-not-list"></a>**`for-each-not-list`**: `for_each` references something that is not an array. Adding this to the end of the [base file](README.md#base-file) fails with `step.a.for_each: {{ inputs.title }} is not an array`:
 
 ```toml
 for_each = "{{ inputs.title }}"
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 ```
 
@@ -59,7 +57,7 @@ title = {
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "x"
 [[step.list]]
 kind = "shell"
@@ -67,8 +65,8 @@ description = "Runs list."
 run = ["true"]
 [step.list.outputs]
 files = {
-  type = "list",
-  description = "The files."
+  description = "The files.",
+  schema = { type = "array" }
 }
 [[step.a]]
 kind = "shell"
@@ -78,8 +76,8 @@ for_each = "{{ steps.list.outputs.files }}"
 run = ["true"]
 [step.a.outputs]
 n = {
-  type = "int",
-  description = "The n."
+  description = "The n.",
+  schema = { type = "integer" }
 }
 [[step.b]]
 kind = "shell"
@@ -94,8 +92,8 @@ run = ["echo {{ steps.a.outputs.n }}"]
 for_each = "files: {{ inputs.title }}"
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 ```
 

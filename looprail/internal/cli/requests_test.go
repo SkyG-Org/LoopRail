@@ -25,11 +25,11 @@ func TestStdAPIStepKeepsTheTokenOut(t *testing.T) {
 	defer srv.Close()
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "notify"
 
 [inputs.static]
-base = { type = "string", description = "The server." }
+base = { description = "The server.", schema = { type = "string" } }
 
 [[step.post]]
 kind = "api"
@@ -40,8 +40,8 @@ headers = { Authorization = "Bearer {{ env.WF_API_TOKEN }}" }
 body = { title = "hello" }
 
 [step.post.outputs]
-id = { type = "string", description = "The id." }
-auth = { type = "string", description = "What the server saw." }
+id = { description = "The id.", schema = { type = "string" } }
+auth = { description = "What the server saw.", schema = { type = "string" } }
 
 [[step.show]]
 kind = "shell"

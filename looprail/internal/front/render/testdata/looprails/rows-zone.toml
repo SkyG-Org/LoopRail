@@ -1,11 +1,11 @@
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "rows-zone"
 description = "One zone: a canary, and a probe that sends it back to the canary when it fails."
 
 [inputs.static]
-region = { type = "string", description = "The region." }
-zone = { type = "string", description = "The zone." }
+region = { description = "The region.", schema = { type = "string" } }
+zone = { description = "The zone.", schema = { type = "string" } }
 
 [[step.canary]]
 kind = "shell"

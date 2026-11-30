@@ -11,7 +11,7 @@ import (
 
 const waitingStep = `
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.a]]
 kind = "shell"
@@ -24,19 +24,19 @@ func briefLooprail(t *testing.T) (wf, brief string) {
 	t.Helper()
 	wf = writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "briefed"
 %s
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 needs = ["a"]
-agent = { command = %s, model = "m1" }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
-`, waitingStep, agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`)))
+message = { description = "The message.", schema = { type = "string" } }
+%s`, waitingStep, namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`), "m1")))
 	brief = filepath.Join(filepath.Dir(wf), "brief.md")
 	writeBrief(t, brief, "Change it.\n")
 	return wf, brief

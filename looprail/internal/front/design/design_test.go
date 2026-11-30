@@ -93,17 +93,16 @@ func loadFiles(t *testing.T, files ...[2]string) *spec.File {
 }
 
 const stateMain = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "main"
 
 [state.passes]
-type = "int"
 description = "How many passes ran."
+schema = { type = "integer" }
 
 [state.mode]
-type = "enum"
 description = "How hard to look."
-values = ["quick", "deep"]
+schema = { type = "string", enum = ["quick", "deep"] }
 default = "quick"
 
 [[step.go]]
@@ -129,13 +128,19 @@ needs = ["clean"]
 `
 
 const stateChild = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "child"
 
 [state.errors]
-type = "list"
 description = "The errors not yet fixed."
-items = { message = { type = "string", description = "What is wrong." }, file = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["file", "message"],
+    properties = { message = { type = "string", description = "What is wrong." }, file = { type = "string" } }
+  }
+}
 
 [[step.checks]]
 kind = "shell"
@@ -143,7 +148,7 @@ description = "Checks."
 run = ["echo 'errors=[]' >> $LOOPRAIL_STATE_UPDATES"]
 
 [step.checks.outputs]
-failures = { type = "list", description = "The failures." }
+failures = { description = "The failures.", schema = { type = "array" } }
 
 [[step.fix]]
 kind = "shell"
@@ -168,12 +173,12 @@ from = "{{ steps.checks.outputs.failures }}"
 `
 
 const stateGrand = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "grand"
 
 [state.count]
-type = "int"
 description = "How many."
+schema = { type = "integer" }
 default = 3
 
 [[step.tally]]
@@ -190,8 +195,9 @@ func TestTheDesignCarriesTheStateAndWhatStepsTakeOfIt(t *testing.T) {
 	f := loadFiles(t, [2]string{"main.toml", stateMain}, [2]string{"child.toml", stateChild}, [2]string{"grand.toml", stateGrand})
 	d := Of(f, f.Dir)
 	want := []events.DesignState{
-		{Name: "passes", Type: "int", Description: "How many passes ran."},
-		{Name: "mode", Type: "enum", Description: "How hard to look.", Default: "quick", Values: []string{"quick", "deep"}},
+		{Name: "passes", Description: "How many passes ran.", Schema: map[string]any{"type": "integer"}},
+		{Name: "mode", Description: "How hard to look.", Default: "quick",
+			Schema: map[string]any{"type": "string", "enum": []any{"quick", "deep"}}},
 	}
 	if !reflect.DeepEqual(d.State, want) {
 		t.Errorf("state %+v", d.State)
@@ -213,13 +219,16 @@ func TestTheDesignCarriesTheStateAndWhatStepsTakeOfIt(t *testing.T) {
 		t.Errorf("go takes %+v, child/checks reads %q", steps["go"].Takes, steps["child/checks"].State)
 	}
 	runs := steps["child"].Runs
-	wantChild := []events.DesignState{{Name: "errors", Type: "list", Description: "The errors not yet fixed.",
-		Items: []events.DesignItem{{Name: "file", Type: "string"}, {Name: "message", Type: "string", Description: "What is wrong."}}}}
+	wantChild := []events.DesignState{{Name: "errors", Description: "The errors not yet fixed.",
+		Schema: map[string]any{"type": "array", "items": map[string]any{"type": "object", "required": []any{"file", "message"}, "properties": map[string]any{
+			"file":    map[string]any{"type": "string"},
+			"message": map[string]any{"type": "string", "description": "What is wrong."},
+		}}}}}
 	if !reflect.DeepEqual(runs.State, wantChild) || !reflect.DeepEqual(runs.StateOutputs, map[string]string{"open": "errors"}) {
 		t.Errorf("child runs %+v", runs)
 	}
 	grand := steps["child/grand"].Runs
-	if !reflect.DeepEqual(grand.State, []events.DesignState{{Name: "count", Type: "int", Description: "How many.", Default: int64(3)}}) ||
+	if !reflect.DeepEqual(grand.State, []events.DesignState{{Name: "count", Description: "How many.", Default: int64(3), Schema: map[string]any{"type": "integer"}}}) ||
 		!reflect.DeepEqual(grand.StateOutputs, map[string]string{"count": "count"}) {
 		t.Errorf("grand runs %+v", grand)
 	}
@@ -251,11 +260,11 @@ func TestOnlyTheStateFileItselfSetsStateFile(t *testing.T) {
 // had before the design carried the state.
 func TestADesignWithNoStateIsAsBefore(t *testing.T) {
 	const main = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "main"
 
 [inputs.static]
-part = { type = "string", description = "The part." }
+part = { description = "The part.", schema = { type = "string" } }
 
 [[step.plan]]
 kind = "shell"
@@ -269,7 +278,7 @@ looprail = "child.toml"
 needs = ["plan"]
 `
 	const child = `[metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.check]]

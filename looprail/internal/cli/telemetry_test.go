@@ -91,9 +91,9 @@ func TestTelemetryRecordsTheRulesAnInvalidFileBreaks(t *testing.T) {
 	telemetryOn(t)
 	dir := t.TempDir()
 	child := filepath.Join(dir, "secret-child.toml")
-	writeFile(t, child, "[metadata]\nspec_version = \"0.1.0\"\ndescription = \"private words\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
+	writeFile(t, child, "[metadata]\nspec_version = \"1.0.0\"\ndescription = \"private words\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
 	wf := filepath.Join(dir, "secret-parent.toml")
-	writeFile(t, wf, "[metadata]\nspec_version = \"0.1.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = "+strconv.Quote(relative(t, child))+"\n")
+	writeFile(t, wf, "[metadata]\nspec_version = \"1.0.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = "+strconv.Quote(relative(t, child))+"\n")
 	if code, _, _ := runCLI(t, "validate", wf); code != 2 {
 		t.Fatalf("exit %d", code)
 	}

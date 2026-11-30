@@ -87,14 +87,17 @@ func Schema() reflect.Type {
 	return reflect.TypeFor[rawFile]()
 }
 
-// Agent is a step's or an override's agent: a named agent by Name, or a
-// harness written inline with Provider or Command, and Model.
+// Agent is a step's, an override's or the operator's agent: a named agent by
+// Name. Provider, Command and Model, which an inline agent set, are decoded
+// only so that loading can say they are gone; they are no field of the
+// format.
 type Agent struct {
-	Name     string   `toml:"name"`
-	Provider string   `toml:"provider"`
-	Command  []string `toml:"command"`
-	Model    string   `toml:"model"`
-	Lifetime string   `toml:"lifetime"`
+	Name     string `toml:"name"`
+	Lifetime string `toml:"lifetime"`
+
+	Provider *string  `toml:"provider" removed:"true"`
+	Command  []string `toml:"command" removed:"true"`
+	Model    *string  `toml:"model" removed:"true"`
 }
 
 const (
@@ -172,10 +175,13 @@ func (a *NamedAgent) Row(i int) LLM {
 type LLM struct {
 	Provider string         `toml:"provider"`
 	Model    string         `toml:"model"`
-	Endpoint string         `toml:"endpoint"`
-	AuthEnv  string         `toml:"auth_env"`
 	Command  []string       `toml:"command"`
 	Config   map[string]any `toml:"config"`
+
+	// Endpoint and AuthEnv are decoded only so that loading can say they are
+	// gone; they are no field of the format.
+	Endpoint *string `toml:"endpoint" removed:"true"`
+	AuthEnv  *string `toml:"auth_env" removed:"true"`
 }
 
 // ModelText is the row's model as a person reads it, under a step's env: a
@@ -212,14 +218,12 @@ func (f *File) RowModelAt(name string, i int, env map[string]string) string {
 	}
 	l := a.Row(i)
 	what := l.Provider
-	if len(l.Command) > 0 || !slices.Contains(HTTPProviders, l.Provider) {
-		commands := map[string][]string{}
-		for name, h := range f.Harnesses {
-			commands[name] = h.Command
-		}
-		if argv, err := harness.ResolveCommand(l.Provider, l.Command, commands); err == nil {
-			what = argv[0]
-		}
+	commands := map[string][]string{}
+	for name, h := range f.Harnesses {
+		commands[name] = h.Command
+	}
+	if argv, err := harness.ResolveCommand(l.Provider, l.Command, commands); err == nil {
+		what = argv[0]
 	}
 	return what + " " + cmp.Or(l.ModelText(env), "default model")
 }
@@ -229,22 +233,14 @@ type Harness struct {
 	Command []string `toml:"command"`
 }
 
-// ACPProviders run through an ACP harness, and HTTPProviders in looprail
-// itself, over HTTP or on local weights.
-var (
-	ACPProviders  = harness.Providers()
-	HTTPProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", ProviderGoinfer, "commandcode"}
-)
+// ACPProviders run through an ACP harness, which is every provider an llm
+// row may name, besides a harness of the file.
+var ACPProviders = harness.Providers()
 
-// ProviderGoinfer runs a local GGUF model in looprail's own process; an llm
-// row's model is the path to its file.
-const ProviderGoinfer = "goinfer"
-
-// EndpointRequired names the provider that has no endpoint of its own, and
-// EndpointProviders those that take one.
-const EndpointRequired = "openai-compatible"
-
-var EndpointProviders = []string{"openrouter", "openai", "openai-compatible", "ollama", "commandcode"}
+// RemovedProviders are the backends looprail used to call itself, which
+// spec 1.0.0 no longer runs: a row that names one fails unless the file has a
+// harness of that name or the row sets command.
+var RemovedProviders = []string{"ollama", "openai", "openrouter", "openai-compatible", "commandcode", "goinfer"}
 
 // DecisionModel is a [decision-models.<name>] table.
 type DecisionModel struct {
@@ -280,42 +276,42 @@ type Question struct {
 }
 
 type Step struct {
-	Kind          string               `toml:"kind"`
-	Description   string               `toml:"description"`
-	Needs         []string             `toml:"needs"`
-	When          string               `toml:"when"`
-	Cwd           string               `toml:"cwd"`
-	Failover      string               `toml:"failover"`
-	OnFail        string               `toml:"on_fail"`
-	MaxLoops      *Int                 `toml:"max_loops"`
-	MaxRetries    *Int                 `toml:"max_retries"`
-	ForEach       string               `toml:"for_each"`
-	Run           []string             `toml:"run"`
-	AcceptExit    []Int                `toml:"accept_exit"`
-	Timeout       string               `toml:"timeout"`
-	AutoRetries   *Int                 `toml:"retries"`
-	RetryDelay    string               `toml:"retry_delay"`
-	Agent         *Agent               `toml:"agent"`
-	Env           map[string]string    `toml:"env"`
-	Brief         string               `toml:"brief"`
-	Accept        string               `toml:"accept"`
-	IdleLimit     string               `toml:"idle_limit"`
-	DecisionModel *StepDecisionModel   `toml:"decision-model"`
-	State         string               `toml:"state"`
-	Questions     map[string]*Question `toml:"questions"`
-	Ask           string               `toml:"ask"`
-	Choices       []string             `toml:"choices"`
-	Method        string               `toml:"method"`
-	URL           string               `toml:"url"`
-	Headers       map[string]string    `toml:"headers"`
-	Body          any                  `toml:"body"`
-	Command       []string             `toml:"command"`
-	Tool          string               `toml:"tool"`
-	Arguments     map[string]any       `toml:"arguments"`
-	Outputs       map[string]*Decl     `toml:"outputs"`
-	StateUpdate   *StateUpdates        `toml:"state_update"`
-	Looprail      string               `toml:"looprail"`
-	Override      []*Override          `toml:"override"`
+	Kind          string                  `toml:"kind"`
+	Description   string                  `toml:"description"`
+	Needs         []string                `toml:"needs"`
+	When          string                  `toml:"when"`
+	Cwd           string                  `toml:"cwd"`
+	Failover      string                  `toml:"failover"`
+	OnFail        string                  `toml:"on_fail"`
+	MaxLoops      *Int                    `toml:"max_loops"`
+	MaxRetries    *Int                    `toml:"max_retries"`
+	ForEach       string                  `toml:"for_each"`
+	Run           []string                `toml:"run"`
+	AcceptExit    []Int                   `toml:"accept_exit"`
+	Timeout       string                  `toml:"timeout"`
+	AutoRetries   *Int                    `toml:"retries"`
+	RetryDelay    string                  `toml:"retry_delay"`
+	Agent         *Agent                  `toml:"agent"`
+	Env           map[string]string       `toml:"env"`
+	Brief         string                  `toml:"brief"`
+	Accept        string                  `toml:"accept"`
+	IdleLimit     string                  `toml:"idle_limit"`
+	DecisionModel *StepDecisionModel      `toml:"decision-model"`
+	State         string                  `toml:"state"`
+	Questions     map[string]*Question    `toml:"questions"`
+	Ask           string                  `toml:"ask"`
+	Choices       []string                `toml:"choices"`
+	Method        string                  `toml:"method"`
+	URL           string                  `toml:"url"`
+	Headers       map[string]string       `toml:"headers"`
+	Body          any                     `toml:"body"`
+	Command       []string                `toml:"command"`
+	Tool          string                  `toml:"tool"`
+	Arguments     map[string]any          `toml:"arguments"`
+	Outputs       map[string]*Declaration `toml:"outputs"`
+	StateUpdate   *StateUpdates           `toml:"state_update"`
+	Looprail      string                  `toml:"looprail"`
+	Override      []*Override             `toml:"override"`
 	// OldProvider is decoded only so that loading can say where a step's
 	// provider went.
 	OldProvider *string `toml:"provider"`
@@ -323,9 +319,6 @@ type Step struct {
 	// Child is the looprail a looprail step runs, once LoadRuns has loaded
 	// it.
 	Child *File `toml:"-"`
-	// Set is what --set changed on the step's agent. It applies over an
-	// override's agent too.
-	Set *AgentSet `toml:"-"`
 
 	Name string `toml:"-"`
 	// Field is how errors name the step: step.code.
@@ -333,7 +326,7 @@ type Step struct {
 	// Out holds every output the step has, declared or set by its kind. A
 	// looprail step's are the [outputs] of its looprail, once LoadRuns has
 	// loaded it.
-	Out map[string]*Decl `toml:"-"`
+	Out map[string]*Declaration `toml:"-"`
 	// Ahead is set on a gate whose on_fail names a step downstream of it: a
 	// rejection goes on to that step, and the run then returns to the gate.
 	Ahead bool `toml:"-"`
@@ -374,9 +367,9 @@ type Output struct {
 	From        string
 	// Ref is the reference From holds, once the file is validated.
 	Ref tmpl.Ref
-	// Decl declares what Ref names. It is nil while the looprail step Ref
+	// Declaration declares what Ref names. It is nil while the looprail step Ref
 	// names has not loaded the looprail it runs.
-	Decl *Decl
+	Declaration *Declaration
 }
 
 // StateValue is an entry of the file's [state] table: one value of the
@@ -384,7 +377,7 @@ type Output struct {
 // from.
 type StateValue struct {
 	Name string
-	Decl
+	Declaration
 }
 
 type rawOutput struct {
@@ -515,15 +508,15 @@ func joinOr(names []string) string {
 type rawFile struct {
 	Metadata rawMetadata `toml:"metadata"`
 	Inputs   struct {
-		Static  map[string]*Decl  `toml:"static"`
-		Derived map[string]string `toml:"derived"`
+		Static  map[string]*Declaration `toml:"static"`
+		Derived map[string]string       `toml:"derived"`
 	} `toml:"inputs"`
 	Agents         map[string]*NamedAgent    `toml:"agents"`
 	Harnesses      map[string]*Harness       `toml:"harnesses"`
 	DecisionModels map[string]*DecisionModel `toml:"decision-models"`
 	Step           map[string][]*Step        `toml:"step"`
 	Outputs        map[string]*rawOutput     `toml:"outputs"`
-	State          map[string]*Decl          `toml:"state"`
+	State          map[string]*Declaration   `toml:"state"`
 	Limits         rawLimits                 `toml:"limits"`
 	Config         Config                    `toml:"config"`
 	Operator       *Operator                 `toml:"operator"`
@@ -755,12 +748,19 @@ func undecoded(md toml.MetaData) Errors {
 		if len(k) > 4 && k[0] == "agents" && k[2] == "llm" && k[3] == "config" {
 			continue
 		}
-		if len(k) > 3 && k[0] == "state" && k[2] == "default" {
-			continue
-		}
 		rule := ruleUnknownField
 		var args []any
 		switch {
+		case declField(k) > 0:
+			i := declField(k)
+			if k[i] == "schema" || k[i] == "default" {
+				continue
+			}
+			if slices.Contains(removedFields, k[i]) {
+				k = k[:i+1]
+				rule = ruleDeclFieldRemoved
+				args = []any{k[i]}
+			}
 		case len(k) >= 4 && k[0] == "step" && k[2] == "override":
 			k = k[:4]
 			rule = ruleOverrideStep
@@ -820,7 +820,7 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 	var errs Errors
 	for _, name := range ordered(ord.static, raw.Inputs.Static) {
 		if d := raw.Inputs.Static[name]; d != nil {
-			f.Static = append(f.Static, Input{Name: name, Decl: *d})
+			f.Static = append(f.Static, Input{Name: name, Declaration: *d})
 		}
 	}
 	for _, name := range ordered(ord.derived, raw.Inputs.Derived) {
@@ -833,7 +833,7 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 	}
 	for _, name := range ordered(ord.state, raw.State) {
 		if d := raw.State[name]; d != nil {
-			f.State = append(f.State, StateValue{Name: name, Decl: *d})
+			f.State = append(f.State, StateValue{Name: name, Declaration: *d})
 		}
 	}
 	f.NamedAgents = map[string]*NamedAgent{}
@@ -999,4 +999,20 @@ func jsonKeys(raw json.RawMessage) []string {
 		}
 	}
 	return keys
+}
+
+// declField is the index of the field of a declaration that key names, as in
+// inputs.static.<name>.<field>, state.<name>.<field> and
+// step.<step>.outputs.<name>.<field>, and 0 when key is not inside a
+// declaration.
+func declField(key []string) int {
+	switch {
+	case len(key) > 3 && key[0] == "inputs" && key[1] == "static":
+		return 3
+	case len(key) > 2 && key[0] == "state":
+		return 2
+	case len(key) > 4 && key[0] == "step" && key[2] == "outputs":
+		return 4
+	}
+	return 0
 }

@@ -66,10 +66,6 @@ func (s *Step) LimitKey() string {
 	switch s.Kind {
 	case KindShell, KindShellGate:
 		return "shell"
-	case KindAgent, KindAgentGate:
-		if s.Agent != nil && len(s.Agent.Command) > 0 {
-			return "agent." + s.Agent.Command[0]
-		}
 	case KindDecisionModel:
 		if p := s.DecisionProvider(); p != "" {
 			return "decision-model." + p
@@ -79,8 +75,7 @@ func (s *Step) LimitKey() string {
 }
 
 // AgentLimitKey is the limit key of the harness a named agent's session
-// starts on: that of its pinned llm row, or of its first. A row looprail
-// runs itself, over HTTP, has none.
+// starts on: that of its pinned llm row, or of its first.
 func (f *File) AgentLimitKey(a *NamedAgent) string {
 	i := 0
 	if a.Set != nil && a.Set.LLM != nil {

@@ -49,12 +49,12 @@ func wantFields(t *testing.T, ev map[string]any, want map[string]any) {
 
 const tinyLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "zebraloop"
 description = "A small looprail."
 
 [inputs.static]
-word = { type = "string", description = "A word." }
+word = { description = "A word.", schema = { type = "string" } }
 
 [[step.zebrawrite]]
 kind = "shell"
@@ -114,7 +114,7 @@ func TestRunEndViaMCPKeepsTheVariableFromTheSteps(t *testing.T) {
 	wf := filepath.Join(dir, "wf.toml")
 	writeFile(t, wf, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "zebraloop"
 description = "Prints the env."
 
@@ -126,9 +126,9 @@ run = ["env > %s"]
 [[step.zebraagent]]
 kind = "agent"
 description = "Runs an agent."
-agent = { command = %s }
+agent = { name = "zebracoder" }
 brief = "brief.md"
-`, shellEnv, agentVector(t, "-env-file", agentEnv, "-reply", `{}`)))
+%s`, shellEnv, namedAgent("zebracoder", agentVector(t, "-env-file", agentEnv, "-reply", `{}`), "")))
 	if code, stderr := stdRun(t, "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}"); code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
@@ -157,7 +157,7 @@ func TestRunEndCountsLooprailSteps(t *testing.T) {
 	telemetryOn(t)
 	child := writeChild(t, t.TempDir(), `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "zebrachild"
 
 [[step.inner]]
@@ -167,7 +167,7 @@ run = ["true"]
 `)
 	wf := writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "zebraparent"
 
 [[step.zebrarun]]
@@ -189,7 +189,7 @@ func gateLooprail(t *testing.T, gate string, maxLoops int) string {
 	work := t.TempDir()
 	return writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "gated"
 
 [[step.work]]
@@ -242,7 +242,7 @@ func TestRunEndOfAContinuedRun(t *testing.T) {
 	marker := filepath.Join(work, "ready")
 	wf := writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "resumed"
 
 [[step.first]]
@@ -305,7 +305,7 @@ func TestRunEndOfAnAheadGateThatRanOut(t *testing.T) {
 	telemetryOn(t)
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ahead"
 
 [[step.check]]
@@ -356,7 +356,7 @@ func TestRunEndOfAnInvalidFile(t *testing.T) {
 	telemetryOn(t)
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "zebrabad"
 
 [limits.shell]
@@ -455,7 +455,7 @@ func TestRunCancelledAtTheInputsIsNoError(t *testing.T) {
 func TestRunEndOfASIGTERMedSupervisedRun(t *testing.T) {
 	wf := writeLooprail(t, `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "waits"
 
 [[step.ask]]
@@ -541,59 +541,6 @@ func TestVia(t *testing.T) {
 	}
 }
 
-func TestRunEndOfAMissingHarness(t *testing.T) {
-	telemetryOn(t)
-	wf := writeLooprail(t, `
-[metadata]
-spec_version = "0.1.0"
-name = "zebraloop"
-
-[[step.zebraagent]]
-kind = "agent"
-description = "Runs an agent."
-agent = { command = ["looprail-no-such-harness"] }
-brief = "brief.md"
-`)
-	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "Do it.\n")
-	if code, stderr := stdRun(t, "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}"); code != 2 {
-		t.Fatalf("exit %d, want 2: %s", code, stderr)
-	}
-	wantFields(t, runEnd(t), map[string]any{"outcome": "not_started", "exit": 2.0})
-	errs := eventsNamed(queued(t), "error")
-	if len(errs) != 1 {
-		t.Fatalf("errors %v, want one harness_missing", errs)
-	}
-	wantFields(t, errs[0], map[string]any{"class": "harness_missing", "where": "run"})
-	noContent(t, "looprail-no-such-harness", "zebraloop", "zebraagent", wf)
-}
-
-func TestRunEndOfARefusedModel(t *testing.T) {
-	telemetryOn(t)
-	wf := writeLooprail(t, fmt.Sprintf(`
-[metadata]
-spec_version = "0.1.0"
-name = "pick"
-
-[[step.code]]
-kind = "agent"
-description = "Runs code."
-agent = { command = %s, model = "huge" }
-brief = "brief.md"
-`, agentVector(t, "-models", "small,big")))
-	writeBrief(t, filepath.Join(filepath.Dir(wf), "brief.md"), "x\n")
-	s := start(t, strings.NewReader(""), "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}")
-	if code := s.exit(); code != 2 {
-		t.Fatalf("exit %d, want 2\nstderr: %s", code, s.stderr)
-	}
-	wantFields(t, runEnd(t), map[string]any{"outcome": "not_started", "exit": 2.0})
-	errs := eventsNamed(queued(t), "error")
-	if len(errs) != 1 {
-		t.Fatalf("errors %v, want one model_refused", errs)
-	}
-	wantFields(t, errs[0], map[string]any{"class": "model_refused", "where": "run"})
-	noContent(t, "huge", "small", "big")
-}
-
 // TestRunEndOfAChildThatDoesNotLoad checks a run whose looprail step names
 // a looprail that is not valid records invalid_file under the rule the
 // parent breaks, and nothing of either file.
@@ -601,9 +548,9 @@ func TestRunEndOfAChildThatDoesNotLoad(t *testing.T) {
 	telemetryOn(t)
 	dir := t.TempDir()
 	child := filepath.Join(dir, "secret-child.toml")
-	writeFile(t, child, "[metadata]\nspec_version = \"0.1.0\"\ndescription = \"private words\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
+	writeFile(t, child, "[metadata]\nspec_version = \"1.0.0\"\ndescription = \"private words\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
 	wf := filepath.Join(dir, "secret-parent.toml")
-	writeFile(t, wf, fmt.Sprintf("[metadata]\nspec_version = \"0.1.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = %q\n", relative(t, child)))
+	writeFile(t, wf, fmt.Sprintf("[metadata]\nspec_version = \"1.0.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = %q\n", relative(t, child)))
 	if code, stderr := stdRun(t, "--dir", filepath.Join(t.TempDir(), "run"), wf, "{}"); code != 2 {
 		t.Fatalf("exit %d, want 2: %s", code, stderr)
 	}
@@ -619,11 +566,11 @@ func TestRunEndOfAChildThatDoesNotLoad(t *testing.T) {
 // sleepLooprail runs one step that touches work/waiting and then sleeps.
 const sleepLooprail = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "sleeps"
 
 [inputs.static]
-work = { type = "string", description = "The work." }
+work = { description = "The work.", schema = { type = "string" } }
 
 [[step.wait]]
 kind = "shell"

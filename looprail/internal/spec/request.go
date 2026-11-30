@@ -184,14 +184,14 @@ func RenderValue(value any, r tmpl.Resolver) (any, error) {
 	return value, nil
 }
 
-func envRef(sc scope, p []string) (*Decl, error) {
+func envRef(sc scope, p []string) (*Declaration, error) {
 	switch {
 	case !sc.env:
 		return nil, ruleEnvPlace.Err()
 	case len(p) != 2 || !envName.MatchString(p[1]):
 		return nil, ruleEnvForm.Err()
 	}
-	return &Decl{Type: "string"}, nil
+	return typeDecl("string"), nil
 }
 
 // RenderText renders a string as a template, as plain text.

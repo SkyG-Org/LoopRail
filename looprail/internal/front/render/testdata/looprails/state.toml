@@ -1,5 +1,5 @@
 [metadata]
-spec_version = "0.5.0"
+spec_version = "1.0.0"
 name = "ship-tickets"
 description = "Takes the open billing tickets to merged pull requests: plans them, runs single-ticket on each at once, and merges what passed."
 
@@ -7,27 +7,32 @@ description = "Takes the open billing tickets to merged pull requests: plans the
 max_parallel = 8
 
 [state.phase]
-type = "enum"
 description = "Where the run is."
-values = ["plan", "build", "merge", "done"]
+schema = { type = "string", enum = ["plan", "build", "merge", "done"] }
 default = "plan"
 
 [state.merged]
-type = "int"
 description = "How many pull requests are merged."
+schema = { type = "integer" }
 
 [state.open_tickets]
-type = "list"
 description = "The tickets not yet merged."
-items = { id = { type = "string" }, title = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["id", "title"],
+    properties = { id = { type = "string" }, title = { type = "string" } }
+  }
+}
 
 [state.blocked]
-type = "bool"
 description = "Whether a ticket waits on something outside the run."
+schema = { type = "boolean" }
 
 [state.summary]
-type = "string"
 description = "One line on how the run ended."
+schema = { type = "string" }
 
 [[step.plan]]
 kind = "shell"

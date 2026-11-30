@@ -4,86 +4,67 @@
 
 The `[operator]` table: its agent, its `stuck_after` and its budget. Every rule is in the [index of load rules](README.md).
 
-<a id="operator-agent-required"></a>**`operator-agent-required`**: `[operator]` has no `agent`. This file fails with `operator.agent: is required; the operator runs on an agent, inline or { name = "<agent>" }`:
+<a id="operator-agent-required"></a>**`operator-agent-required`**: `[operator]` has no `agent`. Adding this to the end of the [base file](README.md#base-file) fails with `operator.agent: is required; the operator runs on a named agent, { name = "<agent>" }`:
 
 ```toml
-[metadata]
-spec_version = "0.3.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [operator]
 stuck_after = "30m"
 ```
 
-<a id="operator-budget-low"></a>**`operator-budget-low`**: A field of `[operator.budget]` is below 1. This file fails with `operator.budget.max_turn_seconds: 0 is below 1`:
+<a id="operator-budget-low"></a>**`operator-budget-low`**: A field of `[operator.budget]` is below 1. Adding this to the end of the [base file](README.md#base-file) fails with `operator.budget.max_turn_seconds: 0 is below 1`:
 
 ```toml
-[metadata]
-spec_version = "0.3.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [operator]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "watcher"
 }
 [operator.budget]
 max_turn_seconds = 0
+[agents.watcher]
+lifetime = "step"
+[[agents.watcher.llm]]
+provider = "claude"
 ```
 
-This file fails with `operator.budget.max_tokens_per_investigation: -5 is below 1`:
+Adding this to the end of the [base file](README.md#base-file) fails with `operator.budget.max_tokens_per_investigation: -5 is below 1`:
 
 ```toml
-[metadata]
-spec_version = "0.3.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [operator]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "watcher"
 }
 [operator.budget]
 max_tokens_per_investigation = -5
+[agents.watcher]
+lifetime = "step"
+[[agents.watcher.llm]]
+provider = "claude"
 ```
 
-<a id="operator-stuck-after"></a>**`operator-stuck-after`**: The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`. This file fails with `operator.stuck_after: "0s" is not a duration above zero, such as 30m or 2h`:
+<a id="operator-stuck-after"></a>**`operator-stuck-after`**: The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`. Adding this to the end of the [base file](README.md#base-file) fails with `operator.stuck_after: "0s" is not a duration above zero, such as 30m or 2h`:
 
 ```toml
-[metadata]
-spec_version = "0.3.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [operator]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "watcher"
 }
 stuck_after = "0s"
+[agents.watcher]
+lifetime = "step"
+[[agents.watcher.llm]]
+provider = "claude"
 ```
 
-This file fails with `operator.stuck_after: "unlimited" is not a duration above zero, such as 30m or 2h`:
+Adding this to the end of the [base file](README.md#base-file) fails with `operator.stuck_after: "unlimited" is not a duration above zero, such as 30m or 2h`:
 
 ```toml
-[metadata]
-spec_version = "0.3.0"
-name = "x"
-[[step.a]]
-kind = "shell"
-description = "Runs a."
-run = ["true"]
 [operator]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "watcher"
 }
 stuck_after = "unlimited"
+[agents.watcher]
+lifetime = "step"
+[[agents.watcher.llm]]
+provider = "claude"
 ```

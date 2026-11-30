@@ -5,21 +5,19 @@
 [metadata]
 name = "single_ticket_wave"
 description = "Takes one open GitHub issue that is too big for one coder: scopes it into waves of sub-issues under it, opens a ticket branch and a draft pull request for it, runs the waves into that branch, merges main into it and fixes what breaks, then merges the pull request, the only one that closes the issue, and removes the worktree."
-spec_version = "0.6.0"
+spec_version = "1.0.0"
 
 [config]
 enable_nix = true
 
 [inputs.static]
 issue = {
-  type = "int",
   description = "The number of the open GitHub issue to scope into waves and implement. It stays open until the ticket branch's pull request is merged.",
-  min = 1
+  schema = { type = "integer", minimum = 1 }
 }
 worktrees_root = {
-  type = "string",
   description = "The folder the worktrees live in, relative to the main checkout.",
-  min_length = 1,
+  schema = { type = "string", minLength = 1 },
   default = ".worktrees"
 }
 
@@ -54,17 +52,23 @@ agent = { name = "operator" }
 # ===============
 #
 [state.feedback]
-type = "list"
 description = "What the coder must fix in the last merge of origin/main into the ticket branch, each with a title and a body; empty once the merge is committed."
-items = { title = { type = "string" }, body = { type = "string" } }
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
 
 [state.waves]
-type = "list"
 description = "The task issues plan-waves filed, one string, commas between tasks and semicolons between waves, such as 16,17;19,20,21."
+schema = { type = "array" }
 
 [state.open_left]
-type = "list"
 description = "How many tickets wave-tickets left unmerged into the ticket branch, one number; 0 when every wave landed."
+schema = { type = "array" }
 
 # ===============
 # Actual Loop
@@ -78,12 +82,18 @@ run = [
 ]
 outputs = {
   items = {
-    type = "list",
     description = "One item with the issue, create_issue and the parent, which plan-waves takes as inputs.",
-    items = {
-      issue = { type = "int" },
-      create_issue = { type = "bool" },
-      parent = { type = "int" }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["issue", "create_issue", "parent"],
+        properties = {
+          issue = { type = "integer" },
+          create_issue = { type = "boolean" },
+          parent = { type = "integer" }
+        }
+      }
     }
   }
 }
@@ -104,41 +114,42 @@ run = [
   "looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} --prefix ticket > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
-  issue = { type = "int", description = "The issue's number." },
+  issue = { description = "The issue's number.", schema = { type = "integer" } },
   title = {
-    type = "string",
     description = "The issue's title.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   area = {
-    type = "string",
     description = "The issue's area, from its area label, else repo-quality.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   branch = {
-    type = "string",
     description = "The ticket branch, ticket/<issue>/<slug>.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   worktree = {
-    type = "string",
     description = "The ticket branch's worktree, relative to the main checkout.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   task = {
-    type = "string",
     description = "The issue with its comments, as the task.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   },
   items = {
-    type = "list",
     description = "One item with the task, the worktree and the merge_main commit message, which the looprail steps take as inputs.",
-    items = {
-      task = { type = "string" },
-      worktree = { type = "string" },
-      merge_main = { type = "string" },
-      base = { type = "string" },
-      remote = { type = "string" }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "merge_main", "base", "remote"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          merge_main = { type = "string" },
+          base = { type = "string" },
+          remote = { type = "string" }
+        }
+      }
     }
   }
 }
@@ -161,9 +172,8 @@ run = [
 ]
 outputs = {
   url = {
-    type = "string",
     description = "The draft pull request's URL.",
-    min_length = 1
+    schema = { type = "string", minLength = 1 }
   }
 }
 
@@ -176,12 +186,18 @@ run = [
 ]
 outputs = {
   items = {
-    type = "list",
     description = "One item with the waves, the worktrees folder and the base, which wave-tickets takes as inputs.",
-    items = {
-      waves = { type = "string" },
-      worktrees_root = { type = "string" },
-      base = { type = "string" }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["waves", "worktrees_root", "base"],
+        properties = {
+          waves = { type = "string" },
+          worktrees_root = { type = "string" },
+          base = { type = "string" }
+        }
+      }
     }
   }
 }
@@ -234,12 +250,18 @@ run = [
 ]
 outputs = {
   items = {
-    type = "list",
     description = "One item with the task, the worktree and the merge's feedback, which implement takes as inputs; empty when the merge left none.",
-    items = {
-      task = { type = "string" },
-      worktree = { type = "string" },
-      feedback = { type = "string" }
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "feedback"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          feedback = { type = "string" }
+        }
+      }
     }
   }
 }

@@ -15,9 +15,9 @@ A template is text with references in `{{ }}`. Each `{{ }}` holds one reference,
 | `{{ inputs.<name> }}` | A static or derived input. |
 | `{{ steps.<name>.outputs.<output> }}` | One output of a step. |
 | `{{ steps.<name>.outputs }}` | A for_each step's entries: a list. |
-| `{{ steps.<name>.status }}` | One of `pending`, `running`, `passed`, `failed` or `skipped`. |
-| `{{ steps.<name>.loops }}` | How many times the step has run, from 1. |
-| `{{ steps.<name>.accepted }}` | Whether a gate passed. |
+| `{{ steps.<name>.status }}` | One of `pending`, `running`, `passed`, `failed` or `skipped`: `{ enum = ["pending", "running", "passed", "failed", "skipped"] }`. |
+| `{{ steps.<name>.loops }}` | How many times the step has run, from 1: `{ type = "integer" }`. |
+| `{{ steps.<name>.accepted }}` | Whether a gate passed: `{ type = "boolean" }`. |
 | `{{ state.<name> }}` | A value of the run's state, as the step saw it when it started. It always has a value. See [State](state.md). |
 | `{{ each }}` and `{{ each.<field> }}` | The item of a for_each step, and one of its fields. |
 | `{{ outputs.<output> }}` | An output of the step it is written on, only in a value of its `state_update`. See [State from outputs](state.md#state-from-outputs). |
@@ -36,7 +36,7 @@ A template is text with references in `{{ }}`. Each `{{ }}` holds one reference,
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "refs"
 
 [[step.a]]
@@ -46,8 +46,8 @@ run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = {
-  type = "int",
-  description = "The n."
+  description = "The n.",
+  schema = { type = "integer" }
 }
 
 [[step.b]]
@@ -64,7 +64,7 @@ step.b.run[0]: {{ steps.a.outputs.n }}: step "a" is not reachable through needs,
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "refs"
 
 [[step.a]]
@@ -96,7 +96,7 @@ step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has
 
 - **Comparing.** Numbers compare by value. Values of different types are never equal.
 - **Types.** Comparing two known, different types fails at load. So does a known non-boolean with `!`, `&&` or `||`.
-- **Enums.** Comparing an enum with a string that is not one of its values fails at load. Enums are an enum input or output, a `choice` question and a step's `status`.
+- **Enums.** Comparing an enum with a string that is not one of its values fails at load. A value is an enum when its schema has `enum` or `const`: an input, an output or a state entry that has one, a `choice` question and a step's `status`.
 - **No value.** A reference with no value equals nothing: `==` is false, `!=` true.
 - **With for_each,** `when` is checked per item. Items where it is false are skipped. A step with every item skipped, or an empty list, is skipped.
 
@@ -104,14 +104,13 @@ step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "when"
 
 [inputs.static]
 mode = {
-  type = "enum",
   description = "The mode.",
-  values = ["fast", "full"],
+  schema = { type = "string", enum = ["fast", "full"] },
   default = "full"
 }
 
@@ -133,14 +132,13 @@ run = ["echo done"]
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "when"
 
 [inputs.static]
 mode = {
-  type = "enum",
   description = "The mode.",
-  values = ["fast", "full"]
+  schema = { type = "string", enum = ["fast", "full"] }
 }
 
 [[step.report]]
@@ -158,13 +156,13 @@ step.report.when: "quick" is not one of the values of inputs.mode (fast, full)
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "when"
 
 [inputs.static]
 n = {
-  type = "int",
-  description = "The n."
+  description = "The n.",
+  schema = { type = "integer" }
 }
 
 [[step.report]]
@@ -180,7 +178,7 @@ step.report.when: == compares a number with a string
 
 ## for_each
 
-`for_each` is one reference to a list: a `list` output, or another for_each step's `steps.<name>.outputs`.
+`for_each` is one reference to a list: an `array` output, or another for_each step's `steps.<name>.outputs`.
 
 - **Running.** Once per item, all at the same time, each taking its own slot of the [limits](limits.md), in item order.
 - **The item.** `{{ each }}`, with `{{ each.<field> }}` for one field.
@@ -189,15 +187,15 @@ step.report.when: == compares a number with a string
 
 `each.<field>` is checked at load when the items' shape is known.
 
-- **The shape** is the `items` of a `list` output. For a for_each step's entries, it is the source's item fields plus the step's own outputs.
+- **The shape** is the `properties` of the `items` of an `array` output. For a for_each step's entries, it is the source's item fields plus the step's own outputs.
 - **Known shape.** A field it does not name fails, naming the fields it has. `when` checks against the field's type.
-- **Unknown shape,** when a list on the way has no `items`. A named field is still typed, and any other field is accepted at load. An item without the field has no value at run time.
+- **Unknown shape,** when a list on the way has no `items` with `properties`. A named field is still typed, and any other field is accepted at load. An item without the field has no value at run time.
 
 <a id="example-for-each-field"></a>**When the items declare their fields, `each.<field>` is checked at load.** (`for-each-field`) Fails to load, breaking [`no-such-item-field`](rules/for-each.md#no-such-item-field):
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 
 [[step.list]]
@@ -207,12 +205,10 @@ run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = {
-  type = "list",
   description = "The files.",
-  items = {
-    path = {
-      type = "string"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
   }
 }
 
@@ -232,7 +228,7 @@ step.lint.run[0]: {{ each.name }}: the items have no field "name" (they have pat
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 
 [[step.list]]
@@ -242,12 +238,10 @@ run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = {
-  type = "list",
   description = "The files.",
-  items = {
-    path = {
-      type = "string"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
   }
 }
 
@@ -260,8 +254,8 @@ run = ["wc -l < {{ each.path }} | sed 's/^/lines=/' >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 lines = {
-  type = "int",
-  description = "The lines."
+  description = "The lines.",
+  schema = { type = "integer" }
 }
 
 [[step.big]]

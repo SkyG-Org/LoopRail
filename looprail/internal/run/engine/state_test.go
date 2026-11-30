@@ -21,22 +21,24 @@ import (
 
 const stateDecls = `
 [state.errors]
-type = "list"
 description = "The open errors."
-items = { file = { type = "string" } }
+schema = {
+  type = "array",
+  items = { type = "object", required = ["file"], properties = { file = { type = "string" } } }
+}
 
 [state.passes]
-type = "int"
 description = "How many checks ran."
+schema = { type = "integer" }
 
 [state.ready]
-type = "bool"
 description = "Whether the work is ready."
+schema = { type = "boolean" }
 `
 
 func loadState(t *testing.T, text string) *spec.File {
 	t.Helper()
-	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"0.5.0\"\nname = \"t\"\n"+stateDecls+text), spec.Source{Dir: t.TempDir()})
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+stateDecls+text), spec.Source{Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +194,7 @@ func TestAChangeThatBreaksTheDeclarationChangesNothing(t *testing.T) {
 	if code := e.Run(context.Background()); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	for i, want := range []string{`state errors is a list: "oops" is not a list`, "state errors is a list: item 0 has no file", "state passes is an int, and only a list takes append", "state nope is not declared"} {
+	for i, want := range []string{`state errors is an array: "oops" is not an array`, "state errors is an array: [0]: has no file", "state passes is a whole number, and only a list takes append", "state nope is not declared"} {
 		if errs[i] == nil || !strings.Contains(errs[i].Error(), want) {
 			t.Errorf("change %d: %v, want %q", i, errs[i], want)
 		}
@@ -338,7 +340,7 @@ func readStartState(t *testing.T, dir, rel string) map[string]any {
 }
 
 func TestEachUnitKeepsTheStateItStartedWith(t *testing.T) {
-	f := loadState(t, shell("a", "[step.a.outputs]\nlist = { type = \"list\", description = \"The list.\" }")+
+	f := loadState(t, shell("a", "[step.a.outputs]\nlist = { description = \"The list.\", schema = { type = \"array\" } }")+
 		shell("e", "needs = [\"a\"]\nfor_each = \"{{ steps.a.outputs.list }}\""))
 	fk := newFake()
 	fk.fn["a"] = func(_ context.Context, tk *Task, _ int) Result {
@@ -425,7 +427,7 @@ func loadUpdates(t *testing.T, text string) *spec.File {
 	return f
 }
 
-const fileList = `{ type = "list", description = "Files.", items = { file = { type = "string" } } }`
+const fileList = `{ description = "Files.", schema = { type = "array", items = { type = "object", required = ["file"], properties = { file = { type = "string" } } } } }`
 
 // files is a list of the items {file: name}, one per name.
 func files(names ...string) []any {
@@ -489,7 +491,7 @@ func TestAPassingStepPutsItsOutputsInTheState(t *testing.T) {
 [step.check.outputs]
 checks = `+fileList+`
 tests = `+fileList+`
-count = { type = "int", description = "How many ran." }`)+shell("after", `needs = ["check"]`))
+count = { description = "How many ran.", schema = { type = "integer" } }`)+shell("after", `needs = ["check"]`))
 	fk := newFake()
 	fk.fn["check"] = func(context.Context, *Task, int) Result {
 		return Result{Outputs: map[string]any{"checks": files("a.go"), "tests": files("a_test.go"), "count": int64(2)}}
@@ -592,7 +594,7 @@ state_update = { append = [{ errors = "{{ outputs.findings }}" }] }`)+shell("fix
 
 func TestAnUpdateThatBreaksTheStateFailsTheStepAndChangesNothing(t *testing.T) {
 	const update = `state_update = { set = { passes = "{{ outputs.count }}" }, append = [{ errors = "{{ outputs.findings }}" }] }`
-	const count = `count = { type = "int", description = "How many ran." }`
+	const count = `count = { description = "How many ran.", schema = { type = "integer" } }`
 	bad := map[string]any{"count": int64(3), "findings": []any{map[string]any{"line": int64(1)}}}
 
 	t.Run("a gate's rejection", func(t *testing.T) {
@@ -614,7 +616,7 @@ func TestAnUpdateThatBreaksTheStateFailsTheStepAndChangesNothing(t *testing.T) {
 				review = StepState{Status: ev.Status, Outcome: ev.Outcome, Error: ev.Error}
 			}
 		}
-		if review.Status != Failed || review.Outcome != "" || !strings.Contains(review.Error, "step.review.state_update.append[0].errors: state errors is a list: item 0 has no file") {
+		if review.Status != Failed || review.Outcome != "" || !strings.Contains(review.Error, "step.review.state_update.append[0].errors: state errors is an array: [0]: has no file") {
 			t.Errorf("review %+v, want failed, not rejected, naming the update", review)
 		}
 		if h.fake.calls["fix"] != 0 || len(asked) != 1 {
@@ -641,7 +643,7 @@ func TestAnUpdateThatBreaksTheStateFailsTheStepAndChangesNothing(t *testing.T) {
 }
 
 func TestAForEachStepAppendsInItemOrder(t *testing.T) {
-	f := loadUpdates(t, shell("list", "[step.list.outputs]\npackages = { type = \"list\", description = \"The packages.\", items = { path = { type = \"string\" } } }")+
+	f := loadUpdates(t, shell("list", "[step.list.outputs]\npackages = { description = \"The packages.\", schema = { type = \"array\", items = { type = \"object\", required = [\"path\"], properties = { path = { type = \"string\" } } } } }")+
 		shell("lint", `needs = ["list"]
 for_each = "{{ steps.list.outputs.packages }}"
 when = "{{ each.path != 'b' }}"
@@ -767,8 +769,8 @@ state_update = { append = [{ errors = "{{ outputs.findings }}" }] }`
 			if err := writeFile(filepath.Join(dir, "b.md"), "review it"); err != nil {
 				t.Fatal(err)
 			}
-			text := "[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"t\"\n" + stateDecls +
-				"\n[[step.review]]\nkind = \"agent-gate\"\ndescription = \"Reviews.\"\nagent = { command = [\"x\"] }\nbrief = \"b.md\"\naccept = \"accept\"\nfailover = \"agent\"\n" +
+			text := "[metadata]\nspec_version = \"" + spec.Version + "\"\nname = \"t\"\n" + stateDecls + named("step") +
+				"\n[[step.review]]\nkind = \"agent-gate\"\ndescription = \"Reviews.\"\nagent = { name = \"coder\" }\nbrief = \"b.md\"\naccept = \"accept\"\nfailover = \"agent\"\n" +
 				"state_update = { append = [{ errors = \"{{ outputs.findings }}\" }] }\n[step.review.outputs]\nfindings = " + fileList + "\n"
 			f, err := spec.Parse([]byte(text), spec.Source{Dir: dir})
 			if err != nil {

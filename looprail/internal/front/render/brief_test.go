@@ -10,24 +10,28 @@ import (
 )
 
 const briefLooprail = `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "briefs"
+[agents.worker]
+lifetime = "step"
+[[agents.worker.llm]]
+command = ["claude-agent-acp"]
 [[step.none]]
 kind = "agent"
 description = "Has an empty brief."
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "worker" }
 brief = "empty.md"
 [[step.blank]]
 kind = "agent"
 description = "Has a brief of only whitespace."
 needs = ["none"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "worker" }
 brief = "blank.md"
 [[step.real]]
 kind = "agent"
 description = "Has a brief."
 needs = ["blank"]
-agent = { command = ["claude-agent-acp"] }
+agent = { name = "worker" }
 brief = "real.md"
 `
 

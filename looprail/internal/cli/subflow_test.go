@@ -22,6 +22,17 @@ func agentVector(t *testing.T, flags ...string) string {
 	return string(b)
 }
 
+// namedAgent is the table of a named agent whose one llm row starts command,
+// a JSON argv, with a session for one step. A model, when not empty, is the
+// row's. A step names the agent with agent = { name = "<name>" }.
+func namedAgent(name, command, model string) string {
+	text := fmt.Sprintf("\n[agents.%s]\nlifetime = \"step\"\n\n[[agents.%s.llm]]\ncommand = %s\n", name, name, command)
+	if model != "" {
+		text += fmt.Sprintf("model = %q\n", model)
+	}
+	return text
+}
+
 // relative is path as seen from the directory the test runs in, which is
 // where looprail resolves a looprail step's looprail.
 func relative(t *testing.T, path string) string {
@@ -53,31 +64,32 @@ func TestLooprailStepForEachWithOverride(t *testing.T) {
 	work := t.TempDir()
 	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "change"
 
 [inputs.static]
-slug = { type = "string", description = "The slug." }
-label = { type = "string", description = "The label." }
+slug = { description = "The slug.", schema = { type = "string" } }
+label = { description = "The label.", schema = { type = "string" } }
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = %s, model = "m1" }
+agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 
 [[step.write]]
 kind = "shell"
 description = "Runs write."
 needs = ["code"]
 run = ["echo {{ inputs.slug }}={{ steps.code.outputs.message }} >> %s/results"]
-`, agentVector(t, "-models", "m1", "-reply", `{"message":"first"}`), work))
+%s
+`, work, namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"first"}`), "m1")))
 	wf := writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "batch"
 
 [[step.intake]]
@@ -86,7 +98,7 @@ description = "Runs intake."
 run = ["""echo '{"groups":[{"slug":"a","label":"plain"},{"slug":"b","label":"needs-evidence","extra":1}]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.intake.outputs]
-groups = { type = "list", description = "The groups." }
+groups = { description = "The groups.", schema = { type = "array" } }
 
 [[step.run]]
 kind = "looprail"
@@ -97,14 +109,14 @@ needs = ["intake"]
 
 [[step.run.override]]
 match = { label = "needs-evidence" }
-agent = { command = %s, model = "m2" }
+agent = { name = "second" }
 
 [[step.after]]
 kind = "shell"
 description = "Runs after."
 needs = ["run"]
 run = ["true"]
-`, child, agentVector(t, "-models", "m1,m2", "-reply", `{"message":"second"}`)))
+%s`, child, namedAgent("second", agentVector(t, "-models", "m1,m2", "-reply", `{"message":"second"}`), "m2")))
 	dir := filepath.Join(t.TempDir(), "run")
 	s := start(t, nil, "run", "--std", "--dir", dir, wf, "{}")
 	if code := s.exit(); code != 0 {
@@ -132,11 +144,11 @@ func TestLooprailStepSharesLimitsAcrossTheRun(t *testing.T) {
 	work := t.TempDir()
 	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [inputs.static]
-item = { type = "int", description = "The item." }
+item = { description = "The item.", schema = { type = "integer" } }
 
 [limits.shell]
 max_parallel = 1
@@ -148,7 +160,7 @@ run = ["mkdir %[1]s/lock || exit 9; sleep 0.2; rmdir %[1]s/lock; echo {{ inputs.
 `, work))
 	wf := writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [[step.list]]
@@ -157,7 +169,7 @@ description = "Runs list."
 run = ["""echo '{"items":[1,2,3,4]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.list.outputs]
-items = { type = "list", description = "The items." }
+items = { description = "The items.", schema = { type = "array" } }
 
 [[step.run]]
 kind = "looprail"
@@ -179,7 +191,7 @@ func TestLooprailStepContinuesOnItsOwnRecord(t *testing.T) {
 	work := t.TempDir()
 	child := writeChild(t, t.TempDir(), fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.steps]]
@@ -192,7 +204,7 @@ run = [
 `, work))
 	sp := stopped{wf: writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [[step.first]]
@@ -226,7 +238,7 @@ func TestLooprailStepChildIsValidatedFirst(t *testing.T) {
 	work := t.TempDir()
 	child := writeChild(t, t.TempDir(), `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [[step.x]]
@@ -237,7 +249,7 @@ needs = ["nothing"]
 `)
 	wf := writeLooprail(t, fmt.Sprintf(`
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [[step.first]]

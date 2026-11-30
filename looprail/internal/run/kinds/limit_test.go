@@ -43,7 +43,7 @@ brief = "brief.md"
 on_fail = "code"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 
 [[step.again]]
 kind = "agent"
@@ -53,7 +53,7 @@ brief = "brief.md"
 needs = ["code"]
 
 [step.again.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 
 [[step.review]]
 kind = "agent"
@@ -63,7 +63,7 @@ brief = "brief.md"
 needs = ["again"]
 
 [step.review.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 `
 
 func limitFile() string {
@@ -197,7 +197,7 @@ agent = { name = "coder" }
 brief = "brief.md"
 
 [step.code.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 
 [[step.review]]
 kind = "agent"
@@ -207,7 +207,7 @@ brief = "brief.md"
 needs = ["code"]
 
 [step.review.outputs]
-notes = { type = "string", description = "The notes." }
+notes = { description = "The notes.", schema = { type = "string" } }
 
 [[step.again]]
 kind = "agent"
@@ -217,7 +217,7 @@ brief = "brief.md"
 needs = ["review"]
 
 [step.again.outputs]
-message = { type = "string", description = "The message." }
+message = { description = "The message.", schema = { type = "string" } }
 `
 
 const limitMessage = "You've hit your limit · resets 5pm (UTC)"
@@ -308,7 +308,7 @@ func (c *fakeSession) Prompt(_ context.Context, text string) (harness.Turn, erro
 	}
 	fields := map[string]string{}
 	for _, line := range strings.Split(text, "\n") {
-		if name, _, ok := strings.Cut(line, ": a string"); ok && strings.HasPrefix(name, "- ") {
+		if name, schema, ok := strings.Cut(line, ": matches the JSON Schema "); ok && strings.HasPrefix(name, "- ") && strings.Contains(schema, `"type":"string"`) {
 			fields[name[2:]] = c.name
 		}
 	}
@@ -354,8 +354,6 @@ func TestTheRowsAnAgentTries(t *testing.T) {
 	limited := map[string]rowScript{"claude": {limit: true}, "codex": {limit: true}}
 	claudeLimited := map[string]rowScript{"claude": {limit: true}, "codex": {}}
 	claude := func(model string) string { return fmt.Sprintf(claudeRows, model) + namedCode }
-	notOffered := strings.Replace(codeStep, `model = "big"`, `model = "huge"`, 1)
-	offersBig := map[string]rowScript{"code": {offered: []string{"small", "big"}}}
 	pinEnv := strings.Replace(namedCode, `brief = "brief.md"`, "brief = \"brief.md\"\nenv = { ANTHROPIC_DEFAULT_OPUS_MODEL = \"claude-opus-5-1\" }", 1)
 	for _, c := range []struct {
 		name    string
@@ -526,7 +524,7 @@ func TestTheRowsAnAgentTries(t *testing.T) {
 		},
 	}, {
 		name:  "a failover starts a new session told the failure",
-		text:  strings.Replace(strings.Replace(codeStep, `, model = "big"`, "", 1), `brief = "brief.md"`, "brief = \"brief.md\"\nfailover = \"agent\"", 1),
+		text:  strings.Replace(strings.Replace(codeStep, "model = \"big\"\n", "", 1), `brief = "brief.md"`, "brief = \"brief.md\"\nfailover = \"agent\"", 1),
 		rows:  map[string]rowScript{"code": {reply: "not json", failoverReply: `{"message":"second try"}`}},
 		tried: []string{"code", "code"},
 		check: func(t *testing.T, r agentRun, f *fakeRows) {
@@ -536,36 +534,6 @@ func TestTheRowsAnAgentTries(t *testing.T) {
 			last := r.prompts[len(r.prompts)-1]
 			if len(r.prompts) != 2+jsonFixes || !strings.HasPrefix(last, "Fix issue 7.") || !strings.Contains(last, "does not end with a JSON object") {
 				t.Errorf("prompts %q", r.prompts)
-			}
-		},
-	}, {
-		name: "a model not offered asks for another",
-		text: notOffered, rows: offersBig, answers: []string{"big"},
-		tried: []string{"code huge", "code big"},
-		check: func(t *testing.T, r agentRun, f *fakeRows) {
-			if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || st.Outputs["message"] != "code" {
-				t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
-			}
-			if len(r.asks) != 1 || r.asks[0].Step != "code" || !strings.Contains(r.asks[0].Ask, `"huge"`) || !strings.Contains(r.asks[0].Ask, "small, big") {
-				t.Errorf("asks %+v", r.asks)
-			}
-		},
-	}, {
-		name: "a model not offered and stop fails the step",
-		text: notOffered, rows: offersBig, answers: []string{"stop"},
-		tried: []string{"code huge"},
-		check: func(t *testing.T, r agentRun, f *fakeRows) {
-			if st := r.st.get("code"); r.code != 1 || st.Status != engine.Failed || !strings.Contains(st.Error, "model huge is not offered") {
-				t.Errorf("exit %d, %+v", r.code, st)
-			}
-		},
-	}, {
-		name: "a second model not offered asks again",
-		text: notOffered, rows: offersBig, answers: []string{"enormous", "big"},
-		tried: []string{"code huge", "code enormous", "code big"},
-		check: func(t *testing.T, r agentRun, f *fakeRows) {
-			if st := r.st.get("code"); r.code != 0 || st.Status != engine.Passed || len(r.asks) != 2 {
-				t.Errorf("exit %d, %+v, %d asks", r.code, st, len(r.asks))
 			}
 		},
 	}, {

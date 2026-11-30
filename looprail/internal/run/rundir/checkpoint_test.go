@@ -95,22 +95,44 @@ func TestCheckpointRecordsSpecVersions(t *testing.T) {
 	}
 }
 
+// agentA and agentB are the named agents of the briefed looprails: each lives for a
+// step and has one llm row. The parent and its children define a shared name alike.
+const (
+	agentA = `
+[agents.a]
+lifetime = "step"
+
+[[agents.a.llm]]
+command = ["a"]
+model = "m1"
+`
+	agentB = `
+[agents.b]
+lifetime = "step"
+
+[[agents.b.llm]]
+command = ["b"]
+model = "m2"
+`
+	agentsAB = agentA + agentB
+)
+
 const briefedParent = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["a"], model = "m1" }
+agent = { name = "a" }
 brief = "main.md"
 
 [[step.fix]]
 kind = "agent"
 description = "Runs fix."
 needs = ["code"]
-agent = { command = ["a"], model = "m1" }
+agent = { name = "a" }
 brief = "failover.md"
 failover = "agent"
 
@@ -120,7 +142,7 @@ description = "Runs slugs."
 run = ["""echo '{"items":[{"slug":"x"}]}' > $LOOPRAIL_OUTPUTS"""]
 
 [step.slugs.outputs]
-items = { type = "list", description = "The items." }
+items = { description = "The items.", schema = { type = "array" } }
 
 [[step.plain]]
 kind = "looprail"
@@ -138,23 +160,23 @@ needs = ["slugs"]
 
 [[step.over.override]]
 match = { slug = "x" }
-agent = { command = ["b"], model = "m2" }
-`
+agent = { name = "b" }
+` + agentsAB
 
 const briefedChild = `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 
 [inputs.static]
-slug = { type = "string", description = "The slug." }
+slug = { description = "The slug.", schema = { type = "string" } }
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
-agent = { command = ["a"], model = "m1" }
+agent = { name = "a" }
 brief = "brief.md"
-`
+` + agentA
 
 func TestHeadRecordsEveryBrief(t *testing.T) {
 	dir := t.TempDir()

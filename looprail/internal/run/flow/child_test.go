@@ -71,26 +71,32 @@ func TestChildRunsShowTheirOutputsAndInputs(t *testing.T) {
 		return path
 	}
 	write("child.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 [inputs.static]
-ticket = { type = "int", description = "The ticket." }
+ticket = { description = "The ticket.", schema = { type = "integer" } }
 [[step.probe]]
 kind = "shell"
 description = "Probes."
 run = ["printf '{\"verdict\":\"fine %s\"}' {{ inputs.ticket }} > \"$LOOPRAIL_OUTPUTS\""]
 [step.probe.outputs]
-verdict = { type = "string", description = "What it found." }
+verdict = { description = "What it found.", schema = { type = "string" } }
 `)
 	parent := write("parent.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.list]]
 kind = "shell"
 description = "Lists the tickets."
 run = ["printf '{\"items\":[{\"ticket\":7},{\"ticket\":8}]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-items = { type = "list", description = "The tickets.", items = { ticket = { type = "int" } } }
+items = {
+  description = "The tickets.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["ticket"], properties = { ticket = { type = "integer" } } }
+  }
+}
 [[step.w]]
 kind = "looprail"
 description = "Runs the child on each ticket."
@@ -187,7 +193,7 @@ func TestNestedLooprailsShareTheItemsSessions(t *testing.T) {
 	}
 	write("brief.md", "Do it.\n")
 	write("code-loop.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "code-loop"
 [agents.helper]
 lifetime = "item"
@@ -206,10 +212,10 @@ agent = { name = "helper" }
 brief = "brief.md"
 `)
 	write("ticket.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ticket"
 [inputs.static]
-ticket = { type = "int", description = "The ticket." }
+ticket = { description = "The ticket.", schema = { type = "integer" } }
 [[step.plan]]
 kind = "agent"
 description = "Plans."
@@ -222,7 +228,7 @@ needs = ["plan"]
 looprail = "code-loop.toml"
 `)
 	parent := write("parent.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [agents.coder]
 lifetime = "item"
@@ -233,7 +239,13 @@ kind = "shell"
 description = "Lists the tickets."
 run = ["printf '{\"items\":[{\"ticket\":7},{\"ticket\":8}]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-items = { type = "list", description = "The tickets.", items = { ticket = { type = "int" } } }
+items = {
+  description = "The tickets.",
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["ticket"], properties = { ticket = { type = "integer" } } }
+  }
+}
 [[step.w]]
 kind = "looprail"
 description = "Runs each ticket."
@@ -296,7 +308,7 @@ func TestARecordObserverHearsTheChildRunsWithTheirPrefix(t *testing.T) {
 		return path
 	}
 	write("child.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 [[step.probe]]
 kind = "shell"
@@ -304,14 +316,14 @@ description = "Probes."
 run = ["true"]
 `)
 	parent := write("parent.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.list]]
 kind = "shell"
 description = "Lists the tickets."
 run = ["printf '{\"items\":[1,2]}' > \"$LOOPRAIL_OUTPUTS\""]
 [step.list.outputs]
-items = { type = "list", description = "The tickets." }
+items = { description = "The tickets.", schema = { type = "array" } }
 [[step.w]]
 kind = "looprail"
 description = "Runs the child on each ticket."
@@ -375,7 +387,7 @@ func TestEachLoopOfALooprailStepCarriesItsLoop(t *testing.T) {
 		return path
 	}
 	write("child.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "child"
 [[step.probe]]
 kind = "shell"
@@ -383,7 +395,7 @@ description = "Probes."
 run = ["true"]
 `)
 	parent := write("parent.toml", `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "parent"
 [[step.w]]
 kind = "looprail"

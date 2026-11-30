@@ -29,8 +29,7 @@ func KindPlace(kind string) string { return "kind:" + kind }
 var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	1:  {"metadata", "metadata.spec_version", "metadata.name", "metadata.description"},
 	3:  {"config", "config.enable_nix"},
-	4:  {"inputs", "inputs.static", "inputs.derived", "input.type", "input.description", "input.items"},
-	5:  {"decl.default", "decl.values", "decl.min_length", "decl.max_length", "decl.min", "decl.max", "decl.items", "item.type", "item.description", "item.default"},
+	4:  {"inputs", "inputs.static", "inputs.derived", "input.description", "input.default"},
 	6:  {"step", "step.kind", "step.description", "step.needs", "step.cwd", "step.env", "step.provider"},
 	7:  {KindPlace(KindAgent), "step.idle_limit"},
 	8:  {KindPlace(KindShell), "step.run"},
@@ -47,12 +46,12 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	15: {KindPlace(KindLooprail), "step.looprail", "step.override", "override.match", "override.agent"},
 	16: {
 		"agents", "harnesses", "step.agent", "step.brief",
-		"agent.name", "agent.provider", "agent.command", "agent.model", "agent.lifetime",
+		"agent.name", "agent.lifetime",
 		"named-agent.lifetime", "named-agent.llm",
-		"llm.provider", "llm.model", "llm.endpoint", "llm.auth_env", "llm.command", "llm.config",
+		"llm.provider", "llm.model", "llm.command", "llm.config",
 		"harness.command",
 	},
-	17: {"step.outputs", "output.type", "output.description", "output.default"},
+	17: {"step.outputs", "output.description", "output.default"},
 	19: {"step.when"},
 	20: {"step.for_each"},
 	22: {"step.on_fail", "step.failover", "step.max_loops", "step.max_retries"},
@@ -67,11 +66,13 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 }, "0.4.0": {
 	26: {"step.timeout", "step.retries", "step.retry_delay"},
 }, "0.5.0": {
-	29: {"state", "state-value.type", "state-value.description", "state-value.default"},
+	29: {"state", "state-value.description", "state-value.default"},
 }, "0.6.0": {
 	32: {"step.state_update", "state-update.set", "state-update.append"},
 }, "0.7.0": {
 	34: {"config.tmpdirs", "tmpdir.max_size", "tmpdir.on_full", "tmpdir.share"},
+}, "1.0.0": {
+	31: {"input.schema", "output.schema", "state-value.schema"},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -109,7 +110,6 @@ var placeTables = map[string]string{
 	"step.override":         "override",
 	"named-agent.llm":       "llm",
 	"decision-model.llm":    "decision-llm",
-	"decl.items":            "item",
 	"override.agent":        "agent",
 	"operator.agent":        "agent",
 	"operator.budget":       "operator-budget",
@@ -118,17 +118,10 @@ var placeTables = map[string]string{
 	"config.tmpdirs":        "tmpdir",
 }
 
-// placeBases are the tables that share the fields of a base table, except
-// those SinceTable keys under the table itself.
-var placeBases = map[string]string{"input": "decl", "output": "decl", "item": "decl", "state-value": "decl"}
-
 func placeIn(table, key string) string {
 	place := key
 	if table != "" {
 		place = table + "." + key
-	}
-	if _, ok := SinceTable[place]; !ok && placeBases[table] != "" {
-		return placeBases[table] + "." + key
 	}
 	return place
 }
@@ -168,6 +161,9 @@ func structOf(t reflect.Type) reflect.Type {
 }
 
 func tomlTag(sf reflect.StructField) string {
+	if sf.Tag.Get("removed") != "" {
+		return ""
+	}
 	tag, _, _ := strings.Cut(sf.Tag.Get("toml"), ",")
 	if tag == "-" || !sf.IsExported() {
 		return ""

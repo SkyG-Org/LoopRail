@@ -9,7 +9,7 @@ var sectionExamples = []example{
 		Title: "The smallest looprail: one shell step.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "hello"
 
 [[step.hello]]
@@ -23,21 +23,18 @@ run = ["echo hello"]
 		Title: "Inputs, a derived input, an agent, a review gate that sends its findings ahead, and a person at the end.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "change"
 description = "One change, coded, reviewed and fixed."
 
 [inputs.static]
 issue = {
-  type = "int",
   description = "The issue.",
-  min = 1
+  schema = { type = "integer", minimum = 1 }
 }
 slug = {
-  type = "string",
   description = "The slug.",
-  min_length = 1,
-  max_length = 40
+  schema = { type = "string", minLength = 1, maxLength = 40 }
 }
 
 [inputs.derived]
@@ -56,17 +53,15 @@ kind = "agent"
 description = "An agent fixes the issue on the branch."
 needs = ["branch"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "opus"
+  name = "claude-opus"
 }
 brief = "briefs/code.md"
 failover = "agent"
 
 [step.code.outputs]
 summary = {
-  type = "string",
   description = "What the agent changed, in a sentence or two.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
 
 [[step.review]]
@@ -74,8 +69,7 @@ kind = "agent-gate"
 description = "An agent reviews the change, and accepts it when nothing needs fixing."
 needs = ["code"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "sonnet"
+  name = "claude-sonnet"
 }
 brief = "briefs/review.md"
 accept = "accept"
@@ -84,14 +78,13 @@ max_loops = 3
 
 [step.review.outputs]
 findings = {
-  type = "list",
   description = "What needs fixing, one item per problem.",
-  items = {
-    title = {
-      type = "string"
-    },
-    body = {
-      type = "string"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["title", "body"],
+      properties = { title = { type = "string" }, body = { type = "string" } }
     }
   }
 }
@@ -102,8 +95,7 @@ description = "An agent fixes one finding."
 needs = ["review"]
 for_each = "{{ steps.review.outputs.findings }}"
 agent = {
-  command = ["claude-agent-acp"],
-  model = "opus"
+  name = "claude-opus"
 }
 brief = "briefs/fix.md"
 
@@ -113,6 +105,20 @@ description = "Asks a person whether to merge."
 needs = ["fix"]
 when = "{{ steps.review.accepted }}"
 ask = "Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}"
+
+[agents.claude-opus]
+lifetime = "step"
+
+[[agents.claude-opus.llm]]
+provider = "claude"
+model = "opus"
+
+[agents.claude-sonnet]
+lifetime = "step"
+
+[[agents.claude-sonnet.llm]]
+provider = "claude"
+model = "sonnet"
 `,
 		Files: map[string]string{
 			"briefs/code.md":   "Fix issue {{ inputs.issue }} on the branch {{ inputs.branch }}.\n",
@@ -125,7 +131,7 @@ ask = "Merge {{ inputs.branch }}? {{ steps.code.outputs.summary }}"
 		Title: "A field the format does not have fails, naming it.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "typo"
 
 [[step.hello]]
@@ -142,7 +148,7 @@ nedes = ["other"]
 		Title: "A name that is not a plain name is quoted in errors and references.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "quoted"
 
 [[step."needs work"]]
@@ -158,37 +164,31 @@ run = []
 		Title: "Each input type, with its bounds. An input with a default is optional.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.static]
 title = {
-  type = "string",
   description = "The pull request's title.",
-  min_length = 1,
-  max_length = 80
+  schema = { type = "string", minLength = 1, maxLength = 80 }
 }
 label = {
-  type = "enum",
   description = "The label the pull request gets.",
-  values = ["bug", "chore"],
+  schema = { type = "string", enum = ["bug", "chore"] },
   default = "bug"
 }
 draft = {
-  type = "bool",
   description = "Whether the pull request opens as a draft.",
+  schema = { type = "boolean" },
   default = false
 }
 issue = {
-  type = "int",
   description = "The number of the issue it fixes.",
-  min = 1
+  schema = { type = "integer", minimum = 1 }
 }
 ratio = {
-  type = "float",
   description = "How much of the work to sample.",
-  min = 0,
-  max = 1,
+  schema = { type = "number", minimum = 0, maximum = 1 },
   default = 0.5
 }
 
@@ -202,17 +202,17 @@ run = ["echo {{ inputs.title }} {{ inputs.branch }} {{ inputs.draft }} {{ inputs
 `,
 	},
 	{
-		Name: "input-list", Section: "inputs", Rule: "type",
-		Title: "An input cannot be a list.",
+		Name: "input-array", Section: "inputs",
+		Title: "An input may be any type, an array among them.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.static]
 issues = {
-  type = "list",
-  description = "The issues."
+  description = "The issues.",
+  schema = { type = "array" }
 }
 
 [[step.show]]
@@ -220,22 +220,64 @@ kind = "shell"
 description = "Runs show."
 run = ["echo {{ inputs.issues }}"]
 `,
-		Err:           `inputs.static.issues.type: "list" is not a type; use one of string, enum, bool, int, float`,
-		SchemaRejects: true,
+	},
+	{
+		Name: "schemas", Section: "types",
+		Title: "An input, a declared output and a state entry, each with a schema. The state entry holds what the old types could not say: a pattern, a list of strings and at most three of them.",
+		TOML: `
+[metadata]
+spec_version = "1.0.0"
+name = "review"
+
+[inputs.static]
+issue = {
+  description = "The issue to fix.",
+  schema = { type = "integer", minimum = 1 }
+}
+mode = {
+  description = "How hard to check.",
+  schema = { type = "string", enum = ["fast", "full"] },
+  default = "fast"
+}
+
+[state.labels]
+description = "The labels the pull request gets, at most three."
+schema = { type = "array", items = { type = "string", pattern = "^[a-z-]+$" }, maxItems = 3, uniqueItems = true }
+
+[[step.review]]
+kind = "shell"
+description = "Reviews the change."
+run = ["echo issue {{ inputs.issue }} {{ inputs.mode }}"]
+
+[step.review.outputs]
+findings = {
+  description = "One item per problem.",
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["title", "line"],
+      properties = {
+        title = { type = "string", minLength = 1 },
+        line = { type = "integer", minimum = 1 }
+      }
+    }
+  }
+}
+`,
 	},
 	{
 		Name: "bad-default", Section: "inputs", Rule: "default",
 		Title: "A default must check out against its declaration.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.static]
 slug = {
-  type = "string",
   description = "The slug.",
-  max_length = 4,
+  schema = { type = "string", maxLength = 4 },
   default = "too long"
 }
 
@@ -244,14 +286,14 @@ kind = "shell"
 description = "Runs show."
 run = ["echo {{ inputs.slug }}"]
 `,
-		Err: `inputs.static.slug.default: "too long" is 8 characters, above max_length 4`,
+		Err: `inputs.static.slug.default: "too long" is 8 characters, above maxLength 4`,
 	},
 	{
 		Name: "derived-from-step", Section: "inputs", Rule: "derived-ref",
 		Title: "A derived input may reference only static inputs.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "inputs"
 
 [inputs.derived]
@@ -269,7 +311,7 @@ run = ["true"]
 		Title: "A step may not set another kind's fields.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.a]]
@@ -286,7 +328,7 @@ ask = "Go on?"
 		Title: "A step must set its kind's fields.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.a]]
@@ -302,7 +344,7 @@ run = ["test -f done"]
 		Title: "An empty list is rejected where the step could never work with one.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.a]]
@@ -319,7 +361,7 @@ accept_exit = []
 		Title: "A decision-model step that gives each open issue a category, for an agent to report on.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "issue-report"
 description = "Fetches open issues, categorises each, and writes a report."
 
@@ -337,17 +379,13 @@ run = ["gh issue list --state open --limit 200 --json number,title,body | jq '{i
 
 [step.fetch.outputs]
 issues = {
-  type = "list",
   description = "The open issues.",
-  items = {
-    number = {
-      type = "int"
-    },
-    title = {
-      type = "string"
-    },
-    body = {
-      type = "string"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["number", "title", "body"],
+      properties = { number = { type = "integer" }, title = { type = "string" }, body = { type = "string" } }
     }
   }
 }
@@ -378,17 +416,22 @@ kind = "agent"
 description = "An agent writes the report from the categorised issues."
 needs = ["categorise"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "sonnet"
+  name = "claude-sonnet"
 }
 brief = "briefs/report.md"
 
 [step.report.outputs]
 report = {
-  type = "string",
   description = "The report, as Markdown.",
-  min_length = 1
+  schema = { type = "string", minLength = 1 }
 }
+
+[agents.claude-sonnet]
+lifetime = "step"
+
+[[agents.claude-sonnet.llm]]
+provider = "claude"
+model = "sonnet"
 `,
 		Files: map[string]string{"briefs/report.md": "{{ steps.categorise.outputs }}\n"},
 	},
@@ -397,7 +440,7 @@ report = {
 		Title: "A human step that offers two answers, and a step that runs only on one of them.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "ship"
 
 [[step.approve]]
@@ -419,21 +462,27 @@ run = ["echo shipping"]
 		Title: "An agent step's `env` is merged over the environment the harness gets.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"],
-  model = "opus"
+  name = "claude-opus"
 }
 brief = "code.md"
 env = {
   ANTHROPIC_BASE_URL = "http://localhost:1985",
   ANTHROPIC_API_KEY = ""
 }
+
+[agents.claude-opus]
+lifetime = "step"
+
+[[agents.claude-opus.llm]]
+provider = "claude"
+model = "opus"
 `,
 		Files: map[string]string{"code.md": "Fix it.\n"},
 	},
@@ -442,14 +491,14 @@ env = {
 		Title: "An agent step that may wait on its background tasks for up to 3 hours with no update, and a review that may wait without limit.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 idle_limit = "3h"
@@ -459,11 +508,17 @@ kind = "agent-gate"
 description = "Reviews the code."
 needs = ["code"]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 accept = "pass"
 idle_limit = "unlimited"
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 `,
 		Files: map[string]string{"code.md": "Fix it.\n"},
 	},
@@ -472,17 +527,23 @@ idle_limit = "unlimited"
 		Title: "`idle_limit` is a duration with its unit, or `unlimited`.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 idle_limit = "90"
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 `,
 		Files:         map[string]string{"code.md": "Fix it.\n"},
 		Err:           `step.code.idle_limit: "90" is not a duration such as 30m or 2h, or unlimited`,
@@ -493,19 +554,25 @@ idle_limit = "90"
 		Title: "A step's `env` may not set a variable looprail uses itself.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 env = {
   PATH = "/opt/bin"
 }
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 `,
 		Files:         map[string]string{"code.md": "Fix it.\n"},
 		Err:           "step.code.env.PATH: PATH is reserved",
@@ -516,7 +583,7 @@ env = {
 		Title: "Only agent and agent-gate steps have `env`.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.a]]
@@ -535,14 +602,14 @@ env = {
 		Title: "A gate that reviews the change of the step before it, and sends a rejection back to it up to three times.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "review"
 
 [[step.code]]
 kind = "agent"
 description = "Makes the change."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "code.md"
 
@@ -551,12 +618,18 @@ kind = "agent-gate"
 description = "Reviews the change."
 needs = ["code"]
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "review.md"
 accept = "accept"
 on_fail = "code"
 max_loops = 3
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 `,
 		Files: map[string]string{"code.md": "Fix it.\n", "review.md": "Review the change, and accept it or reject it.\n"},
 	},
@@ -565,7 +638,7 @@ max_loops = 3
 		Title: "Only an agent or agent-gate step can fail over to an agent.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "kinds"
 
 [[step.a]]
@@ -582,13 +655,13 @@ failover = "agent"
 		Title: "An api step posts JSON with a token from looprail's environment, and reads an output from the JSON answer.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "notify"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title of the note."
+  description = "The title of the note.",
+  schema = { type = "string" }
 }
 
 [[step.post]]
@@ -606,8 +679,8 @@ body = {
 
 [step.post.outputs]
 id = {
-  type = "string",
-  description = "The new note's id."
+  description = "The new note's id.",
+  schema = { type = "string" }
 }
 
 [[step.show]]
@@ -622,7 +695,7 @@ run = ["echo {{ steps.post.outputs.id }} {{ steps.post.outputs.status_code }}"]
 		Title: "Two mcp steps: one calls a server over HTTP with a token, the other starts a server over stdio.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "post"
 
 [[step.post]]
@@ -640,8 +713,8 @@ arguments = {
 
 [step.post.outputs]
 ts = {
-  type = "string",
-  description = "The message's timestamp."
+  description = "The message's timestamp.",
+  schema = { type = "string" }
 }
 
 [[step.list]]
@@ -664,7 +737,7 @@ arguments = {
 		Title: "`env` may not be referenced outside an api or mcp step's request; a shell command reads the variable as `$NAME`.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "leak"
 
 [[step.show]]
@@ -679,7 +752,7 @@ run = ["echo {{ env.NOTES_TOKEN }}"]
 		Title: "An mcp step reaches its server at `url` or starts it with `command`, never both.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "post"
 
 [[step.post]]
@@ -696,7 +769,7 @@ tool = "slack_post"
 		Title: "A shell step writes its outputs to `$LOOPRAIL_OUTPUTS`, as KEY=value lines or one JSON object.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.pr]]
@@ -709,12 +782,12 @@ run = [
 
 [step.pr.outputs]
 url = {
-  type = "string",
-  description = "The pull request's URL."
+  description = "The pull request's URL.",
+  schema = { type = "string" }
 }
 draft = {
-  type = "bool",
-  description = "Whether it opened as a draft."
+  description = "Whether it opened as a draft.",
+  schema = { type = "boolean" }
 }
 
 [[step.report]]
@@ -725,8 +798,8 @@ run = ["echo '{\"files\": [\"a.go\", \"b.go\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.report.outputs]
 files = {
-  type = "list",
-  description = "The paths of the changed files."
+  description = "The paths of the changed files.",
+  schema = { type = "array" }
 }
 `,
 	},
@@ -735,7 +808,7 @@ files = {
 		Title: "An output has no default.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.a]]
@@ -745,8 +818,8 @@ run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = {
-  type = "int",
   description = "The n.",
+  schema = { type = "integer" },
   default = 0
 }
 `,
@@ -758,7 +831,7 @@ n = {
 		Title: "A declared output says what it holds, as every static input and step says what it is for.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.count]]
@@ -768,7 +841,7 @@ run = ["echo n=$(ls *.go | wc -l) >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 n = {
-  type = "int"
+  schema = { type = "integer" }
 }
 `,
 		Err:           "step.count.outputs.n.description: is required",
@@ -779,7 +852,7 @@ n = {
 		Title: "A human step's output is `answer`, which its kind sets, so it declares none.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.ask]]
@@ -789,8 +862,8 @@ ask = "Which branch?"
 
 [step.ask.outputs]
 answer = {
-  type = "string",
-  description = "The answer."
+  description = "The answer.",
+  schema = { type = "string" }
 }
 `,
 		Err:           "step.ask.outputs: a human step has no outputs",
@@ -801,23 +874,29 @@ answer = {
 		Title: "An agent-gate's `verdict` is its own output, and may not be declared.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "outputs"
 
 [[step.review]]
 kind = "agent-gate"
 description = "Runs review."
 agent = {
-  command = ["claude-agent-acp"]
+  name = "claude"
 }
 brief = "review.md"
 accept = "accept"
 
 [step.review.outputs]
 verdict = {
-  type = "string",
-  description = "The verdict."
+  description = "The verdict.",
+  schema = { type = "string" }
 }
+
+[agents.claude]
+lifetime = "step"
+
+[[agents.claude.llm]]
+provider = "claude"
 `,
 		Files: map[string]string{"review.md": "Review it.\n"},
 		Err:   "step.review.outputs.verdict: verdict is the gate's own output",
@@ -827,7 +906,7 @@ verdict = {
 		Title: "A step can reference only the steps it needs, directly or through others.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "refs"
 
 [[step.a]]
@@ -837,8 +916,8 @@ run = ["echo n=1 >> $LOOPRAIL_OUTPUTS"]
 
 [step.a.outputs]
 n = {
-  type = "int",
-  description = "The n."
+  description = "The n.",
+  schema = { type = "integer" }
 }
 
 [[step.b]]
@@ -853,7 +932,7 @@ run = ["echo {{ steps.a.outputs.n }}"]
 		Title: "A reference to an output the step does not have fails, listing the ones it has.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "refs"
 
 [[step.a]]
@@ -874,14 +953,13 @@ run = ["echo {{ steps.a.outputs.name }}"]
 		Title: "`when` compares references with literals, and combines them with `&&`, `||` and `!`.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "when"
 
 [inputs.static]
 mode = {
-  type = "enum",
   description = "The mode.",
-  values = ["fast", "full"],
+  schema = { type = "string", enum = ["fast", "full"] },
   default = "full"
 }
 
@@ -904,14 +982,13 @@ run = ["echo done"]
 		Title: "Comparing an enum with a string that is not one of its values fails at load.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "when"
 
 [inputs.static]
 mode = {
-  type = "enum",
   description = "The mode.",
-  values = ["fast", "full"]
+  schema = { type = "string", enum = ["fast", "full"] }
 }
 
 [[step.report]]
@@ -927,13 +1004,13 @@ run = ["echo done"]
 		Title: "Comparing two known types that differ fails at load.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "when"
 
 [inputs.static]
 n = {
-  type = "int",
-  description = "The n."
+  description = "The n.",
+  schema = { type = "integer" }
 }
 
 [[step.report]]
@@ -949,7 +1026,7 @@ run = ["echo done"]
 		Title: "When the items declare their fields, `each.<field>` is checked at load.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 
 [[step.list]]
@@ -959,12 +1036,10 @@ run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = {
-  type = "list",
   description = "The files.",
-  items = {
-    path = {
-      type = "string"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
   }
 }
 
@@ -982,7 +1057,7 @@ run = ["gofmt -l {{ each.name }}"]
 		Title: "A for_each step's `outputs` are its entries: each item's fields plus the outputs the step set for it.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "each"
 
 [[step.list]]
@@ -992,12 +1067,10 @@ run = ["echo '{\"files\": [{\"path\": \"a.go\"}]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.list.outputs]
 files = {
-  type = "list",
   description = "The files.",
-  items = {
-    path = {
-      type = "string"
-    }
+  schema = {
+    type = "array",
+    items = { type = "object", required = ["path"], properties = { path = { type = "string" } } }
   }
 }
 
@@ -1010,8 +1083,8 @@ run = ["wc -l < {{ each.path }} | sed 's/^/lines=/' >> $LOOPRAIL_OUTPUTS"]
 
 [step.count.outputs]
 lines = {
-  type = "int",
-  description = "The lines."
+  description = "The lines.",
+  schema = { type = "integer" }
 }
 
 [[step.big]]
@@ -1028,13 +1101,13 @@ run = ["echo {{ each.path }}"]
 		Title: "A reference is one quoted word, which may be glued to plain text outside quotes. A list after a flag repeats the flag.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.labels]]
@@ -1044,8 +1117,8 @@ run = ["echo '{\"labels\": [\"bug\", \"ci\"]}' > $LOOPRAIL_OUTPUTS"]
 
 [step.labels.outputs]
 labels = {
-  type = "list",
-  description = "The labels."
+  description = "The labels.",
+  schema = { type = "array" }
 }
 
 [[step.issue]]
@@ -1063,13 +1136,13 @@ run = [
 		Title: "A reference inside the command's own quotes fails: it is quoted for you.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1084,13 +1157,13 @@ run = ["echo \"title: {{ inputs.title }}\""]
 		Title: "A reference after `$(`, a backtick, `${` and the like fails, because the shell quotes afresh inside them.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
 pr = {
-  type = "int",
-  description = "The pr."
+  description = "The pr.",
+  schema = { type = "integer" }
 }
 
 [[step.a]]
@@ -1105,13 +1178,13 @@ run = ["test \"$(gh pr view {{ inputs.pr }} --json state --jq .state)\" = MERGED
 		Title: "Use a pipe where a `\"$(...)\"` would hold a reference.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
 pr = {
-  type = "int",
-  description = "The pr."
+  description = "The pr.",
+  schema = { type = "integer" }
 }
 
 [[step.a]]
@@ -1125,13 +1198,13 @@ run = ["gh pr view {{ inputs.pr }} --json state --jq .state | grep -qx MERGED"]
 		Title: "A reference after a `#` comment fails.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1146,13 +1219,13 @@ run = ["true # it's {{ inputs.title }}"]
 		Title: "A reference right after a `$` or a `\\` fails.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
 var = {
-  type = "string",
-  description = "The var."
+  description = "The var.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1167,13 +1240,13 @@ run = ["echo ${{ inputs.var }}"]
 		Title: "A reference in or after a here-document fails.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
 body = {
-  type = "string",
-  description = "The body."
+  description = "The body.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1188,13 +1261,13 @@ run = ["cat <<EOF > out.txt\n{{ inputs.body }}\nEOF"]
 		Title: "A reference after a backslash-newline fails.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "shell"
 
 [inputs.static]
 title = {
-  type = "string",
-  description = "The title."
+  description = "The title.",
+  schema = { type = "string" }
 }
 
 [[step.a]]
@@ -1209,7 +1282,7 @@ run = ["gh issue create \\\n  --title {{ inputs.title }}"]
 		Title: "A failure sends the run back to the step itself or one upstream of it, `max_loops` times at most.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.build]]
@@ -1231,7 +1304,7 @@ max_loops = 2
 		Title: "A linter that may not hang, and flaky tests with two more tries, 15 seconds apart, each under 30 minutes. Only when all three attempts fail does `on_fail` send the run back to `build`.",
 		TOML: `
 [metadata]
-spec_version = "0.4.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.build]]
@@ -1264,7 +1337,7 @@ max_loops = 3
 		Title: "Only shell, shell-gate and api steps have `timeout`, `retries` and `retry_delay`.",
 		TOML: `
 [metadata]
-spec_version = "0.4.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.code]]
@@ -1289,7 +1362,7 @@ provider = "claude"
 		Title: "A gate that sends its rejection ahead must set `max_loops`.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.check]]
@@ -1312,7 +1385,7 @@ run = ["make fix"]
 		Title: "Only a gate without for_each may send its failure ahead.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.build]]
@@ -1335,7 +1408,7 @@ run = ["make fix"]
 		Title: "`max_loops` needs an `on_fail` to cap.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "failure"
 
 [[step.build]]
@@ -1352,7 +1425,7 @@ max_loops = 3
 		Title: "A looprail step runs another looprail once per item, and an override swaps the agent for the items it matches. `hard` is a field of the plan's items that only `match` reads, not an input of change.toml, so issue 1 runs with the override's agent and issue 2 with change.toml's own.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "batch"
 
 [[step.plan]]
@@ -1362,17 +1435,13 @@ run = ["echo '{\"changes\": [{\"issue\": 1, \"slug\": \"a\", \"hard\": true}, {\
 
 [step.plan.outputs]
 changes = {
-  type = "list",
   description = "The changes.",
-  items = {
-    issue = {
-      type = "int"
-    },
-    slug = {
-      type = "string"
-    },
-    hard = {
-      type = "bool"
+  schema = {
+    type = "array",
+    items = {
+      type = "object",
+      required = ["issue", "slug", "hard"],
+      properties = { issue = { type = "integer" }, slug = { type = "string" }, hard = { type = "boolean" } }
     }
   }
 }
@@ -1389,8 +1458,7 @@ match = {
   hard = true
 }
 agent = {
-  command = ["claude-agent-acp"],
-  model = "opus"
+  name = "claude-opus"
 }
 
 [[step.report]]
@@ -1398,30 +1466,43 @@ kind = "shell"
 description = "Runs report."
 needs = ["changes"]
 run = ["echo {{ steps.changes.status }}"]
+
+[agents.claude-opus]
+lifetime = "step"
+
+[[agents.claude-opus.llm]]
+provider = "claude"
+model = "opus"
 `,
 		Files: map[string]string{
 			"looprails/change.toml": `[metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "change"
 
 [inputs.static]
 issue = {
-  type = "int",
-  description = "The issue."
+  description = "The issue.",
+  schema = { type = "integer" }
 }
 slug = {
-  type = "string",
-  description = "The slug."
+  description = "The slug.",
+  schema = { type = "string" }
 }
 
 [[step.code]]
 kind = "agent"
 description = "Runs code."
 agent = {
-  command = ["claude-agent-acp"],
-  model = "sonnet"
+  name = "claude-sonnet"
 }
 brief = "code.md"
+
+[agents.claude-sonnet]
+lifetime = "step"
+
+[[agents.claude-sonnet.llm]]
+provider = "claude"
+model = "sonnet"
 `,
 			"looprails/code.md": "Fix issue {{ inputs.issue }}, {{ inputs.slug }}.\n",
 		},
@@ -1431,7 +1512,7 @@ brief = "code.md"
 		Title: "An override can only replace an agent. The step has no `for_each`, so its `match` could never hold anyway; the error is about `kind`.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "batch"
 
 [[step.change]]
@@ -1445,7 +1526,7 @@ match = {
 }
 kind = "shell"
 `,
-		Files:         map[string]string{"change.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
+		Files:         map[string]string{"change.toml": "[metadata]\nspec_version = \"1.0.0\"\nname = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
 		Err:           "step.change.override.kind: an override can only replace an agent; it cannot add, remove or reorder a step",
 		SchemaRejects: true,
 	},
@@ -1454,7 +1535,7 @@ kind = "shell"
 		Title: "A looprail may not run itself.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "loop"
 
 [[step.again]]
@@ -1469,7 +1550,7 @@ looprail = "looprail.toml"
 		Title: "A looprail step has none of the fields of the other kinds, and no `when`, `cwd`, `failover`, `on_fail` or `max_loops`.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "batch"
 
 [[step.change]]
@@ -1480,11 +1561,11 @@ when = "{{ inputs.go }}"
 
 [inputs.static]
 go = {
-  type = "bool",
-  description = "Whether to run it."
+  description = "Whether to run it.",
+  schema = { type = "boolean" }
 }
 `,
-		Files:         map[string]string{"change.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
+		Files:         map[string]string{"change.toml": "[metadata]\nspec_version = \"1.0.0\"\nname = \"change\"\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"},
 		Err:           "step.change.when: a looprail step has no when",
 		SchemaRejects: true,
 	},
@@ -1493,7 +1574,7 @@ go = {
 		Title: "build.toml hands back what it built, and the caller reads it as an output of its looprail step.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "release"
 
 [[step.build]]
@@ -1508,7 +1589,7 @@ needs = ["build"]
 run = ["upload {{ steps.build.outputs.artifact }}"]
 `,
 		Files: map[string]string{"build.toml": `[metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "build"
 
 [[step.compile]]
@@ -1518,8 +1599,8 @@ run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
 
 [step.compile.outputs]
 path = {
-  type = "string",
-  description = "The binary."
+  description = "The binary.",
+  schema = { type = "string" }
 }
 
 [outputs.artifact]
@@ -1532,7 +1613,7 @@ from = "{{ steps.compile.outputs.path }}"
 		Title: "An entry of `[outputs]` whose `from` names an output its step does not have fails, listing the ones it has.",
 		TOML: `
 [metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "build"
 
 [[step.compile]]
@@ -1542,8 +1623,8 @@ run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
 
 [step.compile.outputs]
 path = {
-  type = "string",
-  description = "The binary."
+  description = "The binary.",
+  schema = { type = "string" }
 }
 
 [outputs.artifact]
@@ -1557,7 +1638,7 @@ from = "{{ steps.compile.outputs.binary }}"
 		Title: "Once build.toml loads, the caller's reference to an output it does not hand back fails.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "release"
 
 [[step.build]]
@@ -1572,7 +1653,7 @@ needs = ["build"]
 run = ["upload {{ steps.build.outputs.binary }}"]
 `,
 		Files: map[string]string{"build.toml": `[metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "build"
 
 [[step.compile]]
@@ -1582,8 +1663,8 @@ run = ["go build -o out/app . && echo path=out/app >> $LOOPRAIL_OUTPUTS"]
 
 [step.compile.outputs]
 path = {
-  type = "string",
-  description = "The binary."
+  description = "The binary.",
+  schema = { type = "string" }
 }
 
 [outputs.artifact]
@@ -1597,7 +1678,7 @@ from = "{{ steps.compile.outputs.path }}"
 		Title: "`from` is one reference to a step's outputs, with nothing around it.",
 		TOML: `
 [metadata]
-spec_version = "0.2.0"
+spec_version = "1.0.0"
 name = "build"
 
 [[step.compile]]
@@ -1616,7 +1697,7 @@ from = "{{ steps.compile.status }}"
 		Title: "A file that says which spec it is written to.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "hello"
 description = "Prints a greeting."
 
@@ -1631,7 +1712,7 @@ run = ["echo hello"]
 		Title: "Turning a setting on.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "config"
 
 [config]
@@ -1648,7 +1729,7 @@ run = ["true"]
 		Title: "Limits by key.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "limits"
 
 [limits.shell]
@@ -1671,7 +1752,7 @@ run = ["true"]
 		Title: "A decision-model limit must name a provider.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "limits"
 
 [limits.decision-model.gpt]
@@ -1687,14 +1768,14 @@ run = ["true"]
 	},
 	{
 		Name: "operator", Section: "operator",
-		Title: "An operator on an inline agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.",
+		Title: "An operator on a named agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.",
 		TOML: `
 [metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "tests"
 
 [operator]
-agent = { command = ["claude-agent-acp"], model = "sonnet" }
+agent = { name = "claude-sonnet" }
 brief = "briefs/operator.md"
 stuck_after = "15m"
 
@@ -1706,6 +1787,13 @@ max_tokens_per_investigation = 100000
 kind = "shell"
 description = "Runs the tests."
 run = ["make test"]
+
+[agents.claude-sonnet]
+lifetime = "step"
+
+[[agents.claude-sonnet.llm]]
+provider = "claude"
+model = "sonnet"
 `,
 		Files: map[string]string{"briefs/operator.md": "The tests need the fixtures in testdata/.\n"},
 	},
@@ -1714,7 +1802,7 @@ run = ["make test"]
 		Title: "An operator on a named agent, which no step names: the operator's use counts. `enabled = false` turns it off for now, and the table is still checked.",
 		TOML: `
 [metadata]
-spec_version = "0.3.0"
+spec_version = "1.0.0"
 name = "tests"
 
 [agents.watcher]
@@ -1739,7 +1827,7 @@ run = ["make test"]
 		Title: "A coding loop: a coder whose session lasts through the CI gate's and the review's retries, with Opus 5.5 pinned on its Claude row, and a reviewer of its own on the sonnet alias.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "code-loop"
 
 [agents.coder]
@@ -1796,10 +1884,10 @@ max_loops = 2
 	},
 	{
 		Name: "harnesses", Section: "providers",
-		Title: "An extra harness, an OpenAI-compatible backend whose key is in an environment variable, and an inline agent beside them.",
+		Title: "An extra harness, a model reached through `pi`, and a second named agent beside them.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "triage"
 
 [harnesses.amp]
@@ -1812,10 +1900,8 @@ lifetime = "run"
 provider = "amp"
 
 [[agents.triager.llm]]
-provider = "openai-compatible"
-endpoint = "https://api.groq.com/openai/v1"
-auth_env = "GROQ_API_KEY"
-model = "llama-3.3-70b-versatile"
+provider = "pi"
+model = "openrouter/llama-3.3-70b-versatile"
 
 [[step.triage]]
 kind = "agent"
@@ -1830,11 +1916,17 @@ kind = "agent-gate"
 description = "Checks the sorting."
 needs = ["triage"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "opus"
+  name = "claude-opus"
 }
 brief = "brief.md"
 accept = "ok"
+
+[agents.claude-opus]
+lifetime = "step"
+
+[[agents.claude-opus.llm]]
+provider = "claude"
+model = "opus"
 `,
 		Files: map[string]string{"brief.md": "Do it.\n"},
 	},
@@ -1843,7 +1935,7 @@ accept = "ok"
 		Title: "A looprail step whose looprail names the coder of the file that runs it: with `lifetime = \"item\"`, each item has one coder session, shared with the steps it runs.",
 		TOML: `
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "tickets"
 
 [agents.coder]
@@ -1855,8 +1947,8 @@ model = "opus"
 
 [inputs.static]
 tickets = {
-  type = "string",
-  description = "The tickets, as a JSON list."
+  description = "The tickets, as a JSON list.",
+  schema = { type = "string" }
 }
 
 [[step.list]]
@@ -1866,8 +1958,8 @@ run = ["echo {{ inputs.tickets }}"]
 
 [step.list.outputs]
 tickets = {
-  type = "list",
-  description = "The tickets."
+  description = "The tickets.",
+  schema = { type = "array" }
 }
 
 [[step.each]]
@@ -1878,7 +1970,7 @@ for_each = "{{ steps.list.outputs.tickets }}"
 looprail = "implement.toml"
 `,
 		Files: map[string]string{
-			"implement.toml": "[metadata]\nspec_version = \"0.1.0\"\nname = \"implement\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Implements the ticket.\"\nagent = {\n  name = \"coder\"\n}\nbrief = \"code.md\"\n",
+			"implement.toml": "[metadata]\nspec_version = \"1.0.0\"\nname = \"implement\"\n\n[[step.code]]\nkind = \"agent\"\ndescription = \"Implements the ticket.\"\nagent = {\n  name = \"coder\"\n}\nbrief = \"code.md\"\n",
 			"code.md":        "Implement the ticket.\n",
 		},
 	},

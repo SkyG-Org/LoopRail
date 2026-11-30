@@ -2,13 +2,11 @@
 
 # Providers
 
-An llm row's or an inline agent's `provider` names who runs the model: an ACP harness, or a backend looprail calls itself. The page of [Agents](agents.md) sets out the agents that name them.
-
-The backends looprail calls itself, the HTTP providers and the local models, are **deprecated** since 0.10.0 by [LRP-0035](proposals/0035.md), and removed in the next major. Use an ACP harness: `pi` or `goose`, or a `[harnesses.<name>]` table. A file that sets one loads and runs as before, and checking it or running it warns. An llm row that sets `command` is not deprecated.
+An llm row's `provider` names who runs the model: an ACP harness. The page of [Agents](agents.md) sets out the agents that name them.
 
 ## Harnesses
 
-A `[harnesses.<name>]` table adds an ACP harness to the file, besides the built-in ones the [llm fields](agents.md#llm-fields) list. [Inline agents](agents.md#inline-agents) says how a harness is started.
+A `[harnesses.<name>]` table adds an ACP harness to the file, besides the built-in ones the [llm fields](agents.md#llm-fields) list. A harness's command starts in the step's `cwd` and speaks ACP over stdin and stdout.
 
 ### Harness fields
 
@@ -18,43 +16,22 @@ Written as `[harnesses.<name>]`.
 |---|---|---|---|---|
 | `command` | list of strings | yes | [0.1.0](proposals/0016.md) | The harness and its arguments. `command[0]` is found on `PATH`. Must not be empty. Each entry: must not be empty. |
 
-## HTTP providers
+## Removed providers
 
-Deprecated, with `endpoint` and `auth_env`, which only they use. With no `command`, these are called through their chat completions API:
+`ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` and `goinfer` are no longer providers since 1.0.0 ([LRP-0031](proposals/0031.md)): looprail no longer calls a model itself, over HTTP or on local weights.
 
-| Provider | Default endpoint | Default key variable |
-|---|---|---|
-| `ollama` | `http://127.0.0.1:11434/v1` | none |
-| `openai` | `https://api.openai.com/v1` | `OPENAI_API_KEY` |
-| `openrouter` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
-| `commandcode` | `https://api.commandcode.ai/provider/v1` | `COMMAND_CODE_API_KEY` |
-| `openai-compatible` | none: set `endpoint` | none |
+- A row that names one fails with `llm-provider-removed`, unless the file has a `[harnesses.<name>]` table of that name or the row sets `command`. With `command`, `provider` is only a label.
+- `endpoint` and `auth_env` are no longer fields of any row. An ACP harness says in its own configuration where it calls and where its key is.
+- A `.gguf` path as a `model` has no meaning of its own: a harness that does not offer it fails the row, as it does any model.
+- `pi` and `goose` reach the same models, with tools, `config`, state tools and a limit slot of their own.
 
-- `endpoint` and `auth_env` replace the defaults.
-- The key is sent as a bearer token. An unset key fails the session's start, naming the variable.
-- No tools and no `config`.
-- looprail holds the conversation. Closing the session drops it.
-- The reply must end with the step's JSON object.
-- A refusal with no content fails the turn, naming the refusal.
-- A request the provider answers with an error status fails the turn with the provider, the status, the provider's message and its code, such as `commandcode answered 422 Unprocessable Entity: <message> (cmd_zdr_no_providers)`.
-- A `429`, and a `403` with the code `upgrade_required`, end the step with the limited outcome, naming the provider's message. Command Code sends that `403` when the plan has no API access.
-- looprail sends no `x-cmd-zdr` header, so Command Code's zero data retention routing is off.
-- Command Code's jev, `typesafe/jev`, is served at `/provider/v1/systemone`, not at chat completions: it is no `commandcode` row's `model`.
+The decision-model providers, such as `jev`, are not llm providers: see [Decision models](kinds/decision-model.md#decision-models).
 
-## Local models
-
-Deprecated, with a `.gguf` path as a `model`. `goinfer`, with no `command`, loads the GGUF file its `model` names into looprail's own process.
-
-- No harness and no network.
-- The conversation lives in memory and unloads with the session.
-- Each reply is held to the JSON object of the step's outputs.
-- One `config` option: `max_tokens`, the most tokens in a reply. Default 2048.
-
-<a id="example-harnesses"></a>**An extra harness, an OpenAI-compatible backend whose key is in an environment variable, and an inline agent beside them.** (`harnesses`) Loads.
+<a id="example-harnesses"></a>**An extra harness, a model reached through `pi`, and a second named agent beside them.** (`harnesses`) Loads.
 
 ```toml
 [metadata]
-spec_version = "0.1.0"
+spec_version = "1.0.0"
 name = "triage"
 
 [harnesses.amp]
@@ -67,10 +44,8 @@ lifetime = "run"
 provider = "amp"
 
 [[agents.triager.llm]]
-provider = "openai-compatible"
-endpoint = "https://api.groq.com/openai/v1"
-auth_env = "GROQ_API_KEY"
-model = "llama-3.3-70b-versatile"
+provider = "pi"
+model = "openrouter/llama-3.3-70b-versatile"
 
 [[step.triage]]
 kind = "agent"
@@ -85,11 +60,17 @@ kind = "agent-gate"
 description = "Checks the sorting."
 needs = ["triage"]
 agent = {
-  command = ["claude-agent-acp"],
-  model = "opus"
+  name = "claude-opus"
 }
 brief = "brief.md"
 accept = "ok"
+
+[agents.claude-opus]
+lifetime = "step"
+
+[[agents.claude-opus.llm]]
+provider = "claude"
+model = "opus"
 ```
 
 `brief.md`:
@@ -98,4 +79,4 @@ accept = "ok"
 Do it.
 ```
 
-What this page sets out was brought in by [LRP-0016](proposals/0016.md).
+What this page sets out was brought in by [LRP-0016](proposals/0016.md) and [LRP-0031](proposals/0031.md).

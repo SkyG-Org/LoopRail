@@ -2,7 +2,6 @@ package spec
 
 import (
 	"errors"
-	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -181,75 +180,10 @@ func (f *File) ChildLimits() []map[string]int {
 	return out
 }
 
-// Agents lists every inline agent the file can start: its agent steps and
-// those of the looprails it runs, with the agents its overrides put in their
-// place. Named agents are left out.
-func (f *File) Agents() []StepAgent {
-	var out []StepAgent
-	for _, s := range f.Steps {
-		if isAgent(s) && s.Agent.Name == "" {
-			out = append(out, StepAgent{Step: s.Name, Kind: s.Kind, Description: s.Description, File: f.Path, Agent: *s.Agent, Env: s.Env})
-		}
-		if s.Child == nil {
-			continue
-		}
-		for _, a := range s.Child.Agents() {
-			a.Step = s.Name + "/" + a.Step
-			out = append(out, a)
-		}
-		for i, o := range s.Override {
-			name := fmt.Sprintf("%s.override[%d]", s.Field, i)
-			var seen []StepAgent
-			for _, st := range s.Child.Steps {
-				if !isAgent(st) {
-					continue
-				}
-				a := *o.Agent
-				if a.Name != "" {
-					continue
-				}
-				if st.Set != nil {
-					a = st.Set.apply(a)
-				}
-				sa := StepAgent{Step: name, Kind: "override", File: f.Path, Agent: a, Env: st.Env}
-				if !slices.ContainsFunc(seen, sa.Same) {
-					seen = append(seen, sa)
-					out = append(out, sa)
-				}
-			}
-		}
-	}
-	return out
-}
-
-// StepAgent is an agent and the step that names it.
-type StepAgent struct {
-	Step string
-	// Kind is the step's kind, or override for a looprail step's override.
-	Kind string
-	// Description is the step's, and empty for an override.
-	Description string
-	File        string
-	Agent       Agent
-	// Env is the step's env, which the harness starts with.
-	Env map[string]string
-}
-
-// Same reports whether b starts the same harness, with the same model and
-// env.
-func (a StepAgent) Same(b StepAgent) bool {
-	return a.Agent.Same(b.Agent) && maps.Equal(a.Env, b.Env)
-}
-
-// Same reports whether b starts the same harness with the same model.
-func (a Agent) Same(b Agent) bool {
-	return slices.Equal(a.Command, b.Command) && a.Model == b.Model
-}
-
 // WithOverrides returns the looprail a looprail step runs for one item: every
 // override whose match holds for the item replaces the agent of each agent
-// and agent-gate step, a later override winning, and the step's --set then
-// applies over it. The file itself is not changed.
+// and agent-gate step, a later override winning. The file itself is not
+// changed.
 func (s *Step) WithOverrides(item any) *File {
 	child := s.Child
 	var agent *Agent
@@ -268,9 +202,6 @@ func (s *Step) WithOverrides(item any) *File {
 		cp := *st
 		if isAgent(st) {
 			a := *agent
-			if st.Set != nil {
-				a = st.Set.apply(a)
-			}
 			cp.Agent = &a
 		}
 		c.Steps[i] = &cp

@@ -18,8 +18,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/bgtask"
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/Looprail/looprail/internal/agent/httpagent"
-	"github.com/SkyG-Org/Looprail/looprail/internal/agent/localagent"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -34,8 +32,6 @@ type Agent struct {
 	// grace is how long a turn waits for a background task's autonomous
 	// turn. Zero is bgtask.DefaultGrace.
 	grace time.Duration
-	// load loads a goinfer model. Nil is localagent.Load.
-	load func(path string, config map[string]string) (localagent.Model, error)
 	// self is the command that starts looprail, for the state tools'
 	// server. Nil is the running binary.
 	self []string
@@ -196,7 +192,7 @@ func exhaustionOf(t *engine.Task) *engine.Exhaustion {
 
 // unit is what one unit's session writes to and starts with. A session
 // outside the steps, as StartOutside starts, is read-only but for the tools
-// of serverTools, needs a harness that takes MCP servers, hears each tool
+// of serverTools, hears each tool
 // call in onTool and each compaction of its context in onCompaction.
 type unit struct {
 	t       *engine.Task
@@ -206,7 +202,6 @@ type unit struct {
 
 	readOnly    bool
 	serverTools []string
-	needMCP     bool
 	onTool      func(harness.ToolEvent)
 	// onCompaction hears each compaction, whose line the harness writes to
 	// the unit's log on its own. A step's unit sets none.
@@ -219,20 +214,13 @@ type unit struct {
 	exhausted *engine.Exhaustion
 }
 
-// conversation is a session a step prompts: an ACP harness's, one over
-// HTTP, or one looprail runs itself.
+// conversation is a session a step prompts: an ACP harness's.
 type conversation interface {
 	Prompt(ctx context.Context, text string) (harness.Turn, error)
 	BackgroundTasks() bool
 	SetIdleLimit(time.Duration)
 	Exited() bool
 	Close() error
-}
-
-// outputsPrompter is a conversation that can hold its reply to the JSON
-// schema of a step's outputs.
-type outputsPrompter interface {
-	PromptOutputs(ctx context.Context, text string, schema []byte) (harness.Turn, error)
 }
 
 // live is a started session and the unit it reports to, which changes when
@@ -286,16 +274,12 @@ func (l *live) Talk(ctx context.Context, t *engine.Task, text string) (string, e
 	return l.ask(ctx, t, text)
 }
 
-// session gives the unit its session. own says the unit closes it: an
-// inline agent's, or a named agent's the engine keeps no lease for. A
+// session gives the unit its session. own says the unit closes it: that of a
+// named agent the engine keeps no lease for. A
 // failover closes the lease's session and starts a new one, which the
 // lease then keeps.
 func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool, error) {
 	t := u.t
-	if t.Step.Agent.Name == "" {
-		s, err := a.startInline(ctx, u)
-		return s, true, err
-	}
 	named := t.File.NamedAgent(t.Step.Agent.Name)
 	if named == nil {
 		return nil, false, fmt.Errorf("agent.name: no named agent is called %s", t.Step.Agent.Name)
@@ -354,37 +338,6 @@ func sessionSpec(u unit) engine.SessionSpec {
 	return engine.SessionSpec{Cwd: u.t.Cwd, Env: env, MCP: names}
 }
 
-// startInline starts the step's inline harness, asking a person for
-// another model while the harness does not offer the one asked for.
-func (a Agent) startInline(ctx context.Context, u unit) (*live, error) {
-	t := u.t
-	model, err := AllowedModel(t.Step.Agent.Model)
-	if err != nil {
-		return nil, err
-	}
-	command := t.Step.Agent.Command
-	s, err := a.startHarness(ctx, u, command, model, nil, nil)
-	for {
-		var bad *harness.ModelNotOfferedError
-		if !errors.As(err, &bad) || t.Attention == nil {
-			break
-		}
-		next, askErr := askModel(ctx, t, bad)
-		if askErr == nil {
-			next, askErr = AllowedModel(next)
-		}
-		if askErr != nil {
-			err = fmt.Errorf("%w (and no other model was given: %v)", err, askErr)
-			break
-		}
-		s, err = a.startHarness(ctx, u, command, next, nil, nil)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", command[0], err)
-	}
-	return s, nil
-}
-
 // startNamed starts the named agent on the first of its llm rows that
 // starts, or on the row --set @<agent> llm=<index> pins. It skips a row a
 // usage limit exhausted, but for row again, which a person's retry runs
@@ -430,18 +383,6 @@ func liveModel(t *engine.Task, s *live) {
 }
 
 func (a Agent) startRow(ctx context.Context, u unit, row spec.LLM) (*live, error) {
-	if len(row.Command) == 0 && u.needMCP && (row.Provider == spec.ProviderGoinfer || slices.Contains(spec.HTTPProviders, row.Provider)) {
-		return nil, fmt.Errorf("provider %s runs without a harness, which cannot take the MCP servers this session needs", row.Provider)
-	}
-	if len(row.Command) == 0 && row.Provider == spec.ProviderGoinfer {
-		return a.startLocal(u, row)
-	}
-	if len(row.Command) == 0 && httpagent.Serves(row.Provider) {
-		return startHTTP(u, row)
-	}
-	if len(row.Command) == 0 && slices.Contains(spec.HTTPProviders, row.Provider) {
-		return nil, fmt.Errorf("provider %s is reached over HTTP, which looprail cannot start a session of yet", row.Provider)
-	}
 	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessCommands(u.t.File))
 	if err != nil {
 		return nil, err
@@ -489,15 +430,6 @@ func turns(ctx context.Context, t *engine.Task, s conversation, prompt string) e
 	var outputs map[string]any
 	var used harness.Usage
 	send := s.Prompt
-	if p, ok := s.(outputsPrompter); ok {
-		schema, err := OutputSchema(t.Step)
-		if err != nil {
-			return engine.Result{Err: err}
-		}
-		send = func(ctx context.Context, text string) (harness.Turn, error) {
-			return p.PromptOutputs(ctx, text, schema)
-		}
-	}
 	for fix := 0; ; fix++ {
 		turn, err := send(ctx, text)
 		usage := turn.Usage
@@ -590,9 +522,9 @@ func Prompt(s *spec.Step, brief string, failure error) string {
 	return b.String()
 }
 
-func describe(s *spec.Step, name string, d *spec.Decl) string {
+func describe(s *spec.Step, name string, d *spec.Declaration) string {
 	if s.Kind == spec.KindAgentGate && name == "verdict" {
-		return fmt.Sprintf("a string; write exactly %q when the work passes, and anything else when it does not", s.Accept)
+		return fmt.Sprintf("matches the JSON Schema {\"type\":\"string\"}; write exactly %q when the work passes, and anything else when it does not", s.Accept)
 	}
 	if d.Description == "" {
 		return describeDecl(d)
@@ -600,49 +532,15 @@ func describe(s *spec.Step, name string, d *spec.Decl) string {
 	return describeDecl(d) + ". " + d.Description
 }
 
-func describeDecl(d *spec.Decl) string {
-	var parts []string
-	switch d.Type {
-	case "string":
-		parts = append(parts, "a string")
-		if d.MinLength != nil {
-			parts = append(parts, fmt.Sprintf("at least %d characters", *d.MinLength))
-		}
-		if d.MaxLength != nil {
-			parts = append(parts, fmt.Sprintf("at most %d characters", *d.MaxLength))
-		}
-	case "enum":
-		parts = append(parts, "one of the strings "+strings.Join(quoted(d.Values), ", "))
-	case "bool":
-		parts = append(parts, "true or false")
-	case "int", "float":
-		parts = append(parts, map[string]string{"int": "a whole number", "float": "a number"}[d.Type])
-		if d.Min != nil {
-			parts = append(parts, fmt.Sprintf("at least %v", *d.Min))
-		}
-		if d.Max != nil {
-			parts = append(parts, fmt.Sprintf("at most %v", *d.Max))
-		}
-	case "list":
-		if d.Items == nil {
-			parts = append(parts, "a JSON array")
-			break
-		}
-		var fields []string
-		for _, f := range slices.Sorted(maps.Keys(d.Items)) {
-			fields = append(fields, fmt.Sprintf("%q (%s)", f, describeDecl(d.Items[f])))
-		}
-		parts = append(parts, "a JSON array of objects, each with "+strings.Join(fields, "; "))
+func describeDecl(d *spec.Declaration) string {
+	if d.Schema == nil {
+		return "any JSON value"
 	}
-	return strings.Join(parts, ", ")
-}
-
-func quoted(values []string) []string {
-	out := make([]string, len(values))
-	for i, v := range values {
-		out[i] = fmt.Sprintf("%q", v)
+	b, err := json.Marshal(d.Schema.Table())
+	if err != nil {
+		return "any JSON value"
 	}
-	return out
+	return "matches the JSON Schema " + string(b)
 }
 
 // LastJSON returns the JSON object the text ends with. A closing code
@@ -804,9 +702,9 @@ func StatePrompt(t *engine.Task) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "\nThe run keeps a state, which lives across its steps. Read it with the tool %s, set one entry with %s and add entries to a list with %s. A change that breaks an entry's declaration changes nothing, and the tool's error names the rule it broke. The state holds:\n\n", StateGetTool, StateSetTool, StateAppendTool)
+	fmt.Fprintf(&b, "\nThe run keeps a state, which lives across its steps. Read it with the tool %s, set one entry with %s and add entries to an array with %s. A change that breaks an entry's schema changes nothing, and the tool's error names the rule it broke. The state holds:\n\n", StateGetTool, StateSetTool, StateAppendTool)
 	for _, sv := range t.File.State {
-		fmt.Fprintf(&b, "- %s: %s. %s\n", sv.Name, describeDecl(&sv.Decl), sv.Description)
+		fmt.Fprintf(&b, "- %s: %s. %s\n", sv.Name, describeDecl(&sv.Declaration), sv.Description)
 	}
 	return b.String()
 }
@@ -870,26 +768,6 @@ func spend(t *engine.Task, s engine.Spend) {
 	if t.Spent != nil {
 		t.Spent(s)
 	}
-}
-
-// askModel asks a person which model to use instead of one the harness does
-// not offer. Answering stop ends the step with the original error.
-func askModel(ctx context.Context, t *engine.Task, bad *harness.ModelNotOfferedError) (string, error) {
-	q := engine.Question{Step: t.Step.Name, Ask: fmt.Sprintf(
-		"Step %s: the model %q is not offered by %s. It offers: %s. Which model should it use? (or stop)",
-		t.Step.Name, bad.Model, t.Step.Agent.Command[0], strings.Join(bad.Offered, ", "))}
-	if t.HasItem {
-		q.Item = &t.Index
-	}
-	a, err := t.Attention.Ask(ctx, q)
-	if err != nil {
-		return "", err
-	}
-	answer := strings.TrimSpace(a.Value())
-	if answer == "" || a.Stops() {
-		return "", errors.New("the person stopped the step")
-	}
-	return answer, nil
 }
 
 // RetryPrompt is what a step a person answered with retry is told besides

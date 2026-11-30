@@ -26,7 +26,7 @@ func init() {
 	register(entry{
 		order: 20, name: "error", direction: DirEvent,
 		when:    "A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. error is bad input (with message, and field when it is about one input, continue, control or operator), not waiting (with id or step for an answer, or message for the other replies), or refused (with message) for a control or operator reply the run would not do. An error a reply caused carries the reply's id as reply, when the reply had one.",
-		example: Error{Event: "error", Error: BadInput, Field: "slug", Message: `"" is 0 characters, below min_length 1`, Reply: "r1"},
+		example: Error{Event: "error", Error: BadInput, Field: "slug", Message: `"" is 0 characters, below minLength 1`, Reply: "r1"},
 		fields: map[string]Doc{
 			"event":   {Type: "string", What: "Always error."},
 			"error":   {Type: "string", What: "bad input, not waiting or refused."},
