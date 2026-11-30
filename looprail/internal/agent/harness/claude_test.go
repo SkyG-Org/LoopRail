@@ -2,14 +2,11 @@ package harness
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,108 +16,16 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/bgtask"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
-// fakeClaude is a fake Anthropic Messages API. Each request that offers
-// tools gets the next tool call of the script, then a final answer. With
-// refuse set, every request gets that API error instead.
-type fakeClaude struct {
-	mu     sync.Mutex
-	calls  []fakeCall
-	answer string
-	// answers are the final answers of the requests that offer tools and
-	// have no call left, in turn, before answer.
-	answers []string
-	refuse  *refusal
-	bodies  []string
-}
-
-// refusal is an API error response: its HTTP status, the error type and
-// message in its body, and its headers.
-type refusal struct {
-	status    int
-	kind, msg string
-	header    map[string]string
-}
-
-func (r *refusal) write(w http.ResponseWriter) {
-	for k, v := range r.header {
-		w.Header().Set(k, v)
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(r.status)
-	json.NewEncoder(w).Encode(map[string]any{"type": "error", "error": map[string]any{"type": r.kind, "message": r.msg}})
-}
-
-type fakeCall struct{ tool, input string }
-
-func (f *fakeClaude) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
-	if r.Method != http.MethodPost || r.URL.Path != "/v1/messages" {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	var req struct {
-		Tools []json.RawMessage `json:"tools"`
-	}
-	_ = json.Unmarshal(body, &req)
-	f.mu.Lock()
-	f.bodies = append(f.bodies, string(body))
-	if f.refuse != nil {
-		f.mu.Unlock()
-		f.refuse.write(w)
-		return
-	}
-	var call *fakeCall
-	text := "Nothing more."
-	if len(req.Tools) > 0 {
-		if len(f.calls) > 0 {
-			call, f.calls = &f.calls[0], f.calls[1:]
-		} else if len(f.answers) > 0 {
-			text, f.answers = f.answers[0], f.answers[1:]
-		} else {
-			text = f.answer
-		}
-	}
-	f.mu.Unlock()
-
-	w.Header().Set("Content-Type", "text/event-stream")
-	send := func(event string, data map[string]any) {
-		data["type"] = event
-		b, _ := json.Marshal(data)
-		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
-		w.(http.Flusher).Flush()
-	}
-	usage := map[string]any{"input_tokens": 10, "output_tokens": 5}
-	send("message_start", map[string]any{"message": map[string]any{"id": "msg_1", "type": "message", "role": "assistant",
-		"model": "claude-sonnet-5-5", "content": []any{}, "stop_reason": nil, "usage": usage}})
-	stop := "end_turn"
-	if call == nil {
-		send("content_block_start", map[string]any{"index": 0, "content_block": map[string]any{"type": "text", "text": ""}})
-		send("content_block_delta", map[string]any{"index": 0, "delta": map[string]any{"type": "text_delta", "text": text}})
-	} else {
-		stop = "tool_use"
-		send("content_block_start", map[string]any{"index": 0, "content_block": map[string]any{"type": "tool_use",
-			"id": fmt.Sprintf("toolu_%d", len(body)), "name": call.tool, "input": map[string]any{}}})
-		send("content_block_delta", map[string]any{"index": 0, "delta": map[string]any{"type": "input_json_delta", "partial_json": call.input}})
-	}
-	send("content_block_stop", map[string]any{"index": 0})
-	send("message_delta", map[string]any{"delta": map[string]any{"stop_reason": stop}, "usage": usage})
-	send("message_stop", map[string]any{})
-}
-
-func (f *fakeClaude) script(calls ...fakeCall) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = calls
-}
-
-func (f *fakeClaude) sent() string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return strings.Join(f.bodies, "\n")
-}
+// fakeClaude is acptest's fake Anthropic Messages API, and fakeCall one
+// tool call its model makes.
+type (
+	fakeClaude = acptest.Claude
+	fakeCall   = acptest.Call
+)
 
 // startClaude runs the real claude-agent-acp as a gate against a fake API
 // that makes the given tool calls. It runs where claude-agent-acp is on
@@ -134,18 +39,11 @@ func startClaude(t *testing.T, api *fakeClaude) (*Session, string) {
 // model, directory, environment and stderr it sets.
 func startClaudeSpec(t *testing.T, api *fakeClaude, spec Spec) (*Session, string) {
 	t.Helper()
-	bin, err := exec.LookPath("claude-agent-acp")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("claude-agent-acp is not on PATH; CI runs the tests in nix develop, which has it")
-		}
-		t.Skip("claude-agent-acp is not on PATH; run the tests from nix develop")
-	}
+	bin := acptest.ClaudeACP(t)
 	srv := httptest.NewServer(api)
 	t.Cleanup(srv.Close)
 	home, work := t.TempDir(), t.TempDir()
-	env := append(isolatedEnv(home), "IS_SANDBOX=1", "CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude"),
-		"ANTHROPIC_BASE_URL="+srv.URL, "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-dummy", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "CLAUDE_CODE_MAX_RETRIES=0")
+	env := acptest.ClaudeEnv(home, srv.URL)
 	stderr := &syncBuffer{}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
@@ -168,13 +66,13 @@ func startClaudeSpec(t *testing.T, api *fakeClaude, spec Spec) (*Session, string
 }
 
 func TestClaudeGateReadsAFile(t *testing.T) {
-	api := &fakeClaude{answer: `{"verdict":"no blockers"}`}
+	api := &fakeClaude{Answer: `{"verdict":"no blockers"}`}
 	s, work := startClaude(t, api)
 	diff := filepath.Join(work, "change.diff")
 	if err := os.WriteFile(diff, []byte("+ the diff line looprail-marker\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	api.script(fakeCall{"Read", fmt.Sprintf(`{"file_path":%q}`, diff)})
+	api.Script(fakeCall{Tool: "Read", Input: fmt.Sprintf(`{"file_path":%q}`, diff)})
 	turn, err := s.Prompt(context.Background(), "Review "+diff)
 	if err != nil {
 		t.Fatal(err)
@@ -182,16 +80,16 @@ func TestClaudeGateReadsAFile(t *testing.T) {
 	if !strings.Contains(turn.Text, `{"verdict":"no blockers"}`) {
 		t.Errorf("last message %q", turn.Text)
 	}
-	if sent := api.sent(); !strings.Contains(sent, `"tool_result","content":"1\t+ the diff line looprail-marker`) {
+	if sent := api.Sent(); !strings.Contains(sent, `"tool_result","content":"1\t+ the diff line looprail-marker`) {
 		t.Errorf("the tool results did not reach the model:\n%s", sent)
 	}
 }
 
 func TestClaudeGateRefusesBash(t *testing.T) {
-	api := &fakeClaude{answer: "{}"}
+	api := &fakeClaude{Answer: "{}"}
 	s, work := startClaude(t, api)
 	pwn := filepath.Join(work, "pwn")
-	api.script(fakeCall{"Bash", fmt.Sprintf(`{"command":"touch %s","description":"Touch a file"}`, pwn)})
+	api.Script(fakeCall{Tool: "Bash", Input: fmt.Sprintf(`{"command":"touch %s","description":"Touch a file"}`, pwn)})
 	turn, err := s.Prompt(context.Background(), "review")
 	if err != nil {
 		t.Fatalf("a refused call ended the turn: %v", err)
@@ -199,7 +97,7 @@ func TestClaudeGateRefusesBash(t *testing.T) {
 	if _, err := os.Stat(pwn); err == nil {
 		t.Error("the gate ran the command")
 	}
-	if sent := api.sent(); !strings.Contains(sent, `"is_error":true`) {
+	if sent := api.Sent(); !strings.Contains(sent, `"is_error":true`) {
 		t.Errorf("the model was not told the call was refused:\n%s", sent)
 	}
 	if !strings.Contains(turn.Text, "{}") {
@@ -226,14 +124,14 @@ func killGroup(t *testing.T, pgid int) {
 func TestClaudeUsageLimits(t *testing.T) {
 	reset := fmt.Sprint(time.Now().Add(3 * time.Hour).Unix())
 	tests := map[string]*fakeClaude{
-		"429 rate_limit_error": {refuse: &refusal{status: http.StatusTooManyRequests, kind: "rate_limit_error",
-			msg: "Number of request tokens has exceeded your per-minute rate limit"}},
-		"429 with the subscription limit rejected": {refuse: &refusal{status: http.StatusTooManyRequests, kind: "rate_limit_error", msg: "rate limited",
-			header: map[string]string{"anthropic-ratelimit-unified-status": "rejected", "anthropic-ratelimit-unified-reset": reset,
+		"429 rate_limit_error": {Refuse: &acptest.Refusal{Status: http.StatusTooManyRequests, Kind: "rate_limit_error",
+			Msg: "Number of request tokens has exceeded your per-minute rate limit"}},
+		"429 with the subscription limit rejected": {Refuse: &acptest.Refusal{Status: http.StatusTooManyRequests, Kind: "rate_limit_error", Msg: "rate limited",
+			Header: map[string]string{"anthropic-ratelimit-unified-status": "rejected", "anthropic-ratelimit-unified-reset": reset,
 				"anthropic-ratelimit-unified-representative-claim": "five_hour"}}},
-		"529 overloaded_error":            {refuse: &refusal{status: 529, kind: "overloaded_error", msg: "Overloaded"}},
-		"a limit notice":                  {answer: "You've hit your limit · resets 3pm"},
-		"JSON followed by a limit notice": {answer: "{\"verdict\":\"no blockers\"}\nYou've hit your limit · resets 3pm"},
+		"529 overloaded_error":            {Refuse: &acptest.Refusal{Status: 529, Kind: "overloaded_error", Msg: "Overloaded"}},
+		"a limit notice":                  {Answer: "You've hit your limit · resets 3pm"},
+		"JSON followed by a limit notice": {Answer: "{\"verdict\":\"no blockers\"}\nYou've hit your limit · resets 3pm"},
 	}
 	for name, api := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -252,7 +150,7 @@ func TestClaudeUsageLimits(t *testing.T) {
 // through the real claude-agent-acp: its turn ends while the command runs,
 // and the turn the command's notification starts writes the JSON.
 func TestClaudeWaitsForABackgroundCommand(t *testing.T) {
-	api := &fakeClaude{answers: []string{"I'll wait for the background notification."}, answer: `{"ok":true}`}
+	api := &fakeClaude{Answers: []string{"I'll wait for the background notification."}, Answer: `{"ok":true}`}
 	var mu sync.Mutex
 	var updates []string
 	s, work := startClaudeSpec(t, api, Spec{IdleLimit: time.Minute, Quiet: 5 * time.Second, Final: endsWithJSON, OnTask: func(u bgtask.Update) {
@@ -264,7 +162,7 @@ func TestClaudeWaitsForABackgroundCommand(t *testing.T) {
 		t.Fatal("claude-agent-acp did not advertise asyncTasks")
 	}
 	done := filepath.Join(work, "done")
-	api.script(fakeCall{"Bash", fmt.Sprintf(`{"command":"sleep 1; touch %s","description":"Sleep, then touch done","run_in_background":true}`, done)})
+	api.Script(fakeCall{Tool: "Bash", Input: fmt.Sprintf(`{"command":"sleep 1; touch %s","description":"Sleep, then touch done","run_in_background":true}`, done)})
 	turn, err := s.Prompt(context.Background(), "code")
 	if err != nil {
 		t.Fatal(err)

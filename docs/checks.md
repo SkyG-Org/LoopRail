@@ -109,6 +109,7 @@ A contract test checks that an outside tool still behaves as looprail expects.
 | `TestACPContractPi`      | `pi-acp`             |
 | `TestACPContractClaudeServerTools` | `claude-agent-acp` |
 | `TestACPContractClaudeBlockingTool` | `claude-agent-acp` |
+| `TestACPContractClaudeAskHuman` (in `internal/run/kinds`) | `claude-agent-acp` |
 | `TestACPContractCodexBlockingTool` | `codex-acp`        |
 | `TestACPContractGrokBlockingTool`  | `grok agent stdio` |
 | `TestACPContractClaudeCompaction`  | `claude-agent-acp` |
@@ -138,6 +139,7 @@ A contract test checks that an outside tool still behaves as looprail expects.
   | pi                             | Not run: `pi-acp` was not on PATH                                                                                                                                                                           | -      |
 
 - `TestACPContractClaudeServerTools` runs the session read-only with one MCP server, served by the test binary, whose tools it may call, as the operator's session runs. The model calls that server's tool, then asks to write a file and to run a command: the tool must run and the other two be refused.
+- `TestACPContractClaudeAskHuman` runs an agent step through the engine on the real `claude-agent-acp`, against the fake Anthropic API, whose model calls [`ask_human`](agent-questions.md). The tool server is the test binary serving `looprail ask-tools`, and the person's answer must reach the model as the tool's result. It skips or fails as the claude tests above do.
 - With the empty `HOME` no harness is logged in. A harness may refuse `session/new` with ACP's auth_required error, or, as goose does, with an internal error saying a configuration value is not found. That passes when initialize agreed on the ACP version.
 - A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.
 
