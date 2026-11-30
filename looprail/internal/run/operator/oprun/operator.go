@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
@@ -126,7 +127,7 @@ type lane struct {
 // laneOf is the lane that takes turns of kind.
 func laneOf(kind operator.TurnKind) laneID {
 	switch kind {
-	case operator.TurnInvestigation:
+	case operator.TurnInvestigation, operator.TurnProposal:
 		return laneInvestigations
 	case operator.TurnNote, operator.TurnStuckCheck:
 		return laneNotes
@@ -178,6 +179,9 @@ type Operator struct {
 	status       map[string]string
 	investigated map[string]bool
 	timers       map[string]*time.Timer
+	// asking counts the questions of each unit, by stepKey, that wait for a
+	// person: no stuck check is queued for it while one waits.
+	asking map[string]int
 	// seq numbers the jobs, for their ids, and sessions the sessions.
 	seq, sessions int
 	// startFails counts the sessions that failed to start in a row, and
@@ -304,6 +308,8 @@ type job struct {
 	// ctx, when set, is the caller's: the turn ends when it does.
 	ctx context.Context
 	q   *engine.Question
+	// request is the agent's question a proposal turn proposes an answer to.
+	request *askhuman.Request
 	// stuck names the running unit a stuck check is for.
 	stuck string
 	done  chan turnResult
@@ -754,11 +760,13 @@ func (o *Operator) askEnd(ctx context.Context, code int, waiting []*job) bool {
 // endQuestion is the question of the turns waiting as the run ended with
 // code: how many wait, and of which kind.
 func endQuestion(code int, waiting []*job) string {
-	var notes, investigations, questions int
+	var notes, investigations, proposals, questions int
 	for _, j := range waiting {
 		switch j.kind {
 		case operator.TurnInvestigation:
 			investigations++
+		case operator.TurnProposal:
+			proposals++
 		case operator.TurnAnswer, operator.TurnReflection:
 			questions++
 		default:
@@ -769,7 +777,7 @@ func endQuestion(code int, waiting []*job) string {
 	for _, k := range []struct {
 		n          int
 		one, other string
-	}{{notes, "note", "notes"}, {investigations, "investigation", "investigations"}, {questions, "question", "questions"}} {
+	}{{notes, "note", "notes"}, {investigations, "investigation", "investigations"}, {proposals, "proposal", "proposals"}, {questions, "question", "questions"}} {
 		switch k.n {
 		case 0:
 		case 1:
@@ -879,6 +887,79 @@ func (o *Operator) Investigate(ctx context.Context, q engine.Question) (*engine.
 		return nil, nil
 	}
 	return res.response, nil
+}
+
+// Propose runs one proposal turn on q, the question a step's agent asks a
+// person, and returns the answer it proposes, checked against q's kind, or
+// nil when it proposes none. The operator never answers: a person does.
+func (o *Operator) Propose(ctx context.Context, q engine.Question) (*engine.Proposal, error) {
+	if q.Source != engine.SourceAgent {
+		return nil, nil
+	}
+	req := request(q)
+	if req.Check() != nil {
+		return nil, nil
+	}
+	res, err := o.submit(ctx, &job{kind: operator.TurnProposal, prompt: proposalPrompt(q, req, o.tokenCap),
+		step: q.Step, item: q.Item, limit: o.turnLimit, tokens: o.tokenCap, request: &req})
+	if err != nil || res.cancelled || res.stopped {
+		return nil, nil
+	}
+	return res.proposal, nil
+}
+
+// Waits takes the unit that asks q, whatever asks it, as waiting for a
+// person, and so not stuck, until ctx ends.
+func (o *Operator) Waits(ctx context.Context, q engine.Question) {
+	o.waitsForPerson(ctx, q.Step, q.Item)
+}
+
+// waitsForPerson marks the unit of step and item as waiting for a person
+// until ctx ends, and then arms its stuck timer again while it runs.
+func (o *Operator) waitsForPerson(ctx context.Context, step string, item *int) {
+	key := stepKey(step, item)
+	o.mu.Lock()
+	o.asking[key]++
+	o.mu.Unlock()
+	context.AfterFunc(ctx, func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		if o.asking[key]--; o.asking[key] <= 0 {
+			delete(o.asking, key)
+		}
+		if o.state == live && o.status[key] == engine.Running {
+			o.arm(key, step)
+		}
+	})
+}
+
+// request is q as the ask_human tool's request, which a proposed value is
+// checked against.
+func request(q engine.Question) askhuman.Request {
+	r := askhuman.Request{Prompt: q.Ask, Kind: askhuman.Kind(q.Kind), Schema: q.Schema, Default: q.Default}
+	for _, opt := range q.Options {
+		r.Options = append(r.Options, askhuman.Option{ID: opt.ID, Label: opt.Label, Description: opt.Description})
+	}
+	return r
+}
+
+// proposed is the answer a proposal turn proposed, when it proposed one
+// whose value fits req.
+func proposed(req *askhuman.Request, entries []operator.Entry) *engine.Proposal {
+	for _, e := range slices.Backward(entries) {
+		if e.Kind != operator.EntryProposedAnswer {
+			continue
+		}
+		if req == nil || e.Proposed.Value == nil {
+			return nil
+		}
+		v, err := req.Value(askhuman.Answer{Values: e.Proposed.Value})
+		if err != nil {
+			return nil
+		}
+		return &engine.Proposal{Value: v, Text: e.Proposed.Text, Evidence: e.Proposed.Evidence}
+	}
+	return nil
 }
 
 // isFixStep says the step is a fix step the operator proposed, fix-<n>,
@@ -1015,12 +1096,12 @@ func (o *Operator) arm(key, step string) {
 	o.timers[key] = time.AfterFunc(o.stuckAfter, func() { o.stuck(key, step) })
 }
 
-// stuck queues a stuck check of the unit key, unless one is queued or it no
-// longer runs.
+// stuck queues a stuck check of the unit key, unless one is queued, it no
+// longer runs or its question waits for a person.
 func (o *Operator) stuck(key, step string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.state != live || o.status[key] != engine.Running {
+	if o.state != live || o.status[key] != engine.Running || o.asking[key] > 0 {
 		return
 	}
 	if slices.ContainsFunc(o.lanes[laneNotes].queue, func(j *job) bool { return j.stuck == key }) {
@@ -1171,7 +1252,7 @@ func blank(cfg Config) *Operator {
 	o := &Operator{cfg: cfg, hide: func(s string) string { return s },
 		stuckAfter: cfg.StuckAfter, turnLimit: cfg.TurnLimit, tokenCap: cfg.TokenCap, startBackoff: cmp.Or(cfg.StartBackoff, startBackoff),
 		plainWake: make(chan struct{}, 1), changed: make(chan struct{}),
-		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}}
+		loops: map[string]int{}, retries: map[string]int{}, status: map[string]string{}, investigated: map[string]bool{}, timers: map[string]*time.Timer{}, asking: map[string]int{}}
 	o.lanes = [3]*lane{
 		laneQuestions:      {workers: questionWorkers, fresh: true},
 		laneInvestigations: {workers: investigationWorkers, fresh: true},

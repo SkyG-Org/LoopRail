@@ -18,6 +18,7 @@ page_sources = [
   "docs/cli.md",
   "docs/operator.md",
   "docs/run-folder.md",
+  "docs/agent-questions.md",
   "docs/looprail-install.md",
   "docs/telemetry.md",
   "assets/diagrams",

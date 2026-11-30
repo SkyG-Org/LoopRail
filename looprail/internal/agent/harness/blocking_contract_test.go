@@ -140,11 +140,11 @@ func promptBlocking(t *testing.T, s *Session, wait time.Duration, prompt string)
 func TestACPContractClaudeBlockingTool(t *testing.T) {
 	t.Parallel()
 	wait := blockingDuration(t)
-	api := &fakeClaude{answer: "{}"}
+	api := &fakeClaude{Answer: "{}"}
 	s, _ := startClaudeSpec(t, api, Spec{MCPServers: []MCPServer{blockingServer(t, wait)}})
-	api.script(fakeCall{"mcp__ask__wait_for_answer", `{}`})
+	api.Script(fakeCall{Tool: "mcp__ask__wait_for_answer", Input: `{}`})
 	turn := promptBlocking(t, s, wait, "Wait for the answer.")
-	if sent := api.sent(); !strings.Contains(sent, blockingMarker) {
+	if sent := api.Sent(); !strings.Contains(sent, blockingMarker) {
 		t.Errorf("the tool's answer did not reach the model:\n%s", sent)
 	}
 	if strings.TrimSpace(turn.Text) != "{}" {

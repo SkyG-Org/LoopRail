@@ -53,7 +53,7 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 	if err != nil {
 		return engine.Result{Err: fmt.Errorf("brief: %w", err)}
 	}
-	prompt := Prompt(t.Step, brief, failure) + StatePrompt(t) + RetryPrompt(t.Retry)
+	prompt := Prompt(t.Step, brief, failure) + StatePrompt(t) + AskPrompt(t) + RetryPrompt(t.Retry)
 	if err := os.WriteFile(filepath.Join(t.Dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
 		return engine.Result{Err: err}
 	}
@@ -66,8 +66,15 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		return engine.Result{Err: err}
 	}
 	hideSecrets(t.Log, t.Step, servers)
-	u := unit{t: t, log: newAgentLog(t.Log), runDir: runDir, servers: servers, stateTools: hasStateTools(t), exhausted: exhaustionOf(t)}
+	u := unit{t: t, log: newAgentLog(t.Log), runDir: runDir, servers: servers, stateTools: hasStateTools(t), askTools: hasAskTools(t), exhausted: exhaustionOf(t)}
 	defer u.log.close()
+	// The unit's turns end early when an ask finds nobody to ask.
+	turnCtx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	if u.askTools {
+		u.asker = newAsker(ctx, stop, t, servers, runDir)
+		defer u.asker.end()
+	}
 	s, own, err := a.session(ctx, u, failure)
 	if err != nil {
 		var limited *harness.LimitedError
@@ -83,8 +90,8 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		}
 	}()
 	s.SetIdleLimit(t.Step.IdleWait())
-	res := turns(ctx, t, s.conversation, prompt)
-	for switches := 1; res.Limited && s.agent != nil && ctx.Err() == nil; switches++ {
+	res := turns(turnCtx, t, s.conversation, prompt, u.asker)
+	for switches := 1; res.Limited && s.agent != nil && turnCtx.Err() == nil; switches++ {
 		u.exhausted.Exhaust(engine.AgentScope(s.agent.Name, t.Within), s.row, s.agent.Row(s.row))
 		if s.agent.Pinned() {
 			break
@@ -100,9 +107,13 @@ func (a Agent) run(ctx context.Context, t *engine.Task, failure error) engine.Re
 		keepTurn(u, switches, switched)
 		before := res.Usage
 		s.SetIdleLimit(t.Step.IdleWait())
-		res = turns(ctx, t, s.conversation, switched)
+		res = turns(turnCtx, t, s.conversation, switched, u.asker)
 		res.Usage = addUsage(before, res.Usage)
 	}
+	if err := u.asker.nobodyErr(); err != nil {
+		return engine.Result{Err: err, Stop: true, Usage: res.Usage}
+	}
+	u.asker.end()
 	if s != nil && summarisable(ctx, t, res) {
 		res.Summary = summariseOwn(ctx, t, s.conversation, res.Err)
 	}
@@ -209,6 +220,11 @@ type unit struct {
 	// stateTools gives the session the state tools of LRP-0029, which an
 	// agent step of a file with [state] gets.
 	stateTools bool
+	// askTools gives the session ask_human, which every agent and
+	// agent-gate step gets, and asker is the unit's side of it. A unit with
+	// no asker, such as a summary's, asks nobody.
+	askTools bool
+	asker    *asker
 	// exhausted holds the llm rows a usage limit exhausted, which a named
 	// agent's session skips.
 	exhausted *engine.Exhaustion
@@ -224,18 +240,19 @@ type conversation interface {
 }
 
 // live is a started session and the unit it reports to, which changes when
-// the engine keeps the session for a later unit, and the bridge its state
-// tools reach the run through, nil for a session with none. A named agent's
-// session knows its agent and the llm row it runs on.
+// the engine keeps the session for a later unit, and the bridges its state
+// tools and ask_human reach the run through, nil for a session without
+// them. A named agent's session knows its agent and the llm row it runs on.
 type live struct {
 	conversation
 	b     *binding
 	state *stateBridge
+	asks  *askBridge
 	agent *spec.NamedAgent
 	row   int
 }
 
-// Close ends the session, then its state tools' bridge.
+// Close ends the session, then its tools' bridges.
 func (l *live) Close() error {
 	err := l.conversation.Close()
 	l.closeState()
@@ -256,6 +273,9 @@ func (l *live) Kill() error {
 func (l *live) closeState() {
 	if l.state != nil {
 		l.state.close()
+	}
+	if l.asks != nil {
+		l.asks.close()
 	}
 }
 
@@ -329,6 +349,9 @@ func sessionSpec(u unit) engine.SessionSpec {
 	}
 	if u.stateTools {
 		names = append(names, StateToolsServerName)
+	}
+	if u.askTools {
+		names = append(names, AskToolsServerName)
 	}
 	env := maps.Clone(u.t.Tmpdirs.Env())
 	if env == nil {
@@ -422,15 +445,17 @@ func harnessCommands(f *spec.File) map[string][]string {
 }
 
 // turns sends the prompt and reads the step's outputs from the reply,
-// asking again for JSON it cannot use.
-func turns(ctx context.Context, t *engine.Task, s conversation, prompt string) engine.Result {
+// asking again for JSON it cannot use. A turn that ended on a question
+// ask_human answered pending is followed by one with the answer, once it
+// comes.
+func turns(ctx context.Context, t *engine.Task, s conversation, prompt string, ask *asker) engine.Result {
 	gate := t.Step.Kind == spec.KindAgentGate
 	res := engine.Result{}
 	text := prompt
 	var outputs map[string]any
 	var used harness.Usage
 	send := s.Prompt
-	for fix := 0; ; fix++ {
+	for fix := 0; ; {
 		turn, err := send(ctx, text)
 		usage := turn.Usage
 		spend(t, engine.Spend{In: usage.InputTokens + usage.CachedRead + usage.CachedWrite, Out: usage.OutputTokens, Ended: true})
@@ -445,6 +470,10 @@ func turns(ctx context.Context, t *engine.Task, s conversation, prompt string) e
 			res.Err, res.Limited = err, errors.As(err, &limited)
 			return res
 		}
+		if later, ok := ask.awaitLater(ctx); ok {
+			text = later
+			continue
+		}
 		if outputs, err = answer(t.Step, turn.Text); err == nil {
 			break
 		}
@@ -457,6 +486,7 @@ func turns(ctx context.Context, t *engine.Task, s conversation, prompt string) e
 		}
 		os.Rename(filepath.Join(t.Dir, "reply.md"), filepath.Join(t.Dir, fmt.Sprintf("reply-%d.md", fix+1)))
 		text = fixPrompt(err)
+		fix++
 	}
 	res.Outputs = outputs
 	if gate {
@@ -589,6 +619,13 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 	if err != nil {
 		return nil, err
 	}
+	servers, asks, err := a.withAskTools(u, b, servers, harness.ToolCallCap(command))
+	if err != nil {
+		if bridge != nil {
+			bridge.close()
+		}
+		return nil, err
+	}
 	spawn := a.spawn
 	if spawn == nil {
 		spawn = startSession
@@ -649,13 +686,12 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 			}
 		},
 	})
+	l := &live{conversation: s, b: b, state: bridge, asks: asks}
 	if err != nil {
-		if bridge != nil {
-			bridge.close()
-		}
+		l.closeState()
 		return nil, err
 	}
-	return &live{conversation: s, b: b, state: bridge}, nil
+	return l, nil
 }
 
 func startSession(ctx context.Context, sp harness.Spec) (conversation, error) {
@@ -673,19 +709,46 @@ func (a Agent) withStateTools(u unit, b *binding) ([]harness.MCPServer, *stateBr
 	if !u.stateTools {
 		return u.servers, nil, nil
 	}
-	self := a.self
-	if len(self) == 0 {
-		exe, err := os.Executable()
-		if err != nil {
-			return nil, nil, fmt.Errorf("the state tools: %w", err)
-		}
-		self = []string{exe}
+	self, err := a.command()
+	if err != nil {
+		return nil, nil, fmt.Errorf("the state tools: %w", err)
 	}
 	bridge, err := startStateBridge(b)
 	if err != nil {
 		return nil, nil, fmt.Errorf("the state tools: %w", err)
 	}
 	return append(slices.Clone(u.servers), bridge.server(self)), bridge, nil
+}
+
+// withAskTools is servers, with ask_human's server when u has it, and the
+// bridge it reaches the run through. limit is the harness's cap on one tool
+// call, 0 for none.
+func (a Agent) withAskTools(u unit, b *binding, servers []harness.MCPServer, limit time.Duration) ([]harness.MCPServer, *askBridge, error) {
+	if !u.askTools {
+		return servers, nil, nil
+	}
+	self, err := a.command()
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", AskHumanTool, err)
+	}
+	bridge, err := startAskBridge(b, limit)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", AskHumanTool, err)
+	}
+	return append(slices.Clone(servers), bridge.server(self)), bridge, nil
+}
+
+// command is the command that starts looprail, for the servers of its own
+// tools.
+func (a Agent) command() ([]string, error) {
+	if len(a.self) > 0 {
+		return a.self, nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return []string{exe}, nil
 }
 
 // hasStateTools says whether the unit's session gets the state tools: an

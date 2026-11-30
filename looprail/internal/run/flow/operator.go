@@ -91,6 +91,26 @@ func (c childOperator) Investigate(ctx context.Context, q engine.Question) (*eng
 	return c.op.Investigate(ctx, q)
 }
 
+// Propose passes the question a child's agent asks on, named under the
+// looprail step, when the run's operator proposes answers.
+func (c childOperator) Propose(ctx context.Context, q engine.Question) (*engine.Proposal, error) {
+	p, ok := c.op.(engine.Proposer)
+	if !ok {
+		return nil, nil
+	}
+	q.Step = c.prefix + q.Step
+	return p.Propose(ctx, q)
+}
+
+// Waits passes on that a unit of the child waits for a person, named under
+// the looprail step, when the run's operator watches for stuck units.
+func (c childOperator) Waits(ctx context.Context, q engine.Question) {
+	if w, ok := c.op.(engine.Waiter); ok {
+		q.Step = c.prefix + q.Step
+		w.Waits(ctx, q)
+	}
+}
+
 // Record passes on what the child's run did with the operator's proposals,
 // named under the looprail step, when the run's operator records it.
 func (c childOperator) Record(ev engine.OperatorEvent) {

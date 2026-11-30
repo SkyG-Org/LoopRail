@@ -17,6 +17,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // fakeOperator stands in for a run's operator: it keeps the seat it was
@@ -385,5 +386,104 @@ run = ["true"]
 	}
 	if st, err := rundir.Read(dir); err != nil || st.Finished == nil || !st.Finished.Equal(*op.state.Finished) {
 		t.Errorf("the run finished at %v, recorded first at %v: %v", st.Finished, op.state.Finished, err)
+	}
+}
+
+// proposingOperator is a fakeOperator that proposes "b" to each agent's
+// question, and keeps the questions it proposed on.
+type proposingOperator struct {
+	fakeOperator
+	proposed []engine.Question
+}
+
+func (o *proposingOperator) make(s OperatorSeat) Operator {
+	o.fakeOperator.make(s)
+	return o
+}
+
+func (o *proposingOperator) Propose(_ context.Context, q engine.Question) (*engine.Proposal, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.proposed = append(o.proposed, q)
+	return &engine.Proposal{Value: "b", Evidence: "the plan"}, nil
+}
+
+// postingFront is an operatorFront whose Ask posts each question, as a
+// front end does once it sent it.
+type postingFront struct{ *operatorFront }
+
+func (f postingFront) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
+	if q.Sent != nil {
+		q.Sent("q1")
+	}
+	return f.operatorFront.Ask(ctx, q)
+}
+
+// agentAsking is a step whose agent asks a person which option to take, and
+// passes once a person answers.
+type agentAsking struct{}
+
+func (agentAsking) Run(ctx context.Context, t *engine.Task) engine.Result {
+	a, err := t.Attention.Ask(ctx, engine.Question{Step: t.Step.Name, Ask: "Which?", Source: engine.SourceAgent, Kind: engine.QuestionChoice,
+		Choices: []string{"a", "b"}, Options: []engine.Option{{ID: "a"}, {ID: "b"}}})
+	if err != nil {
+		return engine.Result{Err: err}
+	}
+	return engine.Result{Outputs: map[string]any{"answer": a.Values}}
+}
+
+func TestAChildsAgentQuestionCarriesTheProposalUnderTheLooprailStep(t *testing.T) {
+	p := newParent(t, `
+[[step.w]]
+kind = "looprail"
+description = "Runs the child."
+looprail = "child.toml"
+`, `
+[[step.probe]]
+kind = "shell"
+description = "Asks."
+run = ["true"]
+`, true)
+	op := &proposingOperator{}
+	front := postingFront{newOperatorFront()}
+	done := make(chan error, 1)
+	go func() {
+		code, err := Run(context.Background(), Config{File: p.file, Static: map[string]any{}, Dir: p.runDir(), Mode: Fresh, Front: front, Output: io.Discard,
+			operator: op.make, runners: map[string]engine.Runner{spec.KindShell: agentAsking{}}})
+		if err == nil && code != 0 {
+			err = fmt.Errorf("exit %d", code)
+		}
+		done <- err
+	}()
+	asked := <-front.asking
+	if asked.Step != "w/probe" || asked.Proposal != nil {
+		t.Fatalf("asked %+v", asked)
+	}
+	var revised []engine.Question
+	waitfor.WaitFor(t, "the revision", func() bool {
+		front.mu.Lock()
+		defer front.mu.Unlock()
+		revised = slices.Clone(front.revised)
+		return len(revised) > 0
+	})
+	if q := revised[0]; q.Step != "w/probe" || q.Proposal == nil || q.Proposal.Value != "b" || q.Source != engine.SourceAgent {
+		t.Errorf("revised %+v", q)
+	}
+	children, _ := filepath.Glob(filepath.Join(p.runDir(), "steps", "*", "*", "run"))
+	if len(children) != 1 {
+		t.Fatalf("child run folders %v", children)
+	}
+	act, err := rundir.ReadActivity(children[0])
+	if err != nil || len(act.Open) != 1 || act.Open[0].Step != "probe" || act.Open[0].Proposal == nil || act.Open[0].Proposal.Value != "b" {
+		t.Errorf("the record's open questions %+v %v", act.Open, err)
+	}
+	front.answers <- engine.Answer{Values: "a"}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	op.mu.Lock()
+	defer op.mu.Unlock()
+	if len(op.proposed) != 1 || op.proposed[0].Step != "w/probe" {
+		t.Errorf("proposed on %+v", op.proposed)
 	}
 }

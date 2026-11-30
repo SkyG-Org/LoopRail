@@ -32,6 +32,7 @@ Set it to an absolute path and every project shares the folder.
 | `keep`                 | Keeps the run going once the process that started its runner is gone. [Leaving a run](running.md#leaving-a-run) says who writes it. |
 | `title.txt`            | The run's [title](operator.md#the-runs-title) a person set, one line, which wins over the operator's `operator/title.txt`. Gone once they clear it. A resume keeps it, and a new run in the folder moves it into `previous/`. One set once the run ended also appends the run's last `run` event to `events.jsonl` again with it, so every front shows it. |
 | `operator/`            | What the run's [operator](glossary.md#operator) writes, and nothing else does. [The operator folder](#the-operator-folder) lays it out. |
+| `questions/<id>/`      | The files a person gave with the answer to the [agent question](glossary.md#agent-question) of that id, copied there for the agent, each under the name they sent it, made safe and numbered when the name is taken. [Attachments](agent-questions.md#attachments) says which. |
 | `previous/<started>/`  | The record of an earlier run in the same folder, its `operator/` included.                                          |
 
 Each run of an agent step writes these into its `steps/<step>/<loop>/`:
@@ -138,6 +139,7 @@ operator/
   proposals/<n>.toml     a fix step it proposed
   scripts/               its analysis scripts, each run's input and result beside it
   turns/<n>/turn.json    what each of its turns was for and how it ended
+  turns/<n>/question.json  the agent's question a proposal turn proposes an answer to
   turns/<n>/lines.jsonl  each turn's lines as they come, to follow it while it runs
   turns/<n>/             the transcript of each of its turns
   turns/current-<id>.json  the turn in progress of its session <id>, while it runs
@@ -148,7 +150,7 @@ operator/
 - Every thing it does is also an `operator` record in the run's own log. Once the run ended, an answer or a reflection goes to the `operator` producer of the latest session, so the checkpoint, `runs resume` and the open questions stay as they were.
 - `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`), the `error` it failed with, the run's `title` it set last, which `state.json`'s own `title` holds unless a person's stands, and its latest `note` on the run and `notes` on each step, cut to 300 characters.
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
-- `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `answer` or `reflection`), the `step` and `item` it is about, the `steps` of a note turn that took several, the `session` that took it, the `ask` of a person's question, when it was `queued`, `started` and `ended`, its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`. A turn with no `ended` is running, or its process died. Several turns run at once, each in a session of its own.
+- `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `proposal`, `answer` or `reflection`), the `step` and `item` it is about, the `steps` of a note turn that took several, the `session` that took it, the `ask` of a person's question, when it was `queued`, `started` and `ended`, its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`. A turn with no `ended` is running, or its process died. Several turns run at once, each in a session of its own.
 - `current-<id>.json` marks the turn in progress of the operator's session `<id>`, the process id of looprail and a count, as `{"n": <n>, "kind": <kind>}`: the session's tool server, given `<id>` in `LOOPRAIL_OPERATOR_SESSION`, reads it to find the turn's journal, so sessions that run at once each journal to their own turn. It is removed when the session closes. One that a process that died left behind is never read again, since each session has an id of its own.
 - `lines.jsonl` holds one JSON object per line, with the line's number `n`, its `kind` (`thought`, `message`, `tool` or `looprail`, which holds a session's compactions) and its `text`, the end of the line so far with the secrets hidden. A line written again with the same `n` replaces the one before, as a thought grows; `transcript.md` holds each block whole once it ended.
 

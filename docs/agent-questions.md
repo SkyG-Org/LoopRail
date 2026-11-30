@@ -1,0 +1,78 @@
+# Agent questions
+
+This page covers the tool `ask_human`, with which an agent step puts an [agent question](glossary.md#agent-question) to a person in the middle of its turn: who gets it, what it takes and returns, its attachments, and what its wait means for the run. Answering a question is in [Running a looprail](running.md).
+
+## Who gets it
+
+Every [`agent`](spec/kinds/agent.md) and [`agent-gate`](spec/kinds/agent-gate.md) step on a [harness](glossary.md#harness) gets `ask_human`, in a run that has someone to ask. No setting turns it on or off.
+
+- Its [MCP](glossary.md#mcp) server is called `looprail-ask` in the session. looprail serves it itself, with the hidden command `looprail ask-tools <socket>`.
+- Such a step's prompt gets a note: the tool exists, and is only for an ambiguity that neither the repository nor the brief can settle, with one precise question.
+- The [operator](glossary.md#operator) gets neither the tool nor the note.
+- The turns looprail adds to a step's session, to summarise a failure, fix one before a retry or talk with a person about it, may see the tool, but a call during them is refused.
+
+## What it takes
+
+| Argument | Holds |
+| -------- | ----- |
+| `prompt` | The question, with what the person needs to answer it. It may not be empty. |
+| `kind` | The shape of the answer, from [the kinds](#the-kinds). Unset, it is `text`. |
+| `options` | The options of a `choice` or `multi_choice` question, each an `id`, with a `label` and a `description` when it helps. Ids are distinct. Other kinds take none. |
+| `schema` | A `form` question's JSON Schema. Other kinds take none. |
+| `default` | The answer an empty reply takes: a whole answer of the kind. |
+| `attachments` | Files shown with the question, each a `path` and a `label`. [Attachments](#attachments) says which are allowed. |
+
+A call looprail refuses is a tool error and asks nobody: a kind it does not know, a missing or extra `options` or `schema`, a schema outside the form subset, a default that does not fit, or an attachment it will not show.
+
+## The kinds
+
+| Kind | The answer's value | A front end that reads only the question's text and choices sees |
+| ---- | ------------------ | ----------------------------------------------------------------- |
+| `text` | A string | The prompt |
+| `confirm` | `true` or `false` | The prompt, with the choices `yes` and `no` |
+| `choice` | One option's id | The prompt and the options, with the ids as its choices |
+| `multi_choice` | A list of distinct option ids | The prompt and the options, to answer with ids separated by commas |
+| `form` | An object the schema accepts | The prompt and the fields, to answer with a JSON object |
+
+- A form's schema is a flat object. Each property has type `string`, `number`, `integer`, `boolean` or `array`, with `title`, `description`, `default`, `enum`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `items`, `minItems`, `maxItems` and `uniqueItems` as its type allows. The top takes `required`, `title`, `description` and `additionalProperties`.
+- A front end refuses an answer whose value does not fit, naming the field, and the question goes on waiting. The tool's call ends only with an answer that fits, a decline or the end of the wait.
+- A person may decline any question, which leaves it to the agent.
+
+## What it returns
+
+| Field | Holds |
+| ----- | ----- |
+| `status` | `answered`; `declined`, when the person left it to the agent; `cancelled`, when the question was withdrawn; or `pending`, on grok only, as [Blocking](#blocking) says |
+| `value` | The answer, of the question's kind |
+| `text` | What the person wrote beside the value, when it is not the value itself |
+| `files` | The paths of the files the person gave, stored in the run folder |
+| `guidance` | What to do when no answer came: go on with its best judgment and state the assumption it made, or fail if a guess is unsafe |
+
+## Attachments
+
+- A relative path is from the step's working directory.
+- Once its symlinks are followed, each file must be a regular file inside the step's working directory or the run folder. A path with `..` that leaves both, a symlink out of them and an absolute path elsewhere are refused.
+- A question shows up to 10 files, each at most 20 MiB. The question carries each file's resolved path, size and media type.
+- A file the person gives with an answer, at most 20 MiB, is copied into `<run folder>/questions/<question id>/`, and the result names the copy. A file that is missing or too large is refused, and the question goes on waiting.
+
+## Secrets
+
+The values of the variables the step takes as `{{ env.<NAME> }}`, and those its MCP servers are given, are replaced with `[env.<NAME>]` in every text of the question before it is asked, and in the answer the run's log records. Neither the question's event nor any log holds them.
+
+## Blocking
+
+The call blocks the agent's turn until the question ends. looprail sets no timeout on it.
+
+- While it waits, the step's `waiting` says `a person's answer to question <id>`, the id the front ends answer it by.
+- The question and its answer are `question` and `answer` records of the step run's log, as well as of the run's own.
+- A step holds one open question, and each `for_each` item and each step that runs beside it one of its own. A second call while one is open is a tool error.
+- The agent's call being withdrawn, as when its harness cancels it, withdraws the question. Cancelling or stopping the run ends the call as `cancelled`.
+- When nobody can answer, as in a run with no front end left to ask, the call gets no result: the step fails with that error and the run stops, with no question about the failure.
+- The step keeps its [slots](glossary.md#slot) under the run's [limits](glossary.md#limits) and those across runs while it waits.
+- A [pause](glossary.md#pause) holds only the units that have not started, so it leaves the question open, and a person may still answer it.
+- A step's `idle_limit` times only the wait for background tasks after a turn ends, so it never cuts the call short.
+
+How long each harness lets one MCP call run is in [A tool call that waits for a person](agent-setup.md#a-tool-call-that-waits-for-a-person). claude-agent-acp and codex-acp wait as long as the person takes. grok fails a call after 6000 seconds, which looprail cannot change, so with grok:
+
+- A call still waiting 10 minutes before that cap gets the result `pending`, whose guidance tells the agent to end its turn with no final message.
+- The question stays open. Once the person answers, the result goes to the same session as the next prompt, and the step reads its outputs from the reply to that.
