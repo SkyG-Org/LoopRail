@@ -696,7 +696,9 @@ export default function looprailExtension(pi: ExtensionAPI) {
 
 type RunInfo = { run: string; dir: string; loop: string; file?: string; state: string; steps: string; resumable: boolean; started?: string };
 
-type Field = { name: string; type: string; description?: string; values?: string[]; default?: unknown };
+type Schema = { type?: string | string[]; enum?: unknown[] };
+
+type Field = { name: string; description?: string; default?: unknown; schema?: Schema };
 
 type Looprail = { name?: string; description?: string; scope: string; file: string; inputs?: Field[]; errors?: unknown[] };
 
@@ -706,23 +708,39 @@ const RENDERED = new Set(["start_looprail", "resume_looprail", "get_looprail_sta
 
 const CANCELLED = Symbol("cancelled");
 
+// kindOf is the first type of a schema that is not null, or "" when it has none.
+function kindOf(s: Schema | undefined): string {
+	const types = Array.isArray(s?.type) ? s.type : s?.type ? [s.type] : [];
+	return types.find((t) => t !== "null") ?? "";
+}
+
 async function askField(c: ExtensionCommandContext, f: Field): Promise<unknown> {
 	const title = `${f.name}${f.description ? `: ${f.description}` : ""}`;
-	if (f.type === "enum" && f.values?.length) {
-		const v = await c.ui.select(title, f.values);
-		return v === undefined ? CANCELLED : v;
+	const kind = kindOf(f.schema);
+	if (f.schema?.enum?.length) {
+		const labels = f.schema.enum.map((v) => (typeof v === "string" ? v : JSON.stringify(v)));
+		const v = await c.ui.select(title, labels);
+		return v === undefined ? CANCELLED : f.schema.enum[labels.indexOf(v)];
 	}
-	if (f.type === "bool") {
+	if (kind === "boolean") {
 		const v = await c.ui.select(title, ["true", "false"]);
 		return v === undefined ? CANCELLED : v === "true";
 	}
-	const placeholder = f.default === undefined ? f.type : `${f.type}, empty for ${JSON.stringify(f.default)}`;
+	const shown = kind === "array" || kind === "object" ? `JSON ${kind}` : kind || "text";
+	const placeholder = f.default === undefined ? shown : `${shown}, empty for ${JSON.stringify(f.default)}`;
 	const v = await c.ui.input(title, placeholder);
 	if (v === undefined) return CANCELLED;
 	if (v === "") return undefined;
-	if (f.type === "int" || f.type === "float") {
+	if (kind === "integer" || kind === "number") {
 		const n = Number(v);
 		return Number.isNaN(n) ? v : n;
+	}
+	if (kind === "array" || kind === "object") {
+		try {
+			return JSON.parse(v);
+		} catch {
+			return v;
+		}
 	}
 	return v;
 }
