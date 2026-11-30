@@ -219,7 +219,7 @@ Every looprail the server can run also has a tool of its own, so an agent can ca
 - **Odd names.** A name with none of those characters (`!!!`), or one that would make a tool name longer than 128 characters, ends in `_` and 12 hex digits of a hash of the name.
 - **Clashes.** The project's file wins over the home's, and within a folder the first file in name order wins. A file that does not load still holds its name, so a broken project file leaves the home file of that name without a tool. The server says so on stderr.
 - **Description.** The looprail's own `description`, then a line naming its file and saying the tool is an alias for `start_looprail` and `resume_looprail`.
-- **Arguments.** One per static input, with its type (`string`, `enum` as a string with its values, `bool`, `int`, `float`), description, default and bounds, then an optional `run_id`. A looprail with an input called `run_id` gets no tool.
+- **Arguments.** One per static input, with the input's own JSON Schema as its schema and its description and default beside it, then an optional `run_id`. A looprail with an input called `run_id` gets no tool.
 - **Schema.** It takes either `run_id` alone, or the inputs without `run_id`. With the inputs, every input that has no default is required. It uses `if`, `then` and `else`, because some clients, the Anthropic API among them, refuse `oneOf`, `anyOf` and `allOf` at the top of a tool's schema.
 - **Without `run_id`** the call is `start_looprail` with that file and the arguments as `inputs`. Missing or wrong inputs leave the run `awaiting_inputs`.
 - **With `run_id`** alone, the call is `resume_looprail` for that run. A run of another looprail is refused, naming that looprail and its tool.
