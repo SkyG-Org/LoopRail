@@ -201,7 +201,7 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 ## Proposals and migrations
 
 - **Proposals.** Every format change is a numbered proposal, an LRP. [Proposals](proposals/README.md) lists them with their status.
-- **Migration guides.** Each breaking version will have one, listed in [Migration guides](proposals/README.md#migration-guides). 0.1.0 is the first version, so none has one yet.
+- **Migration guides.** Each breaking version will have one, listed in [Migration guides](proposals/README.md#migration-guides). 1.0.0 has one: [Migrating to 1.0.0](migrations/1.0.0.md).
 - **The 0.1.0 record.** [LRP-0002](proposals/0002.md) to [LRP-0023](proposals/0023.md) record 0.1.0, one part each. Every field and kind links its LRP, and every page ends with the LRPs behind it.
 - **Changelog.** The [Changelog](CHANGELOG.md) lists the LRPs each spec version implemented.
 - **Printing.** `looprail spec proposals/0001` prints a proposal, `looprail spec migrations/<version>` a guide.
