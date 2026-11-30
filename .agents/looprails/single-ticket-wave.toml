@@ -156,10 +156,10 @@ outputs = {
 
 [[step.setup]]
 kind = "shell"
-description = "Fetches main and makes the ticket branch's worktree and branch from origin/main, or keeps the one an earlier run made."
+description = "Fetches main and makes the ticket branch's worktree and branch from origin/main, or keeps the one an earlier run made, and records the issue on the branch, so looprail-dev prefixes its commits with it."
 needs = ["ticket"]
 run = [
-  "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }}"
+  "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }} --issue {{ inputs.issue }} --title {{ steps.ticket.outputs.title }}"
 ]
 
 [[step.draft]]
