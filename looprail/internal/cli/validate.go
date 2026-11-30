@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -36,7 +37,7 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	}
 }
 
-func validateCmd(args []string, stdout, stderr io.Writer) int {
+func validateCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("validate", stderr)
 	asJSON := fs.Bool("json", false, "print the result as JSON")
 	sets := spec.Sets{}
@@ -59,6 +60,15 @@ func validateCmd(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	f, v := catalog.Load(pos[0], ".")
+	hint := ""
+	if !v.Valid {
+		var updated bool
+		updated, hint = newMigrateAsk(ctx, stdin, stdout, !*asJSON, !*asJSON).offer(pos[0], pos[0])
+		if updated {
+			f, v = catalog.Load(pos[0], ".")
+			hint = ""
+		}
+	}
 	if f != nil {
 		if err := f.ApplySets(sets); err != nil {
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -71,6 +81,7 @@ func validateCmd(args []string, stdout, stderr io.Writer) int {
 		warn = stderr
 	} else {
 		io.WriteString(stdout, v.Text())
+		io.WriteString(stdout, hint)
 	}
 	if !v.Valid {
 		recordInvalidFile(v.Errors)
