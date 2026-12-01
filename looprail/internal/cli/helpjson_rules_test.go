@@ -76,6 +76,12 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 				"addr":             "looprail: --addr goes with --web",
 				"force":            "looprail: --force goes with --continue",
 				"redo":             "looprail: --redo goes with --continue",
+				"offer-migrate":    "looprail: --offer-migrate goes with --std",
+
+				"offer-migrate/migrate":    "looprail: --offer-migrate does not go with --migrate",
+				"offer-migrate/yes":        "looprail: --offer-migrate does not go with --yes",
+				"offer-migrate/unattended": "looprail: --offer-migrate does not go with --unattended",
+				"offer-migrate/continue":   "looprail: --offer-migrate does not go with --continue",
 			},
 		},
 		"runs resume": {
