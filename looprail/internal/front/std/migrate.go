@@ -64,6 +64,19 @@ func (s *Std) Migrate(ctx context.Context, ev events.Migrate, try func(events.Mi
 	}
 }
 
+// Migrated sends the migrated event ev, what an update of the files wrote.
+func (s *Std) Migrated(ev events.Migrated) {
+	ev.Event = "migrated"
+	s.emit(ev)
+}
+
+// OlderSpec sends the error of a run that cannot start on a looprail of an
+// older spec major, since nobody was offered to update its files: message
+// says why and how to update them, and ev what updating them would do.
+func (s *Std) OlderSpec(message string, ev events.Migrate) {
+	s.refuse(events.Error{Error: events.OlderSpec, Message: message, Migrate: &ev})
+}
+
 // migrateReply hands the choice of a migrate reply to Migrate.
 func (s *Std) migrateReply(raw json.RawMessage, line []byte) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
