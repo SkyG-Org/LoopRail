@@ -98,6 +98,8 @@ The web page and the TUI show the same run. Three parts keep them from drifting 
 A contract test checks that an outside tool still behaves as looprail expects.
 
 - `TestACPContract*` in `internal/agent/harness` start each built-in harness through `harness.Start`, in a temporary directory, with an empty `HOME` and no harness's key or setting in the environment. The codex and grok blocking tool tests and the compaction tests of all but claude are the exception, below.
+- With an empty `HOME`, pi's Command Code provider has no cached catalog, so pi waits up to 10 seconds for the live one before it answers. `acptest.IsolatedEnv` points `COMMANDCODE_MODELS_URL` at a closed local port, so pi starts without the network.
+- Each handshake has 30 seconds, and pi's has 2 minutes. pi-acp starts two Node processes, and pi transforms its TypeScript extension with Babel unless `TMPDIR` caches it. That is under a second on an idle machine, but took 17 to 59 seconds with 30 busy processes per core, as on a runner during the race tests.
 - They check that initialize agrees on the ACP version and that `session/new` returns a session id.
 
 | Test                     | Binary and arguments |

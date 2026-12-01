@@ -42,7 +42,13 @@ func startClaudeSpec(t *testing.T, api *fakeClaude, spec Spec) (*Session, string
 	bin := acptest.ClaudeACP(t)
 	srv := httptest.NewServer(api)
 	t.Cleanup(srv.Close)
-	home, work := t.TempDir(), t.TempDir()
+	home := t.TempDir()
+	// Claude Code resolves its working directory, and asks before it reads
+	// a path outside it, so a TMPDIR behind a symlink must be resolved too.
+	work, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	env := acptest.ClaudeEnv(home, srv.URL)
 	stderr := &syncBuffer{}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
