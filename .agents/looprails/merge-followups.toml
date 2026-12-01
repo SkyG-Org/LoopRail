@@ -134,6 +134,14 @@ schema = { type = "array", items = { type = "string" } }
 description = "The number of the issue file-issue.toml filed for each group, in the groups' order."
 schema = { type = "array", items = { type = "integer" } }
 
+[state.filed_urls]
+description = "The link of the issue file-issue.toml filed for each group, in the groups' order."
+schema = { type = "array", items = { type = "string" } }
+
+[state.filed_related]
+description = "The open issues each issue file-issue.toml filed overlaps, as the Markdown list it found, in the groups' order; empty for an issue that overlaps none."
+schema = { type = "array", items = { type = "string" } }
+
 # ===============
 # Actual Loop
 # ===============
@@ -259,7 +267,7 @@ choices = ["file", "stop"]
 
 [[step.items]]
 kind = "shell"
-description = "Turns each group into the inputs file-issue.toml takes: a needs-scoping issue, filed without asking about overlaps, whose body holds the summary, why, where, the findings linked to their follow-ups and a proposal not scoped yet, in the groups' order, and empties the state's filed."
+description = "Turns each group into the inputs file-issue.toml takes: a needs-scoping issue, filed without asking about overlaps, whose body holds the summary, why, where, the findings linked to their follow-ups and a proposal not scoped yet, in the groups' order, and empties the state's filed, filed_urls and filed_related."
 needs = ["approve"]
 run = [
   "looprail-dev followup items {{ steps.approve.outputs.answer }} --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
@@ -301,11 +309,17 @@ outputs = {
 
 [[step.file]]
 kind = "looprail"
-description = "Files each group through file-issue.toml, which rates its effort and priority, labels it chore and needs: scoping and puts it in the Needs Scoping column, and appends each issue's number to the state's filed, in item order."
+description = "Files each group through file-issue.toml, which rates its effort and priority, labels it chore and needs: scoping and puts it in the Needs Scoping column, and appends each issue's number, link and overlapping open issues to the state's filed, filed_urls and filed_related, in item order."
 needs = ["items"]
 for_each = "{{ steps.items.outputs.items }}"
 looprail = ".agents/looprails/file-issue.toml"
-state_update = { append = [{ filed = "{{ outputs.number }}" }] }
+state_update = {
+  append = [
+    { filed = "{{ outputs.number }}" },
+    { filed_urls = "{{ outputs.url }}" },
+    { filed_related = "{{ outputs.related }}" },
+  ]
+}
 
 [[step.close]]
 kind = "shell"
@@ -323,10 +337,10 @@ outputs = {
 
 [[step.report]]
 kind = "shell"
-description = "Writes a Markdown report to .tmp/merge-followups/<UTC timestamp>.md: the origin/main commit, each new issue with the follow-ups merged into it, the follow-ups closed as obsolete with why, and each new issue's potential duplicates, matching the groups to file-issue.toml's outputs by item order."
+description = "Writes a Markdown report to .tmp/merge-followups/<UTC timestamp>.md: the origin/main commit, each new issue with the follow-ups merged into it, the follow-ups closed as obsolete with why, and each new issue's potential duplicates, matching the groups to the state's filed, filed_urls and filed_related by order."
 needs = ["close"]
 run = [
-  "looprail-dev followup report {{ steps.file.outputs }} --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
+  "looprail-dev followup report --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
 ]
 outputs = {
   file = {
