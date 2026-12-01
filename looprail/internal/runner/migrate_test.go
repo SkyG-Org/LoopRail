@@ -82,6 +82,8 @@ type askingFront struct {
 	update    bool
 	migrate   *events.Migrate
 	confirmed bool
+	migrated  *events.Migrated
+	older     *events.Migrate
 }
 
 func (a *askingFront) Migrate(_ context.Context, ev events.Migrate, try func(events.MigrateChoice) []events.Error) error {
@@ -94,6 +96,10 @@ func (a *askingFront) Migrate(_ context.Context, ev events.Migrate, try func(eve
 	}
 	return nil
 }
+
+func (a *askingFront) Migrated(ev events.Migrated) { a.migrated = &ev }
+
+func (a *askingFront) OlderSpec(_ string, ev events.Migrate) { a.older = &ev }
 
 func (a *askingFront) Confirm(_ context.Context, _ events.Confirm, try func(events.ConfirmChoice) []events.Error) error {
 	a.confirmed = true
@@ -160,6 +166,9 @@ func TestMigrateAskUpdatesAndRuns(t *testing.T) {
 	}
 	fileIs(t, "parent.toml", strings.Replace(oldParent, "0.10.0", spec.Version, 1))
 	fileIs(t, "child.toml", strings.Replace(oldChild, "0.10.0", spec.Version, 1))
+	if m := front.migrated; m == nil || m.ByHand != 0 || len(m.Files) != 2 || m.Files[1].Backup != "child.toml.0.10.0.bak" {
+		t.Errorf("migrated %+v", m)
+	}
 	fileIs(t, "child.toml.0.10.0.bak", oldChild)
 }
 
@@ -215,8 +224,8 @@ func TestMigrateNobodyAskedChangesNothing(t *testing.T) {
 			if code != 2 {
 				t.Errorf("exit %d", code)
 			}
-			if a, ok := tc.front.(*askingFront); ok && a.migrate != nil {
-				t.Error("the front end was asked")
+			if a, ok := tc.front.(*askingFront); ok && (a.migrate != nil || a.older == nil || len(a.older.Files) != 2) {
+				t.Errorf("the front end was asked %v, or got no error of an older spec: %+v", a.migrate != nil, a.older)
 			}
 			top := "parent.toml"
 			if name == "stdin" {
