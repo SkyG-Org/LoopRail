@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "spec_version": "1.0.0",
+    "name": "checks",
+    "description": "Runs the checks."
+  },
+  "state": {
+    "done": {
+      "description": "Whether the checks passed once.",
+      "schema": {"type": "boolean"},
+      "default": false
+    },
+    "count": {
+      "description": "How many checks ran.",
+      "schema": {"type": "integer"},
+      "default": 0
+    }
+  },
+  "step": {
+    "check": [
+      {
+        "kind": "shell",
+        "description": "Runs the checks.",
+        "run": [
+          "./check.sh > $LOOPRAIL_OUTPUTS",
+          "echo done=true >> $LOOPRAIL_STATE_UPDATES"
+        ],
+        "outputs": {
+          "clean": {"description": "Whether every check passed.", "schema": {"type": "boolean"}},
+          "report": {"description": "What the checks said.", "schema": {"type": "string"}}
+        }
+      }
+    ]
+  }
+}

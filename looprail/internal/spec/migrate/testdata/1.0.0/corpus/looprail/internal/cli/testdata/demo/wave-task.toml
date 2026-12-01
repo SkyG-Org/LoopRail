@@ -1,0 +1,63 @@
+[metadata]
+spec_version = "0.1.0"
+name = "wave-task"
+description = "One task of the wave demo, standing in for implement: codes it, runs the auto-fixes, the checks and the tests, and loops back to the auto-fixes when ci fails. The ci of tasks 1.2 and 2.3 fails once on purpose."
+
+[inputs.static]
+id = {
+  type = "string",
+  description = "The task's id, as <wave>.<task>.",
+  min_length = 1
+}
+title = { type = "string", description = "The task's title.", min_length = 1 }
+
+[[step.init]]
+kind = "shell"
+description = "Starts the task in its worktree."
+run = ["sh wave.sh init {{ inputs.id }} {{ inputs.title }}"]
+
+[[step.code]]
+kind = "shell"
+description = "Implements the task, as the coder would; later tasks of a wave take longer."
+needs = ["init"]
+run = ["sh wave.sh code {{ inputs.id }}"]
+
+[[step.auto-fixes]]
+kind = "shell"
+description = "Runs the auto-fixes on the task's change."
+needs = ["code"]
+run = ["sh wave.sh auto-fixes {{ inputs.id }}"]
+
+[[step.checks]]
+kind = "shell"
+description = "Runs every check on the task's change."
+needs = ["auto-fixes"]
+run = ["sh wave.sh checks {{ inputs.id }}"]
+
+[[step.tests]]
+kind = "shell-gate"
+description = "Runs the tests alongside the checks."
+needs = ["auto-fixes"]
+run = ["sh wave.sh tests {{ inputs.id }}"]
+accept_exit = [0]
+
+[[step.failures]]
+kind = "shell"
+description = "Lists what failed in the checks and the tests."
+needs = ["checks", "tests"]
+run = ["sh wave.sh failures {{ inputs.id }}"]
+
+[[step.ci]]
+kind = "shell-gate"
+description = "Passes when every check and the tests passed, and otherwise sends the run back to auto-fixes."
+needs = ["failures"]
+run = ["sh wave.sh ci {{ inputs.id }}"]
+accept_exit = [0]
+on_fail = "auto-fixes"
+max_loops = 3
+
+[[step.diff]]
+kind = "shell"
+description = "Reports what the task changed."
+needs = ["ci"]
+run = ["sh wave.sh diff {{ inputs.id }}"]

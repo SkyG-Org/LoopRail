@@ -17,6 +17,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
@@ -66,7 +67,7 @@ var (
 		{0, "Every step passed or was skipped."},
 		{1, "A step failed and the file sent it nowhere else."},
 		{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
-		{130, "A person cancelled the run before any step: at the confirmation of --web or --tui, or at its inputs, on the page, in the terminal UI or with a --std inputs reply that has \"cancel\": true."},
+		{130, "A person cancelled the run before any step: at the offer to update a looprail of an older spec major, at the confirmation of --web or --tui, or at its inputs, on the page, in the terminal UI or with a --std inputs reply that has \"cancel\": true."},
 	}
 )
 
@@ -77,7 +78,7 @@ var commandDetails = map[string]commandDetail{
 			{name: "looprail", about: "A looprail file, a bare name found in the project's or your home's .agents/looprails, or - for stdin. Read from stdin when left out."},
 			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs."},
 		},
-		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}},
+		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}},
 		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}},
 		exits:     exitsRun,
 	},
@@ -90,7 +91,7 @@ var commandDetails = map[string]commandDetail{
 		conflicts: [][]string{{"web", "tui", "std", "detach"}},
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
-			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force."},
+			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force, or the looprail, or one it runs, declares an older spec major, which run --fresh starts over."},
 			{130, "A person declined the run's inputs, before any step."},
 		},
 	},
@@ -166,6 +167,15 @@ var commandDetails = map[string]commandDetail{
 			{2, "The invocation or the file was wrong."},
 		},
 		output: outputOf[doctorReport],
+	},
+	"migrate": {
+		arguments: []argument{{name: "looprail", required: true, about: "A looprail file, with every looprail its looprail steps run, or a folder, with every looprail file under it."}},
+		exits: []exitCode{
+			{0, "Nothing is left by hand: every file is at the target, or can be updated to it, and loads."},
+			{1, "A step is left by hand, or a file does not load once updated."},
+			{2, "The invocation was wrong, a file could not be read, planned or written, a file is of a spec above the target, or the folder holds no looprail file."},
+		},
+		output: outputOf[migrate.Result],
 	},
 	"spec": {
 		arguments: []argument{{name: "page", about: "A page of the format, such as kinds/api. The index when left out. Not with --all or --json."}},

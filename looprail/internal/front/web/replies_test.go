@@ -152,6 +152,48 @@ func TestTheInputsFormRepliesWithTheValues(t *testing.T) {
 	}
 }
 
+// The offer to update comes before the run has a design: the page begins
+// and shows it with each file's counts and the choices in the terminal
+// UI's words, refuses an update the run could not write, and sends the
+// migrate reply, which the run takes once the confirmation opens.
+func TestTheOfferToUpdateIsAMigrateReply(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	if err := a.w.Begin(Page{}); err != nil {
+		t.Fatal(err)
+	}
+	a.feed(t, events.Run{Event: "run", State: events.RunStarting}, events.Migrate{Event: "migrate", File: "ship.toml", From: "0.9.0", To: "1.0.0",
+		Files: []events.MigrateFile{{Path: "ship.toml", Version: "0.9.0", Automatic: 3, ByHand: 1, Places: []events.MigratePlace{{Fix: "llm-removed-provider", Text: "Replace the row.", Line: 4}}}}})
+	snap := a.snapshot(t)
+	if snap["design"] != nil {
+		t.Errorf("a design before the file loaded: %v", snap["design"])
+	}
+	offer := snap["requests"].([]any)[0].(map[string]any)
+	m := offer["migrate"].(map[string]any)
+	file := m["files"].([]any)[0].(map[string]any)
+	first := m["actions"].([]any)[0].(map[string]any)
+	if offer["id"] != "migrate" || m["to_version"] != "1.0.0" || m["by_hand"] != true || file["counts"] != "3 automatic, 1 by hand" ||
+		file["places"].([]any)[0].(map[string]any)["fix"] != "llm-removed-provider" || first["label"] != "update what is automatic and stop" || first["key"] != "u" {
+		t.Errorf("the offer %v", offer)
+	}
+	if p := answer(t, a.post("answer", `{"id":"migrate"}`, nil)); p.code != http.StatusBadRequest || a.replied() != 0 {
+		t.Errorf("no choice: %d %v", p.code, p.body)
+	}
+	got := a.post("answer", `{"id":"migrate","migrate":{"update":true}}`, nil)
+	r := a.reply(t, 1)
+	a.feed(t, events.Error{Event: "error", Error: events.BadInput, Message: "ship.toml is not writable", Reply: r["id"].(string)})
+	if p := answer(t, got); p.code != http.StatusConflict || !strings.Contains(fmt.Sprint(p.body["error"]), "not writable") {
+		t.Errorf("an update the run could not write: %d %v", p.code, p.body)
+	}
+	got = a.post("answer", `{"id":"migrate","migrate":{"update":false}}`, nil)
+	if r := a.reply(t, 2); fmt.Sprint(r["migrate"]) != "map[update:false]" {
+		t.Errorf("the migrate reply %v", r)
+	}
+	a.feed(t, events.Confirm{Event: "confirm", File: "ship.toml"})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the offer's answer: %d %v", p.code, p.body)
+	}
+}
+
 // A checkpoint is answered with a continue reply, which the run takes once
 // it goes on.
 func TestACheckpointIsAContinueReply(t *testing.T) {

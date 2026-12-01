@@ -1,0 +1,71 @@
+[metadata]
+spec_version = "0.1.0"
+name = "ship"
+description = "Builds a change, checks it, has it reviewed and ships it."
+
+[inputs.static]
+task = { type = "string", description = "What to build." }
+branch = {
+  type = "string",
+  description = "The branch to ship from.",
+  default = "main"
+}
+
+[[step.code]]
+kind = "agent"
+description = "The coder builds the task. It writes the change to the branch."
+agent = { command = ["claude-agent-acp"] }
+brief = "briefs/code.md"
+
+[[step.lint]]
+kind = "shell"
+description = "Lints the change."
+needs = ["code"]
+run = ["echo lint {{ inputs.branch }}"]
+
+[[step.vet]]
+kind = "shell"
+description = "Vets the change."
+needs = ["code"]
+run = ["echo vet"]
+
+[[step.join]]
+kind = "shell-gate"
+accept_exit = [0]
+description = "Passes when lint and vet both passed."
+needs = ["lint", "vet"]
+run = ["true"]
+on_fail = "code"
+max_loops = 3
+
+[[step.review]]
+kind = "agent-gate"
+description = "Reviews the change against the task."
+needs = ["join"]
+agent = { command = ["claude-agent-acp"] }
+brief = "briefs/review.md"
+accept = "accept"
+on_fail = "code"
+max_loops = 2
+
+[[step.approve]]
+kind = "human"
+description = "Asks whether to ship."
+needs = ["review"]
+ask = "Ship {{ inputs.task }}?"
+choices = ["ship", "hold"]
+
+[[step.notify]]
+kind = "api"
+description = "Posts a note that the change ships."
+needs = ["approve"]
+when = "{{ steps.approve.outputs.answer == 'ship' }}"
+method = "POST"
+url = "https://notes.example.com/api/notes"
+body = { title = "{{ inputs.task }}" }
+
+[[step.docs]]
+kind = "looprail"
+description = "Brings the docs up to date."
+needs = ["notify"]
+looprail = "docs.toml"

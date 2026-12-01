@@ -60,6 +60,13 @@ type Options struct {
 	// it instead, as flow.Config.Unattended says. It holds for this
 	// invocation only, and the command that continues the run leaves it out.
 	Unattended bool `json:"unattended,omitempty"`
+	// Migrate says what a run does when the looprail, or a looprail it runs,
+	// declares an older spec major: MigrateNever fails naming the command
+	// that updates the files, MigrateAsk offers the update when the front end
+	// can ask and the run is not unattended, and MigrateAuto updates them
+	// unasked. A run that continues from a checkpoint, or of the looprail on
+	// stdin, updates nothing.
+	Migrate string `json:"migrate,omitempty"`
 
 	// claim takes the run folder once runFile knows it, opened hears that
 	// the run's record is open, and closed that flow is done with it. The
@@ -233,18 +240,26 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	f, err := spec.Parse(data, src)
+	f, err := loadFile(data, src, tel)
 	if err != nil {
-		tel.invalidFile(err)
-		name := src.Path
-		if name == "" {
-			name = "the looprail"
+		if res := planMigration(data, src, f); res != nil {
+			ok, code := offerMigration(ctx, opts, res, front, stderr)
+			if !ok {
+				switch {
+				case code == CancelledExit:
+					tel.report.End = rundir.EndCancelled
+				case ctx.Err() == nil:
+					tel.invalidFile(err)
+				}
+				return code
+			}
+			// Options.Loaded is the file as it was before the update.
+			if data, src, err = ReadLooprail(opts.Path, nil); err == nil {
+				f, err = loadFile(data, src, tel)
+			}
 		}
-		fmt.Fprintf(stderr, "looprail: %s is not valid:\n%v\n", name, err)
-		return 2
 	}
-	tel.file = f
-	if err := f.LoadRuns("."); err != nil {
+	if err != nil {
 		tel.invalidFile(err)
 		fmt.Fprintf(stderr, "looprail: %s is not valid:\n%v\n", cmp.Or(src.Path, "the looprail"), err)
 		return 2
@@ -360,6 +375,17 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		}
 	}
 	return code
+}
+
+// loadFile parses the looprail and loads the looprails it runs. The file
+// is nil when it did not parse, and telemetry reads it once it does.
+func loadFile(data []byte, src spec.Source, tel *runTelemetry) (*spec.File, error) {
+	f, err := spec.Parse(data, src)
+	if err != nil {
+		return nil, err
+	}
+	tel.file = f
+	return f, f.LoadRuns(".")
 }
 
 // collectInputs checks the inputs the invocation gave, and asks the front

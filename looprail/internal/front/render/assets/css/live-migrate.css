@@ -1,0 +1,59 @@
+/* The offer to update the files, which live-migrate.js draws in #requests:
+   the card it leaves while its dialog is shut, the dialog over the run
+   page, and the note of a run that ended at it. Its colours are the
+   theme's, so it follows both themes. */
+.lrm + .lrq-bar, .lrm + .lrq-bar + .lrq-heading { margin-top: .6rem }
+.lrm-card, .lrm-end {
+  display: block; margin: 0; padding: .75rem .9rem .8rem 1rem; color: var(--fg); background: var(--card);
+  border: 1px solid var(--line); border-left: 4px solid var(--st-asking); border-radius: 3px; overflow-wrap: anywhere;
+}
+.lrm-card > * + *, .lrm-end > * + * { margin-top: .45rem }
+.lrm-end { border-left-color: var(--st-failed) }
+.lrm .lrq-from { font-weight: 650 }
+.lrm .lrq-from code { font-size: .85em }
+
+.lrm-sheet {
+  --lrm-tint: color-mix(in srgb, var(--st-asking) 10%, var(--card));
+  box-sizing: border-box; flex-direction: column; width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 0;
+  color: var(--fg); background: var(--card); border: 0; border-top: 4px solid var(--st-asking); overflow-wrap: anywhere;
+  animation: lm-up .22s cubic-bezier(.2, .8, .3, 1);
+}
+.lrm-sheet[open] { display: flex }
+.lrm-sheet::backdrop { background: rgb(31 19 12 / .42) }
+@media (min-width: 900px) {
+  .lrm-sheet { width: min(60rem, calc(100% - 4rem)); height: auto; max-height: 92vh; margin: auto; border: 1px solid var(--line); border-top: 4px solid var(--st-asking); border-radius: 5px; box-shadow: 0 24px 70px rgb(0 0 0 / .35) }
+}
+.lrm-head { display: flex; align-items: center; gap: .75rem; padding: .65rem 1.1rem .6rem; border-bottom: 1px solid var(--line); background: var(--lrm-tint) }
+.lrm-badge { border-color: var(--st-asking) }
+.lrm-tt { flex: 1; min-width: 0 }
+.lrm-tt h2 { font-size: 1.05rem }
+.lrm-tt h2 code { font-family: var(--mono); font-size: .95em }
+.lrm-main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .8rem 1.1rem }
+.lrm-lead { margin-bottom: .7rem; padding: .55rem .75rem; font-weight: 600; background: var(--lrm-tint); border-left: 3px solid var(--st-asking); border-radius: 3px }
+.lrm-files { list-style: none; margin: 0; padding: 0 }
+.lrm-file { padding: .65rem 0 .75rem }
+.lrm-file + .lrm-file { border-top: 1px solid var(--line) }
+.lrm-ftop { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .8rem }
+.lrm-path { font: 700 .92rem var(--mono) }
+.lrm-counts { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums }
+.lrm-by { margin-top: .15rem; font-size: .84rem; color: var(--muted) }
+.lrm-by code { font: .82rem var(--mono); color: var(--fg) }
+.lrm-note { margin-top: .35rem; font-size: .84rem }
+.lrm-note::before { content: "! "; font-weight: 800; color: var(--st-asking) }
+.lrm-h { margin-top: .55rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.lrm-places { margin: .25rem 0 0; padding-left: 1.15rem; font-size: .86rem; line-height: 1.5 }
+.lrm-places li + li { margin-top: .2rem }
+.lrm-at, .lrm-guide code { font: .8rem var(--mono) }
+.lrm-guide { font-size: .8rem; color: var(--muted) }
+.lrm-toggle { margin-top: .5rem }
+.lrm-toggle[aria-expanded="true"] { border-color: var(--accent); background: var(--hover) }
+.lrm-diff { max-height: 20rem; overflow: auto; margin: .45rem 0 0; padding: .45rem 0; font: .8rem/1.55 var(--mono); color: var(--fg); background: var(--code); border-radius: 3px }
+.lrm-diff > span { display: block; padding: 0 .75rem; white-space: pre }
+.lrm-diff .is-add { background: color-mix(in srgb, var(--st-passed) 16%, var(--code)) }
+.lrm-diff .is-del { background: color-mix(in srgb, var(--st-failed) 14%, var(--code)) }
+.lrm-diff .is-hunk, .lrm-diff .is-file { color: var(--muted) }
+.lrm-sheet :is(.lrm-diff, .lrq-mini, .lrq-x):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+
+@media (prefers-reduced-motion: reduce) {
+  .lrm-sheet { animation: none }
+}

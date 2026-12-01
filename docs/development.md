@@ -37,10 +37,11 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/cli` | The commands. |
 | `looprail/internal/spec` | The looprail file format. |
 | `looprail/internal/spec/schema` | The JSON Schema a declaration of an input, an output or a state entry holds: reading it, its load rules and the questions the reference checks and the front ends ask of it. It imports nothing of `internal/spec`, which imports it. [Types](spec/types.md) says what an author writes. |
+| `looprail/internal/spec/migrate` | The [migrators](glossary.md#migrator): a looprail file as written, edited in place so its comments and layout stay, each breaking version's migrator as `v<version>.go`, and planning and writing the update of a file and the files it runs. `looprail migrate`, the offer to update and `migrate_looprail` call it. |
 | `looprail/internal/askhuman` | The rules of the `ask_human` tool, for its bridge, the front ends, the MCP server and the operator: the kinds of a question, the form schema subset and its fields, checking an answer, the legacy `ask` and `choices`, the tool's result, and where an attachment may come from and an upload goes. It imports nothing under `internal/run/` or `internal/front/`, so a front end may import it. |
 | `looprail/internal/agent/` | The agent harnesses and sessions. |
 | `looprail/internal/run/` | Running a looprail. |
-| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry. It is also the [runner](glossary.md#runner) process that every mode of `run` and the MCP server's supervisor start. |
+| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry, and planning and offering the update of the files of an older spec major before the run loads them, which a front end answers through the migrater interface. It is also the [runner](glossary.md#runner) process that every mode of `run` and the MCP server's supervisor start. |
 | `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/` | The doc generators. |
@@ -183,7 +184,20 @@ The generator writes each LRP and guide into the spec's pages, with an index of 
 - a `superseded` LRP that no LRP names in `supersedes`;
 - a breaking LRP whose guide does not list it;
 - a guide that lists an LRP that is not breaking, or whose `migration` is another version;
-- a guide whose `from` is not below its `to`.
+- a guide whose `from` is not below its `to`;
+- a guide with no `## Steps` section, or whose `## Steps` lists no step;
+- a step with no fix id, or a fix id that is not lowercase words and digits joined by `-`;
+- a step with no mark, or a mark that is neither `automatic` nor `by hand`;
+- two steps of one guide with the same fix id.
+
+The pull request of a breaking LRP, a MAJOR version, holds, beside the LRP and the `spec.Version` bump:
+
+- the guide, `internal/spec/lrp/migrations/<version>.md`, with a fix id and a mark on each step, as above;
+- the migrator, `internal/spec/migrate/v<version>.go`, registered in `migrators`, with a [fix](glossary.md#fix) per step of the guide: the same ids, marks and order;
+- a `before` and `after` pair per fix, in TOML and JSON, under `internal/spec/migrate/testdata/<version>/<fix id>/`, which that fix alone turns one into the other;
+- a corpus under `testdata/<version>/corpus/`, the repo's looprails copied from main before the change, and their copies moved by hand under `testdata/<version>/moved/`.
+
+A change with nothing mechanical still ships a migrator, whose fixes are all by hand, so the offer names each place. A MINOR or PATCH version has no guide and no migrator. The current loader loads only the output of the last hop, the latest migrator. An earlier migrator writes a spec it no longer reads, so its own pairs alone check it, and a released migrator's test data is frozen. The `lrp` check fails on a change to that frozen data and runs the `internal/spec/migrate` tests, which fail on a missing migrator, fix or pair, as the `lrp` row of [Repository checks](checks.md) says.
 
 ## Which doc to update
 
@@ -192,7 +206,7 @@ Update the matching doc in the same change.
 | A change to | Updates |
 | ----------- | ------- |
 | The looprail file format, as [LRP-0000](spec/proposals/0000.md#what-an-lrp-covers-lrp-0000) bounds it | Its sources under [Generated files](#generated-files), and a proposal, an LRP, in `internal/spec/lrp/proposals/`. LRP-0000 sets out the process. |
-| The format, in a breaking way | Also a migration guide in `internal/spec/lrp/migrations/`. The generator fails on a breaking LRP with no guide. |
+| The format, in a breaking way | Also a migration guide in `internal/spec/lrp/migrations/`, and its migrator in `internal/spec/migrate/` with its test data, as [Proposals in the code](#proposals-in-the-code) lists. The generator fails on a breaking LRP with no guide, and the `lrp` check on a guide with no migrator. |
 | How looprail implements the format: the CLI, the front ends, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals | No LRP. The rows below, and the user doc for the behaviour. |
 | The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files). No LRP. |
 | A command, its flags or its exit codes | [Command line](cli.md) |

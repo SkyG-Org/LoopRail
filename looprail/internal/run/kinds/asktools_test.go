@@ -366,6 +366,13 @@ func TestAskHumanEndsWhenTheRunIsCancelledOrTheCallWithdrawn(t *testing.T) {
 		t.Fatal("closing the call's connection did not withdraw the question")
 	}
 	<-done
+	// The call returns once withdrawn, before the asker frees the question.
+	waitFor(t, func() bool {
+		a := bench.u.asker
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return !a.open
+	})
 
 	results := make(chan toolResult, 1)
 	go func() { results <- call(bench.cs, AskHumanTool, map[string]any{"prompt": "Cancelled?"}) }()
