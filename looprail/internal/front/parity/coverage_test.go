@@ -56,6 +56,13 @@ var modelConsumer = Consumer{
 		"design.steps.runs.state.description", "design.steps.runs.state.default", "design.steps.runs.state.schema",
 		"design.steps.runs.state_outputs",
 
+		"migrate", "migrate.event", "migrate.file", "migrate.from_version", "migrate.to_version",
+		"migrate.files", "migrate.files.path", "migrate.files.version", "migrate.files.step",
+		"migrate.files.automatic", "migrate.files.by_hand", "migrate.files.diff", "migrate.files.tracked",
+		"migrate.files.dirty", "migrate.files.backup", "migrate.files.writable",
+		"migrate.files.places", "migrate.files.places.fix", "migrate.files.places.text",
+		"migrate.files.places.field", "migrate.files.places.line",
+
 		"confirm", "confirm.event", "confirm.file", "confirm.inputs", "confirm.inputs.name",
 		"confirm.inputs.description", "confirm.inputs.default", "confirm.inputs.schema", "confirm.inputs.value", "confirm.inputs.source",
 		"confirm.agents", "confirm.agents.name", "confirm.agents.models", "confirm.agents.pinned",

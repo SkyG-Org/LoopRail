@@ -70,11 +70,12 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 				return "", ""
 			},
 			messages: map[string]string{
-				"*":              "looprail: " + errModeConflict.Error(),
-				"continue/fresh": "looprail: pass --continue or --fresh, not both",
-				"addr":           "looprail: --addr goes with --web",
-				"force":          "looprail: --force goes with --continue",
-				"redo":           "looprail: --redo goes with --continue",
+				"*":                "looprail: " + errModeConflict.Error(),
+				"continue/fresh":   "looprail: pass --continue or --fresh, not both",
+				"continue/migrate": "looprail: --migrate does not go with --continue: a run does not continue across a major, so start it over with --fresh",
+				"addr":             "looprail: --addr goes with --web",
+				"force":            "looprail: --force goes with --continue",
+				"redo":             "looprail: --redo goes with --continue",
 			},
 		},
 		"runs resume": {
