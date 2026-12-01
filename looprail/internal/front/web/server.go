@@ -310,7 +310,10 @@ func (w *Web) snapshot() message {
 	return m
 }
 
-// post is the body a page posts to answer a request, with reply answer.
+// post is the body a page posts to answer a request, with reply answer: the
+// inputs form's values, or {"id": "inputs", "cancel": true} to end the run
+// before any step instead; a question's text, choice or values; a
+// checkpoint's or proceed question's continue; or the confirmation.
 type post struct {
 	ID       string  `json:"id"`
 	Action   *string `json:"action"`
@@ -321,6 +324,40 @@ type post struct {
 	Values  json.RawMessage `json:"values"`
 	Confirm *confirmPost    `json:"confirm"`
 	Migrate *migratePost    `json:"migrate"`
+	// Cancel declines the inputs form, and is refused on any other request.
+	Cancel bool `json:"cancel"`
+}
+
+// What a request of each kind is answered with, as a post that does not fit
+// it is told.
+const (
+	takesMigrate    = `the offer to update posts {"id": "migrate", "migrate": {"update": true}}`
+	takesConfirm    = `the confirmation posts {"id": "confirm", "confirm": {"start": true, "inputs": {"name": "text"}}}`
+	takesInputs     = `the inputs form posts {"id": "...", "values": {"name": "text"}}, or {"id": "...", "cancel": true} to cancel the run`
+	takesQuestion   = `a question is answered with {"id": "...", "text": "..."} or {"id": "...", "action": "<choice>"}`
+	takesAgent      = `an agent's question is answered with {"id": "...", "values": ...} or {"id": "...", "action": "decline"}`
+	takesCheckpoint = `a checkpoint is answered with {"id": "...", "continue": true or false}`
+	takesProceed    = `a proceed question is answered with {"id": "...", "continue": true or false}`
+)
+
+// takes is what req is answered with.
+func takes(req *request) string {
+	switch req.Kind {
+	case model.KindMigrate:
+		return takesMigrate
+	case model.KindConfirm:
+		return takesConfirm
+	case model.KindInputs:
+		return takesInputs
+	case model.KindQuestion:
+		if req.Source == events.SourceAgent {
+			return takesAgent
+		}
+		return takesQuestion
+	case model.KindProceed:
+		return takesProceed
+	}
+	return takesCheckpoint
 }
 
 type reply struct {
@@ -390,6 +427,10 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 		respond(rw, http.StatusConflict, reply{Error: errNotWaiting.Error()})
 		return
 	}
+	if p.Cancel && req.Kind != model.KindInputs {
+		respond(rw, http.StatusBadRequest, reply{Error: "only the inputs form takes cancel: " + takes(req)})
+		return
+	}
 	switch req.Kind {
 	case model.KindMigrate:
 		w.answerMigrate(rw, r, req, p)
@@ -405,7 +446,7 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 		w.answerQuestion(rw, r, req, p)
 	default:
 		if p.Continue == nil {
-			respond(rw, http.StatusBadRequest, reply{Error: `a checkpoint is answered with {"id": "...", "continue": true or false}`})
+			respond(rw, http.StatusBadRequest, reply{Error: takes(req)})
 			return
 		}
 		id := attach.NewID()
@@ -421,7 +462,7 @@ func (w *Web) answerQuestion(rw http.ResponseWriter, r *http.Request, req *reque
 		return
 	}
 	if p.Text == nil && p.Action == nil {
-		respond(rw, http.StatusBadRequest, reply{Error: `a question is answered with {"id": "...", "text": "..."} or {"id": "...", "action": "<choice>"}`})
+		respond(rw, http.StatusBadRequest, reply{Error: takesQuestion})
 		return
 	}
 	id := attach.NewID()
@@ -490,20 +531,25 @@ func (w *Web) answered(rw http.ResponseWriter, r *http.Request, id, key string, 
 // answerInputs answers the inputs form with the values p posts, each
 // turned from its text as the terminal UI does: what is wrong with one is
 // answered at once, and what the run finds wrong as its error events say.
+// A post with cancel declines the form instead, which ends the run before
+// any step, and is answered once the run took it.
 func (w *Web) answerInputs(rw http.ResponseWriter, r *http.Request, req *request, p post) {
-	var text map[string]string
-	if json.Unmarshal(p.Values, &text) != nil || text == nil {
-		respond(rw, http.StatusBadRequest, reply{Error: `the inputs form posts {"id": "...", "values": {"name": "text"}}`})
-		return
-	}
-	values, bad := convert(req.inputs, text)
-	if len(bad) > 0 {
-		respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
-		return
+	values := map[string]any{}
+	var bad []fieldErr
+	if !p.Cancel {
+		var text map[string]string
+		if json.Unmarshal(p.Values, &text) != nil || text == nil {
+			respond(rw, http.StatusBadRequest, reply{Error: takesInputs})
+			return
+		}
+		if values, bad = convert(req.inputs, text); len(bad) > 0 {
+			respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
+			return
+		}
 	}
 	id := attach.NewID()
 	var refused error
-	err := w.await(r.Context(), events.InputsReply{ReplyMeta: events.ReplyMeta{ID: id}, Inputs: values}, 0, func(line *events.Line) bool {
+	err := w.await(r.Context(), events.InputsReply{ReplyMeta: events.ReplyMeta{ID: id}, Inputs: values, Cancel: p.Cancel}, 0, func(line *events.Line) bool {
 		if line == nil {
 			return w.open(req.ID) == nil
 		}

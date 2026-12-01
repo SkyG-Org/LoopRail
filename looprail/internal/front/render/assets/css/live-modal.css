@@ -1,0 +1,49 @@
+/* The shell of every modal of the live page, from live-modal.js: the
+   overlay and its scrim, a sheet with a head, a body that scrolls and a
+   foot always in view, the scroll lock and the page's toast. On a phone
+   every sheet is full width: the wide one full height, the bottom one up
+   from the bottom, the default one centred. On a desktop each is centred:
+   the wide one 76rem, the default one 32 to 52rem. The tint colours the
+   sheet's top edge and its head, never text. */
+.lm-ov { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center }
+.lm-ov[data-size="wide"] { align-items: stretch }
+.lm-ov[data-size="bottom"] { align-items: flex-end }
+.lm-scrim { position: absolute; inset: 0; background: var(--ink); opacity: .42; animation: lm-fade .18s ease-out }
+.lm-sheet {
+  --lm-edge: var(--accent); --lm-tint: color-mix(in srgb, var(--lm-edge) 8%, var(--card));
+  position: relative; display: flex; flex-direction: column; width: 100%; max-height: 100%; color: var(--fg);
+  background: var(--card); border-top: 4px solid var(--lm-edge); animation: lm-up .22s cubic-bezier(.2, .8, .3, 1);
+}
+.lm-ov[data-tint="fail"] > .lm-sheet { --lm-edge: var(--st-failed) }
+.lm-ov[data-tint="ask"] > .lm-sheet { --lm-edge: var(--st-asking) }
+.lm-ov[data-tint="out"] > .lm-sheet { --lm-edge: var(--st-running) }
+.lm-ov[data-tint="io"] > .lm-sheet { --lm-edge: var(--accent) }
+.lm-ov[data-size="wide"] > .lm-sheet { height: 100% }
+.lm-ov[data-size="bottom"] > .lm-sheet { max-height: 90%; border-radius: 3px 3px 0 0 }
+.lm-head { flex: none; border-bottom: 1px solid var(--line); background: var(--lm-tint) }
+.lm-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+.lm-foot { flex: none; border-top: 1px solid var(--line); background: var(--card) }
+.lm-foot:empty { display: none }
+.lm-sheet[aria-busy="true"] { cursor: progress }
+body.lm-open { overflow: hidden }
+@keyframes lm-up { from { transform: translateY(24px); opacity: 0 } }
+@keyframes lm-fade { from { opacity: 0 } }
+@media (min-width: 900px) {
+  .lm-ov { align-items: center; padding: 3vh 2rem }
+  .lm-ov[data-size="wide"], .lm-ov[data-size="bottom"] { align-items: center }
+  .lm-sheet { width: min(52rem, 100%); min-width: min(32rem, 100%); max-height: 86vh; border: 1px solid var(--line); border-top: 4px solid var(--lm-edge); border-radius: 5px; box-shadow: 0 24px 70px rgb(0 0 0 / .35) }
+  .lm-ov[data-size="wide"] > .lm-sheet { width: min(76rem, 100%); height: min(50rem, 94vh); max-height: none }
+  .lm-ov[data-size="bottom"] > .lm-sheet { width: min(56rem, 100%); max-height: 86vh; border-radius: 5px }
+}
+
+.lm-toast {
+  position: fixed; z-index: 70; left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 2rem); padding: .55rem 1rem;
+  font-size: .88rem; font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: 4px; box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+  opacity: 0; pointer-events: none; transform: translate(-50%, 20px); transition: opacity .2s, transform .2s;
+}
+.lm-toast.is-on { opacity: 1; transform: translate(-50%, 0) }
+
+@media (prefers-reduced-motion: reduce) {
+  .lm-sheet, .lm-scrim { animation: none }
+  .lm-toast { transition: none }
+}

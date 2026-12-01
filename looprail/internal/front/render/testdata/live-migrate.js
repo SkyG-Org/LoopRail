@@ -77,10 +77,10 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // The offer closes, the design comes, and the page draws the Line.
  await send({ type: 'closed', id: 'migrate' });
- check(!dialog().open && box().hidden, 'a closed offer left its modal');
+ check(!dialog() && box().hidden, 'a closed offer left its modal in #requests');
  await send({ type: 'design', design: heldDesign });
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
- check(liveApi().design() && $('.view') && !dialog().open && !visible(named(box(), 'Review the update')), 'the Line does not draw, or the modal stayed');
+ check(liveApi().design() && $('.view') && !dialog() && !visible(named(box(), 'Review the update')), 'the Line does not draw, or the modal stayed');
  pass();
 });
 

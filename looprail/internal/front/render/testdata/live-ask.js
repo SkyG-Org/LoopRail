@@ -1,11 +1,16 @@
 // live-ask.js feeds the live page of ship.toml a question of each kind a
-// step's agent asks, and answers each as a person would: Yes and No for
-// confirm, radio buttons for choice, checkboxes for multi_choice, the
-// form's fields, with a required field left out that sends nothing, and a
-// text box. It checks what each posts, that a refused answer shows its
-// reason on a card that still waits, that the prompt's HTML and images
-// add no element, the files the question shows, a file sent with the
-// answer, the operator's proposal answered with one click, and Let the
+// step's agent asks, and answers each as a person would in the request
+// modal, where each opens by itself and leaves only a row in #requests:
+// Yes and No for confirm, focus on the button its default names or on the
+// close button, radio buttons for choice and checkboxes for multi_choice,
+// focus on the first option, the form's fields, focus on the first, with a
+// required field left out that sends nothing and Enter in a field that
+// sends, and a text box, focus in it, where only Ctrl+Enter sends.
+// It checks what each posts, that a refused answer shows its reason in a
+// modal that still waits and again after a close and a reopen, that what
+// was picked or typed is kept across a close, that the prompt's HTML and
+// images add no element, the files the question shows, a file sent with
+// the answer, the operator's proposal answered with one click, and Let the
 // agent decide. None opens the failure modal.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
@@ -21,9 +26,10 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(posted().length === n + 1, what + ' posted ' + JSON.stringify(posted().slice(n)));
   check(canon(last()) === canon(want), what + ' posted ' + JSON.stringify(last()) + ', not ' + JSON.stringify(want));
  };
- const card = id => $('[data-lrq-id="' + id + '"]', $('#requests'));
  const named = (root, words) => $$('button', root).find(b => b.textContent === words);
  const type = (input, text) => { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); };
+ const tick = box => { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); };
+ const key = (target, k) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
  // reply makes the next answer get status and body from the server.
  const reply = (status, body) => {
   const real = window.fetch;
@@ -33,86 +39,117 @@ document.addEventListener('DOMContentLoaded', async function () {
    return Promise.resolve({ ok: false, status, json: () => Promise.resolve(body) });
   });
  };
- // shut says no failure modal shows: it is built with the first failure.
+ // The request modal: its body and its foot, and the row of a request.
+ const ov = () => $('.lrc-ov'), sheet = () => $('.lrc-sheet'), body = () => $('.lrc-main'), foot = () => $('.lrc-foot');
+ const shown = () => !ov().hidden && visible(sheet());
+ const msg = () => $('.lrq-msg', foot()).textContent;
+ const acts = () => $$('.lrq-acts button', foot()).map(b => b.textContent).join();
+ const row = id => $('.lrq-qrow[data-lrq-req="' + id + '"]', $('#requests'));
+ // shut says no failure modal shows.
  const shut = () => { const o = $('.lrq-ov'); return !o || o.hidden; };
  const ask = (id, extra) => ({ type: 'request', request: Object.assign({ id, kind: 'question', step: 'review', path: 'review', source: 'agent', ask: 'The legacy ask of ' + id }, extra) });
+ const closed = async id => {
+  await send({ type: 'closed', id });
+  check(!row(id) && ov().hidden, 'the closed question ' + id + ' left its row or its modal');
+ };
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship' }, steps: [
   { name: 'code', path: 'code', kind: 'agent', status: 'passed' },
   { name: 'review', path: 'review', kind: 'agent', status: 'running', started: '2026-11-12T01:00:00Z' }], requests: [], limits: {} });
 
- // confirm: Yes and No, the default first, and the prompt as Markdown.
+ // confirm: the prompt as Markdown in the body, Yes and No in the foot,
+ // the default first and with focus.
  await send(ask('a1', { question_kind: 'confirm', prompt: 'Ship **it**?', choices: ['yes', 'no'], default: true }));
- const c1 = card('a1');
- check(visible(c1) && c1.tagName === 'FORM' && shut() && !$('.lrq-row'), 'a confirm question does not show as a card');
- check($('.lra-prompt strong', c1).textContent === 'it' && !c1.textContent.includes('The legacy ask'), 'the prompt is not its Markdown: ' + $('.lra-prompt', c1).textContent);
- check($$('.lrq-acts button', c1).map(b => b.textContent).join() === 'Yes,No,Let the agent decide', 'confirm offers ' + $$('.lrq-acts button', c1).map(b => b.textContent));
- check(named(c1, 'Yes').classList.contains('primary') && !named(c1, 'No').classList.contains('primary'), 'the default is not marked');
- click(named(c1, 'No'));
+ check(shown() && shut() && $('#lrc-title').textContent === 'review asks' && sheet().getAttribute('aria-labelledby') === 'lrc-title', 'a confirm question did not open in the request modal');
+ check(visible(row('a1')) && $('.lrq-rowask', row('a1')).textContent === 'Ship **it**?' && !$('#requests :is(form, textarea, input, .lrq-acts)'), 'the question\'s row says ' + (row('a1') && row('a1').textContent));
+ check($('.lra-prompt strong', body()).textContent === 'it' && !sheet().textContent.includes('The legacy ask'), 'the prompt is not its Markdown: ' + $('.lra-prompt', body()).textContent);
+ check(acts() === 'Yes,No,Let the agent decide', 'confirm offers ' + acts());
+ check(named(foot(), 'Yes').classList.contains('primary') && !named(foot(), 'No').classList.contains('primary') && document.activeElement === named(foot(), 'Yes'), 'the default is not marked, or has no focus');
+ click(named(foot(), 'No'));
  await answered({ id: 'a1', values: false }, 'No');
- await send({ type: 'closed', id: 'a1' });
+ await until(() => ov().hidden, 'the modal to close after No');
+ check($('.lm-toast').textContent === 'Sent: No.', 'the toast says ' + $('.lm-toast').textContent);
+ await closed('a1');
+ // With no default, focus lands on the close button.
+ await send(ask('a0', { question_kind: 'confirm', prompt: 'Merge it?' }));
+ check(shown() && document.activeElement === $('.lrc-x', sheet()), 'focus is not on the close button of a yes-or-no question with no default');
+ key(document.activeElement, 'Escape');
+ await closed('a0');
 
- // choice: a radio button per option, with its label and description and
- // the default checked; a refused answer leaves the card waiting; the
- // operator's proposal comes later, keeps the person's pick, and one
- // click answers with it.
+ // choice: a radio button per option in the body, with its label and
+ // description, the default checked and focus on the first; a refused
+ // answer leaves the modal waiting, and shows again, with the pick, after a
+ // close and a reopen; the operator's proposal comes later, keeps the
+ // person's pick, and one click answers with it.
  const options = [{ id: 'pg', label: 'Postgres', description: 'The one we run.' }, { id: 'lite', label: 'SQLite' }];
  await send(ask('a2', { question_kind: 'choice', prompt: 'Which database?', options, choices: ['pg', 'lite'], default: 'pg' }));
- const c2 = card('a2'), radios = () => $$('input[type="radio"]', c2);
- check(radios().length === 2 && radios()[0].checked && !radios()[1].checked, 'the radio buttons are ' + radios().map(r => r.value + r.checked));
- check($$('.lra-opt', c2).map(o => o.textContent).join('|') === 'PostgresThe one we run.|SQLite', 'the options say ' + $$('.lra-opt', c2).map(o => o.textContent));
- check(shut(), 'a question with choices opened the failure modal');
- radios()[1].checked = true;
+ const radios = () => $$('input[type="radio"]', body());
+ check(shown() && radios().length === 2 && radios()[0].checked && !radios()[1].checked, 'the radio buttons are ' + radios().map(r => r.value + r.checked));
+ check($$('.lra-opt', body()).map(o => o.textContent).join('|') === 'PostgresThe one we run.|SQLite', 'the options say ' + $$('.lra-opt', body()).map(o => o.textContent));
+ check(document.activeElement === radios()[0] && acts() === 'Send the answer,Let the agent decide' && shut(), 'focus is not on the first option');
+ tick(radios()[1]);
  reply(409, { error: 'the agent moved on' });
- click(named(c2, 'Send the answer'));
+ click(named(foot(), 'Send the answer'));
  await answered({ id: 'a2', values: 'lite' }, 'a choice');
- await until(() => $('.lrq-msg', c2).textContent === 'the agent moved on', 'the refusal on the card');
- check(card('a2') === c2 && !named(c2, 'Send the answer').disabled, 'the refused card does not wait again');
+ await until(() => msg() === 'the agent moved on', 'the refusal in the modal');
+ check(shown() && !named(foot(), 'Send the answer').disabled, 'the refused question does not wait again');
+ key(document.activeElement, 'Escape');
+ check(ov().hidden && visible(row('a2')), 'Esc did not close the question');
+ click(row('a2'));
+ check(shown() && radios()[1].checked && msg() === 'the agent moved on', 'the reopened question lost the pick or the refusal');
  let n = posted().length;
  await send(ask('a2', { question_kind: 'choice', prompt: 'Which database?', options, choices: ['pg', 'lite'], default: 'pg', proposal: { value: 'pg', evidence: 'go.mod names pgx.' } }));
- const prop = $('.lra-proposal', c2);
+ const prop = $('.lra-proposal', body());
  check(visible(prop) && $('.lra-pvalue', prop).textContent === 'Postgres' && prop.textContent.includes('go.mod names pgx.'), 'the proposal shows ' + (prop && prop.textContent));
  check(radios()[1].checked && posted().length === n, 'the proposal changed the pick or sent something');
  click(named(prop, 'Use this answer'));
  await answered({ id: 'a2', values: 'pg' }, 'the proposal');
- await send({ type: 'closed', id: 'a2' });
+ await closed('a2');
 
- // multi_choice: a checkbox per option, the default checked.
+ // multi_choice: a checkbox per option, the default checked, focus on the
+ // first.
  await send(ask('a3', { question_kind: 'multi_choice', prompt: 'Which checks?', options: [{ id: 'lint' }, { id: 'unit' }, { id: 'race', description: 'Slow.' }], default: ['lint'] }));
- const c3 = card('a3'), boxes = $$('input[type="checkbox"]', c3);
- check(boxes.length === 3 && boxes[0].checked && !boxes[2].checked, 'the checkboxes are ' + boxes.map(b => b.value + b.checked));
- boxes[2].checked = true;
- click(named(c3, 'Send the answer'));
+ const boxes = $$('input[type="checkbox"]', body());
+ check(boxes.length === 3 && boxes[0].checked && !boxes[2].checked && document.activeElement === boxes[0], 'the checkboxes are ' + boxes.map(b => b.value + b.checked));
+ tick(boxes[2]);
+ click(named(foot(), 'Send the answer'));
  await answered({ id: 'a3', values: ['lint', 'race'] }, 'the checkboxes');
- await send({ type: 'closed', id: 'a3' });
+ await closed('a3');
 
- // form: a control per field by its type; a required field left out
- // shows its error and sends nothing; the server's error shows under its
- // field.
+ // form: a control per field by its type, focus on the first; a required
+ // field left out shows its error and sends nothing; the server's error
+ // shows under its field, and stays with what was typed after a close and
+ // a reopen.
  await send(ask('a4', { question_kind: 'form', prompt: 'Fill in the release.', form: [
   { name: 'name', type: 'string', title: 'Name', required: true },
   { name: 'count', type: 'integer', description: 'How many.' },
   { name: 'env', type: 'string', enum: ['dev', 'prod'], default: 'dev' },
   { name: 'ok', type: 'boolean' },
   { name: 'tags', type: 'array', enum: ['x', 'y'] }] }));
- const c4 = card('a4'), fields = $$('.lrq-field', c4), control = i => $('.lrq-input, .lra-checks', fields[i]);
- check(fields.length === 5 && fields.map((_, i) => control(i).tagName).join() === 'INPUT,INPUT,SELECT,SELECT,DIV', 'the form draws ' + fields.map((_, i) => control(i) && control(i).tagName));
- check($('.lrq-req', fields[0]) && control(1).inputMode === 'numeric' && control(2).value === 'dev', 'the form does not show its rules and defaults');
+ const fields = () => $$('.lrq-field', body()), control = i => $('.lrq-input, .lra-checks', fields()[i]);
+ check(fields().length === 5 && fields().map((_, i) => control(i).tagName).join() === 'INPUT,INPUT,SELECT,SELECT,DIV', 'the form draws ' + fields().map((_, i) => control(i) && control(i).tagName));
+ check($('.lrq-req', fields()[0]) && control(1).inputMode === 'numeric' && control(2).value === 'dev' && document.activeElement === control(0), 'the form does not show its rules and defaults, or focus its first field');
  n = posted().length;
  type(control(1), '3');
- click(named(c4, 'Send the answer'));
- await until(() => $('.lrq-ferr', fields[0]).textContent === 'is required', 'the missing field\'s error');
+ click(named(foot(), 'Send the answer'));
+ await until(() => $('.lrq-ferr', fields()[0]).textContent === 'is required', 'the missing field\'s error');
  check(posted().length === n && control(0).getAttribute('aria-invalid') === 'true' && document.activeElement === control(0), 'a form missing a required field posted, or did not mark it');
  type(control(0), 'v2');
  control(3).value = 'true';
- $('input[value="x"]', fields[4]).checked = true;
+ control(3).dispatchEvent(new Event('change', { bubbles: true }));
+ tick($('input[value="x"]', fields()[4]));
  reply(422, { errors: [{ field: 'count', msg: '3 is too many' }] });
- click(named(c4, 'Send the answer'));
+ control(0).focus();
+ key(control(0), 'Enter');
  await answered({ id: 'a4', values: { name: 'v2', count: '3', env: 'dev', ok: true, tags: ['x'] } }, 'the form');
- await until(() => $('.lrq-ferr', fields[1]).textContent === '3 is too many', 'the server\'s error under count');
- check(!$('.lrq-ferr', fields[0]).textContent && control(0).value === 'v2', 'the form lost what was typed');
- await send({ type: 'closed', id: 'a4' });
+ await until(() => $('.lrq-ferr', fields()[1]).textContent === '3 is too many', 'the server\'s error under count');
+ check(!$('.lrq-ferr', fields()[0]).textContent && control(0).value === 'v2', 'the form lost what was typed');
+ key(document.activeElement, 'Escape');
+ click(row('a4'));
+ check(control(0).value === 'v2' && control(1).value === '3' && control(3).value === 'true' && $('input[value="x"]', fields()[4]).checked && $('.lrq-ferr', fields()[1]).textContent === '3 is too many', 'the reopened form lost what was entered or its error');
+ key(document.activeElement, 'Escape');
+ await closed('a4');
 
  // text: the prompt's HTML shows as text and its images as their alt
  // text, a link opens in a new tab, the files show, a file goes with the
@@ -122,46 +159,55 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send(ask('a5', { question_kind: 'text', prompt: 'Look <script>window.pwned = 1<\/script> <img src=http://example.invalid/x.png onerror="window.pwned = 2">\n\n![a chart](http://example.invalid/c.png) and [the doc](https://example.com/doc)',
   attachments: [{ name: 'plan.md', label: 'The plan', size: 2048, type: 'text/markdown' }, { name: 'shot.png', type: 'image/png', image: true }],
   proposal: { text: 'Use the staging bucket.', evidence: 'The config names staging.' } }));
- const c5 = card('a5'), prompt = $('.lra-prompt', c5);
+ const prompt = $('.lra-prompt', body());
  check(!$('script, img', prompt) && prompt.textContent.includes('<script>window.pwned = 1<\/script>') && prompt.textContent.includes('a chart and the doc'), 'the prompt holds ' + plain(prompt.innerHTML));
  const doc = $('a', prompt);
  check(doc.getAttribute('href') === 'https://example.com/doc' && doc.target === '_blank' && doc.rel.includes('noopener'), 'the link opens as ' + plain(doc.outerHTML));
  check(page.pwned === 0, 'the prompt ran a script');
- const links = $$('.lra-flink', c5);
+ const links = $$('.lra-flink', body());
  check(links.map(a => a.getAttribute('href')).join() === 'content?of=attachment&id=a5&index=0,content?of=attachment&id=a5&index=1' && links[0].textContent === 'The plan' && links[0].hasAttribute('download'), 'the files link ' + plain(links.map(a => a.outerHTML)));
- const previews = $$('img', c5);
- check(previews.length === 1 && previews[0].getAttribute('src') === 'content?of=attachment&id=a5&index=1' && $('.lra-fabout', c5).textContent.includes('2 KB'), 'the files show ' + plain($('.lra-files', c5).innerHTML));
- check($('textarea', c5) && $('.lra-pvalue', c5).textContent === 'Use the staging bucket.' && $('.lra-proposal', c5).textContent.includes('The config names staging.'), 'the text question lacks its box or proposal');
+ const previews = $$('img', body());
+ check(previews.length === 1 && previews[0].getAttribute('src') === 'content?of=attachment&id=a5&index=1' && $('.lra-fabout', body()).textContent.includes('2 KB'), 'the files show ' + plain($('.lra-files', body()).innerHTML));
+ check(document.activeElement === $('textarea', body()) && $('.lra-pvalue', body()).textContent === 'Use the staging bucket.' && $('.lra-proposal', body()).textContent.includes('The config names staging.'), 'the text question lacks its box with focus, or its proposal');
  const sent = [], real = window.fetch;
  window.fetch = /** @type {any} */ ((url, init) => {
   if (!String(url).startsWith('upload?')) return real(url, init);
   sent.push({ url, kind: init.headers['Content-Type'], name: init.body.name });
   return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, files: ['logo.png'] }) });
  });
- const pick = $('input[type="file"]', c5), files = new DataTransfer();
+ const pick = $('input[type="file"]', body()), files = new DataTransfer();
  files.items.add(new File(['PNG'], 'logo.png', { type: 'image/png' }));
  pick.files = files.files;
  pick.dispatchEvent(new Event('change', { bubbles: true }));
- await until(() => $$('.lra-sent li', c5).map(li => li.textContent).join() === 'logo.png', 'the file sent');
+ await until(() => $$('.lra-sent li', body()).map(li => li.textContent).join() === 'logo.png', 'the file sent');
  window.fetch = real;
  check(sent.length === 1 && sent[0].url === 'upload?id=a5&name=logo.png' && sent[0].kind === 'application/octet-stream' && sent[0].name === 'logo.png', 'the upload went as ' + JSON.stringify(sent));
- click(named(c5, 'Use this answer'));
+ click(named(body(), 'Use this answer'));
  await answered({ id: 'a5', values: 'Use the staging bucket.' }, 'the proposal\'s text');
- await send({ type: 'closed', id: 'a5' });
+ await closed('a5');
 
- // Let the agent decide declines; an empty text answer sends nothing.
+ // An empty text answer sends nothing; what was typed stays across a close;
+ // Ctrl+Enter sends; Let the agent decide declines.
  await send(ask('a6', { question_kind: 'text', prompt: 'Anything else?' }));
  n = posted().length;
- click(named(card('a6'), 'Send the answer'));
- check(posted().length === n && $('.lrq-msg', card('a6')).textContent.startsWith('Write an answer first'), 'an empty answer posted');
- type($('textarea', card('a6')), 'No, ship it.');
+ click(named(foot(), 'Send the answer'));
+ check(posted().length === n && msg().startsWith('Write an answer first'), 'an empty answer posted');
+ type($('textarea', body()), 'No, ship it.');
+ key(document.activeElement, 'Escape');
+ click(row('a6'));
+ check($('textarea', body()).value === 'No, ship it.' && document.activeElement === $('textarea', body()), 'the reopened question lost what was typed');
+ n = posted().length;
+ key($('textarea', body()), 'Enter');
+ check(posted().length === n && shown(), 'a plain Enter in the text box sent the answer');
  reply(409, { error: 'the run is not waiting for that' });
- click(named(card('a6'), 'Send the answer'));
+ $('textarea', body()).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
  await answered({ id: 'a6', values: 'No, ship it.' }, 'the text');
- await until(() => $('.lrq-msg', card('a6')).textContent === 'the run is not waiting for that', 'the refused text');
- click(named(card('a6'), 'Let the agent decide'));
+ await until(() => msg() === 'the run is not waiting for that', 'the refused text');
+ click(named(foot(), 'Let the agent decide'));
  await answered({ id: 'a6', action: 'decline' }, 'Let the agent decide');
- await send({ type: 'closed', id: 'a6' });
+ await until(() => ov().hidden, 'the modal to close after Let the agent decide');
+ check($('.lm-toast').textContent === 'Sent: Let the agent decide.', 'the toast says ' + $('.lm-toast').textContent);
+ await closed('a6');
  check($('#requests').hidden && shut(), 'the questions left something open');
  pass();
 });

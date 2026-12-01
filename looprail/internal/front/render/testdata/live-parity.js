@@ -1,13 +1,16 @@
 // live-parity.js feeds the live page the snapshot the server sends for a
 // recorded run, window.testSnapshot, with every record of the run for the
-// trail's search, window.testRecords, waits until the page drew it, and
-// reads the facts each element of window.testElements shows: a list of
-// { web, facts }, each a data-el and the facts to read off it, as
-// front/parity.toml names them. It puts what it read on the body as
-// data-facts, JSON of { <data-el>: { <fact>: [lines] } }, for
-// front/parity's replay, which reads the same facts off the TUI's panes
-// and compares them. Each fact reads as the TUI's reader does, one line
-// per row: see facts.go in front/parity for the words of each.
+// trail's search, window.testRecords, waits until the page drew it, with
+// the first failure shown in the failure modal, and reads the facts each
+// element of window.testElements shows: a list of { web, facts }, each a
+// data-el and the facts to read off it, as front/parity.toml names them.
+// The requests are read off the rows of #requests, and the questions a
+// step's agent asks off the request modal, which it opens from each such
+// row in turn. It puts what it read on the body as data-facts, JSON of
+// { <data-el>: { <fact>: [lines] } }, for front/parity's replay, which
+// reads the same facts off the TUI's panes and compares them. Each fact
+// reads as the TUI's reader does, one line per row: see facts.go in
+// front/parity for the words of each.
 document.addEventListener('DOMContentLoaded', async function () {
  const snap = window.testSnapshot;
  const text = e => (e ? e.textContent : '').replace(/\s+/g, ' ').trim();
@@ -24,7 +27,26 @@ document.addEventListener('DOMContentLoaded', async function () {
  const listed = (snap.steps || []).filter(s => (s.items || []).length && s.status !== 'pending');
  await until(() => listed.every(s => $('.rl-item[data-path="' + s.path + '"] [data-el="rows"]')), 'the rows of each for_each step');
  if ((snap.records || []).length) await until(() => $$('[data-el="trail"] .tr-h').length > 0, 'the trail');
- if ((snap.requests || []).some(isFailure)) await until(() => $$('[data-el="failure"] .lrq-acts .lrq-btn').length > 0, 'the failure');
+ // showFailure shows the first failure in the failure modal: a modal open
+ // before it closes, and the queue opens the failure, else its row does.
+ const showFailure = () => {
+  if (!$('[data-el="failure"]').hidden && $$('[data-el="failure"] .lrq-acts .lrq-btn').length > 0) return true;
+  const open = window.looprailModal.open(), row = $('#requests .lrq-row[data-lrq-open]');
+  if (open) open.close(true); else if (row) click(row);
+  return false;
+ };
+ if ((snap.requests || []).some(isFailure)) await until(showFailure, 'the failure');
+ // shown opens the request of a row in the request modal, closing what is
+ // open before it, and gives the modal's sheet, or null.
+ const shown = row => {
+  const ov = $('.lm-ov[data-el="requests"]'), sheet = $('.lm-sheet', ov);
+  for (let i = 0; i < 50; i++) {
+   if (!ov.hidden && sheet.dataset.lrqId === row.dataset.lrqReq) return sheet;
+   const open = window.looprailModal.open();
+   if (open) open.close(true); else click(row);
+  }
+  return null;
+ };
 
  const readers = {
   // run: the run bar's pill.
@@ -45,19 +67,20 @@ document.addEventListener('DOMContentLoaded', async function () {
    return [...rows.children].flatMap(r => r.classList.contains('rl-r') ? [path + ' ' + text($('.rl-r-name', r)) + ' ' + text($('.rl-stw', r))]
     : r.classList.contains('rl-fold') ? [path + ' folded ' + text($('.rl-fold-n', r))] : []);
   },
-  // requests: what each open request is about: a failure or a question
-  // and its step, or the kind of request.
-  requests: el => $$('.lrq-row', el).map(r => 'failure ' + text($('.lrq-rowstep', r)))
-   .concat($$('.lrq', el).map(c => c.dataset.about === 'operator_queue' ? 'operator' : c.classList.contains('lrq-question') ? 'question ' + text($('.lrq-step', c))
-    : ([...c.classList].find(k => k !== 'lrq' && k.startsWith('lrq-')) || 'lrq-?').slice(4))),
-  // asks: each card of a question a step's agent asks, its kind by the
-  // control it draws, the ids of its options, and proposal when the
-  // operator's proposal shows.
-  asks: el => $$('.lrq-agent', el).map(c => {
+  // requests: what each open request is about, off its row: a failure or
+  // a question and its step, operator, or the kind of request.
+  requests: el => $$('.lrq-row', el).map(r => r.dataset.kind === 'failure' || r.dataset.kind === 'question' ? r.dataset.kind + ' ' + text($('.lrq-rowstep', r)) : r.dataset.kind || '?'),
+  // asks: each open question a step's agent asks, read off the request
+  // modal, opened from its row in turn: its kind by the control it draws,
+  // the ids of its options, and proposal when the operator's proposal
+  // shows.
+  asks: el => el.id !== 'requests' ? [] : $$('.lrq-qrow[data-source="agent"]', el).flatMap(r => {
+   const c = shown(r);
+   if (!c || !$('.lra-vbody', c)) return [];
    const kind = $('[data-lra="confirm"]', c) ? 'confirm' : $('.lra-choices input[type="radio"]', c) ? 'choice'
     : $('.lra-choices input[type="checkbox"]', c) ? 'multi_choice' : $('textarea.lra-text', c) ? 'text'
     : $('.lra-answer .lrq-field', c) ? 'form' : '?';
-   return [kind].concat($$('.lra-choices input', c).map(b => b.value), $('.lra-proposal', c) ? ['proposal'] : []).join(' ');
+   return [[kind].concat($$('.lra-choices input', c).map(b => b.value), $('.lra-proposal', c) ? ['proposal'] : []).join(' ')];
   }),
   // migrate: the open dialog of the offer to update the files, each file
   // with its counts and what runs it, each place left by hand with where it
