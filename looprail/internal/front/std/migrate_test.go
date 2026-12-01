@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -48,5 +49,27 @@ func TestMigrateUpdatesCancelsAndRefusesWhenNotOpen(t *testing.T) {
 	io.WriteString(in, `{"migrate":{"update":false}}`+"\n")
 	if err := <-done; !errors.Is(err, events.ErrDeclined) {
 		t.Errorf("a cancelled offer: %v", err)
+	}
+}
+
+// Migrate ends once stdin closes, and Migrated and OlderSpec send their
+// lines.
+func TestMigrateEndsOnStdinClosedAndSendsWhatChanged(t *testing.T) {
+	closed := New(strings.NewReader(""), io.Discard)
+	if err := closed.Migrate(context.Background(), events.Migrate{Event: "migrate"}, nil); err == nil {
+		t.Error("Migrate returned nothing once stdin closed")
+	}
+
+	s, _, out := pipe(t)
+	go s.Migrated(events.Migrated{File: "wf.toml", To: "1.0.0", Files: []events.MigratedFile{{Path: "child.toml", Backup: "child.toml.0.9.0.bak"}}})
+	got := out.next()
+	files, _ := got["files"].([]any)
+	if got["event"] != "migrated" || len(files) != 1 || files[0].(map[string]any)["backup"] != "child.toml.0.9.0.bak" {
+		t.Errorf("migrated %v", got)
+	}
+	go s.OlderSpec("wf.toml declares spec 0.9.0", events.Migrate{Event: "migrate", File: "wf.toml"})
+	got = out.next()
+	if m, _ := got["migrate"].(map[string]any); got["event"] != "error" || got["error"] != "older spec" || m["file"] != "wf.toml" {
+		t.Errorf("older spec %v", got)
 	}
 }

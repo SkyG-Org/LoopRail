@@ -35,8 +35,8 @@ var (
 // Ended reads every event of the run in dir, whose runner is gone, into a
 // model of the run, which End writes the end of. A run that ended at the
 // offer to update the files, cancelled or with steps left by hand, keeps
-// the offer open in the model, which the end of a run otherwise closes, so
-// End can say so.
+// the offer open in the model, which the end of a run, or the migrated
+// event, otherwise closes, so End can say so.
 func Ended(ctx context.Context, dir string) (*runmodel.Run, error) {
 	var run *runmodel.Run
 	keep := func(r *runmodel.Run) {
@@ -44,7 +44,8 @@ func Ended(ctx context.Context, dir string) (*runmodel.Run, error) {
 			run = r
 			return
 		}
-		if offer := run.Request(runmodel.KindMigrate); offer != nil && r.Exit != nil && r.Request(runmodel.KindMigrate) == nil {
+		stopped := r.Exit != nil || r.Migrated != nil && r.Migrated.ByHand > 0
+		if offer := run.Request(runmodel.KindMigrate); offer != nil && stopped && r.Request(runmodel.KindMigrate) == nil {
 			r.Requests = append(r.Requests, offer)
 		}
 		run = r

@@ -116,10 +116,18 @@ func (m *Run) drop(c *Change, gone func(*Request) bool) {
 	}
 }
 
-// migrate opens the offer to update the files. It closes once the
-// confirmation opens, the run's steps start or the run ends.
+// migrate opens the offer to update the files. It closes once the files
+// are updated, the confirmation opens, the run's steps start or the run
+// ends.
 func (m *Run) migrate(ev *events.Migrate, c *Change) {
 	m.open(&Request{ID: KindMigrate, Kind: KindMigrate, Migrate: ev}, c)
+}
+
+// migrated keeps what the update of the files wrote, and closes the offer.
+func (m *Run) migrated(ev *events.Migrated, c *Change) {
+	m.Migrated = ev
+	m.drop(c, func(r *Request) bool { return r.Kind == KindMigrate })
+	c.Run = true
 }
 
 // confirm opens the confirmation, which comes once the offer to update the

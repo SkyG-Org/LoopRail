@@ -119,16 +119,21 @@ func TestUpdateAndCancelSendTheMigrateReply(t *testing.T) {
 // A run that ends at the offer says so at its end, with each place left by
 // hand, and the printer writes a line for the offer.
 func TestARunThatEndsAtTheOfferSaysSo(t *testing.T) {
-	for event, want := range map[string]string{
-		offerEvent:  "the offer to update ship.toml and 1 more file from spec 0.10.0 to 1.0.0 was cancelled",
-		byHandEvent: "ship.toml: line 12, agents.reviewer.llm[0].provider: Replace an llm row",
+	migrated := `{"event":"migrated","file":"ship.toml","to_version":"1.0.0","files":[{"path":"ship.toml","by_hand":1}],"by_hand":1}`
+	for _, tc := range []struct {
+		events []string
+		want   string
+	}{
+		{[]string{offerEvent}, "the offer to update ship.toml and 1 more file from spec 0.10.0 to 1.0.0 was cancelled"},
+		{[]string{byHandEvent, migrated}, "ship.toml: line 12, agents.reviewer.llm[0].provider: Replace an llm row"},
 	} {
+		want := tc.want
 		dir := t.TempDir()
 		w, err := rundir.OpenEvents(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, l := range []string{starting, event, `{"event":"done","exit":2}`} {
+		for _, l := range append(append([]string{starting}, tc.events...), `{"event":"done","exit":2}`) {
 			if err := w.Write([]byte(l)); err != nil {
 				t.Fatal(err)
 			}

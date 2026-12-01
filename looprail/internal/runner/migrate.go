@@ -41,6 +41,18 @@ type migrater interface {
 	Migrate(ctx context.Context, ev events.Migrate, try func(events.MigrateChoice) []events.Error) error
 }
 
+// migratedSender is a front end that shows what an update of the files
+// wrote.
+type migratedSender interface {
+	Migrated(ev events.Migrated)
+}
+
+// olderSender is a front end that shows why a run of an older spec major
+// did not start, since nobody was offered to update its files.
+type olderSender interface {
+	OlderSpec(message string, ev events.Migrate)
+}
+
 // planMigration plans every file the run would load when the looprail, or a
 // looprail it runs, declares an older spec major, and is nil when none does.
 // parsed is the looprail when it parsed, which names the looprails it runs
@@ -179,20 +191,36 @@ func offerMigration(ctx context.Context, opts Options, res *migrate.Result, fron
 		fmt.Fprintf(stderr, "looprail: %s\n", msg)
 		return false, 2
 	}
+	// refuse fails the run nobody was offered the update of: stderr says
+	// why, each file and what to do next, and the front end gets the error
+	// with what updating the files would do.
+	refuse := func(why, next string) (bool, int) {
+		if o, ok := front.(olderSender); ok {
+			o.OlderSpec(strings.TrimSuffix(why+". "+next, ". "), ev)
+		}
+		return fail(why + "\n" + summary(ev) + next)
+	}
+	// wrote sends the front end what the update wrote.
+	wrote := func() {
+		if s, ok := front.(migratedSender); ok {
+			s.Migrated(migratedEvent(ev, res))
+		}
+	}
 	m, asks := front.(migrater)
 	switch {
 	case opts.Mode == flow.Continue:
-		return fail(older(ev) + "; a run does not continue across a major, so start it over with looprail run --fresh, which can update the files first\n" + summary(ev))
+		return refuse(older(ev)+"; a run does not continue across a major, so start it over with looprail run --fresh, which can update the files first", "")
 	case FromStdin(opts.Path):
-		return fail(older(ev) + "; the looprail on stdin cannot be rewritten: save it to a file and update it with looprail migrate --write <file>\n" + summary(ev))
+		return refuse(older(ev)+"; the looprail on stdin cannot be rewritten: save it to a file and update it with looprail migrate --write <file>", "")
 	case opts.Migrate == MigrateAuto:
 		if ev.ByHand() {
-			return fail(older(ev) + ", and a step is left by hand, so nothing was written\n" + summary(ev) + "Change each place by hand, then run looprail migrate --write " + ShellQuote(opts.Path))
+			return refuse(older(ev)+", and a step is left by hand, so nothing was written", "Change each place by hand, then run looprail migrate --write "+ShellQuote(opts.Path))
 		}
 		if err := writePlan(res); err != nil {
 			return fail(err.Error())
 		}
 		fmt.Fprint(stderr, updated(res))
+		wrote()
 		return true, 0
 	case opts.Migrate == MigrateAsk && asks && !opts.Unattended:
 		err := m.Migrate(ctx, ev, func(events.MigrateChoice) []events.Error {
@@ -209,12 +237,30 @@ func offerMigration(ctx context.Context, opts Options, res *migrate.Result, fron
 			return fail(err.Error())
 		}
 		fmt.Fprint(stderr, updated(res))
+		wrote()
 		if ev.ByHand() {
 			return fail("the automatic steps are written, and a step is left by hand, so the run did not start\n" + places(ev) + "Change each place, then run the looprail again")
 		}
 		return true, 0
 	}
-	return fail(older(ev) + "; update it before it runs\n" + summary(ev) + "Update the files with looprail migrate --write " + ShellQuote(opts.Path))
+	return refuse(older(ev)+"; update it before it runs", "Update the files with looprail migrate --write "+ShellQuote(opts.Path))
+}
+
+// migratedEvent is what writing the plan res wrote, as the offer ev showed
+// it: each file written, with its copy, and the places left by hand.
+func migratedEvent(ev events.Migrate, res *migrate.Result) events.Migrated {
+	out := events.Migrated{Event: "migrated", File: ev.File, To: ev.To}
+	byHand := map[string]int{}
+	for _, f := range ev.Files {
+		byHand[f.Path] = f.ByHand
+		out.ByHand += f.ByHand
+	}
+	for _, f := range res.Files {
+		if f.Written {
+			out.Files = append(out.Files, events.MigratedFile{Path: f.Path, Backup: f.Backup, ByHand: byHand[f.Path]})
+		}
+	}
+	return out
 }
 
 // older says the looprail, or a looprail it runs, is of an older spec major.
