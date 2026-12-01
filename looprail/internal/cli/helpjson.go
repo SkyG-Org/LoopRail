@@ -67,7 +67,7 @@ var (
 		{0, "Every step passed or was skipped."},
 		{1, "A step failed and the file sent it nowhere else."},
 		{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
-		{130, "A person cancelled the confirmation of --web or --tui, before any step."},
+		{130, "A person cancelled the offer to update a looprail of an older spec major, or the confirmation of --web or --tui, before any step."},
 	}
 )
 
@@ -78,7 +78,7 @@ var commandDetails = map[string]commandDetail{
 			{name: "looprail", about: "A looprail file, a bare name found in the project's or your home's .agents/looprails, or - for stdin. Read from stdin when left out."},
 			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs."},
 		},
-		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}},
+		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}},
 		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}},
 		exits:     exitsRun,
 	},
