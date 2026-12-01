@@ -17,7 +17,7 @@ _looprail_dev() {
       ticket) opts="read pr" ;;
       pr) opts="open merge scrap" ;;
       scope) opts="read print issues link" ;;
-      wave) opts="report open" ;;
+      wave) opts="report open close" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
     esac
   else
@@ -37,9 +37,10 @@ _looprail_dev() {
       "ticket read") opts="--base --prefix --reuse" ;;
       "pr scrap") opts="--comment" ;;
       "pr open") opts="--base --empty" ;;
+      "pr merge") opts="--close" ;;
       "merge start"|"merge settle") opts="--remote" ;;
       "scope issues"|"scope link") opts="--title --summary --parent" ;;
-      "wave open"|"wave report") opts="--base" ;;
+      "wave open"|"wave report"|"wave close") opts="--base" ;;
       "branch start") opts="--base --message" ;;
       diff\ *) opts="--base" ;;
     esac

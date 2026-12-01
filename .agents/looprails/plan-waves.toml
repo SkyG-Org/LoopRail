@@ -267,6 +267,10 @@ outputs = {
   waves = {
     description = "The task issues, commas between tasks and semicolons between waves, such as 16,17;19,20,21.",
     schema = { type = "string", minLength = 1 }
+  },
+  wave_issues = {
+    description = "The wave issues, in wave order, semicolons between them, such as 15;18.",
+    schema = { type = "string", minLength = 1 }
   }
 }
 
@@ -285,3 +289,7 @@ from = "{{ steps.planner.outputs.summary }}"
 [outputs.waves]
 description = "With create_issue, the task issues the plan was filed as, commas between tasks and semicolons between waves, such as 16,17;19,20,21."
 from = "{{ steps.issues.outputs.waves }}"
+
+[outputs.wave_issues]
+description = "With create_issue, the issue each wave was filed as, in wave order, semicolons between them, such as 15;18."
+from = "{{ steps.issues.outputs.wave_issues }}"

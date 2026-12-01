@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "single_ticket"
-description = "Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through the code loop, a draft pull request, a docs sync and a merge with main to its merge, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
+description = "Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through a draft pull request opened first, the code loop, a docs sync and a merge with main to its merge, which closes the issue whatever the base, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
 spec_version = "1.0.0"
 
 [config]
@@ -25,7 +25,7 @@ worktrees_root = {
   default = ".worktrees"
 }
 base = {
-  description = "The branch the pull request merges into, which the worktree branches from and merges in again; main unless the change is a task of a ticket branch. A pull request into another branch closes no issue.",
+  description = "The branch the pull request merges into, which the worktree branches from and merges in again; main unless the change is a task of a ticket branch. The pull request's merge closes the issue into any branch: into main by its closing keyword, into another branch by land.",
   schema = { type = "string", minLength = 1 },
   default = "main"
 }
@@ -250,10 +250,25 @@ run = [
   "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }} --base {{ steps.ticket.outputs.start }} --issue {{ inputs.issue }} --title {{ steps.ticket.outputs.title }}"
 ]
 
+[[step.pr]]
+kind = "shell"
+description = "Pushes the branch, with an empty commit when it has none yet, and opens the draft pull request into the base before the work starts, or keeps the one the branch has, moved to the base when it goes into another branch. Into another branch than main the pull request names the issue with no closing keyword, and the branch is linked to the issue first, so the pull request shows in its Development box."
+needs = ["setup"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = [
+  "looprail-dev pr open {{ inputs.issue }} {{ steps.ticket.outputs.title }} --base {{ inputs.base }} --empty > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  url = {
+    description = "The pull request's URL.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
 [[step.catch-up]]
 kind = "looprail"
 description = "On a reused branch, merges origin/<base> in, has the coder resolve the conflicts and fix what the merge broke, and commits the merge, before the work starts; skipped on a new branch."
-needs = ["setup"]
+needs = ["pr"]
 for_each = "{{ steps.ticket.outputs.catch_up }}"
 looprail = ".agents/looprails/merge-main.toml"
 
@@ -272,30 +287,15 @@ state_update = {
 
 [[step.commit]]
 kind = "shell"
-description = "Commits what the code loop left uncommitted and pushes the branch."
+description = "Commits what the code loop left uncommitted and pushes the branch to its open pull request."
 needs = ["code"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
 run = ["looprail-dev branch commit {{ steps.ticket.outputs.title }} --push"]
 
-[[step.pr]]
-kind = "shell"
-description = "Opens a draft pull request into the base, that closes the issue when the base is main, or keeps the one the branch has, moved to the base when it goes into another branch."
-needs = ["commit"]
-cwd = "{{ steps.ticket.outputs.worktree }}"
-run = [
-  "looprail-dev pr open {{ inputs.issue }} {{ steps.ticket.outputs.title }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"
-]
-outputs = {
-  url = {
-    description = "The pull request's URL.",
-    schema = { type = "string", minLength = 1 }
-  }
-}
-
 [[step.docs]]
 kind = "looprail"
 description = "Updates the docs the branch's change since it left main makes out of date."
-needs = ["pr"]
+needs = ["commit"]
 for_each = "{{ steps.ticket.outputs.items }}"
 looprail = ".agents/looprails/docs-sync.toml"
 
@@ -363,10 +363,12 @@ max_loops = 3
 
 [[step.land]]
 kind = "shell"
-description = "Pushes the branch, marks the pull request ready, merges it into the base, closing it, and the issue when the base is main, and deletes the branch on origin."
+description = "Pushes the branch, marks the pull request ready, merges it into the base, which closes the issue, and deletes the branch on origin. Into main the pull request's closing keyword closes the issue; into another branch, for whose merges GitHub closes no issue, --close closes it with a comment naming the branch and the pull request."
 needs = ["merged"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
-run = ["looprail-dev pr merge {{ steps.pr.outputs.url }}"]
+run = [
+  "looprail-dev pr merge {{ steps.pr.outputs.url }} --close {{ inputs.issue }}"
+]
 on_fail = "merge-round"
 max_loops = 2
 
