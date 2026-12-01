@@ -1,0 +1,50 @@
+{
+  "metadata": {
+    "spec_version": "0.10.0",
+    "name": "review",
+    "description": "Reviews an issue."
+  },
+  "inputs": {
+    "static": {
+      "issue": {"schema": {"type": "integer", "minimum": 1}, "description": "The issue to review."},
+      "level": {
+        "schema": {
+          "type": "string",
+          "enum": ["light", "full"]
+        },
+        "description": "How strict the review is.",
+        "default": "full"
+      }
+    }
+  },
+  "state": {
+    "passes": {
+      "schema": {
+        "type": "integer"
+      },
+      "description": "How many times the review ran.",
+      "default": 0
+    }
+  },
+  "step": {
+    "review": [
+      {
+        "kind": "shell",
+        "description": "Reviews the change.",
+        "run": ["./review.sh {{ inputs.issue }} > $LOOPRAIL_OUTPUTS"],
+        "outputs": {
+          "clean": {"schema": {"type": "boolean"}, "description": "Whether the review found nothing."},
+          "score": {"schema": {"type": "number", "minimum": 0, "maximum": 1}, "description": "The review's score."},
+          "title": {"schema": {"type": "string", "minLength": 1, "maxLength": 80}, "description": "A title for the review."},
+          "findings": {
+            "schema": {
+              "type": "array"
+            },
+            "description": "The problems it found.",
+            "items": {"title": {"type": "string"}}
+          }
+        }
+      }
+    ]
+  }
+}

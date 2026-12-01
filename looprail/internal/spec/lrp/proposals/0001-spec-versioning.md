@@ -39,7 +39,7 @@ Every field and step kind records the spec version that added it, its `since`, a
 
 ### Moving a file over
 
-There is no `looprail migrate`. A file moves to a new major version by hand, following the version's migration guide. The guides are pages of the spec.
+A file moves to a new major version by the version's migration guide, whose automatic steps the migrator rewrites and whose by-hand steps the author makes. The guides are pages of the spec.
 
 ## Examples
 

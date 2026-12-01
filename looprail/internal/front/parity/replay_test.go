@@ -32,7 +32,7 @@ import (
 
 // factNames are the facts the replay reads off an element and its pane,
 // as parity.toml names them.
-var factNames = []string{"run", "steps", "counts", "items", "requests", "asks", "choices", "trail"}
+var factNames = []string{"run", "steps", "counts", "items", "requests", "asks", "migrate", "choices", "trail"}
 
 // The recorded runs are the folders of testdata that hold an events.jsonl;
 // the page's side of the replay is the live prelude of front/render's
@@ -52,9 +52,13 @@ type shown map[string]map[string][]string
 // cut is a point of a recorded run the replay stops at: its first lines
 // events, said as name, and the records its logs held then, up to the
 // record of its asked-th question, or all of them when asked is 0.
+// designed says the design came by then, offer that the offer to update
+// the files waits, and taken that the confirmation came after the offer,
+// or the run ran, which closed it.
 type cut struct {
-	name         string
-	lines, asked int
+	name                   string
+	lines, asked           int
+	designed, offer, taken bool
 }
 
 // fixtureNames are the recorded runs.
@@ -79,8 +83,10 @@ func eventLines(t *testing.T, fixture string) [][]byte {
 	return fileLines(t, filepath.Join(fixtures, fixture, rundir.EventsFile))
 }
 
-// cuts are where the replay of the lines stops: while each question
-// waits, as its last revision before it closed has it, and at the end.
+// cuts are where the replay of the lines stops: while the offer to update
+// the files waits, as its last revision has it, where it was taken, while
+// each question waits, as its last revision before it closed has it, and
+// at the end, unless a cut before stops there.
 func cuts(t *testing.T, lines [][]byte) []cut {
 	t.Helper()
 	type waits struct {
@@ -90,12 +96,30 @@ func cuts(t *testing.T, lines [][]byte) []cut {
 	}
 	var open []*waits
 	asked := 0
+	// design is the line of the first design, offer that of the offer's
+	// last revision, and taken the first line after it that answers it:
+	// the confirmation, which comes after the design, or the run running.
+	design, offer, taken := 0, 0, 0
 	for i, raw := range lines {
 		l, err := events.Decode(raw)
 		if err != nil {
 			t.Fatalf("line %d: %v", i+1, err)
 		}
 		switch ev := l.Value.(type) {
+		case *events.Design:
+			if design == 0 {
+				design = i + 1
+			}
+		case *events.Migrate:
+			offer = i + 1
+		case *events.Confirm:
+			if offer > 0 && taken == 0 {
+				taken = i + 1
+			}
+		case *events.Run:
+			if offer > 0 && taken == 0 && ev.State != events.RunStarting {
+				taken = i + 1
+			}
 		case *events.Question:
 			asked++
 			j := slices.IndexFunc(open, func(w *waits) bool { return w.id == ev.ID })
@@ -114,11 +138,25 @@ func cuts(t *testing.T, lines [][]byte) []cut {
 			}
 		}
 	}
-	var out []cut
-	for _, w := range open {
-		out = append(out, cut{name: "while " + w.id + " waits", lines: w.lines, asked: w.asked})
+	at := func(c cut) cut {
+		c.designed = design > 0 && c.lines >= design
+		c.taken = taken > 0 && c.lines >= taken
+		return c
 	}
-	return append(out, cut{name: "at the end", lines: len(lines)})
+	var out []cut
+	if offer > 0 {
+		out = append(out, at(cut{name: "while the offer waits", lines: offer, offer: true}))
+	}
+	if taken > 0 && taken < len(lines) {
+		out = append(out, at(cut{name: "once the offer was taken", lines: taken}))
+	}
+	for _, w := range open {
+		out = append(out, at(cut{name: "while " + w.id + " waits", lines: w.lines, asked: w.asked}))
+	}
+	if slices.ContainsFunc(out, func(c cut) bool { return c.lines == len(lines) }) {
+		return out
+	}
+	return append(out, at(cut{name: "at the end", lines: len(lines)}))
 }
 
 // runFolder is a run folder no runner holds, as the recorded run's was at
@@ -254,8 +292,10 @@ func differences(els []element, page, screen shown) []string {
 }
 
 // Each recorded run, replayed into the page and into the TUI, shows the
-// same facts in each element and its pane: while each of its questions
-// waits, and at its end.
+// same facts in each element and its pane: while its offer to update the
+// files waits, once it was taken, while each of its questions waits, and
+// at its end. The offer shows in both while it waits, and in neither once
+// the design came and the confirmation, or the run, answered it.
 func TestTheSameRunShowsTheSameFacts(t *testing.T) {
 	browsertest.Chromium(t)
 	els := compared(t)
@@ -272,8 +312,15 @@ func TestTheSameRunShowsTheSameFacts(t *testing.T) {
 					dir := runFolder(t, fixture, lines, c)
 					screen := screenFacts(t, dir, els)
 					page := pageFacts(t, dir, els)
-					if len(page["line"]["steps"]) == 0 || len(screen["steps"]["steps"]) == 0 {
+					if c.designed && (len(page["line"]["steps"]) == 0 || len(screen["steps"]["steps"]) == 0) {
 						t.Fatalf("no step shows: the page %q, the TUI %q", page["line"]["steps"], screen["steps"]["steps"])
+					}
+					offered := [][]string{page["requests"]["migrate"], screen["requests"]["migrate"]}
+					if c.offer && (len(offered[0]) == 0 || len(offered[1]) == 0) {
+						t.Fatalf("the offer to update the files does not show: the page %q, the TUI %q", offered[0], offered[1])
+					}
+					if c.taken && (len(offered[0]) > 0 || len(offered[1]) > 0) {
+						t.Errorf("the offer to update the files still shows once it was taken: the page %q, the TUI %q", offered[0], offered[1])
 					}
 					for _, d := range differences(els, page, screen) {
 						t.Error(d)
@@ -308,6 +355,28 @@ func TestCutsStopWhileEachQuestionWaitsAndAtTheEnd(t *testing.T) {
 	last := string(lines[got[0].lines-1])
 	if !strings.Contains(last, `"event":"question"`) || !strings.Contains(last, `"what_happened"`) {
 		t.Errorf("the cut while q1 waits ends at %s, want its revision with the operator's response", last)
+	}
+}
+
+// An offer left waiting is cut once, where the run stops; an offer taken
+// is cut where it waits, at the confirmation that follows the design, and
+// at the end.
+func TestCutsStopWhileTheOfferWaits(t *testing.T) {
+	lines := eventLines(t, "migrate")
+	if got := cuts(t, lines); len(got) != 1 || got[0].name != "while the offer waits" || got[0].lines != len(lines) || !got[0].offer || got[0].designed {
+		t.Errorf("cuts of the offer left waiting %+v", got)
+	}
+	lines = eventLines(t, "migrate-automatic")
+	got := cuts(t, lines)
+	if len(got) != 3 || !got[0].offer || got[0].designed || got[0].taken ||
+		got[1].offer || !got[1].designed || !got[1].taken ||
+		got[2].offer || !got[2].designed || !got[2].taken || got[2].lines != len(lines) {
+		t.Fatalf("cuts of the offer taken %+v", got)
+	}
+	for i, want := range []string{`"event":"migrate"`, `"event":"confirm"`} {
+		if last := string(lines[got[i].lines-1]); !strings.Contains(last, want) {
+			t.Errorf("the cut %s ends at %s, want %s", got[i].name, last, want)
+		}
 	}
 }
 
@@ -400,7 +469,7 @@ var (
 	runsShape  = regexp.MustCompile(`^(\d+) runs$`)
 	foldShape  = regexp.MustCompile(`^[+-] (\d+ .+)$`)
 	tryShape   = regexp.MustCompile(`^try \d+$`)
-	titleShape = regexp.MustCompile(`^(?:> |  )?(?:Step (\S+) (failed|asks)|(The run needs its inputs)|(Continue from the checkpoint\?)|(The checkpoint does not match the looprail)|(The run ended: finish the operator's queued turns\?))$`)
+	titleShape = regexp.MustCompile(`^(?:> |  )?(?:Step (\S+) (failed|asks)|(The run needs its inputs)|(Continue from the checkpoint\?)|(The checkpoint does not match the looprail)|(The run ended: finish the operator's queued turns\?)|(Review the run before it starts))$`)
 	// choiceShape is a row of a choice list: its number, then its label,
 	// the operator's recommendation starred.
 	choiceShape = regexp.MustCompile(`^(?:▸| ) (\d)  (?:★ )?(.+?)…?$`)
@@ -410,6 +479,16 @@ var (
 	// kindHeads are the line above an agent's question's control, by kind.
 	kindHeads = map[string]string{"Yes or no": "confirm", "Pick one": "choice", "Pick any": "multi_choice", "Fill in the form": "form", "Your answer": "text"}
 	episode   = regexp.MustCompile(`^[▾▸] (.+?)(?:  run (\d+))?(?:  .*)?$`)
+	// offerFileShape is a file of the offer to update the files: its path,
+	// padded, its counts and what runs it.
+	offerFileShape = regexp.MustCompile(`^  (\S+) +(\d+ automatic, \d+ by hand)  (the looprail|run by step \S+)$`)
+	// placeShape is a place left by hand, its lines joined: where it is,
+	// its text and its guide step.
+	placeShape = regexp.MustCompile(`^(?:(line \d+(?:, \S+)?|\S+): )?.* \(guide step (\S+)\)$`)
+	// offerChoiceShape is a choice of the offer's last line, which sets
+	// them choiceGap apart: its key and its label.
+	offerChoiceShape = regexp.MustCompile(`^\[\w\] (.+)$`)
+	choiceGap        = regexp.MustCompile(` {3,}`)
 )
 
 // screenReaders read each fact off the rows of a pane, in the words the
@@ -483,6 +562,8 @@ var screenReaders = map[string]func(rows []string) []string{
 				out = append(out, "proceed")
 			case m[6] != "":
 				out = append(out, "operator")
+			case m[7] != "":
+				out = append(out, "confirm")
 			}
 		}
 		return out
@@ -518,6 +599,42 @@ var screenReaders = map[string]func(rows []string) []string{
 			words = append(words, "proposal")
 		}
 		return []string{strings.Join(words, " ")}
+	},
+	// The offer to update the files is each file it lists, with its counts
+	// and what runs it, each place left by hand under a file, its lines
+	// joined, with where it is and its guide step, and each choice of its
+	// last line, sorted: the page draws show the diff on each file.
+	"migrate": func(rows []string) []string {
+		var files, places, choices []string
+		file, under, place := "", false, ""
+		for _, r := range rows {
+			r = strings.TrimRight(r, " ")
+			if m := offerFileShape.FindStringSubmatch(r); m != nil {
+				file, under, place = m[1], false, ""
+				files = append(files, "file "+m[1]+": "+m[2]+", "+m[3])
+				continue
+			}
+			if file != "" && r == "    left by hand:" {
+				under = true
+				continue
+			}
+			if under && strings.HasPrefix(r, "      ") {
+				place = strings.TrimSpace(place + " " + strings.TrimSpace(r))
+				if m := placeShape.FindStringSubmatch(place); m != nil {
+					places = append(places, "place "+file+" "+cmpOr(m[1], "anywhere")+": guide step "+m[2])
+					place = ""
+				}
+				continue
+			}
+			under = false
+			for _, c := range choiceGap.Split(r, -1) {
+				if m := offerChoiceShape.FindStringSubmatch(c); m != nil && file != "" {
+					choices = append(choices, "choice "+m[1])
+				}
+			}
+		}
+		slices.Sort(choices)
+		return slices.Concat(files, places, choices)
 	},
 	// The choices are the rows of the failure's choice list, numbered from
 	// 1 in turn: a row that breaks the count starts the list again.

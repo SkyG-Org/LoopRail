@@ -1,5 +1,8 @@
 toml-version = "v1.1.0"
 
+[files]
+exclude = ["looprail/internal/spec/migrate/testdata/**"]
+
 [format.rules]
 line-width = 80
 

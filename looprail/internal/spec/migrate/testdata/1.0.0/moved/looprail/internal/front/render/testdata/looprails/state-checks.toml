@@ -1,0 +1,40 @@
+[metadata]
+spec_version = "1.0.0"
+name = "checks"
+description = "Runs lint and the tests on one ticket's change, and keeps what failed."
+
+[inputs.static]
+id = {
+  description = "The ticket's number.",
+  schema = { type = "string", minLength = 1 }
+}
+
+[state.failures]
+description = "What lint and the tests reported."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["file", "message"],
+    properties = { file = { type = "string" }, message = { type = "string" } }
+  }
+}
+
+[state.checked]
+description = "How many checks have run."
+schema = { type = "integer" }
+
+[[step.lint]]
+kind = "shell"
+description = "Runs the linters."
+run = ["echo lint {{ inputs.id }}"]
+
+[[step.test]]
+kind = "shell"
+description = "Runs the tests."
+needs = ["lint"]
+run = ["echo test {{ inputs.id }} {{ state.checked }}"]
+
+[outputs.failures]
+description = "What failed."
+from = "{{ state.failures }}"

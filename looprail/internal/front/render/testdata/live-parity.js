@@ -17,9 +17,12 @@ document.addEventListener('DOMContentLoaded', async function () {
  const isFailure = r => r.kind === 'question' && !r.about && !!r.failure;
  const stops = el => $$('.rl-item[data-path]', el);
 
- await until(() => document.body.dataset.rail === 'on', 'the Line view');
+ // A run that offers to update its files has no design yet, and the page
+ // draws no Line until one comes.
+ if (window.testDesign) await until(() => document.body.dataset.rail === 'on', 'the Line view');
  window.searchRecords = window.testRecords || [];
  await send(snap);
+ if ((snap.requests || []).some(r => r.kind === 'migrate')) await until(() => $('[data-el="requests"] dialog.lrm-sheet[open]'), 'the offer to update the files');
  // What the page draws after the snapshot, each once it shows.
  const listed = (snap.steps || []).filter(s => (s.items || []).length && s.status !== 'pending');
  await until(() => listed.every(s => $('.rl-item[data-path="' + s.path + '"] [data-el="rows"]')), 'the rows of each for_each step');
@@ -78,6 +81,20 @@ document.addEventListener('DOMContentLoaded', async function () {
     : $('.lra-choices input[type="checkbox"]', c) ? 'multi_choice' : $('textarea.lra-text', c) ? 'text'
     : $('.lra-answer .lrq-field', c) ? 'form' : '?';
    return [[kind].concat($$('.lra-choices input', c).map(b => b.value), $('.lra-proposal', c) ? ['proposal'] : []).join(' ')];
+  }),
+  // migrate: the open dialog of the offer to update the files, each file
+  // with its counts and what runs it, each place left by hand with where it
+  // is and its guide step, and each choice, sorted: the buttons of its
+  // footer, without their key, and show the diff, which each file draws.
+  migrate: el => $$('dialog.lrm-sheet[open]', el).flatMap(d => {
+   const files = $$('.lrm-file', d);
+   const label = b => { const s = text(b.firstChild); return s.charAt(0).toLowerCase() + s.slice(1); };
+   const toggle = $('.lrm-toggle', d);
+   return files.map(f => 'file ' + text($('.lrm-path', f)) + ': ' + text($('.lrm-counts', f)) + ', '
+    + ($('.lrm-by code', f) ? 'run by step ' + text($('.lrm-by code', f)) : 'the looprail'))
+    .concat(files.flatMap(f => $$('.lrm-place', f).map(p => 'place ' + text($('.lrm-path', f)) + ' '
+     + (text($('.lrm-at', p)).replace(/ · /g, ', ') || 'anywhere') + ': guide step ' + text($('.lrm-guide code', p)))))
+    .concat($$('.lrq-acts button', d).concat(toggle ? [toggle] : []).map(b => 'choice ' + label(b)).sort());
   }),
   // choices: the decision bar of the failure shown, each button's words.
   choices: el => $$('.lrq-acts .lrq-btn', el).map(b => text($('span:not([class])', b)).replace(/…$/, '')),

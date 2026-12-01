@@ -1,0 +1,171 @@
+# ===============
+# General Data
+# ===============
+#
+[metadata]
+name = "docs_sync"
+description = "Checks a checkout's change since it left main against the docs, updates the ones it makes out of date and regenerates the generated ones."
+spec_version = "1.0.0"
+
+[config]
+enable_nix = true
+
+[inputs.static]
+worktree = {
+  description = "The checkout that holds the change, relative to the directory looprail runs in.",
+  schema = { type = "string", minLength = 1 },
+  default = "."
+}
+remote = {
+  description = "The remote branch the change merges into, where the diff starts from.",
+  schema = { type = "string", minLength = 1 },
+  default = "origin/main"
+}
+
+[limits.agent.claude-agent-acp]
+max_parallel = 1
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.investigator]
+lifetime = "step"
+llm = [
+  { command = ["cmd", "acp"], model = "z-ai/glm-5.3-flash" },
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = { effort = "medium" }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = { reasoning_effort = "medium" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = { reasoning_effort = "medium" }
+  },
+]
+
+[agents.updater]
+lifetime = "step"
+llm = [
+  { command = ["cmd", "acp"], model = "z-ai/glm-5.3-flash" },
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = { effort = "low" }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = { reasoning_effort = "low", fast-mode = "on" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = { reasoning_effort = "low" }
+  },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.changes]
+description = "The doc changes the investigator found the change needs, each with a title and a body."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
+
+[state.done]
+description = "What each updater changed in the docs, one entry per doc change."
+schema = { type = "array" }
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.diff]]
+kind = "shell"
+description = "Writes the worktree's change since it left main, committed or not, as one diff."
+cwd = "{{ inputs.worktree }}"
+run = [
+  "looprail-dev diff {{ inputs.remote }} > \"$LOOPRAIL_OUTPUTS.patch\"",
+  "jq -Rs '{diff: .}' \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
+]
+outputs = {
+  diff = {
+    description = "The diff of the worktree against the commit where it left main.",
+    schema = { type = "string" }
+  }
+}
+
+[[step.investigate]]
+kind = "agent"
+description = "The investigator reads the diff and lists the docs it makes out of date, changing nothing."
+needs = ["diff"]
+cwd = "{{ inputs.worktree }}"
+agent = { name = "investigator" }
+brief = "briefs/docs-investigate.md"
+outputs = {
+  changes = {
+    description = "The doc changes needed, each with a title and a body; empty when the docs are current.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body"],
+        properties = {
+          title = { type = "string", minLength = 1 },
+          body = { type = "string", minLength = 1 }
+        }
+      }
+    }
+  }
+}
+state_update = { set = { changes = "{{ outputs.changes }}" } }
+
+[[step.update]]
+kind = "agent"
+description = "An updater makes one doc change, all of them at once."
+needs = ["investigate"]
+for_each = "{{ state.changes }}"
+cwd = "{{ inputs.worktree }}"
+agent = { name = "updater" }
+brief = "briefs/docs-update.md"
+outputs = {
+  done = {
+    description = "What the updater changed in the docs.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+state_update = { append = [{ done = "{{ outputs.done }}" }] }
+
+[[step.auto-fixes]]
+kind = "looprail"
+description = "Formats and regenerates the generated docs from the sources the updaters changed."
+needs = ["update"]
+looprail = ".agents/looprails/auto-fix.toml"
+
+[outputs.done]
+description = "What the updaters changed in the docs, one entry per doc change; empty when the docs were current."
+from = "{{ state.done }}"

@@ -1,0 +1,24 @@
+# The command row loses endpoint and auth_env; the openai row keeps them,
+# since llm-removed-provider leaves it by hand.
+[metadata]
+spec_version = "1.0.0"
+name = "mine"
+description = "Asks my harness."
+
+[agents.mine]
+lifetime = "step"
+
+[[agents.mine.llm]]
+command = ["my-acp", "--stdio"]
+model = "large"
+
+[[agents.mine.llm]]
+provider = "openai"
+endpoint = "https://api.openai.com/v1"
+auth_env = "OPENAI_API_KEY"
+
+[[step.ask]]
+kind = "agent"
+description = "Asks."
+agent = { name = "mine" }
+brief = "brief.md"

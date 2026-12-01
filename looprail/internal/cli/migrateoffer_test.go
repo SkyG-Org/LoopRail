@@ -1,0 +1,189 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// atTerminal has the commands take stdin and stdout for terminals.
+func atTerminal(t *testing.T) {
+	t.Helper()
+	real := promptTerminals
+	promptTerminals = func(io.Reader, io.Writer) bool { return true }
+	t.Cleanup(func() { promptTerminals = real })
+}
+
+// typed runs the command args with stdin holding typed.
+func typed(t *testing.T, typed string, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := Run(context.Background(), args, strings.NewReader(typed), &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+const offerChoices = "[u] update the files   [d] show the diff   [c] cancel"
+
+func TestValidateOfferUpdates(t *testing.T) {
+	atTerminal(t)
+	path := filepath.Join(t.TempDir(), "hello.toml")
+	writeFile(t, path, oldHello)
+	code, out, errOut := typed(t, "u\n", "validate", path)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q\n%s", code, errOut, out)
+	}
+	for _, want := range []string{
+		path + " is spec 0.10.0; this looprail reads 1.x.\nIt can be updated to 1.0.0:\n",
+		"1 automatic, 0 by hand",
+		offerChoices,
+		"updated " + path + " to spec 1.0.0, with a copy in " + path + ".0.10.0.bak",
+		path + " is valid",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if !strings.Contains(readText(t, path), `spec_version = "1.0.0" # the old spec`) {
+		t.Error("the file was not updated")
+	}
+}
+
+func TestValidateOfferDiffThenCancel(t *testing.T) {
+	atTerminal(t)
+	path := filepath.Join(t.TempDir(), "hello.toml")
+	writeFile(t, path, oldHello)
+	code, out, _ := typed(t, "d\nc\n", "validate", path)
+	if code != 2 || strings.Count(out, offerChoices) != 2 || !strings.Contains(out, `+spec_version = "1.0.0" # the old spec`) {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	if !strings.Contains(out, "Nothing was changed.") || !strings.Contains(out, "is not valid") {
+		t.Errorf("no cancel, or not the errors of today:\n%s", out)
+	}
+	if readText(t, path) != oldHello {
+		t.Error("the file changed after c")
+	}
+}
+
+func TestValidateNoTerminalAsksNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hello.toml")
+	writeFile(t, path, oldHello)
+	code, out, _ := typed(t, "u\n", "validate", path)
+	if code != 2 || strings.Contains(out, offerChoices) || !strings.Contains(out, "Run looprail migrate "+path+" to update it to spec 1.0.0.\n") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	if readText(t, path) != oldHello {
+		t.Error("the file changed with no terminal")
+	}
+
+	atTerminal(t)
+	code, out, _ = typed(t, "u\n", "validate", "--json", path)
+	if code != 2 || strings.Contains(out, offerChoices) || strings.Contains(out, "looprail migrate") || readText(t, path) != oldHello {
+		t.Errorf("--json: exit %d\n%s", code, out)
+	}
+}
+
+func TestOfferByHandUpdatesWhatIsAutomaticAndStops(t *testing.T) {
+	atTerminal(t)
+	dir := t.TempDir()
+	child := filepath.Join(dir, "local.toml")
+	main := filepath.Join(dir, "main.toml")
+	writeFile(t, child, oldOllama)
+	writeFile(t, main, oldRunner(child))
+	code, out, _ := typed(t, "u\n", "validate", main)
+	for _, want := range []string{
+		main + " is spec 0.10.0",
+		"1 automatic, 1 by hand   (run by step code)",
+		child + ":10  agents.local.llm[1]",
+		"guide step llm-removed-provider:",
+		"[u] update what is automatic and stop   [d] show the diff   [c] cancel",
+		"Change the places left by hand",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if code != 2 || strings.Contains(out, " is valid") {
+		t.Errorf("exit %d", code)
+	}
+	if !strings.Contains(readText(t, child), `spec_version = "1.0.0"`) || !strings.Contains(readText(t, child), `provider = "ollama"`) {
+		t.Errorf("the automatic steps were not written, or a step by hand was:\n%s", readText(t, child))
+	}
+}
+
+func TestOfferNamesUncommittedAndUnwritableFiles(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes any file")
+	}
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Skipf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	tracked := filepath.Join(dir, "tracked.toml")
+	locked := filepath.Join(dir, "locked.toml")
+	writeFile(t, tracked, oldHello)
+	git("init", "-q")
+	git("add", "tracked.toml")
+	git("commit", "-q", "-m", "x")
+	writeFile(t, tracked, oldHello+"\n")
+	writeFile(t, locked, oldHello)
+	if err := os.Chmod(locked, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	atTerminal(t)
+	code, out, _ := typed(t, "c\n", "render", "--out", filepath.Join(dir, "page.html"), dir)
+	if strings.Contains(out, offerChoices) {
+		t.Errorf("render --out asked:\n%s", out)
+	}
+	if code != 2 {
+		t.Errorf("render --out: exit %d", code)
+	}
+	code, out, _ = typed(t, "c\n", "render", "--raw", dir)
+	if strings.Contains(out, offerChoices) || code != 2 {
+		t.Errorf("render --raw: exit %d, asked", code)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code = renderCmd(context.Background(), []string{dir}, &stdout, &stderr, renderHooks{stdin: strings.NewReader("c\n"), open: func(string) error { return nil }})
+	out = stdout.String()
+	for _, want := range []string{
+		offerChoices,
+		tracked + " has changes git has not committed.",
+		locked + " cannot be written.",
+		"Nothing was changed.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if code != 2 || readText(t, locked) != oldHello {
+		t.Errorf("render after c: exit %d", code)
+	}
+}
+
+func TestRenderAndDoctorOfferUpdates(t *testing.T) {
+	atTerminal(t)
+	path := filepath.Join(t.TempDir(), "hello.toml")
+	writeFile(t, path, oldHello)
+	var stdout, stderr bytes.Buffer
+	code := renderCmd(context.Background(), []string{path}, &stdout, &stderr, renderHooks{stdin: strings.NewReader("u\n"), open: func(string) error { return nil }})
+	if code != 0 || !strings.Contains(stdout.String(), offerChoices) || !strings.Contains(stdout.String(), "wrote ") {
+		t.Errorf("render: exit %d, stderr %q\n%s", code, stderr.String(), stdout.String())
+	}
+
+	writeFile(t, path, oldHello)
+	stdout.Reset()
+	stderr.Reset()
+	code = doctorAt(context.Background(), []string{path}, strings.NewReader("c\n"), &stdout, &stderr)
+	if code != 2 || !strings.Contains(stdout.String(), offerChoices) || !strings.Contains(stderr.String(), "is not valid") || readText(t, path) != oldHello {
+		t.Errorf("doctor after c: exit %d, stderr %q\n%s", code, stderr.String(), stdout.String())
+	}
+}

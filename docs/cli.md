@@ -5,9 +5,10 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--unattended] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--unattended] [--migrate] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
+looprail migrate [--write] [--to version] [--json] <looprail | folder>
 looprail render [--raw | --out file] [looprail|folder]
 looprail list [--json] [--dir path] [--global]
 looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>
@@ -46,6 +47,7 @@ Flags and the two arguments can come in any order.
 - A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory. If both folders have the name, `run` asks which, and `--std` fails at once.
 - `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices. `--web` and `--tui` first show a new run's [confirmation](running.md#confirming-a-new-run) and wait for a person, so a script that passes either passes `--yes` too; `--std`, `--detach`, `--continue` and an MCP server never ask.
 - `--unattended` is for a run nobody watches, such as one in CI or cron, in any mode. The run asks nobody, and stops wherever it would wait for a person: a failed step with no `on_fail` to go to, which would ask a person, stops the run with its failure, a `human` step stops it, and an agent's `ask_human` question stops it at that step. A step with `failover = "agent"` is still handed to its agent, and the agent's tool, its description and the note in its prompt are the same as in any run. Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says. Inputs it was not given, and a checkpoint with neither `--continue` nor `--fresh`, are exit 2 rather than a question, and no confirmation is shown. The flag holds for one invocation and is not stored: a continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it. The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
+- A looprail of an older spec major, or one it runs, gets [the offer to update it](#the-offer-to-update) before the confirmation and before any step, as `validate` does. `--web` shows it on the page and `--tui` on its own screen, when stdin is a terminal. With no mode flag, at a terminal, `run` prints it after the name and before the mode prompt, where `u` reads `update the files and start the run`. `c`, or Ctrl-C, changes nothing and is exit 130. With a step left by hand, no step runs: the offer names each place, `u` writes the automatic steps, and the run ends, exit 2. `--std`, `--detach`, `--yes`, `--unattended`, a run with stdin not a terminal, a run in CI and a run an MCP server starts never ask and never rewrite a file. The run fails, exit 2, and its error names each file, its counts and `looprail migrate --write`. `--yes` confirms the inputs, models and limits only, and never answers the offer. `--migrate` updates the files without asking, in any mode, and starts the run. With a step left by hand it writes nothing and fails, exit 2, naming each place. It does not go with `--continue`: a run does not continue across a major, so `run --continue` and `runs resume` of such a run fail, change nothing, and name `looprail run --fresh`.
 
 ## Exit codes
 
@@ -54,19 +56,19 @@ Flags and the two arguments can come in any order.
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
 | 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
-| 130  | A person cancelled the run before any step: at the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, or at its [inputs](../looprail/PROTOCOL.md#replies), on the page, in the terminal UI or with a `--std` inputs reply that has `"cancel": true`. |  |  |
+| 130  | A person cancelled the run before any step: at the [offer to update](#the-offer-to-update) a looprail of an older spec major, at the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, or at its [inputs](../looprail/PROTOCOL.md#replies), on the page, in the terminal UI or with a `--std` inputs reply that has `"cancel": true`. |  |  |
 
-| Exit | `mcp`                     | `install`                                | `spec`                                         |
-| ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- |
-| 0    | Stdin ended.              | Every file was written or already right. | Printed.                                       |
-| 1    | The session failed.       | A file could not be merged.              | It could not print.                            |
-| 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     |
+| Exit | `mcp`                     | `install`                                | `spec`                                         | `migrate` |
+| ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- | --------- |
+| 0    | Stdin ended.              | Every file was written or already right. | Printed.                                       | Nothing is left by hand: every file is at the target, or can be updated to it, and loads. |
+| 1    | The session failed.       | A file could not be merged.              | It could not print.                            | A step is left by hand, or a file does not load once updated. |
+| 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     | The invocation was wrong, a file could not be read, planned or written, a file is of a spec above the target, or the folder holds no looprail file. |
 
 | Exit | `runs resume` | `status` | `render` | `telemetry` |
 | ---- | ------------- | -------- | -------- | ----------- |
 | 0    | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. |
 | 1    | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. |
-| 2    | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
+| 2    | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`, or the looprail, or one it runs, declares an older spec major, which `run --fresh` starts over. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
 | 130  | A person declined the run's [inputs](../looprail/PROTOCOL.md#replies), before any step. | Ctrl-C stopped watching. The run goes on. |  |  |
 
 `runs` and `list` exit 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `statusline` and `hook post-tool-use` exit 0 even on an error, which prints nothing, and 2 when the invocation was wrong. `version` exits 0, and `answer`, `ask` and `reflect` have tables in their sections below.
@@ -75,22 +77,10 @@ Flags and the two arguments can come in any order.
 
 This is how looprail enters the shell that [`enable_nix`](spec/file.md#the-nix-dev-shell) asks for.
 
-- **When it enters.**
-  - `looprail run` enters before any step, when no Nix shell is active.
-  - So do the runs that `runs resume` and the MCP server start, since both go through `run`. `runs resume` works from the run's project directory.
-  - Only the file given to `run` counts. `enable_nix` in a `looprail` step's file has no effect.
-- **Which shell.**
-  - `run` looks for `flake.nix`, then `shell.nix`, only in the directory it was invoked from.
-  - Not in parent directories, the looprail file's folder or `--dir`.
-  - `flake.nix`: `nix develop <dir> -c`.
-  - `shell.nix`: `nix-shell <dir>/shell.nix --run`.
-  - A directory with a `flake.nix` needs `nix`, even with `nix-shell` installed and a `shell.nix` beside it.
-- **No nesting.**
-  - With `IN_NIX_SHELL` set to any value, the run stays where it is, and looks for neither shell files nor tools.
-  - The entered shell sets it, so the run enters only once.
-- **Cost.**
-  - `run` replaces itself with the same command inside the shell. Its process, streams and exit code stay the run's.
-  - Nix evaluates the shell once before the first step, building it if needed.
+- **When it enters.** `looprail run` enters before any step, when no Nix shell is active. So do the runs that `runs resume` and the MCP server start, since both go through `run`. `runs resume` works from the run's project directory. Only the file given to `run` counts: `enable_nix` in a `looprail` step's file has no effect.
+- **Which shell.** `run` looks for `flake.nix`, then `shell.nix`, only in the directory it was invoked from, not in parent directories, the looprail file's folder or `--dir`. `flake.nix`: `nix develop <dir> -c`. `shell.nix`: `nix-shell <dir>/shell.nix --run`. A directory with a `flake.nix` needs `nix`, even with `nix-shell` installed and a `shell.nix` beside it.
+- **No nesting.** With `IN_NIX_SHELL` set to any value, the run stays where it is, and looks for neither shell files nor tools. The entered shell sets it, so the run enters only once.
+- **Cost.** `run` replaces itself with the same command inside the shell. Its process, streams and exit code stay the run's. Nix evaluates the shell once before the first step, building it if needed.
 
 When the shell cannot be entered, `run` prints one of these on stderr and exits 2 before any step. `<dir>` is the directory's absolute path.
 
@@ -153,28 +143,49 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 ## validate
 
-`validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs.
+`validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs. At a terminal, without `--json`, a file of an older spec major, or one it runs, first gets [the offer to update it](#the-offer-to-update), and once updated is validated as it now is.
 
 - `--set` and `--set-file`, for steps, `@agent` and `[operator]`, are checked against the file, and their errors are listed too. `--set '[operator]'` takes nothing, since the operator runs on a named agent: pin that agent with `--set @<agent>`, as [the operator](operator.md) says.
 - `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](spec/rules/README.md).
 - A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. `run` prints any warnings to stderr as it starts, and goes on.
-- A warning for a file a looprail step runs starts with that file's path.
-- With `--json` the warnings go to stderr.
+- A warning for a file a looprail step runs starts with that file's path. With `--json` the warnings go to stderr.
+
+## migrate
+
+`migrate <looprail | folder>` updates a looprail of an older spec, and the looprails it runs, to the spec this looprail reads. A migrator makes each automatic step of the [migration guide](spec/migrations/1.0.0.md), and leaves each step by hand to you. Its exit codes are in [the exit tables](#exit-codes).
+
+| Flags            | What it does                                                         |
+| ---------------- | -------------------------------------------------------------------- |
+| none             | Prints the diff of the automatic steps of each file, and each step left by hand with its file, line, field and the text of the guide's step. Changes nothing. |
+| `--write`        | Rewrites the files in place, each whole or not at all. A file that changed since it was planned, or cannot be written, is left as it was, and the others are still written. |
+| `--to <version>` | Updates to that spec version. The one this looprail reads by default. |
+| `--json`         | Prints the plan, and what `--write` did, as JSON.                    |
+
+- A file brings the files its looprail steps run, at any depth, each once. A folder brings every `.toml` and `.json` file under it that declares a `spec_version`, and leaves out the folders whose names start with a dot, except `.agents`.
+- A file git tracks is left to git to undo. Any other file first gets a copy beside it, `<file>.<version>.bak`, and `--write` names it. A file already at the target prints `nothing to do`, so a second `--write` prints only that, and exits 0.
+- `--json` prints `to` and `files`. Each file has `path`, `from`, `status` (`rewrite`, `current`, `newer` or `failed`), `hops`, `run_by` (the `file` and `step` that run it), `changes` and `by_hand` (each with `fix`, `key`, `line` and `note`), `load_errors`, `before`, `after`, `diff` and `error`. After `--write` it also has `written`, `backup`, `tracked`, `uncommitted` and `write_error`. Fields may be added later. An empty array is left out, never `null`.
+
+### The offer to update
+
+`validate`, `doctor` and `render` load a file without running it. When the file, or one it runs, is of an older spec major, stdin and stdout are terminals, and no flag that prints for a program is set, they offer to update it: each file with its count of automatic steps and steps by hand, then `[u] update the files   [d] show the diff   [c] cancel`.
+
+- `u` writes the files as `migrate --write` does, and the command goes on with them as with a file that loads. `d` prints the diff and asks again. `c`, the end of stdin or Ctrl-C changes nothing, and the command ends as it did before, exit 2.
+- With a step left by hand, the offer lists each place, and `u` is `update what is automatic and stop`: it writes the automatic steps, and the command ends, exit 2.
+- The offer says when a file git tracks has changes not yet committed, and names a file that cannot be written.
+- With no terminal, the command asks nothing and writes nothing, and in text adds a line that names `looprail migrate <file>`. A file is never rewritten without a `u`, `--write` or `run --migrate`. `run` makes the same offer before a run starts, as [Arguments of run](#arguments-of-run) says.
 
 ## list
 
 `list` shows the looprails in `<dir>/.agents/looprails` and in `~/.agents/looprails`.
 
-- `--global` shows only the global ones.
-- A file that does not load is listed with its errors. The command still exits 0.
-- A name more than one file has is marked as a clash.
-- `--json` gives each input in the shape of a `--std` inputs field.
+- `--global` shows only the global ones. A file that does not load is listed with its errors. The command still exits 0.
+- A name more than one file has is marked as a clash. `--json` gives each input in the shape of a `--std` inputs field.
 
 ## doctor
 
 `doctor` checks that the harnesses and models a looprail names can start. It runs no step, and exits 1 when a line fails.
 
-- With a looprail, it validates the file and applies any `--set`. Then it starts each harness and model the file names, and checks the model is offered.
+- With a looprail, it validates the file and applies any `--set`. Then it starts each harness and model the file names, and checks the model is offered. At a terminal, without `--json`, a looprail of an older spec major, or one it runs, first gets [the offer to update it](#the-offer-to-update), and once updated `doctor` goes on with it.
 - It checks every `llm` row of each named agent the file, its overrides and the looprails it runs name, after `--set @<name>` pins. A row pinned out by `llm=<index>` is not checked.
 - Each harness, model, config and env is started once, however many rows and steps share it.
 - A step's line names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias.
@@ -192,9 +203,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - Its `llm` lists every row, `--set` applied: `index`, `provider`, `model`, `pinned`, `command` (the harness it resolves to), `config`, `checked`, `ok`, `error` and `note`.
 - A row has `ok` only when `checked` is true. A row `--set @<name> llm=<index>` leaves out has no `ok` and no `error`, and its `note` names the pin.
 - `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
-- Fields may be added later. None is renamed or removed.
-- An empty array is `[]`, never `null`.
-- The warnings go to stderr.
+- Fields may be added later. None is renamed or removed. An empty array is `[]`, never `null`. The warnings go to stderr.
 - Without `--json`, it can print the [telemetry notice](telemetry.md#the-first-run-notice) on stderr.
 
 ## render
@@ -208,15 +217,13 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 | `--out <file>` | Writes the page to the file. Opens nothing.                          |
 
 - The page opens with `$BROWSER`, else `xdg-open` (Linux, with a display) or `open` (macOS). If none opens it, `render` serves it on `http://127.0.0.1:<port>/` until Ctrl-C.
-- Picking a step shows what it reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written.
-- The address names the step, so you can link to it.
+- Picking a step shows what it reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written. The address names the step, so you can link to it.
 - `--raw` and `--out` together are exit 2.
-- A file that does not load prints `validate`'s errors on stderr and exits 2, before anything is written.
+- A file that does not load prints `validate`'s errors on stderr and exits 2, before anything is written. At a terminal, without `--raw` or `--out`, a file of an older spec major, or one it runs, first gets [the offer to update it](#the-offer-to-update), and once updated is drawn. On a folder, the files that do not load get one offer together.
 
 Given a folder, `render` draws its `.toml` and `.json` files on one page, with an index and a chooser.
 
-- Subfolders are left out. The page is named after the folder.
-- A file that does not load is listed with its errors, which also go to stderr.
+- Subfolders are left out. The page is named after the folder. A file that does not load is listed with its errors, which also go to stderr.
 - With no argument, it draws the current directory's `.agents/looprails`, and exits 2 when there is none.
 
 The Line view shows how the steps run. The Setup view shows their configuration.
@@ -279,22 +286,15 @@ The error for a page that does not exist names the pages.
 
 The MCP server gives the same JSON as the resource `looprail://cli`, and as the tool `get_looprail_cli`, whose `command` names one command. See [MCP](../looprail/MCP.md#resources).
 
-- The top level has `schema_version`, `version`, `spec_version` and `commands`.
-- Each command has `name`, `group`, `summary`, `description`, `usage`, `arguments`, `flags`, `exit_codes` and `json_output`.
+- The top level has `schema_version`, `version`, `spec_version` and `commands`. Each command has `name`, `group`, `summary`, `description`, `usage`, `arguments`, `flags`, `exit_codes` and `json_output`.
 - An argument has `name`, `required`, `variadic`, `choices` and `description`.
-- A flag has `name`, such as `--web`, `value` (`bool`, `string` or `int`), `value_name`, `repeatable`, `default`, `description`, `deprecated`, `conflicts_with` and `requires`. `requires` lists the flags it needs one of.
-- `value_count` is how many arguments follow the flag, and `value_names` names each: 0 for a `bool`, 2 for `--set`'s step and settings, as in `--set code idle_limit=10m`, and 1 for the rest.
-- `exit_codes` lists each `code` the command exits with and its `meaning`.
-- `json_output` is a JSON Schema of what the command prints with `--json`, and `null` for a command without it.
-- The flags come from the command's own flag set, as `--help`'s do.
-- Fields may be added later. None is renamed or removed without a new `schema_version`. An empty array is `[]`, never `null`.
-- A name that is no command exits 2, and prints `error` and the `commands` there are.
+- A flag has `name`, such as `--web`, `value` (`bool`, `string` or `int`), `value_name`, `repeatable`, `default`, `description`, `deprecated`, `conflicts_with` and `requires`. `requires` lists the flags it needs one of. `value_count` is how many arguments follow the flag, and `value_names` names each: 0 for a `bool`, 2 for `--set`'s step and settings, as in `--set code idle_limit=10m`, and 1 for the rest. The flags come from the command's own flag set, as `--help`'s do.
+- `exit_codes` lists each `code` the command exits with and its `meaning`. `json_output` is a JSON Schema of what the command prints with `--json`, and `null` for a command without it.
+- Fields may be added later. None is renamed or removed without a new `schema_version`. An empty array is `[]`, never `null`. A name that is no command exits 2, and prints `error` and the `commands` there are.
 
 ## version
 
 `looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 1.0.0)`.
 
-- The version is `YYYY.MM.DD-HHMMSS-<short commit>`, from the commit's UTC time.
-- A Nix build of a tree with uncommitted changes ends in `-dirty`.
-- A plain `go build` prints `dev` in place of the version.
+- The version is `YYYY.MM.DD-HHMMSS-<short commit>`, from the commit's UTC time. A Nix build of a tree with uncommitted changes ends in `-dirty`. A plain `go build` prints `dev` in place of the version.
 - Static and live HTML pages show the version at the top right.
