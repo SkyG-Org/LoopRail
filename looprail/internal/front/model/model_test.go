@@ -549,6 +549,10 @@ func TestTheMigrateRequest(t *testing.T) {
 	if m.Request(KindMigrate) != nil || m.Request(KindConfirm) == nil {
 		t.Errorf("the confirmation leaves the offer open: %+v", m.Requests)
 	}
+	m, c = replay(t, offer, `{"event":"migrated","file":"wf.toml","to_version":"1.0.0","files":[{"path":"wf.toml","backup":"wf.toml.0.9.0.bak","by_hand":0}],"by_hand":0}`)
+	if len(m.Requests) != 0 || !c.Requests || m.Migrated == nil || m.Migrated.Files[0].Backup != "wf.toml.0.9.0.bak" {
+		t.Errorf("migrated leaves requests %+v, keeps %+v", m.Requests, m.Migrated)
+	}
 }
 
 // An agent's question holds every field of its event, and its revision with
