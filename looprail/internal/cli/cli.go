@@ -98,11 +98,13 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	case "run":
 		return runCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "doctor":
-		return doctorCmd(ctx, args[1:], stdout, stderr)
+		return doctorAt(ctx, args[1:], stdin, stdout, stderr)
 	case "validate":
-		return validateCmd(args[1:], stdout, stderr)
+		return validateCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "render":
-		return renderCmd(ctx, args[1:], stdout, stderr, renderHooks{})
+		return renderCmd(ctx, args[1:], stdout, stderr, renderHooks{stdin: stdin})
+	case "migrate":
+		return migrateCmd(args[1:], stdout, stderr)
 	case "list":
 		return listCmd(args[1:], stdout, stderr)
 	case "status":
