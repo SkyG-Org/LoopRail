@@ -190,14 +190,15 @@ export def group-item [group: record, findings: list, sha: string, repo_url: str
 }
 
 # Turn each group in the run state into the inputs file-issue.toml takes,
-# once a person has answered file, and empty the state's filed.
+# once a person has answered file, and empty the state's filed, filed_urls
+# and filed_related.
 #
 # Fails, filing nothing, unless ANSWER is file. Each group becomes a
 # needs-scoping issue with ask_on_duplicates false, whose body holds the
 # Summary, Why and Where sections, the findings with links to the issues they
 # came from, and a Proposal that says it is not scoped yet. The items keep
-# the groups' order, which the numbers file-issue.toml appends to filed
-# follow. Prints {"items": [{"key", "title", "body", "area", "type",
+# the groups' order, which the numbers, links and related issues
+# file-issue.toml appends to filed, filed_urls and filed_related follow. Prints {"items": [{"key", "title", "body", "area", "type",
 # "ask_on_duplicates"}]}.
 export def "main followup items" [
   answer: string # the person's answer to the plan, which must be file
@@ -209,7 +210,7 @@ export def "main followup items" [
   let groups = lr-get-state groups
   let findings = lr-get-state findings
   let repo_url = ^gh repo view --json url | from json | get url
-  lr-set-state filed "[]"
+  for name in [filed filed_urls filed_related] { lr-set-state $name "[]" }
   { items: ($groups | each {|g| group-item $g $findings $sha $repo_url }) } | to json --raw
 }
 
@@ -314,7 +315,7 @@ def cell [text: string] { $text | str replace --all "|" "\\|" | str replace --al
 # follow-ups merged into it, the follow-ups closed as obsolete with why, and
 # each new issue's potential duplicates, the follow-ups of this run left out.
 # FILED holds file-issue.toml's outputs for each group, in the groups' order:
-# its number, url and related, and the item's key.
+# its number, url and related, and the item's key when it has one.
 export def report-markdown [findings: list, dropped: list, groups: list, filed: list, sha: string] {
   let obsolete = obsolete-issues $findings $dropped
   let sources = (issues-of $findings) ++ (issues-of $dropped) | uniq
@@ -334,18 +335,25 @@ export def report-markdown [findings: list, dropped: list, groups: list, filed: 
 
 # Write the report of the run to .tmp/merge-followups/<UTC timestamp>.md.
 #
-# The report, from the run state and FILED, holds the origin/main commit, a
-# table of each new issue with the follow-ups merged into it, the follow-ups
-# closed as obsolete with why, and the potential duplicates: each new issue's
-# related issues from file-issue.toml, with this run's follow-ups left out.
-# Fails unless FILED has one entry per group, in the groups' order. Prints
-# the report on stderr and {"file": <its path>, "filed": <how many issues
-# were filed>}.
+# The report, from the run state, holds the origin/main commit, a table of
+# each new issue with the follow-ups merged into it, the follow-ups closed as
+# obsolete with why, and the potential duplicates: each new issue's related
+# issues from file-issue.toml, with this run's follow-ups left out. The
+# state's filed, filed_urls and filed_related hold the number, link and
+# related issues of the issue file-issue.toml filed for each group, in the
+# groups' order. Fails unless they have one entry per group. Prints the
+# report on stderr and {"file": <its path>, "filed": <how many issues were
+# filed>}.
 export def "main followup report" [
   --sha: string = "" # the origin/main commit the findings were verified against
-  ...filed: string # file-issue.toml's outputs for each group, as JSON, in the groups' order
 ] {
-  let filed = $filed | each {|f| $f | from json }
+  let numbers = lr-get-state filed | default []
+  let urls = lr-get-state filed_urls | default []
+  let related = lr-get-state filed_related | default []
+  if ($urls | length) != ($numbers | length) or ($related | length) != ($numbers | length) {
+    error make --unspanned { msg: $"The state holds ($numbers | length) filed number\(s\), ($urls | length) link\(s\) and ($related | length) related list\(s\); the report cannot match them." }
+  }
+  let filed = $numbers | zip $urls | zip $related | each {|p| { number: $p.0.0, url: $p.0.1, related: $p.1 } }
   let text = report-markdown (lr-get-state findings) (lr-get-state dropped) (lr-get-state groups) $filed $sha
   let dir = root | path join .tmp merge-followups
   mkdir $dir
