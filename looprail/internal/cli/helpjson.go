@@ -78,8 +78,8 @@ var commandDetails = map[string]commandDetail{
 			{name: "looprail", about: "A looprail file, a bare name found in the project's or your home's .agents/looprails, or - for stdin. Read from stdin when left out."},
 			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs."},
 		},
-		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}},
-		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}},
+		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}, {"offer-migrate", "migrate"}, {"offer-migrate", "yes"}, {"offer-migrate", "unattended"}, {"offer-migrate", "continue"}},
+		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}},
 		exits:     exitsRun,
 	},
 	"runs": {

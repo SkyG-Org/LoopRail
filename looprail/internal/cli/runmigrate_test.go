@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -134,5 +136,84 @@ func TestWebMigrateUpdatesUnaskedAndStarts(t *testing.T) {
 	}
 	if !strings.Contains(readText(t, path), `spec_version = "1.0.0"`) {
 		t.Errorf("the file was not updated:\n%s", readText(t, path))
+	}
+}
+
+// run --std --offer-migrate sends the migrate event before any step: update
+// writes every file and the same run goes on, false cancels it with exit
+// 130, and a step left by hand writes the automatic steps and ends it with
+// exit 2, naming each place.
+func TestStdOfferMigrate(t *testing.T) {
+	// offered starts the run on path, checks its first event is the offer
+	// of n files, and answers it with update.
+	offered := func(path string, n int, update bool) *session {
+		s := start(t, nil, "run", "--std", "--offer-migrate", "--dir", filepath.Join(t.TempDir(), "run"), path, "{}")
+		ev := s.next()
+		if files, _ := ev["files"].([]any); ev["event"] != "migrate" || len(files) != n {
+			t.Fatalf("the first event is not the offer of %d files: %v", n, ev)
+		}
+		s.send(fmt.Sprintf(`{"migrate": {"update": %t}}`, update))
+		return s
+	}
+	// ended reads every event left, and gives the exit code.
+	ended := func(s *session) int {
+		for range s.events {
+		}
+		return <-s.code
+	}
+	dir := t.TempDir()
+	child, main := filepath.Join(dir, "hello.toml"), filepath.Join(dir, "main.toml")
+	writeFile(t, child, oldHello)
+	writeFile(t, main, oldRunner(child))
+
+	if code := ended(offered(main, 2, false)); code != 130 {
+		t.Errorf("false: exit %d", code)
+	}
+	if readText(t, child) != oldHello || readText(t, main) != oldRunner(child) {
+		t.Fatal("a file changed after update false")
+	}
+
+	s := offered(main, 2, true)
+	if code := s.exit(); code != 0 || s.steps()["code"] != "passed" {
+		t.Errorf("true: exit %d, steps %v\n%s", code, s.steps(), s.stderr)
+	}
+	for _, p := range []string{child, main} {
+		if !strings.Contains(readText(t, p), `spec_version = "1.0.0"`) {
+			t.Errorf("%s was not updated:\n%s", p, readText(t, p))
+		}
+	}
+
+	child, main = filepath.Join(dir, "local.toml"), filepath.Join(dir, "by-hand.toml")
+	writeFile(t, child, oldOllama)
+	writeFile(t, main, oldRunner(child))
+	s = offered(main, 2, true)
+	if code := ended(s); code != 2 || !strings.Contains(s.stderr.String(), "left by hand") || !strings.Contains(s.stderr.String(), "agents.local.llm[1]") {
+		t.Errorf("by hand: exit %d, stderr %q", code, s.stderr)
+	}
+	if !strings.Contains(readText(t, main), `spec_version = "1.0.0"`) {
+		t.Errorf("the automatic steps were not written:\n%s", readText(t, main))
+	}
+}
+
+// --offer-migrate goes with --std alone, and not with a flag with which the
+// run never asks.
+func TestOfferMigrateConflicts(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "goes with --std"},
+		{[]string{"--web"}, "goes with --std"},
+		{[]string{"--tui"}, "goes with --std"},
+		{[]string{"--detach"}, "goes with --std"},
+		{[]string{"--std", "--migrate"}, "not go with --migrate"},
+		{[]string{"--std", "--yes"}, "not go with --yes"},
+		{[]string{"--std", "--unattended"}, "not go with --unattended"},
+		{[]string{"--std", "--continue"}, "not go with --continue"},
+	} {
+		_, err := parseRunArgs(append(c.args, "--offer-migrate", "x.toml"), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: %v", c.args, err)
+		}
 	}
 }

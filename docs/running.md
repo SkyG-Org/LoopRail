@@ -37,8 +37,9 @@ A looprail of an older spec major does not load. When the file you run, or a fil
 | ------------------ | --------- |
 | `--web`, `--tui`, with stdin a terminal | In the front end: a modal on the page, the box of the terminal UI. |
 | No mode flag, at a terminal | As text, before the mode prompt. |
+| `--std` with [`--offer-migrate`](cli.md#arguments-of-run) | As a [`migrate` event](../looprail/PROTOCOL.md#events), before any step and before any `inputs` event, for the program driving the run to show a person. The run waits for the `migrate` reply. `{"migrate": {"update": true}}` writes the files and the same run goes on; with a step left by hand it writes the automatic steps and ends, exit 2, naming each place. `{"migrate": {"update": false}}` changes nothing and ends the run, exit 130. |
 | [`--migrate`](cli.md#arguments-of-run) | Never asked: the files are updated in any mode, and the run starts. With a step left by hand nothing is written, exit 2. |
-| `--std`, `--detach`, `--yes`, [`--unattended`](cli.md#arguments-of-run), no terminal, `CI` set, a run of an MCP server | Never, and nothing is written: the run fails, exit 2, naming the files, their counts and `looprail migrate --write <file>`. A looprail on stdin is never rewritten either. |
+| `--std` without `--offer-migrate`, `--detach`, `--yes`, [`--unattended`](cli.md#arguments-of-run), no terminal, `CI` set, a run of an MCP server | Never, and nothing is written: the run fails, exit 2, naming the files, their counts and `looprail migrate --write <file>`. A looprail on stdin is never rewritten either. |
 | `--continue`, `runs resume` | Never: a run does not continue across a major, so the error names `looprail run --fresh`. |
 
 ## Confirming a new run
@@ -222,8 +223,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - The operator runs on a named agent, so `--set '[operator]'` takes nothing: pin its agent with `--set @<agent>`.
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](spec/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
-- The checkpoint does not record the `--set`s, so a continue may pass different ones.
-- looprail writes no `env.*` value into the run folder.
+- The checkpoint does not record the `--set`s, so a continue may pass different ones, and looprail writes no `env.*` value into the run folder.
 
 ### Keeping a secret out of the arguments
 
