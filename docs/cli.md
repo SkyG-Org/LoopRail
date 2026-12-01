@@ -5,7 +5,7 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--unattended] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail run [--web [--addr address] | --tui | --std | --detach] [--yes] [--unattended] [--migrate] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
 looprail migrate [--write] [--to version] [--json] <looprail | folder>
@@ -47,6 +47,7 @@ Flags and the two arguments can come in any order.
 - A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory. If both folders have the name, `run` asks which, and `--std` fails at once.
 - `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices. `--web` and `--tui` first show a new run's [confirmation](running.md#confirming-a-new-run) and wait for a person, so a script that passes either passes `--yes` too; `--std`, `--detach`, `--continue` and an MCP server never ask.
 - `--unattended` is for a run nobody watches, such as one in CI or cron, in any mode. The run asks nobody, and stops wherever it would wait for a person: a failed step with no `on_fail` to go to, which would ask a person, stops the run with its failure, a `human` step stops it, and an agent's `ask_human` question stops it at that step. A step with `failover = "agent"` is still handed to its agent, and the agent's tool, its description and the note in its prompt are the same as in any run. Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says. Inputs it was not given, and a checkpoint with neither `--continue` nor `--fresh`, are exit 2 rather than a question, and no confirmation is shown. The flag holds for one invocation and is not stored: a continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it. The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
+- A looprail of an older spec major, or one it runs, gets [the offer to update it](#the-offer-to-update) before the confirmation and before any step, as `validate` does. `--web` shows it on the page and `--tui` on its own screen, when stdin is a terminal. With no mode flag, at a terminal, `run` prints it after the name and before the mode prompt, where `u` reads `update the files and start the run`. `c`, or Ctrl-C, changes nothing and is exit 130. With a step left by hand, no step runs: the offer names each place, `u` writes the automatic steps, and the run ends, exit 2. `--std`, `--detach`, `--yes`, `--unattended`, a run with stdin not a terminal, a run in CI and a run an MCP server starts never ask and never rewrite a file. The run fails, exit 2, and its error names each file, its counts and `looprail migrate --write`. `--yes` confirms the inputs, models and limits only, and never answers the offer. `--migrate` updates the files without asking, in any mode, and starts the run. With a step left by hand it writes nothing and fails, exit 2, naming each place. It does not go with `--continue`: a run does not continue across a major, so `run --continue` and `runs resume` of such a run fail, change nothing, and name `looprail run --fresh`.
 
 ## Exit codes
 
@@ -55,7 +56,7 @@ Flags and the two arguments can come in any order.
 | 0    | Every [step](glossary.md#step) passed or was skipped. | The file and every file it runs are valid. | Every [harness](glossary.md#harness) and model checked out. |
 | 1    | A step failed and the file sent it nowhere else.                  |                                            | A harness or model failed.            |
 | 2    | The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start. | The file or a file it runs is not valid, or the invocation was wrong. | The invocation or the file was wrong. |
-| 130  | A person cancelled the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |
+| 130  | A person cancelled the [offer to update](#the-offer-to-update) a looprail of an older spec major, or the [confirmation](running.md#confirming-a-new-run) of `--web` or `--tui`, before any step. |  |  |
 
 | Exit | `mcp`                     | `install`                                | `spec`                                         | `migrate` |
 | ---- | ------------------------- | ---------------------------------------- | ---------------------------------------------- | --------- |
@@ -171,7 +172,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - `u` writes the files as `migrate --write` does, and the command goes on with them as with a file that loads. `d` prints the diff and asks again. `c`, the end of stdin or Ctrl-C changes nothing, and the command ends as it did before, exit 2.
 - With a step left by hand, the offer lists each place, and `u` is `update what is automatic and stop`: it writes the automatic steps, and the command ends, exit 2.
 - The offer says when a file git tracks has changes not yet committed, and names a file that cannot be written.
-- With no terminal, the command asks nothing and writes nothing, and in text adds a line that names `looprail migrate <file>`. A file is never rewritten without a `u` or `--write`.
+- With no terminal, the command asks nothing and writes nothing, and in text adds a line that names `looprail migrate <file>`. A file is never rewritten without a `u`, `--write` or `run --migrate`. `run` makes the same offer before a run starts, as [Arguments of run](#arguments-of-run) says.
 
 ## list
 
