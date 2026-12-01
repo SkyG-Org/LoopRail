@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/gittest"
 )
 
 // atTerminal has the commands take stdin and stdout for terminals.
@@ -119,6 +121,7 @@ func TestOfferNamesUncommittedAndUnwritableFiles(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes any file")
 	}
+	gittest.Isolate(t)
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()

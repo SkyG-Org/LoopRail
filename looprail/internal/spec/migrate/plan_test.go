@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/gittest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 )
@@ -202,6 +203,7 @@ func TestWriteLeavesTrackedFilesToGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
+	gittest.Isolate(t)
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
