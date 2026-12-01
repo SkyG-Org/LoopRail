@@ -369,7 +369,8 @@ def edit-body [number: int, from: string, to: string, --before: string = ""] {
 # Names the parent and the wave by number in the waves' and tasks' bodies,
 # and lists every wave and task in the parent's. Prints {"url": <the parent's
 # URL>, "waves": <the task issues, commas between tasks and semicolons
-# between waves, such as 16,17;19,20,21>}. With --parent, `scope issues` filed
+# between waves, such as 16,17;19,20,21>, "wave_issues": <the wave issues in
+# wave order, semicolons between them, such as 15;18>}. With --parent, `scope issues` filed
 # no parent: the waves become sub-issues of that issue, which gains the list of
 # its waves and tasks and is left open.
 export def "main scope link" [
@@ -407,5 +408,16 @@ export def "main scope link" [
   edit-body $parent "" (sections "## Waves" $overview) --before "## Related issues"
   let url = ^gh issue view $parent --json url | from json | get url
   print --stderr $"Linked ($url)."
-  { url: $url, waves: ($waves | each {|w| $w.tasks | get number | str join "," } | str join ";") } | to json --raw
+  { url: $url, ...(link-lists $waves) } | to json --raw
+}
+
+# What `scope link` prints of WAVES, the linked waves in order, each
+# {"number", "tasks": [{"number"}]}: {"waves": <the task issues, commas between
+# tasks and semicolons between waves>, "wave_issues": <the wave issues,
+# semicolons between them>}.
+export def link-lists [waves: list] {
+  {
+    waves: ($waves | each {|w| $w.tasks | get number | str join "," } | str join ";")
+    wave_issues: ($waves | get number | str join ";")
+  }
 }

@@ -29,8 +29,11 @@ export def body-for-base [body: string, issue: int, base: string] {
 # origin/<base> fails, since GitHub opens no pull request for it, unless --empty
 # makes an empty commit first: `(issue-N): <title> - Start (#N)` on a branch
 # with a recorded ticket, `Start <title> (#<issue>)` otherwise. Into main the body is `Closes #<issue>`; into
-# another branch, whose merge closes no issue, it is `Part of #<issue>`, with
-# no closing keyword. Prints {"url"}.
+# another branch, for whose merge GitHub closes no issue, it is `Part of
+# #<issue>`, with no closing keyword: `pr merge --close` closes the issue then.
+# Into another branch, link-branch also links the branch to the issue before
+# its first push, so the pull request shows in the issue's Development box.
+# Prints {"url"}.
 export def "main pr open" [
   issue: int # the issue the pull request is for
   title: string # the pull request's title
@@ -49,6 +52,7 @@ export def "main pr open" [
     let start = if (branch-ticket $top) == null { $"Start ($title)" } else { "Start" }
     ^git -C $top commit --quiet --no-verify --allow-empty -m (commit-message $top $start --issue=$issue)
   }
+  if $base != "main" { link-branch $top $issue $branch $base }
   push-branch $top
   let existing = ^gh pr view $branch --json url,state,baseRefName,body | complete
   let url = if $existing.exit_code == 0 and ($existing.stdout | from json | get state) == "OPEN" {
@@ -65,6 +69,47 @@ export def "main pr open" [
   { url: $url } | to json --raw
 }
 
+# Link BRANCH to ISSUE on GitHub, through the createLinkedBranch mutation `gh
+# issue develop` uses, so a pull request from it into BASE, which names the
+# issue with no closing keyword, shows in the issue's Development box.
+#
+# The mutation makes the branch on origin, at the commit HEAD left
+# origin/<base> from, so the first push of the branch fast-forwards it. A
+# branch the issue already has linked is kept. A branch already on origin and
+# not linked is left alone, and a failed lookup or mutation only warns, since
+# none of them stops the pull request.
+def link-branch [top: path, issue: int, branch: string, base: string] {
+  let query = 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { id linkedBranches(first: 100) { nodes { ref { name } } } } } }'
+  let looked = ^gh api graphql -F 'owner={owner}' -F 'name={repo}' -F $"number=($issue)" -f $"query=($query)" | complete
+  let found = if $looked.exit_code == 0 {
+    try {
+      let got = $looked.stdout | from json | get data.repository.issue
+      { id: ($got.id | into string), linked: ($got.linkedBranches.nodes | get --optional ref.name | compact) }
+    } catch { null }
+  }
+  if $found == null {
+    let why = if $looked.exit_code != 0 { $looked.stderr | str trim } else { "GitHub's answer has no issue in the shape expected" }
+    print --stderr $"Could not look up the branches linked to #($issue), so ($branch) is not linked: ($why)"
+    return
+  }
+  if $branch in $found.linked {
+    print --stderr $"($branch) is already linked to #($issue)."
+    return
+  }
+  if (^git -C $top ls-remote --exit-code origin $"refs/heads/($branch)" | complete).exit_code == 0 {
+    print --stderr $"($branch) is already on origin, so it is not linked to #($issue)."
+    return
+  }
+  let oid = ^git -C $top merge-base HEAD $"origin/($base)" | str trim
+  let mutation = 'mutation($issueId: ID!, $oid: GitObjectID!, $name: String!) { createLinkedBranch(input: {issueId: $issueId, oid: $oid, name: $name}) { linkedBranch { id } } }'
+  let made = ^gh api graphql -f $"issueId=($found.id)" -f $"oid=($oid)" -f $"name=($branch)" -f $"query=($mutation)" | complete
+  if $made.exit_code == 0 {
+    print --stderr $"Linked ($branch) to #($issue)."
+  } else {
+    print --stderr $"Could not link ($branch) to #($issue): ($made.stderr | str trim)"
+  }
+}
+
 # Push the branch, mark its pull request ready and merge it with a merge commit.
 #
 # The merge commit's subject is commit-message of "Merge pull request #<M>":
@@ -73,28 +118,46 @@ export def "main pr open" [
 # unless GitHub reports the pull request MERGED afterwards. Then deletes
 # the branch on origin by its full ref, unless GitHub already did. The local
 # branch is kept for `worktree remove`.
+#
+# --close names the issue to close when the pull request merges into another
+# branch than main, which GitHub closes no issue for: it is closed as
+# completed, with a comment naming the branch and the pull request. 0, the
+# default, closes nothing, and so does a merge into main. A pull request
+# already merged is not merged again, and an issue already closed is left as it
+# is, so a rerun only finishes what is left.
 export def "main pr merge" [
   url: string # the pull request's URL
+  --close: int = 0 # the issue to close when the pull request merges into another branch than main
 ] {
   let top = root
   let branch = work-branch $top
-  push-branch $top
-  let pr = ^gh pr view $url --json isDraft,number | from json
-  if $pr.isDraft { ^gh pr ready $url }
-  if (branch-ticket $top) == null {
-    ^gh pr merge $url --merge
-  } else {
-    ^gh pr merge $url --merge --subject (commit-message $top $"Merge pull request #($pr.number)")
-  }
-  let state = ^gh pr view $url --json state | from json | get state
-  if $state != "MERGED" {
-    error make --unspanned { msg: $"($url) is ($state | str lowercase) after the merge, not merged." }
+  let pr = ^gh pr view $url --json isDraft,number,state,baseRefName | from json
+  if $pr.state != "MERGED" {
+    push-branch $top
+    if $pr.isDraft { ^gh pr ready $url }
+    if (branch-ticket $top) == null {
+      ^gh pr merge $url --merge
+    } else {
+      ^gh pr merge $url --merge --subject (commit-message $top $"Merge pull request #($pr.number)")
+    }
+    let state = ^gh pr view $url --json state | from json | get state
+    if $state != "MERGED" {
+      error make --unspanned { msg: $"($url) is ($state | str lowercase) after the merge, not merged." }
+    }
   }
   print $"Merged ($url)."
   let ref = $"refs/heads/($branch)"
   if (^git -C $top ls-remote --exit-code origin $ref | complete).exit_code == 0 {
     git-locked -C $top push --quiet --no-verify origin --delete $ref | ignore
     print $"Deleted ($branch) on origin."
+  }
+  if $close != 0 and $pr.baseRefName != "main" {
+    if (^gh issue view $close --json state | from json | get state) == "CLOSED" {
+      print $"#($close) is already closed."
+    } else {
+      ^gh issue close $close --reason completed --comment $"Merged into ($pr.baseRefName) by ($url)."
+      print $"Closed #($close)."
+    }
   }
 }
 
