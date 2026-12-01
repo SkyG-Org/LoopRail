@@ -98,3 +98,54 @@ func (m *Migrate) Actions() []MigrateAction {
 		{ID: MigrateCancel, Key: "c", Label: "cancel"},
 	}
 }
+
+func init() {
+	register(entry{
+		order: 7, name: "migrate", direction: DirEvent,
+		when: "Before the confirm event and before anything runs, when the looprail, or a looprail it runs, declares an older spec major: only for a new run a person starts with --web or the terminal UI, whose front end asked for the offer. Never with plain --std, with --detach or --yes, for a run an MCP server starts, or for one that continues from a checkpoint. The run waits for the migrate reply: update true writes the automatic steps of every file and goes on to the confirmation, or, when a step is left by hand, writes them and ends the run, naming each place; false cancels the run. An update that fails gets an error event naming the reply, and the run waits again.",
+		example: Migrate{Event: "migrate", File: "looprail.toml", From: "0.9.0", To: "1.0.0",
+			Files: []MigrateFile{
+				{Path: "looprail.toml", Version: "0.9.0", Automatic: 14,
+					Diff:    "--- looprail.toml\n+++ looprail.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
+					Tracked: true, Writable: true},
+				{Path: "review.toml", Version: "0.9.0", Step: "code/review", Automatic: 6, ByHand: 1,
+					Diff:  "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
+					Dirty: true, Backup: "review.toml.bak", Writable: true,
+					Places: []MigratePlace{{Fix: "llm-removed-provider", Text: "Replace an llm row of a removed provider with a harness and a model.", Field: "agents.reviewer.llm[0].provider", Line: 12}}},
+			},
+		},
+		fields: map[string]Doc{
+			"event":        {Type: "string", What: "Always migrate."},
+			"file":         {Type: "string", What: "The looprail the run was started on."},
+			"from_version": {Type: "string", What: "The spec version the looprail declares."},
+			"to_version":   {Type: "string", What: "The spec version the files would be updated to."},
+
+			"files":           {Type: "array", What: "One entry per file the run would load, the looprail first."},
+			"files.path":      {Type: "string", What: "The file's path."},
+			"files.version":   {Type: "string", What: "The spec version the file declares."},
+			"files.step":      {Type: "string", What: "The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on."},
+			"files.automatic": {Type: "integer", What: "The count of the file's automatic steps, which updating it writes."},
+			"files.by_hand":   {Type: "integer", What: "The count of the file's steps left by hand, which updating it leaves untouched."},
+			"files.diff":      {Type: "string", What: "The unified diff of the automatic steps. Absent when none changes the file."},
+			"files.tracked":   {Type: "boolean", What: "True when git tracks the file."},
+			"files.dirty":     {Type: "boolean", What: "True when the file has changes git has not committed."},
+			"files.backup":    {Type: "string", What: "The path of the copy the file would get before it is written. Absent when it would get none."},
+			"files.writable":  {Type: "boolean", What: "True when the file can be written."},
+
+			"files.places":       {Type: "array", What: "One entry per place of the file left by hand."},
+			"files.places.fix":   {Type: "string", What: "The fix id of the guide's step."},
+			"files.places.text":  {Type: "string", What: "The text of the guide's step."},
+			"files.places.field": {Type: "string", What: "The field of the place."},
+			"files.places.line":  {Type: "integer", What: "The line of the place in the file."},
+		},
+	})
+	register(entry{
+		order: 3, name: "migrate", direction: DirReply, key: "migrate",
+		when:    "Answers a migrate event: update true updates the files, false cancels the run before any step.",
+		example: MigrateReply{Migrate: &MigrateChoice{Update: true}},
+		fields: map[string]Doc{
+			"migrate":        {Type: "object", What: "The answer."},
+			"migrate.update": {Type: "boolean", What: "True updates the files, false cancels the run."},
+		},
+	})
+}
