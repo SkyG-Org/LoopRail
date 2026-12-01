@@ -53,6 +53,12 @@ type runOptions struct {
 	confirm bool
 	// unattended has the run ask nobody, as runner.Options.Unattended says.
 	unattended bool
+	// migrate is --migrate: the run updates a looprail of an older spec
+	// major without asking, in any mode.
+	migrate bool
+	// offer has the runner offer to update a looprail of an older spec
+	// major, as --web and --tui set it for a run that asks.
+	offer bool
 }
 
 // run is the options the runner takes.
@@ -60,8 +66,21 @@ func (o runOptions) run() runner.Options {
 	return runner.Options{
 		Path: o.path, Inputs: o.inputs, Dir: o.dir, Mode: o.mode, Force: o.force, Redo: o.redo,
 		Limits: o.limits, Kinds: o.kinds, Sets: o.sets, Via: o.via(), Loaded: o.loaded, Confirm: o.confirm,
-		Unattended: o.unattended,
+		Unattended: o.unattended, Migrate: o.migrateMode(),
 	}
+}
+
+// migrateMode is what the runner does with a looprail of an older spec
+// major: update it unasked with --migrate, offer the update when the front
+// end asks, and otherwise fail naming looprail migrate.
+func (o runOptions) migrateMode() string {
+	switch {
+	case o.migrate:
+		return runner.MigrateAuto
+	case o.offer:
+		return runner.MigrateAsk
+	}
+	return runner.MigrateNever
 }
 
 func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
@@ -74,6 +93,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.yes, "yes", false, "with --web or --tui, start without asking to confirm the inputs, models and limits first")
 	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id and return; it goes on until it ends")
 	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody")
+	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
 	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
@@ -117,6 +137,8 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 		return opts, errors.New("--redo goes with --continue")
 	case cont && fresh:
 		return opts, errors.New("pass --continue or --fresh, not both")
+	case cont && opts.migrate:
+		return opts, errors.New("--migrate does not go with --continue: a run does not continue across a major, so start it over with --fresh")
 	case cont:
 		opts.mode = flow.Continue
 	case fresh:
@@ -252,6 +274,9 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	if code, ok := offerBeforeMode(ctx, opts, stdin, stdout); !ok {
+		return code
+	}
 	if err := pickMode(ctx, &opts, stdin, stdout); err != nil {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -356,4 +381,52 @@ func matchList(found []catalog.Match) string {
 // checkpoint, --std, --detach, --unattended and an MCP server's run never do.
 func (o runOptions) confirms() bool {
 	return !o.yes && !o.viaMCP && !o.unattended && o.mode != flow.Continue
+}
+
+// migrates says the run offers to update a looprail of an older spec major,
+// as --web and --tui do with a person there: not with --yes, which never
+// answers the offer, --unattended, an MCP server's run, a run that
+// continues from a checkpoint, nor --migrate, which updates unasked.
+func (o runOptions) migrates() bool {
+	return !o.yes && !o.viaMCP && !o.unattended && o.mode != flow.Continue && !o.migrate
+}
+
+// offerBeforeMode is the text offer of run with no mode flag at a terminal:
+// when the looprail, or a looprail it runs, is of an older spec major, it
+// offers to update the files before the mode prompt. It says whether the
+// command goes on, and otherwise the exit code: 130 when the person
+// cancelled, 2 when a step is left by hand or a file could not be written.
+func offerBeforeMode(ctx context.Context, opts runOptions, stdin io.Reader, stdout io.Writer) (int, bool) {
+	if opts.std || opts.web || opts.tui || opts.detach || !opts.migrates() || runner.FromStdin(opts.path) {
+		return 0, true
+	}
+	if os.Getenv("CI") != "" || !promptTerminals(stdin, stdout) || loadErr(opts.path) == nil {
+		return 0, true
+	}
+	r := planAll([]string{opts.path})
+	if r == nil {
+		return 0, true
+	}
+	switch offerUpdate(ctx, stdin, stdout, r, "and start the run") {
+	case offerUpdated:
+		return 0, true
+	case offerCancelled:
+		return runner.CancelledExit, false
+	}
+	recordError(telemetry.ClassInvalidFile, whereRun)
+	return 2, false
+}
+
+// loadErr is what keeps the looprail at path from loading, as the runner
+// loads it with the looprails it runs, or nil.
+func loadErr(path string) error {
+	data, src, err := runner.ReadLooprail(path, nil)
+	if err != nil {
+		return err
+	}
+	f, err := spec.Parse(data, src)
+	if err != nil {
+		return err
+	}
+	return f.LoadRuns(".")
 }

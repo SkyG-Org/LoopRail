@@ -74,7 +74,14 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		opts.loaded = &runner.Loaded{Data: data, Src: src, Err: err}
 	}
 	opts.confirm = opts.confirms()
+	opts.offer = opts.migrates() && promptTerminals(stdin, stderr)
 	page, pageErr := webPage(opts)
+	if pageErr != nil && (opts.offer || opts.migrate) && olderMajor(opts.path) {
+		// The page opens before the file loads, to show the runner's offer
+		// to update it, or with --migrate the run the runner starts once it
+		// has updated it.
+		page, pageErr = flagPage(opts), nil
+	}
 	p, err := startRunner(opts, stdin, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -155,6 +162,11 @@ func webPage(opts runOptions) (web.Page, error) {
 	if err := f.ApplySets(opts.sets); err != nil {
 		return web.Page{}, err
 	}
+	return flagPage(opts), nil
+}
+
+// flagPage is what webPage shows, made from the flags alone.
+func flagPage(opts runOptions) web.Page {
 	var page web.Page
 	if ks := runner.KindSlots(opts.kinds); ks != nil {
 		page.Kinds = ks.Limits
@@ -164,7 +176,14 @@ func webPage(opts runOptions) (web.Page, error) {
 		dec.UseNumber()
 		dec.Decode(&page.Given)
 	}
-	return page, nil
+	return page
+}
+
+// olderMajor says whether the looprail file at path, or a looprail it runs,
+// is of an older spec major the runner can offer to update: one it plans to
+// rewrite. A looprail on stdin never is.
+func olderMajor(path string) bool {
+	return !runner.FromStdin(path) && planAll([]string{path}) != nil
 }
 
 // afterEnd is what the page asks the operator of a run that ended with:
