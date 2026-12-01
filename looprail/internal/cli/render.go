@@ -24,6 +24,9 @@ import (
 type renderHooks struct {
 	open    func(path string) error
 	serving func(url string)
+	// stdin is where a person answers the offer to update a looprail of an
+	// older spec major, nil for none.
+	stdin io.Reader
 }
 
 func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h renderHooks) int {
@@ -49,7 +52,8 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 		fmt.Fprintf(stderr, "looprail: %s is not a folder here: name a looprail file or folder: looprail render [--raw | --out file] [looprail|folder]\n", target)
 		return 2
 	}
-	page, name, code := buildPage(target, stderr)
+	ask := newMigrateAsk(ctx, h.stdin, stdout, !*raw && *out == "", true)
+	page, name, code := buildPage(target, stderr, ask)
 	if page == nil {
 		return code
 	}
@@ -93,14 +97,21 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 // buildPage renders a file, or every looprail file of a folder, and names
 // the page. The page can be stdout, so the errors validate prints go to
 // stderr.
-func buildPage(target string, stderr io.Writer) ([]byte, string, int) {
+func buildPage(target string, stderr io.Writer, ask *migrateAsk) ([]byte, string, int) {
 	if st, err := os.Stat(target); err == nil && st.IsDir() {
-		return buildFolder(target, stderr)
+		return buildFolder(target, stderr, ask)
 	}
 	f, v := catalog.Load(target, ".")
 	if !v.Valid {
-		io.WriteString(stderr, v.Text())
-		return nil, "", 2
+		updated, hint := ask.offer(target, target)
+		if updated {
+			f, v = catalog.Load(target, ".")
+		}
+		if !v.Valid {
+			io.WriteString(stderr, v.Text())
+			io.WriteString(stderr, hint)
+			return nil, "", 2
+		}
 	}
 	page, err := render.HTML(f)
 	if err != nil {
@@ -111,8 +122,10 @@ func buildPage(target string, stderr io.Writer) ([]byte, string, int) {
 }
 
 // buildFolder renders the looprails that load and lists the others with
-// their errors, so one broken file does not hide the rest.
-func buildFolder(dir string, stderr io.Writer) ([]byte, string, int) {
+// their errors, so one broken file does not hide the rest. The files that
+// do not load get one offer to update them, and those it updates are loaded
+// again.
+func buildFolder(dir string, stderr io.Writer, ask *migrateAsk) ([]byte, string, int) {
 	files, err := catalog.Files(dir)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -123,17 +136,36 @@ func buildFolder(dir string, stderr io.Writer) ([]byte, string, int) {
 		return nil, "", 2
 	}
 	entries := make([]render.Entry, len(files))
+	checks := make([]catalog.Validation, len(files))
+	var failed []string
+	for i, path := range files {
+		entries[i].File, checks[i] = catalog.Load(path, ".")
+		if !checks[i].Valid {
+			failed = append(failed, path)
+		}
+	}
+	hint := ""
+	if len(failed) > 0 {
+		var updated bool
+		if updated, hint = ask.offer(dir, failed...); updated {
+			for i, path := range files {
+				if !checks[i].Valid {
+					entries[i].File, checks[i] = catalog.Load(path, ".")
+				}
+			}
+		}
+	}
 	loaded := 0
 	for i, path := range files {
-		f, v := catalog.Load(path, ".")
-		entries[i] = render.Entry{Path: path, File: f}
-		if !v.Valid {
-			entries[i].Errors = v.ErrorText()
-			io.WriteString(stderr, v.Text())
+		entries[i].Path = path
+		if !checks[i].Valid {
+			entries[i].Errors = checks[i].ErrorText()
+			io.WriteString(stderr, checks[i].Text())
 			continue
 		}
 		loaded++
 	}
+	io.WriteString(stderr, hint)
 	if loaded == 0 {
 		fmt.Fprintf(stderr, "looprail: no looprail file in %s loads\n", dir)
 		return nil, "", 2
