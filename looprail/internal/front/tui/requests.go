@@ -60,6 +60,8 @@ type requestsPane struct {
 	confirms map[string]*confirmState
 	// asks are the agents' questions being answered, by request id.
 	asks map[string]*agentAsk
+	// offer is the offer to update the files being answered.
+	offer *migrateState
 	// sent is the id of the latest reply to each request, and said what
 	// came of it that the request does not show: a refusal, or why it
 	// could not be appended.
@@ -326,7 +328,7 @@ func (p *requestsPane) Update(msg tea.Msg, st *State) tea.Cmd {
 func (p *requestsPane) boxTyping(st *State) bool {
 	r := current(st)
 	switch {
-	case r == nil, isFailure(r):
+	case r == nil, isFailure(r), r.Kind == runmodel.KindMigrate:
 		return false
 	case r.Kind == runmodel.KindConfirm:
 		return p.confirmOf(r).typing()
@@ -344,6 +346,9 @@ func (p *requestsPane) boxKey(k tea.KeyMsg, st *State) (tea.Cmd, bool) {
 	r := current(st)
 	if r == nil || isFailure(r) {
 		return nil, k.Type == tea.KeyEsc
+	}
+	if r.Kind == runmodel.KindMigrate {
+		return p.migrateKey(k, r, st)
 	}
 	if r.Kind == runmodel.KindConfirm {
 		return p.confirmKey(k, r, st)
@@ -415,6 +420,7 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 		}
 	}
 	p.settleConfirm(run)
+	p.settleOffer(run)
 	p.settleAsks(run)
 	for id := range p.lists {
 		if run.Request(id) == nil {
@@ -564,8 +570,16 @@ func (p *requestsPane) head(st *State, width int) []string {
 func (p *requestsPane) body(st *State, r *runmodel.Request, width, height int) []string {
 	p.focusLine = 0
 	focused := st.Focus == "requests"
+	var tail []string
+	if said := p.said[r.ID]; said != "" {
+		tail = append(tail, "", errStyle.Render(said))
+	} else if _, sent := p.sent[r.ID]; sent && !p.answered(r) {
+		tail = append(tail, "", faint.Render("Sent."))
+	}
 	var body []string
 	switch {
+	case r.Kind == runmodel.KindMigrate:
+		body = p.migrateBody(r, width, max(height-len(tail), 1))
 	case r.Kind == runmodel.KindConfirm:
 		body = p.confirmBody(r, width, focused)
 	case r.Kind == runmodel.KindInputs:
@@ -597,12 +611,6 @@ func (p *requestsPane) body(st *State, r *runmodel.Request, width, height int) [
 		body = []string{"The run asks something this screen cannot answer."}
 	}
 	body = strings.Split(strings.Join(body, "\n"), "\n")
-	var tail []string
-	if said := p.said[r.ID]; said != "" {
-		tail = append(tail, "", errStyle.Render(said))
-	} else if _, sent := p.sent[r.ID]; sent && !p.answered(r) {
-		tail = append(tail, "", faint.Render("Sent."))
-	}
 	if room := height - len(tail); room > 0 && len(body) > room {
 		from := min(max(p.focusLine-1, 0), len(body)-room)
 		body = body[from : from+room]
@@ -618,6 +626,8 @@ func (p *requestsPane) answered(r *runmodel.Request) bool {
 // requestTitle is one line that names a request.
 func requestTitle(r *runmodel.Request) string {
 	switch {
+	case r.Kind == runmodel.KindMigrate:
+		return "Update the looprail before it runs"
 	case r.Kind == runmodel.KindConfirm:
 		return "Review the run before it starts"
 	case r.Kind == runmodel.KindInputs:
@@ -700,6 +710,9 @@ func (p *requestsPane) boxHints(st *State) []string {
 	r := current(st)
 	if r == nil {
 		return nil
+	}
+	if r.Kind == runmodel.KindMigrate {
+		return p.migrateHints(r)
 	}
 	if r.Kind == runmodel.KindConfirm {
 		return p.confirmHints(r)

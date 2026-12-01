@@ -1,0 +1,69 @@
+[metadata]
+spec_version = "0.5.0"
+name = "ship-tickets"
+description = "Takes the open billing tickets to merged pull requests: plans them, runs single-ticket on each at once, and merges what passed."
+
+[limits.shell]
+max_parallel = 8
+
+[state.phase]
+type = "enum"
+description = "Where the run is."
+values = ["plan", "build", "merge", "done"]
+default = "plan"
+
+[state.merged]
+type = "int"
+description = "How many pull requests are merged."
+
+[state.open_tickets]
+type = "list"
+description = "The tickets not yet merged."
+items = { id = { type = "string" }, title = { type = "string" } }
+
+[state.blocked]
+type = "bool"
+description = "Whether a ticket waits on something outside the run."
+
+[state.summary]
+type = "string"
+description = "One line on how the run ended."
+
+[[step.plan]]
+kind = "shell"
+description = "Reads the board and lists the tickets to ship."
+run = ["sh state.sh plan"]
+
+[[step.ticket]]
+kind = "looprail"
+description = "Takes each open ticket to a pull request, through state-ticket.toml."
+looprail = "state-ticket.toml"
+needs = ["plan"]
+for_each = "{{ state.open_tickets }}"
+
+[[step.merge]]
+kind = "shell"
+description = "Merges each pull request and takes its ticket off the list."
+needs = ["ticket"]
+run = [
+  "sh state.sh merge-start",
+  "sh state.sh merge 412",
+  "sh state.sh merge 415",
+  "sh state.sh merge 419",
+]
+
+[[step.report]]
+kind = "shell"
+description = "Writes the one-line summary of the run."
+needs = ["merge"]
+run = ["sh state.sh report {{ state.merged }}"]
+
+[[step.done]]
+kind = "shell-gate"
+description = "Passes once every ticket is merged and the run says it is done."
+needs = ["report"]
+run = [
+  "test {{ state.phase }} = done",
+  "test \"$(jq '.open_tickets | length' $LOOPRAIL_STATE)\" = 0",
+]
+accept_exit = [0]

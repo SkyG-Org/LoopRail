@@ -225,8 +225,9 @@ type limitView struct {
 	Waiting int `json:"waiting,omitempty"`
 }
 
-// request is something the run waits for a person to answer: the inputs
-// form, a question, or whether to continue from a checkpoint. Its id is
+// request is something the run waits for a person to answer: the offer to
+// update the files, the confirmation, the inputs form, a question, or
+// whether to continue from a checkpoint. Its id is
 // the model's: a question's, or the kind of any other.
 type request struct {
 	ID       string       `json:"id"`
@@ -237,6 +238,7 @@ type request struct {
 	Ask      string       `json:"ask,omitempty"`
 	Fields   []field      `json:"fields,omitempty"`
 	Confirm  *confirmView `json:"confirm,omitempty"`
+	Migrate  *migrateView `json:"migrate,omitempty"`
 	Errors   []fieldErr   `json:"errors,omitempty"`
 	Dir      string       `json:"dir,omitempty"`
 	Saved    *time.Time   `json:"saved,omitempty"`
@@ -393,7 +395,13 @@ func (w *Web) refreshRun() {
 	st := &w.view
 	r := st.run
 	r.Looprail, r.Root = w.looprail, w.recorded
+	// A run says starting until it runs, as before its design while it
+	// offers to update its files, and running after, until it is over: the
+	// page takes done for the end, which waits for the done event.
 	r.State, r.Exit, r.Verdict = events.RunRunning, nil, ""
+	if st.state == "" || st.state == events.RunStarting {
+		r.State = events.RunStarting
+	}
 	r.Controls = st.controls && !w.over
 	r.ControlNote = ""
 	if w.resume != "" {
@@ -581,6 +589,10 @@ func (w *Web) changedRequests(run *model.Run) {
 func (w *Web) requestOf(r *model.Request) *request {
 	v := &request{ID: r.ID, Kind: r.Kind, Step: r.Step, Path: r.Path, Item: r.Item, Ask: r.Ask, Choices: r.Choices, Failure: r.Failure, About: r.About,
 		Dir: r.Dir, Saved: r.Saved, Finished: r.Finished, Why: r.Why}
+	if r.Kind == model.KindMigrate && r.Migrate != nil {
+		migrateOf(v, r)
+		return v
+	}
 	if r.Kind == model.KindConfirm {
 		w.confirmOf(v, r)
 		return v

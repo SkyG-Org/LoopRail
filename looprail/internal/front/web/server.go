@@ -323,6 +323,7 @@ type post struct {
 	// agent's question in its kind's shape.
 	Values  json.RawMessage `json:"values"`
 	Confirm *confirmPost    `json:"confirm"`
+	Migrate *migratePost    `json:"migrate"`
 	// Cancel declines the inputs form, and is refused on any other request.
 	Cancel bool `json:"cancel"`
 }
@@ -330,6 +331,7 @@ type post struct {
 // What a request of each kind is answered with, as a post that does not fit
 // it is told.
 const (
+	takesMigrate    = `the offer to update posts {"id": "migrate", "migrate": {"update": true}}`
 	takesConfirm    = `the confirmation posts {"id": "confirm", "confirm": {"start": true, "inputs": {"name": "text"}}}`
 	takesInputs     = `the inputs form posts {"id": "...", "values": {"name": "text"}}, or {"id": "...", "cancel": true} to cancel the run`
 	takesQuestion   = `a question is answered with {"id": "...", "text": "..."} or {"id": "...", "action": "<choice>"}`
@@ -341,6 +343,8 @@ const (
 // takes is what req is answered with.
 func takes(req *request) string {
 	switch req.Kind {
+	case model.KindMigrate:
+		return takesMigrate
 	case model.KindConfirm:
 		return takesConfirm
 	case model.KindInputs:
@@ -428,6 +432,8 @@ func (w *Web) answer(rw http.ResponseWriter, r *http.Request, body []byte) {
 		return
 	}
 	switch req.Kind {
+	case model.KindMigrate:
+		w.answerMigrate(rw, r, req, p)
 	case model.KindConfirm:
 		w.answerConfirm(rw, r, req, p)
 	case model.KindInputs:

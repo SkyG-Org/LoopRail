@@ -1,0 +1,134 @@
+# ===============
+# General Data
+# ===============
+#
+[metadata]
+name = "Implement Code Change"
+description = "Only implements a coding change and ensures that all deterministic gates are followed"
+spec_version = "0.6.0"
+
+[config]
+enable_nix = true
+
+[inputs.static]
+task = {
+  type = "string",
+  description = "What to build or fix.",
+  min_length = 1
+}
+worktree = {
+  type = "string",
+  description = "The checkout to work in, relative to the directory looprail runs in.",
+  min_length = 1,
+  default = "."
+}
+feedback = {
+  type = "string",
+  description = "What to fix in work already done in the checkout, such as a merge's conflicts or a review's findings; empty implements the task.",
+  default = ""
+}
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.coder]
+lifetime = "item"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = { effort = "high" }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = { reasoning_effort = "high" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.7",
+    config = { reasoning_effort = "high" }
+  },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.failures]
+type = "list"
+description = "The checks and tests that failed, each with its name and its output as its report."
+items = {
+  name = { type = "string" },
+  status = { type = "enum", values = ["passed", "failed"] },
+  report = { type = "string" }
+}
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.code]]
+kind = "agent"
+description = "The coder implements the task, or fixes the feedback."
+cwd = "{{ inputs.worktree }}"
+agent = { name = "coder" }
+brief = "briefs/implement-code.md"
+# A background task the coder leaves live fails the step after this, not after the default hour.
+idle_limit = "10m"
+outputs = {
+  summary = {
+    type = "string",
+    description = "What the coder changed and why.",
+    min_length = 1
+  },
+  blocked = {
+    type = "string",
+    description = "What the coder needs from a person and why, or an empty string if the task is unblocked."
+  }
+}
+
+[[step.unblocked]]
+kind = "shell-gate"
+description = "Passes when the coder's blocked output is empty."
+needs = ["code"]
+cwd = "{{ inputs.worktree }}"
+run = ["test -z {{ steps.code.outputs.blocked }}"]
+accept_exit = [0]
+
+[[step.auto-fixes]]
+kind = "looprail"
+description = "Formats the code, tidies go.mod and regenerates the generated files before the checks and the tests run."
+needs = ["unblocked"]
+looprail = ".agents/looprails/auto-fix.toml"
+
+[[step.checks]]
+kind = "looprail"
+description = "Runs every check and the tests on the checkout, and sets the state's failures to what failed."
+needs = ["auto-fixes"]
+looprail = ".agents/looprails/checks.toml"
+state_update = { set = { failures = "{{ outputs.failures }}" } }
+
+[[step.passing]]
+kind = "shell-gate"
+description = "Passes when no check or test failed, and otherwise sends the failures back to the coder."
+needs = ["checks"]
+run = ["test \"$(jq '.failures | length' $LOOPRAIL_STATE)\" = 0"]
+accept_exit = [0]
+on_fail = "code"
+max_loops = 20
+
+[outputs.summary]
+description = "What the coder changed and why, from its last round."
+from = "{{ steps.code.outputs.summary }}"

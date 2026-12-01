@@ -181,6 +181,20 @@ def lrp-since [text] {
   $text | parse --regex '(?m)^since:[ \t]*(?<v>\S*)' | get v.0? | default ""
 }
 
+# The merge-base the lrp check compares TOP with, and the files changed since
+# it: in the index with STAGED, else in the checkout with its untracked files.
+# Null on main, which the check passes.
+def lrp-changes [top: path, staged: bool] {
+  if (^git -C $top rev-parse --abbrev-ref HEAD | str trim) == "main" { return null }
+  let base = merge-base $top | default (^git -C $top rev-parse --verify HEAD | str trim)
+  let changes = if $staged {
+    git-files $top diff --cached --no-renames --name-only $base
+  } else {
+    changed-files $top $base
+  }
+  { base: $base, changes: $changes }
+}
+
 # What the lrp check finds wrong with ROOT, the checkout at TOP or a staged
 # export of its index, against the merge-base with origin/main: none on main
 # or with no format change. A format change needs a new LRP whose since is
@@ -188,13 +202,10 @@ def lrp-since [text] {
 # the merge-base holds with no since, a draft this change implements, counts
 # as new.
 export def lrp-problems [top: path, root: path, staged: bool] {
-  if (^git -C $top rev-parse --abbrev-ref HEAD | str trim) == "main" { return [] }
-  let base = merge-base $top | default (^git -C $top rev-parse --verify HEAD | str trim)
-  let changes = if $staged {
-    git-files $top diff --cached --no-renames --name-only $base
-  } else {
-    changed-files $top $base
-  }
+  let since = lrp-changes $top $staged
+  if $since == null { return [] }
+  let base = $since.base
+  let changes = $since.changes
   let format = $changes | where {|f| format-file $f } | where {|f|
     (format-part $f (at-base $top $base $f)) != (format-part $f (in-root $root $f))
   }
@@ -223,13 +234,67 @@ export def lrp-problems [top: path, root: path, staged: bool] {
   [$changed ...$missing]
 }
 
-# Fails on a format change, or a spec.Version bump, that no new LRP specifies.
+const migrate_testdata = "looprail/internal/spec/migrate/testdata/"
+
+# The MAJOR.MINOR.PATCH of TEXT as three numbers, or null when it is not one.
+def version-parts [text] {
+  if $text == null or $text !~ '^\d+\.\d+\.\d+$' { return null }
+  $text | split row "." | each {|n| $n | into int }
+}
+
+# Whether the version parts A are at or below B.
+def at-or-below [a: list<int>, b: list<int>] {
+  for i in 0..2 {
+    if ($a | get $i) != ($b | get $i) { return (($a | get $i) < ($b | get $i)) }
+  }
+  true
+}
+
+# What the lrp check finds wrong with the test data of the released
+# migrators in ROOT, the checkout at TOP or a staged export of its index,
+# against the merge-base with origin/main: none on main. A file under
+# testdata/<version>/ that the merge-base holds may not change or go when
+# <version> is at or below the merge-base's spec.Version. A new file, and a
+# file of a later version, is free.
+export def released-problems [top: path, root: path, staged: bool] {
+  let since = lrp-changes $top $staged
+  if $since == null { return [] }
+  let released = version-parts (spec-version (at-base $top $since.base $version_file))
+  if $released == null { return [] }
+  let frozen = $since.changes
+    | where {|f| $f | str starts-with $migrate_testdata }
+    | where {|f|
+      let version = version-parts ($f | str substring ($migrate_testdata | str length).. | split row "/" | first)
+      $version != null and (at-or-below $version $released)
+    }
+    | where {|f|
+      let before = at-base $top $since.base $f
+      $before != null and $before != (in-root $root $f)
+    }
+  if ($frozen | is-empty) { return [] }
+  [
+    $"These files of a released migrator's test data changed or went:\n($frozen | each {|f| $'  ($f)' } | str join "\n")"
+    $"A migrator whose version is at or below spec.Version ($released | str join '.') on main is released, and frozen: its test data holds the move from an older version, so a later change to the loader cannot break it. Restore these files, and add a new pair for a new case."
+  ]
+}
+
+# Fails on a format change, or a spec.Version bump, that no new LRP
+# specifies, and on a change to a released migrator's test data. Then runs
+# the Go tests the packages file lists for it.
 def lrp [c: record] {
   let problems = lrp-problems $c.top $c.root $c.staged
-  if ($problems | is-empty) { return }
-  let text = $problems | str join "\n"
-  $"($text)\n" | save --raw --append $c.log
-  error make --unspanned { msg: $"($text)\nA change to the file format needs a new LRP that specifies it, with since set to the bumped spec.Version: see the rule in \"Behaviour you must not break\" in AGENTS.md." }
+  let released = released-problems $c.top $c.root $c.staged
+  mut found = []
+  if ($problems | is-not-empty) {
+    $found ++= [...$problems "A change to the file format needs a new LRP that specifies it, with since set to the bumped spec.Version: see the rule in \"Behaviour you must not break\" in AGENTS.md."]
+  }
+  $found ++= $released
+  if ($found | is-not-empty) {
+    let text = $found | str join "\n"
+    $"($text)\n" | save --raw --append $c.log
+    error make --unspanned { msg: $text }
+  }
+  go-tests $c lrp
 }
 
 # The hook tiers, in the order the hooks run: the commit tier is fast and

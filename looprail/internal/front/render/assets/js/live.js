@@ -68,7 +68,12 @@
 //                         changed, and all true after a snapshot or a run or
 //                         limits change. A request with no path changes no
 //                         path, so a painter of requests reads requests().
-//   answer(id, body)      Posts body with the id to reply as an answer, as
+//                         Painters run only once the page's scripts started.
+//   onBefore(fn)          Registers fn(), called on each paint before the
+//                         page's scripts start as well as after, for what the
+//                         run asks before its design came: the offer to
+//                         update its file, which comes before the file loads.
+//   answer(id, body)     Posts body with the id to reply as an answer, as
 //                         JSON, and resolves to { status, body }. It never
 //                         throws. A post of any kind that cannot reach
 //                         looprail once the run is over marks the page
@@ -202,6 +207,8 @@
   // drawn is the design the page drew, started whether the page's scripts
   // started.
   var drawn = null, kinds = {}, drawers = [], started = false;
+  // early are the painters onBefore registered.
+  var early = [];
   // states are the state views by key, and stateHearers the listeners of
   // onState.
   var states = new Map(), stateHearers = [];
@@ -310,9 +317,24 @@
     queue();
   }
 
+  // flush paints what changed. Before the page's scripts start, as while
+  // the run offers to update its file and has no design yet, it paints
+  // only the run bar and what onBefore registered.
   function flush() {
     queued = false;
-    if (!bar || !started) return;
+    if (!bar) return;
+    if (!started) {
+      paintBar();
+      paintIcon();
+      early.forEach(function (fn) {
+        try { fn(); } catch (e) { setTimeout(function () { throw e; }); }
+      });
+      document.dispatchEvent(new Event('looprail-update'));
+      return;
+    }
+    early.forEach(function (fn) {
+      try { fn(); } catch (e) { setTimeout(function () { throw e; }); }
+    });
     var paths = new Set(dirty), full = all;
     dirty.clear();
     all = false;
@@ -908,6 +930,7 @@
     gone: function () { return gone; },
     following: function () { return follow; },
     onPaint: function (fn) { painters.push(fn); if (seen) repaint(); },
+    onBefore: function (fn) { early.push(fn); if (seen) queue(); },
     answer: answer,
     upload: upload,
     control: control,

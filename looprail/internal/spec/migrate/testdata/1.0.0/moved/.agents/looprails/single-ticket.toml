@@ -1,0 +1,349 @@
+# ===============
+# General Data
+# ===============
+#
+[metadata]
+name = "single_ticket"
+description = "Takes one GitHub issue from a new worktree through the code loop, a draft pull request, a docs sync and a merge with main to its merge, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
+spec_version = "1.0.0"
+
+[config]
+enable_nix = true
+
+[inputs.static]
+issue = {
+  description = "The number of the open GitHub issue to implement.",
+  schema = { type = "integer", minimum = 1 }
+}
+worktrees_root = {
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  schema = { type = "string", minLength = 1 },
+  default = ".worktrees"
+}
+base = {
+  description = "The branch the pull request merges into, which the worktree branches from and merges in again; main unless the change is a task of a ticket branch. A pull request into another branch closes no issue.",
+  schema = { type = "string", minLength = 1 },
+  default = "main"
+}
+
+[limits.agent.claude-agent-acp]
+max_parallel = 2
+
+[limits.agent.codex-acp]
+max_parallel = 2
+
+[limits.agent.grok]
+max_parallel = 2
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.must_fix]
+description = "The must_fix findings the code loop's last review left after the coder's rounds to fix them, each with a title and a body."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
+
+[state.optional_fix]
+description = "The findings the code loop's reviews sorted into optional_fix, each with a title and a body."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
+
+[state.feedback]
+description = "What the coder must fix in the last merge of origin/main, each with a title and a body; empty once the merge is committed."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["title", "body"],
+    properties = { title = { type = "string" }, body = { type = "string" } }
+  }
+}
+
+[state.follow_up_urls]
+description = "The URL of the follow-up issue filed for the findings the reviews left; empty when none was filed."
+schema = { type = "array" }
+
+[state.follow_up_issue]
+description = "The follow-up issue filed for the findings the reviews left; empty when none were filed."
+schema = { type = "string" }
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.ticket]]
+kind = "shell"
+description = "Reads the open issue, with its comments, as the task, and names its branch, worktree and area."
+run = [
+  "looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  issue = { description = "The issue's number.", schema = { type = "integer" } },
+  title = {
+    description = "The issue's title.",
+    schema = { type = "string", minLength = 1 }
+  },
+  area = {
+    description = "The issue's area, from its area label, else repo-quality.",
+    schema = { type = "string", minLength = 1 }
+  },
+  branch = {
+    description = "The branch of the change.",
+    schema = { type = "string", minLength = 1 }
+  },
+  worktree = {
+    description = "The worktree's folder, relative to the main checkout.",
+    schema = { type = "string", minLength = 1 }
+  },
+  task = {
+    description = "The issue with its comments, as the task.",
+    schema = { type = "string", minLength = 1 }
+  },
+  items = {
+    description = "One item with the task, the worktree, the merge_main commit message, the base to review from and the remote branch the change merges into, which the looprail steps take as inputs.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "merge_main", "base", "remote"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          merge_main = { type = "string" },
+          base = { type = "string" },
+          remote = { type = "string" }
+        }
+      }
+    }
+  }
+}
+
+[[step.setup]]
+kind = "shell"
+description = "Fetches the base and makes the worktree and branch from origin/<base>, or keeps the one an earlier run made."
+needs = ["ticket"]
+run = [
+  "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }} --base origin/{{ inputs.base }}"
+]
+
+[[step.code]]
+kind = "looprail"
+description = "The code loop implements the issue, merges origin/main in, and reviews the change, keeping the must_fix findings left and the optional_fix ones."
+needs = ["setup"]
+for_each = "{{ steps.ticket.outputs.items }}"
+looprail = ".agents/looprails/code.toml"
+state_update = {
+  append = [
+    { must_fix = "{{ outputs.must_fix }}" },
+    { optional_fix = "{{ outputs.optional_fix }}" },
+  ]
+}
+
+[[step.commit]]
+kind = "shell"
+description = "Commits what the code loop left uncommitted and pushes the branch."
+needs = ["code"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = [
+  "looprail-dev branch commit {{ steps.ticket.outputs.title }} --issue {{ inputs.issue }} --push"
+]
+
+[[step.pr]]
+kind = "shell"
+description = "Opens a draft pull request into the base, that closes the issue when the base is main, or keeps the one the branch has."
+needs = ["commit"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = [
+  "looprail-dev pr open {{ inputs.issue }} {{ steps.ticket.outputs.title }} --base {{ inputs.base }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  url = {
+    description = "The pull request's URL.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
+[[step.docs]]
+kind = "looprail"
+description = "Updates the docs the branch's change since it left main makes out of date."
+needs = ["pr"]
+for_each = "{{ steps.ticket.outputs.items }}"
+looprail = ".agents/looprails/docs-sync.toml"
+
+[[step.docs-commit]]
+kind = "shell"
+description = "Commits the doc changes and pushes the branch."
+needs = ["docs"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = [
+  "looprail-dev branch commit 'Sync the docs' --issue {{ inputs.issue }} --push"
+]
+
+[[step.merge-round]]
+kind = "shell"
+description = "Empties the state's feedback before each merge of origin/main."
+needs = ["docs-commit"]
+run = ["echo 'feedback=[]' >> \"$LOOPRAIL_STATE_UPDATES\""]
+
+[[step.merge]]
+kind = "looprail"
+description = "Merges origin/main in again when main moved since the code loop, and commits the merge, or keeps what the coder must fix in it in the state's feedback."
+needs = ["merge-round"]
+for_each = "{{ steps.ticket.outputs.items }}"
+looprail = ".agents/looprails/merge-main.toml"
+state_update = { append = [{ feedback = "{{ outputs.feedback }}" }] }
+
+[[step.resolve-round]]
+kind = "shell"
+description = "Hands the coder the task and the merge's feedback, or nothing when the merge left none."
+needs = ["merge"]
+run = [
+  '''jq --arg task {{ steps.ticket.outputs.task }} --arg worktree {{ steps.ticket.outputs.worktree }} '{items: (if (.feedback | length) == 0 then [] else [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n"))}] end)}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+]
+outputs = {
+  items = {
+    description = "One item with the task, the worktree and the merge's feedback, which implement takes as inputs; empty when the merge left none.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "feedback"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          feedback = { type = "string" }
+        }
+      }
+    }
+  }
+}
+
+[[step.resolve]]
+kind = "looprail"
+description = "The coder fixes what the merge left, until every check passes."
+needs = ["resolve-round"]
+for_each = "{{ steps.resolve-round.outputs.items }}"
+looprail = ".agents/looprails/implement.toml"
+
+[[step.merged]]
+kind = "shell-gate"
+description = "Passes when the merge was committed, and otherwise sends the run back to merge, which commits the merge the coder finished."
+needs = ["resolve"]
+run = ["test \"$(jq '.feedback | length' $LOOPRAIL_STATE)\" = 0"]
+accept_exit = [0]
+on_fail = "merge-round"
+max_loops = 3
+
+[[step.land]]
+kind = "shell"
+description = "Pushes the branch, marks the pull request ready, merges it into the base, closing it, and the issue when the base is main, and deletes the branch on origin."
+needs = ["merged"]
+cwd = "{{ steps.ticket.outputs.worktree }}"
+run = ["looprail-dev pr merge {{ steps.pr.outputs.url }}"]
+on_fail = "merge-round"
+max_loops = 2
+
+[[step.findings]]
+kind = "shell"
+description = "Lists the one follow-up issue to file, when the reviews left any finding, with a Must-fix section and an Optional-fix section for the kinds that have findings, urgent when any are must_fix."
+needs = ["land"]
+run = [
+  '''jq --arg issue {{ inputs.issue }} --arg title {{ steps.ticket.outputs.title }} --arg area {{ steps.ticket.outputs.area }} --arg pr {{ steps.pr.outputs.url }} '
+    def section($heading; $found):
+      if ($found | length) == 0 then []
+      else ["## \($heading)", ($found | map("### \(.title)\n\n\(.body)") | join("\n\n"))]
+      end;
+    def body:
+      ["## Summary", "The reviews of #\($issue) left these findings. The change merged in \($pr)."]
+      + section("Must-fix"; .must_fix)
+      + section("Optional-fix"; .optional_fix)
+      + ["## Acceptance criteria", "Each finding is fixed, or closed with a reason."];
+    if (.must_fix + .optional_fix | length) == 0 then {items: []}
+    else {items: [{title: ((if (.must_fix | length) > 0 then "🚨 " else "" end) + "Follow-ups for #\($issue): \($title)"), body: (body | join("\n\n")), area: $area, type: "follow-up", urgent: (.must_fix | length > 0)}]} end' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+]
+outputs = {
+  items = {
+    description = "The one follow-up issue to file, as file-issue.toml takes it; empty when the reviews left no findings.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["title", "body", "area", "type", "urgent"],
+        properties = {
+          title = { type = "string" },
+          body = { type = "string" },
+          area = { type = "string" },
+          type = { type = "string" },
+          urgent = { type = "boolean" }
+        }
+      }
+    }
+  }
+}
+
+[[step.followups]]
+kind = "looprail"
+description = "Files the one follow-up issue through file-issue.toml, without asking a person, and keeps its URL; skipped when the reviews left no findings."
+needs = ["findings"]
+for_each = "{{ steps.findings.outputs.items }}"
+looprail = ".agents/looprails/file-issue.toml"
+state_update = { append = [{ follow_up_urls = "{{ outputs.url }}" }] }
+
+[[step.follow-up]]
+kind = "shell"
+description = "Keeps the filed follow-up issue's URL, or empty when the reviews left no findings, for the run to hand back."
+needs = ["followups"]
+run = [
+  '''jq -r '.follow_up_urls[0] // ""' "$LOOPRAIL_STATE" | sed 's/^/follow_up_issue=/' >> "$LOOPRAIL_STATE_UPDATES"''',
+]
+
+[[step.cleanup]]
+kind = "shell"
+description = "Removes the worktree and its branch once the branch is merged into origin/<base>, leaving the local main and the main checkout alone."
+needs = ["followups"]
+run = [
+  "looprail-dev worktree remove {{ steps.ticket.outputs.worktree }} --into origin/{{ inputs.base }}"
+]
+
+[outputs.pr]
+description = "The merged pull request's URL."
+from = "{{ steps.pr.outputs.url }}"
+
+[outputs.must_fix]
+description = "The must_fix findings the reviews left, filed in the follow-up when there are any."
+from = "{{ state.must_fix }}"
+
+[outputs.optional_fix]
+description = "The optional_fix findings the reviews left, filed in the follow-up when there are any."
+from = "{{ state.optional_fix }}"
+
+[outputs.follow_up_issue]
+description = "The follow-up issue filed for the findings the reviews left, or empty when none were filed."
+from = "{{ state.follow_up_issue }}"

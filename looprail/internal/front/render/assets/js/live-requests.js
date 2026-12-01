@@ -3,7 +3,9 @@
 // row per failed step that the run waits on (its step, its error on one
 // line, a chip for where the run's operator is with it, and Open), and one
 // slim row per other open request (what asks, one line of the ask, and
-// Open, or Show for a request marked elsewhere). Only a question that
+// Open, or Show for a request marked elsewhere) but the offer to update the
+// files, which live-migrate.js draws in the same panel, with a dialog of
+// its own, and which gets no row and never joins the queue. Only a question that
 // carries its failure is a failure, and a failure is answered in the
 // failure modal of live-failure.js; while failures are open the tab's title
 // starts with "(<n>) failed ·". Every other request is answered in the
@@ -112,6 +114,9 @@ window.looprailRequests = (function () {
   // none.
   function isFailure(r) { return r.kind === 'question' && !r.about && !!r.failure; }
   function isOperatorQueue(r) { return r.kind === 'question' && r.about === 'operator_queue'; }
+  // The offer to update the files is live-migrate.js's to draw.
+  function isMigrate(r) { return r.kind === 'migrate'; }
+  function migrates() { return window.looprailMigrate || null; }
   function answerable(r) { return !r.elsewhere; }
   function confirms() { return window.looprailConfirm || null; }
   function asks() { return window.looprailAsk || null; }
@@ -441,10 +446,10 @@ window.looprailRequests = (function () {
   }
 
   // queue puts r in the shell's queue to open by itself, once per page,
-  // unless it is marked elsewhere.
+  // unless it is marked elsewhere or is the offer to update the files.
   function queue(r) {
     var m = shell(), id = r.id;
-    if (!m || auto.has(id) || r.elsewhere) return;
+    if (!m || auto.has(id) || r.elsewhere || isMigrate(r)) return;
     auto.add(id);
     waiting.add(id);
     if (isFailure(r)) {
@@ -456,7 +461,7 @@ window.looprailRequests = (function () {
 
   function paint() {
     if (!box) return;
-    var m = shell(), open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r); }), ids = new Set(), again = false;
+    var m = shell(), open = live.requests(), fs = open.filter(isFailure), others = open.filter(function (r) { return !isFailure(r) && !isMigrate(r); }), ids = new Set(), again = false;
     var was = openId === null ? null : reqs.get(openId);
     others.forEach(function (r) {
       ids.add(r.id);
@@ -471,7 +476,7 @@ window.looprailRequests = (function () {
     heading.textContent = others.length === 1 ? 'The run asks' : 'The run asks ' + others.length + ' things';
     heading.hidden = list.hidden = !others.length;
     paintBar(fs);
-    box.hidden = open.length === 0;
+    box.hidden = open.length === 0 && !(migrates() && migrates().shows());
     // The modal closes once its request does, and shows a request drawn
     // again anew. A request that closes while its answer is in flight was
     // answered: the closed event can come before the reply, so the modal

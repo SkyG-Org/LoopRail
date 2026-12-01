@@ -289,5 +289,5 @@ Review the change for issue {{ inputs.issue }}: {{ steps.code.outputs.summary }}
 | [LRP-0033: Version bump by type](proposals/0033.md) | `proposals/0033` | `looprail://spec/proposals/0033` | An implemented change proposal, since 0.8.0. |
 | [LRP-0034: Temp folders for a run](proposals/0034.md) | `proposals/0034` | `looprail://spec/proposals/0034` | An implemented feature proposal, since 0.7.0. |
 | [LRP-0035: Deprecate the non-ACP providers](proposals/0035.md) | `proposals/0035` | `looprail://spec/proposals/0035` | A superseded change proposal, since 0.10.0. |
-| [Migrating to 1.0.0](migrations/1.0.0.md) | `migrations/1.0.0` | `looprail://spec/migrations/1.0.0` | How to move a file from 0.10.0 to 1.0.0, by hand. |
+| [Migrating to 1.0.0](migrations/1.0.0.md) | `migrations/1.0.0` | `looprail://spec/migrations/1.0.0` | How to move a file from 0.10.0 to 1.0.0, each step marked automatic or by hand. |
 | [Changelog](CHANGELOG.md) | `changelog` | `looprail://spec/changelog` | The LRPs each version of the spec implemented, the newest first. |
