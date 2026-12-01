@@ -395,7 +395,13 @@ func (w *Web) refreshRun() {
 	st := &w.view
 	r := st.run
 	r.Looprail, r.Root = w.looprail, w.recorded
+	// A run says starting until it runs, as before its design while it
+	// offers to update its files, and running after, until it is over: the
+	// page takes done for the end, which waits for the done event.
 	r.State, r.Exit, r.Verdict = events.RunRunning, nil, ""
+	if st.state == "" || st.state == events.RunStarting {
+		r.State = events.RunStarting
+	}
 	r.Controls = st.controls && !w.over
 	r.ControlNote = ""
 	if w.resume != "" {
