@@ -56,8 +56,13 @@ type runOptions struct {
 	// migrate is --migrate: the run updates a looprail of an older spec
 	// major without asking, in any mode.
 	migrate bool
+	// offerMigrate is --offer-migrate: with --std, the program driving the
+	// run has a person behind it, who answers the offer to update a looprail
+	// of an older spec major as a migrate event.
+	offerMigrate bool
 	// offer has the runner offer to update a looprail of an older spec
-	// major, as --web and --tui set it for a run that asks.
+	// major, as --web and --tui set it for a run that asks, and --std with
+	// --offer-migrate.
 	offer bool
 }
 
@@ -94,6 +99,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id and return; it goes on until it ends")
 	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody")
 	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
+	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
 	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
@@ -128,6 +134,9 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	if err := modeConflict(opts.web, opts.tui, opts.std, opts.detach); err != nil {
 		return opts, err
 	}
+	if err := offerMigrateConflict(opts, cont); err != nil {
+		return opts, err
+	}
 	switch {
 	case opts.addr != "" && !opts.web:
 		return opts, errors.New("--addr goes with --web")
@@ -155,6 +164,27 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 		opts.path = pos[0]
 	}
 	return opts, nil
+}
+
+// offerMigrateConflict says what --offer-migrate does not go with: a mode
+// but --std, as --web and the terminal UI offer the update on their own and
+// --detach never asks, and a flag with which a run never asks.
+func offerMigrateConflict(opts runOptions, cont bool) error {
+	if !opts.offerMigrate {
+		return nil
+	}
+	for _, c := range []struct {
+		set  bool
+		name string
+	}{{opts.migrate, "--migrate"}, {opts.yes, "--yes"}, {opts.unattended, "--unattended"}, {cont, "--continue"}} {
+		if c.set {
+			return fmt.Errorf("--offer-migrate does not go with %s, with which the run never asks", c.name)
+		}
+	}
+	if !opts.std {
+		return errors.New("--offer-migrate goes with --std: --web and the terminal UI offer the update on their own, and --detach never asks")
+	}
+	return nil
 }
 
 // setSep joins the two arguments of a --set into one flag value. No
