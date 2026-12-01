@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/gittest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -36,6 +37,7 @@ func operatorRunFolder(t *testing.T, git bool) string {
 		t.Fatal(err)
 	}
 	if git {
+		gittest.Isolate(t)
 		cmd := exec.Command("git", "init", "-q")
 		cmd.Dir = project
 		if out, err := cmd.CombinedOutput(); err != nil {
