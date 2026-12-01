@@ -238,9 +238,25 @@ func askLine(actions []events.MigrateAction) string {
 // and the command stops. c, the end of stdin, an answer that is no choice,
 // and Ctrl-C change nothing.
 func offerMigrate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migrate.Result, then string) bool {
+	return offerUpdate(ctx, stdin, stdout, r, then) == offerUpdated
+}
+
+// How the text offer ended: the files updated and the command goes on, the
+// person cancelled and nothing changed, or it stopped, with a step left by
+// hand or a file that could not be written.
+type offerEnd int
+
+const (
+	offerUpdated offerEnd = iota
+	offerCancelled
+	offerStopped
+)
+
+// offerUpdate is offerMigrate, which says how the offer ended.
+func offerUpdate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migrate.Result, then string) offerEnd {
 	ev := migrateEvent(r)
 	if len(ev.Files) == 0 {
-		return false
+		return offerStopped
 	}
 	noteFiles(&ev)
 	actions := offerActions(ev, then)
@@ -251,16 +267,19 @@ func offerMigrate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *mig
 		if err != nil {
 			fmt.Fprintln(stdout)
 			fmt.Fprintln(stdout, "Nothing was changed.")
-			return false
+			return offerCancelled
 		}
 		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "u":
-			return updateFiles(stdout, r, ev.ByHand())
+			if updateFiles(stdout, r, ev.ByHand()) {
+				return offerUpdated
+			}
+			return offerStopped
 		case "d":
 			writeMigrateDiffs(stdout, ev)
 		case "c":
 			fmt.Fprintln(stdout, "Nothing was changed.")
-			return false
+			return offerCancelled
 		default:
 			fmt.Fprintf(stdout, "%q is no choice; type u, d or c.\n", strings.TrimSpace(line))
 		}

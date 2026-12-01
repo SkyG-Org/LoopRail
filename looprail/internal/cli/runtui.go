@@ -37,6 +37,9 @@ func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 	if !ok {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		fmt.Fprintln(stderr, "looprail: stdin and stdout are not a terminal; pass --std to run with JSON events instead")
+		if olderMajor(opts.path) {
+			fmt.Fprintf(stderr, "looprail: %s is of an older spec major; update it with looprail migrate --write %s\n", opts.path, runner.ShellQuote(opts.path))
+		}
 		return 2
 	}
 	if runner.FromStdin(opts.path) {
@@ -58,6 +61,7 @@ func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io
 	telemetry.Notice(stderr)
 	runnerErr := &offScreen{w: stderr}
 	opts.confirm = opts.confirms()
+	opts.offer = opts.migrates()
 	p, err := startRunner(opts, nil, runnerErr)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
