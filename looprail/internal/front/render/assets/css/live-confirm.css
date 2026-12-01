@@ -29,7 +29,7 @@
 .lrc-count:empty { display: block }
 .lrc-change { min-height: 36px; padding: .15rem .8rem; font-size: .82rem; font-weight: 600 }
 .lrc-sec.is-open .lrc-change { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent) }
-.lrc-sum { display: grid; gap: .15rem; margin: .35rem 0 0 }
+.lrc-sum { display: grid; grid-template-columns: minmax(0, 1fr); gap: .15rem; margin: .35rem 0 0 }
 .lrc-sec.is-open .lrc-sum { display: none }
 .lrc-row { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr); gap: .6rem; align-items: baseline }
 .lrc-row dt { font: 700 .86rem var(--mono); overflow-wrap: anywhere }
