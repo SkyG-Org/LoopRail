@@ -14,6 +14,7 @@ use ticket.nu *
 use pr.nu *
 use scope.nu *
 use wave.nu *
+use followup.nu *
 use scratch.nu *
 use shared.nu [use-scratch-dir]
 

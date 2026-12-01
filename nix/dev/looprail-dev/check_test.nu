@@ -993,7 +993,7 @@ def failing-hooks [top: path] {
 }
 
 def "test every commit, merge and push looprail-dev makes skips the hooks" [] {
-  let sources = glob ($looprail_dev | path join "*.nu") | where {|f| ($f | path basename) != "check_test.nu" }
+  let sources = glob ($looprail_dev | path join "*.nu") | where {|f| not ($f | path basename | str ends-with "_test.nu") }
   let calls = $sources | each {|f|
     open --raw $f | lines | enumerate
       | where {|l| $l.item =~ '\^git\b.*\s(commit|push|merge)\s' or $l.item =~ 'git-locked\b.*\s(commit|push|merge)\s' }
@@ -1055,7 +1055,7 @@ def "test worktree add records the ticket, its commits carry it once, and worktr
 }
 
 def "test every commit looprail-dev makes takes its message from commit-message, but the merge of origin/main" [] {
-  let sources = glob ($looprail_dev | path join "*.nu") | where {|f| ($f | path basename) not-in ["check_test.nu" "shared.nu"] }
+  let sources = glob ($looprail_dev | path join "*.nu") | where {|f| ($f | path basename) != "shared.nu" and not ($f | path basename | str ends-with "_test.nu") }
   let calls = $sources | each {|f|
     open --raw $f | lines | enumerate
       | where {|l| $l.item =~ '(\^git|git-locked)\b.*\scommit\s' or $l.item =~ '\^gh\s+pr\s+merge\b' }
@@ -1166,7 +1166,8 @@ const nested_commands = [
   "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "run" "demo"
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
-  "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close" "scratch"
+  "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close"
+  "followup" "followup list" "followup check" "followup items" "followup close" "followup report" "scratch"
 ]
 
 # The commands looprail-dev had before it was cut down, none of which is left.

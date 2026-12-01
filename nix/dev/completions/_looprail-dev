@@ -23,6 +23,7 @@ _looprail_dev() {
     'pr:open, merge or scrap the branch pull request'
     'scope:scope a task into waves for plan-waves'
     'wave:list, report or close the tickets and waves of wave-tickets'
+    'followup:merge the open follow-ups into grouped issues for merge-followups'
     'scratch:print the checkout scratch folder for TMPDIR and GOTMPDIR'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
@@ -75,6 +76,12 @@ _looprail_dev() {
         pr) _arguments '1:action:(open merge scrap)' ;;
         scope) _arguments '1:action:(read print issues link)' ;;
         wave) _arguments '1:action:(report open close)' ;;
+        followup)
+          if [[ $words[2] == (check|items|close|report) ]]; then
+            _arguments '--sha=[the origin/main commit the findings were verified against]:sha:' '1:action:(list check items close report)'
+          else
+            _arguments '1:action:(list check items close report)'
+          fi ;;
         diff)
           local -a branches
           branches=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes)"})

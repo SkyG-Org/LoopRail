@@ -1,7 +1,7 @@
 _looprail_dev() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} sub=${COMP_WORDS[2]} opts
   if [ "$COMP_CWORD" -eq 1 ]; then
-    opts="check hook auto-fix lint test gen run demo branch diff merge worktree ticket pr scope wave scratch"
+    opts="check hook auto-fix lint test gen run demo branch diff merge worktree ticket pr scope wave followup scratch"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
       check) opts="list all conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security --staged --json --state" ;;
@@ -18,6 +18,7 @@ _looprail_dev() {
       pr) opts="open merge scrap" ;;
       scope) opts="read print issues link" ;;
       wave) opts="report open close" ;;
+      followup) opts="list check items close report" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
     esac
   else
@@ -41,6 +42,7 @@ _looprail_dev() {
       "merge start"|"merge settle") opts="--remote" ;;
       "scope issues"|"scope link") opts="--title --summary --parent" ;;
       "wave open"|"wave report"|"wave close") opts="--base" ;;
+      "followup check"|"followup items"|"followup close"|"followup report") opts="--sha" ;;
       "branch start") opts="--base --message" ;;
       diff\ *) opts="--base" ;;
     esac
