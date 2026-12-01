@@ -89,11 +89,17 @@ type providerReport struct {
 	Note        string `json:"note,omitempty"`
 }
 
-// doctorCmd checks the harnesses a looprail names, or with no looprail the
+// doctorCmd is doctor with no terminal to ask at.
+func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	return doctorAt(ctx, args, nil, stdout, stderr)
+}
+
+// doctorAt checks the harnesses a looprail names, or with no looprail the
 // known ones on PATH: it starts each, sends initialize, opens a session
 // and applies the model as a step would. It needs no inputs and runs no
-// step.
-func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+// step. A looprail of an older spec major gets the offer to update it when
+// stdin and stdout are terminals.
+func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("doctor", stderr)
 	asJSON := fs.Bool("json", false, "print the report as JSON")
 	sets := spec.Sets{}
@@ -126,12 +132,18 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if fs.NArg() == 1 {
 		path := fs.Arg(0)
 		r.Looprail = path
-		f, err = spec.Load(path)
-		if err == nil {
-			err = f.LoadRuns(".")
+		f, err = loadAll(path)
+		hint := ""
+		if err != nil {
+			var updated bool
+			updated, hint = newMigrateAsk(ctx, stdin, stdout, !*asJSON, !*asJSON).offer(path, path)
+			if updated {
+				f, err = loadAll(path)
+				hint = ""
+			}
 		}
 		if err != nil {
-			fmt.Fprintf(stderr, "looprail: %s is not valid:\n%v\n", path, err)
+			fmt.Fprintf(stderr, "looprail: %s is not valid:\n%v\n%s", path, err, hint)
 			return 2
 		}
 		if err := f.ApplySets(sets); err != nil {
@@ -351,4 +363,13 @@ func decisionSteps(f *spec.File, prefix string) []decision {
 		}
 	}
 	return out
+}
+
+// loadAll loads the looprail at path and every looprail it runs.
+func loadAll(path string) (*spec.File, error) {
+	f, err := spec.Load(path)
+	if err == nil {
+		err = f.LoadRuns(".")
+	}
+	return f, err
 }
