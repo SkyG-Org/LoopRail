@@ -53,8 +53,8 @@ type shown map[string]map[string][]string
 // events, said as name, and the records its logs held then, up to the
 // record of its asked-th question, or all of them when asked is 0.
 // designed says the design came by then, offer that the offer to update
-// the files waits, and taken that the run ran after the offer, which
-// closed it.
+// the files waits, and taken that the confirmation came after the offer,
+// or the run ran, which closed it.
 type cut struct {
 	name                   string
 	lines, asked           int
@@ -84,9 +84,9 @@ func eventLines(t *testing.T, fixture string) [][]byte {
 }
 
 // cuts are where the replay of the lines stops: while the offer to update
-// the files waits, as its last revision has it, while each question
-// waits, as its last revision before it closed has it, and at the end,
-// unless a cut before stops there.
+// the files waits, as its last revision has it, where it was taken, while
+// each question waits, as its last revision before it closed has it, and
+// at the end, unless a cut before stops there.
 func cuts(t *testing.T, lines [][]byte) []cut {
 	t.Helper()
 	type waits struct {
@@ -97,8 +97,9 @@ func cuts(t *testing.T, lines [][]byte) []cut {
 	var open []*waits
 	asked := 0
 	// design is the line of the first design, offer that of the offer's
-	// last revision, and ran the first line after it that has the run run.
-	design, offer, ran := 0, 0, 0
+	// last revision, and taken the first line after it that answers it:
+	// the confirmation, which comes after the design, or the run running.
+	design, offer, taken := 0, 0, 0
 	for i, raw := range lines {
 		l, err := events.Decode(raw)
 		if err != nil {
@@ -111,9 +112,13 @@ func cuts(t *testing.T, lines [][]byte) []cut {
 			}
 		case *events.Migrate:
 			offer = i + 1
+		case *events.Confirm:
+			if offer > 0 && taken == 0 {
+				taken = i + 1
+			}
 		case *events.Run:
-			if offer > 0 && ran == 0 && ev.State != events.RunStarting {
-				ran = i + 1
+			if offer > 0 && taken == 0 && ev.State != events.RunStarting {
+				taken = i + 1
 			}
 		case *events.Question:
 			asked++
@@ -135,12 +140,15 @@ func cuts(t *testing.T, lines [][]byte) []cut {
 	}
 	at := func(c cut) cut {
 		c.designed = design > 0 && c.lines >= design
-		c.taken = ran > 0 && c.lines >= ran
+		c.taken = taken > 0 && c.lines >= taken
 		return c
 	}
 	var out []cut
 	if offer > 0 {
 		out = append(out, at(cut{name: "while the offer waits", lines: offer, offer: true}))
+	}
+	if taken > 0 && taken < len(lines) {
+		out = append(out, at(cut{name: "once the offer was taken", lines: taken}))
 	}
 	for _, w := range open {
 		out = append(out, at(cut{name: "while " + w.id + " waits", lines: w.lines, asked: w.asked}))
@@ -285,9 +293,9 @@ func differences(els []element, page, screen shown) []string {
 
 // Each recorded run, replayed into the page and into the TUI, shows the
 // same facts in each element and its pane: while its offer to update the
-// files waits, while each of its questions waits, and at its end. The
-// offer shows in both while it waits, and in neither once the design came
-// and the run ran.
+// files waits, once it was taken, while each of its questions waits, and
+// at its end. The offer shows in both while it waits, and in neither once
+// the design came and the confirmation, or the run, answered it.
 func TestTheSameRunShowsTheSameFacts(t *testing.T) {
 	browsertest.Chromium(t)
 	els := compared(t)
@@ -312,7 +320,7 @@ func TestTheSameRunShowsTheSameFacts(t *testing.T) {
 						t.Fatalf("the offer to update the files does not show: the page %q, the TUI %q", offered[0], offered[1])
 					}
 					if c.taken && (len(offered[0]) > 0 || len(offered[1]) > 0) {
-						t.Errorf("the offer to update the files still shows once the run ran: the page %q, the TUI %q", offered[0], offered[1])
+						t.Errorf("the offer to update the files still shows once it was taken: the page %q, the TUI %q", offered[0], offered[1])
 					}
 					for _, d := range differences(els, page, screen) {
 						t.Error(d)
@@ -351,8 +359,8 @@ func TestCutsStopWhileEachQuestionWaitsAndAtTheEnd(t *testing.T) {
 }
 
 // An offer left waiting is cut once, where the run stops; an offer taken
-// is cut where it waits, and at the end, once the design came and the run
-// ran.
+// is cut where it waits, at the confirmation that follows the design, and
+// at the end.
 func TestCutsStopWhileTheOfferWaits(t *testing.T) {
 	lines := eventLines(t, "migrate")
 	if got := cuts(t, lines); len(got) != 1 || got[0].name != "while the offer waits" || got[0].lines != len(lines) || !got[0].offer || got[0].designed {
@@ -360,11 +368,15 @@ func TestCutsStopWhileTheOfferWaits(t *testing.T) {
 	}
 	lines = eventLines(t, "migrate-automatic")
 	got := cuts(t, lines)
-	if len(got) != 2 || !got[0].offer || got[0].designed || got[0].taken || got[1].offer || !got[1].designed || !got[1].taken || got[1].lines != len(lines) {
+	if len(got) != 3 || !got[0].offer || got[0].designed || got[0].taken ||
+		got[1].offer || !got[1].designed || !got[1].taken ||
+		got[2].offer || !got[2].designed || !got[2].taken || got[2].lines != len(lines) {
 		t.Fatalf("cuts of the offer taken %+v", got)
 	}
-	if last := string(lines[got[0].lines-1]); !strings.Contains(last, `"event":"migrate"`) {
-		t.Errorf("the cut while the offer waits ends at %s", last)
+	for i, want := range []string{`"event":"migrate"`, `"event":"confirm"`} {
+		if last := string(lines[got[i].lines-1]); !strings.Contains(last, want) {
+			t.Errorf("the cut %s ends at %s, want %s", got[i].name, last, want)
+		}
 	}
 }
 
@@ -457,7 +469,7 @@ var (
 	runsShape  = regexp.MustCompile(`^(\d+) runs$`)
 	foldShape  = regexp.MustCompile(`^[+-] (\d+ .+)$`)
 	tryShape   = regexp.MustCompile(`^try \d+$`)
-	titleShape = regexp.MustCompile(`^(?:> |  )?(?:Step (\S+) (failed|asks)|(The run needs its inputs)|(Continue from the checkpoint\?)|(The checkpoint does not match the looprail)|(The run ended: finish the operator's queued turns\?))$`)
+	titleShape = regexp.MustCompile(`^(?:> |  )?(?:Step (\S+) (failed|asks)|(The run needs its inputs)|(Continue from the checkpoint\?)|(The checkpoint does not match the looprail)|(The run ended: finish the operator's queued turns\?)|(Review the run before it starts))$`)
 	// choiceShape is a row of a choice list: its number, then its label,
 	// the operator's recommendation starred.
 	choiceShape = regexp.MustCompile(`^(?:▸| ) (\d)  (?:★ )?(.+?)…?$`)
@@ -550,6 +562,8 @@ var screenReaders = map[string]func(rows []string) []string{
 				out = append(out, "proceed")
 			case m[6] != "":
 				out = append(out, "operator")
+			case m[7] != "":
+				out = append(out, "confirm")
 			}
 		}
 		return out

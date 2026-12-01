@@ -1,6 +1,7 @@
 {"event":"run","state":"starting"}
 {"event":"migrate","file":"ship.toml","from_version":"0.10.0","to_version":"1.0.0","files":[{"path":"ship.toml","version":"0.10.0","automatic":14,"by_hand":0,"diff":"--- ship.toml\n+++ ship.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n","tracked":true,"dirty":false,"writable":true},{"path":"review.toml","version":"0.10.0","step":"review","automatic":6,"by_hand":0,"diff":"--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.10.0\"\n+spec_version = \"1.0.0\"\n","tracked":true,"dirty":false,"writable":true}]}
 {"event":"design","looprail":"ship","description":"Builds, reviews and ships.","path":"/w/002/ship.toml","steps":[{"step":"build","kind":"shell","description":"Builds the binary."},{"step":"review","kind":"looprail","description":"Reviews the change.","needs":["build"],"runs":{"looprail":"review","path":"/w/002/review.toml"}}]}
+{"event":"confirm","file":"ship.toml","kinds":[{"key":"agent","max":30,"source":"default"}],"limits":[{"key":"shell","source":"none"}]}
 {"event":"run","state":"starting","dir":"/w/001/migrate-automatic-1","logs":"logs","checkpoint":"checkpoint.json"}
 {"event":"run","state":"running","dir":"/w/001/migrate-automatic-1","logs":"logs","checkpoint":"checkpoint.json","inputs":{"":{}}}
 {"event":"step","step":"build","status":"running","loops":1,"started_at":"2026-11-24T23:42:26.007663777Z","input":"Builds the binary."}

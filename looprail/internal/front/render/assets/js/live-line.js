@@ -70,8 +70,11 @@ window.LooprailKit.ready(function () {
   function answerable(path) { return !L.over() && !!request(path); }
   function answerLabel(path) { var r = request(path); return r && r.elsewhere ? 'Show the question' : 'Answer'; }
 
+  // paintItem draws a stop's state. A step the run has not reached yet, as
+  // while it waits for its confirmation, waits, as the TUI says, until the
+  // run is over.
   function paintItem(it) {
-    var path = it.dataset.path, st = L.status(path), v = latest(path);
+    var path = it.dataset.path, st = L.status(path) || (L.over() ? null : 'pending'), v = latest(path);
     var back = !!it.dataset.fail && sentBack(v);
     var cls = it.className.replace(/\s*\b(st-[a-z]+|is-active|is-back)\b/g, '') + (st ? ' st-' + st : '') +
       (st === 'running' || st === 'asking' ? ' is-active' : '') + (back ? ' is-back' : '');
