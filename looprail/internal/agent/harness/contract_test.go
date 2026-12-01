@@ -19,8 +19,16 @@ import (
 // contractWait caps a handshake, and brokenWait one that speaks no ACP,
 // so a harness that never answers initialize fails the test instead of
 // hanging it.
+//
+// piWait is pi's. pi-acp starts two Node processes, and pi loads its
+// TypeScript extension through jiti, which transforms it with Babel unless
+// TMPDIR already caches the result. That costs about 1.5 CPU seconds: under a
+// second on an idle machine, but the race tests oversubscribe the runner, and
+// with 30 busy processes per core pi's handshake took 17s to 59s, where
+// grok's and goose's took under 3s.
 const (
 	contractWait = 30 * time.Second
+	piWait       = 2 * time.Minute
 	brokenWait   = 5 * time.Second
 )
 
@@ -87,9 +95,9 @@ func notLoggedIn(err error) bool {
 // harness is not logged in, so what it proves is initialize and that
 // session/new is refused the way notLoggedIn knows. TestACPContractClaude
 // is the one that runs a turn, against its fake API.
-func checkContract(t *testing.T, provider string) {
+func checkContract(t *testing.T, provider string, wait time.Duration) {
 	t.Helper()
-	s, err := handshake(t, recipeCommand(t, provider), contractWait)
+	s, err := handshake(t, recipeCommand(t, provider), wait)
 	var serr *StartError
 	if errors.As(err, &serr) && serr.Stage == "session/new" && notLoggedIn(serr.Err) {
 		if serr.Protocol != acp.ProtocolVersionNumber {
@@ -131,13 +139,13 @@ func TestACPContractClaude(t *testing.T) {
 	}
 }
 
-func TestACPContractCodex(t *testing.T) { checkContract(t, "codex") }
+func TestACPContractCodex(t *testing.T) { checkContract(t, "codex", contractWait) }
 
-func TestACPContractGrok(t *testing.T) { checkContract(t, "grok") }
+func TestACPContractGrok(t *testing.T) { checkContract(t, "grok", contractWait) }
 
-func TestACPContractGoose(t *testing.T) { checkContract(t, "goose") }
+func TestACPContractGoose(t *testing.T) { checkContract(t, "goose", contractWait) }
 
-func TestACPContractPi(t *testing.T) { checkContract(t, "pi") }
+func TestACPContractPi(t *testing.T) { checkContract(t, "pi", piWait) }
 
 // TestACPContractFailsOnABrokenCommand runs grok without "agent stdio",
 // which speaks no ACP: the handshake must fail instead of hanging.
@@ -186,6 +194,9 @@ func TestIsolatedEnvHidesTheDevelopersHome(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant")
 	t.Setenv("GOOSE_PROVIDER", "anthropic")
 	t.Setenv("PI_CODING_AGENT_DIR", "/home/dev/.pi")
+	t.Setenv("COMMAND_CODE_API_KEY", "user_dev")
+	t.Setenv("COMMANDCODE_API_KEY", "user_dev")
+	t.Setenv("COMMANDCODE_MODELS_URL", "https://api.commandcode.ai/models")
 	home := t.TempDir()
 	env := acptest.IsolatedEnv(home)
 	vars := map[string][]string{}
@@ -193,12 +204,12 @@ func TestIsolatedEnvHidesTheDevelopersHome(t *testing.T) {
 		k, v, _ := strings.Cut(kv, "=")
 		vars[k] = append(vars[k], v)
 	}
-	for k, want := range map[string]string{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config"), "PATH": os.Getenv("PATH")} {
+	for k, want := range map[string]string{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config"), "PATH": os.Getenv("PATH"), "COMMANDCODE_MODELS_URL": acptest.ClosedCatalog} {
 		if !slices.Equal(vars[k], []string{want}) {
 			t.Errorf("%s is %q, want %q", k, vars[k], want)
 		}
 	}
-	for _, k := range []string{"XDG_DATA_HOME", "ANTHROPIC_API_KEY", "GOOSE_PROVIDER", "PI_CODING_AGENT_DIR"} {
+	for _, k := range []string{"XDG_DATA_HOME", "ANTHROPIC_API_KEY", "GOOSE_PROVIDER", "PI_CODING_AGENT_DIR", "COMMAND_CODE_API_KEY", "COMMANDCODE_API_KEY"} {
 		if v, ok := vars[k]; ok {
 			t.Errorf("%s survived as %q", k, v)
 		}

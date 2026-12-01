@@ -134,7 +134,10 @@ func ClaudeACP(t testing.TB) string {
 }
 
 // IsolatedEnv is looprail's environment with an empty home, home, and no
-// harness's key or setting.
+// harness's key or setting. pi's Command Code provider finds no cached
+// catalog in an empty home, so pi waits for the live one before it answers
+// anything, for up to 10s. The catalog is a closed port here, so pi starts
+// without the network and that wait is gone.
 func IsolatedEnv(home string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -144,12 +147,16 @@ func IsolatedEnv(home string) []string {
 		}
 		env = append(env, kv)
 	}
-	return append(env, "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, ".config"))
+	return append(env, "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, ".config"), "COMMANDCODE_MODELS_URL="+ClosedCatalog)
 }
+
+// ClosedCatalog is the Command Code catalog IsolatedEnv gives pi: port 0,
+// which nothing listens on, so the fetch fails at once.
+const ClosedCatalog = "http://127.0.0.1:0/models"
 
 var (
 	homeVars        = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}
-	harnessPrefixes = []string{"ANTHROPIC", "CLAUDE", "OPENAI", "CODEX", "GOOSE", "GROK", "XAI", "PI_"}
+	harnessPrefixes = []string{"ANTHROPIC", "CLAUDE", "OPENAI", "CODEX", "GOOSE", "GROK", "XAI", "PI_", "COMMANDCODE", "COMMAND_CODE"}
 )
 
 // ClaudeEnv is the environment of a claude-agent-acp that talks to the fake
