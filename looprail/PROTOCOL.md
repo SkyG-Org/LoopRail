@@ -25,10 +25,11 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 | --- | --- |
 | `design` | Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text. |
 | `run` | The run's own state, whole, each time a part of it changes: starting once the looprail is loaded, running once its steps start, after the inputs and the checkpoint question, and done just before the done event. Each session of a run, the first and each --continue, starts again at starting, so a reader of the run folder's events.jsonl knows where a session begins. A title a person sets once the run ended appends the run's last run event to events.jsonl again, after the done event, with that title, so a front that reads the events later shows it. A file that does not load sends none. |
-| `migrate` | Before the confirm event and before anything runs, when the looprail, or a looprail it runs, declares an older spec major: only for a new run a person starts with --web or the terminal UI, whose front end asked for the offer. Never with plain --std, with --detach or --yes, for a run an MCP server starts, or for one that continues from a checkpoint. The run waits for the migrate reply: update true writes the automatic steps of every file and goes on to the confirmation, or, when a step is left by hand, writes them and ends the run, naming each place; false cancels the run. An update that fails gets an error event naming the reply, and the run waits again. |
+| `migrate` | Before the confirm event and before anything runs, when the looprail, or a looprail it runs, declares an older spec major: only for a new run a person starts with --web or the terminal UI, whose front end asked for the offer. Never with plain --std, with --detach or --yes, for a run an MCP server starts, or for one that continues from a checkpoint: such a run fails before any step with an error event of error older spec, whose migrate field holds this event. The run waits for the migrate reply: update true writes the automatic steps of every file, sends the migrated event and goes on to the confirmation, or, when a step is left by hand, ends the run, naming each place; false cancels the run. An update that fails gets an error event naming the reply, and the run waits again. |
+| `migrated` | After the run updated the files of an older spec major and before it loads them again: once a migrate reply with update true wrote them, or once --migrate auto did. |
 | `confirm` | Before anything runs, only for a new run a person starts with --web or the terminal UI. |
 | `inputs` | Before anything runs, only when a static input is missing or wrong. |
-| `error` | A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. |
+| `error` | A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for, or the run cannot start on a looprail of an older spec major. |
 | `checkpoint` | Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. |
 | `proceed` | Before any step, when a continued run's checkpoint no longer matches the looprail, a brief or the inputs, and --force was not passed. |
 | `step` | A step, or one item of a for_each step, changed state. |
@@ -269,7 +270,7 @@ The run's own state, whole, each time a part of it changes: starting once the lo
 
 ### `migrate`
 
-Before the confirm event and before anything runs, when the looprail, or a looprail it runs, declares an older spec major: only for a new run a person starts with --web or the terminal UI, whose front end asked for the offer. Never with plain --std, with --detach or --yes, for a run an MCP server starts, or for one that continues from a checkpoint. The run waits for the migrate reply: update true writes the automatic steps of every file and goes on to the confirmation, or, when a step is left by hand, writes them and ends the run, naming each place; false cancels the run. An update that fails gets an error event naming the reply, and the run waits again.
+Before the confirm event and before anything runs, when the looprail, or a looprail it runs, declares an older spec major: only for a new run a person starts with --web or the terminal UI, whose front end asked for the offer. Never with plain --std, with --detach or --yes, for a run an MCP server starts, or for one that continues from a checkpoint: such a run fails before any step with an error event of error older spec, whose migrate field holds this event. The run waits for the migrate reply: update true writes the automatic steps of every file, sends the migrated event and goes on to the confirmation, or, when a step is left by hand, ends the run, naming each place; false cancels the run. An update that fails gets an error event naming the reply, and the run waits again.
 
 ```json
 {
@@ -334,6 +335,41 @@ Before the confirm event and before anything runs, when the looprail, or a loopr
 | `files.writable` | boolean | True when the file can be written. |
 | `from_version` | string | The spec version the looprail declares. |
 | `to_version` | string | The spec version the files would be updated to. |
+
+### `migrated`
+
+After the run updated the files of an older spec major and before it loads them again: once a migrate reply with update true wrote them, or once --migrate auto did. When by_hand is 0 the run goes on to the confirm event; otherwise it ends before any step, and each place left by hand is the migrate event's.
+
+```json
+{
+  "by_hand": 1,
+  "event": "migrated",
+  "file": "looprail.toml",
+  "files": [
+    {
+      "by_hand": 0,
+      "path": "looprail.toml"
+    },
+    {
+      "backup": "review.toml.0.9.0.bak",
+      "by_hand": 1,
+      "path": "review.toml"
+    }
+  ],
+  "to_version": "1.0.0"
+}
+```
+
+| Field | Type | What |
+| --- | --- | --- |
+| `by_hand` | integer | The count of the places of every file left by hand. The run starts only when it is 0. |
+| `event` | string | Always migrated. |
+| `file` | string | The looprail the run was started on. |
+| `files` | array | One entry per file the update wrote, the looprail first. |
+| `files.backup` | string | The path of the copy of the file as it was, which a file git does not track gets. Absent when it got none. |
+| `files.by_hand` | integer | The count of the file's places left by hand. |
+| `files.path` | string | The file's path. |
+| `to_version` | string | The spec version the files were updated to. |
 
 ### `confirm`
 
@@ -459,25 +495,62 @@ Before anything runs, only when a static input is missing or wrong. An input wit
 
 ### `error`
 
-A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for. error is bad input (with message, field when it is about one input, continue, control, operator or a field of an answer, and id when an agent's question refused the answer), not waiting (with id or step for an answer, or message for the other replies), or refused (with message) for a control or operator reply the run would not do. An error a reply caused carries the reply's id as reply, when the reply had one.
+A reply, or an input the command line gave, is wrong, or a reply arrived that nothing is waiting for, or the run cannot start on a looprail of an older spec major. error is bad input (with message, field when it is about one input, continue, control, operator or a field of an answer, and id when an agent's question refused the answer), not waiting (with id or step for an answer, or message for the other replies), refused (with message) for a control or operator reply the run would not do, or older spec (with message and migrate) when the looprail, or a looprail it runs, declares an older spec major and the run was not offered to update the files: with plain --std, --detach or --yes, --migrate auto with a step left by hand, a run an MCP server starts, one that continues from a checkpoint, or a looprail on stdin. The run then ends before any step. An error a reply caused carries the reply's id as reply, when the reply had one.
 
 ```json
 {
-  "error": "bad input",
+  "error": "older spec",
   "event": "error",
-  "field": "slug",
-  "message": "\"\" is 0 characters, below minLength 1",
-  "reply": "r1"
+  "message": "looprail.toml declares spec 0.9.0, and this looprail reads 1.0.0; update it before it runs. Update the files with looprail migrate --write looprail.toml",
+  "migrate": {
+    "event": "migrate",
+    "file": "looprail.toml",
+    "files": [
+      {
+        "automatic": 14,
+        "by_hand": 0,
+        "diff": "--- looprail.toml\n+++ looprail.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
+        "dirty": false,
+        "path": "looprail.toml",
+        "tracked": true,
+        "version": "0.9.0",
+        "writable": true
+      }
+    ],
+    "from_version": "0.9.0",
+    "to_version": "1.0.0"
+  }
 }
 ```
 
 | Field | Type | What |
 | --- | --- | --- |
-| `error` | string | bad input, not waiting or refused. |
+| `error` | string | bad input, not waiting, refused or older spec. |
 | `event` | string | Always error. |
 | `field` | string | The input the bad input is about, or continue, control or operator, or the field of an answer, such as action or values. |
 | `id` | string | The question id a not waiting answer named, or the agent's question whose answer a bad input refused. |
-| `message` | string | Why a bad input or a refused reply was refused, or which reply was not waited for. |
+| `message` | string | Why a bad input or a refused reply was refused, which reply was not waited for, or why an older spec run did not start and how to update its files. |
+| `migrate` | object | On older spec only: what updating the files would do, with every field of the migrate event. |
+| `migrate.event` | string | The migrate event's event: Always migrate. |
+| `migrate.file` | string | The migrate event's file: The looprail the run was started on. |
+| `migrate.files` | array | The migrate event's files: One entry per file the run would load, the looprail first. |
+| `migrate.files.automatic` | integer | The migrate event's files.automatic: The count of the file's automatic steps, which updating it writes. |
+| `migrate.files.backup` | string | The migrate event's files.backup: The path of the copy the file would get before it is written. Absent when it would get none. |
+| `migrate.files.by_hand` | integer | The migrate event's files.by_hand: The count of the file's steps left by hand, which updating it leaves untouched. |
+| `migrate.files.diff` | string | The migrate event's files.diff: The unified diff of the automatic steps. Absent when none changes the file. |
+| `migrate.files.dirty` | boolean | The migrate event's files.dirty: True when the file has changes git has not committed. |
+| `migrate.files.path` | string | The migrate event's files.path: The file's path. |
+| `migrate.files.places` | array | The migrate event's files.places: One entry per place of the file left by hand. |
+| `migrate.files.places.field` | string | The migrate event's files.places.field: The field of the place. |
+| `migrate.files.places.fix` | string | The migrate event's files.places.fix: The fix id of the guide's step. |
+| `migrate.files.places.line` | integer | The migrate event's files.places.line: The line of the place in the file. |
+| `migrate.files.places.text` | string | The migrate event's files.places.text: The text of the guide's step. |
+| `migrate.files.step` | string | The migrate event's files.step: The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on. |
+| `migrate.files.tracked` | boolean | The migrate event's files.tracked: True when git tracks the file. |
+| `migrate.files.version` | string | The migrate event's files.version: The spec version the file declares. |
+| `migrate.files.writable` | boolean | The migrate event's files.writable: True when the file can be written. |
+| `migrate.from_version` | string | The migrate event's from_version: The spec version the looprail declares. |
+| `migrate.to_version` | string | The migrate event's to_version: The spec version the files would be updated to. |
 | `reply` | string | The id of the reply that caused the error. Absent when the reply had none, and for an error of the inputs the command line gave. |
 | `step` | string | The step a not waiting answer named. |
 

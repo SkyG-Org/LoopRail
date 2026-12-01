@@ -89,6 +89,9 @@ type Run struct {
 	// Requests are what the run waits for a person to answer, in the order
 	// they were asked.
 	Requests []*Request
+	// Migrated is what the update of the files of an older spec major
+	// wrote, nil until its event.
+	Migrated *events.Migrated
 	// Limits are the slots of each limit key, as the latest limits event
 	// has them.
 	Limits map[string]events.Limit
@@ -196,6 +199,8 @@ func (m *Run) Apply(event any) Change {
 		m.step(ev, &c)
 	case *events.Migrate:
 		m.migrate(ev, &c)
+	case *events.Migrated:
+		m.migrated(ev, &c)
 	case *events.Confirm:
 		m.confirm(ev, &c)
 	case *events.Inputs:
@@ -239,6 +244,8 @@ func (m *Run) applyValue(event any) Change {
 	case events.Step:
 		return m.Apply(&ev)
 	case events.Migrate:
+		return m.Apply(&ev)
+	case events.Migrated:
 		return m.Apply(&ev)
 	case events.Confirm:
 		return m.Apply(&ev)

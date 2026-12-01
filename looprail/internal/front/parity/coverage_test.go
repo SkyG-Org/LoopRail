@@ -63,6 +63,9 @@ var modelConsumer = Consumer{
 		"migrate.files.places", "migrate.files.places.fix", "migrate.files.places.text",
 		"migrate.files.places.field", "migrate.files.places.line",
 
+		"migrated", "migrated.event", "migrated.file", "migrated.to_version", "migrated.by_hand",
+		"migrated.files", "migrated.files.path", "migrated.files.backup", "migrated.files.by_hand",
+
 		"confirm", "confirm.event", "confirm.file", "confirm.inputs", "confirm.inputs.name",
 		"confirm.inputs.description", "confirm.inputs.default", "confirm.inputs.schema", "confirm.inputs.value", "confirm.inputs.source",
 		"confirm.agents", "confirm.agents.name", "confirm.agents.models", "confirm.agents.pinned",
@@ -73,6 +76,12 @@ var modelConsumer = Consumer{
 		"inputs.fields.default", "inputs.fields.schema",
 
 		"error", "error.event", "error.error", "error.field", "error.id", "error.step", "error.message", "error.reply",
+		"error.migrate", "error.migrate.event", "error.migrate.file", "error.migrate.from_version", "error.migrate.to_version",
+		"error.migrate.files", "error.migrate.files.path", "error.migrate.files.version", "error.migrate.files.step",
+		"error.migrate.files.automatic", "error.migrate.files.by_hand", "error.migrate.files.diff", "error.migrate.files.tracked",
+		"error.migrate.files.dirty", "error.migrate.files.backup", "error.migrate.files.writable",
+		"error.migrate.files.places", "error.migrate.files.places.fix", "error.migrate.files.places.text",
+		"error.migrate.files.places.field", "error.migrate.files.places.line",
 
 		"checkpoint", "checkpoint.event", "checkpoint.dir", "checkpoint.saved", "checkpoint.finished",
 		"proceed", "proceed.event", "proceed.dir", "proceed.why",
