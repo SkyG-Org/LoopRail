@@ -162,6 +162,5 @@ export extern "looprail-dev followup close" [
   --sha: string
 ]
 export extern "looprail-dev followup report" [
-  ...filed: string
   --sha: string
 ]
