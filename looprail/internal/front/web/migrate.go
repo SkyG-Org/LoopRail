@@ -62,7 +62,7 @@ type migratePost struct {
 // says, after which the run waits again.
 func (w *Web) answerMigrate(rw http.ResponseWriter, r *http.Request, req *request, p post) {
 	if p.Migrate == nil {
-		respond(rw, http.StatusBadRequest, reply{Error: `the offer to update posts {"id": "migrate", "migrate": {"update": true}}`})
+		respond(rw, http.StatusBadRequest, reply{Error: takesMigrate})
 		return
 	}
 	id := attach.NewID()
