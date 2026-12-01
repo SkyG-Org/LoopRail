@@ -15,6 +15,11 @@
 #             question of the turns the operator has queued at the end
 #   asks      each open question a step's agent asks: its kind, its
 #             option ids and proposal when the operator's proposal shows
+#   migrate   the offer to update the files of an older spec major: each
+#             file with its counts and the step that runs it, each place
+#             left by hand with where it is and its guide step, and each
+#             choice, sorted. The page draws show the diff on each file,
+#             the TUI on its line of choices
 #   choices   the choices of the open failure
 #   trail     each run of a step the trail has an episode for: its step,
 #             item and run, once each, sorted. How the episodes split and
@@ -71,7 +76,7 @@ pane = "detail"
 [[element]]
 web = "requests"
 pane = "requests"
-facts = ["requests", "asks"]
+facts = ["requests", "asks", "migrate"]
 
 [[element]]
 web = "failure"
