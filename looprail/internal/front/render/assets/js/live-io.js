@@ -14,9 +14,21 @@
 // configuration. For a looprail that keeps a [state], a State part after
 // what it took and gave, from live-state-io.js, which hangs on
 // window.looprailIO as state. While it is open the run's parts follow the
-// run.
+// run, and it closes once its node is gone.
+// The modal is a pink one of the shell window.looprailModal, data-el
+// detail, size bottom: the shell keeps the page behind inert and still,
+// focus inside it and given back, and closes it on Esc and the scrim. Its
+// foot holds Close, always in view, and its head a close button too. An
+// Answer in it closes it before the looprail-answer it sends is heard.
+// live-modal.js loads after this script, so window.looprailModal is read
+// at ready time or later, never as it loads.
 // live-rows.js and live-track.js draw the buttons of the rows with
-// window.looprailIO, and live-nodes.js opens the modal of a node with it.
+// window.looprailIO, and live-nodes.js opens the modal of a node with it:
+//   open(key)    Shows the node key, and answers the modal's body, or null
+//                when no node drawn has the key or another modal of the
+//                shell is open.
+//   close(back)  Closes it; back gives focus back to the node's button.
+//   isOpen()     Whether it is open.
 window.looprailIO = (function () {
   'use strict';
   var L = window.looprailLive;
@@ -212,7 +224,7 @@ window.looprailIO = (function () {
 
   // ---- the modal
 
-  var makers = new Map(), ov = null, sheet = null, title = null, sub = null, livePart = null, runPart = null, statePart = null, defPart = null, shown = null;
+  var makers = new Map(), modal = null, title = null, sub = null, livePart = null, runPart = null, statePart = null, defPart = null, shown = null;
 
   // offer names the view of the node key, which make gives each time the
   // modal draws it; button is its In and out button.
@@ -222,15 +234,26 @@ window.looprailIO = (function () {
     return '<button type="button" class="btn rl-iob" data-io="' + E(key) + '" aria-haspopup="dialog" title="What it does in the run, its inputs and outputs, brief, scripts and models">In and out</button>';
   }
 
+  // build makes the modal on the shell, once. It reads window.looprailModal
+  // at ready time or later, never as this script loads: live-modal.js
+  // loads after it.
   function build() {
-    ov = el('div', 'lio-ov');
-    ov.hidden = true;
-    var scrim = el('div', 'lio-scrim');
-    sheet = el('div', 'lio-sheet');
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-modal', 'true');
-    sheet.setAttribute('aria-labelledby', 'lio-title');
-    var head = el('div', 'lio-head'), names = el('div', 'lio-names'), x = el('button', 'btn lio-x');
+    if (modal || !window.looprailModal) return modal;
+    modal = window.looprailModal.make({
+      el: 'detail', size: 'bottom', tint: 'io', label: 'lio-title', close: '.lio-x',
+      cls: { ov: 'lio-ov', scrim: 'lio-scrim', sheet: 'lio-sheet', head: 'lio-head', body: 'lio-body', foot: 'lio-foot' },
+      fallback: opener,
+      // It shows before it is drawn, so a stream opens at its newest line,
+      // and a view that cannot be drawn never leaves a half-drawn modal up.
+      onOpen: function () {
+        var ok = false;
+        try { ok = draw(true); } finally { if (!ok) modal.close(true); }
+        if (ok) modal.body.scrollTop = 0;
+      },
+      onClose: function () { shown = null; }
+    });
+    if (!modal) return null;
+    var names = el('div', 'lio-names'), x = el('button', 'btn lio-x'), shut = el('button', 'btn lio-close', 'Close');
     title = el('h2', '');
     title.id = 'lio-title';
     sub = el('p', 'lio-sub');
@@ -239,21 +262,22 @@ window.looprailIO = (function () {
     x.title = 'Close';
     x.setAttribute('aria-label', 'Close');
     x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg>';
-    head.append(names, x);
-    var body = el('div', 'lio-body');
+    modal.head.append(names, x);
     livePart = el('div', 'lio-live');
     runPart = el('div', 'lio-run');
     statePart = el('div', 'lio-stpart');
     defPart = el('div', 'lio-def');
-    body.append(livePart, runPart, statePart, defPart);
-    sheet.append(head, body);
-    ov.append(scrim, sheet);
-    ov.addEventListener('click', function (e) {
+    modal.body.append(livePart, runPart, statePart, defPart);
+    shut.type = 'button';
+    modal.foot.append(shut);
+    modal.ov.addEventListener('click', function (e) {
       var t = /** @type {Element} */ (e.target);
-      // An Answer in the modal gives way to the question it calls up.
-      if (t === scrim || t.closest('.lio-x') || t.closest('.lv-answer')) close(!t.closest('.lv-answer'));
+      if (t.closest('.lio-x, .lio-close')) close(true);
+      // An Answer in the modal gives way to the question it calls up: it
+      // closes before the looprail-answer it sends is heard.
+      else if (t.closest('.lv-answer')) close(false);
     });
-    document.body.append(ov);
+    return modal;
   }
 
   // draw fills the modal with the view of the node shown; whole when it
@@ -300,34 +324,35 @@ window.looprailIO = (function () {
   }
 
   // open shows the modal of the node key, and answers its body, or null
-  // when no node drawn has the key.
+  // when no node drawn has the key or another modal of the shell is open.
+  // Open already, it shows the node key instead, or stays as it was.
   function open(key) {
-    if (!ov) build();
-    // It shows before it is drawn, so a stream opens at its newest line.
-    var was = shown, hid = ov.hidden;
-    shown = key;
-    ov.hidden = false;
-    // A view that cannot be drawn never leaves a half-drawn modal up.
-    var ok = false;
-    try { ok = draw(true); } finally { if (!ok) { shown = hid ? null : was; ov.hidden = hid; } }
-    if (!ok) { if (shown) draw(true); return null; }
-    document.body.classList.add('lio-open');
-    var body = /** @type {HTMLElement} */ (sheet.querySelector('.lio-body'));
-    body.scrollTop = 0;
-    /** @type {HTMLElement} */ (sheet.querySelector('.lio-x')).focus({ preventScroll: true });
-    return body;
+    if (!build()) return null;
+    if (modal.isOpen()) {
+      var was = shown, ok = false;
+      shown = key;
+      try { ok = draw(true); } finally { if (!ok) shown = was; }
+      if (!ok) { draw(true); return null; }
+      modal.body.scrollTop = 0;
+    } else {
+      if (window.looprailModal.open()) return null;
+      shown = key;
+      if (!modal.open(null)) { shown = null; return null; }
+    }
+    /** @type {HTMLElement} */ (modal.sheet.querySelector('.lio-x')).focus({ preventScroll: true });
+    return modal.body;
   }
 
+  // close shuts the modal: back gives focus back to the node's In and out
+  // button, else focus goes nowhere.
   function close(back) {
-    if (!ov || ov.hidden) return;
-    var b = back && opener();
-    ov.hidden = true;
-    document.body.classList.remove('lio-open');
-    shown = null;
-    if (b) b.focus({ preventScroll: true });
+    if (!isOpen()) return;
+    var a = /** @type {HTMLElement} */ (document.activeElement);
+    if (!back && a && modal.sheet.contains(a)) a.blur();
+    modal.close(!back);
   }
 
-  function isOpen() { return !!ov && !ov.hidden; }
+  function isOpen() { return !!modal && modal.isOpen(); }
 
   // An In and out button opens the modal, and nothing else on the line
   // hears the click.
@@ -338,21 +363,11 @@ window.looprailIO = (function () {
     e.preventDefault();
     open(b.dataset.io);
   }, true);
-  // Esc closes it, and Tab stays inside it.
-  window.addEventListener('keydown', function (e) {
-    if (!isOpen()) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
-    if (e.key !== 'Tab') return;
-    var f = Array.prototype.filter.call(sheet.querySelectorAll('button, a[href], summary, [tabindex]'), function (x) { return x.getClientRects().length > 0; });
-    var first = f[0], last = f[f.length - 1], a = document.activeElement;
-    if (!sheet.contains(a)) { e.preventDefault(); first.focus(); }
-    else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
-  }, true);
 
   // The stops: an In and out button among the actions of every stop, the
   // looprail's inputs too.
   window.LooprailKit.ready(function () {
+    build();
     var root = document.querySelector('.railhost .line'), line = window.looprailLine;
     if (!root || !line) return;
     function paint() {

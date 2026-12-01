@@ -3,7 +3,7 @@
 // loads, whether to update every file it would load. The offer comes
 // before the design, so the script paints through looprailLive.onBefore,
 // on a page that has no Line yet. It draws in #requests, beside the
-// panel live-requests.js fills: a modal dialog over the run page that
+// rows live-requests.js fills, and only while it shows: a modal dialog over the run page that
 // names the version the files go to and lists each file with its counts,
 // the step that runs it, a note when git tracks it and it has changes not
 // committed, when it gets a copy before it is written or when it cannot be
@@ -185,6 +185,14 @@
 
   function shutDialog() { if (dialog.open) dialog.close(); }
 
+  // place puts the offer in #requests while it shows, and takes it out
+  // otherwise, so #requests holds only the rows of live-requests.js.
+  function place(on) {
+    holder.hidden = !on;
+    if (on && !holder.isConnected) box.prepend(holder);
+    else if (!on && holder.isConnected) holder.remove();
+  }
+
   // The ending.
 
   // ending is what the note says of a run that ended at the offer, with no
@@ -230,7 +238,7 @@
       }
       card.hidden = false;
       note.hidden = true;
-      holder.hidden = false;
+      place(true);
       box.hidden = false;
       if (!shut && !dialog.open && !otherModal()) openDialog();
       return;
@@ -245,7 +253,7 @@
     var ended = !!offered && live.over() && !live.design();
     if (ended && note.hidden) note.replaceChildren(ending());
     note.hidden = !ended;
-    holder.hidden = !ended;
+    place(ended);
     if (ended) box.hidden = false;
     else if (!live.requests().length) box.hidden = true;
   }
@@ -345,7 +353,7 @@
     note = el('div', 'lrm-ended');
     note.hidden = true;
     holder.append(card, dialog, note);
-    box.prepend(holder);
+
     live.onBefore(paint);
   });
 

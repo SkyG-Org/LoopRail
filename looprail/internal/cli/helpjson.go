@@ -67,7 +67,7 @@ var (
 		{0, "Every step passed or was skipped."},
 		{1, "A step failed and the file sent it nowhere else."},
 		{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
-		{130, "A person cancelled the offer to update a looprail of an older spec major, or the confirmation of --web or --tui, before any step."},
+		{130, "A person cancelled the run before any step: at the offer to update a looprail of an older spec major, at the confirmation of --web or --tui, or at its inputs, on the page, in the terminal UI or with a --std inputs reply that has \"cancel\": true."},
 	}
 )
 
@@ -92,6 +92,7 @@ var commandDetails = map[string]commandDetail{
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
 			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force, or the looprail, or one it runs, declares an older spec major, which run --fresh starts over."},
+			{130, "A person declined the run's inputs, before any step."},
 		},
 	},
 	"status": {

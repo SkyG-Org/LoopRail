@@ -130,13 +130,16 @@ const lrp_dir = "looprail/internal/spec/lrp/proposals/"
 const version_file = "looprail/internal/spec/version.go"
 
 # The schema without its wording: every description, comment and title that
-# is text, which leaves a field of those names, whose value is a schema.
+# is text, which leaves a field of those names, whose value is a schema. It
+# also drops "additionalProperties": true, which JSON Schema assumes when it
+# is missing, so it accepts no other file.
 def schema-shape [] {
   let v = $in
   let kind = $v | describe | str replace --regex '<.*' ''
   if $kind == "record" {
     $v | transpose key value
       | where {|e| not ($e.key in ["description" "$comment" "title"] and ($e.value | describe) == "string") }
+      | where {|e| not ($e.key == "additionalProperties" and $e.value == true) }
       | reduce --fold {} {|e, acc| $acc | merge { $e.key: ($e.value | schema-shape) } }
   } else if $kind in [list table] {
     $v | each {|x| $x | schema-shape }
@@ -323,7 +326,7 @@ export def registry [] {
       }
     }
     toml-format: { tier: commit, run: {|c| cd $c.root; logged $c tombi format --offline --check | ignore } }
-    toml-lint: { tier: commit, run: {|c| cd $c.root; logged $c tombi lint --offline | ignore } }
+    toml-lint: { tier: commit, run: {|c| cd $c.root; logged $c tombi lint --offline --error-on-warnings | ignore } }
     vet: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c go vet ./... | ignore } }
     staticcheck: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c staticcheck ./... | ignore } }
     tidy: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c go mod tidy -diff | ignore } }

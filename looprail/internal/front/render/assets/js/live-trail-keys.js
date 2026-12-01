@@ -5,7 +5,7 @@
 // go to the top and the bottom, o or Enter open the selected row's node,
 // [ and ] move between episodes, za folds or opens one and t collapses or
 // opens the panel. None acts while the focus is in a field or a dialog is
-// open. The search box sits in the trail's head; a search asks the
+// open, a modal of window.looprailModal among them. The search box sits in the trail's head; a search asks the
 // server's search for any record of the run, within the trail's scope,
 // counts the matches, selects each hit in its episode, fetched around it
 // when it is not on the page, and marks the matching text of every hit
@@ -229,9 +229,11 @@ window.LooprailKit.ready(function () {
   // ---- the keys ----
 
   // field is whether a key belongs where it was pressed: in a field, or in
-  // an open dialog.
+  // an open dialog, a modal of window.looprailModal among them, which it
+  // reads as each key comes, never as the script loads.
   function field(t) {
-    if (document.querySelector('.rl-ov:not([hidden]), .lrq-ov:not([hidden]), #lrpick:not([hidden])')) return true;
+    if (window.looprailModal && window.looprailModal.openName()) return true;
+    if (document.querySelector('.rl-ov:not([hidden]), #lrpick:not([hidden])')) return true;
     return t instanceof Element && !!t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [aria-modal="true"]');
   }
 

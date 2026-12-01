@@ -9,12 +9,14 @@
 }
 .lrm-card > * + *, .lrm-end > * + * { margin-top: .45rem }
 .lrm-end { border-left-color: var(--st-failed) }
+.lrm .lrq-from { font-weight: 650 }
+.lrm .lrq-from code { font-size: .85em }
 
 .lrm-sheet {
   --lrm-tint: color-mix(in srgb, var(--st-asking) 10%, var(--card));
   box-sizing: border-box; flex-direction: column; width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 0;
   color: var(--fg); background: var(--card); border: 0; border-top: 4px solid var(--st-asking); overflow-wrap: anywhere;
-  animation: lrq-up .22s cubic-bezier(.2, .8, .3, 1);
+  animation: lm-up .22s cubic-bezier(.2, .8, .3, 1);
 }
 .lrm-sheet[open] { display: flex }
 .lrm-sheet::backdrop { background: rgb(31 19 12 / .42) }
