@@ -1,6 +1,6 @@
 # The `--web` server
 
-This page covers the routes the server of `run --web` and `status --web` answers, and the replies and content its page sends and reads. What the page shows, and how to run it, is in [In a browser](running.md#in-a-browser).
+This page covers the routes the server of `run --web` and `status --web` answers, the replies and content its page sends and reads, and the page a run shows before its file loads. What the page shows, and how to run it, is in [In a browser](running.md#in-a-browser).
 
 ## Routes
 
@@ -39,6 +39,15 @@ The server answers five routes under the address, and any other is status 404:
 - A control is `{"reply": "control", "action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.
 - `GET <address>content?of=output&step=<name>` answers a shell step's whole `output.log` as `{"output": "..."}`, with `&item=<n>` an item's, `content?of=brief&path=<path>` a brief the design names as `{"brief": "..."}`, and `content?of=state&path=<start_state>` the `start-state.json` a step event named in `start_state` as `{"state": {...}}`, what that run of the step, or of an item, saw at its start. Each is status 404 for a file the run does not name.
 - `GET <address>content?of=attachment&id=<question>&index=<n>` answers the file the open agent's question shows at index `n`, read from the path the question holds, so a `path` the page sends is never read. An image goes out in place with its media type, any other file as `application/octet-stream` with a download disposition. It is status 404 once the question closed, for an index out of range, and for a question that is not an agent's.
+
+## Before the file loads
+
+A `run --web` on a looprail of an older spec major, or one that runs such a looprail, opens the page before the file loads, so it can show the offer to [update the files](running.md#updating-an-older-file). With `--migrate` it opens before the file loads too, and the runner updates the files unasked. A file that is wrong in any other way fails as before, with no page.
+
+- The run has no design yet, so the page shows no Line, only the offer, as a modal over the run page. It names the version the files go to and lists each file with its counts, the step that runs it, a note when git tracks it with changes not committed, when it gets a copy first or when it cannot be written, each place left by hand with its guide's step, and its diff, which opens and closes.
+- Its buttons are those of the terminal UI, in its words: the update, then Cancel, which ends the run with nothing written. U, D and C press the update, open or close every diff and Cancel when no text box has focus. Esc or Answer later closes the modal and leaves a card in the panel of questions that opens it again.
+- The page posts the answer as [Routes](#routes) says. After an update the run refuses, such as a file that cannot be written, the offer waits again.
+- Once the files are updated the run loads them, and the page draws the Line and shows the confirmation. A run that ends at the offer leaves a note in the panel that says why.
 
 ## The operator's replies and content
 

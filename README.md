@@ -76,6 +76,7 @@ accept = "clean"
 | Watch and answer it in a browser   | `looprail run --web tidy.toml`, the default at the prompt        |
 | Watch and answer it in a terminal  | `looprail run --tui tidy.toml`                                   |
 | Check a file without running it    | `looprail validate tidy.toml`                                    |
+| Update a file of an older spec     | [`looprail migrate --write tidy.toml`](docs/cli.md#migrate)      |
 | Let an agent run looprails         | `looprail install`, then the [MCP tools](looprail/MCP.md#tools)  |
 | Drive a run from a program         | `looprail run --std`, the [stdio protocol](looprail/PROTOCOL.md) |
 | Write a looprail                   | The [file format](docs/spec/README.md), or `looprail spec`       |
@@ -91,7 +92,7 @@ accept = "clean"
 | [Setting up agents](docs/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose and others                        |
 | [Agent questions](docs/agent-questions.md)      | The `ask_human` tool an agent step asks a person with, what it returns, and what its wait means for the run           |
 | [Running a looprail](docs/running.md)           | The ways to run one, answering it, and changing a step for one run                                                    |
-| [The `--web` server](docs/web-server.md)        | The routes of the `--web` page's server, and the replies and content its page sends and reads                         |
+| [The `--web` server](docs/web-server.md)        | The routes of the `--web` page's server, the replies and content its page sends and reads, and the page before the file loads |
 | [Command line](docs/cli.md)                     | Every command, its arguments and its exit codes                                                                       |
 | [The State view](docs/state-view.md)            | What the live page shows of a run's state: the State view, the chips on the Line and the State part of In and out |
 | [The operator](docs/operator.md)                | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |
