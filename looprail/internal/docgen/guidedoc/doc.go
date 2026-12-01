@@ -189,10 +189,10 @@ var wholeFiles = []struct{ path, id, title string }{
 var usageGroups = []lrinfo.Nav{
 	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
-		{ID: "ways-to-run-one"}, {ID: "confirming-a-new-run"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"},
+		{ID: "ways-to-run-one"}, {ID: "updating-an-older-file"}, {ID: "confirming-a-new-run"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"},
 		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"}, {ID: "agent-questions"},
 	}},
-	{Label: "The --web server", Sub: []lrinfo.Nav{{ID: "routes"}, {ID: "the-operators-replies-and-content"}}},
+	{Label: "The --web server", Sub: []lrinfo.Nav{{ID: "routes"}, {ID: "before-the-file-loads"}, {ID: "the-operators-replies-and-content"}}},
 	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
 		{ID: "examples"}, {ID: "answering-a-failure"}, {ID: "changing-a-step-for-one-run"},
 	}},
