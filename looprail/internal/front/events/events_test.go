@@ -22,7 +22,7 @@ func TestProtocolCoversEveryWireField(t *testing.T) {
 			t.Errorf("%s %s is incomplete", m.Direction, m.Name)
 		}
 	}
-	for _, name := range []string{"event run", "event migrate", "event confirm", "event inputs", "event error", "event checkpoint", "event step", "event state", "event question", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply migrate", "reply confirm", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator", "reply title"} {
+	for _, name := range []string{"event run", "event migrate", "event migrated", "event confirm", "event inputs", "event error", "event checkpoint", "event step", "event state", "event question", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply migrate", "reply confirm", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator", "reply title"} {
 		if seen[name] != 1 {
 			t.Errorf("%s appears %d times", name, seen[name])
 		}
@@ -38,7 +38,7 @@ func TestTheProtocolKeepsItsOrder(t *testing.T) {
 	for _, m := range msgs {
 		got = append(got, m.Direction+" "+m.Name)
 	}
-	want := []string{"event design", "event run", "event migrate", "event confirm", "event inputs", "event error", "event checkpoint", "event proceed", "event step", "event state", "event question", "event closed", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply migrate", "reply confirm", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator", "reply title"}
+	want := []string{"event design", "event run", "event migrate", "event migrated", "event confirm", "event inputs", "event error", "event checkpoint", "event proceed", "event step", "event state", "event question", "event closed", "event operator", "event operator_work", "event operator_turn", "event limits", "event done", "reply migrate", "reply confirm", "reply inputs", "reply continue", "reply answer", "reply control", "reply operator", "reply title"}
 	if !slices.Equal(got, want) {
 		t.Errorf("order %q, want %q", got, want)
 	}
