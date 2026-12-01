@@ -104,6 +104,7 @@ export extern "looprail-dev pr open" [
 ]
 export extern "looprail-dev pr merge" [
   url: string
+  --close: int
 ]
 export extern "looprail-dev pr scrap" [
   url: string
@@ -138,6 +139,11 @@ export extern "looprail-dev wave open" [
   --base: string
 ]
 export extern "looprail-dev wave report" [
+  waves: string
+  --base: string
+]
+export extern "looprail-dev wave close" [
+  wave_issues: string
   waves: string
   --base: string
 ]

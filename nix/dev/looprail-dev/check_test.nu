@@ -13,7 +13,8 @@ use merge.nu *
 use ticket.nu [ticket-of prs-for]
 use pr.nu [body-for-base]
 use worktree.nu *
-use scope.nu [plan-issues]
+use scope.nu [plan-issues link-lists]
+use wave.nu [parse-wave-issues head-tickets ticket-state landed-tickets waves-to-close]
 
 const looprail_dev = path self | path dirname
 const affected_module = "example.com/lr"
@@ -862,6 +863,50 @@ def "test plan-issues files no parent and names the given issue when it nests th
   assert str contains ($nested | get 1 | get body) "wave 1 of #5"
 }
 
+def "test scope link gives the task issues and the wave issues in wave order" [] {
+  let waves = [
+    { number: 15, title: "Wave 1: One", tasks: [{ number: 16, id: a, title: "A" } { number: 17, id: b, title: "B" }] }
+    { number: 18, title: "Wave 2: Two", tasks: [{ number: 19, id: c, title: "C" }] }
+  ]
+  assert equal (link-lists $waves) { waves: "16,17;19", wave_issues: "15;18" }
+  assert equal (parse-wave-issues "15; #18") [15 18]
+  assert equal (parse-wave-issues "") []
+}
+
+def "test a ticket lands into main when its issue closes, and into another branch when its issue closes or its pull request merges" [] {
+  let issues = [
+    { number: 1, state: CLOSED, title: a }
+    { number: 2, state: OPEN, title: b }
+    { number: 3, state: OPEN, title: c }
+  ]
+  let merged = head-tickets ["feature/2/x" "ticket/9/y" "no-ticket" "bug/2/z"]
+  assert equal $merged [2 9]
+  let base = "ticket/5/big"
+  assert equal ([1 2 3 4 9] | each {|n| ticket-state $n $base $issues $merged }) [CLOSED MERGED OPEN MISSING MERGED]
+  assert equal ([1 2 3 4] | each {|n| ticket-state $n main $issues $merged }) [CLOSED OPEN OPEN MISSING]
+  assert equal (landed-tickets [1 2 3] $base $issues $merged) [1 2]
+  assert equal (landed-tickets [1 2 3] main $issues $merged) [1]
+}
+
+def "test wave close closes only the open wave issues whose tasks have all landed" [] {
+  let issues = [
+    { number: 1, state: CLOSED, title: a }
+    { number: 2, state: OPEN, title: b }
+    { number: 3, state: OPEN, title: c }
+    { number: 4, state: CLOSED, title: d }
+    { number: 10, state: OPEN, title: w1 }
+    { number: 11, state: OPEN, title: w2 }
+    { number: 12, state: CLOSED, title: w3 }
+  ]
+  let parsed = [[1 2] [3] [4]]
+  let base = "ticket/5/big"
+  assert equal (waves-to-close $parsed [10 11 12] $base $issues [2]) [{ number: 10, wave: 1 }]
+  assert equal (waves-to-close $parsed [10 11 12] main $issues [2]) []
+  assert equal (waves-to-close $parsed [10 11 12] $base $issues [2 3]) [{ number: 10, wave: 1 } { number: 11, wave: 2 }]
+  let mismatch = try { waves-to-close $parsed [10 11] $base $issues []; "" } catch {|e| $e.msg }
+  assert str contains $mismatch "3 waves but 2 wave issues"
+}
+
 def "test worktree remove keeps a branch that is not on origin/main, and --into takes the ticket branch it was merged into" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
@@ -1121,7 +1166,7 @@ const nested_commands = [
   "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "run" "demo"
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
-  "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "scratch"
+  "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close" "scratch"
 ]
 
 # The commands looprail-dev had before it was cut down, none of which is left.
@@ -1200,6 +1245,9 @@ def main [] {
     { name: "ticket read hands the code loop origin/main as its base", run: { test ticket read hands the code loop origin/main as its base } }
     { name: "ticket read names a ticket branch and hands a task the ticket branch as its base", run: { test ticket read names a ticket branch and hands a task the ticket branch as its base } }
     { name: "plan-issues files no parent and names the given issue when it nests the waves", run: { test plan-issues files no parent and names the given issue when it nests the waves } }
+    { name: "scope link gives the task issues and the wave issues in wave order", run: { test scope link gives the task issues and the wave issues in wave order } }
+    { name: "a ticket lands into main when its issue closes, and into another branch when its issue closes or its pull request merges", run: { test a ticket lands into main when its issue closes, and into another branch when its issue closes or its pull request merges } }
+    { name: "wave close closes only the open wave issues whose tasks have all landed", run: { test wave close closes only the open wave issues whose tasks have all landed } }
     { name: "worktree remove keeps a branch that is not on origin/main, and --into takes the ticket branch it was merged into", run: { test worktree remove keeps a branch that is not on origin/main, and --into takes the ticket branch it was merged into } }
     { name: "merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge", run: { test merge start opens a merge of a moved main, and settle hands back a conflict or a broken check and commits a passing merge } }
     { name: "every commit, merge and push looprail-dev makes skips the hooks", run: { test every commit, merge and push looprail-dev makes skips the hooks } }
