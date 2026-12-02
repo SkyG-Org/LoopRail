@@ -1,0 +1,84 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/guidedoc"
+)
+
+// manifestFile lists the files the generator writes, from looprail/.
+const manifestFile = "../nix/dev/generated-files.toml"
+
+type manifestEntry struct {
+	Path   string `toml:"path"`
+	Source string `toml:"source"`
+}
+
+type manifest struct {
+	Generated []manifestEntry `toml:"generated"`
+	Marked    []manifestEntry `toml:"marked"`
+}
+
+// covers says whether the manifest path entry, from the repo root, covers
+// file: it is the file, or a folder, ending in /, that holds it.
+func covers(entry, file string) bool {
+	if strings.HasSuffix(entry, "/") {
+		return strings.HasPrefix(file, entry)
+	}
+	return entry == file
+}
+
+// manifestProblems is what is wrong with m against written, the files the
+// generator writes from the repo root: each file no entry covers, and each
+// entry that covers no file.
+func manifestProblems(m manifest, written []string) []string {
+	entries := append(append([]manifestEntry{}, m.Generated...), m.Marked...)
+	var problems []string
+	for _, f := range written {
+		covered := false
+		for _, e := range entries {
+			covered = covered || covers(e.Path, f)
+		}
+		if !covered {
+			problems = append(problems, fmt.Sprintf("the generator writes %s, which no entry of %s covers", f, manifestFile))
+		}
+	}
+	for _, e := range entries {
+		used := false
+		for _, f := range written {
+			used = used || covers(e.Path, f)
+		}
+		if !used {
+			problems = append(problems, fmt.Sprintf("%s lists %s, which the generator does not write", manifestFile, e.Path))
+		}
+	}
+	return problems
+}
+
+func TestTheManifestListsWhatTheGeneratorWrites(t *testing.T) {
+	t.Chdir("../..")
+	var m manifest
+	if _, err := toml.DecodeFile(manifestFile, &m); err != nil {
+		t.Fatal(err)
+	}
+	files, _, err := generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := []string{filepath.ToSlash(filepath.Join("looprail", guidedoc.PageFile))}
+	for path := range files {
+		written = append(written, filepath.ToSlash(filepath.Join("looprail", path)))
+	}
+	for _, p := range manifestProblems(m, written) {
+		t.Error(p)
+	}
+	stray := manifestProblems(m, append(written, "docs/stray.md"))
+	if len(stray) != 1 || !strings.Contains(stray[0], "docs/stray.md") {
+		t.Errorf("a file no entry covers gives %q, want one problem naming docs/stray.md", stray)
+	}
+}

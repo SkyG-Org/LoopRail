@@ -2,6 +2,7 @@
 # for .agents/looprails/plan-waves.toml.
 use looprail_state_handlers.nu *
 use ticket.nu [issue-text areas]
+use shared.nu [root]
 
 # Commands for scoping a task into waves of parallel tasks.
 export def "main scope" [] { help main scope }
@@ -52,8 +53,9 @@ export def is-list [value: any] {
   ($value | describe) =~ '^(list|table)'
 }
 
-# What is wrong with a task of the plan, as the planner wrote it.
-def task-problems [task: any, where: string] {
+# What is wrong with a task of the plan, as the planner wrote it. GENERATED
+# is what generated-files gives.
+def task-problems [task: any, where: string, generated: list] {
   if ($task | describe) !~ '^record' { return [$"($where) is not an object"] }
   mut problems = []
   for f in [id title body] {
@@ -75,25 +77,37 @@ def task-problems [task: any, where: string] {
   if not (is-list $files) or ($files | is-empty) or ($files | any {|f| text-of $f | is-empty }) {
     $problems ++= [$"($where) must name the files it touches, as a non-empty list of paths"]
   } else {
-    $problems ++= (generated-problems $files $where)
+    $problems ++= (generated-problems $files $where $generated)
   }
   $problems
 }
 
-# The files looprail-dev gen writes, each with the source to name in its
-# place. A folder ends in /, and counts as every file in it.
-const generated = [
-  { path: "docs/reference/protocol/", source: "the types in looprail/internal/front/events/" }
-  { path: "docs/reference/mcp/", source: "looprail/internal/front/mcpserver/catalog.go" }
-  { path: "docs/reference/telemetry.md", source: "looprail/internal/telemetry/events.go and the templates in looprail/internal/docgen/guidedoc/pages/" }
-  { path: "looprail/looprail.schema.json", source: "looprail/internal/spec/ and looprail/internal/docgen/specdoc/" }
-  { path: "docs/LRPS/", source: "looprail/internal/spec/ (the LRPs in looprail/internal/spec/lrp/) and looprail/internal/docgen/specdoc/" }
-  { path: "docs/looprail.html", source: "the docs it is built from" }
-]
+export const manifest_file = "nix/dev/generated-files.toml"
 
-# The generated file PATH names, or null: a generated file named by its path
-# from the repo root or by its bare name, or a file in a generated folder.
-export def generated-file [path: string] {
+# The files looprail-dev gen writes, each with the source to name in its
+# place, from the manifest of the checkout at TOP. It is read every time,
+# never from beside these sources, which in the store date from when the
+# shell was built. A folder ends in /, and counts as every file in it. The
+# manifest's marked files are left out: a plan may name them.
+export def generated-files [top: path] {
+  let file = $top | path join $manifest_file
+  if not ($file | path exists) {
+    error make --unspanned { msg: $"($manifest_file) is missing from ($top)." }
+  }
+  let data = try { open --raw $file | from toml } catch {|e|
+    error make --unspanned { msg: $"($manifest_file) is not valid TOML: ($e.msg)" }
+  }
+  let entries = $data | get --optional generated
+  if not (is-list $entries) or ($entries | is-empty) or ($entries | any {|g| ($g | describe) !~ '^record' or (text-of ($g | get --optional path) | is-empty) or (text-of ($g | get --optional source) | is-empty) }) {
+    error make --unspanned { msg: $"($manifest_file) must list its generated files as [[generated]] entries, each with a path and a source." }
+  }
+  $entries | select path source
+}
+
+# The entry of GENERATED, what generated-files gives, that PATH names, or
+# null: a generated file named by its path from the repo root or by its bare
+# name, or a file in a generated folder.
+export def generated-file [path: string, generated: list] {
   let p = clean-path $path
   $generated | where {|g|
     let g_path = clean-path $g.path
@@ -103,18 +117,19 @@ export def generated-file [path: string] {
 }
 
 # What is wrong with FILES, a task's, that WHERE names: one problem per
-# generated file it names, saying which source to name instead.
-export def generated-problems [files: list, where: string] {
+# file of GENERATED it names, saying which source to name instead.
+export def generated-problems [files: list, where: string, generated: list] {
   $files | each {|f|
-    let g = generated-file $f
+    let g = generated-file $f $generated
     if $g != null {
       $"($where) names ($f), which looprail-dev gen writes: name the source it is generated from instead, ($g.source)"
     }
   } | compact
 }
 
-# What is wrong with a wave of the plan.
-def wave-problems [wave: any, n: int] {
+# What is wrong with a wave of the plan. GENERATED is what generated-files
+# gives.
+def wave-problems [wave: any, n: int, generated: list] {
   if ($wave | describe) !~ '^record' { return [$"wave ($n) is not an object"] }
   mut problems = []
   if ($wave | get --optional number) != $n { $problems ++= [$"wave ($n) is numbered ($wave | get --optional number); waves are numbered from 1 in order"] }
@@ -124,7 +139,7 @@ def wave-problems [wave: any, n: int] {
   let tasks = $wave | get --optional tasks
   if not (is-list $tasks) or ($tasks | is-empty) { return ($problems ++ [$"wave ($n) has no tasks"]) }
   for t in ($tasks | enumerate) {
-    $problems ++= (task-problems $t.item $"task ($t.index + 1) of wave ($n)")
+    $problems ++= (task-problems $t.item $"task ($t.index + 1) of wave ($n)" $generated)
   }
   if ($problems | is-not-empty) { return $problems }
   $problems ++ (shared-files $tasks | each {|s|
@@ -160,7 +175,8 @@ export def shared-files [tasks: list] {
 # tasks, each task with an id, a title, a body, a type, a category (easy
 # or hard), an area if any, one file-issue.toml takes, and the files it
 # touches, none of them generated, and no file in two tasks of one wave, a
-# folder a task names counting as every file in it.
+# folder a task names counting as every file in it. The generated files are
+# those the manifest of this checkout lists.
 export def plan-problems [plan: any] {
   if ($plan | describe) !~ '^record' { return ["the plan is not a JSON object"] }
   mut problems = []
@@ -169,8 +185,9 @@ export def plan-problems [plan: any] {
   }
   let waves = $plan | get --optional waves
   if not (is-list $waves) or ($waves | is-empty) { return ($problems ++ ["the plan has no waves"]) }
+  let generated = generated-files (root)
   for w in ($waves | enumerate) {
-    $problems ++= (wave-problems $w.item ($w.index + 1))
+    $problems ++= (wave-problems $w.item ($w.index + 1) $generated)
   }
   $problems
 }
