@@ -1,10 +1,12 @@
 package render
 
 import (
-	"embed"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"html/template"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 )
 
 // faviconSVG is the page's agent bot, as kit.js draws it in lists and
@@ -20,14 +22,8 @@ var Favicon = dataURL(faviconSVG)
 // Favicon is the page's icon, typed so the template keeps the data URL.
 func (*doc) Favicon() template.URL { return template.URL(Favicon) }
 
-// runIconFiles are the icons the live page shows in its tab while the run
-// goes, waits for a person, passed or failed: the bot's cap and eye, in
-// another outline and colour.
-//
-//go:embed assets/running.svg assets/waiting.svg assets/passed.svg assets/failed.svg
-var runIconFiles embed.FS
-
-// runIcons are the four run icons by name, as data URLs.
+// runIcons are the four run icons the live page shows in its tab, by name,
+// as data URLs.
 var runIcons = loadRunIcons()
 
 // runIconsJS hands the live page its run icons, as window.looprailIcons,
@@ -41,15 +37,11 @@ var runIconsJS = func() string {
 }()
 
 func loadRunIcons() map[string]string {
-	icons := map[string]string{}
-	for _, name := range []string{"running", "waiting", "passed", "failed"} {
-		b, err := runIconFiles.ReadFile("assets/" + name + ".svg")
-		if err != nil {
-			panic(err)
-		}
-		icons[name] = dataURL(b)
+	run := map[string]string{}
+	for _, name := range icons.Names {
+		run[name] = dataURL(icons.SVG(name))
 	}
-	return icons
+	return run
 }
 
 func dataURL(svg []byte) string {

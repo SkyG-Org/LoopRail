@@ -1,0 +1,29 @@
+package supervisor
+
+import (
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
+)
+
+// TestARunTheServerStartsNotifiesAsStd checks the runner of a run the MCP
+// server starts gets the settings run resolves, and says it was started
+// with --std.
+func TestARunTheServerStartsNotifiesAsStd(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv(notify.EnvNotify, "done")
+	sink := filepath.Join(t.TempDir(), "sink.jsonl")
+	t.Setenv(notify.EnvTestSink, sink)
+	s := New(Config{})
+	got := s.notifySettings(&run{id: "r1"})
+	want, _ := notify.ParseList("done")
+	if got.Started != notify.StartedStd || !slices.Equal(got.Events, want) || got.TestSink != sink || got.WebURL != "" {
+		t.Errorf("got %+v", got)
+	}
+	t.Setenv(notify.EnvNotify, "nope")
+	if got := s.notifySettings(&run{id: "r2"}); got.On() {
+		t.Errorf("a wrong %s still notifies: %+v", notify.EnvNotify, got)
+	}
+}

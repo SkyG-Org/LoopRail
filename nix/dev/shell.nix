@@ -65,6 +65,8 @@ pkgs.mkShell {
   ] ++ lib.optionals stdenv.hostPlatform.isLinux [
     # The web check exercises the static and live pages in headless Chromium.
     chromium
+    # The notifier's integration test starts a private session bus.
+    dbus
   ];
   # zsh and bash find looprail-dev's completions through these. A zsh that
   # already ran compinit needs `compinit` run again after entering the shell.

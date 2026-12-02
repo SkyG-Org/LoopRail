@@ -159,6 +159,12 @@ var outputCases = map[string][]outputCase{
 			return []string{"list", "--json", "--dir", dir}
 		}, []string{"loops"}},
 	},
+	"notify": {
+		{"status", func(t *testing.T) []string {
+			t.Setenv("HOME", t.TempDir())
+			return []string{"notify", "status", "--json"}
+		}, nil},
+	},
 	"runs": {
 		{"no runs", func(t *testing.T) []string {
 			p := t.TempDir()

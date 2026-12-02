@@ -31,6 +31,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -524,7 +525,7 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) er
 		Env:  append(os.Environ(), EnvKillAfter+"="+s.cfg.KillAfter.String(), telemetry.EnvVia+"="+string(telemetry.ViaMCP)),
 		Attr: childAttr(), Wait: p.wait, Stderr: errW,
 	}
-	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended})
+	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended, Notify: s.notifySettings(r)})
 	if err != nil {
 		errW.Close()
 		lock.Close()
@@ -1122,4 +1123,18 @@ func (s *Supervisor) Detail(id string, n int) (Detail, error) {
 		d.Events = []json.RawMessage{}
 	}
 	return d, nil
+}
+
+// notifySettings are the desktop notifications of r's run, resolved as run
+// resolves them with no flag: a run the MCP server starts notifies as one a
+// person starts, and says it was started with --std, as the server drives it
+// over the event stream.
+func (s *Supervisor) notifySettings(r *run) notify.Settings {
+	res, err := notify.Resolve(notify.Flags{})
+	if err != nil {
+		s.logf("run %s: no notifications: %v", r.id, err)
+		return notify.Settings{}
+	}
+	res.Started = notify.StartedStd
+	return res.Settings
 }

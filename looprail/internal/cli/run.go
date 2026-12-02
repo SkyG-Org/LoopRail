@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -64,6 +65,9 @@ type runOptions struct {
 	// major, as --web and --tui set it for a run that asks, and --std with
 	// --offer-migrate.
 	offer bool
+	// notify is what the run notifies, resolved from --notify, --no-notify,
+	// LOOPRAIL_NOTIFY and the notifier's config file.
+	notify notify.Resolved
 }
 
 // run is the options the runner takes.
@@ -72,6 +76,7 @@ func (o runOptions) run() runner.Options {
 		Path: o.path, Inputs: o.inputs, Dir: o.dir, Mode: o.mode, Force: o.force, Redo: o.redo,
 		Limits: o.limits, Kinds: o.kinds, Sets: o.sets, Via: o.via(), Loaded: o.loaded, Confirm: o.confirm,
 		Unattended: o.unattended, Migrate: o.migrateMode(),
+		Notify: o.notifySettings(),
 	}
 }
 
@@ -100,6 +105,9 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody")
 	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
 	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply")
+	var notifyFlags notify.Flags
+	fs.BoolVar(&notifyFlags.Off, "no-notify", false, "send no desktop notification for this run")
+	fs.Var((*notifyList)(&notifyFlags), "notify", "`events` the desktop notifications this run sends: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
 	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
@@ -135,6 +143,9 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 		return opts, err
 	}
 	if err := offerMigrateConflict(opts, cont); err != nil {
+		return opts, err
+	}
+	if opts.notify, err = notify.Resolve(notifyFlags); err != nil {
 		return opts, err
 	}
 	switch {
@@ -319,6 +330,7 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	// LOOPRAIL_VIA survives the Nix shell's re-execution, and stops here, in
 	// the process that runs the steps, so no step inherits it.
 	os.Unsetenv(telemetry.EnvVia)
+	warnNoBus(opts, stderr)
 	return runMode(ctx, opts, stdin, stdout, stderr, webHooks{})
 }
 
