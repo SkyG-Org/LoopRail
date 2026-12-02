@@ -13,7 +13,7 @@ Written as `[state.<name>]`. One value of the run's state, declared as an output
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `description` | string | yes | [0.5.0](proposals/0029.md) | One sentence on what the value holds. An agent step's prompt lists it beside the value's name and schema, without the value. Must not be blank. |
-| `default` | any value |  | [0.5.0](proposals/0029.md) | The value the run starts with, checked against the `schema` when the file loads. Without it the entry starts from the empty value of its `type`: `""`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1. |
+| `default` | any value |  | [0.5.0](proposals/0029.md) | The value the run starts with, checked against the `schema` at load. Unset, it is the empty value of its `type`: `""`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1. |
 | `schema` | table, a JSON Schema | yes | [1.0.0](proposals/0031.md) | A JSON Schema for the value: a table, or in JSON an object. See [Types](types.md). |
 
 <a id="example-state"></a>**A check that keeps the errors it finds, an agent that fixes them and clears what it fixed, and a gate that reads the state and sends the run back to the check until none is left. The file hands the errors still open back to a looprail step that runs it.** (`state`) Loads.
@@ -114,7 +114,12 @@ run = ["review {{ each.path }}"]
 
 Only agent and shell steps change the state while they run. Any step may also put its outputs into it when it ends: see [State from outputs](#state-from-outputs). A change either sets a value or appends entries to a list. Each is checked against its declaration first, and a change that fails changes nothing.
 
-- **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list. A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again. The prompt names each value with its type and description, but does not hold the value: the agent reads one with `state_get` when it needs it, so a long value, such as a ticket's text, adds nothing to the prompt.- **Shell.** `$LOOPRAIL_STATE` names a file holding the state as one JSON object, written when the step starts. `$LOOPRAIL_STATE_UPDATES` names a file, empty when the step starts, that the commands write to: `KEY=value` sets a value, `KEY+=value` appends one entry to a list, and a list or an appended entry is JSON. After each entry of `run` that exits 0, looprail applies the lines in order, empties the file and writes `$LOOPRAIL_STATE` again, so the next entry, its `{{ state.<name> }}` references and the steps that start after it see the change. A line that fails the check fails the step at that entry, naming the line, the state and the rule.
+- **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list.
+  - A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again.
+  - The prompt names each value with its type and description, but does not hold the value. The agent reads one with `state_get` when it needs it, so a long value, such as a ticket's text, adds nothing to the prompt.
+- **Shell.** `$LOOPRAIL_STATE` names a file holding the state as one JSON object, written when the step starts. `$LOOPRAIL_STATE_UPDATES` names a file, empty when the step starts, that the commands write to: `KEY=value` sets a value, `KEY+=value` appends one entry to a list, and a list or an appended entry is JSON.
+  - After each entry of `run` that exits 0, looprail applies the lines in order, empties the file and writes `$LOOPRAIL_STATE` again. So the next entry, its `{{ state.<name> }}` references and the steps that start after it see the change.
+  - A line that fails the check fails the step at that entry, naming the line, the state and the rule.
 - **Gates** read the state and do not change it while they run: an agent-gate gets no state tools, and a shell-gate gets `$LOOPRAIL_STATE` but no `$LOOPRAIL_STATE_UPDATES`. Other kinds read it through references only.
 - Changes apply in the order they reach the run. Two steps that set the same value at once leave the last one's, and two that append to the same list leave both their entries.
 
@@ -139,7 +144,7 @@ Written as `state_update = { ... }`, on a step of any kind. Which of the step's 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `set` | table of `<state>` to string |  | [0.6.0](proposals/0032.md) | A state's name to one reference to an output of the step, `{{ outputs.<output> }}`, with nothing around it. The output's value replaces the state's, so both have the same type. A step with `for_each` may not set it, since each item would replace the last. Must not be empty. |
-| `append` | list of table of `<state>` to string |  | [0.6.0](proposals/0032.md) | Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state. Must not be empty. Each entry: must not be empty. |
+| `append` | list of table of `<state>` to string |  | [0.6.0](proposals/0032.md) | Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Must not be empty. Each entry: must not be empty. |
 
 <a id="example-state-from-a-looprail"></a>**A parent that runs the checks as a looprail, keeps what failed in the state, and sends the run back to the coder until nothing does. A round with no failure sets the list empty, so the gate passes.** (`state-from-a-looprail`) Loads.
 
