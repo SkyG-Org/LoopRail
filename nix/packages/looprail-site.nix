@@ -1,11 +1,6 @@
-{ lib, package }:
+{ lib, package, release }:
 let
-  targets = builtins.fromJSON (builtins.readFile ./release-targets.json);
   schemaName = baseNameOf (builtins.fromJSON (builtins.readFile ../../looprail/looprail.schema.json))."$id";
-  buildTarget = { os, arch }: ''
-    GOOS=${os} GOARCH=${arch} go build -ldflags="-s -w -X main.version=${package.version}" \
-      -o "dist/looprail-${os}-${arch}" ./cmd/looprail
-  '';
 in
 package.overrideAttrs (_: {
   pname = "looprail-site";
@@ -21,21 +16,19 @@ package.overrideAttrs (_: {
   buildPhase = ''
     runHook preBuild
     go run ./cmd/looprail-gen -pages
-    mkdir -p dist
-    ${builtins.concatStringsSep "\n" (map buildTarget targets)}
-    (cd dist && sha256sum looprail-* > SHA256SUMS)
     runHook postBuild
   '';
   # The landing page is the site's index; the guide it links into is served
-  # beside it, and install.sh holds the site's address.
+  # beside it, and install.sh holds the site's address. The downloads are the
+  # release package's output as it is, so they match the GitHub release of the
+  # same commit.
   installPhase = ''
-    mkdir -p "$out/guide"
+    mkdir -p "$out/guide" "$out/downloads"
     cp ${../../site/index.html} "$out/index.html"
     cp ../docs/looprail.html "$out/guide/index.html"
     cp ${./install.sh} "$out/install.sh"
     cp looprail.schema.json "$out/${schemaName}"
-    mv dist "$out/downloads"
+    cp ${release}/* "$out/downloads/"
   '';
-  # The Go linker already stripped each executable for its target.
   dontFixup = true;
 })

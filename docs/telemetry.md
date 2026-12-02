@@ -10,7 +10,7 @@ The switches are checked in this order, and the first that holds turns telemetry
 
 | Switch | Turns it off when | `status` says |
 | ------ | ----------------- | ------------- |
-| The version | The build is not a release: its version is `dev`, as from `nix develop` or a plain `go build`, empty, or ends in `-dirty`. Nothing turns it on. | `version` |
+| The version | The build is not a release: its version is `dev`, as from a plain `go build`, empty, a `-dev` build such as `2026.12.2-dev+e67c989`, as from `nix build` or `nix develop`, or ends in `-dirty`. Nothing turns it on. | `version` |
 | `LOOPRAIL_TELEMETRY` | It is `off`, `0` or `false`, in any case. | `LOOPRAIL_TELEMETRY` |
 | `DO_NOT_TRACK` | It is `1` or `true`, the [consoledonottrack.com](https://consoledonottrack.com) convention. | `DO_NOT_TRACK` |
 | No home | There is no home folder to keep the [files](#its-files) in. | `home` |
