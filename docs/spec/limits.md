@@ -37,7 +37,7 @@ Written as `[limits]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `agent` | table of `<command>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps agent and agent-gate steps by `agent.command[0]` exactly as written (a step naming an agent counts against the harness of its agent's pinned `llm` row, or of its first row), not its base name: `["npx", "claude-agent-acp"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent."/usr/bin/claude-agent-acp"]`. |
+| `agent` | table of `<command>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps agent and agent-gate steps by `agent.command[0]` exactly as written, not its base name: `["npx", "claude-agent-acp"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent."/usr/bin/claude-agent-acp"]`. |
 | `shell` | [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps shell and shell-gate steps. |
 | `decision-model` | table of `<provider>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps decision-model steps by the provider of the first `llm` row of their decision model. Each key must be `jev`. |
 

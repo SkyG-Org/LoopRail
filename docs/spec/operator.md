@@ -15,7 +15,7 @@ Written as `[operator]`. The run's operator: the agent it runs on, a brief added
 | `enabled` | true or false |  | [0.3.0](proposals/0025.md) | `false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out. |
 | `agent` | [agent](agents.md#agent-fields) | yes | [0.3.0](proposals/0025.md) | The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = "<name>" }`, a named agent, which then counts as used. One agent runs every turn. |
 | `brief` | string |  | [0.3.0](proposals/0025.md) | The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is. |
-| `stuck_after` | string |  | [0.3.0](proposals/0025.md) | How long a running step may go without an event before the operator checks on it: a duration such as `30m` or `2h`, more than zero. Unset, it is `30m`. A duration is a number and a unit, `ns`, `us`, `ms`, `s`, `m` or `h`, or several, as `1h30m`, and more than zero. Empty is the same as unset. |
+| `stuck_after` | string |  | [0.3.0](proposals/0025.md) | How long a running step may go without an event before the operator checks on it: a duration such as `30m` or `2h`, more than zero. Unset, it is `30m`. A duration is more than zero, as `30s` or `1h30m`, in `ns`, `us`, `ms`, `s`, `m` or `h`. Empty means unset. |
 | `budget` | [operator budget](#operator-budget-fields) |  | [0.3.0](proposals/0025.md) | Caps on one turn of the operator. See [Operator budget fields](#operator-budget-fields). |
 
 ### Operator budget fields

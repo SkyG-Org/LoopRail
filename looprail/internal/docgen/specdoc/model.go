@@ -145,7 +145,7 @@ func (m *model) object(t reflect.Type, name, where string) map[string]any {
 		r.Rules = append(schemaRules(f.Schema), f.Rules...)
 		if f.Blank {
 			blank(s)
-			r.Rules = append(r.Rules, "Empty is the same as unset.")
+			r.Rules = append(r.Rules, "Empty means unset.")
 		}
 		if len(f.Elem) > 0 {
 			r.Rules = append(r.Rules, prefixRules("Each entry: ", schemaRules(f.Elem))...)
