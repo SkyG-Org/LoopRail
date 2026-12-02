@@ -16,20 +16,20 @@ The `report` string is empty for `passed`, holds the first failure for `flaky` (
 What runs them:
 
 - The [Git hooks](#git-hooks) run the fast checks at each commit, and the rest with the affected tests at each push.
-- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a tracked file or leaves an untracked one, which also covers stale and missing generated files.
+- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a tracked file or leaves an untracked one. That also covers stale and missing generated files.
 - An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
 
 Checks change nothing. To fix what they find (review the result yourself):
 
 - `looprail-dev auto-fix all` runs every fixer of the auto-fix registry, in `nix/dev/looprail-dev/autofix.nu`. Each rewrites files so the check it names passes:
 
-  | Fixer        | Runs                                | Group | Check it fixes |
-  | ------------ | ----------------------------------- | ----- | -------------- |
-  | `go-format`  | `gofmt -w .` in `looprail/`         | `go`  | `go-format`    |
-  | `tidy`       | `go mod tidy` in `looprail/`        | `go`  | `tidy`         |
-  | `toml-format` | `tombi format --offline` on the TOML files | `go` | `toml-format` |
-  | `generated`  | `looprail-dev gen`                  | `go`  | `generated`    |
-  | `nix-format` | `nixpkgs-fmt` on the Nix files      | `nix` | `nix-format`   |
+  | Fixer         | Runs                                       | Group | Check it fixes |
+  | ------------- | ------------------------------------------ | ----- | -------------- |
+  | `go-format`   | `gofmt -w .` in `looprail/`                | `go`  | `go-format`    |
+  | `tidy`        | `go mod tidy` in `looprail/`               | `go`  | `tidy`         |
+  | `toml-format` | `tombi format --offline` on the TOML files | `go`  | `toml-format`  |
+  | `generated`   | `looprail-dev gen`                         | `go`  | `generated`    |
+  | `nix-format`  | `nixpkgs-fmt` on the Nix files             | `nix` | `nix-format`   |
 
   The Go group formats TOML before the generator copies the examples into Markdown.
 
@@ -38,49 +38,71 @@ Checks change nothing. To fix what they find (review the result yourself):
 
 A new fixer is one more registry entry and its completion. The `tooling` check fails when a fixer names a check that does not exist.
 
-| Name          | What runs                                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `conflicts`   | Fails on an unmerged file, or a tracked or untracked line starting with `<<<<<<<` or `>>>>>>>`                     |
-| `docs`        | Fails on a tracked Markdown file over 300 lines that is not on the check's list of files let off. Also reports, on stderr and in its log, a table cell over 300 characters, a sentence over 50 words or a line that is not a table row over 600 characters in any Markdown file, with no file let off and fenced code blocks skipped; the report never fails the check |
-| `lrp`         | Compares the checkout, untracked files included, with its merge-base with origin/main (origin/main itself during a merge), and passes on main. A change to the format, which is a change to `looprail.schema.json` other than its descriptions or an `"additionalProperties": true`, which JSON Schema assumes when it is missing, to `internal/spec/since.go` other than its comments, or to the rule ids of the rule pages, fails unless it adds a new LRP under `internal/spec/lrp/proposals/` and bumps `spec.Version`, and that LRP's `since` is the new version. The rule pages are each Markdown page but README.md under `docs/spec/rules/` and `docs/LRPS/rules/`, whose rule ids it compares as one set. An id added or removed is a format change named with its page, and an id on two pages counts as added. A page moved, renamed or split, with the same ids overall, is no format change and needs no LRP. A draft LRP the merge-base holds with no `since` counts as new once the change sets its `since`. A bump with no new LRP fails too. It enforces the LRP rule in [AGENTS.md](../../AGENTS.md#behaviour-you-must-not-break). A released migrator is frozen: a file under `internal/spec/migrate/testdata/<version>/` that the merge-base holds fails when it changes or goes and `<version>` is at or below the merge-base's `spec.Version`, so a later change to the loader cannot break the move from an older version. A new file, and any file of a later version, is free. Then it runs the `internal/spec/migrate` tests: each migrator has a guide from the version it moves from, and the guide's steps are its fixes (the same ids, automatic and by-hand marks and order), every fix has a before and an after pair in TOML and JSON under `internal/spec/migrate/testdata/<to>/` that the fix alone turns one into the other, the corpus of past-spec looprails plans migrates with no error (only the lines at the places a change names differ, a second run changes nothing, and once the places left by hand are done the file loads to the same schemas and agents as its hand-moved copy), and the Doc keeps its comments, order and layout |
-| `go-format`   | `gofmt -l`                                                                                                         |
-| `nix-format`  | `nixpkgs-fmt --check` on the Nix files                                                                             |
+| Name          | What runs |
+| ------------- | --------- |
+| `conflicts`   | Fails on an unmerged file, or a tracked or untracked line starting with `<<<<<<<` or `>>>>>>>` |
+| `docs`        | Fails on a Markdown file over 300 lines, tracked or not, unless `docs_long` in `check.nu` lets it off. Also reports, without failing, cells over 300 characters, sentences over 50 words and lines over 600 characters. That report covers every file, on stderr and in its log, and skips fenced code |
+| `lrp`         | Fails on a format change with no new LRP, or on a change to a released migrator's test data. Then it runs the `internal/spec/migrate` tests. It enforces the LRP rule in [AGENTS.md](../../AGENTS.md#behaviour-you-must-not-break). [The lrp check](#the-lrp-check) has the detail |
+| `go-format`   | `gofmt -l` |
+| `nix-format`  | `nixpkgs-fmt --check` on the Nix files |
 | `toml-format` | `tombi format --offline --check` using the repository’s `tombi.toml` |
 | `toml-lint`   | `tombi lint --offline --error-on-warnings` using the same configuration and local Looprail schema, so a warning fails the check |
-| `vet`         | `go vet ./...`                                                                                                     |
-| `staticcheck` | `staticcheck ./...`                                                                                                |
-| `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                        |
-| `parity`      | `internal/front/parity` tests but the replay: every event and field of the `--std` events is consumed or ignored, with a reason, by a consumer `coverage_test.go` declares, `front/model` the first, and the live page's `live-design.js` reads each field of the `design` event the page declares it consumes; every `data-el` of the page's assets has an entry in `internal/front/parity.toml`, with the TUI's pane that shows it or an exemption with a reason, every entry's pane is registered and every registered pane is in an entry (`elements_test.go`); `front/web` and `front/tui` import none of `run/engine`, `run/flow` and `run/operator`, with no exemption left in `layering_test.go`, where one whose import is gone fails; `internal/cli` calls no `runner.Run`, so it runs no looprail in its own process; `front/events` and `front/model` reach nothing under `run/`. The replay and the same-call test run with the tests, as [Front-end parity](#front-end-parity) says |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` and `internal/docgen/guidedoc` tests: `docs/spec/` pages, including the proposals, migrations and changelog pages (stale, missing or extra), schema, PROTOCOL, MCP and telemetry are current; every `docs/examples/` looprail loads, its marked copies in `README.md` and `docs/guide/examples.md` are current (a marker with no end is rejected), and the guide, built in memory since `docs/looprail.html` is not committed, splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules; each line of the quickstart's `--std` sample decodes as an event with no field its type lacks, names a step of `tidy.toml` with one of the five statuses, and the last is a `done` with exit 0 (`quickstart_test.go`); `README.md`'s opener equals the guide's `lead` (`opener_test.go`); and every `docs/guide/glossary.md` anchor is linked from `README.md`, a page of `docs/`, or another page of `docs/guide/`, and every such link names an anchor that exists (`glossary_test.go`). `TestNoTrackedFileHoldsTheRetiredName` also fails when a tracked file holds the project's former name, in any case |
+| `vet`         | `go vet ./...` |
+| `staticcheck` | `staticcheck ./...` |
+| `tidy`        | `go mod tidy -diff`, which rewrites nothing |
+| `parity`      | The `internal/front/parity` tests but the replay: event coverage, element coverage and the import rules. The replay and the same-call test run with the tests. [Front-end parity](#front-end-parity) says what each covers |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` and the `internal/docgen/guidedoc` tests: the pages of `docs/LRPS/` and `docs/reference/`, the schema and the marked copies are current, and the guide holds together. [The generated check](#the-generated-check) has the detail |
 | `format`      | `internal/docgen/specdoc`, `spec`, `spec/lrp`, `spec/rules`, `spec/tmpl` and `spec/schema` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule |
-| `std`         | All `internal/front/std` and `internal/front/events` tests, including wire field coverage, accepted replies and the engine's JSON of a step and a failure, and the `internal/notify` tests: what each event notifies, against the recorded runs of `internal/front/parity/testdata`, the settings, the dispatcher, and the D-Bus sink against a fake notification server on a private `dbus-daemon`, which skips when `dbus-daemon` is not on `PATH` |
-| `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                          |
+| `std`         | The `internal/front/std`, `internal/front/events` and `internal/notify` tests: wire field coverage, accepted replies, the engine's JSON of a step and a failure, and what each recorded event notifies. The D-Bus sink's test starts a private `dbus-daemon`, and skips when it is not on `PATH` |
+| `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree |
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
-| `web`         | Every test in `internal/front/render`, and `TestRender*`, `TestWebServesAWaitingRun`, `TestStatusWebPageDraws*`, `TestStatusWebShowsWhatRunWebShows` and `TestStatusWebShowsAFailureAsRunWebDoes` in `internal/cli`: the `render` scripts and the browser tests' scripts type-check (`tsc --checkJs`, with the page's globals declared in `testdata/globals.d.ts`), the page draws no graph, the page's links land, its markup is balanced and carries every hook the scripts reach for, the page works in headless Chromium (Line view with its on_fail paths, Setup view, step details, the filter, chooser, theme), the live page draws the looprail from a `design` event and follows a faked run in headless Chromium (every element of the web inventory found by its `data-el`, a shell step's whole output, its Line with a `for_each` step's rows, its Setup limits, the run bar's Pause, Resume and Kill, and the operator's note lines, the failure bar and the failure modal with its decision bar, keys and operator column, the shared modal shell (`TestLiveModal`) and In and out on it (`TestLiveIO`), editable fix, Ask Operator view with its ask box and Self-reflect and their Stop, the operator's live work on a failure, its trail, Stop and the swap to the response), Setup hides key values, and the default live page displays recorded questions and failures, and draws the Line and Setup of a run whose looprail file was deleted. Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as [Where code goes](development.md#where-code-goes) says. `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says |
-| `tooling` | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks. |
+| `web`         | Every test in `internal/front/render`, and `TestRender*`, `TestWebServesAWaitingRun`, `TestStatusWebPageDraws*`, `TestStatusWebShowsWhatRunWebShows` and `TestStatusWebShowsAFailureAsRunWebDoes` in `internal/cli`. [The web check](#the-web-check) has the detail |
+| `tooling`     | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks |
 | `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
 
-- The Go checks' packages and `-run` and `-skip` filters come from `nix/dev/go-packages.toml`, read from the checkout every time.
-- A change that moves a Go package updates that file. No need to re-enter `nix develop`.
-- The `tooling` check fails when a path it lists is missing.
-- Go checks run with `-count=1` and a five-minute timeout per package.
-- `acp` calls no paid model and needs no credentials.
+- The Go checks' packages and `-run` and `-skip` filters come from `nix/dev/go-packages.toml`, read from the checkout every time. A change that moves a Go package updates that file, with no need to re-enter `nix develop`. The `tooling` check fails when a path it lists is missing.
+- Go checks run with `-count=1` and a five-minute timeout per package. `acp` calls no paid model and needs no credentials.
+- These checks catch regressions. They do not prove backwards compatibility, or replace reviewing a deliberate format or protocol change. Nor do they enforce design, comment quality, every documentation rule, or deterministic concurrency.
+- Keep the rules in the testing skill. `looprail-dev test affected` can include external integration tests.
 
-These checks catch regressions. They do not:
+## What the larger checks cover
 
-- prove backwards compatibility,
-- replace reviewing a deliberate format or protocol change,
-- enforce design, comment quality, every documentation rule, or deterministic concurrency.
+### The lrp check
 
-Keep the rules in the testing skill.
+- It compares the checkout, untracked files included, with its merge-base with origin/main, or origin/main itself during a merge. It passes on main.
+- A format change is a change to `looprail.schema.json` other than its descriptions or an `"additionalProperties": true`, which JSON Schema assumes when it is missing. A change to `internal/spec/since.go` other than its comments is one too, and so is a change to the rule ids of the rule pages.
+- A format change fails unless it adds a new LRP under `internal/spec/lrp/proposals/` and bumps `spec.Version`, and that LRP's `since` is the new version. A draft LRP the merge-base holds with no `since` counts as new once the change sets its `since`. A bump with no new LRP fails too.
+- The rule ids are compared over all rule pages as one set: each page but `README.md` under `docs/LRPS/rules/`. So a page may be moved, renamed or split with no LRP, while its ids stay the same overall. An id added or removed is a format change named with its page, and an id on two pages counts as added.
+- A released migrator is frozen. A file under `internal/spec/migrate/testdata/<version>/` that the merge-base holds fails when it changes or goes, and `<version>` is at or below the merge-base's `spec.Version`. A new file, and any file of a later version, is free.
+- The `internal/spec/migrate` tests check that each migrator's guide steps are its fixes, with the same ids, marks and order. Each fix has a before and after pair in TOML and JSON, which that fix alone turns one into the other.
+- The corpus of past-spec looprails migrates with no error. Only the lines a change names differ, and a second run changes nothing. Once the places left by hand are done, the file loads to the same schemas and agents as its hand-moved copy. The Doc keeps its comments, order and layout.
 
-`looprail-dev test affected` can include external integration tests.
+### The generated check
+
+- `docs/LRPS/` includes the proposals, migrations and changelog pages, and `docs/reference/` the MCP, protocol and telemetry pages. A page that is stale, missing or extra fails.
+- Every `docs/examples/` looprail loads, and its marked copies in `README.md` and `docs/guide/examples.md` are current. A marker with no end is rejected.
+- The guide is built in memory, since `docs/looprail.html` is not committed. It splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules.
+- `quickstart_test.go`: each line of the quickstart's `--std` sample decodes as an event with no field its type lacks, and names a step of `tidy.toml` with one of the five statuses. The last is a `done` with exit 0.
+- `opener_test.go`: `README.md`'s opener equals the guide's `lead`.
+- `glossary_test.go`: every `docs/guide/glossary.md` anchor is linked from `README.md` or a page of `docs/`, and every such link names an anchor that exists.
+- `TestNoTrackedFileHoldsTheRetiredName` fails when a tracked file holds the project's former name, in any case.
+
+### The web check
+
+- The `render` scripts and the browser tests' scripts type-check with `tsc --checkJs`, with the page's globals declared in `testdata/globals.d.ts`.
+- The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for.
+- In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the theme.
+- The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the run bar's Pause, Resume and Kill.
+- It covers the operator's note lines, trail and live work on a failure, and the failure bar and modal with its decision bar, keys and operator column. It also covers the shared modal shell (`TestLiveModal`), In and out (`TestLiveIO`), an editable fix, and Ask Operator and Self-reflect with their Stop.
+- Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
+- Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as [Where code goes](development.md#where-code-goes) says.
+- `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says.
 
 ## Front-end parity
 
-The web page and the TUI show the same run. Three parts keep them from drifting apart, the first in `looprail-dev check parity`, the others with the tests:
+The web page and the TUI show the same run. The `parity` check covers element coverage, event coverage and the import rules. The replay and the same-call test run with the tests.
 
 | Part | Where | Runs |
 | ---- | ----- | ---- |
@@ -88,10 +110,15 @@ The web page and the TUI show the same run. Three parts keep them from drifting 
 | Same run, same facts | `TestTheSameRunShowsTheSameFacts` in `internal/front/parity/replay_test.go` | With the tests, in headless Chromium: each recorded run of `internal/front/parity/testdata`, replayed into the page through the live prelude and `testdata/live-parity.js` of `front/render`, and into the TUI with `teatest` |
 | Same call | `TestRunAndStatusReachTheirFrontEndsThroughTheSameCall` in `internal/cli/samecall_test.go` | With the tests: `run --web`, `status --web <run-id>` and `status --watch <run-id>` follow one run, and each front end gets the same events from `attachFront`, byte for byte |
 
-- The replay stops while the offer to update the files waits, as its last revision has it, and once it was taken, while each question of the run waits, as its last revision has it, and at the end, with the logs as they stood then. For each element with `facts` in `parity.toml` it compares what the page and the TUI's pane show: the run's state, step names and states, the run and retry each step is on, the for_each items, the open requests, the kind, option ids and shown proposal of an open agent question, the offer to update the files (each file with its counts and the step that runs it, each place left by hand, and its choices), and the failure's choices, and the step runs the trail lists. A difference names the `data-el`, the pane, the fact and the row.
+- Element coverage: every `data-el` of the page's assets has an entry in `parity.toml`, with the TUI's pane that shows it or an exemption with a reason. Every entry's pane is registered, and every registered pane is in an entry.
+- Event coverage: every event and field of `--std` is consumed or ignored, with a reason, by a consumer `coverage_test.go` declares, `front/model` the first. The live page's `live-design.js` reads each field of the `design` event the page says it consumes.
+- Import rules: `front/web` and `front/tui` import none of `run/engine`, `run/flow` and `run/operator`. `layering_test.go` has no exemption left, and one whose import is gone fails. `internal/cli` calls no `runner.Run`, and `front/events` and `front/model` reach nothing under `run/`.
+- The replay stops while the offer to update the files waits, and once it was taken, while each question of the run waits. It stops at the end too, with the logs as they stood then.
+- At each stop, for each element with `facts` in `parity.toml`, it compares what the page and the TUI's pane show. That is the run's state, step names and states, the run and retry each step is on, the for_each items and the open requests. It is also an open agent question's kind, option ids and shown proposal, and the failure's choices and the step runs the trail lists.
+- For the offer to update the files, it compares each file with its counts and the step that runs it, each place left by hand, and its choices. A difference names the `data-el`, the pane, the fact and the row.
 - A recorded run is the folder of any run: copy its `events.jsonl` and its `logs/` into a folder of its own under `internal/front/parity/testdata/`, and the replay picks it up. Replace the paths of the machine it ran on, such as `/home/<you>/...`, with `/w`.
 - The same-call test fails when a command reaches its front end with another function than `attachFront`, in `internal/cli/follow.go`, or is given another front function.
-- The live prelude fakes the server's search of a run's records for every live page scenario, and `TestTheLivePreludeSearchesAsTheServerDoes` in `internal/front/web/fakesearch_test.go` runs that fake under node and asks it and the server's search the same queries over the same records, so the page tests cannot pass against a search the server does not have.
+- The live prelude fakes the server's search of a run's records for every live page scenario. `TestTheLivePreludeSearchesAsTheServerDoes` in `internal/front/web/fakesearch_test.go` runs that fake under node, and asks it and the server's search the same queries over the same records. So the page tests cannot pass against a search the server does not have.
 
 ## Harness contract tests
 
@@ -161,7 +188,7 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 ## Page module tests
 
-`TestPageModulesInNode` in `looprail/internal/front/render` runs `nodetest/*.test.js` with `node --test`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them, which the page loads as `window.looprail*` and Node as a CommonJS module: `live-notes-model.js` (what a note says, where the notes go for a width, the stored toggle), `line-fit.js` (when the Line draws its rows anew) and `live-trail-names.js` (how the trail's jump index names an item).
+`TestPageModulesInNode` in `looprail/internal/front/render` runs `nodetest/*.test.js` with `node --test`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them, which the page loads as `window.looprail*` and Node as a CommonJS module. These are `live-notes-model.js` (what a note says, where the notes go for a width, the stored toggle), `line-fit.js` (when the Line draws its rows anew) and `live-trail-names.js` (how the trail's jump index names an item).
 
 - A missing `node` skips the test, or fails it when `CI` is set.
 - A new pure script goes in the list of that test and in `pageScripts` or, when its name starts with `live`, is carried by the live page on its own.
@@ -181,7 +208,7 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 
 | Area | Not tested | Why it is accepted | What covers part of it |
 | ---- | ---------- | ------------------ | ---------------------- |
-| Platforms | linux arm64 and darwin arm64, which `nix/packages/release-targets.json` ships beside linux amd64. Every job of `.github/workflows/main-checks.yml` runs on the self-hosted NixOS runner, so the tests run on linux amd64 only. `proc_linux.go` and its test are Linux only, and `proc_other.go`, in `internal/run/supervisor`, runs in no test | No runner of another platform | `nix-build` and the `build` job build the package for the current platform; `proc_other.go` is a small file |
+| Platforms | linux arm64 and darwin arm64, which `nix/packages/release-targets.json` ships beside linux amd64. Every job of `main-checks.yml` runs on the self-hosted NixOS runner, so the tests run on linux amd64 only. `proc_other.go`, in `internal/run/supervisor`, runs in no test | No runner of another platform | `nix-build` and the `build` job build the package for the current platform; `proc_other.go` is a small file |
 | System One live calls | `TestLive*` run in no CI job, and no production package imports `systemone` yet | No API key in CI | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
 | The page's JavaScript | Which lines the tests reach in `internal/front/render/assets/js/`; nothing measures it | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep | Headless Chromium tests and `tsc --checkJs`, in the `web` check |
 | Smaller | `nix/packages/install.sh` is run by no test, and the only fuzz target is `FuzzValidate` in `internal/scripting`; the spec loader and `spec/tmpl` have none | A short script, and a loader the format tests already pin | `TestSite*` reads the script's base address; the `format` check's tests of the loader and `spec/tmpl` |
