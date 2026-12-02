@@ -110,7 +110,13 @@ func init() {
 	three := 3
 	register(entry{
 		order: 8, name: "confirm", direction: DirEvent,
-		when: "Before anything runs, only for a new run a person starts with --web or the terminal UI. Never with --std or --detach, for a run an MCP server starts, for one that continues from a checkpoint, or with --yes. The run waits for the confirm reply: start true starts it, false cancels it. A wrong value gets a bad input error, with field an input's name, or models.<agent>, limits.<key> or kinds.<kind>, and the run waits again. It replaces the inputs event: a required input is asked for here.",
+		summary: "Before anything runs, only for a new run a person starts with --web or the terminal UI.",
+		details: []string{
+			"Never with --std or --detach, for a run an MCP server starts, for one that continues from a checkpoint, or with --yes.",
+			"The run waits for the confirm reply: start true starts it, false cancels it.",
+			"A wrong value gets a bad input error, with field an input's name, or models.<agent>, limits.<key> or kinds.<kind>, and the run waits again.",
+			"It replaces the inputs event: a required input is asked for here.",
+		},
 		example: Confirm{Event: "confirm", File: "looprail.toml",
 			Inputs: []ConfirmInput{
 				{Name: "slug", Description: "A short name for the branch.", Schema: map[string]any{"type": "string"}, Value: "fix-login", Source: SourceGiven},
@@ -150,7 +156,8 @@ func init() {
 	})
 	register(entry{
 		order: 5, name: "confirm", direction: DirReply, key: "confirm",
-		when:    "Answers a confirm event: start true starts the run with the choices, false cancels it before any step. An absent input, limit or model keeps what the confirm event showed.",
+		summary: "Answers a confirm event: start true starts the run with the choices, false cancels it before any step.",
+		details: []string{"An absent input, limit or model keeps what the confirm event showed."},
 		example: ConfirmReply{Confirm: &ConfirmChoice{Start: true, Inputs: map[string]any{"slug": "fix-login"}, Models: map[string]*int{"coder": &three}, Limits: map[string]int{"shell": 4}}},
 		fields: map[string]Doc{
 			"confirm":        {Type: "object", What: "The choice."},
