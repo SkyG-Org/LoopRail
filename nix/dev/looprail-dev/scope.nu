@@ -83,10 +83,11 @@ def task-problems [task: any, where: string] {
 # The files looprail-dev gen writes, each with the source to name in its
 # place. A folder ends in /, and counts as every file in it.
 const generated = [
-  { path: "looprail/PROTOCOL.md", source: "the types in looprail/internal/front/std/" }
-  { path: "looprail/MCP.md", source: "looprail/internal/front/mcpserver/" }
+  { path: "docs/reference/protocol/", source: "the types in looprail/internal/front/events/" }
+  { path: "docs/reference/mcp/", source: "looprail/internal/front/mcpserver/catalog.go" }
+  { path: "docs/reference/telemetry.md", source: "looprail/internal/telemetry/events.go and the templates in looprail/internal/docgen/guidedoc/pages/" }
   { path: "looprail/looprail.schema.json", source: "looprail/internal/spec/ and looprail/internal/docgen/specdoc/" }
-  { path: "docs/spec/", source: "looprail/internal/spec/ (the LRPs in looprail/internal/spec/lrp/) and looprail/internal/docgen/specdoc/" }
+  { path: "docs/LRPS/", source: "looprail/internal/spec/ (the LRPs in looprail/internal/spec/lrp/) and looprail/internal/docgen/specdoc/" }
   { path: "docs/looprail.html", source: "the docs it is built from" }
 ]
 

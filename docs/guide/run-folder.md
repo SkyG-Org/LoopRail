@@ -16,7 +16,7 @@ Set it to an absolute path and every project shares the folder.
 
 - `runs` and `statusline` then show all their runs.
 - `runs resume` finds a run's project from its `state.json`. `status --web` needs none: it draws the run from its events.
-- An `mcp` server lists only its own project's runs that left a checkpoint or that a process still runs, [as they ended or run](../../looprail/MCP.md), and reports a run another process runs without controlling it. A global one, with `--global`, lists them all.
+- An `mcp` server lists only its own project's runs that left a checkpoint or that a process still runs, [as they ended or run](../reference/mcp/README.md), and reports a run another process runs without controlling it. A global one, with `--global`, lists them all.
 
 ## What a run folder holds
 
@@ -26,7 +26,7 @@ Set it to an absolute path and every project shares the folder.
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, its `start-state.json` for a looprail with `[state]`, and the run folder of a looprail step. |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
-| `events.jsonl`         | The run's [`--std` events](../../looprail/PROTOCOL.md), one per line, every session's in order. The [runner](#the-runner) appends them and every front end reads them. At 100,000 lines or 10 MiB a file closes and the events go on in `events-0002.jsonl`, and on. |
+| `events.jsonl`         | The run's [`--std` events](../reference/protocol/README.md), one per line, every session's in order. The [runner](#the-runner) appends them and every front end reads them. At 100,000 lines or 10 MiB a file closes and the events go on in `events-0002.jsonl`, and on. |
 | `replies.jsonl`        | The replies to the run, one JSON object per line, each with `from`: the `pid` and `mode` of the process that appended it. Any front end, `answer`, `ask` and `reflect` append to it, and the runner reads it. It is never rotated. |
 | `run.lock`             | Held, with its PID in it, by the runner, from its start to its last event. A reader that finds it free has every line of `events.jsonl`, and a reply appended while it is free has no process to take it. [The runner](#the-runner) says more. |
 | `keep`                 | Keeps the run going once the process that started its runner is gone. [Leaving a run](running.md#leaving-a-run) says who writes it. |
@@ -44,9 +44,9 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 | `usage.json` | The tokens it spent. |
 | `failure-summary.md` | The summary of a failure, when one was written. |
 
-Each run of a shell or shell-gate step writes `outputs`, the file `$LOOPRAIL_OUTPUTS` names, and `state.json`, the run's state as `$LOOPRAIL_STATE` gives it. A shell step also writes `state-updates`, the file `$LOOPRAIL_STATE_UPDATES` names, which looprail empties after each command. [State](../spec/state.md) says what they hold.
+Each run of a shell or shell-gate step writes `outputs`, the file `$LOOPRAIL_OUTPUTS` names, and `state.json`, the run's state as `$LOOPRAIL_STATE` gives it. A shell step also writes `state-updates`, the file `$LOOPRAIL_STATE_UPDATES` names, which looprail empties after each command. [State](../LRPS/state.md) says what they hold.
 
-Each run of a step, and each item's run of a `for_each` step, of a looprail with a `[state]` table also writes `start-state.json`: the [run state](glossary.md#run-state) as that run saw it at its start, as a JSON object. looprail writes it once, before the step starts, and never again, so the `state.json` beside it, which follows the step's own changes, can differ from it. The step's event names it in `start_state`, and a front end reads a step's start state by that pointer, as [The runner](#the-runner) says of every pointer. A looprail with no `[state]` writes none. The [`state` event](../../looprail/PROTOCOL.md#events) is how a front end learns each run's state: it carries the run's whole state at its start and after each change, so [the page's State view](state-view.md) is drawn from events and these files.
+Each run of a step, and each item's run of a `for_each` step, of a looprail with a `[state]` table also writes `start-state.json`: the [run state](glossary.md#run-state) as that run saw it at its start, as a JSON object. looprail writes it once, before the step starts, and never again, so the `state.json` beside it, which follows the step's own changes, can differ from it. The step's event names it in `start_state`, and a front end reads a step's start state by that pointer, as [The runner](#the-runner) says of every pointer. A looprail with no `[state]` writes none. The [`state` event](../reference/protocol/events/state.md) is how a front end learns each run's state: it carries the run's whole state at its start and after each change, so [the page's State view](state-view.md) is drawn from events and these files.
 
 Each run of a shell or shell-gate step also writes `output.log`, the whole output of its commands, stdout and stderr, appended as they write so a front end can follow it while the step runs. The step's event names it, and a front end reads it by that name. A line `$ <command>` comes before each command's output, and a step with `retries` has a line `looprail: attempt <n> of <m>` before each [attempt](glossary.md#attempt), so the file holds every attempt's output in order. The run's secrets are hidden in it as in the logs. A command that failed also has its whole output in the [`output` records](#the-logs) of `logs/`.
 
@@ -91,7 +91,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | `step` | A step event from looprail: its status, tokens and changes. |
 | `question`, `answer` | What looprail asked, and what a human answered. A `question` with `revised` replaces the open one of the same `id`, such as when the operator's response or the choice `fix` reaches it. |
 | `operator` | One thing the operator did. `data.event` is `started`, `note`, `title`, `investigation`, `script`, `proposal`, `gave_up`, `reflect`, `failed`, `queued` for the question of the turns still queued once the run ended, `queue_answer` for its answer (its text says `finish` or `close`, and who gave it; see [When the run ends with turns queued](operator.md#when-the-run-ends-with-turns-queued)), or `fix` for a fix step a person ran, with `edited` when they changed it. |
-| `state` | A change a step made to the run's [state](../spec/state.md), in the log of the step run that made it: `data.op` is `set` or `append`, `data.name` the entry and `data.value` the value set or the entries appended. |
+| `state` | A change a step made to the run's [state](../LRPS/state.md), in the log of the step run that made it: `data.op` is `set` or `append`, `data.name` the entry and `data.value` the value set or the entries appended. |
 | `resolution` | How a failure question a person answered with `retry`, `skip`, `feedback` or `stop` was resolved: the answer, the one the operator recommended, whether they match, and the seconds from the question to the answer and from the failure to the run moving again. |
 | `thought`, `message` | A piece of an agent's thinking or message. |
 | `call`, `result` | A call starting, and ending: an agent's tool, a shell command, an api request or an mcp tool. |
@@ -245,7 +245,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 
 ## Where the temp folders go
 
-A looprail that sets [`config.tmpdirs`](../spec/tmpdirs.md) asks for temp folders of its own. They are not in the run folder, whose path is too long to make a Unix socket in.
+A looprail that sets [`config.tmpdirs`](../LRPS/tmpdirs.md) asks for temp folders of its own. They are not in the run folder, whose path is too long to make a Unix socket in.
 
 - Each run that makes folders gets one folder, `r<digits>`, under `$XDG_CACHE_HOME/looprails`, or `~/.cache/looprails` when `XDG_CACHE_HOME` is unset or not an absolute path. Each name has a numbered folder in it: `~/.cache/looprails/r4262127655/0`. The files stay on disk, not on a tmpfs.
 - Steps see the folders through a short symlink to the run's folder, `lr-<random>`, so each variable is a path such as `/run/user/1000/lr-ab12cd/0`. The link goes in `$XDG_RUNTIME_DIR` when it is an absolute path to an existing folder the user owns, and in `/tmp` otherwise. The kernel resolves the link when a Unix socket is bound, so only the path a step passes has to be short.
