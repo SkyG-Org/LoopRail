@@ -1,6 +1,6 @@
 // Package events holds the --std protocol's lines: one type per event
-// looprail writes and per reply it reads, the table PROTOCOL.md is generated
-// from, and a decoder of one line. The writer (front/std) and every reader
+// looprail writes and per reply it reads, the table the pages of
+// docs/reference/protocol/ are generated from, and a decoder of one line. The writer (front/std) and every reader
 // import it, so they speak one format. It imports nothing under run/: it owns
 // the nested types too.
 //
@@ -31,17 +31,14 @@ const (
 )
 
 // Message is one line of the --std protocol, an event looprail writes or a
-// reply it reads, as PROTOCOL.md shows it.
+// reply it reads, as its page of docs/reference/protocol/ shows it.
 type Message struct {
 	Name      string `json:"name"`
 	Direction string `json:"direction"` // "event" or "reply"
 	// Summary is one sentence on when the line is sent, or what it does;
 	// Details are the facts that follow it.
-	Summary string   `json:"summary"`
-	Details []string `json:"details,omitempty"`
-	// When is Summary followed by Details, joined with spaces, for the
-	// readers that still take one text.
-	When    string         `json:"when"`
+	Summary string         `json:"summary"`
+	Details []string       `json:"details,omitempty"`
 	Example string         `json:"example"`
 	Fields  []MessageField `json:"fields"`
 }
@@ -219,8 +216,7 @@ func (e entry) message() (Message, error) {
 	if len(missing) > 0 {
 		return Message{}, fmt.Errorf("--std %s %s has no description for %s", e.direction, e.name, strings.Join(missing, ", "))
 	}
-	when := strings.Join(append([]string{e.summary}, e.details...), " ")
-	return Message{Name: e.name, Direction: e.direction, Summary: e.summary, Details: slices.Clone(e.details), When: when, Example: pretty(b), Fields: fields}, nil
+	return Message{Name: e.name, Direction: e.direction, Summary: e.summary, Details: slices.Clone(e.details), Example: pretty(b), Fields: fields}, nil
 }
 
 func pretty(b []byte) string {
