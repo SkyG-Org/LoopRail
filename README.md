@@ -108,10 +108,10 @@ The last three are generated from the code. `looprail-dev gen pages` also lays a
 
 ## Working on this repo
 
-| Page                                           | Covers                                                           |
-| ---------------------------------------------- | ---------------------------------------------------------------- |
-| [AGENTS.md](AGENTS.md)                         | The rules an agent follows here                                  |
-| [Development](docs/contributing/development.md)             | The environment, where code goes, code style and generated files |
-| [Repository checks](docs/contributing/checks.md)            | The checks, the contract tests and the Git hooks                 |
-| [The website](docs/contributing/site.md)                    | The landing page, what the site publishes and how it is checked  |
-| [Updating the docs](docs/contributing/updating-docs.md)     | Finding, previewing, checking and committing a docs change       |
+| Page                                                    | Covers                                                           |
+| ------------------------------------------------------- | ---------------------------------------------------------------- |
+| [AGENTS.md](AGENTS.md)                                  | The rules an agent follows here                                  |
+| [Development](docs/contributing/development.md)         | The environment, where code goes, code style and generated files |
+| [Repository checks](docs/contributing/checks.md)        | The checks, the contract tests and the Git hooks                 |
+| [The website](docs/contributing/site.md)                | The landing page, what the site publishes and how it is checked  |
+| [Updating the docs](docs/contributing/updating-docs.md) | Finding, previewing, checking and committing a docs change       |

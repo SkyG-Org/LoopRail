@@ -5,7 +5,7 @@ description: Use when writing, moving or reviewing Go or Nix code in the Looprai
 
 # Writing code in this repo
 
-Read these sections of `docs/development.md` before you write or move code:
+Read these sections of `docs/contributing/development.md` before you write or move code:
 
 | Question                                             | Section                          |
 | ---------------------------------------------------- | -------------------------------- |
