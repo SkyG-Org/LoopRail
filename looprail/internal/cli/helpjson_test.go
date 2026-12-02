@@ -17,13 +17,13 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
-func helpJSONDoc(t *testing.T, args ...string) helpDoc {
+func helpJSONDoc(t *testing.T, args ...string) HelpDoc {
 	t.Helper()
 	code, out, errOut := runCLI(t, append([]string{"help"}, args...)...)
 	if code != 0 || errOut != "" {
 		t.Fatalf("help %v: exit %d, stderr %q", args, code, errOut)
 	}
-	var doc helpDoc
+	var doc HelpDoc
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("help %v: %v\n%s", args, err, out)
 	}
@@ -435,7 +435,7 @@ func TestHelpJSONNamesOneCommand(t *testing.T) {
 		}
 	}
 	run := helpJSONDoc(t, "--json", "run").Commands[0]
-	byName := map[string]flagDoc{}
+	byName := map[string]FlagDoc{}
 	for _, f := range run.Flags {
 		byName[f.Name] = f
 	}
