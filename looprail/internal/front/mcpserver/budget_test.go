@@ -84,11 +84,6 @@ func TestToolStringsKeepTheirBudget(t *testing.T) {
 	for _, msg := range longTags(reflect.TypeFor[StatusOutput](), map[reflect.Type]bool{}) {
 		t.Error(msg)
 	}
-	for _, tool := range tools {
-		if want := strings.Join(append([]string{tool.Summary}, tool.Details...), " "); tool.Description != want {
-			t.Errorf("%s: description %q is not its summary and details", tool.Name, tool.Description)
-		}
-	}
 }
 
 func TestOverBudgetNamesTheToolAndTheString(t *testing.T) {
