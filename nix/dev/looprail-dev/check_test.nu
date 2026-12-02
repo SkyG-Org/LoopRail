@@ -175,6 +175,51 @@ def "test a long Markdown file fails the docs check unless it is let off" [] {
   rm --recursive --force $top
 }
 
+def words [n: int] { 1..$n | each { "word" } | str join " " }
+
+def "test the docs check reports long cells, sentences and lines outside fences, and passes" [] {
+  let top = repo
+  mkdir ($top | path join docs spec rules)
+  # 301 characters, or 299 if the escaped pipe split the cell.
+  let cell = $"(1..99 | each { 'abc' } | str join '')a\\|b"
+  let page = [
+    "# Page"
+    ""
+    $"(words 50). (words 51)! (words 10)."
+    "| Short | Cell |"
+    "| ----- | ---- |"
+    $"| ok |  ($cell)  | (words 51) |"
+    $"(words 30) (1..600 | each { 'x' } | str join '')"
+    "````text"
+    $"(words 60)"
+    "```"
+    "~~~"
+    $"| (1..400 | each { 'y' } | str join '') |"
+    "````"
+    $"Last: (words 52)"
+  ] | str join "\n"
+  $page | save ($top | path join docs guide.md)
+  $"(words 51)\n" | save ($top | path join docs spec rules steps.md)
+  let expected = [
+    { file: "docs/guide.md", line: 3, rule: sentence, size: 51 }
+    { file: "docs/guide.md", line: 6, rule: cell, size: 301 }
+    { file: "docs/guide.md", line: 6, rule: sentence, size: 51 }
+    { file: "docs/guide.md", line: 7, rule: line, size: 750 }
+    { file: "docs/guide.md", line: 14, rule: sentence, size: 53 }
+    { file: "docs/spec/rules/steps.md", line: 1, rule: sentence, size: 51 }
+  ]
+  assert equal (doc-rule-problems $top false) $expected "a trimmed cell keeps its escaped pipe, fences are skipped and no file is let off"
+  assert equal (doc-rule-problems $top true) $expected
+  let cli = $looprail_dev | path join main.nu
+  let run = do { cd $top; ^nu --no-config-file $cli check docs --json | complete }
+  assert equal $run.exit_code 0 "the report never fails the check"
+  assert equal ($run.stdout | from json | get status) passed
+  assert str contains $run.stderr "docs/guide.md:6: cell 301\n"
+  assert str contains $run.stderr "docs/guide.md:7: line 750\n"
+  assert str contains $run.stderr "Prose rules: 1 cells over 300 characters, 4 sentences over 50 words, 1 lines over 600 characters."
+  rm --recursive --force $top
+}
+
 def "test every check has one hook tier and completes" [] {
   let top = ^git rev-parse --show-toplevel | str trim
   let checks = registry
@@ -431,7 +476,7 @@ def "test affected selects everything for the module and flake files and with no
 
 def "test affected selects nothing for a change that reaches no package" [] {
   assert equal (affected [] (affected-reads)) []
-  assert equal (affected [docs/development.md README.md nix/dev/looprail-dev/test.nu] (affected-reads)) []
+  assert equal (affected [docs/contributing/development.md README.md nix/dev/looprail-dev/test.nu] (affected-reads)) []
 }
 
 def "test test affected and race run go test on what the changes of the branch reach" [] {
@@ -590,7 +635,7 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   assert str contains $none "spec.Version in looprail/internal/spec/version.go is still 0.1.0"
   assert str contains $none "No new LRP was added"
   edit $top docs/spec/rules/file.md "<a id" "<a id=\"timeout-range\"></a>**`timeout-range`**: Out of range.\n\n<a id"
-  assert str contains (do $problems) "  docs/spec/rules/file.md"
+  assert str contains (do $problems) "  docs/spec/rules/file.md: rule timeout-range added"
   edit $top looprail/internal/spec/version.go "0.1.0" "0.1.1"
   let lrp = $top | path join looprail/internal/spec/lrp/proposals/0001-timeouts.md
   "---\nlrp: 1\nsince: 0.2.0\n---\n" | save $lrp
@@ -604,6 +649,45 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   ^git -C $top switch -q main
   ^git -C $top merge -q --ff-only feature/x
   assert equal (lrp-problems $top $top false) [] "main passes"
+  rm --recursive --force $top $r.origin
+}
+
+def "test the lrp check compares the rule ids of every rule page, so pages may move, be renamed or split" [] {
+  let r = format-repo
+  let top = $r.top
+  let rule = {|id| $"<a id=\"($id)\"></a>**`($id)`**: The ($id) rule.\n" }
+  $"# Rules\n\n(do $rule name-required)\n(do $rule steps-unique)\n" | save --force ($top | path join docs/spec/rules/file.md)
+  "# Rule groups\n" | save ($top | path join docs/spec/rules/README.md)
+  ^git -C $top add -A
+  ^git -C $top commit -q -m "two rules"
+  ^git -C $top push -q origin feature/x:refs/heads/main
+  ^git -C $top fetch -q origin
+  let problems = {|| lrp-problems $top $top false | str join "\n" }
+  edit $top docs/spec/rules/file.md "The name-required rule." "The name is not set."
+  assert equal (do $problems) "" "a wording edit is no format change"
+  ^git -C $top checkout -q -- docs
+  edit $top docs/spec/rules/file.md "# Rules" $"# Rules\n\n(do $rule timeout-range)"
+  assert str contains (do $problems) "  docs/spec/rules/file.md: rule timeout-range added" "an id added is a format change"
+  ^git -C $top checkout -q -- docs
+  edit $top docs/spec/rules/file.md (do $rule steps-unique) ""
+  assert str contains (do $problems) "  docs/spec/rules/file.md: rule steps-unique removed" "an id removed is a format change"
+  ^git -C $top checkout -q -- docs
+  $"# Names\n\n(do $rule name-required)" | save --force ($top | path join docs/spec/rules/file.md)
+  $"# Steps\n\n(do $rule steps-unique)" | save ($top | path join docs/spec/rules/steps.md)
+  assert equal (do $problems) "" "a page split in two is no format change"
+  $"# Steps\n\n(do $rule steps-unique)\n(do $rule name-required)" | save --force ($top | path join docs/spec/rules/steps.md)
+  assert str contains (do $problems) "docs/spec/rules/file.md, docs/spec/rules/steps.md: rule name-required on 2 pages, was on 1" "an id on two pages is a format change"
+  ^git -C $top checkout -q -- docs
+  rm ($top | path join docs/spec/rules/steps.md)
+  mkdir ($top | path join docs/LRPS)
+  ^git -C $top mv docs/spec/rules docs/LRPS/rules
+  edit $top docs/LRPS/rules/README.md "Rule groups" "The rule groups"
+  assert equal (do $problems) "" "the folder renamed is no format change"
+  ^git -C $top add -A
+  assert equal (lrp-problems $top $top true) [] "nor in the staged index"
+  ^git -C $top mv docs/LRPS/rules/file.md docs/LRPS/rules/names.md
+  edit $top docs/LRPS/rules/names.md (do $rule name-required) ""
+  assert str contains (do $problems) "  docs/spec/rules/file.md: rule name-required removed" "a moved page that drops an id still fails, naming the page it was on"
   rm --recursive --force $top $r.origin
 }
 
@@ -1221,6 +1305,7 @@ def main [] {
     { name: "a check that fails twice writes its failure from the rerun", run: { test a check that fails twice writes its failure from the rerun } }
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
     { name: "a long Markdown file fails the docs check unless it is let off", run: { test a long Markdown file fails the docs check unless it is let off } }
+    { name: "the docs check reports long cells, sentences and lines outside fences, and passes", run: { test the docs check reports long cells, sentences and lines outside fences, and passes } }
     { name: "every check has one hook tier and completes", run: { test every check has one hook tier and completes } }
     { name: "a check with no tier or an unknown one stops the hooks", run: { test a check with no tier or an unknown one stops the hooks } }
     { name: "each hook runs its tier and pre-push the tests, reporting every failure", run: { test each hook runs its tier and pre-push the tests, reporting every failure } }
@@ -1238,6 +1323,7 @@ def main [] {
     { name: "affected selects nothing for a change that reaches no package", run: { test affected selects nothing for a change that reaches no package } }
     { name: "test affected and race run go test on what the changes of the branch reach", run: { test test affected and race run go test on what the changes of the branch reach } }
     { name: "the lrp check needs a new LRP and a bump for a format change", run: { test the lrp check needs a new LRP and a bump for a format change } }
+    { name: "the lrp check compares the rule ids of every rule page, so pages may move, be renamed or split", run: { test the lrp check compares the rule ids of every rule page, so pages may move, be renamed or split } }
     { name: "the lrp check takes a draft LRP that the change implements", run: { test the lrp check takes a draft LRP that the change implements } }
     { name: "the lrp check freezes the test data of a released migrator", run: { test the lrp check freezes the test data of a released migrator } }
     { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }
