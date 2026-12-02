@@ -58,7 +58,7 @@ looprail install --global   # your home directory
 - registers the [MCP](glossary.md#mcp) server.
 - writes the `looprail` skill for each harness below.
 - for Claude Code, also adds a progress hook and a status line ([below](#claude-code)).
-- records an anonymous `install` event, and prints the [telemetry notice](../telemetry.md#the-first-run-notice) on stderr every time, unless `--json` is set.
+- records an anonymous `install` event, and prints the [telemetry notice](../reference/telemetry.md#the-first-run-notice) on stderr every time, unless `--json` is set.
 
 Restart the harness session afterwards. `--dir path` installs into another project, and `--json` prints what was written.
 
@@ -144,4 +144,4 @@ In pi, the extension:
 - A pi command can't call an MCP tool. So `/looprail start`, `resume`, `cancel` and the answer dialog ask the model to make the call.
 - The MCP server is pi's child process. When pi exits, the server stops its runs.
 - Each run keeps its checkpoint, its record of what finished. `/looprail resume <run>` in a new pi session continues it.
-- The server's tools are in the [MCP reference](../../looprail/MCP.md).
+- The server's tools are in the [MCP reference](../reference/mcp/README.md).
