@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -335,6 +336,9 @@ func runIDIn(v any, depth int) string {
 				return runIDIn(inner, depth+1)
 			}
 		}
+		if m := machineLine.FindStringSubmatch(s); m != nil {
+			return m[1]
+		}
 		if m := runLine.FindStringSubmatch(s); m != nil {
 			return m[1]
 		}
@@ -342,8 +346,13 @@ func runIDIn(v any, depth int) string {
 	return ""
 }
 
-// runLine is the first line of a status answer's text, which is all Claude
-// Code gets now that the server leaves the JSON copy out for it.
+// machineLine is the line every status answer carries for a program to
+// read, looprail-run: <id> <state> <done>/<total>. Claude Code gets only
+// the text, as the server leaves the JSON copy out for it.
+var machineLine = regexp.MustCompile(`(?m)^` + mcpserver.MachineLinePrefix + ` (\S+) \S+ \d+/\d+$`)
+
+// runLine is the first line of a status answer's text, which an older
+// server's answer names the run by.
 var runLine = regexp.MustCompile(`(?m)^Run (\S+) \(.*\) is \S+\.$`)
 
 // openQuestions are the run's unanswered questions whose step still runs:

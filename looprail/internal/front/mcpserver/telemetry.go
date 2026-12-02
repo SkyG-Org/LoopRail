@@ -56,7 +56,6 @@ type usage struct {
 type pendingCall struct {
 	name string
 	page string
-	ui   bool
 }
 
 // newUsage starts counting a session, recording every interval until end.
@@ -157,14 +156,13 @@ func clientKey(name string) string {
 
 // request notes a call: a tool call, and the page it reads, wait for its
 // answer to be counted, so a record between the two never splits one call
-// across two events. A resource read is counted at once. ui says whether
-// the App UI layer is on, which makes its events tool one of the server's.
-func (u *usage) request(req *jsonrpc.Request, ui bool) {
+// across two events. A resource read is counted at once.
+func (u *usage) request(req *jsonrpc.Request) {
 	switch req.Method {
 	case "tools/call":
 		name := toolOf(req.Params)
 		u.mu.Lock()
-		u.pending[req.ID] = pendingCall{name: name, page: toolPage(name, req.Params), ui: ui}
+		u.pending[req.ID] = pendingCall{name: name, page: toolPage(name, req.Params)}
 		u.mu.Unlock()
 	case "resources/read":
 		if page := resourcePage(uriOf(req.Params)); page != "" {
@@ -215,7 +213,7 @@ func (u *usage) cancelled(id jsonrpc.ID) {
 // server does not have.
 func (u *usage) toolKey(c pendingCall) string {
 	switch {
-	case slices.Contains(toolNames, c.name), c.ui && c.name == EventsTool:
+	case slices.Contains(toolNames, c.name):
 		return c.name
 	case strings.HasPrefix(c.name, AliasPrefix) && u.aliases.has(c.name):
 		return aliasKey
