@@ -19,10 +19,8 @@ type Tool struct {
 	// description.
 	Summary string   `json:"summary"`
 	Details []string `json:"details,omitempty"`
-	// Description is the summary followed by the details, for the docs.
-	Description string `json:"description"`
-	Example     string `json:"example,omitempty"`
-	Args        []Arg  `json:"args,omitempty"`
+	Example string   `json:"example,omitempty"`
+	Args    []Arg    `json:"args,omitempty"`
 }
 
 // Arg is one argument of a tool, taken from the handler's input struct.
@@ -51,12 +49,6 @@ type toolSpec struct {
 	example string
 	in      any
 	add     func(s *mcp.Server, h *handlers, name, desc string)
-}
-
-// description is the summary followed by the details, the text the docs
-// show; the server sends only the summary.
-func (t toolSpec) description() string {
-	return strings.Join(append([]string{t.summary}, t.details...), " ")
 }
 
 // toolSpecs is the tool list New registers and Catalog documents. The
@@ -268,7 +260,7 @@ func Catalog() ([]Tool, error) {
 				return nil, fmt.Errorf("mcp: %s example: %w", toolNames[i], err)
 			}
 		}
-		out[i] = Tool{Name: toolNames[i], Summary: spec.summary, Details: spec.details, Description: spec.description(), Example: spec.example, Args: args}
+		out[i] = Tool{Name: toolNames[i], Summary: spec.summary, Details: spec.details, Example: spec.example, Args: args}
 	}
 	return out, nil
 }

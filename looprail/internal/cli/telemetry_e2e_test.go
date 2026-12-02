@@ -27,9 +27,9 @@ import (
 )
 
 // The telemetry end-to-end tests run whole commands against every kind of
-// collector, and check the hard rules of docs/telemetry.md: telemetry never
-// blocks, never writes to stdout, never changes an exit code or a stderr,
-// never queues content, and off means off.
+// collector, and check the hard rules of docs/reference/telemetry.md:
+// telemetry never blocks, never writes to stdout, never changes an exit code
+// or a stderr, never queues content, and off means off.
 
 type telemetryCase struct {
 	name     string

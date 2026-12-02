@@ -31,7 +31,7 @@ def watch-pages [steps: list] {
 
 # Regenerate generated files. WHAT is spec, pages or all.
 #
-#   spec   the pages of docs/spec, looprail.schema.json, PROTOCOL.md and MCP.md in looprail/, the tables of docs/telemetry.md, and docs/looprail.html (ignored by Git)
+#   spec   the pages of docs/LRPS, looprail.schema.json, the reference pages of docs/reference (the MCP tools, the --std protocol and telemetry), and docs/looprail.html (ignored by Git)
 #   pages  only docs/looprail.html (ignored by Git; the site build makes it too), the one page with the install guide, the spec and the other generated files
 export def "main gen" [
   what: string = "all"

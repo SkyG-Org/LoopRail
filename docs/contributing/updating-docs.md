@@ -12,7 +12,7 @@ This page covers the rules every doc in this repo follows, and the steps a contr
 - Use tables for lookups and flat bullets for rules. Keep a paragraph to three sentences.
 - Define a term once, in `docs/guide/glossary.md`, and link it there on its first use in a page.
 - Every doc is reachable from the tables in `README.md`.
-- Never edit a generated file by hand: the pages of `docs/spec/`, `looprail.schema.json`, the marked tables of `PROTOCOL.md`, `MCP.md` and `docs/telemetry.md`, and the marked copies of `docs/examples/` files in `README.md` and `docs/guide/examples.md`. Change its source and run `looprail-dev gen`.
+- Never edit a generated file by hand: the pages of `docs/LRPS/` and `docs/reference/`, `looprail.schema.json`, and the marked copies of `docs/examples/` files in `README.md` and `docs/guide/examples.md`. Change its source and run `looprail-dev gen`.
 - State these rules nowhere else.
 
 ## 1. Find the file to edit
@@ -22,8 +22,8 @@ A doc is either hand-written, and you edit it, or generated, and you edit its so
 | The file | Is | Edit |
 | -------- | -- | ---- |
 | `README.md` | Hand-written, except its marked block | The file itself, outside the block between the BEGIN and END `generated file` comments. `looprail-dev gen` copies that block from `docs/examples/tidy/tidy.toml`, so edit that file to change it |
-| `docs/telemetry.md` and `docs/guide/examples.md` | Hand-written, except their marked blocks | The page itself, outside each block between BEGIN and END `generated` comments. Edit the source [Generated files](development.md#generated-files) names for a block to change it |
-| Any file [Generated files](development.md#generated-files) lists as a whole output, such as the pages of `docs/spec/` and the guide page, `docs/looprail.html`, which is not committed | Generated | The source that table names for it |
+| `docs/guide/examples.md` | Hand-written, except its marked blocks | The page itself, outside each block between BEGIN and END `generated` comments. Edit the source [Generated files](development.md#generated-files) names for a block to change it |
+| Any file [Generated files](development.md#generated-files) lists as a whole output, such as the pages of `docs/LRPS/` and `docs/reference/`, or the guide page, `docs/looprail.html`, which is not committed | Generated | The source that table names for it |
 | Any other page of `docs/` | Hand-written | The page itself. Check first that [Generated files](development.md#generated-files) lists no output in it |
 
 - `README.md`, the user docs and the generated pages are also laid out into one page, the guide, so a change to one of them can change that page too.

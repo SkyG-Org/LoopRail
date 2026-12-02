@@ -233,30 +233,35 @@ var commandDetails = map[string]commandDetail{
 	"version": {exits: []exitCode{{0, "Printed."}}},
 }
 
-// The JSON help --json prints. Fields are only ever added.
+// The JSON help --json prints, which HelpDocument returns. Fields are only
+// ever added.
 type (
-	helpDoc struct {
+	HelpDoc struct {
 		SchemaVersion int          `json:"schema_version"`
 		Version       string       `json:"version"`
 		SpecVersion   string       `json:"spec_version"`
-		Commands      []commandDoc `json:"commands"`
+		Commands      []CommandDoc `json:"commands"`
 	}
 
-	commandDoc struct {
-		Name        string        `json:"name"`
-		Group       string        `json:"group"`
-		Summary     string        `json:"summary"`
-		Description string        `json:"description"`
-		Usage       string        `json:"usage"`
-		Arguments   []argumentDoc `json:"arguments"`
-		Flags       []flagDoc     `json:"flags"`
-		ExitCodes   []exitDoc     `json:"exit_codes"`
+	CommandDoc struct {
+		Name    string `json:"name"`
+		Group   string `json:"group"`
+		Summary string `json:"summary"`
+		// Description is the details joined into one paragraph.
+		Description string   `json:"description"`
+		Details     []string `json:"details"`
+		// Example is a call of the command.
+		Example   string        `json:"example"`
+		Usage     string        `json:"usage"`
+		Arguments []ArgumentDoc `json:"arguments"`
+		Flags     []FlagDoc     `json:"flags"`
+		ExitCodes []ExitDoc     `json:"exit_codes"`
 		// JSONOutput is the JSON Schema of what --json prints, and null for
 		// a command with no --json.
 		JSONOutput *jsonschema.Schema `json:"json_output"`
 	}
 
-	argumentDoc struct {
+	ArgumentDoc struct {
 		Name        string   `json:"name"`
 		Required    bool     `json:"required"`
 		Variadic    bool     `json:"variadic"`
@@ -264,7 +269,7 @@ type (
 		Description string   `json:"description"`
 	}
 
-	flagDoc struct {
+	FlagDoc struct {
 		Name string `json:"name"`
 		// Value is the value's type: bool, string or int.
 		Value string `json:"value"`
@@ -285,7 +290,7 @@ type (
 		Deprecated bool     `json:"deprecated"`
 	}
 
-	exitDoc struct {
+	ExitDoc struct {
 		Code    int    `json:"code"`
 		Meaning string `json:"meaning"`
 	}
@@ -302,10 +307,15 @@ func cutJSONFlag(args []string) ([]string, bool) {
 	return rest, len(rest) < len(args)
 }
 
-// helpJSON prints every command, or the one args names, as JSON.
-func helpJSON(ctx context.Context, args []string, stdout io.Writer) int {
-	doc := helpDoc{SchemaVersion: helpSchemaVersion, Version: version, SpecVersion: spec.Version, Commands: []commandDoc{}}
-	name := strings.Join(args, " ")
+// HelpDocument is what help --json prints: every command, in the order of
+// the overview.
+func HelpDocument(ctx context.Context) (HelpDoc, error) {
+	return helpDocument(ctx, "")
+}
+
+// helpDocument holds every command, or only the one name names.
+func helpDocument(ctx context.Context, name string) (HelpDoc, error) {
+	doc := HelpDoc{SchemaVersion: helpSchemaVersion, Version: version, SpecVersion: spec.Version, Commands: []CommandDoc{}}
 	for _, g := range commandGroups {
 		for _, c := range g.commands {
 			if name != "" && c.name != name {
@@ -313,10 +323,20 @@ func helpJSON(ctx context.Context, args []string, stdout io.Writer) int {
 			}
 			d, err := describeCommand(ctx, g.title, c)
 			if err != nil {
-				return printJSON(stdout, helpError{Error: err.Error(), Commands: commandNames()}, 1)
+				return doc, err
 			}
 			doc.Commands = append(doc.Commands, d)
 		}
+	}
+	return doc, nil
+}
+
+// helpJSON prints every command, or the one args names, as JSON.
+func helpJSON(ctx context.Context, args []string, stdout io.Writer) int {
+	name := strings.Join(args, " ")
+	doc, err := helpDocument(ctx, name)
+	if err != nil {
+		return printJSON(stdout, helpError{Error: err.Error(), Commands: commandNames()}, 1)
 	}
 	if len(doc.Commands) == 0 {
 		return printJSON(stdout, helpError{Error: fmt.Sprintf("%q is not a command", name), Commands: commandNames()}, 2)
@@ -373,27 +393,29 @@ func commandFlags(ctx context.Context, name string) *flag.FlagSet {
 	return sink.fs
 }
 
-func describeCommand(ctx context.Context, group string, c command) (commandDoc, error) {
+func describeCommand(ctx context.Context, group string, c command) (CommandDoc, error) {
 	detail := commandDetails[c.name]
 	fs := commandFlags(ctx, c.name)
-	d := commandDoc{
+	d := CommandDoc{
 		Name:        c.name,
 		Group:       group,
 		Summary:     c.summary,
-		Description: c.about,
+		Description: strings.Join(c.details, " "),
+		Details:     nonNil(c.details),
+		Example:     c.example,
 		Usage:       usageLine(c, fs != nil && hasFlags(fs), lipgloss.NewStyle()),
-		Arguments:   []argumentDoc{},
-		Flags:       []flagDoc{},
-		ExitCodes:   []exitDoc{},
+		Arguments:   []ArgumentDoc{},
+		Flags:       []FlagDoc{},
+		ExitCodes:   []ExitDoc{},
 	}
 	for _, a := range detail.arguments {
-		d.Arguments = append(d.Arguments, argumentDoc{Name: a.name, Required: a.required, Variadic: a.variadic, Choices: nonNil(a.choices), Description: a.about})
+		d.Arguments = append(d.Arguments, ArgumentDoc{Name: a.name, Required: a.required, Variadic: a.variadic, Choices: nonNil(a.choices), Description: a.about})
 	}
 	if fs != nil {
 		fs.VisitAll(func(f *flag.Flag) { d.Flags = append(d.Flags, describeFlag(f, detail)) })
 	}
 	for _, e := range detail.exits {
-		d.ExitCodes = append(d.ExitCodes, exitDoc{Code: e.code, Meaning: e.meaning})
+		d.ExitCodes = append(d.ExitCodes, ExitDoc{Code: e.code, Meaning: e.meaning})
 	}
 	if detail.output != nil {
 		s, err := detail.output()
@@ -407,7 +429,7 @@ func describeCommand(ctx context.Context, group string, c command) (commandDoc, 
 	return d, nil
 }
 
-func describeFlag(f *flag.Flag, detail commandDetail) flagDoc {
+func describeFlag(f *flag.Flag, detail commandDetail) FlagDoc {
 	valueName, text := flagUsage(f)
 	typ, def := flagValue(f)
 	names := []string{valueName}
@@ -431,7 +453,7 @@ func describeFlag(f *flag.Flag, detail commandDetail) flagDoc {
 	for _, r := range detail.requires[f.Name] {
 		requires = append(requires, "--"+r)
 	}
-	return flagDoc{
+	return FlagDoc{
 		Name:          "--" + f.Name,
 		Value:         typ,
 		ValueName:     valueName,

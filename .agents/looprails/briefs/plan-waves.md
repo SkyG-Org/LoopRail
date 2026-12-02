@@ -21,7 +21,7 @@ Then keep the tasks of a wave apart, since an overlap costs a merge conflict and
 - **Group by code area.** Give each task of a wave one code area to own: a package or a folder. Name it in `files` as a folder ending in `/`, such as `looprail/internal/front/std/`, rather than file by file, so its tests and helpers are covered. Two tasks that need the same package go in one task, or in successive waves, the later one building on the earlier.
 - **Name every other file a task changes,** not only the obvious one: the shared files a feature in that area always edits (one page's scripts and styles, a registry, a list of commands). Two tasks of one wave never name the same file, or a file in a folder the other names.
 - **Shared docs belong to one task.** Docs that many tasks make stale (`docs/guide/glossary.md`, `docs/guide/run-folder.md`, `README.md` and the like) go to one docs task in the last wave, and no other task names them. Shared test files the same way: a task that adds tests in another task's package adds them in a new test file of its own, which it names.
-- **Generated files** (`docs/spec/`, `looprail/looprail.schema.json`, `looprail/PROTOCOL.md`, `looprail/MCP.md`) belong to the task that changes their source: name the source, never the generated file. A plan that names one is sent back.
+- **Generated files** (`docs/LRPS/`, `docs/reference/`, `looprail/looprail.schema.json`) belong to the task that changes their source: name the source, never the generated file. A plan that names one is sent back.
 - When two tasks' files overlap, put them in successive waves or merge them into one task when they are small or have to land together. Say in the plan's `summary` which tasks overlapped, on what, and why you chose successive waves or one task.
 
 ## The plan
@@ -53,9 +53,24 @@ The plan's title and summary are the ones you end with.
 
 - `number` counts the waves from 1 in order, and `id` is `<wave>.<task>`.
 - `type` is `feature`, `bug` or `chore`, and becomes the task's issue label and type.
-- `area` is what the task is about, and becomes its issue's `area: <area>` label: `engine` (the run engine and flow), `spec` (the file format, load rules and LRPs), `cli` (the `looprail` command line), `web` (render and the web pages), `mcp` (the MCP server), `agents` (harnesses and providers), `install` (`looprail install` and its targets), `telemetry`, `docs` (docs only) or `repo-quality` (this repo's dev tooling, CI, checks and looprails). Left out, it is `repo-quality`.
+- `area` is what the task is about, and becomes its issue's `area: <area>` label. Left out, it is `repo-quality`. It is one of these:
+  - `engine`: the run engine and flow.
+  - `spec`: the file format, load rules and LRPs.
+  - `cli`: the `looprail` command line.
+  - `web`: render and the web pages.
+  - `mcp`: the MCP server.
+  - `agents`: harnesses and providers.
+  - `install`: `looprail install` and its targets.
+  - `telemetry`.
+  - `docs`: docs only.
+  - `repo-quality`: this repo's dev tooling, CI, checks and looprails.
 - `category` is `easy` or `hard`, and picks the coder that works on the task when the plan is implemented: `hard` for work that needs design judgement, touches a contract or spans several packages, `easy` for a contained change with an obvious shape. When in doubt, `hard`.
-- `files` is the code area the task owns, as a folder ending in `/` for every file in it, and every other file it creates or changes, as paths from the repo root. It is what keeps the tasks of a wave apart, and each coder is told its own files and those of the other tasks of its wave, so make it complete: a plan with two tasks of one wave whose `files` overlap, or with a generated file in `files`, is sent back. A task that names far more files than the others of its wave gets a warning in the printed plan.
+- `files` is the code area the task owns, as a folder ending in `/` for every file in it, and every other file it creates or changes, as paths from the repo root. It is what keeps the tasks of a wave apart, and each coder is told its own files and those of the other tasks of its wave, so make it complete. A plan with two tasks of one wave whose `files` overlap, or with a generated file in `files`, is sent back. A task that names far more files than the others of its wave gets a warning in the printed plan.
 - `body` is Markdown, written for an agent that has only the issue: use `## Summary`, `## Where`, `## Proposal` and `## Acceptance criteria`.
 
-End with a JSON object holding `title`, one line on what the whole task delivers, `summary`, a few sentences on how the work was split by code area, why the waves are what they are, and which tasks' files overlapped and how that was settled, `waves`, how many waves the plan has, and `tasks`, how many tasks over every wave.
+End with a JSON object holding these fields:
+
+- `title`: one line on what the whole task delivers.
+- `summary`: a few sentences on how the work was split by code area, why the waves are what they are, and which tasks' files overlapped and how that was settled.
+- `waves`: how many waves the plan has.
+- `tasks`: how many tasks over every wave.

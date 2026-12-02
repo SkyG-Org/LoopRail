@@ -1,5 +1,5 @@
 // Package specdoc generates the looprail file spec, the pages of
-// docs/spec, and its JSON Schema from the schema structs in spec, the descriptions in
+// docs/LRPS, and its JSON Schema from the schema structs in spec, the descriptions in
 // fields.go and the examples in examples.go. Every field must be described
 // and every example must load as it says, or the generation fails.
 package specdoc
