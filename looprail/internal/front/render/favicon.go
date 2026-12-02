@@ -21,13 +21,16 @@ var Favicon = dataURL(faviconSVG)
 func (*doc) Favicon() template.URL { return template.URL(Favicon) }
 
 // runIconFiles are the icons the live page shows in its tab while the run
-// goes, waits for a person, passed or failed: the bot's cap and eye, in
-// another outline and colour.
+// goes or waits for a person, and once it passed, failed, was cancelled or
+// was interrupted: the bot's cap and eye, in another outline and colour.
 //
-//go:embed assets/running.svg assets/waiting.svg assets/passed.svg assets/failed.svg
+//go:embed assets/running.svg assets/waiting.svg assets/passed.svg assets/failed.svg assets/cancelled.svg assets/interrupted.svg
 var runIconFiles embed.FS
 
-// runIcons are the four run icons by name, as data URLs.
+// runIconNames are the run icons, by name.
+var runIconNames = []string{"running", "waiting", "passed", "failed", "cancelled", "interrupted"}
+
+// runIcons are the run icons by name, as data URLs.
 var runIcons = loadRunIcons()
 
 // runIconsJS hands the live page its run icons, as window.looprailIcons,
@@ -42,7 +45,7 @@ var runIconsJS = func() string {
 
 func loadRunIcons() map[string]string {
 	icons := map[string]string{}
-	for _, name := range []string{"running", "waiting", "passed", "failed"} {
+	for _, name := range runIconNames {
 		b, err := runIconFiles.ReadFile("assets/" + name + ".svg")
 		if err != nil {
 			panic(err)

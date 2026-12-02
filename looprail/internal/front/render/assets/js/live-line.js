@@ -81,7 +81,7 @@ window.LooprailKit.ready(function () {
     var time = v && v.started ? L.elapsed(v.started, v.finished) : '';
     var rows = it.hasAttribute('data-foreach');
     var note = (back ? ['sent the run back'] : []).concat(notes(path, rows), rows ? [] : inside(path) || []).join(' · ');
-    var can = answerable(path), label = can ? answerLabel(path) : '', sig = cls + '|' + time + '|' + note + '|' + label;
+    var can = answerable(path), label = can ? answerLabel(path) : '', sig = cls + '|' + (st ? L.says(st) : '') + '|' + time + '|' + note + '|' + label;
     if (it.dataset.live === sig) return false;
     it.dataset.live = sig;
     it.className = cls;
