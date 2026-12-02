@@ -52,4 +52,4 @@ Run these in order, inside `nix develop`:
 Commit the source you edited and every file `looprail-dev gen` rewrote, together in one change. A source committed without its output, or output without its source, fails `looprail-dev gen --check` for the next person.
 
 - `git status` after `looprail-dev gen` lists what it rewrote. It never lists `docs/looprail.html`, which is not committed.
-- "Git" in the [`direct-persona` skill](../.agents/skills/direct-persona/SKILL.md) says where to commit and how to push.
+- "Git" in the [`direct-persona` skill](../../.agents/skills/direct-persona/SKILL.md) says where to commit and how to push.
