@@ -10,17 +10,17 @@ Tired of agents skipping steps, babysitting CI, or ignoring failed checks? Loopr
 
 Looprails are what skills should have always been. A **controlled workflow process** that confines agents to what they do best, while providing gates that each agent has to abide by.
 
-A skill is a file of instructions an agent tries to follow. On a long task the model picks the order and the checks, and can quietly skip one. looprail puts that structure in a file a program runs. New here? Start with [Your first looprail](docs/quickstart.md), and look words up in the [glossary](docs/glossary.md).
+A skill is a file of instructions an agent tries to follow. On a long task the model picks the order and the checks, and can quietly skip one. looprail puts that structure in a file a program runs. New here? Start with [Your first looprail](docs/guide/quickstart.md), and look words up in the [glossary](docs/guide/glossary.md).
 
 The file decides the order: what runs first, which command must pass, how many times a fix may loop, and when to ask a person. Agents do the judgment: writing the code, reviewing it, and deciding what a finding means.
 
-One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through [MCP](docs/glossary.md#mcp) tools. A run is a background process, and each of these is a front end attached to it: you can leave one, or attach another with `looprail status`, while the run goes on. A run records what finished, its [checkpoint](docs/glossary.md#checkpoint), so an interrupted run continues where it stopped. An optional [operator](docs/glossary.md#operator) watches with you and investigates what fails.
+One file runs four ways: in a terminal, in a browser, from a program over JSON lines, or from an agent through [MCP](docs/guide/glossary.md#mcp) tools. A run is a background process, and each of these is a front end attached to it: you can leave one, or attach another with `looprail status`, while the run goes on. A run records what finished, its [checkpoint](docs/guide/glossary.md#checkpoint), so an interrupted run continues where it stopped. An optional [operator](docs/guide/glossary.md#operator) watches with you and investigates what fails.
 
 The file spec is human and agent readable. You don't need a PHD to understand what is happening.
 
 ## How a looprail runs
 
-A complete [looprail](docs/glossary.md#looprail) is one TOML file. This one, [`docs/examples/tidy/tidy.toml`](docs/examples/tidy/tidy.toml), formats a folder, then has an agent check the result. The agent is a named one, `checker`, and its prompt is its [brief](docs/glossary.md#brief), `briefs/check.md`, which asks for a verdict of `clean` or `dirty`.
+A complete [looprail](docs/guide/glossary.md#looprail) is one TOML file. This one, [`docs/examples/tidy/tidy.toml`](docs/examples/tidy/tidy.toml), formats a folder, then has an agent check the result. The agent is a named one, `checker`, and its prompt is its [brief](docs/guide/glossary.md#brief), `briefs/check.md`, which asks for a verdict of `clean` or `dirty`.
 
 <!-- BEGIN generated file docs/examples/tidy/tidy.toml -->
 ```toml
@@ -56,22 +56,22 @@ accept = "clean"
 <!-- END generated file docs/examples/tidy/tidy.toml -->
 
 - The file lists its inputs, each with a type. A run asks for any that are missing and checks them all before anything runs.
-- Each step has a kind. [`needs`](docs/glossary.md#needs) names the steps it waits for, and that sets the order, not the position in the file.
-- A step can declare outputs. Later steps read them in templates, in [`when`](docs/glossary.md#when), and in [`for_each`](docs/glossary.md#for_each), which runs a step once per list item.
-- A [gate](docs/glossary.md#gate) passes or rejects. A rejected gate can send the run back to an earlier step with [`on_fail`](docs/glossary.md#on_fail), up to `max_loops` times.
-- An agent step runs on a [named agent](docs/glossary.md#named-agent), an `[agents.<name>]` table. Its [lifetime](docs/glossary.md#lifetime) can keep one session across steps, and its `llm` rows are models in order: when one hits a usage limit, the next takes over.
-- A shell or API step can cap each [attempt](docs/glossary.md#attempt) with `timeout`, and run again by itself with `retries`, before `on_fail` or a person hears of it.
-- A file's `[state]` holds [run state](docs/glossary.md#run-state): typed values every step reads, agents and shell steps change, and any step's `state_update` sets from its outputs, for the whole run.
-- A file's `[operator]` adds the [operator](docs/glossary.md#operator), an agent that watches the run, investigates each failure and proposes a fix. It proposes; a person decides.
+- Each step has a kind. [`needs`](docs/guide/glossary.md#needs) names the steps it waits for, and that sets the order, not the position in the file.
+- A step can declare outputs. Later steps read them in templates, in [`when`](docs/guide/glossary.md#when), and in [`for_each`](docs/guide/glossary.md#for_each), which runs a step once per list item.
+- A [gate](docs/guide/glossary.md#gate) passes or rejects. A rejected gate can send the run back to an earlier step with [`on_fail`](docs/guide/glossary.md#on_fail), up to `max_loops` times.
+- An agent step runs on a [named agent](docs/guide/glossary.md#named-agent), an `[agents.<name>]` table. Its [lifetime](docs/guide/glossary.md#lifetime) can keep one session across steps, and its `llm` rows are models in order: when one hits a usage limit, the next takes over.
+- A shell or API step can cap each [attempt](docs/guide/glossary.md#attempt) with `timeout`, and run again by itself with `retries`, before `on_fail` or a person hears of it.
+- A file's `[state]` holds [run state](docs/guide/glossary.md#run-state): typed values every step reads, agents and shell steps change, and any step's `state_update` sets from its outputs, for the whole run.
+- A file's `[operator]` adds the [operator](docs/guide/glossary.md#operator), an agent that watches the run, investigates each failure and proposes a fix. It proposes; a person decides.
 
-[Your first looprail](docs/quickstart.md) runs this file and shows what it prints. The [glossary](docs/glossary.md) defines every term these pages use.
+[Your first looprail](docs/guide/quickstart.md) runs this file and shows what it prints. The [glossary](docs/guide/glossary.md) defines every term these pages use.
 
 ## Getting started
 
 | To                                 | Use                                                              |
 | ---------------------------------- | ---------------------------------------------------------------- |
-| Install looprail                   | The [install guide](docs/looprail-install.md)                    |
-| Run a first looprail, step by step | [Your first looprail](docs/quickstart.md)                        |
+| Install looprail                   | The [install guide](docs/guide/looprail-install.md)                    |
+| Run a first looprail, step by step | [Your first looprail](docs/guide/quickstart.md)                        |
 | Run a looprail, asked how to watch it | `looprail run tidy.toml`                                      |
 | Watch and answer it in a browser   | `looprail run --web tidy.toml`, the default at the prompt        |
 | Watch and answer it in a terminal  | `looprail run --tui tidy.toml`                                   |
@@ -85,19 +85,20 @@ accept = "clean"
 
 | Page                                            | Covers                                                                                                                |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| [Your first looprail](docs/quickstart.md)       | Checking and running one small looprail, in a terminal and with `--std`                                               |
-| [Glossary](docs/glossary.md)                    | Every term the docs use, defined once, with where the spec sets it out                                                |
-| [Worked examples](docs/examples.md)             | The looprails in `docs/examples/`, what they print, and how they fail                                                 |
-| [Installing looprail](docs/looprail-install.md) | Getting the binary, and wiring it into Claude Code, Codex, Grok, goose and pi                                         |
-| [Setting up agents](docs/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose and others                        |
-| [Agent questions](docs/agent-questions.md)      | The `ask_human` tool an agent step asks a person with, what it returns, and what its wait means for the run           |
-| [Running a looprail](docs/running.md)           | The ways to run one, answering it, and changing a step for one run                                                    |
-| [Notifications](docs/notifications.md)            | The desktop notifications a run sends when it needs a person, fails or ends, and how to turn them off                 |
-| [The `--web` server](docs/web-server.md)        | The routes of the `--web` page's server, the replies and content its page sends and reads, and the page before the file loads |
+| [Your first looprail](docs/guide/quickstart.md)       | Checking and running one small looprail, in a terminal and with `--std`                                               |
+| [Glossary](docs/guide/glossary.md)                    | Every term the docs use, defined once, with where the spec sets it out                                                |
+| [Worked examples](docs/guide/examples.md)             | The looprails in `docs/examples/`, what they print, and how they fail                                                 |
+| [Installing looprail](docs/guide/looprail-install.md) | Getting the binary, and wiring it into Claude Code, Codex, Grok, goose and pi                                         |
+| [Setting up agents](docs/guide/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose and others                        |
+| [Agent questions](docs/guide/agent-questions.md)      | The `ask_human` tool an agent step asks a person with, what it returns, and what its wait means for the run           |
+| [Running a looprail](docs/guide/running.md)           | The ways to run one, in a terminal, in a browser or from an agent, and leaving and confirming a run                   |
+| [Run control](docs/guide/run-control.md)              | Answering a failure, changing a step for one run, the limits across runs and agent steps during a run                 |
+| [Notifications](docs/guide/notifications.md)            | The desktop notifications a run sends when it needs a person, fails or ends, and how to turn them off                 |
+| [The `--web` server](docs/guide/web-server.md)        | The routes of the `--web` page's server, the replies and content its page sends and reads, and the page before the file loads |
 | [Command line](docs/cli.md)                     | Every command, its arguments and its exit codes                                                                       |
-| [The State view](docs/state-view.md)            | What the live page shows of a run's state: the State view, the chips on the Line and the State part of In and out |
-| [The operator](docs/operator.md)                | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |
-| [The run folder](docs/run-folder.md)            | What a run leaves on disk, checkpoints, and watching or resuming a run                                                |
+| [The State view](docs/guide/state-view.md)            | What the live page shows of a run's state: the State view, the chips on the Line and the State part of In and out |
+| [The operator](docs/guide/operator.md)                | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |
+| [The run folder](docs/guide/run-folder.md)            | What a run leaves on disk, checkpoints, and watching or resuming a run                                                |
 | [Telemetry](docs/telemetry.md)                  | The anonymous usage events, how to turn them off, and what is never sent                                              |
 | [File format](docs/spec/README.md)              | The looprail file, with a page per subject, step kind and rule group                                                  |
 | [MCP.md](looprail/MCP.md)                       | The MCP server: tools, arguments, states and resources                                                                |
