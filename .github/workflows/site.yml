@@ -4,7 +4,7 @@ name: site
 # or the look it copies, on main, and by hand: the HTML validates, and
 # screenshots at 1200 and 375 px, light and dark, are kept as an artifact so a
 # palette or layout change can be seen on the pull request. The page's own
-# behaviour is TestSite* in the web check. docs/site.md describes it.
+# behaviour is TestSite* in the web check. docs/contributing/site.md describes it.
 on:
   pull_request:
     paths:
