@@ -175,6 +175,10 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - Each looprail is also its own tool, [`looprail_<name>`](../looprail/MCP.md#looprail-tools).
 - A client that declares them gets two [optional layers](../looprail/MCP.md#optional-layers): runs as tasks, and two HTML apps.
 
+## Desktop notifications
+
+On Linux, a run notifies the desktop when it needs a person, fails or ends, on by default, however it was started. Each notification says how the run was started (`started with --detach`, `--web`, `--tui` or `--std`) and names its run id, its folder and `looprail status <run id>`, but not the question or the error. Answering a question closes its notification, and only a run started with `--web` opens its page on a click. `looprail notify off`, `LOOPRAIL_NOTIFY=off` or `run --no-notify` turns them off, and with no session bus nothing is sent. [Notifications](notifications.md) covers the events, the settings and detail.
+
 ## Answering a failure
 
 When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "agent"` handles it, the run asks a person, the default [failover](glossary.md#failover). The rules are in [Failure](spec/failure.md). This section is how each front end shows the question and takes the answer.
@@ -249,8 +253,7 @@ All runs in your home share a limit per step kind, whoever started them, counted
 | `mcp`                   | 50         |
 | `api`, `decision-model` | 50         |
 
-- A step whose kind is full waits for a slot and says so on stderr.
-- No run is refused for the number of runs.
+- A step whose kind is full waits for a slot and says so on stderr. No run is refused for the number of runs.
 - `--kind-limit kind=N`, repeatable, sets a kind's limit, for `run` and `mcp`.
 - Slots are lock files under `~/.looprail/slots/<kind>/`, so a run that dies gives its slots back.
 
@@ -278,8 +281,7 @@ The last case applies to an error with no `errorKind`, and to a turn with any st
 
 What a step does while a background task runs is in [`agent` steps](spec/kinds/agent.md#background-tasks). On the wire:
 
-- looprail declares the AIR `asyncTasks` capability, as `_meta.jetbrains.air` in the client capabilities.
-- A harness that advertises it back, as claude-agent-acp does, reports what it runs in the background.
+- looprail declares the AIR `asyncTasks` capability, as `_meta.jetbrains.air` in the client capabilities. A harness that advertises it back, as claude-agent-acp does, reports what it runs in the background.
 - While the step waits, the step event's `waiting` says why.
 - The step's `idle_limit` is 1h by default, and may be `unlimited`.
 - looprail does not declare `backgroundSubagents`. So a background subagent still holds `session/prompt` open until it settles.
@@ -293,8 +295,6 @@ Two variables in looprail's own environment limit agent steps. A step's `env` ca
 | `LOOPRAIL_MODELS` | A comma-separated list of the only models agent steps may use. Unset, every model is allowed. |
 | `LOOPRAIL_MCP_SERVERS` | A JSON array of stdio MCP servers every agent session gets, each `{"name", "command", "args", "env"}`. |
 
-- A step on a model that is not listed fails before its harness starts.
-- A step that names no model gets the first on the list.
-- A model a person picks must be on the list too.
-- On a claude-agent-acp row, the list is checked against the versioned id as written, not the alias the session selects.
+- A step on a model that is not listed fails before its harness starts. A step that names no model gets the first on the list.
+- A model a person picks must be on the list too. On a claude-agent-acp row, the list is checked against the versioned id as written, not the alias the session selects.
 - A server's `env` names variables of looprail's environment to pass on, so their values stay out of the array.
