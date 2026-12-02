@@ -41,8 +41,9 @@ A row sets `provider`, `command` or both.
 - A provider is an ACP harness looprail knows, or a `[harnesses.<name>]` of the file: see [Providers](providers.md).
 - `command` replaces the provider's own harness and arguments, and its first word names the agent limit: `agent.<command[0]>`.
 - `model` is the model as the harness names it, not an API model id. A harness that does not offer it fails the row.
-- A claude-agent-acp row may pin a model version: `model = "claude-opus-5-5"`, or `"opus-5-5"`.
-  - The session selects the family's alias, `opus`, and that row's harness alone starts with `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`.
+- A claude-agent-acp row is one with provider `claude` and no `command`, or a `command` that starts `claude-agent-acp`.
+- A claude-agent-acp row may pin a model version with a versioned id, `claude-<family>-<version>` or `<family>-<version>`: `model = "claude-opus-5-5"`, or `"opus-5-5"`.
+  - The session selects the family's alias, `opus`. That row's harness alone starts with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`, here `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`.
   - The other rows of the agent get no Claude variable, and a step's `env` that sets it wins.
   - A family with no alias fails the load.
 
@@ -51,8 +52,14 @@ A row sets `provider`, `command` or both.
 - **Start.** The first llm row that starts, in order.
 - **Config.** The row's `config` options are set on the session as soon as it starts.
 - **Next row.** A model or option the harness does not offer moves on to the next row.
-- **Usage limit.** A usage-limit failure closes the session, marks that row exhausted for the rest of the run, and starts the next row that `LOOPRAIL_MODELS` allows, with the original brief plus the failure and a note that another model stopped at a usage limit. Files on disk remain. Every named agent skips a row whose `provider`, `model`, and `command` (when set) match an exhausted row. A step that finds its live session on an exhausted row closes it and starts the next row, with no usage limit of its own. Switching counts toward neither loops nor `max_retries`. A person's `retry` after a limited failure runs the last limited row again. After the last row, the step fails as `limited` and failover applies.
+- **Usage limit.** A usage-limit failure closes the session and marks that row exhausted for the rest of the run. Files on disk remain.
+  - The next row that `LOOPRAIL_MODELS` allows starts, with the original brief plus the failure and a note that another model stopped at a usage limit.
+  - Every named agent skips a row whose `provider`, `model`, and `command` (when set) match an exhausted row.
+  - A step that finds its live session on an exhausted row closes it and starts the next row, with no usage limit of its own.
+  - Switching counts toward neither loops nor `max_retries`. A person's `retry` after a limited failure runs the last limited row again.
+  - After the last row, the step fails as `limited` and failover applies.
 - **Reuse.** The session lasts the agent's `lifetime` and takes every later prompt, `on_fail` and human retries included. So each prompt names its own step's fields.
+- **Memory.** A session that outlives its step keeps its conversation. An agent that `on_fail` sends back, or a later step that names it, already knows what it did and why.
 - **Failover.** `failover = "agent"` closes the session and starts a new one, which stays. Once every row is exhausted, it starts no session and fails as `limited`.
 - **Failures.** The live session writes a failure's summary and fix, and answers a person's `feedback` and `ask` on a failed gate: see [Failure](failure.md).
 
@@ -62,7 +69,7 @@ Written as `[agents.<name>]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. A session that outlives its step keeps its conversation, so an agent that `on_fail` sends back, or a later step that names it, already knows what it did and why. Must be one of `step`, `item` or `run`. |
+| `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. See [Sessions](#sessions). Must be one of `step`, `item` or `run`. |
 | `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. A row pinned for a run never switches. Must not be empty. |
 
 ### LLM fields
@@ -71,8 +78,8 @@ Written as `[[agents.<name>.llm]]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `provider` | string |  | [0.1.0](proposals/0016.md) | Who runs the model: an ACP harness, a built-in one (`claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`)) or a `[harnesses.<name>]` of the file. With `command`, any name is a label. `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` and `goinfer` are no longer providers: a row that names one fails, unless the file has a `[harnesses]` table of that name or the row sets `command`. Set `provider`, `command` or both. |
-| `model` | string |  | [0.1.0](proposals/0016.md) | The model, as the harness names it. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family `opus`, `sonnet` or `haiku`. A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins. |
+| `provider` | string |  | [0.1.0](proposals/0016.md) | Who runs the model: a built-in ACP harness (`claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`)) or a `[harnesses.<name>]` of the file. With `command`, any name is a label. See [Removed providers](providers.md#removed-providers). |
+| `model` | string |  | [0.1.0](proposals/0016.md) | The model, as the harness names it. A claude-agent-acp row takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id of the family `opus`, `sonnet` or `haiku`, such as `claude-opus-5-5`, which pins it. See [LLM rows](#llm-rows). |
 | `command` | list of strings |  | [0.1.0](proposals/0016.md) | The ACP harness and its arguments, in place of the provider's own. Must not be empty. Each entry: must not be empty. |
 | `config` | table of `<option>` to any value |  | [0.1.0](proposals/0016.md) | Options of the session, such as `effort = "high"`, applied when it starts. A harness that does not offer one fails the session, naming it. Each value is a string, a number, or true or false. |
 

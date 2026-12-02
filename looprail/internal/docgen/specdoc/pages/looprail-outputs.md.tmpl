@@ -4,6 +4,7 @@ A looprail hands values back to the step that runs it through its top-level `[ou
 - **Types.** An output has the type of what `from` references, with its `schema`, so the caller's `when` and `for_each` are checked against it.
 - **Checked twice.** Each `from` is checked when the looprail loads. The caller's references to them are checked once the looprail it runs has loaded too, so an output it does not declare fails at load.
 - **Set when its step passed.** An output whose step was skipped, failed or never ran has no value. A reference to it fails the step that uses it, and in `when` it equals nothing.
+- **From the state.** An output whose `from` is an entry of the state always has the value the run ended with.
 - **A failed looprail** still hands back the outputs its passed steps set. The looprail step fails, and its state shows them.
 
 {% table "looprail-output" %}
