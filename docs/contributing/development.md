@@ -134,7 +134,7 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 
 ## Versioning
 
-A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `2026.12.2+e67c989`, and `YYYY.M.D-dev+<short commit>` for every other build. [`looprail version`](../cli.md#version) prints one, beside the spec version.
+A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `2026.12.2+e67c989`, and `YYYY.M.D-dev+<short commit>` for every other build. [`looprail version`](../reference/cli/version.md) prints one, beside the spec version.
 
 - `nix/packages/version.nix` builds both from the commit's UTC date, without the time or leading zeros, and its short rev, which ends in `-dirty` for an uncommitted tree. `-dev` is a pre-release, so it sorts below the stable version of its date, and the commit is build metadata. `release_test.nu` holds this.
 - There is no release counter: a version without `-dev` is stable, and only a release is stamped with one.
@@ -204,6 +204,7 @@ Run `looprail-dev gen` after a change to the source of a generated file, and com
 
 - Each page of `docs/reference/` is written whole, from its template in `internal/docgen/guidedoc/pages/`. A template holds a page's prose, such as each README's and the telemetry page's, so edit the template to change it.
 - The MCP pages take each tool's summary and details from `internal/front/mcpserver/catalog.go`, its arguments from the `jsonschema` tags of the handler inputs, and the run states from `States()`. The protocol pages take one file per event and per reply of `internal/front/events`, with its summary, details, field descriptions and example. The telemetry page takes the event structs and their `desc` tags, `Envelope` and `ErrorClasses` from `internal/telemetry/events.go`.
+- The command line's index and the page per command take each command's summary, details, arguments, flags and exit codes from `internal/cli`, as `looprail help --json` prints it, from the templates `internal/docgen/guidedoc/pages/cli.md.tmpl` and `command.md.tmpl`.
 - The marked copies show the files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load.
 - `looprail-dev gen pages` writes only `docs/looprail.html`, from the user docs, the diagrams in `assets/diagrams/` and the generated files, laid out by `internal/docgen/guidedoc`. Git ignores it.
 - `lrinfo` renders the guide page's Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. The site's build, `nix build .#looprail-site`, generates the page again, as [The website](site.md) says.
@@ -267,7 +268,7 @@ Update the matching doc in the same change.
 | The format, in a breaking way | Also a migration guide in `internal/spec/lrp/migrations/`, and its migrator in `internal/spec/migrate/` with its test data, as [Proposals in the code](#proposals-in-the-code) lists. The generator fails on a breaking LRP with no guide, and the `lrp` check on a guide with no migrator. |
 | How looprail implements the format: the CLI, the front ends, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals | No LRP. The rows below, and the user doc for the behaviour. |
 | The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files), which write `docs/reference/protocol/` and `docs/reference/mcp/`. No LRP. |
-| A command, its flags or its exit codes | [Command line](../cli.md) |
+| A command, its flags or its exit codes | [Command line](../reference/cli/README.md) |
 | What a run shows or how it is answered | [Running a looprail](../guide/running.md) for the ways to run one and what each shows. [Run control](../guide/run-control.md) for answering a failure, changing a step for one run with `--set`, the limits across runs and agent steps during a run |
 | The run folder, checkpoints, `runs` or `status` | [The run folder](../guide/run-folder.md) |
 | Install or upgrade | [Installing looprail](../guide/looprail-install.md) |
