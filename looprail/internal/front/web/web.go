@@ -183,7 +183,7 @@ type Web struct {
 // with the page's address once the page is drawn.
 func New(addr, token string, ready func(url string)) *Web {
 	w := &Web{
-		token: token, ready: ready, url: "http://" + addr + "/" + token + "/", flushWait: 5 * time.Second,
+		token: token, ready: ready, url: PageURL(addr, token), flushWait: 5 * time.Second,
 		hosts: allowedHosts(addr), steps: map[string]*stepView{}, clients: map[*client]bool{}, sent: map[string]string{},
 		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{}, uploads: map[string][]string{},
 		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
@@ -193,6 +193,10 @@ func New(addr, token string, ready func(url string)) *Web {
 	w.view.run = runView{State: events.RunRunning}
 	return w
 }
+
+// PageURL is the address of the page a server listening on addr serves
+// under token.
+func PageURL(addr, token string) string { return "http://" + addr + "/" + token + "/" }
 
 // URL is the page's address.
 func (w *Web) URL() string { return w.url }

@@ -31,6 +31,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/nixshell"
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -248,6 +249,7 @@ func (s *Supervisor) scan() {
 			r.stepAt(step.Name).Status = step.Status
 			r.stepAt(step.Name).Kind = step.Kind
 		}
+		r.seen = r.mark()
 		found = append(found, r)
 	}
 	slices.SortFunc(found, func(a, b *run) int { return a.started.Compare(b.started) })
@@ -485,10 +487,12 @@ func (s *Supervisor) Resume(ctx context.Context, id string, unattended bool) (St
 	if err := s.spawn(r, Continue, string(inputs), unattended); err != nil {
 		r.state = Failed
 		r.errors = append(r.errors, err.Error())
+		r.bump()
 		s.notify()
 		s.mu.Unlock()
 		return Status{}, err
 	}
+	r.bump()
 	s.notify()
 	since := r.version
 	s.mu.Unlock()
@@ -524,7 +528,7 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) er
 		Env:  append(os.Environ(), EnvKillAfter+"="+s.cfg.KillAfter.String(), telemetry.EnvVia+"="+string(telemetry.ViaMCP)),
 		Attr: childAttr(), Wait: p.wait, Stderr: errW,
 	}
-	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended})
+	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended, Notify: s.notifySettings(r)})
 	if err != nil {
 		errW.Close()
 		lock.Close()
@@ -601,7 +605,7 @@ func (f *follower) Event(raw []byte, line events.Line, err error) {
 	if !waitedFor(line.Value) {
 		return
 	}
-	f.r.version++
+	f.r.bump()
 	f.s.notify()
 }
 
@@ -648,7 +652,7 @@ func (s *Supervisor) exited(r *run, p *proc, waitErr error) {
 		r.errors = append(r.errors, fmt.Sprintf("looprail run ended without a done event: %v", waitErr))
 	}
 	r.proc = nil
-	r.version++
+	r.bump()
 	s.logf("run %s ended %s, exit %d", r.id, r.state, exit)
 	s.notify()
 	close(p.exited)
@@ -936,7 +940,7 @@ func (s *Supervisor) send(ctx context.Context, r *run, kind, id string, a Answer
 			s.mu.Lock()
 			if r.proc == p {
 				r.restore(req, taken)
-				r.version++
+				r.bump()
 				s.notify()
 			}
 			s.mu.Unlock()
@@ -1037,6 +1041,13 @@ func (s *Supervisor) settle(ctx context.Context, r *run, since uint64, wait time
 // ends early when any live run of this server asks for something, or none is
 // live.
 func (s *Supervisor) Status(ctx context.Context, id string, wait time.Duration) ([]Status, error) {
+	return s.StatusUntil(ctx, id, wait, WaitAny)
+}
+
+// StatusUntil is Status whose wait ends only at the change until names:
+// one of the run id alone, which no other run's change wakes, or of any
+// run when id is empty.
+func (s *Supervisor) StatusUntil(ctx context.Context, id string, wait time.Duration, until WaitFor) ([]Status, error) {
 	id, err := s.sync(id)
 	if err != nil {
 		return nil, err
@@ -1050,10 +1061,16 @@ func (s *Supervisor) Status(ctx context.Context, id string, wait time.Duration) 
 		return nil, fmt.Errorf("no run has the id %q", id)
 	}
 	if wait > 0 && !s.settled(id) {
-		ch, poll := s.changed, s.watching(id)
-		s.mu.Unlock()
-		s.waitChange(ctx, ch, timer, poll, id)
-		s.mu.Lock()
+		from, poll := s.marks(id), s.watching(id)
+		for {
+			ch := s.changed
+			s.mu.Unlock()
+			woke := s.waitChange(ctx, ch, timer, poll, id)
+			s.mu.Lock()
+			if !woke || s.woken(id, from, until) {
+				break
+			}
+		}
 	}
 	defer s.mu.Unlock()
 	var out []Status
@@ -1095,21 +1112,22 @@ type Detail struct {
 	Updated time.Time `json:"updated"`
 	// Events are the run's last events, oldest first.
 	Events []json.RawMessage `json:"events"`
+	// Cursor is the number of the last event given, which Events takes as
+	// after to give the events after it.
+	Cursor int `json:"cursor"`
+	// Dropped counts the events after the one asked for that the server no
+	// longer keeps.
+	Dropped int `json:"dropped,omitempty"`
 }
 
 // Detail reports one run with its inputs and its last n events.
 func (s *Supervisor) Detail(id string, n int) (Detail, error) {
-	id, err := s.sync(id)
-	if err != nil {
-		return Detail{}, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	r := s.runs[id]
-	if r == nil {
-		return Detail{}, fmt.Errorf("no run has the id %q", id)
-	}
-	d := Detail{Status: r.status(), Updated: r.changed, Events: slices.Clone(r.events[max(len(r.events)-n, 0):])}
+	return s.Events(id, nil, n)
+}
+
+// detail is r's Detail with no events. It must be called with s.mu held.
+func (r *run) detail() Detail {
+	d := Detail{Status: r.status(), Updated: r.changed}
 	if d.Updated.IsZero() {
 		d.Updated = r.started
 	}
@@ -1118,8 +1136,19 @@ func (s *Supervisor) Detail(id string, n int) (Detail, error) {
 	} else if r.given != "" {
 		json.Unmarshal([]byte(r.given), &d.Inputs)
 	}
-	if d.Events == nil {
-		d.Events = []json.RawMessage{}
+	return d
+}
+
+// notifySettings are the desktop notifications of r's run, resolved as run
+// resolves them with no flag: a run the MCP server starts notifies as one a
+// person starts, and says it was started with --std, as the server drives it
+// over the event stream.
+func (s *Supervisor) notifySettings(r *run) notify.Settings {
+	res, err := notify.Resolve(notify.Flags{})
+	if err != nil {
+		s.logf("run %s: no notifications: %v", r.id, err)
+		return notify.Settings{}
 	}
-	return d, nil
+	res.Started = notify.StartedStd
+	return res.Settings
 }

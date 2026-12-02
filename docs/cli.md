@@ -5,7 +5,7 @@ This page covers every `looprail` command: its arguments, what it prints and its
 ## Commands
 
 ```
-looprail run [--web [--addr address] | --tui | --std [--offer-migrate] | --detach] [--yes] [--unattended] [--migrate] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
+looprail run [--web [--addr address] | --tui | --std [--offer-migrate] | --detach] [--yes] [--unattended] [--migrate] [--notify events | --no-notify] [--continue [--force] [--redo step]... | --fresh] [--limit key=N]... [--kind-limit kind=N]... [--set step|*|@agent key=V,...]... [--set-file path]... [--dir path] [looprail] [inputs-json]
 looprail doctor [--json] [--set step|*|@agent key=V,...]... [--set-file path]... [looprail]
 looprail validate [--json] [--set step|@agent key=V,...]... [--set-file path]... looprail
 looprail migrate [--write] [--to version] [--json] <looprail | folder>
@@ -23,6 +23,7 @@ looprail statusline
 looprail hook post-tool-use
 looprail spec [<page> | --all | --json]
 looprail telemetry <off | on | status | show>
+looprail notify <on [events] | off | detail on|off | status [--json] | test>
 looprail help [--json] [command]
 looprail version
 ```
@@ -35,6 +36,7 @@ looprail version
 | `runs`, `runs resume`, `status` | [The run folder](run-folder.md) |
 | `install`, `statusline`, `hook post-tool-use` | [Installing looprail](looprail-install.md) |
 | `telemetry` | [Telemetry](telemetry.md) |
+| `notify` | [Notifications](notifications.md) |
 | `answer`, `ask`, `reflect`, and the rest | this page |
 
 ## Arguments of run
@@ -46,6 +48,7 @@ Flags and the two arguments can come in any order.
 - `--detach` starts the runner, prints the run id once the run has its folder, and returns, with nothing attached. [Leaving a run](running.md#leaving-a-run) says what it keeps. It attaches nothing, and is exit 2 for a run that needs inputs it was not given.
 - A name is an argument with no folder, no `.toml` or `.json` ending, and no such file in the working directory. If both folders have the name, `run` asks which, and `--std` fails at once.
 - `--web`, `--tui`, `--std` and `--detach` pick the mode, and two are exit 2. With none of them, at a terminal, `run` asks for a mode after the name and before any step or [Nix shell](#the-nix-dev-shell). It asks once, and the shell's run gets the mode as a flag. [Ways to run one](running.md#ways-to-run-one) lists the choices. `--web` and `--tui` first show a new run's [confirmation](running.md#confirming-a-new-run) and wait for a person, so a script that passes either passes `--yes` too; `--std`, `--detach`, `--continue` and an MCP server never ask.
+- `--notify <events>` picks the desktop notifications this run sends, and `--no-notify` sends none, over `LOOPRAIL_NOTIFY` and `looprail notify`. [Notifications](notifications.md) lists the events and what each shows; on Linux they are on by default. An unknown event is exit 2, and on a machine with no session bus `--notify` warns once on stderr and the run goes on.
 - `--unattended` is for a run nobody watches, such as one in CI or cron, in any mode. The run asks nobody, and stops wherever it would wait for a person: a failed step with no `on_fail` to go to, which would ask a person, stops the run with its failure, a `human` step stops it, and an agent's `ask_human` question stops it at that step. A step with `failover = "agent"` is still handed to its agent, and the agent's tool, its description and the note in its prompt are the same as in any run. Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says. Inputs it was not given, and a checkpoint with neither `--continue` nor `--fresh`, are exit 2 rather than a question, and no confirmation is shown. The flag holds for one invocation and is not stored: a continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it. The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
 - A looprail of an older spec major, or one it runs, gets [the offer to update it](#the-offer-to-update) before the confirmation and before any step, as `validate` does. `--web` shows it on the page and `--tui` on its own screen, when stdin is a terminal. With no mode flag, at a terminal, `run` prints it after the name and before the mode prompt, where `u` reads `update the files and start the run`. `c`, or Ctrl-C, changes nothing and is exit 130. With a step left by hand, no step runs: the offer names each place, `u` writes the automatic steps, and the run ends, exit 2. `--std` without `--offer-migrate`, `--detach`, `--yes`, `--unattended`, a run with stdin not a terminal, a run in CI and a run an MCP server starts never ask and never rewrite a file. The run fails, exit 2, and its error names each file, its counts and `looprail migrate --write`. `--yes` confirms the inputs, models and limits only, and never answers the offer. `--migrate` updates the files without asking, in any mode, and starts the run. With a step left by hand it writes nothing and fails, exit 2, naming each place. It does not go with `--continue`: a run does not continue across a major, so `run --continue` and `runs resume` of such a run fail, change nothing, and name `looprail run --fresh`. `--offer-migrate` is for a program that runs a looprail with `--std` for a person who is watching. The run sends the offer as a [`migrate` event](../looprail/PROTOCOL.md#events) before any step and before any `inputs` event, and waits for the `migrate` reply. `{"migrate": {"update": true}}` writes the files, and the same run goes on with them. With a step left by hand, it writes the automatic steps and ends the run, exit 2, naming each place. `{"migrate": {"update": false}}` changes nothing and is exit 130. On a file of the current spec the flag changes nothing. It goes with `--std` only, and not with `--migrate`, `--yes`, `--unattended` or `--continue`, with which the run never asks: each is exit 2. A run an MCP server starts never asks, even with it.
 
@@ -64,12 +67,12 @@ Flags and the two arguments can come in any order.
 | 1    | The session failed.       | A file could not be merged.              | It could not print.                            | A step is left by hand, or a file does not load once updated. |
 | 2    | The invocation was wrong. | The invocation was wrong.                | No such page, or the invocation was wrong.     | The invocation was wrong, a file could not be read, planned or written, a file is of a spec above the target, or the folder holds no looprail file. |
 
-| Exit | `runs resume` | `status` | `render` | `telemetry` |
-| ---- | ------------- | -------- | -------- | ----------- |
-| 0    | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. |
-| 1    | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. |
-| 2    | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`, or the looprail, or one it runs, declares an older spec major, which `run --fresh` starts over. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. |
-| 130  | A person declined the run's [inputs](../looprail/PROTOCOL.md#replies), before any step. | Ctrl-C stopped watching. The run goes on. |  |  |
+| Exit | `runs resume` | `status` | `render` | `telemetry` | `notify` |
+| ---- | ------------- | -------- | -------- | ----------- | -------- |
+| 0    | Every step passed or was skipped. | Printed the run, or with `--watch` or `--web`, the run passed. | The page was written, printed or served. For a folder, at least one looprail rendered. | Done. | Done. |
+| 1    | A step failed and the file sent it nowhere else. | With `--watch` or `--web`, the run failed or its process died. | The page could not be written, printed or served. | It could not write its switch. | It could not write its switch, or test sent nothing. |
+| 2    | The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without `--force`, or the looprail, or one it runs, declares an older spec major, which `run --fresh` starts over. | The invocation was wrong, or the run folder could not be read. | The invocation was wrong, the looprail did not load, or no looprail of the folder rendered. | The action or a flag was missing or wrong. | The action, an event or a flag was missing or wrong. |
+| 130  | A person declined the run's [inputs](../looprail/PROTOCOL.md#replies), before any step. | Ctrl-C stopped watching. The run goes on. |  |  |  |
 
 `runs` and `list` exit 0 when done, and 2 when the invocation was wrong or a folder that exists could not be read. `statusline` and `hook post-tool-use` exit 0 even on an error, which prints nothing, and 2 when the invocation was wrong. `version` exits 0, and `answer`, `ask` and `reflect` have tables in their sections below.
 
@@ -107,8 +110,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - The runner takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id, and waits up to 30 seconds until the run records it. The question closes on every front end that is attached.
 - A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no answer from another process. `answer` says it has to be answered where it was started, and exits 1.
 - With no process holding `run.lock`, there is nothing to take it, and the answer is refused.
-- Once the run's exit code is recorded, only the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) is answered, while its runner still runs.
-- When nothing was answered, the message says why.
+- Once the run's exit code is recorded, only the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) is answered, while its runner still runs. When nothing was answered, the message says why.
 
 | Exit | `answer` |
 | ---- | -------- |
@@ -178,8 +180,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 `list` shows the looprails in `<dir>/.agents/looprails` and in `~/.agents/looprails`.
 
-- `--global` shows only the global ones. A file that does not load is listed with its errors. The command still exits 0.
-- A name more than one file has is marked as a clash. `--json` gives each input in the shape of a `--std` inputs field.
+- `--global` shows only the global ones. A file that does not load is listed with its errors. The command still exits 0. A name more than one file has is marked as a clash. `--json` gives each input in the shape of a `--std` inputs field.
 
 ## doctor
 
@@ -218,8 +219,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 
 - The page opens with `$BROWSER`, else `xdg-open` (Linux, with a display) or `open` (macOS). If none opens it, `render` serves it on `http://127.0.0.1:<port>/` until Ctrl-C.
 - Picking a step shows what it reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written. The address names the step, so you can link to it.
-- `--raw` and `--out` together are exit 2.
-- A file that does not load prints `validate`'s errors on stderr and exits 2, before anything is written. At a terminal, without `--raw` or `--out`, a file of an older spec major, or one it runs, first gets [the offer to update it](#the-offer-to-update), and once updated is drawn. On a folder, the files that do not load get one offer together.
+- `--raw` and `--out` together are exit 2. A file that does not load prints `validate`'s errors on stderr and exits 2, before anything is written. At a terminal, without `--raw` or `--out`, a file of an older spec major, or one it runs, first gets [the offer to update it](#the-offer-to-update), and once updated is drawn. On a folder, the files that do not load get one offer together.
 
 Given a folder, `render` draws its `.toml` and `.json` files on one page, with an index and a chooser.
 

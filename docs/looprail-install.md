@@ -88,8 +88,8 @@ Restart the harness session afterwards. `--dir path` installs into another proje
 
 **A PostToolUse hook** runs `looprail hook post-tool-use`.
 
-- Its matcher is `mcp__looprail__(start_looprail|get_looprail_status|provide_looprail_input)`.
-- After each of those calls it shows the run's state and one line per step: status, name, elapsed time, model.
+- Its matcher is `mcp__looprail__(start_looprail|resume_looprail|cancel_looprail|get_looprail_status|provide_looprail_input|looprail_.+)`: the status tools and each looprail's own tool.
+- After each of those calls it shows the run's state and one line per step: status, name, elapsed time, model. It finds the run in the call's `run_id`, or in the answer's `looprail-run:` line.
 - When the call named no run, it shows a line per active run.
 - It is merged into `hooks.PostToolUse` beside your own hooks. Every other key stays.
 
