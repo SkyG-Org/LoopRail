@@ -10,14 +10,32 @@ The server answers five routes under the address, and any other is status 404:
 | --- | --- |
 | `GET <address>` | The page. |
 | `GET <address>events` | The run's state, then each change, as server-sent events. |
-| `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control`, `migrate`, `operator` or `title`. `values` names the inputs request's texts or, for an agent's question, its answer in the question kind's shape: the server checks it first, one that does not fit is 422 with `errors` per field and never reaches the run, and `{"action": "decline"}` leaves the answer to the agent. `{"reply": "answer", "id": "inputs", "cancel": true}`, `inputs` being the request's id, declines the inputs request instead: the run ends before any step with exit 130, any `values` are ignored, and the post is answered with status 200 once the run has taken it. `cancel` on a request of any other kind is refused with status 400 and the error `only the inputs form takes cancel: …`, followed by what that request takes. |
-| `POST <address>upload?id=<question>&name=<file name>` | A file a person sends with their answer to the open agent's question `<question>`, posted as `application/octet-stream`. It is stored under the run folder's `questions/<question>/`, its name made safe and numbered when taken and over 20 MiB refused, and answered with `{"ok": true, "files": [...]}`, the names of every file uploaded for the question so far; the question's answer then carries the stored paths in `files`. It is refused from another site as a reply is, any other content type is 403, a question that is not an open agent's question is 409, and a file the store refuses is 422. |
-| `GET <address>content?of=<what>` | What the events point to: `search`, a page of the log records; `note`, the operator's note; `transcript` and `lines`, a turn's; `output`, a shell step's `output.log`; `brief`, a brief the design names; `state`, what a step run saw of the [run state](glossary.md#run-state) at its start; `attachment`, a file an open agent's question shows. |
+| `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control`, `migrate`, `operator` or `title`. |
+| `POST <address>upload?id=<question>&name=<file name>` | A file a person sends with their answer to the open agent's question `<question>`, posted as `application/octet-stream`. |
+| `GET <address>content?of=<what>` | What the events point to, named by `of`: `search`, a page of the log records; `output`, `brief`, `state` and `attachment`, below; and the operator's `note`, `transcript` and `lines`. |
 
+- A reply's `values` names the inputs request's texts or, for an agent's question, its answer in the question kind's shape. The server checks it first: one that does not fit is status 422 with `errors` per field, and never reaches the run. `{"action": "decline"}` leaves the answer to the agent.
+- `{"reply": "answer", "id": "inputs", "cancel": true}`, `inputs` being the request's id, declines the inputs request instead. The run ends before any step with exit 130, any `values` are ignored, and the post is answered with status 200 once the run has taken it.
+- `cancel` on a request of any other kind is status 400, with the error `only the inputs form takes cancel: …` followed by what that request takes.
+- An upload is stored under the run folder's `questions/<question>/`, its name made safe, and numbered when taken. A file over 20 MiB is refused.
+- An upload is answered with `{"ok": true, "files": [...]}`, the names of every file uploaded for the question so far. The question's answer then carries the stored paths in `files`.
+- An upload is refused from another site as a reply is. Any other content type is status 403, a question that is not an open agent's question is 409, and a file the store refuses is 422.
 - A reloaded page gets the whole state, then live changes. That holds the run's design, its last 10 log records, and each new one comes as a `record` event. The page follows a search by the records it hears.
-- For a looprail that declares [run state](glossary.md#run-state), or runs one that does, the page also gets `states`: the state of each run that has one, the run's own and that of each run of a looprail step and of its items. Each starts or changes as a `state` event. One holds the run's `key`, the `loop_path` of its [`state` events](../reference/protocol/README.md#events), and `prefix`, the prefix its steps show under; `values`, the whole state now; `changes`, how many changes it had since the run started; `entries`, each entry a step changed, with its count of changes, the steps seen writing it and its last change; and `units`, each run of a step or an item that changed it, with its changes by entry. A looprail step that runs again starts a new run, with a new key, from the defaults. Every other run sends none.
 - Every record the server sends, in the state, a `record` event or a search page, is the log record's keys plus `id`, a string. One record has the same `id` on every route, and no two records of a run share one, those of nested run folders included. The log files hold no `id`.
-- A record of a looprail step's run also has `loop_path`, its step with the loop of each looprail step above it, as the [step event](../reference/protocol/README.md#events)'s `loop_path`. A record of a loop before the latest one has that loop path as its `step`, which names the step of that loop on the page.
+- A record of a looprail step's run also has `loop_path`, its step with the loop of each looprail step above it, as the [step event](../reference/protocol/events/step.md)'s `loop_path`. A record of a loop before the latest one has that loop path as its `step`, which names the step of that loop on the page.
+- For a looprail that declares [run state](glossary.md#run-state), or runs one that does, the page also gets `states`. That is the state of each run that has one: the run's own, and that of each run of a looprail step and of its items. Every other run sends none.
+- Each state starts or changes as a `state` event, and holds:
+
+| Field | Holds |
+| --- | --- |
+| `key` | The run's key. A looprail step that runs again starts a new run, with a new key, from the defaults. |
+| `loop_path` | The `loop_path` of the run's [`state` events](../reference/protocol/events/state.md). |
+| `prefix` | The prefix the run's steps show under. |
+| `values` | The whole state now. |
+| `changes` | How many changes it had since the run started. |
+| `entries` | Each entry a step changed, with its count of changes, the steps seen writing it and its last change. |
+| `units` | Each run of a step or an item that changed it, with its changes by entry. |
+
 - `GET <address>content?of=search` gives a page of the run's log records, read from the run folder's `logs/`. It takes:
 
 | Parameter | Meaning |
@@ -37,14 +55,17 @@ The server answers five routes under the address, and any other is status 404:
 - The confirmation of a new run is answered as `{"reply": "answer", "id": "confirm", "confirm": {"start": true, "inputs": {"name": "text"}, "models": {"agent": 1}, "limits": {"key": "4"}, "kinds": {"agent": "10"}}}`, a model its index or `null` for Failover, and `"start": false` cancels the run. A field it leaves out keeps what the confirmation showed. A wrong value is status 422 with `{"errors": [{"field": "...", "msg": "..."}]}`, the field an input's name, `models.<agent>`, `limits.<key>` or `kinds.<kind>`.
 - The offer to update a looprail of an older spec major is answered as `{"id": "migrate", "migrate": {"update": true}}`, and `"update": false` cancels the run before any step. A post without `migrate` is status 400 naming the shape to post, and a refused update or no open offer is status 409.
 - A control is `{"reply": "control", "action": "pause"}`, `"resume"` or `"kill"`, refused from elsewhere as an answer is. It is status 400 for another action, and 409 once the run is over, while the page offers no control, or when the action does not apply, as a resume of a run that goes.
-- `GET <address>content?of=output&step=<name>` answers a shell step's whole `output.log` as `{"output": "..."}`, with `&item=<n>` an item's, `content?of=brief&path=<path>` a brief the design names as `{"brief": "..."}`, and `content?of=state&path=<start_state>` the `start-state.json` a step event named in `start_state` as `{"state": {...}}`, what that run of the step, or of an item, saw at its start. Each is status 404 for a file the run does not name.
+- `GET <address>content?of=output&step=<name>` answers a shell step's whole `output.log` as `{"output": "..."}`, and with `&item=<n>` an item's.
+- `content?of=brief&path=<path>` answers a brief the design names as `{"brief": "..."}`.
+- `content?of=state&path=<start_state>` answers the `start-state.json` a step event named in `start_state` as `{"state": {...}}`. That is what that run of the step, or of an item, saw of the run state at its start.
+- `output`, `brief` and `state` are status 404 for a file the run does not name.
 - `GET <address>content?of=attachment&id=<question>&index=<n>` answers the file the open agent's question shows at index `n`, read from the path the question holds, so a `path` the page sends is never read. An image goes out in place with its media type, any other file as `application/octet-stream` with a download disposition. It is status 404 once the question closed, for an index out of range, and for a question that is not an agent's.
 
 ## Before the file loads
 
 A `run --web` on a looprail of an older spec major, or one that runs such a looprail, opens the page before the file loads, so it can show the offer to [update the files](running.md#updating-an-older-file). With `--migrate` it opens before the file loads too, and the runner updates the files unasked. A file that is wrong in any other way fails as before, with no page.
 
-- The run has no design yet, so the page shows no Line, only the offer, as a modal over the run page. It names the version the files go to and lists each file with its counts, the step that runs it, a note when git tracks it with changes not committed, when it gets a copy first or when it cannot be written, each place left by hand with its guide's step, and its diff, which opens and closes.
+- The run has no design yet, so the page shows no Line, only the offer, as a modal over the run page. It names the version the files go to, and lists each file with its counts and the step that runs it. A file shows a note when git tracks it with changes not committed, when it gets a copy first, or when it cannot be written. Each file also lists every place left by hand, with its guide's step, and its diff, which opens and closes.
 - Its buttons are those of the terminal UI, in its words: the update, then Cancel, which ends the run with nothing written. U, D and C press the update, open or close every diff and Cancel when no text box has focus. Esc or Answer later closes the modal and leaves a card in the panel of questions that opens it again.
 - The page posts the answer as [Routes](#routes) says. After an update the run refuses, such as a file that cannot be written, the offer waits again.
 - Once the files are updated the run loads them, and the page draws the Line and shows the confirmation. A run that ends at the offer leaves a note in the panel that says why.

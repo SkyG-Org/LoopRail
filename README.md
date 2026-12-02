@@ -77,9 +77,9 @@ accept = "clean"
 | Watch and answer it in a terminal  | `looprail run --tui tidy.toml`                                   |
 | Check a file without running it    | `looprail validate tidy.toml`                                    |
 | Update a file of an older spec     | [`looprail migrate --write tidy.toml`](docs/cli.md#migrate)      |
-| Let an agent run looprails         | `looprail install`, then the [MCP tools](docs/reference/mcp/README.md#tools)  |
+| Let an agent run looprails         | `looprail install`, then the [MCP tools](docs/reference/mcp/README.md)       |
 | Drive a run from a program         | `looprail run --std`, the [stdio protocol](docs/reference/protocol/README.md) |
-| Write a looprail                   | The [file format](docs/spec/README.md), or `looprail spec`       |
+| Write a looprail                   | The [file format](docs/LRPS/README.md), or `looprail spec`       |
 
 ## Docs
 
@@ -99,12 +99,17 @@ accept = "clean"
 | [The State view](docs/guide/state-view.md)            | What the live page shows of a run's state: the State view, the chips on the Line and the State part of In and out |
 | [The operator](docs/guide/operator.md)                | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |
 | [The run folder](docs/guide/run-folder.md)            | What a run leaves on disk, checkpoints, and watching or resuming a run                                                |
-| [Telemetry](docs/reference/telemetry.md)                  | The anonymous usage events, how to turn them off, and what is never sent                                              |
-| [File format](docs/spec/README.md)              | The looprail file, with a page per subject, step kind and rule group                                                  |
-| [MCP tools](docs/reference/mcp/README.md)                       | The MCP server: tools, arguments, states and resources                                                                |
-| [stdio protocol](docs/reference/protocol/README.md)             | The `--std` line protocol: events, replies and fields                                                                 |
 
-The last four are generated from the code. `looprail-dev gen pages` also lays all of the above out as one page you can send, `docs/looprail.html`, which is not committed. The site serves it as its guide.
+### Reference pages
+
+| Page                                          | Covers                                                                   |
+| --------------------------------------------- | ------------------------------------------------------------------------ |
+| [File format](docs/LRPS/README.md)            | The looprail file, with a page per subject, step kind and rule group     |
+| [MCP server](docs/reference/mcp/README.md)    | The MCP server's tools, states and resources, with a page per tool       |
+| [Protocol](docs/reference/protocol/README.md) | The `--std` line protocol, with a page per event and reply               |
+| [Telemetry](docs/reference/telemetry.md)      | The anonymous usage events, how to turn them off, and what is never sent |
+
+These pages are generated from the code. `looprail-dev gen pages` also lays them and the pages above out as one page you can send, `docs/looprail.html`, which is not committed. The site serves it as its guide.
 
 ## Working on this repo
 
