@@ -78,7 +78,7 @@ Flags and the two arguments can come in any order.
 
 ## The Nix dev shell
 
-This is how looprail enters the shell that [`enable_nix`](spec/file.md#the-nix-dev-shell) asks for.
+This is how looprail enters the shell that [`enable_nix`](LRPS/file.md#the-nix-dev-shell) asks for.
 
 - **When it enters.** `looprail run` enters before any step, when no Nix shell is active. So do the runs that `runs resume` and the MCP server start, since both go through `run`. `runs resume` works from the run's project directory. Only the file given to `run` counts: `enable_nix` in a `looprail` step's file has no effect.
 - **Which shell.** `run` looks for `flake.nix`, then `shell.nix`, only in the directory it was invoked from, not in parent directories, the looprail file's folder or `--dir`. `flake.nix`: `nix develop <dir> -c`. `shell.nix`: `nix-shell <dir>/shell.nix --run`. A directory with a `flake.nix` needs `nix`, even with `nix-shell` installed and a `shell.nix` beside it.
@@ -148,13 +148,13 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 `validate <looprail>` loads the file and every file its looprail steps run, and lists every error by field. Nothing runs. At a terminal, without `--json`, a file of an older spec major, or one it runs, first gets [the offer to update it](#the-offer-to-update), and once updated is validated as it now is.
 
 - `--set` and `--set-file`, for steps, `@agent` and `[operator]`, are checked against the file, and their errors are listed too. `--set '[operator]'` takes nothing, since the operator runs on a named agent: pin that agent with `--set @<agent>`, as [the operator](guide/operator.md) says.
-- `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](spec/rules/README.md).
+- `--json` prints each error with `field`, `message` and the `rule` it breaks. The rules are in [the spec](LRPS/rules/README.md).
 - A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. `run` prints any warnings to stderr as it starts, and goes on.
 - A warning for a file a looprail step runs starts with that file's path. With `--json` the warnings go to stderr.
 
 ## migrate
 
-`migrate <looprail | folder>` updates a looprail of an older spec, and the looprails it runs, to the spec this looprail reads. A migrator makes each automatic step of the [migration guide](spec/migrations/1.0.0.md), and leaves each step by hand to you. Its exit codes are in [the exit tables](#exit-codes).
+`migrate <looprail | folder>` updates a looprail of an older spec, and the looprails it runs, to the spec this looprail reads. A migrator makes each automatic step of the [migration guide](LRPS/migrations/1.0.0.md), and leaves each step by hand to you. Its exit codes are in [the exit tables](#exit-codes).
 
 | Flags            | What it does                                                         |
 | ---------------- | -------------------------------------------------------------------- |
@@ -193,7 +193,7 @@ When the shell cannot be entered, `run` prints one of these on stderr and exits 
 - One line per named agent then gives each row's result.
 - With none, it checks the five built-in providers: `claude-agent-acp`, `codex-acp`, `grok agent stdio`, `goose acp` and `pi-acp`.
 - A harness that is not installed is not a failure. One that is installed and does not start is.
-- It says whether `nix` and `nix-shell` are on `PATH`. A missing tool never fails `doctor`. They are the tools of [`enable_nix`](spec/file.md#the-nix-dev-shell).
+- It says whether `nix` and `nix-shell` are on `PATH`. A missing tool never fails `doctor`. They are the tools of [`enable_nix`](LRPS/file.md#the-nix-dev-shell).
 - It warns of deprecated fields as `validate` does. With no looprail, it reads the project's `.agents/looprails`. A warning never fails `doctor`.
 
 `--json` prints the same checks as one object, including the models a step could switch to.

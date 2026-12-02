@@ -16,7 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
-// TestSpecMatchesTheCommittedFiles fails when a page of docs/spec or
+// TestSpecMatchesTheCommittedFiles fails when a page of docs/LRPS or
 // looprail.schema.json is stale, missing or extra: run the generator from
 // looprail/.
 func TestSpecMatchesTheCommittedFiles(t *testing.T) {

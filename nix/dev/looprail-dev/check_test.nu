@@ -158,17 +158,19 @@ def "test a staged export holds only the index" [] {
   rm --recursive --force $top
 }
 
-def "test a long Markdown file fails the docs check unless it is let off" [] {
+def "test a long Markdown file fails the docs check, and one at the line count passes" [] {
   let top = repo
   let long = 1..301 | each {|n| $"line ($n)" } | str join "\n"
   mkdir ($top | path join docs spec rules)
   $long | save ($top | path join docs guide.md)
   $long | save ($top | path join docs spec rules steps.md)
   1..300 | each {|n| $"line ($n)" } | str join "\n" | save ($top | path join README.md)
-  assert equal (long-docs $top false) [{ file: "docs/guide.md", lines: 301 }]
+  assert equal (long-docs $top false) [{ file: "docs/guide.md", lines: 301 }, { file: "docs/spec/rules/steps.md", lines: 301 }]
   assert equal (run-checks $top [docs]) [docs]
-  assert equal (long-docs $top true) [{ file: "docs/guide.md", lines: 301 }]
   rm ($top | path join docs guide.md)
+  assert equal (long-docs $top true) [{ file: "docs/spec/rules/steps.md", lines: 301 }]
+  assert equal (run-checks $top [docs]) [docs]
+  rm ($top | path join docs spec rules steps.md)
   assert equal (run-checks $top [docs]) []
   rm --recursive --force $top
 }
@@ -1302,7 +1304,7 @@ def main [] {
     { name: "a check that fails once and passes its rerun is flaky, not failed", run: { test a check that fails once and passes its rerun is flaky, not failed } }
     { name: "a check that fails twice writes its failure from the rerun", run: { test a check that fails twice writes its failure from the rerun } }
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
-    { name: "a long Markdown file fails the docs check unless it is let off", run: { test a long Markdown file fails the docs check unless it is let off } }
+    { name: "a long Markdown file fails the docs check, and one at the line count passes", run: { test a long Markdown file fails the docs check, and one at the line count passes } }
     { name: "the docs check reports long cells, sentences and lines outside fences, and passes", run: { test the docs check reports long cells, sentences and lines outside fences, and passes } }
     { name: "every check has one hook tier and completes", run: { test every check has one hook tier and completes } }
     { name: "a check with no tier or an unknown one stops the hooks", run: { test a check with no tier or an unknown one stops the hooks } }
