@@ -18,8 +18,8 @@ Answer a run's pending request: its input form, a question, or a checkpoint.
 | `run_id` | yes | string | the run that waits |
 | `id` | no | string | the pending request's id, such as q2; may be left out when only one request of that kind is open |
 | `inputs` | no | object | answers an inputs request: values for the input form's fields |
-| `text` | no | string | answers a question; beside action or values, a note; with retry, feedback to rerun with; with feedback, what the agent is told; with ask, what to ask the agent; with fix, the new command or brief |
-| `action` | no | string | a choice: retry, skip, stop, feedback or ask for a failed step; fix for an operator's fix step; finish or close for its queued turns once the run ended; decline leaves an agent's question to it |
+| `text` | no | string | answers a question, or a note; with retry, feedback; with feedback, what the agent is told, costing a retry; with ask, the question, free, its reply asked back; with fix, the new command or brief |
+| `action` | no | string | retry reruns a failed step, skip passes it, stop ends the run, feedback reruns its gate, ask asks its agent; fix, finish or close an operator's fix step or turns; decline leaves the agent its question |
 | `values` | no | any | answers an agent's question in its kind's shape: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form |
 | `files` | no | array | the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent |
 | `continue` | no | boolean | answers a checkpoint request: true continues from the checkpoint, false starts from the first step |
