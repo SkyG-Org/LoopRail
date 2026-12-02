@@ -31,10 +31,17 @@ Check the download with `sha256sum -c --ignore-missing SHA256SUMS`, then `chmod 
 
 Put it on `PATH`, with whatever your shell steps run and [the harnesses your looprails name](agent-setup.md).
 
+### Stable releases
+
+A stable build is one a release published. Its version, such as `2026.12.2+e67c989`, is the commit's date and short commit. Every other build, such as one from `nix build` or `nix develop`, has `-dev` after the date, as `2026.12.2-dev+e67c989`. Both are semver, and a `-dev` build sorts below the release of its date.
+
+- There is at most one stable release a day. Its GitHub release, `Looprails <YYYY.M.D>`, is marked latest, and its binaries and `SHA256SUMS` are the ones above.
+- To update, install again once a newer release is out. `looprail version` names the build you run.
+
 ## Check it
 
 ```
-looprail version   # YYYY.MM.DD-HHMMSS-<short commit> (spec <spec version>)
+looprail version   # YYYY.M.D+<short commit> (spec <spec version>), or YYYY.M.D-dev+<short commit> for a build that is not a release
 looprail doctor    # which of claude, codex, grok, goose and pi are installed, and the models they offer
 looprail spec      # the index of the looprail file format; looprail spec <page> for one page
 ```

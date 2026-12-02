@@ -186,6 +186,7 @@ web = [
   "looprail/internal/front/render"
 ]
 "site/" = ["looprail/internal/front/render"]
+"assets/favicon.svg" = ["looprail/internal/front/render"]
 "looprail/internal/docgen/" = ["looprail/internal/front/render"]
 "nix/packages/install.sh" = ["looprail/internal/front/render"]
 "nix/packages/release-targets.json" = ["looprail/internal/front/render"]
