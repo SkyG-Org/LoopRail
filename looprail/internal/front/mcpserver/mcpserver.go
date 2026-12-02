@@ -41,8 +41,8 @@ const instructions = `looprail runs looprail files: each step a shell command, a
 Tools:
 - list_looprails finds the looprails of the project and of the home directory; validate_looprail says what is wrong with one file.
 - start_looprail starts a run, waits a few seconds (wait_seconds, 5 by default) for its first change, and answers with its run_id and full status. It never waits for the run to finish.
-- get_looprail_status reports a run: its state, its steps, what it waits for and its last output. With step, it also lists the files that step read and edited and the commands it ran. It waits up to wait_seconds (5 by default, 0 answers at once, at most 300) for a change; pass 60 to 120 while a run goes instead of polling quickly. A client that sends a progressToken gets progress notifications while either call waits.
-- Every status answer starts with "## Show the user": show the user that part (the state, the steps table, the tokens spent and the changes) after each call. It ends with "## Next", the one call to make next; follow it.
+- get_looprail_status reports a run, or with no run_id lists the runs, one line each. detail is brief, normal or full (the default); since, the cursor an earlier status of the run ended with, gives only what changed. With step, it also lists the files that step read and edited and the commands it ran. It waits up to wait_seconds (5 by default, 0 answers at once, at most 300) for a change, and wait_for (any, step, state or input) says which; pass 60 to 120 while a run goes instead of polling quickly. A client that sends a progressToken gets progress notifications while either call waits. get_looprail_events gives a run's events after a cursor.
+- Every status answer starts with "## Show the user": show the user that part after each call. It ends with "## Next", the one call to make next; follow it. Its last block holds the line looprail-run: <id> <state> <done>/<total> and the run's cursor.
 - A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers it: inputs for the input form (its schema is in the pending request), action (one of the question's choices) or text for a question, named by the question's id, or continue for a checkpoint. A step's agent's question has a kind (text, confirm, choice, multi_choice or form) and takes values in that kind's shape, files, or the action decline; the status shows its options or its form's schema, its attachments and the operator's proposal, which only a person decides to give.
 - ask_operator puts a person's question to the operator of a running or ended run whose looprail has one, and reflect has it look back at an ended run; each answers with what the operator wrote, and the operator never answers the run's questions on its own.
 - cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a cancelled or interrupted run from that checkpoint. Interrupted runs found in the runs folder are listed by get_looprail_status and are never restarted on their own. A run another process runs, such as looprail run --detach, is reported by get_looprail_status, by its id or its run folder, but only that process can cancel, resume or answer it.
@@ -225,6 +225,7 @@ type startIn struct {
 	Mode        string         `json:"mode,omitempty" jsonschema:"fresh starts from the first step (the default); continue resumes the latest stopped run of this file with a checkpoint, and with these inputs when they are given"`
 	WaitSeconds *int           `json:"wait_seconds,omitempty" jsonschema:"once the run has started and while it is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300"`
 	Unattended  bool           `json:"unattended,omitempty" jsonschema:"true when nobody will answer the run, as in CI or cron: a failure that would ask a person, a human step and an agent's ask_human question stop the run instead, and missing inputs fail it; for this start only"`
+	Detail      string         `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default)"`
 }
 
 const startHint = "The run goes on after this answer. Tell the user it started, show them the part under \"## Show the user\", and follow \"## Next\"."
@@ -238,7 +239,11 @@ func (h *handlers) waitFor(seconds *int) time.Duration {
 	return min(time.Duration(max(*seconds, 0))*time.Second, supervisor.MaxWait)
 }
 
-func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in startIn) (*mcp.CallToolResult, any, error) {
+func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in startIn) (*mcp.CallToolResult, *StatusOutput, error) {
+	detail, err := parseDetail(in.Detail)
+	if err != nil {
+		return nil, nil, err
+	}
 	mode := supervisor.Fresh
 	switch in.Mode {
 	case "", string(supervisor.Fresh):
@@ -255,66 +260,130 @@ func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in start
 		return nil, nil, err
 	}
 	if wait := h.waitFor(in.WaitSeconds); wait > 0 {
-		if all, err := h.wait(ctx, req, st.ID, wait); err == nil && len(all) == 1 {
+		if all, err := h.wait(ctx, req, st.ID, wait, supervisor.WaitAny); err == nil && len(all) == 1 {
 			st = all[0]
 		}
 	}
-	res := statusResult(st)
+	res, out := runResult(st, view{detail: detail})
 	res.Content = append(res.Content, &mcp.TextContent{Text: startHint})
-	return res, nil, nil
+	return res, out, nil
 }
 
 type runIn struct {
 	RunID string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
 }
 
+type cancelIn struct {
+	RunID  string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
+	Detail string `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default)"`
+}
+
 type resumeIn struct {
 	RunID      string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
 	Unattended bool   `json:"unattended,omitempty" jsonschema:"true when nobody will answer the run, as start_looprail's unattended says; for this resume only, as a run does not keep it"`
+	Detail     string `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default)"`
 }
 
-func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resumeIn) (*mcp.CallToolResult, any, error) {
+func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resumeIn) (*mcp.CallToolResult, *StatusOutput, error) {
+	detail, err := parseDetail(in.Detail)
+	if err != nil {
+		return nil, nil, err
+	}
 	st, err := h.o.Supervisor.Resume(ctx, in.RunID, in.Unattended)
 	if err != nil {
 		return nil, nil, err
 	}
-	return statusResult(st), nil, nil
+	res, out := runResult(st, view{detail: detail})
+	return res, out, nil
 }
 
-func (h *handlers) cancel(ctx context.Context, _ *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, any, error) {
+func (h *handlers) cancel(ctx context.Context, _ *mcp.CallToolRequest, in cancelIn) (*mcp.CallToolResult, *StatusOutput, error) {
+	detail, err := parseDetail(in.Detail)
+	if err != nil {
+		return nil, nil, err
+	}
 	st, err := h.o.Supervisor.Cancel(ctx, in.RunID)
 	if err != nil {
 		return nil, nil, err
 	}
-	return statusResult(st), nil, nil
+	res, out := runResult(st, view{detail: detail})
+	return res, out, nil
 }
 
 type statusIn struct {
-	RunID       string `json:"run_id,omitempty" jsonschema:"the run to report, by its id or the path of its run folder in the project's runs folder, including a run another process started, such as looprail run --detach; every run the server owns, and every live or interrupted one it found there, when left out"`
+	RunID       string `json:"run_id,omitempty" jsonschema:"the run to report, by its id or the path of its run folder in the project's runs folder, including a run another process started, such as looprail run --detach; when left out, one line per run the server owns and per live or interrupted one it found there"`
 	Step        string `json:"step,omitempty" jsonschema:"with run_id, a step of the run, such as code or single[0]/review, whose files read and edited and commands run the status lists; no step lists them when left out"`
 	WaitSeconds *int   `json:"wait_seconds,omitempty" jsonschema:"when the run is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300"`
+	WaitFor     string `json:"wait_for,omitempty" jsonschema:"what ends the wait before wait_seconds is up: any change of the run (any, the default), a step starting or finishing or the state changing (step), the state changing (state), or a request opening or the run ending (input)"`
+	Detail      string `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default); with no run_id, full gives every listed run's full status in place of one line each"`
+	Since       *int   `json:"since,omitempty" jsonschema:"with run_id, the cursor an earlier status of the run ended with: the answer gives the head line, the steps on one line, the steps started or finished and the requests opened or answered since then, what the run waits for and Next, at once when something already changed; a cursor the run no longer knows gives the full status"`
+	State       string `json:"state,omitempty" jsonschema:"with no run_id, list only the runs in this state, such as running or needs_input, or live for every run that is awaiting_inputs, running or needs_input"`
+	Limit       int    `json:"limit,omitempty" jsonschema:"with no run_id, list at most this many runs, the latest; 20 by default"`
 }
 
-func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in statusIn) (*mcp.CallToolResult, any, error) {
-	all, err := h.wait(ctx, req, in.RunID, h.waitFor(in.WaitSeconds))
+func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in statusIn) (*mcp.CallToolResult, *StatusOutput, error) {
+	detail, err := parseDetail(in.Detail)
+	if err != nil {
+		return nil, nil, err
+	}
+	until, err := supervisor.ParseWaitFor(in.WaitFor)
+	if err != nil {
+		return nil, nil, err
+	}
+	if in.Since != nil {
+		if in.RunID == "" || *in.Since < 0 {
+			return nil, nil, errors.New("since takes run_id, and the cursor an earlier status of that run ended with")
+		}
+		return h.since(ctx, req, in, uint64(*in.Since), until)
+	}
+	all, err := h.wait(ctx, req, in.RunID, h.waitFor(in.WaitSeconds), until)
 	if err != nil {
 		return nil, nil, err
 	}
 	if in.RunID != "" && len(all) == 1 {
-		return stepStatusResult(all[0], in.Step), nil, nil
+		res, out := runResult(all[0], view{detail: detail, step: in.Step})
+		return res, out, nil
 	}
 	if len(all) == 0 {
-		return text("The server owns no runs, and found no running or interrupted run in " + h.o.Supervisor.RunsDir() + ".\n"), nil, nil
+		return text("The server owns no runs, and found no running or interrupted run in " + h.o.Supervisor.RunsDir() + ".\n"), &StatusOutput{Runs: []RunOutput{}, Next: "There is nothing to call."}, nil
 	}
-	var b strings.Builder
-	for i, st := range all {
-		if i > 0 {
-			b.WriteString("\n")
+	kept, more, err := filterRuns(all, in.State, in.Limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(kept) == 0 {
+		return text(fmt.Sprintf("No run is %s.\n", in.State)), &StatusOutput{Runs: []RunOutput{}, Next: "There is nothing to call."}, nil
+	}
+	if in.Detail == "" {
+		detail = DetailBrief
+	}
+	res, out := listResult(kept, detail, more)
+	return res, out, nil
+}
+
+// since answers a status call with since: at once when a step or a
+// request changed since the cursor, or the run no longer knows it, else
+// after the wait.
+func (h *handlers) since(ctx context.Context, req *mcp.CallToolRequest, in statusIn, cursor uint64, until supervisor.WaitFor) (*mcp.CallToolResult, *StatusOutput, error) {
+	sup := h.o.Supervisor
+	st, changes, ok, err := sup.Since(in.RunID, cursor)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ok && len(changes) == 0 {
+		if _, err := h.wait(ctx, req, in.RunID, h.waitFor(in.WaitSeconds), until); err != nil {
+			return nil, nil, err
 		}
-		all[i] = withFilesOf(st, "")
-		writeStatus(&b, st)
+		if st, changes, ok, err = sup.Since(in.RunID, cursor); err != nil {
+			return nil, nil, err
+		}
 	}
-	return text(b.String(), asJSON(map[string]any{"runs": all})), nil, nil
+	v := view{since: &cursor, changes: changes, step: in.Step}
+	if !ok {
+		v = view{expired: &cursor, step: in.Step}
+	}
+	res, out := runResult(st, v)
+	return res, out, nil
 }
 
 type provideIn struct {
@@ -326,9 +395,14 @@ type provideIn struct {
 	Values   any            `json:"values,omitempty" jsonschema:"answers an agent's question with a value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form"`
 	Files    []string       `json:"files,omitempty" jsonschema:"the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent"`
 	Continue *bool          `json:"continue,omitempty" jsonschema:"answers a checkpoint request: true continues from the checkpoint, false starts from the first step"`
+	Detail   string         `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default)"`
 }
 
-func (h *handlers) provide(ctx context.Context, _ *mcp.CallToolRequest, in provideIn) (*mcp.CallToolResult, any, error) {
+func (h *handlers) provide(ctx context.Context, _ *mcp.CallToolRequest, in provideIn) (*mcp.CallToolResult, *StatusOutput, error) {
+	detail, err := parseDetail(in.Detail)
+	if err != nil {
+		return nil, nil, err
+	}
 	files := make([]string, len(in.Files))
 	for i, f := range in.Files {
 		files[i] = h.abs(f)
@@ -338,7 +412,26 @@ func (h *handlers) provide(ctx context.Context, _ *mcp.CallToolRequest, in provi
 	if err != nil {
 		return nil, nil, err
 	}
-	return statusResult(st), nil, nil
+	res, out := runResult(st, view{detail: detail})
+	return res, out, nil
+}
+
+type eventsIn struct {
+	RunID string `json:"run_id" jsonschema:"the run's id"`
+	After *int   `json:"after,omitempty" jsonschema:"the cursor an earlier answer gave: the events after it, oldest first; the last events when left out"`
+	Limit int    `json:"limit,omitempty" jsonschema:"how many events, 50 by default"`
+}
+
+func (h *handlers) events(_ context.Context, _ *mcp.CallToolRequest, in eventsIn) (*mcp.CallToolResult, any, error) {
+	limit := in.Limit
+	if limit <= 0 {
+		limit = taskEvents
+	}
+	d, err := h.o.Supervisor.Events(in.RunID, in.After, limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	return text(asJSON(d)), nil, nil
 }
 
 func (h *handlers) capacity(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
