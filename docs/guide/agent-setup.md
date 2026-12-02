@@ -1,10 +1,10 @@
 # Setting up agents
 
-This page covers getting each agent backend looprail can prompt working: what to install, how a looprail names it, a file that loads, how to check it, and what it cannot do. The fields themselves are in [Agents](../spec/agents.md) and [Providers](../spec/providers.md).
+This page covers getting each agent backend looprail can prompt working: what to install, how a looprail names it, a file that loads, how to check it, and what it cannot do. The fields themselves are in [Agents](../LRPS/agents.md) and [Providers](../LRPS/providers.md).
 
 ## Before any backend
 
-- An `agent` or `agent-gate` [step](glossary.md#step) names a named agent, `agent = { name = "<name>" }`, and the agent's `[[agents.<name>.llm]]` rows name its backend. [Agents](../spec/agents.md) sets this out.
+- An `agent` or `agent-gate` [step](glossary.md#step) names a named agent, `agent = { name = "<name>" }`, and the agent's `[[agents.<name>.llm]]` rows name its backend. [Agents](../LRPS/agents.md) sets this out.
 - A `provider` is a name looprail resolves to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to. looprail calls no backend itself.
 - Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
 - `looprail doctor <looprail>` starts each harness and model the file names, as [doctor](../cli.md#doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
@@ -15,7 +15,7 @@ This page covers getting each agent backend looprail can prompt working: what to
 
 - **Install.** The [Claude ACP adapter](https://github.com/agentclientprotocol/claude-agent-acp), so that `claude-agent-acp` is on `PATH`. Its README says each release attaches archives that hold it and the Claude CLI. Log in with Claude itself.
 - **Picked up as.** Provider `claude`, which resolves to `claude-agent-acp`. Write it on an llm row.
-- **Model.** An alias the adapter offers: `default`, `opus`, `fable`, `sonnet` or `haiku`. A versioned id, such as `claude-opus-5-5`, which pins that version, as [LLM rows](../spec/agents.md#llm-rows) says.
+- **Model.** An alias the adapter offers: `default`, `opus`, `fable`, `sonnet` or `haiku`. A versioned id, such as `claude-opus-5-5`, which pins that version, as [LLM rows](../LRPS/agents.md#llm-rows) says.
 
 ```toml
 [metadata]
@@ -38,8 +38,8 @@ brief = "brief.md"
 
 - **Check.** `looprail doctor hello-claude.toml` starts the adapter and sets the model. A pinned row's line shows the version with its alias.
 - **Limits.**
-  - Its steps count against the `agent.claude-agent-acp` [limit](../spec/limits.md).
-  - A usage limit on a named agent moves it to its next row, as [Sessions](../spec/agents.md#sessions) says.
+  - Its steps count against the `agent.claude-agent-acp` [limit](../LRPS/limits.md).
+  - A usage limit on a named agent moves it to its next row, as [Sessions](../LRPS/agents.md#sessions) says.
 
 ## codex
 
@@ -67,8 +67,8 @@ brief = "brief.md"
 
 - **Check.** `looprail doctor hello-codex.toml` starts the adapter. `looprail doctor` with no file lists the models it offers.
 - **Limits.**
-  - Session options, such as `effort = "high"`, go in an llm row's `config`. See [LLM fields](../spec/agents.md#llm-fields).
-  - Its steps count against the `agent.codex-acp` [limit](../spec/limits.md).
+  - Session options, such as `effort = "high"`, go in an llm row's `config`. See [LLM fields](../LRPS/agents.md#llm-fields).
+  - Its steps count against the `agent.codex-acp` [limit](../LRPS/limits.md).
 
 ## grok
 
@@ -96,7 +96,7 @@ brief = "brief.md"
 
 - **Check.** `looprail doctor hello-grok.toml` starts `grok agent stdio`. `looprail doctor` with no file lists the models it offers.
 - **Limits.**
-  - Its steps count against the `agent.grok` [limit](../spec/limits.md), as the argv starts with `grok`.
+  - Its steps count against the `agent.grok` [limit](../LRPS/limits.md), as the argv starts with `grok`.
 
 ## pi
 
@@ -127,8 +127,8 @@ brief = "brief.md"
 - **Check.** `looprail doctor hello-pi.toml` starts `pi-acp`. `looprail doctor` with no file lists the models it offers.
 - **Limits.**
   - `pi-acp` runs `pi`, so a missing `pi` fails the session's start, not the load.
-  - Its steps count against the `agent.pi-acp` [limit](../spec/limits.md).
-  - pi-acp 0.0.35 drops the MCP servers looprail gives the session, so pi has none of their tools. pi cannot be the [operator](../spec/operator.md), whose tools are an MCP server.
+  - Its steps count against the `agent.pi-acp` [limit](../LRPS/limits.md).
+  - pi-acp 0.0.35 drops the MCP servers looprail gives the session, so pi has none of their tools. pi cannot be the [operator](../LRPS/operator.md), whose tools are an MCP server.
 
 ## goose
 
@@ -156,15 +156,15 @@ brief = "brief.md"
 
 - **Check.** `looprail doctor hello-goose.toml` starts `goose acp`. `looprail doctor` with no file lists the models it offers.
 - **Limits.**
-  - Its steps count against the `agent.goose` [limit](../spec/limits.md).
+  - Its steps count against the `agent.goose` [limit](../LRPS/limits.md).
 
 ## Other
 
 - **Another ACP harness.** Install it as its own docs say, then name it in one of two ways:
-  - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` on an llm row, as [Harnesses](../spec/providers.md#harnesses) says;
+  - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` on an llm row, as [Harnesses](../LRPS/providers.md#harnesses) says;
   - `command` on an llm row, which replaces the provider's own harness.
 - **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `thinkingmachines/inkling-2-mini`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
-- **A local model or another API.** It runs through an ACP harness, `pi` or `goose`, set up in that tool. looprail calls no model itself, and [Removed providers](../spec/providers.md#removed-providers) says what a file written for an older spec must change.
+- **A local model or another API.** It runs through an ACP harness, `pi` or `goose`, set up in that tool. looprail calls no model itself, and [Removed providers](../LRPS/providers.md#removed-providers) says what a file written for an older spec must change.
 
 ```toml
 [metadata]
@@ -189,7 +189,7 @@ brief = "brief.md"
 
 - **Check.** `doctor` starts every harness the file names, as for the built-in ones.
 - **Limits.**
-  - A `[harnesses]` provider's steps count against `agent.<command[0]>`, here `agent.amp-acp`. See [Limits](../spec/limits.md).
+  - A `[harnesses]` provider's steps count against `agent.<command[0]>`, here `agent.amp-acp`. See [Limits](../LRPS/limits.md).
 
 ## When a harness compacts
 
@@ -208,7 +208,7 @@ A [harness](glossary.md#harness) compacts a long session's conversation by itsel
 - goose and pi are listed as unverified because only that context-size rule covers them, and no contract test has shown that they report a context size that falls when they compact. [The harness contract tests](../contributing/checks.md#harness-contract-tests) have what each harness sent.
 - pi's and codex's own plain-text notices of a compaction are kept out of a step's last message, so they never reach its outputs.
 - A `[harnesses.<name>]` row is covered by the context-size rule only, whatever its harness does.
-- A step sets a harness's variable through its [`env`](../spec/steps.md), such as `env = { DISABLE_AUTO_COMPACT = "1" }` for claude.
+- A step sets a harness's variable through its [`env`](../LRPS/steps.md), such as `env = { DISABLE_AUTO_COMPACT = "1" }` for claude.
 
 ## A tool call that waits for a person
 

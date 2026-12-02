@@ -1,6 +1,6 @@
 # The operator
 
-This page covers the [operator](glossary.md#operator) as a person works with it: what it does, how a failure goes from its question to `fix` to `retry`, how to ask it things, and how to tell whether it saved time. The fields that turn it on are in [the spec](../spec/operator.md), the folder it writes is in [The run folder](run-folder.md#the-operator-folder), and the commands, events and tools are in [Command line](../cli.md), [stdio protocol](../reference/protocol/README.md) and [MCP reference](../reference/mcp/README.md).
+This page covers the [operator](glossary.md#operator) as a person works with it: what it does, how a failure goes from its question to `fix` to `retry`, how to ask it things, and how to tell whether it saved time. The fields that turn it on are in [the spec](../LRPS/operator.md), the folder it writes is in [The run folder](run-folder.md#the-operator-folder), and the commands, events and tools are in [Command line](../cli.md), [Protocol](../reference/protocol/README.md) and [MCP server](../reference/mcp/README.md).
 
 ## What the operator is
 
@@ -10,14 +10,14 @@ It proposes, and a person decides. It cannot answer a question, cancel a run or 
 
 - It is not a step: it is outside the step order and has no `on_fail`.
 - The run never waits for it. A note lands when it is ready, and an investigation runs while the failure's question is open, so other steps keep going.
-- One operator covers a run and every looprail step in it, and it is the top file's. An `[operator]` table in a looprail that a looprail step runs only counts when that file is run on its own, so turn the operator on in the file you start the run from, as [the spec](../spec/operator.md#how-the-operator-runs) says.
+- One operator covers a run and every looprail step in it, and it is the top file's. An `[operator]` table in a looprail that a looprail step runs only counts when that file is run on its own, so turn the operator on in the file you start the run from, as [the spec](../LRPS/operator.md#how-the-operator-runs) says.
 - It takes a person's questions, investigations and notes in lanes of their own, so a question or a failure never waits behind a queue of notes. Several failures at once are investigated two at a time, newest first. An investigation sees only the investigations that ended before it started, so two that run at once each give a response of their own, also when the cause is the same: see [Its sessions](#its-sessions).
 - It works in short sessions seeded from its folder, so it never fills a context window however long the run: see [Its sessions](#its-sessions).
 - When it fails, the run records `operator.failed`, the status shows why, and the failure's question stands as it did without it.
 
 ## Turning it on
 
-A file opts in with a top-level `[operator]` table that names its `agent`. The table's fields, the budget and the load rules are in [the spec](../spec/operator.md).
+A file opts in with a top-level `[operator]` table that names its `agent`. The table's fields, the budget and the load rules are in [the spec](../LRPS/operator.md).
 
 ```toml
 [agents.watcher]
@@ -50,7 +50,7 @@ The agent is a named agent: `agent = { name = "<name>" }` is all an `[operator]`
 | A person asks a question | Answers from the status, its notes and the logs. |
 | The run ends | Writes a final note. A reflection becomes available. |
 
-The spec's [event table](../spec/operator.md#what-it-does-on-each-event) is the source of this one. The run's title is run behaviour beyond it, and changes no file.
+The spec's [event table](../LRPS/operator.md#what-it-does-on-each-event) is the source of this one. The run's title is run behaviour beyond it, and changes no file.
 
 ## The run's title
 
@@ -143,7 +143,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 - A stopped turn ends there and the operator goes on with its others. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
 - A turn that left the queue and waits for the operator's slot is starting: it is shown with the running turns, with no start time, and `✕ stop` stops it as it would a running turn.
 - Once the run ended, no event names the operator's turns, so the page never learns the id of an ask or a Self-reflect it posts, and its `✕ stop` aborts the page's own request, which ends the turn.
-- On `--std` the operator's work is `operator` events, and the [stdio protocol](../reference/protocol/README.md) lists them.
+- On `--std` the operator's work is `operator` events, and [Protocol](../reference/protocol/README.md) lists them.
 
 ## Its budget and its slot
 
@@ -232,7 +232,7 @@ For analysis of what it collected, the operator writes Starlark scripts and runs
 
 ### What it records
 
-Everything the operator does is an `operator` record in the run's log: it started, replaced a session (with why), wrote a note, ended an investigation (with tokens, time and verdict), ran a script, proposed a fix or an answer to an agent's question, gave up, reflected or failed. The [stdio protocol](../reference/protocol/README.md) lists the events. Its transcripts are under `operator/turns/<n>/`, and every front marks text the operator wrote.
+Everything the operator does is an `operator` record in the run's log: it started, replaced a session (with why), wrote a note, ended an investigation (with tokens, time and verdict), ran a script, proposed a fix or an answer to an agent's question, gave up, reflected or failed. [Protocol](../reference/protocol/README.md) lists the events. Its transcripts are under `operator/turns/<n>/`, and every front marks text the operator wrote.
 
 ## Measuring time to resolution
 
