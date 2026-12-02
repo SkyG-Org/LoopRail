@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -149,6 +150,11 @@ func TestStartAnswersWithTheStatus(t *testing.T) {
 	}
 	if strings.Index(text, "## Show the user") > strings.Index(text, "## Details") || strings.Index(text, "## Details") > strings.Index(text, "## Next") {
 		t.Errorf("the parts are out of order:\n%s", text)
+	}
+	// The machine line and the cursor are the last block, after the hint.
+	tail := text[strings.LastIndex(text, startHint)+len(startHint):]
+	if want := "\n" + MachineLinePrefix + " " + st.ID + " "; !strings.HasPrefix(tail, want) || !regexp.MustCompile(`\ncursor: \d+\n$`).MatchString(tail) {
+		t.Errorf("start does not end with the machine line and the cursor after the hint:\n%q", tail)
 	}
 }
 

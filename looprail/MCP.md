@@ -35,7 +35,7 @@ Each tool answers in plain text. Tools that report a run, a listing, capacity, a
 
 `get_looprail_status` and the tools that answer with a status take `detail`: `brief`, `normal` or `full`, the default, which is the status as it always was. With no `run_id`, `get_looprail_status` lists one line per run, filtered by `state` and `limit`. `wait_for` says which change of the run ends a wait, and a wait on one run never ends for another run's change. The guide, `looprail://guide`, gives each in full.
 
-The five status tools declare an `outputSchema` and answer with `structuredContent` too: the runs with their steps, pending requests and machine line, the cursor, the changes since a cursor and the call to make next. The text stays its rendering.
+The five status tools declare an `outputSchema` and answer with `structuredContent` too: the runs with their steps, pending requests and machine line, the cursor, the changes since a cursor and the call to make next. The text stays its rendering. Both follow `detail`: only `full` copies the whole status into the JSON block, as it always did. A `brief`, `normal` or `since` answer and a one-line listing give in the JSON block and in `structuredContent` only what their text shows, and while the steps fit on one line, only the steps that run or failed.
 
 Claude Code (client name `claude-code`) gets no JSON block, no `structuredContent` and no `outputSchema` unless it declares the App UI extension, because it shows every block as it is, and only `structuredContent` when an answer has it. Its status line and hook read the run id from the `looprail-run:` line. A client that asks for a protocol version older than `2025-06-18`, which has no structured content, gets no `structuredContent` and no `outputSchema` either.
 

@@ -75,6 +75,32 @@ func TestBriefStatusOfARunningRunIsShort(t *testing.T) {
 	}
 }
 
+// The JSON copy and the structured content of a brief, since or normal
+// answer and of a listing hold only what their text shows, never the
+// whole status.
+func TestShortAnswersCarryNoWholeStatus(t *testing.T) {
+	var cursor uint64 = 9
+	st := runningStatus(time.Now())
+	for name, v := range map[string]view{"brief": {detail: DetailBrief}, "since": {since: &cursor}} {
+		res, out := runResult(st, v)
+		copied := blocks(res)[1]
+		if strings.Contains(copied, "last_output") || strings.Contains(copied, `"s0"`) || !strings.Contains(copied, `"run_id": "r-1"`) {
+			t.Errorf("%s copies the whole status:\n%s", name, copied)
+		}
+		if run := out.Runs[0]; len(run.Steps) != 1 || run.Steps[0].Name != "code" || run.Done != 5 || run.Total != 9 {
+			t.Errorf("%s structured steps %+v", name, run)
+		}
+	}
+	res, _ := runResult(goldenStatus(), view{detail: DetailNormal})
+	if copied := blocks(res)[1]; strings.Contains(copied, "last_output") || strings.Contains(copied, "/p/briefs/code.md") {
+		t.Errorf("normal copies the whole status:\n%s", copied)
+	}
+	res, out := listResult([]supervisor.Status{st}, DetailBrief, 0)
+	if copied := blocks(res)[1]; strings.Contains(copied, "last_output") || strings.Contains(copied, `"s0"`) || len(out.Runs[0].Steps) != 1 {
+		t.Errorf("a listing copies the whole status:\n%s", copied)
+	}
+}
+
 func TestNormalStatusLeavesOutTheDetails(t *testing.T) {
 	var b strings.Builder
 	writeView(&b, goldenStatus(), view{detail: DetailNormal})
