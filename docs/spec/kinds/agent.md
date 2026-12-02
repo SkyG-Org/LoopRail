@@ -30,7 +30,7 @@ Some harnesses, such as claude-agent-acp, report background tasks through the AI
 - The step goes on until no task and no such turn is live. The last message is the last one the agent wrote.
 - Meanwhile the step's `waiting` says what for, as in "2 background tasks: looprail-dev test affected, sleep 60".
 - Each task update is a `task` record in the step run's log.
-- A wait of `idle_limit` with no update fails the step, naming the tasks.
+- A wait of `idle_limit` with no update fails the step, naming the tasks. The wait starts when the agent's turn ends while a task or such a turn is live, and each update the harness sends starts it again. The failure goes to the step's `failover` as any failure does.
 - A last message without the JSON, with nothing live, fails the step. If the harness reports no background tasks, the error says so.
 
 <a id="example-agent-env"></a>**An agent step's `env` is merged over the environment the harness gets.** (`agent-env`) Loads.

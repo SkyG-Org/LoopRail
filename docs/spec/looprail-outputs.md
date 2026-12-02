@@ -8,6 +8,7 @@ A looprail hands values back to the step that runs it through its top-level `[ou
 - **Types.** An output has the type of what `from` references, with its `schema`, so the caller's `when` and `for_each` are checked against it.
 - **Checked twice.** Each `from` is checked when the looprail loads. The caller's references to them are checked once the looprail it runs has loaded too, so an output it does not declare fails at load.
 - **Set when its step passed.** An output whose step was skipped, failed or never ran has no value. A reference to it fails the step that uses it, and in `when` it equals nothing.
+- **From the state.** An output whose `from` is an entry of the state always has the value the run ended with.
 - **A failed looprail** still hands back the outputs its passed steps set. The looprail step fails, and its state shows them.
 
 ### Looprail output fields
@@ -17,7 +18,7 @@ Written as `[outputs.<name>]`. A value the looprail hands back to the looprail s
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `description` | string | yes | [0.2.0](proposals/0024.md) | One sentence on what the output holds. The calling step shows it as one of its outputs. Must not be blank. |
-| `from` | string | yes | [0.2.0](proposals/0024.md) | The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`, or an entry of the state, `{{ state.<name> }}`. Its type is the type of what it references. It needs no `needs`, since the looprail ends only once every step has settled. The value is set only when that step passed; one from the state always has the value the run ended with. |
+| `from` | string | yes | [0.2.0](proposals/0024.md) | The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`, or an entry of the state, `{{ state.<name> }}`. It needs no `needs`, since the looprail ends only once every step has settled. |
 
 <a id="example-looprail-outputs"></a>**build.toml hands back what it built, and the caller reads it as an output of its looprail step.** (`looprail-outputs`) Loads.
 
