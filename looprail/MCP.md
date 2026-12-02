@@ -10,7 +10,7 @@ looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
 
 - `--dir` is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it.
 - `--global` uses the home directory. Run folders go under `~/.looprail/runs`, and `list_looprails` lists only `~/.agents/looprails` unless asked for both.
-- `--kind-limit kind=N` (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them, as [Limits across runs](../docs/running.md#limits-across-runs) says. The server passes it on to each run it starts. The old `--max-concurrent-runs` is still accepted, and ignored with a warning.
+- `--kind-limit kind=N` (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them, as [Limits across runs](../docs/guide/run-control.md#limits-across-runs) says. The server passes it on to each run it starts. The old `--max-concurrent-runs` is still accepted, and ignored with a warning.
 
 The server runs until stdin ends, then cancels every run it owns and exits 0. A wrong invocation exits 2. `looprail install` registers it with Claude Code, Codex, Grok, goose and pi. Restart the session of the harness (the agent program) afterwards. Each run is a child process, `looprail run --std`, in its own run folder, `<LOOPRAIL_RUN_DIR>/<file name>-<8 hex digits>` (`.tmp/agents/looprail/runs` when that is unset).
 
