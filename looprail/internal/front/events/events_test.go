@@ -18,7 +18,7 @@ func TestProtocolCoversEveryWireField(t *testing.T) {
 	seen := map[string]int{}
 	for _, m := range msgs {
 		seen[m.Direction+" "+m.Name]++
-		if m.Example == "" || m.When == "" || len(m.Fields) == 0 {
+		if m.Example == "" || m.Summary == "" || len(m.Fields) == 0 {
 			t.Errorf("%s %s is incomplete", m.Direction, m.Name)
 		}
 	}
@@ -106,7 +106,7 @@ func TestReplyKeysAreTheReplies(t *testing.T) {
 }
 
 // throwaway is an event a test adds the way an event's file does: its type,
-// and one register call with its fields, its example and its when-text.
+// and one register call with its fields, its example and its summary.
 type throwaway struct {
 	Event string `json:"event"`
 	Note  string `json:"note,omitempty"`
@@ -115,7 +115,7 @@ type throwaway struct {
 func registerThrowaway() {
 	register(entry{
 		order: 85, name: "throwaway", direction: DirEvent,
-		when:    "Never: a test adds it.",
+		summary: "Never: a test adds it.",
 		example: throwaway{Event: "throwaway", Note: "hi"},
 		fields: map[string]Doc{
 			"event": {Type: "string", What: "Always throwaway."},
@@ -159,7 +159,7 @@ func TestAnEventIsAddedByItsOwnFile(t *testing.T) {
 func TestAFieldWithNoDescriptionFails(t *testing.T) {
 	saved := slices.Clone(table)
 	t.Cleanup(func() { table = saved })
-	register(entry{order: 1, name: "bare", direction: DirEvent, when: "Never.", example: throwaway{Event: "bare"},
+	register(entry{order: 1, name: "bare", direction: DirEvent, summary: "Never.", example: throwaway{Event: "bare"},
 		fields: map[string]Doc{"event": {Type: "string", What: "Always bare."}}})
 	if _, err := Protocol(); err == nil || !strings.Contains(err.Error(), "event bare has no description for note") {
 		t.Errorf("error %v", err)
