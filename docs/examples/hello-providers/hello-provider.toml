@@ -3,7 +3,7 @@ spec_version = "1.0.0"
 name = "hello-provider"
 description = "One agent backend writes a file under $TMPDIR and reads it back. hello-providers runs it once per backend, pinning that backend's row."
 
-# One row per agent backend docs/agent-setup.md sets up, in its order, each on
+# One row per agent backend docs/guide/agent-setup.md sets up, in its order, each on
 # the harness's default model. A run pins one row with --set @hello
 # llm=<index>, so it never moves on to the next.
 [agents.hello]
