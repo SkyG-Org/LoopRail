@@ -87,7 +87,7 @@ const generated = [
   { path: "docs/reference/mcp/", source: "looprail/internal/front/mcpserver/catalog.go" }
   { path: "docs/reference/telemetry.md", source: "looprail/internal/telemetry/events.go and the templates in looprail/internal/docgen/guidedoc/pages/" }
   { path: "looprail/looprail.schema.json", source: "looprail/internal/spec/ and looprail/internal/docgen/specdoc/" }
-  { path: "docs/spec/", source: "looprail/internal/spec/ (the LRPs in looprail/internal/spec/lrp/) and looprail/internal/docgen/specdoc/" }
+  { path: "docs/LRPS/", source: "looprail/internal/spec/ (the LRPs in looprail/internal/spec/lrp/) and looprail/internal/docgen/specdoc/" }
   { path: "docs/looprail.html", source: "the docs it is built from" }
 ]
 

@@ -81,7 +81,7 @@ def conflicts [c: record] {
 const docs_max_lines = 300
 
 # Generated reference pages that may run past docs_max_lines: a path, or a folder ending in /.
-const docs_long = [docs/spec/rules/]
+const docs_long = []
 
 # The prose rules of the docs check: a table cell over docs_max_cell
 # characters, a sentence over docs_max_words words and a line that is not a
