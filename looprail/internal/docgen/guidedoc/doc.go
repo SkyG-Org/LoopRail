@@ -157,7 +157,8 @@ func pageFiles(tools []mcpserver.Tool, proto []events.Message) map[string]lrinfo
 		out[strings.TrimPrefix(messagePath(m), "protocol/")] = lrinfo.File{Home: m.Direction + "-" + m.Name, Prefix: m.Direction + "-" + m.Name + "-"}
 	}
 	// A spec page is keyed under the last folder of its path, spec/, which
-	// both docs/spec/ from README.md and ../spec/ from docs/guide/ end with.
+	// both docs/spec/ from README.md and ../spec/ from docs/guide/ end with,
+	// and again under LRPS/, the folder's name once #789 moves it.
 	specKey := filepath.Base(specdoc.DirFromRoot) + "/"
 	for _, p := range specdoc.List() {
 		home := "format-" + lrinfo.Slug(p.Title)
@@ -165,6 +166,7 @@ func pageFiles(tools []mcpserver.Tool, proto []events.Message) map[string]lrinfo
 			home = "format"
 		}
 		out[specKey+p.Path] = lrinfo.File{Home: home, Prefix: "format-"}
+		out["LRPS/"+p.Path] = out[specKey+p.Path]
 	}
 	return out
 }
