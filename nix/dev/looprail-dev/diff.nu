@@ -52,11 +52,14 @@ export def "main diff" [
 }
 
 # REV, or when HEAD holds commits of TARGET that REV lacks, the tree of REV with
-# those commits merged in. A conflict gives REV and a warning.
+# those commits merged in. A conflict gives REV and a warning. A HEAD that TARGET
+# holds, as main itself is, has no work of its own: every commit since REV is the
+# change, so it gives REV.
 def with-remote-merged [top: path, rev: string, target: string] {
   let joint = ^git -C $top merge-base HEAD $target | complete
   if $joint.exit_code != 0 { return $rev }
   let joint = $joint.stdout | str trim
+  if $joint == (^git -C $top rev-parse HEAD | str trim) { return $rev }
   if (^git -C $top merge-base --is-ancestor $joint $rev | complete).exit_code == 0 { return $rev }
   let merged = ^git -C $top merge-tree --write-tree $rev $joint | complete
   if $merged.exit_code != 0 {

@@ -15,6 +15,7 @@ use pr.nu *
 use scope.nu *
 use wave.nu *
 use followup.nu *
+use release.nu *
 use scratch.nu *
 use shared.nu [use-scratch-dir]
 

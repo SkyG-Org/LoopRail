@@ -129,6 +129,8 @@ func TestSwitches(t *testing.T) {
 		{"version dev", version("dev"), telemetry.SwitchVersion},
 		{"version empty", version(""), telemetry.SwitchVersion},
 		{"version dirty", version(telemetrytest.Version + "-dirty"), telemetry.SwitchVersion},
+		{"version dev build", version("2026.1.1-dev+0000000"), telemetry.SwitchVersion},
+		{"version dev build dirty", version("2026.1.1-dev+0000000-dirty"), telemetry.SwitchVersion},
 		{"env off", setenv(telemetry.EnvTelemetry, "off"), telemetry.SwitchEnv},
 		{"env 0", setenv(telemetry.EnvTelemetry, "0"), telemetry.SwitchEnv},
 		{"env false", setenv(telemetry.EnvTelemetry, "false"), telemetry.SwitchEnv},
@@ -145,7 +147,7 @@ func TestSwitches(t *testing.T) {
 		{"env on does not beat do not track", setenv(telemetry.EnvTelemetry, "on", telemetry.EnvDoNotTrack, "1"), telemetry.SwitchDoNotTrack},
 		{"do not track before config", both(setenv(telemetry.EnvDoNotTrack, "1"), writeConfig(`{"off":true}`)), telemetry.SwitchDoNotTrack},
 		{"config before disabled version", writeConfig(`{"off":true,"disabled_version":"` + telemetrytest.Version + `"}`), telemetry.SwitchConfig},
-		{"an older disabled version", writeConfig(`{"disabled_version":"2025.01.01-000000-0000000"}`), telemetry.SwitchDefault},
+		{"an older disabled version", writeConfig(`{"disabled_version":"2025.1.1+0000000"}`), telemetry.SwitchDefault},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

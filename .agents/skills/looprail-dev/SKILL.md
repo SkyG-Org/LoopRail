@@ -30,6 +30,9 @@ looprail-dev wave close <wave_issues> <waves> [--base <branch>]
 looprail-dev followup list [root]
 looprail-dev followup check|close|report [--sha <sha>]
 looprail-dev followup items <answer> [--sha <sha>]
+looprail-dev release check [since]
+looprail-dev release docs|build
+looprail-dev release publish <version> <dir> <notes>
 looprail-dev diff [remote/branch] [--base <rev>]
 looprail-dev scratch
 looprail-dev merge start [message] [--remote <ref>]
@@ -66,6 +69,8 @@ single-ticket runs `pr open --empty` right after making the worktree, so the dra
 `wave report` writes its report: each wave's tickets and their state, CLOSED or MERGED on such a base. `wave close` closes, as completed, each wave issue whose tasks have all landed; `<wave_issues>` names one per wave, in wave order, such as `538;536`. Its other steps are `gh` and `jq` inline.
 
 `followup` holds the steps of `.agents/looprails/merge-followups.toml`: `list` lists the open issues whose Status on the Looprails: Roadmap project is Follow Up and checks out origin/main on a detached HEAD to verify them against, `check` checks the grouper's groups and prints the plan, `items` turns each group into file-issue.toml's inputs once a person answers `file`, `close` labels the new issues `merged-followup` and closes the follow-ups they merged and those found obsolete, and `report` writes the report to `.tmp/merge-followups/` from file-issue.toml's outputs, which the `file` step appends to the run state in item order and the report matches to the groups by that order. `worktree remove` removes the detached checkout too.
+
+`release` holds the steps of `.agents/looprails/release.toml`: `check` stops a release of a main that did not change, whose date has a release or whose checks are not green, `docs` commits and pushes the docs on main, `build` builds the `looprail-release` package and checks its version, and `publish` creates the GitHub release. "Releasing" in `docs/development.md` covers it.
 
 `merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix. With its `resolve` input, merge-main.toml runs the coder on that itself and commits the finished merge.
 

@@ -761,7 +761,7 @@ def "test branch start commits the work once, and with a base commits nothing" [
   rm --recursive --force $top $origin
 }
 
-def "test diff --base shows what changed after base and leaves out what a merge of origin/main brought" [] {
+def "test diff --base shows what changed after base and leaves out what a merge of origin/main brought, and all of it on main" [] {
   let top = repo
   let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
   let other = ^mktemp -d -t looprail-other.XXXXXX | str trim
@@ -794,6 +794,9 @@ def "test diff --base shows what changed after base and leaves out what a merge 
   assert not ($merged | str contains main.txt)
   assert not ($merged | str contains before.txt)
   assert str contains (do { cd $top; main diff } | into string) before.txt
+  let released = ^git -C $other rev-parse HEAD~1 | str trim
+  let on_main = do { cd $other; main diff --base $released } | into string
+  assert str contains $on_main "+main" "on main, diff --base keeps main's own commits since base"
   rm --recursive --force $top $origin $other
 }
 
@@ -1167,11 +1170,12 @@ const nested_commands = [
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
   "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close"
-  "followup" "followup list" "followup check" "followup items" "followup close" "followup report" "scratch"
+  "followup" "followup list" "followup check" "followup items" "followup close" "followup report"
+  "release" "release check" "release docs" "release build" "release publish" "scratch"
 ]
 
 # The commands looprail-dev had before it was cut down, none of which is left.
-const removed_commands = [task review ci parallel release atlas project issue]
+const removed_commands = [task review ci parallel atlas project issue]
 
 def "test every command is nested under its use and no flat name is left" [] {
   let main = $looprail_dev | path join main.nu
@@ -1242,7 +1246,7 @@ def main [] {
     { name: "branch update-main fast-forwards main", run: { test branch update-main fast-forwards main } }
     { name: "diff snapshots the checkout against the selected remote branch", run: { test diff snapshots the checkout against the selected remote branch } }
     { name: "branch start commits the work once, and with a base commits nothing", run: { test branch start commits the work once, and with a base commits nothing } }
-    { name: "diff --base shows what changed after base and leaves out what a merge of origin/main brought", run: { test diff --base shows what changed after base and leaves out what a merge of origin/main brought } }
+    { name: "diff --base shows what changed after base and leaves out what a merge of origin/main brought, and all of it on main", run: { test diff --base shows what changed after base and leaves out what a merge of origin/main brought, and all of it on main } }
     { name: "ticket read hands the code loop origin/main as its base", run: { test ticket read hands the code loop origin/main as its base } }
     { name: "ticket read names a ticket branch and hands a task the ticket branch as its base", run: { test ticket read names a ticket branch and hands a task the ticket branch as its base } }
     { name: "plan-issues files no parent and names the given issue when it nests the waves", run: { test plan-issues files no parent and names the given issue when it nests the waves } }
