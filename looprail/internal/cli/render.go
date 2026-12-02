@@ -2,19 +2,17 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/browser"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
@@ -80,7 +78,7 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 	fmt.Fprintf(stdout, "wrote %s\n", path)
 	open := h.open
 	if open == nil {
-		open = openBrowser
+		open = browser.Open
 	}
 	err = open(path)
 	if err == nil {
@@ -198,31 +196,6 @@ func writeTempPage(name string, page []byte) (string, error) {
 		return "", err
 	}
 	return tmp.Name(), tmp.Close()
-}
-
-// openBrowser runs $BROWSER, or the desktop's opener when it is unset.
-func openBrowser(path string) error {
-	var argv []string
-	if b := strings.Fields(os.Getenv("BROWSER")); len(b) > 0 {
-		argv = b
-	} else {
-		switch runtime.GOOS {
-		case "darwin":
-			argv = []string{"open"}
-		case "windows":
-			return errors.New("no opener on this system; set $BROWSER")
-		default:
-			if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-				return errors.New("no display: DISPLAY and WAYLAND_DISPLAY are unset")
-			}
-			argv = []string{"xdg-open"}
-		}
-	}
-	cmd := exec.Command(argv[0], append(argv[1:], path)...)
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s: %w", argv[0], err)
-	}
-	return nil
 }
 
 // servePage serves the page on a free port of 127.0.0.1 until ctx ends.

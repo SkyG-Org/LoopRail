@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -425,7 +426,8 @@ func TestParseRunArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := runOptions{std: true, dir: "d", limits: map[string]int{"shell": 4, "agent.claude-agent-acp": 3}, kinds: map[string]int{"agent": 5}, sets: spec.Sets{}, path: "wf.toml", inputs: `{"a":1}`}
+	want := runOptions{std: true, dir: "d", limits: map[string]int{"shell": 4, "agent.claude-agent-acp": 3}, kinds: map[string]int{"agent": 5}, sets: spec.Sets{}, path: "wf.toml", inputs: `{"a":1}`,
+		notify: notify.Resolved{Switch: notify.SwitchTestBinary}}
 	if !reflect.DeepEqual(opts, want) {
 		t.Errorf("got %+v", opts)
 	}

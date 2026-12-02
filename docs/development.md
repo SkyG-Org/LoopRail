@@ -18,7 +18,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - Inside a looprail run, `looprail-dev` keeps its temp files, and `go`'s, in the `TMPDIR` and `GOTMPDIR` the run gives its steps, which every looprail of `.agents/looprails/` declares in `[config.tmpdirs]` ([Where the temp folders go](run-folder.md#where-the-temp-folders-go)). Outside a run it keeps them in the checkout's scratch folder, `lrt/<hash of the checkout path>` under `$XDG_CACHE_HOME` or `~/.cache`, which it makes on first use rather than using the `/tmp` tmpfs. `looprail-dev scratch` prints that folder, for the commands run outside `looprail-dev`.
 - `looprail-dev diff [remote/branch]` fetches the named branch (default `origin/main`) and prints a patch from its merge base with HEAD to the current worktree. It includes committed changes, staged and unstaged edits, and non-ignored untracked files. Each invocation uses a temporary index.
 - Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.
-- On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.
+- On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one. It also provides `dbus-daemon`, which the notifier's test starts as a private session bus with no services, so no test reaches the desktop.
 
 `looprail-dev` runs the main checkout's `nix/dev/looprail-dev/*.nu` on every call, so a running looprail, the MCP server and an open shell all pick up a change to them on the next call. The main checkout is the one the worktrees hang off, found through `git rev-parse --git-common-dir`.
 
@@ -48,6 +48,9 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/docgen/` | The doc generators. |
 | `looprail/internal/systemone` | The client for the System One API. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
+| `looprail/internal/notify` | The desktop notifier of a run: its settings, the classifier that turns the `--std` events into notifications, the dispatcher with its rate limit, and the sinks, the freedesktop one over D-Bus on Linux and none elsewhere. The runner runs it beside its events. It imports `front/events` and nothing under `internal/run/`. [Notifications](notifications.md) says what a person sees. |
+| `looprail/internal/browser` | Opening a page in the person's browser, for `render`, `run --web` and the notifier's click. |
+| `looprail/internal/front/icons` | The run's status icons, which the live page's tab and the notifier show. |
 | `looprail/internal/scripting` | The Starlark engine the operator's scripts run in: validation, and in-process runs under limits, with only the language's built-ins. A copy of `safeg/scripting` from safety-harness that may diverge from it. |
 | `looprail/bgtask`, `looprail/lrinfo` | Outside `internal/`, because another repo imports them. |
 | `nix/`, `flake.nix` | The Nix files. |
@@ -72,6 +75,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - ACP test helpers go in `internal/agent/acptest`.
 - System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
 - Telemetry test helpers, with the fake collector, go in `internal/telemetry/telemetrytest`. The `TestMain` of a package whose code records events sets `LOOPRAIL_TELEMETRY=off`, and a test turns telemetry on with `telemetrytest.On`, which bounds each send to half a second, in the test and in the binaries it starts, and with `telemetrytest.Terminal`, which makes one writer count as a terminal so the test sees the notice. The tests of telemetry's hard rules across every collector reply are in `internal/cli/telemetry_e2e_test.go`.
+- Desktop notifications are off in a Go test binary, the runners it starts included, so no test reaches the desktop. A test that checks what a run notifies sets `LOOPRAIL_NOTIFY_TEST_SINK` (`notify.EnvTestSink`) to a file, which the runner appends each notification to as a JSON line, as `internal/cli/notify_test.go` does.
 
 ### The packages looprail-dev runs
 
@@ -117,7 +121,7 @@ The run hands back the release's link and its tag. Deploy the site by hand from 
 
 ## Tests
 
-Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc`, `node` or `chromium` skip themselves, so the run proves less. The tests that call outside tools are in [Repository checks](checks.md#harness-contract-tests).
+Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc`, `node`, `chromium` or `dbus-daemon` skip themselves, so the run proves less. The tests that call outside tools are in [Repository checks](checks.md#harness-contract-tests).
 
 | Mode       | Runs                                                        | Use it                                      |
 | ---------- | ----------------------------------------------------------- | ------------------------------------------- |

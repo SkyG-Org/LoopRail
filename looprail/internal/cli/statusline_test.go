@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -204,6 +206,33 @@ func TestHookRunIDInTextOnlyResponse(t *testing.T) {
 	}, home)
 	if got != ticketMessage {
 		t.Errorf("got\n%s\nwant\n%s", got, ticketMessage)
+	}
+}
+
+// A looprail's own tool answers with a titled head line, which names the
+// run in no way the hook reads, and the machine line, which it reads.
+func TestHookRunIDInTheMachineLine(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	writeLiveRun(t, project, "single-ticket-1", ticketRun(), true)
+	got := hookFor(t, map[string]any{
+		"tool_name":  "mcp__looprail__looprail_single_ticket",
+		"tool_input": map[string]any{"issue": 7},
+		"tool_response": []any{
+			map[string]any{"type": "text", "text": "## Show the user\nRun single-ticket-1 (single-ticket): Fix (the) login is running.\nSteps: 3/5 done\n"},
+			map[string]any{"type": "text", "text": "looprail-run: single-ticket-1 running 3/5\ncursor: 4\n"},
+		},
+		"cwd": project,
+	}, home)
+	if got != ticketMessage {
+		t.Errorf("got\n%s\nwant\n%s", got, ticketMessage)
+	}
+	if !regexp.MustCompile(install.HookMatcher).MatchString("mcp__looprail__looprail_single_ticket") {
+		t.Errorf("the hook's matcher %s leaves out a looprail's own tool", install.HookMatcher)
+	}
+	for _, tool := range []string{"resume_looprail", "cancel_looprail"} {
+		if !regexp.MustCompile(install.HookMatcher).MatchString("mcp__looprail__" + tool) {
+			t.Errorf("the hook's matcher %s leaves out %s", install.HookMatcher, tool)
+		}
 	}
 }
 

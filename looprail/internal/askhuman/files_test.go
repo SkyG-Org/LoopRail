@@ -19,7 +19,8 @@ func write(t *testing.T, path, content string) {
 }
 
 func TestResolveAttachment(t *testing.T) {
-	// Resolved, as resolveAttachment returns it: a run's TMPDIR can be a symlink.
+	// The temp folder may sit behind a symlink, which resolveAttachment
+	// resolves.
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

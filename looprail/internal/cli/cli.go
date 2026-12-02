@@ -129,6 +129,8 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		return specCmd(args[1:], stdout, stderr, &ev.Page)
 	case "telemetry":
 		return telemetryCmd(args[1:], stdout, stderr)
+	case "notify":
+		return notifyCmd(args[1:], stdout, stderr)
 	case operator.ToolsCommand:
 		return operatorToolsCmd(ctx, args[1:], stdin, stdout, stderr)
 	case kinds.AskToolsCommand:
