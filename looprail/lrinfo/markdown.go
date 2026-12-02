@@ -38,7 +38,7 @@ type MD struct {
 	// Demote moves every heading down that many levels, to h6 at most.
 	Demote int
 	// Files are the Markdown files this page holds, by their name or the
-	// end of their path, as spec/README.md.
+	// end of their path, as LRPS/README.md.
 	Files map[string]File
 	// Slots replace a line that is only <div data-slot="name"></div>, with
 	// a blank line before and after it, as a block of raw HTML has.
@@ -384,7 +384,7 @@ func (m MD) href(href string) string {
 }
 
 // file finds the Markdown file a link's path names: the key the path ends
-// with, the longest when several do, so docs/spec/README.md is not the
+// with, the longest when several do, so docs/LRPS/README.md is not the
 // README.md at the top.
 func (m MD) file(path string) (File, bool) {
 	best, found := "", false
