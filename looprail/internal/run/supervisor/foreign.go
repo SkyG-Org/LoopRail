@@ -193,7 +193,7 @@ func (s *Supervisor) apply(name, dir string, lk look, byID bool) {
 	after := r.status()
 	after.LastEvent = nil
 	if !reflect.DeepEqual(before, after) {
-		r.version++
+		r.bump()
 		s.notify()
 	}
 }
@@ -304,10 +304,10 @@ func (s *Supervisor) watching(id string) bool {
 	return false
 }
 
-// waitChange waits until ch closes, timer fires or ctx ends. When poll is
-// set it reads the folders of the foreign runs every pollEvery meanwhile,
-// which closes ch if a run changed.
-func (s *Supervisor) waitChange(ctx context.Context, ch <-chan struct{}, timer *time.Timer, poll bool, id string) {
+// waitChange waits until ch closes, timer fires or ctx ends, and says
+// whether ch closed. When poll is set it reads the folders of the foreign
+// runs every pollEvery meanwhile, which closes ch if a run changed.
+func (s *Supervisor) waitChange(ctx context.Context, ch <-chan struct{}, timer *time.Timer, poll bool, id string) bool {
 	var tick <-chan time.Time
 	if poll {
 		t := time.NewTicker(s.pollEvery)
@@ -317,16 +317,16 @@ func (s *Supervisor) waitChange(ctx context.Context, ch <-chan struct{}, timer *
 	for {
 		select {
 		case <-ch:
-			return
+			return true
 		case <-timer.C:
-			return
+			return false
 		case <-ctx.Done():
-			return
+			return false
 		case <-tick:
 			s.refresh(id)
 			select {
 			case <-ch:
-				return
+				return true
 			default:
 			}
 		}
