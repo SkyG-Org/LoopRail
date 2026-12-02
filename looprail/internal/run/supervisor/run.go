@@ -175,6 +175,9 @@ type Status struct {
 	TitleBy string `json:"title_by,omitempty"`
 	// Operator is the run's operator, absent for a run with none.
 	Operator *Operator `json:"operator,omitempty"`
+	// Version counts the run's changes: a status gives it as its cursor,
+	// which Supervisor.Since takes.
+	Version uint64 `json:"-"`
 }
 
 // Operator is a run's operator as its events tell it: its state, why it
@@ -275,8 +278,16 @@ type run struct {
 	// end is how the run ended, as its done event or its record says.
 	end     string
 	sawDone bool
-	// version counts the changes worth waking a long poll for.
+	// version counts the changes worth waking a long poll for, and log
+	// holds what each changed, back to the version logFrom; seen is the
+	// run as of the last change logged.
 	version uint64
+	log     []Delta
+	logFrom uint64
+	seen    mark
+	// eventSeq numbers the events the server saw of the run, across
+	// resumes: the last of events is number eventSeq.
+	eventSeq int
 	// reported is the state the change log last has for the run, and
 	// changed when it entered it.
 	reported State
@@ -310,9 +321,11 @@ func newRun(id, dir, file string) *run {
 	return &run{id: id, dir: dir, file: file}
 }
 
-// reset clears what the last child said, before the run continues.
+// reset clears what the last child said, before the run continues. It
+// keeps the run's changes, which the caller bumps once the child started.
 func (r *run) reset() {
-	*r = run{id: r.id, dir: r.dir, file: r.file, project: r.project, looprail: r.looprail, version: r.version + 1, steps: r.steps, reported: r.reported, changed: r.changed}
+	*r = run{id: r.id, dir: r.dir, file: r.file, project: r.project, looprail: r.looprail, version: r.version, log: r.log, logFrom: r.logFrom, seen: r.seen,
+		eventSeq: r.eventSeq, steps: r.steps, reported: r.reported, changed: r.changed}
 }
 
 // restore puts back a request Provide took at index i when its answer did
@@ -397,7 +410,7 @@ func (r *run) status() Status {
 		Started: r.started, Finished: r.finished, LastEvent: r.lastEvent, Exit: r.exit,
 		Steps: make([]Step, len(r.steps)), Pending: slices.Clone(r.pending), Limited: slices.Clone(r.limited),
 		Errors: slices.Clone(r.errors), Output: slices.Clone(r.output), Events: r.nEvents, Changes: r.changes, Outputs: maps.Clone(r.outputs),
-		Title: r.title, TitleBy: r.titleBy,
+		Title: r.title, TitleBy: r.titleBy, Version: r.version,
 	}
 	if st.Pending == nil {
 		st.Pending = []Request{}
@@ -461,6 +474,7 @@ func (r *run) handle(ev any, line []byte) {
 	now := time.Now().UTC()
 	r.lastEvent = &now
 	r.nEvents++
+	r.eventSeq++
 	r.events = append(r.events, line)
 	if len(r.events) > keepEvents {
 		r.events = slices.Delete(r.events, 0, len(r.events)-keepEvents)

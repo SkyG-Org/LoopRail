@@ -40,20 +40,51 @@ Each looprail also has its own tool, `looprail_<name>` (`looprail_release` for t
 
 ## Watch a run
 
-`get_looprail_status` reports a run's state, its steps, what it waits for, its last output and the time of its last event. Once the run ended, it also reports the run's outputs: those its `[outputs]` declare and its steps set, by name with each value whole, a failed run's those of its passed steps. Leave `run_id` out to see every run the server owns, and every run that is live or stopped with a checkpoint in the project's runs folder, whoever started it. A run another process started, such as `looprail run --detach` or another session's server, is read from its run folder: `run_id` is its id or the path of its run folder, the answer marks it as run by that process, and `wait_seconds` returns when its record changes. The server only reports such a run; `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it while its process lives, naming the process, and `ask_operator` and `reflect` work as for any run.
+`get_looprail_status` reports a run's state, its steps, what it waits for, its last output and the time of its last event. Once the run ended, it also reports the run's outputs: those its `[outputs]` declare and its steps set, by name with each value whole, a failed run's those of its passed steps. A run another process started, such as `looprail run --detach` or another session's server, is read from its run folder: `run_id` is its id or the path of its run folder, the answer marks it as run by that process, and `wait_seconds` returns when its record changes. The server only reports such a run; `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it while its process lives, naming the process, and `ask_operator` and `reflect` work as for any run.
 
 ```json
-{"run_id": "release-3f9a01c2", "wait_seconds": 60}
+{"run_id": "release-3f9a01c2", "detail": "brief", "wait_for": "step", "wait_seconds": 120}
 ```
 
-`wait_seconds` is how long a run that is running and asks for nothing is watched before the answer: 5 seconds when left out, `0` for an answer at once, at most 300. The answer comes as soon as anything changes. A run that waits for an answer, or has ended, is reported at once. While a run goes, pass 60 to 120 rather than calling quickly in a loop. `start_looprail` takes the same `wait_seconds`, so its answer already says how the run began: running, failed at once, or waiting for its inputs.
+`wait_seconds` is how long a run that is running and asks for nothing is watched before the answer: 5 seconds when left out, `0` for an answer at once, at most 300. A run that waits for an answer, or has ended, is reported at once. While a run goes, pass 60 to 120 rather than calling quickly in a loop. `start_looprail` takes the same `wait_seconds`, so its answer already says how the run began: running, failed at once, or waiting for its inputs.
 
-Every status answer has the same parts, in this order:
+`wait_for` says which change of the run ends the wait. Another run's changes never end it.
+
+| `wait_for` | The wait ends when |
+|---|---|
+| `any` (the default) | anything about the run changes, such as a running step's tokens |
+| `step` | a step starts or finishes, or the run's state changes |
+| `state` | the run's state changes |
+| `input` | a request opens, or the run ends |
+
+`detail` says how much of the status the answer gives. `start_looprail`, `resume_looprail`, `cancel_looprail` and `provide_looprail_input` take it too.
+
+| `detail` | The answer gives |
+|---|---|
+| `brief` | the state line, the steps on one line (`5/9 done, running: code 3m`), what the run waits for and Next; once the run ended, also the final steps table, the changes and the outputs |
+| `normal` | `full` without the commands that follow the run, the Details part and the last output |
+| `full` (the default) | every part below |
+
+Every status answer ends with a block of its own holding two lines: `looprail-run: <run_id> <state> <done>/<total>`, a line that stays the same from one version to the next for a program to read, with the steps that passed or were skipped out of all of them, and `cursor: <n>`, the run's version. Give that number back as `since`, and the answer is the state line, what changed since then (the steps that started or finished, the requests that opened or were answered, the state), the steps on one line, what the run waits for and Next, whose call carries the new cursor. It comes at once when a step or a request already changed since the cursor, and otherwise waits as `wait_seconds` and `wait_for` say. A cursor the run no longer knows, from before the last few hundred changes or from another server, gives the full status instead, and says so.
+
+```json
+{"run_id": "release-3f9a01c2", "since": 41, "wait_for": "step", "wait_seconds": 120}
+```
+
+Leave `run_id` out for one line per run: every run the server owns, and every run that is live or stopped with a checkpoint in the project's runs folder, whoever started it. `state` keeps the runs in one state, or `live` for those `awaiting_inputs`, `running` or `needs_input`, and `limit` keeps the latest that many, 20 when left out. With `detail` `full` each run gets its full status instead of a line.
+
+```json
+{"state": "live", "limit": 5}
+```
+
+`get_looprail_events` gives a run's events as JSON, oldest first, with its static inputs: the last 50 by default, or with `after`, the `cursor` an earlier answer gave, the events after it. Events are numbered from 1 as the server saw them, across resumes, and `dropped` counts those after the cursor that the server no longer keeps.
+
+The full status has these parts, in this order:
 
 - `## Show the user`: the state line, the steps table and the `Tokens spent:` line, and, once the run ended, the run's outputs after the steps table, by name with each value whole (in the JSON block they are `outputs`). This is what the user sees from you after each call.
 - `## Waiting on you`, only when the run asks for something: each pending request and the call that answers it.
 - `## Details`: the run folder, the last event, the exit code, errors and the last output.
-- `## Next`: the one thing to do now, with a call ready to copy, such as `get_looprail_status {"run_id":"release-3f9a01c2","wait_seconds":120}` while the run goes.
+- `## Next`: the one thing to do now, with a call ready to copy, such as `get_looprail_status {"run_id":"release-3f9a01c2","wait_seconds":120}` while the run goes. After a `brief`, `normal` or `since` answer, the call keeps that view and waits for a step.
 
 A client that sends a `progressToken` with `get_looprail_status` or `start_looprail` gets `notifications/progress` while the call waits: on each change and every 5 seconds, with the steps finished out of all the steps, and a message naming the running steps with their model and elapsed time, such as `review running (claude-agent-acp sonnet) 2m10s`. They stop when the call answers.
 
@@ -74,7 +105,8 @@ A step whose harness hit a usage or rate limit fails with the outcome `limited`,
 `start_looprail` returns before the run finishes, so keep the user informed while it goes. Each answer tells you how: show the user its `## Show the user` part, and do what its `## Next` line says.
 
 - Say the run started, with the looprail, its `run_id` and its inputs.
-- Watch it with the call `## Next` gives, `get_looprail_status` with `wait_seconds` 60 to 120. After each wait, show the user the steps as a table, copied from the status's `Steps:` table, one row per step in the looprail's order, with these columns:
+- Watch it with the call `## Next` gives, `get_looprail_status` with `wait_seconds` 60 to 120. Pass `detail` `brief` and `wait_for` `step`, or `since` with the last answer's cursor, so each answer is short and comes when a step starts or finishes. After each wait, say in a line or two what changed: steps finished, the step running now, and output that matters. Do not copy the steps table again on every poll.
+- Show the user the steps as a table when they ask, and once more when the run ends, copied from the status's `Steps:` table, one row per step in the looprail's order, with these columns:
 
   | Step | Status | Elapsed | Model | Tokens | Brief | Input | Output |
   | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -90,8 +122,7 @@ A step whose harness hit a usage or rate limit fails with the outcome `limited`,
   - **Tokens** is what the step's agents spent: input (cached tokens included) and output of the turns that ended, over all the step's loops, and the context of a turn still running, the only figure a harness gives before the turn ends. It is `-` for a step that spent none. Copy the `Tokens spent:` line under the table too, the run's total so far.
   - **Brief** links the step's brief file, and is `-` for a step without one.
   - **Input** and **Output** are the status's one-line summaries of what the step is given and what it produced. Do not invent them for a step that has none; leave `-`.
-  Under the table, say in a line or two what changed: steps finished, the step running now, and output that matters.
-- In Claude Code, `looprail install` adds a status line (`looprail statusline`) that shows the active runs under the prompt, and a PostToolUse hook (`looprail hook post-tool-use`) that shows the user the run's state and a line per step after each `start_looprail`, `get_looprail_status` and `provide_looprail_input` call. The user sees that status without you, so when the hook is installed you may leave out the full table and say only what changed; still show the final table when the run ends.
+- In Claude Code, `looprail install` adds a status line (`looprail statusline`) that shows the active runs under the prompt, and a PostToolUse hook (`looprail hook post-tool-use`) that shows the user the run's state and a line per step after each `start_looprail`, `resume_looprail`, `cancel_looprail`, `get_looprail_status` and `provide_looprail_input` call, and each call of a looprail's own tool. The user sees that status without you, so say only what changed.
 - When the run needs input, say what it asks. Answer it yourself only if the user already gave you the answer; otherwise ask them.
 - When it ends, show the table once more with the final state, and on a failure name the failed step and its last output. For `limited`, say when to resume.
 - Report only what the status says; never guess a step's result.

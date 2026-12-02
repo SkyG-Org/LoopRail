@@ -59,6 +59,13 @@ func startRawMCP(t *testing.T, dir, caps string) (*rawMCP, map[string]any) {
 // startRawMCPAs is startRawMCP for a client that names itself client.
 func startRawMCPAs(t *testing.T, dir, caps, client string) (*rawMCP, map[string]any) {
 	t.Helper()
+	return startRawMCPOn(t, dir, caps, client, "2025-11-25")
+}
+
+// startRawMCPOn is startRawMCPAs for a client that asks for the protocol
+// version protocol.
+func startRawMCPOn(t *testing.T, dir, caps, client, protocol string) (*rawMCP, map[string]any) {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	c := &rawMCP{t: t, in: inW, stderr: &lockedBuffer{}, code: make(chan int, 1), answers: map[int]chan rawAnswer{}}
@@ -78,7 +85,7 @@ func startRawMCPAs(t *testing.T, dir, caps, client string) (*rawMCP, map[string]
 		}
 	})
 	var init map[string]any
-	c.ok("initialize", `{"protocolVersion":"2025-11-25","clientInfo":{"name":`+strconv.Quote(client)+`,"version":"1"},"capabilities":`+caps+`}`, &init)
+	c.ok("initialize", `{"protocolVersion":"`+protocol+`","clientInfo":{"name":`+strconv.Quote(client)+`,"version":"1"},"capabilities":`+caps+`}`, &init)
 	c.write(`{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`)
 	return c, init
 }
@@ -372,10 +379,15 @@ func TestMCPWithoutLayersIsUnchanged(t *testing.T) {
 	c.fails("resources/read", `{"uri":"`+mcpserver.RunAppURI+`"}`)
 	var tools struct{ Tools []map[string]any }
 	c.ok("tools/list", `{}`, &tools)
+	events := false
 	for _, tool := range tools.Tools {
-		if tool["_meta"] != nil || tool["name"] == mcpserver.EventsTool {
+		if tool["_meta"] != nil {
 			t.Errorf("tool %v", tool)
 		}
+		events = events || tool["name"] == mcpserver.EventsTool
+	}
+	if !events {
+		t.Errorf("no %s for the model", mcpserver.EventsTool)
 	}
 }
 
@@ -460,31 +472,48 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 	})
 }
 
+// Claude Code shows every block as it is, and only structuredContent when
+// an answer has it: unless it declares the App UI extension, it gets no JSON
+// copy, no structured content and no output schema, so the text it gets
+// stays what it was. A client that asks for a protocol from before
+// structured content gets none either.
 func TestMCPClaudeCodeGetsNoJSONCopy(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
 	writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
 	ui := `{"extensions":{"` + mcpserver.UIExtension + `":{"mimeTypes":["` + mcpserver.AppMIMEType + `"]}}}`
 	for _, tc := range []struct {
-		client, caps string
-		json         bool
+		client, caps, protocol string
+		json, structured       bool
 	}{
-		{"claude-code", `{}`, false},
-		{"claude-code", ui, true},
-		{"raw", `{}`, true},
+		{"claude-code", `{}`, "2025-11-25", false, false},
+		{"claude-code", ui, "2025-11-25", true, true},
+		{"raw", `{}`, "2025-11-25", true, true},
+		{"raw", `{}`, "2025-03-26", true, false},
 	} {
-		c, _ := startRawMCPAs(t, project, tc.caps, tc.client)
-		for _, tool := range []string{"list_looprails", "get_looprail_capacity"} {
+		c, _ := startRawMCPOn(t, project, tc.caps, tc.client, tc.protocol)
+		for _, tool := range []string{"list_looprails", "get_looprail_capacity", "get_looprail_status"} {
 			var res struct {
-				Content []struct{ Type, Text string } `json:"content"`
+				Content    []struct{ Type, Text string } `json:"content"`
+				Structured map[string]any                `json:"structuredContent"`
 			}
 			c.ok("tools/call", `{"name":"`+tool+`","arguments":{}}`, &res)
 			hasJSON := false
 			for _, block := range res.Content {
 				hasJSON = hasJSON || strings.HasPrefix(strings.TrimSpace(block.Text), "{")
 			}
-			if hasJSON != tc.json || len(res.Content) == 0 || strings.HasPrefix(res.Content[0].Text, "{") {
+			if hasJSON != tc.json && tool != "get_looprail_status" || len(res.Content) == 0 || strings.HasPrefix(res.Content[0].Text, "{") {
 				t.Errorf("%s %s %s: JSON block %v, want %v: %+v", tc.client, tc.caps, tool, hasJSON, tc.json, res.Content)
+			}
+			if got := res.Structured != nil; tool == "get_looprail_status" && got != tc.structured {
+				t.Errorf("%s %s %s: structured content %v, want %v", tc.client, tc.caps, tc.protocol, res.Structured, tc.structured)
+			}
+		}
+		var tools struct{ Tools []map[string]any }
+		c.ok("tools/list", `{}`, &tools)
+		for _, tool := range tools.Tools {
+			if tool["name"] == "get_looprail_status" && (tool["outputSchema"] != nil) != tc.structured {
+				t.Errorf("%s %s %s: output schema %v", tc.client, tc.caps, tc.protocol, tool["outputSchema"])
 			}
 		}
 	}
