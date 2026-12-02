@@ -219,7 +219,13 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="kind-has-no"></a>**`kind-has-no`**: A step sets a field its kind does not have, or outputs on a kind whose outputs are its own. The example [`wrong-kind-field`](../steps.md#example-wrong-kind-field) fails with `step.a.ask: a shell step has no ask`. The example [`env-shell`](../kinds/shell.md#example-env-shell) fails with `step.a.env: a shell step has no env`. The example [`human-outputs`](../outputs.md#example-human-outputs) fails with `step.ask.outputs: a human step has no outputs`. The example [`retries-on-agent`](../failure.md#example-retries-on-agent) fails with `step.code.retries: an agent step has no retries`. The example [`looprail-has-no`](../kinds/looprail.md#example-looprail-has-no) fails with `step.change.when: a looprail step has no when`.
+<a id="kind-has-no"></a>**`kind-has-no`**: A step sets a field its kind does not have, or outputs on a kind whose outputs are its own.
+
+- The example [`wrong-kind-field`](../steps.md#example-wrong-kind-field) fails with `step.a.ask: a shell step has no ask`.
+- The example [`env-shell`](../kinds/shell.md#example-env-shell) fails with `step.a.env: a shell step has no env`.
+- The example [`human-outputs`](../outputs.md#example-human-outputs) fails with `step.ask.outputs: a human step has no outputs`.
+- The example [`retries-on-agent`](../failure.md#example-retries-on-agent) fails with `step.code.retries: an agent step has no retries`.
+- The example [`looprail-has-no`](../kinds/looprail.md#example-looprail-has-no) fails with `step.change.when: a looprail step has no when`.
 
 <a id="kind-needs"></a>**`kind-needs`**: A step leaves out a field its kind needs. The example [`missing-kind-field`](../steps.md#example-missing-kind-field) fails with `step.a.accept_exit: a shell-gate step needs accept_exit`. Adding this to the end of the [base file](README.md#base-file) fails with `step.c.looprail: a looprail step needs looprail`:
 

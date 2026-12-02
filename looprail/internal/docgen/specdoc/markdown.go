@@ -79,6 +79,7 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 		"Questions":        spec.QuestionTypes,
 		"OutputsEnv":       kinds.OutputsEnv,
 		"CurrentRunDirEnv": kinds.CurrentRunDirEnv,
+		"ReservedEnv":      reservedEnvText(),
 		"StateEnv":         kinds.StateEnv,
 		"StateUpdatesEnv":  kinds.StateUpdatesEnv,
 		"Common":           r.commonFields(),
@@ -309,8 +310,24 @@ func (r *renderer) groupPage(g rules.Group) (string, error) {
 		if why, ok := noExample[rule.ID]; ok {
 			para += " No example: " + why + "."
 		}
+		// Two or more examples shown on other pages go in a list under
+		// the rule, so its paragraph stays short.
+		var pointers []string
+		for _, e := range r.byRule[rule.ID] {
+			if text, blocks := r.ruleExample(e); e.Section != ruleSection && blocks == "" {
+				pointers = append(pointers, "- "+text)
+			}
+		}
+		listed := len(pointers) > 1
+		if listed {
+			b.WriteString(para + "\n\n" + strings.Join(pointers, "\n") + "\n\n")
+			para = ""
+		}
 		for _, e := range r.byRule[rule.ID] {
 			text, blocks := r.ruleExample(e)
+			if listed && e.Section != ruleSection && blocks == "" {
+				continue
+			}
 			para = strings.TrimSpace(para + " " + text)
 			if blocks != "" {
 				b.WriteString(para + "\n\n" + blocks)
@@ -536,24 +553,27 @@ func (r *renderer) commonFields() []string {
 	return out
 }
 
+// kindNote says which kinds have the field, or which may not set it. It
+// names them without links: the kinds table on the same page links each
+// kind and lists its fields.
 func kindNote(key string) string {
 	var ks []string
 	for _, k := range spec.Kinds {
 		if slices.Contains(spec.KindFields[k], key) || slices.Contains(spec.KindOptional[k], key) || key == "outputs" && spec.HasOutputs(k) {
-			ks = append(ks, kindLink(k))
+			ks = append(ks, k)
 		}
 	}
 	if len(ks) > 0 {
-		return "Only for " + strings.Join(ks, ", ") + ". "
+		return "Only for " + codeList(ks, "and") + ". "
 	}
 	var not []string
 	for _, k := range spec.Kinds {
 		if slices.Contains(spec.KindDenies[k], key) {
-			not = append(not, kindLink(k))
+			not = append(not, k)
 		}
 	}
 	if len(not) > 0 {
-		return "Not for " + strings.Join(not, ", ") + ". "
+		return "Not for " + codeList(not, "or") + ". "
 	}
 	return ""
 }
