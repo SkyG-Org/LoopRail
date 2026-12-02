@@ -8,11 +8,13 @@ import (
 )
 
 // The limits every generated page keeps outside fenced code, so a page
-// reads in short pieces.
+// reads in short pieces, and the lines of a whole page, fenced code and
+// all, so no page needs to be let past the docs check.
 const (
 	maxCell     = 300 // characters in one table cell
 	maxLine     = 600 // characters in one line that is not a table row
 	maxSentence = 50  // words in one sentence
+	maxLines    = 300 // lines in one page
 )
 
 func TestPagesKeepTheLimits(t *testing.T) {
@@ -21,10 +23,35 @@ func TestPagesKeepTheLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range pages {
+		if e := overLength(string(p.Text)); e != "" {
+			t.Errorf("%s (page %s): %s; split it, as a rule group is split in rules.Groups", p.Path, p.Name, e)
+		}
 		for _, e := range overLimits(string(p.Text)) {
 			t.Errorf("%s: %s", p.Path, e)
 		}
 	}
+}
+
+func TestOverLength(t *testing.T) {
+	if e := overLength(strings.Repeat("a\n", maxLines)); e != "" {
+		t.Errorf("a page of %d lines: want no error, got %q", maxLines, e)
+	}
+	if e := overLength(strings.Repeat("a\n", maxLines+1)); e != "301 lines, over 300" {
+		t.Errorf("a page of %d lines: got %q", maxLines+1, e)
+	}
+}
+
+// overLength says how far a page runs past maxLines, counting its lines
+// as the docs check does, or is empty when it does not.
+func overLength(text string) string {
+	n := strings.Count(text, "\n")
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		n++
+	}
+	if n <= maxLines {
+		return ""
+	}
+	return fmt.Sprintf("%d lines, over %d", n, maxLines)
 }
 
 func TestOverLimits(t *testing.T) {

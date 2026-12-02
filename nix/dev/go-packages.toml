@@ -12,11 +12,8 @@ page_sources = [
   "docs/guide",
   "docs/examples",
   "docs/cli.md",
-  "docs/telemetry.md",
   "assets/diagrams",
   "assets/looprails.svg",
-  "looprail/PROTOCOL.md",
-  "looprail/MCP.md",
   "looprail/go.mod",
   "looprail/go.sum",
   "looprail/cmd/looprail-gen",
@@ -123,16 +120,13 @@ web = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render"
 ]
-"docs/telemetry.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
+"docs/reference/" = ["looprail/internal/docgen/guidedoc"]
 "docs/examples/" = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/docgen/specdoc",
   "looprail/internal/front/render"
 ]
-"docs/spec/" = ["looprail/internal/cli"]
+"docs/LRPS/" = ["looprail/internal/cli"]
 "README.md" = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render"
