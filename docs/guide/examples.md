@@ -1,12 +1,12 @@
 # Worked examples
 
-This page walks through the looprails in [`docs/examples/`](examples/), each in a folder with its [briefs](glossary.md#brief). Every one loads: `looprail-dev gen` fails on one that does not, and copies each file into this page, so what you read here is the file.
+This page walks through the looprails in [`docs/examples/`](../examples/), each in a folder with its [briefs](glossary.md#brief). Every one loads: `looprail-dev gen` fails on one that does not, and copies each file into this page, so what you read here is the file.
 
 ## tidy
 
-[`tidy`](examples/tidy/tidy.toml) formats a folder, then has an [agent-gate](glossary.md#agent-gate) check the result. Its file is shown in [How a looprail runs](../README.md#how-a-looprail-runs), and [Your first looprail](quickstart.md) runs it. Its brief asks for a verdict:
+[`tidy`](../examples/tidy/tidy.toml) formats a folder, then has an [agent-gate](glossary.md#agent-gate) check the result. Its file is shown in [How a looprail runs](../../README.md#how-a-looprail-runs), and [Your first looprail](quickstart.md) runs it. Its brief asks for a verdict:
 
-<!-- BEGIN generated file examples/tidy/briefs/check.md -->
+<!-- BEGIN generated file ../examples/tidy/briefs/check.md -->
 ```markdown
 The Go files in `{{ inputs.target }}` were just formatted with `gofmt -w`.
 
@@ -14,7 +14,7 @@ Read them, and change nothing. Look for what a formatter cannot fix: unused impo
 
 End your reply with a JSON object whose `verdict` is `clean` when you found nothing, and `dirty` when you found something. Say what you found before the JSON.
 ```
-<!-- END generated file examples/tidy/briefs/check.md -->
+<!-- END generated file ../examples/tidy/briefs/check.md -->
 
 - **When it passes.** Both steps pass and the run exits 0. The quickstart shows [the lines `--std` prints](quickstart.md#run-it-as-a-program).
 - **When it fails.** Give it a file with an unused import, which `gofmt` leaves alone. The agent answers `dirty`, so `check` fails with `verdict=dirty`. The step names no [`on_fail`](glossary.md#on_fail), so its [failover](glossary.md#failover), a person by default, is asked to retry it, skip it or stop. `stop` exits 1.
@@ -23,11 +23,11 @@ End your reply with a JSON object whose `verdict` is `clean` when you found noth
 
 ## implement-review
 
-[`implement-review`](examples/implement-review/implement-review.toml) shows how to implement and review a change. After a shell step clears what an earlier run left, a coder implements a task. Tests that fail send it back to the coder, and a reviewer's must-fix findings send it back once more, after which a person decides.
+[`implement-review`](../examples/implement-review/implement-review.toml) shows how to implement and review a change. After a shell step clears what an earlier run left, a coder implements a task. Tests that fail send it back to the coder, and a reviewer's must-fix findings send it back once more, after which a person decides.
 
-<img src="../assets/diagrams/implement-review.svg" alt="The implement-review steps: clear, then code, then checks, then review, each needing the one before. Failed tests go back to code up to 5 times, must-fix findings go back once, and a second rejection asks a person. A return to code never runs clear again.">
+<img src="../../assets/diagrams/implement-review.svg" alt="The implement-review steps: clear, then code, then checks, then review, each needing the one before. Failed tests go back to code up to 5 times, must-fix findings go back once, and a second rejection asks a person. A return to code never runs clear again.">
 
-<!-- BEGIN generated file examples/implement-review/implement-review.toml -->
+<!-- BEGIN generated file ../examples/implement-review/implement-review.toml -->
 ```toml
 [metadata]
 spec_version = "1.0.0"
@@ -94,11 +94,11 @@ accept = "accept"
 on_fail = "code"
 max_loops = 1
 ```
-<!-- END generated file examples/implement-review/implement-review.toml -->
+<!-- END generated file ../examples/implement-review/implement-review.toml -->
 
-The two briefs pass work between the loops through files in `.looprail/`, since a step can read only the steps it [`needs`](glossary.md#needs), and the coder runs before the review. The coder trusts those files, so `clear` removes any that a stopped run left behind. A return to `code` runs `code` and what needs it but not `clear`, as [Going back with on_fail](spec/failure.md#going-back-with-on_fail) says, so this run's files still reach the coder:
+The two briefs pass work between the loops through files in `.looprail/`, since a step can read only the steps it [`needs`](glossary.md#needs), and the coder runs before the review. The coder trusts those files, so `clear` removes any that a stopped run left behind. A return to `code` runs `code` and what needs it but not `clear`, as [Going back with on_fail](../spec/failure.md#going-back-with-on_fail) says, so this run's files still reach the coder:
 
-<!-- BEGIN generated file examples/implement-review/briefs/code.md -->
+<!-- BEGIN generated file ../examples/implement-review/briefs/code.md -->
 ```markdown
 Your task: {{ inputs.task }}
 
@@ -108,9 +108,9 @@ Your task: {{ inputs.task }}
 
 Never weaken or delete a test to make it pass. End your reply with a JSON object holding `summary`: a sentence or two on what you changed and why.
 ```
-<!-- END generated file examples/implement-review/briefs/code.md -->
+<!-- END generated file ../examples/implement-review/briefs/code.md -->
 
-<!-- BEGIN generated file examples/implement-review/briefs/review.md -->
+<!-- BEGIN generated file ../examples/implement-review/briefs/review.md -->
 ```markdown
 A coder worked on this task: {{ inputs.task }}
 
@@ -121,7 +121,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 - With no must-fix finding, end your reply with `{"verdict": "accept"}`.
 - Otherwise, write each must-fix finding to `.looprail/findings.md`, with a title and what to change, and end your reply with `{"verdict": "reject"}`.
 ```
-<!-- END generated file examples/implement-review/briefs/review.md -->
+<!-- END generated file ../examples/implement-review/briefs/review.md -->
 
 Run it in a Go project, from its top folder, with the example's path:
 
@@ -136,20 +136,20 @@ looprail run path/to/docs/examples/implement-review/implement-review.toml '{"tas
 
 ## hello-providers
 
-[`hello-providers`](examples/hello-providers/hello-providers.toml) asks every backend [Setting up agents](agent-setup.md) sets up, all at once, to write a file under the run's `TMPDIR` and read it back. It is the first thing to run on a new machine, after `looprail doctor`, to see which backends work.
+[`hello-providers`](../examples/hello-providers/hello-providers.toml) asks every backend [Setting up agents](agent-setup.md) sets up, all at once, to write a file under the run's `TMPDIR` and read it back. It is the first thing to run on a new machine, after `looprail doctor`, to see which backends work.
 
-- **How it runs.** A shell step per backend, with no `needs`, runs [`hello.sh`](examples/hello-providers/hello.sh). It checks the backend with `looprail doctor`, then runs [`hello-provider.toml`](examples/hello-providers/hello-provider.toml), below, as a run of its own, pinned to that backend's row with `--set @hello llm=<index>`.
+- **How it runs.** A shell step per backend, with no `needs`, runs [`hello.sh`](../examples/hello-providers/hello.sh). It checks the backend with `looprail doctor`, then runs [`hello-provider.toml`](../examples/hello-providers/hello-provider.toml), below, as a run of its own, pinned to that backend's row with `--set @hello llm=<index>`.
 - **Why a run of its own.** A failed agent step goes to its [failover](glossary.md#failover), and a failure failover cannot fix stops the run. So each backend runs apart, and its step always passes, with `status` and `reason` as its outputs. `report` then needs every step.
-- **The file.** `[config.tmpdirs]` gives the run a `TMPDIR` of its own, which each backend's run inherits and which is removed when the run ends, as [Temp folders](spec/tmpdirs.md) says.
+- **The file.** `[config.tmpdirs]` gives the run a `TMPDIR` of its own, which each backend's run inherits and which is removed when the run ends, as [Temp folders](../spec/tmpdirs.md) says.
 
-<!-- BEGIN generated file examples/hello-providers/hello-provider.toml -->
+<!-- BEGIN generated file ../examples/hello-providers/hello-provider.toml -->
 ```toml
 [metadata]
 spec_version = "1.0.0"
 name = "hello-provider"
 description = "One agent backend writes a file under $TMPDIR and reads it back. hello-providers runs it once per backend, pinning that backend's row."
 
-# One row per agent backend docs/agent-setup.md sets up, in its order, each on
+# One row per agent backend docs/guide/agent-setup.md sets up, in its order, each on
 # the harness's default model. A run pins one row with --set @hello
 # llm=<index>, so it never moves on to the next.
 [agents.hello]
@@ -207,7 +207,7 @@ run = [
   "[ {{ steps.hello.outputs.wrote }}{{ steps.hello.outputs.read_back }}{{ steps.hello.outputs.matches }} = truetruetrue ] || { echo {{ steps.hello.outputs.note }} >&2; exit 1; }"
 ]
 ```
-<!-- END generated file examples/hello-providers/hello-provider.toml -->
+<!-- END generated file ../examples/hello-providers/hello-provider.toml -->
 
 Run it from the top folder of this repository, or pass `{"dir": "<the folder>"}` from anywhere else. `--unattended` lets the failed report end the run rather than ask a person:
 

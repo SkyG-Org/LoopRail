@@ -369,12 +369,12 @@ func TestWaveDemoLooprail(t *testing.T) {
 }
 
 // TestHelloProvidersLooprail ties docs/examples/hello-providers to the
-// backends docs/agent-setup.md sets up, one llm row and one step for each, so
+// backends docs/guide/agent-setup.md sets up, one llm row and one step for each, so
 // a backend documented there cannot be left out of it. It runs hello.sh, with
 // a fake looprail, and report.sh on a skipped, a passed and a failed backend.
 func TestHelloProvidersLooprail(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "docs", "examples", "hello-providers")
-	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "agent-setup.md"))
+	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "guide", "agent-setup.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

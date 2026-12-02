@@ -15,7 +15,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 - `.agents/looprails/wave-tickets.toml` takes the `waves` that plan-waves files, such as `16,17;19,20,21`, and runs single-ticket on every ticket of a wave at once, starting the next wave only once every ticket before it has landed (`wave open`). Given the `wave_issues` plan-waves files, such as `15;18`, it closes each wave's issue once every ticket of the wave has landed (`wave close`). `looprail-dev wave report` writes its report.
 - `looprail-dev followup list|check|items|close|report` are the steps of `.agents/looprails/merge-followups.toml`, which merges the open follow-ups on the Looprails: Roadmap project into fewer issues. It verifies each follow-up's findings against a detached checkout of origin/main, groups the ones that still apply into what one pull request can do and, once a person agrees, files each group as a needs-scoping issue through file-issue.toml with `ask_on_duplicates` false. It then closes the follow-ups it merged as not planned and those whose findings no longer apply as completed, and writes a report to `.tmp/merge-followups/`.
 - `.agents/looprails/single-ticket-wave.toml` takes one open issue that is too big for one coder: its waves become sub-issues of it, the tasks run into a `ticket/<issue>/<slug>` branch through the same files with a `base`, and the draft pull request of that branch is the only one that closes the issue. GitHub closes no issue for a merge into another branch than main, so `pr open --base` links a task's branch to its issue, for the issue's Development box, and `pr merge --close` closes the task issue when its pull request merges into the ticket branch. A task is landed once its issue is closed or its pull request is merged (`wave open --base`), and its worktree goes once it is on that branch (`worktree remove --into`).
-- Inside a looprail run, `looprail-dev` keeps its temp files, and `go`'s, in the `TMPDIR` and `GOTMPDIR` the run gives its steps, which every looprail of `.agents/looprails/` declares in `[config.tmpdirs]` ([Where the temp folders go](../run-folder.md#where-the-temp-folders-go)). Outside a run it keeps them in the checkout's scratch folder, `lrt/<hash of the checkout path>` under `$XDG_CACHE_HOME` or `~/.cache`, which it makes on first use rather than using the `/tmp` tmpfs. `looprail-dev scratch` prints that folder, for the commands run outside `looprail-dev`.
+- Inside a looprail run, `looprail-dev` keeps its temp files, and `go`'s, in the `TMPDIR` and `GOTMPDIR` the run gives its steps, which every looprail of `.agents/looprails/` declares in `[config.tmpdirs]` ([Where the temp folders go](../guide/run-folder.md#where-the-temp-folders-go)). Outside a run it keeps them in the checkout's scratch folder, `lrt/<hash of the checkout path>` under `$XDG_CACHE_HOME` or `~/.cache`, which it makes on first use rather than using the `/tmp` tmpfs. `looprail-dev scratch` prints that folder, for the commands run outside `looprail-dev`.
 - `looprail-dev diff [remote/branch]` fetches the named branch (default `origin/main`) and prints a patch from its merge base with HEAD to the current worktree. It includes committed changes, staged and unstaged edits, and non-ignored untracked files. Each invocation uses a temporary index.
 - Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.
 - On Linux it provides the `chromium` the browser tests run, wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:` so its launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one. It also provides `dbus-daemon`, which the notifier's test starts as a private session bus with no services, so no test reaches the desktop.
@@ -38,17 +38,17 @@ This page covers working on this repo's code: the environment, where code goes, 
 | `looprail/internal/cli` | The commands. |
 | `looprail/internal/spec` | The looprail file format. |
 | `looprail/internal/spec/schema` | The JSON Schema a declaration of an input, an output or a state entry holds: reading it, its load rules and the questions the reference checks and the front ends ask of it. It imports nothing of `internal/spec`, which imports it. [Types](../spec/types.md) says what an author writes. |
-| `looprail/internal/spec/migrate` | The [migrators](../glossary.md#migrator): a looprail file as written, edited in place so its comments and layout stay, each breaking version's migrator as `v<version>.go`, and planning and writing the update of a file and the files it runs. `looprail migrate`, the offer to update and `migrate_looprail` call it. |
+| `looprail/internal/spec/migrate` | The [migrators](../guide/glossary.md#migrator): a looprail file as written, edited in place so its comments and layout stay, each breaking version's migrator as `v<version>.go`, and planning and writing the update of a file and the files it runs. `looprail migrate`, the offer to update and `migrate_looprail` call it. |
 | `looprail/internal/askhuman` | The rules of the `ask_human` tool, for its bridge, the front ends, the MCP server and the operator: the kinds of a question, the form schema subset and its fields, checking an answer, the legacy `ask` and `choices`, the tool's result, and where an attachment may come from and an upload goes. It imports nothing under `internal/run/` or `internal/front/`, so a front end may import it. |
 | `looprail/internal/agent/` | The agent harnesses and sessions. |
 | `looprail/internal/run/` | Running a looprail. |
-| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry, and planning and offering the update of the files of an older spec major before the run loads them, which a front end answers through the migrater interface. It is also the [runner](../glossary.md#runner) process that every mode of `run` and the MCP server's supervisor start. |
+| `looprail/internal/runner` | The engine side of a run, for every front end: reading the looprail, checking its harnesses, the inputs, the controls and the run's telemetry, and planning and offering the update of the files of an older spec major before the run loads them, which a front end answers through the migrater interface. It is also the [runner](../guide/glossary.md#runner) process that every mode of `run` and the MCP server's supervisor start. |
 | `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/` | The doc generators. |
 | `looprail/internal/systemone` | The client for the System One API. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
-| `looprail/internal/notify` | The desktop notifier of a run: its settings, the classifier that turns the `--std` events into notifications, the dispatcher with its rate limit, and the sinks, the freedesktop one over D-Bus on Linux and none elsewhere. The runner runs it beside its events. It imports `front/events` and nothing under `internal/run/`. [Notifications](../notifications.md) says what a person sees. |
+| `looprail/internal/notify` | The desktop notifier of a run: its settings, the classifier that turns the `--std` events into notifications, the dispatcher with its rate limit, and the sinks, the freedesktop one over D-Bus on Linux and none elsewhere. The runner runs it beside its events. It imports `front/events` and nothing under `internal/run/`. [Notifications](../guide/notifications.md) says what a person sees. |
 | `looprail/internal/browser` | Opening a page in the person's browser, for `render`, `run --web` and the notifier's click. |
 | `looprail/internal/front/icons` | The run's status icons, which the live page's tab and the notifier show. |
 | `looprail/internal/scripting` | The Starlark engine the operator's scripts run in: validation, and in-process runs under limits, with only the language's built-ins. A copy of `safeg/scripting` from safety-harness that may diverge from it. |
@@ -168,7 +168,7 @@ Run `looprail-dev gen` after a change to a source below, and commit what it rewr
 | The marked tables of `looprail/PROTOCOL.md` | The types of `internal/front/events`: one file per event and per reply, named after it, with its type, field descriptions, example and when it is sent |
 | The marked tables of `looprail/MCP.md` | The handler inputs and `internal/front/mcpserver/catalog.go` |
 | The marked tables of `docs/telemetry.md` | The event structs, `Envelope` and `ErrorClasses` in `internal/telemetry/events.go` |
-| The marked copies in `README.md` and `docs/examples.md` | The files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load |
+| The marked copies in `README.md` and `docs/guide/examples.md` | The files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load |
 | `docs/looprail.html` | The user docs, the diagrams in `assets/diagrams/` and the files above, laid out by `internal/docgen/guidedoc` and drawn by `lrinfo`, which renders their Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. `looprail-dev gen pages` writes only this page. Git ignores it, and the site's build, `nix build .#looprail-site`, generates it again, as [The website](site.md) says |
 
 - The page keeps a link only to a section of the page or a web address, and shows any other link as its text. Of raw HTML it draws only an `<a id>` anchor, a slot, and an `<img>` of a diagram on a line of its own between blank lines, and drops or escapes the rest.
@@ -215,7 +215,7 @@ The generator writes each LRP and guide into the spec's pages, with an index of 
 The pull request of a breaking LRP, a MAJOR version, holds, beside the LRP and the `spec.Version` bump:
 
 - the guide, `internal/spec/lrp/migrations/<version>.md`, with a fix id and a mark on each step, as above;
-- the migrator, `internal/spec/migrate/v<version>.go`, registered in `migrators`, with a [fix](../glossary.md#fix) per step of the guide: the same ids, marks and order;
+- the migrator, `internal/spec/migrate/v<version>.go`, registered in `migrators`, with a [fix](../guide/glossary.md#fix) per step of the guide: the same ids, marks and order;
 - a `before` and `after` pair per fix, in TOML and JSON, under `internal/spec/migrate/testdata/<version>/<fix id>/`, which that fix alone turns one into the other;
 - a corpus under `testdata/<version>/corpus/`, the repo's looprails copied from main before the change, and their copies moved by hand under `testdata/<version>/moved/`.
 
@@ -232,15 +232,15 @@ Update the matching doc in the same change.
 | How looprail implements the format: the CLI, the front ends, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals | No LRP. The rows below, and the user doc for the behaviour. |
 | The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files). No LRP. |
 | A command, its flags or its exit codes | [Command line](../cli.md) |
-| What a run shows or how it is answered | [Running a looprail](../running.md) |
-| The run folder, checkpoints, `runs` or `status` | [The run folder](../run-folder.md) |
-| Install or upgrade | [Installing looprail](../looprail-install.md) |
-| A harness or provider looprail knows | [Setting up agents](../agent-setup.md) |
+| What a run shows or how it is answered | [Running a looprail](../guide/running.md) for the ways to run one and what each shows; [Run control](../guide/run-control.md) for answering a failure, changing a step for one run with `--set`, the limits across runs and agent steps during a run |
+| The run folder, checkpoints, `runs` or `status` | [The run folder](../guide/run-folder.md) |
+| Install or upgrade | [Installing looprail](../guide/looprail-install.md) |
+| A harness or provider looprail knows | [Setting up agents](../guide/agent-setup.md) |
 | A telemetry event, field, switch, file or env var | [Telemetry](../telemetry.md). An event or field is its struct's `desc` tag, under [Generated files](#generated-files). |
 | A check or a contract test | [Repository checks](checks.md) |
 | The landing page, or what the site publishes | [The website](site.md) |
-| A term the docs use | [Glossary](../glossary.md) |
-| A looprail in `docs/examples/`, or what the quickstart runs | [Worked examples](../examples.md), and [Your first looprail](../quickstart.md) when it changes what `tidy` prints |
+| A term the docs use | [Glossary](../guide/glossary.md) |
+| A looprail in `docs/examples/`, or what the quickstart runs | [Worked examples](../guide/examples.md), and [Your first looprail](../guide/quickstart.md) when it changes what `tidy` prints |
 | A rule for agents | `AGENTS.md` when it holds for every agent. Otherwise the skill in `.agents/skills/` for the persona or the job it belongs to |
 
 Designs that aren't built yet live as GitHub issues. When you build one, move what it describes into the docs above, and let the pull request close the issue.
