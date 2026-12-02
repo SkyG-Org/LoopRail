@@ -210,10 +210,11 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'snapshot', run, steps, requests: [], limits });
  check(pill().textContent === 'running' && meters().length === 5, 'the bar did not come back');
  const resume = 'looprail resume ' + dir;
- await send({ type: 'run', run: Object.assign({}, run, { state: 'done', exit: 0, verdict: 'passed', resume }) });
- check(pill().textContent === 'run over' && pill().classList.contains('st-passed'), 'the ended bar shows ' + pill().textContent);
- check(words().startsWith('The run is over: exit 0, passed. Changes: +2677 -196, 59 files edited, 95 files read. To continue it, run ') && $('#runbar .runtext code').textContent === resume, 'the ended bar says ' + words());
- check(!visible($('#runbar .runmeters')) && !visible($('#runbar .runstats')), 'the ended bar still shows its meters');
+ await send({ type: 'run', run: Object.assign({}, run, { state: 'done', exit: 1, end: 'cancelled', verdict: 'a signal or its client stopped it', resume }) });
+ check(pill().textContent === 'cancelled' && pill().classList.contains('is-end'), 'the ended bar shows ' + pill().textContent);
+ check(words().startsWith('The run was cancelled, exit 1: a signal or its client stopped it while steps running0, running1, running2 and 28 more ran. To continue it, run ') && $('#runbar .runtext code').textContent === resume, 'the ended bar says ' + words());
+ check(!visible($('#runbar .runmeters')) && visible($('#runbar .runstats')), 'the ended bar shows its meters, or no stat groups');
+ check(stat('steps') === 'steps 260 passed · 27 skipped · 31 stopped' && stat('code') === 'code +2677 −196 · 59 edited · 95 read', 'the ended bar counts ' + stat('steps') + ', ' + stat('code'));
  fits('the ended run');
  pass();
 });

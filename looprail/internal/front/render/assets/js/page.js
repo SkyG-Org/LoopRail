@@ -13,15 +13,18 @@ window.looprailHash = function () {
 // name, the template's title until the live page names its looprail. text
 // is the tab's text for the base, the one place the page adds - looprail,
 // and paint, which page.js sets once it routes, puts the step or mode
-// before it.
+// before it. lead, how the run ended once the live page knows it, comes
+// first of all, which whole adds.
 window.looprailTab = (function () {
   var SUFFIX = ' - looprail', t = document.title;
   var tab = {
     name: t.slice(-SUFFIX.length) === SUFFIX ? t.slice(0, -SUFFIX.length) : t,
     title: '',
+    lead: '',
     text: function (base) { return base + SUFFIX; },
+    whole: function (text) { return tab.lead ? tab.lead + ' · ' + text : text; },
     base: function () { return tab.title || tab.name; },
-    paint: function () { document.title = tab.text(tab.base()); }
+    paint: function () { document.title = tab.whole(tab.text(tab.base())); }
   };
   return tab;
 })();
@@ -39,6 +42,14 @@ window.looprailTabName = function (name) {
   var T = window.looprailTab;
   if (!name || name === T.name) return;
   T.name = name;
+  T.paint();
+};
+// looprailTabLead(lead) sets what leads the tab's text, as how the run
+// ended, and an empty lead drops it.
+window.looprailTabLead = function (lead) {
+  var T = window.looprailTab;
+  if ((lead || '') === T.lead) return;
+  T.lead = lead || '';
   T.paint();
 };
 // page.js routes between the views of a looprail: its Line, the detail of
@@ -220,9 +231,9 @@ window.LooprailKit.ready(function () {
   // view's name when the page has several, before looprailTab's base.
   function tab() {
     var v = cur.view, T = window.looprailTab, base = T.base();
-    if (!v) { document.title = T.text(base); return; }
+    if (!v) { document.title = T.whole(T.text(base)); return; }
     var wf = T.text(only ? base : v.name + ' - ' + base);
-    document.title = cur.id ? $('.name', v.cards[v.order.get(cur.id)]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : mode === 'state' ? 'State - ' + wf : mode === 'operator' ? 'Ask Operator - ' + wf : wf;
+    document.title = T.whole(cur.id ? $('.name', v.cards[v.order.get(cur.id)]).textContent + ' - ' + wf : mode === 'setup' ? 'Setup - ' + wf : mode === 'state' ? 'State - ' + wf : mode === 'operator' ? 'Ask Operator - ' + wf : wf);
   }
   window.looprailTab.paint = tab;
 
