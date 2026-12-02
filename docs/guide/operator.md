@@ -1,6 +1,6 @@
 # The operator
 
-This page covers the [operator](glossary.md#operator) as a person works with it: what it does, how a failure goes from its question to `fix` to `retry`, how to ask it things, and how to tell whether it saved time. The fields that turn it on are in [the spec](../LRPS/operator.md), the folder it writes is in [The run folder](run-folder.md#the-operator-folder), and the commands, events and tools are in [Command line](../cli.md), [Protocol](../reference/protocol/README.md) and [MCP server](../reference/mcp/README.md).
+This page covers the [operator](glossary.md#operator) as a person works with it: what it does, how a failure goes from its question to `fix` to `retry`, how to ask it things, and how to tell whether it saved time. The fields that turn it on are in [the spec](../LRPS/operator.md), the folder it writes is in [The run folder](run-folder.md#the-operator-folder), and the commands, events and tools are in [Command line](../cli.md), [the `--std` protocol](../reference/protocol/README.md) and [the MCP tools](../reference/mcp/README.md).
 
 ## What the operator is
 
@@ -42,9 +42,9 @@ The agent is a named agent: `agent = { name = "<name>" }` is all an `[operator]`
 | Event | What the operator does |
 | ----- | ---------------------- |
 | The run starts | Reads the file, the briefs and the run's inputs, sets the [run's title](#the-runs-title) unless a person's stands, and writes a "run started" note. |
-| A step ends | Writes one short paragraph and the issues it saw, from the step's status, failure summaries and the end of its log, which its turn is given; it reads the log only when that is not enough. Steps that end together share one turn, up to ten. A step that passed on its first loop, with no retry and no error, and a step skipped by its `when`, get a plain note looprail writes with no turn. No note when a step starts. |
+| A step ends | Writes one short paragraph and the issues it saw, from the step's status, failure summaries and the end of its log, which its turn is given; it reads the log only when that is not enough. Steps that end together share one turn, up to ten. No note when a step starts. |
 | A failure's question is posted | Investigates, then attaches its response to the question. |
-| A step's agent asks a person | Proposes an answer in the question's kind, with a note and its evidence, and the question is sent again under its id carrying it. A person accepts or overrides it: the run goes on only once they answer, and an answer that comes first stops the proposal. A proposed value that does not fit the question is dropped. |
+| A step's agent asks a person | Proposes an answer in the question's kind, with a note and its evidence, and the question is sent again under its id carrying it. A person accepts or overrides it: the run goes on only once they answer, and an answer first stops the proposal. A value that does not fit is dropped. |
 | A step's outcome is `limited` | Writes a note with the reset time, and recommends a [resume](glossary.md#resume) once it has passed. |
 | A running step has no event for `stuck_after` | Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels. |
 | A person asks a question | Answers from the status, its notes and the logs. |
@@ -95,6 +95,7 @@ A [fix step](glossary.md#fix-step) is a `shell` step with commands, or an `agent
 
 A note is a short paragraph and a list of the issues the operator saw. The status shows it on the step's line, cut to 300 characters, and the whole note is in `operator/notes.md`.
 
+- A step that passed on its first loop, with no retry and no error, and a step skipped by its `when`, get a plain note looprail writes with no operator turn.
 - A text the operator wrote is marked as the operator's in every front end.
 - "Stuck" is judged from the live run alone: the time since the step's last event, whether it waits for a [slot](glossary.md#slot), whether its agent session is idle or still producing output, and the end of its log.
 - One threshold, `stuck_after`, sets how long a step may be quiet. It is 30 minutes when unset.
@@ -129,7 +130,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | A note on a step | A line under the step. | A line under the step's stop; a tap opens the whole note and its issues. | In `looprail status` under the step, and in `get_looprail_status`'s steps. |
 | Its work while it investigates a failure | In the failure's box: queued, investigating with its latest lines, or no answer found. `x` stops it. | A chip on the failure's row of the failure bar: what it does now and its time, or queued, or starting. In the failure modal, its column: what it does now, its steps so far, live, its time, Watch it work and Stop investigating. | Nothing until the response. |
 | The response to a failure | Under the question, above the choices. | The modal's column: what happened first, the likely cause and how sure it is, the recommendation in a box, the fix, then What it checked and How the operator got there, folded. One that found no answer shows what would help first, open. The row's chip names the recommended choice. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
-| The operator's proposed answer on an agent's question | In the box, the proposal with its evidence, and Ctrl-O answers with it, as [In a terminal](running.md#in-a-terminal) says. | On the question, with its evidence and Use this answer, as [In a browser](running.md#in-a-browser) says. | On `--std`, the [`question` event's](../reference/protocol/events/question.md) `proposal` field. Under the question in `looprail status`, with the `looprail answer` command that gives it, only if you take it, and the one that declines it; `status --watch` prints a line for it. In `get_looprail_status`'s pending request, with its value, text and evidence, marked as a person's decision, and the `provide_looprail_input` calls that give the proposal and that decline it, both named under Next. |
+| The operator's proposed answer on an agent's question | In the box, the proposal with its evidence, and Ctrl-O answers with it, as [In a terminal](running.md#in-a-terminal) says. | On the question, with its evidence and Use this answer, as [In a browser](running.md#in-a-browser) says. | On `--std`, the [`question` event's](../reference/protocol/events/question.md) `proposal` field. In `looprail status`, under the question, with the `looprail answer` commands that take it and decline it; `status --watch` prints a line for it. The list under this table says how MCP shows it. |
 | The `fix` choice | Run fix-`<n>` in the failure's choices runs the fix as proposed. To run an edited one, answer `fix` with text through `looprail answer`, or on the page. | Run fix-`<n>` in the decision bar, with the command or brief in a field you can edit, and Undo my edit. | Answer `fix`, with text to edit it, through `looprail answer` or `provide_looprail_input`. |
 | Asking it | Enter on Ask the operator about the run… in the Operator view, or that action in Ctrl-P, then the question. | The box in the Ask Operator view, with a status line and `✕ stop` until the answer, then the answer under Past questions. | `looprail ask`, MCP `ask_operator`. |
 | Self-reflect | `r` in the Operator view once the run ended. | An action in the Ask Operator view once the run ended, with a status line and `✕ stop` until the reflection. Greyed out, with the ask box, once looprail stopped serving the page. | `looprail reflect`, MCP `reflect`. |
@@ -138,12 +139,13 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | Stopping a turn | `x` on the selected turn, or in a failure's box. | `✕ stop` on the turn, running, starting or queued, and Stop investigating in the failure modal. | Nothing. |
 | A stopped investigation | "The operator was stopped before it answered." | "You stopped it" in the modal's column, and "operator stopped" on the row's chip. | A line saying it was stopped, in `looprail status` and the status call. On `--std`, `failure.operator.verdict` is `stopped`. |
 
+- On an agent's question, `get_looprail_status`'s pending request holds the operator's proposal, with its value, text and evidence, marked as a person's decision. Its Next names the `provide_looprail_input` calls that give the proposal and that decline it.
 - Every front end reads the operator's turns from the run folder and sends its asks and stops to the runner as replies, so a question asked in one shows in the others.
 - `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers setting the title, the ask, the Self-reflect and Stop as `run --web` does. On a run that ended, it stays up while its page is open, as [In a browser](running.md#in-a-browser) says. For a run folder an older looprail wrote, with no `events.jsonl`, it offers none of them.
 - A stopped turn ends there and the operator goes on with its others. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
 - A turn that left the queue and waits for the operator's slot is starting: it is shown with the running turns, with no start time, and `✕ stop` stops it as it would a running turn.
 - Once the run ended, no event names the operator's turns, so the page never learns the id of an ask or a Self-reflect it posts, and its `✕ stop` aborts the page's own request, which ends the turn.
-- On `--std` the operator's work is `operator` events, and [Protocol](../reference/protocol/README.md) lists them.
+- On `--std` the operator's work is `operator` events, and [the `operator` event](../reference/protocol/events/operator.md) lists them.
 
 ## Its budget and its slot
 
@@ -174,7 +176,7 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 - The first prompt of a session holds the brief, then a digest looprail writes with no model call, then the turn's own prompt; later prompts hold only the turn's. The digest holds the run's title, the steps and their status, the most recent notes, the result of each earlier investigation for an investigation or an answer, and the open questions, each cut, and says the older notes are in `operator/notes.md`.
 - An investigation and a person's question each get a new session. A notes session takes up to 8 turns, and is replaced sooner once its context passes half of the model's window, for a harness that reports the window.
 - The "run started" turn, which sets the title unless a person's stands, goes first in the notes lane; other lanes may start before it ends.
-- A call the operator's session may not make, a write, a command or a tool outside its tool server, costs the agent that call only: the agent sees it fail and goes on, and a turn that asks for up to 5 of them still finishes its note, answer or investigation, and is not recorded as failed. Each refused call is a line of the turn's transcript, and an investigation lists them in "the access it did not have". A turn that asks for a sixth ends at once, as a give-up that holds what it has so far and lists the refused calls, with no session close and no second try.
+- A call the operator's session may not make, a write, a command or a tool outside its tool server, costs the agent that call only. The agent sees it fail and goes on, and a turn that asks for up to 5 of them still finishes its note, answer or investigation, and is not recorded as failed. Each refused call is a line of the turn's transcript, and an investigation lists them in "the access it did not have". A turn that asks for a sixth ends at once, as a give-up that holds what it has so far and lists the refused calls, with no session close and no second try.
 - A turn that ends on a harness error closes its session, and a new session takes it once more. A turn that fails twice is recorded as failed in its `turn.json`, and the operator goes on; an investigation's failure question then stands as it does with no operator.
 - A session that fails to start is tried again after a short wait, which grows with each failed try in a row.
 - The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
@@ -191,7 +193,7 @@ A run that ends on its own while the operator still has turns queued asks a pers
 | Answer | What happens |
 | ------ | ------------ |
 | `finish` | Every queued turn runs and is recorded, then the final note, which names no dropped step, and the operator stops. A turn can still be stopped, and a kill closes the run at once. |
-| `close` | The final note goes first in the notes lane, beside one turn of the notes still waiting, and the operator stops once they are written or one note turn later. The notes beyond that turn are dropped, and the final note's prompt names their steps. An investigation or a question still queued once they are written is dropped. |
+| `close` | The final note goes first in the notes lane, beside one turn of the notes still waiting. The operator stops once they are written or one note turn later. Later notes, and an investigation or a question still queued then, are dropped. The final note's prompt names the dropped notes' steps. |
 
 - The question says how many turns wait and of which kind, such as "15 turns queued: 14 notes and 1 investigation". While it is open, no queued turn starts, and the turns running finish.
 - No answer in 30 seconds, an answer that is not `finish`, and no front end to ask, as `run --std` with its stdin closed, all close.
@@ -232,7 +234,7 @@ For analysis of what it collected, the operator writes Starlark scripts and runs
 
 ### What it records
 
-Everything the operator does is an `operator` record in the run's log: it started, replaced a session (with why), wrote a note, ended an investigation (with tokens, time and verdict), ran a script, proposed a fix or an answer to an agent's question, gave up, reflected or failed. [Protocol](../reference/protocol/README.md) lists the events. Its transcripts are under `operator/turns/<n>/`, and every front marks text the operator wrote.
+Everything the operator does is an `operator` record in the run's log: it started, replaced a session (with why), wrote a note, ended an investigation (with tokens, time and verdict), ran a script, proposed a fix or an answer to an agent's question, gave up, reflected or failed. [The `operator` event](../reference/protocol/events/operator.md) lists them. Its transcripts are under `operator/turns/<n>/`, and every front marks text the operator wrote.
 
 ## Measuring time to resolution
 
