@@ -62,7 +62,7 @@ The first of these that says anything decides:
 - `step.item-failed` is one `for_each` item that failed, `step.rejected` a gate that did not accept, `done.invalid` a file or an invocation that was wrong, and `error.reply` a reply the run refused.
 - Nothing notifies for the design, the state, the limits or the operator's work.
 
-At most 5 notifications of one run go out in 10 seconds. Beyond that, one per group stands for the rest of the window, such as `7 more steps failed in fix-login` or `4 more questions wait in fix-login`, updated in place where the server can. The steps of a looprail step's run and the items of a `for_each` step share their run's count. Many runs at once each have their own.
+At most 5 notifications of one run go out in 10 seconds. Beyond that, one per group stands for the rest of the window, such as `7 more steps failed in fix-login` or `4 more questions wait in fix-login`, updated in place where the server can. The steps of a looprail step's run and the items of a `for_each` step share their run's count. The notification that the run ended always goes out, says how it ended and counts against nothing. Many runs at once each have their own.
 
 ## Where nothing is sent
 

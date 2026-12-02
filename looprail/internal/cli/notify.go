@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -67,9 +68,12 @@ type notifyStatus struct {
 func notifyCmd(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("notify", stderr)
 	asJSON := fs.Bool("json", false, "with status, print the status as JSON")
-	pos, err := parseFlags(fs, args)
-	if err != nil {
-		return 2
+	pos := args
+	if !isEventList(fs, args) {
+		var err error
+		if pos, err = parseFlags(fs, args); err != nil {
+			return 2
+		}
 	}
 	usage := func() int {
 		fmt.Fprintf(stderr, "looprail: usage: %s\n", notifyUsage)
@@ -112,6 +116,18 @@ func notifyCmd(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	return usage()
+}
+
+// isEventList says whether args are notify on with an event list that
+// starts with -key, such as -done.passed, which is no flag: a list that
+// starts with -key starts from the default set.
+func isEventList(fs *flag.FlagSet, args []string) bool {
+	if len(args) != 2 || args[0] != "on" {
+		return false
+	}
+	name, _, _ := strings.Cut(strings.TrimLeft(args[1], "-"), "=")
+	return strings.HasPrefix(args[1], "-") && !strings.HasPrefix(args[1], "--") &&
+		name != "" && name != "h" && name != "help" && fs.Lookup(name) == nil
 }
 
 // notifyFailed prints err: an unknown event is an invocation error, any
