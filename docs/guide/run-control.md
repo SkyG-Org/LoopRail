@@ -4,7 +4,7 @@ This page covers what you do with a run while it goes: answering a failure, chan
 
 ## Answering a failure
 
-When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "agent"` handles it, the run asks a person, the default [failover](glossary.md#failover). The rules are in [Failure](../spec/failure.md). This section is how each front end shows the question and takes the answer.
+When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "agent"` handles it, the run asks a person, the default [failover](glossary.md#failover). The rules are in [Failure](../LRPS/failure.md). This section is how each front end shows the question and takes the answer.
 
 - The question appears as `question` on `--std`, as a row of the page's failure bar and its failure modal, in the terminal UI's box, and in `get_looprail_status`.
 - Every answer, from any front end, is a reply the runner takes. A failure one front end answers closes on every other that is attached.
@@ -22,7 +22,9 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 - On the page (`--web`), each open failure is a row of the failure bar at the top: its step, its error on one line, the operator's state and Open. A failure the page has not seen opens the failure modal on its own when no other modal is open, and otherwise waits in the bar for a person to open it. Answer later closes it, and the failure stays in the bar.
 - The modal shows the whole error and tabs for the output, with numbered lines and the failing ones marked, the session error, the agent's last reply and the explanation, with the log's path under them. With an operator, its column sits beside them on a desktop and above them on a phone.
 - Its decision bar stays in view at the bottom. The operator's recommended choice comes first, marked ★. Feedback… and Ask the agent… open a text box above the bar, which refuses to send nothing, and Ctrl+Enter sends it.
-- The keys R, S, F, B and A press Retry, Skip, Run fix, Feedback and Ask when no text box has focus. Esc closes the text box, else the modal. With several failures open, the modal has a tab for each; answering one failure moves on, through the page's one queue, to the next open request in arrival order whatever its kind — a question, a checkpoint and the rest show in the request modal, another failure in the failure modal — and closes the modal when none waits.
+- The keys R, S, F, B and A press Retry, Skip, Run fix, Feedback and Ask when no text box has focus. Esc closes the text box, else the modal.
+- With several failures open, the modal has a tab for each. Answering one failure moves on, through the page's one queue, to the next open request in arrival order, whatever its kind, and closes the modal when none waits.
+- Another failure shows in the failure modal, and a question, a checkpoint and the rest in the request modal.
 - The terminal UI's box shows the same tabs, which ← and → switch and PgUp and PgDn scroll, the operator's work, which `x` stops, and the same choices as a list, the recommended one first, marked ★. Feedback… and Ask the agent… open a line that Enter sends. Esc answers later, and the run keeps waiting.
 - The page's buttons each post `{"reply": "answer", "id", "action"}` to `reply`, which goes to the run as its answer. `status --web` offers the same modal and decision bar, and a failure one page answers closes on every other.
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
@@ -36,7 +38,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 | Form                                                                                                     | Changes                                                               |
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `--set <step> idle_limit=<limit>`                                                                        | An agent step's [`idle_limit`](../spec/kinds/agent.md)                  |
+| `--set <step> idle_limit=<limit>`                                                                        | An agent step's [`idle_limit`](../LRPS/kinds/agent.md)                  |
 | `--set <step> env.NAME=value`                                                                            | One variable of the step's `env`                                      |
 | `--set @<agent> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` | Pins a named agent for the whole run                                  |
 
@@ -48,7 +50,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `model=` and `command=` on a step, on `*` or on `[operator]` fail: the named agent holds them, so set them with `--set @<agent>`.
 - `llm=<index>` starts only that row of a named agent, which never switches: a usage-limit failure on it goes to failover.
 - The operator runs on a named agent, so `--set '[operator]'` takes nothing: pin its agent with `--set @<agent>`.
-- `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](../spec/agents.md).
+- `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](../LRPS/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones, and looprail writes no `env.*` value into the run folder.
 
@@ -82,7 +84,7 @@ All runs in your home share a limit per step kind, whoever started them, counted
 
 ## Agent steps during a run
 
-How an agent step is written is in [Agents](../spec/agents.md). This section is what looprail does around the harness while it runs.
+How an agent step is written is in [Agents](../LRPS/agents.md). This section is what looprail does around the harness while it runs.
 
 - A row whose model the harness does not offer fails to start, and the agent walks its remaining llm rows. When none starts, the step fails with `no llm row started`, naming the model and what the harness offers. No other model is asked for or offered in its place, as [confirming a new run](running.md#confirming-a-new-run) says.
 - looprail allows every tool call the harness asks about.
@@ -92,7 +94,12 @@ How an agent step is written is in [Agents](../spec/agents.md). This section is 
 
 ### Usage limits
 
-A usage or rate limit is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](../spec/agents.md#sessions) says. `on_fail` does not loop. Failover waits until no row remains. A pinned row (`--set @<name> llm=<index>`) and a step with no remaining row go to failover. A switch, or a held session moved off a row an earlier step exhausted, sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on. A turn is `limited` when:
+A usage or rate limit is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](../LRPS/agents.md#sessions) says.
+
+- `on_fail` does not loop, and failover waits until no row remains. A pinned row (`--set @<name> llm=<index>`) and a step with no remaining row go to failover.
+- A switch, or a held session moved off a row an earlier step exhausted, sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on.
+
+A turn is `limited` when:
 
 - the harness's error has the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`,
 - its message starts with `API Error: 429` or `API Error: 529`, or
@@ -102,7 +109,7 @@ The last case applies to an error with no `errorKind`, and to a turn with any st
 
 ### Background tasks
 
-What a step does while a background task runs is in [`agent` steps](../spec/kinds/agent.md#background-tasks). On the wire:
+What a step does while a background task runs is in [`agent` steps](../LRPS/kinds/agent.md#background-tasks). On the wire:
 
 - looprail declares the AIR `asyncTasks` capability, as `_meta.jetbrains.air` in the client capabilities. A harness that advertises it back, as claude-agent-acp does, reports what it runs in the background.
 - While the step waits, the step event's `waiting` says why.
