@@ -96,7 +96,7 @@ max_loops = 1
 ```
 <!-- END generated file ../examples/implement-review/implement-review.toml -->
 
-The two briefs pass work between the loops through files in `.looprail/`, since a step can read only the steps it [`needs`](glossary.md#needs), and the coder runs before the review. The coder trusts those files, so `clear` removes any that a stopped run left behind. A return to `code` runs `code` and what needs it but not `clear`, as [Going back with on_fail](../spec/failure.md#going-back-with-on_fail) says, so this run's files still reach the coder:
+The two briefs pass work between the loops through files in `.looprail/`, since a step can read only the steps it [`needs`](glossary.md#needs), and the coder runs before the review. The coder trusts those files, so `clear` removes any that a stopped run left behind. A return to `code` runs `code` and what needs it but not `clear`, as [Going back with on_fail](../LRPS/failure.md#going-back-with-on_fail) says, so this run's files still reach the coder:
 
 <!-- BEGIN generated file ../examples/implement-review/briefs/code.md -->
 ```markdown
@@ -140,7 +140,7 @@ looprail run path/to/docs/examples/implement-review/implement-review.toml '{"tas
 
 - **How it runs.** A shell step per backend, with no `needs`, runs [`hello.sh`](../examples/hello-providers/hello.sh). It checks the backend with `looprail doctor`, then runs [`hello-provider.toml`](../examples/hello-providers/hello-provider.toml), below, as a run of its own, pinned to that backend's row with `--set @hello llm=<index>`.
 - **Why a run of its own.** A failed agent step goes to its [failover](glossary.md#failover), and a failure failover cannot fix stops the run. So each backend runs apart, and its step always passes, with `status` and `reason` as its outputs. `report` then needs every step.
-- **The file.** `[config.tmpdirs]` gives the run a `TMPDIR` of its own, which each backend's run inherits and which is removed when the run ends, as [Temp folders](../spec/tmpdirs.md) says.
+- **The file.** `[config.tmpdirs]` gives the run a `TMPDIR` of its own, which each backend's run inherits and which is removed when the run ends, as [Temp folders](../LRPS/tmpdirs.md) says.
 
 <!-- BEGIN generated file ../examples/hello-providers/hello-provider.toml -->
 ```toml
