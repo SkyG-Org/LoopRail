@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'run', run: { state: 'done', exit: 2, verdict: 'the run could not start' } });
  await until(() => document.body.classList.contains('over'), 'the end of the run');
  check(!dialog().open, 'the modal stayed after the end');
- check($('#runbar').textContent.includes('The run is over: exit 2'), 'the run bar does not say the run ended: ' + $('#runbar').textContent);
+ check($('#runbar').textContent.includes('The run failed, exit 2: the run could not start.') && document.body.dataset.end === 'failed', 'the run bar does not say the run ended: ' + $('#runbar').textContent);
  const end = $('.lrm-end', box());
  check(visible(end) && !box().hidden && end.textContent.includes('you cancelled it, so no file was written'), 'the page does not say why the run ended: ' + (end && end.textContent));
  // A frame more, so an error a painter throws on the empty page fails the

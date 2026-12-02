@@ -96,7 +96,8 @@ func spread(left, right string, width int) string {
 }
 
 // runBar is the run bar as the page draws it: the state its pill is
-// painted in, the pill's word, and the text beside it.
+// painted in, the pill's word, which names how a run that ended ended,
+// and the text beside it.
 func runBar(st *State) (state, pill, text string) {
 	run := st.Run
 	switch {
@@ -112,7 +113,7 @@ func runBar(st *State) (state, pill, text string) {
 		if run.Resume != "" {
 			text += " To continue it, run " + run.Resume
 		}
-		return state, "run over", text
+		return state, verdict(run), text
 	case st.Over:
 		return runmodel.Pending, "not followed", "looprail stopped following the run: no process runs it."
 	}

@@ -68,7 +68,7 @@ func TestTheStatusBarSaysHowTheRunEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := replay(t, panes, events).shows("status")
-	want := "[run over] The run is over: exit 1, failed. Changes: +10 -2, 1 file edited, 4 files read. To continue it, run looprail run --continue change-ab12cd34"
+	want := "[failed] The run is over: exit 1, failed. Changes: +10 -2, 1 file edited, 4 files read. To continue it, run looprail run --continue change-ab12cd34"
 	if !strings.Contains(status, want) {
 		t.Errorf("the status shows no %q:\n%s", want, status)
 	}
