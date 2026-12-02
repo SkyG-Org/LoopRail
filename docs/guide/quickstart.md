@@ -119,7 +119,7 @@ These lines come from a real run, with timestamps, token counts, the brief's pat
 
 <img src="../../assets/diagrams/step-states.svg" alt="A step's states: pending, then running once its needs settle, then passed or failed. A step whose when is false goes from pending to skipped, and on_fail sends a failed step's run back to pending.">
 
-The [stdio protocol](../../looprail/PROTOCOL.md) lists every event and reply, and their fields.
+The [stdio protocol](../reference/protocol/README.md) lists every event and reply, and their fields.
 
 ## Next
 
