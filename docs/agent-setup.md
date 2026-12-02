@@ -205,14 +205,14 @@ A [harness](glossary.md#harness) compacts a long session's conversation by itsel
 
 - A grok compaction shows as `looprail: compaction started`, then `looprail: compaction completed: <before> to <after> tokens`, with its duration when grok gives one, or `looprail: compaction failed: <error>`. grok gives no trigger, and `cancelled` is the error of a cancelled one.
 - A fall in the context size that no compaction the harness reported covers counts as a compaction too: a report under two thirds of the one before, and at least 10000 tokens lower. A fall while a reported compaction runs, or at the first report after it ends, is that compaction's. One seen this way shows as `looprail: compaction seen: the context fell from <before> to <after> tokens`. It has no duration and no trigger, and looprail does not see it start.
-- goose and pi are listed as unverified because only that context-size rule covers them, and no contract test has shown that they report a context size that falls when they compact. [The harness contract tests](checks.md#harness-contract-tests) have what each harness sent.
+- goose and pi are listed as unverified because only that context-size rule covers them, and no contract test has shown that they report a context size that falls when they compact. [The harness contract tests](contributing/checks.md#harness-contract-tests) have what each harness sent.
 - pi's and codex's own plain-text notices of a compaction are kept out of a step's last message, so they never reach its outputs.
 - A `[harnesses.<name>]` row is covered by the context-size rule only, whatever its harness does.
 - A step sets a harness's variable through its [`env`](spec/steps.md), such as `env = { DISABLE_AUTO_COMPACT = "1" }` for claude.
 
 ## A tool call that waits for a person
 
-A tool such as `ask_human` blocks the agent's turn inside one MCP tool call until a person answers, for minutes or hours. Looprail sets no cap of its own, so any cap on the call is the harness's own; on grok its own `ask_human` server answers a call still waiting with `pending` before the cap, as [Agent questions](agent-questions.md#blocking) says. The `*BlockingTool` [contract tests](checks.md#harness-contract-tests) prove how long each harness lets the call run.
+A tool such as `ask_human` blocks the agent's turn inside one MCP tool call until a person answers, for minutes or hours. Looprail sets no cap of its own, so any cap on the call is the harness's own; on grok its own `ask_human` server answers a call still waiting with `pending` before the cap, as [Agent questions](agent-questions.md#blocking) says. The `*BlockingTool` [contract tests](contributing/checks.md#harness-contract-tests) prove how long each harness lets the call run.
 
 | Harness | Its cap on one MCP tool call | What looprail configures | 65-minute run |
 | ------- | ---------------------------- | ------------------------ | ------------- |

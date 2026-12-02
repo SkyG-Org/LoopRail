@@ -431,7 +431,7 @@ def "test affected selects everything for the module and flake files and with no
 
 def "test affected selects nothing for a change that reaches no package" [] {
   assert equal (affected [] (affected-reads)) []
-  assert equal (affected [docs/development.md README.md nix/dev/looprail-dev/test.nu] (affected-reads)) []
+  assert equal (affected [docs/contributing/development.md README.md nix/dev/looprail-dev/test.nu] (affected-reads)) []
 }
 
 def "test test affected and race run go test on what the changes of the branch reach" [] {
