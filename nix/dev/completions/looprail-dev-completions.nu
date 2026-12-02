@@ -164,3 +164,14 @@ export extern "looprail-dev followup close" [
 export extern "looprail-dev followup report" [
   --sha: string
 ]
+export extern "looprail-dev release" []
+export extern "looprail-dev release check" [
+  since?: string
+]
+export extern "looprail-dev release docs" []
+export extern "looprail-dev release build" []
+export extern "looprail-dev release publish" [
+  version: string
+  dir: string
+  notes: string
+]

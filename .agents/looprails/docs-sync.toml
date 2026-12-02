@@ -25,6 +25,11 @@ remote = {
   schema = { type = "string", minLength = 1 },
   default = "origin/main"
 }
+since = {
+  description = "The commit or tag the change starts from, such as the last release's; empty for where the worktree left the remote branch.",
+  schema = { type = "string" },
+  default = ""
+}
 
 [limits.agent.claude-agent-acp]
 max_parallel = 1
@@ -110,10 +115,10 @@ schema = { type = "array" }
 #
 [[step.diff]]
 kind = "shell"
-description = "Writes the worktree's change since it left main, committed or not, as one diff."
+description = "Writes the worktree's change since it left main, or since a given commit, committed or not, as one diff."
 cwd = "{{ inputs.worktree }}"
 run = [
-  "looprail-dev diff {{ inputs.remote }} > \"$LOOPRAIL_OUTPUTS.patch\"",
+  "looprail-dev diff {{ inputs.remote }} --base {{ inputs.since }} > \"$LOOPRAIL_OUTPUTS.patch\"",
   "jq -Rs '{diff: .}' \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {

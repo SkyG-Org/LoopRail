@@ -11,7 +11,7 @@ This page covers the website: the landing page, what the `looprail-site` package
 | `index.html` | The landing page, `site/index.html`, as it is. |
 | `guide/index.html` | The guide, which the build generates with `looprail-gen -pages`, as `looprail-dev gen pages` writes `docs/looprail.html`. |
 | `install.sh` | `nix/packages/install.sh`, which downloads from the site. |
-| `downloads/` | `looprail-<os>-<arch>` for each target in `nix/packages/release-targets.json`, and `SHA256SUMS`. |
+| `downloads/` | The output of `looprail-release`, as it is: `looprail-<os>-<arch>` for each target in `nix/packages/release-targets.json`, stamped with the stable version, and `SHA256SUMS`. |
 | `looprail-<major>.schema.json` | `looprail/looprail.schema.json`, named after the last part of its `$id`. |
 
 - The site's address is `base` in `install.sh`. The page's links are relative to the site's root, `guide/#<anchor>`, `install.sh` and `downloads/`, so they follow the site wherever it is served.
@@ -20,6 +20,18 @@ This page covers the website: the landing page, what the `looprail-site` package
 - The page's install command names the host the page was served from. Its text for a page opened from disk is `base`'s host, and a test holds it to `install.sh`.
 - Moving the site changes `base`, that text, the schema's `$id`, and the links in [Installing looprail](looprail-install.md).
 - Open `site/index.html` in a browser to preview it. The guide's links work only once the site is served.
+
+## Deploying it
+
+The site is deployed by hand, from the tag of a release, `looprail-<YYYY.M.D>`, which the release looprail hands back ([Releasing](development.md#releasing)).
+
+```sh
+git checkout looprail-2026.12.2
+nix build .#looprail-site
+```
+
+- Built at the tag, its `downloads/` are the binaries and `SHA256SUMS` of that GitHub release, byte for byte, since both are `looprail-release`'s output at one commit.
+- Built at any other commit, its binaries carry that commit's stable version though no release published it, so serve only a build of a tag.
 
 ## The page
 
