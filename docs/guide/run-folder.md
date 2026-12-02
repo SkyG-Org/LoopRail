@@ -121,7 +121,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | `task` | An agent's background task update. |
 | `stderr` | A line of the harness's own output or, from `looprail`, of the [runner](#the-runner)'s stderr. |
 
-- An `operator` record's `data.event` is `started`, `note`, `title`, `investigation`, `script`, `proposal`, `gave_up`, `reflect` or `failed`. It is `fix` for a fix step a person ran, with `edited` when they changed it.
+- An `operator` record's `data.event` is `started`, `replaced`, `note`, `title`, `investigation`, `script`, `proposal`, `gave_up`, `reflect` or `failed`. It is `replaced` for a session the operator closed to start a new one, with why in its text. It is `fix` for a fix step a person ran, with `edited` when they changed it.
 - It is `queued` for the question of the turns still queued once the run ended, and `queue_answer` for its answer, whose text says `finish` or `close` and who gave it. [When the run ends with turns queued](operator.md#when-the-run-ends-with-turns-queued) says more.
 
 - A shell step writes a `call` record before each command and a `result` record after it, and an api or mcp step one of each for its call. A call's `block` is its own `seq`, and its `result` has the same `block`. The output of a call is kept in `logs/` only when the call failed, as `output` records sharing one block. A call that passed leaves its `call` and `result` records there, and its output stays in the step's `output.log`.
