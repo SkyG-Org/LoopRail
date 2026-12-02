@@ -13,7 +13,12 @@ type InputsReply struct {
 func init() {
 	register(entry{
 		order: 10, name: "inputs", direction: DirReply, key: "inputs",
-		when:    "Answers an inputs event. Merged over the inputs the command line gave. Each input still wrong gets a bad input error, and the run waits again. With cancel true it declines the inputs event instead: the run ends before any step, with exit 130, and the values are ignored. A cancel other than true or false gets a bad input error with field cancel.",
+		summary: "Answers an inputs event, merged over the inputs the command line gave.",
+		details: []string{
+			"Each input still wrong gets a bad input error, and the run waits again.",
+			"With cancel true it declines the inputs event instead: the run ends before any step, with exit 130, and the values are ignored.",
+			"A cancel other than true or false gets a bad input error with field cancel.",
+		},
 		example: InputsReply{Inputs: map[string]any{"slug": "fix-login"}},
 		fields: map[string]Doc{
 			"inputs": {Type: "object", What: "Values for the inputs the inputs event asked for, by name."},

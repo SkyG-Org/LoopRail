@@ -32,7 +32,14 @@ type StateChange struct {
 func init() {
 	register(entry{
 		order: 45, name: "state", direction: DirEvent,
-		when: "A run's [state] started or changed. Only a looprail that declares [state] sends it, and each looprail step's run of a file that declares one: once as the run's steps start, with the state it starts from, and after each change a step makes, with the change. A continued run sends the run's first state event again, with the state its checkpoint kept. Each run of a looprail step has its own, with its own loop_path, so a looprail step that ran three times sends three that start from the defaults. The events of one run go out in the order it applied the changes.",
+		summary: "A run's [state] started or changed.",
+		details: []string{
+			"Only a looprail that declares [state] sends it, and each looprail step's run of a file that declares one.",
+			"It goes out once as the run's steps start, with the state it starts from, and after each change a step makes, with the change.",
+			"A continued run sends the run's first state event again, with the state its checkpoint kept.",
+			"Each run of a looprail step has its own, with its own loop_path, so a looprail step that ran three times sends three that start from the defaults.",
+			"The events of one run go out in the order it applied the changes.",
+		},
 		example: State{
 			Event: "state", Run: "ticket[1]/checks/", LoopPath: "ticket@1[1]/checks@2/",
 			Values: map[string]any{"failures": []any{map[string]any{"file": "cmd/billing/main.go", "message": "imported and not used: fmt"}}, "checked": 1},
