@@ -929,7 +929,7 @@ Only a run with an operator: each time one of the operator's running turns or it
 | --- | --- | --- |
 | `current` | object | The oldest turn of running, for a reader that shows one turn. Absent when the operator takes none. |
 | `current.ask` | string | The question a person put to the operator, for an answer. |
-| `current.dir` | string | The turn's folder, operator/turns/<n>, relative to the run folder, once it started: it holds lines.jsonl, transcript.md and turn.json. |
+| `current.dir` | string | Its folder, operator/turns/<n> in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result. |
 | `current.id` | string | The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it. |
 | `current.item` | integer | The for_each item the turn is about. Absent for any other step. |
 | `current.kind` | string | What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection. |
@@ -944,7 +944,7 @@ Only a run with an operator: each time one of the operator's running turns or it
 
 ### `operator_turn`
 
-Only a run with an operator: a turn ended, or a person stopped it while it waited. A run sends one first for each turn its operator folder already holds, so a continued run's history shows. The outcome of an operator reply that asks or has the operator reflect is the operator_turn of the turn it made, whose reply is the reply's id. The answer or the reflection is in the turn's dir, as turn.json's result. turn.json in the turn's dir holds what the turn was for and, once it ended, how, with the result it gave; transcript.md holds the whole of each block once the turn ended.
+Only a run with an operator: a turn ended, or a person stopped it while it waited. A run sends one first for each turn its operator folder already holds, so a continued run's history shows. The outcome of an operator reply that asks or has the operator reflect is the operator_turn of the turn it made, whose reply is the reply's id. The answer or the reflection is in the turn's dir, as turn.json's result.
 
 ```json
 {
@@ -968,7 +968,7 @@ Only a run with an operator: a turn ended, or a person stopped it while it waite
 | `event` | string | Always operator_turn. |
 | `turn` | object | The turn, as operator_work showed it, with how it ended. |
 | `turn.ask` | string | The question a person put to the operator, for an answer. |
-| `turn.dir` | string | The turn's folder, operator/turns/<n>, relative to the run folder, once it started: it holds lines.jsonl, transcript.md and turn.json. |
+| `turn.dir` | string | Its folder, operator/turns/<n> in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result. |
 | `turn.ended` | string | When the turn ended, RFC 3339. |
 | `turn.error` | string | Why the turn failed or ran out. Absent otherwise. |
 | `turn.id` | string | The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it. |
