@@ -50,8 +50,8 @@ var commandGroups = []commandGroup{
 		{name: "status", args: "[--watch | --web] [run folder | run id]", summary: "Show a run's state, or follow it live", example: "looprail status --watch a-028aac4ddb2f", details: []string{
 			"A run id is one looprail runs lists, under --project. Under each step it prints the operator's note on it.",
 			"Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question its kind, options or form fields, attachments and the operator's proposal.",
-			"A failure's question also shows its error and summary, and the operator's response with the whole command or brief of a fix it proposes.",
-			"Each question shows the looprail answer command that answers it, and an agent's question the ones that decline it and that give the proposal.",
+			"A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal.",
+			"Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. --watch and --web get them in the done event, and a --detach run keeps them.",
 			"--watch follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. --web follows it on run --web's page.",
 			"--watch and --web exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.",
 		}},
@@ -80,35 +80,43 @@ var commandGroups = []commandGroup{
 	}},
 	{"Looprails", []command{
 		{name: "list", summary: "List the project's and your home's looprails", example: "looprail list --global", details: []string{
-			"Looks in .agents/looprails.",
+			"Looks in the project's .agents/looprails, under --dir, and in your home's ~/.agents/looprails. --global lists only your home's.",
+			"A file that does not load is listed with its errors, and list still exits 0. A name more than one file has is marked as a clash.",
+			"--json gives each input of a looprail in the shape of a --std inputs field.",
 		}},
 		{name: "validate", args: "looprail", summary: "Check a looprail and every looprail it runs", example: "looprail validate --json .agents/looprails/checks.toml", details: []string{
-			"Names the field for each error, and exits 2 when the looprail is not valid.",
-			"--set takes run's settings, @<agent> ones included, and checks them against the looprail.",
+			"Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.",
+			"--set and --set-file take run's settings, for steps, @<agent> and [operator], and their errors are listed too.",
 			"At a terminal, without --json, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is checked again once updated.",
+			"A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. run prints the warnings on stderr as it starts, and goes on.",
+			"A warning for a file a looprail step runs starts with that file's path. With --json the warnings go to stderr.",
 		}},
 		{name: "render", args: "[looprail|folder]", summary: "Draw a looprail, or a folder's looprails, as one HTML page", example: "looprail render --out checks.html .agents/looprails/checks.toml", details: []string{
-			"The page has a Line view that draws each looprail top to bottom, with a shape for each step and links for its retry paths. Open a step for details, or Setup for the agents, models and limits.",
-			"A folder's page lists its .toml and .json looprails in a chooser, and shows errors for the files that could not load.",
+			"Draws a looprail, and every looprail it runs, as one HTML page that needs no network, to read it without running it: a Line view of each looprail top to bottom, each step's details, and Setup.",
+			"A folder's page draws its .toml and .json looprails, not its subfolders', with an index and a chooser, and lists the files that do not load with their errors, which also go to stderr.",
 			"With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none.",
-			"Writes the page to the temp dir and opens it with $BROWSER, or xdg-open or open; when no browser opens, serves it on 127.0.0.1 until Ctrl-C. --raw and --out open nothing.",
+			"Writes looprail-<name>-*.html to the temp dir, prints its path and opens it with $BROWSER, or xdg-open or open. When none opens it, serves it on 127.0.0.1 until Ctrl-C.",
+			"A looprail that does not load prints validate's errors on stderr and exits 2, before anything is written.",
 			"At a terminal, without --raw or --out, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is drawn once updated.",
 		}},
 		{name: "doctor", args: "[looprail]", summary: "Check the harnesses a looprail uses", example: "looprail doctor --json .agents/looprails/checks.toml", details: []string{
-			"Starts each harness and applies its model. With no looprail, reports the harnesses on PATH.",
+			"Validates the looprail, applies any --set, then starts each harness and model it names and checks the model is offered. It runs no step, and exits 1 when a line fails.",
+			"With no looprail, checks the five built-in providers: claude-agent-acp, codex-acp, grok agent stdio, goose acp and pi-acp. A harness not installed is no failure; one that does not start is.",
 			"Also says whether nix and nix-shell are on PATH, which never fails it.",
 			"At a terminal, without --json, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is checked once updated.",
 		}},
 		{name: "migrate", args: "<looprail | folder>", summary: "Update a looprail of an older spec, and the looprails it runs", example: "looprail migrate --write .agents/looprails", details: []string{
-			"With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line and the migration guide's step.",
-			"A folder brings every looprail file under it, and a file the files its looprail steps run.",
+			"With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.",
+			"A file brings the files its looprail steps run, at any depth, each once. A folder brings every .toml and .json file under it with a spec_version, skipping dot folders but .agents.",
 			"--write rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, <file>.<version>.bak, which it names.",
 			"--to picks the spec version to update to, the one this looprail reads by default. --json prints the plan, and what --write did, as JSON.",
 			"validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major.",
+			"A file already at the target prints nothing to do, so a second --write prints only that, and exits 0.",
 		}},
 		{name: "spec", args: "[page]", summary: "Print the looprail file format", example: "looprail spec kinds/api", details: []string{
 			"With no page, the index, which names every page; with a page, such as kinds/api, that page; with --all, every page as one document.",
 			"A page that does not exist exits 2, naming the pages. --json prints the format as a JSON Schema instead.",
+			"The MCP tool get_looprail_file_spec serves the same pages.",
 		}},
 	}},
 	{"Setup", []command{
@@ -147,6 +155,8 @@ var commandGroups = []commandGroup{
 		}},
 		{name: "version", summary: "Print the version", example: "looprail version", details: []string{
 			"Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.0.0).",
+			"A release's version is YYYY.M.D+<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+<short commit>.",
+			"An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.",
 		}},
 	}},
 }
