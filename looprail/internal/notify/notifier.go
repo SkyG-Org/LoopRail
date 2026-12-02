@@ -3,6 +3,7 @@ package notify
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -316,7 +317,9 @@ func (d *dispatcher) take(note Notification) {
 			}
 		}
 	default:
-		if !d.allow() {
+		// The run's end always says how it ended: it is never folded
+		// into a summary, nor counted against the limit.
+		if !strings.HasPrefix(note.Key, "done.") && !d.allow() {
 			d.summarise(note)
 			return
 		}
