@@ -10,7 +10,7 @@ Written as `[config.tmpdirs.<NAME>]`. One temp folder of the run, named by an en
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `max_size` | string |  | [0.7.0](proposals/0034.md) | The most the folder may hold: a number then a unit, with no space. The decimal units are `B`, `KB`, `MB`, `GB` and `TB`, each 1000 times the last. The binary units are `KiB`, `MiB`, `GiB` and `TiB`, each 1024 times the last. The number is more than zero, and may have a fraction, as `1.5GiB`. Unset, the folder has no limit. See [The size limit](#the-size-limit). A size is a number above zero, with an optional fraction, then `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`, with no space. |
+| `max_size` | string |  | [0.7.0](proposals/0034.md) | The most the folder may hold, such as `500MB` or `1.5GiB`. Unset, the folder has no limit. See [The size limit](#the-size-limit). A size is a number above zero, with an optional fraction, then `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`, with no space. |
 | `on_full` | string |  | [0.7.0](proposals/0034.md) | What happens when the folder holds more than `max_size`: `evict` removes the files changed least recently, `fail` fails the step that found it over. Unset, it is `evict`. Needs `max_size`. See [The size limit](#the-size-limit). Must be one of `evict` or `fail`. |
 | `share` | true or false |  | [0.7.0](proposals/0034.md) | Whether the steps of the looprails this run runs see the folder. Unset, it is true. See [Child looprails](#temp-folders-and-child-looprails). |
 
@@ -102,6 +102,9 @@ run = ["true"]
 
 With `max_size`, the folder is kept at or under its limit. Steps may take it over while they run: looprail checks it each time a step that sees it ends.
 
+- **The size.** A number then a unit, with no space. The number is more than zero, and may have a fraction, as `1.5GiB`.
+- **Decimal units** are `B`, `KB`, `MB`, `GB` and `TB`, each 1000 times the last.
+- **Binary units** are `KiB`, `MiB`, `GiB` and `TiB`, each 1024 times the last.
 - **`evict`.** looprail removes the files changed least recently until the folder is at or under `max_size`. A step must not rely on a file in an `evict` folder outliving the step that wrote it. This suits a cache, which rebuilds what it lost.
 - **`fail`.** The step whose end finds the folder over `max_size` fails, with an error that names the variable, the folder's size and its limit. The failure goes to the step's `on_fail` and `failover` as any failure does. This suits a folder whose files a later step needs.
 

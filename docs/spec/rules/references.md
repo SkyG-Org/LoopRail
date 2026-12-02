@@ -54,7 +54,13 @@ description = "Runs a."
 run = ["echo {{ inputs.title }}"]
 ```
 
-<a id="no-such-output"></a>**`no-such-output`**: A reference names an output the step does not have. The example [`no-such-output`](../references.md#example-no-such-output) fails with `step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has answer)`. The example [`looprail-output-missing`](../looprail-outputs.md#example-looprail-output-missing) fails with `outputs.artifact.from: {{ steps.compile.outputs.binary }}: step "compile" has no output "binary" (it has path)`. The example [`looprail-output-unknown`](../looprail-outputs.md#example-looprail-output-unknown) fails with `step.publish.run[0]: {{ steps.build.outputs.binary }}: step "build" has no output "binary" (it has artifact)`. This file fails with `step.note.state_update.set.last: {{ outputs.title }}: step "note" has no output "title" (it has found, lines, summary)`:
+<a id="no-such-output"></a>**`no-such-output`**: A reference names an output the step does not have.
+
+- The example [`no-such-output`](../references.md#example-no-such-output) fails with `step.b.run[0]: {{ steps.a.outputs.name }}: step "a" has no output "name" (it has answer)`.
+- The example [`looprail-output-missing`](../looprail-outputs.md#example-looprail-output-missing) fails with `outputs.artifact.from: {{ steps.compile.outputs.binary }}: step "compile" has no output "binary" (it has path)`.
+- The example [`looprail-output-unknown`](../looprail-outputs.md#example-looprail-output-unknown) fails with `step.publish.run[0]: {{ steps.build.outputs.binary }}: step "build" has no output "binary" (it has artifact)`.
+
+This file fails with `step.note.state_update.set.last: {{ outputs.title }}: step "note" has no output "title" (it has found, lines, summary)`:
 
 ```toml
 [metadata]
