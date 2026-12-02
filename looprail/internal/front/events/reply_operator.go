@@ -19,7 +19,13 @@ const (
 func init() {
 	register(entry{
 		order: 50, name: "operator", direction: DirReply, key: "operator",
-		when:    "Puts a person's question to the run's operator, has it reflect on a run that ended, or stops a turn by its id, once the run has an operator, as the run event's operator says. The run never waits for it. The outcome of ask and reflect is the operator_turn event of the turn they made, whose reply is this reply's id; a stop's is the operator_turn of the turn it stopped. Any other action, or an ask with no question or a stop with no turn, gets bad input with field operator; one while the run has no operator gets not waiting; and one the operator would not do, such as a reflect while the run goes or a stop of no turn it runs or queues, gets refused.",
+		summary: "Puts a person's question to the run's operator, has it reflect on a run that ended, or stops a turn by its id.",
+		details: []string{
+			"Only once the run has an operator, as the run event's operator says, and the run never waits for it.",
+			"The outcome of ask and reflect is the operator_turn event of the turn they made, whose reply is this reply's id; a stop's is the operator_turn of the turn it stopped.",
+			"Any other action, or an ask with no question or a stop with no turn, gets bad input with field operator; one while the run has no operator gets not waiting.",
+			"One the operator would not do, such as a reflect while the run goes or a stop of no turn it runs or queues, gets refused.",
+		},
 		example: OperatorReply{ReplyMeta: ReplyMeta{ID: "r3"}, Operator: OperatorAsk, Question: "Why does the login test need a fixture?"},
 		fields: map[string]Doc{
 			"operator": {Type: "string", What: "ask, reflect or stop."},

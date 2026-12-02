@@ -48,7 +48,7 @@ func turnDocs(prefix string) map[string]Doc {
 		"ask":     {Type: "string", What: "The question a person put to the operator, for an answer."},
 		"queued":  {Type: "string", What: "When the turn was queued, RFC 3339."},
 		"started": {Type: "string", What: "When the turn started, RFC 3339. Absent while it waits for the operator's slot."},
-		"dir":     {Type: "string", What: "The turn's folder, operator/turns/<n>, relative to the run folder, once it started: lines.jsonl holds its lines as they come, one JSON object of n, kind and text each, a line written again with the same n replacing the one before; transcript.md the whole of each block once it ended; and turn.json what the turn was for and, once it ended, how, with the result it gave, such as the answer."},
+		"dir":     {Type: "string", What: "The turn's folder, operator/turns/<n>, relative to the run folder, once it started: it holds lines.jsonl, transcript.md and turn.json."},
 		"reply":   {Type: "string", What: "The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id."},
 		"ended":   {Type: "string", What: "When the turn ended, RFC 3339."},
 		"outcome": {Type: "string", What: "How the turn ended: done, stopped by a person, cancelled when its caller or run stopped waiting, ran_out of time or tokens, or failed."},
@@ -68,13 +68,18 @@ func init() {
 	fields := map[string]Doc{
 		"event":   {Type: "string", What: "Always operator_work."},
 		"current": {Type: "object", What: "The oldest turn of running, for a reader that shows one turn. Absent when the operator takes none."},
-		"running": {Type: "array", What: "Every turn the operator takes now, oldest first, each with the fields of current. The operator takes a person's questions, investigations and notes in lanes of their own, so several turns run at once. A turn taken from a queue that waits for the operator's slot is here with no started. Absent when it takes none."},
+		"running": {Type: "array", What: "Every turn the operator takes now, oldest first, each with the fields of current: one taken from a queue that waits for the operator's slot has no started. Absent when it takes none."},
 		"queue":   {Type: "array", What: "The turns waiting for the operator, oldest first, each with the fields of current but started and dir. Absent when none waits."},
 	}
 	maps.Copy(fields, turnDocs("current"))
 	register(entry{
 		order: 62, name: "operator_work", direction: DirEvent,
-		when: "Only a run with an operator: each time one of the operator's running turns or its queue changes. No event carries a turn's lines: they are appended to lines.jsonl in the turn's dir as they come, and a reader follows that file while the turn runs.",
+		summary: "Only a run with an operator: each time one of the operator's running turns or its queue changes.",
+		details: []string{
+			"The operator takes a person's questions, investigations and notes in lanes of their own, so several turns run at once.",
+			"No event carries a turn's lines: they are appended to lines.jsonl in the turn's dir as they come, and a reader follows that file while the turn runs.",
+			"Each line of lines.jsonl is one JSON object of n, kind and text, and a line written again with the same n replaces the one before.",
+		},
 		example: OperatorWork{Event: "operator_work",
 			Current: &Turn{ID: "t3", Kind: "investigation", Step: "test", Item: &item, Queued: exampleSaved, Started: &started, Dir: "operator/turns/3"},
 			Running: []Turn{

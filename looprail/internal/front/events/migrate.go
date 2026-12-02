@@ -129,7 +129,15 @@ var migrateDocs = map[string]Doc{
 func init() {
 	register(entry{
 		order: 7, name: "migrate", direction: DirEvent,
-		when: "Before the confirm event, the inputs event and anything that runs, when the looprail, or a looprail it runs, declares an older spec major: only for a new run a person starts with --web or the terminal UI, or with --std when the program driving it passes --offer-migrate. Never with plain --std, with --detach or --yes, for a run an MCP server starts, or for one that continues from a checkpoint: such a run fails before any step with an error event of error older spec, whose migrate field holds this event. The run waits for the migrate reply: update true writes the automatic steps of every file, sends the migrated event and goes on to the confirmation with --web or the terminal UI, or to the inputs event or the first step with --std, or, when a step is left by hand, ends the run, naming each place; false cancels the run. An update that fails gets an error event naming the reply, and the run waits again.",
+		summary: "Before the confirm event, the inputs event and anything that runs, when the looprail, or a looprail it runs, declares an older spec major.",
+		details: []string{
+			"Only for a new run a person starts with --web or the terminal UI, or with --std when the program driving it passes --offer-migrate.",
+			"Never with plain --std, with --detach or --yes, for a run an MCP server starts, or for one that continues from a checkpoint: such a run fails before any step with an error event of error older spec.",
+			"That error's migrate field holds this event.",
+			"The run waits for the migrate reply: false cancels the run, and update true writes the automatic steps of every file and sends the migrated event.",
+			"The run then goes on to the confirmation with --web or the terminal UI, or to the inputs event or the first step with --std, or, when a step is left by hand, ends, naming each place.",
+			"An update that fails gets an error event naming the reply, and the run waits again.",
+		},
 		example: Migrate{Event: "migrate", File: "looprail.toml", From: "0.9.0", To: "1.0.0",
 			Files: []MigrateFile{
 				{Path: "looprail.toml", Version: "0.9.0", Automatic: 14,
@@ -145,7 +153,7 @@ func init() {
 	})
 	register(entry{
 		order: 3, name: "migrate", direction: DirReply, key: "migrate",
-		when:    "Answers a migrate event: update true updates the files, false cancels the run before any step.",
+		summary: "Answers a migrate event: update true updates the files, false cancels the run before any step.",
 		example: MigrateReply{Migrate: &MigrateChoice{Update: true}},
 		fields: map[string]Doc{
 			"migrate":        {Type: "object", What: "The answer."},

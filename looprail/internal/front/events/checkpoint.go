@@ -14,7 +14,8 @@ type Checkpoint struct {
 func init() {
 	register(entry{
 		order: 30, name: "checkpoint", direction: DirEvent,
-		when:    "Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed. Nothing runs until the reply comes.",
+		summary: "Before any step, when the run folder holds a checkpoint and neither --continue nor --fresh was passed.",
+		details: []string{"Nothing runs until the reply comes."},
 		example: Checkpoint{Event: "checkpoint", Dir: "/work/.looprail/runs/change-ab12cd34", Saved: exampleSaved, Finished: []string{"branch"}},
 		fields: map[string]Doc{
 			"event":    {Type: "string", What: "Always checkpoint."},
