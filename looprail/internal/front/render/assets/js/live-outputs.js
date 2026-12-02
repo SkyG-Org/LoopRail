@@ -1,6 +1,6 @@
 // live-outputs.js shows what the run produced on the live page, once the run
 // is over: the looprail's own outputs, by name, as the run's done event
-// carries them. A run that failed shows the outputs its passed steps set.
+// carries them. A run that did not pass shows the outputs its passed steps set.
 // While the run goes, and when the looprail declares none or none has a
 // value, it shows nothing. Otherwise the run bar gets an Outputs (n)
 // button, beside the words that say the run is over, which stays for as
@@ -77,8 +77,9 @@
   }
 
   function draw() {
-    var n = names.length, exit = live.run().exit, failed = typeof exit === 'number' && exit !== 0;
-    var sub = (n === 1 ? '1 output' : n + ' outputs') + (failed ? ', set by the steps that passed before the run failed' : ' of the run');
+    var n = names.length, end = live.end();
+    var how = end === 'failed' ? 'failed' : end === 'cancelled' || end === 'interrupted' ? 'was ' + end : '';
+    var sub = (n === 1 ? '1 output' : n + ' outputs') + (how ? ', set by the steps that passed before the run ' + how : ' of the run');
     var title = el('h2', 'rout-title', 'Outputs');
     title.id = 'rout-title';
     modal.head.replaceChildren(title, el('p', 'rout-sub', sub));
@@ -92,7 +93,7 @@
     if (!over && run.state === 'running') going = true;
     var o = over && run.outputs && typeof run.outputs === 'object' ? run.outputs : {};
     var ns = Object.keys(o).sort();
-    var key = JSON.stringify([run.exit, ns.map(function (n) { return [n, o[n]]; })]);
+    var key = JSON.stringify([run.exit, live.end(), ns.map(function (n) { return [n, o[n]]; })]);
     if (key !== shown) {
       shown = key;
       outputs = o;

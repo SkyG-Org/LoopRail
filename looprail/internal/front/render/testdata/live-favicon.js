@@ -4,8 +4,10 @@
 // goes, its pupil circling its eye, the orange shield while a question, a
 // failed step, the inputs form or a checkpoint is open, looking out,
 // shrinking and blinking, also with other steps running, the still
-// shield while the run is pausing or paused, the sage disc once it ended
-// with exit 0, the red octagon with any other exit, and the bot again once
+// shield while the run is pausing or paused, the green disc once it
+// passed, the red octagon once it failed, the brown square once it was
+// cancelled, the amber triangle once it was interrupted, passed or failed
+// from the exit when the server sends no end, and the bot again once
 // looprail stopped following it with no exit known. The page writes the
 // link's href only when the icon changes, and changes it with no animation
 // frame, as in a hidden tab. An animated icon picks its frame from the
@@ -47,7 +49,7 @@
   check(!!link && $$('link[rel="icon"]').length === 1, 'the page has not one icon link');
   const bot = link.getAttribute('href'), icons = window.looprailIcons, frames = window.looprailFrames;
   check(bot.startsWith('data:image/svg+xml;base64,'), 'the served icon is ' + bot.slice(0, 40));
-  for (const name of ['running', 'waiting', 'passed', 'failed']) {
+  for (const name of ['running', 'waiting', 'passed', 'failed', 'cancelled', 'interrupted']) {
    check(typeof icons[name] === 'string' && icons[name].startsWith('data:image/svg+xml;base64,') && icons[name] !== bot, 'the page has no ' + name + ' icon');
   }
   for (const name of ['running', 'waiting']) {
@@ -229,10 +231,10 @@
   await send({ type: 'snapshot', run, steps: [step('code', 'running')], requests: [requests[0]] });
   is('waiting:0', 'a reconnected run with a question open');
 
-  // A run that ended shows its exit, and one looprail stopped following
-  // with no exit the bot, each still. An ended run closes what it asked.
-  // The snapshot is what the page of status --web hears of a run that
-  // already ended.
+  // A run that ended shows its end, from its exit when the server sends
+  // none, and one looprail stopped following with no exit the bot, each
+  // still. An ended run closes what it asked. The snapshot is what the
+  // page of status --web hears of a run that already ended.
   await send({ type: 'snapshot', run: { state: 'done', loop: 'ship', exit: 0, verdict: 'passed' }, steps: [step('code', 'passed')], requests: [] });
   is('passed', 'a run that ended with exit 0');
   timers(0, 'a run that ended with exit 0');
@@ -240,6 +242,13 @@
   is('failed', 'a run that ended with exit 1');
   await send({ type: 'run', run: { state: 'done', loop: 'ship', exit: 130, verdict: 'killed' } });
   is('failed', 'a run that ended with exit 130');
+  await send({ type: 'run', run: { state: 'done', loop: 'ship', exit: 1, end: 'cancelled', verdict: 'a signal or its client stopped it' } });
+  is('cancelled', 'a cancelled run');
+  timers(0, 'a cancelled run');
+  await send({ type: 'run', run: { state: 'done', loop: 'ship', exit: 1, end: 'interrupted', verdict: 'its server went away' } });
+  is('interrupted', 'an interrupted run');
+  await send({ type: 'run', run: { state: 'done', loop: 'ship', exit: 0, end: 'passed', verdict: 'every step passed or was skipped' } });
+  is('passed', 'a run that passed');
   await send({ type: 'run', run: { state: 'done', loop: 'ship', verdict: 'looprail stopped following the run' } });
   is('bot', 'a run looprail stopped following');
   timers(0, 'a run looprail stopped following');
