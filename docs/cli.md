@@ -28,7 +28,7 @@ looprail help [--json] [command]
 looprail version
 ```
 
-`run` starts a [runner](guide/glossary.md#runner) and attaches a front end to it. `status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `answer`, `ask`, `reflect` and the controls of a front end write replies to the run, as [the runner](guide/run-folder.md#the-runner) takes them. `looprail help <command>`, or `--help`, lists a command's flags. [`help --json`](#help---json) gives every command as JSON.
+`run` starts a [runner](guide/glossary.md#runner) and attaches a front end to it. `status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `answer`, `ask`, `reflect` and the controls of a front end write replies to the run, as [the runner](guide/run-folder.md#the-runner) takes them. `looprail help <command>`, or `--help`, prints a command's details, one fact per paragraph, and an example beside its flags. [`help --json`](#help---json) gives every command as JSON.
 
 | Command | Described in |
 | ------- | ------------ |
@@ -286,7 +286,7 @@ The error for a page that does not exist names the pages.
 
 The MCP server gives the same JSON as the resource `looprail://cli`, and as the tool `get_looprail_cli`, whose `command` names one command. See [MCP](../looprail/MCP.md#resources).
 
-- The top level has `schema_version`, `version`, `spec_version` and `commands`. Each command has `name`, `group`, `summary`, `description`, `usage`, `arguments`, `flags`, `exit_codes` and `json_output`.
+- The top level has `schema_version`, `version`, `spec_version` and `commands`. Each command has `name`, `group`, `summary`, `description`, `details`, `example`, `usage`, `arguments`, `flags`, `exit_codes` and `json_output`. `details` lists what `looprail help <command>` prints, a fact each, `description` joins them into one paragraph, and `example` is a call of the command.
 - An argument has `name`, `required`, `variadic`, `choices` and `description`.
 - A flag has `name`, such as `--web`, `value` (`bool`, `string` or `int`), `value_name`, `repeatable`, `default`, `description`, `deprecated`, `conflicts_with` and `requires`. `requires` lists the flags it needs one of. `value_count` is how many arguments follow the flag, and `value_names` names each: 0 for a `bool`, 2 for `--set`'s step and settings, as in `--set code idle_limit=10m`, and 1 for the rest. The flags come from the command's own flag set, as `--help`'s do.
 - `exit_codes` lists each `code` the command exits with and its `meaning`. `json_output` is a JSON Schema of what the command prints with `--json`, and `null` for a command without it.
