@@ -393,7 +393,7 @@ type provideIn struct {
 	RunID    string         `json:"run_id" jsonschema:"the run that waits"`
 	ID       string         `json:"id,omitempty" jsonschema:"the pending request's id, such as q2; may be left out when only one request of that kind is open"`
 	Inputs   map[string]any `json:"inputs,omitempty" jsonschema:"answers an inputs request: values for the input form's fields"`
-	Text     *string        `json:"text,omitempty" jsonschema:"answers a question; beside action or values, a note, except the feedback of retry or feedback, the question ask puts to the agent, and the command or brief that replaces the one fix proposed"`
+	Text     *string        `json:"text,omitempty" jsonschema:"answers a question; beside action or values, a note; with retry, feedback to rerun with; with feedback, what the agent is told; with ask, what to ask the agent; with fix, the new command or brief"`
 	Action   *string        `json:"action,omitempty" jsonschema:"a choice: retry, skip, stop, feedback or ask for a failed step; fix for an operator's fix step; finish or close for its queued turns once the run ended; decline leaves an agent's question to it"`
 	Values   any            `json:"values,omitempty" jsonschema:"answers an agent's question in its kind's shape: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form"`
 	Files    []string       `json:"files,omitempty" jsonschema:"the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent"`
