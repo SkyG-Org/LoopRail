@@ -19,6 +19,7 @@ page_sources = [
   "docs/operator.md",
   "docs/run-folder.md",
   "docs/agent-questions.md",
+  "docs/notifications.md",
   "docs/looprail-install.md",
   "docs/telemetry.md",
   "assets/diagrams",
@@ -71,7 +72,15 @@ format = [
   },
 ]
 lrp = [{ packages = ["./internal/spec/migrate"] }]
-std = [{ packages = ["./internal/front/std", "./internal/front/events"] }]
+std = [
+  {
+    packages = [
+      "./internal/front/std",
+      "./internal/front/events",
+      "./internal/notify"
+    ]
+  }
+]
 parity = [
   {
     skip = "^TestTheSameRunShowsTheSameFacts$",
@@ -112,6 +121,7 @@ web = [
 ]
 "looprail/internal/front/render/assets/" = ["looprail/internal/front/parity"]
 "looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
+"looprail/internal/front/parity/testdata/" = ["looprail/internal/notify"]
 "docs/looprail-install.md" = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render"
@@ -121,6 +131,10 @@ web = [
   "looprail/internal/front/render"
 ]
 "docs/web-server.md" = [
+  "looprail/internal/docgen/guidedoc",
+  "looprail/internal/front/render"
+]
+"docs/notifications.md" = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render"
 ]

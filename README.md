@@ -92,6 +92,7 @@ accept = "clean"
 | [Setting up agents](docs/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose and others                        |
 | [Agent questions](docs/agent-questions.md)      | The `ask_human` tool an agent step asks a person with, what it returns, and what its wait means for the run           |
 | [Running a looprail](docs/running.md)           | The ways to run one, answering it, and changing a step for one run                                                    |
+| [Notifications](docs/notifications.md)            | The desktop notifications a run sends when it needs a person, fails or ends, and how to turn them off                 |
 | [The `--web` server](docs/web-server.md)        | The routes of the `--web` page's server, the replies and content its page sends and reads, and the page before the file loads |
 | [Command line](docs/cli.md)                     | Every command, its arguments and its exit codes                                                                       |
 | [The State view](docs/state-view.md)            | What the live page shows of a run's state: the State view, the chips on the Line and the State part of In and out |

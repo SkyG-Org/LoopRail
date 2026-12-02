@@ -156,6 +156,7 @@ var files = func() map[string]lrinfo.File {
 		"run-folder.md":       {Home: "the-runs-folder"},
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
 		"agent-setup.md":      {Home: "agent-setup", Prefix: "agent-setup-"},
+		"notifications.md":    {Home: "notifications", Prefix: "notifications-"},
 		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
 		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
 	}
@@ -180,6 +181,7 @@ var wholeFiles = []struct{ path, id, title string }{
 	{installFile, "install", "Install"},
 	{"../docs/agent-setup.md", "agent-setup", "Setting up agents"},
 	{"../docs/agent-questions.md", "agent-questions", "Agent questions"},
+	{"../docs/notifications.md", "notifications", "Notifications"},
 	{"../docs/examples.md", "examples", "Worked examples"},
 }
 
@@ -189,8 +191,8 @@ var wholeFiles = []struct{ path, id, title string }{
 var usageGroups = []lrinfo.Nav{
 	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
-		{ID: "ways-to-run-one"}, {ID: "updating-an-older-file"}, {ID: "confirming-a-new-run"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"},
-		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"}, {ID: "agent-questions"},
+		{ID: "ways-to-run-one"}, {ID: "updating-an-older-file"}, {ID: "confirming-a-new-run"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"}, {ID: "desktop-notifications"},
+		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"}, {ID: "agent-questions"}, {ID: "notifications"},
 	}},
 	{Label: "The --web server", Sub: []lrinfo.Nav{{ID: "routes"}, {ID: "before-the-file-loads"}, {ID: "the-operators-replies-and-content"}}},
 	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
