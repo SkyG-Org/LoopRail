@@ -10,9 +10,9 @@ This page covers the rules every doc in this repo follows, and the steps a contr
 - `README.md` is a map of the docs. It holds no detail of its own.
 - `AGENTS.md` holds only what every agent needs. A rule for one way of running goes in that persona's skill and a rule for one job in that job's skill, and a skill points to the human-facing doc instead of copying it.
 - Use tables for lookups and flat bullets for rules. Keep a paragraph to three sentences.
-- Define a term once, in `docs/glossary.md`, and link it there on its first use in a page.
+- Define a term once, in `docs/guide/glossary.md`, and link it there on its first use in a page.
 - Every doc is reachable from the tables in `README.md`.
-- Never edit a generated file by hand: the pages of `docs/spec/`, `looprail.schema.json`, the marked tables of `PROTOCOL.md`, `MCP.md` and `docs/telemetry.md`, and the marked copies of `docs/examples/` files in `README.md` and `docs/examples.md`. Change its source and run `looprail-dev gen`.
+- Never edit a generated file by hand: the pages of `docs/spec/`, `looprail.schema.json`, the marked tables of `PROTOCOL.md`, `MCP.md` and `docs/telemetry.md`, and the marked copies of `docs/examples/` files in `README.md` and `docs/guide/examples.md`. Change its source and run `looprail-dev gen`.
 - State these rules nowhere else.
 
 ## 1. Find the file to edit
@@ -22,7 +22,7 @@ A doc is either hand-written, and you edit it, or generated, and you edit its so
 | The file | Is | Edit |
 | -------- | -- | ---- |
 | `README.md` | Hand-written, except its marked block | The file itself, outside the block between the BEGIN and END `generated file` comments. `looprail-dev gen` copies that block from `docs/examples/tidy/tidy.toml`, so edit that file to change it |
-| `docs/telemetry.md` and `docs/examples.md` | Hand-written, except their marked blocks | The page itself, outside each block between BEGIN and END `generated` comments. Edit the source [Generated files](development.md#generated-files) names for a block to change it |
+| `docs/telemetry.md` and `docs/guide/examples.md` | Hand-written, except their marked blocks | The page itself, outside each block between BEGIN and END `generated` comments. Edit the source [Generated files](development.md#generated-files) names for a block to change it |
 | Any file [Generated files](development.md#generated-files) lists as a whole output, such as the pages of `docs/spec/` and the guide page, `docs/looprail.html`, which is not committed | Generated | The source that table names for it |
 | Any other page of `docs/` | Hand-written | The page itself. Check first that [Generated files](development.md#generated-files) lists no output in it |
 

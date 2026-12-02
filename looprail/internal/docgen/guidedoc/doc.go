@@ -25,7 +25,7 @@ const (
 	mcpFile      = "MCP.md"
 	telemetryMD  = "../docs/telemetry.md"
 	pageFile     = "../docs/looprail.html"
-	installFile  = "../docs/looprail-install.md"
+	installFile  = "../docs/guide/looprail-install.md"
 	iconFile     = "../assets/looprails.svg"
 	examplesDir  = "../docs/examples"
 	picturesDir  = "../assets/diagrams"
@@ -34,7 +34,7 @@ const (
 // shownFiles are the hand-written Markdown files that show a file of
 // docs/examples between generated markers, so the page and the file never
 // differ.
-var shownFiles = []string{"../README.md", "../docs/examples.md"}
+var shownFiles = []string{"../README.md", "../docs/guide/examples.md"}
 
 // Write regenerates the protocol, MCP and telemetry tables and the
 // interactive guide. The guide, docs/looprail.html, is not committed: the
@@ -150,6 +150,7 @@ var files = func() map[string]lrinfo.File {
 		"glossary.md":         {Home: "glossary", Prefix: "glossary-"},
 		"examples.md":         {Home: "examples", Prefix: "examples-"},
 		"running.md":          {Home: "ways-to-run-one"},
+		"run-control.md":      {Home: "answering-a-failure"},
 		"web-server.md":       {Home: "routes"},
 		"cli.md":              {Home: "commands"},
 		"operator.md":         {Home: "what-the-operator-is"},
@@ -160,29 +161,32 @@ var files = func() map[string]lrinfo.File {
 		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
 		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
 	}
+	// A spec page is keyed under the last folder of its path, spec/, which
+	// both docs/spec/ from README.md and ../spec/ from docs/guide/ end with.
+	specKey := filepath.Base(specdoc.DirFromRoot) + "/"
 	for _, p := range specdoc.List() {
 		home := "format-" + lrinfo.Slug(p.Title)
 		if p.Name == specdoc.IndexName {
 			home = "format"
 		}
-		out["spec/"+p.Path] = lrinfo.File{Home: home, Prefix: "format-"}
+		out[specKey+p.Path] = lrinfo.File{Home: home, Prefix: "format-"}
 	}
 	return out
 }()
 
 // usageFiles are the hand-written guides whose sections the page shows.
-var usageFiles = []string{"../README.md", "../docs/running.md", "../docs/web-server.md", "../docs/operator.md", "../docs/run-folder.md", "../docs/cli.md"}
+var usageFiles = []string{"../README.md", "../docs/guide/running.md", "../docs/guide/run-control.md", "../docs/guide/web-server.md", "../docs/guide/operator.md", "../docs/guide/run-folder.md", "../docs/cli.md"}
 
 // wholeFiles are the hand-written guides the page shows as one section
 // each, their headings one level down.
 var wholeFiles = []struct{ path, id, title string }{
-	{"../docs/quickstart.md", "quickstart", "Quickstart"},
-	{"../docs/glossary.md", "glossary", "Glossary"},
+	{"../docs/guide/quickstart.md", "quickstart", "Quickstart"},
+	{"../docs/guide/glossary.md", "glossary", "Glossary"},
 	{installFile, "install", "Install"},
-	{"../docs/agent-setup.md", "agent-setup", "Setting up agents"},
-	{"../docs/agent-questions.md", "agent-questions", "Agent questions"},
-	{"../docs/notifications.md", "notifications", "Notifications"},
-	{"../docs/examples.md", "examples", "Worked examples"},
+	{"../docs/guide/agent-setup.md", "agent-setup", "Setting up agents"},
+	{"../docs/guide/agent-questions.md", "agent-questions", "Agent questions"},
+	{"../docs/guide/notifications.md", "notifications", "Notifications"},
+	{"../docs/guide/examples.md", "examples", "Worked examples"},
 }
 
 // usageGroups places the sections of usageFiles and wholeFiles in the page's

@@ -16,7 +16,7 @@ import (
 // names them.
 const OperatorDir = "operator"
 
-// OperatorPaths are the files of the operator folder, as docs/run-folder.md lays it
+// OperatorPaths are the files of the operator folder, as docs/guide/run-folder.md lays it
 // out.
 type OperatorPaths struct {
 	Dir string

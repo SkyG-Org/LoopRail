@@ -165,7 +165,7 @@ type OperatorEvent struct {
 	Edited bool
 }
 
-// Resolution is how a failure question was resolved, the two times docs/operator.md
+// Resolution is how a failure question was resolved, the two times docs/guide/operator.md
 // measures: from the question first being posted to the answer that moved
 // the run, and from the failure to the run moving again, with the answer
 // given and the one the operator recommended, empty when it recommended
