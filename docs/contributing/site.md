@@ -18,7 +18,7 @@ This page covers the website: the landing page, what the `looprail-site` package
 - The schema's `$id`, in `internal/docgen/specdoc/spec.go`, is on the site's address, so an editor can fetch it. A test holds it to `install.sh`.
 - The repository is private, so no link goes to GitHub.
 - The page's install command names the host the page was served from. Its text for a page opened from disk is `base`'s host, and a test holds it to `install.sh`.
-- Moving the site changes `base`, that text, the schema's `$id`, and the links in [Installing looprail](looprail-install.md).
+- Moving the site changes `base`, that text, the schema's `$id`, and the links in [Installing looprail](../guide/looprail-install.md).
 - Open `site/index.html` in a browser to preview it. The guide's links work only once the site is served.
 
 ## Deploying it
@@ -35,7 +35,7 @@ nix build .#looprail-site
 
 ## The page
 
-One rail runs down the page, and the one-eyed robot rides it. In the hero it rides the `change` [looprail](glossary.md#looprail), is rejected once at review, goes back to code along the dashed path, and ships. Below the hero it rides to each section's chip as the reader scrolls, and its eye follows the pointer.
+One rail runs down the page, and the one-eyed robot rides it. In the hero it rides the `change` [looprail](../guide/glossary.md#looprail), is rejected once at review, goes back to code along the dashed path, and ships. Below the hero it rides to each section's chip as the reader scrolls, and its eye follows the pointer.
 
 - The reader is in the last section whose top has passed a line 42% down the window, or the top of the hero's rail when that is higher. So the hero's tour plays at the top of the page however tall the window is. At the page's foot the reader is in the last section.
 - At a chip the robot waits on the rail just above it, so its body clears the section's label and title.
@@ -46,9 +46,9 @@ One rail runs down the page, and the one-eyed robot rides it. In the hero it rid
 | Section | Shows |
 | ------- | ----- |
 | Hero | The pitch, and the `change` looprail as a rail. |
-| Start | Installing, an agent starting a run through [MCP](glossary.md#mcp), and `looprail run --web`. |
-| Watch | The [operator](glossary.md#operator), in a disclosure open by default, and a mock of the run page that loops: a failed check sends the run back, with the Trail and working Pause, Resume and Kill. Its parts keep their size as their text changes, so the page keeps its height as it plays. |
-| Read | The `change` looprail as the Line, with eleven callouts that highlight the TOML they come from: the steps, then its named agents, a timeout and retry, its [run state](glossary.md#run-state) and its operator, which sit in a panel below the track. The TOML is coloured by token. |
+| Start | Installing, an agent starting a run through [MCP](../guide/glossary.md#mcp), and `looprail run --web`. |
+| Watch | The [operator](../guide/glossary.md#operator), in a disclosure open by default, and a mock of the run page that loops: a failed check sends the run back, with the Trail and working Pause, Resume and Kill. Its parts keep their size as their text changes, so the page keeps its height as it plays. |
+| Read | The `change` looprail as the Line, with eleven callouts that highlight the TOML they come from: the steps, then its named agents, a timeout and retry, its [run state](../guide/glossary.md#run-state) and its operator, which sit in a panel below the track. The TOML is coloured by token. |
 | Why | Why a looprail beats a skill, a card per feature. |
 | Spec | A card per part of the spec, each a link into the guide. |
 
