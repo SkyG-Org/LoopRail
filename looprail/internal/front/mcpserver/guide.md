@@ -63,7 +63,7 @@ Each looprail also has its own tool, `looprail_<name>` (`looprail_release` for t
 |---|---|
 | `brief` | the state line, the steps on one line (`5/9 done, running: code 3m`), what the run waits for and Next; once the run ended, also the final steps table, the changes and the outputs |
 | `normal` | `full` without the commands that follow the run, the Details part and the last output |
-| `full` (the default) | every part below |
+| `full` (the default with `run_id`; with no `run_id`, a one-line listing) | every part below |
 
 Every status answer ends with a block of its own holding two lines: `looprail-run: <run_id> <state> <done>/<total>`, a line that stays the same from one version to the next for a program to read, with the steps that passed or were skipped out of all of them, and `cursor: <n>`, the run's version. Give that number back as `since`, and the answer is the state line, what changed since then (the steps that started or finished, the requests that opened or were answered, the state), the steps on one line, what the run waits for and Next, whose call carries the new cursor. It comes at once when a step or a request already changed since the cursor, and otherwise waits as `wait_seconds` and `wait_for` say. A cursor the run no longer knows, from before the last few hundred changes or from another server, gives the full status instead, and says so.
 
