@@ -1,6 +1,6 @@
 # The operator
 
-This page covers the [operator](glossary.md#operator) as a person works with it: what it does, how a failure goes from its question to `fix` to `retry`, how to ask it things, and how to tell whether it saved time. The fields that turn it on are in [the spec](../LRPS/operator.md), the folder it writes is in [The run folder](run-folder.md#the-operator-folder), and the commands, events and tools are in [Command line](../cli.md), [the `--std` protocol](../reference/protocol/README.md) and [the MCP tools](../reference/mcp/README.md).
+This page covers the [operator](glossary.md#operator) as a person works with it: what it does, how a failure goes from its question to `fix` to `retry`, how to ask it things, and how to tell whether it saved time. The fields that turn it on are in [the spec](../LRPS/operator.md), the folder it writes is in [The run folder](run-folder.md#the-operator-folder), and the commands, events and tools are in [Command line](../reference/cli/README.md), [the `--std` protocol](../reference/protocol/README.md) and [the MCP tools](../reference/mcp/README.md).
 
 ## What the operator is
 
@@ -108,7 +108,11 @@ A person can put a question to the operator of a running or an ended run, such a
 
 - The answer is written to `operator/answers/<n>.md` and returned.
 - On an ended run the answer is recorded without changing the checkpoint, so the run can still be continued.
-- `looprail ask` and the MCP tool `ask_operator` ask it; [Command line](../cli.md) lists the command.
+- [`looprail ask`](../reference/cli/ask.md) and the MCP tool `ask_operator` ask it. `ask` works through the run folder, so `run --std` needs no MCP server, and the answer's path goes to stderr.
+- While a runner runs the run, the question goes to it in `replies.jsonl`, as an `operator` reply, and its operator answers in a session of its own, in its questions lane, while its notes and investigations go on. `ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`.
+- Once the run ended, `ask` opens the operator on the folder and starts a session of its own. The turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time.
+- A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no question from another process. `ask` says it has to be asked where it was started, and exits 1.
+- Either way the turn keeps the operator's `max_turn_seconds` and writes only to the operator's folder.
 
 ## Self-reflect
 
@@ -117,7 +121,9 @@ Once a run has ended, whatever its outcome, the operator can reflect on it. It t
 - The reflection holds a table per step (time, loops, retries and tokens), what went well, what was slow or broke, proposed edits to the file and the briefs as a diff, and which of this run's fix steps to promote into the file.
 - It needs no git and opens no pull request. A person applies a change.
 - A change to the loop always means a new run, because a resume is refused when the file changed. The reflection says so.
-- `looprail reflect` and the MCP tool `reflect` ask for it, for any ended run whose folder still exists; [Command line](../cli.md) lists the command.
+- [`looprail reflect`](../reference/cli/reflect.md) and the MCP tool `reflect` ask for it, for any ended run whose folder still exists. `reflect` is refused while the run goes.
+- While a runner runs the run, `reflect` goes to it in `replies.jsonl`, as an `operator` reply, and its operator reflects once the run ended. Otherwise `reflect` opens the operator itself.
+- `reflect` prints the reflection and records `operator.reflect` in the run's log, and the path of `operator/reflection.md` goes to stderr.
 - The page of `run --web` and `status --web` offers it while looprail serves the page, which it does for as long as the page is open; [In a browser](running.md#in-a-browser) says how long, and how the page greys it out once looprail stopped.
 
 ## Where each run mode shows it

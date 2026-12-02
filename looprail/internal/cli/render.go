@@ -30,7 +30,7 @@ type renderHooks struct {
 func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h renderHooks) int {
 	fs := newFlags("render", stderr)
 	out := fs.String("out", "", "`file` write the page here and open nothing")
-	raw := fs.Bool("raw", false, "print the page to stdout and open nothing")
+	raw := fs.Bool("raw", false, "print the page to stdout, and write and open nothing")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2

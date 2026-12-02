@@ -1,10 +1,11 @@
 // Package guidedoc writes the reference pages of docs/reference, for the MCP
-// tools, the --std protocol and telemetry, and the interactive looprail
-// guide, from the code that speaks them.
+// tools, the --std protocol, telemetry and the command line, and the
+// interactive looprail guide, from the code that speaks them.
 package guidedoc
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/cli"
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
@@ -83,6 +85,9 @@ func WritePage() error {
 // that show the examples, and the page.
 type generated struct {
 	reference map[string][]byte
+	// commands are the commands of help --json, which the reference pages
+	// of the command line hold.
+	commands []cli.CommandDoc
 	// shown are the shownFiles, with the example files they show filled in.
 	shown map[string][]byte
 	page  []byte
@@ -110,7 +115,12 @@ func build() (generated, error) {
 	if err != nil {
 		return g, err
 	}
-	if g.reference, err = referencePages(tools, mcpserver.States(), proto); err != nil {
+	help, err := cli.HelpDocument(context.Background())
+	if err != nil {
+		return g, err
+	}
+	g.commands = help.Commands
+	if g.reference, err = referencePages(tools, mcpserver.States(), proto, g.commands); err != nil {
 		return g, err
 	}
 	if err := loadExamples(); err != nil {
@@ -128,8 +138,9 @@ func build() (generated, error) {
 
 // pageFiles is where each Markdown file sits on the page, so a link between
 // them becomes an anchor. Each page of the spec is a section of the format,
-// and each reference page of a tool, an event or a reply is its card.
-func pageFiles(tools []mcpserver.Tool, proto []events.Message) map[string]lrinfo.File {
+// each reference page of a tool, an event or a reply is its card, and each
+// command's page is its section of the command line.
+func pageFiles(tools []mcpserver.Tool, proto []events.Message, cmds []cli.CommandDoc) map[string]lrinfo.File {
 	out := map[string]lrinfo.File{
 		"README.md":           {Home: "summary"},
 		"quickstart.md":       {Home: "quickstart", Prefix: "quickstart-"},
@@ -138,7 +149,9 @@ func pageFiles(tools []mcpserver.Tool, proto []events.Message) map[string]lrinfo
 		"running.md":          {Home: "ways-to-run-one"},
 		"run-control.md":      {Home: "answering-a-failure"},
 		"web-server.md":       {Home: "routes"},
-		"cli.md":              {Home: "commands"},
+		"cli/README.md":       {Home: "cli", Prefix: "cli-"},
+		"nix-shell.md":        {Home: "nix-shell", Prefix: "nix-shell-"},
+		"looprail-page.md":    {Home: "looprail-page", Prefix: "looprail-page-"},
 		"operator.md":         {Home: "what-the-operator-is"},
 		"run-folder.md":       {Home: "the-runs-folder"},
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
@@ -156,6 +169,9 @@ func pageFiles(tools []mcpserver.Tool, proto []events.Message) map[string]lrinfo
 	for _, m := range proto {
 		out[strings.TrimPrefix(messagePath(m), "protocol/")] = lrinfo.File{Home: m.Direction + "-" + m.Name, Prefix: m.Direction + "-" + m.Name + "-"}
 	}
+	for _, c := range cmds {
+		out[commandPath(c.Name)] = commandFile(c.Name)
+	}
 	// A spec page is keyed under the last folder of its path, LRPS/, which
 	// both docs/LRPS/ from README.md and ../LRPS/ from docs/guide/ end with.
 	specKey := filepath.Base(specdoc.DirFromRoot) + "/"
@@ -170,7 +186,7 @@ func pageFiles(tools []mcpserver.Tool, proto []events.Message) map[string]lrinfo
 }
 
 // usageFiles are the hand-written guides whose sections the page shows.
-var usageFiles = []string{"../README.md", "../docs/guide/running.md", "../docs/guide/run-control.md", "../docs/guide/web-server.md", "../docs/guide/operator.md", "../docs/guide/run-folder.md", "../docs/cli.md"}
+var usageFiles = []string{"../README.md", "../docs/guide/running.md", "../docs/guide/run-control.md", "../docs/guide/web-server.md", "../docs/guide/operator.md", "../docs/guide/run-folder.md"}
 
 // wholeFiles are the hand-written guides the page shows as one section
 // each, their headings one level down.
@@ -182,16 +198,19 @@ var wholeFiles = []struct{ path, id, title string }{
 	{"../docs/guide/agent-questions.md", "agent-questions", "Agent questions"},
 	{"../docs/guide/notifications.md", "notifications", "Notifications"},
 	{"../docs/guide/examples.md", "examples", "Worked examples"},
+	{"../docs/guide/nix-shell.md", "nix-shell", "The Nix dev shell"},
+	{"../docs/guide/looprail-page.md", "looprail-page", "The looprail page"},
 }
 
 // usageGroups places the sections of usageFiles and wholeFiles in the page's
 // contents, under the user guide. A section that is neither here nor in
-// usageLeftOut fails the build of the page.
+// usageLeftOut fails the build of the page. The command line's group,
+// built from its reference pages, follows them.
 var usageGroups = []lrinfo.Nav{
 	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
-		{ID: "ways-to-run-one"}, {ID: "updating-an-older-file"}, {ID: "confirming-a-new-run"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"}, {ID: "desktop-notifications"},
-		{ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"}, {ID: "agent-questions"}, {ID: "notifications"},
+		{ID: "ways-to-run-one"}, {ID: "updating-an-older-file"}, {ID: "confirming-a-new-run"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "looprail-page"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"}, {ID: "desktop-notifications"},
+		{ID: "nix-shell"}, {ID: "running-unattended"}, {ID: "answering-from-another-terminal"}, {ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"}, {ID: "agent-questions"}, {ID: "notifications"},
 	}},
 	{Label: "The --web server", Sub: []lrinfo.Nav{{ID: "routes"}, {ID: "before-the-file-loads"}, {ID: "the-operators-replies-and-content"}}},
 	{Label: "Common patterns and failures", Sub: []lrinfo.Nav{
@@ -206,10 +225,6 @@ var usageGroups = []lrinfo.Nav{
 	{Label: "The run folder", Sub: []lrinfo.Nav{
 		{ID: "the-runs-folder"}, {ID: "what-a-run-folder-holds"}, {ID: "the-logs"}, {ID: "the-runner"}, {ID: "the-operator-folder"}, {ID: "checkpoints"},
 		{ID: "listing-and-resuming-runs"}, {ID: "watching-a-run"}, {ID: "runs-whose-process-died"}, {ID: "where-the-temp-folders-go"},
-	}},
-	{Label: "Command line", Sub: []lrinfo.Nav{
-		{ID: "commands"}, {ID: "arguments-of-run"}, {ID: "exit-codes"}, {ID: "the-nix-dev-shell"}, {ID: "answer"}, {ID: "ask"}, {ID: "reflect"}, {ID: "validate"}, {ID: "migrate"}, {ID: "list"},
-		{ID: "doctor"}, {ID: "render"}, {ID: "spec"}, {ID: "help---json"}, {ID: "version"},
 	}},
 }
 
@@ -257,7 +272,7 @@ func pageBytes(proto []events.Message, tools []mcpserver.Tool, g generated) ([]b
 	if err != nil {
 		return nil, err
 	}
-	files := pageFiles(tools, proto)
+	files := pageFiles(tools, proto, g.commands)
 
 	var usageBlocks []lrinfo.Block
 	byID := map[string]lrinfo.Block{}
@@ -317,6 +332,7 @@ func pageBytes(proto []events.Message, tools []mcpserver.Tool, g generated) ([]b
 		nav = append(nav, g)
 		blocks = append(blocks, group...)
 	}
+	add("Command line", commandBlocks(g, files, pictures))
 
 	nav = append(nav, lrinfo.Nav{Part: "Specification"})
 	formatMD := lrinfo.MD{Files: files, Prefix: "format-", Pictures: pictures}

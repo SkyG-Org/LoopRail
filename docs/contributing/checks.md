@@ -81,7 +81,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 
 ### The generated check
 
-- `docs/LRPS/` includes the proposals, migrations and changelog pages, and `docs/reference/` the MCP, protocol and telemetry pages. A page that is stale, missing or extra fails.
+- `docs/LRPS/` includes the proposals, migrations and changelog pages, and `docs/reference/` the MCP, protocol, telemetry and command line pages, the command line's an index and a page per command, each checked for its flags, exit codes and see-also links. A page that is stale, missing or extra fails.
 - Every `docs/examples/` looprail loads, and its marked copies in `README.md` and `docs/guide/examples.md` are current. A marker with no end is rejected.
 - The guide is built in memory, since `docs/looprail.html` is not committed. It splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules.
 - `quickstart_test.go`: each line of the quickstart's `--std` sample decodes as an event with no field its type lacks, and names a step of `tidy.toml` with one of the five statuses. The last is a `done` with exit 0.
