@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -59,7 +58,7 @@ const namePattern = `^[^"{}]+$`
 // cannot tell zero apart, and durationRule says it in words.
 const (
 	durationPattern = `^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$`
-	durationRule    = "A duration is a number and a unit, `ns`, `us`, `ms`, `s`, `m` or `h`, or several, as `1h30m`, and more than zero."
+	durationRule    = "A duration is more than zero, as `30s` or `1h30m`, in `ns`, `us`, `ms`, `s`, `m` or `h`."
 )
 
 // specVersionPattern matches the spec versions of the major this looprail
@@ -141,13 +140,13 @@ var fields = map[string]field{
 	"inputs":               {Desc: "The inputs the looprail takes."},
 	"step": {
 		Required: true, Key: "name", Def: "step", Single: true,
-		Desc:   "The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables that holds exactly one element; in JSON, `step.<name>` is an object, or a list holding one object. The order in the file is only the order of the list: `needs` gives the run order.",
+		Desc:   "The steps, by name. In TOML a step is `[[step.<name>]]`, an array of tables of exactly one element. In JSON, `step.<name>` is an object, or a list of one object. `needs`, not the file's order, gives the run order.",
 		Schema: map[string]any{"minProperties": 1, "propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
 	"agents": {
 		Key: "name", Def: "named-agent",
-		Desc:   "Named agents, by name, which agent and agent-gate steps use with `agent = { name = \"<name>\" }`. A step of a looprail this one runs may name them too. Every named agent must be named by a step, here or in a looprail this one runs. See [Named agents](#named-agents).",
+		Desc:   "Named agents, by name. An agent or agent-gate step, here or in a looprail this one runs, names one with `agent = { name = \"<name>\" }`. Each must be named by such a step. See [Named agents](#named-agents).",
 		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
@@ -159,7 +158,7 @@ var fields = map[string]field{
 	},
 	"decision-models": {
 		Key: "name", Def: "decision-model",
-		Desc:   "Decision models, by name, which decision-model steps use with `decision-model = { name = \"<name>\" }`. A step of a looprail this one runs may name them too. Every decision model must be named by a step, here or in a looprail this one runs, and none may share its name with a named agent. See [Decision models](#decision-models).",
+		Desc:   "Decision models, by name. A decision-model step, here or in a looprail this one runs, names one with `decision-model = { name = \"<name>\" }`. Each must be named by such a step, and none may share a named agent's name.",
 		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
@@ -201,15 +200,15 @@ var fields = map[string]field{
 	"config.enable_nix": {Desc: "Runs the whole run inside the Nix dev shell of the directory it was started in, from its `flake.nix` or else its `shell.nix`. Off when unset. A run already inside a Nix shell carries on as it is. Outside one, the looprail must come from a file, not stdin."},
 	"config.tmpdirs": {
 		Key: "name", Def: "tmpdir",
-		Desc: "The temp folders of the run, by the name of the environment variable that points at each, such as `TMPDIR`, `GOCACHE` or `MYTMPFOLDER`. Each is made new and empty before the first step, set for every step that starts a process, and removed when the run ends. See [Temp folders](#temp-folders).",
+		Desc: "The temp folders of the run, by the name of the environment variable that points at each, such as `TMPDIR`. See [Temp folders](#temp-folders).",
 		Schema: map[string]any{"propertyNames": map[string]any{
 			"pattern": spec.EnvNamePattern,
 			"not":     map[string]any{"anyOf": []any{map[string]any{"enum": spec.ReservedEnv}, map[string]any{"pattern": "^" + spec.ReservedEnvPrefix}}},
 		}},
-		Rules: []string{"A name is letters, digits and `_`, not starting with a digit.", "The names looprail uses itself are reserved, and fail at load: " + reservedEnvText() + "."},
+		Rules: []string{"A name is letters, digits and `_`, not starting with a digit.", "Names looprail uses itself fail at load: " + reservedEnvText() + "."},
 	},
 	"tmpdir.max_size": {
-		Desc:   "The most the folder may hold: a number then a unit, with no space. The decimal units are `B`, `KB`, `MB`, `GB` and `TB`, each 1000 times the last. The binary units are `KiB`, `MiB`, `GiB` and `TiB`, each 1024 times the last. The number is more than zero, and may have a fraction, as `1.5GiB`. Unset, the folder has no limit. See [The size limit](#the-size-limit).",
+		Desc:   "The most the folder may hold, such as `500MB` or `1.5GiB`. Unset, the folder has no limit. See [The size limit](#the-size-limit).",
 		Schema: map[string]any{"pattern": spec.SizePattern},
 		Rules:  []string{"A size is a number above zero, with an optional fraction, then `B`, `KB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`, with no space."},
 	},
@@ -230,7 +229,7 @@ var fields = map[string]field{
 
 	"limits.agent": {
 		Key: "command", Def: "limit",
-		Desc: "Caps agent and agent-gate steps by `agent.command[0]` exactly as written (a step naming an agent counts against the harness of its agent's pinned `llm` row, or of its first row), not its base name: `[\"npx\", \"claude-agent-acp\"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent.\"/usr/bin/claude-agent-acp\"]`.",
+		Desc: "Caps agent and agent-gate steps by `agent.command[0]` exactly as written, not its base name: `[\"npx\", \"claude-agent-acp\"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent.\"/usr/bin/claude-agent-acp\"]`.",
 	},
 	"limits.shell": {Def: "limit", Desc: "Caps shell and shell-gate steps."},
 	"limits.decision-model": {
@@ -265,7 +264,7 @@ var fields = map[string]field{
 		Desc: "The directory the step's commands or agent run in: a template, rendered as plain text. Unset, it is the directory looprail was started in, and a relative path is relative to that.",
 	},
 	"step.failover": {
-		Desc:   "What happens when the step fails and `on_fail` does not apply. `human`, the default, asks a person to continue or stop. `agent` hands the brief and the failure to a new session of the same agent, and only an agent or agent-gate step may set it. See [Failure](#failure).",
+		Desc:   "What happens when the step fails and `on_fail` does not apply. `human`, the default, asks a person. `agent`, only on an agent or agent-gate step, hands the failure to a new session of the agent. See [Failure](#failure).",
 		Schema: map[string]any{"enum": spec.Failovers}, Blank: true,
 	},
 	"step.on_fail": {
@@ -276,7 +275,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"minimum": 1},
 	},
 	"step.max_retries": {
-		Desc:   "How many times a person may answer the step's failure with `retry`, counted afresh each time `on_fail` runs the step again. Unset, it is 3; 0 offers only `skip` and `stop`. These retries count toward neither `loops` nor `max_loops`. `retry` and `feedback` each spend one retry, and `ask` spends none. See [Failure](#failure).",
+		Desc:   "How many times a person may answer the step's failure with `retry`, counted afresh each time `on_fail` runs the step again. Unset, it is 3; 0 offers only `skip` and `stop`. These retries count toward neither `loops` nor `max_loops`. See [Failure](#failure).",
 		Schema: map[string]any{"minimum": 0},
 	},
 	"step.for_each": {
@@ -291,29 +290,29 @@ var fields = map[string]field{
 		Schema: map[string]any{"minItems": 1},
 	},
 	"step.timeout": {
-		Desc:   "How long one attempt of a shell, shell-gate or api step may take: a duration such as `30s` or `10m`, more than zero. Unset, an attempt has no time limit. It covers every entry of `run` together, or the whole request, and not the pause of `retry_delay`. An attempt past it fails as timed out, which `accept_exit` cannot accept: its commands are asked to exit, then killed after a short grace period. See [Timeouts and retries](#timeouts-and-retries).",
+		Desc:   "How long one attempt of the step may take. Unset, an attempt has no time limit. See [Timeouts and retries](#timeouts-and-retries).",
 		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
 		Rules: []string{durationRule},
 	},
 	"step.retries": {
-		Desc:   "How many more times a shell, shell-gate or api step runs when an attempt fails, before the step fails: each attempt runs all of `run` again, or sends the request again. From 0 to 100. Unset, it is 0, one attempt. A shell-gate's rejection is retried too. These retries happen inside one run of the step, so they count toward neither `loops`, `max_loops` nor `max_retries`. See [Timeouts and retries](#timeouts-and-retries).",
+		Desc:   "How many more times the step runs when an attempt fails, before the step fails, from 0 to 100. Unset, it is 0, one attempt. A shell-gate's rejection is retried too. See [Timeouts and retries](#timeouts-and-retries).",
 		Schema: map[string]any{"minimum": 0, "maximum": spec.RetriesMax},
 	},
 	"step.retry_delay": {
-		Desc:   "The pause before each retry of a shell, shell-gate or api step: a duration such as `2s` or `1m`, more than zero, the same each time. Unset, a retry starts at once. It needs `retries` of 1 or more.",
+		Desc:   "The pause before each retry, such as `2s` or `1m`, the same each time. Unset, a retry starts at once. It needs `retries` of 1 or more.",
 		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
 		Rules: []string{durationRule},
 	},
 	"step.agent": {Def: "agent", Desc: "The named agent the step prompts, as `{ name = \"<name>\" }`."},
 	"step.env": {
 		Key:  "name",
-		Desc: "Environment variables for the harness of an agent or agent-gate step, or for the server an mcp step starts with `command`, merged over the environment looprail runs in: a variable set here replaces the one of the same name, and the others are passed on. Each value is taken as written, with no `{{ }}` references, and may be empty. A shell step's commands do not get them.",
+		Desc: "Environment variables for the harness or MCP server. See [Environment](#environment).",
 		Schema: map[string]any{"propertyNames": map[string]any{
 			"pattern": spec.EnvNamePattern,
 			"not":     map[string]any{"anyOf": []any{map[string]any{"enum": spec.ReservedEnv}, map[string]any{"pattern": "^" + spec.ReservedEnvPrefix}}},
 		}},
 		Elem:  map[string]any{"pattern": `^[^\x00]*$`},
-		Rules: []string{"A name is letters, digits and `_`, not starting with a digit.", "The names looprail uses itself are reserved, and fail at load: " + reservedEnvText() + ".", "A value must not hold a NUL character."},
+		Rules: []string{"A name is letters, digits and `_`, not starting with a digit.", "Names looprail uses itself fail at load: " + reservedEnvText() + ".", "A value holds no NUL character."},
 	},
 	"step.brief": {
 		Desc: "The path of the brief, relative to the looprail file. It is read at load, its references are checked, and its text, rendered as plain text, is the prompt. Its hash is part of the checkpoint: see [Briefs](#briefs).",
@@ -322,9 +321,9 @@ var fields = map[string]field{
 		Desc: "The verdict that passes the gate. The agent's JSON holds `verdict`, and any other value rejects the gate.",
 	},
 	"step.idle_limit": {
-		Desc:   "How long an agent or agent-gate step may wait for its background tasks with no update from the harness before it fails: a duration such as `30m` or `2h`, or `unlimited`. Unset, it is `1h`. The wait starts when the agent's turn ends while a background task or an autonomous turn is live (see [Kinds](#kinds)), and each update the harness sends starts the time again. A step that hits it fails with an error naming the tasks it waited for, and goes to its `failover` as any failure does.",
+		Desc:   "How long the step may wait on background tasks with no update, or `unlimited`. Unset, it is `1h`. See [Background tasks](#background-tasks).",
 		Schema: map[string]any{"pattern": `^(unlimited|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`}, Blank: true,
-		Rules: []string{"A duration is a number and a unit, `ns`, `us`, `ms`, `s`, `m` or `h`, or several, as `1h30m`, and more than zero."},
+		Rules: []string{durationRule},
 	},
 	"step.decision-model": {Def: "step-decision-model", Desc: "The decision model that answers the questions: a `[decision-models.<name>]` of this file or of a looprail that runs it."},
 	"step.provider":       {Desc: "A step has no provider: it belongs on an `llm` row of a decision model.", Not: spec.StepProviderMsg},
@@ -338,7 +337,7 @@ var fields = map[string]field{
 		Desc: "What a person is asked: a template, rendered as plain text. The reply is the step's output `answer`, and `stop` ends the run.",
 	},
 	"step.choices": {
-		Desc:   "The answers a human step offers, which the `question` event carries as `choices` so a front end can show them as buttons. An answer that names one with `action` sets `answer` to it. A person may still answer with text, and `stop` still ends the run.",
+		Desc:   "The answers the step offers, which the `question` event carries as `choices` so a front end can show them as buttons. An answer that names one with `action` sets `answer` to it. A person may still answer with text.",
 		Schema: map[string]any{"minItems": 1},
 		Elem:   map[string]any{"pattern": `\S`},
 		Rules:  []string{"A choice must not be blank or listed twice."},
@@ -352,14 +351,14 @@ var fields = map[string]field{
 	},
 	"step.headers": {
 		Key:  "name",
-		Desc: "HTTP headers for an api step's request, or for every request an mcp step sends to the server at its `url`. Redirects are never followed, so neither the headers nor the body reach another address. Each value is a template, rendered as plain text, that may reference `env`, as in `Authorization = \"Bearer {{ env.API_TOKEN }}\"`.",
+		Desc: "HTTP headers for an api step's request, or for every request an mcp step sends to the server at its `url`. Each value is a template, rendered as plain text, that may reference `env`, as in `Authorization = \"Bearer {{ env.API_TOKEN }}\"`.",
 	},
 	"step.body": {
-		Desc: "What an api step sends. A string is a template, rendered as plain text and sent as written. Any other value, most often a table, is sent as JSON, with `Content-Type: application/json` unless `headers` sets one: each string in it is a template, and a string that is one reference alone takes the referenced value with its type, so a list stays a list. Either may reference `env`.",
+		Desc: "What the step sends. A string is a template, rendered as plain text and sent as written. Any other value, most often a table, is sent as JSON, with `Content-Type: application/json` unless `headers` sets one. Either may reference `env`. See [api steps](#api-steps).",
 		Type: "string, or any value sent as JSON",
 	},
 	"step.command": {
-		Desc:   "The MCP server an mcp step starts and calls over stdio: the program, found on `PATH`, and its arguments, each a template rendered as plain text that may reference `env`. It runs in the step's `cwd`, with the environment looprail runs in and the step's `env` merged over it.",
+		Desc:   "The MCP server the step starts and calls over stdio: the program, found on `PATH`, and its arguments. Each is a template rendered as plain text that may reference `env`. It runs in the step's `cwd`.",
 		Schema: map[string]any{"minItems": 1},
 		Elem:   map[string]any{"minLength": 1},
 	},
@@ -370,7 +369,7 @@ var fields = map[string]field{
 	},
 	"step.outputs": {
 		Key: "output", Def: "output",
-		Desc: "The outputs the step sets, written `[step.<name>.outputs]` after `[[step.<name>]]`. Later steps read them as `{{ steps.<name>.outputs.<output> }}`. Only agent, agent-gate, shell, shell-gate, api and mcp steps declare outputs. See [Outputs](#outputs).",
+		Desc: "The outputs the step sets, written `[step.<name>.outputs]` after `[[step.<name>]]`. Later steps read them as `{{ steps.<name>.outputs.<output> }}`. See [Outputs](#outputs).",
 	},
 
 	"step.state_update": {
@@ -385,16 +384,16 @@ var fields = map[string]field{
 	},
 	"state-update.append": {
 		Key:    "state",
-		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry. Several entries may name the same state.",
+		Desc:   "Tables of a state's name to one `{{ outputs.<output> }}`, applied in order after `set`. Each adds its output to an `array` state: an `array` output adds each of its items, in order, and an output of another type adds one entry.",
 		Schema: map[string]any{"minItems": 1},
 		Elem:   map[string]any{"minProperties": 1},
 	},
 	"step.looprail": {
-		Desc: "The looprail a looprail step runs: a path relative to the directory looprail was started in, not to this file. It, and every file it runs, is loaded and validated before anything runs, and a file may not run itself, directly or through others. See [Looprail steps](#looprail-steps).",
+		Desc: "The looprail the step runs: a path relative to the directory looprail was started in, not to this file. It, and every file it runs, is loaded and validated before anything runs, and a file may not run itself, directly or through others. See [Looprail steps](#looprail-steps).",
 	},
 	"step.override": {
 		Def:  "override",
-		Desc: "Agents that replace the agent of every agent and agent-gate step of the looprail a looprail step runs, for the `for_each` items they match, written `[[step.<name>.override]]` after `[[step.<name>]]`. Overrides need `for_each`: without it there is no item, and an override never applies. An override has only `match` and `agent`: anything else fails with \"an override can only replace an agent; it cannot add, remove or reorder a step\".",
+		Desc: "Agents that replace the agent of every agent and agent-gate step of the looprail the step runs, for the `for_each` items they match. An override has only `match` and `agent`. See [Overrides](#overrides).",
 	},
 
 	"agent.name": {
@@ -406,7 +405,7 @@ var fields = map[string]field{
 
 	"named-agent.lifetime": {
 		Required: true,
-		Desc:     "How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. A session that outlives its step keeps its conversation, so an agent that `on_fail` sends back, or a later step that names it, already knows what it did and why.",
+		Desc:     "How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. See [Sessions](#sessions).",
 		Schema:   map[string]any{"enum": spec.Lifetimes},
 	},
 	"named-agent.llm": {
@@ -415,9 +414,9 @@ var fields = map[string]field{
 		Schema: map[string]any{"minItems": 1},
 	},
 	"llm.provider": {
-		Desc: "Who runs the model: an ACP harness, a built-in one (" + harnessList() + ") or a `[harnesses.<name>]` of the file. With `command`, any name is a label. " + codeList(spec.RemovedProviders, "and") + " are no longer providers: a row that names one fails, unless the file has a `[harnesses]` table of that name or the row sets `command`. Set `provider`, `command` or both.",
+		Desc: "Who runs the model: a built-in ACP harness (" + harnessList() + ") or a `[harnesses.<name>]` of the file. With `command`, any name is a label. See [Removed providers](#removed-providers).",
 	},
-	"llm.model": {Desc: "The model, as the harness names it. A claude-agent-acp row, provider `claude` with no `command` or a `command` that starts `claude-agent-acp`, takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id, `claude-<family>-<version>` or `<family>-<version>`, such as `claude-opus-5-5` or `opus-5-5`, of the family " + codeList(harness.ClaudeFamilies, "or") + ". A versioned id selects its family's alias and pins it, in that row's harness env only, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL=claude-<family>-<version>`; a step's `env` that sets the same variable wins."},
+	"llm.model": {Desc: "The model, as the harness names it. A claude-agent-acp row takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id of the family " + codeList(harness.ClaudeFamilies, "or") + ", such as `claude-opus-5-5`, which pins it. See [LLM rows](#llm-rows)."},
 	"llm.command": {
 		Desc:   "The ACP harness and its arguments, in place of the provider's own.",
 		Schema: map[string]any{"minItems": 1},
@@ -497,7 +496,7 @@ var fields = map[string]field{
 		Desc:     "One sentence on what the value holds. An agent step's prompt lists it beside the value's name and schema, without the value.",
 	},
 	"state-value.default": {
-		Desc: "The value the run starts with, checked against the `schema` when the file loads. Without it the entry starts from the empty value of its `type`: `\"\"`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1.",
+		Desc: "The value the run starts with, checked against the `schema` at load. Unset, it is the empty value of its `type`: `\"\"`, `false`, `0`, `0.0`, `[]` or `{}`. It needs one when its `type` is not exactly one type, or when that empty value fails the schema, as with an `enum` or a `minLength` of 1.",
 		Type: "any value",
 	},
 	"looprail-output.description": {
@@ -508,12 +507,12 @@ var fields = map[string]field{
 	},
 	"looprail-output.from": {
 		Required: true,
-		Desc:     "The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`, or an entry of the state, `{{ state.<name> }}`. Its type is the type of what it references. It needs no `needs`, since the looprail ends only once every step has settled. The value is set only when that step passed; one from the state always has the value the run ended with.",
+		Desc:     "The step output the value is taken from: one reference, `{{ steps.<name>.outputs.<output> }}`, or a for_each step's `{{ steps.<name>.outputs }}`, or an entry of the state, `{{ state.<name> }}`. It needs no `needs`, since the looprail ends only once every step has settled.",
 	},
 
 	"override.match": {
 		Required: true, Key: "field",
-		Desc:   "The fields of the `for_each` item the override applies to: every key must equal the item's field of that name, numbers by value and strings and booleans exactly. The item comes from the list `for_each` goes over in this file, not from the looprail the step runs, so a field may be one only `match` reads. An item missing the field, or that is not an object, does not match.",
+		Desc:   "The fields of the `for_each` item the override applies to: every key must equal the item's field of that name, numbers by value and strings and booleans exactly. See [Overrides](#overrides).",
 		Schema: map[string]any{"minProperties": 1},
 		Elem:   anyScalar,
 		Rules:  []string{"Each value is a string, a number, or true or false."},
@@ -574,8 +573,7 @@ var providerDescs = map[string]string{
 }
 
 func reservedEnvText() string {
-	return codeList(append(slices.Clone(spec.ReservedEnv), spec.ReservedEnvPrefix+"*"), "and") +
-		" (looprail finds the harness's command on its own `PATH`, starts the harness in the step's `cwd`, and sets `$" + kinds.CurrentRunDirEnv + "` for it)"
+	return codeList(append(slices.Clone(spec.ReservedEnv), spec.ReservedEnvPrefix+"*"), "and")
 }
 
 func harnessList() string {
