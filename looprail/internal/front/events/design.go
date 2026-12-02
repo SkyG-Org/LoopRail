@@ -80,7 +80,12 @@ type DesignLLM struct {
 func init() {
 	register(entry{
 		order: 5, name: "design", direction: DirEvent,
-		when: "Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, the steps of the looprails its looprail steps run included, and its named agents and limits. It names briefs by their paths and never holds their text.",
+		summary: "Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, and its named agents and limits.",
+		details: []string{
+			"Its steps include those of the looprails its looprail steps run.",
+			"It names briefs by their paths and never holds their text.",
+			"Its limits leave a --limit out: the limits event shows the caps the run counts against.",
+		},
 		example: Design{Event: "design", Looprail: "change", Description: "Changes the code and checks it.", Path: "/w/.agents/looprails/change.toml",
 			State: []DesignState{{Name: "mode", Description: "How careful the review is.", Default: "quick",
 				Schema: map[string]any{"type": "string", "enum": []any{"quick", "deep"}}}},
@@ -146,7 +151,7 @@ func init() {
 			"agents.llm.model":             {Type: "string", What: "The row's model. Absent when it leaves the model to the harness."},
 			"agents.llm.command":           {Type: "array of string", What: "The row's command. Absent when it names a provider."},
 			"agents.files":                 {Type: "array of string", What: "The absolute paths of the looprail files that define it."},
-			"limits":                       {Type: "object", What: "The max_parallel of each limit key the files set, resolved as the run resolves them: the looprail's own, else the largest a looprail it runs sets. A --limit is not in it; the limits event shows the caps the run counts against. Absent when no file sets one."},
+			"limits":                       {Type: "object", What: "The max_parallel of each limit key the files set, resolved as the run resolves them: the looprail's own, else the largest a looprail it runs sets. Absent when no file sets one."},
 		},
 	})
 }
