@@ -4,7 +4,7 @@ This page covers the tool `ask_human`, with which an agent step puts an [agent q
 
 ## Who gets it
 
-Every [`agent`](../spec/kinds/agent.md) and [`agent-gate`](../spec/kinds/agent-gate.md) step on a [harness](glossary.md#harness) gets `ask_human`. No setting turns it on or off.
+Every [`agent`](../LRPS/kinds/agent.md) and [`agent-gate`](../LRPS/kinds/agent-gate.md) step on a [harness](glossary.md#harness) gets `ask_human`. No setting turns it on or off.
 
 - Its [MCP](glossary.md#mcp) server is called `looprail-ask` in the session. looprail serves it itself, with the hidden command `looprail ask-tools <socket>`.
 - Such a step's prompt gets a note: the tool exists, and is only for an ambiguity that neither the repository nor the brief can settle, with one precise question.
