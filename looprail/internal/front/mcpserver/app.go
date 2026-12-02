@@ -8,7 +8,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const (
@@ -17,7 +16,8 @@ const (
 	RunsAppURI  = "ui://looprail/runs"
 	RunAppURI   = "ui://looprail/run"
 	appScheme   = "ui://looprail/"
-	// EventsTool is the tool only the apps call, for a run's last events.
+	// EventsTool is the tool that gives a run's events, which the run view
+	// calls too.
 	EventsTool = "get_looprail_events"
 )
 
@@ -85,41 +85,4 @@ func linkApp(tool map[string]any) {
 	}
 	meta["ui"] = map[string]any{"resourceUri": uri}
 	tool["_meta"] = meta
-}
-
-type eventsIn struct {
-	RunID string `json:"run_id"`
-	Limit int    `json:"limit"`
-}
-
-func eventsToolJSON() map[string]any {
-	return map[string]any{
-		"name":        EventsTool,
-		"description": "Report a run with its static inputs and its last events, oldest first. The run view calls it; it is not for the model.",
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"run_id": map[string]any{"type": "string", "description": "the run's id"},
-				"limit":  map[string]any{"type": "integer", "description": "how many of the last events, 50 by default"},
-			},
-			"required": []string{"run_id"},
-		},
-		"_meta": map[string]any{"ui": map[string]any{"visibility": []string{"app"}}},
-	}
-}
-
-func (c *extConn) eventsCall(_ context.Context, _ string, params json.RawMessage) (any, error) {
-	var p struct {
-		Arguments eventsIn `json:"arguments"`
-	}
-	json.Unmarshal(params, &p)
-	limit := p.Arguments.Limit
-	if limit <= 0 {
-		limit = taskEvents
-	}
-	d, err := c.h.o.Supervisor.Detail(p.Arguments.RunID, limit)
-	if err != nil {
-		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
-	}
-	return text(asJSON(d)), nil
 }
