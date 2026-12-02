@@ -48,7 +48,7 @@ looprail-dev <use> --help
 
 Use `auto-fix toml-format` to format TOML, and `check toml-format` and `check toml-lint` to check it.
 
-See [Repository checks](../../../docs/checks.md) for checks, Git hooks and auto-fixes. [Development](../../../docs/development.md) covers linting, testing and generation.
+See [Repository checks](../../../docs/contributing/checks.md) for checks, Git hooks and auto-fixes. [Development](../../../docs/contributing/development.md) covers linting, testing and generation.
 
 `branch update-main` fetches origin/main and fast-forwards local main.
 
@@ -60,7 +60,7 @@ single-ticket runs `pr open --empty` right after making the worktree, so the dra
 
 `ticket pr` finds the open pull request an issue already has, into any branch, for single-ticket to ask a person whether to reuse it. `ticket read --reuse <branch>` continues on that branch: the worktree starts from `origin/<branch>`, and its `catch_up` item has merge-main.toml merge the base in with `resolve` before the work starts. `pr open` moves a kept pull request to `--base` when it goes elsewhere. `pr scrap` closes a pull request a person chose not to reuse and deletes its branch on origin and here, with its worktree.
 
-`worktree add --issue --title` records the issue on the branch, and every commit `looprail-dev` makes there but the merge of origin/main then starts with `(issue-<n>): <title>` and ends with `(#<n>)`, through `commit-message` in `shared.nu`; `branch commit --issue` only names the issue on a branch with none recorded. "Environment" in `docs/development.md` gives the format.
+`worktree add --issue --title` records the issue on the branch, and every commit `looprail-dev` makes there but the merge of origin/main then starts with `(issue-<n>): <title>` and ends with `(#<n>)`, through `commit-message` in `shared.nu`; `branch commit --issue` only names the issue on a branch with none recorded. "Environment" in `docs/contributing/development.md` gives the format.
 
 `scope` holds the long steps of `.agents/looprails/plan-waves.toml`: `read` the task, `print` (with `--record`) checks the planner's plan, `issues` lists the issues that file it and `link` makes them sub-issues, and prints the task issues as `waves` and the wave issues as `wave_issues`. With `--parent <n>` they file no parent and nest the waves under issue `n`.
 
@@ -70,10 +70,10 @@ single-ticket runs `pr open --empty` right after making the worktree, so the dra
 
 `followup` holds the steps of `.agents/looprails/merge-followups.toml`: `list` lists the open issues whose Status on the Looprails: Roadmap project is Follow Up and checks out origin/main on a detached HEAD to verify them against, `check` checks the grouper's groups and prints the plan, `items` turns each group into file-issue.toml's inputs once a person answers `file`, `close` labels the new issues `merged-followup` and closes the follow-ups they merged and those found obsolete, and `report` writes the report to `.tmp/merge-followups/` from file-issue.toml's outputs, which the `file` step appends to the run state in item order and the report matches to the groups by that order. `worktree remove` removes the detached checkout too.
 
-`release` holds the steps of `.agents/looprails/release.toml`: `check` stops a release of a main that did not change, whose date has a release or whose checks are not green, `docs` commits and pushes the docs on main, `build` builds the `looprail-release` package and checks its version, and `publish` creates the GitHub release. "Releasing" in `docs/development.md` covers it.
+`release` holds the steps of `.agents/looprails/release.toml`: `check` stops a release of a main that did not change, whose date has a release or whose checks are not green, `docs` commits and pushes the docs on main, `build` builds the `looprail-release` package and checks its version, and `publish` creates the GitHub release. "Releasing" in `docs/contributing/development.md` covers it.
 
 `merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix. With its `resolve` input, merge-main.toml runs the coder on that itself and commits the finished merge.
 
-`looprail-dev` runs the main checkout's scripts, not your worktree's: "Environment" in `docs/development.md` says how to run a branch's scripts instead.
+`looprail-dev` runs the main checkout's scripts, not your worktree's: "Environment" in `docs/contributing/development.md` says how to run a branch's scripts instead.
 
 If you add or rename a mode or flag in `nix/dev/looprail-dev/`, update the completions in `nix/dev/completions/` and this file.
