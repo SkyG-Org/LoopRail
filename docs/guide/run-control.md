@@ -1,6 +1,6 @@
 # Run control
 
-This page covers what you do with a run while it goes: answering a failure, changing a step for one run, the limits shared across runs and what looprail does around an agent step.
+This page covers what you do with a run while it goes: answering a failure, answering from another terminal, running with nobody to ask, changing a step for one run, the limits shared across runs and what looprail does around an agent step.
 
 ## Answering a failure
 
@@ -31,6 +31,31 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 - The agent's answer to an `ask` comes back in the next question's `reply`.
 - If a fix, an ask or a feedback fails or times out, `session_error` says so and you are asked again. The step does not run again.
 - A fix's prompt and reply go in `fix-<n>/`, and an upstream agent's summary prompt and reply in `summary-<n>/`, in the failed step's folder. An ask's or a feedback's go in `ask-<n>/` or `feedback-<n>/`, in the folder of the agent step whose session answers, or of its item, `items/<i>/`, when the session is the item's.
+
+## Answering from another terminal
+
+[`looprail answer`](../reference/cli/answer.md) answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
+
+- `looprail status <run>` lists the open questions under "Waiting on you", each with the `answer` command that answers it, as [`status`](../reference/cli/status.md) says.
+- A step's agent's question there also shows its default, its attachments by path, size and type, and the command that gives the operator's proposal, which only a person decides to send.
+- The open questions include those of steps inside the run's looprail steps, at any depth. Such a question's step and id carry the path of the looprail steps it runs under, as the terminal UI shows them: step `code[0]/implement/unblocked`, id `code[0]/implement/1-1`.
+- Each `--file` is copied into `questions/<id>/` in the run folder, and the agent gets its path. A question that is not a step's agent's takes no `--value` or `--file`.
+- With more than one open question and no `--id`, `answer` lists them and exits 1.
+- The runner takes the answer in `replies.jsonl`, as an `answer` reply with an id of its own. `answer` then follows `events.jsonl` for the `closed` event or the `error` that names that id, and waits up to 30 seconds until the run records it. The question closes on every front end that is attached.
+- A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no answer from another process. `answer` says it has to be answered where it was started, and exits 1.
+- With no process holding `run.lock`, there is nothing to take it, and the answer is refused.
+- Once the run's exit code is recorded, only the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued) is answered, while its runner still runs. When nothing was answered, the message says why.
+
+## Running unattended
+
+`--unattended`, to `run` or `runs resume`, is for a run nobody watches, such as one in CI or cron, in any mode. The run asks nobody, and stops wherever it would wait for a person.
+
+- A failed step with no `on_fail` to go to, which would ask a person, stops the run with its failure. A `human` step stops it, and an agent's `ask_human` question stops it at that step.
+- A step with `failover = "agent"` is still handed to its agent, and the agent's tool, its description and the note in its prompt are the same as in any run.
+- Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says.
+- Inputs it was not given, and a checkpoint with neither `--continue` nor `--fresh`, are exit 2 rather than a question, and no confirmation is shown.
+- The flag holds for one invocation and is not stored. A continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it.
+- The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
 
 ## Changing a step for one run
 

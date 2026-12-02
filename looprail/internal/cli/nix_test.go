@@ -567,7 +567,7 @@ func TestDocsQuoteTheNixErrors(t *testing.T) {
 		errNixStdin.Error(),
 		errNixSetFile("<file>").Error(),
 	}
-	doc := filepath.Join("..", "..", "..", "docs", "cli.md")
+	doc := filepath.Join("..", "..", "..", "docs", "guide", "nix-shell.md")
 	data, err := os.ReadFile(doc)
 	if err != nil {
 		t.Fatal(err)

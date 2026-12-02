@@ -11,7 +11,7 @@ page_sources = [
   "README.md",
   "docs/guide",
   "docs/examples",
-  "docs/cli.md",
+  "looprail/internal/cli",
   "assets/diagrams",
   "assets/looprails.svg",
   "looprail/go.mod",
@@ -115,11 +115,7 @@ web = [
   "looprail/internal/front/render"
 ]
 "docs/guide/agent-setup.md" = ["looprail/internal/cli"]
-"docs/cli.md" = [
-  "looprail/internal/cli",
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
+"docs/guide/nix-shell.md" = ["looprail/internal/cli"]
 "docs/reference/" = ["looprail/internal/docgen/guidedoc"]
 "docs/examples/" = [
   "looprail/internal/docgen/guidedoc",

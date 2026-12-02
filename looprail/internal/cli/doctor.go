@@ -32,7 +32,8 @@ func knownHarnesses() [][]string {
 }
 
 // doctorReport is what doctor --json prints. Its field names are stable:
-// docs/cli.md documents them, and other programs read them.
+// "Checking with doctor" in docs/guide/agent-setup.md documents them, and
+// other programs read them.
 type doctorReport struct {
 	Version   string             `json:"version"`
 	Looprail  string             `json:"loop,omitempty"`
@@ -101,7 +102,7 @@ func doctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 // stdin and stdout are terminals.
 func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("doctor", stderr)
-	asJSON := fs.Bool("json", false, "print the report as JSON")
+	asJSON := fs.Bool("json", false, "print the report as JSON: the same checks as one object, with the harnesses, each named agent with its llm rows, the models a step could switch to, and nix")
 	sets := spec.Sets{}
 	parseSets := setFlag(fs, sets, nil)
 	args, err := pairSets(args)

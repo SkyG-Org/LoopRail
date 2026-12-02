@@ -63,7 +63,7 @@ End your reply with a JSON object whose `verdict` is `clean` when you found noth
 looprail validate docs/examples/tidy/tidy.toml
 ```
 
-It prints `docs/examples/tidy/tidy.toml is valid` and exits 0. Nothing runs. A broken file lists each error by field and exits 2, as in [validate](../cli.md#validate).
+It prints `docs/examples/tidy/tidy.toml is valid` and exits 0. Nothing runs. A broken file lists each error by field and exits 2, as in [validate](../reference/cli/validate.md).
 
 ## Run it in a terminal
 
@@ -80,7 +80,7 @@ looprail run --tui docs/examples/tidy/tidy.toml "{\"target\": \"$dir\"}"
 - **Confirmation.** The run first shows its confirmation and waits: the input `target` as given, with no models to choose and the limits. Enter on "Start the run" starts it, as [Confirming a new run](running.md#confirming-a-new-run) says.
 - **Steps.** The list shows `format` running, then `passed`, and then `check`, which [`needs`](glossary.md#needs) it, running with a pane that follows the agent's tool calls.
 - **A question.** None comes when the verdict is `clean`. A `dirty` verdict fails `check`, and since the file names no `on_fail`, the [failover](glossary.md#failover), a person by default, gets the question at the bottom of the screen: retry the step, skip it, or stop.
-- **The end.** The run exits 0 once every step passed or was skipped, and 1 when you answer `stop`. The [exit codes](../cli.md#exit-codes) are the same in every mode.
+- **The end.** The run exits 0 once every step passed or was skipped, and 1 when you answer `stop`. The [exit codes](../reference/cli/run.md#exit-codes) are the same in every mode.
 
 A `dirty` verdict's question reads like this, with the step's log folder and the agent's own summary in place of the angle brackets, and then the choices it offers. [Answering a failure](run-control.md#answering-a-failure) lists every answer.
 
