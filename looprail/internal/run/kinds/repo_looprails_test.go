@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -48,6 +49,12 @@ func (s shellStub) Run(ctx context.Context, tk *engine.Task) engine.Result {
 // agents and the looprails it nests answered by by, and its shell steps real.
 func runRepoLooprail(t *testing.T, name string, inputs map[string]any, by map[string]func(int, *engine.Task) engine.Result) (int, *stub, *stateStates) {
 	t.Helper()
+	return runRepoLooprailAsking(t, name, inputs, by, nil)
+}
+
+// runRepoLooprailAsking is runRepoLooprail with att answering its human steps.
+func runRepoLooprailAsking(t *testing.T, name string, inputs map[string]any, by map[string]func(int, *engine.Task) engine.Result, att engine.Attention) (int, *stub, *stateStates) {
+	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +72,7 @@ func runRepoLooprail(t *testing.T, name string, inputs map[string]any, by map[st
 	runners[spec.KindLooprail] = s
 	runners[spec.KindShell] = shellStub{stub: s, real: runners[spec.KindShell]}
 	st := &stateStates{dir: t.TempDir()}
-	e := &engine.Engine{File: f, Inputs: inputs, Runners: runners, Observer: st, RunDir: st.dir}
+	e := &engine.Engine{File: f, Inputs: inputs, Runners: runners, Attention: att, Observer: st, RunDir: st.dir}
 	code := e.Run(context.Background())
 	if code != 0 {
 		filepath.Walk(st.dir, func(p string, i os.FileInfo, _ error) error {
@@ -155,6 +162,61 @@ func TestCodeReviewGatePassesOnTheThirdReviewOrWithNoFeedback(t *testing.T) {
 			}
 			if got, _ := st.last()["feedback"].([]any); (len(got) == 1) != (tt.name == "findings every time") {
 				t.Errorf("the run ended with the feedback %v", got)
+			}
+		})
+	}
+}
+
+// approver gives every question the same action, and keeps the questions.
+type approver struct {
+	action string
+	mu     sync.Mutex
+	asked  []engine.Question
+}
+
+func (a *approver) Ask(_ context.Context, q engine.Question) (engine.Answer, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.asked = append(a.asked, q)
+	return engine.Answer{Action: a.action}, nil
+}
+
+func TestReleasePublishesOnlyOncePersonApproves(t *testing.T) {
+	outputs := func(o map[string]any) func(int, *engine.Task) engine.Result {
+		return func(int, *engine.Task) engine.Result { return engine.Result{Outputs: o} }
+	}
+	for _, tt := range []struct {
+		action    string
+		code      int
+		published int
+	}{
+		{"publish", 0, 1},
+		{"stop", 1, 0},
+	} {
+		t.Run(tt.action, func(t *testing.T) {
+			att := &approver{action: tt.action}
+			code, s, _ := runRepoLooprailAsking(t, "release.toml", map[string]any{"since": ""}, map[string]func(int, *engine.Task) engine.Result{
+				"check":       outputs(map[string]any{"previous": "looprail-2026.12.1", "base": "abc", "commit": "def", "paths": "looprail", "docs": []any{map[string]any{"since": "abc"}}}),
+				"docs":        outputs(nil),
+				"commit-docs": outputs(nil),
+				"notes":       outputs(map[string]any{"notes": "## Features\n\n- New."}),
+				"build": outputs(map[string]any{"version": "2026.12.2+e67c989", "date": "2026.12.2", "tag": "looprail-2026.12.2", "title": "Looprails 2026.12.2",
+					"commit": "e67c989", "dir": "/nix/store/x", "sums": "0123  looprail-linux-amd64"}),
+				"publish": outputs(map[string]any{"url": "https://github.com/o/r/releases/tag/looprail-2026.12.2", "tag": "looprail-2026.12.2"}),
+			}, att)
+			if code != tt.code {
+				t.Errorf("exit %d, want %d", code, tt.code)
+			}
+			if len(att.asked) != 1 {
+				t.Fatalf("asked %d questions, want the one approval", len(att.asked))
+			}
+			for _, want := range []string{"2026.12.2+e67c989", "e67c989", "0123  looprail-linux-amd64", "## Features"} {
+				if !strings.Contains(att.asked[0].Ask, want) {
+					t.Errorf("the approval does not show %q:\n%s", want, att.asked[0].Ask)
+				}
+			}
+			if s.calls["publish"] != tt.published {
+				t.Errorf("publish ran %d times on %s, want %d", s.calls["publish"], tt.action, tt.published)
 			}
 		})
 	}

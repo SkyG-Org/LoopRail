@@ -294,7 +294,7 @@ The MCP server gives the same JSON as the resource `looprail://cli`, and as the 
 
 ## version
 
-`looprail version` prints the version and the spec version the binary reads, as `2026.11.18-211747-f971f89 (spec 1.0.0)`.
+`looprail version` prints the version and the spec version the binary reads, as `2026.12.2+e67c989 (spec 1.0.0)`.
 
-- The version is `YYYY.MM.DD-HHMMSS-<short commit>`, from the commit's UTC time. A Nix build of a tree with uncommitted changes ends in `-dirty`. A plain `go build` prints `dev` in place of the version.
+- A release's version is `YYYY.M.D+<short commit>`, from the commit's UTC date, with no leading zeros, and every other Nix build's is `YYYY.M.D-dev+<short commit>`, as [Stable releases](looprail-install.md#stable-releases) says. An uncommitted tree's ends in `-dirty`, and a plain `go build` prints `dev`.
 - Static and live HTML pages show the version at the top right.

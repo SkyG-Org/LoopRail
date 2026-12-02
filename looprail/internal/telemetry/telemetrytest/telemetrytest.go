@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the release-like version On gives the test.
-const Version = "2026.01.01-000000-0000000"
+const Version = "2026.1.1+0000000"
 
 // VersionEnv carries Version to a test binary run again as the CLI, whose
 // TestMain calls ApplyEnv.

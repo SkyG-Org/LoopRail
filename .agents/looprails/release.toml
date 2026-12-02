@@ -1,0 +1,196 @@
+# ===============
+# General Data
+# ===============
+#
+# Run it in the main checkout, on a clean main, with gh logged in. The site is
+# deployed by hand afterwards, from the tag the run hands back.
+[metadata]
+name = "release"
+description = "Releases looprail from main when it changed since the last release: checks main is green and has no release today, syncs and pushes the docs, writes the notes, builds the release package and, once a person approves, publishes the GitHub release looprail-<YYYY.M.D> with the binaries and SHA256SUMS."
+spec_version = "1.0.0"
+
+[config]
+enable_nix = true
+
+[config.tmpdirs]
+TMPDIR = {}
+GOTMPDIR = {}
+
+[inputs.static]
+since = {
+  description = "The commit to release from, overriding the last looprail release; empty uses the last release, or the first commit when there is none.",
+  schema = { type = "string" },
+  default = ""
+}
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.release-notes]
+lifetime = "step"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-sonnet-5-5",
+    config = { effort = "medium" }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-sol",
+    config = { reasoning_effort = "medium" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.6",
+    config = { reasoning_effort = "medium" }
+  },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.check]]
+kind = "shell"
+description = "Fast-forwards a clean main and finds the last looprail release, and fails, stopping the release, when nothing looprail is built or documented from changed since it, when today or HEAD's date has a release already, or when main-checks did not pass on HEAD."
+run = ["looprail-dev release check {{ inputs.since }} > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  previous = {
+    description = "The tag of the last looprail release, or none.",
+    schema = { type = "string", minLength = 1 }
+  },
+  base = {
+    description = "The commit the release is compared against: since, the last release's commit, or the first commit.",
+    schema = { type = "string", minLength = 1 }
+  },
+  commit = {
+    description = "Main's commit before the docs sync, whose checks passed.",
+    schema = { type = "string", minLength = 1 }
+  },
+  paths = {
+    description = "The paths looprail is built or documented from, separated by spaces.",
+    schema = { type = "string", minLength = 1 }
+  },
+  docs = {
+    description = "The one docs-sync item, with the base as since.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["since"],
+        properties = { since = { type = "string", minLength = 1 } }
+      }
+    }
+  }
+}
+
+[[step.docs]]
+kind = "looprail"
+description = "Runs docs-sync on main against the last release."
+needs = ["check"]
+for_each = "{{ steps.check.outputs.docs }}"
+looprail = ".agents/looprails/docs-sync.toml"
+
+[[step.commit-docs]]
+kind = "shell"
+description = "Commits the docs docs-sync changed, if any, and pushes main."
+needs = ["docs"]
+run = ["looprail-dev release docs"]
+
+[[step.notes]]
+kind = "agent"
+description = "An agent writes the release notes: the features with links to their docs, then the fixes and small changes tied to their issues."
+needs = ["commit-docs"]
+agent = { name = "release-notes" }
+brief = "briefs/release-notes.md"
+outputs = {
+  notes = {
+    description = "The release notes, in Markdown.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
+[[step.build]]
+kind = "shell"
+description = "Builds the release package at HEAD and reads the version off a binary, failing unless it is a stable version of HEAD whose date has no release."
+needs = ["commit-docs"]
+run = ["looprail-dev release build > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  version = {
+    description = "The release's version, YYYY.M.D+<short commit>.",
+    schema = { type = "string", minLength = 1 }
+  },
+  date = {
+    description = "The release's date, YYYY.M.D.",
+    schema = { type = "string", minLength = 1 }
+  },
+  tag = {
+    description = "The release's tag, looprail-<YYYY.M.D>.",
+    schema = { type = "string", minLength = 1 }
+  },
+  title = {
+    description = "The release's title, Looprails <YYYY.M.D>.",
+    schema = { type = "string", minLength = 1 }
+  },
+  commit = {
+    description = "The commit the release is built from and tagged on, HEAD.",
+    schema = { type = "string", minLength = 1 }
+  },
+  dir = {
+    description = "The release package's output, which holds the binaries and SHA256SUMS.",
+    schema = { type = "string", minLength = 1 }
+  },
+  sums = {
+    description = "The SHA256SUMS of the binaries.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
+[[step.approve]]
+kind = "human"
+description = "Shows a person the version, the commit, the notes and the checksums, and asks whether to publish."
+needs = ["notes", "build"]
+ask = "Publish {{ steps.build.outputs.title }}, version {{ steps.build.outputs.version }}, tagged {{ steps.build.outputs.tag }} on {{ steps.build.outputs.commit }}?\n\n{{ steps.build.outputs.sums }}\n\n{{ steps.notes.outputs.notes }}\n\nAnswer publish to create the GitHub release, marked latest, with the binaries and SHA256SUMS, or stop to publish nothing; the docs commit stays on main either way."
+choices = ["publish", "stop"]
+
+[[step.publish]]
+kind = "shell"
+description = "Creates the GitHub release on HEAD, tagged looprail-<YYYY.M.D> and titled Looprails <YYYY.M.D>, marked latest, with the binaries and SHA256SUMS attached and the notes under the favicon and the name."
+needs = ["approve"]
+when = "{{ steps.approve.outputs.answer == 'publish' }}"
+run = [
+  "looprail-dev release publish {{ steps.build.outputs.version }} {{ steps.build.outputs.dir }} {{ steps.notes.outputs.notes }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  url = {
+    description = "The release's link.",
+    schema = { type = "string", minLength = 1 }
+  },
+  tag = {
+    description = "The release's tag.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
+[outputs.url]
+description = "The GitHub release's link."
+from = "{{ steps.publish.outputs.url }}"
+
+[outputs.tag]
+description = "The release's tag, to deploy the site from by hand."
+from = "{{ steps.publish.outputs.tag }}"
+
+[outputs.version]
+description = "The released version, YYYY.M.D+<short commit>."
+from = "{{ steps.build.outputs.version }}"
