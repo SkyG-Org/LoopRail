@@ -42,7 +42,7 @@ Set the state's `plan` with `state_set` to the list of waves, in order. `state_s
         "type": "feature",
         "area": "cli",
         "category": "hard",
-        "files": ["looprail/internal/cli/", "docs/cli.md"]
+        "files": ["looprail/internal/cli/", "docs/guide/running.md"]
       }
     ]
   }

@@ -7,9 +7,9 @@ This page covers getting each agent backend looprail can prompt working: what to
 - An `agent` or `agent-gate` [step](glossary.md#step) names a named agent, `agent = { name = "<name>" }`, and the agent's `[[agents.<name>.llm]]` rows name its backend. [Agents](../LRPS/agents.md) sets this out.
 - A `provider` is a name looprail resolves to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to. looprail calls no backend itself.
 - Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
-- `looprail doctor <looprail>` starts each harness and model the file names, as [doctor](../cli.md#doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
+- `looprail doctor <looprail>` starts each harness and model the file names, as [Checking with doctor](#checking-with-doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
 - To check every backend below at once, run the [`hello-providers`](examples.md#hello-providers) example. It has each one write a file and read it back, and reports which passed, failed or were skipped. A backend added to this page needs a row and a step in it, or its test fails.
-- Check every file with `looprail validate` first, as in [validate](../cli.md#validate). Each file below loads with any `brief.md` beside it, such as one that says `Say hello.`
+- Check every file with `looprail validate` first, as in [validate](../reference/cli/validate.md). Each file below loads with any `brief.md` beside it, such as one that says `Say hello.`
 
 ## claude
 
@@ -190,6 +190,25 @@ brief = "brief.md"
 - **Check.** `doctor` starts every harness the file names, as for the built-in ones.
 - **Limits.**
   - A `[harnesses]` provider's steps count against `agent.<command[0]>`, here `agent.amp-acp`. See [Limits](../LRPS/limits.md).
+
+## Checking with doctor
+
+[`looprail doctor`](../reference/cli/doctor.md) checks the harnesses and models a looprail names, as its page says. This is what it checks of each agent, and what `--json` holds.
+
+- It checks every `llm` row of each named agent the file, its overrides and the looprails it runs name, after `--set @<name>` pins. A row pinned out by `llm=<index>` is not checked.
+- Each harness, model, config and env is started once, however many rows and steps share it.
+- A step's line names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias. One line per named agent then gives each row's result.
+- It warns of deprecated fields as `validate` does, and a warning never fails it. With no looprail, it reads the project's `.agents/looprails`.
+- Without `--json`, it can print the [telemetry notice](../reference/telemetry.md#the-first-run-notice) on stderr.
+
+`--json` prints the same checks as one object:
+
+- `harnesses` lists the built-in providers, then each harness the file names.
+- A step that names an agent has `agent`, and once a row starts, `llm`, its index, and `pinned`, the Claude version it runs on.
+- `named_agents` lists each named agent by name, with `lifetime`, `steps` (as `--set` names them, `run/fix` for a child's step), `ok`, `error`, and `row`, the row its first step starts on.
+- Its `llm` lists every row, `--set` applied: `index`, `provider`, `model`, `pinned`, `command` (the harness it resolves to), `config`, `checked`, `ok`, `error` and `note`.
+- A row has `ok` only when `checked` is true. A row `--set @<name> llm=<index>` leaves out has no `ok` and no `error`, and its `note` names the pin.
+- `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
 
 ## When a harness compacts
 

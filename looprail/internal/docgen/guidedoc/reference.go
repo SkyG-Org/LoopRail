@@ -10,6 +10,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/cli"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 )
@@ -41,9 +42,10 @@ func notice(from string) string {
 
 // referencePages are the pages of ReferenceDir, keyed by their path relative
 // to the module root: the MCP server's index and a page per tool, the
-// protocol's index and a page per event and per reply, and the telemetry
-// page. It fails, naming each page, when one breaks a limit.
-func referencePages(tools []mcpserver.Tool, states []mcpserver.State, proto []events.Message) (map[string][]byte, error) {
+// protocol's index and a page per event and per reply, the telemetry page,
+// and the command line's index and a page per command. It fails, naming
+// each page, when one breaks a limit.
+func referencePages(tools []mcpserver.Tool, states []mcpserver.State, proto []events.Message, cmds []cli.CommandDoc) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	var errs []error
 	add := func(rel, from, name string, data any) {
@@ -68,6 +70,9 @@ func referencePages(tools []mcpserver.Tool, states []mcpserver.State, proto []ev
 		errs = append(errs, err)
 	} else {
 		add("telemetry.md", "internal/docgen/guidedoc/pages/telemetry.md.tmpl and internal/telemetry/events.go", "telemetry.md.tmpl", telemetry)
+	}
+	if err := commandPages(cmds, add); err != nil {
+		errs = append(errs, err)
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
