@@ -158,7 +158,7 @@ export def release-of [top: path, since: string, tag: string] {
 export def checks-green [runs: list, commit: string] {
   let run = $runs | get --optional 0
   if $run == null {
-    error make --unspanned { msg: $"($checks_workflow) has not run on ($commit), so main's checks are not known to be green." }
+    error make --unspanned { msg: $"The github workflow ($checks_workflow) has not run on the ($commit). Please wait for them to finish or skip." }
   }
   if $run.status != "completed" or $run.conclusion != "success" {
     let state = if $run.status == "completed" { $run.conclusion } else { $run.status }
