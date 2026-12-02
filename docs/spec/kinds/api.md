@@ -16,6 +16,7 @@ The [step fields](../steps.md#step-fields) table describes each field.
 An api step sends one HTTP request. It needs no agent, so a scheduled looprail can post to Slack or call a service by itself.
 
 - **Request.** `url` with `method` (`GET` when unset), `headers` and `body`.
+- **Redirects** are never followed, so neither the headers nor the body reach another address. The same holds for an [`mcp`](mcp.md) step's `url`.
 - **Body.** A string is sent as written. A table, or any other value, is sent as JSON.
 - **Templates in `body`.** Each string is a template. A string that is one reference alone keeps the value's type, so `ids = "{{ steps.find.outputs.ids }}"` sends a list.
 - **Failure.** A status outside 2xx fails the step. The error holds the start of the answer.
