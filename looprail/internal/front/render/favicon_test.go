@@ -86,3 +86,49 @@ func TestRunIconsAreTheBot(t *testing.T) {
 		}
 	}
 }
+
+// TestRunFramesTellTheirState checks each frame of the two animated icons
+// as TestRunIconsAreTheBot checks the icons: a small SVG of the bot's view
+// box with the outline and colour of its icon, so a tab frozen on any
+// frame tells the state, the bot's grey cap and its eye, no text, no
+// animation and nothing outside it, none the still icon itself, and that
+// the live page carries them, as data URLs, and no other page does.
+func TestRunFramesTellTheirState(t *testing.T) {
+	outside := regexp.MustCompile(`href|<text|<animate|<set|<script|<image|@import|url\((?:[^#]|#[^c])`)
+	outline := regexp.MustCompile(`</defs>(<path d="[^"]+" fill="#[0-9a-f]+"/>)`)
+	eye := regexp.MustCompile(` r(?:x="4.7" ry="[0-9.]+"|="4.7") fill="#fffdf7"`)
+	for _, name := range []string{"running", "waiting"} {
+		still := readRunIcon(name)
+		body := outline.FindStringSubmatch(still)
+		if body == nil {
+			t.Fatalf("%s.svg has no outline", name)
+		}
+		frames := runFrameSVGs[name]
+		if len(frames) != 8 {
+			t.Errorf("the %s icon has %d frames, not 8", name, len(frames))
+		}
+		for i, svg := range frames {
+			if len(svg) >= 600 || !strings.HasPrefix(svg, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 28 28">`) || !strings.HasSuffix(svg, "</svg>") {
+				t.Errorf("%s frame %d is not a small SVG of the bot's view box", name, i)
+			}
+			for _, part := range []string{body[1], `<path d="M1 1h30v9.2L1 6.75z" fill="#a9a7ab" clip-path="url(#c)"/>`} {
+				if !strings.Contains(svg, part) {
+					t.Errorf("%s frame %d has not its icon's %s", name, i, part)
+				}
+			}
+			if !eye.MatchString(svg) {
+				t.Errorf("%s frame %d has not the bot's eye", name, i)
+			}
+			if m := outside.FindString(svg); m != "" {
+				t.Errorf("%s frame %d has %s", name, i, m)
+			}
+			if svg == strings.TrimSpace(still) {
+				t.Errorf("%s frame %d is the still icon", name, i)
+			}
+			url := dataURL([]byte(svg))
+			if !strings.Contains(pageAssets.LiveJS, url) || strings.Contains(pageAssets.JS, url) {
+				t.Errorf("%s frame %d is not on the live page alone", name, i)
+			}
+		}
+	}
+}
