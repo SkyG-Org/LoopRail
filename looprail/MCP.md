@@ -31,9 +31,13 @@ A question leaves the pending requests when its step, or its item of a `for_each
 
 ## Tools
 
-Each tool answers in plain text. Tools that report a run, a listing, capacity, a file's validation or a migration plan add the same as JSON in a second text block. A tool that cannot do what it was asked answers with an error result.
+Each tool answers in plain text. Tools that report a run, a listing, capacity, a file's validation or a migration plan add the same as JSON in a second text block. A status answer, from `get_looprail_status`, `start_looprail`, `resume_looprail`, `cancel_looprail`, `provide_looprail_input` or a looprail's own tool, ends with one more text block: the line `looprail-run: <run_id> <state> <done>/<total>`, one per run for a listing, whose shape stays the same for a program to read, and for one run `cursor: <n>`, which `get_looprail_status` takes as `since`. A tool that cannot do what it was asked answers with an error result.
 
-Claude Code (client name `claude-code`) gets no JSON block unless it declares the App UI extension, because it shows every block as it is, and only `structuredContent` when an answer has it. Its status line and hook read the run id from the text's `Run <id> (<looprail>) is <state>.` line.
+`get_looprail_status` and the tools that answer with a status take `detail`: `brief`, `normal` or `full`, the default, which is the status as it always was. With no `run_id`, `get_looprail_status` lists one line per run, filtered by `state` and `limit`. `wait_for` says which change of the run ends a wait, and a wait on one run never ends for another run's change. The guide, `looprail://guide`, gives each in full.
+
+The five status tools declare an `outputSchema` and answer with `structuredContent` too: the runs with their steps, pending requests and machine line, the cursor, the changes since a cursor and the call to make next. The text stays its rendering. Both follow `detail`: only `full` copies the whole status into the JSON block, as it always did. A `brief`, `normal` or `since` answer and a one-line listing give in the JSON block and in `structuredContent` only what their text shows, and while the steps fit on one line, only the steps that run or failed.
+
+Claude Code (client name `claude-code`) gets no JSON block, no `structuredContent` and no `outputSchema` unless it declares the App UI extension, because it shows every block as it is, and only `structuredContent` when an answer has it. Its status line and hook read the run id from the `looprail-run:` line. A client that asks for a protocol version older than `2025-06-18`, which has no structured content, gets no `structuredContent` and no `outputSchema` either.
 
 The last output in a status leaves out colour codes and the harness's debug lines (claude-agent-acp's `[session/...]` timings, the info logs of ACP, the protocol looprail uses to talk to the harness). A shell step with a `description` shows it as its input.
 
@@ -42,11 +46,12 @@ The last output in a status leaves out colour codes and the harness's debug line
 | --- | --- | --- |
 | `validate_looprail` | `file` | Load a looprail file and every looprail it runs, and list what is wrong with each, naming the field. |
 | `list_looprails` | `dir`, `scope` | List the looprails in .agents/looprails of the project and of the home directory, with their inputs. |
-| `start_looprail` | `file`, `inputs`, `mode`, `wait_seconds`, `unattended` | Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and full status: the steps table to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema. A progressToken gets progress notifications while it waits. |
-| `resume_looprail` | `run_id`, `unattended` | Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder. |
-| `cancel_looprail` | `run_id` | Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it. |
-| `get_looprail_status` | `run_id`, `step`, `wait_seconds` | Report a run, by its id or the path of its run folder, or every run the server owns and every live or interrupted run found in the project's runs folder, including a run another process started (looprail run --detach, another server), which it only reports, marked as run by that process: under Show the user its state, after the run's title once a person or its operator set one, a person's winning, steps table (with the operator's note on each step's line), tokens spent and changes (lines added and removed, files read), the run's outputs once it ended, by name with each value whole, a failed run's those of its passed steps, with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask, the operator's response with any fix step's full command or brief, and the choices it offers; a step's agent's question with its kind, its options or its form's schema, its default, its attachments by path, size and type, and the operator's proposal), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator's recommended answer or proposal. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits. |
-| `provide_looprail_input` | `run_id`, `id`, `inputs`, `text`, `action`, `values`, `files`, `continue` | Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step, or finish or close for the operator's question of the turns it has queued once the run ended), text or both for a question (id names the question), or continue for a checkpoint. A step's agent's question also takes values in its kind's shape (a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form), files, which are copied into the run folder, or the action decline, which leaves the answer to the agent; an answer the run refuses, as values of the wrong shape, is an error that says why, and the question still waits. A client that sends only text or action still answers a text, confirm or choice question. A question the operator responded to carries its recommended answer, and an agent's question its proposal, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief. |
+| `start_looprail` | `file`, `inputs`, `mode`, `wait_seconds`, `unattended`, `detail` | Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and status (full unless detail says brief or normal): the steps to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema. A progressToken gets progress notifications while it waits. |
+| `resume_looprail` | `run_id`, `unattended`, `detail` | Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder. |
+| `cancel_looprail` | `run_id`, `detail` | Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it. |
+| `get_looprail_status` | `run_id`, `step`, `wait_seconds`, `wait_for`, `detail`, `since`, `state`, `limit` | Report a run by run_id, or list the runs, one line each. |
+| `get_looprail_events` | `run_id`, `after`, `limit` | Report a run's events as JSON, oldest first, with its static inputs and status: with after, the cursor an earlier answer gave, the events after it, else the last ones. |
+| `provide_looprail_input` | `run_id`, `id`, `inputs`, `text`, `action`, `values`, `files`, `continue`, `detail` | Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step, or finish or close for the operator's question of the turns it has queued once the run ended), text or both for a question (id names the question), or continue for a checkpoint. A step's agent's question also takes values in its kind's shape (a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form), files, which are copied into the run folder, or the action decline, which leaves the answer to the agent; an answer the run refuses, as values of the wrong shape, is an error that says why, and the question still waits. A client that sends only text or action still answers a text, confirm or choice question. A question the operator responded to carries its recommended answer, and an agent's question its proposal, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief. |
 | `ask_operator` | `run_id`, `question` | Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says. |
 | `reflect` | `run_id` | Have the operator of a run that ended look back at it, and answer with its reflection: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. It is refused while the run goes, and needs the run's looprail to enable an operator. The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run's log. It needs no git and opens no pull request; a change it proposes takes a new run, since a resume is refused once the file changed. |
 | `get_looprail_capacity` | none | Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel. |
@@ -90,6 +95,7 @@ List the looprails in .agents/looprails of the project and of the home directory
 | `mode` | no | string | fresh starts from the first step (the default); continue resumes the latest stopped run of this file with a checkpoint, and with these inputs when they are given |
 | `wait_seconds` | no | integer | once the run has started and while it is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300 |
 | `unattended` | no | boolean | true when nobody will answer the run, as in CI or cron: a failure that would ask a person, a human step and an agent's ask_human question stop the run instead, and missing inputs fail it; for this start only |
+| `detail` | no | string | how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default) |
 
 ```json
 {"file":".agents/looprails/release.toml","inputs":{"version":"1.4.0"},"wait_seconds":5}
@@ -101,6 +107,7 @@ List the looprails in .agents/looprails of the project and of the home directory
 | --- | --- | --- | --- |
 | `run_id` | yes | string | the run's id, as start_looprail or get_looprail_status gave it |
 | `unattended` | no | boolean | true when nobody will answer the run, as start_looprail's unattended says; for this resume only, as a run does not keep it |
+| `detail` | no | string | how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default) |
 
 ```json
 {"run_id":"release-3f9a01c2"}
@@ -111,6 +118,7 @@ List the looprails in .agents/looprails of the project and of the home directory
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
 | `run_id` | yes | string | the run's id, as start_looprail or get_looprail_status gave it |
+| `detail` | no | string | how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default) |
 
 ```json
 {"run_id":"release-3f9a01c2"}
@@ -118,14 +126,35 @@ List the looprails in .agents/looprails of the project and of the home directory
 
 ### `get_looprail_status`
 
+Report a run by run_id, or list the runs, one line each. detail is brief, normal or full (the default); since, the cursor an earlier answer ended with, gives only what changed. wait_seconds waits for a change (60 to 120 while a run goes), wait_for for which. The guide has the rest.
+
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
-| `run_id` | no | string | the run to report, by its id or the path of its run folder in the project's runs folder, including a run another process started, such as looprail run --detach; every run the server owns, and every live or interrupted one it found there, when left out |
+| `run_id` | no | string | the run to report, by its id or the path of its run folder in the project's runs folder, including a run another process started, such as looprail run --detach; when left out, one line per run the server owns and per live or interrupted one it found there |
 | `step` | no | string | with run_id, a step of the run, such as code or single[0]/review, whose files read and edited and commands run the status lists; no step lists them when left out |
 | `wait_seconds` | no | integer | when the run is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300 |
+| `wait_for` | no | string | what ends the wait before wait_seconds is up: any change of the run (any, the default), a step starting or finishing or the state changing (step), the state changing (state), or a request opening or the run ending (input) |
+| `detail` | no | string | how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default); with no run_id, full gives every listed run's full status in place of one line each |
+| `since` | no | integer | with run_id, the cursor an earlier status of the run ended with: the answer gives the head line, the steps on one line, the steps started or finished and the requests opened or answered since then, what the run waits for and Next, at once when something already changed; a cursor the run no longer knows gives the full status |
+| `state` | no | string | with no run_id, list only the runs in this state, such as running or needs_input, or live for every run that is awaiting_inputs, running or needs_input |
+| `limit` | no | integer | with no run_id, list at most this many runs, the latest; 20 by default |
 
 ```json
-{"run_id":"release-3f9a01c2","wait_seconds":120}
+{"run_id":"release-3f9a01c2","detail":"brief","wait_for":"step","wait_seconds":120}
+```
+
+### `get_looprail_events`
+
+Report a run's events as JSON, oldest first, with its static inputs and status: with after, the cursor an earlier answer gave, the events after it, else the last ones. Its cursor is the number of the last event it gives, and dropped counts the events after the cursor the server no longer keeps.
+
+| Argument | Required | Type | What |
+| --- | --- | --- | --- |
+| `run_id` | yes | string | the run's id |
+| `after` | no | integer | the cursor an earlier answer gave: the events after it, oldest first; the last events when left out |
+| `limit` | no | integer | how many events, 50 by default |
+
+```json
+{"run_id":"release-3f9a01c2","after":120,"limit":50}
 ```
 
 ### `provide_looprail_input`
@@ -140,6 +169,7 @@ List the looprails in .agents/looprails of the project and of the home directory
 | `values` | no | any | answers an agent's question with a value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form |
 | `files` | no | array | the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent |
 | `continue` | no | boolean | answers a checkpoint request: true continues from the checkpoint, false starts from the first step |
+| `detail` | no | string | how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default) |
 
 ```json
 {"run_id":"release-3f9a01c2","id":"q2","action":"skip"}
@@ -310,4 +340,4 @@ A client that declares the extension `io.modelcontextprotocol/ui` (MCP Apps) get
 
 The tools that report runs carry `_meta.ui.resourceUri`: `list_looprails` points to the runs app, and `start_looprail`, `resume_looprail`, `cancel_looprail`, `get_looprail_status`, `provide_looprail_input` and each looprail's tool point to the run app.
 
-The apps call the same tools, plus one only they see: `get_looprail_events` (`run_id`, `limit`), with `_meta.ui.visibility` `["app"]`. The run view asks for the run every two seconds while it is live, and keeps the focus and caret of a field being typed in. An open app never keeps a run going after the server ends.
+The apps call the same tools, `get_looprail_events` among them for a run's last events. The run view asks for the run every two seconds while it is live, and keeps the focus and caret of a field being typed in. An open app never keeps a run going after the server ends.
