@@ -8,8 +8,9 @@ import (
 )
 
 // HookMatcher is the PostToolUse matcher of the hook install adds: the
-// looprail tools whose answers name a run.
-const HookMatcher = "mcp__looprail__(start_looprail|get_looprail_status|provide_looprail_input)"
+// looprail tools whose answers name a run, a looprail's own tools among
+// them.
+const HookMatcher = "mcp__looprail__(start_looprail|resume_looprail|cancel_looprail|get_looprail_status|provide_looprail_input|looprail_.+)"
 
 // SettingsFormat merges the hook and the status line into a settings
 // file's bytes. command starts looprail, as a shell command line. The status

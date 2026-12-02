@@ -248,3 +248,40 @@ func TestProgressAlwaysGrows(t *testing.T) {
 		t.Errorf("a step that finishes should send the whole count: %v", got)
 	}
 }
+
+// A status since a cursor waits for a step and gives only what changed,
+// and every status carries its structured content and cursor.
+func TestStatusSinceACursorGivesWhatChanged(t *testing.T) {
+	h := startProgress(t, Options{DefaultWait: time.Second})
+	st := h.started()
+	callRaw := func(args map[string]any) (*mcp.CallToolResult, error) {
+		return h.sess.CallTool(context.Background(), &mcp.CallToolParams{Name: "get_looprail_status", Arguments: args})
+	}
+	res, err := callRaw(map[string]any{"run_id": st.ID, "detail": "brief", "wait_seconds": 0})
+	if err != nil || res.IsError {
+		t.Fatalf("brief status: %v %+v", err, res)
+	}
+	out, _ := res.StructuredContent.(map[string]any)
+	cursor, ok := out["cursor"].(float64)
+	if !ok || !strings.Contains(res.Content[2].(*mcp.TextContent).Text, fmt.Sprintf("looprail-run: %s running 0/2\ncursor: %d\n", st.ID, int(cursor))) {
+		t.Fatalf("structured %v, content %v", out, res.Content)
+	}
+	done := make(chan *mcp.CallToolResult, 1)
+	go func() {
+		res, _ := callRaw(map[string]any{"run_id": st.ID, "since": cursor, "wait_for": "step", "wait_seconds": 60})
+		done <- res
+	}()
+	h.touch("go")
+	res = <-done
+	if res == nil || res.IsError {
+		t.Fatalf("since %v: %+v", cursor, res)
+	}
+	got := res.Content[0].(*mcp.TextContent).Text
+	if !strings.Contains(got, fmt.Sprintf("Since cursor %d:\n- step a passed\n", int(cursor))) || strings.Contains(got, "| Step |") {
+		t.Errorf("since %v:\n%s", cursor, got)
+	}
+	res, _ = callRaw(map[string]any{"run_id": st.ID, "since": 1 << 40, "wait_seconds": 0})
+	if got := res.Content[0].(*mcp.TextContent).Text; !strings.Contains(got, "so this is its full status") || !strings.Contains(got, "## Details") {
+		t.Errorf("an unknown cursor:\n%s", got)
+	}
+}
