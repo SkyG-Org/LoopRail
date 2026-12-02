@@ -28,7 +28,7 @@ When none holds, telemetry is on and `status` says `default`. No other value of 
 | `looprail telemetry show` | The queued events, exactly as the next batch would send them. It prints them even while telemetry is off. |
 | `looprail telemetry off`, `on` | The state after it set the switch. |
 
-`telemetry`, `hook` and `statusline` record nothing and start no sender, so `show` never changes the queue it prints. Claude Code runs `hook` and `statusline` every few seconds. The exit codes are in [Command line](cli.md#exit-codes).
+`telemetry`, `hook` and `statusline` record nothing and start no sender, so `show` never changes the queue it prints. Claude Code runs `hook` and `statusline` every few seconds. The exit codes are in [Command line](../cli.md#exit-codes).
 
 ## The first-run notice
 
@@ -52,115 +52,21 @@ Each event is a line in the queue. Every field is an enum, a count, a duration, 
 - An enum outside its values becomes `invalid`. The same goes for the keys of counts and the items of lists.
 - An empty string, count map or list is left out. A list is sorted, with no repeats.
 
-<!-- BEGIN generated events -->
-| Event | Sent when |
-| --- | --- |
-| `command` | A command exits. |
-| `run_end` | A top-level run ends. |
-| `error` | Something goes wrong that is worth counting. |
-| `mcp` | An MCP session ends, and every 10 minutes while it runs. |
-| `install` | looprail install ends. |
-
-Every event carries these fields, then its own.
-
-| Field | Type | What |
-| --- | --- | --- |
-| `v` | integer | The event format's version, 1. |
-| `id` | string | The install's random ID, from the id file. |
-| `at` | string | When the event was recorded, in UTC, to the second. |
-| `version` | string | The looprail release that recorded it. |
-| `os` | string | The operating system, such as linux or darwin. |
-| `arch` | string | The processor architecture, such as amd64 or arm64. |
-| `event` | string | The event's name. |
-
-### `command`
-
-A command exits.
-
-| Field | Type | What |
-| --- | --- | --- |
-| `command` | string | The command, such as run, validate or spec. |
-| `exit` | integer | Its exit code. |
-| `ms` | integer | How long it ran, in milliseconds. |
-| `page` | string | The spec page it printed, only for spec. |
-
-### `run_end`
-
-A top-level run ends.
-
-| Field | Type | What |
-| --- | --- | --- |
-| `via` | enum | How the run was driven: mcp, tui, web or std. |
-| `mode` | enum | fresh, or continue for a run resumed from its checkpoint. |
-| `outcome` | enum | passed, failed, cancelled, interrupted or not_started. |
-| `exit` | integer | The run's exit code. |
-| `ms` | integer | How long the run took, in milliseconds. |
-| `steps` | counts by name | How many steps of each kind the top-level file has. |
-| `failed_kind` | string | The kind of the step that failed the run, only when outcome is failed. |
-| `gate_rejects` | integer | How many times a gate rejected in this invocation, a gate that crashed not counting. |
-| `loops_used` | integer | How many on_fail loops ran in this invocation. |
-| `loops_exhausted` | boolean | Whether the run failed with a step that had used all its max_loops. |
-| `questions` | integer | How many questions a person answered. |
-| `nested` | integer | How many looprail steps the top-level file has. |
-| `harnesses` | list of names | The harnesses the file's agents start. |
-
-### `error`
-
-Something goes wrong that is worth counting.
-
-| Field | Type | What |
-| --- | --- | --- |
-| `class` | enum | The kind of error, from a fixed list. |
-| `where` | string | The command or MCP tool it happened in. |
-| `rule` | string | The spec rule ID, for invalid_file. |
-| `kind` | string | The step kind, for step_failed. |
-
-### `mcp`
-
-An MCP session ends, and every 10 minutes while it runs.
-
-| Field | Type | What |
-| --- | --- | --- |
-| `client` | string | The client name from initialize, such as claude-code. |
-| `calls` | counts by name | How many times each tool was called. |
-| `errors` | counts by name | How many calls of each tool failed. |
-| `pages` | counts by name | How many times each spec page was read. |
-
-### `install`
-
-looprail install ends.
-
-| Field | Type | What |
-| --- | --- | --- |
-| `scope` | enum | project or global. |
-| `harnesses` | list of names | The harnesses install wrote files for, or found already right. |
-| `failed` | integer | How many files it failed to write. |
-
-<!-- END generated events -->
+{{.Events}}
 
 What each event names:
 
 - **`command`.** The first argument when it is a command, `help` for `-h` and `--help`, `none` with no argument, and `unknown` for a word that is no command, never the word typed. For `spec`, `page` is the page name, `index`, `all`, `json`, or `unknown` for a page that does not exist.
 - **`run_end`.** Only the top-level run sends it, so a looprail a step runs counts in `nested` and never sends its own. `via` is `mcp` for a run the MCP server started, and otherwise the front end the flags pick. `harnesses` holds each built-in harness's provider name, or `custom` for any other agent command.
 - **`run_end` counts.** On `--continue`, `loops_used` and `gate_rejects` count only what this invocation ran, while `loops_exhausted` measures `max_loops` across every invocation, as the cap does. A gate rejects when its verdict or exit is not accepted, not when it crashes. `loops_exhausted` and `failed_kind` are set only when `outcome` is `failed`, so a passed, cancelled or interrupted run never has them.
-- **`mcp`.** A session records one as it ends, and one every 10 minutes while it runs, each with the counts since the last, and none when there are no counts. `client` is the client's name lower-cased, cut to 40 characters, with every character outside `a`-`z`, `0`-`9`, `.`, `_` and `-` made `_`. `calls` and `errors` count by built-in tool name, one key `looprail_<file>` for every looprail's own tool, and `unknown` for a tool the server does not have. `pages` counts the spec pages read through `get_looprail_file_spec` and the `looprail://spec` resources, and `guide`, `migration` and `cli` (`get_looprail_cli` and `looprail://cli`), with `unknown` for a page the server does not have.
+- **`mcp`.** A session records one as it ends, and one every 10 minutes while it runs, each with the counts since the last, and none when there are no counts. `client` is the client's name lower-cased, cut to 40 characters, with every character outside `a`-`z`, `0`-`9`, `.`, `_` and `-` made `_`.
+- **`mcp` counts.** `calls` and `errors` count by built-in tool name, one key `looprail_<file>` for every looprail's own tool, and `unknown` for a tool the server does not have. `pages` counts the spec pages read through `get_looprail_file_spec` and the `looprail://spec` resources, and `guide`, `migration` and `cli` (`get_looprail_cli` and `looprail://cli`), with `unknown` for a page the server does not have.
 - **`install`.** `harnesses` names `claude`, `codex`, `grok`, `goose` and `pi`.
 - **`error`.** `where` is the command, `run`, `status` and `validate` among them, or the MCP tool. Run and `validate` send at most 10 `invalid_file` events for one file, one per rule.
 
 ### Error classes
 
-<!-- BEGIN generated errors -->
-| Class | When |
-| --- | --- |
-| `invalid_invocation` | A command, flag, argument, --set or inputs were wrong, the looprail file could not be read, or run had no terminal for its UI. |
-| `invalid_file` | run or validate found a looprail file not valid, with each spec rule it breaks in rule. |
-| `step_failed` | A step failed the run, with its kind in kind. |
-| `mcp_tool_error` | An MCP tool call failed, once per tool and session, with the tool in where. |
-| `run_dir_unreadable` | status could not find or read a run folder. |
-| `panic` | A command panicked. |
-| `other` | Any other error, such as run's front end failing to start. |
-
-<!-- END generated errors -->
+{{.Errors}}
 
 ## What is never sent
 
