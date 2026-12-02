@@ -1,0 +1,37 @@
+# The files `looprail-dev gen` writes, each with its path from the repo root
+# and the source to change in its place. A path ending in / is a folder, and
+# counts as every file in it: the generator removes any file of it that it did
+# not write. Never edit one of these by hand.
+#
+# `looprail-dev scope` reads this file from the checkout on every call, and
+# refuses a plan that names a generated file. A test in
+# looprail/cmd/looprail-gen/ checks that every file the generator writes is
+# under an entry here, generated or marked, and that every entry covers a file
+# it writes.
+
+[[generated]]
+path = "docs/LRPS/"
+source = "looprail/internal/spec/ (the LRPs in looprail/internal/spec/lrp/) and looprail/internal/docgen/specdoc/"
+
+[[generated]]
+path = "docs/reference/"
+source = "the code each page documents, such as the types in looprail/internal/front/events/ for the --std protocol, looprail/internal/front/mcpserver/catalog.go for the MCP tools and looprail/internal/telemetry/events.go for telemetry, and the templates in looprail/internal/docgen/guidedoc/pages/"
+
+[[generated]]
+path = "looprail/looprail.schema.json"
+source = "looprail/internal/spec/ and looprail/internal/docgen/specdoc/"
+
+[[generated]]
+path = "docs/looprail.html"
+source = "the docs it is built from, the page_sources in nix/dev/go-packages.toml (Git ignores this page)"
+
+# Hand-written files that hold a marked copy of a generated part: the
+# generator rewrites only what lies between the markers. A plan may name them.
+
+[[marked]]
+path = "README.md"
+source = "the files of docs/examples/ it shows between the markers"
+
+[[marked]]
+path = "docs/guide/examples.md"
+source = "the files of docs/examples/ it shows between the markers"
