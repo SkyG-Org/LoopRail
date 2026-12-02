@@ -88,7 +88,7 @@ func init() {
 				Commands: []string{"go test ./internal/check"}},
 		},
 		// full lists the step's fields. Its changes leave files_edited out,
-		// as PROTOCOL.md always has, so the descriptions of
+		// as the protocol reference always has, so the descriptions of
 		// changes.files_edited and run_changes.files_edited are not shown.
 		full: Step{
 			Event: "step", Step: "check", LoopPath: "l", Status: "failed", Loops: 2, Accepted: &accepted,
