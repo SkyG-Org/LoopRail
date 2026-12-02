@@ -14,7 +14,12 @@ import (
 
 // Tool is one MCP tool, with the arguments its handler reads.
 type Tool struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// Summary is the one sentence the server sends as the tool's
+	// description.
+	Summary string   `json:"summary"`
+	Details []string `json:"details,omitempty"`
+	// Description is the summary followed by the details, for the docs.
 	Description string `json:"description"`
 	Example     string `json:"example,omitempty"`
 	Args        []Arg  `json:"args,omitempty"`
@@ -41,92 +46,169 @@ type State struct {
 }
 
 type toolSpec struct {
-	desc    string
+	summary string
+	details []string
 	example string
 	in      any
 	add     func(s *mcp.Server, h *handlers, name, desc string)
 }
 
+// description is the summary followed by the details, the text the docs
+// show; the server sends only the summary.
+func (t toolSpec) description() string {
+	return strings.Join(append([]string{t.summary}, t.details...), " ")
+}
+
 // toolSpecs is the tool list New registers and Catalog documents. The
-// arguments come from the handler input, so a new field shows up here.
+// arguments come from the handler input, so a new field shows up here. What
+// an argument means is said once, in its jsonschema tag.
 func toolSpecs() []toolSpec {
 	return []toolSpec{
-		{"Load a looprail file and every looprail it runs, and list what is wrong with each, naming the field. The same as looprail validate.",
+		{"Load a looprail and every looprail it runs, and list what is wrong with each, naming the field.",
+			[]string{"The same as looprail validate."},
 			`{"file":".agents/looprails/release.toml"}`, validateIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.validate)
 			}},
-		{"List the looprails in .agents/looprails of the project and of the home directory, with their inputs. The same as looprail list.",
+		{"List the looprails in .agents/looprails of the project and of the home directory, with their inputs.",
+			[]string{"The same as looprail list."},
 			`{"scope":"all"}`, listIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.list)
 			}},
-		{"Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and status (full unless detail says brief or normal): the steps to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema. A progressToken gets progress notifications while it waits.",
+		{"Start a run of a looprail, wait a few seconds for its first change, and answer with its run_id and status.",
+			[]string{
+				"The status holds the steps to show the user, what the run waits for, and the call to make next.",
+				"It never waits for the run to finish: the run goes on after the answer.",
+				"When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema.",
+				"A client that sends a progressToken gets progress notifications while it waits.",
+			},
 			`{"file":".agents/looprails/release.toml","inputs":{"version":"1.4.0"},"wait_seconds":5}`, startIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.start)
 			}},
 		{"Continue a cancelled, failed or interrupted run from its checkpoint, in its own run folder.",
+			nil,
 			`{"run_id":"release-3f9a01c2"}`, resumeIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.resume)
 			}},
 		{"Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it.",
+			nil,
 			`{"run_id":"release-3f9a01c2"}`, cancelIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.cancel)
 			}},
-		{"Report a run by run_id, or list the runs, one line each. detail is brief, normal or full (the default); since, the cursor an earlier answer ended with, gives only what changed. wait_seconds waits for a change (60 to 120 while a run goes), wait_for for which. The guide has the rest.",
+		{"Report one run, or every run the server knows, and the call to make next.",
+			[]string{
+				"With no run_id it lists the runs, one line each.",
+				"A foreign run, which another process runs, such as looprail run --detach, is only reported: only that process can answer, cancel or resume it.",
+				"The answer starts with \"## Show the user\", the part to show the user after each call, and ends with \"## Next\", the one call to make next.",
+				"Its last block holds the line looprail-run: <id> <state> <done>/<total> and the run's cursor, which since takes.",
+				"With step, it also lists the files that step read and edited and the commands it ran.",
+				"A client that sends a progressToken gets progress notifications while it waits, and the guide has the rest.",
+			},
 			`{"run_id":"release-3f9a01c2","detail":"brief","wait_for":"step","wait_seconds":120}`, statusIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.status)
 			}},
-		{"Report a run's events as JSON, oldest first, with its static inputs and status: with after, the cursor an earlier answer gave, the events after it, else the last ones. Its cursor is the number of the last event it gives, and dropped counts the events after the cursor the server no longer keeps.",
+		{"Report a run's events as JSON, oldest first, with its static inputs and status.",
+			[]string{
+				"Its cursor is the number of the last event it gives, which after takes on the next call.",
+				"dropped counts the events after the cursor that the server no longer keeps.",
+			},
 			`{"run_id":"release-3f9a01c2","after":120,"limit":50}`, eventsIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.events)
 			}},
-		{"Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step, or finish or close for the operator's question of the turns it has queued once the run ended), text or both for a question (id names the question), or continue for a checkpoint. A step's agent's question also takes values in its kind's shape (a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form), files, which are copied into the run folder, or the action decline, which leaves the answer to the agent; an answer the run refuses, as values of the wrong shape, is an error that says why, and the question still waits. A client that sends only text or action still answers a text, confirm or choice question. A question the operator responded to carries its recommended answer, and an agent's question its proposal, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.",
+		{"Answer a run's pending request: its input form, a question, or a checkpoint.",
+			[]string{
+				"An answer the run refuses, such as values of the wrong shape, is an error that says why, and the question still waits.",
+				"A client that sends only text or action still answers a text, confirm or choice question.",
+				"A question the operator responded to carries its recommended answer, and an agent's question its proposal.",
+				"The status gives the call that answers with that answer or proposal, and only a person decides to make it.",
+			},
 			`{"run_id":"release-3f9a01c2","id":"q2","action":"skip"}`, provideIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.provide)
 			}},
-		{"Ask the operator of a running or ended run a question, such as what is going on, and answer with what it says. The run's looprail must enable an operator. While the run goes, its own operator answers in its live session, after the turn it is taking; once it ended, the operator is opened on the run folder for the answer. The answer is also written to operator/answers/<n>.md in the run folder. The operator only answers: it never answers the run's questions, cancels or resumes on its own.",
+		{"Ask the operator of a running or ended run something, such as what is going on, and answer with what it says.",
+			[]string{
+				"The run's looprail must enable an operator.",
+				"While the run goes, its own operator answers in its live session, after the turn it is taking.",
+				"Once the run ended, the operator is opened on the run folder for the answer.",
+				"The answer is also written to operator/answers/<n>.md in the run folder.",
+				"The operator only answers: it never answers the run's questions, cancels or resumes on its own.",
+			},
 			`{"run_id":"release-3f9a01c2","question":"What is going on?"}`, askIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.askOperator)
 			}},
-		{"Have the operator of a run that ended look back at it, and answer with its reflection: a table per step (time, loops, retries, tokens), what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. It is refused while the run goes, and needs the run's looprail to enable an operator. The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run's log. It needs no git and opens no pull request; a change it proposes takes a new run, since a resume is refused once the file changed.",
+		{"Have the operator of a run that ended look back at it, and answer with its reflection.",
+			[]string{
+				"The reflection holds a table per step (time, loops, retries, tokens), what went well, what was slow or broke, and the fix steps worth keeping in the file.",
+				"It proposes changes to the looprail and its briefs as a diff, and such a change takes a new run, since a resume is refused once the file changed.",
+				"It is refused while the run goes, and needs the run's looprail to enable an operator.",
+				"The reflection is also written to operator/reflection.md, and operator.reflect is recorded in the run's log.",
+				"It needs no git and opens no pull request.",
+			},
 			`{"run_id":"release-3f9a01c2"}`, runIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.reflect)
 			}},
-		{"Show the active runs, the steps of each kind (agent, shell, mcp, api) running in your home against their kind limits, and per limit key the slots in use and waiting, summed and per run, with each run's own max_parallel.",
+		{"Show the active runs, the steps of each kind running in your home against their kind limits, and the limit slots the runs hold.",
+			[]string{
+				"The kinds are agent, shell, mcp and api.",
+				"Per limit key it gives the slots in use and waiting, summed and per run, with each run's own max_parallel.",
+			},
 			"", struct{}{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.capacity)
 			}},
-		{"Return the looprail file format, one page at a time. With no page, the index: what a looprail is, a first looprail, and every page with the value of page that returns it and its resource. With page, that page, such as kinds/api or rules/steps, the same text as the resource " + SpecURI + "/<page>; the index is the resource " + SpecURI + ". A page that does not exist is an error that lists the pages.",
+		{"Return the looprail file format, its index or one of its pages.",
+			[]string{
+				"The index says what a looprail is, shows a first looprail, and names every page with the value of page that returns it and its resource.",
+				"The index is the resource " + SpecURI + ", and each page the same text as the resource " + SpecURI + "/<page>.",
+				"A page that does not exist is an error that lists the pages.",
+			},
 			`{"page":"kinds/api"}`, specIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.spec)
 			}},
 		{"Return the guide to running, writing, updating, stopping and resuming looprails, the same text as the resource " + GuideURI + ".",
+			nil,
 			"", struct{}{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.guide)
 			}},
-		{"Return the migration guides that move a looprail file to the spec this looprail reads. With file, every guide from the spec_version the file declares, in order, after what the plan of that file says: each file it reaches with its counts, the automatic steps migrate_looprail makes, and each place left by hand with its line and guide step. It does not load the file, so it works on one that does not load. With from, and to (the spec this looprail reads by default), the guides between those versions. With nothing, the index of guides. Each guide is the resource " + SpecURI + "/migrations/<version>. The answer ends with the call to make next.",
+		{"Return the migration guides that move a looprail onto the spec this looprail reads.",
+			[]string{
+				"With file, the guides follow that file's plan: each file it reaches with its counts, the automatic steps migrate_looprail makes, and each place left by hand with its line and guide step.",
+				"It does not load the file, so it works on one that does not load.",
+				"With from and to, it gives the guides between those versions, and with nothing, the index of guides.",
+				"Each guide is the resource " + SpecURI + "/migrations/<version>.",
+				"The answer ends with the call to make next.",
+			},
 			`{"file":".agents/looprails/release.toml"}`, migrationIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.migration)
 			}},
-		{"Move a looprail file of an older spec major, and every looprail it runs, to the spec this looprail reads, by the automatic steps of the migration guides. A file is only rewritten when write is true, so ask the user first: without write it answers with each file's diff and the places left by hand, and changes nothing. With write true it writes each file whole or not at all, and answers with what changed, the copy kept of a file git does not track (<file>.<version>.bak), what is left by hand with its line and guide step, and the call to make next, validate_looprail.",
+		{"Move a looprail of an older spec major, and every looprail it runs, onto the spec this looprail reads, by the automatic steps of the migration guides.",
+			[]string{
+				"The answer gives each file's diff, or what changed once written, and each place left by hand with its line and guide step.",
+				"Writing keeps a copy of a file git does not track, as <file>.<version>.bak.",
+				"After a write, the call to make next is validate_looprail.",
+			},
 			`{"file":".agents/looprails/release.toml","write":false}`, migrateIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.migrateFile)
 			}},
-		{"Return the looprail command line as JSON, the same as looprail help --json: each command's arguments, flags, exit codes and the JSON Schema of its --json output. With command, such as run or runs resume, only that command; a command that does not exist is an error that lists the commands. Every command is the resource " + CLIURI + ".",
+		{"Return the looprail CLI as JSON, the same as looprail help --json prints.",
+			[]string{
+				"It gives each command's arguments, flags, exit codes and the JSON Schema of its --json output.",
+				"A command that does not exist is an error that lists the commands.",
+				"Every command is the resource " + CLIURI + ".",
+			},
 			`{"command":"runs resume"}`, cliIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.cli)
@@ -186,7 +268,7 @@ func Catalog() ([]Tool, error) {
 				return nil, fmt.Errorf("mcp: %s example: %w", toolNames[i], err)
 			}
 		}
-		out[i] = Tool{Name: toolNames[i], Description: spec.desc, Example: spec.example, Args: args}
+		out[i] = Tool{Name: toolNames[i], Summary: spec.summary, Details: spec.details, Description: spec.description(), Example: spec.example, Args: args}
 	}
 	return out, nil
 }
