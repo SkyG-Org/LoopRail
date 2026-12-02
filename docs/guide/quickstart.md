@@ -126,10 +126,10 @@ The [stdio protocol](../reference/protocol/README.md) lists every event and repl
 | To                                    | Read                                                                         |
 | ------------------------------------- | ---------------------------------------------------------------------------- |
 | See a coder, checks and a review loop | [Worked examples](examples.md)                                               |
-| Write your own looprail               | [The format](../spec/README.md)                                                 |
-| Name agents and fall back on a limit  | [Named agents](../spec/agents.md#named-agents)                                  |
-| Time out and retry a command          | [Timeouts and retries](../spec/failure.md#timeouts-and-retries)                 |
-| Keep values across steps              | [State](../spec/state.md)                                                       |
+| Write your own looprail               | [The format](../LRPS/README.md)                                                 |
+| Name agents and fall back on a limit  | [Named agents](../LRPS/agents.md#named-agents)                                  |
+| Time out and retry a command          | [Timeouts and retries](../LRPS/failure.md#timeouts-and-retries)                 |
+| Keep values across steps              | [State](../LRPS/state.md)                                                       |
 | Have an agent watch the run           | [The operator](operator.md)                                                  |
 | Watch and answer a run in a browser   | [In a browser](running.md#in-a-browser)                                      |
 | Let an agent run looprails            | [Let an agent run looprails](looprail-install.md#let-an-agent-run-looprails) |

@@ -1,6 +1,6 @@
 # The State view
 
-This page covers what the live page, `run --web` and `status --web`, shows of a run's [run state](glossary.md#run-state): the State view, the chips on the Line and the State part of In and out. [`render`](../cli.md#render)'s page shows the same of a file's state, as a run that has not changed it yet. The state itself is in [State](../spec/state.md), the page in [In a browser](running.md#in-a-browser), and the files and events that carry it in [The run folder](run-folder.md) and [the stdio protocol](../reference/protocol/README.md#events).
+This page covers what the live page, `run --web` and `status --web`, shows of a run's [run state](glossary.md#run-state): the State view, the chips on the Line and the State part of In and out. [`render`](../cli.md#render)'s page shows the same of a file's state, as a run that has not changed it yet. The state itself is in [State](../LRPS/state.md), the page in [In a browser](running.md#in-a-browser), and the files and events that carry it in [The run folder](run-folder.md) and [the `state` event](../reference/protocol/events/state.md).
 
 ## Where it shows
 
@@ -17,7 +17,7 @@ For the run you pick, each entry shows:
 
 | Part | Holds |
 | ---- | ----- |
-| Schema and value | The entry's type, from its [schema](../spec/types.md), and its value now. |
+| Schema and value | The entry's type, from its [schema](../LRPS/types.md), and its value now. |
 | Writes, references | The steps that change it and the steps that read it. |
 | Changes | Each change a step made to it: the step, `set` or `append`, and when. |
 | History | How its value changed over the run. |

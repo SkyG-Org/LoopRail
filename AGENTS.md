@@ -25,5 +25,5 @@ Load the skill for the job before you start it.
 
 `check format`, `std`, `mcp`, `acp`, `shell` and `generated` exercise the format and load rules, the protocols, the opaque harness argv and the shell environment contracts. Passing them does not prove backwards compatibility. Review an intentional contract change explicitly.
 
-- Any change to the looprail file format, as [LRP-0000](docs/spec/proposals/0000.md) defines it, needs an LRP that specifies it before anything is implemented. With no LRP for it, implement nothing: stop and ask the human for help.
+- Any change to the looprail file format, as [LRP-0000](docs/LRPS/proposals/0000.md) defines it, needs an LRP that specifies it before anything is implemented. With no LRP for it, implement nothing: stop and ask the human for help.
 - A change to how looprail implements the format needs no LRP: the CLI, the front ends (`--std`, MCP, the terminal and the web page), the run folder, logs, events, telemetry, scheduling, process control and the operator's internals. Keep an LRP's text to what an author writes and observes, as LRP-0000 says.
