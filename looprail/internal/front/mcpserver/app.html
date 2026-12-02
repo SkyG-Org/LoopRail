@@ -177,7 +177,7 @@ async function renderRuns() {
     runs.length ? el("table", {}, el("tr", {}, el("th", {}, "Run"), el("th", {}, "Looprail"), el("th", {}, "State"), el("th", {}, "Started")),
       runs.slice().reverse().map((r) => el("tr", {},
         el("td", {}, el("a", { onclick: () => { runID = r.run_id; view = "run"; refresh(); } }, r.run_id)),
-        el("td", {}, r.loop || ""), el("td", { class: "state " + r.state }, r.state), el("td", {}, new Date(r.started).toLocaleString()))))
+        el("td", {}, r.looprail || r.loop || ""), el("td", { class: "state " + r.state }, r.state), el("td", {}, new Date(r.started).toLocaleString()))))
       : el("p", { class: "muted" }, "No runs yet."),
   ];
 }
