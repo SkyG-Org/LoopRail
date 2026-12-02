@@ -47,6 +47,6 @@ A step of any kind may put its outputs into the state when it ends, with `state_
 - State belongs to the file that declares it. A looprail a looprail step runs has its own, from its own `[state]` and defaults, and so does each run of a for_each looprail step. A child reads none of its parent's.
 - An entry of [`[outputs]`](#looprail-outputs) may take its `from` from the state, `{{ state.<name> }}`. That output has the state's type, holds the value the run ended with, and always has a value. That is how a parent reads a child's state.
 
-The load rules of the table are in [Rules for run state](#rules-for-run-state), and those of its references in [Rules for references](#rules-for-references).
+The load rules of the table are in [Rules for run state](#rules-for-run-state), [Rules for what `state_update` names](#rules-for-what-state_update-names) and [Rules for the types `state_update` puts](#rules-for-the-types-state_update-puts), and those of its references in [Rules for references](#rules-for-references).
 
 {% lrps 29 32 %}
