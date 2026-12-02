@@ -1,6 +1,6 @@
-// Package guidedoc writes the human-readable protocol and MCP pages, the
-// tables of the telemetry page, and the interactive looprail guide, from the
-// code that speaks them.
+// Package guidedoc writes the reference pages of docs/reference, for the MCP
+// tools, the --std protocol and telemetry, and the interactive looprail
+// guide, from the code that speaks them.
 package guidedoc
 
 import (
@@ -21,14 +21,11 @@ import (
 )
 
 const (
-	protocolFile = "PROTOCOL.md"
-	mcpFile      = "MCP.md"
-	telemetryMD  = "../docs/telemetry.md"
-	pageFile     = "../docs/looprail.html"
-	installFile  = "../docs/guide/looprail-install.md"
-	iconFile     = "../assets/looprails.svg"
-	examplesDir  = "../docs/examples"
-	picturesDir  = "../assets/diagrams"
+	PageFile    = "../docs/looprail.html"
+	installFile = "../docs/guide/looprail-install.md"
+	iconFile    = "../assets/looprails.svg"
+	examplesDir = "../docs/examples"
+	picturesDir = "../assets/diagrams"
 )
 
 // shownFiles are the hand-written Markdown files that show a file of
@@ -36,27 +33,23 @@ const (
 // differ.
 var shownFiles = []string{"../README.md", "../docs/guide/examples.md"}
 
-// Write regenerates the protocol, MCP and telemetry tables and the
-// interactive guide. The guide, docs/looprail.html, is not committed: the
-// site's build makes it too.
+// Generate is every file the generator writes from this package: the
+// committed files, keyed as Files keys them, and the interactive guide,
+// which WritePage writes. The caller writes the files, and removes any other
+// file of ReferenceDir.
 // Run it from the module root, looprail/.
-func Write() error {
+func Generate() (map[string][]byte, []byte, error) {
 	g, err := build()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	for path, data := range g.files() {
-		if err := put(path, data); err != nil {
-			return err
-		}
-	}
-	return put(pageFile, g.page)
+	return g.files(), g.page, nil
 }
 
-// Files is what Write would write that is committed, keyed by the path
-// relative to the module root, looprail/: the protocol, MCP and telemetry
-// pages, and the Markdown files that show the examples. The guide is left
-// out; Page makes it.
+// Files is what is committed of what Generate makes, keyed by the path
+// relative to the module root, looprail/: every page of ReferenceDir, and
+// the Markdown files that show the examples. The guide is left out; Page
+// makes it.
 func Files() (map[string][]byte, error) {
 	g, err := build()
 	if err != nil {
@@ -83,19 +76,24 @@ func WritePage() error {
 	if err != nil {
 		return err
 	}
-	return put(pageFile, page)
+	return put(PageFile, page)
 }
 
-// generated is what build makes: the filled Markdown files and the page.
+// generated is what build makes: the reference pages, the Markdown files
+// that show the examples, and the page.
 type generated struct {
-	protocol, mcp, telemetry, page []byte
+	reference map[string][]byte
 	// shown are the shownFiles, with the example files they show filled in.
 	shown map[string][]byte
+	page  []byte
 }
 
 // files are the committed files of g, keyed as Files keys them.
 func (g generated) files() map[string][]byte {
-	out := map[string][]byte{protocolFile: g.protocol, mcpFile: g.mcp, telemetryMD: g.telemetry}
+	out := map[string][]byte{}
+	for path, data := range g.reference {
+		out[path] = data
+	}
 	for path, data := range g.shown {
 		out[path] = data
 	}
@@ -112,20 +110,7 @@ func build() (generated, error) {
 	if err != nil {
 		return g, err
 	}
-	g.protocol, err = filled(protocolFile, "events", eventsTable(proto, "event"), "replies", eventsTable(proto, "reply"))
-	if err != nil {
-		return g, err
-	}
-	g.mcp, err = filled(mcpFile, "tools", toolsTable(tools), "states", statesTable(mcpserver.States()))
-	if err != nil {
-		return g, err
-	}
-	events, err := telemetryEventsTable()
-	if err != nil {
-		return g, err
-	}
-	g.telemetry, err = filled(telemetryMD, "events", events, "errors", telemetryErrorsTable())
-	if err != nil {
+	if g.reference, err = referencePages(tools, mcpserver.States(), proto); err != nil {
 		return g, err
 	}
 	if err := loadExamples(); err != nil {
@@ -141,9 +126,10 @@ func build() (generated, error) {
 	return g, err
 }
 
-// files is where each Markdown file sits on the page, so a link between them
-// becomes an anchor. Each page of the spec is a section of the format.
-var files = func() map[string]lrinfo.File {
+// pageFiles is where each Markdown file sits on the page, so a link between
+// them becomes an anchor. Each page of the spec is a section of the format,
+// and each reference page of a tool, an event or a reply is its card.
+func pageFiles(tools []mcpserver.Tool, proto []events.Message) map[string]lrinfo.File {
 	out := map[string]lrinfo.File{
 		"README.md":           {Home: "summary"},
 		"quickstart.md":       {Home: "quickstart", Prefix: "quickstart-"},
@@ -158,8 +144,17 @@ var files = func() map[string]lrinfo.File {
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
 		"agent-setup.md":      {Home: "agent-setup", Prefix: "agent-setup-"},
 		"notifications.md":    {Home: "notifications", Prefix: "notifications-"},
-		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
-		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
+		"mcp/README.md":       {Home: "mcp", Prefix: "mcp-"},
+		"protocol/README.md":  {Home: "protocol", Prefix: "protocol-"},
+	}
+	// A tool's page is keyed under mcp/, and a line's under events/ or
+	// replies/, which both a link from docs/guide/ and one from the
+	// protocol's index end with.
+	for _, t := range tools {
+		out["mcp/"+t.Name+".md"] = lrinfo.File{Home: "tool-" + t.Name, Prefix: "tool-" + t.Name + "-"}
+	}
+	for _, m := range proto {
+		out[strings.TrimPrefix(messagePath(m), "protocol/")] = lrinfo.File{Home: m.Direction + "-" + m.Name, Prefix: m.Direction + "-" + m.Name + "-"}
 	}
 	// A spec page is keyed under the last folder of its path, spec/, which
 	// both docs/spec/ from README.md and ../spec/ from docs/guide/ end with.
@@ -172,7 +167,7 @@ var files = func() map[string]lrinfo.File {
 		out[specKey+p.Path] = lrinfo.File{Home: home, Prefix: "format-"}
 	}
 	return out
-}()
+}
 
 // usageFiles are the hand-written guides whose sections the page shows.
 var usageFiles = []string{"../README.md", "../docs/guide/running.md", "../docs/guide/run-control.md", "../docs/guide/web-server.md", "../docs/guide/operator.md", "../docs/guide/run-folder.md", "../docs/cli.md"}
@@ -262,6 +257,7 @@ func pageBytes(proto []events.Message, tools []mcpserver.Tool, g generated) ([]b
 	if err != nil {
 		return nil, err
 	}
+	files := pageFiles(tools, proto)
 
 	var usageBlocks []lrinfo.Block
 	byID := map[string]lrinfo.Block{}
@@ -337,7 +333,11 @@ func pageBytes(proto []events.Message, tools []mcpserver.Tool, g generated) ([]b
 		"tools":  toolCards(tools),
 		"states": stateRows(mcpserver.States()),
 	}}
-	mcpIntro, mcpBlocks := mcpMD.Sections(slotted(stripTitle(string(g.mcp)), "tools", "states"))
+	mcpText, err := fill("mcp.md.tmpl", map[string]string{"Tools": lrinfo.Slot("tools"), "States": lrinfo.Slot("states")})
+	if err != nil {
+		return nil, err
+	}
+	mcpIntro, mcpBlocks := mcpMD.Sections(stripTitle(mcpText))
 	for i := range mcpBlocks {
 		if mcpBlocks[i].ID == "mcp-tools" {
 			for _, t := range tools {
@@ -351,7 +351,11 @@ func pageBytes(proto []events.Message, tools []mcpserver.Tool, g generated) ([]b
 		"events":  messageCards(proto, "event"),
 		"replies": messageCards(proto, "reply"),
 	}}
-	protoIntro, protoBlocks := protoMD.Sections(slotted(stripTitle(string(g.protocol)), "events", "replies"))
+	protoText, err := fill("protocol.md.tmpl", map[string]string{"Events": lrinfo.Slot("events"), "Replies": lrinfo.Slot("replies")})
+	if err != nil {
+		return nil, err
+	}
+	protoIntro, protoBlocks := protoMD.Sections(stripTitle(protoText))
 	for i := range protoBlocks {
 		dir := strings.TrimSuffix(strings.TrimPrefix(protoBlocks[i].ID, "protocol-"), "s")
 		if dir == "replie" {
@@ -496,47 +500,42 @@ func checkAnchors(page string) error {
 	return nil
 }
 
-// slotted puts a slot where each generated table of a Markdown file is, so
-// the page shows the same data as cards.
-func slotted(s string, names ...string) string {
-	for _, name := range names {
-		begin := "<!-- BEGIN generated " + name + " -->"
-		end := "<!-- END generated " + name + " -->"
-		head, rest, ok := strings.Cut(s, begin)
-		if !ok {
-			continue
-		}
-		_, tail, ok := strings.Cut(rest, end)
-		if !ok {
-			continue
-		}
-		s = head + "\n" + lrinfo.Slot(name) + "\n" + tail
-	}
-	return s
-}
-
 var text = lrinfo.MD{}
 
-func index(prefix string, names, whats []string) string {
+func index(prefix string, names, summaries []string) string {
 	var b strings.Builder
 	b.WriteString("<div class=\"index\">\n")
 	for i, name := range names {
-		fmt.Fprintf(&b, "<a href=\"#%s%s\"><code>%s</code><span>%s</span></a>\n", prefix, lrinfo.Esc(name), lrinfo.Esc(name), lrinfo.Esc(oneLine(whats[i])))
+		fmt.Fprintf(&b, "<a href=\"#%s%s\"><code>%s</code><span>%s</span></a>\n", prefix, lrinfo.Esc(name), lrinfo.Esc(name), lrinfo.Esc(summaries[i]))
 	}
 	b.WriteString("</div>\n")
 	return b.String()
 }
 
+// prose is a card's summary and its details, as a paragraph and a list.
+func prose(summary string, details []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "<p>%s</p>\n", text.Inline(summary))
+	if len(details) > 0 {
+		b.WriteString("<ul>\n")
+		for _, d := range details {
+			fmt.Fprintf(&b, "<li>%s</li>\n", text.Inline(d))
+		}
+		b.WriteString("</ul>\n")
+	}
+	return b.String()
+}
+
 func toolCards(tools []mcpserver.Tool) string {
 	var b strings.Builder
-	names, whats := make([]string, len(tools)), make([]string, len(tools))
+	names, summaries := make([]string, len(tools)), make([]string, len(tools))
 	for i, t := range tools {
-		names[i], whats[i] = t.Name, t.Description
+		names[i], summaries[i] = t.Name, t.Summary
 	}
-	b.WriteString(index("tool-", names, whats))
+	b.WriteString(index("tool-", names, summaries))
 	for _, t := range tools {
-		fmt.Fprintf(&b, "<article class=\"card\" id=\"tool-%s\" data-kind=\"MCP tool\" data-name=\"%s\">\n<header><h3>%s</h3><span class=\"badge mcp\">MCP tool</span></header>\n<div class=\"body\">\n<p>%s</p>\n",
-			lrinfo.Esc(t.Name), lrinfo.Esc(t.Name), lrinfo.Esc(t.Name), text.Inline(t.Description))
+		fmt.Fprintf(&b, "<article class=\"card\" id=\"tool-%s\" data-kind=\"MCP tool\" data-name=\"%s\">\n<header><h3>%s</h3><span class=\"badge mcp\">MCP tool</span></header>\n<div class=\"body\">\n%s",
+			lrinfo.Esc(t.Name), lrinfo.Esc(t.Name), lrinfo.Esc(t.Name), prose(t.Summary, t.Details))
 		if len(t.Args) == 0 {
 			b.WriteString("<p class=\"note\">Takes no arguments.</p>\n")
 		} else {
@@ -575,19 +574,19 @@ func messageCards(msgs []events.Message, dir string) string {
 		kind, flow = "Reply", "you write it to stdin"
 	}
 	var b strings.Builder
-	var names, whats []string
+	var names, summaries []string
 	for _, m := range msgs {
 		if m.Direction == dir {
-			names, whats = append(names, m.Name), append(whats, m.When)
+			names, summaries = append(names, m.Name), append(summaries, m.Summary)
 		}
 	}
-	b.WriteString(index(dir+"-", names, whats))
+	b.WriteString(index(dir+"-", names, summaries))
 	for _, m := range msgs {
 		if m.Direction != dir {
 			continue
 		}
-		fmt.Fprintf(&b, "<article class=\"card\" id=\"%s-%s\" data-kind=\"%s\" data-name=\"%s\">\n<header><h3>%s</h3><span class=\"also\">%s</span><span class=\"badge %s\">%s</span></header>\n<div class=\"body\">\n<p>%s</p>\n",
-			dir, lrinfo.Esc(m.Name), kind, lrinfo.Esc(m.Name), lrinfo.Esc(m.Name), flow, dir, kind, text.Inline(m.When))
+		fmt.Fprintf(&b, "<article class=\"card\" id=\"%s-%s\" data-kind=\"%s\" data-name=\"%s\">\n<header><h3>%s</h3><span class=\"also\">%s</span><span class=\"badge %s\">%s</span></header>\n<div class=\"body\">\n%s",
+			dir, lrinfo.Esc(m.Name), kind, lrinfo.Esc(m.Name), lrinfo.Esc(m.Name), flow, dir, kind, prose(m.Summary, m.Details))
 		fmt.Fprintf(&b, "%s%s%s\n", lrinfo.CodeOpen("json"), lrinfo.Esc(m.Example), lrinfo.CodeClose("json"))
 		fields := "fields"
 		if len(m.Fields) == 1 {
@@ -612,110 +611,6 @@ func stripTitle(s string) string {
 	}
 	_, rest, _ := strings.Cut(s, "\n")
 	return rest
-}
-
-func filled(path string, parts ...string) ([]byte, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	s := string(b)
-	if len(parts)%2 != 0 {
-		return nil, fmt.Errorf("fill %s: odd parts", path)
-	}
-	for i := 0; i < len(parts); i += 2 {
-		begin := "<!-- BEGIN generated " + parts[i] + " -->\n"
-		end := "<!-- END generated " + parts[i] + " -->"
-		head, rest, ok := strings.Cut(s, begin)
-		if !ok {
-			return nil, fmt.Errorf("%s has no %q marker", path, strings.TrimSpace(begin))
-		}
-		_, tail, ok := strings.Cut(rest, end)
-		if !ok {
-			return nil, fmt.Errorf("%s has no %q marker", path, end)
-		}
-		s = head + begin + parts[i+1] + end + tail
-	}
-	return []byte(s), nil
-}
-
-func eventsTable(msgs []events.Message, dir string) string {
-	var b strings.Builder
-	b.WriteString("| Name | When |\n| --- | --- |\n")
-	for _, m := range msgs {
-		if m.Direction != dir {
-			continue
-		}
-		fmt.Fprintf(&b, "| `%s` | %s |\n", m.Name, oneLine(m.When))
-	}
-	b.WriteString("\n")
-	for _, m := range msgs {
-		if m.Direction != dir {
-			continue
-		}
-		fmt.Fprintf(&b, "### `%s`\n\n%s\n\n```json\n%s\n```\n\n| Field | Type | What |\n| --- | --- | --- |\n", m.Name, m.When, m.Example)
-		for _, f := range m.Fields {
-			fmt.Fprintf(&b, "| `%s` | %s | %s |\n", f.Name, f.Type, f.Description)
-		}
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
-func toolsTable(tools []mcpserver.Tool) string {
-	var b strings.Builder
-	b.WriteString("| Tool | Arguments | Does |\n| --- | --- | --- |\n")
-	for _, t := range tools {
-		args := "none"
-		if len(t.Args) > 0 {
-			names := make([]string, len(t.Args))
-			for i, a := range t.Args {
-				names[i] = a.Name
-			}
-			args = "`" + strings.Join(names, "`, `") + "`"
-		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", t.Name, args, oneLine(t.Description))
-	}
-	b.WriteString("\n")
-	for _, t := range tools {
-		fmt.Fprintf(&b, "### `%s`\n\n", t.Name)
-		if oneLine(t.Description) != t.Description {
-			fmt.Fprintf(&b, "%s\n\n", t.Description)
-		}
-		if len(t.Args) > 0 {
-			b.WriteString("| Argument | Required | Type | What |\n| --- | --- | --- | --- |\n")
-			for _, a := range t.Args {
-				req := "no"
-				if a.Required {
-					req = "yes"
-				}
-				fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", a.Name, req, a.Type, a.What)
-			}
-			b.WriteString("\n")
-		}
-		if t.Example != "" {
-			fmt.Fprintf(&b, "```json\n%s\n```\n\n", t.Example)
-		}
-	}
-	return b.String()
-}
-
-func statesTable(states []mcpserver.State) string {
-	var b strings.Builder
-	b.WriteString("| State | Meaning |\n| --- | --- |\n")
-	for _, s := range states {
-		fmt.Fprintf(&b, "| `%s` | %s |\n", s.Name, s.Meaning)
-	}
-	b.WriteString("\n")
-	return b.String()
-}
-
-func oneLine(s string) string {
-	s = strings.ReplaceAll(s, "\n", " ")
-	if i := strings.Index(s, ". "); i > 0 && i < 180 {
-		return s[:i+1]
-	}
-	return s
 }
 
 func put(path string, data []byte) error {
