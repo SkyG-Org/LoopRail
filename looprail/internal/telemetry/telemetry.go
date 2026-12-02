@@ -34,6 +34,7 @@ const (
 
 const (
 	devVersion    = "dev"
+	devSuffix     = "-dev"
 	maxQueueBytes = 256 << 10
 	maxQueueLines = 2000
 	maxBodyBytes  = 256 << 10
@@ -83,7 +84,7 @@ func defaultTransport() http.RoundTripper {
 var std = newClient(os.Getpid(), defaultTransport())
 
 // SetVersion sets the binary's version. Telemetry stays off for dev,
-// empty and -dirty versions.
+// empty, -dev and -dirty versions.
 func SetVersion(v string) {
 	std.mu.Lock()
 	std.version = v

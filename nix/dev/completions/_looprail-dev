@@ -24,6 +24,7 @@ _looprail_dev() {
     'scope:scope a task into waves for plan-waves'
     'wave:list, report or close the tickets and waves of wave-tickets'
     'followup:merge the open follow-ups into grouped issues for merge-followups'
+    'release:check, build and publish a release from main for release'
     'scratch:print the checkout scratch folder for TMPDIR and GOTMPDIR'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
@@ -76,6 +77,7 @@ _looprail_dev() {
         pr) _arguments '1:action:(open merge scrap)' ;;
         scope) _arguments '1:action:(read print issues link)' ;;
         wave) _arguments '1:action:(report open close)' ;;
+        release) _arguments '1:action:(check docs build publish)' ;;
         followup)
           if [[ $words[2] == (check|items|close|report) ]]; then
             _arguments '--sha=[the origin/main commit the findings were verified against]:sha:' '1:action:(list check items close report)'

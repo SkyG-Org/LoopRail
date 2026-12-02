@@ -104,7 +104,8 @@ func (c *client) state() settings {
 
 func releaseVersion(v string) string {
 	v = strings.TrimSpace(v)
-	if v == "" || v == devVersion || strings.HasSuffix(v, "-dirty") {
+	core, _, _ := strings.Cut(v, "+")
+	if v == "" || v == devVersion || strings.HasSuffix(core, devSuffix) || strings.HasSuffix(v, "-dirty") {
 		return ""
 	}
 	return v

@@ -2,6 +2,8 @@ package render
 
 import (
 	"html"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -130,5 +132,17 @@ func TestRunFramesTellTheirState(t *testing.T) {
 				t.Errorf("%s frame %d is not on the live page alone", name, i)
 			}
 		}
+	}
+}
+
+// TestRepoFaviconIsThePages checks the repo's assets/favicon.svg, which a
+// GitHub release shows beside its name, is the favicon the pages use.
+func TestRepoFaviconIsThePages(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(siteRoot, "assets", "favicon.svg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != string(faviconSVG) {
+		t.Error("assets/favicon.svg is not the pages' favicon, internal/front/render/assets/favicon.svg")
 	}
 }
