@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
@@ -314,22 +315,32 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 		ctx, answers, stop = Supervised(ctx, answers, stderr, KillOwnGroup)
 		defer stop()
 	}
+	// The notifier reads the event lines as they are written, so it is one
+	// per run, sees no replay, and goes on whoever is attached.
+	nlog := &notifyLog{}
+	notifier := notify.Start(notify.Config{Settings: opts.Notify, Looprail: notify.LooprailName(opts.Path),
+		Since: time.Now(), Unattended: opts.Unattended, Log: nlog.line})
 	// An attached front end follows the run, its controls and its operator
 	// through the run, operator_work and operator_turn events.
-	front := std.New(answers, eventsOut{r.events}, std.WithRunEvents())
+	front := std.New(answers, eventsOut{w: r.events, notifier: notifier}, std.WithRunEvents())
 	out := &switched{w: stderr}
 	opts.claim = r.claim
 	opts.opened = func(dir string, log *logs.Log) {
 		r.opened(dir, out)
 		out.toLog(log)
+		nlog.open(log)
 	}
-	opts.closed = out.back
+	opts.closed = func() {
+		nlog.close()
+		out.back()
+	}
 	var ran Folder
 	code, end := Run(ctx, opts, looprail, front, out, out, &ran)
 	if s, ok := any(front).(stopper); ok && ran.Stopped(ctx) {
 		s.Stopped(ResumeCommand(ran))
 	}
 	front.Done(code, end, ran.Outputs)
+	notifier.Close()
 	r.close()
 	if gone() {
 		os.RemoveAll(start)
@@ -446,14 +457,57 @@ func (r *runnerState) close() {
 	}
 }
 
-// eventsOut writes each line std writes as one event line.
-type eventsOut struct{ w *rundir.EventsWriter }
+// eventsOut writes each line std writes as one event line, and hands it to
+// the notifier, which never blocks.
+type eventsOut struct {
+	w        *rundir.EventsWriter
+	notifier *notify.Notifier
+}
 
 func (e eventsOut) Write(p []byte) (int, error) {
 	if err := e.w.Write(p); err != nil {
 		return 0, err
 	}
+	e.notifier.Write(p)
 	return len(p), nil
+}
+
+// notifyLog writes the notifier's lines to the run's log, and nowhere else:
+// a run with no notification server prints nothing. What comes before the
+// log opens waits for it.
+type notifyLog struct {
+	mu      sync.Mutex
+	w       *logs.Writer
+	pending []string
+	closed  bool
+}
+
+func (l *notifyLog) line(text string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	switch {
+	case l.w != nil:
+		l.w.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindStderr, Text: text})
+	case !l.closed:
+		l.pending = append(l.pending, text)
+	}
+}
+
+func (l *notifyLog) open(log *logs.Log) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.w = log.Run(nil)
+	for _, text := range l.pending {
+		l.w.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindStderr, Text: text})
+	}
+	l.pending = nil
+}
+
+func (l *notifyLog) close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.w.Close()
+	l.w, l.closed = nil, true
 }
 
 // replies is the stream of reply lines std reads: those appended to the

@@ -218,6 +218,18 @@ var commandDetails = map[string]commandDetail{
 			{2, "The action or a flag was missing or wrong."},
 		},
 	},
+	"notify": {
+		arguments: []argument{
+			{name: "action", required: true, choices: []string{"on", "off", "detail", "status", "test"}, about: "on or off turns notifications on or off, detail on or off adds or takes away the first line of a question or an error, status says how they stand, and test sends a sample."},
+			{name: "value", about: "With on, the events: comma-separated event keys and the groups needs-input, error and done, with default, all and -key; the default events when left out. With detail, on or off."},
+		},
+		exits: []exitCode{
+			{0, "Done."},
+			{1, "It could not write its switch, or test sent nothing."},
+			{2, "The action, an event or a flag was missing or wrong."},
+		},
+		output: outputOf[notifyStatus],
+	},
 	"version": {exits: []exitCode{{0, "Printed."}}},
 }
 
