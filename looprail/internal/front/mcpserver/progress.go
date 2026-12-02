@@ -13,15 +13,15 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
-// wait is Supervisor.Status with wait. While it waits, a request that
+// wait is Supervisor.StatusUntil with wait. While it waits, a request that
 // carries a progress token gets a progress notification on each change of
 // the supervisor and every ProgressEvery, and one more with the answer's
 // status; none is sent after it returns.
-func (h *handlers) wait(ctx context.Context, req *mcp.CallToolRequest, id string, wait time.Duration) ([]supervisor.Status, error) {
+func (h *handlers) wait(ctx context.Context, req *mcp.CallToolRequest, id string, wait time.Duration, until supervisor.WaitFor) ([]supervisor.Status, error) {
 	sup := h.o.Supervisor
 	token := progressToken(req)
 	if token == nil || wait <= 0 {
-		return sup.Status(ctx, id, wait)
+		return sup.StatusUntil(ctx, id, wait, until)
 	}
 	p := &progress{ss: req.Session, token: token}
 	wctx, stop := context.WithCancel(ctx)
@@ -30,7 +30,7 @@ func (h *handlers) wait(ctx context.Context, req *mcp.CallToolRequest, id string
 		defer close(done)
 		h.reportProgress(wctx, p, id)
 	}()
-	all, err := sup.Status(ctx, id, wait)
+	all, err := sup.StatusUntil(ctx, id, wait, until)
 	stop()
 	<-done
 	if err == nil {

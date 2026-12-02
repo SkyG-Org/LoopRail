@@ -61,7 +61,7 @@ func toolSpecs() []toolSpec {
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.list)
 			}},
-		{"Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and full status: the steps table to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema. A progressToken gets progress notifications while it waits.",
+		{"Start a run of a looprail file, wait up to wait_seconds (5 by default) for its first change, and answer with its run_id and status (full unless detail says brief or normal): the steps to show the user, what it waits for, and the call to make next. When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema. A progressToken gets progress notifications while it waits.",
 			`{"file":".agents/looprails/release.toml","inputs":{"version":"1.4.0"},"wait_seconds":5}`, startIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.start)
@@ -72,14 +72,19 @@ func toolSpecs() []toolSpec {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.resume)
 			}},
 		{"Stop a run: interrupt its process and everything it started, and keep its checkpoint so resume_looprail can continue it.",
-			`{"run_id":"release-3f9a01c2"}`, runIn{},
+			`{"run_id":"release-3f9a01c2"}`, cancelIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.cancel)
 			}},
-		{"Report a run, by its id or the path of its run folder, or every run the server owns and every live or interrupted run found in the project's runs folder, including a run another process started (looprail run --detach, another server), which it only reports, marked as run by that process: under Show the user its state, after the run's title once a person or its operator set one, a person's winning, steps table (with the operator's note on each step's line), tokens spent and changes (lines added and removed, files read), the run's outputs once it ended, by name with each value whole, a failed run's those of its passed steps, with step and run_id the files that step read and edited and the commands it ran (each list capped at 200, with how many it left out), then its pending requests (a failed step's with its full error, its explanation, the end of its output, its log, the agent's reply to an ask, the operator's response with any fix step's full command or brief, and the choices it offers; a step's agent's question with its kind, its options or its form's schema, its default, its attachments by path, size and type, and the operator's proposal), details such as the last output and last event time, and under Next the call to make next, and the one that gives the operator's recommended answer or proposal. wait_seconds (5 by default, 0 answers at once, at most 300) waits for a change when nothing needs an answer; use 60 to 120 while a run goes. A progressToken gets progress notifications while it waits.",
-			`{"run_id":"release-3f9a01c2","wait_seconds":120}`, statusIn{},
+		{"Report a run by run_id, or list the runs, one line each. detail is brief, normal or full (the default); since, the cursor an earlier answer ended with, gives only what changed. wait_seconds waits for a change (60 to 120 while a run goes), wait_for for which. The guide has the rest.",
+			`{"run_id":"release-3f9a01c2","detail":"brief","wait_for":"step","wait_seconds":120}`, statusIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.status)
+			}},
+		{"Report a run's events as JSON, oldest first, with its static inputs and status: with after, the cursor an earlier answer gave, the events after it, else the last ones. Its cursor is the number of the last event it gives, and dropped counts the events after the cursor the server no longer keeps.",
+			`{"run_id":"release-3f9a01c2","after":120,"limit":50}`, eventsIn{},
+			func(s *mcp.Server, h *handlers, name, desc string) {
+				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.events)
 			}},
 		{"Answer a run's pending request: inputs for its input form, action (one of the question's choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step, or finish or close for the operator's question of the turns it has queued once the run ended), text or both for a question (id names the question), or continue for a checkpoint. A step's agent's question also takes values in its kind's shape (a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form), files, which are copied into the run folder, or the action decline, which leaves the answer to the agent; an answer the run refuses, as values of the wrong shape, is an error that says why, and the question still waits. A client that sends only text or action still answers a text, confirm or choice question. A question the operator responded to carries its recommended answer, and an agent's question its proposal, and the status gives the call that answers with it; only a person decides to make it. With fix, text replaces the proposed command or brief.",
 			`{"run_id":"release-3f9a01c2","id":"q2","action":"skip"}`, provideIn{},
@@ -131,7 +136,7 @@ func toolSpecs() []toolSpec {
 
 var toolNames = []string{
 	"validate_looprail", "list_looprails", "start_looprail", "resume_looprail", "cancel_looprail",
-	"get_looprail_status", "provide_looprail_input", "ask_operator", "reflect", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
+	"get_looprail_status", EventsTool, "provide_looprail_input", "ask_operator", "reflect", "get_looprail_capacity", "get_looprail_file_spec", "get_looprail_guide",
 	"get_looprail_migration", "migrate_looprail", "get_looprail_cli",
 }
 

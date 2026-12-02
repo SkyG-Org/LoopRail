@@ -365,10 +365,10 @@ func TestMCPAliasErrorCountsUnderTheAliasKey(t *testing.T) {
 	}
 }
 
-// TestMCPEventsToolCountsUnderItsOwnNameOnlyWithUI checks the App UI's
-// events tool counts under its own name once a request's _meta turns the
-// UI layer on, and as unknown while it is off.
-func TestMCPEventsToolCountsUnderItsOwnNameOnlyWithUI(t *testing.T) {
+// TestMCPEventsToolCountsUnderItsOwnName checks the events tool, which the
+// App UI calls too, counts under its own name whether or not a request's
+// _meta turns the UI layer on.
+func TestMCPEventsToolCountsUnderItsOwnName(t *testing.T) {
 	uiMeta := mcp.Meta{metaClientCapabilities: map[string]any{
 		"extensions": map[string]any{UIExtension: map[string]any{"mimeTypes": []string{AppMIMEType}}},
 	}}
@@ -377,7 +377,7 @@ func TestMCPEventsToolCountsUnderItsOwnNameOnlyWithUI(t *testing.T) {
 		meta mcp.Meta
 		key  string
 	}{
-		{"off", nil, unknownKey},
+		{"off", nil, EventsTool},
 		{"on", uiMeta, EventsTool},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
