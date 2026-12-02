@@ -163,9 +163,13 @@ func TestRateLimitCoalescesPerGroup(t *testing.T) {
 	if got := fmt.Sprint(sink.keys()); got != want {
 		t.Errorf("sent\n%s\nwant\n%s", got, want)
 	}
+	d.take(Notification{Key: "done.failed", Group: GroupDone, Failed: "lint"})
+	if got := sink.sent[len(sink.sent)-1]; got.Key != "done.failed" || got.Count != 0 || got.Failed != "lint" {
+		t.Errorf("the run's end past the limit sent %v", sink.keys()[len(sink.keys())-1])
+	}
 	c.t = c.t.Add(rateWindow)
-	d.take(Notification{Key: "done.passed", Group: GroupDone})
-	if got := sink.keys(); got[len(got)-1] != "done.passed" {
+	d.take(Notification{Key: "step.item-failed", Group: GroupError})
+	if got := sink.keys(); got[len(got)-1] != "step.item-failed" {
 		t.Errorf("a new window sent %v", got[len(got)-1])
 	}
 }

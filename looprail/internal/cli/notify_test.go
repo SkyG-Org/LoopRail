@@ -220,6 +220,9 @@ func TestNotifyCommand(t *testing.T) {
 		out  string
 	}{
 		{[]string{"notify", "off"}, 0, "Notifications are off: this is a test binary.\n"},
+		{[]string{"notify", "on", "-done.passed"}, 0, ""},
+		{[]string{"notify", "on", "-done.passed,-step.failed"}, 0, ""},
+		{[]string{"notify", "on", "-nope"}, 2, ""},
 		{[]string{"notify", "on", "needs-input,-question.agent"}, 0, ""},
 		{[]string{"notify", "on", "nope"}, 2, ""},
 		{[]string{"notify", "detail", "on"}, 0, "Notification detail is on.\n"},
