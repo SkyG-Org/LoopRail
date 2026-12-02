@@ -30,9 +30,11 @@
 //                         them with nothing drawn.
 //   run()                 The run view: state, loop, title (the run's title
 //                         its operator set), dir, checkpoint, root (the
-//                         folder the run started in), exit,
-//                         verdict, resume, changes, outputs (the looprail's, by
-//                         name, once the run is over), inputs, pause (pausing
+//                         folder the run started in), exit, end (passed,
+//                         failed, cancelled or interrupted, once it is done
+//                         with an exit), verdict, resume, changes, outputs
+//                         (the looprail's, by name, once the run is over),
+//                         inputs, pause (pausing
 //                         or paused while a person has the run paused),
 //                         controls (whether the page may pause, resume and
 //                         kill the run), control_note and operator: the
@@ -56,6 +58,8 @@
 //   requests()            The open requests, in the order they arrived.
 //   limits()              The limits in use.
 //   over()                Whether the run ended or looprail left.
+//   end()                 How the run ended once it is over with an exit:
+//                         passed, failed, cancelled or interrupted, else ''.
 //   gone()                Whether looprail stopped serving the page: its
 //                         events, which stay open after the run ended,
 //                         dropped once it was over, or a post or a read
@@ -102,7 +106,9 @@
 //   answerAt(path, item)  Dispatches the cancellable looprail-answer on
 //                         document with { path, item }, for the script that
 //                         shows requests. Returns whether one took it.
-//   says(status)          The words the page shows for a status.
+//   says(status)          The words the page shows for a status: once the
+//                         run ended, not run for pending and stopped for
+//                         running.
 //   again(v)              Whether the step view v ran before the run it is
 //                         on, as the server heard: a run it keeps, one it
 //                         no longer keeps, or one a send-back cut short. A
@@ -195,10 +201,11 @@
   // stat groups.
   var bar = null, pill = null, text = null, clock = null, freshness = null, gauges = null, stats = null;
   // favicon is the tab's icon link and bot the icon it was served with;
-  // ran is whether a run event came. playing names what the icon steps
-  // through, from when, with the timer that steps it next and when that
-  // is due; still is the reduced-motion query.
-  var favicon = null, bot = '', ran = false;
+  // ran is whether a run event came, and watched whether one said the run
+  // was not done yet, so the page sees it end. playing names what the icon
+  // steps through, from when, with the timer that steps it next and when
+  // that is due; still is the reduced-motion query.
+  var favicon = null, bot = '', ran = false, watched = false;
   var playing = '', playFrom = 0, playTimer = 0, playDue = 0, still = null;
   // PLAYS is how the animated icons step while the tab shows, in frames a
   // second, and the frames a hidden tab steps through at 1 a second, made
@@ -226,7 +233,34 @@
 
   var label = { asking:'needs input', pending: 'waiting', running: 'running', passed: 'passed', failed: 'failed', skipped: 'skipped' };
   var order = ['running', 'failed', 'pending', 'passed', 'skipped'];
-  function says(status) { return label[status] || status; }
+
+  // ENDS are the ways a run ends: the mark that leads the tab's text, the
+  // words that start the run bar's, and the shape inside its icon's ring,
+  // one of its own for each, so no end rests on its colour.
+  var ENDS = {
+    passed: { mark: '✓', head: 'The run passed', shape: '<path d="M7 12.5l3.2 3.2L17 9"/>' },
+    failed: { mark: '✗', head: 'The run failed', shape: '<path d="M8 8l8 8M16 8l-8 8"/>' },
+    cancelled: { mark: '■', head: 'The run was cancelled', shape: '<rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="currentColor" stroke="none"/>' },
+    interrupted: { mark: '!', head: 'The run was interrupted', shape: '<path d="M12 6.5v6.5M12 16.9v.2"/>' }
+  };
+
+  // endOf is how the run ended, once it is over with an exit: the run
+  // view's end, else, from a server that sends none, passed for exit 0 and
+  // failed otherwise. It is '' while the run goes, and once looprail
+  // stopped following it with no exit.
+  function endOf() {
+    if (!over || run.exit == null) return '';
+    if (Object.prototype.hasOwnProperty.call(ENDS, run.end)) return run.end;
+    return run.exit === 0 ? 'passed' : 'failed';
+  }
+
+  function says(status) {
+    if (endOf()) {
+      if (status === 'pending') return 'not run';
+      if (status === 'running') return 'stopped';
+    }
+    return label[status] || status;
+  }
   function again(v) { return !!v && ((v.attempts || []).length > 0 || !!v.dropped || (v.cut || []).length > 0); }
 
   function elapsed(from, to) {
@@ -262,14 +296,18 @@
     return parts;
   }
 
-  // STEPS are the states the run bar counts, in the order it shows them.
-  var STEPS = ['running', 'passed', 'failed', 'skipped'];
+  // STEPS are the states the run bar counts while the run goes, and ENDED
+  // those it counts once the run ended, each with its word, in the order
+  // it shows them.
+  var STEPS = [['running', 'running'], ['passed', 'passed'], ['failed', 'failed'], ['skipped', 'skipped']];
+  var ENDED = [['passed', 'passed'], ['failed', 'failed'], ['skipped', 'skipped'], ['stopped', 'stopped'], ['notrun', 'not run']];
 
-  // groups are the run bar's stat groups: the steps by state, the tokens
-  // and what the agents changed, each left out when it has nothing.
-  function groups(n, t, c) {
-    var out = [], counted = STEPS.filter(function (k) { return n[k] > 0; });
-    if (counted.length) out.push({ label: 'steps', parts: counted.map(function (k) { return part(String(n[k]), k); }), seg: counted.map(function (k) { return [k, n[k]]; }) });
+  // groups are the run bar's stat groups: the steps by state, counted in n
+  // as keys says, the tokens and what the agents changed, each left out
+  // when it has nothing.
+  function groups(n, t, c, keys) {
+    var out = [], counted = keys.filter(function (k) { return n[k[0]] > 0; });
+    if (counted.length) out.push({ label: 'steps', parts: counted.map(function (k) { return part(String(n[k[0]]), k[1]); }), seg: counted.map(function (k) { return [k[0], n[k[0]]]; }) });
     var tk = tokens(t), cd = code(c);
     if (tk.length) out.push({ label: 'tokens', parts: tk });
     if (cd.length) out.push({ label: 'code', parts: cd });
@@ -571,12 +609,26 @@
     repaint();
   }
 
+  // ended marks the run over once its state is done. A run that ended
+  // with an exit names its end on the body as data-end, which the header
+  // takes the colour of, leads the tab's text with it and, when the page
+  // saw the run go, marks the moment with ending, which the entrance hangs
+  // on.
   function ended() {
-    if (run.state !== 'done') return;
+    if (run.state !== 'done') {
+      if (ran) watched = true;
+      return;
+    }
     over = true;
     if (!drawn) begin();
     Array.from(open.keys()).forEach(closeRequest);
     document.body.classList.add('over');
+    var end = endOf();
+    if ((document.body.dataset.end || '') === end) return;
+    if (end) document.body.dataset.end = end;
+    else delete document.body.dataset.end;
+    if (end && watched) document.body.classList.add('ending');
+    if (window.looprailTabLead) window.looprailTabLead(end ? ENDS[end].mark + ' ' + end : '');
   }
 
   // unserved marks the page as no longer served: once the run is over, its
@@ -647,6 +699,12 @@
     if (cls) e.className = cls;
     if (words !== undefined) e.textContent = words;
     return e;
+  }
+
+  // put sets e's text only when it changes, so a screen reader in the run
+  // bar's live region hears nothing of a paint that changed nothing.
+  function put(e, words) {
+    if (e.textContent !== words) e.textContent = words;
   }
 
   // runTime is how long the run has gone: from its first step's start to
@@ -782,12 +840,96 @@
     stats.hidden = !gs.length;
   }
 
+  // tally counts the steps by state, and adds up their tokens. Once the
+  // run ended, a step still running counts as stopped and one still
+  // pending as notrun.
+  function tally(end) {
+    var n = {}, t = null;
+    steps.forEach(function (v) {
+      var st = end && v.status === 'running' ? 'stopped' : end && v.status === 'pending' ? 'notrun' : v.status;
+      n[st] = (n[st] || 0) + 1;
+      if (v.tokens) t = { in: (t ? t.in : 0) + (v.tokens.in || 0), out: (t ? t.out : 0) + (v.tokens.out || 0), context: (t ? t.context : 0) + (v.tokens.context || 0) };
+    });
+    return { n: n, t: t };
+  }
+
+  // named are the steps of the latest loops in status, by name, as a
+  // phrase: step a, steps a and b, or the first three and how many more.
+  function named(status) {
+    var ns = [];
+    steps.forEach(function (v) { if (!v.earlier && v.status === status) ns.push(v.name); });
+    if (!ns.length) return '';
+    if (ns.length === 1) return 'step ' + ns[0];
+    var shown = ns.length > 3 ? ns.slice(0, 3).concat([(ns.length - 3) + ' more']) : ns;
+    return 'steps ' + shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
+  }
+
+  // endIcon is the icon of the end: a ring with the end's own shape in it.
+  function endIcon(end) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('class', 'endicon');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('focusable', 'false');
+    s.innerHTML = '<circle cx="12" cy="12" r="10"/>' + ENDS[end].shape;
+    return s;
+  }
+
+  // copyButton copies words, and says on itself whether it did.
+  function copyButton(words) {
+    var b = el('button', 'btn runcopy', 'Copy');
+    b.type = 'button';
+    b.title = 'Copy the command that continues the run';
+    b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', function () {
+      window.LooprailKit.copy(words).then(function (ok) {
+        b.textContent = ok ? 'Copied' : 'Select and copy';
+        setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+      });
+    });
+    return b;
+  }
+
+  // shownEnd is what the words of an ended run were last drawn from.
+  var shownEnd = '';
+
+  // paintEnd paints the run bar of a run that ended: the pill grows into
+  // the badge that names the end, with its icon; the words say how it
+  // ended, the step that failed or was stopped and how to continue it,
+  // with a Copy button; and the stat groups stay, with the steps counted
+  // as they ended and the changes. The badge and the words are drawn again
+  // only when they change, so a screen reader hears the end once.
+  function paintEnd(end) {
+    var tl = tally(true);
+    paintParts([], groups(tl.n, tl.t, run.changes, ENDED));
+    var badge = 'runstate is-end end-' + end;
+    if (pill.className !== badge || pill.textContent !== end) {
+      pill.className = badge;
+      pill.replaceChildren(endIcon(end), document.createTextNode(end));
+    }
+    var failed = named('failed'), stopped = named('running');
+    var key = JSON.stringify([end, run.exit, run.verdict || '', failed, stopped, run.resume || '', gone]);
+    if (key === shownEnd) return;
+    shownEnd = key;
+    var why = run.verdict || '';
+    if (end === 'failed' && failed) why = failed + ' failed';
+    else if (end !== 'passed' && stopped) why += (why ? ' ' : '') + 'while ' + stopped + ' ran';
+    text.replaceChildren(ENDS[end].head + ', exit ' + run.exit + (why ? ': ' + why : '') + '.');
+    if (run.resume) text.append(' To continue it, run ', el('code', '', run.resume), ' ', copyButton(run.resume));
+    if (gone) text.append(' ' + GONE);
+  }
+
   function paintBar() {
-    clock.textContent = runTime();
+    var end = endOf(), took = runTime();
+    put(clock, end && took ? 'took ' + took : took);
     clock.hidden = !clock.textContent;
-    freshness.textContent = gone ? 'Run ended · looprail stopped' : over ? 'Run ended' : connected ? 'Connected' : seen ? 'Disconnected · reconnecting' : 'Connecting';
+    put(freshness, gone ? 'Run ended · looprail stopped' : over ? 'Run ended' : connected ? 'Connected' : seen ? 'Disconnected · reconnecting' : 'Connecting');
     freshness.dataset.connected = connected ? 'yes' : 'no';
     text.hidden = false;
+    if (end) {
+      paintEnd(end);
+      return;
+    }
     if (!connected && !over) {
       pill.className = 'runstate st-pending';
       pill.textContent = seen ? 'reconnecting' : 'connecting';
@@ -795,26 +937,22 @@
       paintParts([], []);
       return;
     }
-    var left = over && run.exit == null;
-    var state = left ? 'pending' : over ? (run.exit === 0 ? 'passed' : 'failed') : run.state === 'running' ? 'running' : 'pending';
-    pill.className = 'runstate st-' + state;
+    // A run looprail stopped following, with no exit, did not end as far
+    // as the page knows: it keeps its quiet look.
     if (over) {
-      pill.textContent = left ? 'not followed' : 'run over';
-      text.textContent = left ? (run.verdict || 'looprail stopped following the run') + '.' : 'The run is over: exit ' + run.exit + ', ' + run.verdict + '.';
+      pill.className = 'runstate st-pending';
+      pill.textContent = 'not followed';
+      text.textContent = (run.verdict || 'looprail stopped following the run') + '.';
       if (run.changes) text.append(' Changes: ' + changes(run.changes) + '.');
       if (run.resume) text.append(' To continue it, run ', el('code', '', run.resume));
       if (gone) text.append(' ' + GONE);
       paintParts([], []);
       return;
     }
-    if (run.pause) pill.className = 'runstate st-asking';
+    pill.className = 'runstate st-' + (run.pause ? 'asking' : run.state === 'running' ? 'running' : 'pending');
     pill.textContent = run.pause || run.state;
-    var n = { running: 0, passed: 0, failed: 0, skipped: 0 }, t = null, notes = [];
-    steps.forEach(function (v) {
-      if (n[v.status] !== undefined) n[v.status]++;
-      if (v.tokens) t = { in: (t ? t.in : 0) + (v.tokens.in || 0), out: (t ? t.out : 0) + (v.tokens.out || 0), context: (t ? t.context : 0) + (v.tokens.context || 0) };
-    });
-    var ms = meters(limits), gs = groups(n, t, run.changes);
+    var tl = tally(false), notes = [];
+    var ms = meters(limits), gs = groups(tl.n, tl.t, run.changes, STEPS);
     if (run.pause === 'pausing') notes.push('pausing: the running steps finish, and no new step starts');
     else if (run.pause === 'paused') notes.push('paused: no step runs until the run is resumed');
     if (open.size) notes.push(open.size === 1 ? 'the run waits for an answer' : 'the run waits for ' + open.size + ' answers');
@@ -824,12 +962,14 @@
     paintParts(ms, gs);
   }
 
-  // runIcon names the tab's icon for the run: passed or failed once it
-  // ended with an exit, '' for the bot while the page is not connected,
-  // looprail stopped following it or no run event came, waiting while a
-  // request is open or a person has it pausing or paused, else running.
+  // runIcon names the tab's icon for the run: its end, passed, failed,
+  // cancelled or interrupted, once it ended with an exit, '' for the bot
+  // while the page is not connected, looprail stopped following it or no
+  // run event came, waiting while a request is open or a person has it
+  // pausing or paused, else running.
   function runIcon() {
-    if (over && run.exit != null) return run.exit === 0 ? 'passed' : 'failed';
+    var end = endOf();
+    if (end) return end;
     if (over || !connected || !ran) return '';
     return open.size || run.pause ? 'waiting' : 'running';
   }
@@ -971,6 +1111,7 @@
     requests: function () { return Array.from(open.values()); },
     limits: function () { return limits; },
     over: function () { return over; },
+    end: endOf,
     gone: function () { return gone; },
     following: function () { return follow; },
     onPaint: function (fn) { painters.push(fn); if (seen) repaint(); },

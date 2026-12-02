@@ -142,6 +142,30 @@ func TestLiveHeader(t *testing.T) {
 	liveScenario(t, "ship.toml", "live-header.js", "390,844", "900,900", "1400,1000")
 }
 
+// The end of a run takes over the header: each end with its word, its
+// icon and its colour, legible in both themes, its words, counts and the
+// command to continue it, and no overflow, at 320px, about 900px and
+// 1600px wide; with no entrance on a page opened once the run was over,
+// nothing that animates under reduced motion, and no end for a run
+// looprail stopped following, as testdata/live-end.js checks.
+func TestLiveEnd(t *testing.T) {
+	browserTest(t)
+	file := liveFile(t, "ship.toml", "live-end.js")
+	for _, c := range []struct {
+		name, size, query string
+		opts              []browsertest.Option
+	}{
+		{"320", "320,568", "", nil}, {"900", "900,900", "", nil}, {"1600", "1600,1000", "", nil},
+		{"opened", "1400,1000", "?opened", nil}, {"left", "1400,1000", "?left", nil},
+		{"still", "1400,1000", "?still", []browsertest.Option{browsertest.ReducedMotion}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			browse(t, c.size, "file://"+file+c.query, c.opts...)
+		})
+	}
+}
+
 // The run bar's Pause, Resume and Kill show only while the run goes and the
 // server offers them, post their action, and the pill says pausing and
 // paused, as testdata/live-control.js checks.

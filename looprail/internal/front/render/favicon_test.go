@@ -61,7 +61,7 @@ func TestLiveFaviconFollowsTheRun(t *testing.T) {
 // other page does.
 func TestRunIconsAreTheBot(t *testing.T) {
 	outside := regexp.MustCompile(`href|<text|<animate|<set|<script|<image|@import|url\((?:[^#]|#[^c])`)
-	for _, name := range []string{"running", "waiting", "passed", "failed"} {
+	for _, name := range runIconNames {
 		b, err := runIconFiles.ReadFile("assets/" + name + ".svg")
 		if err != nil {
 			t.Fatal(err)

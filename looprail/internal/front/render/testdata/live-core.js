@@ -138,14 +138,16 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(live.status('lint') === null && live.executions('docs/stale').length === 0 && live.status('code') === 'passed', 'the snapshot did not replace the state');
  check(pill().textContent === 'running', 'the bar did not come back after the snapshot');
 
- // A run that ended shows its verdict, its exit and how to continue it.
+ // A run that ended shows how, its verdict, its exit and how to continue
+ // it. A server that sends no end has the page take failed from the exit.
  const resume = 'looprail resume ' + dir;
  await send({ type: 'run', run: { state: 'done', loop: 'ship', dir, checkpoint, exit: 1, verdict: 'failed: review rejected', resume } });
- check(live.over() && document.body.classList.contains('over'), 'the run did not end');
- check(pill().textContent === 'run over' && pill().classList.contains('st-failed'), 'the bar shows ' + pill().className + ' ' + pill().textContent);
- has(words(), 'The run is over: exit 1, failed: review rejected.');
- check($('#runbar .runtext code').textContent === resume, 'the bar does not show how to continue the run');
- check($('#runbar .runclock').textContent === '1m 5s', 'the ended run took ' + $('#runbar .runclock').textContent);
+ check(live.over() && document.body.classList.contains('over') && live.end() === 'failed' && document.body.dataset.end === 'failed', 'the run did not end');
+ check(pill().textContent === 'failed' && pill().classList.contains('is-end'), 'the bar shows ' + pill().className + ' ' + pill().textContent);
+ has(words(), 'The run failed, exit 1: failed: review rejected.');
+ check($('#runbar .runtext code').textContent === resume && !!$('#runbar .runcopy'), 'the bar does not show how to continue the run');
+ check($('#runbar .runclock').textContent === 'took 1m 5s', 'the ended run took ' + $('#runbar .runclock').textContent);
+ check(stat('steps') === 'steps 1 passed', 'the ended run counts ' + stat('steps'));
  check($('#runbar .freshness').textContent === 'Run ended', 'the bar does not say the run ended');
  check(window.feed.readyState === 1 && !live.gone(), 'the page stopped following an ended run that looprail still serves');
 
@@ -155,7 +157,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => live.gone(), 'the page to mark looprail gone');
  check(window.feed.readyState === 2, 'the page reconnects once looprail stopped serving it');
  await until(() => words().includes('looprail stopped serving this page.'), 'the bar to say looprail stopped');
- has(words(), 'The run is over: exit 1, failed: review rejected.');
+ has(words(), 'The run failed, exit 1: failed: review rejected.');
  check($('#runbar .freshness').textContent === 'Run ended · looprail stopped', 'the bar says ' + $('#runbar .freshness').textContent);
  check(document.body.classList.contains('gone'), 'the page is not marked gone');
  pass();
