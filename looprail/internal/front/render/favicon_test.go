@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 )
 
 // TestFaviconIsTheAgentBot checks favicon.svg draws the agent the way
@@ -62,9 +64,9 @@ func TestLiveFaviconFollowsTheRun(t *testing.T) {
 func TestRunIconsAreTheBot(t *testing.T) {
 	outside := regexp.MustCompile(`href|<text|<animate|<set|<script|<image|@import|url\((?:[^#]|#[^c])`)
 	for _, name := range []string{"running", "waiting", "passed", "failed"} {
-		b, err := runIconFiles.ReadFile("assets/" + name + ".svg")
-		if err != nil {
-			t.Fatal(err)
+		b := icons.SVG(name)
+		if b == nil {
+			t.Fatalf("no %s icon", name)
 		}
 		svg := string(b)
 		if len(b) >= 500 || !strings.HasPrefix(svg, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 28 28">`) {

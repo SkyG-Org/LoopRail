@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
@@ -67,6 +68,10 @@ type Options struct {
 	// unasked. A run that continues from a checkpoint, or of the looprail on
 	// stdin, updates nothing.
 	Migrate string `json:"migrate,omitempty"`
+	// Notify is what the run's desktop notifier sends, as the process that
+	// starts the runner resolved it: the runner reads no configuration of
+	// its own.
+	Notify notify.Settings `json:"notify"`
 
 	// claim takes the run folder once runFile knows it, opened hears that
 	// the run's record is open, and closed that flow is done with it. The

@@ -1,0 +1,419 @@
+package notify
+
+import (
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+)
+
+const (
+	// lineQueue is how many event lines wait to be classified, and
+	// sendQueue how many notifications wait for the sinks; a full queue
+	// drops what comes.
+	lineQueue = 1024
+	sendQueue = 32
+	// sinkTimeout bounds every call of a sink.
+	sinkTimeout = 2 * time.Second
+	// failureHold is how long a failed step's notification waits for the
+	// question that would ask about it. A failure question waits for the
+	// summary of the agent's live session, which takes up to 10 seconds.
+	failureHold = 12 * time.Second
+	// rateWindow and rateLimit are the rate limit: at most rateLimit
+	// notifications per rateWindow, and one summary per group beyond.
+	rateWindow = 10 * time.Second
+	rateLimit  = 5
+	// retryAfter is how long a sink that failed after it worked rests
+	// before it is tried again.
+	retryAfter = time.Minute
+	// closeWait bounds how long Close waits for the last notifications.
+	closeWait = 3 * time.Second
+)
+
+// Config is what a Notifier runs with.
+type Config struct {
+	Settings Settings
+	// Looprail names the run's looprail, until its design event does.
+	Looprail string
+	// Since is when the runner started.
+	Since time.Time
+	// Unattended is a run that asks nobody, whose failed steps are not
+	// held back for a question.
+	Unattended bool
+	// Sinks are where notifications go; nil is the platform's own sink.
+	Sinks []Sink
+	// Log writes one line to the run's log.
+	Log func(line string)
+
+	hold, window, timeout, retry, wait time.Duration
+	limit                              int
+	now                                func() time.Time
+	// newSink makes the sink when Sinks is nil, platformSink by default.
+	newSink func(Settings) (Sink, error)
+}
+
+func (c *Config) defaults() {
+	if c.Log == nil {
+		c.Log = func(string) {}
+	}
+	if c.hold == 0 {
+		c.hold = failureHold
+	}
+	if c.Unattended {
+		c.hold = -1
+	}
+	if c.window == 0 {
+		c.window = rateWindow
+	}
+	if c.limit == 0 {
+		c.limit = rateLimit
+	}
+	if c.timeout == 0 {
+		c.timeout = sinkTimeout
+	}
+	if c.retry == 0 {
+		c.retry = retryAfter
+	}
+	if c.wait == 0 {
+		c.wait = closeWait
+	}
+	if c.now == nil {
+		c.now = time.Now
+	}
+	if c.newSink == nil {
+		c.newSink = platformSink
+	}
+}
+
+// Notifier reads a run's event lines and notifies. Its Write never blocks.
+type Notifier struct {
+	cfg    Config
+	lines  chan []byte
+	out    chan Notification
+	closed chan struct{}
+	done   chan struct{}
+	once   sync.Once
+}
+
+// Start starts a notifier, or returns nil when the settings notify
+// nothing: a nil Notifier writes and closes as a no-op, and opens no
+// connection.
+func Start(cfg Config) *Notifier {
+	if !cfg.Settings.On() {
+		return nil
+	}
+	cfg.defaults()
+	n := &Notifier{cfg: cfg, lines: make(chan []byte, lineQueue), out: make(chan Notification, sendQueue),
+		closed: make(chan struct{}), done: make(chan struct{})}
+	go n.classify()
+	go n.dispatch()
+	return n
+}
+
+// Write takes one or more event lines, as the runner writes them. It
+// copies them, and drops them when the queue is full.
+func (n *Notifier) Write(p []byte) (int, error) {
+	if n == nil {
+		return len(p), nil
+	}
+	select {
+	case <-n.closed:
+		return len(p), nil
+	default:
+	}
+	select {
+	case n.lines <- slices.Clone(p):
+	default:
+	}
+	return len(p), nil
+}
+
+// Close sends what is left, closes what still waits, and returns once the
+// sinks are done or a short while passed.
+func (n *Notifier) Close() {
+	if n == nil {
+		return
+	}
+	n.once.Do(func() { close(n.closed) })
+	select {
+	case <-n.done:
+	case <-time.After(n.cfg.wait):
+	}
+}
+
+// held is a notification held back, with when it goes.
+type held struct {
+	n  Notification
+	at time.Time
+}
+
+// classify turns the lines into notifications, holds back the failed
+// steps' for their question, and hands the rest on.
+func (n *Notifier) classify() {
+	defer close(n.out)
+	st := NewState(n.cfg.Settings, n.cfg.Looprail, n.cfg.Since)
+	var holding []held
+	timer := time.NewTimer(time.Hour)
+	defer timer.Stop()
+	rearm := func() {
+		timer.Stop()
+		if len(holding) > 0 {
+			timer.Reset(max(time.Until(holding[0].at), 0))
+		}
+	}
+	flush := func() {
+		for _, h := range holding {
+			n.hand(h.n)
+		}
+		holding = nil
+	}
+	take := func(line []byte) {
+		for _, raw := range splitLines(line) {
+			l, err := events.Decode(raw)
+			if err != nil {
+				continue
+			}
+			if l.Name == "done" {
+				flush()
+			}
+			for _, note := range Classify(l, st) {
+				if len(note.cancel) > 0 {
+					holding = slices.DeleteFunc(holding, func(h held) bool {
+						return slices.ContainsFunc(h.n.hold, func(k string) bool { return slices.Contains(note.cancel, k) })
+					})
+				}
+				switch {
+				case note.Key == "" && !note.close:
+				case len(note.hold) > 0 && n.cfg.hold > 0:
+					holding = append(holding, held{n: note, at: time.Now().Add(n.cfg.hold)})
+				default:
+					n.hand(note)
+				}
+			}
+		}
+		rearm()
+	}
+	for {
+		select {
+		case line := <-n.lines:
+			take(line)
+		case <-timer.C:
+			now := time.Now()
+			for len(holding) > 0 && !holding[0].at.After(now) {
+				n.hand(holding[0].n)
+				holding = holding[1:]
+			}
+			rearm()
+		case <-n.closed:
+		drain:
+			for {
+				select {
+				case line := <-n.lines:
+					take(line)
+				default:
+					break drain
+				}
+			}
+			flush()
+			return
+		}
+	}
+}
+
+func splitLines(p []byte) [][]byte {
+	var out [][]byte
+	for len(p) > 0 {
+		i := slices.Index(p, '\n')
+		if i < 0 {
+			out = append(out, p)
+			break
+		}
+		if i > 0 {
+			out = append(out, p[:i])
+		}
+		p = p[i+1:]
+	}
+	return out
+}
+
+// hand gives n to the sinks' queue, or drops it when the queue is full.
+func (n *Notifier) hand(note Notification) {
+	select {
+	case n.out <- note:
+	default:
+	}
+}
+
+// sinkState is how one sink fares.
+type sinkState struct {
+	sink   Sink
+	worked bool
+	failed bool
+	// off is set once a sink that never worked failed: it rests for the
+	// run. A sink that worked rests until retryAt.
+	off     bool
+	retryAt time.Time
+	ids     map[string]uint32
+}
+
+// window is the rate limit's window.
+type window struct {
+	start time.Time
+	sent  int
+	// summary holds each group's summary of the window.
+	summary map[string]*Notification
+	n       int
+}
+
+func (n *Notifier) dispatch() {
+	defer close(n.done)
+	sinks := n.cfg.Sinks
+	if sinks == nil {
+		s, err := n.cfg.newSink(n.cfg.Settings)
+		if err != nil {
+			n.cfg.Log("notifications: " + err.Error())
+			for range n.out {
+			}
+			return
+		}
+		sinks = []Sink{s}
+		if c, ok := s.(interface{ Shutdown() }); ok {
+			defer c.Shutdown()
+		}
+	}
+	d := dispatcher{cfg: n.cfg}
+	for _, s := range sinks {
+		d.sinks = append(d.sinks, &sinkState{sink: s, ids: map[string]uint32{}})
+	}
+	for note := range n.out {
+		d.take(note)
+	}
+}
+
+// dispatcher hands notifications to the sinks under the rate limit.
+type dispatcher struct {
+	cfg   Config
+	sinks []*sinkState
+	win   window
+}
+
+func (d *dispatcher) take(note Notification) {
+	switch {
+	case note.close:
+		for _, s := range d.sinks {
+			id := s.ids[note.ref]
+			delete(s.ids, note.ref)
+			if id != 0 && s.sink.Caps().Close && d.usable(s) {
+				d.call(s, func() error { s.sink.Close(id); return nil })
+			}
+		}
+	case note.revise:
+		for _, s := range d.sinks {
+			if id := s.ids[note.ref]; id != 0 && s.sink.Caps().Replace {
+				d.send(s, note, id)
+			}
+		}
+	default:
+		if !d.allow() {
+			d.summarise(note)
+			return
+		}
+		for _, s := range d.sinks {
+			d.send(s, note, 0)
+		}
+	}
+}
+
+// allow counts note against the rate limit, and says whether it goes.
+func (d *dispatcher) allow() bool {
+	now := d.cfg.now()
+	if d.win.start.IsZero() || now.Sub(d.win.start) >= d.cfg.window {
+		d.win = window{start: now, summary: map[string]*Notification{}, n: d.win.n + 1}
+	}
+	if d.win.sent < d.cfg.limit {
+		d.win.sent++
+		return true
+	}
+	return false
+}
+
+// summarise counts note in its group's summary of the window: the first
+// raises the summary, and the rest update it in place where a sink can.
+func (d *dispatcher) summarise(note Notification) {
+	sum := d.win.summary[note.Group]
+	first := sum == nil
+	if first {
+		sum = &Notification{Key: "summary." + note.Group, Group: note.Group, Title: note.Title, Looprail: note.Looprail,
+			RunID: note.RunID, RunDir: note.RunDir, Started: note.Started, WebURL: note.WebURL,
+			ref: fmt.Sprintf("summary|%s|%d", note.Group, d.win.n)}
+		d.win.summary[note.Group] = sum
+	}
+	sum.Count++
+	for _, s := range d.sinks {
+		switch id := s.ids[sum.ref]; {
+		case first:
+			d.send(s, *sum, 0)
+		case id != 0 && s.sink.Caps().Replace:
+			d.send(s, *sum, id)
+		}
+	}
+}
+
+// send hands note to s, in place of its notification replaces, without
+// what s cannot do.
+func (d *dispatcher) send(s *sinkState, note Notification, replaces uint32) {
+	if !d.usable(s) {
+		return
+	}
+	caps := s.sink.Caps()
+	if !caps.Actions {
+		note.WebURL = ""
+	}
+	if !caps.Replace {
+		replaces = 0
+	}
+	note.replaces = replaces
+	var id uint32
+	if !d.call(s, func() error {
+		var err error
+		id, err = s.sink.Send(note)
+		return err
+	}) {
+		return
+	}
+	if note.ref != "" && id != 0 {
+		s.ids[note.ref] = id
+	}
+}
+
+// usable says whether s is worth a call now.
+func (d *dispatcher) usable(s *sinkState) bool {
+	return !s.off && (!s.failed || !d.cfg.now().Before(s.retryAt))
+}
+
+// call calls f on s within the timeout, and says whether it worked. A sink
+// that fails is logged once: one that never worked rests for the run, one
+// that worked is tried again after a while.
+func (d *dispatcher) call(s *sinkState, f func() error) bool {
+	result := make(chan error, 1)
+	go func() { result <- f() }()
+	var err error
+	select {
+	case err = <-result:
+	case <-time.After(d.cfg.timeout):
+		err = fmt.Errorf("no answer in %s", d.cfg.timeout)
+	}
+	if err == nil {
+		s.worked, s.failed = true, false
+		return true
+	}
+	if !s.failed {
+		d.cfg.Log("notifications: " + err.Error())
+	}
+	s.failed = true
+	s.off = !s.worked
+	s.retryAt = d.cfg.now().Add(d.cfg.retry)
+	return false
+}

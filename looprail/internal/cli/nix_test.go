@@ -578,3 +578,31 @@ func TestDocsQuoteTheNixErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestTheEnteredShellKeepsTheSessionBus checks a run inside the Nix shell
+// keeps DBUS_SESSION_BUS_ADDRESS, so its notifier finds the desktop.
+func TestTheEnteredShellKeepsTheSessionBus(t *testing.T) {
+	f := newNixFixture(t, nixOn)
+	bus := filepath.Join(t.TempDir(), "bus")
+	writeFile(t, f.file, "[metadata]\nspec_version = \"1.0.0\"\nname = \"nixed\"\ndescription = \"Writes the bus.\"\n"+nixOn+`
+[[step.bus]]
+kind = "shell"
+description = "Writes the session bus's address."
+run = ["printenv DBUS_SESSION_BUS_ADDRESS > `+bus+`"]
+`)
+	writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
+	f.tool(t, "nix", enteringTool)
+	const addr = "unix:path=/run/user/1000/bus"
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", addr)
+	_, stderr, code, err := f.process(nil, f.runArgs(f.file, "{}")...)
+	if err != nil || code != 0 {
+		t.Fatalf("exit %d, %v; stderr: %s", code, err, stderr)
+	}
+	if len(f.recorded(t)) != 1 {
+		t.Fatal("the run did not enter the shell")
+	}
+	got, err := os.ReadFile(bus)
+	if err != nil || strings.TrimSpace(string(got)) != addr {
+		t.Errorf("inside the shell DBUS_SESSION_BUS_ADDRESS is %q, %v; want %q", got, err, addr)
+	}
+}

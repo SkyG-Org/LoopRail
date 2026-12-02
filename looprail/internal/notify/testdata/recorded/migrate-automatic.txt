@@ -1,0 +1,11 @@
+# default
+done.passed  Looprail: ship passed
+# all
+migrate  Looprail: a run needs an answer
+confirm  Looprail: ship needs an answer
+close:confirm
+close:migrate
+run.started  Looprail: ship started
+step.passed  Looprail: ship has a step that passed
+step.passed  Looprail: ship has a step that passed
+done.passed  Looprail: ship passed

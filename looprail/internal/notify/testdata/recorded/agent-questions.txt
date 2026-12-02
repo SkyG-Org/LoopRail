@@ -1,0 +1,28 @@
+# default
+question.agent  Looprail: plan needs an answer
+close:q1
+question.agent  Looprail: plan needs an answer
+close:q2
+question.agent  Looprail: plan needs an answer
+close:q3
+question.agent  Looprail: plan needs an answer
+close:q4
+question.agent  Looprail: plan needs an answer
+close:q5
+done.passed  Looprail: plan passed
+# all
+run.started  Looprail: plan started
+question.agent  Looprail: plan needs an answer
+revise:question.agent  Looprail: plan needs an answer
+close:q1
+question.agent  Looprail: plan needs an answer
+close:q2
+question.agent  Looprail: plan needs an answer
+close:q3
+question.agent  Looprail: plan needs an answer
+close:q4
+question.agent  Looprail: plan needs an answer
+close:q5
+step.passed  Looprail: plan has a step that passed
+step.passed  Looprail: plan has a step that passed
+done.passed  Looprail: plan passed

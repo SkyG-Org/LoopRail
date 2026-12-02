@@ -19,7 +19,12 @@ func write(t *testing.T, path, content string) {
 }
 
 func TestResolveAttachment(t *testing.T) {
-	root := t.TempDir()
+	// The temp folder may sit behind a symlink, which resolveAttachment
+	// resolves.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	work := filepath.Join(root, "work")
 	run := filepath.Join(root, "run")
 	write(t, filepath.Join(work, "notes.md"), "# notes")
