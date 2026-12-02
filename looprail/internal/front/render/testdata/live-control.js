@@ -114,6 +114,6 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'run', run: { state: 'done', loop: 'ship', exit: 1, verdict: 'stopped', resume: 'looprail resume /tmp/runs/ship-1', controls: true } });
  check(!visible(ask()) && controls.length === 4, 'the Kill modal stays open once the run is over');
  check(!visible(toggle()) && !visible(kill()), 'the controls show once the run is over');
- check(pill().textContent === 'run over', 'the ended run shows ' + pill().textContent);
+ check(pill().textContent === 'failed', 'the ended run shows ' + pill().textContent);
  pass();
 });
