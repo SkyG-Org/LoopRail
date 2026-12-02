@@ -48,7 +48,7 @@ func turnDocs(prefix string) map[string]Doc {
 		"ask":     {Type: "string", What: "The question a person put to the operator, for an answer."},
 		"queued":  {Type: "string", What: "When the turn was queued, RFC 3339."},
 		"started": {Type: "string", What: "When the turn started, RFC 3339. Absent while it waits for the operator's slot."},
-		"dir":     {Type: "string", What: "The turn's folder, operator/turns/<n>, relative to the run folder, once it started: it holds lines.jsonl, transcript.md and turn.json."},
+		"dir":     {Type: "string", What: "Its folder, operator/turns/<n> in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result."},
 		"reply":   {Type: "string", What: "The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id."},
 		"ended":   {Type: "string", What: "When the turn ended, RFC 3339."},
 		"outcome": {Type: "string", What: "How the turn ended: done, stopped by a person, cancelled when its caller or run stopped waiting, ran_out of time or tokens, or failed."},
