@@ -9,9 +9,9 @@ Update the matching doc in the same change as the code.
 
 | Question | Read |
 | -------- | ---- |
-| Which doc does this change update? | "Which doc to update" in `docs/development.md` |
-| Is this file hand-written or generated, and what do I edit? | "Find the file to edit" in `docs/updating-docs.md` |
-| Which rules does every doc follow? | "The rules every doc follows" in `docs/updating-docs.md` |
-| How do I preview and check it? | "Preview it" and "Check it" in `docs/updating-docs.md` |
+| Which doc does this change update? | "Which doc to update" in `docs/contributing/development.md` |
+| Is this file hand-written or generated, and what do I edit? | "Find the file to edit" in `docs/contributing/updating-docs.md` |
+| Which rules does every doc follow? | "The rules every doc follows" in `docs/contributing/updating-docs.md` |
+| How do I preview and check it? | "Preview it" and "Check it" in `docs/contributing/updating-docs.md` |
 
 Never edit a generated file by hand: change its source and run `looprail-dev gen`, as the `looprail-codegen` skill says.

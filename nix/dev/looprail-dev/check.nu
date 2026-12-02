@@ -485,7 +485,7 @@ export def "main check list" [] {
   { checks: (registry | columns | each {|name| { name: $name } }) } | to json --raw
 }
 
-# Run a read-only named check, or all checks. See docs/checks.md for coverage.
+# Run a read-only named check, or all checks. See docs/contributing/checks.md for coverage.
 #
 # A failed check runs once more; failing again, it writes
 # .tmp/checks/<name>.failure with its output, for a person, and exits 1.
