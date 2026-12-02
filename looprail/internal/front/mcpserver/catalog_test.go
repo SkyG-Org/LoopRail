@@ -23,13 +23,7 @@ func TestCatalogMatchesTheStatesAndTheTools(t *testing.T) {
 			t.Errorf("state %s has no description", s)
 		}
 	}
-	// Every session pays for the status tool's description; the rest is in
-	// the guide.
-	for _, tool := range tools {
-		if tool.Name == "get_looprail_status" && len(tool.Description) > 300 {
-			t.Errorf("get_looprail_status's description has %d characters", len(tool.Description))
-		}
-	}
+	// budget_test.go holds each tool's strings to their budget.
 	for _, r := range Resources() {
 		if r.URI == "" || r.Description == "" {
 			t.Errorf("resource %q is incomplete", r.URI)
