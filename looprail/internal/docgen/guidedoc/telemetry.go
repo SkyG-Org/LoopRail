@@ -8,13 +8,23 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
+// telemetryData is the data of the telemetry page: its events with their
+// fields, and its error classes, from the structs that encode them.
+func telemetryData() (map[string]string, error) {
+	events, err := telemetryEventsTable()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"Events": events, "Errors": telemetryErrorsTable()}, nil
+}
+
 // telemetryEventsTable lists the fields every event carries, then each event
-// and its own fields, from the structs that encode them.
+// and its own fields.
 func telemetryEventsTable() (string, error) {
 	var b strings.Builder
 	b.WriteString("| Event | Sent when |\n| --- | --- |\n")
 	for _, e := range telemetry.Events() {
-		fmt.Fprintf(&b, "| `%s` | %s |\n", e.Name, e.When)
+		fmt.Fprintf(&b, "| `%s` | %s |\n", e.Name, cell(e.When))
 	}
 	b.WriteString("\nEvery event carries these fields, then its own.\n\n")
 	if err := fieldsTable(&b, reflect.TypeFor[telemetry.Envelope]()); err != nil {
@@ -37,7 +47,7 @@ func fieldsTable(b *strings.Builder, t reflect.Type) error {
 		if name == "" || desc == "" {
 			return fmt.Errorf("telemetry field %s.%s needs a json and a desc tag", t.Name(), f.Name)
 		}
-		fmt.Fprintf(b, "| `%s` | %s | %s |\n", name, fieldType(f.Type), desc)
+		fmt.Fprintf(b, "| `%s` | %s | %s |\n", name, fieldType(f.Type), cell(desc))
 	}
 	b.WriteString("\n")
 	return nil
@@ -66,8 +76,7 @@ func telemetryErrorsTable() string {
 	var b strings.Builder
 	b.WriteString("| Class | When |\n| --- | --- |\n")
 	for _, c := range telemetry.ErrorClasses() {
-		fmt.Fprintf(&b, "| `%s` | %s |\n", c.Class, c.When)
+		fmt.Fprintf(&b, "| `%s` | %s |\n", c.Class, cell(c.When))
 	}
-	b.WriteString("\n")
 	return b.String()
 }
