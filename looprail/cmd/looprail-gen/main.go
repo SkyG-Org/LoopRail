@@ -3,7 +3,8 @@
 // tools, the --std protocol and telemetry, and docs/looprail.html from the
 // code. It removes any other file of those two folders. With -pages it
 // writes only docs/looprail.html, which Git ignores: the site's Nix build
-// runs it too.
+// runs it too. nix/dev/generated-files.toml lists what it writes, and a test
+// keeps the two in step.
 // Run it from looprail/: go run ./cmd/looprail-gen
 package main
 
@@ -37,24 +38,9 @@ func run(pages bool) error {
 	if pages {
 		return guidedoc.WritePage()
 	}
-	spec, err := specdoc.Pages()
+	files, page, err := generate()
 	if err != nil {
 		return err
-	}
-	schema, err := specdoc.JSONSchema()
-	if err != nil {
-		return err
-	}
-	files := map[string][]byte{specdoc.SchemaFile: schema}
-	for _, p := range spec {
-		files[filepath.Join(specdoc.Dir, p.Path)] = p.Text
-	}
-	guide, page, err := guidedoc.Generate()
-	if err != nil {
-		return err
-	}
-	for path, data := range guide {
-		files[path] = data
 	}
 	for path, data := range files {
 		if err := put(filepath.Join(dir, path), data); err != nil {
@@ -67,6 +53,31 @@ func run(pages bool) error {
 		}
 	}
 	return put(filepath.Join(dir, guidedoc.PageFile), page)
+}
+
+// generate is every file run writes but the guide, keyed by its path from
+// looprail/, and the guide, which run writes last to guidedoc.PageFile.
+func generate() (map[string][]byte, []byte, error) {
+	spec, err := specdoc.Pages()
+	if err != nil {
+		return nil, nil, err
+	}
+	schema, err := specdoc.JSONSchema()
+	if err != nil {
+		return nil, nil, err
+	}
+	files := map[string][]byte{specdoc.SchemaFile: schema}
+	for _, p := range spec {
+		files[filepath.Join(specdoc.Dir, p.Path)] = p.Text
+	}
+	guide, page, err := guidedoc.Generate()
+	if err != nil {
+		return nil, nil, err
+	}
+	for path, data := range guide {
+		files[path] = data
+	}
+	return files, page, nil
 }
 
 func put(path string, data []byte) error {
