@@ -1,7 +1,9 @@
-// Command looprail-gen writes looprail's spec pages in docs/spec,
-// looprail.schema.json, PROTOCOL.md, MCP.md, the tables of docs/telemetry.md
-// and docs/looprail.html from the code. With -pages it writes only
-// docs/looprail.html, which Git ignores: the site's Nix build runs it too.
+// Command looprail-gen writes looprail's spec pages in docs/LRPS,
+// looprail.schema.json, the reference pages in docs/reference, for the MCP
+// tools, the --std protocol and telemetry, and docs/looprail.html from the
+// code. It removes any other file of those two folders. With -pages it
+// writes only docs/looprail.html, which Git ignores: the site's Nix build
+// runs it too.
 // Run it from looprail/: go run ./cmd/looprail-gen
 package main
 
@@ -47,15 +49,24 @@ func run(pages bool) error {
 	for _, p := range spec {
 		files[filepath.Join(specdoc.Dir, p.Path)] = p.Text
 	}
+	guide, page, err := guidedoc.Generate()
+	if err != nil {
+		return err
+	}
+	for path, data := range guide {
+		files[path] = data
+	}
 	for path, data := range files {
 		if err := put(filepath.Join(dir, path), data); err != nil {
 			return err
 		}
 	}
-	if err := prune(filepath.Join(dir, specdoc.Dir), files); err != nil {
-		return err
+	for _, root := range []string{specdoc.Dir, guidedoc.ReferenceDir} {
+		if err := prune(filepath.Join(dir, root), files); err != nil {
+			return err
+		}
 	}
-	return guidedoc.Write()
+	return put(filepath.Join(dir, guidedoc.PageFile), page)
 }
 
 func put(path string, data []byte) error {
@@ -72,7 +83,7 @@ func put(path string, data []byte) error {
 	return nil
 }
 
-// prune removes every file of the spec's folder the generator did not
+// prune removes every file of a generated folder that the generator did not
 // write, and the folders that leaves empty.
 func prune(root string, written map[string][]byte) error {
 	var dirs []string

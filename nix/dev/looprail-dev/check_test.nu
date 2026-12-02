@@ -161,11 +161,9 @@ def "test a staged export holds only the index" [] {
 def "test a long Markdown file fails the docs check unless it is let off" [] {
   let top = repo
   let long = 1..301 | each {|n| $"line ($n)" } | str join "\n"
-  mkdir ($top | path join docs spec rules) ($top | path join looprail)
+  mkdir ($top | path join docs spec rules)
   $long | save ($top | path join docs guide.md)
   $long | save ($top | path join docs spec rules steps.md)
-  $long | save ($top | path join looprail PROTOCOL.md)
-  $long | save ($top | path join looprail MCP.md)
   1..300 | each {|n| $"line ($n)" } | str join "\n" | save ($top | path join README.md)
   assert equal (long-docs $top false) [{ file: "docs/guide.md", lines: 301 }]
   assert equal (run-checks $top [docs]) [docs]
