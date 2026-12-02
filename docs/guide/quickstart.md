@@ -63,7 +63,7 @@ End your reply with a JSON object whose `verdict` is `clean` when you found noth
 looprail validate docs/examples/tidy/tidy.toml
 ```
 
-It prints `docs/examples/tidy/tidy.toml is valid` and exits 0. Nothing runs. A broken file lists each error by field and exits 2, as in [validate](cli.md#validate).
+It prints `docs/examples/tidy/tidy.toml is valid` and exits 0. Nothing runs. A broken file lists each error by field and exits 2, as in [validate](../cli.md#validate).
 
 ## Run it in a terminal
 
@@ -80,9 +80,9 @@ looprail run --tui docs/examples/tidy/tidy.toml "{\"target\": \"$dir\"}"
 - **Confirmation.** The run first shows its confirmation and waits: the input `target` as given, with no models to choose and the limits. Enter on "Start the run" starts it, as [Confirming a new run](running.md#confirming-a-new-run) says.
 - **Steps.** The list shows `format` running, then `passed`, and then `check`, which [`needs`](glossary.md#needs) it, running with a pane that follows the agent's tool calls.
 - **A question.** None comes when the verdict is `clean`. A `dirty` verdict fails `check`, and since the file names no `on_fail`, the [failover](glossary.md#failover), a person by default, gets the question at the bottom of the screen: retry the step, skip it, or stop.
-- **The end.** The run exits 0 once every step passed or was skipped, and 1 when you answer `stop`. The [exit codes](cli.md#exit-codes) are the same in every mode.
+- **The end.** The run exits 0 once every step passed or was skipped, and 1 when you answer `stop`. The [exit codes](../cli.md#exit-codes) are the same in every mode.
 
-A `dirty` verdict's question reads like this, with the step's log folder and the agent's own summary in place of the angle brackets, and then the choices it offers. [Answering a failure](running.md#answering-a-failure) lists every answer.
+A `dirty` verdict's question reads like this, with the step's log folder and the agent's own summary in place of the angle brackets, and then the choices it offers. [Answering a failure](run-control.md#answering-a-failure) lists every answer.
 
 ```
 check failed: the verdict is "dirty", not "clean"
@@ -117,19 +117,19 @@ These lines come from a real run, with timestamps, token counts, the brief's pat
 - A failure is a `question` event with an `id`. A program answers it by that id with a line on stdin, such as `{"answer": "q1", "action": "stop"}`.
 - Stdout carries nothing but events: commands' output and looprail's own messages go to stderr.
 
-<img src="../assets/diagrams/step-states.svg" alt="A step's states: pending, then running once its needs settle, then passed or failed. A step whose when is false goes from pending to skipped, and on_fail sends a failed step's run back to pending.">
+<img src="../../assets/diagrams/step-states.svg" alt="A step's states: pending, then running once its needs settle, then passed or failed. A step whose when is false goes from pending to skipped, and on_fail sends a failed step's run back to pending.">
 
-The [stdio protocol](../looprail/PROTOCOL.md) lists every event and reply, and their fields.
+The [stdio protocol](../../looprail/PROTOCOL.md) lists every event and reply, and their fields.
 
 ## Next
 
 | To                                    | Read                                                                         |
 | ------------------------------------- | ---------------------------------------------------------------------------- |
 | See a coder, checks and a review loop | [Worked examples](examples.md)                                               |
-| Write your own looprail               | [The format](spec/README.md)                                                 |
-| Name agents and fall back on a limit  | [Named agents](spec/agents.md#named-agents)                                  |
-| Time out and retry a command          | [Timeouts and retries](spec/failure.md#timeouts-and-retries)                 |
-| Keep values across steps              | [State](spec/state.md)                                                       |
+| Write your own looprail               | [The format](../spec/README.md)                                                 |
+| Name agents and fall back on a limit  | [Named agents](../spec/agents.md#named-agents)                                  |
+| Time out and retry a command          | [Timeouts and retries](../spec/failure.md#timeouts-and-retries)                 |
+| Keep values across steps              | [State](../spec/state.md)                                                       |
 | Have an agent watch the run           | [The operator](operator.md)                                                  |
 | Watch and answer a run in a browser   | [In a browser](running.md#in-a-browser)                                      |
 | Let an agent run looprails            | [Let an agent run looprails](looprail-install.md#let-an-agent-run-looprails) |

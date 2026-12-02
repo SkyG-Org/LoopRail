@@ -1,4 +1,4 @@
-// Package oprun runs a run's operator, as LRP-0025 and docs/operator.md describe it: short
+// Package oprun runs a run's operator, as LRP-0025 and docs/guide/operator.md describe it: short
 // agent sessions beside the run, each seeded from what the operator keeps
 // in the run folder, that take its turns in lanes of their own, a person's
 // questions, investigations and notes, and record what their tools journal

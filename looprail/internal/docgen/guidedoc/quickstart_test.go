@@ -51,7 +51,7 @@ func TestTheQuickstartsStdSampleIsTheProtocol(t *testing.T) {
 		steps = append(steps, st.Name)
 	}
 	statuses := []string{"pending", "running", "passed", "failed", "skipped"}
-	lines := stdSample(t, "../docs/quickstart.md", "## Run it as a program")
+	lines := stdSample(t, "../docs/guide/quickstart.md", "## Run it as a program")
 	named := map[string]bool{}
 	var last events.Line
 	for i, text := range lines {
