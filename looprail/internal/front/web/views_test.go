@@ -284,9 +284,37 @@ func TestTheEndSaysHowTheRunEnded(t *testing.T) {
 	}
 	a.w.Done(130)
 	run := a.snapshot(t)["run"].(map[string]any)
-	if run["state"] != "done" || run["exit"] != float64(130) || run["verdict"] != "the run stopped" || run["resume"] != "looprail runs resume x" ||
+	if run["state"] != "done" || run["exit"] != float64(130) || run["end"] != "failed" || run["verdict"] != "the run stopped" || run["resume"] != "looprail runs resume x" ||
 		run["controls"] != nil || run["pause"] != nil {
 		t.Errorf("the page's end %v", run)
+	}
+}
+
+// The page is told how the run ended from the done event's end, never from
+// its exit alone, and from the exit for a producer that sends no end.
+func TestTheEndNamesHowTheRunEnded(t *testing.T) {
+	for _, c := range []struct {
+		exit         int
+		end          string
+		want, reason string
+	}{
+		{0, "passed", "passed", "every step passed or was skipped"},
+		{1, "failed", "failed", "a step failed"},
+		{1, "cancelled", "cancelled", "a signal or its client stopped it"},
+		{130, "cancelled", "cancelled", "a signal or its client stopped it"},
+		{1, "interrupted", "interrupted", "its server went away"},
+		{0, "", "passed", "every step passed or was skipped"},
+		{2, "", "failed", "the run could not start"},
+	} {
+		dir := t.TempDir()
+		a := attachTo(t, dir)
+		a.w.flushWait = 0
+		a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir}, events.Done{Event: "done", Exit: c.exit, End: c.end})
+		a.w.Done(c.exit)
+		run := a.snapshot(t)["run"].(map[string]any)
+		if run["end"] != c.want || run["verdict"] != c.reason {
+			t.Errorf("exit %d, end %q: the page's end %v, %v, want %s, %s", c.exit, c.end, run["end"], run["verdict"], c.want, c.reason)
+		}
 	}
 }
 

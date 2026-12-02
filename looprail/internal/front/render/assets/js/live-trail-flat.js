@@ -93,7 +93,7 @@ window.LooprailKit.ready(function () {
       var started = real(e.started) || real(e.finished), finished = real(e.finished);
       var first = e.rows.length ? e.rows[0].began : started, last = e.rows.length ? e.rows[e.rows.length - 1].began : started;
       var head = ' data-ep="' + E(e.id) + '"' + (e.record ? ' data-id="' + E(e.record) + '"' : '');
-      if (!hide && real(e.started)) put(started, 0, line(e, { at: started, type: chip('looprail', 'step'), text: E(L.says('running')), cls: 'is-step', marks: head, open: selEp === e.id }));
+      if (!hide && real(e.started)) put(started, 0, line(e, { at: started, type: chip('looprail', 'step'), text: 'running', cls: 'is-step', marks: head, open: selEp === e.id }));
       if (!e.open) {
         put(started, 1, line(e, {
           at: started, type: '<button type="button" class="tr-tw" data-act="fold" aria-expanded="false" aria-label="Open ' + E(e.title) + '">▸</button><span class="fl-chip is-fold">folded</span>',
