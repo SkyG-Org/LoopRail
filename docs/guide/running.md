@@ -1,6 +1,6 @@
 # Running a looprail
 
-This page covers a run as you see it: the ways to start one, what each shows, how to answer it, and what you can change for one run. Each command's arguments and exit codes are in [Command line](../cli.md). What a run leaves on disk is in [The run folder](run-folder.md).
+This page covers a run as you see it: the ways to start one and what each shows. How to answer it, and what you can change for one run, are in [Run control](run-control.md). Each command's arguments and exit codes are in [Command line](../cli.md). What a run leaves on disk is in [The run folder](run-folder.md).
 
 ## Ways to run one
 
