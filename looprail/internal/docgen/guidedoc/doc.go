@@ -161,6 +161,9 @@ var files = func() map[string]lrinfo.File {
 		"MCP.md":              {Home: "mcp", Prefix: "mcp-"},
 		"PROTOCOL.md":         {Home: "protocol", Prefix: "protocol-"},
 	}
+	// The paths the reference pages move to, which docs/cli.md links already.
+	out["protocol/README.md"] = out["PROTOCOL.md"]
+	out["mcp/README.md"] = out["MCP.md"]
 	// A spec page is keyed under the last folder of its path, spec/, which
 	// both docs/spec/ from README.md and ../spec/ from docs/guide/ end with.
 	specKey := filepath.Base(specdoc.DirFromRoot) + "/"
@@ -170,6 +173,7 @@ var files = func() map[string]lrinfo.File {
 			home = "format"
 		}
 		out[specKey+p.Path] = lrinfo.File{Home: home, Prefix: "format-"}
+		out["LRPS/"+p.Path] = out[specKey+p.Path]
 	}
 	return out
 }()
