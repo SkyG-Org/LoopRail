@@ -9,6 +9,6 @@ description: Use when a change to the Looprail repo touches the looprail file fo
 2. Change the source, never the output.
 3. Run `looprail-dev gen`, and keep what it rewrites in the same change.
 
-The telemetry events, their fields and the error classes are a generated table too, in `docs/reference/telemetry.md`: change the structs and `desc` tags in `internal/telemetry/events.go`.
+The telemetry events, their fields and the error classes are a generated table too, in `docs/telemetry.md`: change the structs and `desc` tags in `internal/telemetry/events.go`.
 
 A change to the file format needs an LRP first, under the rule in "Behaviour you must not break" in `AGENTS.md`, which the `lrp` check enforces. A change only to the `--std` protocol, the MCP tools or the telemetry events needs none. "Which doc to update" in `docs/contributing/development.md` says where it goes.
