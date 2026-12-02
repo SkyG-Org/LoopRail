@@ -23,13 +23,11 @@ func statusResult(st supervisor.Status) *mcp.CallToolResult {
 	return stepStatusResult(st, "")
 }
 
-// stepStatusResult is the status with the files and commands of the step
-// named step, the only step whose lists it carries.
+// stepStatusResult is the full status with the files and commands of the
+// step named step, the only step whose lists it carries.
 func stepStatusResult(st supervisor.Status, step string) *mcp.CallToolResult {
-	st = withFilesOf(st, step)
-	var b strings.Builder
-	writeStepStatus(&b, st, step)
-	return text(b.String(), asJSON(st))
+	res, _ := runResult(st, view{step: step})
+	return res
 }
 
 // withFilesOf keeps the Files of the step named step and drops every other
@@ -49,62 +47,10 @@ func writeStatus(w io.Writer, st supervisor.Status) {
 	writeStepStatus(w, st, "")
 }
 
+// writeStepStatus writes the full status, with the files and commands of
+// the step named step.
 func writeStepStatus(w io.Writer, st supervisor.Status, step string) {
-	name := st.Looprail
-	if name == "" {
-		name = st.File
-	}
-	head := fmt.Sprintf("Run %s (%s)", st.ID, name)
-	title := st.Title
-	if op := st.Operator; title == "" && op != nil {
-		title = op.Title
-	}
-	if title != "" {
-		head += ": " + strings.Join(strings.Fields(title), " ")
-	}
-	fmt.Fprintln(w, "## Show the user")
-	fmt.Fprintf(w, "%s is %s.\n", head, st.State)
-	if st.Note != "" {
-		fmt.Fprintf(w, "Note: %s.\n", st.Note)
-	}
-	if len(st.Steps) > 0 {
-		writeStepTable(w, st.Steps, time.Now())
-		fmt.Fprintf(w, "Changes: %s\n", st.Changes)
-	}
-	rundir.FormatOutputs(w, st.Outputs)
-	writeOperatorState(w, st.Operator)
-	if step != "" {
-		writeStepFiles(w, st.Steps, step)
-	}
-	writeViewCommands(w, st.Dir)
-	if len(st.Pending) > 0 {
-		fmt.Fprintln(w, "\n## Waiting on you")
-		for _, req := range st.Pending {
-			writeRequestFor(w, st.ID, foreignDir(st), req)
-		}
-	}
-	fmt.Fprintln(w, "\n## Details")
-	fmt.Fprintf(w, "Run folder: %s\n", st.Dir)
-	if st.LastEvent != nil {
-		fmt.Fprintf(w, "Last event: %s\n", st.LastEvent.Format(time.RFC3339))
-	}
-	if st.Exit != nil {
-		fmt.Fprintf(w, "Exit: %d\n", *st.Exit)
-	}
-	if len(st.Limited) > 0 {
-		fmt.Fprintf(w, "Limited (the harness hit a usage limit): %s\n", strings.Join(st.Limited, ", "))
-	}
-	for _, e := range st.Errors {
-		fmt.Fprintf(w, "Error: %s\n", e)
-	}
-	if lines := readableOutput(st.Output); len(lines) > 0 {
-		fmt.Fprintln(w, "Last output:")
-		for _, line := range lines {
-			fmt.Fprintf(w, "  %s\n", line)
-		}
-	}
-	fmt.Fprintln(w, "\n## Next")
-	fmt.Fprintln(w, nextStep(st))
+	writeView(w, st, view{step: step})
 }
 
 // writeViewCommands gives the commands that follow the run in a terminal and
@@ -135,8 +81,13 @@ func readableOutput(lines []string) []string {
 	return out
 }
 
-// nextStep is the one thing to do after this answer, with the call to make.
-func nextStep(st supervisor.Status) string {
+// nextStep is the one thing to do after the full status, with the call to
+// make.
+func nextStep(st supervisor.Status) string { return nextFor(st, view{}) }
+
+// nextFor is the one thing to do after the status as v shows it, with the
+// call to make.
+func nextFor(st supervisor.Status, v view) string {
 	run := call(map[string]any{"run_id": st.ID})
 	after := ""
 	if st.Resumable {
@@ -147,13 +98,17 @@ func nextStep(st supervisor.Status) string {
 	}
 	switch st.State {
 	case supervisor.Running:
-		return fmt.Sprintf("The run is still going. Call get_looprail_status %s, then show the user the table above and what changed.", call(map[string]any{"run_id": st.ID, "wait_seconds": 120}))
+		shown := "the table above"
+		if v.since != nil || v.detail == DetailBrief {
+			shown = "the steps line above"
+		}
+		return fmt.Sprintf("The run is still going. Call get_looprail_status %s, then show the user %s and what changed.", pollCall(st, v, 120), shown)
 	case supervisor.AwaitingInputs, supervisor.NeedsInput:
 		if st.Foreign {
-			return fmt.Sprintf("The run asks for an answer under \"Waiting on you\", and a process this server did not start runs it, so this server cannot answer it. Tell the user, and give them the looprail answer command shown. Then call get_looprail_status %s to follow the run.", call(map[string]any{"run_id": st.ID, "wait_seconds": 60}))
+			return fmt.Sprintf("The run asks for an answer under \"Waiting on you\", and a process this server did not start runs it, so this server cannot answer it. Tell the user, and give them the looprail answer command shown. Then call get_looprail_status %s to follow the run.", pollCall(st, v, 60))
 		}
 		if len(st.Pending) == 0 {
-			return fmt.Sprintf("Call get_looprail_status %s to see what the run asks.", call(map[string]any{"run_id": st.ID, "wait_seconds": 60}))
+			return fmt.Sprintf("Call get_looprail_status %s to see what the run asks.", pollCall(st, v, 60))
 		}
 		req := st.Pending[0]
 		next := fmt.Sprintf("Ask the user what the run asks under \"Waiting on you\", unless they already answered it, then call provide_looprail_input %s with their answer.", answerCall(st.ID, req))

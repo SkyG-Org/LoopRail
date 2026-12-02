@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/browser"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
@@ -82,19 +83,35 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		// has updated it.
 		page, pageErr = flagPage(opts), nil
 	}
-	p, err := startRunner(opts, stdin, stderr)
-	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
-		return 2
-	}
 	if pageErr != nil {
 		// The runner reads the same looprail, and says what is wrong with it.
+		p, err := startRunner(opts, stdin, stderr)
+		if err != nil {
+			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			return 2
+		}
 		code := p.Wait()
 		p.Remove()
 		return max(code, 2)
 	}
+	// The page listens before the runner starts, so the runner's notifier
+	// knows the page a click opens.
+	ln, token, err := listenWeb(opts.addr, h)
+	if err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	if opts.notify.On() {
+		opts.notify.WebURL = web.PageURL(ln.Addr().String(), token)
+	}
+	p, err := startRunner(opts, stdin, stderr)
+	if err != nil {
+		ln.Close()
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
 	var resume string
-	code := serveWeb(ctx, opts.addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
+	code := serveOn(ctx, ln, token, "follow the run and answer it", stderr, h, func(w *web.Web) int {
 		if err := w.Begin(page); err != nil {
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			p.Signal(os.Interrupt)
@@ -258,10 +275,19 @@ func (t *typedLines) ask() (<-chan string, func()) {
 // or a reflection runs, and for a grace period after, until ctx ends. what
 // says what the page is for.
 func serveWeb(ctx context.Context, addr, what string, stderr io.Writer, h webHooks, follow func(*web.Web) int) int {
-	addr, err := webAddr(addr)
+	ln, token, err := listenWeb(addr, h)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
+	}
+	return serveOn(ctx, ln, token, what, stderr, h, follow)
+}
+
+// listenWeb opens the page's listener on addr and makes the page's token.
+func listenWeb(addr string, h webHooks) (net.Listener, string, error) {
+	addr, err := webAddr(addr)
+	if err != nil {
+		return nil, "", err
 	}
 	listen := h.listen
 	if listen == nil {
@@ -269,18 +295,22 @@ func serveWeb(ctx context.Context, addr, what string, stderr io.Writer, h webHoo
 	}
 	ln, err := listen("tcp", addr)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
-		return 2
+		return nil, "", err
 	}
 	token, err := web.Token()
 	if err != nil {
 		ln.Close()
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
-		return 2
+		return nil, "", err
 	}
+	return ln, token, nil
+}
+
+// serveOn is serveWeb on a listener already open, whose pages live under
+// token.
+func serveOn(ctx context.Context, ln net.Listener, token, what string, stderr io.Writer, h webHooks, follow func(*web.Web) int) int {
 	open := h.open
 	if open == nil {
-		open = openBrowser
+		open = browser.Open
 	}
 	// opened is made once the page is up, and closed once the opener
 	// returns: $BROWSER may not return until the browser quits.

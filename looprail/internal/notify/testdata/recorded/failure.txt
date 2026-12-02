@@ -1,0 +1,18 @@
+# default
+hold:step.failed  Looprail: flaky has a failed step
+question.failure  Looprail: flaky needs an answer
+close:q1
+done.passed  Looprail: flaky passed
+# all
+run.started  Looprail: flaky started
+step.passed  Looprail: flaky has a step that passed
+operator.started  Looprail: flaky started its operator
+hold:step.failed  Looprail: flaky has a failed step
+question.failure  Looprail: flaky needs an answer
+operator.investigation  Looprail: flaky has an investigation from its operator
+revise:question.failure  Looprail: flaky needs an answer
+close:q1
+step.retry  Looprail: flaky retries a step
+step.passed  Looprail: flaky has a step that passed
+step.passed  Looprail: flaky has a step that passed
+done.passed  Looprail: flaky passed
