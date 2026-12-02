@@ -16,7 +16,7 @@ Set it to an absolute path and every project shares the folder.
 
 - `runs` and `statusline` then show all their runs.
 - `runs resume` finds a run's project from its `state.json`. `status --web` needs none: it draws the run from its events.
-- An `mcp` server lists only its own project's runs that left a checkpoint or that a process still runs, [as they ended or run](../../looprail/MCP.md), and reports a run another process runs without controlling it. A global one, with `--global`, lists them all.
+- An `mcp` server lists only its own project's runs that left a checkpoint or that a process still runs, [as they ended or run](../reference/mcp/README.md), and reports a run another process runs without controlling it. A global one, with `--global`, lists them all.
 
 ## What a run folder holds
 
@@ -26,7 +26,7 @@ Set it to an absolute path and every project shares the folder.
 | `logs/`                | Every log of the run, as JSONL records. [The logs](#the-logs) say how it is laid out.                               |
 | `steps/<step>/<loop>/` | That run of the step: its outputs, its `start-state.json` for a looprail with `[state]`, and the run folder of a looprail step. |
 | `checkpoint.json`      | What finished, for `--continue`.                                                                                    |
-| `events.jsonl`         | The run's [`--std` events](../../looprail/PROTOCOL.md), one per line, every session's in order. The [runner](#the-runner) appends them and every front end reads them. At 100,000 lines or 10 MiB a file closes and the events go on in `events-0002.jsonl`, and on. |
+| `events.jsonl`         | The run's [`--std` events](../reference/protocol/README.md), one per line, every session's in order. The [runner](#the-runner) appends them and every front end reads them. At 100,000 lines or 10 MiB a file closes and the events go on in `events-0002.jsonl`, and on. |
 | `replies.jsonl`        | The replies to the run, one JSON object per line, each with `from`: the `pid` and `mode` of the process that appended it. Any front end, `answer`, `ask` and `reflect` append to it, and the runner reads it. It is never rotated. |
 | `run.lock`             | Held, with its PID in it, by the runner, from its start to its last event. A reader that finds it free has every line of `events.jsonl`, and a reply appended while it is free has no process to take it. [The runner](#the-runner) says more. |
 | `keep`                 | Keeps the run going once the process that started its runner is gone. [Leaving a run](running.md#leaving-a-run) says who writes it. |
@@ -46,7 +46,7 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 
 Each run of a shell or shell-gate step writes `outputs`, the file `$LOOPRAIL_OUTPUTS` names, and `state.json`, the run's state as `$LOOPRAIL_STATE` gives it. A shell step also writes `state-updates`, the file `$LOOPRAIL_STATE_UPDATES` names, which looprail empties after each command. [State](../spec/state.md) says what they hold.
 
-Each run of a step, and each item's run of a `for_each` step, of a looprail with a `[state]` table also writes `start-state.json`: the [run state](glossary.md#run-state) as that run saw it at its start, as a JSON object. looprail writes it once, before the step starts, and never again, so the `state.json` beside it, which follows the step's own changes, can differ from it. The step's event names it in `start_state`, and a front end reads a step's start state by that pointer, as [The runner](#the-runner) says of every pointer. A looprail with no `[state]` writes none. The [`state` event](../../looprail/PROTOCOL.md#events) is how a front end learns each run's state: it carries the run's whole state at its start and after each change, so [the page's State view](state-view.md) is drawn from events and these files.
+Each run of a step, and each item's run of a `for_each` step, of a looprail with a `[state]` table also writes `start-state.json`: the [run state](glossary.md#run-state) as that run saw it at its start, as a JSON object. looprail writes it once, before the step starts, and never again, so the `state.json` beside it, which follows the step's own changes, can differ from it. The step's event names it in `start_state`, and a front end reads a step's start state by that pointer, as [The runner](#the-runner) says of every pointer. A looprail with no `[state]` writes none. The [`state` event](../reference/protocol/README.md#events) is how a front end learns each run's state: it carries the run's whole state at its start and after each change, so [the page's State view](state-view.md) is drawn from events and these files.
 
 Each run of a shell or shell-gate step also writes `output.log`, the whole output of its commands, stdout and stderr, appended as they write so a front end can follow it while the step runs. The step's event names it, and a front end reads it by that name. A line `$ <command>` comes before each command's output, and a step with `retries` has a line `looprail: attempt <n> of <m>` before each [attempt](glossary.md#attempt), so the file holds every attempt's output in order. The run's secrets are hidden in it as in the logs. A command that failed also has its whole output in the [`output` records](#the-logs) of `logs/`.
 
