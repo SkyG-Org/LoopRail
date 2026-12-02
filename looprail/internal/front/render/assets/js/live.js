@@ -202,8 +202,16 @@
   var bar = null, pill = null, text = null, clock = null, freshness = null, gauges = null, stats = null;
   // favicon is the tab's icon link and bot the icon it was served with;
   // ran is whether a run event came, and watched whether one said the run
-  // was not done yet, so the page sees it end.
+  // was not done yet, so the page sees it end. playing names what the icon
+  // steps through, from when, with the timer that steps it next and when
+  // that is due; still is the reduced-motion query.
   var favicon = null, bot = '', ran = false, watched = false;
+  var playing = '', playFrom = 0, playTimer = 0, playDue = 0, still = null;
+  // PLAYS is how the animated icons step while the tab shows, in frames a
+  // second, and the frames a hidden tab steps through at 1 a second, made
+  // to read at that rate: the pupil a quarter turn at a time, the bot
+  // shrinking every other second.
+  var PLAYS = { running: { fps: 4, hidden: [0, 2, 4, 6] }, waiting: { fps: 4, hidden: [0, 1] } };
   // RECORDS is how many records the page holds, KEPT how many the server's
   // snapshot carries, and IDS how many ids it remembers to seed again.
   var RECORDS = 50, KEPT = 10, IDS = 500;
@@ -966,14 +974,50 @@
     return open.size || run.pause ? 'waiting' : 'running';
   }
 
+  // play is how the tab's icon named name steps, or null when it holds
+  // still: running steps while the run goes, waiting only while a request
+  // is open, not while a person has the run paused, and neither with
+  // reduced motion asked. A hidden tab steps through its own frames at 1
+  // a second.
+  function play(name) {
+    var frames = (window.looprailFrames || {})[name], p = PLAYS[name];
+    if (!p || !frames || !frames.length || (name === 'waiting' && !open.size) || (still && still.matches)) return null;
+    if (document.hidden) return { key: name + ' hidden', frames: frames, seq: p.hidden, fps: 1 };
+    return { key: name, frames: frames, seq: frames.map(function (f, i) { return i; }), fps: p.fps };
+  }
+
   // paintIcon sets the tab's icon, only when it changes, so the browser
   // loads it again only then. It runs on each event and lost connection,
-  // as well as on each paint, so a hidden tab's icon follows the run.
+  // as well as on each paint, so a hidden tab's icon follows the run. An
+  // animated icon starts at its first frame and picks each frame from the
+  // clock, so a late timer skips frames and never falls behind; its timer
+  // calls it again when the next frame is due, and stops when the icon
+  // holds still.
   function paintIcon() {
     if (!favicon) return;
     var icons = window.looprailIcons || {}, name = runIcon();
-    var href = (name && icons[name]) || bot;
+    var href = (name && icons[name]) || bot, p = play(name), now = performance.now();
+    if (p) {
+      if (p.key !== playing) { playing = p.key; playFrom = now; }
+      var k = Math.floor((now - playFrom) * p.fps / 1000), due = playFrom + (k + 1) * 1000 / p.fps;
+      href = p.frames[p.seq[k % p.seq.length]];
+      if (!playTimer || due !== playDue) {
+        clearTimeout(playTimer);
+        playDue = due;
+        playTimer = setTimeout(stepIcon, Math.max(1, due - now));
+      }
+    } else {
+      playing = '';
+      clearTimeout(playTimer);
+      playTimer = 0;
+    }
     if (favicon.getAttribute('href') !== href) favicon.setAttribute('href', href);
+  }
+
+  // stepIcon is the icon's timer.
+  function stepIcon() {
+    playTimer = 0;
+    paintIcon();
   }
 
   // post sends body to url as JSON and resolves to { status, body }. With
@@ -1108,6 +1152,12 @@
     if (!b) return;
     favicon = document.querySelector('link[rel="icon"]');
     bot = favicon ? favicon.getAttribute('href') || '' : '';
+    // The icon follows a change of reduced motion, and of whether the tab
+    // shows, at once, without a reload.
+    still = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    if (still && still.addEventListener) still.addEventListener('change', paintIcon);
+    else if (still && still.addListener) still.addListener(paintIcon);
+    document.addEventListener('visibilitychange', paintIcon);
     pill = b.querySelector('.runstate');
     text = b.querySelector('.runtext');
     gauges = el('span', 'runmeters');

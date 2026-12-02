@@ -94,6 +94,7 @@ interface Window {
   looprailGraph: any;
   looprailHash: any;
   looprailIcons: Record<string, string>;
+  looprailFrames: Record<string, string[]>;
   looprailIO: any;
   looprailItems: any;
   looprailLine: any;
