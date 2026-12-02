@@ -65,12 +65,12 @@ func TestALinkMayHoldCode(t *testing.T) {
 func TestOnlyLinksThePageCanFollowAreKept(t *testing.T) {
 	md := MD{Prefix: "p-", Files: map[string]File{
 		"README.md":      {Home: "summary"},
-		"spec/README.md": {Home: "format", Prefix: "format-"},
+		"LRPS/README.md": {Home: "format", Prefix: "format-"},
 	}}
 	for in, want := range map[string]string{
 		"[a](#here)":                       `<a href="#p-here">a</a>`,
 		"[a](../README.md)":                `<a href="#summary">a</a>`,
-		"[a](docs/spec/README.md#steps)":   `<a href="#format-steps">a</a>`,
+		"[a](docs/LRPS/README.md#steps)":   `<a href="#format-steps">a</a>`,
 		"[a](https://example.com/x)":       `<a href="https://example.com/x">a</a>`,
 		"[a](mailto:x@example.com)":        `<a href="mailto:x@example.com">a</a>`,
 		"[a](other.md)":                    "a",

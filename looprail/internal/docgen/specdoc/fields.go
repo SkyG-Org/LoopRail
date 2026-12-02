@@ -550,10 +550,13 @@ var kindOutputDescs = map[string]string{
 // and the index show it.
 var groupDescs = map[string]string{
 	"file":            "Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.",
+	"metadata":        "The `[metadata]` table and its `spec_version`, and the `[config]` table with its temp folders.",
 	"inputs":          "Derived inputs, and the defaults of static ones.",
 	"types":           "The `schema` of an input, an output and a state entry, and the declaration around it.",
 	"steps":           "A step's name, kind and description, and the fields each kind needs, may set and may not.",
-	"agents":          "Named agents, their llm rows, harnesses, and the agent a step names.",
+	"questions":       "The `questions` of a decision-model step: their types, criteria, levels and names.",
+	"agents":          "Named agents, their lifetimes and sessions, and the agent a step names.",
+	"llm-rows":        "The llm rows of a named agent, their providers, commands and models, and the extra harnesses.",
 	"decision-models": "Decision models, their llm rows, and the decision model a step names.",
 	"loops":           "`needs`, `on_fail`, `max_loops` and `max_retries`.",
 	"templates":       "The form of a `{{ }}` template and the expression it holds.",
@@ -561,11 +564,14 @@ var groupDescs = map[string]string{
 	"when":            "The expression of `when` and the types it compares.",
 	"for-each":        "`for_each`, `each` and the fields of an item.",
 	"shell":           "Where a reference may sit in a shell command.",
-	"looprail-steps":  "Looprail steps, the files they run, and their overrides.",
+	"looprail-steps":  "Looprail steps, the files they run, and the agents and decision models those files define.",
+	"overrides":       "The `overrides` of a looprail step: what each matches and the agent it puts in.",
 	"limits":          "The `[limits]` table.",
 	"briefs":          "Reading a step's brief.",
 	"operator":        "The `[operator]` table: its agent, its `stuck_after` and its budget.",
-	"state":           "The `[state]` table: its entries' names and defaults, and the `state_update` of a step.",
+	"state":           "The `[state]` table: its entries' names and defaults, and the keys of a step's `state_update`.",
+	"state-update":    "What a step's `state_update` names: the state, the one reference it puts, `for_each` and `append`.",
+	"state-types":     "Whether what a `state_update` puts fits the state: its type, the fields of its items and its enum values.",
 }
 
 var providerDescs = map[string]string{
