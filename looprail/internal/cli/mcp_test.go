@@ -635,10 +635,12 @@ func TestMCPFindsInterruptedRun(t *testing.T) {
 		Runs []supervisor.Status `json:"runs"`
 	}
 	text := h.ok("get_looprail_status", map[string]any{}, &all)
-	if len(all.Runs) != 1 {
+	if len(all.Runs) != 1 || all.Runs[0].ID != "ck-earlier" {
 		t.Fatalf("runs %+v\n%s", all.Runs, text)
 	}
-	st := all.Runs[0]
+	// The listing gives each run's line; the run's full status gives all of it.
+	var st supervisor.Status
+	h.ok("get_looprail_status", map[string]any{"run_id": "ck-earlier", "wait_seconds": 0}, &st)
 	steps := map[string]string{}
 	for _, s := range st.Steps {
 		steps[s.Name] = s.Status

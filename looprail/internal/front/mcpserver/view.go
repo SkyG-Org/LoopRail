@@ -67,13 +67,20 @@ func (v view) table(st supervisor.Status) bool {
 }
 
 // runResult is the answer about one run as v shows it: its text, the JSON
-// copy of the status, and the machine line and cursor.
+// copy of the status, and the machine line and cursor. The full view's
+// JSON copy is the whole status, as it always was; any other view's, like
+// its structured content, holds only what its text shows.
 func runResult(st supervisor.Status, v view) (*mcp.CallToolResult, *StatusOutput) {
 	st = withFilesOf(st, v.step)
 	var b strings.Builder
 	writeView(&b, st, v)
-	res := text(b.String(), asJSON(st), trailer(st))
-	out := &StatusOutput{Runs: []RunOutput{runOutput(st)}, Cursor: &st.Version, Since: v.since, Next: nextFor(st, v)}
+	run := runOutput(st, v.table(st))
+	copied := asJSON(run)
+	if v.full() && v.since == nil {
+		copied = asJSON(st)
+	}
+	res := text(b.String(), copied, trailer(st))
+	out := &StatusOutput{Runs: []RunOutput{run}, Cursor: &st.Version, Since: v.since, Next: nextFor(st, v)}
 	for _, d := range v.changes {
 		out.Changes = append(out.Changes, changeOutput(d))
 	}
@@ -288,14 +295,16 @@ func pollCall(st supervisor.Status, v view, wait int) string {
 
 // listResult is the answer that lists runs: one line each, or for detail
 // full each run's full status, as it always was. more counts the runs the
-// limit left out.
+// limit left out. The JSON copy and the structured content follow: every
+// run's whole status for full, else what each run's line shows.
 func listResult(all []supervisor.Status, detail string, more int) (*mcp.CallToolResult, *StatusOutput) {
+	full := detail == DetailFull
 	out := &StatusOutput{Runs: []RunOutput{}, More: more}
 	var b, lines strings.Builder
 	for i, st := range all {
 		st = withFilesOf(st, "")
 		all[i] = st
-		out.Runs = append(out.Runs, runOutput(st))
+		out.Runs = append(out.Runs, runOutput(st, full))
 		fmt.Fprintln(&lines, machineLine(st))
 	}
 	if detail == DetailFull {
@@ -312,10 +321,11 @@ func listResult(all []supervisor.Status, detail string, more int) (*mcp.CallTool
 		fmt.Fprintf(&b, "\n%s\n", moreText(more))
 	}
 	out.Next = listNext(all)
-	if detail != DetailFull {
-		fmt.Fprintf(&b, "\n## Next\n%s\n", out.Next)
+	if full {
+		return text(b.String(), asJSON(map[string]any{"runs": all}), lines.String()), out
 	}
-	return text(b.String(), asJSON(map[string]any{"runs": all}), lines.String()), out
+	fmt.Fprintf(&b, "\n## Next\n%s\n", out.Next)
+	return text(b.String(), asJSON(map[string]any{"runs": out.Runs}), lines.String()), out
 }
 
 func moreText(more int) string {
@@ -423,10 +433,11 @@ type RunOutput struct {
 	Looprail  string          `json:"looprail,omitempty"`
 	Title     string          `json:"title,omitempty"`
 	State     string          `json:"state"`
+	Started   time.Time       `json:"started"`
 	Line      string          `json:"line" jsonschema:"the machine line: looprail-run: <id> <state> <done>/<total>"`
 	Done      int             `json:"done" jsonschema:"the steps that passed or were skipped"`
 	Total     int             `json:"total"`
-	Steps     []StepOutput    `json:"steps"`
+	Steps     []StepOutput    `json:"steps" jsonschema:"every step, or while a brief or since answer or a listing shows the steps on one line only the steps that run or failed"`
 	Pending   []RequestOutput `json:"pending"`
 	Changes   string          `json:"changes,omitempty" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
 	Outputs   map[string]any  `json:"outputs,omitempty"`
@@ -466,17 +477,26 @@ type ChangeOutput struct {
 	Text    string `json:"text"`
 }
 
-func runOutput(st supervisor.Status) RunOutput {
+// runOutput is st as structured content. whole gives every step, the
+// changes and the outputs, as the steps table shows them; else only the
+// steps that run or failed, as the steps line shows them.
+func runOutput(st supervisor.Status, whole bool) RunOutput {
 	done, total := stepCounts(st.Steps)
-	out := RunOutput{ID: st.ID, Looprail: st.Looprail, Title: st.Title, State: string(st.State), Line: machineLine(st), Done: done, Total: total,
-		Steps: []StepOutput{}, Pending: []RequestOutput{}, Outputs: st.Outputs, Resumable: st.Resumable, Foreign: st.Foreign, Dir: st.Dir}
+	out := RunOutput{ID: st.ID, Looprail: st.Looprail, Title: st.Title, State: string(st.State), Started: st.Started, Line: machineLine(st), Done: done, Total: total,
+		Steps: []StepOutput{}, Pending: []RequestOutput{}, Resumable: st.Resumable, Foreign: st.Foreign, Dir: st.Dir}
 	if out.Title == "" && st.Operator != nil {
 		out.Title = st.Operator.Title
 	}
-	if st.Changes != nil {
-		out.Changes = st.Changes.String()
+	if whole {
+		out.Outputs = st.Outputs
+		if st.Changes != nil {
+			out.Changes = st.Changes.String()
+		}
 	}
 	for _, s := range st.Steps {
+		if !whole && s.Status != "running" && s.Status != "failed" {
+			continue
+		}
 		e, _, _ := strings.Cut(s.Error, "\n")
 		out.Steps = append(out.Steps, StepOutput{Name: s.Name, Status: s.Status, Model: s.Model, Error: e})
 	}

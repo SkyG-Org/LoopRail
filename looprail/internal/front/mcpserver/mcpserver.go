@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -265,7 +266,9 @@ func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in start
 		}
 	}
 	res, out := runResult(st, view{detail: detail})
-	res.Content = append(res.Content, &mcp.TextContent{Text: startHint})
+	// The hint goes before the trailer, which stays the answer's last block.
+	last := len(res.Content) - 1
+	res.Content = slices.Insert(res.Content, last, mcp.Content(&mcp.TextContent{Text: startHint}))
 	return res, out, nil
 }
 
