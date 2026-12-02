@@ -123,7 +123,7 @@ A contract test checks that an outside tool still behaves as looprail expects.
 - `nix develop` provides `claude-agent-acp`. The others come from your machine's PATH.
 - A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
 - The claude tests also send one prompt, to a fake Anthropic API. The others call no model, except the codex and grok blocking tool tests and the compaction tests.
-- The `*BlockingTool` tests give the session one MCP server, served by the test binary, whose tool blocks and then answers. The turn must end with that answer, after the block. [A tool call that waits for a person](../guide/agent-setup.md#a-tool-call-that-waits-for-a-person) has what they found.
+- The `*BlockingTool` tests give the session one MCP server, served by the test binary, whose tool blocks and then answers. The turn must end with that answer, after the block. [A tool call that waits for a person](../agent-setup.md#a-tool-call-that-waits-for-a-person) has what they found.
 - The block is `LOOPRAIL_BLOCKING_TOOL_WAIT`, a Go duration: 3 minutes by default, `65m` for the long run.
 - `go test` stops every test at its `-timeout`, 10 minutes by default, and `looprail-dev test` has no flag for it. Run the long run from `looprail/` as `LOOPRAIL_BLOCKING_TOOL_WAIT=65m go test -timeout 80m -run 'BlockingTool$' ./internal/agent/harness/`. A `-timeout` shorter than the block and 2 minutes fails the tests at once, naming the one they need.
 - The codex and grok ones prompt the real model with your own login, so they skip unless `LOOPRAIL_PAID_TESTS=1` is set.
@@ -141,7 +141,7 @@ A contract test checks that an outside tool still behaves as looprail expects.
   | pi                             | Not run: `pi-acp` was not on PATH                                                                                                                                                                           | -      |
 
 - `TestACPContractClaudeServerTools` runs the session read-only with one MCP server, served by the test binary, whose tools it may call, as the operator's session runs. The model calls that server's tool, then asks to write a file and to run a command: the tool must run and the other two be refused.
-- `TestACPContractClaudeAskHuman` runs an agent step through the engine on the real `claude-agent-acp`, against the fake Anthropic API, whose model calls [`ask_human`](../guide/agent-questions.md). The tool server is the test binary serving `looprail ask-tools`, and the person's answer must reach the model as the tool's result. It skips or fails as the claude tests above do.
+- `TestACPContractClaudeAskHuman` runs an agent step through the engine on the real `claude-agent-acp`, against the fake Anthropic API, whose model calls [`ask_human`](../agent-questions.md). The tool server is the test binary serving `looprail ask-tools`, and the person's answer must reach the model as the tool's result. It skips or fails as the claude tests above do.
 - With the empty `HOME` no harness is logged in. A harness may refuse `session/new` with ACP's auth_required error, or, as goose does, with an internal error saying a configuration value is not found. That passes when initialize agreed on the ACP version.
 - A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.
 
