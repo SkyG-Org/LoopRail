@@ -84,7 +84,6 @@ func init() {
 		details: []string{
 			"Its steps include those of the looprails its looprail steps run.",
 			"It names briefs by their paths and never holds their text.",
-			"Its limits leave a --limit out: the limits event shows the caps the run counts against.",
 		},
 		example: Design{Event: "design", Looprail: "change", Description: "Changes the code and checks it.", Path: "/w/.agents/looprails/change.toml",
 			State: []DesignState{{Name: "mode", Description: "How careful the review is.", Default: "quick",
@@ -151,7 +150,7 @@ func init() {
 			"agents.llm.model":             {Type: "string", What: "The row's model. Absent when it leaves the model to the harness."},
 			"agents.llm.command":           {Type: "array of string", What: "The row's command. Absent when it names a provider."},
 			"agents.files":                 {Type: "array of string", What: "The absolute paths of the looprail files that define it."},
-			"limits":                       {Type: "object", What: "The max_parallel of each limit key the files set, resolved as the run resolves them: the looprail's own, else the largest a looprail it runs sets. Absent when no file sets one."},
+			"limits":                       {Type: "object", What: "The max_parallel of each limit key the files set: the looprail's own, else the largest a looprail it runs sets. Absent when none does. No --limit: the limits event has the caps the run counts against."},
 		},
 	})
 }

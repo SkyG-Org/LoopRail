@@ -18,7 +18,6 @@ func init() {
 		summary: "Always the last line of a session, but for a run event that carries a title a person set once the run ended.",
 		details: []string{
 			"end says how the run ended, which exit alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.",
-			"A looprail step's run sends no outputs of its own.",
 		},
 		example: Done{Event: "done", Exit: 0, End: "passed", Changes: &Changes{Added: 1231, Removed: 123, FilesEdited: 17, FilesRead: 42}, Outputs: map[string]any{"artifact": "out/app"}},
 		fields: map[string]Doc{
@@ -32,7 +31,7 @@ func init() {
 			"changes.files_edited": {Type: "integer", What: "Distinct files the run's agents edited. Left out when none."},
 			"changes.files_read":   {Type: "integer", What: "Distinct files the run's agents read."},
 
-			"outputs": {Type: "object", What: "The top-level [outputs] entries whose step passed, a failed run's included, by name, each with the JSON type its step wrote. An output with no value is absent, and so is the field when none has one."},
+			"outputs": {Type: "object", What: "By name, the top-level [outputs] whose step passed, a failed run's included, each with its step's JSON type. A valueless output is absent, as is the field if none has one or on a looprail step's run."},
 		},
 	})
 }

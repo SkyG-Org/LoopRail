@@ -44,7 +44,7 @@ There is no `live` event any more. It sent a line of an agent's thinking, or a t
 
 ### `design`
 
-Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, and its named agents and limits. Its steps include those of the looprails its looprail steps run. It names briefs by their paths and never holds their text. Its limits leave a --limit out: the limits event shows the caps the run counts against.
+Once, before anything else the run sends and before its first step: the looprail's steps and how they connect, and its named agents and limits. Its steps include those of the looprails its looprail steps run. It names briefs by their paths and never holds their text.
 
 ```json
 {
@@ -193,7 +193,7 @@ Once, before anything else the run sends and before its first step: the looprail
 | `agents.name` | string | The agent's name. |
 | `description` | string | The looprail's description. Absent when it has none. |
 | `event` | string | Always design. |
-| `limits` | object | The max_parallel of each limit key the files set, resolved as the run resolves them: the looprail's own, else the largest a looprail it runs sets. Absent when no file sets one. |
+| `limits` | object | The max_parallel of each limit key the files set: the looprail's own, else the largest a looprail it runs sets. Absent when none does. No --limit: the limits event has the caps the run counts against. |
 | `looprail` | string | The looprail's name. |
 | `path` | string | The looprail file's absolute path. |
 | `state` | array | The entries of the looprail's [state], in the file's order. Absent when it declares none. |
@@ -596,7 +596,7 @@ Before any step, when a continued run's checkpoint no longer matches the looprai
 
 ### `step`
 
-A step, or one item of a for_each step, changed state. It goes out, status unchanged, when a harness reports a turn's context size, waiting changes, a tool call that changed or read files or ran a command finished, or a shell step starts a command. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A continued run starts the token count and the changes again, and sends a step its checkpoint marks finished once, as passed or skipped, as it starts. What an agent thinks, the tool calls it makes and what a shell step's commands write are not sent: a reader follows them in the folder log names and the file output_log names while the step runs. log is absent for a step that did not run in this invocation, such as one a checkpoint marks finished, and on a for_each step's own events, whose items carry their own. The steps of two loops of a looprail step share their step and differ in loop_path; a looprail step's steps carry their outputs too.
+A step, or one item of a for_each step, changed state. It goes out, status unchanged, when a harness reports a turn's context size, waiting changes, a tool call that changed or read files or ran a command finished, or a shell step starts a command. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A continued run starts the token count and the changes again, and sends a step its checkpoint marks finished once, as passed or skipped, as it starts. What an agent thinks, the tool calls it makes and what a shell step's commands write are not sent: a reader follows them in the folder log names and the file output_log names while the step runs.
 
 ```json
 {
@@ -671,15 +671,15 @@ A step, or one item of a for_each step, changed state. It goes out, status uncha
 | `input` | string | One line on what the step is given. |
 | `item` | integer | The for_each item, from 0. Absent for a step that does not run per item. |
 | `label` | string | On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters. |
-| `log` | string | The folder, relative to the run folder, of the JSONL log records of the step's latest run, or the item's: its agent's thinking, messages and tool calls, its commands and the failed ones' output. |
-| `loop_path` | string | On a step of a looprail step's run: step with the loop of each looprail step above it after its name, from 1, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's third loop. Absent on the run's own. |
+| `log` | string | Run-folder-relative JSONL log folder of the step's or item's latest run: thoughts, messages, tool calls, commands, failed output. Absent on a for_each step's own events and if not run this invocation. |
+| `loop_path` | string | On a looprail step's run, whose loops' steps share step: step with @<loop> from 1 after each looprail step above, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's 3rd loop. Absent on the run's own. |
 | `loops` | integer | How many times the step has run, counting the one in flight. |
 | `model` | string | The harness and model of an agent step. A named agent shows its live llm row, a Claude row with its pinned version, such as `claude-agent-acp claude-opus-5-5`. |
 | `note` | string | The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one. |
 | `outcome` | string | limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise. |
 | `output` | string | One line on what the step produced. |
 | `output_log` | string | The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or the item's: its commands' whole output, appended as they write. Absent for other steps and wherever log is. |
-| `outputs` | object | What the step, or the item, wrote once it ended: its outputs, or a for_each step's entries, each an item's fields and the outputs the step added for it. Absent while it runs and when it wrote none. |
+| `outputs` | object | What the step or item wrote once it ended, a looprail step's steps too: its outputs, or a for_each step's entries, each an item's fields and outputs added for it. Absent while running or if none. |
 | `outputs.<name>` | any | One output, by its name, as the step wrote it. |
 | `retry` | integer | Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops. |
 | `run_changes` | object | The whole run's changes so far, those of its looprail steps included, on every step event once the run's agents changed or read anything. Each count only grows. |
@@ -1012,7 +1012,7 @@ How many units hold a slot of each limit key, and how many wait for one. At most
 
 ### `done`
 
-Always the last line of a session, but for a run event that carries a title a person set once the run ended. end says how the run ended, which exit alone does not: a run stopped by a signal and a run whose step failed both exit non-zero. A looprail step's run sends no outputs of its own.
+Always the last line of a session, but for a run event that carries a title a person set once the run ended. end says how the run ended, which exit alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.
 
 ```json
 {
@@ -1041,7 +1041,7 @@ Always the last line of a session, but for a run event that carries a title a pe
 | `end` | string | How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when its server went away. Absent from older producers. |
 | `event` | string | Always done. |
 | `exit` | integer | The run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. |
-| `outputs` | object | The top-level [outputs] entries whose step passed, a failed run's included, by name, each with the JSON type its step wrote. An output with no value is absent, and so is the field when none has one. |
+| `outputs` | object | By name, the top-level [outputs] whose step passed, a failed run's included, each with its step's JSON type. A valueless output is absent, as is the field if none has one or on a looprail step's run. |
 
 <!-- END generated events -->
 
