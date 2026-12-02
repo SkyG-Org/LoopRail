@@ -30,9 +30,10 @@ def watch-pages [steps: list] {
 }
 
 # Regenerate generated files. WHAT is spec, pages or all.
+# nix/dev/generated-files.toml lists every file it writes, with its source.
 #
-#   spec   the pages of docs/LRPS, looprail.schema.json, the reference pages of docs/reference (the MCP tools, the --std protocol and telemetry), and docs/looprail.html (ignored by Git)
-#   pages  only docs/looprail.html (ignored by Git; the site build makes it too), the one page with the install guide, the spec and the other generated files
+#   spec   every file of nix/dev/generated-files.toml
+#   pages  only docs/looprail.html (ignored by Git; the site build makes it too)
 export def "main gen" [
   what: string = "all"
   --watch (-w) # regenerate pages when a source changes
