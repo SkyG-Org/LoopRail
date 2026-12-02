@@ -326,7 +326,7 @@ func (w *Web) Stopped(resume string) {
 // connected got it, or flushWait passed. The pages stay connected until
 // they leave or Close ends them.
 func (w *Web) Done(exit int) {
-	w.end(&exit, verdict(exit))
+	w.end(&exit, "")
 }
 
 // Left ends the pages without the run's end, saying why: the page stopped
@@ -379,10 +379,39 @@ func (w *Web) stir() {
 	w.stirred = make(chan struct{})
 }
 
-func verdict(exit int) string {
-	switch exit {
-	case 0:
+// The ends of a run, as the done event says them.
+const (
+	endPassed      = "passed"
+	endFailed      = "failed"
+	endCancelled   = "cancelled"
+	endInterrupted = "interrupted"
+)
+
+// endOf is how a run that exited with exit ended: end, the done event's,
+// else passed for exit 0 and failed otherwise, as for a producer that
+// sends no end.
+func endOf(end string, exit int) string {
+	switch end {
+	case endPassed, endFailed, endCancelled, endInterrupted:
+		return end
+	}
+	if exit == 0 {
+		return endPassed
+	}
+	return endFailed
+}
+
+// verdict says why a run that exited with exit ended as end.
+func verdict(exit int, end string) string {
+	switch end {
+	case endPassed:
 		return "every step passed or was skipped"
+	case endCancelled:
+		return "a signal or its client stopped it"
+	case endInterrupted:
+		return "its server went away"
+	}
+	switch exit {
 	case 1:
 		return "a step failed"
 	case 2:

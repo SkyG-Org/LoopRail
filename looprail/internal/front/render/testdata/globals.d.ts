@@ -32,7 +32,9 @@ interface LooprailSchema {
 interface LooprailTab {
   name: string;
   title: string;
+  lead: string;
   text(base: string): string;
+  whole(text: string): string;
   base(): string;
   paint(): void;
 }
@@ -92,6 +94,7 @@ interface Window {
   looprailGraph: any;
   looprailHash: any;
   looprailIcons: Record<string, string>;
+  looprailFrames: Record<string, string[]>;
   looprailIO: any;
   looprailItems: any;
   looprailLine: any;
@@ -111,6 +114,7 @@ interface Window {
   looprailTab: LooprailTab;
   looprailTabName: (name: string) => void;
   looprailTabTitle: (title: string) => void;
+  looprailTabLead: (lead: string) => void;
   looprailTrack: any;
   looprailTrail: any;
   looprailTrailNames: {

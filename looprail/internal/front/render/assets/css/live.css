@@ -2,7 +2,8 @@
    light-dark(light, dark), the run bar with its meters and stat groups,
    and the header's identity line with its path chips. .st-* sets --st to
    a state's colour. --sat is the one colour of a saturated limit, and
-   --on-sat the text on it. */
+   --on-sat the text on it. The end of a run, at the bottom, takes over
+   the header. */
 :root {
   --st-pending: light-dark(#8a7360, #a8927c); --st-running: light-dark(#2f8a3e, #7fd68c);
   --st-asking: light-dark(#b8680a, #f7b955); --st-passed: light-dark(#5e6f52, #a9bf98);
@@ -97,3 +98,49 @@ body.over .runbar .runtext { color: var(--fg) }
   .runstats { order: 2; flex-direction: column; gap: .25rem }
   .runchips { margin-left: 0 }
 }
+
+/* The end of a run, named on the body as data-end once it ended with an
+   exit: the header takes the end's colour, with a strip across its top,
+   solid, hatched or broken by the end, and the pill grows into a solid
+   badge that names the end beside its icon. --end is the end's colour and
+   --on-end the text on it, 4.5:1 or more in both themes. A run looprail
+   stopped following has no data-end, and keeps its quiet look. */
+:root {
+  --end-passed: light-dark(#2a7f38, #7fd68c); --end-failed: var(--st-failed);
+  --end-cancelled: light-dark(#7a5c44, #b89f86); --end-interrupted: var(--sat);
+  --on-end: light-dark(#fffaf0, #1f1611);
+}
+body[data-end="passed"] { --end: var(--end-passed) } body[data-end="failed"] { --end: var(--end-failed) }
+body[data-end="cancelled"] { --end: var(--end-cancelled) } body[data-end="interrupted"] { --end: var(--end-interrupted) }
+body[data-end] .top {
+  position: relative; padding-top: calc(.75rem + 8px); background: color-mix(in srgb, var(--end) 8%, var(--bg));
+  border-bottom: 4px solid var(--end);
+}
+body[data-end] .top::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 8px; background: var(--end); transform-origin: top; pointer-events: none }
+body[data-end="failed"] .top { padding-top: calc(.75rem + 12px) }
+body[data-end="failed"] .top::before { height: 12px }
+body[data-end="cancelled"] .top::before { background: repeating-linear-gradient(135deg, var(--end) 0 10px, transparent 10px 17px) }
+body[data-end="interrupted"] .top::before { background: repeating-linear-gradient(90deg, var(--end) 0 22px, transparent 22px 32px) }
+body[data-end] .title h1 { color: color-mix(in srgb, var(--k-agent) 80%, var(--fg)) }
+body[data-end] .runbar { color: var(--fg) }
+body[data-end] .runstats { border-top-color: color-mix(in srgb, var(--end) 40%, transparent) }
+.runstate.is-end {
+  gap: .4rem; padding: .2rem .85rem .2rem .5rem; font-size: 1rem; font-weight: 750; text-transform: capitalize;
+  color: var(--on-end); background: var(--end, var(--muted)); border-color: var(--end, var(--muted));
+}
+.runstate.is-end::before { display: none }
+.endicon { flex: none; width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.runbar .runcopy { min-height: 24px; padding: 0 .6rem; font-size: .78rem; vertical-align: baseline }
+.st-stopped { --st: var(--st-skipped) } .st-notrun { --st: var(--st-pending) }
+/* Once the run ended, a step still running was stopped: it takes the
+   colour of stopped, and nothing of it pulses any more. */
+body[data-end] .st-running { --st: var(--st-skipped) }
+body[data-end] .st-running, body[data-end] .st-running::before, body[data-end] .st-running *::before, body[data-end] .is-active .mini { animation: none !important }
+/* The entrance runs once, when the page sees the run end: a page opened
+   on a run that was already over has no ending. */
+body.ending .top::before { animation: end-strip .4s ease-out }
+body.ending .runstate.is-end { animation: end-pop .35s cubic-bezier(.2, 1.5, .4, 1) }
+@keyframes end-strip { from { transform: scaleY(0) } }
+@keyframes end-pop { from { transform: scale(.6); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { body.ending .top::before, body.ending .runstate.is-end { animation: none } }
+@media (forced-colors: active) { body[data-end] .top { border-bottom-color: CanvasText } .runstate.is-end { border: 2px solid CanvasText } }

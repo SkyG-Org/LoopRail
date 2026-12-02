@@ -20,9 +20,10 @@ import (
 // last stood.
 type runState struct {
 	run runView
-	// state, exit, ask, operator and pause are the model's.
+	// state, exit, end, ask, operator and pause are the model's.
 	state string
 	exit  *int
+	end   string
 	ask   bool
 	// operated says the run had an operator, which a Self-reflect after
 	// its end opens again.
@@ -48,8 +49,12 @@ type runView struct {
 	// to; empty when the page was not told it.
 	Root string `json:"root,omitempty"`
 	// State is running until the page ends, then done.
-	State   string `json:"state"`
-	Exit    *int   `json:"exit,omitempty"`
+	State string `json:"state"`
+	Exit  *int   `json:"exit,omitempty"`
+	// End is how a run that is done with an exit ended: passed, failed,
+	// cancelled or interrupted, as its done event says, else from the
+	// exit, for a producer that sends none. Verdict says why.
+	End     string `json:"end,omitempty"`
 	Verdict string `json:"verdict,omitempty"`
 	Resume  string `json:"resume,omitempty"`
 	// Changes is what the run's agents changed and read.
@@ -348,7 +353,7 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 		w.keepStates(run)
 	}
 	st := &w.view
-	st.state, st.exit, st.ask, st.controls, st.session = run.State, run.Exit, run.Ask, run.Controls, run.Session
+	st.state, st.exit, st.end, st.ask, st.controls, st.session = run.State, run.Exit, run.End, run.Ask, run.Controls, run.Session
 	st.operated = st.operated || run.Ask || run.Operator != nil
 	if run.Operator != nil {
 		op := *run.Operator
@@ -398,7 +403,7 @@ func (w *Web) refreshRun() {
 	// A run says starting until it runs, as before its design while it
 	// offers to update its files, and running after, until it is over: the
 	// page takes done for the end, which waits for the done event.
-	r.State, r.Exit, r.Verdict = events.RunRunning, nil, ""
+	r.State, r.Exit, r.End, r.Verdict = events.RunRunning, nil, "", ""
 	if st.state == "" || st.state == events.RunStarting {
 		r.State = events.RunStarting
 	}
@@ -409,6 +414,10 @@ func (w *Web) refreshRun() {
 	}
 	if w.over {
 		r.State, r.Exit, r.Verdict, r.Pause = events.RunDone, w.exit, w.verdict, ""
+		if w.exit != nil {
+			r.End = endOf(st.end, *w.exit)
+			r.Verdict = verdict(*w.exit, r.End)
+		}
 	}
 	if w.titled != nil {
 		r.Title = *w.titled
