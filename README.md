@@ -76,7 +76,7 @@ accept = "clean"
 | Watch and answer it in a browser   | `looprail run --web tidy.toml`, the default at the prompt        |
 | Watch and answer it in a terminal  | `looprail run --tui tidy.toml`                                   |
 | Check a file without running it    | `looprail validate tidy.toml`                                    |
-| Update a file of an older spec     | [`looprail migrate --write tidy.toml`](docs/cli.md#migrate)      |
+| Update a file of an older spec     | [`looprail migrate --write tidy.toml`](docs/reference/cli/migrate.md) |
 | Let an agent run looprails         | `looprail install`, then the [MCP tools](docs/reference/mcp/README.md)       |
 | Drive a run from a program         | `looprail run --std`, the [stdio protocol](docs/reference/protocol/README.md) |
 | Write a looprail                   | The [file format](docs/LRPS/README.md), or `looprail spec`       |
@@ -92,10 +92,11 @@ accept = "clean"
 | [Setting up agents](docs/guide/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose and others                        |
 | [Agent questions](docs/guide/agent-questions.md)      | The `ask_human` tool an agent step asks a person with, what it returns, and what its wait means for the run           |
 | [Running a looprail](docs/guide/running.md)           | The ways to run one, in a terminal, in a browser or from an agent, and leaving and confirming a run                   |
-| [Run control](docs/guide/run-control.md)              | Answering a failure, changing a step for one run, the limits across runs and agent steps during a run                 |
+| [Run control](docs/guide/run-control.md)              | Answering a failure or from another terminal, running unattended, changing a step for one run, the limits across runs and agent steps |
 | [Notifications](docs/guide/notifications.md)            | The desktop notifications a run sends when it needs a person, fails or ends, and how to turn them off                 |
 | [The `--web` server](docs/guide/web-server.md)        | The routes of the `--web` page's server, the replies and content its page sends and reads, and the page before the file loads |
-| [Command line](docs/cli.md)                     | Every command, its arguments and its exit codes                                                                       |
+| [The looprail page](docs/guide/looprail-page.md)      | What `render` draws of a looprail, and what the live pages add: the Line, Setup and State views and the margin notes |
+| [The Nix dev shell](docs/guide/nix-shell.md)          | How `run` enters the shell `enable_nix` asks for, and the errors it prints when it cannot                            |
 | [The State view](docs/guide/state-view.md)            | What the live page shows of a run's state: the State view, the chips on the Line and the State part of In and out |
 | [The operator](docs/guide/operator.md)                | The agent that watches a run, investigates failures, proposes fixes and reflects on the loop, and how to work with it |
 | [The run folder](docs/guide/run-folder.md)            | What a run leaves on disk, checkpoints, and watching or resuming a run                                                |
@@ -108,6 +109,7 @@ accept = "clean"
 | [MCP server](docs/reference/mcp/README.md)    | The MCP server's tools, states and resources, with a page per tool       |
 | [Protocol](docs/reference/protocol/README.md) | The `--std` line protocol, with a page per event and reply               |
 | [Telemetry](docs/reference/telemetry.md)      | The anonymous usage events, how to turn them off, and what is never sent |
+| [Command line](docs/reference/cli/README.md)  | Every command by group, with a page per command: its arguments, flags and exit codes |
 
 These pages are generated from the code. `looprail-dev gen pages` also lays them and the pages above out as one page you can send, `docs/looprail.html`, which is not committed. The site serves it as its guide.
 

@@ -39,7 +39,7 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 
 func validateCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("validate", stderr)
-	asJSON := fs.Bool("json", false, "print the result as JSON")
+	asJSON := fs.Bool("json", false, "print the result as JSON: each error with its field, its message and the rule it breaks, as the spec's load rules list them")
 	sets := spec.Sets{}
 	parseSets := setFlag(fs, sets, nil)
 	args, err := pairSets(args)

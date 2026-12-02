@@ -61,7 +61,8 @@ func TestAMadeUpItemGrowsNoPagePastALimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := referencePages(tools, mcpserver.States(), proto)
+	cmds := helpCommands(t)
+	before, err := referencePages(tools, mcpserver.States(), proto, cmds)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func TestAMadeUpItemGrowsNoPagePastALimit(t *testing.T) {
 		Fields:  []events.MessageField{{Name: "event", Type: "string", Description: "Always made_up."}, {Name: "note", Type: "string", Description: what}}}
 	tools = slices.Clone(tools)
 	tools[0].Args = append(slices.Clone(tools[0].Args), mcpserver.Arg{Name: "made_up", Type: "string", What: what})
-	after, err := referencePages(tools, mcpserver.States(), append(slices.Clone(proto), madeUp))
+	after, err := referencePages(tools, mcpserver.States(), append(slices.Clone(proto), madeUp), cmds)
 	if err != nil {
 		t.Fatalf("a made-up event or argument breaks a limit: %v", err)
 	}

@@ -1,6 +1,6 @@
 # Notifications
 
-This page covers the desktop notifications a run sends when it needs a person, fails or ends: what is on by default, what each one shows, how to turn them off or pick the events, and where nothing is sent. The command that sets them is [`looprail notify`](#the-notify-command), and `run`'s flags are in [Command line](../cli.md#arguments-of-run).
+This page covers the desktop notifications a run sends when it needs a person, fails or ends: what is on by default, what each one shows, how to turn them off or pick the events, and where nothing is sent. The command that sets them is [`looprail notify`](#the-notify-command), and `run`'s flags are on [its page](../reference/cli/run.md#flags).
 
 ## What notifies
 
@@ -74,7 +74,7 @@ A run with nowhere to send them sends nothing, and its events, exit code and tim
 - Every call to the server gives up after 2 seconds, and none holds up the run or its events.
 - On any OS but Linux, nothing is sent: `--notify` is taken, and `looprail notify status` says it is not supported on this platform.
 - Only a `--notify <events>` given to `run` warns, once, on stderr, when there is no session bus. The default, the file and `LOOPRAIL_NOTIFY` stay silent.
-- A run inside the [Nix dev shell](../cli.md#the-nix-dev-shell) keeps `DBUS_SESSION_BUS_ADDRESS`, and notifies as any other.
+- A run inside the [Nix dev shell](nix-shell.md) keeps `DBUS_SESSION_BUS_ADDRESS`, and notifies as any other.
 
 ## The notify command
 

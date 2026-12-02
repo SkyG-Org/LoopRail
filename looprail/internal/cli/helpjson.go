@@ -75,8 +75,8 @@ var (
 var commandDetails = map[string]commandDetail{
 	"run": {
 		arguments: []argument{
-			{name: "looprail", about: "A looprail file, a bare name found in the project's or your home's .agents/looprails, or - for stdin. Read from stdin when left out."},
-			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs."},
+			{name: "looprail", about: "A looprail file, or a name: an argument with no folder, no .toml or .json ending and no such file here, found by file name or name in the project's and your home's .agents/looprails. - or none reads stdin, which the looprail then uses up, so with --std nothing can answer."},
+			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs, and the looprail comes from stdin. Flags and the two arguments come in any order."},
 		},
 		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}, {"offer-migrate", "migrate"}, {"offer-migrate", "yes"}, {"offer-migrate", "unattended"}, {"offer-migrate", "continue"}},
 		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}},
@@ -115,7 +115,7 @@ var commandDetails = map[string]commandDetail{
 		},
 		exits: []exitCode{
 			{0, "The run took the answer and recorded it."},
-			{1, "Nothing was answered: no process runs the run, nothing waits, the id is not open, more than one question waits and --id was left out, the question does not offer the action, --value is not JSON, or the run refused the answer, such as a value that does not fit the question's kind, which still waits."},
+			{1, "Nothing was answered: no process runs the run, nothing waits, the id is not open, or more than one question waits and --id was left out. Or the question does not offer the action, --value is not JSON, or the run refused the answer, such as a value of the wrong kind; it still waits."},
 			{2, "The invocation was wrong, or the run folder could not be found or read."},
 		},
 	},
