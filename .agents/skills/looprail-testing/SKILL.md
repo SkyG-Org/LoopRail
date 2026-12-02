@@ -17,3 +17,5 @@ description: Use when choosing which tests to run for a change to the Looprail r
 Run tests inside `nix develop`, through `looprail-dev test <mode>`.
 
 Tests never send telemetry. A test that needs it on uses `telemetrytest`, whose fake collector receives the events.
+
+Tests never reach the desktop: notifications are off in a test binary. A test that checks what a run notifies sets `LOOPRAIL_NOTIFY_TEST_SINK` to a file, as "Where code goes" in `docs/development.md` says.

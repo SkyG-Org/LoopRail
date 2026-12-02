@@ -1,0 +1,21 @@
+# default
+hold:step.failed  Looprail: regions has a failed step
+question.failure  Looprail: regions needs an answer
+close:q1
+done.passed  Looprail: regions passed
+# all
+run.started  Looprail: regions started
+step.passed  Looprail: regions has a step that passed
+hold:step.item-failed  Looprail: regions has a failed item
+hold:step.item-failed  Looprail: regions has a failed item
+hold:step.item-failed  Looprail: regions has a failed item
+hold:step.failed  Looprail: regions has a failed step
+question.failure  Looprail: regions needs an answer
+close:q1
+step.retry  Looprail: regions retries a step
+step.passed  Looprail: regions has a step that passed
+step.passed  Looprail: regions has a step that passed
+step.passed  Looprail: regions has a step that passed
+step.passed  Looprail: regions has a step that passed
+step.passed  Looprail: regions has a step that passed
+done.passed  Looprail: regions passed

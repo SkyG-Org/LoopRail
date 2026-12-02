@@ -1,7 +1,7 @@
 package render
 
 import (
-	"embed"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"html/template"
@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 )
 
 // faviconSVG is the page's agent bot, as kit.js draws it in lists and
@@ -24,17 +26,9 @@ var Favicon = dataURL(faviconSVG)
 // Favicon is the page's icon, typed so the template keeps the data URL.
 func (*doc) Favicon() template.URL { return template.URL(Favicon) }
 
-// runIconFiles are the icons the live page shows in its tab while the run
-// goes or waits for a person, and once it passed, failed, was cancelled or
-// was interrupted: the bot's cap and eye, in another outline and colour.
-//
-//go:embed assets/running.svg assets/waiting.svg assets/passed.svg assets/failed.svg assets/cancelled.svg assets/interrupted.svg
-var runIconFiles embed.FS
-
-// runIconNames are the run icons, by name.
-var runIconNames = []string{"running", "waiting", "passed", "failed", "cancelled", "interrupted"}
-
-// runIcons are the run icons by name, as data URLs.
+// runIcons are the icons the live page shows in its tab while the run goes
+// or waits for a person, and once it passed, failed, was cancelled or was
+// interrupted, by name, as data URLs.
 var runIcons = loadRunIcons()
 
 // runFrameSVGs are the frames the live page steps its tab's icon through,
@@ -43,15 +37,15 @@ var runIcons = loadRunIcons()
 // out, shrinking twice and blinking. Each frame keeps its icon's outline
 // and colour, so any one of them tells the state.
 var runFrameSVGs = map[string][]string{
-	"running": runningFrames(readRunIcon("running")),
-	"waiting": waitingFrames(readRunIcon("waiting")),
+	icons.Running: runningFrames(readRunIcon(icons.Running)),
+	icons.Waiting: waitingFrames(readRunIcon(icons.Waiting)),
 }
 
 // runIconsJS hands the live page its run icons, as window.looprailIcons,
 // and their frames as data URLs, as window.looprailFrames, before live.js
 // reads them.
 var runIconsJS = func() string {
-	icons, err := json.Marshal(runIcons)
+	all, err := json.Marshal(runIcons)
 	if err != nil {
 		panic(err)
 	}
@@ -65,21 +59,21 @@ var runIconsJS = func() string {
 	if err != nil {
 		panic(err)
 	}
-	return "window.looprailIcons = " + string(icons) + ";\nwindow.looprailFrames = " + string(frames) + ";\n"
+	return "window.looprailIcons = " + string(all) + ";\nwindow.looprailFrames = " + string(frames) + ";\n"
 }()
 
 func loadRunIcons() map[string]string {
-	icons := map[string]string{}
-	for _, name := range runIconNames {
-		icons[name] = dataURL([]byte(readRunIcon(name)))
+	run := map[string]string{}
+	for _, name := range icons.Names {
+		run[name] = dataURL([]byte(readRunIcon(name)))
 	}
-	return icons
+	return run
 }
 
 func readRunIcon(name string) string {
-	b, err := runIconFiles.ReadFile("assets/" + name + ".svg")
-	if err != nil {
-		panic(err)
+	b := icons.SVG(name)
+	if b == nil {
+		panic("no " + name + " icon")
 	}
 	return string(b)
 }
