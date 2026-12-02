@@ -1,6 +1,6 @@
 # The State view
 
-This page covers what the live page, `run --web` and `status --web`, shows of a run's [run state](glossary.md#run-state): the State view, the chips on the Line and the State part of In and out. [`render`](cli.md#render)'s page shows the same of a file's state, as a run that has not changed it yet. The state itself is in [State](spec/state.md), the page in [In a browser](running.md#in-a-browser), and the files and events that carry it in [The run folder](run-folder.md) and [PROTOCOL.md](../looprail/PROTOCOL.md#events).
+This page covers what the live page, `run --web` and `status --web`, shows of a run's [run state](glossary.md#run-state): the State view, the chips on the Line and the State part of In and out. [`render`](../cli.md#render)'s page shows the same of a file's state, as a run that has not changed it yet. The state itself is in [State](../spec/state.md), the page in [In a browser](running.md#in-a-browser), and the files and events that carry it in [The run folder](run-folder.md) and [PROTOCOL.md](../../looprail/PROTOCOL.md#events).
 
 ## Where it shows
 
@@ -17,7 +17,7 @@ For the run you pick, each entry shows:
 
 | Part | Holds |
 | ---- | ----- |
-| Schema and value | The entry's type, from its [schema](spec/types.md), and its value now. |
+| Schema and value | The entry's type, from its [schema](../spec/types.md), and its value now. |
 | Writes, references | The steps that change it and the steps that read it. |
 | Changes | Each change a step made to it: the step, `set` or `append`, and when. |
 | History | How its value changed over the run. |
@@ -38,7 +38,7 @@ Values update as the run goes, with each `state` event.
 
 ## In and out
 
-The State part of a step's In and out, which [Line, live](cli.md#render) describes, shows for each run of the step:
+The State part of a step's In and out, which [Line, live](../cli.md#render) describes, shows for each run of the step:
 
 - what the run saw at its start, from its `start-state.json`, and
 - what it changed.
@@ -47,4 +47,4 @@ A looprail step, and each of its items, also shows the child's state when it end
 
 ## Try it
 
-`looprail-dev demo state` runs the ship-tickets looprail in a browser, shell steps only and no agent turns. It plans three tickets and runs each through single-ticket and checks, and one goes round fix and clean three times, so every part above has something to show. [`looprail-dev`](contributing/development.md) says more about its demos.
+`looprail-dev demo state` runs the ship-tickets looprail in a browser, shell steps only and no agent turns. It plans three tickets and runs each through single-ticket and checks, and one goes round fix and clean three times, so every part above has something to show. [`looprail-dev`](../contributing/development.md) says more about its demos.
