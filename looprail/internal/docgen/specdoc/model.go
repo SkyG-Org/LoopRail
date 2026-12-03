@@ -1,5 +1,5 @@
 // Package specdoc generates the looprail file spec, the pages of
-// docs/spec, and its JSON Schema from the schema structs in spec, the descriptions in
+// docs/LRPS, and its JSON Schema from the schema structs in spec, the descriptions in
 // fields.go and the examples in examples.go. Every field must be described
 // and every example must load as it says, or the generation fails.
 package specdoc
@@ -145,7 +145,7 @@ func (m *model) object(t reflect.Type, name, where string) map[string]any {
 		r.Rules = append(schemaRules(f.Schema), f.Rules...)
 		if f.Blank {
 			blank(s)
-			r.Rules = append(r.Rules, "Empty is the same as unset.")
+			r.Rules = append(r.Rules, "Empty means unset.")
 		}
 		if len(f.Elem) > 0 {
 			r.Rules = append(r.Rules, prefixRules("Each entry: ", schemaRules(f.Elem))...)

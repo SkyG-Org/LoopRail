@@ -1,13 +1,14 @@
 // Package events holds the --std protocol's lines: one type per event
-// looprail writes and per reply it reads, the table PROTOCOL.md is generated
-// from, and a decoder of one line. The writer (front/std) and every reader
+// looprail writes and per reply it reads, the table the pages of
+// docs/reference/protocol/ are generated from, and a decoder of one line. The writer (front/std) and every reader
 // import it, so they speak one format. It imports nothing under run/: it owns
 // the nested types too.
 //
 // Each event and each reply is one file, named after it, that holds its
-// type, its fields' descriptions, its example and when it is sent, and adds
-// itself to the table with register, from that file. Adding one needs no
-// edit here.
+// type, its fields' descriptions, its example, and a summary and details of
+// when it is sent, and adds itself to the table with register, from that
+// file. Adding one needs no edit here. budget_test.go holds every text to
+// its length.
 package events
 
 import (
@@ -30,13 +31,16 @@ const (
 )
 
 // Message is one line of the --std protocol, an event looprail writes or a
-// reply it reads, as PROTOCOL.md shows it.
+// reply it reads, as its page of docs/reference/protocol/ shows it.
 type Message struct {
-	Name      string         `json:"name"`
-	Direction string         `json:"direction"` // "event" or "reply"
-	When      string         `json:"when"`
-	Example   string         `json:"example"`
-	Fields    []MessageField `json:"fields"`
+	Name      string `json:"name"`
+	Direction string `json:"direction"` // "event" or "reply"
+	// Summary is one sentence on when the line is sent, or what it does;
+	// Details are the facts that follow it.
+	Summary string         `json:"summary"`
+	Details []string       `json:"details,omitempty"`
+	Example string         `json:"example"`
+	Fields  []MessageField `json:"fields"`
 }
 
 // MessageField is one field of a line, as the protocol's tables document it.
@@ -99,7 +103,7 @@ type From struct {
 
 // replyDocs are the fields of ReplyMeta, documented on every reply.
 var replyDocs = map[string]Doc{
-	"id":        {Type: "string", What: "Optional, on any reply: a name the sender gives the reply, such as r1. The run repeats it as reply on the error event the reply causes, and on the outcome that names the reply, so the process that wrote it knows its own."},
+	"id":        {Type: "string", What: "Optional, on any reply: the sender's name for it, such as r1. The run repeats it as reply on the error event the reply causes and on the outcome that names it, so its writer knows its own."},
 	"from":      {Type: "object", What: "Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it."},
 	"from.pid":  {Type: "integer", What: "The pid of the process that appended the reply."},
 	"from.mode": {Type: "string", What: "The mode that process runs in, such as web or tui."},
@@ -111,7 +115,10 @@ type entry struct {
 	order     int
 	name      string
 	direction string
-	when      string
+	// summary is one sentence on when the line is sent, or what it does,
+	// and details the facts that follow it.
+	summary string
+	details []string
 	// example is a value of the line's type, shown as its example; its
 	// type is the line's type, whose JSON fields fields describes by path,
 	// such as fields.name.
@@ -209,7 +216,7 @@ func (e entry) message() (Message, error) {
 	if len(missing) > 0 {
 		return Message{}, fmt.Errorf("--std %s %s has no description for %s", e.direction, e.name, strings.Join(missing, ", "))
 	}
-	return Message{Name: e.name, Direction: e.direction, When: e.when, Example: pretty(b), Fields: fields}, nil
+	return Message{Name: e.name, Direction: e.direction, Summary: e.summary, Details: slices.Clone(e.details), Example: pretty(b), Fields: fields}, nil
 }
 
 func pretty(b []byte) string {

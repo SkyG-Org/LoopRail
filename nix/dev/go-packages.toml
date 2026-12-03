@@ -9,23 +9,11 @@ generator = "./cmd/looprail-gen"
 # Inputs of the HTML guide, relative to the checkout. A directory includes its descendants.
 page_sources = [
   "README.md",
-  "docs/quickstart.md",
-  "docs/glossary.md",
-  "docs/examples.md",
+  "docs/guide",
   "docs/examples",
-  "docs/running.md",
-  "docs/web-server.md",
-  "docs/cli.md",
-  "docs/operator.md",
-  "docs/run-folder.md",
-  "docs/agent-questions.md",
-  "docs/notifications.md",
-  "docs/looprail-install.md",
-  "docs/telemetry.md",
+  "looprail/internal/cli",
   "assets/diagrams",
   "assets/looprails.svg",
-  "looprail/PROTOCOL.md",
-  "looprail/MCP.md",
   "looprail/go.mod",
   "looprail/go.sum",
   "looprail/cmd/looprail-gen",
@@ -122,57 +110,19 @@ web = [
 "looprail/internal/front/render/assets/" = ["looprail/internal/front/parity"]
 "looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
 "looprail/internal/front/parity/testdata/" = ["looprail/internal/notify"]
-"docs/looprail-install.md" = [
+"docs/guide/" = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render"
 ]
-"docs/running.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"docs/web-server.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"docs/notifications.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"docs/cli.md" = [
-  "looprail/internal/cli",
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"docs/run-folder.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"docs/operator.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"docs/telemetry.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"docs/quickstart.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"docs/glossary.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"docs/examples.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
+"docs/guide/agent-setup.md" = ["looprail/internal/cli"]
+"docs/guide/nix-shell.md" = ["looprail/internal/cli"]
+"docs/reference/" = ["looprail/internal/docgen/guidedoc"]
 "docs/examples/" = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/docgen/specdoc",
   "looprail/internal/front/render"
 ]
-"docs/spec/" = ["looprail/internal/cli"]
+"docs/LRPS/" = ["looprail/internal/cli"]
 "README.md" = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render"

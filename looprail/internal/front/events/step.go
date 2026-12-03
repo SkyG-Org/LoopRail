@@ -69,7 +69,13 @@ func init() {
 	accepted := true
 	register(entry{
 		order: 40, name: "step", direction: DirEvent,
-		when: "A step, or one item of a for_each step, changed state. finished_at is set only once it ended. tokens.in and tokens.out count the turns that ended; tokens.context is the size of a turn still running, and a step event goes out, status unchanged, each time a harness reports one, and each time what an agent step waits for (waiting) changes, and each time an agent's tool call that changed or read files or ran a command finished, and each time a shell step starts a command. A continued run starts the token count and the changes again. The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs. A step a checkpoint marks finished is sent once, as passed or skipped, when a continued run starts. A looprail step's steps are named <looprail step>[<item>]/<step>, and carry loop_path, which tells the loops of a looprail step that runs more than once apart. What an agent thinks and the tool calls it makes, and what a shell step's commands write, are not sent: a reader follows them in the folder log names, and in the file output_log names, while the step runs. A tool call adds one to tools but sends no event of its own.",
+		summary: "A step, or one item of a for_each step, changed state.",
+		details: []string{
+			"It goes out, status unchanged, when a harness reports a turn's context size, waiting changes, a tool call that changed or read files or ran a command finished, or a shell step starts a command.",
+			"The first step event of a run comes with one for every other step of the file, in the file's order, the pending ones included, so a reader knows all the steps before any runs.",
+			"A continued run starts the token count and the changes again, and sends a step its checkpoint marks finished once, as passed or skipped, as it starts.",
+			"What an agent thinks, the tool calls it makes and what a shell step's commands write are not sent: a reader follows them in the folder log names and the file output_log names while the step runs.",
+		},
 		example: Step{
 			Event: "step", Step: "check", Status: "passed", Loops: 1, Accepted: &accepted,
 			Item: &item, Started: &exampleSaved, Finished: &exampleLater, Model: "claude-agent-acp opus",
@@ -82,7 +88,7 @@ func init() {
 				Commands: []string{"go test ./internal/check"}},
 		},
 		// full lists the step's fields. Its changes leave files_edited out,
-		// as PROTOCOL.md always has, so the descriptions of
+		// as the protocol reference always has, so the descriptions of
 		// changes.files_edited and run_changes.files_edited are not shown.
 		full: Step{
 			Event: "step", Step: "check", LoopPath: "l", Status: "failed", Loops: 2, Accepted: &accepted,
@@ -96,7 +102,7 @@ func init() {
 		fields: map[string]Doc{
 			"event":                    {Type: "string", What: "Always step."},
 			"step":                     {Type: "string", What: "The step's name, or <looprail step>[<item>]/<step> for a step of a looprail step."},
-			"loop_path":                {Type: "string", What: "On a step of a looprail step's run: step with the loop of each looprail step above it after its name, from 1, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's third loop. The steps of two loops of a looprail step share their step and differ in loop_path. Absent on the run's own steps."},
+			"loop_path":                {Type: "string", What: "On a looprail step's run, whose loops' steps share step: step with @<loop> from 1 after each looprail step above, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's 3rd loop. Absent on the run's own."},
 			"item":                     {Type: "integer", What: "The for_each item, from 0. Absent for a step that does not run per item."},
 			"status":                   {Type: "string", What: "The step's status: pending, running, passed, failed or skipped."},
 			"loops":                    {Type: "integer", What: "How many times the step has run, counting the one in flight."},
@@ -123,25 +129,25 @@ func init() {
 			"run_changes.removed":      {Type: "integer", What: "Lines the run's edits removed so far."},
 			"run_changes.files_edited": {Type: "integer", What: "Distinct files the run's agents edited so far, each counted once whichever step edited it. Left out when none."},
 			"run_changes.files_read":   {Type: "integer", What: "Distinct files the run's agents read so far, each counted once whichever step read it."},
-			"files":                    {Type: "object", What: "Which files the step's agents read and edited and which commands the step ran, over every loop so far: an agent's execute tool calls, failed ones included, and each command of a shell step's run. Sent when a list changed and when the step's status did, absent otherwise: keep the last one sent. Each list keeps its first 200 entries and counts the rest in its _dropped field."},
+			"files":                    {Type: "object", What: "The files the step's agents read and edited and the commands the step ran, over every loop so far. Sent when a list or the step's status changed, absent otherwise: keep the last one sent."},
 			"files.read":               {Type: "array of string", What: "Distinct files the step's read tool calls named, in the order first read, relative to the step's working directory when inside it."},
 			"files.read_dropped":       {Type: "integer", What: "Files read past the first 200, not listed. Left out when none."},
 			"files.edited":             {Type: "array of string", What: "Distinct files the step's edit tool calls changed, in the order first edited, relative to the step's working directory when inside it."},
 			"files.edited_dropped":     {Type: "integer", What: "Files edited past the first 200, not listed. Left out when none."},
-			"files.commands":           {Type: "array of string", What: "The commands the step ran, in order, repeats included."},
+			"files.commands":           {Type: "array of string", What: "The commands the step ran, in order, repeats included: an agent's execute tool calls, failed ones included, and each command of a shell step's run."},
 			"files.commands_dropped":   {Type: "integer", What: "Commands run past the first 200, not listed. Left out when none."},
 			"waiting":                  {Type: "string", What: "What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended."},
 			"retry":                    {Type: "integer", What: "Which retry of its loop the step runs, after a person answered its failure with the action retry or feedback: 1 for the first. Absent before any retry. Retries do not count in loops."},
 			"feedback":                 {Type: "string", What: "What the person who asked for the retry said, in a retry or a feedback answer, absent when they said nothing. The step event of each retry carries its own."},
-			"log":                      {Type: "string", What: "The folder, relative to the run folder, that holds the log records of the step's latest run, or of the item's: its agent's thinking, messages and tool calls, its commands and the output of those that failed, as JSONL files. A reader follows it to show what a running step does. Absent for a step that did not run in this invocation, such as one a checkpoint marks finished, and on the events of a for_each step itself, whose items carry their own."},
-			"output_log":               {Type: "string", What: "The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or of the item's: the whole output of its commands, appended as they write. Absent for any other step, and wherever log is absent."},
-			"start_state":              {Type: "string", What: "For a looprail that declares [state]: the start-state.json, relative to the run folder, that holds the run's state as the step's latest run, or the item's, saw it at its start, as a JSON object. Absent wherever log is absent, and for a file that declares no [state]."},
-			"outputs":                  {Type: "object", What: "What the step, or the item, wrote, once it ended: its outputs, or for a for_each step entries, one per item with the item's fields and the outputs the step added for it. A looprail step's steps carry theirs too. Absent while it runs and when it wrote none."},
+			"log":                      {Type: "string", What: "Run-folder-relative JSONL log folder of the step's or item's latest run: thoughts, messages, tool calls, commands, failed output. Absent on a for_each step's own events and if not run this invocation."},
+			"output_log":               {Type: "string", What: "The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or the item's: its commands' whole output, appended as they write. Absent for other steps and wherever log is."},
+			"start_state":              {Type: "string", What: "The start-state.json, relative to the run folder, holding as a JSON object the run's [state] as the step's latest run, or the item's, saw it at its start. Absent with no [state] and wherever log is."},
+			"outputs":                  {Type: "object", What: "What the step or item wrote once it ended, a looprail step's steps too: its outputs, or a for_each step's entries, each an item's fields and outputs added for it. Absent while running or if none."},
 			"outputs.<name>":           {Type: "any", What: "One output, by its name, as the step wrote it."},
 			"label":                    {Type: "string", What: "On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters."},
-			"tools":                    {Type: "integer", What: "How many tool calls the step's agents started over every loop so far; on an item's event, the item's. Absent before the first."},
+			"tools":                    {Type: "integer", What: "How many tool calls the step's agents started over every loop so far, each sending no event of its own; on an item's event, the item's. Absent before the first."},
 			"note":                     {Type: "string", What: "The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one."},
-			"session":                  {Type: "string", What: "Why the step's named agent got a new session in place of the live one its lifetime shares: the harness exited, the live row hit a usage limit, or the step's cwd, env or MCP servers differ from the live session's. Absent when the step reuses the live session or starts the first."},
+			"session":                  {Type: "string", What: "Why the named agent got a new session, not its lifetime's live one: the harness exited, the live row hit a usage limit, or the cwd, env or MCP servers differ. Absent on reuse or a first session."},
 		},
 	})
 }
