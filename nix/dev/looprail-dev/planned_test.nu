@@ -52,15 +52,12 @@ def "test the triage summary and the batch item name what was skipped, moved and
   assert equal (batch-items [] $summary .worktrees /c) [] "a batch runs with no ready ticket"
 }
 
-def "test the triage comments say why, once, and the project status is read from the roadmap" [] {
+def "test the triage comments say why and the project status is read from the roadmap" [] {
   let scoping = triage-comment needs-scoping "No Where."
   assert str contains $scoping "**Why:** No Where."
   assert str contains $scoping "stays in the column"
   let complex = triage-comment too-complex "Too big."
   assert str contains $complex "Planned Next (Complex)"
-  assert not (has-comment [] done)
-  assert (has-comment [{ body: (done-comment "https://x/pull/4" 20) }] done)
-  assert str contains (done-comment "https://x/pull/4" 20) "Landed on main in https://x/pull/4, with the other tickets of #20."
   assert equal (project-status [{ title: "Other", status: { name: "Done" } } { title: "Looprails: Roadmap", status: { name: "Planned Next (Complex)" } }]) "Planned Next (Complex)"
   assert equal (project-status []) ""
 }
@@ -104,18 +101,21 @@ def "test wave-plan-problems passes a valid plan and names every broken rule" []
   }
 }
 
-def "test the batch issue lists the tickets and the waves, and the master body closes every ticket" [] {
-  let found = [{ issue: 3, title: "Fix A", area: "cli" } { issue: 9, title: "Vague", area: "cli" }]
+def "test the waves read as Markdown with the files of each ticket" [] {
   let waves = [{ number: 1, tickets: [{ issue: 3, files: ["a.go"] }] } { number: 2, tickets: [{ issue: 9, files: ["b.go" "c/"] }] }]
-  let item = umbrella-item $found $waves "Split by file."
-  assert equal ($item | reject body) { title: "Planned Next (Simple) batch: #3, #9", area: "cli", type: "chore", ask_on_duplicates: false }
-  for want in ["## Summary" "Split by file." "## Where\n\n- #3 Fix A: `a.go`\n- #9 Vague: `b.go`, `c/`" "1. Wave 1: #3.\n2. Wave 2: #9." "## Acceptance criteria"] {
-    assert str contains $item.body $want
-  }
-  assert equal (umbrella-item ($found | update 1.area engine) $waves "").area "repo-quality"
-  assert equal (closes-body "Closes #20" [3 9]) "Closes #20\n\nCloses #3\n\nCloses #9"
-  assert equal (closes-body "Closes #20\n\nPart of #3\n\nfixes #9" [3 9]) "Closes #20\n\nCloses #3\n\nfixes #9"
   assert equal (waves-markdown $waves "Split.") "## Waves: 2\n\nSplit.\n\n### Wave 1\n\n- #3: `a.go`\n\n### Wave 2\n\n- #9: `b.go`, `c/`"
+}
+
+def "test done marks only the closed tickets not Done yet" [] {
+  let roadmap = {|status| [{ title: "Looprails: Roadmap", status: { name: $status } }] }
+  let facts = [
+    { number: 3, state: "CLOSED", projectItems: (do $roadmap "Planned Next (Simple)") }
+    { number: 5, state: "OPEN", projectItems: (do $roadmap "Planned Next (Simple)") }
+    { number: 7, state: "CLOSED", projectItems: (do $roadmap "Done") }
+    { number: 9, state: "CLOSED", projectItems: [] }
+  ]
+  assert equal (done-tickets $facts) { done: [3 7 9], open: [5], mark: [3 9] }
+  assert equal (done-tickets []) { done: [], open: [], mark: [] }
 }
 
 def "test planned check records the problems on stdout and fails, and prints the waves once valid" [] {
@@ -135,9 +135,6 @@ def "test planned check records the problems on stdout and fails, and prints the
   assert equal $out.problems []
   assert equal $out.waves "3,9;11"
   assert str contains $out.summary "### Wave 2"
-  let refused = with-env { LOOPRAIL_STATE: $state } { ^nu --no-config-file $cli planned umbrella stop 3 9 11 | complete }
-  assert not equal $refused.exit_code 0 "umbrella files on an answer other than run"
-  assert str contains $refused.stderr "not run"
   rm --force $state
 }
 
@@ -146,10 +143,11 @@ def main [] {
     { name: "planned-tickets skips the tickets already marked as needing scoping", run: { test planned-tickets skips the tickets already marked as needing scoping } }
     { name: "triage-outcome sorts the tickets by their last verdict and refuses a gap", run: { test triage-outcome sorts the tickets by their last verdict and refuses a gap } }
     { name: "the triage summary and the batch item name what was skipped, moved and kept", run: { test the triage summary and the batch item name what was skipped, moved and kept } }
-    { name: "the triage comments say why, once, and the project status is read from the roadmap", run: { test the triage comments say why, once, and the project status is read from the roadmap } }
+    { name: "the triage comments say why and the project status is read from the roadmap", run: { test the triage comments say why and the project status is read from the roadmap } }
     { name: "a triage comment goes with the retitle or the move, and only with it", run: { test a triage comment goes with the retitle or the move, and only with it } }
     { name: "wave-plan-problems passes a valid plan and names every broken rule", run: { test wave-plan-problems passes a valid plan and names every broken rule } }
-    { name: "the batch issue lists the tickets and the waves, and the master body closes every ticket", run: { test the batch issue lists the tickets and the waves, and the master body closes every ticket } }
+    { name: "the waves read as Markdown with the files of each ticket", run: { test the waves read as Markdown with the files of each ticket } }
+    { name: "done marks only the closed tickets not Done yet", run: { test done marks only the closed tickets not Done yet } }
     { name: "planned check records the problems on stdout and fails, and prints the waves once valid", run: { test planned check records the problems on stdout and fails, and prints the waves once valid } }
   ]
   let failed = $tests | each {|t|

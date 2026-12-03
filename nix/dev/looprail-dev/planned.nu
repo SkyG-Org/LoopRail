@@ -1,13 +1,11 @@
 # The open tickets of the Planned Next (Simple) column of the Looprails:
-# Roadmap project triaged, planned into waves and landed on main as one pull
-# request, for .agents/looprails/planned-next-simple.toml and
+# Roadmap project triaged, planned into waves and landed on main, each on its
+# own pull request, for .agents/looprails/planned-next-simple.toml and
 # .agents/looprails/ticket-batch.toml.
 use looprail_state_handlers.nu *
 use followup.nu [project-status-issues project_owner project_number]
 use scope.nu [text-of is-list shared-files]
 use wave.nu [parse-waves]
-use ticket.nu [ticket-of]
-use pr.nu [body-for-base]
 use worktree.nu [add-detached-worktree]
 
 # Commands for triaging, planning and landing the Planned Next (Simple) tickets.
@@ -34,8 +32,6 @@ export const scoping_prefix = "[Needs Scoping]"
 # The folder, under the worktrees folder, of the checkout of origin/main the
 # agents read.
 const checkout_name = "planned-main"
-
-def refs [numbers: list] { $numbers | each {|n| $"#($n)" } | str join ", " }
 
 def sections [...parts: string] {
   $parts | where {|p| $p | is-not-empty } | str join "\n\n"
@@ -92,15 +88,6 @@ export def scoping-title [title: string] {
   if ($title | str starts-with $scoping_prefix) { $title } else { $"($scoping_prefix) ($title)" }
 }
 
-# The hidden line that marks a comment of these looprails of the kind KIND, so
-# a rerun finds it and does not comment again.
-def marker [kind: string] { $"<!-- looprail planned-next-simple: ($kind) -->" }
-
-# Whether COMMENTS, gh's JSON for an issue's comments, hold one marked KIND.
-export def has-comment [comments: list, kind: string] {
-  $comments | any {|c| ($c.body? | default "") | str contains (marker $kind) }
-}
-
 # The comment on a ticket the triage rated VERDICT, needs-scoping or
 # too-complex, for REASON.
 export def triage-comment [verdict: string, reason: string] {
@@ -147,7 +134,7 @@ def set-status [url: string, status: string] {
 }
 
 def issue-facts [number: int] {
-  ^gh issue view $number --json number,title,url,comments,projectItems | from json
+  ^gh issue view $number --json number,title,url,state,projectItems | from json
 }
 
 # What applying VERDICT, needs-scoping or too-complex, for REASON changes on
@@ -293,99 +280,35 @@ export def "main planned check" [
   { waves: $waves, summary: $text, problems: [] } | to json --raw
 }
 
-# The batch issue as the inputs file-issue.toml takes them, from TICKETS,
-# [{"issue", "title", "area"}], PLAN, the checked waves, and SUMMARY, the
-# planner's: a chore of the tickets' one area, else repo-quality, that asks no
-# person about the open issues it overlaps, which the tickets always are.
-export def umbrella-item [tickets: list, plan: list, summary: string] {
-  let numbers = $tickets | each {|t| $t.issue }
-  let areas = $tickets | each {|t| $t.area } | uniq
-  let area = if ($areas | length) == 1 { $areas.0 } else { "repo-quality" }
-  let files = $plan | each {|w| $w.tickets } | flatten
-  let where = $tickets | each {|t|
-    let named = $files | where issue == $t.issue | get --optional 0.files | default []
-    $"- #($t.issue) ($t.title): ($named | each {|f| $'`($f)`' } | str join ', ')"
-  } | str join "\n"
-  let proposal = $plan | each {|w| $"($w.number). Wave ($w.number): (refs ($w.tickets | each {|t| $t.issue }))." } | str join "\n"
-  let body = sections "## Summary" $"Implements the ($tickets | length) tickets of the ($simple_status) column below together: each on its own pull request into one shared branch, wave by wave, and the branch lands on main as one pull request that closes them all." $summary "## Why" "One branch and one pull request into main for the batch, instead of one each: the tickets land together, and main is merged in once." "## Where" $where "## Proposal" $"Each wave runs its tickets at the same time, as separate single-ticket runs into the shared branch, and starts once every ticket of the wave before it has landed there.\n\n($proposal)" "## Acceptance criteria" $"- Every ticket of (refs $numbers) lands on the shared branch through its own pull request.\n- The pull request into main closes this issue and every ticket above."
-  { title: $"Planned Next \(Simple\) batch: (refs $numbers)", body: $body, area: $area, type: "chore", ask_on_duplicates: false }
-}
 
-# Turn the checked plan in the run state into the batch issue file-issue.toml
-# files, once a person has answered run.
-#
-# Fails, filing nothing, unless ANSWER is run. Reads each ticket's title and
-# area label from GitHub. Prints {"items": [{"title", "body", "area", "type",
-# "ask_on_duplicates"}]}, the one batch issue.
-export def "main planned umbrella" [
-  answer: string # the person's answer to the plan, which must be run
-  ...tickets: int # the ready tickets' issue numbers
-  --summary: string = "" # how the planner grouped the tickets
-] {
-  if $answer != "run" {
-    error make --unspanned { msg: $"The answer was \"($answer)\", not run: nothing is branched, filed or coded." }
+# The tickets of FACTS, gh's JSON for each ticket's number, state and
+# projectItems, that landed on main, as {"done": [<the closed tickets'
+# numbers>], "open": [<the open ones'>], "mark": [<the closed ones whose Status
+# is not Done yet>]}.
+export def done-tickets [facts: list] {
+  let closed = $facts | where state == "CLOSED"
+  {
+    done: ($closed | get number)
+    open: ($facts | where state != "CLOSED" | get number)
+    mark: ($closed | where {|f| (project-status $f.projectItems) != $done_status } | get number)
   }
-  let found = $tickets | each {|n|
-    let t = ticket-of (^gh issue view $n --json number,title,labels,body,comments | from json) ".worktrees"
-    { issue: $t.issue, title: $t.title, area: $t.area }
-  }
-  { items: [(umbrella-item $found (lr-get-state plan) $summary)] } | to json --raw
 }
 
-# BODY with a `Closes #<n>` line for each of ISSUES it does not close yet, a
-# `Part of #<n>` among them swapped for one, so GitHub closes every one when
-# the pull request merges into main.
-export def closes-body [body: string, issues: list] {
-  $issues | reduce --fold $body {|n, b| body-for-base $b $n main }
-}
-
-# Add a `Closes #<n>` line for each of ISSUES to the pull request URL's body.
+# Set each ticket that landed on main to Done.
 #
-# The lines go beside those it holds, so its merge into main closes every
-# one. A body that closes them all already is left as it is. Prints {"body":
-# <the new body>}.
-export def "main planned closes" [
-  url: string # the master pull request's URL
-  ...issues: int # the tickets its merge must close
-] {
-  let body = ^gh pr view $url --json body | from json | get body | default ""
-  let want = closes-body $body $issues
-  if $want != $body {
-    ^gh pr edit $url --body $want | ignore
-    print --stderr $"($url) now closes (refs $issues)."
-  }
-  { body: $want } | to json --raw
-}
-
-# The comment on a ticket that landed on main in URL with the batch UMBRELLA.
-export def done-comment [url: string, umbrella: int] {
-  sections $"Landed on main in ($url), with the other tickets of #($umbrella)." (marker done)
-}
-
-# Tell each ticket where it landed and set it and the batch issue to Done.
-#
-# Fails, changing nothing, unless the pull request URL is merged. Comments on
-# each of TICKETS with its link, once, and sets the Status of each ticket and
-# of UMBRELLA on the Looprails: Roadmap project to Done. Safe to run again.
-# Prints {"done": [<the tickets and the umbrella>]}.
+# Sets the Status on the Looprails: Roadmap project of each of TICKETS whose
+# issue is closed to Done, and leaves the open ones alone. Comments on none:
+# each ticket links its own merged pull request. Safe to run again. Prints
+# {"done": [<the closed tickets>], "open": [<the open ones>]}.
 export def "main planned done" [
-  url: string # the merged master pull request's URL
-  umbrella: int # the batch issue
-  ...tickets: int # the tickets it landed
+  ...tickets: int # the tickets of the batch
 ] {
-  let state = ^gh pr view $url --json state | from json | get state
-  if $state != "MERGED" {
-    error make --unspanned { msg: $"($url) is ($state | str lowercase), not merged; no ticket is updated." }
+  let facts = $tickets | each {|n| issue-facts $n }
+  let found = done-tickets $facts
+  for f in ($facts | where number in $found.mark) {
+    set-status $f.url $done_status
   }
-  for n in $tickets {
-    let facts = issue-facts $n
-    if not (has-comment $facts.comments done) {
-      ^gh issue comment $n --body (done-comment $url $umbrella) | ignore
-    }
-    if (project-status $facts.projectItems) != $done_status { set-status $facts.url $done_status }
-    print --stderr $"#($n) is Done."
-  }
-  let batch = issue-facts $umbrella
-  if (project-status $batch.projectItems) != $done_status { set-status $batch.url $done_status }
-  { done: ($tickets | append $umbrella) } | to json --raw
+  for n in $found.done { print --stderr $"#($n) is Done." }
+  for n in $found.open { print --stderr $"#($n) is still open." }
+  { done: $found.done, open: $found.open } | to json --raw
 }

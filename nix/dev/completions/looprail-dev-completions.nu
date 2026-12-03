@@ -179,18 +179,7 @@ export extern "looprail-dev planned check" [
   ...tickets: int
   --summary: string
 ]
-export extern "looprail-dev planned umbrella" [
-  answer: string
-  ...tickets: int
-  --summary: string
-]
-export extern "looprail-dev planned closes" [
-  url: string
-  ...issues: int
-]
 export extern "looprail-dev planned done" [
-  url: string
-  umbrella: int
   ...tickets: int
 ]
 export extern "looprail-dev release" []

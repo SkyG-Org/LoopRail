@@ -2,12 +2,13 @@
 # General Data
 # ===============
 #
-# Files the batch issue through file-issue.toml and moves the tickets on the
-# Looprails: Roadmap project (https://github.com/orgs/SkyG-Org/projects/15),
-# so gh needs the project scope.
+# Lands the waves on main, each ticket on its own pull request into main, not
+# on a shared branch, and moves the landed tickets to Done on the Looprails:
+# Roadmap project (https://github.com/orgs/SkyG-Org/projects/15), so gh needs
+# the project scope.
 [metadata]
 name = "ticket_batch"
-description = "Takes ready tickets: plans them into waves whose tickets share no file, asks a person, files one batch issue, opens a shared branch and a draft pull request into main for it, runs the waves into that branch with each ticket's issue left open, makes the pull request close every ticket, merges main in and fixes what breaks, merges it, then comments on each ticket and sets it and the batch issue to Done."
+description = "Takes ready tickets: plans them into waves whose tickets share no file, asks a person, then runs the waves into main, each ticket on its own pull request into main that closes its issue, a wave starting once every ticket of the wave before it is closed; sets every landed ticket to Done, and fails when a ticket is still open."
 spec_version = "1.0.0"
 
 [config]
@@ -68,7 +69,7 @@ llm = [
   },
   {
     provider = "grok",
-    model = "grok-4.6",
+    model = "grok-4.7",
     config = { reasoning_effort = "high" }
   },
 ]
@@ -115,24 +116,13 @@ schema = {
 description = "What was wrong with the planner's last waves, one line each; empty when they were valid."
 schema = { type = "array", items = { type = "string" } }
 
-[state.filed]
-description = "The number of the batch issue file-issue filed."
-schema = { type = "array", items = { type = "integer" } }
-
-[state.feedback]
-description = "What the coder must fix in the last merge of origin/main into the shared branch, each with a title and a body; empty once the merge is committed."
-schema = {
-  type = "array",
-  items = {
-    type = "object",
-    required = ["title", "body"],
-    properties = { title = { type = "string" }, body = { type = "string" } }
-  }
-}
-
 [state.open_left]
-description = "How many tickets wave-tickets left unmerged into the shared branch, one number; 0 when every wave landed."
+description = "How many tickets wave-tickets left open, one number; 0 when every wave landed on main."
 schema = { type = "array" }
+
+[state.report]
+description = "The path of wave-tickets' report file, which lists each wave's tickets and their state, one path."
+schema = { type = "array", items = { type = "string" } }
 
 # ===============
 # Actual Loop
@@ -183,178 +173,29 @@ state_update = { set = { plan_problems = "{{ outputs.problems }}" } }
 
 [[step.approve]]
 kind = "human"
-description = "Asks a person, with the triage and the waves, whether to run the batch; nothing is filed, branched or coded before the answer."
+description = "Asks a person, with the triage and the waves, whether to run the batch; nothing is branched or coded before the answer."
 needs = ["check-plan"]
-ask = "{{ inputs.triage }}\n\n{{ steps.check-plan.outputs.summary }}\n\nAnswer run to file a batch issue, open its shared branch and pull request into main, and run the waves into it, or stop to change nothing."
+ask = "{{ inputs.triage }}\n\n{{ steps.check-plan.outputs.summary }}\n\nAnswer run to run the waves, each ticket on its own pull request into main, or stop to change nothing."
 choices = ["run", "stop"]
-
-[[step.umbrella-item]]
-kind = "shell"
-description = "Turns the plan into the batch issue file-issue.toml files, once the person answered run: a chore that lists the tickets, the files each touches and the waves, filed without asking about overlaps."
-needs = ["approve"]
-run = [
-  "looprail-dev planned umbrella {{ steps.approve.outputs.answer }} {{ inputs.tickets }} --summary {{ steps.planner.outputs.summary }} > $LOOPRAIL_OUTPUTS"
-]
-outputs = {
-  items = {
-    description = "The one batch issue, as file-issue.toml takes it.",
-    schema = {
-      type = "array",
-      minItems = 1,
-      maxItems = 1,
-      items = {
-        type = "object",
-        required = ["title", "body", "area", "type", "ask_on_duplicates"],
-        properties = {
-          title = { type = "string" },
-          body = { type = "string" },
-          area = {
-            type = "string",
-            enum = [
-              "engine",
-              "spec",
-              "cli",
-              "web",
-              "mcp",
-              "agents",
-              "install",
-              "telemetry",
-              "docs",
-              "repo-quality"
-            ]
-          },
-          type = { type = "string", enum = ["chore"] },
-          ask_on_duplicates = { type = "boolean" }
-        }
-      }
-    }
-  }
-}
-
-[[step.umbrella]]
-kind = "looprail"
-description = "Files the batch issue through file-issue.toml, which rates it and puts it on the project, and keeps its number."
-needs = ["umbrella-item"]
-for_each = "{{ steps.umbrella-item.outputs.items }}"
-looprail = ".agents/looprails/file-issue.toml"
-state_update = { append = [{ filed = "{{ outputs.number }}" }] }
-
-[[step.batch-issue]]
-kind = "shell"
-description = "Gives the batch issue's number, which the shared branch and the pull request hang off."
-needs = ["umbrella"]
-run = [
-  '''jq -e '{issue: .filed[0]} | select(.issue != null)' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
-]
-outputs = {
-  issue = {
-    description = "The batch issue's number.",
-    schema = { type = "integer", minimum = 1 }
-  }
-}
-
-[[step.ticket]]
-kind = "shell"
-description = "Reads the batch issue as the task, and names the shared branch ticket/<issue>/<slug> and its worktree."
-needs = ["batch-issue"]
-run = [
-  "looprail-dev ticket read {{ steps.batch-issue.outputs.issue }} {{ inputs.worktrees_root }} --prefix ticket > $LOOPRAIL_OUTPUTS"
-]
-outputs = {
-  issue = {
-    description = "The batch issue's number.",
-    schema = { type = "integer" }
-  },
-  title = {
-    description = "The batch issue's title.",
-    schema = { type = "string", minLength = 1 }
-  },
-  area = {
-    description = "The batch issue's area, from its area label, else repo-quality.",
-    schema = { type = "string", minLength = 1 }
-  },
-  branch = {
-    description = "The shared branch, ticket/<issue>/<slug>.",
-    schema = { type = "string", minLength = 1 }
-  },
-  worktree = {
-    description = "The shared branch's worktree, relative to the main checkout.",
-    schema = { type = "string", minLength = 1 }
-  },
-  task = {
-    description = "The batch issue with its comments, as the task.",
-    schema = { type = "string", minLength = 1 }
-  },
-  start = {
-    description = "The ref the worktree's branch starts from, origin/main.",
-    schema = { type = "string", minLength = 1 }
-  },
-  catch_up = {
-    description = "Always empty here: ticket read fills it only with --reuse, which ticket-batch never passes.",
-    schema = { type = "array", maxItems = 0 }
-  },
-  items = {
-    description = "One item with the task, the worktree and the merge_main commit message, which the looprail steps take as inputs.",
-    schema = {
-      type = "array",
-      items = {
-        type = "object",
-        required = ["task", "worktree", "merge_main", "base", "remote"],
-        properties = {
-          task = { type = "string" },
-          worktree = { type = "string" },
-          merge_main = { type = "string" },
-          base = { type = "string" },
-          remote = { type = "string" }
-        }
-      }
-    }
-  }
-}
-
-[[step.setup]]
-kind = "shell"
-description = "Fetches main and makes the shared branch's worktree and branch from origin/main, or keeps the one an earlier run made, and records the batch issue on the branch, so looprail-dev prefixes its commits with it."
-needs = ["ticket"]
-run = [
-  "looprail-dev worktree add {{ steps.ticket.outputs.branch }} {{ inputs.worktrees_root }} --issue {{ steps.batch-issue.outputs.issue }} --title {{ steps.ticket.outputs.title }}"
-]
-
-[[step.draft]]
-kind = "shell"
-description = "Pushes the shared branch, with an empty commit when it has none yet, and opens the draft pull request into main, which closes the batch issue when it merges, or keeps the one the branch has."
-needs = ["setup"]
-cwd = "{{ steps.ticket.outputs.worktree }}"
-run = [
-  "looprail-dev pr open {{ steps.batch-issue.outputs.issue }} {{ steps.ticket.outputs.title }} --empty > $LOOPRAIL_OUTPUTS"
-]
-outputs = {
-  url = {
-    description = "The draft pull request's URL.",
-    schema = { type = "string", minLength = 1 }
-  }
-}
 
 [[step.waves-item]]
 kind = "shell"
-description = "Makes the one item wave-tickets takes: the waves, the worktrees folder, the shared branch as the base the tickets merge into, and close false, so each ticket's issue stays open until the pull request into main closes it."
-needs = ["draft"]
+description = "Makes the one item wave-tickets takes, once the person answered run: the waves and the worktrees folder, so the tickets merge into main and each closes its issue; fails, running nothing, on any other answer."
+needs = ["approve"]
 run = [
-  '''jq -n --arg waves {{ steps.check-plan.outputs.waves }} --arg root {{ inputs.worktrees_root }} --arg base {{ steps.ticket.outputs.branch }} '{items: [{waves: $waves, worktrees_root: $root, base: $base, close: false}]}' > "$LOOPRAIL_OUTPUTS"''',
+  '''jq -n --arg answer {{ steps.approve.outputs.answer }} --arg waves {{ steps.check-plan.outputs.waves }} --arg root {{ inputs.worktrees_root }} 'if $answer != "run" then error("The answer was \"\($answer)\", not run: nothing is branched or coded.") else {items: [{waves: $waves, worktrees_root: $root}]} end' > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
   items = {
-    description = "One item with the waves, the worktrees folder, the base and close, which wave-tickets takes as inputs.",
+    description = "One item with the waves and the worktrees folder, which wave-tickets takes as inputs.",
     schema = {
       type = "array",
       items = {
         type = "object",
-        required = ["waves", "worktrees_root", "base", "close"],
+        required = ["waves", "worktrees_root"],
         properties = {
           waves = { type = "string" },
-          worktrees_root = { type = "string" },
-          base = { type = "string" },
-          close = { type = "boolean" }
+          worktrees_root = { type = "string" }
         }
       }
     }
@@ -363,119 +204,47 @@ outputs = {
 
 [[step.run-waves]]
 kind = "looprail"
-description = "Runs each wave of tickets into the shared branch, each ticket on its own pull request into it, its issue left open, and starts a wave only once every ticket of the wave before it has landed; keeps how many tickets are left."
+description = "Runs each wave of tickets into main, each ticket on its own pull request into main that closes its issue, merges main in and merges, and starts a wave only once every ticket of the wave before it is closed; keeps how many tickets are left in the state's open_left and the report's path in its report."
 needs = ["waves-item"]
 for_each = "{{ steps.waves-item.outputs.items }}"
 looprail = ".agents/looprails/wave-tickets.toml"
-state_update = { append = [{ open_left = "{{ outputs.open }}" }] }
-
-[[step.landed]]
-kind = "shell-gate"
-description = "Passes when every ticket has landed on the shared branch, its pull request merged, and otherwise fails the run before anything lands on main."
-needs = ["run-waves"]
-run = ["jq -e '.open_left == [0]' \"$LOOPRAIL_STATE\" > /dev/null"]
-accept_exit = [0]
-
-[[step.closes]]
-kind = "shell"
-description = "Adds a Closes #<n> line for each ticket to the pull request's body, beside the batch issue's, so its merge into main closes every ticket."
-needs = ["landed"]
-run = [
-  "looprail-dev planned closes {{ steps.draft.outputs.url }} {{ inputs.tickets }} > /dev/null"
-]
-
-[[step.sync]]
-kind = "shell"
-description = "Brings the shared branch's worktree up to origin's, which holds every merged ticket."
-needs = ["closes"]
-cwd = "{{ steps.ticket.outputs.worktree }}"
-run = [
-  "git fetch --quiet origin {{ steps.ticket.outputs.branch }}",
-  "git merge --quiet --ff-only origin/{{ steps.ticket.outputs.branch }}",
-]
-
-[[step.merge-round]]
-kind = "shell"
-description = "Empties the state's feedback before each merge of origin/main."
-needs = ["sync"]
-run = ["echo 'feedback=[]' >> \"$LOOPRAIL_STATE_UPDATES\""]
-
-[[step.merge]]
-kind = "looprail"
-description = "Merges origin/main into the shared branch when main moved, commits the merge, or keeps what the coder must fix in it in the state's feedback."
-needs = ["merge-round"]
-for_each = "{{ steps.ticket.outputs.items }}"
-looprail = ".agents/looprails/merge-main.toml"
-state_update = { append = [{ feedback = "{{ outputs.feedback }}" }] }
-
-[[step.resolve-round]]
-kind = "shell"
-description = "Hands the coder the task and the merge's feedback, or nothing when the merge left none."
-needs = ["merge"]
-run = [
-  '''jq --arg task {{ steps.ticket.outputs.task }} --arg worktree {{ steps.ticket.outputs.worktree }} '{items: (if (.feedback | length) == 0 then [] else [{task: $task, worktree: $worktree, feedback: (.feedback | map("## \(.title)\n\n\(.body)") | join("\n\n"))}] end)}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
-]
-outputs = {
-  items = {
-    description = "One item with the task, the worktree and the merge's feedback, which implement takes as inputs; empty when the merge left none.",
-    schema = {
-      type = "array",
-      items = {
-        type = "object",
-        required = ["task", "worktree", "feedback"],
-        properties = {
-          task = { type = "string" },
-          worktree = { type = "string" },
-          feedback = { type = "string" }
-        }
-      }
-    }
-  }
+state_update = {
+  append = [
+    { open_left = "{{ outputs.open }}" },
+    { report = "{{ outputs.report }}" }
+  ]
 }
-
-[[step.resolve]]
-kind = "looprail"
-description = "The coder fixes what the merge left, until every check passes."
-needs = ["resolve-round"]
-for_each = "{{ steps.resolve-round.outputs.items }}"
-looprail = ".agents/looprails/implement.toml"
-
-[[step.merged]]
-kind = "shell-gate"
-description = "Passes when the merge was committed, and otherwise sends the run back to merge, which commits the merge the coder finished."
-needs = ["resolve"]
-run = ["test \"$(jq '.feedback | length' $LOOPRAIL_STATE)\" = 0"]
-accept_exit = [0]
-on_fail = "merge-round"
-max_loops = 3
-
-[[step.land]]
-kind = "shell"
-description = "Pushes the shared branch, marks the pull request ready and merges it into main, which closes the batch issue and every ticket, and deletes the branch on origin."
-needs = ["merged"]
-cwd = "{{ steps.ticket.outputs.worktree }}"
-run = ["looprail-dev pr merge {{ steps.draft.outputs.url }}"]
-on_fail = "merge-round"
-max_loops = 2
 
 [[step.update-tickets]]
 kind = "shell"
-description = "Comments on each ticket with the merged pull request's link, once, and sets the project Status of each ticket and of the batch issue to Done."
-needs = ["land"]
-run = [
-  "looprail-dev planned done {{ steps.draft.outputs.url }} {{ steps.batch-issue.outputs.issue }} {{ inputs.tickets }} > /dev/null"
-]
+description = "Sets the project Status of every ticket that landed, its issue closed, to Done, with no comment, since each ticket links its own merged pull request."
+needs = ["run-waves"]
+run = ["looprail-dev planned done {{ inputs.tickets }} > /dev/null"]
 
-[[step.cleanup]]
-kind = "shell"
-description = "Removes the shared branch's worktree and branch once the branch is merged into origin/main, leaving the local main and the main checkout alone."
+[[step.landed]]
+kind = "shell-gate"
+description = "Gives how many tickets are left open and the report's path, and passes when every ticket has landed on main, its issue closed; fails the run otherwise, after the landed ones were set to Done."
 needs = ["update-tickets"]
-run = ["looprail-dev worktree remove {{ steps.ticket.outputs.worktree }}"]
+run = [
+  '''jq '{open: .open_left[0], report: .report[0]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+  "jq -e '.open_left == [0]' \"$LOOPRAIL_STATE\" > /dev/null",
+]
+accept_exit = [0]
+outputs = {
+  open = {
+    description = "How many tickets are still open, 0 when every wave landed on main.",
+    schema = { type = "integer", minimum = 0 }
+  },
+  report = {
+    description = "The path of wave-tickets' report file.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
 
-[outputs.pr]
-description = "The merged pull request's URL, which closed the batch issue and every ticket."
-from = "{{ steps.draft.outputs.url }}"
+[outputs.open]
+description = "How many tickets are still open, 0 when every ticket landed on main."
+from = "{{ steps.landed.outputs.open }}"
 
-[outputs.umbrella]
-description = "The batch issue's number."
-from = "{{ steps.batch-issue.outputs.issue }}"
+[outputs.report]
+description = "The path of wave-tickets' report file, which lists each wave's tickets and their state."
+from = "{{ steps.landed.outputs.report }}"

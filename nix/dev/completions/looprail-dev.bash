@@ -19,7 +19,7 @@ _looprail_dev() {
       scope) opts="read print issues link" ;;
       wave) opts="report open close" ;;
       followup) opts="list check items close report" ;;
-      planned) opts="list triage check umbrella closes done" ;;
+      planned) opts="list triage check done" ;;
       release) opts="check docs build publish" ;;
       fix-main) opts="status push report" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
@@ -47,7 +47,7 @@ _looprail_dev() {
       "wave open"|"wave report"|"wave close") opts="--base" ;;
       "followup check"|"followup items"|"followup close"|"followup report") opts="--sha" ;;
       "planned triage") opts="--checkout --sha" ;;
-      "planned check"|"planned umbrella") opts="--summary" ;;
+      "planned check") opts="--summary" ;;
       "branch start") opts="--base --message" ;;
       diff\ *) opts="--base" ;;
     esac

@@ -1384,7 +1384,7 @@ const nested_commands = [
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
   "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close"
   "followup" "followup list" "followup check" "followup items" "followup close" "followup report"
-  "planned" "planned list" "planned triage" "planned check" "planned umbrella" "planned closes" "planned done"
+  "planned" "planned list" "planned triage" "planned check" "planned done"
   "release" "release check" "release docs" "release build" "release publish"
   "fix-main" "fix-main status" "fix-main push" "fix-main report" "scratch"
 ]

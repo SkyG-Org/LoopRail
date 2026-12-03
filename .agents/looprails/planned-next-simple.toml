@@ -7,7 +7,7 @@
 # so gh needs the project scope.
 [metadata]
 name = "planned_next_simple"
-description = "Takes every open ticket of the Planned Next (Simple) column of the Looprails: Roadmap project: triages each one against origin/main, retitles those that need scoping [Needs Scoping] and moves those too big for one agent to Planned Next (Complex), each with a comment that says why, then runs ticket-batch on the ready ones, which plans them into waves, runs the waves into one shared branch and lands it on main as one pull request that closes every ticket."
+description = "Takes every open ticket of the Planned Next (Simple) column of the Looprails: Roadmap project: triages each one against origin/main, retitles those that need scoping [Needs Scoping] and moves those too big for one agent to Planned Next (Complex), each with a comment that says why, then runs ticket-batch on the ready ones, which plans them into waves and runs the waves into main, each ticket on its own pull request into main that closes it."
 spec_version = "1.0.0"
 
 [config]
@@ -90,8 +90,8 @@ schema = {
   }
 }
 
-[state.prs]
-description = "The URL of the pull request ticket-batch merged into main; empty when no ticket was ready."
+[state.reports]
+description = "The path of ticket-batch's report file, which lists each wave's tickets and their state; empty when no ticket was ready."
 schema = { type = "array", items = { type = "string" } }
 
 # ===============
@@ -202,11 +202,11 @@ outputs = {
 
 [[step.batch]]
 kind = "looprail"
-description = "Runs ticket-batch on the ready tickets, which plans them into waves, asks a person, runs the waves into one shared branch and merges it into main as one pull request that closes every ticket, and keeps that pull request's URL; skipped when no ticket is ready."
+description = "Runs ticket-batch on the ready tickets, which plans them into waves, asks a person and runs the waves into main, each ticket on its own pull request into main that closes it, and keeps the report's path; skipped when no ticket is ready."
 needs = ["apply-triage"]
 for_each = "{{ steps.apply-triage.outputs.items }}"
 looprail = ".agents/looprails/ticket-batch.toml"
-state_update = { append = [{ prs = "{{ outputs.pr }}" }] }
+state_update = { append = [{ reports = "{{ outputs.report }}" }] }
 
 [[step.cleanup]]
 kind = "shell"
@@ -222,6 +222,6 @@ from = "{{ steps.apply-triage.outputs.summary }}"
 description = "How many tickets were ready and went to ticket-batch."
 from = "{{ steps.apply-triage.outputs.ready }}"
 
-[outputs.prs]
-description = "The URL of the pull request that landed the ready tickets on main; empty when none was ready."
-from = "{{ state.prs }}"
+[outputs.reports]
+description = "The path of ticket-batch's report file, which lists each wave's tickets and their state; empty when no ticket was ready."
+from = "{{ state.reports }}"

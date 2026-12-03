@@ -33,9 +33,7 @@ looprail-dev followup items <answer> [--sha <sha>]
 looprail-dev planned list [root]
 looprail-dev planned triage [root] [--checkout <path>] [--sha <sha>]
 looprail-dev planned check <tickets...> [--summary <s>]
-looprail-dev planned umbrella <answer> <tickets...> [--summary <s>]
-looprail-dev planned closes <url> <issues...>
-looprail-dev planned done <url> <umbrella> <tickets...>
+looprail-dev planned done <tickets...>
 looprail-dev release check [since]
 looprail-dev release docs|build
 looprail-dev release publish <version> <dir> <notes>
@@ -93,9 +91,7 @@ single-ticket runs `pr open --empty` right after making the worktree, so the dra
 - `list` lists the open issues whose Status on the Looprails: Roadmap project is Planned Next (Simple), but those titled `[Needs Scoping]`, and checks out origin/main on a detached HEAD for the agents to read.
 - `triage` applies the triager's verdicts from the run state. It retitles a ticket that needs scoping `[Needs Scoping] <title>` and moves one too complex to Planned Next (Complex), each with one comment, and prints the ready tickets as ticket-batch's one item, or none.
 - `check` checks the planner's waves, every ready ticket in exactly one wave and no two tickets of a wave sharing a file, and prints them as `wave-tickets` takes them.
-- `umbrella` turns them into the batch issue file-issue.toml files once a person answers `run`.
-- `closes` adds a `Closes #<n>` line per ticket to the master pull request's body.
-- `done` comments on each ticket with its link and sets the tickets and the batch issue to Done.
+- `done` sets each ticket whose issue is closed, landed on main through its own pull request, to Done, with no comment, and leaves the open ones alone.
 
 `pr merge --close-if false` leaves the issue of `--close` open, which `single-ticket` passes from its `close` input.
 

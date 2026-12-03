@@ -94,9 +94,9 @@ _looprail_dev() {
           fi ;;
         planned)
           case $words[2] in
-            triage) _arguments '--checkout=[the checkout of origin/main the planner reads]:checkout:_files -/' '--sha=[the origin/main commit the tickets were read against]:sha:' '1:action:(list triage check umbrella closes done)' ;;
-            check|umbrella) _arguments '--summary=[how the planner grouped the tickets]:summary:' '1:action:(list triage check umbrella closes done)' ;;
-            *) _arguments '1:action:(list triage check umbrella closes done)' ;;
+            triage) _arguments '--checkout=[the checkout of origin/main the planner reads]:checkout:_files -/' '--sha=[the origin/main commit the tickets were read against]:sha:' '1:action:(list triage check done)' ;;
+            check) _arguments '--summary=[how the planner grouped the tickets]:summary:' '1:action:(list triage check done)' ;;
+            *) _arguments '1:action:(list triage check done)' ;;
           esac ;;
         diff)
           local -a branches
