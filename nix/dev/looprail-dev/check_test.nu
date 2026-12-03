@@ -1062,6 +1062,14 @@ def "test pr merge closes the issue of --close unless --close-if is false" [] {
   assert equal (issue-to-close 7 "false") 0
   let refused = try { issue-to-close 7 "maybe"; "" } catch {|e| $e.msg }
   assert str contains $refused "give true or false"
+  # nu reads a bare true or false as a bool. Outside a repo, pr merge fails
+  # at its first git command, after its flags are parsed.
+  let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
+  for value in [true false] {
+    let result = do { cd $dir; ^$nu.current-exe --no-config-file ($looprail_dev | path join main.nu) pr merge url --close 7 --close-if ($value | into string) } | complete
+    assert str contains $result.stderr "not a git repository"
+  }
+  rm -r $dir
 }
 
 def "test plan-issues files no parent and names the given issue when it nests the waves" [] {

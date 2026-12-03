@@ -129,11 +129,11 @@ def link-branch [top: path, issue: int, branch: string, base: string] {
 export def "main pr merge" [
   url: string # the pull request's URL
   --close: int = 0 # the issue to close when the pull request merges into another branch than main
-  --close-if: string = "true" # true closes the issue of --close, false leaves it open
+  --close-if: oneof<bool, string> = "true" # true closes the issue of --close, false leaves it open
 ] {
   let top = root
   let branch = work-branch $top
-  let closing = issue-to-close $close $close_if
+  let closing = issue-to-close $close ($close_if | into string)
   let pr = ^gh pr view $url --json isDraft,number,state,baseRefName | from json
   if $pr.state != "MERGED" {
     push-branch $top
