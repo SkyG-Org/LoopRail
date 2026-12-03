@@ -11,7 +11,7 @@ change = {
 }
 
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
 model = "jev-1.14.0"
 
 [[step.stale]]

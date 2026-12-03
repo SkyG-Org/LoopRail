@@ -1,0 +1,5 @@
+{"model":"gpt-6-luna","answers":[
+  {"type":"predicate","name":"is_urgent","probability":1.0},
+  {"type":"choice","name":"dept","choice":"billing","probabilities":[{"value":"billing","probability":1.0},{"value":"shipping","probability":0.0}],"confidence":1.0},
+  {"type":"score","name":"anger","score":1.07,"probabilities":[{"value":0,"label":"Calm","probability":0.01},{"value":1,"label":"Frustrated","probability":0.91},{"value":2,"label":"Very angry","probability":0.08}],"confidence":0.87}],
+ "usage":{"input_tokens":396,"output_tokens":0}}

@@ -1,0 +1,22 @@
+{
+  "model": "MODEL",
+  "input": "I was charged twice for one order and nobody answers my emails. Fix it today.",
+  "questions": [
+    {
+      "type": "score",
+      "name": "anger",
+      "instructions": "How angry is the customer?",
+      "levels": [{ "label": "Calm" }, { "label": "Frustrated" }, { "label": "Very angry" }]
+    },
+    {
+      "type": "choice",
+      "name": "dept",
+      "instructions": "Which department should take the ticket?",
+      "choices": [
+        { "value": "billing", "description": "charges and payments" },
+        { "value": "shipping", "description": "delivery" }
+      ]
+    },
+    { "type": "predicate", "name": "is_urgent", "instructions": "Does the customer need an answer today?" }
+  ]
+}

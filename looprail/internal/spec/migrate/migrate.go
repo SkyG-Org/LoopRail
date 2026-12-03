@@ -48,7 +48,7 @@ type Place struct {
 	Note string
 }
 
-var migrators = byTo(v1_0_0)
+var migrators = byTo(v1_0_0, v1_1_0)
 
 func byTo(ms ...Migrator) map[string]Migrator {
 	out := map[string]Migrator{}
@@ -99,6 +99,7 @@ type Change struct {
 // Run runs each migrator on the output of the one before. A change's line is
 // the line in d after the last migrator.
 func Run(d *Doc, chain []Migrator) (changes, byHand []Change, err error) {
+	from, _ := d.GetString(specVersionKey)
 	for _, m := range chain {
 		for _, f := range m.Fixes {
 			for _, p := range f.Find(d) {
@@ -110,6 +111,13 @@ func Run(d *Doc, chain []Migrator) (changes, byHand []Change, err error) {
 				c.Note = f.Apply(d, p)
 				if err := d.takeErr(); err != nil {
 					return nil, nil, fmt.Errorf("%s: fix %s at %s: %w", m.To, f.ID, c.Key, err)
+				}
+				// Each hop sets spec_version again, and the file sees one
+				// change, from the version it had to the last.
+				if i := slices.IndexFunc(changes, func(o Change) bool { return o.Fix == specVersionFix && c.Fix == specVersionFix }); i >= 0 {
+					to, _ := d.GetString(specVersionKey)
+					changes[i].Note = specVersionNote(from, to)
+					continue
 				}
 				changes = append(changes, c)
 			}

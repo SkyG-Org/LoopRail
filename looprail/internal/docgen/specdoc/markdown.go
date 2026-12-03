@@ -74,7 +74,6 @@ func (m *model) renderer(exs []example, set lrp.Set) (*renderer, error) {
 		"URI":              ResourceURI,
 		"Kinds":            spec.Kinds,
 		"Providers":        spec.Providers,
-		"DecisionLLM":      spec.DefaultDecisionLLM,
 		"Statuses":         spec.Statuses,
 		"Questions":        spec.QuestionTypes,
 		"OutputsEnv":       kinds.OutputsEnv,

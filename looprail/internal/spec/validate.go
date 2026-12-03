@@ -288,6 +288,7 @@ func (v *validator) step(s *Step) {
 	v.request(s)
 	v.stepDecisionModel(s)
 	v.questions(s)
+	v.questionCaps(s)
 	for _, name := range sortedKeys(s.Outputs) {
 		v.output(s, name)
 	}

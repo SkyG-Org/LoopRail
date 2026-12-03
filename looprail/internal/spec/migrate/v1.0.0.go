@@ -24,11 +24,21 @@ var v1_0_0 = Migrator{
 	},
 }
 
+// specVersionFix is the id of the fix every migrator starts with, which
+// sets specVersionKey.
+const specVersionFix = "spec-version"
+
+var specVersionKey = Key{"metadata", "spec_version"}
+
+func specVersionNote(from, to string) string {
+	return fmt.Sprintf("spec_version %q is now %q", from, to)
+}
+
 // specVersion sets [metadata].spec_version to to.
 func specVersion(to string) Fix {
-	key := Key{"metadata", "spec_version"}
+	key := specVersionKey
 	return Fix{
-		ID:   "spec-version",
+		ID:   specVersionFix,
 		Auto: true,
 		Find: func(d *Doc) []Place {
 			if v, _ := d.GetString(key); v == to {
@@ -39,7 +49,7 @@ func specVersion(to string) Fix {
 		Apply: func(d *Doc, p Place) string {
 			from, _ := d.GetString(p.Key)
 			_ = d.Set(p.Key, to)
-			return fmt.Sprintf("spec_version %q is now %q", from, to)
+			return specVersionNote(from, to)
 		},
 	}
 }

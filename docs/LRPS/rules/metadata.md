@@ -70,19 +70,19 @@ run = ["true"]
 
 <a id="spec-since"></a>**`spec-since`**: A file sets a field, or uses a kind, that entered the format in a spec version higher than its `spec_version`. No example: every field and kind entered the format in 1.0.0 or before, so no file that declares a spec version looprail reads can use one that is newer.
 
-<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 1.1.0; this looprail supports up to 1.0.0, so upgrade looprail`:
+<a id="spec-too-new"></a>**`spec-too-new`**: `spec_version` has the major this looprail reads, but is higher than the version it supports. This file fails with `metadata.spec_version: this file needs spec 1.2.0; this looprail supports up to 1.1.0, so upgrade looprail`:
 
 ```toml
 [metadata]
 name = "x"
-spec_version = "1.1.0"
+spec_version = "1.2.0"
 [[step.a]]
 kind = "shell"
 description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "1.0.0"`:
+<a id="spec-version-format"></a>**`spec-version-format`**: `spec_version` is not a plain `MAJOR.MINOR.PATCH`, such as `v0.1`, `0.1` or `0.1.0-rc1`. This file fails with `metadata.spec_version: "v0.1" is not MAJOR.MINOR.PATCH, such as "1.1.0"`:
 
 ```toml
 [metadata]
@@ -94,7 +94,7 @@ description = "Runs a."
 run = ["true"]
 ```
 
-<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "1.0.0"`:
+<a id="spec-version-required"></a>**`spec-version-required`**: `[metadata]` has no `spec_version`, or a blank one. This file fails with `metadata.spec_version: is required; add spec_version = "1.1.0"`:
 
 ```toml
 [metadata]

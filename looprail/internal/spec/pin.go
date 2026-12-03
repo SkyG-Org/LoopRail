@@ -84,8 +84,10 @@ func (f *File) PinAgent(name string, row *int) error {
 func (f *File) LimitKeys() []string {
 	var keys []string
 	f.walk("", func(_ string, s *Step) {
-		if k := s.LimitKey(); k != "" && !slices.Contains(keys, k) {
-			keys = append(keys, k)
+		for _, k := range append(s.DecisionLimitKeys(), s.LimitKey()) {
+			if k != "" && !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
 		}
 	})
 	for _, a := range f.allNamedAgents() {

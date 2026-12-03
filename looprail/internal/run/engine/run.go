@@ -378,6 +378,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	}
 	t.CommandDone = func(i int, outputs string) { r.ck.command(name, loop, key, i, outputs) }
 	t.CommandsReset = func() { r.ck.resetUnit(name, loop, key) }
+	t.Slot = r.slots.Acquire
 	r.liveHooks(t, name, itemOf(sc))
 	t.Spent = func(s Spend) {
 		select {

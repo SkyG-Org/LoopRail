@@ -191,6 +191,14 @@ brief = "brief.md"
 - **Limits.**
   - A `[harnesses]` provider's steps count against `agent.<command[0]>`, here `agent.amp-acp`. See [Limits](../LRPS/limits.md).
 
+## Decision models
+
+A `decision-model` step runs on no harness: looprail calls the decision model's provider itself, over HTTP. Each `llm` row names a preset or a `[decision-providers.<name>]` of the file, and a `model`, as [Decision-model providers](../LRPS/kinds/decision-model.md#decision-model-providers) says.
+
+- **Keys.** Set the key of each preset a file names in looprail's environment: `TYPESAFE_API_KEY`, `COMMAND_CODE_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`. A row whose key is not set is passed over for the next.
+- **Google.** The `google` preset is built from Google's documentation and has not been checked against the live service.
+- **Check.** `doctor` calls no provider. It says which preset keys are set, and fails a decision-model step none of whose rows has its key.
+
 ## Checking with doctor
 
 [`looprail doctor`](../reference/cli/doctor.md) checks the harnesses and models a looprail names, as its page says. This is what it checks of each agent, and what `--json` holds.
@@ -209,6 +217,8 @@ brief = "brief.md"
 - Its `llm` lists every row, `--set` applied: `index`, `provider`, `model`, `pinned`, `command` (the harness it resolves to), `config`, `checked`, `ok`, `error` and `note`.
 - A row has `ok` only when `checked` is true. A row `--set @<name> llm=<index>` leaves out has no `ok` and no `error`, and its `note` names the pin.
 - `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
+- `providers` lists each decision-model preset with `name`, `implemented`, `env`, the variable of its key, `key_set` and, when the key is not set, `note`.
+- A decision-model step has `env`, the key variables of its rows, and once a row has its key, `provider` and `model` of the first such row.
 
 ## When a harness compacts
 

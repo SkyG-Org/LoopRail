@@ -71,6 +71,7 @@ looprail = %q
 }
 
 func TestDoctorFails(t *testing.T) {
+	t.Setenv("TYPESAFE_API_KEY", "")
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
 	wf := filepath.Join(dir, "wf.toml")
@@ -89,7 +90,8 @@ state = "s"
 type = "yes-no"
 
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-latest"
 `+namedAgent("code", agentVector(t, "-models", "small,big"), "huge")+namedAgent("ok", agentVector(t), "")+namedAgent("missing", `["looprail-no-such-harness"]`, "")), 0o644)
 	code, out, _ := doctor(t, wf)
 	for _, want := range []string{
@@ -98,7 +100,7 @@ provider = "jev"
 		"ok    ok: agent ok llm[0]: harness ",
 		"(its default model)",
 		"FAIL  missing: agent missing: agent missing: no llm row started: llm[0]: looprail-no-such-harness: starting looprail-no-such-harness",
-		"FAIL  file: decision-model provider jev is not implemented",
+		"FAIL  file: no llm row has its key: TYPESAFE_API_KEY not set",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor output has no %q:\n%s", want, out)

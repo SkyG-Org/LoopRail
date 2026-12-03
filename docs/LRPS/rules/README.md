@@ -104,6 +104,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`question-output-name`](questions.md#question-output-name) | [questions](questions.md) | A question is named like an output another question sets, such as `category_confidence` beside `category`. | no |
 | [`question-type`](questions.md#question-type) | [questions](questions.md) | A question's `type` is not one of the question types. | yes |
 | [`questions-empty`](questions.md#questions-empty) | [questions](questions.md) | A decision-model step's `questions` names no questions. | yes |
+| [`questions-provider-cap`](questions.md#questions-provider-cap) | [questions](questions.md) | A decision-model step asks more questions, or a `choice` has more criteria, than the provider of an llm row of its decision model takes. | no |
 | [`score-levels`](questions.md#score-levels) | [questions](questions.md) | A `score` question has no `levels`, too few or too many. | yes |
 | [`agent-field-removed`](agents.md#agent-field-removed) | [named agents](agents.md) | A step's, an override's or the operator's `agent` sets `provider`, `command` or `model`, which an inline agent set and are no longer fields. | yes |
 | [`agent-lifetime-on-step`](agents.md#agent-lifetime-on-step) | [named agents](agents.md) | A step's or an override's `agent` sets `lifetime`, which belongs to the named agent. | yes |
@@ -129,10 +130,17 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`decision-model-only-name`](decision-models.md#decision-model-only-name) | [decision models](decision-models.md) | A step's `decision-model` sets anything but `name`. | yes |
 | [`decision-models-agent-name`](decision-models.md#decision-models-agent-name) | [decision models](decision-models.md) | A decision model and a named agent share a name, among those of the file and of the looprails that run it. | no |
 | [`decision-models-llm-empty`](decision-models.md#decision-models-llm-empty) | [decision models](decision-models.md) | A decision model has no `llm`, or an empty one. | yes |
-| [`decision-models-llm-provider`](decision-models.md#decision-models-llm-provider) | [decision models](decision-models.md) | An llm row of a decision model has no `provider`, or names one looprail does not have. | yes |
 | [`decision-models-name`](decision-models.md#decision-models-name) | [decision models](decision-models.md) | A decision model's name is empty or holds `"`, `{` or `}`. | yes |
 | [`decision-models-unused`](decision-models.md#decision-models-unused) | [decision models](decision-models.md) | No step of the file, or of a looprail it runs, names a decision model. | no |
 | [`step-provider`](decision-models.md#step-provider) | [decision models](decision-models.md) | A decision-model step sets `provider`, which belongs on an llm row of a decision model. | yes |
+| [`decision-endpoint`](decision-llm-rows.md#decision-endpoint) | [decision-model llm rows and providers](decision-llm-rows.md) | The `endpoint` of a decision model's llm row or of a `[decision-providers.<name>]` is not an `http` or `https` URL with a host. | yes |
+| [`decision-models-llm-model`](decision-llm-rows.md#decision-models-llm-model) | [decision-model llm rows and providers](decision-llm-rows.md) | An llm row of a decision model has no `model`, or an empty one. | yes |
+| [`decision-models-llm-provider`](decision-llm-rows.md#decision-models-llm-provider) | [decision-model llm rows and providers](decision-llm-rows.md) | An llm row of a decision model has no `provider`, or names one that is neither a preset nor a `[decision-providers.<name>]` of the file. | no |
+| [`decision-providers-auth-env`](decision-llm-rows.md#decision-providers-auth-env) | [decision-model llm rows and providers](decision-llm-rows.md) | The `auth_env` of a `[decision-providers.<name>]` is empty or not a variable's name. | yes |
+| [`decision-providers-endpoint-required`](decision-llm-rows.md#decision-providers-endpoint-required) | [decision-model llm rows and providers](decision-llm-rows.md) | A `[decision-providers.<name>]` has no `endpoint`, or an empty one. | yes |
+| [`decision-providers-format`](decision-llm-rows.md#decision-providers-format) | [decision-model llm rows and providers](decision-llm-rows.md) | A `[decision-providers.<name>]` has no `format`, or one that is not `system-one`, `openai-decisions` or `gemini-decisions`. | yes |
+| [`decision-providers-name`](decision-llm-rows.md#decision-providers-name) | [decision-model llm rows and providers](decision-llm-rows.md) | A `[decision-providers.<name>]` has an empty name, one that holds `"`, `{` or `}`, or the name of a preset. | yes |
+| [`decision-providers-unused`](decision-llm-rows.md#decision-providers-unused) | [decision-model llm rows and providers](decision-llm-rows.md) | No llm row of a decision model of the file names a `[decision-providers.<name>]`. | no |
 | [`ahead-max-loops`](loops.md#ahead-max-loops) | [needs and loops](loops.md) | A gate sends its rejection ahead without `max_loops`. | no |
 | [`max-loops-alone`](loops.md#max-loops-alone) | [needs and loops](loops.md) | A step sets `max_loops` without `on_fail`. | yes |
 | [`max-loops-low`](loops.md#max-loops-low) | [needs and loops](loops.md) | `max_loops` is below 1. | yes |
@@ -198,7 +206,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`override-step`](overrides.md#override-step) | [overrides](overrides.md) | An override sets anything but `match` and `agent`. | yes |
 | [`limit-low`](limits.md#limit-low) | [limits](limits.md) | A limit's `max_parallel` is below 1. | yes |
 | [`limit-required`](limits.md#limit-required) | [limits](limits.md) | A limit has no `max_parallel`. | yes |
-| [`provider`](limits.md#provider) | [limits](limits.md) | A decision-model limit names a provider looprail does not have. | yes |
+| [`provider`](limits.md#provider) | [limits](limits.md) | A decision-model limit names a provider that is neither a preset nor a `[decision-providers.<name>]` of the file. | no |
 | [`brief-read`](briefs.md#brief-read) | [briefs](briefs.md) | A brief cannot be read. | no |
 | [`operator-agent-required`](operator.md#operator-agent-required) | [the operator](operator.md) | `[operator]` has no `agent`. | yes |
 | [`operator-budget-low`](operator.md#operator-budget-low) | [the operator](operator.md) | A field of `[operator.budget]` is below 1. | yes |

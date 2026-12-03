@@ -17,4 +17,4 @@ max_parallel = 0
 [limits.shell]
 ```
 
-<a id="provider"></a>**`provider`**: A decision-model limit names a provider looprail does not have. The example [`limits-provider`](../limits.md#example-limits-provider) fails with `limits.decision-model.gpt: "gpt" is not a provider; use one of jev`.
+<a id="provider"></a>**`provider`**: A decision-model limit names a provider that is neither a preset nor a `[decision-providers.<name>]` of the file. The example [`limits-provider`](../limits.md#example-limits-provider) fails with `limits.decision-model.gpt: "gpt" is not a provider; use one of typesafe, commandcode, opencode, openrouter, openai, google, or a [decision-providers.<name>] of the file`.

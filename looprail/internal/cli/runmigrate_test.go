@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // run with no mode flag at a terminal offers to update a file of an older
@@ -31,10 +33,10 @@ func TestRunTextOfferComesBeforeTheModePrompt(t *testing.T) {
 	if code != 2 || !strings.Contains(errOut, "no mode picked: stdin ended") {
 		t.Errorf("u: exit %d, stderr %q\n%s", code, errOut, out)
 	}
-	if !strings.Contains(out, "updated "+path+" to spec 1.0.0") || strings.Index(out, "updated ") > strings.Index(out, "Follow the run how") {
+	if !strings.Contains(out, "updated "+path+" to spec "+spec.Version) || strings.Index(out, "updated ") > strings.Index(out, "Follow the run how") {
 		t.Errorf("no update before the mode prompt:\n%s", out)
 	}
-	if !strings.Contains(readText(t, path), `spec_version = "1.0.0"`) {
+	if !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\"") {
 		t.Error("the file was not updated")
 	}
 }
@@ -74,7 +76,7 @@ func TestRunMigrateUpdatesUnasked(t *testing.T) {
 	path := filepath.Join(dir, "hello.toml")
 	writeFile(t, path, oldHello)
 	code, _, errOut := typed(t, "", "run", "--std", "--migrate", "--dir", filepath.Join(dir, "run"), path, "{}")
-	if code != 0 || !strings.Contains(readText(t, path), `spec_version = "1.0.0"`) {
+	if code != 0 || !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\"") {
 		t.Errorf("exit %d, stderr %q\n%s", code, errOut, readText(t, path))
 	}
 
@@ -113,7 +115,7 @@ func TestWebOfferUpdatesAndStarts(t *testing.T) {
 		t.Fatalf("exit %d: %s", res.code, res.stderr)
 	}
 	for _, p := range []string{child, main} {
-		if !strings.Contains(readText(t, p), `spec_version = "1.0.0"`) {
+		if !strings.Contains(readText(t, p), "spec_version = \""+spec.Version+"\"") {
 			t.Errorf("%s was not updated:\n%s", p, readText(t, p))
 		}
 	}
@@ -134,7 +136,7 @@ func TestWebMigrateUpdatesUnaskedAndStarts(t *testing.T) {
 	if res := r.exit(); res.code != 0 {
 		t.Fatalf("exit %d: %s", res.code, res.stderr)
 	}
-	if !strings.Contains(readText(t, path), `spec_version = "1.0.0"`) {
+	if !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\"") {
 		t.Errorf("the file was not updated:\n%s", readText(t, path))
 	}
 }
@@ -178,7 +180,7 @@ func TestStdOfferMigrate(t *testing.T) {
 		t.Errorf("true: exit %d, steps %v\n%s", code, s.steps(), s.stderr)
 	}
 	for _, p := range []string{child, main} {
-		if !strings.Contains(readText(t, p), `spec_version = "1.0.0"`) {
+		if !strings.Contains(readText(t, p), "spec_version = \""+spec.Version+"\"") {
 			t.Errorf("%s was not updated:\n%s", p, readText(t, p))
 		}
 	}
@@ -190,7 +192,7 @@ func TestStdOfferMigrate(t *testing.T) {
 	if code := ended(s); code != 2 || !strings.Contains(s.stderr.String(), "left by hand") || !strings.Contains(s.stderr.String(), "agents.local.llm[1]") {
 		t.Errorf("by hand: exit %d, stderr %q", code, s.stderr)
 	}
-	if !strings.Contains(readText(t, main), `spec_version = "1.0.0"`) {
+	if !strings.Contains(readText(t, main), "spec_version = \""+spec.Version+"\"") {
 		t.Errorf("the automatic steps were not written:\n%s", readText(t, main))
 	}
 }

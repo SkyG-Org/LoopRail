@@ -1,0 +1,18 @@
+[metadata]
+spec_version = "1.1.0"
+name = "triage"
+description = "Triages a message."
+
+# The model that judges.
+[[decision-models.triage.llm]]
+provider = "typesafe"
+
+[[decision-models.triage.llm]]
+provider = "typesafe"
+model = "jev-1.13.0"
+
+[decision-models.inline]
+llm = [{ provider = "typesafe" }]
+
+[limits.decision-model.jev]
+max_parallel = 4 # at most four calls at once

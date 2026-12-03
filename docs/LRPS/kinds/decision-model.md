@@ -2,7 +2,7 @@
 
 # `decision-model` steps
 
-Asks the decision model that `decision-model` names the `questions` about `state`. Each question sets an output of the same name, and a `choice` or a `score` sets more. No provider is built yet, so the step always fails when it runs.
+Asks the decision model that `decision-model` names the `questions` about `state`. It tries the `llm` rows of the decision model in order, and moves to the next row when the provider cannot be reached, is overloaded, rejects the key or does not offer the model. Each question sets an output of the same name, and a `choice` or a `score` sets more.
 
 - **Needs:** `kind`, `description`, `decision-model`, `state` and `questions`.
 - **May set:** none of its own, and of the fields every kind shares, `needs`, `for_each`, `state_update`, `when`, `cwd`, `failover`, `on_fail`, `max_loops` and `max_retries`.
@@ -21,11 +21,7 @@ A decision model is a `[decision-models.<name>]` table with one field, `llm`.
 
 - `llm` lists the models it may call, in order, each `[[decision-models.<name>.llm]]`.
 - The `[decision-models.<name>]` header may be left out above its rows.
-- A row names a `provider` and a `model`, `jev-latest` by default.
-
-The providers are:
-
-- `jev`: Not built yet: a step that reaches it fails with "not implemented".
+- A row names a `provider` and a `model`, which has no default. It may set `endpoint` to send its requests to another URL than its provider's.
 
 Naming a decision model:
 
@@ -57,9 +53,52 @@ Written as `[[decision-models.<name>.llm]]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `provider` | string | yes | [0.1.0](../proposals/0011.md) | Who runs the model. Must be `jev`. |
-| `model` | string |  | [0.1.0](../proposals/0011.md) | The model, as the provider names it. Unset, it is `jev-latest`. |
+| `provider` | string | yes | [0.1.0](../proposals/0011.md) | Who serves the model: a preset, `typesafe`, `commandcode`, `opencode`, `openrouter`, `openai` or `google`, or a `[decision-providers.<name>]` of the file. See [Decision-model providers](#decision-model-providers). Must not be empty. |
+| `model` | string | yes | [0.1.0](../proposals/0011.md) | The model, as the provider names it, such as `jev-1.14.0` on `typesafe`. It has no default. Must not be empty. |
+| `endpoint` | string |  | [1.1.0](../proposals/0036.md) | The URL the row's requests go to, in place of its provider's. The provider's key and wire format still apply. An `http` or `https` URL with a host. |
 
+
+## Decision-model providers
+
+A row's `provider` is a preset or a `[decision-providers.<name>]` of the file. The presets are:
+
+- `typesafe`: TypeSafe, at `https://api.typesafe.ai/v1/systemone`, with the key in `TYPESAFE_API_KEY`, in the `system-one` format. It serves Jev, such as `jev-latest` and `jev-1.14.0`, and takes at most 255 criteria for a choice. It was called `jev` before 1.1.0.
+- `commandcode`: Command Code, at `https://api.commandcode.ai/provider/v1/systemone`, with the key in `COMMAND_CODE_API_KEY`, in the `system-one` format. It serves Jev as `typesafe/jev`, and takes at most 100 questions.
+- `opencode`: opencode, at `https://opencode.ai/inference/systemone/v1/systemone`, with the key in `OPENCODE_API_KEY`, in the `system-one` format. It serves Jev as `jev-1.14`, and `gpt-6-luna-decision` and `gemini-decision-1`.
+- `openrouter`: OpenRouter, at `https://openrouter.ai/api/v1/systemone`, with the key in `OPENROUTER_API_KEY`, in the `system-one` format. It serves Jev as `typesafe/jev-1.14`, and `openai/gpt-6-luna-decisions` and `google/gemini-decision-1`. It serves the same requests at `https://openrouter.ai/api/alpha/decisions`.
+- `openai`: OpenAI, at `https://api.openai.com/v1/decisions`, with the key in `OPENAI_API_KEY`, in the `openai-decisions` format. It serves `gpt-6-luna`, and takes at most 400 questions.
+- `google`: Google, at `https://generativelanguage.googleapis.com/v1beta/decisions`, with the key in `GEMINI_API_KEY` sent as `x-goog-api-key`, in the `gemini-decisions` format. It serves `gemini-decision-1`. It is built from Google's documentation and not checked against the live service.
+
+A preset reads its key from looprail's environment when a step tries its row. Each but `google` sends it as `Authorization: Bearer <key>`.
+
+A `[decision-providers.<name>]` names a URL and one of the three wire formats, `system-one`, `openai-decisions` or `gemini-decisions`, and may name the variable that holds its key. It takes no cap on its questions.
+
+### Decision provider fields
+
+Written as `[decision-providers.<name>]`. A decision-model provider the file adds beside the presets, which an llm row of a decision model names by its name.
+
+| Field | Type | Required | Since | Description |
+|---|---|---|---|---|
+| `format` | string | yes | [1.1.0](../proposals/0036.md) | The wire format the provider speaks. `gemini-decisions` is built from Google's documentation and not checked against the live service. Must be one of `system-one`, `openai-decisions` or `gemini-decisions`. |
+| `endpoint` | string | yes | [1.1.0](../proposals/0036.md) | The URL a request is sent to. An `http` or `https` URL with a host. |
+| `auth_env` | string |  | [1.1.0](../proposals/0036.md) | The environment variable that holds the key, sent as `Authorization: Bearer <key>`. Unset, no key is sent. A name is letters, digits and `_`, not starting with a digit. |
+
+
+## Running a decision-model step
+
+The step renders `state` as plain text, and sends it as JSON when it is a JSON object or array. It tries the rows in order, and moves to the next row when the provider is the problem:
+
+- it cannot be reached;
+- it is overloaded, after a few retries;
+- its key is rejected, or the key's variable is not set;
+- it does not offer the model;
+- its answer does not fit the questions.
+
+It fails without trying the next row when the provider rejects the request or the model refuses to answer, and when every row has failed. Its error names each row it tried. A key never shows in its log, its error or its outputs.
+
+Each call takes a slot of `limits.decision-model.<provider>`, for the provider of the row that makes it, and gives it back when the call ends.
+
+A step's questions are checked at load against the caps of the provider of every row: `commandcode` takes at most 100 questions, `openai` at most 400, and `typesafe` at most 255 criteria for a choice.
 
 ## Questions
 
@@ -73,8 +112,8 @@ Each question is written `[step.<name>.questions.<question>]`. Its outputs depen
 
 With `probabilities = true`, a `choice` or `score` also sets `<question>_probabilities`, an `array` with one item per answer.
 
-- A choice's items are `{value, probability}`.
-- A score's items are `{level, probability}`, with `level` `{ type = "integer" }`.
+- A choice's items are `{value, probability}`, one per criterion, sorted by value.
+- A score's items are `{level, probability}`, with `level` `{ type = "integer" }`, one per level, lowest first.
 
 A question may not be named like an output another question sets.
 
@@ -94,15 +133,15 @@ Written as `[step.<name>.questions.<question>]`.
 
 ```toml
 [metadata]
-spec_version = "1.0.0"
+spec_version = "1.1.0"
 name = "issue-report"
 description = "Fetches open issues, categorises each, and writes a report."
 
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
 model = "jev-1.14.0"
 
-[limits.decision-model.jev]
+[limits.decision-model.typesafe]
 max_parallel = 20
 
 [[step.fetch]]
@@ -173,6 +212,6 @@ model = "sonnet"
 {{ steps.categorise.outputs }}
 ```
 
-The load rules are in [Rules for decision models](../rules/decision-models.md), [Rules for questions](../rules/questions.md) and [Rules for steps](../rules/steps.md).
+The load rules are in [Rules for decision models](../rules/decision-models.md), [Rules for decision-model llm rows and providers](../rules/decision-llm-rows.md), [Rules for questions](../rules/questions.md) and [Rules for steps](../rules/steps.md).
 
-What this page sets out was brought in by [LRP-0011](../proposals/0011.md).
+What this page sets out was brought in by [LRP-0011](../proposals/0011.md) and [LRP-0036](../proposals/0036.md).

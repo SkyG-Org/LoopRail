@@ -2,7 +2,7 @@
 
 # Rules for decision models
 
-Decision models, their llm rows, and the decision model a step names. Every rule is in the [index of load rules](README.md).
+Decision models, their names and rows, and the decision model a step names. Every rule is in the [index of load rules](README.md).
 
 <a id="decision-model-name-missing"></a>**`decision-model-name-missing`**: `decision-model.name` names no decision model of the file or of a looprail that runs it. This file fails with `step.d.decision-model.name: no decision model is named "triage"`:
 
@@ -48,12 +48,13 @@ description = "Decides."
 state = "s"
 decision-model = {
   name = "triage",
-  provider = "jev"
+  provider = "typesafe"
 }
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 This file fails with `step.d.decision-model.model: model belongs on [[decision-models.<name>.llm]], not on a step's decision-model`:
@@ -73,7 +74,8 @@ decision-model = {
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 This file fails with `step.d.decision-model.lifetime: a step's decision-model has only name`:
@@ -93,7 +95,8 @@ decision-model = {
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 <a id="decision-models-agent-name"></a>**`decision-models-agent-name`**: A decision model and a named agent share a name, among those of the file and of the looprails that run it. This file, with the files below, fails with `decision-models.triage: a decision model and an agent share the name "triage"`:
@@ -112,7 +115,8 @@ decision-model = {
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 [[step.code]]
 kind = "agent"
 description = "Codes."
@@ -150,44 +154,6 @@ type = "yes-no"
 [decision-models.triage]
 ```
 
-<a id="decision-models-llm-provider"></a>**`decision-models-llm-provider`**: An llm row of a decision model has no `provider`, or names one looprail does not have. This file fails with `decision-models.triage.llm[0].provider: is required; use one of jev`:
-
-```toml
-[metadata]
-spec_version = "1.0.0"
-name = "x"
-[[step.d]]
-kind = "decision-model"
-description = "Decides."
-state = "s"
-decision-model = {
-  name = "triage"
-}
-[step.d.questions.ok]
-type = "yes-no"
-[[decision-models.triage.llm]]
-model = "jev-1.14.0"
-```
-
-This file fails with `decision-models.triage.llm[0].provider: "gpt" is not a provider; use one of jev`:
-
-```toml
-[metadata]
-spec_version = "1.0.0"
-name = "x"
-[[step.d]]
-kind = "decision-model"
-description = "Decides."
-state = "s"
-decision-model = {
-  name = "triage"
-}
-[step.d.questions.ok]
-type = "yes-no"
-[[decision-models.triage.llm]]
-provider = "gpt"
-```
-
 <a id="decision-models-name"></a>**`decision-models-name`**: A decision model's name is empty or holds `"`, `{` or `}`. This file fails with `decision-models."a{": a decision model's name must not be empty or hold ", { or }`:
 
 ```toml
@@ -204,14 +170,16 @@ decision-model = {
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models."a{".llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 <a id="decision-models-unused"></a>**`decision-models-unused`**: No step of the file, or of a looprail it runs, names a decision model. Adding this to the end of the [base file](README.md#base-file) fails with `decision-models.triage: no step names the decision model "triage"`:
 
 ```toml
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 <a id="step-provider"></a>**`step-provider`**: A decision-model step sets `provider`, which belongs on an llm row of a decision model. This file fails with `step.d.provider: a step has no provider; list it under [decision-models.<name>] and set decision-model = { name = "..." }`:
@@ -227,9 +195,10 @@ state = "s"
 decision-model = {
   name = "triage"
 }
-provider = "jev"
+provider = "typesafe"
 [step.d.questions.ok]
 type = "yes-no"
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```

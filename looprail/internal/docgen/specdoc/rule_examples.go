@@ -1,7 +1,9 @@
 package specdoc
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -28,11 +30,14 @@ const (
 )
 
 const (
-	exTriage   = "\n[[decision-models.triage.llm]]\nprovider = \"jev\"\n"
-	exDecide   = "\n[[step.d]]\nkind = \"decision-model\"\ndescription = \"Decides.\"\nstate = \"s\"\n"
-	exUses     = exDecide + "decision-model = {\n  name = \"triage\"\n}\n"
-	exYesNo    = "\n[step.d.questions.ok]\ntype = \"yes-no\"\n"
-	exDecision = exTop + exUses + exYesNo
+	exTriage     = "\n[[decision-models.triage.llm]]\nprovider = \"typesafe\"\nmodel = \"jev-1.14.0\"\n"
+	exDecide     = "\n[[step.d]]\nkind = \"decision-model\"\ndescription = \"Decides.\"\nstate = \"s\"\n"
+	exUses       = exDecide + "decision-model = {\n  name = \"triage\"\n}\n"
+	exYesNo      = "\n[step.d.questions.ok]\ntype = \"yes-no\"\n"
+	exDecision   = exTop + exUses + exYesNo
+	exDecision11 = "\n[metadata]\nspec_version = \"1.1.0\"\nname = \"x\"\n" + exUses + exYesNo
+	exLocalRow   = "\n[[decision-models.triage.llm]]\nprovider = \"local\"\nmodel = \"jev-latest\"\n"
+	exLocal      = "\n[decision-providers.local]\nformat = \"system-one\"\nendpoint = \"http://localhost:8080/v1/systemone\"\n"
 )
 
 var exBrief = map[string]string{"brief.md": "Do it.\n"}
@@ -40,19 +45,28 @@ var exBrief = map[string]string{"brief.md": "Do it.\n"}
 // decisionRuleExamples break the rules of decision models and of the
 // questions asked of them.
 var decisionRuleExamples = []example{
-	{Name: "step-provider", Rule: "step-provider", TOML: exTop + exUses + "provider = \"jev\"\n" + exYesNo + exTriage, Err: "step.d.provider: a step has no provider; list it under [decision-models.<name>]", SchemaRejects: true},
-	{Name: "decision-model-provider", Rule: "decision-model-only-name", TOML: exTop + exDecide + "decision-model = {\n  name = \"triage\",\n  provider = \"jev\"\n}\n" + exYesNo + exTriage, Err: "step.d.decision-model.provider: provider belongs on [[decision-models.<name>.llm]]", SchemaRejects: true},
+	{Name: "step-provider", Rule: "step-provider", TOML: exTop + exUses + "provider = \"typesafe\"\n" + exYesNo + exTriage, Err: "step.d.provider: a step has no provider; list it under [decision-models.<name>]", SchemaRejects: true},
+	{Name: "decision-model-provider", Rule: "decision-model-only-name", TOML: exTop + exDecide + "decision-model = {\n  name = \"triage\",\n  provider = \"typesafe\"\n}\n" + exYesNo + exTriage, Err: "step.d.decision-model.provider: provider belongs on [[decision-models.<name>.llm]]", SchemaRejects: true},
 	{Name: "decision-model-model", Rule: "decision-model-only-name", TOML: exTop + exDecide + "decision-model = {\n  name = \"triage\",\n  model = \"jev-1.14.0\"\n}\n" + exYesNo + exTriage, Err: "step.d.decision-model.model: model belongs on [[decision-models.<name>.llm]]", SchemaRejects: true},
 	{Name: "decision-model-other-field", Rule: "decision-model-only-name", TOML: exTop + exDecide + "decision-model = {\n  name = \"triage\",\n  lifetime = \"run\"\n}\n" + exYesNo + exTriage, Err: "step.d.decision-model.lifetime: a step's decision-model has only name", SchemaRejects: true},
 	{Name: "decision-model-name-required", Rule: "decision-model-name-required", TOML: exTop + exDecide + "decision-model = {}\n" + exYesNo, Err: "step.d.decision-model.name: is required", SchemaRejects: true},
 	{Name: "decision-model-name-missing", Rule: "decision-model-name-missing", TOML: exDecision, Err: `step.d.decision-model.name: no decision model is named "triage"`},
-	{Name: "decision-models-name", Rule: "decision-models-name", TOML: exTop + exDecide + "decision-model = {\n  name = \"a{\"\n}\n" + exYesNo + "\n[[decision-models.\"a{\".llm]]\nprovider = \"jev\"\n", Err: "a decision model's name must not be empty or hold", SchemaRejects: true},
+	{Name: "decision-models-name", Rule: "decision-models-name", TOML: exTop + exDecide + "decision-model = {\n  name = \"a{\"\n}\n" + exYesNo + "\n[[decision-models.\"a{\".llm]]\nprovider = \"typesafe\"\nmodel = \"jev-1.14.0\"\n", Err: "a decision model's name must not be empty or hold", SchemaRejects: true},
 	{Name: "decision-models-llm-empty", Rule: "decision-models-llm-empty", TOML: exDecision + "\n[decision-models.triage]\n", Err: "decision-models.triage.llm: is required", SchemaRejects: true},
-	{Name: "decision-models-llm-no-provider", Rule: "decision-models-llm-provider", TOML: exDecision + "\n[[decision-models.triage.llm]]\nmodel = \"jev-1.14.0\"\n", Err: "decision-models.triage.llm[0].provider: is required; use one of jev", SchemaRejects: true},
-	{Name: "decision-models-llm-provider", Rule: "decision-models-llm-provider", TOML: exDecision + "\n[[decision-models.triage.llm]]\nprovider = \"gpt\"\n", Err: `decision-models.triage.llm[0].provider: "gpt" is not a provider; use one of jev`, SchemaRejects: true},
+	{Name: "decision-models-llm-no-provider", Rule: "decision-models-llm-provider", TOML: exDecision + "\n[[decision-models.triage.llm]]\nmodel = \"jev-1.14.0\"\n", Err: "decision-models.triage.llm[0].provider: is required; use one of typesafe", SchemaRejects: true},
+	{Name: "decision-models-llm-provider", Rule: "decision-models-llm-provider", TOML: exDecision + "\n[[decision-models.triage.llm]]\nprovider = \"gpt\"\nmodel = \"m\"\n", Err: `decision-models.triage.llm[0].provider: "gpt" is not a provider; use one of typesafe, commandcode, opencode, openrouter, openai, google, or a [decision-providers.<name>] of the file`},
 	{Name: "decision-models-agent-name", Rule: "decision-models-agent-name", TOML: exDecision + exTriage + exCode + "agent = {\n  name = \"triage\"\n}\n\n[agents.triage]\nlifetime = \"step\"\n\n[[agents.triage.llm]]\nprovider = \"claude\"\n", Files: exBrief, Err: `decision-models.triage: a decision model and an agent share the name "triage"`},
 	{Name: "decision-models-unused", Rule: "decision-models-unused", TOML: exBase + exTriage, Err: `decision-models.triage: no step names the decision model "triage"`},
-	{Name: "decision-models-redefine", Rule: "decision-models-redefine", TOML: exTop + exRun + exTriage, Files: map[string]string{"child.toml": exSpec + "name = \"child\"\n" + exUses + exYesNo + exTriage + "model = \"jev-1.14.0\"\n"}, Err: `step.c.looprail: child.toml defines decision model "triage" with different llm rows`},
+	{Name: "decision-models-redefine", Rule: "decision-models-redefine", TOML: exTop + exRun + exTriage, Files: map[string]string{"child.toml": exSpec + "name = \"child\"\n" + exUses + exYesNo + "\n[[decision-models.triage.llm]]\nprovider = \"typesafe\"\nmodel = \"jev-1.13.0\"\n"}, Err: `step.c.looprail: child.toml defines decision model "triage" with different llm rows`},
+	{Name: "decision-models-llm-model", Rule: "decision-models-llm-model", TOML: exDecision + "\n[[decision-models.triage.llm]]\nprovider = \"typesafe\"\n", Err: "decision-models.triage.llm[0].model: is required; name the model as the provider names it", SchemaRejects: true},
+	{Name: "decision-models-llm-jev", Rule: "decision-models-llm-provider", TOML: exDecision + "\n[[decision-models.triage.llm]]\nprovider = \"jev\"\nmodel = \"jev-latest\"\n", Err: `decision-models.triage.llm[0].provider: "jev" is "typesafe" since spec 1.1.0 (LRP-0036), as the migration guide to 1.1.0 says`},
+	{Name: "decision-endpoint", Rule: "decision-endpoint", TOML: exDecision11 + exTriage + "endpoint = \"ftp://example.com/decisions\"\n", Err: `decision-models.triage.llm[0].endpoint: "ftp://example.com/decisions" is not an http or https URL`, SchemaRejects: true},
+	{Name: "decision-providers-name", Rule: "decision-providers-name", TOML: exDecision11 + exTriage + "\n[decision-providers.openai]\nformat = \"system-one\"\nendpoint = \"http://localhost:8080/v1/systemone\"\n", Err: `decision-providers.openai: "openai" is a preset; give the decision provider another name`, SchemaRejects: true},
+	{Name: "decision-providers-format", Rule: "decision-providers-format", TOML: exDecision11 + exLocalRow + "\n[decision-providers.local]\nformat = \"anthropic\"\nendpoint = \"http://localhost:8080/v1/systemone\"\n", Err: `decision-providers.local.format: "anthropic" is not a format; use one of system-one, openai-decisions, gemini-decisions`, SchemaRejects: true},
+	{Name: "decision-providers-endpoint-required", Rule: "decision-providers-endpoint-required", TOML: exDecision11 + exLocalRow + "\n[decision-providers.local]\nformat = \"system-one\"\n", Err: "decision-providers.local.endpoint: is required; give the URL the request is sent to", SchemaRejects: true},
+	{Name: "decision-providers-auth-env", Rule: "decision-providers-auth-env", TOML: exDecision11 + exLocalRow + exLocal + "auth_env = \"LOCAL-KEY\"\n", Err: `decision-providers.local.auth_env: "LOCAL-KEY" is not a variable's name`, SchemaRejects: true},
+	{Name: "decision-providers-unused", Rule: "decision-providers-unused", TOML: exDecision11 + exTriage + exLocal, Err: `decision-providers.local: no llm row names the decision provider "local"`},
+	{Name: "questions-provider-cap", Rule: "questions-provider-cap", TOML: exTop + exUses + "\n[step.d.questions.kind]\ntype = \"choice\"\ncriteria = " + manyCriteria(256) + "\n" + exTriage, Err: "step.d.questions.kind.criteria: typesafe takes at most 255 criteria, and this has 256"},
 	{Name: "score-levels", Rule: "score-levels", TOML: exTop + exUses + exTriage + "\n[step.d.questions.risk]\ntype = \"score\"\n", Err: "step.d.questions.risk.levels: a score needs 2 to 10 levels, lowest first, and has 0", SchemaRejects: true},
 	{Name: "score-one-level", Rule: "score-levels", TOML: exTop + exUses + exTriage + "\n[step.d.questions.risk]\ntype = \"score\"\nlevels = [\"low\"]\n", Err: "a score needs 2 to 10 levels, lowest first, and has 1", SchemaRejects: true},
 	{Name: "levels-not-score", Rule: "levels-not-score", TOML: exDecision + "levels = [\"no\", \"yes\"]\n" + exTriage, Err: "step.d.questions.ok.levels: only a score has levels", SchemaRejects: true},
@@ -219,4 +233,13 @@ var attemptRuleExamples = []example{
 	{Name: "retry-delay", Rule: "retry-delay", TOML: exAttempts + "retries = 1\nretry_delay = \"soon\"\n", Err: `step.a.retry_delay: "soon" is not a duration above zero, such as 2s or 1m`, SchemaRejects: true},
 	{Name: "retry-delay-alone", Rule: "retry-delay-alone", TOML: exAttempts + "retry_delay = \"1s\"\n", Err: "step.a.retry_delay: there is no retry to pause before; set retries to 1 or more"},
 	{Name: "retry-delay-no-retries", Rule: "retry-delay-alone", TOML: exAttempts + "retries = 0\nretry_delay = \"1s\"\n", Err: "step.a.retry_delay: there is no retry to pause before"},
+}
+
+// manyCriteria is a choice's criteria with n values, in TOML.
+func manyCriteria(n int) string {
+	parts := make([]string, n)
+	for i := range parts {
+		parts[i] = fmt.Sprintf("c%d = \"C %d.\"", i, i)
+	}
+	return "{ " + strings.Join(parts, ", ") + " }"
 }

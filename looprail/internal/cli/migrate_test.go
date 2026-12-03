@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // oldHello is a looprail of spec 0.10.0 whose update is automatic.
@@ -86,9 +88,9 @@ func TestMigrateShowsAndChangesNothing(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q\n%s", code, errOut, out)
 	}
 	for _, want := range []string{
-		"Can be updated to 1.0.0, with --write:",
+		"Can be updated to " + spec.Version + ", with --write:",
 		"1 automatic, 1 by hand   (run by step code)",
-		`+spec_version = "1.0.0"`,
+		"+spec_version = \"" + spec.Version + "\"",
 		"Left by hand:",
 		child + ":10  agents.local.llm[1]",
 		"guide step llm-removed-provider: for each llm row of a removed provider",
@@ -125,7 +127,7 @@ func TestMigrateWriteFolder(t *testing.T) {
 	}
 	for _, path := range []string{a, b} {
 		text := readText(t, path)
-		if !strings.Contains(text, `spec_version = "1.0.0" # the old spec`) || !strings.Contains(text, "# The one step.") {
+		if !strings.Contains(text, "spec_version = \""+spec.Version+"\" # the old spec") || !strings.Contains(text, "# The one step.") {
 			t.Errorf("%s lost its comments or was not updated:\n%s", path, text)
 		}
 		if readText(t, path+".0.10.0.bak") != old[path] || !strings.Contains(out, "with a copy in "+path+".0.10.0.bak") {
@@ -156,7 +158,7 @@ func TestMigrateJSONSaysWhatWasWritten(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatal(err)
 	}
-	if code != 0 || r.To != "1.0.0" || len(r.Files) != 1 || !r.Files[0].Written || r.Files[0].Backup != path+".0.10.0.bak" {
+	if code != 0 || r.To != spec.Version || len(r.Files) != 1 || !r.Files[0].Written || r.Files[0].Backup != path+".0.10.0.bak" {
 		t.Errorf("exit %d, %+v", code, r)
 	}
 }

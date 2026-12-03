@@ -41,9 +41,10 @@ max_parallel = 1
 max_parallel = 2
 
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-latest"
 
-[limits.decision-model.jev]
+[limits.decision-model.typesafe]
 max_parallel = 4
 
 [[step.ticket]]
@@ -313,7 +314,7 @@ func TestExamplesLoad(t *testing.T) {
 	if got := []string{f.Static[0].Name, f.Static[1].Name, f.Static[2].Name}; !reflect.DeepEqual(got, []string{"issue", "label", "slug"}) {
 		t.Errorf("static order %v", got)
 	}
-	wantLimits := map[string]int{"agent.claude-agent-acp": 1, "shell": 2, "decision-model.jev": 4}
+	wantLimits := map[string]int{"agent.claude-agent-acp": 1, "shell": 2, "decision-model.typesafe": 4}
 	if !reflect.DeepEqual(f.Limits, wantLimits) {
 		t.Errorf("limits %v", f.Limits)
 	}
@@ -523,7 +524,8 @@ yes = "y"
 no = "n"
 
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-latest"
 `
 
 func TestValidation(t *testing.T) {
@@ -612,7 +614,7 @@ func TestValidation(t *testing.T) {
 		{name: "accept on agent", extra: step("two", "kind = \"agent\"\naccept = \"ok\"\nbrief = \"briefs/code.md\"\nagent = { name = \"a\" }", true) + agentA, field: "step.two.accept", msg: "an agent step has no accept"},
 		{name: "failover unknown", extra: step("two", "failover = \"nobody\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "not a failover"},
 		{name: "failover agent on shell", extra: step("two", "failover = \"agent\"\nrun = [\"true\"]"), field: "step.two.failover", msg: "only an agent or agent-gate step"},
-		{name: "bad provider", replace: [2]string{`provider = "jev"`, `provider = "nope"`}, field: "decision-models.triage.llm[0].provider", msg: `"nope" is not a provider`},
+		{name: "bad provider", replace: [2]string{`provider = "typesafe"`, `provider = "nope"`}, field: "decision-models.triage.llm[0].provider", msg: `"nope" is not a provider`},
 		{name: "bad question type", replace: [2]string{`type = "choice"`, `type = "maybe"`}, field: "step.pick.questions.q.type", msg: "not a question type"},
 		{name: "choice without criteria", replace: [2]string{"[step.pick.questions.q.criteria]\nyes = \"y\"\nno = \"n\"", ""}, field: "step.pick.questions.q.criteria", msg: "a choice needs criteria"},
 		{name: "criteria on score", replace: [2]string{`type = "choice"`, `type = "score"`}, field: "step.pick.questions.q.criteria", msg: "only a choice has criteria"},
@@ -634,7 +636,7 @@ func TestValidation(t *testing.T) {
 		{name: "looprail step with when", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\nwhen = \"{{ inputs.n == 1 }}\"\n", field: "step.run.when", msg: "a looprail step has no when"},
 		{name: "looprail step with outputs", extra: "[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = \"w.toml\"\n[step.run.outputs]\nx = { description = \"The x.\", schema = { type = \"string\" } }\n", field: "step.run.outputs", msg: "a looprail step has no outputs"},
 		{name: "step name with brace", extra: step(`"a{b"`, `run = ["true"]`), field: `step."a{b"`, msg: "must not be empty"},
-		{name: "max_loops not whole", extra: step("two", "needs = [\"one\"]\non_fail = \"one\"\nmax_loops = 2.5\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "line 45: 2.5 is not a whole number"},
+		{name: "max_loops not whole", extra: step("two", "needs = [\"one\"]\non_fail = \"one\"\nmax_loops = 2.5\nrun = [\"true\"]"), field: "step.two.max_loops", msg: "line 46: 2.5 is not a whole number"},
 		{name: "accept_exit not whole", extra: step("two", "kind = \"shell-gate\"\nrun = [\"true\"]\naccept_exit = [0, 1.5]", true), field: "step.two.accept_exit", msg: "1.5 is not a whole number"},
 		{name: "max_parallel not whole", extra: "[limits.shell]\nmax_parallel = 2.5\n", field: "limits.shell.max_parallel", msg: "2.5 is not a whole number"},
 		{name: "minLength not whole", extra: step("two", "run = [\"true\"]\noutputs = { x = { description = \"The x.\", schema = { type = \"string\", minLength = 0.5 } } }"), field: "step.two.outputs.x.schema.minLength", msg: "minLength must be a whole number of 0 or more"},
@@ -805,12 +807,12 @@ func TestLimits(t *testing.T) {
 		{arg: "agent.claude-agent-acp=3", key: "agent.claude-agent-acp", n: 3},
 		{arg: "agent.grok=2", key: "agent.grok", n: 2},
 		{arg: "agent.pi-acp=1", key: "agent.pi-acp", n: 1},
-		{arg: "decision-model.jev=2", key: "decision-model.jev", n: 2},
+		{arg: "decision-model.typesafe=2", key: "decision-model.typesafe", n: 2},
 		{arg: "shell", err: "key=N"},
 		{arg: "shell=0", err: "at least 1"},
 		{arg: "shell=x", err: "at least 1"},
 		{arg: "agent=1", err: "not a limit key"},
-		{arg: "decision-model.nope=1", err: "not a provider"},
+		{arg: "decision-model.=1", err: "is required"},
 		{arg: "gpu=1", err: "not a limit key"},
 	} {
 		key, n, err := ParseLimit(tt.arg)
@@ -828,9 +830,9 @@ func TestLimits(t *testing.T) {
 	got := ResolveLimits(
 		map[string]int{"agent.claude-agent-acp": 2},
 		[]map[string]int{{"shell": 2, "agent.claude-agent-acp": 5}, {"shell": 4}, {}},
-		map[string]int{"decision-model.jev": 1},
+		map[string]int{"decision-model.typesafe": 1},
 	)
-	want := map[string]int{"agent.claude-agent-acp": 2, "shell": 4, "decision-model.jev": 1}
+	want := map[string]int{"agent.claude-agent-acp": 2, "shell": 4, "decision-model.typesafe": 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("resolved %v", got)
 	}
@@ -842,7 +844,7 @@ func TestLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for step, key := range map[string]string{"ticket": "shell", "checks": "shell", "code": "", "file": "decision-model.jev", "unresolved": ""} {
+	for step, key := range map[string]string{"ticket": "shell", "checks": "shell", "code": "", "file": "", "unresolved": ""} {
 		if got := f.Step(step).LimitKey(); got != key {
 			t.Errorf("%s limit key %q, want %q", step, got, key)
 		}
