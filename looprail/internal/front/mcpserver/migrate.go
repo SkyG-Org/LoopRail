@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 )
@@ -261,7 +262,8 @@ func (s stepIndex) unmade(res *migrate.Result) []string {
 }
 
 // olderMajor is the error start_looprail gives for a file that is, or runs,
-// a file of an older spec major: each file with its counts, what is left by
+// a file of an older spec major, or of an older minor that loads only once
+// moved: each file with its counts, what is left by
 // hand and the migrate_looprail call to make. It is nil for any other file,
 // and for one it cannot plan, which the run reports itself.
 func (h *handlers) olderMajor(file string) error {
@@ -272,9 +274,25 @@ func (h *handlers) olderMajor(file string) error {
 	if err != nil || !rewrites(res) {
 		return nil
 	}
+	why := "a looprail file of an older spec major"
+	if !res.OlderMajor() {
+		if !h.migrationMends(file, res) {
+			return nil
+		}
+		why = "a looprail file that loads only once it is moved to the spec this looprail reads"
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s is, or runs, a looprail file of an older spec major, and this looprail reads spec %s. No run started, and no file changed.\n\n", file, spec.Version)
+	fmt.Fprintf(&b, "%s is, or runs, %s, and this looprail reads spec %s. No run started, and no file changed.\n\n", file, why, spec.Version)
 	h.writePlan(&b, res)
 	fmt.Fprintf(&b, "\n## Next\nTell the user, and call migrate_looprail %s for the diff that moves every file to spec %s. It changes nothing until they agree and you call it with write true; then start the looprail again.\n", call(map[string]any{"file": file}), res.To)
 	return errors.New(b.String())
+}
+
+// migrationMends tells whether a file of the current major that does not
+// load would load once moved: every file the plan rewrites then loads.
+func (h *handlers) migrationMends(file string, res *migrate.Result) bool {
+	if _, errs := catalog.LoadAll(h.abs(file), h.o.Dir); errs == nil {
+		return false
+	}
+	return res.Mends()
 }

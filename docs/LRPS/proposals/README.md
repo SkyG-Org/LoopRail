@@ -40,6 +40,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0033](0033.md) | Version bump by type | implemented | change | 0.8.0 | `proposals/0033` |
 | [LRP-0034](0034.md) | Temp folders for a run | implemented | feature | 0.7.0 | `proposals/0034` |
 | [LRP-0035](0035.md) | Deprecate the non-ACP providers | superseded | change | 0.10.0 | `proposals/0035` |
+| [LRP-0036](0036.md) | Named decision models across providers | implemented | breaking | 1.1.0 | `proposals/0036` |
 
 ## Migration guides
 
@@ -48,3 +49,4 @@ A file moves to a new major version by the guide of each breaking version betwee
 | Guide | From | To | LRPs | `page` |
 |---|---|---|---|---|
 | [Migrating to 1.0.0](../migrations/1.0.0.md) | 0.10.0 | 1.0.0 | [LRP-0031](0031.md) | `migrations/1.0.0` |
+| [Migrating to 1.1.0](../migrations/1.1.0.md) | 1.0.0 | 1.1.0 | [LRP-0036](0036.md) | `migrations/1.1.0` |

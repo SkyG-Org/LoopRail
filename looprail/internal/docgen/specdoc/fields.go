@@ -61,6 +61,13 @@ const (
 	durationRule    = "A duration is more than zero, as `30s` or `1h30m`, in `ns`, `us`, `ms`, `s`, `m` or `h`."
 )
 
+// urlPattern is an http or https URL as the schema checks it, and urlRule
+// says it in words.
+const (
+	urlPattern = `^https?://[^/?#\s]+`
+	urlRule    = "An `http` or `https` URL with a host."
+)
+
 // specVersionPattern matches the spec versions of the major this looprail
 // reads; the loader also rejects a version above spec.Version.
 var specVersionPattern = fmt.Sprintf(`^%d\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`, spec.Current().Major)
@@ -89,6 +96,10 @@ var tables = map[string]tableInfo{
 	"harness":        {Title: "Harness", Where: "`[harnesses.<name>]`"},
 	"decision-model": {Title: "Decision model", Where: "`[decision-models.<name>]`"},
 	"decision-llm":   {Title: "Decision model LLM", Where: "`[[decision-models.<name>.llm]]`"},
+	"decision-provider": {
+		Title: "Decision provider", Where: "`[decision-providers.<name>]`",
+		Desc: "A decision-model provider the file adds beside the presets, which an llm row of a decision model names by its name.",
+	},
 	"step-decision-model": {
 		Title: "Step decision model", Where: "`decision-model = { ... }`, on a decision-model step",
 		Desc: "The decision model the step asks, by name. Its provider and model are on the decision model's `llm` rows.",
@@ -162,6 +173,12 @@ var fields = map[string]field{
 		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
 		Rules:  []string{"A name must not be empty or hold `\"`, `{` or `}`."},
 	},
+	"decision-providers": {
+		Key: "name", Def: "decision-provider",
+		Desc:   "Decision-model providers the file adds, by name, beside the presets. An llm row of a decision model of the file names one in `provider`, and each must be named by such a row.",
+		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern, "not": map[string]any{"enum": spec.Providers}}},
+		Rules:  []string{"A name must not be empty, hold `\"`, `{` or `}`, or be the name of a preset."},
+	},
 	"limits": {Desc: "How many steps of each sort run at once. A key nobody sets has no cap. See [Limits](#limits)."},
 	"outputs": {
 		Key: "name", Def: "looprail-output",
@@ -234,8 +251,8 @@ var fields = map[string]field{
 	"limits.shell": {Def: "limit", Desc: "Caps shell and shell-gate steps."},
 	"limits.decision-model": {
 		Key: "provider", Def: "limit",
-		Desc:   "Caps decision-model steps by the provider of the first `llm` row of their decision model.",
-		Schema: map[string]any{"propertyNames": map[string]any{"enum": spec.Providers}},
+		Desc:   "Caps the calls of decision-model steps by the provider of the `llm` row that makes each: a preset or a `[decision-providers.<name>]` of the file. A step takes the slot of each row as it tries it.",
+		Schema: map[string]any{"propertyNames": map[string]any{"pattern": namePattern}},
 	},
 	"limit.max_parallel": {
 		Required: true,
@@ -447,10 +464,35 @@ var fields = map[string]field{
 	},
 	"decision-llm.provider": {
 		Required: true,
-		Desc:     "Who runs the model.",
-		Schema:   map[string]any{"enum": spec.Providers},
+		Desc:     "Who serves the model: a preset, " + codeList(spec.Providers, "or") + ", or a `[decision-providers.<name>]` of the file. See [Decision-model providers](#decision-model-providers).",
+		Schema:   map[string]any{"minLength": 1},
 	},
-	"decision-llm.model": {Desc: "The model, as the provider names it. Unset, it is `" + spec.DefaultDecisionLLM + "`."},
+	"decision-llm.model": {
+		Required: true,
+		Desc:     "The model, as the provider names it, such as `jev-1.14.0` on `typesafe`. It has no default.",
+		Schema:   map[string]any{"minLength": 1},
+	},
+	"decision-llm.endpoint": {
+		Desc:   "The URL the row's requests go to, in place of its provider's. The provider's key and wire format still apply.",
+		Schema: map[string]any{"pattern": urlPattern},
+		Rules:  []string{urlRule},
+	},
+	"decision-provider.format": {
+		Required: true,
+		Desc:     "The wire format the provider speaks. `gemini-decisions` is built from Google's documentation and not checked against the live service.",
+		Schema:   map[string]any{"enum": spec.DecisionFormats},
+	},
+	"decision-provider.endpoint": {
+		Required: true,
+		Desc:     "The URL a request is sent to.",
+		Schema:   map[string]any{"pattern": urlPattern},
+		Rules:    []string{urlRule},
+	},
+	"decision-provider.auth_env": {
+		Desc:   "The environment variable that holds the key, sent as `Authorization: Bearer <key>`. Unset, no key is sent.",
+		Schema: map[string]any{"pattern": spec.EnvNamePattern},
+		Rules:  []string{"A name is letters, digits and `_`, not starting with a digit."},
+	},
 
 	"question.type": {
 		Required: true,
@@ -531,7 +573,7 @@ var kindDescs = map[string]string{
 	spec.KindShellGate:     "Runs `run` like a shell step, and passes, with `accepted` set, when every command exits with a code in `accept_exit`. Another code rejects it.",
 	spec.KindAgent:         "Starts `agent`, sends the brief as the prompt, and takes its outputs from the JSON object the last message ends with. When that message has none, its JSON does not parse or it does not match the outputs, the step asks the agent for it again in the same session, with the reason, up to 2 times before it fails.",
 	spec.KindAgentGate:     "An agent that judges and changes nothing. Its prompt tells it to change no file; nothing enforces it for now, so it may make any tool call. Its JSON also holds `verdict`, its own output, and it passes, with `accepted` set, when the verdict equals the step's `accept`. Any other verdict rejects it.",
-	spec.KindDecisionModel: "Asks the decision model that `decision-model` names the `questions` about `state`. Each question sets an output of the same name, and a `choice` or a `score` sets more. No provider is built yet, so the step always fails when it runs.",
+	spec.KindDecisionModel: "Asks the decision model that `decision-model` names the `questions` about `state`. It tries the `llm` rows of the decision model in order, and moves to the next row when the provider cannot be reached, is overloaded, rejects the key or does not offer the model. Each question sets an output of the same name, and a `choice` or a `score` sets more.",
 	spec.KindHuman:         "Asks a person `ask`, offering `choices` when it has them. The reply is the output `answer`, and `stop`, in any case, ends the run.",
 	spec.KindAPI:           "Sends one HTTP request to `url`, with `method`, `headers` and `body`. A redirect is not followed: it is the answer, and like any status outside 2xx it fails the step. Its outputs are `status_code` and `body`, plus those it declares, picked by name from the JSON object the response holds.",
 	spec.KindLooprail:      "Runs the looprail file `looprail` as one node of this one, once, or once per item with `for_each`, and passes when every run of it passes. Its steps show as `<step>/<its step>`, or `<step>[<item>]/<its step>` with `for_each`. See [Looprail steps](#looprail-steps).",
@@ -549,33 +591,39 @@ var kindOutputDescs = map[string]string{
 // groupDescs says in one sentence what each rule group checks. Its page
 // and the index show it.
 var groupDescs = map[string]string{
-	"file":            "Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.",
-	"metadata":        "The `[metadata]` table and its `spec_version`, and the `[config]` table with its temp folders.",
-	"inputs":          "Derived inputs, and the defaults of static ones.",
-	"types":           "The `schema` of an input, an output and a state entry, and the declaration around it.",
-	"steps":           "A step's name, kind and description, and the fields each kind needs, may set and may not.",
-	"questions":       "The `questions` of a decision-model step: their types, criteria, levels and names.",
-	"agents":          "Named agents, their lifetimes and sessions, and the agent a step names.",
-	"llm-rows":        "The llm rows of a named agent, their providers, commands and models, and the extra harnesses.",
-	"decision-models": "Decision models, their llm rows, and the decision model a step names.",
-	"loops":           "`needs`, `on_fail`, `max_loops` and `max_retries`.",
-	"templates":       "The form of a `{{ }}` template and the expression it holds.",
-	"references":      "What a reference may name, and where it may appear.",
-	"when":            "The expression of `when` and the types it compares.",
-	"for-each":        "`for_each`, `each` and the fields of an item.",
-	"shell":           "Where a reference may sit in a shell command.",
-	"looprail-steps":  "Looprail steps, the files they run, and the agents and decision models those files define.",
-	"overrides":       "The `overrides` of a looprail step: what each matches and the agent it puts in.",
-	"limits":          "The `[limits]` table.",
-	"briefs":          "Reading a step's brief.",
-	"operator":        "The `[operator]` table: its agent, its `stuck_after` and its budget.",
-	"state":           "The `[state]` table: its entries' names and defaults, and the keys of a step's `state_update`.",
-	"state-update":    "What a step's `state_update` names: the state, the one reference it puts, `for_each` and `append`.",
-	"state-types":     "Whether what a `state_update` puts fits the state: its type, the fields of its items and its enum values.",
+	"file":              "Reading and decoding the file: TOML and JSON, the top level, unknown fields and whole numbers.",
+	"metadata":          "The `[metadata]` table and its `spec_version`, and the `[config]` table with its temp folders.",
+	"inputs":            "Derived inputs, and the defaults of static ones.",
+	"types":             "The `schema` of an input, an output and a state entry, and the declaration around it.",
+	"steps":             "A step's name, kind and description, and the fields each kind needs, may set and may not.",
+	"questions":         "The `questions` of a decision-model step: their types, criteria, levels and names.",
+	"agents":            "Named agents, their lifetimes and sessions, and the agent a step names.",
+	"llm-rows":          "The llm rows of a named agent, their providers, commands and models, and the extra harnesses.",
+	"decision-models":   "Decision models, their names and rows, and the decision model a step names.",
+	"decision-llm-rows": "The llm rows of a decision model, their providers, models and endpoints, and the `[decision-providers]` of the file.",
+	"loops":             "`needs`, `on_fail`, `max_loops` and `max_retries`.",
+	"templates":         "The form of a `{{ }}` template and the expression it holds.",
+	"references":        "What a reference may name, and where it may appear.",
+	"when":              "The expression of `when` and the types it compares.",
+	"for-each":          "`for_each`, `each` and the fields of an item.",
+	"shell":             "Where a reference may sit in a shell command.",
+	"looprail-steps":    "Looprail steps, the files they run, and the agents and decision models those files define.",
+	"overrides":         "The `overrides` of a looprail step: what each matches and the agent it puts in.",
+	"limits":            "The `[limits]` table.",
+	"briefs":            "Reading a step's brief.",
+	"operator":          "The `[operator]` table: its agent, its `stuck_after` and its budget.",
+	"state":             "The `[state]` table: its entries' names and defaults, and the keys of a step's `state_update`.",
+	"state-update":      "What a step's `state_update` names: the state, the one reference it puts, `for_each` and `append`.",
+	"state-types":       "Whether what a `state_update` puts fits the state: its type, the fields of its items and its enum values.",
 }
 
 var providerDescs = map[string]string{
-	"jev": "Not built yet: a step that reaches it fails with \"not implemented\".",
+	"typesafe":    "TypeSafe, at `https://api.typesafe.ai/v1/systemone`, with the key in `TYPESAFE_API_KEY`, in the `system-one` format. It serves Jev, such as `jev-latest` and `jev-1.14.0`, and takes at most 255 criteria for a choice. It was called `jev` before 1.1.0.",
+	"commandcode": "Command Code, at `https://api.commandcode.ai/provider/v1/systemone`, with the key in `COMMAND_CODE_API_KEY`, in the `system-one` format. It serves Jev as `typesafe/jev`, and takes at most 100 questions.",
+	"opencode":    "opencode, at `https://opencode.ai/inference/systemone/v1/systemone`, with the key in `OPENCODE_API_KEY`, in the `system-one` format. It serves Jev as `jev-1.14`, and `gpt-6-luna-decision` and `gemini-decision-1`.",
+	"openrouter":  "OpenRouter, at `https://openrouter.ai/api/v1/systemone`, with the key in `OPENROUTER_API_KEY`, in the `system-one` format. It serves Jev as `typesafe/jev-1.14`, and `openai/gpt-6-luna-decisions` and `google/gemini-decision-1`. It serves the same requests at `https://openrouter.ai/api/alpha/decisions`.",
+	"openai":      "OpenAI, at `https://api.openai.com/v1/decisions`, with the key in `OPENAI_API_KEY`, in the `openai-decisions` format. It serves `gpt-6-luna`, and takes at most 400 questions.",
+	"google":      "Google, at `https://generativelanguage.googleapis.com/v1beta/decisions`, with the key in `GEMINI_API_KEY` sent as `x-goog-api-key`, in the `gemini-decisions` format. It serves `gemini-decision-1`. It is built from Google's documentation and not checked against the live service.",
 }
 
 func reservedEnvText() string {

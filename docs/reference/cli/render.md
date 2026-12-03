@@ -15,7 +15,7 @@ looprail render [flags] [looprail|folder]
 - With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none.
 - Writes looprail-\<name>-*.html to the temp dir, prints its path and opens it with $BROWSER, or xdg-open or open. When none opens it, serves it on 127.0.0.1 until Ctrl-C.
 - A looprail that does not load prints validate's errors on stderr and exits 2, before anything is written.
-- At a terminal, without `--raw` or `--out`, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate `--write` does, and is drawn once updated.
+- At a terminal, without `--raw` or `--out`, a looprail of an older spec major, or one it runs, or a same-major file that loads only once moved to the current spec, gets the offer to update it, as looprail migrate `--write` does, and is drawn once updated.
 
 ## Arguments
 

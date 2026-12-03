@@ -69,7 +69,7 @@ looprail = "c.toml"
 		"c.toml": `[metadata]
 spec_version = "1.0.0"
 name = "c"
-[limits.decision-model.jev]
+[limits.decision-model.typesafe]
 max_parallel = 3
 [limits.shell]
 max_parallel = 9
@@ -80,7 +80,7 @@ max_parallel = 9
 		t.Fatal(err)
 	}
 	got := ResolveLimits(f.Limits, f.ChildLimits(), map[string]int{"agent.codex-acp": 1})
-	want := map[string]int{"agent.claude-agent-acp": 2, "shell": 4, "decision-model.jev": 3, "agent.codex-acp": 1}
+	want := map[string]int{"agent.claude-agent-acp": 2, "shell": 4, "decision-model.typesafe": 3, "agent.codex-acp": 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("limits %v, want %v", got, want)
 	}

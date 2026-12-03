@@ -198,11 +198,20 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 ## System One live tests
 
-`TestLive*` in `looprail/internal/systemone/live_test.go` call the real System One API at `https://api.typesafe.ai/v1`, through the `jev` backend from `systemone.Lookup("jev")`.
+`TestLive*` in `looprail/internal/systemone/live_test.go` make real calls to each decision-model provider preset of `systemone.Lookup`, at its own endpoint and in its own wire format. Each test asks a yes/no, a choice and a score question at once.
 
-- They need `TYPESAFE_API_KEY`.
-- They skip under `-short`, when `TYPESAFE_API_KEY` is not set, and when the API is overloaded or unreachable.
+| Test | Preset | Model | Key |
+| ---- | ------ | ----- | --- |
+| `TestLiveTypeSafe` | `typesafe` | `jev-latest` | `TYPESAFE_API_KEY` |
+| `TestLiveCommandCode` | `commandcode` | `typesafe/jev` | `COMMAND_CODE_API_KEY`, or for now `COMMAND_CODE_API_KEY2` when it is set |
+| `TestLiveOpencode` | `opencode` | `jev-1.14` | `OPENCODE_API_KEY` |
+| `TestLiveOpenRouter` | `openrouter`, and its `/api/alpha/decisions` route | `typesafe/jev-1.14` | `OPENROUTER_API_KEY` |
+| `TestLiveOpenAI` | `openai` | `gpt-6-luna` | `OPENAI_API_KEY` |
+| `TestLiveGoogle` | `google`, which no live call has verified yet | `gemini-decision-1` | `GEMINI_API_KEY` |
+
+- They skip under `-short`, when their key is not set, and when the provider is overloaded or unreachable.
 - With `LOOPRAIL_HARNESS_TESTS=1`, every skip except `-short` is a failure.
+- The offline tests check each preset's answers and error bodies against the fake server in `systemonetest`. The samples they use are in `looprail/internal/systemone/testdata/`.
 
 ## What the tests leave out
 
@@ -211,7 +220,7 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 | Area                  | Not tested                                                                                                                                                                                                                                                                  | Why it is accepted                                                                    | What covers part of it                                                                                         |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Platforms             | linux arm64 and darwin arm64, which `nix/packages/release-targets.json` ships beside linux amd64. Every job of `main-checks.yml` runs on the self-hosted NixOS runner, so the tests run on linux amd64 only. `proc_other.go`, in `internal/run/supervisor`, runs in no test | No runner of another platform                                                         | `nix-build` and the `build` job build the package for the current platform; `proc_other.go` is a small file    |
-| System One live calls | `TestLive*` run in no CI job, and no production package imports `systemone` yet                                                                                                                                                                                             | No API key in CI                                                                      | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
+| System One live calls | `TestLive*` run in no CI job, so no CI run calls a real provider                                                                                                                                                                                                              | No API key in CI                                                                      | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
 | The page's JavaScript | Which lines the tests reach in `internal/front/render/assets/js/`; nothing measures it                                                                                                                                                                                      | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep | Headless Chromium tests and `tsc --checkJs`, in the `web` check                                                |
 | Smaller               | `nix/packages/install.sh` is run by no test, and the only fuzz target is `FuzzValidate` in `internal/scripting`; the spec loader and `spec/tmpl` have none                                                                                                                  | A short script, and a loader the format tests already pin                             | `TestSite*` reads the script's base address; the `format` check's tests of the loader and `spec/tmpl`          |
 

@@ -383,7 +383,7 @@ func planAll(paths []string) *migrate.Result {
 			rewrite = rewrite || f.Status == migrate.Rewrite
 		}
 	}
-	if !rewrite {
+	if !rewrite || !all.Mends() {
 		return nil
 	}
 	return all

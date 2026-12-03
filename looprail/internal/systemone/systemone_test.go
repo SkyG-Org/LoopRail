@@ -6,8 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -50,8 +48,8 @@ func start(t *testing.T) (*systemonetest.Server, *systemone.Client, *waits) {
 	srv := systemonetest.New(t, systemonetest.Options{})
 	w := &waits{}
 	client := &systemone.Client{
-		BaseURL: srv.URL,
-		Key:     systemonetest.DefaultKey,
+		Endpoint: srv.URL,
+		Key:      systemonetest.DefaultKey,
 		Wait: func(_ context.Context, d time.Duration) error {
 			w.asked = append(w.asked, d)
 			return nil
@@ -87,13 +85,72 @@ func wantJSON(t *testing.T, got []byte, want string) {
 }
 
 func TestLookup(t *testing.T) {
-	got, ok := systemone.Lookup("jev")
-	want := systemone.Backend{BaseURL: "https://api.typesafe.ai/v1", AuthEnv: "TYPESAFE_API_KEY", DefaultModel: "jev-latest"}
-	if !ok || got != want {
-		t.Errorf("Lookup(jev) = %+v, %v, want %+v", got, ok, want)
+	want := map[string]systemone.Backend{
+		"typesafe":    {Endpoint: "https://api.typesafe.ai/v1/systemone", AuthEnv: "TYPESAFE_API_KEY", Format: systemone.FormatSystemOne, MaxChoices: 255, Verified: true},
+		"commandcode": {Endpoint: "https://api.commandcode.ai/provider/v1/systemone", AuthEnv: "COMMAND_CODE_API_KEY", Format: systemone.FormatSystemOne, MaxQuestions: 100, Verified: true},
+		"opencode":    {Endpoint: "https://opencode.ai/inference/systemone/v1/systemone", AuthEnv: "OPENCODE_API_KEY", Format: systemone.FormatSystemOne, Verified: true},
+		"openrouter":  {Endpoint: "https://openrouter.ai/api/v1/systemone", AuthEnv: "OPENROUTER_API_KEY", Format: systemone.FormatSystemOne, Verified: true},
+		"openai":      {Endpoint: "https://api.openai.com/v1/decisions", AuthEnv: "OPENAI_API_KEY", Format: systemone.FormatOpenAI, MaxQuestions: 400, Verified: true},
+		"google":      {Endpoint: "https://generativelanguage.googleapis.com/v1beta/decisions", AuthEnv: "GEMINI_API_KEY", AuthHeader: "x-goog-api-key", Format: systemone.FormatGemini},
 	}
-	if _, ok := systemone.Lookup("other"); ok {
-		t.Error("Lookup(other) found a backend")
+	names := systemone.Providers()
+	if !slices.Equal(names, []string{"typesafe", "commandcode", "opencode", "openrouter", "openai", "google"}) {
+		t.Errorf("Providers() = %v", names)
+	}
+	for _, name := range names {
+		if got, ok := systemone.Lookup(name); !ok || got != want[name] {
+			t.Errorf("Lookup(%s) = %+v, %v, want %+v", name, got, ok, want[name])
+		}
+	}
+	for _, name := range []string{"jev", "other"} {
+		if _, ok := systemone.Lookup(name); ok {
+			t.Errorf("Lookup(%s) found a backend", name)
+		}
+	}
+}
+
+func TestKeyHeader(t *testing.T) {
+	t.Run("in its own header", func(t *testing.T) {
+		srv := systemonetest.New(t, systemonetest.Options{AuthHeader: "x-goog-api-key"})
+		client := &systemone.Client{Endpoint: srv.URL, AuthHeader: "x-goog-api-key", Key: systemonetest.DefaultKey}
+		if _, err := client.Decide(t.Context(), oneNoul()); err != nil {
+			t.Fatal(err)
+		}
+		if got := srv.Calls()[0].Authorization; got != systemonetest.DefaultKey {
+			t.Errorf("x-goog-api-key = %q", got)
+		}
+	})
+	t.Run("no key sends none", func(t *testing.T) {
+		var got http.Header
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			got = r.Header.Clone()
+			_, _ = w.Write([]byte(`{"model":"m","answers":{"billing":{"type":"noul","noul":0.5}}}`))
+		}))
+		defer srv.Close()
+		client := &systemone.Client{Endpoint: srv.URL}
+		if _, err := client.Decide(t.Context(), oneNoul()); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := got["Authorization"]; ok {
+			t.Errorf("headers = %v, want no Authorization", got)
+		}
+	})
+}
+
+func TestFailover(t *testing.T) {
+	want := map[systemone.Kind]bool{
+		systemone.KindKeyRejected:     true,
+		systemone.KindUnknownModel:    true,
+		systemone.KindOverloaded:      true,
+		systemone.KindNetwork:         true,
+		systemone.KindUnexpected:      true,
+		systemone.KindRequestRejected: false,
+		systemone.KindRefused:         false,
+	}
+	for kind, failover := range want {
+		if got := (&systemone.Error{Kind: kind}).Failover(); got != failover {
+			t.Errorf("%q: Failover() = %v, want %v", kind, got, failover)
+		}
 	}
 }
 
@@ -278,7 +335,7 @@ func TestUnknownModelFromTheFake(t *testing.T) {
 	req := oneNoul()
 	req.Model = "jev-0"
 	_, err := client.Decide(t.Context(), req)
-	failure := wantFailure(t, err, systemone.KindUnknownModel, http.StatusNotFound)
+	failure := wantFailure(t, err, systemone.KindUnknownModel, http.StatusBadRequest)
 	if !strings.Contains(failure.Message, "jev-0") {
 		t.Errorf("message = %q, want the model", failure.Message)
 	}
@@ -306,9 +363,10 @@ func TestDecideErrorClasses(t *testing.T) {
 		{"422", 422, `{"detail":[{"loc":["body","state"],"msg":"Field required","type":"missing"}]}`, systemone.KindRequestRejected, "body.state: Field required"},
 		{"422 model left out", 422, `{"detail":[{"loc":["body","model"],"msg":"Field required","type":"missing"}]}`, systemone.KindRequestRejected, "body.model"},
 		{"422 question named model", 422, `{"detail":[{"loc":["body","questions","model","type"],"msg":"Invalid model","type":"value_error"}]}`, systemone.KindRequestRejected, "questions.model"},
-		{"500", 500, `{"message":"Boom"}`, systemone.KindUnexpected, "Boom"},
-		{"403", 403, `{"error":"Forbidden"}`, systemone.KindUnexpected, "Forbidden"},
-		{"not JSON", 502, `bad gateway`, systemone.KindUnexpected, "bad gateway"},
+		{"418", 418, `{"message":"Boom"}`, systemone.KindUnexpected, "Boom"},
+		{"403", 403, `{"error":"Forbidden"}`, systemone.KindKeyRejected, "Forbidden"},
+		{"auth body on a 400", 400, `{"error":{"type":"authentication_error","message":"Bad key"}}`, systemone.KindKeyRejected, "Bad key"},
+		{"not JSON", 418, `bad gateway`, systemone.KindUnexpected, "bad gateway"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -333,16 +391,11 @@ func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f
 func TestNetworkFailure(t *testing.T) {
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
-	client := &systemone.Client{BaseURL: gone.URL, Key: "k"}
+	client := &systemone.Client{Endpoint: gone.URL, Key: "k"}
 	_, err := client.Decide(t.Context(), oneNoul())
 	failure := wantFailure(t, err, systemone.KindNetwork, 0)
 	if failure.Err == nil || !errors.Is(err, failure.Err) {
 		t.Errorf("error does not wrap its cause: %v", err)
-	}
-	if _, err := client.Models(t.Context()); err == nil {
-		t.Error("Models reached a closed server")
-	} else {
-		wantFailure(t, err, systemone.KindNetwork, 0)
 	}
 }
 
@@ -356,7 +409,7 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	following := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return nil }}
-	client := &systemone.Client{BaseURL: srv.URL, Key: "k", HTTP: following}
+	client := &systemone.Client{Endpoint: srv.URL + "/systemone", Key: "k", HTTP: following}
 	_, err := client.Decide(t.Context(), oneNoul())
 	wantFailure(t, err, systemone.KindUnexpected, http.StatusTemporaryRedirect)
 	if len(followed) != 0 {
@@ -365,7 +418,7 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 }
 
 func TestRetriesUntilAnAnswer(t *testing.T) {
-	for _, status := range []int{429, 529} {
+	for _, status := range []int{429, 500, 503, 529} {
 		srv, client, w := start(t)
 		srv.Script(systemonetest.Reply{Status: status}, systemonetest.Reply{Status: status})
 		srv.SetAnswer("billing", systemone.Answer{Type: systemone.TypeNoul, Noul: 0.25})
@@ -483,7 +536,7 @@ func TestKeyStaysOutOfErrors(t *testing.T) {
 	}{
 		{"in the detail", systemonetest.Reply{Status: 401, Body: `{"detail":"Bad key ` + key + `"}`}},
 		{"across the clip", systemonetest.Reply{Status: 400, Body: `{"detail":"` + longPrefix + key + `"}`}},
-		{"in a plain body", systemonetest.Reply{Status: 500, Body: "Bearer " + key}},
+		{"in a plain body", systemonetest.Reply{Status: 418, Body: "Bearer " + key}},
 		{"in a bad answer", systemonetest.Reply{Status: 200, Body: `{"answers":"` + key + `"`}},
 	}
 	for _, tt := range tests {
@@ -500,7 +553,7 @@ func TestKeyStaysOutOfErrors(t *testing.T) {
 		})
 	}
 	t.Run("in a network error", func(t *testing.T) {
-		client := &systemone.Client{BaseURL: "http://example.invalid", Key: key, HTTP: &http.Client{
+		client := &systemone.Client{Endpoint: "http://example.invalid", Key: key, HTTP: &http.Client{
 			Transport: roundTrip(func(*http.Request) (*http.Response, error) {
 				return nil, errors.New("dial failed for " + key)
 			}),
@@ -513,70 +566,12 @@ func TestKeyStaysOutOfErrors(t *testing.T) {
 	})
 	t.Run("in an invalid header", func(t *testing.T) {
 		secret := "bad\nkey-secret"
-		client := &systemone.Client{BaseURL: "http://example.invalid", Key: secret}
+		client := &systemone.Client{Endpoint: "http://example.invalid", Key: secret}
 		_, err := client.Decide(t.Context(), oneNoul())
 		if err == nil || strings.Contains(err.Error(), "key-secret") {
 			t.Errorf("error = %v", err)
 		}
 	})
-}
-
-func TestModels(t *testing.T) {
-	srv, client, _ := start(t)
-	names, err := client.Models(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"jev-latest", "jev-1.14.0", "jev-1.13.0"}; !slices.Equal(names, want) {
-		t.Errorf("models = %v, want %v", names, want)
-	}
-	call := srv.Calls()[0]
-	if call.Method != http.MethodGet || call.Path != "/v1/models" || call.Authorization != "Bearer "+systemonetest.DefaultKey {
-		t.Errorf("call = %+v", call)
-	}
-}
-
-func TestModelsReadsTheDocumentedAnswer(t *testing.T) {
-	body, err := os.ReadFile(filepath.Join("testdata", "models.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv, client, _ := start(t)
-	srv.Script(systemonetest.Reply{Status: http.StatusOK, Body: string(body)})
-	names, err := client.Models(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(names, []string{"jev-latest"}) {
-		t.Errorf("models = %v", names)
-	}
-}
-
-func TestModelsErrors(t *testing.T) {
-	tests := []struct {
-		name   string
-		reply  systemonetest.Reply
-		kind   systemone.Kind
-		status int
-	}{
-		{"key", systemonetest.Reply{Status: 401}, systemone.KindKeyRejected, 401},
-		{"a 404 is no unknown model", systemonetest.Reply{Status: 404}, systemone.KindUnexpected, 404},
-		{"a 400 about a model is no unknown model", systemonetest.Reply{Status: 400, Body: `{"detail":"Unknown model"}`}, systemone.KindRequestRejected, 400},
-		{"overloaded, without a retry", systemonetest.Reply{Status: 429}, systemone.KindOverloaded, 429},
-		{"not JSON", systemonetest.Reply{Status: 200, Body: `nope`}, systemone.KindUnexpected, 200},
-		{"no models field", systemonetest.Reply{Status: 200, Body: `{}`}, systemone.KindUnexpected, 200},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv, client, w := start(t)
-			srv.Script(tt.reply)
-			_, err := client.Models(t.Context())
-			wantFailure(t, err, tt.kind, tt.status)
-			if len(srv.Calls()) != 1 || len(w.asked) != 0 {
-				t.Errorf("calls = %d, waits = %v", len(srv.Calls()), w.asked)
-			}
-		})
-	}
 }
 
 func TestFakeScriptsOneModel(t *testing.T) {
@@ -600,7 +595,7 @@ func TestFakeScriptsOneModel(t *testing.T) {
 func TestFakeRecordsARejectedCall(t *testing.T) {
 	srv, client, _ := start(t)
 	client.Key = "wrong"
-	srv.Script(systemonetest.Reply{Status: 500})
+	srv.Script(systemonetest.Reply{Status: 418})
 	_, err := client.Decide(t.Context(), oneNoul())
 	wantFailure(t, err, systemone.KindKeyRejected, 401)
 	call := srv.Calls()[0]
@@ -609,7 +604,7 @@ func TestFakeRecordsARejectedCall(t *testing.T) {
 	}
 	client.Key = systemonetest.DefaultKey
 	_, err = client.Decide(t.Context(), oneNoul())
-	wantFailure(t, err, systemone.KindUnexpected, 500)
+	wantFailure(t, err, systemone.KindUnexpected, 418)
 }
 
 func TestFakeHoldsCalls(t *testing.T) {

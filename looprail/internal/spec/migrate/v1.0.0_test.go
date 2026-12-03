@@ -178,6 +178,7 @@ func keyLines(d *Doc, k Key) (from, to int) {
 // for each brief it names.
 func load(t *testing.T, rel string, data []byte) (*spec.File, error) {
 	t.Helper()
+	data = laterHops(t, rel, data)
 	dir := t.TempDir()
 	path := filepath.Join(dir, filepath.Base(rel))
 	writeFile(t, path, string(data))
@@ -192,6 +193,24 @@ func load(t *testing.T, rel string, data []byte) (*spec.File, error) {
 		}
 	}
 	return spec.Load(path)
+}
+
+// laterHops moves a 1.0.0 file on through the migrators after 1.0.0, since
+// the loader reads only the output of the last.
+func laterHops(t *testing.T, rel string, data []byte) []byte {
+	t.Helper()
+	d := parse(t, rel, data)
+	if v, _ := d.GetString(Key{"metadata", "spec_version"}); v != "1.0.0" {
+		return data
+	}
+	chain, err := Path("1.0.0", spec.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Run(d, chain); err != nil {
+		t.Fatal(err)
+	}
+	return d.Bytes()
 }
 
 // loadFields lists the field each load error names.

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -301,4 +302,26 @@ func compareVersions(a, b string) int {
 		return strings.Compare(a, b)
 	}
 	return va.Compare(vb)
+}
+
+// OlderMajor tells whether the plan rewrites a file of an older spec major
+// than it moves the files to. A file of the same major, older only in its
+// minor, loads as it is unless a breaking minor changed what it uses.
+func (r *Result) OlderMajor() bool {
+	to, err := spec.ParseVersion(r.To)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(r.Files, func(f File) bool {
+		v, err := spec.ParseVersion(f.From)
+		return f.Status == Rewrite && err == nil && v.Major < to.Major
+	})
+}
+
+// Mends tells whether the plan is worth offering for files that do not
+// load: it moves a file of an older major, or every file it rewrites loads
+// once rewritten. A file of the current major that fails for another reason
+// is not mended by moving its spec_version.
+func (r *Result) Mends() bool {
+	return r.OlderMajor() || !slices.ContainsFunc(r.Files, func(f File) bool { return f.Status == Rewrite && len(f.Loads) > 0 })
 }

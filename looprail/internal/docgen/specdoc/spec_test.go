@@ -138,7 +138,7 @@ func TestSchemaRejects(t *testing.T) {
 		{"a keyword the schema does not allow", top + "[inputs.static]\nn = { description = \"The n.\", schema = { type = \"integer\", format = \"uri\" } }\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "format: not allowed"},
 		{"choice without criteria", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n[step.d.questions.q]\ntype = \"choice\"\n", "criteria is required"},
 		{"score without levels", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n[step.d.questions.q]\ntype = \"score\"\n", "levels is required"},
-		{"a step-level provider", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\nprovider = \"jev\"\nstate = \"s\"\n[step.d.questions.q]\ntype = \"yes-no\"\n", "decision-model is required"},
+		{"a step-level provider", top + "[[step.d]]\nkind = \"decision-model\"\ndescription = \"Runs d.\"\nprovider = \"typesafe\"\nstate = \"s\"\n[step.d.questions.q]\ntype = \"yes-no\"\n", "decision-model is required"},
 		{"two elements", top + "[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "matches none of anyOf"},
 		{"zero limit", top + "[limits.shell]\nmax_parallel = 0\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n", "is below 1"},
 	} {
@@ -542,7 +542,7 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		run   = "[[step.r]]\nkind = \"looprail\"\ndescription = \"Runs c.\"\nlooprail = \"c.toml\"\n"
 		sgate = "[[step.a]]\nkind = \"shell-gate\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
 		str   = "[inputs.static.s]\ndescription = \"The s.\"\n"
-		model = "[[decision-models.t.llm]]\nprovider = \"jev\"\n"
+		model = "[[decision-models.t.llm]]\nprovider = \"typesafe\"\nmodel = \"jev-latest\"\n"
 		dm    = "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"t\" }\nstate = \"s\"\n"
 		yesNo = "[step.a.questions.q]\ntype = \"yes-no\"\n"
 		score = "[step.a.questions.q]\ntype = \"score\"\n"
@@ -596,13 +596,13 @@ func TestSchemaAgreesWithTheLoader(t *testing.T) {
 		{"agent-gate with empty accept", top + gate + "brief = \"b.md\"\naccept = \"\"\n" + defs, false},
 		{"agent-gate with empty brief", top + gate + "brief = \"\"\naccept = \"ok\"\n" + defs, false},
 		{"decision-model", top + model + dm + yesNo, true},
-		{"decision-model with a model", top + "[[decision-models.t.llm]]\nprovider = \"jev\"\nmodel = \"jev-1.14.0\"\n" + dm + yesNo, true},
+		{"decision-model with a model", top + "[[decision-models.t.llm]]\nprovider = \"typesafe\"\nmodel = \"jev-1.14.0\"\n" + dm + yesNo, true},
 		{"decision-model with its header", top + "[decision-models.t]\n" + model + dm + yesNo, true},
 		{"decision-model with no decision-model", top + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\nstate = \"s\"\n" + yesNo, false},
-		{"decision-model with a provider", top + model + dm + "provider = \"jev\"\n" + yesNo, false},
+		{"decision-model with a provider", top + model + dm + "provider = \"typesafe\"\n" + yesNo, false},
 		{"decision-model with an empty provider", top + model + dm + "provider = \"\"\n" + yesNo, false},
 		{"decision-model with empty state", top + model + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"t\" }\nstate = \"\"\n" + yesNo, false},
-		{"decision-model naming a provider", top + model + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"t\", provider = \"jev\" }\nstate = \"s\"\n" + yesNo, false},
+		{"decision-model naming a provider", top + model + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = { name = \"t\", provider = \"typesafe\" }\nstate = \"s\"\n" + yesNo, false},
 		{"decision-model with no name", top + model + "[[step.a]]\nkind = \"decision-model\"\ndescription = \"Runs a.\"\ndecision-model = {}\nstate = \"s\"\n" + yesNo, false},
 		{"decision model with no rows", top + "[decision-models.t]\n" + dm + yesNo, false},
 		{"decision model with a lifetime", top + "[decision-models.t]\nlifetime = \"run\"\n" + model + dm + yesNo, false},

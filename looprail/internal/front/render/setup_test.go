@@ -83,14 +83,14 @@ func TestSetupShowsWhatSetPins(t *testing.T) {
 	)
 }
 
-// The decision models show their llm rows, jev-latest for a row that names
-// no model, their limit key and the steps that name them. No section lists
+// The decision models show their llm rows, the limit key of each row's
+// provider and the steps that name them. No section lists
 // inline agents, and no row names an endpoint or a key.
 func TestSetupListsDecisionModelsAndNothingInline(t *testing.T) {
 	setup := setupOf(t, setupPage(t, nil))
 	wantAll(t, "the Setup view", setup,
-		`<li class="sitem" data-model="triage">`, `counts against <code>decision-model.jev</code>`,
-		`<dt>llm 0</dt><dd><code>jev</code> <span class="note">model</span> <code>jev-latest</code></dd>`,
+		`<li class="sitem" data-model="triage">`, `counts against <code>decision-model.typesafe</code>`,
+		`<dt>llm 0</dt><dd><code>typesafe</code> <span class="note">model</span> <code>jev-latest</code></dd>`,
 		`Used by <a href="#step-stale"><code>stale</code></a>`,
 		`data-agent="prober"`, `data-agent="sorter"`, `Used by <a href="#step-probe"><code>probe</code></a>`, `Used by <a href="#step-sort"><code>sort</code></a>`,
 	)
@@ -116,7 +116,7 @@ func TestSetupShowsTheLimits(t *testing.T) {
 		`<tr data-limit="agent.claude-agent-acp" data-max="2"><td><code>agent.claude-agent-acp</code></td><td class="lmax">2</td><td class="lsrc">from this file</td><td><a href="#step-code"><code>code</code></a>, <a href="#step-probe"><code>probe</code></a></td></tr>`,
 		`<td class="lsrc">from the looprail step <a href="#step-review"><code>review</code></a>, whose looprail setup-review sets the largest</td><td><a href="#step-review.review"><code>review/review</code></a></td>`,
 		`<tr data-limit="agent.grok" data-max="0"><td><code>agent.grok</code></td><td class="lmax">no cap</td><td class="lsrc">nothing sets it: no cap</td><td><a href="#step-sort"><code>sort</code></a></td></tr>`,
-		`<tr data-limit="decision-model.jev" data-max="0">`,
+		`<tr data-limit="decision-model.typesafe" data-max="0">`,
 	)
 	if strings.Contains(setup, `<th>In use</th>`) || strings.Contains(setup, "Kind limits") {
 		t.Error("a static page shows the slots of a run")

@@ -89,7 +89,7 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 | `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
 | `looprail/internal/docgen/` | The doc generators: `specdoc` writes `docs/LRPS/` and the schema, and `guidedoc` writes `docs/reference/` and the guide page. |
-| `looprail/internal/systemone` | The client for the System One API. |
+| `looprail/internal/systemone` | The client for the decision-model providers: their presets and the three wire formats. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
 | `looprail/internal/notify` | The desktop notifier of a run: its settings, the classifier that turns `--std` events into notifications, the rate-limited dispatcher, and a D-Bus sink on Linux. It imports `front/events` and nothing under `internal/run/`. [Notifications](../guide/notifications.md) says what a person sees. |
 | `looprail/internal/browser` | Opening a page in the person's browser, for `render`, `run --web` and the notifier's click. |

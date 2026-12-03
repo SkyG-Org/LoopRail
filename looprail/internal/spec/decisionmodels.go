@@ -3,14 +3,17 @@ package spec
 import (
 	"fmt"
 	"maps"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
 )
 
 func (v *validator) decisionModels() {
+	v.decisionProviders()
 	for _, name := range sortedKeys(v.f.DecisionModels) {
 		m := v.f.DecisionModels[name]
 		field := "decision-models." + tmpl.QuoteName(name)
@@ -32,19 +35,127 @@ func (v *validator) decisionModels() {
 			v.add("agents."+tmpl.QuoteName(name), ruleDecisionModelsAgent, name)
 		}
 	}
+	v.unusedDecisionProviders()
 }
 
 func (v *validator) decisionLLM(field string, l *DecisionLLM) {
-	known := strings.Join(Providers, ", ")
 	switch {
-	case l.Provider == "":
-		v.add(field+".provider", ruleDecisionModelsProvider, "is required; use one of "+known)
-	case !slices.Contains(Providers, l.Provider):
-		v.add(field+".provider", ruleDecisionModelsProvider, fmt.Sprintf("%q is not a provider; use one of %s", l.Provider, known))
+	case slices.Contains(Providers, l.Provider):
+	case l.Provider != "" && v.f.DecisionProviders[l.Provider] != nil:
+		l.Custom = v.f.DecisionProviders[l.Provider]
+		v.f.namedProviders[l.Provider] = true
+	default:
+		v.add(field+".provider", ruleDecisionModelsProvider, providerProblem(l.Provider))
 	}
-	if l.Model == "" {
-		l.Model = DefaultDecisionLLM
+	if strings.TrimSpace(l.Model) == "" {
+		v.add(field+".model", ruleDecisionModelsModel)
 	}
+	if l.Endpoint != "" {
+		v.decisionEndpoint(field+".endpoint", l.Endpoint)
+	}
+}
+
+// providerProblem says what is wrong with the provider of a decision model's
+// llm row, or of a decision-model limit, that is not one.
+func providerProblem(provider string) string {
+	known := strings.Join(Providers, ", ") + ", or a [decision-providers.<name>] of the file"
+	switch provider {
+	case "":
+		return "is required; use one of " + known
+	case renamedProvider:
+		return fmt.Sprintf("%q is %q since spec 1.1.0 (LRP-0036), as the migration guide to 1.1.0 says; or use one of %s", provider, Providers[0], known)
+	}
+	return fmt.Sprintf("%q is not a provider; use one of %s", provider, known)
+}
+
+// renamedProvider is what the typesafe preset was called before spec 1.1.0.
+const renamedProvider = "jev"
+
+func (v *validator) decisionEndpoint(field, endpoint string) {
+	u, err := url.Parse(endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		v.add(field, ruleDecisionEndpoint, endpoint)
+	}
+}
+
+func (v *validator) decisionProviders() {
+	for _, name := range sortedKeys(v.f.DecisionProviders) {
+		p := v.f.DecisionProviders[name]
+		field := "decision-providers." + tmpl.QuoteName(name)
+		switch {
+		case badName(name):
+			v.add(field, ruleDecisionProvidersName, "a decision provider's name must not be empty or hold \", { or }")
+		case slices.Contains(Providers, name):
+			v.add(field, ruleDecisionProvidersName, fmt.Sprintf("%q is a preset; give the decision provider another name", name))
+		}
+		switch {
+		case p.Format == "":
+			v.add(field+".format", ruleDecisionProvidersFormat, "is required; use one of "+strings.Join(DecisionFormats, ", "))
+		case !slices.Contains(DecisionFormats, p.Format):
+			v.add(field+".format", ruleDecisionProvidersFormat, fmt.Sprintf("%q is not a format; use one of %s", p.Format, strings.Join(DecisionFormats, ", ")))
+		}
+		if p.Endpoint == "" {
+			v.add(field+".endpoint", ruleDecisionProvidersEndpoint)
+		} else {
+			v.decisionEndpoint(field+".endpoint", p.Endpoint)
+		}
+		if p.AuthEnv != "" && !envName.MatchString(p.AuthEnv) {
+			v.add(field+".auth_env", ruleDecisionProvidersAuthEnv, p.AuthEnv)
+		}
+	}
+}
+
+func (v *validator) unusedDecisionProviders() {
+	for _, name := range sortedKeys(v.f.DecisionProviders) {
+		if !v.f.namedProviders[name] && !slices.Contains(Providers, name) {
+			v.add("decision-providers."+tmpl.QuoteName(name), ruleDecisionProvidersUnused, name)
+		}
+	}
+}
+
+// questionCaps checks a decision-model step's questions against the caps of
+// the provider of every llm row it may fall over to.
+func (v *validator) questionCaps(s *Step) {
+	if s.DecisionModel == nil || s.DecisionModel.Model == nil {
+		return
+	}
+	seen := map[string]bool{}
+	for _, l := range s.DecisionModel.Model.LLM {
+		b, ok := l.Backend()
+		if !ok || seen[l.Provider] {
+			continue
+		}
+		seen[l.Provider] = true
+		if b.MaxQuestions > 0 && len(s.Questions) > b.MaxQuestions {
+			v.add(s.Field+".questions", ruleQuestionsCap, l.Provider, b.MaxQuestions, "questions", len(s.Questions))
+		}
+		if b.MaxChoices == 0 {
+			continue
+		}
+		for _, name := range sortedKeys(s.Questions) {
+			if n := len(s.Questions[name].Criteria); n > b.MaxChoices {
+				v.add(s.Field+".questions."+tmpl.QuoteName(name)+".criteria", ruleQuestionsCap, l.Provider, b.MaxChoices, "criteria", n)
+			}
+		}
+	}
+}
+
+// Backend is where the row's requests go and how: its preset, or its
+// [decision-providers.<name>], with the row's endpoint in place of the URL.
+// It is false for a row whose provider is neither.
+func (l *DecisionLLM) Backend() (systemone.Backend, bool) {
+	b, ok := systemone.Lookup(l.Provider)
+	if l.Custom != nil {
+		b = systemone.Backend{Endpoint: l.Custom.Endpoint, AuthEnv: l.Custom.AuthEnv, Format: systemone.Format(l.Custom.Format), Verified: true}
+		ok = true
+	}
+	if !ok {
+		return systemone.Backend{}, false
+	}
+	if l.Endpoint != "" {
+		b.Endpoint = l.Endpoint
+	}
+	return b, true
 }
 
 // stepDecisionModel finds the decision model a decision-model step names, and
@@ -118,15 +229,6 @@ func (f *File) unusedDecisionModels(used map[string]bool) Errors {
 		}
 	}
 	return errs
-}
-
-// DecisionProvider is the provider of the first llm row of the step's decision
-// model, or "" for a step that has none.
-func (s *Step) DecisionProvider() string {
-	if s.DecisionModel == nil || s.DecisionModel.Model == nil || len(s.DecisionModel.Model.LLM) == 0 {
-		return ""
-	}
-	return s.DecisionModel.Model.LLM[0].Provider
 }
 
 // HasProbabilities tells whether the question sets <q>_probabilities.

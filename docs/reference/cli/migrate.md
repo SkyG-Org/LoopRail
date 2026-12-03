@@ -14,7 +14,7 @@ looprail migrate [flags] <looprail | folder>
 - A file brings the files its looprail steps run, at any depth, each once. A folder brings every .toml and .json file under it with a spec_version, skipping dot folders but .agents.
 - `--write` rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, \<file>.\<version>.bak, which it names.
 - `--to` picks the spec version to update to, the one this looprail reads by default. `--json` prints the plan, and what `--write` did, as JSON.
-- validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major.
+- validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major, or because moving it to the current spec makes it load.
 - A file already at the target prints nothing to do, so a second `--write` prints only that, and exits 0.
 
 ## Arguments
@@ -28,7 +28,7 @@ looprail migrate [flags] <looprail | folder>
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
 | `--json` | none | Print the plan, and what `--write` did, as JSON: to, and files, each with path, from, status (rewrite, current, newer or failed), hops, run_by, changes, by_hand, load_errors, before, after, diff and error, and after `--write` also written, backup, tracked, uncommitted and write_error. |  |
-| `--to` | `version`, default `1.0.0` | The spec version to update the files to. |  |
+| `--to` | `version`, default `1.1.0` | The spec version to update the files to. |  |
 | `--write` | none | Rewrite the files in place, each whole or not at all; a file that changed since it was planned, or cannot be written, is left as it was, and the others are still written. |  |
 
 ## Exit codes
@@ -49,4 +49,5 @@ looprail migrate --write .agents/looprails
 
 - [Command line](README.md), every command by group.
 - [Updating an older file](../../guide/running.md#updating-an-older-file)
-- [The migration guide](../../LRPS/migrations/1.0.0.md)
+- [Migrating to 1.0.0](../../LRPS/migrations/1.0.0.md)
+- [Migrating to 1.1.0](../../LRPS/migrations/1.1.0.md)

@@ -1,0 +1,17 @@
+{
+  "model": "MODEL",
+  "input": "I was charged twice for one order and nobody answers my emails. Fix it today.",
+  "questions": {
+    "is_urgent": { "type": "noul", "instructions": "Does the customer need an answer today?" },
+    "dept": {
+      "type": "choice",
+      "instructions": "Which department should take the ticket?",
+      "criteria": { "billing": "charges and payments", "shipping": "delivery" }
+    },
+    "anger": {
+      "type": "score",
+      "instructions": "How angry is the customer?",
+      "criteria": ["Calm", "Frustrated", "Very angry"]
+    }
+  }
+}

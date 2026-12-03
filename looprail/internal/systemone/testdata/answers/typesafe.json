@@ -1,0 +1,5 @@
+{"model":"jev-1.14.0","answers":{
+  "is_urgent":{"type":"noul","noul":0.96},
+  "dept":{"type":"choice","choice":"billing","confidence":1.0,"probabilities":{"billing":1.0,"shipping":0.0}},
+  "anger":{"type":"score","score":1.05,"confidence":0.92,"legend":{"0":"Calm","1":"Frustrated","2":"Very angry"},"probabilities":{"0":0.0,"1":0.95,"2":0.05}}},
+ "usage":{"input_tokens":393,"output_tokens":71}}

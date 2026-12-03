@@ -25,7 +25,7 @@ Written as `[harnesses.<name>]`.
 - A `.gguf` path as a `model` has no meaning of its own: a harness that does not offer it fails the row, as it does any model.
 - `pi` and `goose` reach the same models, with tools, `config`, state tools and a limit slot of their own.
 
-The decision-model providers, such as `jev`, are not llm providers: see [Decision models](kinds/decision-model.md#decision-models).
+The decision-model providers, such as `typesafe`, are not llm providers: see [Decision-model providers](kinds/decision-model.md#decision-model-providers).
 
 <a id="example-harnesses"></a>**An extra harness, a model reached through `pi`, and a second named agent beside them.** (`harnesses`) Loads.
 
