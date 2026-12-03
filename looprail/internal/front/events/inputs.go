@@ -20,7 +20,8 @@ func Fields(inputs []spec.Input) []Field {
 func init() {
 	register(entry{
 		order: 10, name: "inputs", direction: DirEvent,
-		when: "Before anything runs, only when a static input is missing or wrong. An input with no default is required.",
+		summary: "Before anything runs, only when a static input is missing or wrong.",
+		details: []string{"An input with no default is required."},
 		example: Inputs{Event: "inputs", Fields: []Field{
 			{Name: "slug", Description: "A short name for the branch.", Schema: map[string]any{"type": "string", "minLength": 1}},
 			{Name: "count", Description: "How many to make.", Default: 2, Schema: map[string]any{"type": "integer", "minimum": 1.0}},

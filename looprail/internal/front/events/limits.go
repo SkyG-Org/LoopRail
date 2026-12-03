@@ -19,7 +19,8 @@ func init() {
 	waiting := 1
 	register(entry{
 		order: 70, name: "limits", direction: DirEvent,
-		when: "How many units hold a slot of each limit key, and how many wait for one. At most once every 250 ms, and only when the numbers changed; the last numbers always go out before done.",
+		summary: "How many units hold a slot of each limit key, and how many wait for one.",
+		details: []string{"At most once every 250 ms, and only when the numbers changed; the last numbers always go out before done."},
 		example: Limits{Event: "limits", Limits: map[string]Limit{
 			"agent.claude-agent-acp": {Max: 2, InUse: 2, Waiting: &waiting},
 			"shell":                  {InUse: 1},

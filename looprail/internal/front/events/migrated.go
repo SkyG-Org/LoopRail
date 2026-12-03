@@ -26,7 +26,11 @@ type MigratedFile struct {
 func init() {
 	register(entry{
 		order: 7, name: "migrated", direction: DirEvent,
-		when: "After the run updated the files of an older spec major and before it loads them again: once a migrate reply with update true wrote them, or once --migrate auto did. When by_hand is 0 the run goes on to the confirm event when it sends one, as with --web or the terminal UI, and to the inputs event or the first step otherwise, as with --std; otherwise it ends before any step, and each place left by hand is the migrate event's.",
+		summary: "After the run updated the files of an older spec major and before it loads them again: once a migrate reply with update true wrote them, or --migrate auto did.",
+		details: []string{
+			"When by_hand is 0 the run goes on to the confirm event when it sends one, as with --web or the terminal UI, and to the inputs event or the first step otherwise, as with --std.",
+			"Otherwise it ends before any step, and each place left by hand is the migrate event's.",
+		},
 		example: Migrated{Event: "migrated", File: "looprail.toml", To: "1.0.0", ByHand: 1,
 			Files: []MigratedFile{
 				{Path: "looprail.toml"},

@@ -13,9 +13,9 @@ import (
 // --write does it. The migrate package plans and writes; this prints.
 func migrateCmd(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("migrate", stderr)
-	write := fs.Bool("write", false, "rewrite the files in place, each whole or not at all")
+	write := fs.Bool("write", false, "rewrite the files in place, each whole or not at all; a file that changed since it was planned, or cannot be written, is left as it was, and the others are still written")
 	to := fs.String("to", spec.Version, "`version` the spec version to update the files to")
-	asJSON := fs.Bool("json", false, "print the plan, and what --write did, as JSON")
+	asJSON := fs.Bool("json", false, "print the plan, and what --write did, as JSON: to, and files, each with path, from, status (rewrite, current, newer or failed), hops, run_by, changes, by_hand, load_errors, before, after, diff and error, and after --write also written, backup, tracked, uncommitted and write_error")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2

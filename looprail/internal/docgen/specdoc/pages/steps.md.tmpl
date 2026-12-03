@@ -7,6 +7,15 @@ A step is a table in the array `step.<name>`.
 - **File order** is only the order steps are listed in.
 
 {% table "step" %}
+### Environment
+
+A step's `env` sets environment variables for the harness of an agent or agent-gate step, or for the server an mcp step starts with `command`. It is merged over the environment looprail runs in.
+
+- **Merging.** A variable set in `env` replaces the one of the same name, and the others are passed on.
+- **Values** are taken as written, with no `{{ }}` references, and may be empty.
+- **Shell steps.** A shell step's commands do not get them.
+- **Reserved names.** {% .ReservedEnv %} fail at load, since looprail uses them itself: it finds the harness's command on its own `PATH`, starts the harness in the step's `cwd`, and sets `${% .CurrentRunDirEnv %}` for it.
+
 ## Kinds
 
 Each kind has a page with its fields, the outputs it sets and its examples.

@@ -12,8 +12,12 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
+// command is one command of the overview. Its details are what help prints
+// about it, one fact each, and its example is a call of it.
 type command struct {
-	name, args, summary, about string
+	name, args, summary string
+	details             []string
+	example             string
 }
 
 type commandGroup struct {
@@ -23,45 +27,137 @@ type commandGroup struct {
 
 var commandGroups = []commandGroup{
 	{"Run", []command{
-		{"run", "[looprail] [inputs-json]", "Run a looprail",
-			"The looprail is a file path or a bare name, such as checks, found in the project's or your home's looprails folder; when both have it, run asks which, and --std fails. With no mode flag, at a terminal, run asks how to follow the run: 1 on the web page, as with --web, which Enter alone picks, 2 in the terminal UI, as with --tui, or 3 detached, as with --detach; anything else, end of input or Ctrl-C exits 2 and starts nothing. With CI set, or when stdin or stdout is not a terminal, it asks nothing and opens the terminal UI. --web, --tui, --std and --detach each pick the mode without asking, and a call passes at most one. --tui opens a terminal UI, which closes once the run is over and prints how it ended. With --std, events go to stdout and answers come from stdin, one JSON object per line, and the looprail comes from stdin when no file is given. With --web, serves the run on 127.0.0.1 (--addr picks the address or port) and opens it in the browser: render's page of the looprail, with each step's progress as it happens and a form for whatever the run asks. It needs no terminal, and exits when the run ends. A new run in --web or the terminal UI first shows its inputs, the models of its agents and its limits, filled in as they resolve, and starts only when a person confirms them, once any are edited; --yes skips that, for a script, and a cancel there exits 130 before any step. A run that continues from a checkpoint, --std and --detach never ask. Every mode runs it in a background process of its own. At a terminal, q or Ctrl-C in the terminal UI asks on its screen whether the run keeps going, and Ctrl-C with --std asks Should the run keep going? [y/N], where only y or yes keeps it; a run kept prints the status command that follows it again. In the terminal UI, what the run asks takes the keys in a box, Enter confirms, Tab cycles the views, ? lists every key and Ctrl-P every action. With --detach, starts the run in the background, prints its run id and returns, and the run goes on until it ends; it takes every other flag of run, and shows nothing. With --unattended, in any mode, nobody watches the run, as in CI or cron, and it asks nobody: a failed step that would ask a person stops the run with its failure, a human step stops it, and an agent's ask_human question stops it at that step, while a step with failover = \"agent\" is still handed to its agent. Inputs it was not given, and a checkpoint with neither --continue nor --fresh, exit 2 rather than ask, and nothing asks for a confirmation. looprail status then names the step that asked, shows its question whole, and gives the command that continues the run with a person to ask. It holds for this invocation only, and the command a run prints to continue it never carries it. A looprail of an older spec major, or one it runs, gets the offer to update it before any step with --web, in the terminal UI, or at the prompt with no mode flag. With --std it gets the offer as a migrate event only with --offer-migrate, for a program that has a person to answer it, and otherwise fails, as --detach, --yes and --unattended do; --migrate updates the files without asking."},
-		{"runs", "", "List the project's runs, and at a terminal act on one",
-			"At a terminal, opens the runs, newest first, with how many there are in the title: ↑/↓ (or k/j) move, enter opens a run and q, Esc or Ctrl-C quits. / searches forward and ? backward as you type, Enter keeps the match and Esc goes back; n and N go to the next and previous match, wrapping around the list. A search looks in each run's id, looprail, file, state and full input values, ignoring case unless it has an uppercase letter. f cycles the state filter (all, unfinished, passed, failed, resumable), s the sort (started, looprail, state, run) and S flips its direction. u rereads the runs, keeping the filter, sort, selection and search. The table shows each input on its own line, its value cut to 100 characters. A run's page shows its file, project, state, steps, inputs, checkpoint and whether a looprail process is running it, with the actions (r)esume, (d)elete, (w)atch, (s)top and (c)ancel, picked by letter or with the arrows and enter. Resume continues the run as looprail runs resume does, once it is not live. Delete asks y/n and removes the run's folder, never a live run's. Watch follows a live run as status --watch does, or prints a finished run's status. Stop asks a live run to stop as Ctrl-C would, keeping its checkpoint. Cancel goes back to the list. An action the run does not allow is dimmed, with a line saying why. Otherwise, or with --json, prints the runs table or JSON. Run looprail runs resume to continue one."},
-		{"runs resume", "[--web | --tui | --std | --detach] [run]", "Continue a run from its checkpoint",
-			"Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does. Then, with no mode flag, asks how to follow it as run does; --web, --tui, --std and --detach go to run as they are, and so does --unattended, for this resume only."},
-		{"status", "[--watch | --web] [run folder | run id]", "Show a run's state, or follow it live",
-			"A run id is one looprail runs lists, under --project. Under each step it prints the operator's note on it, and after the steps, under Waiting on you, each question the run waits on: its id, step, ask and choices, a step's agent's question's kind, options or form fields, attachments and the operator's proposal, the failure's error and summary, the operator's response with the whole command or brief of a fix it proposes, and the looprail answer command that answers it, and for an agent's question the one that declines it and the one that gives the proposal. --watch rereads the run every second until it ends: at a terminal it redraws the steps table and the questions waiting for an answer, otherwise it prints a line per step status change. --web follows it instead on run --web's page, where you can inspect questions and pause, resume or kill an active run. Answer questions where the run started. Each exits 0 when the run passed and 1 when it failed or its process died, and then prints how to continue it. Ctrl-C stops watching, never the run."},
-		{"answer", "<run folder | run id> <action> [text]", "Answer a question a running run waits on",
-			"Answers from another terminal a question a looprail process runs, such as one started with run --std, with no MCP server: through the run folder, which the process running the run reads. The action is one of the question's choices, such as retry, skip, stop, feedback or fix, and text goes with it: a retry's or feedback's text, or the edited command or brief of the fix the operator proposed. --text alone gives a text answer. A step's agent's question, which looprail status shows with its kind, its options and the operator's proposal, also takes the action decline, which leaves the answer to the agent: answer a text question with --text, a confirm question with yes or no, a choice question with an option id, and a multi_choice or form question with --value and a JSON list of option ids or a JSON object of its fields; --value takes any kind's JSON value, --text beside it is a note, and each --file copies a file into the run folder for the agent. With one open question --id may be left out. It waits until the run records the answer, and exits 1, changing nothing, when no process runs the run, nothing waits, the id is not open, the question does not offer the action, or the run refuses the value, saying why; the question then still waits."},
-		{"ask", "<run folder | run id> <question>", "Ask a run's operator a question",
-			"Puts a question to the operator of a running or ended run, through the run folder, so it needs no MCP server. While a looprail process runs the run, such as one started with run --std, its operator answers in a session of its own, beside its notes and investigations; once the run ended, ask opens the operator on the folder and starts a session of its own, one turn at a time across processes. Either way the turn keeps the operator's budget and its writes to its own folder. Prints the answer, which is also written to operator/answers/<n>.md, and exits 1 when the run's looprail has no enabled operator or the operator gave no answer."},
-		{"reflect", "<run folder | run id>", "Have a run's operator look back at the run",
-			"On a run that ended and whose folder still exists, opens its operator on the folder for one reflection: a table per step, what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file. Prints it, writes it to operator/reflection.md and records operator.reflect in the run's log. It needs no git and opens no pull request, and a change it proposes takes a new run, since a resume is refused once the file changed. Exits 1, starting nothing, while a process runs the run or when its looprail has no enabled operator."},
+		{name: "run", args: "[looprail] [inputs-json]", summary: "Run a looprail", example: `looprail run --tui checks '{"dir": "."}'`, details: []string{
+			"The looprail is a file path, or a bare name such as checks found in the project's or your home's .agents/looprails. When both have it, run asks which, and --std fails.",
+			"--web, --tui, --std and --detach pick how to follow the run, at most one. With none, at a terminal, run asks which; with CI set, or stdin or stdout not a terminal, it opens the terminal UI.",
+			"Every mode runs the looprail in a background process. With --std, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.",
+			"A new run in --web or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. --yes skips that; a continued run, --std and --detach never ask.",
+			"With --unattended, inputs it was not given and a checkpoint with neither --continue nor --fresh exit 2. It holds for this call only, and looprail status shows where the run stopped.",
+			"A looprail of an older spec major, or one it runs, gets the offer to update it before any step. --migrate updates it unasked; --std offers it only with --offer-migrate.",
+		}},
+		{name: "runs", summary: "List the project's runs, and at a terminal act on one", example: "looprail runs --json", details: []string{
+			"At a terminal, opens the runs, newest first: ↑/↓ or k/j move, Enter opens a run, and q, Esc or Ctrl-C quits. Otherwise, or with --json, prints the runs as a table or as JSON.",
+			"/ and ? search the runs, n and N repeat the search, f cycles the state filter, s the sort and S its direction, and u rereads the runs.",
+			"A run's page shows its file, project, state, steps, inputs, checkpoint and whether a process runs it, with the actions (r)esume, (d)elete, (w)atch, (s)top and (c)ancel.",
+			"Resume continues a run that is not live, as looprail runs resume does. Delete asks y/n and removes the run's folder, never a live run's.",
+			"Watch follows a live run as status --watch does, or prints a finished run's status. Stop asks a live run to stop as Ctrl-C would, keeping its checkpoint.",
+			"Cancel goes back to the list. An action the run does not allow is dimmed, with a line saying why.",
+		}},
+		{name: "runs resume", args: "[--web | --tui | --std | --detach] [run]", summary: "Continue a run from its checkpoint", example: "looprail runs resume --tui a-028aac4ddb2f", details: []string{
+			"Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.",
+			"With no mode flag, asks how to follow it as run does. --web, --tui, --std and --detach go to run as they are, and so does --unattended, for this resume only.",
+		}},
+		{name: "status", args: "[--watch | --web] [run folder | run id]", summary: "Show a run's state, or follow it live", example: "looprail status --watch a-028aac4ddb2f", details: []string{
+			"A run id is one looprail runs lists, under --project. Under each step it prints the operator's note on it.",
+			"Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question its kind, options or form fields, attachments and the operator's proposal.",
+			"A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal.",
+			"Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. --watch and --web get them in the done event, and a --detach run keeps them.",
+			"--watch follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. --web follows it on run --web's page.",
+			"--watch and --web exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.",
+		}},
+		{name: "answer", args: "<run folder | run id> <action> [text]", summary: "Answer a question a running run waits on", example: "looprail answer --id 1-1 a-028aac4ddb2f retry 'Run the tests first.'", details: []string{
+			"Answers from another terminal a question a run waits on, with no MCP server, through the run folder, which the process running the run reads. Any front end may have started it, run --std included.",
+			"The action is one of the question's choices, such as retry, skip, stop, feedback or fix. Text goes with it: a retry's or feedback's text, or the edited command or brief of a fix the operator proposed.",
+			"--text alone gives a text answer. A step's agent's question also takes decline, which leaves the answer to the agent, and an answer of its kind, as looprail status shows it.",
+			"An agent's text question takes --text, a confirm yes or no, a choice an option id, and a multi_choice or form --value with a JSON list of option ids or a JSON object of its fields.",
+			"--value takes any kind's JSON value, with --text beside it as a note, and each --file copies a file into the run folder for the agent.",
+			"With one open question --id may be left out. It waits until the run records the answer, and exits 1, changing nothing, when the run takes none, saying why; the question then still waits.",
+		}},
+		{name: "ask", args: "<run folder | run id> <question>", summary: "Ask a run's operator a question", example: "looprail ask a-028aac4ddb2f 'Why did the review fail?'", details: []string{
+			"Puts a question to the operator of a running or ended run, through the run folder, so it needs no MCP server.",
+			"While a looprail process runs the run, such as one started with run --std, its operator answers in a session of its own, beside its notes and investigations.",
+			"Once the run ended, ask opens the operator on the folder and starts a session of its own, one turn at a time across processes.",
+			"Either way the turn keeps the operator's budget and its writes to its own folder.",
+			"Prints the answer, which is also written to operator/answers/<n>.md, and exits 1 when the run's looprail has no enabled operator or the operator gave no answer.",
+		}},
+		{name: "reflect", args: "<run folder | run id>", summary: "Have a run's operator look back at the run", example: "looprail reflect a-028aac4ddb2f", details: []string{
+			"On a run that ended and whose folder still exists, opens its operator on the folder for one reflection.",
+			"The reflection holds a table per step, what went well, what was slow or broke, the changes it proposes to the looprail and its briefs as a diff, and the fix steps worth keeping in the file.",
+			"Prints it, writes it to operator/reflection.md and records operator.reflect in the run's log.",
+			"It needs no git and opens no pull request. A change it proposes takes a new run, since a resume is refused once the file changed.",
+			"Exits 1, starting nothing, while a process runs the run or when its looprail has no enabled operator.",
+		}},
 	}},
 	{"Looprails", []command{
-		{"list", "", "List the project's and your home's looprails", "Looks in .agents/looprails."},
-		{"validate", "looprail", "Check a looprail and every looprail it runs",
-			"Names the field for each error, and exits 2 when the looprail is not valid. --set takes run's settings, @<agent> ones included, and checks them against the looprail. At a terminal, without --json, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is checked again once updated."},
-		{"render", "[looprail|folder]", "Draw a looprail, or a folder's looprails, as one HTML page", "The page has a Line view that draws each looprail top to bottom, with a shape for each step and links for its retry paths. Open a step for details or switch to Setup to see the agents, models and limits. A folder page lists its .toml and .json looprails in a chooser and shows errors for files that could not load. With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none. Writes the page to the temp dir and opens it with $BROWSER, or xdg-open or open; when no browser opens, serves it on 127.0.0.1 until Ctrl-C. --raw prints it to stdout and --out writes it to a file, and neither opens anything. At a terminal, without --raw or --out, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is drawn once updated."},
-		{"doctor", "[looprail]", "Check the harnesses a looprail uses",
-			"Starts each harness and applies its model. With no looprail, reports the harnesses on PATH. Also says whether nix and nix-shell are on PATH, which never fails it. At a terminal, without --json, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is checked once updated."},
-		{"migrate", "<looprail | folder>", "Update a looprail of an older spec, and the looprails it runs",
-			"With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line and the migration guide's step. A folder brings every looprail file under it, and a file the files its looprail steps run. --write rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, <file>.<version>.bak, which it names. --to picks the spec version to update to, the one this looprail reads by default. --json prints the plan, and what --write did, as JSON. validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major."},
-		{"spec", "[page]", "Print the looprail file format", "With no page, the index, which names every page; with a page, such as kinds/api, that page; with --all, every page as one document. A page that does not exist exits 2, naming the pages. --json prints the format as a JSON Schema instead."},
+		{name: "list", summary: "List the project's and your home's looprails", example: "looprail list --global", details: []string{
+			"Looks in the project's .agents/looprails, under --dir, and in your home's ~/.agents/looprails. --global lists only your home's.",
+			"A file that does not load is listed with its errors, and list still exits 0. A name more than one file has is marked as a clash.",
+			"--json gives each input of a looprail in the shape of a --std inputs field.",
+		}},
+		{name: "validate", args: "looprail", summary: "Check a looprail and every looprail it runs", example: "looprail validate --json .agents/looprails/checks.toml", details: []string{
+			"Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.",
+			"--set and --set-file take run's settings, for steps, @<agent> and [operator], and their errors are listed too.",
+			"At a terminal, without --json, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is checked again once updated.",
+			"A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. run prints the warnings on stderr as it starts, and goes on.",
+			"A warning for a file a looprail step runs starts with that file's path. With --json the warnings go to stderr.",
+		}},
+		{name: "render", args: "[looprail|folder]", summary: "Draw a looprail, or a folder's looprails, as one HTML page", example: "looprail render --out checks.html .agents/looprails/checks.toml", details: []string{
+			"Draws a looprail, and every looprail it runs, as one HTML page that needs no network, to read it without running it: a Line view of each looprail top to bottom, each step's details, and Setup.",
+			"A folder's page draws its .toml and .json looprails, not its subfolders', with an index and a chooser, and lists the files that do not load with their errors, which also go to stderr.",
+			"With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none.",
+			"Writes looprail-<name>-*.html to the temp dir, prints its path and opens it with $BROWSER, or xdg-open or open. When none opens it, serves it on 127.0.0.1 until Ctrl-C.",
+			"A looprail that does not load prints validate's errors on stderr and exits 2, before anything is written.",
+			"At a terminal, without --raw or --out, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is drawn once updated.",
+		}},
+		{name: "doctor", args: "[looprail]", summary: "Check the harnesses a looprail uses", example: "looprail doctor --json .agents/looprails/checks.toml", details: []string{
+			"Validates the looprail, applies any --set, then starts each harness and model it names and checks the model is offered. It runs no step, and exits 1 when a line fails.",
+			"With no looprail, checks the five built-in providers: claude-agent-acp, codex-acp, grok agent stdio, goose acp and pi-acp. A harness not installed is no failure; one that does not start is.",
+			"Also says whether nix and nix-shell are on PATH, which never fails it.",
+			"At a terminal, without --json, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is checked once updated.",
+		}},
+		{name: "migrate", args: "<looprail | folder>", summary: "Update a looprail of an older spec, and the looprails it runs", example: "looprail migrate --write .agents/looprails", details: []string{
+			"With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.",
+			"A file brings the files its looprail steps run, at any depth, each once. A folder brings every .toml and .json file under it with a spec_version, skipping dot folders but .agents.",
+			"--write rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, <file>.<version>.bak, which it names.",
+			"--to picks the spec version to update to, the one this looprail reads by default. --json prints the plan, and what --write did, as JSON.",
+			"validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major.",
+			"A file already at the target prints nothing to do, so a second --write prints only that, and exits 0.",
+		}},
+		{name: "spec", args: "[page]", summary: "Print the looprail file format", example: "looprail spec kinds/api", details: []string{
+			"With no page, the index, which names every page; with a page, such as kinds/api, that page; with --all, every page as one document.",
+			"A page that does not exist exits 2, naming the pages. --json prints the format as a JSON Schema instead.",
+			"The MCP tool get_looprail_file_spec serves the same pages.",
+		}},
 	}},
 	{"Setup", []command{
-		{"install", "", "Add the skill and MCP server to your agents",
-			"Registers looprail mcp for Claude Code, Codex, Grok, goose and pi, in the project or, with --global, in your home. For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json."},
-		{"mcp", "", "Serve the MCP tools on stdin and stdout", "Each run is a child looprail run --std."},
-		{"statusline", "", "Print the active runs for Claude Code's status line",
-			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs: with one, its looprail, steps done, the step running with its model and elapsed time, and its tokens; with several, each one's steps done; with none, nothing. It reads only the run folders, and on any error prints nothing and exits 0. looprail install sets it as the status line when none is set."},
-		{"hook post-tool-use", "", "Show a run's progress after a looprail tool call in Claude Code",
-			"A Claude Code PostToolUse hook for start_looprail, get_looprail_status and provide_looprail_input. Reads the hook's JSON on stdin and prints a systemMessage with the run's state and a short line per step (status, name, elapsed time, model), or a line per active run when the call named none. On any error it prints nothing and exits 0. looprail install adds it to Claude Code's settings."},
-		{"telemetry", "<off|on|status|show>", "Turn anonymous usage data off or on, or see what it sends",
-			"off turns telemetry off in ~/.looprail/telemetry/config.json until on turns it back on; each prints the resulting state, and on says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or DO_NOT_TRACK=1, still keeps it off. status prints whether it is on, which switch decided that, and the install's ID. show prints the queued events exactly as they would be sent."},
-		{"notify", "<on [events] | off | detail on|off | status | test>", "Turn desktop notifications off or on, or see where they go",
-			"A run notifies the desktop when it needs a person, fails or ends, on Linux over the freedesktop notification server, and on by default. on turns them on in ~/.looprail/notify/config.json, with the events a list names (event keys, the groups needs-input, error and done, default, all and -key), or the default ones; off turns them off. detail on adds the first line of a question or an error to each notification, and detail off takes it away again. status prints whether they are on, which switch decided that (default, config, LOOPRAIL_NOTIFY or test_binary), the events, detail, and the notification server found; --json prints it as JSON. test sends one sample notification, or says why it could not. run --notify and --no-notify, and LOOPRAIL_NOTIFY, win over the file."},
-		{"version", "", "Print the version", ""},
+		{name: "install", summary: "Add the skill and MCP server to your agents", example: "looprail install --global", details: []string{
+			"Registers looprail mcp for Claude Code, Codex, Grok, goose and pi, in the project or, with --global, in your home.",
+			"For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.",
+		}},
+		{name: "mcp", summary: "Serve the MCP tools on stdin and stdout", example: "looprail mcp --kind-limit agent=4", details: []string{
+			"Each run is a child looprail run --std.",
+		}},
+		{name: "statusline", summary: "Print the active runs for Claude Code's status line", example: "looprail statusline", details: []string{
+			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs.",
+			"With one, the line shows its looprail, steps done, the step running with its model and elapsed time, and its tokens; with several, each one's steps done; with none, nothing.",
+			"It reads only the run folders, and on any error prints nothing and exits 0.",
+			"looprail install sets it as the status line when none is set.",
+		}},
+		{name: "hook post-tool-use", summary: "Show a run's progress after a looprail tool call in Claude Code", example: "looprail hook post-tool-use", details: []string{
+			"A Claude Code PostToolUse hook for start_looprail, get_looprail_status and provide_looprail_input.",
+			"Reads the hook's JSON on stdin and prints a systemMessage with the run's state and a short line per step (status, name, elapsed time, model), or a line per active run when the call named none.",
+			"On any error it prints nothing and exits 0.",
+			"looprail install adds it to Claude Code's settings.",
+		}},
+		{name: "telemetry", args: "<off|on|status|show>", summary: "Turn anonymous usage data off or on, or see what it sends", example: "looprail telemetry status", details: []string{
+			"off turns telemetry off in ~/.looprail/telemetry/config.json until on turns it back on, and each prints the resulting state.",
+			"on says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or DO_NOT_TRACK=1, still keeps it off.",
+			"status prints whether it is on, which switch decided that, and the install's ID.",
+			"show prints the queued events exactly as they would be sent.",
+		}},
+		{name: "notify", args: "<on [events] | off | detail on|off | status | test>", summary: "Turn desktop notifications off or on, or see where they go", example: "looprail notify on needs-input,error", details: []string{
+			"A run notifies the desktop when it needs a person, fails or ends, on Linux over the freedesktop notification server, and on by default.",
+			"on turns them on in ~/.looprail/notify/config.json, with the events a list names, or the default ones; off turns them off.",
+			"detail on adds the first line of a question or an error to each notification, and detail off takes it away again.",
+			"status prints whether they are on, which switch decided that (default, config, LOOPRAIL_NOTIFY or test_binary), the events, detail, and the notification server found; --json prints it as JSON.",
+			"test sends one sample notification, or says why it could not.",
+			"run --notify and --no-notify, and LOOPRAIL_NOTIFY, win over the file.",
+		}},
+		{name: "version", summary: "Print the version", example: "looprail version", details: []string{
+			"Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.0.0).",
+			"A release's version is YYYY.M.D+<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+<short commit>.",
+			"An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.",
+		}},
 	}},
 }
 
@@ -152,10 +248,13 @@ func printCommandHelp(w io.Writer, name string, fs *flag.FlagSet) {
 	s := stylesFor(w)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s  %s\n", s.title.Render("looprail "+c.name), c.summary)
-	if c.about != "" {
-		fmt.Fprintf(&b, "\n%s\n", wrap(s, c.about))
+	for _, d := range c.details {
+		fmt.Fprintf(&b, "\n%s\n", wrap(s, d))
 	}
 	fmt.Fprintf(&b, "\n%s %s\n", s.heading.Render("Usage:"), usageLine(c, fs != nil && hasFlags(fs), s.faint))
+	if c.example != "" {
+		fmt.Fprintf(&b, "%s %s\n", s.heading.Render("Example:"), c.example)
+	}
 	if fs != nil && hasFlags(fs) {
 		fmt.Fprintf(&b, "\n%s\n", s.heading.Render("Flags"))
 		writeFlags(&b, s, fs)

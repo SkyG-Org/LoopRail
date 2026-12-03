@@ -280,5 +280,7 @@ No 0.x file loads: each fails on `spec_version`, pointing to the migration guide
 
 ## Migration
 
-Move each declaration's type and bounds into `schema`, by the guide's table: `int` is `integer`, `float` is `number`, `bool` is `boolean`, `list` is `array`, an `enum` is a `string` with `enum`, `min_length` is `minLength`, `min` and `max` are `minimum` and `maximum`, and `items` becomes an `object` schema whose fields are `properties` and `required`. Give each inline agent a name: an `[agents.<name>]` table with `lifetime = "step"` and one `llm` row holding its `provider`, `command` and `model`, and `agent = { name = "<name>" }` where it stood. Move each llm row of a removed provider to `pi`, `goose` or a `[harnesses]` table, and drop `endpoint` and `auth_env`. Set `spec_version` to 1.0.0. The full steps are in the [migration guide to 1.0.0](#migrating-to-100).
+Move each declaration's type and bounds into `schema`, by the guide's table. `int` is `integer`, `float` is `number`, `bool` is `boolean`, `list` is `array`, and an `enum` is a `string` with `enum`. `min_length` is `minLength`, `min` and `max` are `minimum` and `maximum`, and `items` becomes an `object` schema whose fields are `properties` and `required`.
+
+Give each inline agent a name: an `[agents.<name>]` table with `lifetime = "step"` and one `llm` row holding its `provider`, `command` and `model`, and `agent = { name = "<name>" }` where it stood. Move each llm row of a removed provider to `pi`, `goose` or a `[harnesses]` table, and drop `endpoint` and `auth_env`. Set `spec_version` to 1.0.0. The full steps are in the [migration guide to 1.0.0](#migrating-to-100).
 

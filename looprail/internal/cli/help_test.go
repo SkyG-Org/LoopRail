@@ -28,6 +28,23 @@ func TestHelpCoversEveryCommand(t *testing.T) {
 	}
 }
 
+func TestHelpPrintsTheDetailsAndTheExample(t *testing.T) {
+	c, _ := findCommand("run")
+	code, out, _ := runCLI(t, "help", "run")
+	if code != 0 {
+		t.Fatalf("help run: exit %d", code)
+	}
+	flat := strings.Join(strings.Fields(out), "")
+	for _, d := range c.details {
+		if !strings.Contains(flat, strings.Join(strings.Fields(d), "")) {
+			t.Errorf("help run has no %q:\n%s", d, out)
+		}
+	}
+	if !strings.Contains(out, c.example) {
+		t.Errorf("help run has no example %q:\n%s", c.example, out)
+	}
+}
+
 func TestEveryCommandIsInTheHelp(t *testing.T) {
 	for _, name := range []string{"run", "doctor", "validate", "render", "list", "status", "runs", "mcp", "install", "statusline", "spec", "version"} {
 		if _, ok := findCommand(name); !ok {

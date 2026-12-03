@@ -66,7 +66,7 @@ func Migrations() ([]Migration, error) {
 func MigrationPage(to string) string { return "migrations/" + to }
 
 // SpecPage is one page of the looprail file format. Name is what `looprail
-// spec <name>` takes, and Path where the page is in docs/spec of the repo.
+// spec <name>` takes, and Path where the page is in docs/LRPS of the repo.
 type SpecPage struct {
 	Name    string
 	Path    string

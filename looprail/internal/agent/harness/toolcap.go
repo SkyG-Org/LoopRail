@@ -14,7 +14,7 @@ const grokToolCap = 6000 * time.Second
 // when it can or the harness has none. Only grok has one: claude-agent-acp's
 // idle cap is turned off by Start, and codex-acp's servers go to Codex with
 // a cap of a week, as "A tool call that waits for a person" in
-// docs/agent-setup.md says.
+// docs/guide/agent-setup.md says.
 func ToolCallCap(command []string) time.Duration {
 	if len(command) > 0 && filepath.Base(command[0]) == "grok" {
 		return grokToolCap
