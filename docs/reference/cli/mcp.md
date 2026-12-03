@@ -11,6 +11,7 @@ looprail mcp [flags]
 ## Details
 
 - Each run is a child looprail run `--std`.
+- When a newer looprail release is out, the first start_looprail or get_looprail_status answer of a session says so under ## Show the user.
 
 ## Arguments
 

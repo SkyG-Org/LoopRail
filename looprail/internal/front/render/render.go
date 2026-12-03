@@ -20,12 +20,14 @@ func HTML(f *spec.File) ([]byte, error) {
 }
 
 // Live renders the page of a live run: the run bar and the requests, and
-// no looprail. Its scripts draw the looprail from the run's design event,
+// no looprail. With updateURL, the version links "update available" to it. Its scripts draw the looprail from the run's design event,
 // follow the run's events from the address events beside the page, and
 // hand what a person does to reply and read what the events point to from
 // content.
-func Live() ([]byte, error) {
-	return execute(newLiveDoc())
+func Live(updateURL string) ([]byte, error) {
+	d := newLiveDoc()
+	d.UpdateURL = updateURL
+	return execute(d)
 }
 
 // Folder renders the files of the folder at path as one page. A looprail

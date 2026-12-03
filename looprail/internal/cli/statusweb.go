@@ -60,7 +60,7 @@ func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, h webHoo
 			}
 			w.Sync()
 		}
-		if err := w.Begin(web.Page{}); err != nil {
+		if err := w.Begin(web.Page{UpdateURL: updateURL()}); err != nil {
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
 		}

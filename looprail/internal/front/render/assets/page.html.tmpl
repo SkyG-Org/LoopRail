@@ -27,7 +27,7 @@
 <symbol id="icon-mcp" viewBox="0 0 16 16"><path d="M5.5 2v3M10.5 2v3M4 5h8v2.5a4 4 0 0 1-8 0zM8 11.5v3"/></symbol>
 <symbol id="icon-looprail" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 9-3M12.5 2v3h-3M13 8a5 5 0 0 1-9 3M3.5 14v-3h3"/></symbol>
 </svg>
-<div class="build-version" data-el="version">looprail {{ .Version }}</div>
+<div class="build-version" data-el="version">looprail {{ .Version }}{{ with .UpdateURL }} · <a class="build-update" href="{{ . }}" target="_blank" rel="noopener">update available</a>{{ end }}</div>
 <header class="top" data-el="header">
 {{- with .Folder }}
 <div class="title" data-view="index">

@@ -208,6 +208,7 @@ A `decision-model` step runs on no harness: looprail calls the decision model's 
 - A step's line names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias. One line per named agent then gives each row's result.
 - It warns of deprecated fields as `validate` does, and a warning never fails it. With no looprail, it reads the project's `.agents/looprails`.
 - Without `--json`, it can print the [telemetry notice](../reference/telemetry.md#the-first-run-notice) on stderr.
+- It says whether a newer looprail release is out once the [update check](looprail-install.md#knowing-a-newer-release-is-out) knows. That never fails it.
 
 `--json` prints the same checks as one object:
 
@@ -217,6 +218,7 @@ A `decision-model` step runs on no harness: looprail calls the decision model's 
 - Its `llm` lists every row, `--set` applied: `index`, `provider`, `model`, `pinned`, `command` (the harness it resolves to), `config`, `checked`, `ok`, `error` and `note`.
 - A row has `ok` only when `checked` is true. A row `--set @<name> llm=<index>` leaves out has no `ok` and no `error`, and its `note` names the pin.
 - `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
+- `latest` is the latest release the update check knows, and `outdated` whether this build is older. Both are left out until a check has answered.
 - `providers` lists each decision-model preset with `name`, `implemented`, `env`, the variable of its key, `key_set` and, when the key is not set, `note`.
 - A decision-model step has `env`, the key variables of its rows, and once a row has its key, `provider` and `model` of the first such row.
 

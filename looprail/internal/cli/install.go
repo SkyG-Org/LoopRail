@@ -9,6 +9,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
 
 func installCmd(args []string, stdout, stderr io.Writer) int {
@@ -52,6 +53,7 @@ func runInstall(args []string, stdout, stderr io.Writer, global, project []strin
 	if *asGlobal {
 		command = global
 	}
+	update.Start()
 	r := install.Install(install.Options{Dir: abs, Home: home, Global: *asGlobal, Path: os.Getenv("PATH"), Getenv: os.Getenv, Command: command})
 	telemetry.Record(installEvent(r))
 	if *asJSON {
@@ -63,6 +65,7 @@ func runInstall(args []string, stdout, stderr io.Writer, global, project []strin
 		if telemetry.Status().On {
 			fmt.Fprint(stderr, telemetry.NoticeText())
 		}
+		update.Notice(stderr)
 	}
 	if r.Failed() {
 		return 1

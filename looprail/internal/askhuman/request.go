@@ -63,7 +63,8 @@ func (r Request) EffectiveKind() Kind {
 	return r.Kind
 }
 
-// Check says what is wrong with the request, or nil when it can be asked.
+// Check says what is wrong with the request, or nil when it can be asked. It
+// parses a form's schema once, and checks the default against it.
 func (r Request) Check() error {
 	kind := r.EffectiveKind()
 	if !validKind(kind) {
@@ -75,14 +76,15 @@ func (r Request) Check() error {
 	if err := r.checkOptions(kind); err != nil {
 		return err
 	}
-	if err := r.checkSchema(kind); err != nil {
+	form, err := r.checkSchema(kind)
+	if err != nil {
 		return err
 	}
 	if err := r.checkAttachments(); err != nil {
 		return err
 	}
 	if r.Default != nil {
-		if err := r.checkDefault(); err != nil {
+		if err := r.checkDefault(form); err != nil {
 			return fmt.Errorf("the default does not fit a %s question: %w", kind, err)
 		}
 	}
@@ -116,18 +118,19 @@ func (r Request) checkOptions(kind Kind) error {
 	return nil
 }
 
-func (r Request) checkSchema(kind Kind) error {
+// checkSchema checks that only a form has a schema, and returns a form's
+// schema parsed.
+func (r Request) checkSchema(kind Kind) (*Form, error) {
 	if kind != KindForm {
 		if len(r.Schema) > 0 {
-			return fmt.Errorf("a %s question takes no schema; only form does", kind)
+			return nil, fmt.Errorf("a %s question takes no schema; only form does", kind)
 		}
-		return nil
+		return nil, nil
 	}
 	if len(r.Schema) == 0 {
-		return errors.New("a form question needs a schema")
+		return nil, errors.New("a form question needs a schema")
 	}
-	_, err := ParseForm(r.Schema)
-	return err
+	return ParseForm(r.Schema)
 }
 
 func (r Request) checkAttachments() error {

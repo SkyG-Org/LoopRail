@@ -13,12 +13,13 @@ var abc = []Option{{ID: "a", Label: "Alpha", Description: "the first"}, {ID: "b"
 const formSchema = `{
 	"type": "object",
 	"properties": {
-		"name": {"type": "string", "title": "Name", "minLength": 1},
+		"name": {"type": "string", "title": "Name", "description": "Your full name", "minLength": 1},
 		"age": {"type": "integer", "minimum": 0, "default": 30},
 		"ratio": {"type": "number", "exclusiveMaximum": 1},
 		"ok": {"type": "boolean"},
 		"color": {"type": "string", "enum": ["red", "blue"]},
-		"tags": {"type": "array", "items": {"type": "string", "enum": ["x", "y"]}, "uniqueItems": true}
+		"tags": {"type": "array", "items": {"type": "string", "enum": ["x", "y"]}, "uniqueItems": true},
+		"code": {"type": "string", "pattern": "^[A-Z]+$"}
 	},
 	"required": ["name", "age"]
 }`
@@ -79,6 +80,8 @@ func TestValue(t *testing.T) {
 	form := Request{Prompt: "Fill", Kind: KindForm, Schema: json.RawMessage(formSchema)}
 	formDefault := form
 	formDefault.Default = map[string]any{"name": "Ann", "age": 30.0}
+	textDefault := Request{Prompt: "Why?", Default: "because"}
+	optional := Request{Prompt: "Fill", Kind: KindForm, Schema: json.RawMessage(`{"type":"object","properties":{"note":{"type":"string"}}}`)}
 	cases := []struct {
 		name  string
 		req   Request
@@ -110,21 +113,42 @@ func TestValue(t *testing.T) {
 		{"multi repeated", multi, Answer{Values: []any{"a", "a"}}, nil, "given twice", ""},
 		{"multi unknown", multi, Answer{Text: "a,z"}, nil, `"z" is not an option`, ""},
 		{"form values", form, Answer{Values: map[string]any{"name": "Ann", "age": 4.0, "tags": []any{"x"}}},
-			map[string]any{"name": "Ann", "age": 4.0, "tags": []any{"x"}}, "", ""},
+			map[string]any{"name": "Ann", "age": int64(4), "tags": []any{"x"}}, "", ""},
 		{"form typed text", form, Answer{Values: map[string]any{"name": "Ann", "age": "4", "ok": "yes", "ratio": "0.5", "tags": "x, y", "color": "blue"}},
 			map[string]any{"name": "Ann", "age": int64(4), "ok": true, "ratio": 0.5, "tags": []any{"x", "y"}, "color": "blue"}, "", ""},
 		{"form blank optional", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "ratio": ""}},
-			map[string]any{"name": "Ann", "age": 1.0}, "", ""},
-		{"form as text", form, Answer{Text: `{"name":"Ann","age":2}`}, map[string]any{"name": "Ann", "age": 2.0}, "", ""},
+			map[string]any{"name": "Ann", "age": int64(1)}, "", ""},
+		{"form as text", form, Answer{Text: `{"name":"Ann","age":2}`}, map[string]any{"name": "Ann", "age": int64(2)}, "", ""},
 		{"form missing required", form, Answer{Values: map[string]any{"name": "Ann"}}, nil, "is required", "age"},
-		{"form below minimum", form, Answer{Values: map[string]any{"name": "Ann", "age": -1.0}}, nil, "at least 0", "age"},
+		{"form below minimum", form, Answer{Values: map[string]any{"name": "Ann", "age": -1.0}}, nil, "-1 is below minimum 0", "age"},
 		{"form not a number", form, Answer{Values: map[string]any{"name": "Ann", "age": "old"}}, nil, "not a whole number", "age"},
-		{"form bad enum", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "color": "green"}}, nil, "one of red, blue", "color"},
-		{"form bad item", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "tags": []any{"z"}}}, nil, "not one of x, y", "tags"},
-		{"form repeated item", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "tags": []any{"x", "x"}}}, nil, "each once", "tags"},
+		{"form bad enum", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "color": "green"}}, nil, `"green" is not one of "red", "blue"`, "color"},
+		{"form bad item", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "tags": []any{"z"}}}, nil, `"z" is not one of "x", "y"`, "tags"},
+		{"form repeated item", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "tags": []any{"x", "x"}}}, nil, "items 0 and 1 are equal", "tags"},
 		{"form unknown field", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "zip": "1"}}, nil, "not a field", "zip"},
 		{"form not an object", form, Answer{Text: "hello"}, nil, "JSON object", ""},
-		{"form default", formDefault, Answer{}, map[string]any{"name": "Ann", "age": 30.0}, "", ""},
+		{"form default", formDefault, Answer{}, map[string]any{"name": "Ann", "age": int64(30)}, "", ""},
+		{"text blank values", text, Answer{Values: ""}, nil, "empty", ""},
+		{"text spaces values", text, Answer{Values: "  "}, nil, "empty", ""},
+		{"text blank values default", textDefault, Answer{Values: ""}, "because", "", ""},
+		{"text spaces values default", textDefault, Answer{Values: "  "}, "because", "", ""},
+		{"confirm blank values default", confirmDefault, Answer{Values: " "}, false, "", ""},
+		{"choice blank values", choice, Answer{Values: ""}, nil, "empty", ""},
+		{"form blank optional enum", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "color": ""}},
+			map[string]any{"name": "Ann", "age": int64(1)}, "", ""},
+		{"form blank optional pattern", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "code": " "}},
+			map[string]any{"name": "Ann", "age": int64(1)}, "", ""},
+		{"form blank optional of each type", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "ratio": " ", "ok": "", "tags": "\n"}},
+			map[string]any{"name": "Ann", "age": int64(1)}, "", ""},
+		{"form bad pattern", form, Answer{Values: map[string]any{"name": "Ann", "age": 1.0, "code": "ab"}}, nil, "does not match pattern", "code"},
+		{"form blank required string", form, Answer{Values: map[string]any{"name": "", "age": 1.0}}, nil, "is required", "name"},
+		{"form blank required integer", form, Answer{Values: map[string]any{"name": "Ann", "age": " "}}, nil, "is required", "age"},
+		{"form empty object default", formDefault, Answer{Values: map[string]any{}}, map[string]any{"name": "Ann", "age": int64(30)}, "", ""},
+		{"form blank fields default", formDefault, Answer{Values: map[string]any{"color": "", "name": " "}}, map[string]any{"name": "Ann", "age": int64(30)}, "", ""},
+		{"form empty text default", formDefault, Answer{Text: "{}"}, map[string]any{"name": "Ann", "age": int64(30)}, "", ""},
+		{"form empty object required", form, Answer{Values: map[string]any{}}, nil, "is required", "name"},
+		{"form empty object optional", optional, Answer{Values: map[string]any{}}, map[string]any{}, "", ""},
+		{"form blank fields optional", optional, Answer{Values: map[string]any{"note": ""}}, map[string]any{}, "", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

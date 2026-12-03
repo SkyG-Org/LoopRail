@@ -58,11 +58,14 @@ func (k *kindCount) Icon() string { return iconOfClass(k.Class) }
 
 type doc struct {
 	Version string
-	CSS     template.CSS
-	JS      template.JS
-	Title   string
-	Folder  *folder
-	Views   []*view
+	// UpdateURL is the newer release the live page links "update
+	// available" to. A static page never has one, so it stays the same.
+	UpdateURL string
+	CSS       template.CSS
+	JS        template.JS
+	Title     string
+	Folder    *folder
+	Views     []*view
 	// Live is set on the page looprail run --web serves, which adds LiveCSS
 	// and LiveJS to follow the run and answer what it asks.
 	Live    bool

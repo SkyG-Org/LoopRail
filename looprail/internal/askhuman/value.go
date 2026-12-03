@@ -19,50 +19,72 @@ type Answer struct {
 
 var errEmpty = errors.New("the answer is empty")
 
+// empty reports an answer with nothing in it: no action, no text and no
+// values, or values that are blank text. An empty list or object is not
+// empty here: it is a multi_choice answer that picks none, or a form's.
 func (a Answer) empty() bool {
-	return strings.TrimSpace(a.Action) == "" && strings.TrimSpace(a.Text) == "" && a.Values == nil
+	return strings.TrimSpace(a.Action) == "" && strings.TrimSpace(a.Text) == "" && (a.Values == nil || blankText(a.Values))
 }
 
 // Value turns an answer into the value of the question's kind: a string for
 // text, a boolean for confirm, an option id for choice, a list of distinct
 // option ids for multi_choice and an object the schema accepts for form. An
-// empty answer is the request's default, when it has one. A problem with a
-// form's field is a *FieldError.
+// empty answer, with no action, no text and no values or values that are
+// blank text, is the request's default when it has one. So is a form's
+// object with no field left once its blank fields are left out. A problem
+// with a form's field is a *FieldError.
 func (r Request) Value(a Answer) (any, error) {
-	if a.empty() {
-		if r.Default == nil {
-			return nil, errEmpty
-		}
-		return r.shape(r.Default)
+	empty := a.empty()
+	if empty && r.Default == nil {
+		return nil, errEmpty
+	}
+	form, err := r.form()
+	if err != nil {
+		return nil, err
+	}
+	if empty {
+		return r.shape(form, r.Default)
 	}
 	switch r.EffectiveKind() {
 	case KindText:
-		return r.shape(firstText(a.Text, a.Action, a.Values))
+		return r.shape(form, firstText(a.Text, a.Action, a.Values))
 	case KindConfirm, KindChoice:
 		if a.Values != nil {
-			return r.shape(a.Values)
+			return r.shape(form, a.Values)
 		}
-		return r.shape(firstText(a.Action, a.Text, nil))
+		return r.shape(form, firstText(a.Action, a.Text, nil))
 	case KindMultiChoice:
 		if a.Values != nil {
-			return r.shape(a.Values)
+			return r.shape(form, a.Values)
 		}
 		list, ok := splitList(firstText(a.Text, a.Action, nil).(string))
 		if !ok {
 			return nil, errors.New("answer with option ids separated by commas, or a JSON list of them")
 		}
-		return r.shape(list)
+		return r.shape(form, list)
 	case KindForm:
-		if a.Values != nil {
-			return r.shape(a.Values)
+		v := a.Values
+		if v == nil {
+			var obj map[string]any
+			if err := json.Unmarshal([]byte(a.Text), &obj); err != nil || obj == nil {
+				return nil, errors.New("answer a form with a JSON object of its fields")
+			}
+			v = obj
 		}
-		var obj map[string]any
-		if err := json.Unmarshal([]byte(a.Text), &obj); err != nil || obj == nil {
-			return nil, errors.New("answer a form with a JSON object of its fields")
+		if obj, ok := v.(map[string]any); ok && r.Default != nil && blankForm(obj) {
+			v = r.Default
 		}
-		return r.shape(obj)
+		return r.shape(form, v)
 	}
 	return nil, fmt.Errorf("kind %q is not one of %s", r.Kind, kindList())
+}
+
+// form is the parsed schema of a form question, and nil for another kind.
+func (r Request) form() (*Form, error) {
+	if r.EffectiveKind() != KindForm {
+		return nil, nil
+	}
+	return ParseForm(r.Schema)
 }
 
 // firstText is the first of the texts that is not blank, or values when it is
@@ -80,8 +102,8 @@ func firstText(a, b string, values any) any {
 }
 
 // shape checks a value against the question's kind and returns it as the
-// answer holds it.
-func (r Request) shape(v any) (any, error) {
+// answer holds it. form is the parsed schema of a form question.
+func (r Request) shape(form *Form, v any) (any, error) {
 	switch r.EffectiveKind() {
 	case KindText:
 		s, ok := v.(string)
@@ -96,7 +118,7 @@ func (r Request) shape(v any) (any, error) {
 	case KindMultiChoice:
 		return r.multiValue(v)
 	case KindForm:
-		return r.formValue(v)
+		return formValue(form, v)
 	}
 	return nil, fmt.Errorf("kind %q is not one of %s", r.Kind, kindList())
 }
@@ -155,23 +177,20 @@ func (r Request) multiValue(v any) (any, error) {
 	return ids, nil
 }
 
-func (r Request) formValue(v any) (any, error) {
+func formValue(form *Form, v any) (any, error) {
 	obj, ok := v.(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("%s is not an object of the form's fields", jsonText(v))
-	}
-	form, err := ParseForm(r.Schema)
-	if err != nil {
-		return nil, err
 	}
 	return form.Value(obj)
 }
 
 // checkDefault checks the request's default as shape does an answer, so an
 // empty answer, which Value turns into the default, always fits: a form's
-// default holds every required field.
-func (r Request) checkDefault() error {
-	_, err := r.shape(r.Default)
+// default holds every required field. form is the parsed schema of a form
+// question.
+func (r Request) checkDefault(form *Form) error {
+	_, err := r.shape(form, r.Default)
 	return err
 }
 

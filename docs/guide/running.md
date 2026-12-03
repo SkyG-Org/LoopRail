@@ -89,7 +89,7 @@ A new run in the terminal UI or on the page, unless it is [unattended](run-contr
 
 `run --tui` starts the runner and attaches the terminal UI to it, and so does `run` with no mode flag where it asks for none, as [Ways to run one](#ways-to-run-one) says. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise. `looprail status <run-id>` at a terminal opens the same UI on a run that exists, such as one `run --std`, `run --detach` or `looprail mcp` started.
 
-The checks that come before the run stay in `run` itself, as with `--std`: the pick of a looprail when a name matches two, the [telemetry](../reference/telemetry.md) notice, and the refusal away from a terminal.
+The checks that come before the run stay in `run` itself, as with `--std`: the pick of a looprail when a name matches two, the [telemetry](../reference/telemetry.md) notice, the [update notice](looprail-install.md#knowing-a-newer-release-is-out), and the refusal away from a terminal. The header shows "update available" beside the version when a newer release is out.
 
 - What the run waits for opens in a box above the footer, and takes the keys by itself. Its border is bright while it has the keys. The tab line counts what waits, as `● 2 need you`, and Ctrl-N shows the next.
 - The box holds the offer to [update an older file](#updating-an-older-file), then the [confirmation](#confirming-a-new-run) of a new run. It also holds the form of each [static input](glossary.md#static-input) that is missing or wrong, a step's question, a failed step's question, and whether to continue from a [checkpoint](glossary.md#checkpoint).
@@ -274,6 +274,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 
 - How an agent finds, starts, watches, answers and resumes runs is the MCP guide, which the tool `get_looprail_guide` returns.
 - Every tool, with its arguments and its answer, is in the [MCP reference](../reference/mcp/README.md).
+- When a newer looprail release is out, the first `start_looprail` or `get_looprail_status` answer of a session says so, as [Knowing a newer release is out](looprail-install.md#knowing-a-newer-release-is-out) says.
 
 ## Desktop notifications
 

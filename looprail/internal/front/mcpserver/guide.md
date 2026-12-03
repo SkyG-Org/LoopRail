@@ -87,6 +87,7 @@ Leave `run_id` out for one line per run. The list holds every run the server own
 The full status has these parts, in this order:
 
 - `## Show the user`: the state line, the steps table and the `Tokens spent:` line. Once the run ended, the run's outputs follow the steps table, by name with each value whole, and in the JSON block they are `outputs`. This is what the user sees from you after each call.
+  - Once a session, when a newer looprail release is out, a line before the state line says so, with the release and how to install it. Show it to the user as it is: you cannot update looprail yourself.
 - `## Waiting on you`, only when the run asks for something: each pending request and the call that answers it.
 - `## Details`: the run folder, the last event, the exit code, errors and the last output.
 - `## Next`: the one thing to do now, with a call ready to copy, such as the `get_looprail_status` call that waits while the run goes. After a short `detail` or a `since` answer, the call keeps that view and waits for a step.

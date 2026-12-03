@@ -13,8 +13,8 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
 
 var version = "dev"
@@ -24,6 +24,7 @@ func SetVersion(v string) {
 	version = v
 	render.Version = v
 	telemetry.SetVersion(v)
+	update.SetVersion(v)
 }
 
 // The command names telemetry records for no argument and for a word that
@@ -36,7 +37,9 @@ const (
 // quietCommands start no sender and record nothing. Claude Code runs hook
 // and statusline every few seconds, telemetry show must not change the
 // queue it prints, and the operator's tool server and an agent step's state
-// and ask tool servers write nothing but MCP.
+// and ask tool servers write nothing but MCP. None of them starts the update
+// check either: only run at a terminal or with --web, doctor, install and
+// mcp do.
 var quietCommands = []string{"hook", "statusline", "telemetry", operator.ToolsCommand, kinds.StateToolsCommand, kinds.AskToolsCommand}
 
 // quiet says whether the command a flag set or argument names is one of
@@ -138,8 +141,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	case kinds.StateToolsCommand:
 		return stateToolsCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "version":
-		fmt.Fprintf(stdout, "%s (spec %s)\n", version, spec.Version)
-		return 0
+		return versionCmd(ctx, args[1:], stdout, stderr)
 	case "help":
 		return helpCmd(ctx, args[1:], stdout, stderr)
 	case "-h", "-help", "--help":

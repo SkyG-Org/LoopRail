@@ -12,6 +12,7 @@ looprail install [flags]
 
 - Registers looprail mcp for Claude Code, Codex, Grok, goose and pi, in the project or, with `--global`, in your home.
 - For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.
+- At a terminal, without `--json`, it says on stderr when a newer looprail release is out, at most once a day.
 
 ## Arguments
 

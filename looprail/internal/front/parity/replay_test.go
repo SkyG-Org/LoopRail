@@ -679,7 +679,7 @@ var screenReaders = map[string]func(rows []string) []string{
 func pageFacts(t *testing.T, dir string, els []element) shown {
 	t.Helper()
 	snapshot, records := served(t, dir)
-	page, err := render.Live()
+	page, err := render.Live("")
 	if err != nil {
 		t.Fatal(err)
 	}

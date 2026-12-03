@@ -230,7 +230,11 @@ var commandDetails = map[string]commandDetail{
 		},
 		output: outputOf[notifyStatus],
 	},
-	"version": {exits: []exitCode{{0, "Printed."}}},
+	"version": {exits: []exitCode{
+		{versionCurrent, "Printed; with --check, this build is the latest release or newer, or no release build."},
+		{versionOutdated, "With --check, a newer release is out."},
+		{versionUncheckable, "The invocation was wrong, or --check could not reach GitHub or read its answer."},
+	}},
 }
 
 // The JSON help --json prints, which HelpDocument returns. Fields are only
@@ -385,9 +389,6 @@ func (*flagSink) Write(p []byte) (int, error) { return len(p), nil }
 // or nil for a command with none. It runs the command with --help, which
 // every command stops at before it does anything.
 func commandFlags(ctx context.Context, name string) *flag.FlagSet {
-	if name == "version" {
-		return nil
-	}
 	sink := &flagSink{}
 	dispatch(ctx, append(strings.Fields(name), "--help"), strings.NewReader(""), io.Discard, sink, &telemetry.CommandEvent{})
 	return sink.fs

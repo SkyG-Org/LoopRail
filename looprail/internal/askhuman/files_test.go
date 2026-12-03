@@ -90,6 +90,11 @@ func TestStoreUpload(t *testing.T) {
 		{`a/b\c.txt`, "c.txt"},
 		{"c.txt", "c-1.txt"},
 		{"..", "upload"},
+		// The last 200 bytes start with a dot, which is trimmed after the cut.
+		{strings.Repeat("a", 50) + "." + strings.Repeat("b", 199), strings.Repeat("b", 199)},
+		// The last 200 bytes are all dots, so safeName gives "upload", which
+		// ".." already took.
+		{"a" + strings.Repeat(".", 200), "upload-1"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
