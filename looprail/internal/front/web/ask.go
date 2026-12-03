@@ -111,9 +111,6 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 		respond(rw, http.StatusBadRequest, reply{Error: "the values are not JSON"})
 		return
 	}
-	if s, ok := given.(string); ok && strings.TrimSpace(s) == "" {
-		given = nil
-	}
 	value, err := req.question.Value(askhuman.Answer{Values: given})
 	if err != nil {
 		var fe *askhuman.FieldError

@@ -19,7 +19,7 @@ Every [`agent`](../LRPS/kinds/agent.md) and [`agent-gate`](../LRPS/kinds/agent-g
 | `kind` | The shape of the answer, from [the kinds](#the-kinds). Unset, it is `text`. |
 | `options` | The options of a `choice` or `multi_choice` question, each an `id`, with a `label` and a `description` when it helps. Ids are distinct. Other kinds take none. |
 | `schema` | A `form` question's JSON Schema. Other kinds take none. |
-| `default` | The answer an empty reply takes: a whole answer of the kind. |
+| `default` | The answer an empty reply takes: a whole answer of the kind. A reply is empty when it holds nothing or only blank text, or, for a form, when no field is left once blank fields are left out. An empty `multi_choice` list is an answer that picks none. |
 | `attachments` | Files shown with the question, each a `path` and a `label`. [Attachments](#attachments) says which are allowed. |
 
 A call looprail refuses is a tool error and asks nobody: a kind it does not know, a missing or extra `options` or `schema`, a schema outside the form subset, a default that does not fit, or an attachment it will not show.
@@ -35,6 +35,7 @@ A call looprail refuses is a tool error and asks nobody: a kind it does not know
 | `form` | An object the schema accepts | The prompt and the fields, to answer with a JSON object |
 
 - A form's schema is a flat object. Each property has type `string`, `number`, `integer`, `boolean` or `array`, with `title`, `description`, `default`, `enum`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `items`, `minItems`, `maxItems` and `uniqueItems` as its type allows. The top takes `required`, `title`, `description` and `additionalProperties`.
+- A form field left blank, or only spaces, is left out of the answer, whatever its type. A blank required field is refused as required.
 - A front end refuses an answer whose value does not fit, naming the field, and the question goes on waiting. The tool's call ends only with an answer that fits, a decline or the end of the wait.
 - A person may decline any question, which leaves it to the agent.
 
