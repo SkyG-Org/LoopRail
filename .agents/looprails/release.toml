@@ -6,7 +6,7 @@
 # deployed by hand afterwards, from the tag the run hands back.
 [metadata]
 name = "release"
-description = "Releases looprail from main when it changed since the last release: checks main is green and has no release today, syncs and pushes the docs, writes the notes, builds the release package and, once a person approves, publishes the GitHub release looprail-<YYYY.M.D> with the binaries and SHA256SUMS."
+description = "Releases looprail from main when it changed since the last release: checks main is green and has no release today, writes the notes, builds the release package and, once a person approves, publishes the GitHub release looprail-<YYYY.M.D> with the binaries and SHA256SUMS."
 spec_version = "1.0.0"
 
 [config]
@@ -75,29 +75,19 @@ outputs = {
     schema = { type = "string", minLength = 1 }
   },
   commit = {
-    description = "Main's commit before the docs sync, whose checks passed.",
+    description = "Main's commit, whose checks passed.",
     schema = { type = "string", minLength = 1 }
   },
   paths = {
     description = "The paths looprail is built or documented from, separated by spaces.",
     schema = { type = "string", minLength = 1 }
-  },
-  docs = {
-    description = "The one docs-sync item, with the base as since.",
-    schema = {
-      type = "array",
-      items = {
-        type = "object",
-        required = ["since"],
-        properties = { since = { type = "string", minLength = 1 } }
-      }
-    }
   }
 }
 
 [[step.notes]]
 kind = "agent"
 description = "An agent writes the release notes: the features with links to their docs, then the fixes and small changes tied to their issues."
+needs = ["check"]
 agent = { name = "release-notes" }
 brief = "briefs/release-notes.md"
 outputs = {
@@ -110,6 +100,7 @@ outputs = {
 [[step.build]]
 kind = "shell"
 description = "Builds the release package at HEAD and reads the version off a binary, failing unless it is a stable version of HEAD whose date has no release."
+needs = ["check"]
 run = ["looprail-dev release build > $LOOPRAIL_OUTPUTS"]
 outputs = {
   version = {
@@ -146,7 +137,7 @@ outputs = {
 kind = "human"
 description = "Shows a person the version, the commit, the notes and the checksums, and asks whether to publish."
 needs = ["notes", "build"]
-ask = "Publish {{ steps.build.outputs.title }}, version {{ steps.build.outputs.version }}, tagged {{ steps.build.outputs.tag }} on {{ steps.build.outputs.commit }}?\n\n{{ steps.build.outputs.sums }}\n\n{{ steps.notes.outputs.notes }}\n\nAnswer publish to create the GitHub release, marked latest, with the binaries and SHA256SUMS, or stop to publish nothing; the docs commit stays on main either way."
+ask = "Publish {{ steps.build.outputs.title }}, version {{ steps.build.outputs.version }}, tagged {{ steps.build.outputs.tag }} on {{ steps.build.outputs.commit }}?\n\n{{ steps.build.outputs.sums }}\n\n{{ steps.notes.outputs.notes }}\n\nAnswer publish to create the GitHub release, marked latest, with the binaries and SHA256SUMS, or stop to publish nothing."
 choices = ["publish", "stop"]
 
 [[step.publish]]

@@ -202,6 +202,35 @@ def tooling [c: record] {
   }
 }
 
+# The folders whose looprail files the looprails check loads, below the root.
+export const looprail_dirs = [".agents/looprails" "docs/examples"]
+
+# Every *.toml in looprail_dirs and below, relative to TOP, sorted.
+export def looprail-files [top: path] {
+  $looprail_dirs | each {|d| glob ($top | path join $d "**" "*.toml") } | flatten | each {|f| $f | path relative-to $top } | sort
+}
+
+# Runs BIN, a looprail binary, as `looprail validate` on every looprail file
+# in C's root, from the root, where they run and the looprails they nest
+# resolve. Fails naming each file that does not load.
+export def validate-looprails [c: record, bin: path] {
+  cd $c.root
+  let failed = looprail-files $c.root | where {|f|
+    try { logged $c $bin validate $f | ignore; false } catch { true }
+  }
+  if ($failed | is-not-empty) {
+    error make --unspanned { msg: $"These looprail files do not load; run looprail validate on each:\n($failed | str join "\n")" }
+  }
+}
+
+# Builds looprail from the checkout's code, so a change to the format counts,
+# and validates every looprail file with it.
+def looprails [c: record] {
+  let bin = $c.log | path dirname | path join looprail
+  logged $c go build -C ($c.root | path join looprail) -o $bin (go-packages $c.root binary) | ignore
+  validate-looprails $c $bin
+}
+
 # The files only a change to the file format changes, as LRP-0000 defines it:
 # the schema, the since table and the pages of the load-rule groups, each
 # compared by what wording alone cannot change. The rule pages are one set,
@@ -476,6 +505,7 @@ export def registry [] {
     shell: { tier: push, run: {|c| go-tests $c shell } }
     web: { tier: push, run: {|c| go-tests $c web } }
     tooling: { tier: push, run: {|c| tooling $c } }
+    looprails: { tier: push, run: {|c| looprails $c } }
     security: { tier: push, run: {|c| security $c } }
     nix-build: {
       tier: push

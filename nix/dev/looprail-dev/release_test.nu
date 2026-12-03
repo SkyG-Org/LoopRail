@@ -76,7 +76,7 @@ def "test check finds the last release, what changed since it, and stops on a re
   assert equal $found.changed true
   assert equal $found.base $first
   assert equal $found.previous looprail-1
-  assert equal $found.docs [{ since: $first }]
+  assert equal ($found | columns | sort) [base changed paths previous]
   assert equal (release-of $top "" "").previous none
   assert equal (release-of $top HEAD looprail-1).changed false
   assert error { release-of $top nope "" }

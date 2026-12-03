@@ -1,7 +1,7 @@
 #compdef looprail-dev
 
 _looprail_dev_check() {
-  _arguments '--json[write check results as JSON]' '--state[record failures in the looprail state]' '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security)'
+  _arguments '--json[write check results as JSON]' '--state[record failures in the looprail state]' '--staged[check an isolated export of the index]' '1:check:(all list conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling looprails nix-build security)'
 }
 
 _looprail_dev() {

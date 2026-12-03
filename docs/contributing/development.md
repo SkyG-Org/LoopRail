@@ -145,14 +145,15 @@ A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `20
 
 ### Releasing
 
-`.agents/looprails/release.toml` releases looprail from main. Run it in the main checkout, on a clean main, with `gh` logged in. Its shell steps are `looprail-dev release check|docs|build|publish`.
+`.agents/looprails/release.toml` releases looprail from main. Run it in the main checkout, on a clean main, with `gh` logged in. Its shell steps are `looprail-dev release check|build|publish`.
 
 1. `check` fast-forwards main and finds the last release, the newest GitHub release tagged `looprail-*`, or the `since` input. It stops the run when nothing under `release_paths` in `release.nu` changed since it, when today or HEAD's date has a release already, since there is one stable release a day, or when `main-checks` did not pass on HEAD.
-2. `docs` runs docs-sync with that release as `since`, and `commit-docs` commits what it changed and pushes it straight to main.
-3. `notes` has an agent write the notes, `## Features` then `## Fixes and small changes`.
-4. `build` builds `looprail-release` at HEAD, and fails unless a binary prints a stable version of HEAD.
-5. `approve` shows a person the version, the commit, the checksums and the notes. On stop, nothing is published, and the docs commit stays on main.
-6. `publish` creates the GitHub release on HEAD, tagged `looprail-<YYYY.M.D>` and titled `Looprails <YYYY.M.D>`, marked latest, with the binaries and `SHA256SUMS`. Its body opens with `assets/favicon.svg` beside the name, then the notes. A test holds that file equal to the pages' favicon.
+2. Once `check` passes, `notes` has an agent write the notes, `## Features` then `## Fixes and small changes`.
+3. Beside `notes`, `build` builds `looprail-release` at HEAD, and fails unless a binary prints a stable version of HEAD.
+4. `approve` shows a person the version, the commit, the checksums and the notes. On stop, nothing is published.
+5. `publish` creates the GitHub release on HEAD, tagged `looprail-<YYYY.M.D>` and titled `Looprails <YYYY.M.D>`, marked latest, with the binaries and `SHA256SUMS`. Its body opens with `assets/favicon.svg` beside the name, then the notes. A test holds that file equal to the pages' favicon.
+
+The release does not sync the docs. `looprail-dev release docs` commits and pushes what a docs-sync run left changed on main, when you run one by hand.
 
 The run hands back the release's link and its tag. Deploy the site by hand from that tag, as [The website](site.md#deploying-it) says.
 

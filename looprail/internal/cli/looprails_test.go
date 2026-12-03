@@ -13,30 +13,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-// TestRepoLooprails loads every looprail committed in the repo's
-// .agents/looprails from the root, where they are run, with the looprails
-// they nest.
-func TestRepoLooprails(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(root, ".agents", "looprails")
-	files, err := filepath.Glob(filepath.Join(dir, "*.toml"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no looprail files in %s: %v", dir, err)
-	}
-	for _, path := range files {
-		f, err := spec.Load(path)
-		if err != nil {
-			t.Fatalf("%s is not valid:\n%v", path, err)
-		}
-		if err := f.LoadRuns(root); err != nil {
-			t.Fatalf("%s is not valid:\n%v", path, err)
-		}
-	}
-}
-
 func TestChecksLooprail(t *testing.T) {
 	f, err := spec.Load(filepath.Join("..", "..", "..", ".agents", "looprails", "checks.toml"))
 	if err != nil {

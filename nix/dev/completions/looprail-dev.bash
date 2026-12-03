@@ -4,7 +4,7 @@ _looprail_dev() {
     opts="check hook auto-fix lint test gen run demo branch diff merge worktree ticket pr scope wave followup release scratch"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
-      check) opts="list all conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling nix-build security --staged --json --state" ;;
+      check) opts="list all conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling looprails nix-build security --staged --json --state" ;;
       hook) opts="pre-commit pre-push" ;;
       auto-fix) opts="list all go nix go-format tidy toml-format generated nix-format" ;;
       lint) opts="go nix all --watch -w" ;;

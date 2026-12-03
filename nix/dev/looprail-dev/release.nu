@@ -149,7 +149,6 @@ export def release-of [top: path, since: string, tag: string] {
     base: $base
     changed: $changed
     paths: ($release_paths | str join " ")
-    docs: [{ since: $base }]
   }
 }
 
@@ -181,8 +180,7 @@ export def date-free [tags: list, dates: list] {
 # last published looprail release on GitHub, else the first commit. It stops,
 # failing, when nothing under paths changed since the base, when today or
 # HEAD's date has a release already, or when main-checks did not pass on HEAD.
-# Prints {"previous", "base", "paths", "commit", "docs"}: docs holds the one
-# docs-sync item, since the base.
+# Prints {"previous", "base", "paths", "commit"}.
 export def "main release check" [
   since: string = "" # the commit to release from, overriding the last release
 ] {

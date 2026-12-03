@@ -81,57 +81,6 @@ func keepFloats(v any) any {
 	return v
 }
 
-func TestRepoLooprailsMatchTheSchema(t *testing.T) {
-	c := loadSchema(t)
-	cases := []struct {
-		dir, name string
-	}{
-		{filepath.Join("..", "..", "cli", "testdata", "demo"), "demo.toml"},
-		{filepath.Join("..", "..", "cli", "testdata", "demo"), "foreach.toml"},
-		{filepath.Join("..", "..", "cli", "testdata", "demo"), "wave.toml"},
-		{filepath.Join("..", "..", "..", "..", ".agents", "looprails"), "checks.toml"},
-		{filepath.Join("..", "..", "..", "..", "docs", "examples", "tidy"), "tidy.toml"},
-		{filepath.Join("..", "..", "..", "..", "docs", "examples", "implement-review"), "implement-review.toml"},
-		{filepath.Join("..", "..", "..", "..", "docs", "examples", "hello-providers"), "hello-providers.toml"},
-		{filepath.Join("..", "..", "..", "..", "docs", "examples", "hello-providers"), "hello-provider.toml"},
-	}
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			checkLooprailSchema(t, c, tt.dir, tt.name)
-		})
-	}
-}
-
-func checkLooprailSchema(t *testing.T, c checker, dir, name string) {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	v := tomlAsJSON(t, string(data))
-	if errs := c.check(c.root, v, name); len(errs) > 0 {
-		t.Errorf("%s does not match the schema:\n%s", name, strings.Join(errs, "\n"))
-	}
-	js, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := spec.Parse(js, spec.Source{Dir: dir, JSON: true}); err != nil {
-		t.Errorf("the JSON form of %s does not load:\n%v", name, err)
-	}
-
-	steps := v.(map[string]any)["step"].(map[string]any)
-	for _, s := range steps {
-		s.([]any)[0].(map[string]any)["bogus"] = true
-		break
-	}
-	v.(map[string]any)["also_bogus"] = 1
-	errs := strings.Join(c.check(c.root, v, name), "\n")
-	if !strings.Contains(errs, ".bogus: not allowed") || !strings.Contains(errs, name+".also_bogus: not allowed") {
-		t.Errorf("%s with unknown fields: %s", name, errs)
-	}
-}
-
 func TestExamplesMatchTheSchema(t *testing.T) {
 	c := loadSchema(t)
 	for _, e := range examples {

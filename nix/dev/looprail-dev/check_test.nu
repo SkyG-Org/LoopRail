@@ -237,6 +237,35 @@ def "test the docs check names each file, line, rule and size, outside fences" [
   rm --recursive --force $top
 }
 
+# A looprail file named NAME with one shell step, or with BODY as its steps.
+def looprail-file [name: string, body: string = "[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"] {
+  $"[metadata]\nspec_version = \"1.0.0\"\nname = \"($name)\"\n\n($body)"
+}
+
+def "test the looprails check loads every looprail file from the root and names each that does not load" [] {
+  let source = ^git rev-parse --show-toplevel | str trim
+  let temp = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
+  let bin = $temp | path join looprail
+  ^go build -C ($source | path join looprail) -o $bin (go-packages $source binary)
+  let top = repo
+  mkdir ($top | path join .agents looprails) ($top | path join docs examples hello)
+  looprail-file child | save ($top | path join .agents looprails child.toml)
+  let nests = "[[step.child]]\nkind = \"looprail\"\ndescription = \"Runs child.\"\nlooprail = \".agents/looprails/child.toml\"\n"
+  looprail-file parent $nests | save ($top | path join .agents looprails parent.toml)
+  looprail-file hello | save ($top | path join docs examples hello hello.toml)
+  let c = { root: $top, log: ($temp | path join diagnostics), json: true }
+  assert equal (looprail-files $top) [.agents/looprails/child.toml .agents/looprails/parent.toml docs/examples/hello/hello.toml]
+  assert equal (error-of { validate-looprails $c $bin }) null "a nested looprail resolves from the root"
+
+  let unreachable = "[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nneeds = [\"gone\"]\nrun = [\"true\"]\n"
+  looprail-file broken $unreachable | save ($top | path join docs examples hello broken.toml)
+  let failure = error-of { validate-looprails $c $bin }
+  assert str contains $failure "docs/examples/hello/broken.toml"
+  assert not ($failure | str contains "parent.toml") "only the file that does not load is named"
+  assert str contains (open --raw $c.log) "no step is named \"gone\""
+  rm --recursive --force $top $temp
+}
+
 def "test every check has one hook tier and completes" [] {
   let top = ^git rev-parse --show-toplevel | str trim
   let checks = registry
@@ -1347,6 +1376,7 @@ def main [] {
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
     { name: "each docs rule fails the docs check in any file, and a page at every limit passes", run: { test each docs rule fails the docs check in any file, and a page at every limit passes } }
     { name: "the docs check names each file, line, rule and size, outside fences", run: { test the docs check names each file, line, rule and size, outside fences } }
+    { name: "the looprails check loads every looprail file from the root and names each that does not load", run: { test the looprails check loads every looprail file from the root and names each that does not load } }
     { name: "every check has one hook tier and completes", run: { test every check has one hook tier and completes } }
     { name: "a check with no tier or an unknown one stops the hooks", run: { test a check with no tier or an unknown one stops the hooks } }
     { name: "each hook runs its tier and pre-push the tests, reporting every failure", run: { test each hook runs its tier and pre-push the tests, reporting every failure } }

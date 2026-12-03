@@ -79,7 +79,7 @@ single-ticket runs `pr open --empty` right after making the worktree, so the dra
 - `report` writes the report to `.tmp/merge-followups/` from file-issue.toml's outputs. The `file` step appends them to the run state in item order, and the report matches them to the groups by that order.
 - `worktree remove` removes the detached checkout too.
 
-`release` holds the steps of `.agents/looprails/release.toml`. `check` stops a release of a main that did not change, whose date has a release or whose checks are not green. `docs` commits and pushes the docs on main, `build` builds the `looprail-release` package and checks its version, and `publish` creates the GitHub release. "Releasing" in `docs/contributing/development.md` covers it.
+`release` holds the steps of `.agents/looprails/release.toml`. `check` stops a release of a main that did not change, whose date has a release or whose checks are not green. `build` builds the `looprail-release` package and checks its version, and `publish` creates the GitHub release. `docs`, which the release does not run, commits and pushes on main what a docs-sync run by hand changed. "Releasing" in `docs/contributing/development.md` covers it.
 
 `merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix. With its `resolve` input, merge-main.toml runs the coder on that itself and commits the finished merge.
 
