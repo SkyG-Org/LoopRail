@@ -196,10 +196,8 @@ func TestReleasePublishesOnlyOncePersonApproves(t *testing.T) {
 		t.Run(tt.action, func(t *testing.T) {
 			att := &approver{action: tt.action}
 			code, s, _ := runRepoLooprailAsking(t, "release.toml", map[string]any{"since": ""}, map[string]func(int, *engine.Task) engine.Result{
-				"check":       outputs(map[string]any{"previous": "looprail-2026.12.1", "base": "abc", "commit": "def", "paths": "looprail", "docs": []any{map[string]any{"since": "abc"}}}),
-				"docs":        outputs(nil),
-				"commit-docs": outputs(nil),
-				"notes":       outputs(map[string]any{"notes": "## Features\n\n- New."}),
+				"check": outputs(map[string]any{"previous": "looprail-2026.12.1", "base": "abc", "commit": "def", "paths": "looprail", "docs": []any{map[string]any{"since": "abc"}}}),
+				"notes": outputs(map[string]any{"notes": "## Features\n\n- New."}),
 				"build": outputs(map[string]any{"version": "2026.12.2+e67c989", "date": "2026.12.2", "tag": "looprail-2026.12.2", "title": "Looprails 2026.12.2",
 					"commit": "e67c989", "dir": "/nix/store/x", "sums": "0123  looprail-linux-amd64"}),
 				"publish": outputs(map[string]any{"url": "https://github.com/o/r/releases/tag/looprail-2026.12.2", "tag": "looprail-2026.12.2"}),
