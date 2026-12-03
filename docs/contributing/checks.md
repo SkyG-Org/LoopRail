@@ -34,33 +34,34 @@ Checks change nothing. To fix what they find (review the result yourself):
   The Go group formats TOML before the generator copies the examples into Markdown.
 
   `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it.
+
 - `looprail-dev lint all` runs the Go and Nix formatters, plus `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it on every change.
 
 A new fixer is one more registry entry and its completion. The `tooling` check fails when a fixer names a check that does not exist.
 
-| Name          | What runs |
-| ------------- | --------- |
-| `conflicts`   | Fails on an unmerged file, or a tracked or untracked line starting with `<<<<<<<` or `>>>>>>>` |
-| `docs`        | Fails on a Markdown file, tracked or not, that breaks one of the four [docs rules](updating-docs.md#the-rules-every-doc-follows): over 300 lines, a cell over 300 characters, a sentence over 50 words or a line over 600 characters. It names each file, line, rule and size. No file is exempt |
+| Name          | What runs                                                                                                                                                                                                                                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conflicts`   | Fails on an unmerged file, or a tracked or untracked line starting with `<<<<<<<` or `>>>>>>>`                                                                                                                                                                                                              |
+| `docs`        | Fails on a Markdown file, tracked or not, that breaks one of the four [docs rules](updating-docs.md#the-rules-every-doc-follows): over 300 lines, a cell over 300 characters, a sentence over 50 words or a line over 600 characters. It names each file, line, rule and size. No file is exempt            |
 | `lrp`         | Fails on a format change with no new LRP, or a change to a released migrator's test data, then runs the `internal/spec/migrate` tests. It reads rule pages only under `docs/LRPS/rules/`. It enforces the [LRP rule](../../AGENTS.md#behaviour-you-must-not-break), as [the lrp check](#the-lrp-check) says |
-| `go-format`   | `gofmt -l` |
-| `nix-format`  | `nixpkgs-fmt --check` on the Nix files |
-| `toml-format` | `tombi format --offline --check` using the repository’s `tombi.toml` |
-| `toml-lint`   | `tombi lint --offline --error-on-warnings` using the same configuration and local Looprail schema, so a warning fails the check |
-| `vet`         | `go vet ./...` |
-| `staticcheck` | `staticcheck ./...` |
-| `tidy`        | `go mod tidy -diff`, which rewrites nothing |
-| `parity`      | The `internal/front/parity` tests but the replay: event coverage, element coverage and the import rules. The replay and the same-call test run with the tests. [Front-end parity](#front-end-parity) says what each covers |
-| `generated`   | `TestSpecMatchesTheCommittedFiles` and the `internal/docgen/guidedoc` tests: the pages of `docs/LRPS/` and `docs/reference/`, the schema and the marked copies are current, and the guide holds together. [The generated check](#the-generated-check) has the detail |
-| `format`      | `internal/docgen/specdoc`, `spec`, `spec/lrp`, `spec/rules`, `spec/tmpl` and `spec/schema` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule |
-| `std`         | The `internal/front/std`, `internal/front/events` and `internal/notify` tests: wire field coverage, accepted replies, the engine's JSON of a step and a failure, and what each recorded event notifies. The D-Bus sink's test starts a private `dbus-daemon`, and skips when it is not on `PATH` |
-| `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree |
-| `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged |
-| `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR |
-| `web`         | Every test in `internal/front/render`, and `TestRender*`, `TestWebServesAWaitingRun`, `TestStatusWebPageDraws*`, `TestStatusWebShowsWhatRunWebShows` and `TestStatusWebShowsAFailureAsRunWebDoes` in `internal/cli`. [The web check](#the-web-check) has the detail |
-| `tooling`     | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks |
-| `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash |
-| `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy |
+| `go-format`   | `gofmt -l`                                                                                                                                                                                                                                                                                                  |
+| `nix-format`  | `nixpkgs-fmt --check` on the Nix files                                                                                                                                                                                                                                                                      |
+| `toml-format` | `tombi format --offline --check` using the repository’s `tombi.toml`                                                                                                                                                                                                                                        |
+| `toml-lint`   | `tombi lint --offline --error-on-warnings` using the same configuration and local Looprail schema, so a warning fails the check                                                                                                                                                                             |
+| `vet`         | `go vet ./...`                                                                                                                                                                                                                                                                                              |
+| `staticcheck` | `staticcheck ./...`                                                                                                                                                                                                                                                                                         |
+| `tidy`        | `go mod tidy -diff`, which rewrites nothing                                                                                                                                                                                                                                                                 |
+| `parity`      | The `internal/front/parity` tests but the replay: event coverage, element coverage and the import rules. The replay and the same-call test run with the tests. [Front-end parity](#front-end-parity) says what each covers                                                                                  |
+| `generated`   | `TestSpecMatchesTheCommittedFiles` and the `internal/docgen/guidedoc` tests: the pages of `docs/LRPS/` and `docs/reference/`, the schema and the marked copies are current, and the guide holds together. [The generated check](#the-generated-check) has the detail                                        |
+| `format`      | `internal/docgen/specdoc`, `spec`, `spec/lrp`, `spec/rules`, `spec/tmpl` and `spec/schema` tests: schema matches loader, documented examples, load errors, field and rule coverage, LRP and migration parsing, and the breaking-LRP-needs-guide rule                                                        |
+| `std`         | The `internal/front/std`, `internal/front/events` and `internal/notify` tests: wire field coverage, accepted replies, the engine's JSON of a step and a failure, and what each recorded event notifies. The D-Bus sink's test starts a private `dbus-daemon`, and skips when it is not on `PATH`            |
+| `mcp`         | All `internal/front/mcpserver` tests: the catalog, tools and states agree                                                                                                                                                                                                                                   |
+| `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged                                                                                                                   |
+| `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR                                                                                                                                                                                       |
+| `web`         | Every test in `internal/front/render`, and `TestRender*`, `TestWebServesAWaitingRun`, `TestStatusWebPageDraws*`, `TestStatusWebShowsWhatRunWebShows` and `TestStatusWebShowsAFailureAsRunWebDoes` in `internal/cli`. [The web check](#the-web-check) has the detail                                         |
+| `tooling`     | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks                                                                                 |
+| `nix-build`   | `nix build --no-link --no-update-lock-file …#looprail`, when Nix or dependency inputs changed: the package and vendorHash                                                                                                                                                                                   |
+| `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy                                                                                                                                                                                     |
 
 - The Go checks' packages and `-run` and `-skip` filters come from `nix/dev/go-packages.toml`, read from the checkout every time. A change that moves a Go package updates that file, with no need to re-enter `nix develop`. The `tooling` check fails when a path it lists is missing.
 - Go checks run with `-count=1` and a five-minute timeout per package. `acp` calls no paid model and needs no credentials.
@@ -104,11 +105,11 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 
 The web page and the TUI show the same run. The `parity` check covers element coverage, event coverage and the import rules. The replay and the same-call test run with the tests.
 
-| Part | Where | Runs |
-| ---- | ----- | ---- |
-| Element coverage | `internal/front/parity/elements_test.go` | In the check: each element of `internal/front/parity.toml` against the page's `data-el` attributes and the TUI's registered panes |
-| Same run, same facts | `TestTheSameRunShowsTheSameFacts` in `internal/front/parity/replay_test.go` | With the tests, in headless Chromium: each recorded run of `internal/front/parity/testdata`, replayed into the page through the live prelude and `testdata/live-parity.js` of `front/render`, and into the TUI with `teatest` |
-| Same call | `TestRunAndStatusReachTheirFrontEndsThroughTheSameCall` in `internal/cli/samecall_test.go` | With the tests: `run --web`, `status --web <run-id>` and `status --watch <run-id>` follow one run, and each front end gets the same events from `attachFront`, byte for byte |
+| Part                 | Where                                                                                      | Runs                                                                                                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Element coverage     | `internal/front/parity/elements_test.go`                                                   | In the check: each element of `internal/front/parity.toml` against the page's `data-el` attributes and the TUI's registered panes                                                                                             |
+| Same run, same facts | `TestTheSameRunShowsTheSameFacts` in `internal/front/parity/replay_test.go`                | With the tests, in headless Chromium: each recorded run of `internal/front/parity/testdata`, replayed into the page through the live prelude and `testdata/live-parity.js` of `front/render`, and into the TUI with `teatest` |
+| Same call            | `TestRunAndStatusReachTheirFrontEndsThroughTheSameCall` in `internal/cli/samecall_test.go` | With the tests: `run --web`, `status --web <run-id>` and `status --watch <run-id>` follow one run, and each front end gets the same events from `attachFront`, byte for byte                                                  |
 
 - Element coverage: every `data-el` of the page's assets has an entry in `parity.toml`, with the TUI's pane that shows it or an exemption with a reason. Every entry's pane is registered, and every registered pane is in an entry.
 - Event coverage: every event and field of `--std` is consumed or ignored, with a reason, by a consumer `coverage_test.go` declares, `front/model` the first. The live page's `live-design.js` reads each field of the `design` event the page says it consumes.
@@ -129,23 +130,23 @@ A contract test checks that an outside tool still behaves as looprail expects.
 - Each handshake has 30 seconds, and pi's has 2 minutes. pi-acp starts two Node processes, and pi transforms its TypeScript extension with Babel unless `TMPDIR` caches it. That is under a second on an idle machine, but took 17 to 59 seconds with 30 busy processes per core, as on a runner during the race tests.
 - They check that initialize agrees on the ACP version and that `session/new` returns a session id.
 
-| Test                     | Binary and arguments |
-| ------------------------ | -------------------- |
-| `TestACPContractClaude`  | `claude-agent-acp`   |
-| `TestACPContractCodex`   | `codex-acp`          |
-| `TestACPContractGrok`    | `grok agent stdio`   |
-| `TestACPContractGoose`   | `goose acp`          |
-| `TestACPContractPi`      | `pi-acp`             |
-| `TestACPContractClaudeServerTools` | `claude-agent-acp` |
-| `TestACPContractClaudeBlockingTool` | `claude-agent-acp` |
-| `TestACPContractClaudeAskHuman` (in `internal/run/kinds`) | `claude-agent-acp` |
-| `TestACPContractCodexBlockingTool` | `codex-acp`        |
-| `TestACPContractGrokBlockingTool`  | `grok agent stdio` |
-| `TestACPContractClaudeCompaction`  | `claude-agent-acp` |
-| `TestACPContractCodexCompaction`   | `codex-acp`        |
-| `TestACPContractGrokCompaction`    | `grok agent stdio` |
-| `TestACPContractGooseCompaction`   | `goose acp`        |
-| `TestACPContractPiCompaction`      | `pi-acp`           |
+| Test                                                      | Binary and arguments |
+| --------------------------------------------------------- | -------------------- |
+| `TestACPContractClaude`                                   | `claude-agent-acp`   |
+| `TestACPContractCodex`                                    | `codex-acp`          |
+| `TestACPContractGrok`                                     | `grok agent stdio`   |
+| `TestACPContractGoose`                                    | `goose acp`          |
+| `TestACPContractPi`                                       | `pi-acp`             |
+| `TestACPContractClaudeServerTools`                        | `claude-agent-acp`   |
+| `TestACPContractClaudeBlockingTool`                       | `claude-agent-acp`   |
+| `TestACPContractClaudeAskHuman` (in `internal/run/kinds`) | `claude-agent-acp`   |
+| `TestACPContractCodexBlockingTool`                        | `codex-acp`          |
+| `TestACPContractGrokBlockingTool`                         | `grok agent stdio`   |
+| `TestACPContractClaudeCompaction`                         | `claude-agent-acp`   |
+| `TestACPContractCodexCompaction`                          | `codex-acp`          |
+| `TestACPContractGrokCompaction`                           | `grok agent stdio`   |
+| `TestACPContractGooseCompaction`                          | `goose acp`          |
+| `TestACPContractPiCompaction`                             | `pi-acp`             |
 
 - `nix develop` provides `claude-agent-acp`. The others come from your machine's PATH.
 - A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
@@ -159,13 +160,13 @@ A contract test checks that an outside tool still behaves as looprail expects.
 - `TestACPContractClaudeCompaction` runs against the fake Anthropic API and needs no login. The codex, grok, goose and pi ones prompt the real model with your own login, so they skip unless `LOOPRAIL_PAID_TESTS=1` is set.
 - What each harness sent on 2026-11-26:
 
-  | Harness                        | What it sent                                                                                                                                                                                                | Result |
-  | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-  | claude-agent-acp 0.100.0       | A `Compact conversation` tool call of kind think, ended with no figures, then an update with no status whose `_meta.jetbrains.air.contextCompaction` holds the trigger, the tokens and the duration | passes |
-  | codex-acp 2.8.0 (codex 0.171.0) | The same tool call, with no figures at all, and a `usage_update` before and after                                                                                                                         | passes |
-  | grok 1.0.77                    | Only the extension notification `_x.ai/session_notification`, whose update `auto_compact_completed` holds `tokens_before` and `tokens_after`, and no `usage_update` at all                                 | passes |
-  | goose 1.51.0                   | With the `claude-acp` provider, a message that `/compact` is not available, as that provider manages its own context                                                                                      | fails  |
-  | pi                             | Not run: `pi-acp` was not on PATH                                                                                                                                                                           | -      |
+  | Harness                         | What it sent                                                                                                                                                                                        | Result |
+  | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+  | claude-agent-acp 0.100.0        | A `Compact conversation` tool call of kind think, ended with no figures, then an update with no status whose `_meta.jetbrains.air.contextCompaction` holds the trigger, the tokens and the duration | passes |
+  | codex-acp 2.8.0 (codex 0.171.0) | The same tool call, with no figures at all, and a `usage_update` before and after                                                                                                                   | passes |
+  | grok 1.0.77                     | Only the extension notification `_x.ai/session_notification`, whose update `auto_compact_completed` holds `tokens_before` and `tokens_after`, and no `usage_update` at all                          | passes |
+  | goose 1.51.0                    | With the `claude-acp` provider, a message that `/compact` is not available, as that provider manages its own context                                                                                | fails  |
+  | pi                              | Not run: `pi-acp` was not on PATH                                                                                                                                                                   | -      |
 
 - `TestACPContractClaudeServerTools` runs the session read-only with one MCP server, served by the test binary, whose tools it may call, as the operator's session runs. The model calls that server's tool, then asks to write a file and to run a command: the tool must run and the other two be refused.
 - `TestACPContractClaudeAskHuman` runs an agent step through the engine on the real `claude-agent-acp`, against the fake Anthropic API, whose model calls [`ask_human`](../guide/agent-questions.md). The tool server is the test binary serving `looprail ask-tools`, and the person's answer must reach the model as the tool's result. It skips or fails as the claude tests above do.
@@ -206,12 +207,12 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 These areas are accepted as untested: no job and no measure covers them. A change of mind means adding the job or the measure and taking the line out of this table.
 
-| Area | Not tested | Why it is accepted | What covers part of it |
-| ---- | ---------- | ------------------ | ---------------------- |
-| Platforms | linux arm64 and darwin arm64, which `nix/packages/release-targets.json` ships beside linux amd64. Every job of `main-checks.yml` runs on the self-hosted NixOS runner, so the tests run on linux amd64 only. `proc_other.go`, in `internal/run/supervisor`, runs in no test | No runner of another platform | `nix-build` and the `build` job build the package for the current platform; `proc_other.go` is a small file |
-| System One live calls | `TestLive*` run in no CI job, and no production package imports `systemone` yet | No API key in CI | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
-| The page's JavaScript | Which lines the tests reach in `internal/front/render/assets/js/`; nothing measures it | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep | Headless Chromium tests and `tsc --checkJs`, in the `web` check |
-| Smaller | `nix/packages/install.sh` is run by no test, and the only fuzz target is `FuzzValidate` in `internal/scripting`; the spec loader and `spec/tmpl` have none | A short script, and a loader the format tests already pin | `TestSite*` reads the script's base address; the `format` check's tests of the loader and `spec/tmpl` |
+| Area                  | Not tested                                                                                                                                                                                                                                                                  | Why it is accepted                                                                    | What covers part of it                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Platforms             | linux arm64 and darwin arm64, which `nix/packages/release-targets.json` ships beside linux amd64. Every job of `main-checks.yml` runs on the self-hosted NixOS runner, so the tests run on linux amd64 only. `proc_other.go`, in `internal/run/supervisor`, runs in no test | No runner of another platform                                                         | `nix-build` and the `build` job build the package for the current platform; `proc_other.go` is a small file    |
+| System One live calls | `TestLive*` run in no CI job, and no production package imports `systemone` yet                                                                                                                                                                                             | No API key in CI                                                                      | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
+| The page's JavaScript | Which lines the tests reach in `internal/front/render/assets/js/`; nothing measures it                                                                                                                                                                                      | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep | Headless Chromium tests and `tsc --checkJs`, in the `web` check                                                |
+| Smaller               | `nix/packages/install.sh` is run by no test, and the only fuzz target is `FuzzValidate` in `internal/scripting`; the spec loader and `spec/tmpl` have none                                                                                                                  | A short script, and a loader the format tests already pin                             | `TestSite*` reads the script's base address; the `format` check's tests of the loader and `spec/tmpl`          |
 
 ## Scheduled contract job
 
@@ -225,13 +226,13 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 - Each job installs a tool's latest release, deliberately unpinned.
 - It runs the tool's tests with `LOOPRAIL_HARNESS_TESTS=1`.
 
-| Job      | Installs                                                        | Runs                                                               |
-| -------- | --------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `claude` | `@agentclientprotocol/claude-agent-acp` from npm                | `TestACPContractClaude`, `TestACPContractClaudeCompaction`         |
-| `codex`  | `@agentclientprotocol/codex-acp` from npm                       | `TestACPContractCodex`                                             |
-| `grok`   | `grok-build` from nixpkgs-unstable                              | `TestACPContractGrok`, `TestACPContractFailsOnABrokenCommand`      |
-| `goose`  | `goose-cli` from nixpkgs-unstable                               | `TestACPContractGoose`                                             |
-| `pi`     | `pi-acp` and `@mariozechner/pi-coding-agent` from npm           | `TestACPContractPi`                                                |
+| Job      | Installs                                              | Runs                                                          |
+| -------- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| `claude` | `@agentclientprotocol/claude-agent-acp` from npm      | `TestACPContractClaude`, `TestACPContractClaudeCompaction`    |
+| `codex`  | `@agentclientprotocol/codex-acp` from npm             | `TestACPContractCodex`                                        |
+| `grok`   | `grok-build` from nixpkgs-unstable                    | `TestACPContractGrok`, `TestACPContractFailsOnABrokenCommand` |
+| `goose`  | `goose-cli` from nixpkgs-unstable                     | `TestACPContractGoose`                                        |
+| `pi`     | `pi-acp` and `@mariozechner/pi-coding-agent` from npm | `TestACPContractPi`                                           |
 
 - The jobs need no API keys. They have none, so of the compaction tests they run only claude's, which needs no login.
 - A job whose tests failed opens the issue `Contract test failed: <tool>` with the end of its log, labelled `contract-test`, or comments on it if it is already open.
@@ -248,12 +249,14 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 
 ## Git hooks
 
-`nix develop` registers the repo's hooks: entered inside a checkout, it sets `git config core.hooksPath .githooks`. The path is relative, so each worktree runs the hook files of its own branch, though the checks they call are the main checkout's, as [Environment](development.md#environment) says. A `core.hooksPath` that already holds another value is left alone, and the shell says so on entry.
+`nix develop` registers the repo's hooks: entered inside a checkout, it sets `git config core.hooksPath .githooks`. The path is relative, so each worktree runs the hook files of its own branch, though the checks they call are the main checkout's, as [Environment](development.md#environment) says.
 
-| Hook | Runs | On |
-| ---- | ---- | -- |
-| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy` and `parity`, each with `--staged` | What is staged |
-| `pre-push` | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected` | The checkout as it is, uncommitted changes included |
+A `core.hooksPath` that points at this repo's `.githooks` by an absolute path, the main checkout's or a worktree's, is rewritten to that relative path, and the shell says so once. A value that points somewhere else is left alone, and the shell says so on entry.
+
+| Hook         | Runs                                                                                                                                                                                                  | On                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `pre-commit` | `looprail-dev hook pre-commit`: the `commit` tier, `conflicts`, `docs`, `lrp`, `go-format`, `nix-format`, `toml-format`, `toml-lint`, `vet`, `staticcheck`, `tidy` and `parity`, each with `--staged` | What is staged                                      |
+| `pre-push`   | `looprail-dev hook pre-push`: the `push` tier, every other check, then `looprail-dev test affected`                                                                                                   | The checkout as it is, uncommitted changes included |
 
 - Each check in the registry, `registry` in `nix/dev/looprail-dev/check.nu`, names its tier, and the registry is the only list of checks. The `tooling` check fails on a check with no tier or an unknown one, and so does each hook.
 - A hook runs every check of its tier and the tests, reports each failure, and stops the commit or push when any failed. A failed check reruns once, as [Failure files](#failure-files) says.
