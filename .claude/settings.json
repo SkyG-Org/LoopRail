@@ -3,7 +3,8 @@
     "allow": [
       "Bash(gh api *)",
       "Bash(gh release *)",
-      "Bash(dig +short looprails.skyg.ca)"
+      "Bash(dig +short looprails.skyg.ca)",
+      "mcp__repo-looprail__looprail_code"
     ]
   },
   "hooks": {
@@ -22,5 +23,6 @@
   "statusLine": {
     "type": "command",
     "command": "looprail statusline"
-  }
+  },
+  "enableAllProjectMcpServers": true
 }

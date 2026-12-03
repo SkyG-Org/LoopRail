@@ -1,3 +1,4 @@
 {
-    "nixEnvSelector.useFlakes": true
+    "nixEnvSelector.useFlakes": true,
+    "python.terminal.useEnvFile": true
 }
