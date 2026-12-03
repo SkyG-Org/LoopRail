@@ -1,0 +1,147 @@
+# Installing looprail
+
+<img src="../../assets/looprails.svg" alt="Looprail" width="160" align="right">
+
+This page covers getting the `looprail` binary and wiring it into a [harness](glossary.md#harness) so an agent can run looprails. Its commands are in [Command line](../reference/cli/README.md).
+
+The binary stands alone: a machine that only runs looprails needs no systemd-nspawn, btrfs or Slack.
+
+## Get the binary
+
+CI builds x86_64-linux. The other two platforms are the release assets.
+
+### Latest release
+
+Install Looprail in `~/.local/bin` on Linux or Apple silicon macOS. The installer verifies the download. Add that directory to your `PATH` to run `looprail` by name.
+
+```sh
+curl -fsSL https://looprails.skyg.ca/install.sh | sh
+```
+
+Download Looprail for your platform below. We plan to open source Looprail. For now, prebuilt binaries are available here.
+
+| System       | Binary                                                                       |
+| ------------ | ---------------------------------------------------------------------------- |
+| Linux x86_64 | [looprail](https://looprails.skyg.ca/downloads/looprail-linux-amd64)         |
+| Linux arm64  | [looprail](https://looprails.skyg.ca/downloads/looprail-linux-arm64)         |
+| macOS arm64  | [looprail-darwin](https://looprails.skyg.ca/downloads/looprail-darwin-arm64) |
+| Checksums    | [SHA256SUMS](https://looprails.skyg.ca/downloads/SHA256SUMS)                 |
+
+Check the download with `sha256sum -c --ignore-missing SHA256SUMS`, then `chmod +x` it.
+
+Put it on `PATH`, with whatever your shell steps run and [the harnesses your looprails name](agent-setup.md).
+
+### Stable releases
+
+A stable build is one a release published. Its version, such as `2026.12.2+e67c989`, is the commit's date and short commit. Every other build, such as one from `nix build` or `nix develop`, has `-dev` after the date, as `2026.12.2-dev+e67c989`. Both are semver, and a `-dev` build sorts below the release of its date.
+
+- There is at most one stable release a day. Its GitHub release, `Looprails <YYYY.M.D>`, is marked latest, and its binaries and `SHA256SUMS` are the ones above.
+- To update, install again once a newer release is out. `looprail version` names the build you run.
+
+## Check it
+
+```
+looprail version   # YYYY.M.D+<short commit> (spec <spec version>), or YYYY.M.D-dev+<short commit> for a build that is not a release
+looprail doctor    # which of claude, codex, grok, goose and pi are installed, and the models they offer
+looprail spec      # the index of the looprail file format; looprail spec <page> for one page
+```
+
+## Let an agent run looprails
+
+```
+looprail install            # this project
+looprail install --global   # your home directory
+```
+
+`install`:
+
+- registers the [MCP](glossary.md#mcp) server.
+- writes the `looprail` skill for each harness below.
+- for Claude Code, also adds a progress hook and a status line ([below](#claude-code)).
+- records an anonymous `install` event, and prints the [telemetry notice](../reference/telemetry.md#the-first-run-notice) on stderr every time, unless `--json` is set.
+
+Restart the harness session afterwards. `--dir path` installs into another project, and `--json` prints what was written.
+
+| Harness     | Project config       | Global config                 | Skills folder                                |
+| ----------- | -------------------- | ----------------------------- | -------------------------------------------- |
+| Claude Code | `.mcp.json`          | `~/.claude.json`              | `.claude/skills/`                            |
+| Codex       | `.codex/config.toml` | `$CODEX_HOME/config.toml`     | `.agents/skills/`                            |
+| Grok        | `.grok/config.toml`  | `$GROK_HOME/config.toml`      | `.grok/skills/`, global `$GROK_HOME/skills/` |
+| goose       | none                 | `~/.config/goose/config.yaml` | `.agents/skills/`                            |
+| pi          | `.pi/mcp.json`       | `<agent-dir>/mcp.json`        | `.agents/skills/`                            |
+
+- **Defaults.** `$CODEX_HOME` is `~/.codex` and `$GROK_HOME` is `~/.grok` when unset. pi's `<agent-dir>` is `$PI_CODING_AGENT_DIR`, or `~/.pi/agent`.
+- **Grok's entry** is a `[mcp_servers.looprail]` table, as Codex's is. In Grok, a project `.grok/config.toml` wins over `~/.grok/config.toml`.
+- **Grok's skill** goes in Grok's own skills folder, so it does not rely on Grok reading `.claude/skills/` through its Claude compatibility switch. Grok's user guide (`07-mcp-servers.md` and `08-skills.md`) is where these paths were checked.
+- **Finding Grok.** `install` writes for Grok only when it finds `grok` on `PATH` or its folder (`$GROK_HOME` or `~/.grok/`). Otherwise it says `Grok not found, skipped` (the `skipped` list in `--json`). pi is found the same way ([below](#pi)).
+- **Project scope** runs `looprail` from `PATH`, so start the harness from the project root.
+- **From your home directory,** a project config can also be the global one: Codex's `~/.codex/config.toml`, Grok's `~/.grok/config.toml`. `install` leaves it to `install --global`, and says so.
+- **Global scope** runs the binary you installed with. Run `install --global` again after you move or upgrade it.
+- **Existing files** are merged. Other servers, keys and comments stay.
+- goose's `enabled` and `timeout` stay on an existing `looprail` entry. A new entry gets `true` and `300`.
+- The CRLF line ends of a Codex, Grok or goose file stay.
+- **A file that changes during `install`**, as `~/.claude.json` does under a running Claude Code session, is merged again, up to three times. Then `install` reports it failed.
+
+### Claude Code
+
+`install` also writes `.claude/settings.json` in the project, or `~/.claude/settings.json` with `--global`, so you see a run's progress without the model reporting it:
+
+**A PostToolUse hook** runs `looprail hook post-tool-use`.
+
+- Its matcher is `mcp__looprail__(start_looprail|resume_looprail|cancel_looprail|get_looprail_status|provide_looprail_input|looprail_.+)`: the status tools and each looprail's own tool.
+- After each of those calls it shows the run's state and one line per step: status, name, elapsed time, model. It finds the run in the call's `run_id`, or in the answer's `looprail-run:` line.
+- When the call named no run, it shows a line per active run.
+- It is merged into `hooks.PostToolUse` beside your own hooks. Every other key stays.
+
+**A status line**, `{"type": "command", "command": "looprail statusline"}`, shows the active runs under the prompt.
+
+- One run: `⚙ change 3/9 · review (claude-agent-acp sonnet) 2m10s · 160.0k tok · +1231 -123, 42 files read`.
+- Several: `⚙ 2 runs: change 3/9, publish 1/3`.
+- None active: nothing.
+- It is set only when the file sets none. In a project, `~/.claude/settings.json` must also set none, or looprail's own, because the project's line would hide your global one.
+
+Both run the same `looprail` as the MCP registration: the bare name in a project, the installed binary's path with `--global`.
+
+If you already have a status line, `install` leaves it alone and prints a note. To show both, have your script pass its stdin to `looprail statusline` too:
+
+```sh
+#!/bin/sh
+input=$(cat)
+mine=$(printf '%s' "$input" | ~/.claude/my-statusline.sh)
+runs=$(printf '%s' "$input" | looprail statusline)
+echo "$mine${runs:+  $runs}"
+```
+
+`looprail statusline` and `looprail hook post-tool-use` read Claude Code's JSON on stdin and the run folders, and never call the MCP server. The hook prints `{"systemMessage": ...}`. On any error they print nothing and exit 0, so they never break Claude Code's prompt or a tool call.
+
+### pi
+
+- **Finding pi.** `install` writes for pi only when it finds `pi` on `PATH` or its agent folder (`$PI_CODING_AGENT_DIR` or `~/.pi/agent/`). Otherwise it says `pi not found, skipped` (the `skipped` list in `--json`).
+- **Exposure.** pi's entry gets `"exposure": "direct"`, so the model sees the tools without codemode. An entry that already sets an exposure keeps it.
+- `install` also writes the looprail pi extension into `.pi/extensions/looprail/` (project) or `<agent-dir>/extensions/looprail/` (global).
+- Its source is `looprail/internal/install/pi/`.
+- To load it from a checkout, run `pi -e looprail/internal/install/pi`.
+
+In pi, the extension:
+
+- registers the `looprail mcp` server for the session, unless an `mcp.json` entry of that name exists
+- runs once when both a project and a global install are loaded: the other copy steps aside
+- shows active runs and their steps above the editor, in at most 16 lines, and counts them in the footer, as in `lr: 1 running · 1 needs input`
+- follows the runs the looprail tools report, and unfinished runs in the runs folder (`LOOPRAIL_RUN_DIR`, by default `.tmp/agents/looprail/runs`) that changed in the last 15 minutes, or that wait for an answer, however old the question, while the looprail process named in their `run.lock` lives
+- draws `start_looprail`, `resume_looprail` and `get_looprail_status` calls as step tables, and `cancel_looprail` and `provide_looprail_input` as one line each
+- tells the model when a run it started or resumed in this session ends, so it need not long-poll `get_looprail_status`
+- tells you and the model when a run asks a question. The model asks you in the chat, then answers with `provide_looprail_input`
+
+| Command                      | What it does                                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/looprail`                  | Lists the project's runs (`looprail runs --json`), to pick one and act on it.                            |
+| `/looprail start [looprail]` | Picks a looprail and asks for its inputs.                                                                |
+| `/looprail answer [run]`     | Opens a dialog to answer a question. No dialog opens by itself.                                          |
+| `/looprail resume <run>`     | Resumes a run.                                                                                           |
+| `/looprail cancel <run>`     | Cancels a run.                                                                                           |
+| `/looprail details <run>`    | Opens the step table and the end of the running step's log: its `stderr`, `result` and `output` records. |
+
+- A pi command can't call an MCP tool. So `/looprail start`, `resume`, `cancel` and the answer dialog ask the model to make the call.
+- The MCP server is pi's child process. When pi exits, the server stops its runs.
+- Each run keeps its checkpoint, its record of what finished. `/looprail resume <run>` in a new pi session continues it.
+- The server's tools are in the [MCP reference](../reference/mcp/README.md).

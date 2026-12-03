@@ -41,19 +41,19 @@ const instructions = `looprail runs looprail files: each step a shell command, a
 
 Tools:
 - list_looprails finds the looprails of the project and of the home directory; validate_looprail says what is wrong with one file.
-- start_looprail starts a run, waits a few seconds (wait_seconds, 5 by default) for its first change, and answers with its run_id and full status. It never waits for the run to finish.
-- get_looprail_status reports a run, or with no run_id lists the runs, one line each. detail is brief, normal or full (the default); since, the cursor an earlier status of the run ended with, gives only what changed. With step, it also lists the files that step read and edited and the commands it ran. It waits up to wait_seconds (5 by default, 0 answers at once, at most 300) for a change, and wait_for (any, step, state or input) says which; pass 60 to 120 while a run goes instead of polling quickly. A client that sends a progressToken gets progress notifications while either call waits. get_looprail_events gives a run's events after a cursor.
-- Every status answer starts with "## Show the user": show the user that part after each call. It ends with "## Next", the one call to make next; follow it. Its last block holds the line looprail-run: <id> <state> <done>/<total> and the run's cursor.
-- A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers it: inputs for the input form (its schema is in the pending request), action (one of the question's choices) or text for a question, named by the question's id, or continue for a checkpoint. A step's agent's question has a kind (text, confirm, choice, multi_choice or form) and takes values in that kind's shape, files, or the action decline; the status shows its options or its form's schema, its attachments and the operator's proposal, which only a person decides to give.
+- start_looprail starts a run and answers with its run_id and status once it first changes. It never waits for the run to finish.
+- get_looprail_status reports a run, or lists the runs; while a run goes, have it wait for a change instead of polling quickly. get_looprail_events gives a run's events after a cursor.
+- Every status answer starts with "## Show the user": show the user that part after each call. It ends with "## Next", the one call to make next; follow it.
+- A run in the state awaiting_inputs or needs_input does not move on until provide_looprail_input answers its pending request. Only a person decides to give the operator's proposal.
 - ask_operator puts a person's question to the operator of a running or ended run whose looprail has one, and reflect has it look back at an ended run; each answers with what the operator wrote, and the operator never answers the run's questions on its own.
-- cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a cancelled or interrupted run from that checkpoint. Interrupted runs found in the runs folder are listed by get_looprail_status and are never restarted on their own. A run another process runs, such as looprail run --detach, is reported by get_looprail_status, by its id or its run folder, but only that process can cancel, resume or answer it.
+- cancel_looprail stops a run and keeps its checkpoint; resume_looprail continues a cancelled or interrupted run from that checkpoint. Interrupted runs are never restarted on their own. Only the process that runs a run can cancel, resume or answer it.
 - get_looprail_capacity shows the active runs, the steps of each kind running in your home against their kind limits, and the limit slots the runs hold. A looprail's limits.*.max_parallel caps each run on its own.
 - Every looprail of the project and of the home directory also has its own tool, looprail_<name>, whose arguments are the looprail's inputs: it starts a run of that file, or with run_id resumes a stopped run of it. The list changes as the looprail files do.
-- get_looprail_file_spec returns the looprail file format one page at a time: with no page the index, which says what a looprail is and names every page, and with page that page, such as kinds/api. The index is the resource ` + SpecURI + `, and each page the resource ` + SpecURI + `/<page>.
+- get_looprail_file_spec returns the looprail file format one page at a time. The index is the resource ` + SpecURI + `, and each page the resource ` + SpecURI + `/<page>.
 - get_looprail_guide returns the guide to running and writing looprails, the same text as the resource ` + GuideURI + `.
-- get_looprail_migration returns the migration guides a looprail file needs, from the spec_version it declares to the spec this looprail reads; with from and to, the guides between two versions, and with nothing, their index. Each guide is the resource ` + SpecURI + `/migrations/<version>, and each proposal ` + SpecURI + `/proposals/<NNNN>. Call it when validate_looprail names it. With file, it first says which steps are automatic for that file, and each place left by hand with its line and guide step.
-- migrate_looprail makes the automatic steps for a file of an older spec major and every looprail it runs: without write it answers with the diff and the places left by hand, and changes nothing; with write true it writes each file whole or not at all, keeping a copy of a file git does not track. Ask the user before you call it with write. start_looprail refuses such a file and names this call.
-- get_looprail_cli returns the looprail command line as JSON, what looprail help --json prints: each command's arguments, flags, exit codes and the shape of its --json output. With command, such as run or runs resume, only that command. Every command is the resource ` + CLIURI + `. Read it before you call a looprail command you have not used.
+- get_looprail_migration returns the migration guides a looprail file needs; call it when validate_looprail names it. Each guide is the resource ` + SpecURI + `/migrations/<version>, and each proposal ` + SpecURI + `/proposals/<NNNN>.
+- migrate_looprail makes those guides' automatic steps for a file of an older spec major and every looprail it runs. Ask the user before you have it write. start_looprail refuses such a file and names this call.
+- get_looprail_cli returns the looprail command line as JSON, the same text as the resource ` + CLIURI + `. Read it before you call a looprail command you have not used.
 
 Read the guide before you write or change a looprail file, and validate the file after.`
 
@@ -133,7 +133,7 @@ func New(o Options) *Server {
 	a.s = s
 	s.AddReceivingMiddleware(a.middleware)
 	for i, spec := range toolSpecs() {
-		spec.add(s, h, toolNames[i], spec.desc)
+		spec.add(s, h, toolNames[i], spec.summary)
 	}
 	s.AddResource(&mcp.Resource{URI: GuideURI, Name: "looprail-guide", Description: guideDesc, MIMEType: "text/markdown"}, h.guideResource)
 	s.AddResource(&mcp.Resource{URI: CLIURI, Name: "looprail-cli", Description: cliDesc + " The same text as looprail help --json.", MIMEType: "application/json"}, h.cliResource)
@@ -225,8 +225,8 @@ type startIn struct {
 	Inputs      map[string]any `json:"inputs,omitempty" jsonschema:"the looprail's static inputs; leave out to have the run ask for them"`
 	Mode        string         `json:"mode,omitempty" jsonschema:"fresh starts from the first step (the default); continue resumes the latest stopped run of this file with a checkpoint, and with these inputs when they are given"`
 	WaitSeconds *int           `json:"wait_seconds,omitempty" jsonschema:"once the run has started and while it is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300"`
-	Unattended  bool           `json:"unattended,omitempty" jsonschema:"true when nobody will answer the run, as in CI or cron: a failure that would ask a person, a human step and an agent's ask_human question stop the run instead, and missing inputs fail it; for this start only"`
-	Detail      string         `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default)"`
+	Unattended  bool           `json:"unattended,omitempty" jsonschema:"true when nobody will answer the run, as in CI or cron: a failure that would ask a person, a human step and an agent's ask_human stop it instead, and missing inputs fail it; for this start only"`
+	Detail      string         `json:"detail,omitempty" jsonschema:"how much to show: brief (head line, steps on one line, what the run waits for, Next), normal (all but the commands that follow the run, Details and last output) or full, every part and the default"`
 }
 
 const startHint = "The run goes on after this answer. Tell the user it started, show them the part under \"## Show the user\", and follow \"## Next\"."
@@ -278,13 +278,13 @@ type runIn struct {
 
 type cancelIn struct {
 	RunID  string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
-	Detail string `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default)"`
+	Detail string `json:"detail,omitempty" jsonschema:"how much to show: brief (head line, steps on one line, what the run waits for, Next), normal (all but the commands that follow the run, Details and last output) or full, every part and the default"`
 }
 
 type resumeIn struct {
 	RunID      string `json:"run_id" jsonschema:"the run's id, as start_looprail or get_looprail_status gave it"`
 	Unattended bool   `json:"unattended,omitempty" jsonschema:"true when nobody will answer the run, as start_looprail's unattended says; for this resume only, as a run does not keep it"`
-	Detail     string `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default)"`
+	Detail     string `json:"detail,omitempty" jsonschema:"how much to show: brief (head line, steps on one line, what the run waits for, Next), normal (all but the commands that follow the run, Details and last output) or full, every part and the default"`
 }
 
 func (h *handlers) resume(ctx context.Context, _ *mcp.CallToolRequest, in resumeIn) (*mcp.CallToolResult, *StatusOutput, error) {
@@ -314,12 +314,12 @@ func (h *handlers) cancel(ctx context.Context, _ *mcp.CallToolRequest, in cancel
 }
 
 type statusIn struct {
-	RunID       string `json:"run_id,omitempty" jsonschema:"the run to report, by its id or the path of its run folder in the project's runs folder, including a run another process started, such as looprail run --detach; when left out, one line per run the server owns and per live or interrupted one it found there"`
+	RunID       string `json:"run_id,omitempty" jsonschema:"the run to report, by its id or the path of its run folder in the project's runs folder, even one another process started; left out, every run the server owns or found there live or interrupted"`
 	Step        string `json:"step,omitempty" jsonschema:"with run_id, a step of the run, such as code or single[0]/review, whose files read and edited and commands run the status lists; no step lists them when left out"`
-	WaitSeconds *int   `json:"wait_seconds,omitempty" jsonschema:"when the run is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300"`
-	WaitFor     string `json:"wait_for,omitempty" jsonschema:"what ends the wait before wait_seconds is up: any change of the run (any, the default), a step starting or finishing or the state changing (step), the state changing (state), or a request opening or the run ending (input)"`
-	Detail      string `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default); with no run_id, full gives every listed run's full status in place of one line each"`
-	Since       *int   `json:"since,omitempty" jsonschema:"with run_id, the cursor an earlier status of the run ended with: the answer gives the head line, the steps on one line, the steps started or finished and the requests opened or answered since then, what the run waits for and Next, at once when something already changed; a cursor the run no longer knows gives the full status"`
+	WaitSeconds *int   `json:"wait_seconds,omitempty" jsonschema:"when the run is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300; pass 60 to 120 while a run goes"`
+	WaitFor     string `json:"wait_for,omitempty" jsonschema:"what ends the wait early: any change (any, the default), a step starting or finishing or the state changing (step), the state changing (state), or a request opening or the run ending (input)"`
+	Detail      string `json:"detail,omitempty" jsonschema:"brief, normal or full, as start_looprail's detail says; with run_id full is the default, and with none, one line per run unless full gives each run's full status"`
+	Since       *int   `json:"since,omitempty" jsonschema:"with run_id, the cursor an earlier status ended with: a brief status plus the steps started or finished and requests opened or answered since, at once if any; an unknown cursor gives the full status"`
 	State       string `json:"state,omitempty" jsonschema:"with no run_id, list only the runs in this state, such as running or needs_input, or live for every run that is awaiting_inputs, running or needs_input"`
 	Limit       int    `json:"limit,omitempty" jsonschema:"with no run_id, list at most this many runs, the latest; 20 by default"`
 }
@@ -393,12 +393,12 @@ type provideIn struct {
 	RunID    string         `json:"run_id" jsonschema:"the run that waits"`
 	ID       string         `json:"id,omitempty" jsonschema:"the pending request's id, such as q2; may be left out when only one request of that kind is open"`
 	Inputs   map[string]any `json:"inputs,omitempty" jsonschema:"answers an inputs request: values for the input form's fields"`
-	Text     *string        `json:"text,omitempty" jsonschema:"answers a question with text; with action, a note beside the choice, the feedback a retry runs the step again with or the agent is told, or the question an ask puts to the agent; with fix, the command or brief that replaces the one the operator proposed; with values, a note beside them"`
-	Action   *string        `json:"action,omitempty" jsonschema:"answers a question with one of its choices, such as retry, skip, stop, feedback or ask for a failed step, or fix once the run's operator proposed a fix step, or finish or close for the operator's question of the turns it has queued once the run ended; an agent's question also takes decline, which leaves the answer to the agent"`
-	Values   any            `json:"values,omitempty" jsonschema:"answers an agent's question with a value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form"`
+	Text     *string        `json:"text,omitempty" jsonschema:"answers a question, or a note; with retry, feedback; with feedback, what the agent is told, costing a retry; with ask, the question, free, its reply asked back; with fix, the new command or brief"`
+	Action   *string        `json:"action,omitempty" jsonschema:"retry reruns a failed step, skip passes it, stop ends the run, feedback reruns its gate, ask asks its agent; fix, finish or close an operator's fix step or turns; decline leaves the agent its question"`
+	Values   any            `json:"values,omitempty" jsonschema:"answers an agent's question in its kind's shape: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form"`
 	Files    []string       `json:"files,omitempty" jsonschema:"the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent"`
 	Continue *bool          `json:"continue,omitempty" jsonschema:"answers a checkpoint request: true continues from the checkpoint, false starts from the first step"`
-	Detail   string         `json:"detail,omitempty" jsonschema:"how much of the status the answer gives: brief (the head line, the steps on one line, what the run waits for and Next), normal (without the commands that follow the run, Details and the last output) or full (every part, the default)"`
+	Detail   string         `json:"detail,omitempty" jsonschema:"how much to show: brief (head line, steps on one line, what the run waits for, Next), normal (all but the commands that follow the run, Details and last output) or full, every part and the default"`
 }
 
 func (h *handlers) provide(ctx context.Context, _ *mcp.CallToolRequest, in provideIn) (*mcp.CallToolResult, *StatusOutput, error) {

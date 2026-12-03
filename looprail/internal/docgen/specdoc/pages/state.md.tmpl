@@ -15,7 +15,12 @@ Keep what steps share in the state rather than in files a step writes and a late
 
 Only agent and shell steps change the state while they run. Any step may also put its outputs into it when it ends: see [State from outputs](#state-from-outputs). A change either sets a value or appends entries to a list. Each is checked against its declaration first, and a change that fails changes nothing.
 
-- **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list. A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again. The prompt names each value with its type and description, but does not hold the value: the agent reads one with `state_get` when it needs it, so a long value, such as a ticket's text, adds nothing to the prompt.- **Shell.** `$LOOPRAIL_STATE` names a file holding the state as one JSON object, written when the step starts. `$LOOPRAIL_STATE_UPDATES` names a file, empty when the step starts, that the commands write to: `KEY=value` sets a value, `KEY+=value` appends one entry to a list, and a list or an appended entry is JSON. After each entry of `run` that exits 0, looprail applies the lines in order, empties the file and writes `$LOOPRAIL_STATE` again, so the next entry, its `{{ state.<name> }}` references and the steps that start after it see the change. A line that fails the check fails the step at that entry, naming the line, the state and the rule.
+- **Agent.** The session gets three tools from looprail, besides those of the servers the file names: `state_get` reads one value or all of them, `state_set` sets one, and `state_append` appends entries to a list.
+  - A change that fails comes back as the tool's error, naming the state and the rule it broke, so the agent can try again.
+  - The prompt names each value with its type and description, but does not hold the value. The agent reads one with `state_get` when it needs it, so a long value, such as a ticket's text, adds nothing to the prompt.
+- **Shell.** `$LOOPRAIL_STATE` names a file holding the state as one JSON object, written when the step starts. `$LOOPRAIL_STATE_UPDATES` names a file, empty when the step starts, that the commands write to: `KEY=value` sets a value, `KEY+=value` appends one entry to a list, and a list or an appended entry is JSON.
+  - After each entry of `run` that exits 0, looprail applies the lines in order, empties the file and writes `$LOOPRAIL_STATE` again. So the next entry, its `{{ state.<name> }}` references and the steps that start after it see the change.
+  - A line that fails the check fails the step at that entry, naming the line, the state and the rule.
 - **Gates** read the state and do not change it while they run: an agent-gate gets no state tools, and a shell-gate gets `$LOOPRAIL_STATE` but no `$LOOPRAIL_STATE_UPDATES`. Other kinds read it through references only.
 - Changes apply in the order they reach the run. Two steps that set the same value at once leave the last one's, and two that append to the same list leave both their entries.
 
@@ -42,6 +47,6 @@ A step of any kind may put its outputs into the state when it ends, with `state_
 - State belongs to the file that declares it. A looprail a looprail step runs has its own, from its own `[state]` and defaults, and so does each run of a for_each looprail step. A child reads none of its parent's.
 - An entry of [`[outputs]`](#looprail-outputs) may take its `from` from the state, `{{ state.<name> }}`. That output has the state's type, holds the value the run ended with, and always has a value. That is how a parent reads a child's state.
 
-The load rules of the table are in [Rules for run state](#rules-for-run-state), and those of its references in [Rules for references](#rules-for-references).
+The load rules of the table are in [Rules for run state](#rules-for-run-state), [Rules for what `state_update` names](#rules-for-what-state_update-names) and [Rules for the types `state_update` puts](#rules-for-the-types-state_update-puts), and those of its references in [Rules for references](#rules-for-references).
 
 {% lrps 29 32 %}

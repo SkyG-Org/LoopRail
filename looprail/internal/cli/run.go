@@ -101,10 +101,10 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.StringVar(&opts.addr, "addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
 	fs.BoolVar(&opts.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
 	fs.BoolVar(&opts.yes, "yes", false, "with --web or --tui, start without asking to confirm the inputs, models and limits first")
-	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id and return; it goes on until it ends")
-	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody")
+	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id once the run has its folder and return; it goes on until it ends")
+	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody; a step with failover = \"agent\" still goes to its agent")
 	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
-	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply")
+	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts never asks, even with it")
 	var notifyFlags notify.Flags
 	fs.BoolVar(&notifyFlags.Off, "no-notify", false, "send no desktop notification for this run")
 	fs.Var((*notifyList)(&notifyFlags), "notify", "`events` the desktop notifications this run sends: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")

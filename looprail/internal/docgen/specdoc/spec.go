@@ -14,8 +14,8 @@ const Generator = "go run ./cmd/looprail-gen"
 const (
 	// Dir and SchemaFile are where the generator writes, relative to the
 	// module root, looprail/. DirFromRoot is Dir from the repo's root.
-	Dir         = "../docs/spec"
-	DirFromRoot = "docs/spec"
+	Dir         = "../docs/LRPS"
+	DirFromRoot = "docs/LRPS"
 	SchemaFile  = "looprail.schema.json"
 )
 

@@ -16,14 +16,22 @@ type Operator struct {
 func init() {
 	register(entry{
 		order: 60, name: "operator", direction: DirEvent,
-		when:    "The run's operator did something: it started, replaced one of its sessions, wrote a note on a step or on the run, ended an investigation, ran a script, proposed a fix step, gave up, reflected or failed, or a person ran its fix step, or, once the run ended with turns still queued, it asked whether to finish them and heard the answer. Only a run with an operator sends it, and the run never waits for it. When it failed, its failure question stands and is answered as before. text is at most 300 characters; the whole note is in the run folder's operator/notes.md.",
+		summary: "The run's operator did something, as kind says, or a person ran the fix step it proposed.",
+		details: []string{
+			"Only a run with an operator sends it, and the run never waits for it. When the operator failed, its failure question stands and is answered as before.",
+			"A note is on a step or on the run, and the whole note is in the run folder's operator/notes.md; title is for the run's title the operator set.",
+			"replaced is for a session it closed and starts anew, with why in text: its turn count, its context size or an error.",
+			"proposal is for a fix step or for an answer to a step agent's question, and fix for a fix step a person ran.",
+			"queued is the question it asks once the run ended with turns still queued, whether to finish them; queue_answer is the answer it heard, with text finish or close and who gave it.",
+			"queue_answer's text reads as finish: a person answered, or close: no answer in 30s.",
+		},
 		example: Operator{Event: "operator", Kind: "investigation", Step: "test", Text: "The fixture testdata/login.json was never copied to .tmp/.", Tokens: &Tokens{In: 18200, Out: 900}, Seconds: 41.5, Verdict: "answer"},
 		fields: map[string]Doc{
 			"event":          {Type: "string", What: "Always operator."},
-			"kind":           {Type: "string", What: "What the operator did: started, replaced for a session it closed and starts anew, with why in text (its turn count, its context size or an error), note, title for the run's title it set, investigation, script, proposal for a fix step or for an answer to a step agent's question, gave_up, reflect, failed, fix for a fix step a person ran, queued for the question it asks once the run ended with turns queued, with the question in text, or queue_answer for its answer, with text finish or close and who gave it, as finish: a person answered or close: no answer in 30s."},
+			"kind":           {Type: "string", What: "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued or queue_answer."},
 			"step":           {Type: "string", What: "The step it is about, named as in step events. Absent when it is about the run itself."},
 			"item":           {Type: "integer", What: "The for_each item it is about. Absent for any other step."},
-			"text":           {Type: "string", What: "The note for note, the title for title, why it failed for failed, the question for queued, the answer and who gave it for queue_answer, and a line on what it did for the others, at most 300 characters. Absent when it has none."},
+			"text":           {Type: "string", What: "The note for note, the title for title, why for failed, the question for queued, the answer and who gave it for queue_answer, else a line on what it did; at most 300 characters. Absent when none."},
 			"tokens":         {Type: "object", What: "What the operator's turn spent. Absent for an event that is not a turn's."},
 			"tokens.in":      {Type: "integer", What: "Input tokens of the turn, cached tokens included."},
 			"tokens.out":     {Type: "integer", What: "Output tokens of the turn."},

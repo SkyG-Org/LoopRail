@@ -1,7 +1,7 @@
 [metadata]
 spec_version = "1.0.0"
 name = "hello-providers"
-description = "Asks every agent backend docs/agent-setup.md sets up, all at once, to write a file under the run's $TMPDIR and read it back, then reports which passed, failed or were skipped."
+description = "Asks every agent backend docs/guide/agent-setup.md sets up, all at once, to write a file under the run's $TMPDIR and read it back, then reports which passed, failed or were skipped."
 
 [inputs.static]
 dir = {
