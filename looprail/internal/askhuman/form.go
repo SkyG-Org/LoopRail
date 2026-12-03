@@ -4,20 +4,20 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"math"
-	"regexp"
+	"maps"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
-	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
 
 // Form is a form question's schema: a flat object of fields.
 type Form struct {
-	Fields   []Field
-	resolved *jsonschema.Resolved
+	Fields []Field
+	// schema is the whole object's schema, without its description or the
+	// properties' defaults, which a looprail schema does not hold.
+	schema *schema.Schema
 }
 
 // Field is one property of a form's schema, as a front end draws it.
@@ -39,7 +39,8 @@ type Field struct {
 	Pattern                            string
 	UniqueItems                        bool
 
-	resolved *jsonschema.Resolved
+	// schema is the property's schema without its default.
+	schema *schema.Schema
 }
 
 // FieldError is a problem with one field of a form's answer.
@@ -96,7 +97,8 @@ var typeKeywords = map[string][]string{
 
 // ParseForm reads a form schema, refuses what is outside the subset with the
 // property and the keyword, and returns its fields in the order the schema
-// lists them.
+// lists them. Inside the subset, the load rules of a looprail schema
+// (internal/spec/schema) apply to each property and to the whole object.
 func ParseForm(raw json.RawMessage) (*Form, error) {
 	var top map[string]any
 	if err := json.Unmarshal(raw, &top); err != nil || top == nil {
@@ -112,22 +114,26 @@ func ParseForm(raw json.RawMessage) (*Form, error) {
 			return nil, err
 		}
 	}
-	var s jsonschema.Schema
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return nil, &SchemaError{Message: err.Error()}
-	}
-	resolved, err := s.Resolve(&jsonschema.ResolveOptions{ValidateDefaults: true})
-	if err != nil {
-		return nil, &SchemaError{Message: err.Error()}
-	}
-	form := &Form{resolved: resolved}
+	required, _ := top["required"].([]any)
+	form := &Form{}
+	bare := map[string]any{}
 	for _, name := range order {
-		f, err := newField(name, s.Properties[name], slices.Contains(s.Required, name))
+		f, err := newField(name, props[name].(map[string]any), slices.Contains(required, any(name)))
 		if err != nil {
 			return nil, err
 		}
 		form.Fields = append(form.Fields, f)
+		bare[name] = f.schema.Table()
 	}
+	// A looprail schema holds no description at its top, which a form's may.
+	whole := maps.Clone(top)
+	delete(whole, "description")
+	whole["properties"] = bare
+	s, problems := schema.Parse(whole)
+	if len(problems) > 0 {
+		return nil, &SchemaError{Keyword: problems[0].Path, Message: problems[0].Message}
+	}
+	form.schema = s
 	return form, nil
 }
 
@@ -190,11 +196,6 @@ func checkProperty(name string, v any) error {
 	}
 	if e, ok := p["enum"]; ok && !stringList(e) {
 		return &SchemaError{Property: name, Keyword: "enum", Message: "must be a list of strings"}
-	}
-	if pat, ok := p["pattern"].(string); ok {
-		if _, err := regexp.Compile(pat); err != nil {
-			return &SchemaError{Property: name, Keyword: "pattern", Message: "is not a valid regular expression"}
-		}
 	}
 	if t == TypeArray {
 		return checkItems(name, p["items"])
@@ -296,42 +297,71 @@ func propertyOrder(raw []byte) []string {
 	return nil
 }
 
-func newField(name string, s *jsonschema.Schema, required bool) (Field, error) {
+// newField reads a property the form subset accepts. Its schema, without its
+// default and its description, goes through the load rules of a looprail
+// schema, and its default must fit it. Those rules read the property as the
+// top of a schema, where a description is refused; a form's property may hold
+// one.
+func newField(name string, p map[string]any, required bool) (Field, error) {
+	bare := maps.Clone(p)
+	delete(bare, "default")
+	delete(bare, "description")
+	s, problems := schema.Parse(bare)
+	if len(problems) > 0 {
+		return Field{}, &SchemaError{Property: name, Keyword: problems[0].Path, Message: problems[0].Message}
+	}
 	f := Field{
 		Name:             name,
-		Type:             s.Type,
-		Title:            s.Title,
-		Description:      s.Description,
+		Type:             p["type"].(string),
 		Required:         required,
-		Minimum:          s.Minimum,
-		Maximum:          s.Maximum,
-		ExclusiveMinimum: s.ExclusiveMinimum,
-		ExclusiveMaximum: s.ExclusiveMaximum,
-		MinLength:        s.MinLength,
-		MaxLength:        s.MaxLength,
-		MinItems:         s.MinItems,
-		MaxItems:         s.MaxItems,
-		Pattern:          s.Pattern,
-		UniqueItems:      s.UniqueItems,
+		Minimum:          number(p, "minimum"),
+		Maximum:          number(p, "maximum"),
+		ExclusiveMinimum: number(p, "exclusiveMinimum"),
+		ExclusiveMaximum: number(p, "exclusiveMaximum"),
+		MinLength:        count(p, "minLength"),
+		MaxLength:        count(p, "maxLength"),
+		MinItems:         count(p, "minItems"),
+		MaxItems:         count(p, "maxItems"),
+		schema:           s,
 	}
-	enum := s.Enum
-	if s.Items != nil {
-		enum = s.Items.Enum
+	f.Title, _ = p["title"].(string)
+	f.Description, _ = p["description"].(string)
+	f.Pattern, _ = p["pattern"].(string)
+	f.UniqueItems, _ = p["uniqueItems"].(bool)
+	enum, _ := p["enum"].([]any)
+	if items, ok := p["items"].(map[string]any); ok {
+		enum, _ = items["enum"].([]any)
 	}
 	for _, v := range enum {
 		f.Enum = append(f.Enum, v.(string))
 	}
-	if len(s.Default) > 0 {
-		if err := json.Unmarshal(s.Default, &f.Default); err != nil {
-			return Field{}, &SchemaError{Property: name, Keyword: "default", Message: "is not JSON"}
+	if def, ok := p["default"]; ok {
+		v, err := s.Check(def)
+		if err != nil {
+			return Field{}, &SchemaError{Property: name, Keyword: "default", Message: "does not fit the property: " + err.Error()}
 		}
+		f.Default = v
 	}
-	resolved, err := s.Resolve(nil)
-	if err != nil {
-		return Field{}, &SchemaError{Property: name, Message: err.Error()}
-	}
-	f.resolved = resolved
 	return f, nil
+}
+
+// number is the number a keyword holds, or nil when it is not set.
+func number(p map[string]any, keyword string) *float64 {
+	n, ok := p[keyword].(float64)
+	if !ok {
+		return nil
+	}
+	return &n
+}
+
+// count is the whole number a keyword holds, or nil when it is not set.
+func count(p map[string]any, keyword string) *int {
+	n := number(p, keyword)
+	if n == nil {
+		return nil
+	}
+	i := int(*n)
+	return &i
 }
 
 // Field is the form's field of that name.
@@ -344,131 +374,48 @@ func (f *Form) Field(name string) (*Field, bool) {
 	return nil, false
 }
 
-// FromText turns what a person typed into the field's value and checks it.
-// A number is digits, a boolean true, false, yes or no, and an array a JSON
-// list of strings or its values separated by commas or new lines.
+// FromText turns what a person typed into the field's value and checks it,
+// as LRP-0031 reads text for a looprail value. A boolean may also be yes or
+// no, and an array its values separated by commas or new lines.
 func (f *Field) FromText(text string) (any, error) {
-	v, err := f.parse(text)
+	if v, ok := f.readText(text); ok {
+		return f.check(v)
+	}
+	v, err := f.schema.FromText(text)
 	if err != nil {
-		return nil, err
-	}
-	return f.Check(v)
-}
-
-func (f *Field) parse(text string) (any, error) {
-	trimmed := strings.TrimSpace(text)
-	switch f.Type {
-	case TypeInteger:
-		n, err := strconv.ParseInt(trimmed, 10, 64)
-		if err != nil {
-			return nil, f.fail("%q is not a whole number", text)
-		}
-		return n, nil
-	case TypeNumber:
-		n, err := strconv.ParseFloat(trimmed, 64)
-		if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
-			return nil, f.fail("%q is not a number", text)
-		}
-		return n, nil
-	case TypeBoolean:
-		b, ok := parseYesNo(trimmed)
-		if !ok {
-			return nil, f.fail("%q is not true or false", text)
-		}
-		return b, nil
-	case TypeArray:
-		list, ok := splitList(text)
-		if !ok {
-			return nil, f.fail("%q is not a list of values", text)
-		}
-		return list, nil
-	}
-	return text, nil
-}
-
-// Check checks a value for the field: a JSON value of its type, or text,
-// which FromText reads, for a field that is not a string. It returns the
-// value as the answer holds it.
-func (f *Field) Check(v any) (any, error) {
-	if s, ok := v.(string); ok && f.Type != TypeString {
-		parsed, err := f.parse(s)
-		if err != nil {
-			return nil, err
-		}
-		v = parsed
-	}
-	if list, ok := v.([]string); ok {
-		v = anyList(list)
-	}
-	if f.Type == TypeArray {
-		if list, ok := v.([]any); ok {
-			if err := f.checkItems(list); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if err := f.resolved.Validate(v); err != nil {
-		return nil, f.fail("%s", f.explain(v))
+		return nil, f.fail("%s", err)
 	}
 	return v, nil
 }
 
-func (f *Field) checkItems(list []any) error {
-	for _, x := range list {
-		s, ok := x.(string)
-		if !ok || !slices.Contains(f.Enum, s) {
-			return f.fail("%s is not one of %s", jsonText(x), strings.Join(f.Enum, ", "))
-		}
-	}
-	return nil
-}
-
-// explain says why a value the field's schema refused does not fit, in the
-// words of a form rather than of the validator.
-func (f *Field) explain(v any) string {
-	var rules []string
+// readText reads the text a form takes that a looprail value does not: yes or
+// no for a boolean, and a list separated by commas or new lines for an array.
+func (f *Field) readText(text string) (any, bool) {
 	switch f.Type {
-	case TypeString:
-		rules = append(rules, "a string")
-		if len(f.Enum) > 0 {
-			rules = []string{"one of " + strings.Join(f.Enum, ", ")}
-		}
-		rules = addInt(rules, "at least %d characters", f.MinLength)
-		rules = addInt(rules, "at most %d characters", f.MaxLength)
-		if f.Pattern != "" {
-			rules = append(rules, "matching "+f.Pattern)
-		}
-	case TypeNumber, TypeInteger:
-		rules = append(rules, map[string]string{TypeNumber: "a number", TypeInteger: "a whole number"}[f.Type])
-		rules = addFloat(rules, "at least %s", f.Minimum)
-		rules = addFloat(rules, "at most %s", f.Maximum)
-		rules = addFloat(rules, "above %s", f.ExclusiveMinimum)
-		rules = addFloat(rules, "below %s", f.ExclusiveMaximum)
 	case TypeBoolean:
-		rules = append(rules, "true or false")
+		return parseYesNo(text)
 	case TypeArray:
-		rules = append(rules, "a list of "+strings.Join(f.Enum, ", "))
-		rules = addInt(rules, "at least %d of them", f.MinItems)
-		rules = addInt(rules, "at most %d of them", f.MaxItems)
-		if f.UniqueItems {
-			rules = append(rules, "each once")
-		}
+		return splitList(text)
 	}
-	return fmt.Sprintf("%s is not %s", jsonText(v), strings.Join(rules, ", "))
+	return nil, false
 }
 
-func addInt(rules []string, format string, n *int) []string {
-	if n == nil {
-		return rules
+// Check checks a value for the field: a JSON value of its type, or text,
+// which FromText reads, for a field that is not a string. It returns the
+// value as the answer holds it, a whole number as an int64.
+func (f *Field) Check(v any) (any, error) {
+	if s, ok := v.(string); ok && f.Type != TypeString {
+		return f.FromText(s)
 	}
-	return append(rules, fmt.Sprintf(format, *n))
+	return f.check(v)
 }
 
-func addFloat(rules []string, format string, n *float64) []string {
-	if n == nil {
-		return rules
+func (f *Field) check(v any) (any, error) {
+	out, err := f.schema.Check(v)
+	if err != nil {
+		return nil, f.fail("%s", err)
 	}
-	return append(rules, fmt.Sprintf(format, strconv.FormatFloat(*n, 'f', -1, 64)))
+	return out, nil
 }
 
 func (f *Field) fail(format string, args ...any) *FieldError {
@@ -476,9 +423,10 @@ func (f *Field) fail(format string, args ...any) *FieldError {
 }
 
 // Value checks a form's answer: an object whose names are fields, each value
-// fitting its field, with every required field. An empty string for a field
-// that is not a string counts as left out. It returns the answer with each
-// value as its field holds it.
+// fitting its field, with every required field. A value that is blank text
+// counts as left out, whatever the field's type, so a blank required field
+// is refused as required. It returns the answer with each value as its field
+// holds it.
 func (f *Form) Value(values map[string]any) (map[string]any, error) {
 	out, err := f.fields(values)
 	if err != nil {
@@ -489,14 +437,14 @@ func (f *Form) Value(values map[string]any) (map[string]any, error) {
 			return nil, &FieldError{Field: field.Name, Message: "is required"}
 		}
 	}
-	if err := f.resolved.Validate(out); err != nil {
+	if _, err := f.schema.Check(out); err != nil {
 		return nil, fmt.Errorf("the form does not fit its schema: %w", err)
 	}
 	return out, nil
 }
 
-// fields checks each value given against its field. Value checks that the
-// required fields are there.
+// fields checks each value given against its field, leaving out blank text.
+// Value checks that the required fields are there.
 func (f *Form) fields(values map[string]any) (map[string]any, error) {
 	out := map[string]any{}
 	for _, name := range sortedKeys(values) {
@@ -505,7 +453,7 @@ func (f *Form) fields(values map[string]any) (map[string]any, error) {
 			return nil, &FieldError{Field: name, Message: "is not a field of the form"}
 		}
 		v := values[name]
-		if s, isText := v.(string); isText && field.Type != TypeString && strings.TrimSpace(s) == "" {
+		if blankText(v) {
 			continue
 		}
 		checked, err := field.Check(v)
@@ -515,6 +463,23 @@ func (f *Form) fields(values map[string]any) (map[string]any, error) {
 		out[name] = checked
 	}
 	return out, nil
+}
+
+// blankForm reports a form's answer with no field left once Value leaves out
+// blank text.
+func blankForm(values map[string]any) bool {
+	for _, v := range values {
+		if !blankText(v) {
+			return false
+		}
+	}
+	return true
+}
+
+// blankText reports text that is empty or only white space.
+func blankText(v any) bool {
+	s, ok := v.(string)
+	return ok && strings.TrimSpace(s) == ""
 }
 
 func parseYesNo(s string) (bool, bool) {

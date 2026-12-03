@@ -186,7 +186,8 @@ func safeName(name string) string {
 	}, name)
 	name = strings.TrimLeft(strings.TrimSpace(name), ".")
 	if len(name) > 200 {
-		name = strings.ToValidUTF8(name[len(name)-200:], "_")
+		// The last 200 bytes may start with a dot again.
+		name = strings.TrimLeft(strings.ToValidUTF8(name[len(name)-200:], "_"), ".")
 	}
 	if name == "" {
 		return "upload"

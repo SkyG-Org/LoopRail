@@ -64,15 +64,15 @@ func TestParseFormFields(t *testing.T) {
 	for _, f := range form.Fields {
 		names = append(names, f.Name)
 	}
-	if want := []string{"name", "age", "ratio", "ok", "color", "tags"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"name", "age", "ratio", "ok", "color", "tags", "code"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("fields = %v, want %v", names, want)
 	}
 	age, _ := form.Field("age")
-	if age.Type != TypeInteger || !age.Required || age.Default != 30.0 || age.Minimum == nil || *age.Minimum != 0 {
+	if age.Type != TypeInteger || !age.Required || age.Default != int64(30) || age.Minimum == nil || *age.Minimum != 0 {
 		t.Fatalf("age = %+v", age)
 	}
 	name, _ := form.Field("name")
-	if name.Title != "Name" || name.MinLength == nil || *name.MinLength != 1 {
+	if name.Title != "Name" || name.Description != "Your full name" || name.MinLength == nil || *name.MinLength != 1 {
 		t.Fatalf("name = %+v", name)
 	}
 	tags, _ := form.Field("tags")
@@ -96,7 +96,7 @@ func TestFieldFromText(t *testing.T) {
 		err         string
 	}{
 		{"name", "Ann", "Ann", ""},
-		{"name", "", nil, "at least 1 characters"},
+		{"name", "", nil, "below minLength 1"},
 		{"age", " 7 ", int64(7), ""},
 		{"age", "7.5", nil, "not a whole number"},
 		{"ratio", "0.25", 0.25, ""},
@@ -104,10 +104,10 @@ func TestFieldFromText(t *testing.T) {
 		{"ok", "false", false, ""},
 		{"ok", "perhaps", nil, "not true or false"},
 		{"color", "red", "red", ""},
-		{"color", "green", nil, "one of red, blue"},
+		{"color", "green", nil, `"green" is not one of "red", "blue"`},
 		{"tags", "y\nx", []any{"y", "x"}, ""},
 		{"tags", `["x"]`, []any{"x"}, ""},
-		{"tags", "x, z", nil, "not one of x, y"},
+		{"tags", "x, z", nil, `"z" is not one of "x", "y"`},
 	}
 	for _, c := range cases {
 		t.Run(c.field+"="+c.text, func(t *testing.T) {
