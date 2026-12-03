@@ -538,3 +538,23 @@ func writeOperatorResponse(w io.Writer, runID string, req supervisor.Request) {
 	writeBlock(w, "Access it did not have", strings.Join(op.MissingAccess(), "\n"))
 	writeBlock(w, "What else would help", strings.Join(op.WouldHelp, "\n"))
 }
+
+const showUser = "## Show the user\n"
+
+// showUpdate puts the line that says a newer looprail is out under "## Show
+// the user" of res, once a session. refresh, for start_looprail, has a
+// stale cache checked again in the background for a later answer.
+func (h *handlers) showUpdate(res *mcp.CallToolResult, refresh bool) {
+	if h.o.UpdateNotice == nil || h.updateShown.Load() || len(res.Content) == 0 {
+		return
+	}
+	first, ok := res.Content[0].(*mcp.TextContent)
+	if !ok || !strings.HasPrefix(first.Text, showUser) {
+		return
+	}
+	line := h.o.UpdateNotice(refresh)
+	if line == "" || !h.updateShown.CompareAndSwap(false, true) {
+		return
+	}
+	first.Text = showUser + line + "\n" + strings.TrimPrefix(first.Text, showUser)
+}

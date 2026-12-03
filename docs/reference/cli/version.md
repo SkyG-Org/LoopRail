@@ -5,7 +5,7 @@
 Print the version.
 
 ```
-looprail version
+looprail version [flags]
 ```
 
 ## Details
@@ -13,6 +13,8 @@ looprail version
 - Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.0).
 - A release's version is YYYY.M.D+\<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+\<short commit>.
 - An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.
+- `--check` asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask.
+- run at a terminal or with `--web`, doctor, install and mcp ask GitHub in the background at most once a day. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops that; `--check` still asks.
 
 ## Arguments
 
@@ -20,13 +22,17 @@ It takes no arguments.
 
 ## Flags
 
-It takes no flags.
+| Flag | Value | What | Rules |
+| --- | --- | --- | --- |
+| `--check` | none | Ask GitHub now whether a newer release is out, whatever the cache and LOOPRAIL_UPDATE_CHECK say. |  |
 
 ## Exit codes
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Printed. |
+| 0 | Printed; with `--check`, this build is the latest release or newer, or no release build. |
+| 1 | With `--check`, a newer release is out. |
+| 2 | The invocation was wrong, or `--check` could not reach GitHub or read its answer. |
 
 ## Example
 

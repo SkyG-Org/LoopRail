@@ -54,6 +54,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `looprail/internal/docgen/` | The doc generators: `specdoc` writes `docs/LRPS/` and the schema, and `guidedoc` writes `docs/reference/` and the guide page. |
 | `looprail/internal/systemone` | The client for the decision-model providers: their presets and the three wire formats. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
+| `looprail/internal/update` | The update check: whether a newer release is out, its switches, its cache and the notice. [Installing looprail](../guide/looprail-install.md#knowing-a-newer-release-is-out) says what a person sees. |
 | `looprail/internal/notify` | The desktop notifier of a run: its settings, the classifier that turns `--std` events into notifications, the rate-limited dispatcher, and a D-Bus sink on Linux. It imports `front/events` and nothing under `internal/run/`. [Notifications](../guide/notifications.md) says what a person sees. |
 | `looprail/internal/browser` | Opening a page in the person's browser, for `render`, `run --web` and the notifier's click. |
 | `looprail/internal/front/icons` | The run's status icons, which the live page's tab and the notifier show. |

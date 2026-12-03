@@ -20,6 +20,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
 
 // webStatusFlag is the flag of status that follows a run as run --web
@@ -76,6 +77,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 	}
 	opts.confirm = opts.confirms()
 	opts.offer = opts.migrates() && promptTerminals(stdin, stderr)
+	update.Start()
 	page, pageErr := webPage(opts)
 	if pageErr != nil && (opts.offer || opts.migrate) && olderMajor(opts.path) {
 		// The page opens before the file loads, to show the runner's offer
@@ -83,6 +85,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		// has updated it.
 		page, pageErr = flagPage(opts), nil
 	}
+	page.UpdateURL = updateURL()
 	if pageErr != nil {
 		// The runner reads the same looprail, and says what is wrong with it.
 		p, err := startRunner(opts, stdin, stderr)

@@ -13,7 +13,7 @@ import (
 
 func livePage(t *testing.T) string {
 	t.Helper()
-	page, err := Live()
+	page, err := Live("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestStaticPageIsNotLive(t *testing.T) {
 // server and then each of scripts from testdata, and answers its path.
 func liveFile(t *testing.T, fixture string, scripts ...string) string {
 	t.Helper()
-	page, err := Live()
+	page, err := Live("")
 	if err != nil {
 		t.Fatal(err)
 	}

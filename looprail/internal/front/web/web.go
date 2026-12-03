@@ -59,12 +59,14 @@ type AfterEnd struct {
 
 // Page is what the page shows beyond the run's events: the home's kind
 // limits, which its Setup view shows, and the static inputs the invocation
-// gave, which the inputs form shows. Each may be empty. The folder the run
+// gave, which the inputs form shows, and the newer release beside the
+// version. Each may be empty. The folder the run
 // started in, which the header's paths are shown relative to, comes from
 // the Project the run's record names.
 type Page struct {
-	Kinds map[string]int
-	Given map[string]any
+	Kinds     map[string]int
+	Given     map[string]any
+	UpdateURL string
 }
 
 // Web is the front end. Its zero value is not usable: make one with New.
@@ -204,7 +206,7 @@ func (w *Web) URL() string { return w.url }
 // Begin draws the page, keeps what p shows beyond the run's events, and
 // calls ready.
 func (w *Web) Begin(p Page) error {
-	page, err := render.Live()
+	page, err := render.Live(p.UpdateURL)
 	if err != nil {
 		return err
 	}

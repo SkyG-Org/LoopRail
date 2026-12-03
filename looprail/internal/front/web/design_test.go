@@ -41,7 +41,7 @@ func TestWebServesTheLivePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := servedPage(t, w)
-	want, err := render.Live()
+	want, err := render.Live("")
 	if err != nil || !bytes.Equal(page, want) {
 		t.Fatalf("served page differs from live render: %v", err)
 	}

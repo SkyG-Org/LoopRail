@@ -36,12 +36,36 @@ Put it on `PATH`, with whatever your shell steps run and [the harnesses your loo
 A stable build is one a release published. Its version, such as `2026.12.2+e67c989`, is the commit's date and short commit. Every other build, such as one from `nix build` or `nix develop`, has `-dev` after the date, as `2026.12.2-dev+e67c989`. Both are semver, and a `-dev` build sorts below the release of its date.
 
 - There is at most one stable release a day. Its GitHub release, `Looprails <YYYY.M.D>`, is marked latest, and its binaries and `SHA256SUMS` are the ones above.
-- To update, install again once a newer release is out. `looprail version` names the build you run.
+- To update, install again once a newer release is out. `looprail version` names the build you run, and [the update check](#knowing-a-newer-release-is-out) says when one is out.
+
+### Knowing a newer release is out
+
+A stable build asks GitHub for the latest release and says when it is older. `looprail version --check` asks at once and exits 0 for a current build or one that is not a release, 1 for an older build, and 2 when it could not ask.
+
+The other commands only read what an earlier check found, so the first run after a release may say nothing. Each notice names both versions, the release's page and `curl -fsSL https://looprails.skyg.ca/install.sh | sh`, "or however you installed it". There is no command that updates looprail itself.
+
+| Where | What it shows |
+| ----- | ------------- |
+| `run` in the terminal UI, `doctor` and `install` | One line on stderr, at most once a day, only when stderr is a terminal. Never with `--std`, `--json` or under `mcp`. |
+| [`doctor`](../reference/cli/doctor.md) | A line in its report for an older build, and none for a current one. `--json` adds `latest` and `outdated`, left out when no check has answered. |
+| The terminal UI and the [live page](running.md#in-a-browser) | "update available" beside the version. A page `render` writes never has it. |
+| `looprail mcp` | One line under `## Show the user` in the first `start_looprail` or `get_looprail_status` answer of a session. |
+
+How the check asks:
+
+- `run` at a terminal or with `--web`, `doctor`, `install` and `mcp` start it, and `start_looprail` again once the answer is stale. `hook`, `statusline`, `run --std`, the tool servers and the runner never do.
+- It sends one GET to `https://github.com/SkyG-Org/LoopRail/releases/latest` and reads the tag the redirect names. It sends a generic User-Agent and nothing else: no install ID, version or path.
+- It waits 2 seconds at most and in the background. It never slows a command, changes its exit code or prints its failures.
+- The answer is kept in `~/.looprail/update/latest.json` for a day, or an hour after a failure. A file it cannot read counts as no answer, and with a home it cannot write to it asks nothing.
+- A quick command such as `install` can end before the answer comes. That counts as a failure, so it asks at most once an hour; a longer command, such as `run`, `mcp` or `version --check`, brings the answer.
+- `LOOPRAIL_UPDATE_CHECK=off` (or `0` or `false`) or `DO_NOT_TRACK=1` (or `true`) turns the background check off, and so do a build that is not a release and no home folder. `version --check` still asks.
+- `LOOPRAIL_UPDATE_URL` replaces the address it asks.
 
 ## Check it
 
 ```
 looprail version   # YYYY.M.D+<short commit> (spec <spec version>), or YYYY.M.D-dev+<short commit> for a build that is not a release
+looprail version --check   # also asks GitHub whether a newer release is out
 looprail doctor    # which of claude, codex, grok, goose and pi are installed, and the models they offer
 looprail spec      # the index of the looprail file format; looprail spec <page> for one page
 ```
