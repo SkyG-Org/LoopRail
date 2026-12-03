@@ -1,8 +1,11 @@
 name: main-checks
 
 # Runs on every push to main. A new commit on a branch cancels the run still
-# going for the older one. workflow_dispatch runs it by hand on any branch:
-# ci-fix dispatches it on its fix branch and merges only once every job passed.
+# going for the older one. workflow_dispatch runs it by hand on any branch.
+# .agents/looprails/ci-fix.toml reads this workflow's run on main's last commit.
+# When that run failed, ci-fix fixes it, runs every check locally, and pushes
+# the fix straight to main, which starts a new run here. It skips a run that is
+# still going, and pushes nothing when the checks still fail after three rounds.
 on:
   push:
     branches: [main]

@@ -1,0 +1,270 @@
+# ===============
+# General Data
+# ===============
+#
+# Run it on demand in a checkout of the repo, with gh logged in and a push to
+# main allowed. It never waits for a run of main-checks to finish.
+[metadata]
+name = "ci-fix"
+description = "Reads main-checks on the last commit of origin/main, stops when it is green, pending or cancelled, and when it is red has a fixer fix it in a detached checkout of that commit for at most three rounds, each followed by the auto-fixes and every check, then pushes the fix straight to main once every check passes and main has not moved, or reports what each round tried with nothing pushed."
+spec_version = "1.0.0"
+
+[config]
+enable_nix = true
+
+[config.tmpdirs]
+TMPDIR = {}
+GOTMPDIR = {}
+
+[inputs.static]
+worktrees_root = {
+  description = "The folder the checkout to fix in is made in, as ci-fix under it, relative to the directory looprail runs in.",
+  schema = { type = "string", minLength = 1 },
+  default = ".worktrees"
+}
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.fixer]
+lifetime = "run"
+llm = [
+  {
+    provider = "claude",
+    model = "claude-opus-5-5",
+    config = { effort = "high" }
+  },
+  {
+    provider = "codex",
+    model = "gpt-6.2-astra",
+    config = { reasoning_effort = "high" }
+  },
+  {
+    provider = "grok",
+    model = "grok-4.7",
+    config = { reasoning_effort = "high" }
+  },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.found]
+description = "What status found, without its items: the commit, its subject, the CI state, the run, the message and the checkout, which report reads rather than taking the subject on its command line."
+schema = {
+  type = "object",
+  properties = {
+    commit = { type = "string" },
+    subject = { type = "string" },
+    ci = { type = "string" },
+    url = { type = "string" },
+    message = { type = "string" },
+    worktree = { type = "string" }
+  }
+}
+
+[state.failures]
+description = "The checks and tests that failed in the last fix round, each with its name and its output as its report."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["name", "status", "report"],
+    properties = {
+      name = { type = "string" },
+      status = { type = "string", enum = ["passed", "failed"] },
+      report = { type = "string" }
+    }
+  }
+}
+
+[state.tried]
+description = "What the fixer changed and why in each fix round, in order; its length is the rounds used."
+schema = { type = "array", items = { type = "string" } }
+
+[state.pushed]
+description = "The commit pushed to main; empty when nothing was pushed."
+schema = { type = "string" }
+
+[state.note]
+description = "Why the fix was pushed or not, on one line; empty when the run was not red."
+schema = { type = "string" }
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.status]]
+kind = "shell"
+description = "Fetches origin/main and reads main-checks on its last commit; when it is red, pulls the failed jobs and the end of their logs and checks the commit out on a detached HEAD to fix it in. Keeps what it found, without the items, in the state's found."
+run = [
+  "looprail-dev fix-main status {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS",
+  '''jq -r '"found=" + (del(.items) | tojson)' "$LOOPRAIL_OUTPUTS" >> "$LOOPRAIL_STATE_UPDATES"''',
+]
+outputs = {
+  commit = {
+    description = "The last commit on origin/main, the one checked.",
+    schema = { type = "string", minLength = 1 }
+  },
+  subject = {
+    description = "The commit's subject line.",
+    schema = { type = "string" }
+  },
+  ci = {
+    description = "main-checks on the commit: green, pending when it has not run or is still running, red, or cancelled when it ended another way.",
+    schema = {
+      type = "string",
+      enum = ["green", "pending", "red", "cancelled"]
+    }
+  },
+  url = {
+    description = "The main-checks run read; empty when it has not run.",
+    schema = { type = "string" }
+  },
+  message = {
+    description = "What the state means for this run, such as that a pending run is skipped.",
+    schema = { type = "string", minLength = 1 }
+  },
+  worktree = {
+    description = "The checkout to fix in; empty unless the run is red.",
+    schema = { type = "string" }
+  },
+  items = {
+    description = "One item with the fixer's task, the checkout and the commit when the run is red, which every step of the fix loop runs once for; empty otherwise, which skips them.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["task", "worktree", "commit"],
+        properties = {
+          task = { type = "string" },
+          worktree = { type = "string" },
+          commit = { type = "string" }
+        }
+      }
+    }
+  }
+}
+
+[[step.fix]]
+kind = "agent"
+description = "The fixer fixes what made main-checks fail, or what the last round's checks found, and adds what it did to the state's tried."
+needs = ["status"]
+for_each = "{{ steps.status.outputs.items }}"
+cwd = "{{ each.worktree }}"
+agent = { name = "fixer" }
+brief = "briefs/ci-fix.md"
+# A background task the fixer leaves live fails the step after this, not after the default hour.
+idle_limit = "10m"
+outputs = {
+  summary = {
+    description = "What the fixer changed and why in this round, or why it changed nothing.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+state_update = { append = [{ tried = "{{ outputs.summary }}" }] }
+
+[[step.clear]]
+kind = "shell"
+description = "Empties the state's failures once the fixer has read them, for this round's checks to fill."
+needs = ["fix"]
+for_each = "{{ steps.status.outputs.items }}"
+run = ["echo 'failures=[]' >> \"$LOOPRAIL_STATE_UPDATES\""]
+
+[[step.auto-fixes]]
+kind = "looprail"
+description = "Formats the code, tidies go.mod and regenerates the generated files in the checkout before the checks run."
+needs = ["clear"]
+for_each = "{{ steps.status.outputs.items }}"
+looprail = ".agents/looprails/auto-fix.toml"
+
+[[step.checks]]
+kind = "looprail"
+description = "Runs every check and the tests on the checkout, and adds what failed to the state's failures."
+needs = ["auto-fixes"]
+for_each = "{{ steps.status.outputs.items }}"
+looprail = ".agents/looprails/checks.toml"
+state_update = { append = [{ failures = "{{ outputs.failures }}" }] }
+
+[[step.passing]]
+kind = "shell-gate"
+description = "Passes when no check failed, or once the fixer has had three rounds, so push then finds the failures and pushes nothing; otherwise sends the failures back to the fixer. It passes at once when the run was not red."
+needs = ["checks"]
+run = [
+  "test \"$(jq '.tried | length' \"$LOOPRAIL_STATE\")\" -ge 3 || test \"$(jq '.failures | length' \"$LOOPRAIL_STATE\")\" = 0"
+]
+accept_exit = [0]
+on_fail = "fix"
+max_loops = 2
+
+[[step.push]]
+kind = "shell"
+description = "Commits the fix and pushes it straight to main, never forced, only when every check passed, the fixer changed something and origin/main is still the commit checked; sets the state's pushed and note."
+needs = ["passing"]
+for_each = "{{ steps.status.outputs.items }}"
+run = [
+  "looprail-dev fix-main push {{ each.worktree }} {{ each.commit }} {{ steps.status.outputs.url }}"
+]
+
+[[step.report]]
+kind = "shell"
+description = "Reports, from the state, the commit checked, the CI state found, the fix rounds used and the pushed commit, or why nothing was pushed and what each round tried."
+needs = ["push"]
+run = ["looprail-dev fix-main report > $LOOPRAIL_OUTPUTS"]
+outputs = {
+  outcome = {
+    description = "green, pending or cancelled when the run was not red; fixed when a fix was pushed, unfixed when nothing was.",
+    schema = {
+      type = "string",
+      enum = ["green", "pending", "cancelled", "fixed", "unfixed"]
+    }
+  },
+  rounds = {
+    description = "The fix rounds used, at most three.",
+    schema = { type = "integer", minimum = 0 }
+  },
+  report = {
+    description = "The report, for a person.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+
+[outputs.outcome]
+description = "green, pending or cancelled when the run was not red; fixed when a fix was pushed to main, unfixed when nothing was."
+from = "{{ steps.report.outputs.outcome }}"
+
+[outputs.report]
+description = "The commit checked, the CI state found, the fix rounds used and the pushed commit, or why nothing was pushed and what each round tried."
+from = "{{ steps.report.outputs.report }}"
+
+[outputs.commit]
+description = "The last commit on origin/main, the one checked."
+from = "{{ steps.status.outputs.commit }}"
+
+[outputs.ci]
+description = "main-checks on that commit: green, pending, red or cancelled."
+from = "{{ steps.status.outputs.ci }}"
+
+[outputs.rounds]
+description = "The fix rounds used, at most three."
+from = "{{ steps.report.outputs.rounds }}"
+
+[outputs.pushed]
+description = "The commit pushed to main; empty when nothing was pushed."
+from = "{{ state.pushed }}"
+
+[outputs.failures]
+description = "The checks that still failed in the last fix round; empty when they passed or the run was not red."
+from = "{{ state.failures }}"

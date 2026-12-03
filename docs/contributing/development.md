@@ -22,6 +22,7 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 | `wave open`, `wave close`, `wave report` | `wave-tickets.toml` | Runs single-ticket on every ticket of a wave at once, and starts the next wave only once every ticket before it has landed |
 | `pr open --base`, `pr merge --close`, `wave open --base`, `worktree remove --into` | `single-ticket-wave.toml` | Runs one issue that is too big for one coder as waves of sub-issues, into a `ticket/<issue>/<slug>` branch |
 | `followup list`, `followup check`, `followup items`, `followup close`, `followup report` | `merge-followups.toml` | Merges the open follow-ups on the Looprails: Roadmap project into fewer issues |
+| `fix-main status`, `fix-main push`, `fix-main report` | `ci-fix.toml` | Reads main-checks on main's last commit, and when it failed fixes it and pushes the fix straight to main |
 
 **single-ticket.**
 
@@ -46,6 +47,15 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 - It verifies each follow-up's findings against a detached checkout of origin/main, and groups the ones that still apply into what one pull request can do.
 - Once a person agrees, it files each group as a needs-scoping issue through file-issue.toml, with `ask_on_duplicates` false.
 - It closes the follow-ups it merged as not planned, and those whose findings no longer apply as completed. It writes a report to `.tmp/merge-followups/`.
+
+**ci-fix.**
+
+- Run it on demand in a checkout of the repo, with `gh` logged in and a push to main allowed. Nothing schedules it.
+- `fix-main status` fetches origin/main and reads the latest `main-checks` run on its last commit. Green stops the run. Pending (not run yet, queued or running) and cancelled skip it without waiting, and the next run checks that commit again.
+- On a red run it checks the commit out on a detached HEAD in `.worktrees/ci-fix`, and hands the fixer the failed jobs, the lines that name a failure and the end of each failed job's log.
+- Each round is the fixer, then `auto-fix.toml` and `checks.toml`. A failure sends the run back to the fixer, for three rounds at most.
+- `fix-main push` commits and pushes straight to main only when every check passed, the fixer changed something and origin/main is still the commit checked. The push is never forced. It then removes the checkout. Otherwise it pushes nothing and keeps the checkout.
+- `fix-main report` hands back the outcome (`green`, `pending`, `cancelled`, `fixed` or `unfixed`), the commit checked, the CI state, the rounds used and the pushed commit, or why nothing was pushed and what each round tried.
 
 **Temp files and diffs.**
 
