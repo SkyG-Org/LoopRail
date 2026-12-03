@@ -57,6 +57,9 @@ func TestAStepListedRunningStillSendsItsNextLoopAndTokens(t *testing.T) {
 	}{
 		{"a new loop", engine.Event{Step: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 2}, []string{"ci running 2 -"}},
 		{"new tokens", engine.Event{Step: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 10, Out: 5}}, []string{"ci running 1 10/5"}},
+		{"a retry", engine.Event{Step: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 10}, Retry: 1}, []string{"ci running 1 10/0 retry 1"}},
+		{"a wait", engine.Event{Step: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 10}, Waiting: "limit"}, []string{"ci running 1 10/0 waiting limit"}},
+		{"changed files", engine.Event{Step: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 10}, Files: &engine.Files{Edited: []string{"a.go"}}}, []string{"ci running 1 10/0 edited a.go"}},
 		{"the same state", engine.Event{Step: "ci", Kind: "shell-gate", Status: engine.Running, Loops: 1, Tokens: &engine.Tokens{In: 10}}, nil},
 	}
 	for _, c := range cases {
@@ -71,9 +74,10 @@ func TestAStepListedRunningStillSendsItsNextLoopAndTokens(t *testing.T) {
 			var got []string
 			for _, line := range out.lines {
 				var ev struct {
-					Step, Status string
-					Loops        int
-					Tokens       *struct{ In, Out int }
+					Step, Status, Waiting string
+					Loops, Retry          int
+					Tokens                *struct{ In, Out int }
+					Files                 *struct{ Edited []string }
 				}
 				if err := json.Unmarshal([]byte(line), &ev); err != nil {
 					t.Fatal(err)
@@ -82,7 +86,17 @@ func TestAStepListedRunningStillSendsItsNextLoopAndTokens(t *testing.T) {
 				if ev.Tokens != nil {
 					tokens = fmt.Sprintf("%d/%d", ev.Tokens.In, ev.Tokens.Out)
 				}
-				got = append(got, fmt.Sprintf("%s %s %d %s", ev.Step, ev.Status, ev.Loops, tokens))
+				e := fmt.Sprintf("%s %s %d %s", ev.Step, ev.Status, ev.Loops, tokens)
+				if ev.Retry != 0 {
+					e += fmt.Sprintf(" retry %d", ev.Retry)
+				}
+				if ev.Waiting != "" {
+					e += " waiting " + ev.Waiting
+				}
+				if ev.Files != nil {
+					e += " edited " + strings.Join(ev.Files.Edited, ",")
+				}
+				got = append(got, e)
 			}
 			if want := append(slices.Clone(listing), c.want...); !slices.Equal(got, want) {
 				t.Fatalf("events %q, want %q", got, want)
