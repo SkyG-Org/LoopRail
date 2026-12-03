@@ -271,3 +271,25 @@ func TestDecisionState(t *testing.T) {
 		}
 	}
 }
+
+// An answer that leaves out the probability of a criterion or a level fails
+// the step, rather than reporting 0 for it.
+func TestDecisionOutputsMissingProbability(t *testing.T) {
+	yes := true
+	qs := map[string]*spec.Question{
+		"dept":  {Type: spec.QuestionChoice, Probabilities: &yes, Criteria: map[string]string{"billing": "B.", "shipping": "S."}},
+		"anger": {Type: spec.QuestionScore, Probabilities: &yes, Levels: []string{"low", "high"}},
+	}
+	for name, probs := range map[string]map[string]float64{"dept": {"billing": 1}, "anger": {"0": 1}} {
+		res := &systemone.Response{Answers: map[string]systemone.Answer{
+			"dept":  {Choice: "billing", Probabilities: map[string]float64{"billing": 0.9, "shipping": 0.1}},
+			"anger": {Score: 0, Probabilities: map[string]float64{"0": 0.9, "1": 0.1}},
+		}}
+		a := res.Answers[name]
+		a.Probabilities = probs
+		res.Answers[name] = a
+		if _, err := decisionOutputs(qs, res); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("question %q asks for probabilities, and the answer has none for", name)) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}

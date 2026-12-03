@@ -87,3 +87,25 @@ func TestMendsAFileOfTheSameMajor(t *testing.T) {
 		}
 	}
 }
+
+// A 1.0.0 file with both a jev and a typesafe limit keeps both, and the
+// migrator leaves the jev one for the author.
+func TestMigrateJevLimitBoth(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "triage.toml")
+	writeFile(t, path, jevFile+"\n[limits.decision-model.typesafe]\nmax_parallel = 2\n")
+	r, err := Plan(path, Options{To: spec.Version, Base: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := r.Files[0]
+	if len(f.ByHand) != 1 || f.ByHand[0].Fix != "jev-limit-both" || f.ByHand[0].Key != "limits.decision-model.jev" || !strings.Contains(f.ByHand[0].Note, "keep the cap you want") {
+		t.Fatalf("by hand %+v", f.ByHand)
+	}
+	if !strings.Contains(f.After, "[limits.decision-model.jev]\nmax_parallel = 4\n") || !strings.Contains(f.After, "[limits.decision-model.typesafe]\nmax_parallel = 2\n") {
+		t.Errorf("a limit is lost in\n%s", f.After)
+	}
+	if r.Mends() {
+		t.Error("the move is offered as mending the file")
+	}
+}

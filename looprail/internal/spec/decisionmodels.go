@@ -146,7 +146,7 @@ func (v *validator) questionCaps(s *Step) {
 func (l *DecisionLLM) Backend() (systemone.Backend, bool) {
 	b, ok := systemone.Lookup(l.Provider)
 	if l.Custom != nil {
-		b = systemone.Backend{Endpoint: l.Custom.Endpoint, AuthEnv: l.Custom.AuthEnv, Format: systemone.Format(l.Custom.Format), Verified: true}
+		b = systemone.Backend{Endpoint: l.Custom.Endpoint, AuthEnv: l.Custom.AuthEnv, Format: systemone.Format(l.Custom.Format)}
 		ok = true
 	}
 	if !ok {

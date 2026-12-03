@@ -164,16 +164,19 @@ func decisionOutputs(qs map[string]*spec.Question, res *systemone.Response) (map
 			continue
 		}
 		out[name+spec.ConfidenceSuffix] = a.Confidence
-		var probs []any
+		var keys []string
+		var entries []map[string]any
 		if q.Type == spec.QuestionChoice {
 			out[name] = a.Choice
 			for _, v := range slices.Sorted(maps.Keys(q.Criteria)) {
-				probs = append(probs, map[string]any{"value": v, "probability": a.Probabilities[v]})
+				keys = append(keys, v)
+				entries = append(entries, map[string]any{"value": v})
 			}
 		} else {
 			out[name] = a.Score
 			for i := range q.Levels {
-				probs = append(probs, map[string]any{"level": int64(i), "probability": a.Probabilities[strconv.Itoa(i)]})
+				keys = append(keys, strconv.Itoa(i))
+				entries = append(entries, map[string]any{"level": int64(i)})
 			}
 		}
 		if !q.HasProbabilities() {
@@ -181,6 +184,15 @@ func decisionOutputs(qs map[string]*spec.Question, res *systemone.Response) (map
 		}
 		if a.Probabilities == nil {
 			return nil, fmt.Errorf("question %q asks for probabilities, and the answer has none", name)
+		}
+		probs := make([]any, len(keys))
+		for i, k := range keys {
+			p, ok := a.Probabilities[k]
+			if !ok {
+				return nil, fmt.Errorf("question %q asks for probabilities, and the answer has none for %q", name, k)
+			}
+			entries[i]["probability"] = p
+			probs[i] = entries[i]
 		}
 		out[name+spec.ProbabilitiesSuffix] = probs
 	}

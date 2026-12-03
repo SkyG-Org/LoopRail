@@ -192,8 +192,8 @@ func TestDecisionLLMBackend(t *testing.T) {
 		"\n[[decision-models.triage.llm]]\nprovider = \"google\"\nmodel = \"gemini-decision-1\"\n"
 	rows := loadDecisionModels(t, text, nil).DecisionModel("triage").LLM
 	for i, want := range []systemone.Backend{
-		{Endpoint: "http://localhost:8080/v1/systemone", AuthEnv: "LOCAL_KEY", Format: systemone.FormatSystemOne, Verified: true},
-		{Endpoint: "https://example.com/v1/systemone", AuthEnv: "TYPESAFE_API_KEY", Format: systemone.FormatSystemOne, MaxChoices: 255, Verified: true},
+		{Endpoint: "http://localhost:8080/v1/systemone", AuthEnv: "LOCAL_KEY", Format: systemone.FormatSystemOne},
+		{Endpoint: "https://example.com/v1/systemone", AuthEnv: "TYPESAFE_API_KEY", Format: systemone.FormatSystemOne, MaxChoices: 255},
 		{Endpoint: "https://generativelanguage.googleapis.com/v1beta/decisions", AuthEnv: "GEMINI_API_KEY", AuthHeader: "x-goog-api-key", Format: systemone.FormatGemini},
 	} {
 		if got, ok := rows[i].Backend(); !ok || got != want {

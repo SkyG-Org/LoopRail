@@ -86,11 +86,11 @@ func wantJSON(t *testing.T, got []byte, want string) {
 
 func TestLookup(t *testing.T) {
 	want := map[string]systemone.Backend{
-		"typesafe":    {Endpoint: "https://api.typesafe.ai/v1/systemone", AuthEnv: "TYPESAFE_API_KEY", Format: systemone.FormatSystemOne, MaxChoices: 255, Verified: true},
-		"commandcode": {Endpoint: "https://api.commandcode.ai/provider/v1/systemone", AuthEnv: "COMMAND_CODE_API_KEY", Format: systemone.FormatSystemOne, MaxQuestions: 100, Verified: true},
-		"opencode":    {Endpoint: "https://opencode.ai/inference/systemone/v1/systemone", AuthEnv: "OPENCODE_API_KEY", Format: systemone.FormatSystemOne, Verified: true},
-		"openrouter":  {Endpoint: "https://openrouter.ai/api/v1/systemone", AuthEnv: "OPENROUTER_API_KEY", Format: systemone.FormatSystemOne, Verified: true},
-		"openai":      {Endpoint: "https://api.openai.com/v1/decisions", AuthEnv: "OPENAI_API_KEY", Format: systemone.FormatOpenAI, MaxQuestions: 400, Verified: true},
+		"typesafe":    {Endpoint: "https://api.typesafe.ai/v1/systemone", AuthEnv: "TYPESAFE_API_KEY", Format: systemone.FormatSystemOne, MaxChoices: 255},
+		"commandcode": {Endpoint: "https://api.commandcode.ai/provider/v1/systemone", AuthEnv: "COMMAND_CODE_API_KEY", Format: systemone.FormatSystemOne, MaxQuestions: 100},
+		"opencode":    {Endpoint: "https://opencode.ai/inference/systemone/v1/systemone", AuthEnv: "OPENCODE_API_KEY", Format: systemone.FormatSystemOne},
+		"openrouter":  {Endpoint: "https://openrouter.ai/api/v1/systemone", AuthEnv: "OPENROUTER_API_KEY", Format: systemone.FormatSystemOne},
+		"openai":      {Endpoint: "https://api.openai.com/v1/decisions", AuthEnv: "OPENAI_API_KEY", Format: systemone.FormatOpenAI, MaxQuestions: 400},
 		"google":      {Endpoint: "https://generativelanguage.googleapis.com/v1beta/decisions", AuthEnv: "GEMINI_API_KEY", AuthHeader: "x-goog-api-key", Format: systemone.FormatGemini},
 	}
 	names := systemone.Providers()
