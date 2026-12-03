@@ -95,19 +95,6 @@ outputs = {
   }
 }
 
-[[step.docs]]
-kind = "looprail"
-description = "Runs docs-sync on main against the last release."
-needs = ["check"]
-for_each = "{{ steps.check.outputs.docs }}"
-looprail = ".agents/looprails/docs-sync.toml"
-
-[[step.commit-docs]]
-kind = "shell"
-description = "Commits the docs docs-sync changed, if any, and pushes main."
-needs = ["docs"]
-run = ["looprail-dev release docs"]
-
 [[step.notes]]
 kind = "agent"
 description = "An agent writes the release notes: the features with links to their docs, then the fixes and small changes tied to their issues."
