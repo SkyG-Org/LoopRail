@@ -2,11 +2,13 @@
 # General Data
 # ===============
 #
-# Run it in the main checkout, on a clean main, with gh logged in. The site is
-# deployed by hand afterwards, from the tag the run hands back.
+# Run it in the main checkout, on a clean main, with gh logged in. It publishes
+# the release as that person, so the release event starts
+# .github/workflows/pages.yml, which deploys the site from the tag to GitHub
+# Pages; a release a GITHUB_TOKEN published would start no workflow.
 [metadata]
 name = "release"
-description = "Releases looprail from main when it changed since the last release: checks main is green and has no release today, writes the notes, builds the release package and, once a person approves, publishes the GitHub release looprail-<YYYY.M.D> with the binaries and SHA256SUMS."
+description = "Releases looprail from main when it changed since the last release: checks main is green and has no release today, writes the notes, builds the release package and, once a person approves, publishes the GitHub release looprail-<YYYY.M.D> with the binaries and SHA256SUMS, which the site downloads from and whose publishing deploys the site to GitHub Pages."
 spec_version = "1.0.0"
 
 [config]
@@ -164,7 +166,7 @@ description = "The GitHub release's link."
 from = "{{ steps.publish.outputs.url }}"
 
 [outputs.tag]
-description = "The release's tag, to deploy the site from by hand."
+description = "The release's tag, which the site is deployed from."
 from = "{{ steps.publish.outputs.tag }}"
 
 [outputs.version]

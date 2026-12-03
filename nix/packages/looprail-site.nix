@@ -1,4 +1,4 @@
-{ lib, package, release }:
+{ lib, package }:
 let
   schemaName = baseNameOf (builtins.fromJSON (builtins.readFile ../../looprail/looprail.schema.json))."$id";
 in
@@ -19,16 +19,14 @@ package.overrideAttrs (_: {
     runHook postBuild
   '';
   # The landing page is the site's index; the guide it links into is served
-  # beside it, and install.sh holds the site's address. The downloads are the
-  # release package's output as it is, so they match the GitHub release of the
-  # same commit.
+  # beside it. The downloads are not here: the page and install.sh fetch them
+  # from the latest GitHub release.
   installPhase = ''
-    mkdir -p "$out/guide" "$out/downloads"
+    mkdir -p "$out/guide"
     cp ${../../site/index.html} "$out/index.html"
     cp ../docs/looprail.html "$out/guide/index.html"
     cp ${./install.sh} "$out/install.sh"
     cp looprail.schema.json "$out/${schemaName}"
-    cp ${release}/* "$out/downloads/"
   '';
   dontFixup = true;
 })

@@ -2,8 +2,10 @@
 use shared.nu *
 use looprail_state_handlers.nu *
 
-export def relevant [file: string] {
-  $file in [flake.nix flake.lock looprail/go.mod looprail/go.sum] or ($file | str starts-with "nix/")
+# Whether FILE is one of SOURCES, the nix-build check's sources in the
+# packages file, or below a folder of them. Both are relative to the checkout.
+export def relevant [sources: list<string>, file: string] {
+  $sources | any {|src| $file == $src or ($file | str starts-with $"($src)/") }
 }
 
 # Exports the index to DESTINATION and returns HEAD's commit time, 0 without a commit.
@@ -511,19 +513,21 @@ export def registry [] {
     nix-build: {
       tier: push
       run: {|c|
-        if not ($c.changes | any {|p| relevant $p }) {
-          print --stderr=$c.json "No Nix or dependency changes; skipping package build."
+        let sources = go-packages $c.root nix_build_sources
+        if not ($c.changes | any {|p| relevant $sources $p }) {
+          print --stderr=$c.json "No change reaches what the packages are built from; skipping package builds."
           return
         }
         if not $c.staged {
-          let omitted = git-files $c.root ls-files --others --exclude-standard | where {|p| (relevant $p) or ($p | str starts-with "looprail/") }
+          let omitted = git-files $c.root ls-files --others --exclude-standard | where {|p| relevant $sources $p }
           if ($omitted | is-not-empty) {
             error make --unspanned { msg: $"Git flakes omit untracked build inputs; review and stage them yourself before this check:\n($omitted | str join "\n")" }
           }
         }
         cd $c.root
         let flake = if $c.staged { $"path:($c.root)?lastModified=($c.timestamp)" } else { "." }
-        logged $c nix build --no-link --no-update-lock-file $"($flake)#looprail" | ignore
+        let packages = go-packages $c.root nix_build | each {|p| $"($flake)#($p)" }
+        logged $c nix build --no-link --no-update-lock-file ...$packages | ignore
       }
     }
   }

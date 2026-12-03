@@ -149,7 +149,7 @@ A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `20
 - `nix/packages/version.nix` builds both from the commit's UTC date, without the time or leading zeros, and its short rev, which ends in `-dirty` for an uncommitted tree. `-dev` is a pre-release, so it sorts below the stable version of its date, and the commit is build metadata. `release_test.nu` holds this.
 - There is no release counter: a version without `-dev` is stable, and only a release is stamped with one.
 - The default `looprail` package carries the `-dev` form, passed with `-X main.version`. A plain `go build` stays `dev`.
-- `looprail-release` (`nix/packages/looprail-release.nix`) builds the static binary of each target in `nix/packages/release-targets.json`, stamped with the stable form, and their `SHA256SUMS`. The site serves its output as its `downloads/`, as [The website](site.md) says.
+- `looprail-release` (`nix/packages/looprail-release.nix`) builds the static binary of each target in `nix/packages/release-targets.json`, stamped with the stable form, and their `SHA256SUMS`. The release attaches its output, and the site's page and `install.sh` download it from the latest release, as [The website](site.md) says.
 - Telemetry stays off for `dev`, a `-dev` version and one ending in `-dirty`.
 - Don't hardcode a version anywhere.
 
@@ -165,7 +165,7 @@ A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `20
 
 The release does not sync the docs. `looprail-dev release docs` commits and pushes what a docs-sync run left changed on main, when you run one by hand.
 
-The run hands back the release's link and its tag. Deploy the site by hand from that tag, as [The website](site.md#deploying-it) says.
+The run hands back the release's link and its tag. `publish` creates the release with your `gh`, so it starts `.github/workflows/pages.yml`, which deploys the site from that tag to GitHub Pages, as [The website](site.md#deploying-it) says.
 
 ## Tests
 

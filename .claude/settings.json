@@ -1,19 +1,26 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(gh api *)",
+      "Bash(gh release *)",
+      "Bash(dig +short looprails.skyg.ca)"
+    ]
+  },
   "hooks": {
     "PostToolUse": [
       {
         "matcher": "mcp__looprail__(start_looprail|get_looprail_status|provide_looprail_input)",
         "hooks": [
           {
-            "command": "looprail hook post-tool-use",
-            "type": "command"
+            "type": "command",
+            "command": "looprail hook post-tool-use"
           }
         ]
       }
     ]
   },
   "statusLine": {
-    "command": "looprail statusline",
-    "type": "command"
+    "type": "command",
+    "command": "looprail statusline"
   }
 }

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,7 +23,8 @@ import (
 
 // The landing page, site/index.html, carries render's look, so its tests
 // live here, beside the files it copies. The site package serves it as
-// index.html, the guide as guide/index.html, install.sh and downloads/.
+// index.html, beside the guide as guide/index.html, install.sh and the
+// schema; the downloads are the GitHub release's.
 const siteRoot = "../../../.."
 
 func sitePage(t *testing.T) string {
@@ -186,9 +188,16 @@ func TestSiteLooprailLoads(t *testing.T) {
 	}
 }
 
-// Every link stays on the site: a section of the page, a part of the guide
-// that is there, the downloads and install.sh. None goes to GitHub, as the
-// repository is private.
+// The GitHub release the page and install.sh download from, and the page
+// that lists every release.
+const (
+	releaseDownloads = "https://github.com/SkyG-Org/LoopRail/releases/latest/download/"
+	releasesPage     = "https://github.com/SkyG-Org/LoopRail/releases"
+)
+
+// Every link stays on the site, a section of the page, a part of the guide
+// that is there or install.sh, or goes to this repository's releases page or
+// a file of its latest release.
 func TestSiteLinksLand(t *testing.T) {
 	page := withoutScripts(sitePage(t))
 	ids := map[string]bool{}
@@ -205,6 +214,7 @@ func TestSiteLinksLand(t *testing.T) {
 	}
 	for _, m := range hrefAttr.FindAllStringSubmatch(body(page), -1) {
 		href := m[1]
+		file, download := strings.CutPrefix(href, releaseDownloads)
 		switch {
 		case strings.HasPrefix(href, "#"):
 			if !ids[href[1:]] {
@@ -214,18 +224,18 @@ func TestSiteLinksLand(t *testing.T) {
 			if !anchors[strings.TrimPrefix(href, "guide/#")] {
 				t.Errorf("the link %s lands nowhere in the guide", href)
 			}
-		case href == "./", href == "guide/", href == "install.sh", strings.HasPrefix(href, "downloads/"):
+		case href == "./", href == "guide/", href == "install.sh", href == releasesPage:
+		case download && file != "" && !strings.ContainsAny(file, "/?#"):
 		default:
 			t.Errorf("the link %s leaves the site", href)
 		}
 	}
-	if strings.Contains(strings.ToLower(page), "github") {
-		t.Error("the page names GitHub")
-	}
 }
 
-// The downloads are the release targets and their checksums.
-func TestSiteDownloadsAreTheReleaseTargets(t *testing.T) {
+// releaseFiles are the files of a release: a binary for each release target
+// and SHA256SUMS.
+func releaseFiles(t *testing.T) map[string]bool {
+	t.Helper()
 	b, err := os.ReadFile(filepath.Join(siteRoot, "nix/packages/release-targets.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -234,13 +244,23 @@ func TestSiteDownloadsAreTheReleaseTargets(t *testing.T) {
 	if err := json.Unmarshal(b, &targets); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"downloads/SHA256SUMS": true}
+	files := map[string]bool{"SHA256SUMS": true}
 	for _, target := range targets {
-		want["downloads/looprail-"+target.OS+"-"+target.Arch] = true
+		files["looprail-"+target.OS+"-"+target.Arch] = true
+	}
+	return files
+}
+
+// The downloads are the release targets and their checksums, in the latest
+// GitHub release.
+func TestSiteDownloadsAreTheReleaseTargets(t *testing.T) {
+	want := map[string]bool{}
+	for file := range releaseFiles(t) {
+		want[releaseDownloads+file] = true
 	}
 	got := map[string]bool{}
 	for _, m := range hrefAttr.FindAllStringSubmatch(withoutScripts(sitePage(t)), -1) {
-		if strings.HasPrefix(m[1], "downloads/") {
+		if strings.HasPrefix(m[1], releaseDownloads) {
 			got[m[1]] = true
 		}
 	}
@@ -249,33 +269,50 @@ func TestSiteDownloadsAreTheReleaseTargets(t *testing.T) {
 	}
 }
 
-// The install command the page shows before its script names the host it
-// is served from is install.sh's host, where the site is published.
-func TestSiteInstallCommandIsInstallScripts(t *testing.T) {
+// install.sh downloads from the release the page's downloads are in.
+func TestSiteInstallScriptDownloadsFromTheRelease(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(siteRoot, "nix/packages/install.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`base=(\S+)/downloads`).FindSubmatch(b)
+	m := regexp.MustCompile(`(?m)^\s*base=(\S+)$`).FindSubmatch(b)
 	if m == nil {
 		t.Fatal("install.sh sets no base")
 	}
-	want := "curl -fsSL " + string(m[1]) + "/install.sh | sh"
-	if !strings.Contains(sitePage(t), `<code id="install-cmd">`+want+"\n") {
-		t.Errorf("the page's install command is not %q", want)
+	if got := string(m[1]) + "/"; got != releaseDownloads {
+		t.Errorf("install.sh downloads from %s, the page from %s", got, releaseDownloads)
 	}
 }
 
-func TestSiteServesTheSchemasID(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(siteRoot, "nix/packages/install.sh"))
+// Installing looprail, in the guide, links each file of the latest release
+// where the page does.
+func TestSiteInstallGuideDownloadsFromTheRelease(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(siteRoot, "docs/guide/looprail-install.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`base=(\S+)/downloads`).FindSubmatch(b)
-	if m == nil {
-		t.Fatal("install.sh sets no base")
+	files := releaseFiles(t)
+	got := map[string]bool{}
+	for _, m := range regexp.MustCompile(`\]\(([^)\s]+)\)`).FindAllStringSubmatch(string(b), -1) {
+		file := m[1][strings.LastIndex(m[1], "/")+1:]
+		if !files[file] {
+			continue
+		}
+		got[file] = true
+		if m[1] != releaseDownloads+file {
+			t.Errorf("the guide links %s, the page %s", m[1], releaseDownloads+file)
+		}
 	}
-	b, err = os.ReadFile(filepath.Join(siteRoot, "looprail/looprail.schema.json"))
+	if !maps.Equal(got, files) {
+		t.Errorf("the guide links %v, the release has %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(files)))
+	}
+}
+
+// schemaID is the schema's $id. The site's address is its scheme and host,
+// as the site serves the schema at its root.
+func schemaID(t *testing.T) *url.URL {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(siteRoot, "looprail/looprail.schema.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,9 +322,32 @@ func TestSiteServesTheSchemasID(t *testing.T) {
 	if err := json.Unmarshal(b, &schema); err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("%s/looprail-%d.schema.json", m[1], spec.Current().Major)
-	if schema.ID != want {
-		t.Errorf("the schema's $id is %q, want %q", schema.ID, want)
+	id, err := url.Parse(schema.ID)
+	if err != nil {
+		t.Fatalf("the schema's $id %q: %v", schema.ID, err)
+	}
+	return id
+}
+
+// The install command the page shows before its script names the host it
+// is served from is on the site's address.
+func TestSiteInstallCommandIsOnTheSite(t *testing.T) {
+	id := schemaID(t)
+	want := "curl -fsSL " + id.Scheme + "://" + id.Host + "/install.sh | sh"
+	if !strings.Contains(sitePage(t), `<code id="install-cmd">`+want+"\n") {
+		t.Errorf("the page's install command is not %q", want)
+	}
+}
+
+// The schema's $id is a file at the root of an https site, named for the
+// spec's major version, which is where looprail-site.nix puts the schema.
+func TestSiteServesTheSchemasID(t *testing.T) {
+	id := schemaID(t)
+	if id.Scheme != "https" || id.Host == "" || id.User != nil || id.RawQuery != "" || id.Fragment != "" {
+		t.Errorf("the schema's $id %s is not a plain https address", id)
+	}
+	if want := fmt.Sprintf("/looprail-%d.schema.json", spec.Current().Major); id.Path != want {
+		t.Errorf("the schema's $id %s is not at %s on the site", id, want)
 	}
 }
 

@@ -18,14 +18,14 @@ Install Looprail in `~/.local/bin` on Linux or Apple silicon macOS. The installe
 curl -fsSL https://looprails.skyg.ca/install.sh | sh
 ```
 
-Download Looprail for your platform below. We plan to open source Looprail. For now, prebuilt binaries are available here.
+Or download Looprail for your platform from the latest GitHub release. Every release is on the [releases page](https://github.com/SkyG-Org/LoopRail/releases).
 
-| System       | Binary                                                                       |
-| ------------ | ---------------------------------------------------------------------------- |
-| Linux x86_64 | [looprail](https://looprails.skyg.ca/downloads/looprail-linux-amd64)         |
-| Linux arm64  | [looprail](https://looprails.skyg.ca/downloads/looprail-linux-arm64)         |
-| macOS arm64  | [looprail-darwin](https://looprails.skyg.ca/downloads/looprail-darwin-arm64) |
-| Checksums    | [SHA256SUMS](https://looprails.skyg.ca/downloads/SHA256SUMS)                 |
+| System       | Binary                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------- |
+| Linux x86_64 | [looprail](https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-linux-amd64)         |
+| Linux arm64  | [looprail](https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-linux-arm64)         |
+| macOS arm64  | [looprail-darwin](https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-darwin-arm64) |
+| Checksums    | [SHA256SUMS](https://github.com/SkyG-Org/LoopRail/releases/latest/download/SHA256SUMS)                 |
 
 Check the download with `sha256sum -c --ignore-missing SHA256SUMS`, then `chmod +x` it.
 

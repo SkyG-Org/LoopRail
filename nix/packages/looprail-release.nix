@@ -1,7 +1,7 @@
 # What a release publishes: a static looprail for each target of
 # release-targets.json, stamped with the stable version, and their SHA256SUMS.
-# The site serves this output as its downloads, so a site built from a release
-# tag hands out the release's binaries.
+# The release looprail attaches this output to the GitHub release, where the
+# site's page and install.sh download it from.
 { package, version }:
 let
   targets = builtins.fromJSON (builtins.readFile ./release-targets.json);
