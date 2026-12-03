@@ -78,7 +78,7 @@ single-ticket runs `pr open --empty` right after making the worktree, so the dra
 - `list` lists the open issues whose Status on the Looprails: Roadmap project is Follow Up, and checks out origin/main on a detached HEAD to verify them against.
 - `check` checks the grouper's groups and prints the plan.
 - `items` turns each group into file-issue.toml's inputs once a person answers `file`.
-- `close` labels the new issues `merged-followup`, and closes the follow-ups they merged and those found obsolete.
+- `close` closes the follow-ups the new issues merged and those found obsolete.
 - `report` writes the report to `.tmp/merge-followups/` from file-issue.toml's outputs. The `file` step appends them to the run state in item order, and the report matches them to the groups by that order.
 - `worktree remove` removes the detached checkout too.
 

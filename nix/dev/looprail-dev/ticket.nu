@@ -13,15 +13,14 @@ export def issue-text [issue: record] {
   ] | where {|p| $p | is-not-empty } | str join "\n\n"
 }
 
-# The areas file-issue.toml takes, as `area: <name>` labels.
-export const areas = [engine spec cli web mcp agents install telemetry docs repo-quality]
+# The branch type of each issue type.
+const branch_types = { Bug: "bug", Task: "chore", Feature: "feature" }
 
 # The work an issue gives, from gh's JSON for it. REUSE, when given, is the
 # branch of an earlier pull request the work continues on, instead of a new one.
 export def ticket-of [issue: record, root: string, base: string = "main", prefix: string = "", reuse: string = ""] {
-  let labels = $issue.labels | get name
-  let type = if ($prefix | is-not-empty) { $prefix } else if "bug" in $labels { "bug" } else if "chore" in $labels { "chore" } else { "feature" }
-  let area = $labels | where {|l| $l | str starts-with "area: " } | each {|l| $l | str replace "area: " "" } | where {|a| $a in $areas } | append "repo-quality" | first
+  let issue_type = $issue | get --optional issueType.name | default ""
+  let type = if ($prefix | is-not-empty) { $prefix } else { $branch_types | get --optional $issue_type | default "feature" }
   let slug = $issue.title | str lowercase | str replace --all --regex '[^a-z0-9]+' '-' | str substring 0..39 | str trim --char '-'
   let reusing = $reuse | is-not-empty
   let branch = if $reusing { $reuse } else { $"($type)/($issue.number)/($slug)" }
@@ -33,7 +32,7 @@ export def ticket-of [issue: record, root: string, base: string = "main", prefix
   let remote = $"origin/($base)"
   let item = { task: $task, worktree: $worktree, merge_main: $merge_main, base: $remote, remote: $remote }
   {
-    issue: $issue.number, title: $issue.title, area: $area, branch: $branch, worktree: $worktree, task: $task
+    issue: $issue.number, title: $issue.title, branch: $branch, worktree: $worktree, task: $task
     start: (if $reusing { $"origin/($branch)" } else { $remote })
     items: [$item]
     catch_up: (if $reusing { [($item | reject base | insert resolve true)] } else { [] })
@@ -42,12 +41,12 @@ export def ticket-of [issue: record, root: string, base: string = "main", prefix
 
 # Read an open GitHub issue as the work for single-ticket.
 #
-# The branch is <type>/<issue>/<slug>: the type is the issue's bug or chore
-# label, feature otherwise, and the slug its title, lowercase, at most 40
-# characters. The worktree is ROOT/<the branch as one folder name>, and the
-# area the issue's `area: <name>` label when file-issue.toml knows it, else
-# repo-quality. The task is the issue with its comments. Prints {"issue",
-# "title", "area", "branch", "worktree", "task", "start", "items",
+# The branch is <type>/<issue>/<slug>: the type comes from the issue type,
+# bug for a Bug, chore for a Task and feature for a Feature or an issue with
+# none, whatever its labels, and the slug is its title, lowercase, at most 40
+# characters. The worktree is ROOT/<the branch as one folder name>. The task
+# is the issue with its comments. Prints {"issue", "title", "branch",
+# "worktree", "task", "start", "items",
 # "catch_up"}: start is the ref the worktree's branch starts from,
 # "origin/<base>"; items holds one item with the task, the worktree,
 # merge_main, the title, which commit-message prefixes with the ticket
@@ -69,7 +68,7 @@ export def "main ticket read" [
   --prefix: string = "" # the first part of the branch, instead of the issue's type
   --reuse: string = "" # the branch of an earlier pull request to continue on
 ] {
-  let found = ^gh issue view $issue --json number,title,body,comments,labels,state | from json
+  let found = ^gh issue view $issue --json number,title,body,comments,issueType,state | from json
   if $found.state != "OPEN" {
     error make --unspanned { msg: $"Issue #($issue) is ($found.state | str lowercase), not open." }
   }

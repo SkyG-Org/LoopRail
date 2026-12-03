@@ -926,15 +926,24 @@ def "test diff --base shows what changed after base and leaves out what a merge 
 }
 
 def "test ticket read hands the code loop origin/main as its base" [] {
-  let found = ticket-of { number: 7, title: "Fix it", body: "", comments: [], labels: [] } ".worktrees"
+  let found = ticket-of { number: 7, title: "Fix it", body: "", comments: [], issueType: null } ".worktrees"
   assert equal $found.items.0.base "origin/main"
   assert equal $found.items.0.remote "origin/main"
   assert equal $found.items.0.merge_main "Fix it"
   assert equal $found.branch "feature/7/fix-it"
 }
 
+def "test ticket read names the branch from the issue type, whatever the labels" [] {
+  let issue = { number: 7, title: "Fix it", body: "", comments: [], labels: [{ name: "feature" } { name: "chore" }] }
+  for case in [[type branch]; [Bug "bug/7/fix-it"] [Task "chore/7/fix-it"] [Feature "feature/7/fix-it"] [Epic "feature/7/fix-it"]] {
+    let found = ticket-of ($issue | insert issueType { name: $case.type }) ".worktrees"
+    assert equal $found.branch $case.branch $"an issue of the type ($case.type)"
+  }
+  assert equal (ticket-of ($issue | insert issueType { name: "Bug" }) ".worktrees" "main" "ticket").branch "ticket/7/fix-it" "--prefix wins over the issue type"
+}
+
 def "test ticket read names a ticket branch and hands a task the ticket branch as its base" [] {
-  let issue = { number: 7, title: "Fix it", body: "", comments: [], labels: [] }
+  let issue = { number: 7, title: "Fix it", body: "", comments: [], issueType: null }
   let ticket = ticket-of $issue ".worktrees" "main" "ticket"
   assert equal $ticket.branch "ticket/7/fix-it"
   let task = ticket-of ($issue | merge { number: 9 }) ".worktrees" "ticket/7/fix-it"
@@ -944,7 +953,7 @@ def "test ticket read names a ticket branch and hands a task the ticket branch a
 }
 
 def "test ticket read --reuse starts from the earlier branch and catches it up with the base first" [] {
-  let issue = { number: 7, title: "Fix it", body: "", comments: [], labels: [] }
+  let issue = { number: 7, title: "Fix it", body: "", comments: [], issueType: null }
   let fresh = ticket-of $issue ".worktrees" "ticket/3/x"
   assert equal $fresh.start "origin/ticket/3/x"
   assert equal $fresh.catch_up []
@@ -1377,6 +1386,7 @@ def main [] {
     { name: "branch start commits the work once, and with a base commits nothing", run: { test branch start commits the work once, and with a base commits nothing } }
     { name: "diff --base shows what changed after base and leaves out what a merge of origin/main brought, and all of it on main", run: { test diff --base shows what changed after base and leaves out what a merge of origin/main brought, and all of it on main } }
     { name: "ticket read hands the code loop origin/main as its base", run: { test ticket read hands the code loop origin/main as its base } }
+    { name: "ticket read names the branch from the issue type, whatever the labels", run: { test ticket read names the branch from the issue type, whatever the labels } }
     { name: "ticket read names a ticket branch and hands a task the ticket branch as its base", run: { test ticket read names a ticket branch and hands a task the ticket branch as its base } }
     { name: "plan-issues files no parent and names the given issue when it nests the waves", run: { test plan-issues files no parent and names the given issue when it nests the waves } }
     { name: "scope link gives the task issues and the wave issues in wave order", run: { test scope link gives the task issues and the wave issues in wave order } }

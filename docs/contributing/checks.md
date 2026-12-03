@@ -150,6 +150,7 @@ A contract test checks that an outside tool still behaves as looprail expects.
 
 - `nix develop` provides `claude-agent-acp`. The others come from your machine's PATH.
 - A missing binary skips with `<binary> is not on PATH`, or fails when `LOOPRAIL_HARNESS_TESTS=1` is set.
+- No CI job runs them. A job that runs them on a schedule would label the issue it opens for a failure `tests`.
 - The claude tests also send one prompt, to a fake Anthropic API. The others call no model, except the codex and grok blocking tool tests and the compaction tests.
 - The `*BlockingTool` tests give the session one MCP server, served by the test binary, whose tool blocks and then answers. The turn must end with that answer, after the block. [A tool call that waits for a person](../guide/agent-setup.md#a-tool-call-that-waits-for-a-person) has what they found.
 - The block is `LOOPRAIL_BLOCKING_TOOL_WAIT`, a Go duration: 3 minutes by default, `65m` for the long run.
@@ -201,7 +202,6 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 - They need `TYPESAFE_API_KEY`.
 - They skip under `-short`, when `TYPESAFE_API_KEY` is not set, and when the API is overloaded or unreachable.
 - With `LOOPRAIL_HARNESS_TESTS=1`, every skip except `-short` is a failure.
-- The weekly contract-tests workflow does not run them, because its jobs have no API key.
 
 ## What the tests leave out
 
@@ -213,30 +213,6 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 | System One live calls | `TestLive*` run in no CI job, and no production package imports `systemone` yet                                                                                                                                                                                             | No API key in CI                                                                      | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
 | The page's JavaScript | Which lines the tests reach in `internal/front/render/assets/js/`; nothing measures it                                                                                                                                                                                      | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep | Headless Chromium tests and `tsc --checkJs`, in the `web` check                                                |
 | Smaller               | `nix/packages/install.sh` is run by no test, and the only fuzz target is `FuzzValidate` in `internal/scripting`; the spec loader and `spec/tmpl` have none                                                                                                                  | A short script, and a loader the format tests already pin                             | `TestSite*` reads the script's base address; the `format` check's tests of the loader and `spec/tmpl`          |
-
-## Scheduled contract job
-
-`.github/workflows/contract-tests.yml` runs the contract tests.
-
-- The contract jobs run weekly or by hand with `gh workflow run contract-tests`, and never on a push or pull request.
-- `-f tool=<job>` takes `all` (the default) or a tool name: `claude`, `codex`, `grok`, `goose` or `pi`.
-- Its `setup` job, on a GitHub-hosted runner, builds the matrix from that choice, so a single-tool dispatch starts only that tool's job on the self-hosted runner.
-- Its `attributes` job, on a GitHub-hosted runner, evaluates each nixpkgs-unstable attribute the jobs install. It runs only for `all` or on a pull request that changes the workflow, the one pull-request exception. A single-tool dispatch skips it.
-- Scheduled and dispatched runs wait for each other, so two never run at once. A pull request's run waits on neither, and a newer push to the pull request cancels it.
-- Each job installs a tool's latest release, deliberately unpinned.
-- It runs the tool's tests with `LOOPRAIL_HARNESS_TESTS=1`.
-
-| Job      | Installs                                              | Runs                                                          |
-| -------- | ----------------------------------------------------- | ------------------------------------------------------------- |
-| `claude` | `@agentclientprotocol/claude-agent-acp` from npm      | `TestACPContractClaude`, `TestACPContractClaudeCompaction`    |
-| `codex`  | `@agentclientprotocol/codex-acp` from npm             | `TestACPContractCodex`                                        |
-| `grok`   | `grok-build` from nixpkgs-unstable                    | `TestACPContractGrok`, `TestACPContractFailsOnABrokenCommand` |
-| `goose`  | `goose-cli` from nixpkgs-unstable                     | `TestACPContractGoose`                                        |
-| `pi`     | `pi-acp` and `@mariozechner/pi-coding-agent` from npm | `TestACPContractPi`                                           |
-
-- The jobs need no API keys. They have none, so of the compaction tests they run only claude's, which needs no login.
-- A job whose tests failed opens the issue `Contract test failed: <tool>` with the end of its log, labelled `contract-test`, or comments on it if it is already open.
-- A job that failed before its tests ran opens `Contract test setup failed: <tool>` the same way, naming the step that failed.
 
 ## Failure files
 

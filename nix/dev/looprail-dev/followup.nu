@@ -2,7 +2,6 @@
 # fewer, grouped issues, for .agents/looprails/merge-followups.toml.
 use looprail_state_handlers.nu *
 use shared.nu [root]
-use ticket.nu [areas]
 use scope.nu [text-of is-list]
 use worktree.nu [add-detached-worktree]
 
@@ -13,9 +12,6 @@ export def "main followup" [] { help main followup }
 const project_owner = "SkyG-Org"
 const project_number = 15
 const followup_status = "Follow Up"
-
-# The label every issue the follow-ups were merged into gets.
-export const merged_label = "merged-followup"
 
 # The folder, under the worktrees folder, of the checkout of origin/main the
 # findings are verified against.
@@ -66,8 +62,8 @@ def sections [...parts: string] {
 }
 
 # Everything wrong with GROUPS, the grouper's, against FINDINGS, empty when
-# they are valid: each group has a key, a title, a summary, an area
-# file-issue.toml takes and findings, each one of FINDINGS, no two groups
+# they are valid: each group has a key, a title, a summary and findings,
+# each one of FINDINGS, no two groups
 # share a key, and every finding is in exactly one group.
 export def group-problems [findings: list, groups: list] {
   let ids = $findings | each {|f| finding-id $f } | uniq
@@ -77,10 +73,6 @@ export def group-problems [findings: list, groups: list] {
     let where = if ($key | is-empty) { $"group ($g.index + 1)" } else { $"group ($key)" }
     for f in [key title summary] {
       if (text-of ($g.item | get --optional $f) | is-empty) { $problems ++= [$"($where) has no ($f)"] }
-    }
-    let area = text-of ($g.item | get --optional area)
-    if $area not-in $areas {
-      $problems ++= [$"($where) has the area \"($area)\"; use one of ($areas | str join ', ')"]
     }
     let listed = $g.item | get --optional findings
     if not (is-list $listed) or ($listed | is-empty) {
@@ -137,7 +129,7 @@ export def plan-summary [findings: list, dropped: list, groups: list, sha: strin
   let head = $"Verified against origin/main at ($sha). ($groups | length) group\(s\) merge the (issues-of $findings | length) follow-up\(s\) that still apply; ($obsolete | length) follow-up\(s\) whose findings no longer apply are closed as obsolete."
   let parts = $groups | each {|g|
     let lines = $g.findings | each {|f| $"- #($f.issue): ($f.finding)" } | str join "\n"
-    sections $"## ($g.title)" $"Key `($g.key)`, area ($g.area). Merges (refs (issues-of $g.findings))." $g.summary $lines
+    sections $"## ($g.title)" $"Key `($g.key)`. Merges (refs (issues-of $g.findings))." $g.summary $lines
   }
   let closed = if ($obsolete | is-empty) { [] } else { ["## Closed as obsolete" (obsolete-list $dropped $obsolete)] }
   sections "# Merge follow-ups" $head ...$parts ...$closed
@@ -146,8 +138,7 @@ export def plan-summary [findings: list, dropped: list, groups: list, sha: strin
 # Check the grouper's groups in the run state against its findings, for the
 # gate of merge-followups.
 #
-# Every finding must be in exactly one group, the keys unique and every area
-# one file-issue.toml takes. Prints {"summary": <the plan as Markdown>,
+# Every finding must be in exactly one group, and the keys unique. Prints {"summary": <the plan as Markdown>,
 # "problems": []}. When the groups break a rule, it prints {"summary": "",
 # "problems": [<one line per problem>]} first, for the gate to record, and
 # fails naming them.
@@ -182,7 +173,6 @@ export def group-item [group: record, findings: list, sha: string, repo_url: str
   {
     key: $group.key
     title: $group.title
-    area: $group.area
     type: "needs-scoping"
     ask_on_duplicates: false
     body: (sections "## Summary" $group.summary "## Why" $why "## Where" (if ($where | is-empty) { "See the findings." } else { $where }) "## Findings" $listed "## Proposal" "Not scoped yet.")
@@ -198,7 +188,7 @@ export def group-item [group: record, findings: list, sha: string, repo_url: str
 # Summary, Why and Where sections, the findings with links to the issues they
 # came from, and a Proposal that says it is not scoped yet. The items keep
 # the groups' order, which the numbers, links and related issues
-# file-issue.toml appends to filed, filed_urls and filed_related follow. Prints {"items": [{"key", "title", "body", "area", "type",
+# file-issue.toml appends to filed, filed_urls and filed_related follow. Prints {"items": [{"key", "title", "body", "type",
 # "ask_on_duplicates"}]}.
 export def "main followup items" [
   answer: string # the person's answer to the plan, which must be file
@@ -242,16 +232,6 @@ export def merged-into [groups: list, numbers: list] {
   issues-of $pairs | each {|n| { issue: $n, into: ($pairs | where issue == $n | each {|p| $p.into } | uniq | sort) } }
 }
 
-# Makes the merged-followup label when the repo lacks it.
-def ensure-label [] {
-  let has = {|| ^gh label list --limit 1000 --json name | from json | any {|l| $l.name == $merged_label } }
-  if (do $has) { return }
-  let made = ^gh label create $merged_label --description "An issue several follow-ups were merged into" --color c5def5 | complete
-  if $made.exit_code != 0 and not (do $has) {
-    error make --unspanned { msg: $"Could not make the label ($merged_label): ($made.stderr | str trim)" }
-  }
-}
-
 # Closes issue NUMBER with COMMENT for REASON, unless it is closed already.
 def close-issue [number: int, comment: string, reason: string] {
   let state = ^gh issue view $number --json state | from json | get state
@@ -268,17 +248,16 @@ export def obsolete-comment [dropped: list, issue: int, sha: string] {
   [$"Verified obsolete on main@($sha)." "" ...(dropped-lines $dropped $issue)] | str join "\n"
 }
 
-# Label the new issues and close the follow-ups they merge, and those found
-# obsolete, from the run state.
+# Close the follow-ups the new issues merge, and those found obsolete, from
+# the run state.
 #
 # The state's filed holds the number of the issue filed for each group, in
-# the groups' order. Makes the merged-followup label when the repo lacks it
-# and adds it to every one. Each source issue with findings that still apply
+# the groups' order. Each source issue with findings that still apply
 # is commented "Merged into #N", naming every new issue its findings went
 # into, and closed as not planned. Each issue whose findings were all dropped
 # is commented "Verified obsolete on main@<sha>" with the dropped findings
 # and their reasons, and closed as completed. Safe to run again: it skips the
-# issues closed already and the labels already there. Fails, closing
+# issues closed already. Fails, closing
 # nothing, unless one issue was filed per group. Prints {"closed": <the
 # follow-ups closed, now or by an earlier attempt>}.
 export def "main followup close" [
@@ -288,11 +267,6 @@ export def "main followup close" [
   let filed = lr-get-state filed | default []
   let merged = merged-into (lr-get-state groups) $filed
   let obsolete = obsolete-issues (lr-get-state findings) $dropped
-  if ($filed | is-not-empty) { ensure-label }
-  for n in ($filed | uniq) {
-    let labels = ^gh issue view $n --json labels | from json | get labels | each {|l| $l.name }
-    if $merged_label not-in $labels { ^gh issue edit $n --add-label $merged_label | ignore }
-  }
   for m in $merged { close-issue $m.issue $"Merged into (refs $m.into)." "not planned" }
   for n in $obsolete { close-issue $n (obsolete-comment $dropped $n $sha) completed }
   { closed: (($merged | length) + ($obsolete | length)) } | to json --raw

@@ -132,10 +132,6 @@ outputs = {
     description = "The issue's title.",
     schema = { type = "string", minLength = 1 }
   },
-  area = {
-    description = "The issue's area, from its area label, else repo-quality.",
-    schema = { type = "string", minLength = 1 }
-  },
   branch = {
     description = "The ticket branch, ticket/<issue>/<slug>.",
     schema = { type = "string", minLength = 1 }

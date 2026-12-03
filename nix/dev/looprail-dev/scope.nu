@@ -1,7 +1,7 @@
 # A task scoped into waves of tasks that can be worked on at the same time,
 # for .agents/looprails/plan-waves.toml.
 use looprail_state_handlers.nu *
-use ticket.nu [issue-text areas]
+use ticket.nu [issue-text]
 use shared.nu [root]
 
 # Commands for scoping a task into waves of parallel tasks.
@@ -64,10 +64,6 @@ def task-problems [task: any, where: string, generated: list] {
   let type = text-of ($task | get --optional type)
   if $type not-in $types {
     $problems ++= [$"($where) has the type \"($type)\"; use one of ($types | str join ', ')"]
-  }
-  let area = $task | get --optional area
-  if $area != null and (text-of $area) not-in $areas {
-    $problems ++= [$"($where) has the area \"(text-of $area)\"; use one of ($areas | str join ', '), or leave it out for repo-quality"]
   }
   let category = text-of ($task | get --optional category)
   if $category not-in [easy hard] {
@@ -173,8 +169,8 @@ export def shared-files [tasks: list] {
 # Everything wrong with a plan, empty when it is valid: a title and a
 # summary, waves numbered from 1 in order, each with a title, a goal and
 # tasks, each task with an id, a title, a body, a type, a category (easy
-# or hard), an area if any, one file-issue.toml takes, and the files it
-# touches, none of them generated, and no file in two tasks of one wave, a
+# or hard) and the files it touches, none of them generated, and no file in
+# two tasks of one wave, a
 # folder a task names counting as every file in it. The generated files are
 # those the manifest of this checkout lists.
 export def plan-problems [plan: any] {
@@ -207,18 +203,12 @@ def state-plan [title: string, summary: string] {
 
 def task-count [plan: record] { $plan.waves | get tasks | flatten | length }
 
-# A task's area: the one the planner gave it, else repo-quality.
-export def task-area [task: record] {
-  let area = text-of ($task | get --optional area)
-  if ($area | is-empty) { "repo-quality" } else { $area }
-}
-
 # The plan as Markdown: the summary, then each wave with its tasks.
 export def plan-markdown [plan: record, source: string] {
   let from = if $source == "text" { "" } else { $"Scoped from ($source)." }
   let waves = $plan.waves | each {|w|
     let tasks = $w.tasks | each {|t|
-      [$"### ($t.id) ($t.title)" $"Type: ($t.type). Area: (task-area $t). Category: ($t.category). Files: ($t.files | each {|f| $'`($f)`' } | str join ', ')" $t.body] | str join "\n\n"
+      [$"### ($t.id) ($t.title)" $"Type: ($t.type). Category: ($t.category). Files: ($t.files | each {|f| $'`($f)`' } | str join ', ')" $t.body] | str join "\n\n"
     }
     [$"## Wave ($w.number): ($w.title)" $w.goal ...$tasks] | str join "\n\n"
   }
@@ -281,11 +271,6 @@ def sections [...parts: string] {
   $parts | where {|p| $p | is-not-empty } | str join "\n\n"
 }
 
-# The area most of TASKS have, the first of them on a tie.
-def common-area [tasks: list] {
-  $tasks | each {|t| task-area $t } | uniq --count | sort-by {|a| 0 - $a.count } | first | get value
-}
-
 # The line of a wave's body that places it in the plan: PARENT is the parent
 # issue, `the plan "<title>"` until it is filed. NESTED is whether the waves
 # are merged into the branch of the parent issue instead of main.
@@ -310,18 +295,16 @@ def task-key [t: record] { $"task-($t.id)" }
 # 0, that issue is the parent: none is filed, and the waves and tasks name it.
 export def plan-issues [plan: record, source: string, parent_issue: int = 0] {
   let from = if $source == "text" { "" } else { $"Scoped from ($source)." }
-  let all_tasks = $plan.waves | get tasks | flatten
   let nested = $parent_issue != 0
   let about = if $nested { $"#($parent_issue)" } else { plan-ref $plan }
   let parent = if $nested { [] } else {
-    [{ key: "parent", title: $plan.title, body: (sections "## Summary" $plan.summary $from), area: (common-area $all_tasks), type: "feature" }]
+    [{ key: "parent", title: $plan.title, body: (sections "## Summary" $plan.summary $from), type: "feature" }]
   }
   let rest = $plan.waves | each {|w|
     let wave = {
       key: $"wave-($w.number)"
       title: $"Wave ($w.number): ($w.title)"
       body: (sections "## Summary" $w.goal (wave-about $plan $w $about $nested))
-      area: (common-area $w.tasks)
       type: "feature"
     }
     let tasks = $w.tasks | each {|t|
@@ -330,7 +313,6 @@ export def plan-issues [plan: record, source: string, parent_issue: int = 0] {
         key: (task-key $t)
         title: $t.title
         body: (sections "## Summary" $t.body "## Files" $files (task-about $w $t "" $about))
-        area: (task-area $t)
         type: $t.type
       }
     }
@@ -343,12 +325,11 @@ export def plan-issues [plan: record, source: string, parent_issue: int = 0] {
 # a parent issue, one per wave and one per task.
 #
 # The plan is read as `scope print` reads it. A task's issue takes its type
-# (feature, bug or chore) and area (the plan's, else repo-quality); the
-# parent and the waves are features, in the area most of their tasks have.
+# (feature, bug or chore); the parent and the waves are features.
 # Empties the state's filed, which plan-waves fills with each issue's number
 # in this order. With --parent, the open issue the task was read from, no parent
 # is listed: the waves nest under that issue. Prints {"items": [{"key", "title",
-# "body", "area", "type"}]}.
+# "body", "type"}]}.
 export def "main scope issues" [
   source: string = "text" # where the task came from: text, or #<issue>, which the parent names
   --title: string = "" # the plan's title

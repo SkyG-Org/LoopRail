@@ -86,30 +86,15 @@ schema = {
 }
 
 [state.groups]
-description = "The grouper's groups of findings one pull request can do together, each with its key, title, area, summary and findings, every finding of findings in exactly one."
+description = "The grouper's groups of findings one pull request can do together, each with its key, title, summary and findings, every finding of findings in exactly one."
 schema = {
   type = "array",
   items = {
     type = "object",
-    required = ["key", "title", "area", "summary", "findings"],
+    required = ["key", "title", "summary", "findings"],
     properties = {
       key = { type = "string" },
       title = { type = "string" },
-      area = {
-        type = "string",
-        enum = [
-          "engine",
-          "spec",
-          "cli",
-          "web",
-          "mcp",
-          "agents",
-          "install",
-          "telemetry",
-          "docs",
-          "repo-quality"
-        ]
-      },
       summary = { type = "string" },
       findings = {
         type = "array",
@@ -238,7 +223,7 @@ outputs = {
 
 [[step.check-groups]]
 kind = "shell-gate"
-description = "Passes when every finding is in exactly one group, the keys are unique and every area is one file-issue.toml takes, recording what is wrong in the state's group_problems and sending the grouper back otherwise."
+description = "Passes when every finding is in exactly one group and the keys are unique, recording what is wrong in the state's group_problems and sending the grouper back otherwise."
 needs = ["group"]
 run = [
   "looprail-dev followup check --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
@@ -279,26 +264,11 @@ outputs = {
       type = "array",
       items = {
         type = "object",
-        required = ["key", "title", "body", "area", "type", "ask_on_duplicates"],
+        required = ["key", "title", "body", "type", "ask_on_duplicates"],
         properties = {
           key = { type = "string" },
           title = { type = "string" },
           body = { type = "string" },
-          area = {
-            type = "string",
-            enum = [
-              "engine",
-              "spec",
-              "cli",
-              "web",
-              "mcp",
-              "agents",
-              "install",
-              "telemetry",
-              "docs",
-              "repo-quality"
-            ]
-          },
           type = { type = "string", enum = ["needs-scoping"] },
           ask_on_duplicates = { type = "boolean" }
         }
@@ -309,7 +279,7 @@ outputs = {
 
 [[step.file]]
 kind = "looprail"
-description = "Files each group through file-issue.toml, which rates its effort and priority, labels it chore and needs: scoping and puts it in the Needs Scoping column, and appends each issue's number, link and overlapping open issues to the state's filed, filed_urls and filed_related, in item order."
+description = "Files each group through file-issue.toml, which rates its effort and priority, gives it the issue type Task and the label repo-quality and puts it in the Needs Scoping column, and appends each issue's number, link and overlapping open issues to the state's filed, filed_urls and filed_related, in item order."
 needs = ["items"]
 for_each = "{{ steps.items.outputs.items }}"
 looprail = ".agents/looprails/file-issue.toml"
@@ -323,7 +293,7 @@ state_update = {
 
 [[step.close]]
 kind = "shell"
-description = "Labels every new issue merged-followup, closes each follow-up whose findings were merged as not planned with a comment naming the issues they went into, and closes each one found obsolete as completed with the dropped findings and why, skipping what is closed or labelled already."
+description = "Closes each follow-up whose findings were merged as not planned with a comment naming the issues they went into, and closes each one found obsolete as completed with the dropped findings and why, skipping what is closed already."
 needs = ["file"]
 run = [
   "looprail-dev followup close --sha {{ steps.collect.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
