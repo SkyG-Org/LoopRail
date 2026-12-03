@@ -52,20 +52,25 @@
     "decision-llm": {
       "additionalProperties": false,
       "properties": {
+        "endpoint": {
+          "description": "The URL the row's requests go to, in place of its provider's. The provider's key and wire format still apply.",
+          "pattern": "^https?://[^/?#\\s]+",
+          "type": "string"
+        },
         "model": {
-          "description": "The model, as the provider names it. Unset, it is `jev-latest`.",
+          "description": "The model, as the provider names it, such as `jev-1.14.0` on `typesafe`. It has no default.",
+          "minLength": 1,
           "type": "string"
         },
         "provider": {
-          "description": "Who runs the model.",
-          "enum": [
-            "jev"
-          ],
+          "description": "Who serves the model: a preset, `typesafe`, `commandcode`, `opencode`, `openrouter`, `openai` or `google`, or a `[decision-providers.<name>]` of the file. See [Decision-model providers](#decision-model-providers).",
+          "minLength": 1,
           "type": "string"
         }
       },
       "required": [
-        "provider"
+        "provider",
+        "model"
       ],
       "type": "object"
     },
@@ -83,6 +88,36 @@
       },
       "required": [
         "llm"
+      ],
+      "type": "object"
+    },
+    "decision-provider": {
+      "additionalProperties": false,
+      "description": "A decision-model provider the file adds beside the presets, which an llm row of a decision model names by its name.",
+      "properties": {
+        "auth_env": {
+          "description": "The environment variable that holds the key, sent as `Authorization: Bearer <key>`. Unset, no key is sent.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "type": "string"
+        },
+        "endpoint": {
+          "description": "The URL a request is sent to.",
+          "pattern": "^https?://[^/?#\\s]+",
+          "type": "string"
+        },
+        "format": {
+          "description": "The wire format the provider speaks. `gemini-decisions` is built from Google's documentation and not checked against the live service.",
+          "enum": [
+            "system-one",
+            "openai-decisions",
+            "gemini-decisions"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "endpoint"
       ],
       "type": "object"
     },
@@ -1698,6 +1733,26 @@
       },
       "type": "object"
     },
+    "decision-providers": {
+      "additionalProperties": {
+        "$ref": "#/$defs/decision-provider"
+      },
+      "description": "Decision-model providers the file adds, by name, beside the presets. An llm row of a decision model of the file names one in `provider`, and each must be named by such a row.",
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "typesafe",
+            "commandcode",
+            "opencode",
+            "openrouter",
+            "openai",
+            "google"
+          ]
+        },
+        "pattern": "^[^\"{}]+$"
+      },
+      "type": "object"
+    },
     "harnesses": {
       "additionalProperties": {
         "$ref": "#/$defs/harness"
@@ -1744,11 +1799,9 @@
           "additionalProperties": {
             "$ref": "#/$defs/limit"
           },
-          "description": "Caps decision-model steps by the provider of the first `llm` row of their decision model.",
+          "description": "Caps the calls of decision-model steps by the provider of the `llm` row that makes each: a preset or a `[decision-providers.<name>]` of the file. A step takes the slot of each row as it tries it.",
           "propertyNames": {
-            "enum": [
-              "jev"
-            ]
+            "pattern": "^[^\"{}]+$"
           },
           "type": "object"
         },

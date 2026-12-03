@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
@@ -87,6 +89,8 @@ type stepReport struct {
 type providerReport struct {
 	Name        string `json:"name"`
 	Implemented bool   `json:"implemented"`
+	Env         string `json:"env"`
+	KeySet      bool   `json:"key_set"`
 	Note        string `json:"note,omitempty"`
 }
 
@@ -163,7 +167,7 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		r.Harnesses = harnessReports(ctx, f, named, stderr)
 	}
 	for _, p := range spec.Providers {
-		r.Providers = append(r.Providers, providerReport{Name: p, Note: providerNote(p)})
+		r.Providers = append(r.Providers, providerReportOf(p))
 	}
 	r.Nix = nixToolReports()
 	r.Exit = doctorExit(r)
@@ -209,8 +213,15 @@ func projectWarnings(dir string) []string {
 	return out
 }
 
-func providerNote(p string) string {
-	return fmt.Sprintf("decision-model provider %s is not implemented", p)
+// providerReportOf says whether the key of a decision-model preset is set.
+// doctor calls no provider: a call costs money and proves little more.
+func providerReportOf(p string) providerReport {
+	b, _ := systemone.Lookup(p)
+	r := providerReport{Name: p, Implemented: true, Env: b.AuthEnv, KeySet: os.Getenv(b.AuthEnv) != ""}
+	if !r.KeySet {
+		r.Note = fmt.Sprintf("decision-model provider %s: %s is not set", p, b.AuthEnv)
+	}
+	return r
 }
 
 // doctorExit is 1 when a step of the looprail fails, or, with no looprail,
@@ -232,7 +243,7 @@ func doctorExit(r doctorReport) int {
 func stepReports(f *spec.File, named []*namedUse) []stepReport {
 	out := namedReports(named)
 	for _, d := range decisionSteps(f, "") {
-		out = append(out, stepReport{Step: d.name, Kind: spec.KindDecisionModel, Description: d.description, Provider: d.provider, Env: []string{}, Error: providerNote(d.provider)})
+		out = append(out, decisionReport(d))
 	}
 	return out
 }
@@ -240,7 +251,12 @@ func stepReports(f *spec.File, named []*namedUse) []stepReport {
 func printSteps(w io.Writer, named []*namedUse, r doctorReport) {
 	printNamed(w, named, r.Agents)
 	for _, s := range r.Steps {
-		if s.Kind == spec.KindDecisionModel {
+		if s.Kind != spec.KindDecisionModel {
+			continue
+		}
+		if s.OK {
+			fmt.Fprintf(w, "ok    %s: %s %s\n", s.Step, s.Provider, s.Model)
+		} else {
 			fmt.Fprintf(w, "FAIL  %s: %s\n", s.Step, s.Error)
 		}
 	}
@@ -267,7 +283,7 @@ func printHarnesses(w io.Writer, r doctorReport) {
 		}
 	}
 	for _, p := range r.Providers {
-		if !p.Implemented {
+		if !p.KeySet {
 			fmt.Fprintf(w, "-     %s\n", p.Note)
 		}
 	}
@@ -350,14 +366,14 @@ func probe(ctx context.Context, cmd []string, stderr io.Writer) harnessReport {
 type decision struct {
 	name        string
 	description string
-	provider    string
+	rows        []*spec.DecisionLLM
 }
 
 func decisionSteps(f *spec.File, prefix string) []decision {
 	var out []decision
 	for _, s := range f.Steps {
 		if s.Kind == spec.KindDecisionModel {
-			out = append(out, decision{name: prefix + s.Name, description: s.Description, provider: s.DecisionProvider()})
+			out = append(out, decision{name: prefix + s.Name, description: s.Description, rows: s.DecisionModel.Model.LLM})
 		}
 		if s.Child != nil {
 			out = append(out, decisionSteps(s.Child, prefix+s.Name+"/")...)
@@ -373,4 +389,32 @@ func loadAll(path string) (*spec.File, error) {
 		err = f.LoadRuns(".")
 	}
 	return f, err
+}
+
+// decisionReport checks that some llm row of a decision-model step has its
+// key, and names the first such row: the one a run tries first that can
+// answer.
+func decisionReport(d decision) stepReport {
+	r := stepReport{Step: d.name, Kind: spec.KindDecisionModel, Description: d.description, Env: []string{}}
+	var missing []string
+	for _, l := range d.rows {
+		b, ok := l.Backend()
+		if !ok {
+			continue
+		}
+		if b.AuthEnv != "" && !slices.Contains(r.Env, b.AuthEnv) {
+			r.Env = append(r.Env, b.AuthEnv)
+		}
+		if b.AuthEnv != "" && os.Getenv(b.AuthEnv) == "" {
+			missing = append(missing, b.AuthEnv)
+			continue
+		}
+		if !r.OK {
+			r.OK, r.Provider, r.Model = true, l.Provider, l.Model
+		}
+	}
+	if !r.OK {
+		r.Error = "no llm row has its key: " + strings.Join(missing, ", ") + " not set"
+	}
+	return r
 }

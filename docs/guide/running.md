@@ -28,7 +28,9 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 ## Updating an older file
 
-A looprail of an older spec major does not load. When the file you run, or a file its `looprail` steps run at any depth, declares one, `run` offers to update them all, by the automatic steps of each [migrator](glossary.md#migrator). It offers before the [confirmation](#confirming-a-new-run) and before any step, and [`looprail migrate`](../reference/cli/migrate.md) makes the same update with no run.
+A looprail of an older spec major does not load. When the file you run, or a file its `looprail` steps run at any depth, declares one, or is of the current major and loads only once moved, `run` offers to update them all, by the automatic steps of each [migrator](glossary.md#migrator). It offers before the [confirmation](#confirming-a-new-run) and before any step, and [`looprail migrate`](../reference/cli/migrate.md) makes the same update with no run.
+
+A file of the current major that does not load gets the same offer when moving it to the current spec makes it load, such as a 1.0.0 file whose decision model names `jev`, which 1.1.0 renamed `typesafe`. `looprail migrate` moves any file of an older spec, of either major.
 
 - The offer lists each file with the step that runs it, its counts of automatic steps and steps by hand, and what git knows of it.
 - Its choices are **update the files and start the run** (`u`), **show the diff** (`d`) and **cancel** (`c`). Cancel writes nothing and ends the run, exit 130.
@@ -50,7 +52,7 @@ A looprail of an older spec major does not load. When the file you run, or a fil
 
 ### With no run
 
-`validate`, `doctor` and `render` load a file without running it. When it, or a file it runs, is of an older spec major, stdin and stdout are terminals, and no flag that prints for a program is set, they offer to update it: each file with its counts, then `[u] update the files   [d] show the diff   [c] cancel`.
+`validate`, `doctor` and `render` load a file without running it. When it, or a file it runs, is of an older spec major, or of the current major and loads only once moved to the current spec, stdin and stdout are terminals, and no flag that prints for a program is set, they offer to update it: each file with its counts, then `[u] update the files   [d] show the diff   [c] cancel`.
 
 - `u` writes the files as `migrate --write` does, and the command goes on with them. `d` prints the diff and asks again. `c`, the end of stdin or Ctrl-C changes nothing, and the command ends as it did before, exit 2.
 - With a step left by hand, the offer lists each place, and `u` is `update what is automatic and stop`: it writes the automatic steps, and the command ends, exit 2.
@@ -61,7 +63,7 @@ A looprail of an older spec major does not load. When the file you run, or a fil
 
 A new run in the terminal UI or on the page, unless it is [unattended](run-control.md#running-unattended), shows what it is about to start with, and waits. Nothing runs, and no agent is started, until you confirm: no step, no gate, no check of a harness.
 
-- A looprail of an older spec major, or one it runs, first gets [the offer to update](#updating-an-older-file). The run waits for its answer before this confirmation, and nothing runs before either.
+- A looprail of an older spec major, or one it runs, or a same-major file that loads only once moved, first gets [the offer to update](#updating-an-older-file). The run waits for its answer before this confirmation, and nothing runs before either.
 - It shows every static input with the value the run would take and where it comes from: `given` on the command line, its `default`, or `required` when nothing gave it. It also shows the models of each named agent, and the limits.
 - It is the same on the page and in the terminal UI. It asks for a required input that nothing gave, so a run it shows never asks for its inputs after.
 - A run with no confirmation that still needs a [static input](glossary.md#static-input), missing or not valid, asks for its inputs. On the page that is the same modal with only its Inputs section, titled "The run needs its inputs", and the page has no other inputs form. In the terminal UI it is the inputs form.
@@ -80,7 +82,7 @@ A new run in the terminal UI or on the page, unless it is [unattended](run-contr
 - That command holds the inputs, and the `--limit`, `--kind-limit` and `--set @<agent> llm=<index>` that differ from the file. It holds none of the `--set` or `--set-file` the command line gave, which may hold a secret.
 - In the terminal UI, the summary lists the three sections, Start the run and Cancel, with the keys on Start. ↑ and ↓ move, Enter on a section opens its editor, `i`, `m` and `l` open Inputs, Models and Limits, and Esc goes back.
 - In an editor, Enter and ↓ go to the next field, ←/→ pick, Ctrl-R resets the field, and Reset and Done are at its foot. It fits 80 columns by 24 lines and marks every edit and error in words, so it reads with `NO_COLOR` set.
-- `--yes` skips the confirmation: `run --web --yes` and `run --tui --yes` start at once, as before, for a script. It never answers the offer to [update an older file](#updating-an-older-file): on a looprail of an older spec major the run starts nothing and fails, exit 2, naming `looprail migrate --write`. [`--migrate`](../reference/cli/run.md#flags) updates the files unasked.
+- `--yes` skips the confirmation: `run --web --yes` and `run --tui --yes` start at once, as before, for a script. It never answers the offer to [update an older file](#updating-an-older-file): on a looprail that gets the offer the run starts nothing and fails, exit 2, naming `looprail migrate --write`. [`--migrate`](../reference/cli/run.md#flags) updates the files unasked.
 - None shows for a run that continues from a checkpoint (`--continue`, `runs resume`), `--std`, `--detach`, an unattended run ([`--unattended`](run-control.md#running-unattended), which needs no `--yes`) or the runs of an MCP server. `--std` sends no `confirm` event, and a program that wants one never sees it.
 
 ## In a terminal
@@ -128,7 +130,7 @@ The screen shows one view at a time, named on the tab line under the header: Ste
 The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web` only serves the page and attaches to it. The page draws the looprail from the run's `design` event, so it needs no looprail file, and reads from the run folder what the events do not carry: the log records, a shell step's output and the operator's turns. Each answer, input, control and question to the operator goes to the runner as a reply, and [`status --web`](run-folder.md#watching-a-run) serves the same page for a run that exists, even once its looprail file changed or is gone.
 
 - It serves on a free port of `127.0.0.1`, and prints the address on stderr. `--addr` picks another port or address, for this machine only: `8080`, `:8080`, `localhost:8080` or `[::1]:8080`. An address other machines could reach, such as `0.0.0.0:8080` or a LAN address, is exit 2.
-- On a file of an older spec major, the page opens before the file loads and first shows the offer to [update it](#updating-an-older-file), in a dialog of its own, as [The `--web` server](web-server.md#before-the-file-loads) says. `--yes` never skips the offer.
+- On a file that gets the offer (an older spec major, or a same-major file that loads only once moved), the page opens before the file loads and first shows the offer to [update it](#updating-an-older-file), in a dialog of its own, as [The `--web` server](web-server.md#before-the-file-loads) says. `--yes` never skips the offer.
 - A new run then shows its [confirmation](#confirming-a-new-run) in the page's request modal, and waits for you; `--yes` skips it. The modal opens by itself once per page: at once when no other modal or dialog is open, and otherwise once the page is free and its turn comes.
 - Start, Cancel and Copy as command line sit in the modal's foot, always in view. Start has the keys when the modal opens, and Enter in a line, or Ctrl or Cmd with Enter in a box, presses Start.
 - Esc or the close button closes the modal without answering, leaving the run waiting. The request's row in Questions opens it again as it was left, with what was typed and the errors kept.
@@ -264,7 +266,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - `looprail status <run-id>` attaches to it, and [`looprail answer`](run-control.md#answering-from-another-terminal) answers its questions. They include the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued), which closes after 30 seconds with no answer.
 - A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
 - A file that does not load is exit 2, with the errors on stderr.
-- No field is deprecated in spec 1.0.0, as [`validate`](../reference/cli/validate.md) says.
+- No field is deprecated in spec 1.1.0, as [`validate`](../reference/cli/validate.md) says.
 
 ## From an agent
 

@@ -1,0 +1,5 @@
+{"model":"gemini-decision-1","answers":{
+  "is_urgent":{"type":"noul","noul":0.9731842,"confidence":0.9120411},
+  "dept":{"type":"choice","choice":"billing","confidence":0.9884213,"probabilities":{"billing":0.9884213,"shipping":0.0115787}},
+  "anger":{"type":"score","score":1.0834117,"confidence":0.8412305,"probabilities":{"0":0.0213411,"1":0.8740061,"2":0.1046528}}},
+ "usage":{"input_tokens":401,"output_tokens":0}}

@@ -644,6 +644,11 @@ type Task struct {
 	// Tmpdirs are the temp folders the step sees, which a looprail step hands
 	// on to the run it runs.
 	Tmpdirs *tmpdirs.Set
+	// Slot waits for a slot of a limit key and returns the function that
+	// gives it back, for a step that takes its slot as it runs, such as a
+	// decision-model step taking that of each llm row it tries. It may be
+	// nil.
+	Slot func(ctx context.Context, key string) (func(), error)
 	// Pool and Within are the run's, for a looprail step to hand on.
 	Pool   *Pool
 	Within []Place

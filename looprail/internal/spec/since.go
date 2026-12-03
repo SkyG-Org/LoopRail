@@ -73,6 +73,8 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	34: {"config.tmpdirs", "tmpdir.max_size", "tmpdir.on_full", "tmpdir.share"},
 }, "1.0.0": {
 	31: {"input.schema", "output.schema", "state-value.schema"},
+}, "1.1.0": {
+	36: {"decision-providers", "decision-provider.format", "decision-provider.endpoint", "decision-provider.auth_env", "decision-llm.endpoint"},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version
@@ -98,6 +100,7 @@ var placeTables = map[string]string{
 	"agents":                "named-agent",
 	"harnesses":             "harness",
 	"decision-models":       "decision-model",
+	"decision-providers":    "decision-provider",
 	"inputs.static":         "input",
 	"limits.agent":          "limit",
 	"limits.shell":          "limit",

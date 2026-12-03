@@ -4,6 +4,10 @@
 
 The LRPs each version of the spec implemented, the newest version first. [Proposals](proposals/README.md) lists every LRP, whatever its status.
 
+## Version 1.1.0
+
+- [LRP-0036: Named decision models across providers](proposals/0036.md), breaking, with the guide [Migrating to 1.1.0](migrations/1.1.0.md).
+
 ## Version 1.0.0
 
 - [LRP-0031: JSON Schema declarations and named ACP agents only](proposals/0031.md), breaking, with the guide [Migrating to 1.0.0](migrations/1.0.0.md).

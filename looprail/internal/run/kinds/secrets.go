@@ -32,7 +32,7 @@ type secrets struct {
 }
 
 func lookupSecrets(names []string) (*secrets, error) {
-	s := &secrets{values: map[string]string{}}
+	values := map[string]string{}
 	var missing []string
 	for _, n := range names {
 		v, ok := os.LookupEnv(n)
@@ -40,11 +40,17 @@ func lookupSecrets(names []string) (*secrets, error) {
 			missing = append(missing, "$"+n)
 			continue
 		}
-		s.values[n] = v
+		values[n] = v
 	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("%s not set in looprail's environment", strings.Join(missing, ", "))
 	}
+	return newSecrets(values), nil
+}
+
+// newSecrets hides values, a variable's name to its value.
+func newSecrets(values map[string]string) *secrets {
+	s := &secrets{values: values}
 	type form struct{ text, name string }
 	var forms []form
 	for n, v := range s.values {
@@ -71,7 +77,7 @@ func lookupSecrets(names []string) (*secrets, error) {
 		pairs = append(pairs, f.text, "[env."+f.name+"]")
 	}
 	s.hide = strings.NewReplacer(pairs...)
-	return s, nil
+	return s
 }
 
 func (s *secrets) Hide(text string) string {

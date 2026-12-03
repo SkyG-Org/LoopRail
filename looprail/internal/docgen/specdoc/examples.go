@@ -361,15 +361,15 @@ accept_exit = []
 		Title: "A decision-model step that gives each open issue a category, for an agent to report on.",
 		TOML: `
 [metadata]
-spec_version = "1.0.0"
+spec_version = "1.1.0"
 name = "issue-report"
 description = "Fetches open issues, categorises each, and writes a report."
 
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
 model = "jev-1.14.0"
 
-[limits.decision-model.jev]
+[limits.decision-model.typesafe]
 max_parallel = 20
 
 [[step.fetch]]
@@ -1738,7 +1738,7 @@ max_parallel = 4
 [limits.agent.claude-agent-acp]
 max_parallel = 2
 
-[limits.decision-model.jev]
+[limits.decision-model.typesafe]
 max_parallel = 1
 
 [[step.a]]
@@ -1763,8 +1763,7 @@ kind = "shell"
 description = "Runs a."
 run = ["true"]
 `,
-		Err:           `limits.decision-model.gpt: "gpt" is not a provider; use one of jev`,
-		SchemaRejects: true,
+		Err: `limits.decision-model.gpt: "gpt" is not a provider; use one of typesafe, commandcode, opencode, openrouter, openai, google, or a [decision-providers.<name>] of the file`,
 	},
 	{
 		Name: "operator", Section: "operator",

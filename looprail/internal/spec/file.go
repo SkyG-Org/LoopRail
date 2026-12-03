@@ -24,6 +24,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
+	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
 )
 
 const (
@@ -43,13 +44,21 @@ var Kinds = []string{KindAgent, KindShell, KindAgentGate, KindShellGate, KindDec
 // Methods are the HTTP methods an api step may use.
 var Methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
-// Providers are the decision-model providers an llm row of a decision model
-// may name.
-var Providers = []string{"jev"}
+// Providers are the decision-model provider presets an llm row of a
+// decision model may name, besides a [decision-providers.<name>] of the file.
+var Providers = systemone.Providers()
 
-// DefaultDecisionLLM is the model of a decision model's llm row that names
-// none.
-const DefaultDecisionLLM = "jev-latest"
+// DecisionFormats are the wire formats a [decision-providers.<name>] may
+// speak.
+var DecisionFormats = decisionFormats()
+
+func decisionFormats() []string {
+	out := make([]string, len(systemone.Formats))
+	for i, f := range systemone.Formats {
+		out[i] = string(f)
+	}
+	return out
+}
 
 var Statuses = []string{"pending", "running", "passed", "failed", "skipped"}
 
@@ -249,11 +258,25 @@ type DecisionModel struct {
 	Name string `toml:"-"`
 }
 
-// DecisionLLM is one row of a decision model's llm list. Loading fills in
-// Model when the row names none.
+// DecisionLLM is one row of a decision model's llm list.
 type DecisionLLM struct {
 	Provider string `toml:"provider"`
 	Model    string `toml:"model"`
+	Endpoint string `toml:"endpoint"`
+
+	// Custom is the [decision-providers.<name>] Provider names, once the
+	// file is validated, or nil for a preset.
+	Custom *DecisionProvider `toml:"-"`
+}
+
+// DecisionProvider is a [decision-providers.<name>] table: a provider the
+// file adds beside the presets.
+type DecisionProvider struct {
+	Format   string `toml:"format"`
+	Endpoint string `toml:"endpoint"`
+	AuthEnv  string `toml:"auth_env"`
+
+	Name string `toml:"-"`
 }
 
 // StepDecisionModel is a step's decision-model.
@@ -409,8 +432,10 @@ type File struct {
 	// extra harnesses.
 	NamedAgents map[string]*NamedAgent
 	Harnesses   map[string]*Harness
-	// DecisionModels holds the decision models the file defines.
-	DecisionModels map[string]*DecisionModel
+	// DecisionModels holds the decision models the file defines, and
+	// DecisionProviders the decision-model providers it adds.
+	DecisionModels    map[string]*DecisionModel
+	DecisionProviders map[string]*DecisionProvider
 	// Limits maps a limit key (shell, agent.<command>,
 	// decision-model.<provider>) to its max_parallel.
 	Limits map[string]int
@@ -428,6 +453,8 @@ type File struct {
 	// namedModels the decision models its steps name.
 	named       map[string]bool
 	namedModels map[string]bool
+	// namedProviders holds the [decision-providers] its llm rows name.
+	namedProviders map[string]bool
 	// fields holds each field the file sets.
 	fields []placeUse
 }
@@ -511,15 +538,16 @@ type rawFile struct {
 		Static  map[string]*Declaration `toml:"static"`
 		Derived map[string]string       `toml:"derived"`
 	} `toml:"inputs"`
-	Agents         map[string]*NamedAgent    `toml:"agents"`
-	Harnesses      map[string]*Harness       `toml:"harnesses"`
-	DecisionModels map[string]*DecisionModel `toml:"decision-models"`
-	Step           map[string][]*Step        `toml:"step"`
-	Outputs        map[string]*rawOutput     `toml:"outputs"`
-	State          map[string]*Declaration   `toml:"state"`
-	Limits         rawLimits                 `toml:"limits"`
-	Config         Config                    `toml:"config"`
-	Operator       *Operator                 `toml:"operator"`
+	Agents            map[string]*NamedAgent       `toml:"agents"`
+	Harnesses         map[string]*Harness          `toml:"harnesses"`
+	DecisionModels    map[string]*DecisionModel    `toml:"decision-models"`
+	DecisionProviders map[string]*DecisionProvider `toml:"decision-providers"`
+	Step              map[string][]*Step           `toml:"step"`
+	Outputs           map[string]*rawOutput        `toml:"outputs"`
+	State             map[string]*Declaration      `toml:"state"`
+	Limits            rawLimits                    `toml:"limits"`
+	Config            Config                       `toml:"config"`
+	Operator          *Operator                    `toml:"operator"`
 }
 
 // FieldError names the field that is wrong.
@@ -612,16 +640,17 @@ func parseWith(data []byte, src Source, inherited inheritedNames) (*File, error)
 		ord = tomlOrder(md)
 	}
 	f := &File{
-		Path:        src.Path,
-		Dir:         src.Dir,
-		Hash:        hex.EncodeToString(sum[:]),
-		briefs:      map[string]string{},
-		Harnesses:   raw.Harnesses,
-		Config:      raw.Config,
-		Operator:    raw.Operator,
-		inherited:   inherited,
-		named:       map[string]bool{},
-		namedModels: map[string]bool{},
+		Path:           src.Path,
+		Dir:            src.Dir,
+		Hash:           hex.EncodeToString(sum[:]),
+		briefs:         map[string]string{},
+		Harnesses:      raw.Harnesses,
+		Config:         raw.Config,
+		Operator:       raw.Operator,
+		inherited:      inherited,
+		named:          map[string]bool{},
+		namedModels:    map[string]bool{},
+		namedProviders: map[string]bool{},
 	}
 	errs, ok := f.readMetadata(md, &raw)
 	if !ok {
@@ -852,6 +881,14 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 		m.Name = name
 		f.DecisionModels[name] = m
 	}
+	f.DecisionProviders = map[string]*DecisionProvider{}
+	for name, p := range raw.DecisionProviders {
+		if p == nil {
+			p = &DecisionProvider{}
+		}
+		p.Name = name
+		f.DecisionProviders[name] = p
+	}
 	for _, name := range ordered(ord.steps, raw.Step) {
 		field := "step." + tmpl.QuoteName(name)
 		if elems := raw.Step[name]; len(elems) != 1 {
@@ -862,7 +899,7 @@ func (f *File) build(raw *rawFile, ord order) Errors {
 		s.Name, s.Field = name, field
 		f.Steps = append(f.Steps, s)
 	}
-	f.Limits, errs = raw.Limits.resolve(errs)
+	f.Limits, errs = raw.Limits.resolve(errs, f.DecisionProviders)
 	return errs
 }
 

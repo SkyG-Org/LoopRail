@@ -52,7 +52,9 @@ type modelInfo struct {
 	Name  string
 	Where []definedIn
 	LLM   []pair
-	Key   string
+	// Keys are the limits its calls count against, one per provider of its
+	// rows, as each call counts against the row that makes it.
+	Keys  []string
 	Steps []link
 
 	model *spec.DecisionModel
@@ -221,16 +223,14 @@ func (b *builder) modelsOf(st *setup, root *spec.File, cards []*card) {
 				continue
 			}
 			info := &modelInfo{Name: name, Where: []definedIn{b.where(root, f)}, model: m}
+			var keys []string
 			for _, l := range m.LLM {
-				model := l.Model
-				if model == "" {
-					model = spec.DefaultDecisionLLM
+				info.LLM = append(info.LLM, pair{Name: l.Provider, Value: l.Model})
+				if k := spec.DecisionLimitKey(l.Provider); !slices.Contains(keys, k) {
+					keys = append(keys, k)
 				}
-				info.LLM = append(info.LLM, pair{Name: l.Provider, Value: model})
 			}
-			if len(m.LLM) > 0 {
-				info.Key = "decision-model." + m.LLM[0].Provider
-			}
+			info.Keys = keys
 			st.Models = append(st.Models, info)
 			by[m] = info
 		}
@@ -259,8 +259,10 @@ func limitRows(f *spec.File, cards []*card) []*limitRow {
 	resolved := spec.ResolveLimits(f.Limits, f.ChildLimits(), nil)
 	users := map[string][]link{}
 	for _, c := range cards {
-		if k := c.limitKey(); k != "" {
-			users[k] = append(users[k], c.at())
+		for _, k := range append(c.step.DecisionLimitKeys(), c.limitKey()) {
+			if k != "" {
+				users[k] = append(users[k], c.at())
+			}
 		}
 	}
 	keys := slices.Sorted(maps.Keys(resolved))

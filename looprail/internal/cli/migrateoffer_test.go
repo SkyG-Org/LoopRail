@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/gittest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // atTerminal has the commands take stdin and stdout for terminals.
@@ -40,17 +41,17 @@ func TestValidateOfferUpdates(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q\n%s", code, errOut, out)
 	}
 	for _, want := range []string{
-		path + " is spec 0.10.0; this looprail reads 1.x.\nIt can be updated to 1.0.0:\n",
+		path + " is spec 0.10.0; this looprail reads 1.x.\nIt can be updated to " + spec.Version + ":\n",
 		"1 automatic, 0 by hand",
 		offerChoices,
-		"updated " + path + " to spec 1.0.0, with a copy in " + path + ".0.10.0.bak",
+		"updated " + path + " to spec " + spec.Version + ", with a copy in " + path + ".0.10.0.bak",
 		path + " is valid",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
 	}
-	if !strings.Contains(readText(t, path), `spec_version = "1.0.0" # the old spec`) {
+	if !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\" # the old spec") {
 		t.Error("the file was not updated")
 	}
 }
@@ -60,7 +61,7 @@ func TestValidateOfferDiffThenCancel(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hello.toml")
 	writeFile(t, path, oldHello)
 	code, out, _ := typed(t, "d\nc\n", "validate", path)
-	if code != 2 || strings.Count(out, offerChoices) != 2 || !strings.Contains(out, `+spec_version = "1.0.0" # the old spec`) {
+	if code != 2 || strings.Count(out, offerChoices) != 2 || !strings.Contains(out, "+spec_version = \""+spec.Version+"\" # the old spec") {
 		t.Errorf("exit %d\n%s", code, out)
 	}
 	if !strings.Contains(out, "Nothing was changed.") || !strings.Contains(out, "is not valid") {
@@ -75,7 +76,7 @@ func TestValidateNoTerminalAsksNothing(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hello.toml")
 	writeFile(t, path, oldHello)
 	code, out, _ := typed(t, "u\n", "validate", path)
-	if code != 2 || strings.Contains(out, offerChoices) || !strings.Contains(out, "Run looprail migrate "+path+" to update it to spec 1.0.0.\n") {
+	if code != 2 || strings.Contains(out, offerChoices) || !strings.Contains(out, "Run looprail migrate "+path+" to update it to spec "+spec.Version+".\n") {
 		t.Errorf("exit %d\n%s", code, out)
 	}
 	if readText(t, path) != oldHello {
@@ -112,7 +113,7 @@ func TestOfferByHandUpdatesWhatIsAutomaticAndStops(t *testing.T) {
 	if code != 2 || strings.Contains(out, " is valid") {
 		t.Errorf("exit %d", code)
 	}
-	if !strings.Contains(readText(t, child), `spec_version = "1.0.0"`) || !strings.Contains(readText(t, child), `provider = "ollama"`) {
+	if !strings.Contains(readText(t, child), "spec_version = \""+spec.Version+"\"") || !strings.Contains(readText(t, child), `provider = "ollama"`) {
 		t.Errorf("the automatic steps were not written, or a step by hand was:\n%s", readText(t, child))
 	}
 }

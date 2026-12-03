@@ -33,7 +33,7 @@ var commandGroups = []commandGroup{
 			"Every mode runs the looprail in a background process. With --std, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.",
 			"A new run in --web or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. --yes skips that; a continued run, --std and --detach never ask.",
 			"With --unattended, inputs it was not given and a checkpoint with neither --continue nor --fresh exit 2. It holds for this call only, and looprail status shows where the run stopped.",
-			"A looprail of an older spec major, or one it runs, gets the offer to update it before any step. --migrate updates it unasked; --std offers it only with --offer-migrate.",
+			"A looprail of an older spec major, or one it runs, or a same-major file that loads only once moved to the current spec, gets the offer to update it before any step. --migrate updates it unasked; --std offers it only with --offer-migrate.",
 		}},
 		{name: "runs", summary: "List the project's runs, and at a terminal act on one", example: "looprail runs --json", details: []string{
 			"At a terminal, opens the runs, newest first: ↑/↓ or k/j move, Enter opens a run, and q, Esc or Ctrl-C quits. Otherwise, or with --json, prints the runs as a table or as JSON.",
@@ -87,8 +87,8 @@ var commandGroups = []commandGroup{
 		{name: "validate", args: "looprail", summary: "Check a looprail and every looprail it runs", example: "looprail validate --json .agents/looprails/checks.toml", details: []string{
 			"Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.",
 			"--set and --set-file take run's settings, for steps, @<agent> and [operator], and their errors are listed too.",
-			"At a terminal, without --json, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is checked again once updated.",
-			"A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.0.0. run prints the warnings on stderr as it starts, and goes on.",
+			"At a terminal, without --json, a looprail of an older spec major, or one it runs, or a same-major file that loads only once moved to the current spec, gets the offer to update it, as looprail migrate --write does, and is checked again once updated.",
+			"A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.1.0. run prints the warnings on stderr as it starts, and goes on.",
 			"A warning for a file a looprail step runs starts with that file's path. With --json the warnings go to stderr.",
 		}},
 		{name: "render", args: "[looprail|folder]", summary: "Draw a looprail, or a folder's looprails, as one HTML page", example: "looprail render --out checks.html .agents/looprails/checks.toml", details: []string{
@@ -97,20 +97,21 @@ var commandGroups = []commandGroup{
 			"With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none.",
 			"Writes looprail-<name>-*.html to the temp dir, prints its path and opens it with $BROWSER, or xdg-open or open. When none opens it, serves it on 127.0.0.1 until Ctrl-C.",
 			"A looprail that does not load prints validate's errors on stderr and exits 2, before anything is written.",
-			"At a terminal, without --raw or --out, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is drawn once updated.",
+			"At a terminal, without --raw or --out, a looprail of an older spec major, or one it runs, or a same-major file that loads only once moved to the current spec, gets the offer to update it, as looprail migrate --write does, and is drawn once updated.",
 		}},
 		{name: "doctor", args: "[looprail]", summary: "Check the harnesses a looprail uses", example: "looprail doctor --json .agents/looprails/checks.toml", details: []string{
 			"Validates the looprail, applies any --set, then starts each harness and model it names and checks the model is offered. It runs no step, and exits 1 when a line fails.",
 			"With no looprail, checks the five built-in providers: claude-agent-acp, codex-acp, grok agent stdio, goose acp and pi-acp. A harness not installed is no failure; one that does not start is.",
 			"Also says whether nix and nix-shell are on PATH, which never fails it.",
-			"At a terminal, without --json, a looprail of an older spec major, or one it runs, gets the offer to update it, as looprail migrate --write does, and is checked once updated.",
+			"Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.",
+			"At a terminal, without --json, a looprail of an older spec major, or one it runs, or a same-major file that loads only once moved to the current spec, gets the offer to update it, as looprail migrate --write does, and is checked once updated.",
 		}},
 		{name: "migrate", args: "<looprail | folder>", summary: "Update a looprail of an older spec, and the looprails it runs", example: "looprail migrate --write .agents/looprails", details: []string{
 			"With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.",
 			"A file brings the files its looprail steps run, at any depth, each once. A folder brings every .toml and .json file under it with a spec_version, skipping dot folders but .agents.",
 			"--write rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, <file>.<version>.bak, which it names.",
 			"--to picks the spec version to update to, the one this looprail reads by default. --json prints the plan, and what --write did, as JSON.",
-			"validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major.",
+			"validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major, or because moving it to the current spec makes it load.",
 			"A file already at the target prints nothing to do, so a second --write prints only that, and exits 0.",
 		}},
 		{name: "spec", args: "[page]", summary: "Print the looprail file format", example: "looprail spec kinds/api", details: []string{
@@ -154,7 +155,7 @@ var commandGroups = []commandGroup{
 			"run --notify and --no-notify, and LOOPRAIL_NOTIFY, win over the file.",
 		}},
 		{name: "version", summary: "Print the version", example: "looprail version", details: []string{
-			"Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.0.0).",
+			"Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.0).",
 			"A release's version is YYYY.M.D+<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+<short commit>.",
 			"An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.",
 		}},
