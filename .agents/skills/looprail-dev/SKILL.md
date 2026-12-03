@@ -33,6 +33,9 @@ looprail-dev followup items <answer> [--sha <sha>]
 looprail-dev release check [since]
 looprail-dev release docs|build
 looprail-dev release publish <version> <dir> <notes>
+looprail-dev fix-main status [root]
+looprail-dev fix-main push <worktree> <commit> [url]
+looprail-dev fix-main report
 looprail-dev diff [remote/branch] [--base <rev>]
 looprail-dev scratch
 looprail-dev merge start [message] [--remote <ref>]
@@ -80,6 +83,8 @@ single-ticket runs `pr open --empty` right after making the worktree, so the dra
 - `worktree remove` removes the detached checkout too.
 
 `release` holds the steps of `.agents/looprails/release.toml`. `check` stops a release of a main that did not change, whose date has a release or whose checks are not green. `docs` commits and pushes the docs on main, `build` builds the `looprail-release` package and checks its version, and `publish` creates the GitHub release. "Releasing" in `docs/contributing/development.md` covers it.
+
+`fix-main` holds the steps of `.agents/looprails/ci-fix.toml`. `status` reads `main-checks` on origin/main's last commit and, when it is red, checks the commit out in `<root>/ci-fix` and builds the fixer's task from the failed jobs' logs. `push` reads the run state's `failures` and pushes the fix straight to main only when they are empty, the fixer changed something and main has not moved. `report` reads the state and prints the outcome. "ci-fix" in `docs/contributing/development.md` covers it.
 
 `merge start` and `merge settle` are the merge steps of `.agents/looprails/merge-main.toml`: `start` commits the work and merges origin/main without committing, and `settle` commits a clean merge every check passed on, or prints what the coder must fix. With its `resolve` input, merge-main.toml runs the coder on that itself and commits the finished merge.
 
