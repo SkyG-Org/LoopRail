@@ -12,7 +12,7 @@ looprail validate [flags] looprail
 
 - Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.
 - `--set` and `--set-file` take run's settings, for steps, @\<agent> and [operator], and their errors are listed too.
-- At a terminal, without `--json`, a looprail of an older spec major, or one it runs, or a same-major file that loads only once moved to the current spec, gets the offer to update it, as looprail migrate `--write` does, and is checked again once updated.
+- At a terminal, without `--json`, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate `--write`'s update, and checked again once updated.
 - A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.1.0. run prints the warnings on stderr as it starts, and goes on.
 - A warning for a file a looprail step runs starts with that file's path. With `--json` the warnings go to stderr.
 

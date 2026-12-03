@@ -297,9 +297,10 @@ def rule-pages-at-base [top: path, base: string] {
   $listed.stdout | lines
 }
 
-# The rule pages of ROOT, tracked or not.
+# The rule pages of ROOT, tracked or not, sorted, since glob's order is the
+# file system's.
 def rule-pages-in-root [root: path] {
-  glob ($root | path join $rule_dir "**/*.md") | path relative-to $root
+  glob ($root | path join $rule_dir "**/*.md") | path relative-to $root | sort
 }
 
 # How the rule ids of every rule page changed since BASE, each as a line
