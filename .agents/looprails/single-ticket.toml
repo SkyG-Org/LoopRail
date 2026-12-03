@@ -175,7 +175,7 @@ outputs = {
 
 [[step.ticket]]
 kind = "shell"
-description = "Reads the open issue, with its comments, as the task, and names its branch, the reused one or a new one, its worktree and area."
+description = "Reads the open issue, with its comments, as the task, and names its branch, the reused one or a new one, and its worktree."
 needs = ["decide"]
 run = [
   "looprail-dev ticket read {{ inputs.issue }} {{ inputs.worktrees_root }} --base {{ inputs.base }} --reuse {{ steps.decide.outputs.reuse }} > $LOOPRAIL_OUTPUTS"
@@ -184,10 +184,6 @@ outputs = {
   issue = { description = "The issue's number.", schema = { type = "integer" } },
   title = {
     description = "The issue's title.",
-    schema = { type = "string", minLength = 1 }
-  },
-  area = {
-    description = "The issue's area, from its area label, else repo-quality.",
     schema = { type = "string", minLength = 1 }
   },
   branch = {
@@ -377,7 +373,7 @@ kind = "shell"
 description = "Lists the one follow-up issue to file, when the reviews left any finding, with a Must-fix section and an Optional-fix section for the kinds that have findings, urgent when any are must_fix."
 needs = ["land"]
 run = [
-  '''jq --arg issue {{ inputs.issue }} --arg title {{ steps.ticket.outputs.title }} --arg area {{ steps.ticket.outputs.area }} --arg pr {{ steps.pr.outputs.url }} '
+  '''jq --arg issue {{ inputs.issue }} --arg title {{ steps.ticket.outputs.title }} --arg pr {{ steps.pr.outputs.url }} '
     def section($heading; $found):
       if ($found | length) == 0 then []
       else ["## \($heading)", ($found | map("### \(.title)\n\n\(.body)") | join("\n\n"))]
@@ -388,7 +384,7 @@ run = [
       + section("Optional-fix"; .optional_fix)
       + ["## Acceptance criteria", "Each finding is fixed, or closed with a reason."];
     if (.must_fix + .optional_fix | length) == 0 then {items: []}
-    else {items: [{title: ((if (.must_fix | length) > 0 then "🚨 " else "" end) + "Follow-ups for #\($issue): \($title)"), body: (body | join("\n\n")), area: $area, type: "follow-up", urgent: (.must_fix | length > 0)}]} end' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+    else {items: [{title: ((if (.must_fix | length) > 0 then "🚨 " else "" end) + "Follow-ups for #\($issue): \($title)"), body: (body | join("\n\n")), type: "follow-up", urgent: (.must_fix | length > 0)}]} end' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
   items = {
@@ -397,11 +393,10 @@ outputs = {
       type = "array",
       items = {
         type = "object",
-        required = ["title", "body", "area", "type", "urgent"],
+        required = ["title", "body", "type", "urgent"],
         properties = {
           title = { type = "string" },
           body = { type = "string" },
-          area = { type = "string" },
           type = { type = "string" },
           urgent = { type = "boolean" }
         }

@@ -14,7 +14,7 @@ We don't accept outside pull requests. Outside ideas are welcome. It's just that
 - **Feature ideas start in Discussions.** Talk them through and settle on a clear shape.
 - **Issues are for specs and bugs.** Once a discussion converges, one person files a spec issue summarizing it. Bugs go straight to issues.
 
-**Tip:** try the `file ticket` Looprail before filing. It's optional. It applies the right tags and labels and flags duplicates or overlaps with existing tickets.
+**Tip:** try the `file-issue` Looprail before filing. It's optional. It sets the issue type (Bug, Task or Feature) and the label (`new-feature`, `repo-quality` or none) and flags duplicates or overlaps with existing tickets.
 
 Vague ideas and "+1"s are hard to act on, so if your idea isn't ready, start a discussion.
 

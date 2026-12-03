@@ -89,7 +89,7 @@ schema = {
 }
 
 [state.plan]
-description = "The planner's waves, in order, each with its number, title, goal and tasks, each task with its id, title, body, type, category, files and, if it has one, its area."
+description = "The planner's waves, in order, each with its number, title, goal and tasks, each task with its id, title, body, type, category and files."
 schema = {
   type = "array",
   items = {
@@ -216,26 +216,11 @@ outputs = {
       type = "array",
       items = {
         type = "object",
-        required = ["key", "title", "body", "area", "type"],
+        required = ["key", "title", "body", "type"],
         properties = {
           key = { type = "string" },
           title = { type = "string" },
           body = { type = "string" },
-          area = {
-            type = "string",
-            enum = [
-              "engine",
-              "spec",
-              "cli",
-              "web",
-              "mcp",
-              "agents",
-              "install",
-              "telemetry",
-              "docs",
-              "repo-quality"
-            ]
-          },
           type = { type = "string", enum = ["bug", "feature", "chore"] }
         }
       }
