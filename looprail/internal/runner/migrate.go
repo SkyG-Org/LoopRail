@@ -54,13 +54,14 @@ type olderSender interface {
 }
 
 // planMigration plans every file the run would load when the looprail, or a
-// looprail it runs, declares an older spec major, and is nil when none does.
+// looprail it runs, declares an older spec major, or an older minor whose
+// update makes it load, and is nil when none does.
 // parsed is the looprail when it parsed, which names the looprails it runs
 // when it came on stdin.
 func planMigration(data []byte, src spec.Source, parsed *spec.File) *migrate.Result {
 	if src.Path != "" {
 		res, err := migrate.Plan(src.Path, migrate.Options{Base: "."})
-		if err != nil || !slices.ContainsFunc(res.Files, rewrites) {
+		if err != nil || !slices.ContainsFunc(res.Files, rewrites) || !res.Mends() {
 			return nil
 		}
 		return res

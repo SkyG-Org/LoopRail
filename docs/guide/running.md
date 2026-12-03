@@ -30,6 +30,8 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 A looprail of an older spec major does not load. When the file you run, or a file its `looprail` steps run at any depth, declares one, `run` offers to update them all, by the automatic steps of each [migrator](glossary.md#migrator). It offers before the [confirmation](#confirming-a-new-run) and before any step, and [`looprail migrate`](../reference/cli/migrate.md) makes the same update with no run.
 
+A file of the current major that does not load gets the same offer when moving it to the current spec makes it load, such as a 1.0.0 file whose decision model names `jev`, which 1.1.0 renamed `typesafe`. `looprail migrate` moves any file of an older spec, of either major.
+
 - The offer lists each file with the step that runs it, its counts of automatic steps and steps by hand, and what git knows of it.
 - Its choices are **update the files and start the run** (`u`), **show the diff** (`d`) and **cancel** (`c`). Cancel writes nothing and ends the run, exit 130.
 - With a [fix](glossary.md#fix) left by hand, the first choice is **update what is automatic and stop**: it writes the automatic steps, and the run does not start, exit 2. Each place left by hand is named with its file, line, field and the guide's step; change each, then run the looprail again.

@@ -360,7 +360,7 @@
 <ul class="list">
 {{- range .Models }}
 <li class="sitem" data-model="{{ .Name }}">
-<div class="inhead"><code class="inname">{{ .Name }}</code>{{ with .Key }}<span class="type">counts against <code>{{ . }}</code></span>{{ end }}</div>
+<div class="inhead"><code class="inname">{{ .Name }}</code>{{ with .Keys }}<span class="type">counts against {{ range $i, $k := . }}{{ if $i }}, {{ end }}<code>{{ $k }}</code>{{ end }}</span>{{ end }}</div>
 {{- template "where" .Where }}
 <dl>
 {{- range $i, $l := .LLM }}

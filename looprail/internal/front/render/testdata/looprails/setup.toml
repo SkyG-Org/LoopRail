@@ -38,7 +38,7 @@ lifetime = "step"
 provider = "grok"
 
 [decision-models.triage]
-llm = [{ provider = "jev" }]
+llm = [{ provider = "typesafe", model = "jev-latest" }]
 
 [limits.shell]
 max_parallel = 4

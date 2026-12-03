@@ -79,7 +79,7 @@ var (
 	agentOpt     = []string{"row", "error"}
 	llmKeys      = []string{"index", "model", "checked"}
 	llmOpt       = []string{"provider", "pinned", "endpoint", "auth_env", "command", "config", "ok", "error", "note"}
-	providerKeys = []string{"name", "implemented"}
+	providerKeys = []string{"name", "implemented", "env", "key_set"}
 )
 
 func checkShape(t *testing.T, r map[string]any) {
@@ -145,18 +145,19 @@ func TestDoctorJSONGlobal(t *testing.T) {
 	if codex["found"] != false || codex["ok"] != false || codex["error"] != "codex-acp is not on PATH" || len(codex["models"].([]any)) != 0 {
 		t.Errorf("codex-acp %v", codex)
 	}
-	if p := byField(r["providers"], "name", "jev"); p == nil || p["implemented"] != false {
+	if p := byField(r["providers"], "name", "typesafe"); p == nil || p["implemented"] != true || p["env"] != "TYPESAFE_API_KEY" {
 		t.Errorf("providers %v", r["providers"])
 	}
 
 	// doctor_test.go never runs doctor with no looprail, so it asserts none
-	// of these lines: its jev line is the step's FAIL line, not this
-	// provider line of the global report.
+	// of these lines: its decision-model line is the step's FAIL line, not
+	// this provider line of the global report.
+	t.Setenv("TYPESAFE_API_KEY", "")
 	var out bytes.Buffer
 	if code := Run(context.Background(), []string{"doctor"}, nil, &out, &bytes.Buffer{}); code != 0 ||
 		!strings.Contains(out.String(), "ok    claude-agent-acp: fake 1, models small, big, default small") ||
 		!strings.Contains(out.String(), "-     codex-acp: codex-acp is not on PATH") ||
-		!strings.Contains(out.String(), "-     decision-model provider jev is not implemented") {
+		!strings.Contains(out.String(), "-     decision-model provider typesafe: TYPESAFE_API_KEY is not set") {
 		t.Errorf("doctor with no looprail: exit %d\n%s", code, out.String())
 	}
 }
@@ -299,6 +300,7 @@ func TestDoctorJSONGlobalFails(t *testing.T) {
 }
 
 func TestDoctorJSONLooprail(t *testing.T) {
+	t.Setenv("TYPESAFE_API_KEY", "")
 	fakePath(t, "-models", "small,big")
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "brief.md"), []byte("x"), 0o644)
@@ -341,7 +343,8 @@ state = "s"
 type = "yes-no"
 
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-latest"
 
 [[step.run]]
 kind = "looprail"
@@ -372,7 +375,7 @@ agent = { name = "ov" }
 	if s := byField(r["steps"], "step", "review"); s["model"] != "" || len(s["env"].([]any)) != 0 {
 		t.Errorf("review %v", s)
 	}
-	if s := byField(r["steps"], "step", "file"); s == nil || s["ok"] != false || s["provider"] != "jev" || s["kind"] != "decision-model" || !strings.Contains(s["error"].(string), "is not implemented") {
+	if s := byField(r["steps"], "step", "file"); s == nil || s["ok"] != false || fmt.Sprint(s["env"]) != "[TYPESAFE_API_KEY]" || s["kind"] != "decision-model" || !strings.Contains(s["error"].(string), "no llm row has its key: TYPESAFE_API_KEY not set") {
 		t.Errorf("file %v", s)
 	}
 	for name, desc := range map[string]any{"code": "Runs code.", "run/fix": "Runs fix.", "file": "Runs file.", "step.run.override[0]": nil} {

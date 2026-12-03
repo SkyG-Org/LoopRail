@@ -4,7 +4,7 @@ A limit caps how many steps run at once. Each step that takes a slot counts agai
 |---|---|
 | shell, shell-gate | `shell` |
 | agent, agent-gate | `agent.<command[0]>`, from the first `llm` row of its named agent, or the row `--set @<agent> llm=<index>` pins |
-| decision-model | `decision-model.<provider>`, from the first `llm` row of its decision model |
+| decision-model | `decision-model.<provider>`, for each call, from the `llm` row that makes it |
 | human, looprail | none |
 
 An unset key has no cap.

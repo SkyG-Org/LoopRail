@@ -67,7 +67,8 @@ state = "{{ steps.review.outputs.verdict }} for {{ inputs.tag }}"
 type = "yes-no"
 
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-latest"
 
 [[step.ask]]
 kind = "human"

@@ -91,12 +91,16 @@ func TestMigrationWithNoArgumentsIsTheIndex(t *testing.T) {
 func TestMigrationBetweenVersions(t *testing.T) {
 	h := startAliases(t, t.TempDir(), t.TempDir(), false)
 
-	got, isErr := h.call("get_looprail_migration", map[string]any{"from": "1.0.0"})
+	got, isErr := h.call("get_looprail_migration", map[string]any{"from": spec.Version})
 	if isErr || strings.Contains(got, "# Migrating to") || !strings.Contains(got, "no guide to apply") {
 		t.Fatalf("got %s", got)
 	}
+	got, isErr = h.call("get_looprail_migration", map[string]any{"from": "1.0.0"})
+	if isErr || !strings.Contains(got, "# Migrating to 1.1.0") || strings.Contains(got, "# Migrating to 1.0.0") {
+		t.Fatalf("got %s", got)
+	}
 	got, isErr = h.call("get_looprail_migration", map[string]any{"from": "0.1.0"})
-	if isErr || !strings.Contains(got, "# Migrating from 0.1.0 to 1.0.0") || !strings.Contains(got, "# Migrating to 1.0.0") {
+	if isErr || !strings.Contains(got, "# Migrating from 0.1.0 to "+spec.Version) || !strings.Contains(got, "# Migrating to 1.0.0") || !strings.Contains(got, "# Migrating to 1.1.0") {
 		t.Fatalf("got %s", got)
 	}
 }
@@ -203,7 +207,7 @@ func TestMigrateShowsTheDiffThenWrites(t *testing.T) {
 	file := ".agents/looprails/old.toml"
 
 	got, isErr := h.call("migrate_looprail", map[string]any{"file": file})
-	if isErr || !strings.Contains(got, `+spec_version = "1.0.0"`) || !strings.Contains(lastSection(got), `migrate_looprail {"file":".agents/looprails/old.toml","write":true}`) {
+	if isErr || !strings.Contains(got, `+spec_version = "`+spec.Version+`"`) || !strings.Contains(lastSection(got), `migrate_looprail {"file":".agents/looprails/old.toml","write":true}`) {
 		t.Fatalf("got %s", got)
 	}
 	if data, _ := os.ReadFile(path); string(data) != oldText {

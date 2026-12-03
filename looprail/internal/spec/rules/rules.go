@@ -18,35 +18,36 @@ type Group struct {
 }
 
 var (
-	File       = Group{"file", "the file"}
-	Metadata   = Group{"metadata", "`[metadata]` and `[config]`"}
-	Inputs     = Group{"inputs", "inputs"}
-	Types      = Group{"types", "types"}
-	Steps      = Group{"steps", "steps"}
-	Questions  = Group{"questions", "questions"}
-	Agents     = Group{"agents", "named agents"}
-	LLMRows    = Group{"llm-rows", "llm rows and harnesses"}
-	Decisions  = Group{"decision-models", "decision models"}
-	Loops      = Group{"loops", "needs and loops"}
-	Templates  = Group{"templates", "templates"}
-	References = Group{"references", "references"}
-	When       = Group{"when", "`when`"}
-	ForEach    = Group{"for-each", "`for_each`"}
-	Shell      = Group{"shell", "shell quoting"}
-	Looprails  = Group{"looprail-steps", "looprail steps"}
-	Overrides  = Group{"overrides", "overrides"}
-	Limits     = Group{"limits", "limits"}
-	Briefs     = Group{"briefs", "briefs"}
-	Operator   = Group{"operator", "the operator"}
-	State      = Group{"state", "run state"}
-	StateNames = Group{"state-update", "what `state_update` names"}
-	StateTypes = Group{"state-types", "the types `state_update` puts"}
+	File         = Group{"file", "the file"}
+	Metadata     = Group{"metadata", "`[metadata]` and `[config]`"}
+	Inputs       = Group{"inputs", "inputs"}
+	Types        = Group{"types", "types"}
+	Steps        = Group{"steps", "steps"}
+	Questions    = Group{"questions", "questions"}
+	Agents       = Group{"agents", "named agents"}
+	LLMRows      = Group{"llm-rows", "llm rows and harnesses"}
+	Decisions    = Group{"decision-models", "decision models"}
+	DecisionLLMs = Group{"decision-llm-rows", "decision-model llm rows and providers"}
+	Loops        = Group{"loops", "needs and loops"}
+	Templates    = Group{"templates", "templates"}
+	References   = Group{"references", "references"}
+	When         = Group{"when", "`when`"}
+	ForEach      = Group{"for-each", "`for_each`"}
+	Shell        = Group{"shell", "shell quoting"}
+	Looprails    = Group{"looprail-steps", "looprail steps"}
+	Overrides    = Group{"overrides", "overrides"}
+	Limits       = Group{"limits", "limits"}
+	Briefs       = Group{"briefs", "briefs"}
+	Operator     = Group{"operator", "the operator"}
+	State        = Group{"state", "run state"}
+	StateNames   = Group{"state-update", "what `state_update` names"}
+	StateTypes   = Group{"state-types", "the types `state_update` puts"}
 )
 
 // Groups is the order of the rule pages. A group whose page would run past
 // the spec's page budget is split in two, such as State, StateNames and
 // StateTypes.
-var Groups = []Group{File, Metadata, Inputs, Types, Steps, Questions, Agents, LLMRows, Decisions, Loops, Templates, References, When, ForEach, Shell, Looprails, Overrides, Limits, Briefs, Operator, State, StateNames, StateTypes}
+var Groups = []Group{File, Metadata, Inputs, Types, Steps, Questions, Agents, LLMRows, Decisions, DecisionLLMs, Loops, Templates, References, When, ForEach, Shell, Looprails, Overrides, Limits, Briefs, Operator, State, StateNames, StateTypes}
 
 type Rule struct {
 	ID    string

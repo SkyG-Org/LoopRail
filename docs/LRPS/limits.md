@@ -8,7 +8,7 @@ A limit caps how many steps run at once. Each step that takes a slot counts agai
 |---|---|
 | shell, shell-gate | `shell` |
 | agent, agent-gate | `agent.<command[0]>`, from the first `llm` row of its named agent, or the row `--set @<agent> llm=<index>` pins |
-| decision-model | `decision-model.<provider>`, from the first `llm` row of its decision model |
+| decision-model | `decision-model.<provider>`, for each call, from the `llm` row that makes it |
 | human, looprail | none |
 
 An unset key has no cap.
@@ -39,7 +39,7 @@ Written as `[limits]`.
 |---|---|---|---|---|
 | `agent` | table of `<command>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps agent and agent-gate steps by `agent.command[0]` exactly as written, not its base name: `["npx", "claude-agent-acp"]` counts against `agent.npx`. Quote a command that is not a plain name: `[limits.agent."/usr/bin/claude-agent-acp"]`. |
 | `shell` | [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps shell and shell-gate steps. |
-| `decision-model` | table of `<provider>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps decision-model steps by the provider of the first `llm` row of their decision model. Each key must be `jev`. |
+| `decision-model` | table of `<provider>` to [limit](#limit-fields) |  | [0.1.0](proposals/0023.md) | Caps the calls of decision-model steps by the provider of the `llm` row that makes each: a preset or a `[decision-providers.<name>]` of the file. A step takes the slot of each row as it tries it. |
 
 ### Limit fields
 
@@ -62,7 +62,7 @@ max_parallel = 4
 [limits.agent.claude-agent-acp]
 max_parallel = 2
 
-[limits.decision-model.jev]
+[limits.decision-model.typesafe]
 max_parallel = 1
 
 [[step.a]]
@@ -88,7 +88,7 @@ run = ["true"]
 ```
 
 ```
-limits.decision-model.gpt: "gpt" is not a provider; use one of jev
+limits.decision-model.gpt: "gpt" is not a provider; use one of typesafe, commandcode, opencode, openrouter, openai, google, or a [decision-providers.<name>] of the file
 ```
 
 The load rules are in [Rules for limits](rules/limits.md).

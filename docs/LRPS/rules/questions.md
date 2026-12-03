@@ -20,7 +20,8 @@ state = "s"
 [step.a.questions.next]
 type = "choice"
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 <a id="criteria-not-choice"></a>**`criteria-not-choice`**: A question that is not a `choice` sets `criteria`. This file fails with `step.a.questions.ok.criteria: only a choice has criteria`:
@@ -42,7 +43,8 @@ criteria = {
   yes = "It works."
 }
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 <a id="levels-not-score"></a>**`levels-not-score`**: A question that is not a `score` sets `levels`. This file fails with `step.d.questions.ok.levels: only a score has levels`:
@@ -62,7 +64,8 @@ decision-model = {
 type = "yes-no"
 levels = ["no", "yes"]
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 <a id="probabilities-yes-no"></a>**`probabilities-yes-no`**: A `yes-no` question sets `probabilities`. This file fails with `step.d.questions.ok.probabilities: a yes-no question has no probabilities; only a choice or a score does`:
@@ -82,7 +85,8 @@ decision-model = {
 type = "yes-no"
 probabilities = true
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 <a id="question-output-name"></a>**`question-output-name`**: A question is named like an output another question sets, such as `category_confidence` beside `category`. This file fails with `step.d.questions.category_confidence: "category_confidence" is an output question "category" sets`:
@@ -99,7 +103,8 @@ decision-model = {
   name = "triage"
 }
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 [step.d.questions.category]
 type = "choice"
 criteria = {
@@ -125,7 +130,8 @@ state = "s"
 [step.a.questions.q]
 type = "rank"
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 <a id="questions-empty"></a>**`questions-empty`**: A decision-model step's `questions` names no questions. This file fails with `step.a.questions: names no questions`:
@@ -143,7 +149,29 @@ decision-model = {
 state = "s"
 questions = {}
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
+```
+
+<a id="questions-provider-cap"></a>**`questions-provider-cap`**: A decision-model step asks more questions, or a `choice` has more criteria, than the provider of an llm row of its decision model takes. This file fails with `step.d.questions.kind.criteria: typesafe takes at most 255 criteria, and this has 256`:
+
+```toml
+[metadata]
+spec_version = "1.0.0"
+name = "x"
+[[step.d]]
+kind = "decision-model"
+description = "Decides."
+state = "s"
+decision-model = {
+  name = "triage"
+}
+[step.d.questions.kind]
+type = "choice"
+criteria = { c0 = "C 0.", c1 = "C 1.", c2 = "C 2.", c3 = "C 3.", c4 = "C 4.", c5 = "C 5.", c6 = "C 6.", c7 = "C 7.", c8 = "C 8.", c9 = "C 9.", c10 = "C 10.", c11 = "C 11.", c12 = "C 12.", c13 = "C 13.", c14 = "C 14.", c15 = "C 15.", c16 = "C 16.", c17 = "C 17.", c18 = "C 18.", c19 = "C 19.", c20 = "C 20.", c21 = "C 21.", c22 = "C 22.", c23 = "C 23.", c24 = "C 24.", c25 = "C 25.", c26 = "C 26.", c27 = "C 27.", c28 = "C 28.", c29 = "C 29.", c30 = "C 30.", c31 = "C 31.", c32 = "C 32.", c33 = "C 33.", c34 = "C 34.", c35 = "C 35.", c36 = "C 36.", c37 = "C 37.", c38 = "C 38.", c39 = "C 39.", c40 = "C 40.", c41 = "C 41.", c42 = "C 42.", c43 = "C 43.", c44 = "C 44.", c45 = "C 45.", c46 = "C 46.", c47 = "C 47.", c48 = "C 48.", c49 = "C 49.", c50 = "C 50.", c51 = "C 51.", c52 = "C 52.", c53 = "C 53.", c54 = "C 54.", c55 = "C 55.", c56 = "C 56.", c57 = "C 57.", c58 = "C 58.", c59 = "C 59.", c60 = "C 60.", c61 = "C 61.", c62 = "C 62.", c63 = "C 63.", c64 = "C 64.", c65 = "C 65.", c66 = "C 66.", c67 = "C 67.", c68 = "C 68.", c69 = "C 69.", c70 = "C 70.", c71 = "C 71.", c72 = "C 72.", c73 = "C 73.", c74 = "C 74.", c75 = "C 75.", c76 = "C 76.", c77 = "C 77.", c78 = "C 78.", c79 = "C 79.", c80 = "C 80.", c81 = "C 81.", c82 = "C 82.", c83 = "C 83.", c84 = "C 84.", c85 = "C 85.", c86 = "C 86.", c87 = "C 87.", c88 = "C 88.", c89 = "C 89.", c90 = "C 90.", c91 = "C 91.", c92 = "C 92.", c93 = "C 93.", c94 = "C 94.", c95 = "C 95.", c96 = "C 96.", c97 = "C 97.", c98 = "C 98.", c99 = "C 99.", c100 = "C 100.", c101 = "C 101.", c102 = "C 102.", c103 = "C 103.", c104 = "C 104.", c105 = "C 105.", c106 = "C 106.", c107 = "C 107.", c108 = "C 108.", c109 = "C 109.", c110 = "C 110.", c111 = "C 111.", c112 = "C 112.", c113 = "C 113.", c114 = "C 114.", c115 = "C 115.", c116 = "C 116.", c117 = "C 117.", c118 = "C 118.", c119 = "C 119.", c120 = "C 120.", c121 = "C 121.", c122 = "C 122.", c123 = "C 123.", c124 = "C 124.", c125 = "C 125.", c126 = "C 126.", c127 = "C 127.", c128 = "C 128.", c129 = "C 129.", c130 = "C 130.", c131 = "C 131.", c132 = "C 132.", c133 = "C 133.", c134 = "C 134.", c135 = "C 135.", c136 = "C 136.", c137 = "C 137.", c138 = "C 138.", c139 = "C 139.", c140 = "C 140.", c141 = "C 141.", c142 = "C 142.", c143 = "C 143.", c144 = "C 144.", c145 = "C 145.", c146 = "C 146.", c147 = "C 147.", c148 = "C 148.", c149 = "C 149.", c150 = "C 150.", c151 = "C 151.", c152 = "C 152.", c153 = "C 153.", c154 = "C 154.", c155 = "C 155.", c156 = "C 156.", c157 = "C 157.", c158 = "C 158.", c159 = "C 159.", c160 = "C 160.", c161 = "C 161.", c162 = "C 162.", c163 = "C 163.", c164 = "C 164.", c165 = "C 165.", c166 = "C 166.", c167 = "C 167.", c168 = "C 168.", c169 = "C 169.", c170 = "C 170.", c171 = "C 171.", c172 = "C 172.", c173 = "C 173.", c174 = "C 174.", c175 = "C 175.", c176 = "C 176.", c177 = "C 177.", c178 = "C 178.", c179 = "C 179.", c180 = "C 180.", c181 = "C 181.", c182 = "C 182.", c183 = "C 183.", c184 = "C 184.", c185 = "C 185.", c186 = "C 186.", c187 = "C 187.", c188 = "C 188.", c189 = "C 189.", c190 = "C 190.", c191 = "C 191.", c192 = "C 192.", c193 = "C 193.", c194 = "C 194.", c195 = "C 195.", c196 = "C 196.", c197 = "C 197.", c198 = "C 198.", c199 = "C 199.", c200 = "C 200.", c201 = "C 201.", c202 = "C 202.", c203 = "C 203.", c204 = "C 204.", c205 = "C 205.", c206 = "C 206.", c207 = "C 207.", c208 = "C 208.", c209 = "C 209.", c210 = "C 210.", c211 = "C 211.", c212 = "C 212.", c213 = "C 213.", c214 = "C 214.", c215 = "C 215.", c216 = "C 216.", c217 = "C 217.", c218 = "C 218.", c219 = "C 219.", c220 = "C 220.", c221 = "C 221.", c222 = "C 222.", c223 = "C 223.", c224 = "C 224.", c225 = "C 225.", c226 = "C 226.", c227 = "C 227.", c228 = "C 228.", c229 = "C 229.", c230 = "C 230.", c231 = "C 231.", c232 = "C 232.", c233 = "C 233.", c234 = "C 234.", c235 = "C 235.", c236 = "C 236.", c237 = "C 237.", c238 = "C 238.", c239 = "C 239.", c240 = "C 240.", c241 = "C 241.", c242 = "C 242.", c243 = "C 243.", c244 = "C 244.", c245 = "C 245.", c246 = "C 246.", c247 = "C 247.", c248 = "C 248.", c249 = "C 249.", c250 = "C 250.", c251 = "C 251.", c252 = "C 252.", c253 = "C 253.", c254 = "C 254.", c255 = "C 255." }
+[[decision-models.triage.llm]]
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 <a id="score-levels"></a>**`score-levels`**: A `score` question has no `levels`, too few or too many. This file fails with `step.d.questions.risk.levels: a score needs 2 to 10 levels, lowest first, and has 0`:
@@ -160,7 +188,8 @@ decision-model = {
   name = "triage"
 }
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 [step.d.questions.risk]
 type = "score"
 ```
@@ -179,7 +208,8 @@ decision-model = {
   name = "triage"
 }
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 [step.d.questions.risk]
 type = "score"
 levels = ["low"]

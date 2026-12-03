@@ -6,11 +6,7 @@ A decision model is a `[decision-models.<name>]` table with one field, `llm`.
 
 - `llm` lists the models it may call, in order, each `[[decision-models.<name>.llm]]`.
 - The `[decision-models.<name>]` header may be left out above its rows.
-- A row names a `provider` and a `model`, `{% .DecisionLLM %}` by default.
-
-The providers are:
-
-{% providers %}
+- A row names a `provider` and a `model`, which has no default. It may set `endpoint` to send its requests to another URL than its provider's.
 
 Naming a decision model:
 
@@ -24,6 +20,34 @@ Naming a decision model:
 {% table "decision-model" %}
 {% table "decision-llm" %}
 
+## Decision-model providers
+
+A row's `provider` is a preset or a `[decision-providers.<name>]` of the file. The presets are:
+
+{% providers %}
+
+A preset reads its key from looprail's environment when a step tries its row. Each but `google` sends it as `Authorization: Bearer <key>`.
+
+A `[decision-providers.<name>]` names a URL and one of the three wire formats, `system-one`, `openai-decisions` or `gemini-decisions`, and may name the variable that holds its key. It takes no cap on its questions.
+
+{% table "decision-provider" %}
+
+## Running a decision-model step
+
+The step renders `state` as plain text, and sends it as JSON when it is a JSON object or array. It tries the rows in order, and moves to the next row when the provider is the problem:
+
+- it cannot be reached;
+- it is overloaded, after a few retries;
+- its key is rejected, or the key's variable is not set;
+- it does not offer the model;
+- its answer does not fit the questions.
+
+It fails without trying the next row when the provider rejects the request or the model refuses to answer, and when every row has failed. Its error names each row it tried. A key never shows in its log, its error or its outputs.
+
+Each call takes a slot of `limits.decision-model.<provider>`, for the provider of the row that makes it, and gives it back when the call ends.
+
+A step's questions are checked at load against the caps of the provider of every row: `commandcode` takes at most 100 questions, `openai` at most 400, and `typesafe` at most 255 criteria for a choice.
+
 ## Questions
 
 Each question is written `[step.<name>.questions.<question>]`. Its outputs depend on its type:
@@ -36,14 +60,14 @@ Each question is written `[step.<name>.questions.<question>]`. Its outputs depen
 
 With `probabilities = true`, a `choice` or `score` also sets `<question>_probabilities`, an `array` with one item per answer.
 
-- A choice's items are `{value, probability}`.
-- A score's items are `{level, probability}`, with `level` `{ type = "integer" }`.
+- A choice's items are `{value, probability}`, one per criterion, sorted by value.
+- A score's items are `{level, probability}`, with `level` `{ type = "integer" }`, one per level, lowest first.
 
 A question may not be named like an output another question sets.
 
 {% table "question" %}
 {% examples "decision-model" %}
 
-{% rulesOf "decision-models" "questions" "steps" %}
+{% rulesOf "decision-models" "decision-llm-rows" "questions" "steps" %}
 
-{% lrps 11 %}
+{% lrps 11 36 %}

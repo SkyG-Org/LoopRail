@@ -67,7 +67,8 @@ kind = "looprail"
 description = "Runs the child."
 looprail = "child.toml"
 [[decision-models.triage.llm]]
-provider = "jev"
+provider = "typesafe"
+model = "jev-1.14.0"
 ```
 
 `child.toml`:
@@ -89,8 +90,8 @@ decision-model = {
 type = "yes-no"
 
 [[decision-models.triage.llm]]
-provider = "jev"
-model = "jev-1.14.0"
+provider = "typesafe"
+model = "jev-1.13.0"
 ```
 
 <a id="looprail-invalid"></a>**`looprail-invalid`**: The looprail a looprail step names does not load. Adding this to the end of the [base file](README.md#base-file), with the files below:

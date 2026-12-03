@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -19,7 +20,7 @@ type rawLimits struct {
 	DecisionModel map[string]rawLimit `toml:"decision-model"`
 }
 
-func (l rawLimits) resolve(errs Errors) (map[string]int, Errors) {
+func (l rawLimits) resolve(errs Errors, custom map[string]*DecisionProvider) (map[string]int, Errors) {
 	out := map[string]int{}
 	add := func(key string, lim rawLimit) {
 		field := "limits." + key + ".max_parallel"
@@ -39,8 +40,8 @@ func (l rawLimits) resolve(errs Errors) (map[string]int, Errors) {
 		add("shell", *l.Shell)
 	}
 	for _, p := range sortedKeys(l.DecisionModel) {
-		if !slices.Contains(Providers, p) {
-			errs = append(errs, at("limits.decision-model."+p, ruleProvider, p, strings.Join(Providers, ", ")))
+		if !slices.Contains(Providers, p) && custom[p] == nil {
+			errs = append(errs, at("limits.decision-model."+p, ruleProvider, providerProblem(p)))
 			continue
 		}
 		add("decision-model."+p, l.DecisionModel[p])
@@ -61,17 +62,20 @@ func (s *Step) Retries() int {
 }
 
 // LimitKey is the limit a step counts against, or "" for a step that takes
-// no slot.
+// no slot before it runs. A decision-model step takes the slot of each llm
+// row as it tries it, by DecisionLimitKey.
 func (s *Step) LimitKey() string {
 	switch s.Kind {
 	case KindShell, KindShellGate:
 		return "shell"
-	case KindDecisionModel:
-		if p := s.DecisionProvider(); p != "" {
-			return "decision-model." + p
-		}
 	}
 	return ""
+}
+
+// DecisionLimitKey is the limit a call to the provider of a decision
+// model's llm row counts against.
+func DecisionLimitKey(provider string) string {
+	return "decision-model." + provider
 }
 
 // AgentLimitKey is the limit key of the harness a named agent's session
@@ -125,10 +129,10 @@ func checkLimitKey(key string) error {
 		return nil
 	case kind == "agent" && rest != "":
 		return nil
-	case kind == "decision-model" && slices.Contains(Providers, rest):
+	case kind == "decision-model" && (slices.Contains(Providers, rest) || (rest != "" && !badName(rest))):
 		return nil
 	case kind == "decision-model":
-		return fmt.Errorf("%q is not a provider; use one of %s", rest, strings.Join(Providers, ", "))
+		return errors.New(providerProblem(rest))
 	}
 	return fmt.Errorf("%q is not a limit key; use shell, agent.<command> or decision-model.<provider>", key)
 }
@@ -148,6 +152,21 @@ func ResolveLimits(parent map[string]int, children []map[string]int, overrides m
 	}
 	for k, n := range overrides {
 		out[k] = n
+	}
+	return out
+}
+
+// DecisionLimitKeys are the limits a decision-model step may count against:
+// that of the provider of each llm row of its decision model, in row order.
+func (s *Step) DecisionLimitKeys() []string {
+	if s.DecisionModel == nil || s.DecisionModel.Model == nil {
+		return nil
+	}
+	var out []string
+	for _, l := range s.DecisionModel.Model.LLM {
+		if k := DecisionLimitKey(l.Provider); l.Provider != "" && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
 	}
 	return out
 }

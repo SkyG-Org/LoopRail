@@ -1,4 +1,5 @@
-// Package systemonetest is a fake System One server for tests.
+// Package systemonetest is a fake decision-model server for tests. It speaks
+// one wire format, System One by default.
 package systemonetest
 
 import (
@@ -20,21 +21,42 @@ import (
 // DefaultKey is the key a server accepts unless Options names another.
 const DefaultKey = "test-key"
 
+// DefaultPath is the path a server answers on unless Options names another.
+const DefaultPath = "/v1/systemone"
+
 const statusOverloaded = 529
 
-// Options configures a server. Key defaults to DefaultKey, and Models to the
-// models TypeSafe serves.
-type Options struct {
-	Key    string
-	Models []string
+// DefaultModels are the models a server serves unless Options names others:
+// every model the presets were seen serving.
+var DefaultModels = []string{
+	"jev-latest", "jev-preview", "jev-1.14.0", "jev-1.13.0",
+	"typesafe/jev", "typesafe/jev-1.14.0",
+	"jev-1.14", "jev-1.13", "jev-1.13-free", "gpt-6-luna-decision", "gemini-decision-1",
+	"typesafe/jev-1.14", "typesafe/jev-1.13", "~typesafe/jev-latest", "openai/gpt-6-luna-decisions", "google/gemini-decision-1",
+	"gpt-6-luna",
 }
 
-// Reply is a scripted answer. An empty Body becomes a JSON error for Status.
+// Options configures a server. Key defaults to DefaultKey, Models to
+// DefaultModels, Format to System One and Path to DefaultPath. AuthHeader is
+// the header the key comes in, as is; empty, it comes in Authorization as a
+// bearer token.
+type Options struct {
+	Key        string
+	Models     []string
+	Format     systemone.Format
+	Path       string
+	AuthHeader string
+}
+
+// Reply is a scripted answer. An empty Body becomes a JSON error for Status,
+// in the server's format.
 type Reply struct {
 	Status int
 	Body   string
 }
 
+// Call is a call the server got. Authorization holds the header the key
+// comes in.
 type Call struct {
 	Method        string
 	Path          string
@@ -43,13 +65,16 @@ type Call struct {
 	Body          []byte
 }
 
-// Server speaks the System One API under URL, the base URL for a client.
+// Server answers decision requests at URL, the full endpoint for a client.
 type Server struct {
 	URL string
 
-	key    string
-	models []string
-	server *httptest.Server
+	key        string
+	models     []string
+	format     systemone.Format
+	path       string
+	authHeader string
+	server     *httptest.Server
 
 	mu            sync.Mutex
 	answers       map[string]systemone.Answer
@@ -69,6 +94,9 @@ func New(t testing.TB, opts Options) *Server {
 	s := &Server{
 		key:           opts.Key,
 		models:        slices.Clone(opts.Models),
+		format:        opts.Format,
+		path:          opts.Path,
+		authHeader:    opts.AuthHeader,
 		answers:       map[string]systemone.Answer{},
 		usage:         systemone.Usage{InputTokens: 120, OutputTokens: 12},
 		modelScripts:  map[string][]Reply{},
@@ -78,10 +106,16 @@ func New(t testing.TB, opts Options) *Server {
 		s.key = DefaultKey
 	}
 	if s.models == nil {
-		s.models = []string{"jev-latest", "jev-1.14.0", "jev-1.13.0"}
+		s.models = slices.Clone(DefaultModels)
+	}
+	if s.format == "" {
+		s.format = systemone.FormatSystemOne
+	}
+	if s.path == "" {
+		s.path = DefaultPath
 	}
 	s.server = httptest.NewServer(s)
-	s.URL = s.server.URL + "/v1"
+	s.URL = s.server.URL + s.path
 	t.Cleanup(func() {
 		s.Release()
 		s.server.Close()
@@ -104,7 +138,7 @@ func (s *Server) SetUsage(u systemone.Usage) {
 	s.usage = u
 }
 
-// Script queues replies for the next accepted calls, to either endpoint.
+// Script queues replies for the next accepted calls.
 func (s *Server) Script(replies ...Reply) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -175,7 +209,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Method:        r.Method,
 		Path:          r.URL.Path,
 		Model:         named.Model,
-		Authorization: r.Header.Get("Authorization"),
+		Authorization: r.Header.Get(s.keyHeader()),
 		Body:          data,
 	})
 	if gate != nil {
@@ -189,6 +223,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(reply.Status)
 	_, _ = io.WriteString(w, reply.Body)
+}
+
+func (s *Server) keyHeader() string {
+	if s.authHeader == "" {
+		return "Authorization"
+	}
+	return s.authHeader
 }
 
 func (s *Server) enter(call Call) chan struct{} {
@@ -207,32 +248,39 @@ func (s *Server) leave() {
 }
 
 func (s *Server) reply(r *http.Request, data []byte, readErr error, model string) Reply {
-	if r.Header.Get("Authorization") != "Bearer "+s.key {
-		return failure(http.StatusUnauthorized, "Invalid API key")
+	want := s.key
+	if s.authHeader == "" {
+		want = "Bearer " + s.key
 	}
-	route := r.Method + " " + r.URL.Path
-	if scripted, ok := s.nextScripted(route, model); ok {
+	if r.Header.Get(s.keyHeader()) != want {
+		return s.badKey()
+	}
+	routed := r.Method == http.MethodPost && r.URL.Path == s.path
+	if scripted, ok := s.nextScripted(routed, model); ok {
 		if scripted.Body == "" {
-			return failure(scripted.Status, statusText(scripted.Status))
+			return s.failure(scripted.Status, statusText(scripted.Status))
 		}
 		return scripted
 	}
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](readErr); tooLarge {
-		return failure(http.StatusRequestEntityTooLarge, "The body is over 32 MiB")
+		return s.failure(http.StatusRequestEntityTooLarge, "The body is over 32 MiB")
 	}
-	switch route {
-	case "GET /v1/models":
-		return s.listModels()
-	case "POST /v1/systemone":
-		return s.decide(data)
+	if !routed {
+		return s.failure(http.StatusNotFound, "Not Found")
 	}
-	return failure(http.StatusNotFound, "Not Found")
+	switch s.format {
+	case systemone.FormatOpenAI:
+		return s.decideOpenAI(data)
+	case systemone.FormatGemini:
+		return s.decideGemini(data)
+	}
+	return s.decideSystemOne(data)
 }
 
-func (s *Server) nextScripted(route, model string) (Reply, bool) {
+func (s *Server) nextScripted(routed bool, model string) (Reply, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if route == "POST /v1/systemone" {
+	if routed {
 		if queue := s.modelScripts[model]; len(queue) > 0 {
 			s.modelScripts[model] = queue[1:]
 			return queue[0], true
@@ -249,57 +297,217 @@ func (s *Server) nextScripted(route, model string) (Reply, bool) {
 	return Reply{}, false
 }
 
-func (s *Server) listModels() Reply {
-	type model struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-		ReleaseDate string `json:"release_date"`
-	}
-	list := make([]model, len(s.models))
-	for i, name := range s.models {
-		list[i] = model{Name: name, Description: "General-purpose system one model.", ReleaseDate: "2026-09-15"}
-	}
-	return encoded(map[string]any{"models": list})
-}
-
-func (s *Server) decide(data []byte) Reply {
+func (s *Server) decideSystemOne(data []byte) Reply {
 	var req systemone.Request
 	if err := json.Unmarshal(data, &req); err != nil {
 		return invalid("model_attributes_type", err.Error(), "body")
 	}
-	if broken, ok := brokenRule(req); ok {
+	if req.State == nil {
+		return invalid("missing", "Field required", "body", "state")
+	}
+	if broken, ok := brokenRule(req.Model, req.Questions); ok {
 		return broken
 	}
-	if !slices.Contains(s.models, req.Model) {
-		// The API does not document its answer for an unknown model; a 404 is
-		// assumed. ScriptModel can give a test the other shapes.
-		return failure(http.StatusNotFound, fmt.Sprintf("Model %q not found", req.Model))
+	if reply, ok := s.unknownModel(req.Model); ok {
+		return reply
 	}
+	answers, usage := s.answer(req.Questions)
+	return encoded(systemone.Response{Model: req.Model, Answers: answers, Usage: usage})
+}
+
+func (s *Server) decideGemini(data []byte) Reply {
+	var req struct {
+		Model     string                        `json:"model"`
+		Input     any                           `json:"input"`
+		Questions map[string]systemone.Question `json:"questions"`
+	}
+	if err := json.Unmarshal(data, &req); err != nil {
+		return googleError(http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+	}
+	switch req.Input.(type) {
+	case string, []any:
+	default:
+		return googleError(http.StatusBadRequest, "INVALID_ARGUMENT", "input must be a string or a list of parts")
+	}
+	if broken, ok := brokenRule(req.Model, req.Questions); ok {
+		return broken
+	}
+	if reply, ok := s.unknownModel(req.Model); ok {
+		return reply
+	}
+	answers, usage := s.answer(req.Questions)
+	wire := make(map[string]any, len(answers))
+	for name, a := range answers {
+		if a.Type == systemone.TypeNoul {
+			wire[name] = map[string]any{"type": a.Type, "noul": a.Noul, "confidence": 0.8731}
+			continue
+		}
+		wire[name] = a
+	}
+	return encoded(map[string]any{"model": req.Model, "answers": wire, "usage": usage})
+}
+
+type openAIQuestion struct {
+	Type         string `json:"type"`
+	Name         string `json:"name"`
+	Instructions string `json:"instructions"`
+	Choices      []struct {
+		Value       string `json:"value"`
+		Description string `json:"description"`
+	} `json:"choices"`
+	Levels []json.RawMessage `json:"levels"`
+}
+
+func (s *Server) decideOpenAI(data []byte) Reply {
+	var req struct {
+		Model     string           `json:"model"`
+		Input     any              `json:"input"`
+		Questions []openAIQuestion `json:"questions"`
+	}
+	if err := json.Unmarshal(data, &req); err != nil {
+		return openAIError(http.StatusBadRequest, "invalid_request_error", "", err.Error())
+	}
+	switch req.Input.(type) {
+	case string, []any:
+	default:
+		return openAIError(http.StatusBadRequest, "invalid_request_error", "input", "input must be a string or a list of messages")
+	}
+	questions := map[string]systemone.Question{}
+	for i, q := range req.Questions {
+		param := fmt.Sprintf("questions[%d]", i)
+		internal := systemone.Question{Type: q.Type, Instructions: q.Instructions}
+		switch q.Type {
+		case "predicate":
+			internal.Type = systemone.TypeNoul
+		case systemone.TypeChoice:
+			if len(q.Choices) == 0 {
+				return openAIError(http.StatusBadRequest, "invalid_request_error", param+".choices", "A choice needs choices")
+			}
+			internal.Choices = map[string]string{}
+			for _, c := range q.Choices {
+				internal.Choices[c.Value] = c.Description
+			}
+		case systemone.TypeScore:
+			if n := len(q.Levels); n < 2 || n > systemone.MaxLevels {
+				return openAIError(http.StatusBadRequest, "invalid_request_error", param+".levels", "A score needs 2 to 10 levels")
+			}
+			for _, raw := range q.Levels {
+				var level struct {
+					Label *string `json:"label"`
+				}
+				if json.Unmarshal(raw, &level) != nil || level.Label == nil {
+					return openAIError(http.StatusBadRequest, "invalid_request_error", param+".levels", "A level must be an object with a label")
+				}
+				internal.Levels = append(internal.Levels, *level.Label)
+			}
+		default:
+			return openAIError(http.StatusBadRequest, "invalid_request_error", param+".type", fmt.Sprintf("Unknown question type %q", q.Type))
+		}
+		questions[q.Name] = internal
+	}
+	if len(questions) == 0 {
+		return openAIError(http.StatusBadRequest, "invalid_request_error", "questions", "questions must not be empty")
+	}
+	if !slices.Contains(s.models, req.Model) {
+		return openAIError(http.StatusNotFound, "invalid_request_error", "model", fmt.Sprintf("The model `%s` does not exist", req.Model))
+	}
+	answers, usage := s.answer(questions)
+	wire := make([]map[string]any, 0, len(answers))
+	for _, name := range slices.Sorted(maps.Keys(answers)) {
+		wire = append(wire, openAIAnswer(name, answers[name], questions[name]))
+	}
+	return encoded(map[string]any{"model": req.Model, "answers": wire, "usage": usage})
+}
+
+func openAIAnswer(name string, a systemone.Answer, q systemone.Question) map[string]any {
+	switch a.Type {
+	case systemone.TypeNoul:
+		return map[string]any{"type": "predicate", "name": name, "probability": a.Noul}
+	case systemone.TypeChoice:
+		var probabilities []map[string]any
+		for _, value := range slices.Sorted(maps.Keys(a.Probabilities)) {
+			probabilities = append(probabilities, map[string]any{"value": value, "probability": a.Probabilities[value]})
+		}
+		return map[string]any{"type": a.Type, "name": name, "choice": a.Choice, "probabilities": probabilities, "confidence": a.Confidence}
+	case systemone.TypeScore:
+		var probabilities []map[string]any
+		for i := range len(a.Probabilities) {
+			level := map[string]any{"value": i, "probability": a.Probabilities[strconv.Itoa(i)]}
+			if i < len(q.Levels) {
+				level["label"] = q.Levels[i]
+			}
+			probabilities = append(probabilities, level)
+		}
+		return map[string]any{"type": a.Type, "name": name, "score": a.Score, "probabilities": probabilities, "confidence": a.Confidence}
+	}
+	return map[string]any{"type": a.Type, "name": name}
+}
+
+func (s *Server) answer(questions map[string]systemone.Question) (map[string]systemone.Answer, systemone.Usage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	answers := make(map[string]systemone.Answer, len(req.Questions))
-	for name, q := range req.Questions {
+	answers := make(map[string]systemone.Answer, len(questions))
+	for name, q := range questions {
 		a, ok := s.answers[name]
 		if !ok {
 			a = defaultAnswer(q)
 		}
 		answers[name] = a
 	}
-	return encoded(systemone.Response{Model: req.Model, Answers: answers, Usage: s.usage})
+	return answers, s.usage
 }
 
-func brokenRule(req systemone.Request) (Reply, bool) {
-	if req.Model == "" {
+func (s *Server) unknownModel(model string) (Reply, bool) {
+	if slices.Contains(s.models, model) {
+		return Reply{}, false
+	}
+	message := fmt.Sprintf("Model %q not found", model)
+	if s.format == systemone.FormatGemini {
+		return googleError(http.StatusNotFound, "NOT_FOUND", message), true
+	}
+	// TypeSafe answers an unknown model with a 400 that names it.
+	reply := encoded(map[string]any{"detail": map[string]any{"error_type": "api_usage_error", "message": "Unknown model: " + model}})
+	reply.Status = http.StatusBadRequest
+	return reply, true
+}
+
+func (s *Server) badKey() Reply {
+	switch s.format {
+	case systemone.FormatOpenAI:
+		return openAIError(http.StatusUnauthorized, "invalid_request_error", "", "Incorrect API key provided", "invalid_api_key")
+	case systemone.FormatGemini:
+		reply := encoded(map[string]any{"error": map[string]any{
+			"code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT",
+			"details": []any{map[string]any{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "API_KEY_INVALID"}},
+		}})
+		reply.Status = http.StatusBadRequest
+		return reply
+	}
+	reply := encoded(map[string]any{"detail": map[string]any{"error_type": "authentication_error", "message": "Invalid API key"}})
+	reply.Status = http.StatusUnauthorized
+	return reply
+}
+
+func (s *Server) failure(status int, message string) Reply {
+	if s.format == systemone.FormatSystemOne {
+		reply := encoded(map[string]any{"detail": message})
+		reply.Status = status
+		return reply
+	}
+	reply := encoded(map[string]any{"error": map[string]any{"message": message}})
+	reply.Status = status
+	return reply
+}
+
+func brokenRule(model string, questions map[string]systemone.Question) (Reply, bool) {
+	if model == "" {
 		return invalid("missing", "Field required", "body", "model"), true
 	}
-	if req.State == nil {
-		return invalid("missing", "Field required", "body", "state"), true
-	}
-	if len(req.Questions) == 0 {
+	if len(questions) == 0 {
 		return invalid("too_short", "Should have at least 1 item", "body", "questions"), true
 	}
-	for _, name := range slices.Sorted(maps.Keys(req.Questions)) {
-		q := req.Questions[name]
+	for _, name := range slices.Sorted(maps.Keys(questions)) {
+		q := questions[name]
 		switch q.Type {
 		case systemone.TypeNoul:
 		case systemone.TypeChoice:
@@ -365,15 +573,30 @@ func statusText(status int) string {
 	return http.StatusText(status)
 }
 
-func failure(status int, detail string) Reply {
-	reply := encoded(map[string]any{"detail": detail})
+func invalid(kind, message string, loc ...string) Reply {
+	reply := encoded(map[string]any{"detail": []map[string]any{{"loc": loc, "msg": message, "type": kind}}})
+	reply.Status = http.StatusUnprocessableEntity
+	return reply
+}
+
+func openAIError(status int, kind, param, message string, code ...string) Reply {
+	body := map[string]any{"message": message, "type": kind, "param": nil, "code": nil}
+	if param != "" {
+		body["param"] = param
+	}
+	if len(code) > 0 {
+		body["code"] = code[0]
+	} else if status == http.StatusNotFound {
+		body["code"] = "model_not_found"
+	}
+	reply := encoded(map[string]any{"error": body})
 	reply.Status = status
 	return reply
 }
 
-func invalid(kind, message string, loc ...string) Reply {
-	reply := encoded(map[string]any{"detail": []map[string]any{{"loc": loc, "msg": message, "type": kind}}})
-	reply.Status = http.StatusUnprocessableEntity
+func googleError(status int, state, message string) Reply {
+	reply := encoded(map[string]any{"error": map[string]any{"code": status, "message": message, "status": state}})
+	reply.Status = status
 	return reply
 }
 
