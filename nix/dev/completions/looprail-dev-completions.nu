@@ -175,3 +175,13 @@ export extern "looprail-dev release publish" [
   dir: string
   notes: string
 ]
+export extern "looprail-dev fix-main" []
+export extern "looprail-dev fix-main status" [
+  root?: string
+]
+export extern "looprail-dev fix-main push" [
+  worktree: string
+  commit: string
+  url?: string
+]
+export extern "looprail-dev fix-main report" []
