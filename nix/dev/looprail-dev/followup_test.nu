@@ -18,8 +18,8 @@ const dropped = [
 ]
 
 const groups = [
-  { key: "a", title: "Fix A", area: "engine", summary: "They are about A.", findings: [{ issue: 3, finding: "A runs twice." } { issue: 5, finding: "A has no test." }] }
-  { key: "b", title: "Fix B | leak", area: "cli", summary: "B alone.", findings: [{ issue: 3, finding: "B leaks." }] }
+  { key: "a", title: "Fix A", summary: "They are about A.", findings: [{ issue: 3, finding: "A runs twice." } { issue: 5, finding: "A has no test." }] }
+  { key: "b", title: "Fix B | leak", summary: "B alone.", findings: [{ issue: 3, finding: "B leaks." }] }
 ]
 
 def repo [] {
@@ -52,13 +52,12 @@ def "test group-problems passes valid groups and names every broken rule" [] {
   assert equal (group-problems $findings $groups) []
   assert equal (group-problems [] []) [] "no finding and no group is valid"
   let broken = [
-    { key: "a", title: "Fix A", area: "kitchen", summary: "", findings: [{ issue: 3, finding: "A runs twice." } { issue: 9, finding: "Made up." }] }
-    { key: "a", title: "Again", area: "engine", summary: "S.", findings: [{ issue: 3, finding: "A runs twice." }] }
+    { key: "a", title: "Fix A", summary: "", findings: [{ issue: 3, finding: "A runs twice." } { issue: 9, finding: "Made up." }] }
+    { key: "a", title: "Again", summary: "S.", findings: [{ issue: 3, finding: "A runs twice." }] }
   ]
   let problems = group-problems $findings $broken
   for want in [
     "group a has no summary"
-    "group a has the area \"kitchen\""
     "group a lists \"#9: Made up.\", which is not in findings"
     "2 groups have the key \"a\""
     "\"#3: A runs twice.\" is in more than one group"
@@ -93,7 +92,7 @@ def "test the plan summary and the report name the groups, what they merge and t
 
 def "test group-item files a needs-scoping issue with the findings linked and no question on duplicates" [] {
   let item = group-item ($groups | first) $findings abc123 "https://github.com/o/r"
-  assert equal ($item | reject body) { key: "a", title: "Fix A", area: "engine", type: "needs-scoping", ask_on_duplicates: false }
+  assert equal ($item | reject body) { key: "a", title: "Fix A", type: "needs-scoping", ask_on_duplicates: false }
   let body = $item.body
   for want in ["## Summary\n\nThey are about A." "## Why" "#3, #5" "abc123" "## Where\n\n- a.go:10\n- a_test.go:1" "## Findings\n\n- A runs twice. ([#3](https://github.com/o/r/issues/3))" "## Proposal\n\nNot scoped yet."] {
     assert str contains $body $want
