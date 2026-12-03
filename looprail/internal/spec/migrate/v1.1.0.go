@@ -10,6 +10,7 @@ var v1_1_0 = Migrator{
 		{ID: "decision-model-default", Auto: true, Find: jevRowsWithoutModel, Apply: setJevModel},
 		{ID: "jev-to-typesafe", Auto: true, Find: jevRows, Apply: renameJev},
 		{ID: "jev-limit", Auto: true, Find: jevLimit, Apply: renameJevLimit},
+		{ID: "jev-limit-both", Find: jevLimitBoth},
 	},
 }
 
@@ -72,6 +73,19 @@ func jevLimit(d *Doc) []Place {
 		return nil
 	}
 	return []Place{{Key: key, Line: d.Line(key)}}
+}
+
+// jevLimitBoth finds a jev limit that jevLimit cannot rename, since the file
+// also has a typesafe one: two caps on one provider, which only the author
+// can make one.
+func jevLimitBoth(d *Doc) []Place {
+	key := Key{"limits", "decision-model", jevProvider}
+	if !d.Has(key) || !d.Has(Key{"limits", "decision-model", typesafeProvider}) {
+		return nil
+	}
+	return []Place{{Key: key, Line: d.Line(key), Note: fmt.Sprintf(
+		"limits.decision-model.%s and limits.decision-model.%s cap one provider: keep the cap you want in limits.decision-model.%s, and take out limits.decision-model.%s",
+		jevProvider, typesafeProvider, typesafeProvider, jevProvider)}}
 }
 
 func renameJevLimit(d *Doc, p Place) string {
