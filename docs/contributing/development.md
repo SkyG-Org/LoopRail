@@ -6,60 +6,19 @@ This page covers working on this repo's code: the environment, where code goes, 
 
 `nix develop` (`nix/dev/shell.nix`) is the development environment. The flake provides every tool needed to build, test and run the code, so use it rather than system tools.
 
-- `looprail-dev` is on the PATH inside `nix develop`. It wraps the day-to-day commands: `check`, `hook`, `auto-fix`, `lint`, `test`, `gen`, `run` and `demo`.
-- `looprail-dev --help` lists the commands, and `looprail-dev <use> --help` a use's.
+- `looprail-dev` is on the PATH inside `nix develop`.
 - Entering it registers the repo's Git hooks, as [Git hooks](checks.md#git-hooks) says.
 - On Linux it provides the `chromium` the browser tests run. It is wrapped with `DBUS_SESSION_BUS_ADDRESS=disabled:`, so its launches stay off the desktop's session bus, whose `xdg-desktop-portal` leaks memory on each one.
 - It also provides `dbus-daemon`, which the notifier's test starts as a private session bus with no services, so no test reaches the desktop.
 
-The other `looprail-dev` commands are the steps of the looprails in `.agents/looprails/`:
+`looprail-dev` has two kinds of commands:
 
-| Commands | Looprail | What the looprail does |
-| -------- | -------- | ---------------------- |
-| `merge start`, `merge settle` | `merge-main.toml` | Merges origin/main into the branch, as `looprail-dev merge --help` says. With `resolve`, the coder fixes what the merge leaves and commits it, instead of handing it back |
-| `ticket pr`, `ticket read`, `worktree add`, `worktree remove`, `branch commit`, `pr open`, `pr merge`, `pr merge --close-if`, `pr scrap` | `single-ticket.toml` | Takes an issue from a new worktree to its merged pull request |
-| `scope read`, `scope print`, `scope issues`, `scope link` | `plan-waves.toml` | Scopes a task into waves of parallel tasks. With `create_issue`, files them as a parent issue with sub-issues |
-| `wave open`, `wave close`, `wave report` | `wave-tickets.toml` | Runs single-ticket on every ticket of a wave at once, and starts the next wave only once every ticket before it has landed |
-| `pr open --base`, `pr merge --close`, `wave open --base`, `worktree remove --into` | `single-ticket-wave.toml` | Runs one issue that is too big for one coder as waves of sub-issues, into a `ticket/<issue>/<slug>` branch |
-| `followup list`, `followup check`, `followup items`, `followup close`, `followup report` | `merge-followups.toml` | Merges the open follow-ups on the Looprails: Roadmap project into fewer issues |
-| `planned list`, `planned triage` | `planned-next-simple.toml` | An agent triages each open ticket in the Planned Next (Simple) column against origin/main. One that needs scoping is retitled `[Needs Scoping] <title>` and stays, which later runs skip; one too big for one agent moves to Planned Next (Complex), each with a comment. The ready ones go to ticket-batch |
-| `planned check`, `planned done` | `ticket-batch.toml` | Plans existing tickets into waves whose tickets share no file, asks a person, and runs the waves into main, each ticket on its own pull request that closes it. It sets the landed tickets to Done |
-| `fix-main status`, `fix-main push`, `fix-main report` | `ci-fix.toml` | Reads main-checks on main's last commit, and when it failed fixes it and pushes the fix straight to main |
+- The day-to-day commands for working on the code: `check`, `hook`, `auto-fix`, `lint`, `test`, `gen`, `diff`, `scratch`, `run` and `demo`.
+- The workflow helpers, the shell steps of the looprails in `.agents/looprails/`: `merge`, `branch`, `worktree`, `ticket`, `pr`, `scope`, `wave`, `followup`, `planned`, `release`, `fix-main` and `decide`.
 
-**single-ticket.**
+Each use is one nushell module in `nix/dev/looprail-dev/`, and the helpers several uses share are in `shared.nu`. A use with one action of its own is a top-level command, such as `looprail-dev diff`. A use with several nests them as `looprail-dev <group> <action>`, such as `looprail-dev merge start`.
 
-- It opens the draft pull request before the code loop, with an empty commit when the branch has none, and pushes the work to it.
-- When the issue already has an open pull request, into any branch, it asks a person whether to reuse it.
-- On reuse, merge-main.toml with `resolve` merges the base in and the coder resolves the conflicts. single-ticket then continues on that branch, and moves the pull request to the base.
-- On new, it closes that pull request and deletes its branch, on origin and locally, with its worktree. Then it starts afresh.
-- It files its follow-ups with `file-issue.toml`, which needs only `gh` and `jq` and puts every issue it files on the Looprails: Roadmap project.
-- `worktree add --issue <n> --title <t>` records the issue in the local git config keys `branch.<branch>.issueNumber` and `branch.<branch>.issueTitle`. `worktree remove` drops them with the branch.
-- Every commit `looprail-dev` makes on such a branch reads `(issue-<n>): <title> - <message> (#<n>)`, or `(issue-<n>): <title> (#<n>)` when the message is the title. That covers the work, the docs sync and the pull request's merge commit into the base.
-- A merge of origin/main into the branch keeps git's default message. A branch with no recorded issue keeps the message as given.
-
-**The waves.**
-
-- wave-tickets takes the `waves` that plan-waves files, such as `16,17;19,20,21`. Given the `wave_issues` plan-waves files, such as `15;18`, it closes each wave's issue once every ticket of the wave has landed. `wave report` writes its report.
-- single-ticket-wave makes the issue's waves sub-issues of it, and runs the tasks into the ticket branch through the same files with a `base`. The draft pull request of that branch is the only one that closes the issue.
-- GitHub closes no issue for a merge into a branch other than main. So `pr open --base` links a task's branch to its issue, for the issue's Development box. `pr merge --close` closes the task issue when its pull request merges into the ticket branch.
-- A task is landed once its issue is closed or its pull request is merged (`wave open --base`). Its worktree goes once it is on that branch (`worktree remove --into`).
-- single-ticket and wave-tickets take a `close` input, true by default. `pr merge --close-if false` leaves a ticket's issue open when its pull request merges into another branch than main. A merge into main closes it by its closing keyword either way.
-- ticket-batch passes neither `base` nor `close`, so each ticket merges into main through its own pull request, whose `Closes #<n>` closes it.
-
-**merge-followups.**
-
-- It verifies each follow-up's findings against a detached checkout of origin/main, and groups the ones that still apply into what one pull request can do.
-- Once a person agrees, it files each group as a needs-scoping issue through file-issue.toml, with `ask_on_duplicates` false.
-- It closes the follow-ups it merged as not planned, and those whose findings no longer apply as completed. It writes a report to `.tmp/merge-followups/`.
-
-**ci-fix.**
-
-- Run it on demand in a checkout of the repo, with `gh` logged in and a push to main allowed. Nothing schedules it.
-- `fix-main status` fetches origin/main and reads the latest `main-checks` run on its last commit. Green stops the run. Pending (not run yet, queued or running) and cancelled skip it without waiting, and the next run checks that commit again.
-- On a red run it checks the commit out on a detached HEAD in `.worktrees/ci-fix`, and hands the fixer the failed jobs, the lines that name a failure and the end of each failed job's log.
-- Each round is the fixer, then `auto-fix.toml` and `checks.toml`. A failure sends the run back to the fixer, for three rounds at most.
-- `fix-main push` commits and pushes straight to main only when every check passed, the fixer changed something and origin/main is still the commit checked. The push is never forced. It then removes the checkout. Otherwise it pushes nothing and keeps the checkout.
-- `fix-main report` hands back the outcome (`green`, `pending`, `cancelled`, `fixed` or `unfixed`), the commit checked, the CI state, the rounds used and the pushed commit, or why nothing was pushed and what each round tried.
+Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> --help` for what one does and its flags. That help is the reference for humans and agents alike, and this page does not repeat it.
 
 **Temp files and diffs.**
 
@@ -134,7 +93,6 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
-- A `looprail-dev` use with one action of its own is a top-level command. Others nest their commands, as `export def "main hook pre-commit"`.
 - After adding or renaming a mode or flag, update the completions in `nix/dev/completions/` and the `looprail-dev` skill.
 
 ## Code style
@@ -292,7 +250,7 @@ Update the matching doc in the same change.
 | A check or a contract test | [Repository checks](checks.md) |
 | The landing page, or what the site publishes | [The website](site.md) |
 | A term the docs use | [Glossary](../guide/glossary.md) |
-| A looprail in `docs/examples/`, or what the quickstart runs | [Worked examples](../guide/examples.md), and [Your first looprail](../guide/quickstart.md) when it changes what `tidy` prints |
+| Looprail in `docs/examples/`, or quickstart runs | [Examples](../guide/examples.md), and [Quickstart](../guide/quickstart.md) when it changes what `tidy` prints |
 | A rule for agents | `AGENTS.md` when it holds for every agent. Otherwise the skill in `.agents/skills/` for the persona or the job it belongs to |
 
 Designs that aren't built yet live as GitHub issues. When you build one, move what it describes into the docs above, and let the pull request close the issue.

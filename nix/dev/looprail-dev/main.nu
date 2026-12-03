@@ -19,6 +19,7 @@ use planned.nu *
 use release.nu *
 use fixmain.nu *
 use scratch.nu *
+use decide.nu *
 use shared.nu [use-scratch-dir]
 
 # Every command and what it runs keep their temp files in the looprail run's

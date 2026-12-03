@@ -27,6 +27,7 @@ _looprail_dev() {
     'planned:triage, plan and land the Planned Next (Simple) tickets for planned-next-simple'
     'release:check, build and publish a release from main for release'
     'fix-main:check the last commit on main and push a fix of its red main-checks for ci-fix'
+    'decide:apply the cutoffs to the Jev decision model answers for review and docs-sync'
     'scratch:print the checkout scratch folder for TMPDIR and GOTMPDIR'
   )
   _arguments -C '1: :->command' '*:: :->args' && return
@@ -86,6 +87,7 @@ _looprail_dev() {
         wave) _arguments '1:action:(report open close)' ;;
         release) _arguments '1:action:(check docs build publish)' ;;
         fix-main) _arguments '1:action:(status push report)' ;;
+        decide) _arguments '1:action:(diff audit-diff audit docs)' ;;
         followup)
           if [[ $words[2] == (check|items|close|report) ]]; then
             _arguments '--sha=[the origin/main commit the findings were verified against]:sha:' '1:action:(list check items close report)'
