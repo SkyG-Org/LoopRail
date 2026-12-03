@@ -193,16 +193,13 @@ func TestARevisedQuestionIsSentAgainAndTakesFix(t *testing.T) {
 	}
 }
 
-// With no operator, a failure question goes out as it always has.
+// With no operator, a failure question goes out as it always has, in the
+// words clients see.
 func TestAQuestionWithNoOperatorIsUnchanged(t *testing.T) {
 	var buf bytes.Buffer
 	s := New(strings.NewReader(""), &buf)
 	s.Ask(context.Background(), failureQuestion())
-	ask, err := json.Marshal(engine.FailedAsk("test", errors.New("exit 1")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := `{"event":"question","id":"q1","step":"test","ask":` + string(ask) + `,"choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}` + "\n"
+	want := `{"event":"question","id":"q1","step":"test","ask":"Step test failed: exit 1. Continue, or stop?","choices":["retry","skip","stop"],"failure":{"error":"exit 1"}}` + "\n"
 	if buf.String() != want {
 		t.Errorf("got  %s\nwant %s", buf.String(), want)
 	}
