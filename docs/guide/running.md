@@ -169,7 +169,7 @@ The page's icon in the browser tab shows how the run is doing, so a tab in the b
 | Green arrow | The run goes. |
 
 - While the run goes, the bot's pupil circles its eye. While a request is open, the bot looks out, shrinks twice and blinks.
-- It moves 4 frames a second while the tab shows and 1 a second while it is hidden. A pausing or paused run's shield holds still, and so does every icon when your system asks for reduced motion.
+- It moves 4 frames a second while the tab shows and 1 a second while it is hidden. A pausing or paused run's shield holds still. The tab icon animates even when your system asks for reduced motion, which the rest of the page respects.
 
 | On the `--web` page | What it is |
 | -------------------- | ---------- |
