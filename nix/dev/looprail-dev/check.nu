@@ -78,19 +78,14 @@ def conflicts [c: record] {
   error make --unspanned { msg: $"git grep: exit status ($found.exit_code)" }
 }
 
-const docs_max_lines = 300
-
-# Generated reference pages that may run past docs_max_lines: a path, or a folder ending in /.
-const docs_long = []
-
-# The prose rules of the docs check: a table cell over docs_max_cell
+# The four rules of the docs check, which no Markdown file is let off: a
+# file over docs_max_lines lines, a table cell over docs_max_cell
 # characters, a sentence over docs_max_words words and a line that is not a
-# table row over docs_max_line characters. docs_rules_fail decides whether
-# they fail the check or are only reported.
+# table row over docs_max_line characters.
+const docs_max_lines = 300
 const docs_max_cell = 300
 const docs_max_words = 50
 const docs_max_line = 600
-const docs_rules_fail = false
 
 # The Markdown files of TOP, tracked or not, sorted.
 def markdown-files [top: path, staged: bool] {
@@ -100,15 +95,6 @@ def markdown-files [top: path, staged: bool] {
     git-files $top ls-files --cached --others --exclude-standard "*.md" | where {|p| $top | path join $p | path exists }
   }
   $files | uniq | sort
-}
-
-# The Markdown files of TOP, tracked or not, that are longer than docs_max_lines
-# and not let off, each as {file, lines}.
-export def long-docs [top: path, staged: bool] {
-  markdown-files $top $staged
-    | where {|p| not ($docs_long | any {|long| $p == $long or (($long | str ends-with "/") and ($p | str starts-with $long)) }) }
-    | each {|p| { file: $p, lines: (open --raw ($top | path join $p) | lines | length) } }
-    | where lines > $docs_max_lines
 }
 
 # The word count of each sentence of TEXT over docs_max_words: a sentence
@@ -155,42 +141,39 @@ def text-rule-problems [text: string] {
   $found
 }
 
-# What breaks the prose rules in the Markdown files of TOP, tracked or not,
-# with no file let off, each as {file, line, rule, size}.
+# What breaks the four rules in the Markdown files of TOP, tracked or not,
+# with no file let off, each as {file, line, rule, size}. A file over
+# docs_max_lines lines is named at its first line past them, with its line
+# count as its size.
 export def doc-rule-problems [top: path, staged: bool] {
   markdown-files $top $staged | each {|p|
-    text-rule-problems (open --raw ($top | path join $p)) | each {|r| { file: $p, ...$r } }
+    let text = open --raw ($top | path join $p)
+    let count = $text | lines | length
+    let long = if $count > $docs_max_lines { [{ line: ($docs_max_lines + 1), rule: lines, size: $count }] } else { [] }
+    $long | append (text-rule-problems $text) | each {|r| { file: $p, ...$r } }
   } | flatten
 }
 
-# Fails while a Markdown file is too long. Reports what breaks the prose
-# rules, on stderr and in its log, and fails on it too with docs_rules_fail.
+# How the docs check names a problem of doc-rule-problems: its file, its
+# line, its rule and its size against the rule's limit.
+def doc-rule-text [r: record] {
+  let rule = match $r.rule {
+    lines => $"file of ($r.size) lines, over ($docs_max_lines)"
+    cell => $"cell of ($r.size) characters, over ($docs_max_cell)"
+    sentence => $"sentence of ($r.size) words, over ($docs_max_words)"
+    line => $"line of ($r.size) characters, over ($docs_max_line)"
+  }
+  $"($r.file):($r.line): ($rule)"
+}
+
+# Fails on any Markdown file that breaks one of the four rules, naming each
+# file, line, rule and size.
 def docs [c: record] {
   let rules = doc-rule-problems $c.root $c.staged
-  let report = if ($rules | is-empty) { "" } else {
-    let found = $rules | each {|r| $"($r.file):($r.line): ($r.rule) ($r.size)" } | str join "\n"
-    let counts = [
-      [cell $"cells over ($docs_max_cell) characters"]
-      [sentence $"sentences over ($docs_max_words) words"]
-      [line $"lines over ($docs_max_line) characters"]
-    ] | each {|k| $"($rules | where rule == $k.0 | length) ($k.1)" } | str join ", "
-    $"($found)\nProse rules: ($counts).\n"
-  }
-  if $report != "" {
-    print --stderr --no-newline $report
-    $report | save --raw --append $c.log
-  }
-  let long = long-docs $c.root $c.staged
-  mut failed = []
-  if ($long | is-not-empty) {
-    let found = $long | each {|d| $"($d.file): ($d.lines) lines" } | str join "\n"
-    $"($found)\n" | save --raw --append $c.log
-    $failed ++= [$"These Markdown files are over ($docs_max_lines) lines; split each by subject:\n($found)"]
-  }
-  if $docs_rules_fail and ($rules | is-not-empty) {
-    $failed ++= ["These Markdown lines break the prose rules above; split each cell, sentence or line."]
-  }
-  if ($failed | is-not-empty) { error make --unspanned { msg: ($failed | str join "\n") } }
+  if ($rules | is-empty) { return }
+  let found = $rules | each {|r| doc-rule-text $r } | str join "\n"
+  $"($found)\n" | save --raw --append $c.log
+  error make --unspanned { msg: $"These Markdown files break the docs rules; split the file by subject, or the cell, sentence or line:\n($found)" }
 }
 
 # Known vulnerabilities in the Go dependencies the code reaches, and secrets in the files.
@@ -221,12 +204,16 @@ def tooling [c: record] {
 
 # The files only a change to the file format changes, as LRP-0000 defines it:
 # the schema, the since table and the pages of the load-rule groups, each
-# compared by what wording alone cannot change. The rule pages of both
-# folders are one set, compared by their rule ids, so a page may move, be
-# renamed or split.
+# compared by what wording alone cannot change. The rule pages are one set,
+# compared by their rule ids, so a page may move, be renamed or split. The
+# check reads rule pages only under rule_dir, and at the merge-base under
+# base_rule_dirs, which adds the folder they moved from while main holds it.
+# TODO(#586): once origin/main holds docs/LRPS/rules/, delete base_rule_dirs,
+# use rule_dir at the merge-base too, and delete its test in check_test.nu.
 const schema_file = "looprail/looprail.schema.json"
 const since_file = "looprail/internal/spec/since.go"
-const rule_dirs = ["docs/spec/rules/" "docs/LRPS/rules/"]
+const rule_dir = "docs/LRPS/rules/"
+const base_rule_dirs = [$rule_dir "docs/spec/rules/"]
 const lrp_dir = "looprail/internal/spec/lrp/proposals/"
 const version_file = "looprail/internal/spec/version.go"
 
@@ -259,9 +246,9 @@ def format-file [file: string] {
   $file in [$schema_file $since_file]
 }
 
-# Whether FILE is a rule page: a Markdown page, but README.md, under a rule folder.
-def rule-page [file: string] {
-  ($rule_dirs | any {|d| $file | str starts-with $d }) and ($file | str ends-with ".md") and ($file | path basename) != "README.md"
+# Whether FILE is a rule page: a Markdown page, but README.md, under one of DIRS.
+def rule-page [file: string, dirs: list<string>] {
+  ($dirs | any {|d| $file | str starts-with $d }) and ($file | str ends-with ".md") and ($file | path basename) != "README.md"
 }
 
 # The ids of the rules on a rule page's TEXT.
@@ -269,29 +256,29 @@ def rule-ids [text: string] {
   $text | parse --regex '<a id="(?<id>[^"]+)"></a>\*\*`' | get id
 }
 
-# Every rule id of the PAGES, each as {id, page}, with TEXT reading a page.
-def rule-set [pages: list<string>, text: closure] {
-  $pages | where {|p| rule-page $p } | each {|p| rule-ids (do $text $p) | each {|id| { id: $id, page: $p } } } | flatten
+# Every rule id of the PAGES under DIRS, each as {id, page}, with TEXT reading a page.
+def rule-set [pages: list<string>, dirs: list<string>, text: closure] {
+  $pages | where {|p| rule-page $p $dirs } | each {|p| rule-ids (do $text $p) | each {|id| { id: $id, page: $p } } } | flatten
 }
 
 # The rule pages of the merge-base BASE in TOP.
 def rule-pages-at-base [top: path, base: string] {
-  let listed = ^git -C $top ls-tree -r --name-only $base -- ...$rule_dirs | complete
+  let listed = ^git -C $top ls-tree -r --name-only $base -- ...$base_rule_dirs | complete
   if $listed.exit_code != 0 { error make --unspanned { msg: $listed.stderr } }
   $listed.stdout | lines
 }
 
 # The rule pages of ROOT, tracked or not.
 def rule-pages-in-root [root: path] {
-  $rule_dirs | each {|d| glob ($root | path join $d "**/*.md") } | flatten | path relative-to $root
+  glob ($root | path join $rule_dir "**/*.md") | path relative-to $root
 }
 
 # How the rule ids of every rule page changed since BASE, each as a line
 # naming the id and its page: none when only pages moved, were renamed or
 # split. An id on two pages counts as added.
 def rule-changes [top: path, root: path, base: string] {
-  let before = rule-set (rule-pages-at-base $top $base) {|p| at-base $top $base $p }
-  let after = rule-set (rule-pages-in-root $root) {|p| in-root $root $p }
+  let before = rule-set (rule-pages-at-base $top $base) $base_rule_dirs {|p| at-base $top $base $p }
+  let after = rule-set (rule-pages-in-root $root) [$rule_dir] {|p| in-root $root $p }
   if ($before.id? | default [] | sort) == ($after.id? | default [] | sort) { return [] }
   let ids = $before | append $after | get id | uniq | sort
   $ids | each {|id|
@@ -357,7 +344,7 @@ export def lrp-problems [top: path, root: path, staged: bool] {
   let files = $changes | where {|f| format-file $f } | where {|f|
     (format-part $f (at-base $top $base $f)) != (format-part $f (in-root $root $f))
   }
-  let rules = if ($changes | any {|f| rule-page $f }) { rule-changes $top $root $base } else { [] }
+  let rules = if ($changes | any {|f| rule-page $f $base_rule_dirs }) { rule-changes $top $root $base } else { [] }
   let format = $files | append $rules
   let old = spec-version (at-base $top $base $version_file)
   let new = spec-version (in-root $root $version_file)
