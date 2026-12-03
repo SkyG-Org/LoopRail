@@ -52,7 +52,7 @@ A file of the current major that does not load gets the same offer when moving i
 
 ### With no run
 
-`validate`, `doctor` and `render` load a file without running it. When it, or a file it runs, is of an older spec major, or of the current major and loads only once moved to the current spec, stdin and stdout are terminals, and no flag that prints for a program is set, they offer to update it: each file with its counts, then `[u] update the files   [d] show the diff   [c] cancel`.
+`validate`, `doctor` and `render` load a file without running it. They offer to update it when it, or a file it runs, is of an older spec major, or of the current major and loads only once moved to the current spec. The offer needs stdin and stdout to be terminals, and no flag that prints for a program. It shows each file with its counts, then `[u] update the files   [d] show the diff   [c] cancel`.
 
 - `u` writes the files as `migrate --write` does, and the command goes on with them. `d` prints the diff and asks again. `c`, the end of stdin or Ctrl-C changes nothing, and the command ends as it did before, exit 2.
 - With a step left by hand, the offer lists each place, and `u` is `update what is automatic and stop`: it writes the automatic steps, and the command ends, exit 2.

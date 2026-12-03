@@ -14,7 +14,7 @@ looprail doctor [flags] [looprail]
 - With no looprail, checks the five built-in providers: claude-agent-acp, codex-acp, grok agent stdio, goose acp and pi-acp. A harness not installed is no failure; one that does not start is.
 - Also says whether nix and nix-shell are on PATH, which never fails it.
 - Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.
-- At a terminal, without `--json`, a looprail of an older spec major, or one it runs, or a same-major file that loads only once moved to the current spec, gets the offer to update it, as looprail migrate `--write` does, and is checked once updated.
+- At a terminal, without `--json`, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate `--write`'s update, and checked once updated.
 
 ## Arguments
 
