@@ -14,7 +14,7 @@ install_looprail() {
   temp=$(mktemp -d "$destination/.looprail.XXXXXXXX")
   trap 'rm -rf "$temp"' EXIT
   cd "$temp"
-  base=https://looprails.skyg.ca/downloads
+  base=https://github.com/SkyG-Org/LoopRail/releases/latest/download
   curl -fsSLo "$binary" "$base/$binary"
   curl -fsSLo SHA256SUMS "$base/SHA256SUMS"
   awk -v name="$binary" '$2 == name { print $1 "  " name; count++ } END { exit count != 1 }' SHA256SUMS > selected.sha256

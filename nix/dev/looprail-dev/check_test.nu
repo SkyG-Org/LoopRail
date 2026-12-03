@@ -444,6 +444,48 @@ def "test every package in the packages file is in the checkout" [] {
     assert ($top | path join $read.file | path exists) $"($read.file) is not in the checkout"
     for dir in $read.dirs { assert ($top | path join $dir | path exists) $"($dir) is not in the checkout" }
   }
+  for src in (go-packages $top nix_build_sources) {
+    assert ($top | path join $src | path exists) $"($src) is not in the checkout"
+  }
+}
+
+def "test relevant takes a source and what is below a source folder, and nothing beside them" [] {
+  let sources = [flake.nix nix README.md]
+  for file in [flake.nix nix/packages/install.sh README.md] { assert (relevant $sources $file) $"($file) is not relevant" }
+  for file in [flake.nix.bak nixos/a.nix README.md.orig docs/README.md] { assert not (relevant $sources $file) $"($file) is relevant" }
+}
+
+def "test nix-build builds the release and the site, from every file they read" [] {
+  let top = ^git rev-parse --show-toplevel | str trim
+  assert equal (go-packages $top nix_build) [looprail looprail-release looprail-site]
+  let sources = go-packages $top nix_build_sources
+  let inputs = [
+    flake.nix flake.lock looprail/go.mod looprail/go.sum looprail/cmd/looprail/main.go looprail/looprail.schema.json
+    nix/packages/looprail.nix nix/packages/looprail-release.nix nix/packages/release-targets.json
+    nix/packages/looprail-site.nix nix/packages/install.sh site/index.html
+    README.md docs/guide/looprail-install.md assets/looprails.svg
+  ]
+  for file in $inputs {
+    assert ($top | path join $file | path exists) $"($file) is not in the checkout"
+    assert (relevant $sources $file) $"nix-build skips a change to ($file)"
+  }
+}
+
+def "test nix-build skips a change that reaches no source and refuses an untracked source" [] {
+  let top = repo
+  mkdir ($top | path join nix/dev) ($top | path join site)
+  "nix_build = [\"looprail\"]\nnix_build_sources = [\"site\"]\n" | save ($top | path join $packages_file)
+  let log = $top | path join log
+  let context = {|changes| { root: $top, top: $top, log: $log, changes: $changes, staged: false, json: false, timestamp: "0" } }
+  let check = (registry).nix-build.run
+  do $check (do $context [file.txt])
+  "new\n" | save ($top | path join site/new.html)
+  "notes\n" | save ($top | path join notes.txt)
+  let error = error-of { do $check (do $context [site/index.html]) }
+  assert str contains $error "omit untracked build inputs"
+  assert str contains $error "site/new.html"
+  assert not ($error | str contains "notes.txt")
+  rm --recursive --force $top
 }
 
 def "test every demo has its file and is completed" [] {
@@ -1404,6 +1446,9 @@ def main [] {
     { name: "auto-fix lists the groups and runs the fixers of a group in order past one that fails", run: { test auto-fix lists the groups and runs the fixers of a group in order past one that fails } }
     { name: "the packages file is read from the given checkout and names the file and key it lacks", run: { test the packages file is read from the given checkout and names the file and key it lacks } }
     { name: "every package in the packages file is in the checkout", run: { test every package in the packages file is in the checkout } }
+    { name: "relevant takes a source and what is below a source folder, and nothing beside them", run: { test relevant takes a source and what is below a source folder, and nothing beside them } }
+    { name: "nix-build builds the release and the site, from every file they read", run: { test nix-build builds the release and the site, from every file they read } }
+    { name: "nix-build skips a change that reaches no source and refuses an untracked source", run: { test nix-build skips a change that reaches no source and refuses an untracked source } }
     { name: "nix-files finds the files of a worktree and skips the folders inside it", run: { test nix-files finds the files of a worktree and skips the folders inside it } }
     { name: "check --state records a failed result and exits 0", run: { test check --state records a failed result and exits 0 } }
     { name: "Go test JSON includes outcomes and diagnostics", run: { test Go test JSON includes outcomes and diagnostics } }

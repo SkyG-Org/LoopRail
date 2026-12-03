@@ -38,6 +38,21 @@ binary = "./cmd/looprail"
 # looprail-dev demo runs the dummy looprails in this folder.
 demo = "internal/cli/testdata/demo"
 
+# looprail-dev check nix-build builds these flake packages when a change
+# reaches nix_build_sources: what the flake and their filesets read, relative
+# to the checkout. A directory includes its descendants.
+nix_build = ["looprail", "looprail-release", "looprail-site"]
+nix_build_sources = [
+  "flake.nix",
+  "flake.lock",
+  "nix",
+  "looprail",
+  "site",
+  "docs",
+  "assets",
+  "README.md",
+]
+
 # Each check runs `go test` once per item: its packages, with -run or -skip when given.
 [checks]
 generated = [
@@ -135,4 +150,5 @@ web = [
 "assets/favicon.svg" = ["looprail/internal/front/render"]
 "looprail/internal/docgen/" = ["looprail/internal/front/render"]
 "nix/packages/install.sh" = ["looprail/internal/front/render"]
+"looprail/looprail.schema.json" = ["looprail/internal/front/render"]
 "nix/packages/release-targets.json" = ["looprail/internal/front/render"]
