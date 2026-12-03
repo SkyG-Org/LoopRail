@@ -180,6 +180,7 @@ dd .note { font-size: .85rem }
 .secs { display: grid; gap: 0 1.6rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); align-items: start }
 .panel, .card, .detail, .outline, .view { min-width: 0; overflow-wrap: anywhere }
 .build-version { text-align: right; padding: .4rem 1rem; font-size: .75rem; overflow-wrap: anywhere; opacity: .7 }
+.build-version .build-update { color: inherit; font-weight: 600 }
 .md > :first-child { margin-top: 0 }
 .md h4, .md h5, .md h6 { margin: 1rem 0 .3rem }
 .md p, .md ul, .md ol, .md blockquote, .md pre { margin: .5rem 0 }

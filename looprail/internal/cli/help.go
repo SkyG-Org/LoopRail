@@ -105,6 +105,7 @@ var commandGroups = []commandGroup{
 			"Also says whether nix and nix-shell are on PATH, which never fails it.",
 			"Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.",
 			"At a terminal, without --json, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and checked once updated.",
+			"Says when a newer looprail release is out once the background update check knows, in its report and, at a terminal, once a day on stderr; it never fails doctor. --json adds latest and outdated.",
 		}},
 		{name: "migrate", args: "<looprail | folder>", summary: "Update a looprail of an older spec, and the looprails it runs", example: "looprail migrate --write .agents/looprails", details: []string{
 			"With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.",
@@ -124,9 +125,11 @@ var commandGroups = []commandGroup{
 		{name: "install", summary: "Add the skill and MCP server to your agents", example: "looprail install --global", details: []string{
 			"Registers looprail mcp for Claude Code, Codex, Grok, goose and pi, in the project or, with --global, in your home.",
 			"For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.",
+			"At a terminal, without --json, it says on stderr when a newer looprail release is out, at most once a day.",
 		}},
 		{name: "mcp", summary: "Serve the MCP tools on stdin and stdout", example: "looprail mcp --kind-limit agent=4", details: []string{
 			"Each run is a child looprail run --std.",
+			"When a newer looprail release is out, the first start_looprail or get_looprail_status answer of a session says so under ## Show the user.",
 		}},
 		{name: "statusline", summary: "Print the active runs for Claude Code's status line", example: "looprail statusline", details: []string{
 			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs.",
@@ -158,6 +161,8 @@ var commandGroups = []commandGroup{
 			"Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.0).",
 			"A release's version is YYYY.M.D+<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+<short commit>.",
 			"An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.",
+			"--check asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask.",
+			"run at a terminal or with --web, doctor, install and mcp ask GitHub in the background at most once a day. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops that; --check still asks.",
 		}},
 	}},
 }
@@ -342,10 +347,6 @@ func helpCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "looprail: %q is not a command\n\n", name)
 		printUsage(stderr)
 		return 2
-	}
-	if name == "version" {
-		printCommandHelp(stdout, name, nil)
-		return 0
 	}
 	// help itself is the command telemetry records, not the one it shows.
 	dispatch(ctx, append(args, "--help"), nil, io.Discard, stdout, &telemetry.CommandEvent{})

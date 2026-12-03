@@ -84,7 +84,7 @@ var (
 
 func checkShape(t *testing.T, r map[string]any) {
 	t.Helper()
-	wantKeys(t, "the report", r, reportKeys, []string{"loop"})
+	wantKeys(t, "the report", r, reportKeys, []string{"loop", "latest", "outdated"})
 	for _, h := range r["harnesses"].([]any) {
 		wantKeys(t, "a harness", h.(map[string]any), harnessKeys, harnessOpt)
 		for _, m := range h.(map[string]any)["models"].([]any) {

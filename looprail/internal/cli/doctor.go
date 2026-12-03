@@ -18,6 +18,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
 
 // doctorWait bounds how long one harness has to start and close.
@@ -46,6 +47,10 @@ type doctorReport struct {
 	Agents    []namedAgentReport `json:"named_agents"`
 	Providers []providerReport   `json:"providers"`
 	Nix       []nixToolReport    `json:"nix"`
+	// Latest is the latest release the update check knows, and Outdated
+	// whether this build is older; both are left out when it knows none.
+	Latest   string `json:"latest,omitempty"`
+	Outdated *bool  `json:"outdated,omitempty"`
 }
 
 type nixToolReport struct {
@@ -132,6 +137,7 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	if !*asJSON {
 		telemetry.Notice(stderr)
 	}
+	update.Start()
 	r := doctorReport{Version: version, Steps: []stepReport{}, Agents: []namedAgentReport{}}
 	var f *spec.File
 	if fs.NArg() == 1 {
@@ -172,6 +178,9 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	r.Nix = nixToolReports()
 	r.Exit = doctorExit(r)
 	r.OK = r.Exit == 0
+	if s := update.Cached(); s.Latest != "" {
+		r.Latest, r.Outdated = s.Latest, &s.Outdated
+	}
 	var warnings []string
 	if f != nil {
 		warnings = f.DeprecationLines()
@@ -191,7 +200,9 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		printHarnesses(stdout, r)
 	}
 	printNixTools(stdout, r.Nix)
+	printUpdate(stdout, r)
 	printWarnings(stdout, warnings)
+	update.Notice(stderr)
 	return r.Exit
 }
 
@@ -286,6 +297,14 @@ func printHarnesses(w io.Writer, r doctorReport) {
 		if !p.KeySet {
 			fmt.Fprintf(w, "-     %s\n", p.Note)
 		}
+	}
+}
+
+// printUpdate says a newer release is out, when the update check knows one
+// is. A current build prints nothing, and it never fails doctor.
+func printUpdate(w io.Writer, r doctorReport) {
+	if r.Outdated != nil && *r.Outdated {
+		fmt.Fprintf(w, "-     looprail: %s\n", update.Status{Version: r.Version, Latest: r.Latest, Outdated: true}.Text())
 	}
 }
 

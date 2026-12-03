@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -87,6 +88,11 @@ type Options struct {
 	TelemetryEvery time.Duration
 	// onTelemetryTick, when set, is called after each interval's record,
 	// so a test can wait for intervals to pass instead of sleeping.
+	// UpdateNotice is the line that says a newer looprail is out, empty when
+	// none is known; refresh asks it to check again in the background when
+	// its cache is stale. The first start or status answer of a session that
+	// gets a line shows it to the user. Nil shows none.
+	UpdateNotice    func(refresh bool) string
 	onTelemetryTick func()
 }
 
@@ -147,6 +153,8 @@ func New(o Options) *Server {
 
 type handlers struct {
 	o Options
+	// updateShown says the session has shown the update line.
+	updateShown atomic.Bool
 }
 
 func (h *handlers) logf(format string, args ...any) {
@@ -266,6 +274,7 @@ func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in start
 		}
 	}
 	res, out := runResult(st, view{detail: detail})
+	h.showUpdate(res, true)
 	// The hint goes before the trailer, which stays the answer's last block.
 	last := len(res.Content) - 1
 	res.Content = slices.Insert(res.Content, last, mcp.Content(&mcp.TextContent{Text: startHint}))
@@ -345,6 +354,7 @@ func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in stat
 	}
 	if in.RunID != "" && len(all) == 1 {
 		res, out := runResult(all[0], view{detail: detail, step: in.Step})
+		h.showUpdate(res, false)
 		return res, out, nil
 	}
 	if len(all) == 0 {
@@ -361,6 +371,7 @@ func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in stat
 		detail = DetailBrief
 	}
 	res, out := listResult(kept, detail, more)
+	h.showUpdate(res, false)
 	return res, out, nil
 }
 
@@ -386,6 +397,7 @@ func (h *handlers) since(ctx context.Context, req *mcp.CallToolRequest, in statu
 		v = view{expired: &cursor, step: in.Step}
 	}
 	res, out := runResult(st, v)
+	h.showUpdate(res, false)
 	return res, out, nil
 }
 

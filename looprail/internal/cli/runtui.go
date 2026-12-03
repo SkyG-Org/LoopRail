@@ -13,12 +13,13 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
 
 // statusTUI shows the run in dir on the terminal until a person leaves,
 // and says the run goes on when they leave it running.
 func statusTUI(ctx context.Context, dir string, in, out *os.File, stderr io.Writer, wrap frontWrap) int {
-	followed, err := tui.Follow(ctx, dir, in, out, version, func(ctx context.Context, dir string, front attach.Front) error {
+	followed, err := tui.Follow(ctx, dir, in, out, screenVersion(), func(ctx context.Context, dir string, front attach.Front) error {
 		return attachFront(ctx, followStatus, dir, front, wrap)
 	})
 	if err != nil {
@@ -59,6 +60,8 @@ func runTUI(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 // drive it through pipes; color paints the end.
 func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io.Writer, color bool) int {
 	telemetry.Notice(stderr)
+	update.Start()
+	update.Notice(stderr)
 	runnerErr := &offScreen{w: stderr}
 	opts.confirm = opts.confirms()
 	opts.offer = opts.migrates()
@@ -71,7 +74,7 @@ func runFront(ctx context.Context, opts runOptions, in io.Reader, out, stderr io
 	// The screen ends with the run, not with ctx: a signal reaches the
 	// runner, which stops the run, and the screen shows it stop.
 	runnerErr.screen(true)
-	followed, err := tui.Run(context.WithoutCancel(ctx), p.Dir, in, out, version, func(ctx context.Context, dir string, front attach.Front) error {
+	followed, err := tui.Run(context.WithoutCancel(ctx), p.Dir, in, out, screenVersion(), func(ctx context.Context, dir string, front attach.Front) error {
 		return attachFront(ctx, followRunTUI, dir, front, nil)
 	})
 	runnerErr.screen(false)
