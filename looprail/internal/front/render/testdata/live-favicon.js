@@ -12,8 +12,8 @@
 // link's href only when the icon changes, and changes it with no animation
 // frame, as in a hidden tab. An animated icon picks its frame from the
 // clock, 4 a second while the tab shows and its own frames 1 a second
-// while it is hidden, holds still with reduced motion, and keeps a timer
-// only while it moves. The test holds the clock, the tab's visibility and
+// while it is hidden, moves the same with reduced motion, and keeps a
+// timer only while it moves. The test holds the clock, the tab's visibility and
 // the reduced-motion setting, and counts the icon's timers.
 (() => {
  // performance.now holds still until the test moves it. Animation frames,
@@ -186,26 +186,33 @@
   is('running:0', 'a hidden tab with the question answered');
   hide(false);
 
-  // Reduced motion holds each state's still icon, written once, with no
-  // timer, and lets go of it without a reload.
-  reduce(true);
-  is('running', 'a run with reduced motion');
-  timers(0, 'a run with reduced motion');
+  // Reduced motion changes nothing: the arrow and the shield step through
+  // their frames at the same rate, and a change of the setting writes
+  // nothing.
+  is('running:0', 'a tab shown again');
   n = written();
-  clock += 5000;
-  deliver({ type: 'limits', limits: { agents: { max: 2, in_use: 1 } } });
-  check(written() === n, 'a run with reduced motion wrote the href ' + (writes - n) + ' times');
+  reduce(true);
+  is('running:0', 'a run with reduced motion');
+  timers(1, 'a run with reduced motion');
+  check(written() === n, 'asking for reduced motion wrote the href ' + (writes - n) + ' times');
+  for (let i = 1; i <= 8; i++) await tick(250, 'running:' + i % 8, 'the running icon with reduced motion ' + i * 250 + ' ms on');
+  n = written();
+  for (let ms = 0; ms < 1000; ms += 10) {
+   clock += 10;
+   deliver({ type: 'limits', limits: { agents: { max: 2, in_use: 1 } } });
+  }
+  check(written() === n + 4, 'a shown tab with reduced motion painted every 10 ms for 1 s wrote the href ' + (writes - n) + ' times, not 4');
   deliver({ type: 'request', request: requests[0] });
-  is('waiting', 'a question with reduced motion');
-  timers(0, 'a question with reduced motion');
-  clock += 5000;
-  deliver({ type: 'limits', limits: { agents: { max: 2, in_use: 1 } } });
-  check(written() === n + 1, 'a question with reduced motion wrote the href ' + (writes - n) + ' times');
+  is('waiting:0', 'a question with reduced motion');
+  timers(1, 'a question with reduced motion');
+  for (let i = 1; i <= 8; i++) await tick(250, 'waiting:' + i % 8, 'the waiting icon with reduced motion ' + i * 250 + ' ms on');
   deliver({ type: 'closed', id: 'q1' });
-  is('running', 'an answer with reduced motion');
+  is('running:0', 'an answer with reduced motion');
+  n = written();
   reduce(false);
-  is('running:0', 'a run with motion allowed again');
-  timers(1, 'a run with motion allowed again');
+  is('running:0', 'a run with reduced motion no longer asked');
+  timers(1, 'a run with reduced motion no longer asked');
+  check(written() === n, 'no longer asking for reduced motion wrote the href ' + (writes - n) + ' times');
 
   // A hidden tab runs no animation frame, and its icon still follows each
   // event and a dropped connection at once.

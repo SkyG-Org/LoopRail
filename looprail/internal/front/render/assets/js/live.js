@@ -204,9 +204,9 @@
   // ran is whether a run event came, and watched whether one said the run
   // was not done yet, so the page sees it end. playing names what the icon
   // steps through, from when, with the timer that steps it next and when
-  // that is due; still is the reduced-motion query.
+  // that is due.
   var favicon = null, bot = '', ran = false, watched = false;
-  var playing = '', playFrom = 0, playTimer = 0, playDue = 0, still = null;
+  var playing = '', playFrom = 0, playTimer = 0, playDue = 0;
   // PLAYS is how the animated icons step while the tab shows, in frames a
   // second, and the frames a hidden tab steps through at 1 a second, made
   // to read at that rate: the pupil a quarter turn at a time, the bot
@@ -976,12 +976,13 @@
 
   // play is how the tab's icon named name steps, or null when it holds
   // still: running steps while the run goes, waiting only while a request
-  // is open, not while a person has the run paused, and neither with
-  // reduced motion asked. A hidden tab steps through its own frames at 1
-  // a second.
+  // is open, not while a person has the run paused. Both step also when
+  // the system asks for reduced motion: the icon sits outside the page, is
+  // 16 px and moves at most 4 times a second. A hidden tab steps through
+  // its own frames at 1 a second.
   function play(name) {
     var frames = (window.looprailFrames || {})[name], p = PLAYS[name];
-    if (!p || !frames || !frames.length || (name === 'waiting' && !open.size) || (still && still.matches)) return null;
+    if (!p || !frames || !frames.length || (name === 'waiting' && !open.size)) return null;
     if (document.hidden) return { key: name + ' hidden', frames: frames, seq: p.hidden, fps: 1 };
     return { key: name, frames: frames, seq: frames.map(function (f, i) { return i; }), fps: p.fps };
   }
@@ -1152,11 +1153,7 @@
     if (!b) return;
     favicon = document.querySelector('link[rel="icon"]');
     bot = favicon ? favicon.getAttribute('href') || '' : '';
-    // The icon follows a change of reduced motion, and of whether the tab
-    // shows, at once, without a reload.
-    still = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-    if (still && still.addEventListener) still.addEventListener('change', paintIcon);
-    else if (still && still.addListener) still.addListener(paintIcon);
+    // The icon follows a change of whether the tab shows, at once.
     document.addEventListener('visibilitychange', paintIcon);
     pill = b.querySelector('.runstate');
     text = b.querySelector('.runtext');
