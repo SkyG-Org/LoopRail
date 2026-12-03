@@ -1,7 +1,7 @@
 _looprail_dev() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]} sub=${COMP_WORDS[2]} opts
   if [ "$COMP_CWORD" -eq 1 ]; then
-    opts="check hook auto-fix lint test gen run demo branch diff merge worktree ticket pr scope wave followup release fix-main scratch"
+    opts="check hook auto-fix lint test gen run demo branch diff merge worktree ticket pr scope wave followup planned release fix-main scratch"
   elif [ "$COMP_CWORD" -eq 2 ]; then
     case $cmd in
       check) opts="list all conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling looprails nix-build security --staged --json --state" ;;
@@ -19,6 +19,7 @@ _looprail_dev() {
       scope) opts="read print issues link" ;;
       wave) opts="report open close" ;;
       followup) opts="list check items close report" ;;
+      planned) opts="list triage check umbrella closes done" ;;
       release) opts="check docs build publish" ;;
       fix-main) opts="status push report" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
@@ -40,11 +41,13 @@ _looprail_dev() {
       "ticket read") opts="--base --prefix --reuse" ;;
       "pr scrap") opts="--comment" ;;
       "pr open") opts="--base --empty" ;;
-      "pr merge") opts="--close" ;;
+      "pr merge") opts="--close --close-if" ;;
       "merge start"|"merge settle") opts="--remote" ;;
       "scope issues"|"scope link") opts="--title --summary --parent" ;;
       "wave open"|"wave report"|"wave close") opts="--base" ;;
       "followup check"|"followup items"|"followup close"|"followup report") opts="--sha" ;;
+      "planned triage") opts="--checkout --sha" ;;
+      "planned check"|"planned umbrella") opts="--summary" ;;
       "branch start") opts="--base --message" ;;
       diff\ *) opts="--base" ;;
     esac

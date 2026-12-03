@@ -25,9 +25,14 @@ worktrees_root = {
   default = ".worktrees"
 }
 base = {
-  description = "The branch the tickets' pull requests merge into. main lands a ticket when its issue is closed; any other branch, for whose merges GitHub closes no issue, lands it when its issue is closed, which single-ticket does when it merges, or its pull request into that branch is merged.",
+  description = "The branch the tickets' pull requests merge into. main lands a ticket when its issue is closed; any other branch, for whose merges GitHub closes no issue, lands it when its issue is closed, which single-ticket does when it merges unless close is false, or its pull request into that branch is merged.",
   schema = { type = "string", minLength = 1 },
   default = "main"
+}
+close = {
+  description = "Whether each ticket's issue is closed when its pull request merges into another base than main, passed on to single-ticket. false leaves it open, landed by its merged pull request, for a batch whose one pull request into main closes it.",
+  schema = { type = "boolean" },
+  default = true
 }
 wave_issues = {
   description = "The issue of each wave, in wave order, semicolons between them, such as 15;18, which is closed once every ticket of its wave has landed; empty closes no wave issue.",
@@ -77,7 +82,7 @@ schema = { type = "array" }
 kind = "shell"
 description = "Parses the waves into the state's parsed, finds the first wave with an open ticket and turns its open tickets into single-ticket runs."
 run = [
-  '''looprail-dev wave open {{ inputs.waves }} --base {{ inputs.base }} | jq --arg waves {{ inputs.waves }} --arg root {{ inputs.worktrees_root }} --arg base {{ inputs.base }} '
+  '''looprail-dev wave open {{ inputs.waves }} --base {{ inputs.base }} | jq --arg waves {{ inputs.waves }} --arg root {{ inputs.worktrees_root }} --arg base {{ inputs.base }} --argjson close {{ inputs.close }} '
     map(.number) as $open
     | ($waves | split(";") | map(split(",") | map(gsub("[\\s#]"; "") | select(. != "") | tonumber))) as $w
     | if ($w | length) > 50 then error("At most 50 waves, got \($w | length).") else . end
@@ -85,7 +90,7 @@ run = [
     | {
         waves: $w,
         wave: ($i + 1),
-        items: (if $i < 0 then [] else $w[$i] | map(select(IN($open[])) | {issue: ., worktrees_root: $root, base: $base}) end)
+        items: (if $i < 0 then [] else $w[$i] | map(select(IN($open[])) | {issue: ., worktrees_root: $root, base: $base, close: $close}) end)
       }' > $LOOPRAIL_OUTPUTS''',
 ]
 outputs = {
@@ -103,11 +108,12 @@ outputs = {
       type = "array",
       items = {
         type = "object",
-        required = ["issue", "worktrees_root", "base"],
+        required = ["issue", "worktrees_root", "base", "close"],
         properties = {
           issue = { type = "integer" },
           worktrees_root = { type = "string" },
-          base = { type = "string" }
+          base = { type = "string" },
+          close = { type = "boolean" }
         }
       }
     }
@@ -117,7 +123,7 @@ state_update = { set = { parsed = "{{ outputs.waves }}" } }
 
 [[step.single-ticket]]
 kind = "looprail"
-description = "Runs single-ticket on every open ticket of the wave, at the same time."
+description = "Runs single-ticket on every open ticket of the wave, at the same time, each closing its issue when it merges unless close is false."
 needs = ["plan"]
 for_each = "{{ steps.plan.outputs.items }}"
 looprail = ".agents/looprails/single-ticket.toml"

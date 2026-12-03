@@ -4,6 +4,7 @@ def "nu-complete looprail-dev test" [] { [unit affected race all] }
 def "nu-complete looprail-dev gen" [] { [spec pages all] }
 def "nu-complete looprail-dev demo" [] { [home parallel foreach wave state] }
 def "nu-complete looprail-dev check" [] { [all conflicts docs lrp go-format nix-format toml-format toml-lint vet staticcheck tidy parity generated format std mcp acp shell web tooling looprails nix-build security] }
+def "nu-complete looprail-dev close-if" [] { [true false] }
 
 export extern "looprail-dev" []
 export extern "looprail-dev check" [
@@ -105,6 +106,7 @@ export extern "looprail-dev pr open" [
 export extern "looprail-dev pr merge" [
   url: string
   --close: int
+  --close-if: string@"nu-complete looprail-dev close-if"
 ]
 export extern "looprail-dev pr scrap" [
   url: string
@@ -163,6 +165,33 @@ export extern "looprail-dev followup close" [
 ]
 export extern "looprail-dev followup report" [
   --sha: string
+]
+export extern "looprail-dev planned" []
+export extern "looprail-dev planned list" [
+  root?: string
+]
+export extern "looprail-dev planned triage" [
+  root?: string
+  --checkout: string
+  --sha: string
+]
+export extern "looprail-dev planned check" [
+  ...tickets: int
+  --summary: string
+]
+export extern "looprail-dev planned umbrella" [
+  answer: string
+  ...tickets: int
+  --summary: string
+]
+export extern "looprail-dev planned closes" [
+  url: string
+  ...issues: int
+]
+export extern "looprail-dev planned done" [
+  url: string
+  umbrella: int
+  ...tickets: int
 ]
 export extern "looprail-dev release" []
 export extern "looprail-dev release check" [

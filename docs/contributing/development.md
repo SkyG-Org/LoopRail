@@ -22,6 +22,8 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 | `wave open`, `wave close`, `wave report` | `wave-tickets.toml` | Runs single-ticket on every ticket of a wave at once, and starts the next wave only once every ticket before it has landed |
 | `pr open --base`, `pr merge --close`, `wave open --base`, `worktree remove --into` | `single-ticket-wave.toml` | Runs one issue that is too big for one coder as waves of sub-issues, into a `ticket/<issue>/<slug>` branch |
 | `followup list`, `followup check`, `followup items`, `followup close`, `followup report` | `merge-followups.toml` | Merges the open follow-ups on the Looprails: Roadmap project into fewer issues |
+| `planned list`, `planned triage` | `planned-next-simple.toml` | An agent triages each open ticket in the Planned Next (Simple) column against origin/main. One that needs scoping is retitled `[Needs Scoping] <title>` and stays, which later runs skip; one too big for one agent moves to Planned Next (Complex), each with a comment. The ready ones go to ticket-batch |
+| `planned check`, `planned umbrella`, `planned closes`, `planned done`, `pr merge --close-if` | `ticket-batch.toml` | Plans existing tickets into waves whose tickets share no file, asks a person, files one batch issue, and runs the waves into one `ticket/<issue>/<slug>` branch, whose pull request into main closes them all |
 | `fix-main status`, `fix-main push`, `fix-main report` | `ci-fix.toml` | Reads main-checks on main's last commit, and when it failed fixes it and pushes the fix straight to main |
 
 **single-ticket.**
@@ -41,6 +43,7 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 - single-ticket-wave makes the issue's waves sub-issues of it, and runs the tasks into the ticket branch through the same files with a `base`. The draft pull request of that branch is the only one that closes the issue.
 - GitHub closes no issue for a merge into a branch other than main. So `pr open --base` links a task's branch to its issue, for the issue's Development box. `pr merge --close` closes the task issue when its pull request merges into the ticket branch.
 - A task is landed once its issue is closed or its pull request is merged (`wave open --base`). Its worktree goes once it is on that branch (`worktree remove --into`).
+- single-ticket and wave-tickets take a `close` input, true by default. ticket-batch passes false, so `pr merge --close-if false` leaves a ticket's issue open when its pull request merges into the shared branch.
 
 **merge-followups.**
 

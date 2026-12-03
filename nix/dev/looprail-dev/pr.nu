@@ -122,15 +122,18 @@ def link-branch [top: path, issue: int, branch: string, base: string] {
 # --close names the issue to close when the pull request merges into another
 # branch than main, which GitHub closes no issue for: it is closed as
 # completed, with a comment naming the branch and the pull request. 0, the
-# default, closes nothing, and so does a merge into main. A pull request
-# already merged is not merged again, and an issue already closed is left as it
-# is, so a rerun only finishes what is left.
+# default, closes nothing, and so does a merge into main. --close-if false
+# leaves that issue open too, for a change whose issue a later pull request
+# into main closes. A pull request already merged is not merged again, and an
+# issue already closed is left as it is, so a rerun only finishes what is left.
 export def "main pr merge" [
   url: string # the pull request's URL
   --close: int = 0 # the issue to close when the pull request merges into another branch than main
+  --close-if: string = "true" # true closes the issue of --close, false leaves it open
 ] {
   let top = root
   let branch = work-branch $top
+  let closing = issue-to-close $close $close_if
   let pr = ^gh pr view $url --json isDraft,number,state,baseRefName | from json
   if $pr.state != "MERGED" {
     push-branch $top
@@ -151,13 +154,27 @@ export def "main pr merge" [
     git-locked -C $top push --quiet --no-verify origin --delete $ref | ignore
     print $"Deleted ($branch) on origin."
   }
-  if $close != 0 and $pr.baseRefName != "main" {
-    if (^gh issue view $close --json state | from json | get state) == "CLOSED" {
-      print $"#($close) is already closed."
+  if $close != 0 and $closing == 0 and $pr.baseRefName != "main" {
+    print $"#($close) is left open: --close-if is false."
+  }
+  if $closing != 0 and $pr.baseRefName != "main" {
+    if (^gh issue view $closing --json state | from json | get state) == "CLOSED" {
+      print $"#($closing) is already closed."
     } else {
-      ^gh issue close $close --reason completed --comment $"Merged into ($pr.baseRefName) by ($url)."
-      print $"Closed #($close)."
+      ^gh issue close $closing --reason completed --comment $"Merged into ($pr.baseRefName) by ($url)."
+      print $"Closed #($closing)."
     }
+  }
+}
+
+# The issue `pr merge` closes after a merge into another branch than main:
+# CLOSE, or 0, none, when CLOSE_IF is false. Fails, before anything is
+# merged, on a CLOSE_IF other than true or false.
+export def issue-to-close [close: int, close_if: string] {
+  match $close_if {
+    "true" => $close
+    "false" => 0
+    _ => { error make --unspanned { msg: $"--close-if is \"($close_if)\"; give true or false." } }
   }
 }
 

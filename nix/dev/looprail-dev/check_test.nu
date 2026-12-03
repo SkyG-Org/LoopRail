@@ -11,7 +11,7 @@ use diff.nu *
 use autofix.nu *
 use merge.nu *
 use ticket.nu [ticket-of prs-for]
-use pr.nu [body-for-base]
+use pr.nu [body-for-base issue-to-close]
 use worktree.nu *
 use scope.nu [plan-issues link-lists]
 use wave.nu [parse-wave-issues head-tickets ticket-state landed-tickets waves-to-close]
@@ -1014,6 +1014,14 @@ def "test pr open names the issue in the body of a moved pull request the way it
   assert equal (body-for-base "" 7 "ticket/3/x") "Part of #7"
 }
 
+def "test pr merge closes the issue of --close unless --close-if is false" [] {
+  assert equal (issue-to-close 7 "true") 7
+  assert equal (issue-to-close 0 "true") 0
+  assert equal (issue-to-close 7 "false") 0
+  let refused = try { issue-to-close 7 "maybe"; "" } catch {|e| $e.msg }
+  assert str contains $refused "give true or false"
+}
+
 def "test plan-issues files no parent and names the given issue when it nests the waves" [] {
   let plan = {
     title: "Big", summary: "How."
@@ -1334,6 +1342,7 @@ const nested_commands = [
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
   "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close"
   "followup" "followup list" "followup check" "followup items" "followup close" "followup report"
+  "planned" "planned list" "planned triage" "planned check" "planned umbrella" "planned closes" "planned done"
   "release" "release check" "release docs" "release build" "release publish"
   "fix-main" "fix-main status" "fix-main push" "fix-main report" "scratch"
 ]
@@ -1433,6 +1442,7 @@ def main [] {
     { name: "ticket read --reuse starts from the earlier branch and catches it up with the base first", run: { test ticket read --reuse starts from the earlier branch and catches it up with the base first } }
     { name: "ticket pr finds the pull requests of an issue by branch or body, never from a fork", run: { test ticket pr finds the pull requests of an issue by branch or body, never from a fork } }
     { name: "pr open names the issue in the body of a moved pull request the way its new base needs", run: { test pr open names the issue in the body of a moved pull request the way its new base needs } }
+    { name: "pr merge closes the issue of --close unless --close-if is false", run: { test pr merge closes the issue of --close unless --close-if is false } }
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
     { name: "the launcher runs the scripts of the main checkout, the store or LOOPRAIL_DEV_SRC", run: { test the launcher runs the scripts of the main checkout, the store or LOOPRAIL_DEV_SRC } }
   ]

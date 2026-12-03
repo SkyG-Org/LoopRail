@@ -33,7 +33,7 @@ def repo [] {
   $dir
 }
 
-def "test followup-issues keeps the open Follow Up issues of the repo only" [] {
+def "test status-issues keeps the open issues of the repo with the status only" [] {
   let item = {|n, status, repo, type| { status: $status, content: { number: $n, title: $"T($n)", repository: $repo, type: $type } } }
   let items = [
     (do $item 9 "Follow Up" "SkyG-Org/LoopRail" Issue)
@@ -44,8 +44,9 @@ def "test followup-issues keeps the open Follow Up issues of the repo only" [] {
     (do $item 10 "Follow Up" "SkyG-Org/LoopRail" Issue)
     { status: null, content: { type: DraftIssue, title: "draft" } }
   ]
-  assert equal (followup-issues $items [2 4 6 8 9] "SkyG-Org/LoopRail") [{ issue: 2, title: T2 } { issue: 9, title: T9 }]
-  assert equal (followup-issues [] [] "SkyG-Org/LoopRail") []
+  assert equal (status-issues $items [2 4 6 8 9] "SkyG-Org/LoopRail" "Follow Up") [{ issue: 2, title: T2 } { issue: 9, title: T9 }]
+  assert equal (status-issues $items [2 4 6 8 9] "SkyG-Org/LoopRail" "Done") [{ issue: 4, title: T4 }]
+  assert equal (status-issues [] [] "SkyG-Org/LoopRail" "Follow Up") []
 }
 
 def "test group-problems passes valid groups and names every broken rule" [] {
@@ -153,7 +154,7 @@ def "test a detached checkout of origin/main is reused at the new main and remov
 
 def main [] {
   let tests = [
-    { name: "followup-issues keeps the open Follow Up issues of the repo only", run: { test followup-issues keeps the open Follow Up issues of the repo only } }
+    { name: "status-issues keeps the open issues of the repo with the status only", run: { test status-issues keeps the open issues of the repo with the status only } }
     { name: "group-problems passes valid groups and names every broken rule", run: { test group-problems passes valid groups and names every broken rule } }
     { name: "the plan summary and the report name the groups, what they merge and the obsolete issues", run: { test the plan summary and the report name the groups, what they merge and the obsolete issues } }
     { name: "group-item files a needs-scoping issue with the findings linked and no question on duplicates", run: { test group-item files a needs-scoping issue with the findings linked and no question on duplicates } }

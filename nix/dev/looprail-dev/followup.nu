@@ -9,23 +9,32 @@ use worktree.nu [add-detached-worktree]
 export def "main followup" [] { help main followup }
 
 # The Looprails: Roadmap project (https://github.com/orgs/SkyG-Org/projects/15).
-const project_owner = "SkyG-Org"
-const project_number = 15
+export const project_owner = "SkyG-Org"
+export const project_number = 15
 const followup_status = "Follow Up"
 
 # The folder, under the worktrees folder, of the checkout of origin/main the
 # findings are verified against.
 const checkout_name = "followups-main"
 
-# The open issues of REPO whose project Status is Follow Up, as [{"issue",
+# The open issues of REPO whose project Status is STATUS, as [{"issue",
 # "title"}] sorted by number. ITEMS is gh's JSON for the project's items, and
 # OPEN the numbers of the repo's open issues.
-export def followup-issues [items: list, open: list, repo: string] {
+export def status-issues [items: list, open: list, repo: string, status: string] {
   $items | where {|i|
     let c = $i.content? | default {}
     let from = $c.repository? | default "" | str lowercase
-    $i.status? == $followup_status and $c.type? == "Issue" and $from == ($repo | str lowercase) and $c.number? in $open
+    $i.status? == $status and $c.type? == "Issue" and $from == ($repo | str lowercase) and $c.number? in $open
   } | each {|i| { issue: $i.content.number, title: $i.content.title } } | sort-by issue
+}
+
+# The open issues of this repo whose Status on the Looprails: Roadmap project
+# is STATUS, as status-issues gives them, read from GitHub.
+export def project-status-issues [status: string] {
+  let repo = ^gh repo view --json nameWithOwner | from json | get nameWithOwner
+  let items = ^gh project item-list $project_number --owner $project_owner --format json --limit 5000 | from json | get items
+  let open = ^gh issue list --state open --limit 5000 --json number | from json | each {|i| $i.number }
+  status-issues $items $open $repo $status
 }
 
 # List the open follow-ups on the Looprails: Roadmap project, and check out
@@ -39,10 +48,7 @@ export def followup-issues [items: list, open: list, repo: string] {
 export def "main followup list" [
   root: string = ".worktrees" # the folder the checkout of origin/main is made in
 ] {
-  let repo = ^gh repo view --json nameWithOwner | from json | get nameWithOwner
-  let items = ^gh project item-list $project_number --owner $project_owner --format json --limit 5000 | from json | get items
-  let open = ^gh issue list --state open --limit 5000 --json number | from json | each {|i| $i.number }
-  let found = followup-issues $items $open $repo
+  let found = project-status-issues $followup_status
   let path = add-detached-worktree ($root | path join $checkout_name)
   let sha = ^git -C $path rev-parse HEAD | str trim
   print --stderr $"($found | length) open follow-up\(s\); origin/main is at ($sha)."

@@ -24,6 +24,7 @@ _looprail_dev() {
     'scope:scope a task into waves for plan-waves'
     'wave:list, report or close the tickets and waves of wave-tickets'
     'followup:merge the open follow-ups into grouped issues for merge-followups'
+    'planned:triage, plan and land the Planned Next (Simple) tickets for planned-next-simple'
     'release:check, build and publish a release from main for release'
     'fix-main:check the last commit on main and push a fix of its red main-checks for ci-fix'
     'scratch:print the checkout scratch folder for TMPDIR and GOTMPDIR'
@@ -75,7 +76,12 @@ _looprail_dev() {
             _arguments '1:action:(add remove)'
           fi ;;
         ticket) _arguments '1:action:(read pr)' ;;
-        pr) _arguments '1:action:(open merge scrap)' ;;
+        pr)
+          if [[ $words[2] == merge ]]; then
+            _arguments '--close=[the issue to close when the pull request merges into another branch than main]:issue:' '--close-if=[whether to close the issue of --close]:close:(true false)' '1:action:(open merge scrap)'
+          else
+            _arguments '1:action:(open merge scrap)'
+          fi ;;
         scope) _arguments '1:action:(read print issues link)' ;;
         wave) _arguments '1:action:(report open close)' ;;
         release) _arguments '1:action:(check docs build publish)' ;;
@@ -86,6 +92,12 @@ _looprail_dev() {
           else
             _arguments '1:action:(list check items close report)'
           fi ;;
+        planned)
+          case $words[2] in
+            triage) _arguments '--checkout=[the checkout of origin/main the planner reads]:checkout:_files -/' '--sha=[the origin/main commit the tickets were read against]:sha:' '1:action:(list triage check umbrella closes done)' ;;
+            check|umbrella) _arguments '--summary=[how the planner grouped the tickets]:summary:' '1:action:(list triage check umbrella closes done)' ;;
+            *) _arguments '1:action:(list triage check umbrella closes done)' ;;
+          esac ;;
         diff)
           local -a branches
           branches=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes)"})

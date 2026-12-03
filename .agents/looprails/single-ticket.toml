@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "single_ticket"
-description = "Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through a draft pull request opened first, the code loop, a docs sync and a merge with main to its merge, which closes the issue whatever the base, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
+description = "Takes one GitHub issue, on the open pull request it already has when a person chooses to reuse it, after merging the base into it, or else on a new worktree, through a draft pull request opened first, the code loop, a docs sync and a merge with main to its merge, which closes the issue whatever the base unless close is false, files the findings the reviews left as one follow-up, urgent when any are must_fix, then removes the worktree."
 spec_version = "1.0.0"
 
 [config]
@@ -25,9 +25,14 @@ worktrees_root = {
   default = ".worktrees"
 }
 base = {
-  description = "The branch the pull request merges into, which the worktree branches from and merges in again; main unless the change is a task of a ticket branch. The pull request's merge closes the issue into any branch: into main by its closing keyword, into another branch by land.",
+  description = "The branch the pull request merges into, which the worktree branches from and merges in again; main unless the change is a task of a ticket branch. The pull request's merge closes the issue into any branch: into main by its closing keyword, into another branch by land unless close is false.",
   schema = { type = "string", minLength = 1 },
   default = "main"
+}
+close = {
+  description = "Whether land closes the issue when the pull request merges into another branch than main. false leaves it open, for a batch whose one pull request into main closes it; a merge into main closes it by its closing keyword either way.",
+  schema = { type = "boolean" },
+  default = true
 }
 
 [limits.agent.claude-agent-acp]
@@ -359,11 +364,11 @@ max_loops = 3
 
 [[step.land]]
 kind = "shell"
-description = "Pushes the branch, marks the pull request ready, merges it into the base, which closes the issue, and deletes the branch on origin. Into main the pull request's closing keyword closes the issue; into another branch, for whose merges GitHub closes no issue, --close closes it with a comment naming the branch and the pull request."
+description = "Pushes the branch, marks the pull request ready, merges it into the base, which closes the issue, and deletes the branch on origin. Into main the pull request's closing keyword closes the issue; into another branch, for whose merges GitHub closes no issue, --close closes it with a comment naming the branch and the pull request, unless close is false, which leaves it open."
 needs = ["merged"]
 cwd = "{{ steps.ticket.outputs.worktree }}"
 run = [
-  "looprail-dev pr merge {{ steps.pr.outputs.url }} --close {{ inputs.issue }}"
+  "looprail-dev pr merge {{ steps.pr.outputs.url }} --close {{ inputs.issue }} --close-if {{ inputs.close }}"
 ]
 on_fail = "merge-round"
 max_loops = 2

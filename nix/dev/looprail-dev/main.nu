@@ -15,6 +15,7 @@ use pr.nu *
 use scope.nu *
 use wave.nu *
 use followup.nu *
+use planned.nu *
 use release.nu *
 use fixmain.nu *
 use scratch.nu *

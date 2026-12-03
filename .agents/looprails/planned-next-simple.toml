@@ -1,0 +1,227 @@
+# ===============
+# General Data
+# ===============
+#
+# Reads and moves the tickets of the Planned Next (Simple) column of the
+# Looprails: Roadmap project (https://github.com/orgs/SkyG-Org/projects/15),
+# so gh needs the project scope.
+[metadata]
+name = "planned_next_simple"
+description = "Takes every open ticket of the Planned Next (Simple) column of the Looprails: Roadmap project: triages each one against origin/main, retitles those that need scoping [Needs Scoping] and moves those too big for one agent to Planned Next (Complex), each with a comment that says why, then runs ticket-batch on the ready ones, which plans them into waves, runs the waves into one shared branch and lands it on main as one pull request that closes every ticket."
+spec_version = "1.0.0"
+
+[config]
+enable_nix = true
+
+[config.tmpdirs]
+TMPDIR = {}
+GOTMPDIR = {}
+
+[inputs.static]
+worktrees_root = {
+  description = "The folder the worktrees live in, relative to the main checkout.",
+  schema = { type = "string", minLength = 1 },
+  default = ".worktrees"
+}
+
+[limits.agent.claude-agent-acp]
+max_parallel = 8
+
+[limits.agent.codex-acp]
+max_parallel = 8
+
+[limits.agent.grok]
+max_parallel = 8
+
+[limits.shell]
+max_parallel = 4
+
+# ===============
+# Agent Setup
+# ===============
+#
+[agents.ticket-triager]
+lifetime = "item"
+llm = [
+  { provider = "claude", model = "sonnet" },
+  { provider = "grok", model = "grok-4.7" },
+]
+
+[agents.operator]
+lifetime = "run"
+
+[[agents.operator.llm]]
+command = ["cmd", "acp"]
+model = "thinkingmachines/inkling-2-mini"
+
+[operator]
+agent = { name = "operator" }
+
+# ===============
+# Loop State
+# ===============
+#
+[state.tickets]
+description = "The open tickets of the Planned Next (Simple) column the run takes, each with its issue number and title."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["issue", "title"],
+    properties = { issue = { type = "integer" }, title = { type = "string" } }
+  }
+}
+
+[state.verdicts]
+description = "The triage's verdict on each ticket, with its issue number, the verdict and the reason a person reads as an issue comment."
+schema = {
+  type = "array",
+  items = {
+    type = "object",
+    required = ["issue", "verdict", "reason"],
+    properties = {
+      issue = { type = "integer" },
+      verdict = {
+        type = "string",
+        enum = ["ready", "needs-scoping", "too-complex"]
+      },
+      reason = { type = "string" }
+    }
+  }
+}
+
+[state.prs]
+description = "The URL of the pull request ticket-batch merged into main; empty when no ticket was ready."
+schema = { type = "array", items = { type = "string" } }
+
+# ===============
+# Actual Loop
+# ===============
+#
+[[step.list]]
+kind = "shell"
+description = "Lists the open issues whose project Status is Planned Next (Simple) and whose title does not start with [Needs Scoping], keeps them in the state's tickets, and checks out origin/main, freshly fetched, on a detached HEAD under the worktrees folder for the agents to read."
+run = [
+  "looprail-dev planned list {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  items = {
+    description = "The open tickets of the column, each with its issue number and title.",
+    schema = {
+      type = "array",
+      items = {
+        type = "object",
+        required = ["issue", "title"],
+        properties = {
+          issue = { type = "integer" },
+          title = { type = "string" }
+        }
+      }
+    }
+  },
+  worktree = {
+    description = "The path of the detached checkout of origin/main.",
+    schema = { type = "string", minLength = 1 }
+  },
+  main_sha = {
+    description = "The origin/main commit the checkout is at.",
+    schema = { type = "string", minLength = 1 }
+  }
+}
+state_update = { set = { tickets = "{{ outputs.items }}" } }
+
+[[step.triage]]
+kind = "agent"
+description = "The triager reads each ticket with its comments and the code it touches, changing nothing, and rates it ready, needs-scoping or too-complex with a reason, which goes into the state's verdicts."
+needs = ["list"]
+for_each = "{{ steps.list.outputs.items }}"
+cwd = "{{ steps.list.outputs.worktree }}"
+agent = { name = "ticket-triager" }
+brief = "briefs/planned-triage.md"
+outputs = {
+  triage = {
+    description = "The ticket's verdict, with its issue number and a reason a person can read as an issue comment.",
+    schema = {
+      type = "object",
+      required = ["issue", "verdict", "reason"],
+      properties = {
+        issue = { type = "integer" },
+        verdict = {
+          type = "string",
+          enum = ["ready", "needs-scoping", "too-complex"]
+        },
+        reason = { type = "string", minLength = 1 }
+      }
+    }
+  }
+}
+state_update = { append = [{ verdicts = "{{ outputs.triage }}" }] }
+
+[[step.apply-triage]]
+kind = "shell"
+description = "Retitles each needs-scoping ticket [Needs Scoping] <title>, kept in the column with no label, and moves each too-complex one to Planned Next (Complex), each with one comment that says why, skipping what an earlier attempt did, and keeps the ready tickets as the one item ticket-batch takes, or none when no ticket is ready."
+needs = ["triage"]
+run = [
+  "looprail-dev planned triage {{ inputs.worktrees_root }} --checkout {{ steps.list.outputs.worktree }} --sha {{ steps.list.outputs.main_sha }} > $LOOPRAIL_OUTPUTS"
+]
+outputs = {
+  items = {
+    description = "One item with the ready tickets, the triage as Markdown, the worktrees folder and the checkout, which ticket-batch takes as inputs; empty when no ticket is ready.",
+    schema = {
+      type = "array",
+      maxItems = 1,
+      items = {
+        type = "object",
+        required = ["tickets", "triage", "worktrees_root", "checkout"],
+        properties = {
+          tickets = { type = "array", items = { type = "integer" } },
+          triage = { type = "string" },
+          worktrees_root = { type = "string" },
+          checkout = { type = "string" }
+        }
+      }
+    }
+  },
+  summary = {
+    description = "The triage as Markdown: the ready tickets, those retitled as needing scoping and those moved to Planned Next (Complex), each with why.",
+    schema = { type = "string", minLength = 1 }
+  },
+  ready = {
+    description = "How many tickets are ready.",
+    schema = { type = "integer", minimum = 0 }
+  },
+  scoping = {
+    description = "How many tickets need scoping.",
+    schema = { type = "integer", minimum = 0 }
+  },
+  complex = {
+    description = "How many tickets are too complex.",
+    schema = { type = "integer", minimum = 0 }
+  }
+}
+
+[[step.batch]]
+kind = "looprail"
+description = "Runs ticket-batch on the ready tickets, which plans them into waves, asks a person, runs the waves into one shared branch and merges it into main as one pull request that closes every ticket, and keeps that pull request's URL; skipped when no ticket is ready."
+needs = ["apply-triage"]
+for_each = "{{ steps.apply-triage.outputs.items }}"
+looprail = ".agents/looprails/ticket-batch.toml"
+state_update = { append = [{ prs = "{{ outputs.pr }}" }] }
+
+[[step.cleanup]]
+kind = "shell"
+description = "Removes the detached checkout of origin/main."
+needs = ["batch"]
+run = ["looprail-dev worktree remove {{ steps.list.outputs.worktree }}"]
+
+[outputs.triage]
+description = "The triage as Markdown: the ready tickets, those retitled as needing scoping and those moved to Planned Next (Complex), each with why."
+from = "{{ steps.apply-triage.outputs.summary }}"
+
+[outputs.ready]
+description = "How many tickets were ready and went to ticket-batch."
+from = "{{ steps.apply-triage.outputs.ready }}"
+
+[outputs.prs]
+description = "The URL of the pull request that landed the ready tickets on main; empty when none was ready."
+from = "{{ state.prs }}"

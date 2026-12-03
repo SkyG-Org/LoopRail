@@ -20,7 +20,7 @@ looprail-dev worktree remove <path> [--into <ref>]
 looprail-dev ticket read <issue> [root] [--base <branch>] [--prefix <name>] [--reuse <branch>]
 looprail-dev ticket pr <issue>
 looprail-dev pr open <issue> <title> [--base <branch>] [--empty]
-looprail-dev pr merge <url> [--close <issue>]
+looprail-dev pr merge <url> [--close <issue>] [--close-if <true|false>]
 looprail-dev pr scrap <url> [--comment <text>]
 looprail-dev scope read [task] [--issue <n>]
 looprail-dev scope print|issues|link [source] --title <t> --summary <s> [--parent <n>]
@@ -30,6 +30,12 @@ looprail-dev wave close <wave_issues> <waves> [--base <branch>]
 looprail-dev followup list [root]
 looprail-dev followup check|close|report [--sha <sha>]
 looprail-dev followup items <answer> [--sha <sha>]
+looprail-dev planned list [root]
+looprail-dev planned triage [root] [--checkout <path>] [--sha <sha>]
+looprail-dev planned check <tickets...> [--summary <s>]
+looprail-dev planned umbrella <answer> <tickets...> [--summary <s>]
+looprail-dev planned closes <url> <issues...>
+looprail-dev planned done <url> <umbrella> <tickets...>
 looprail-dev release check [since]
 looprail-dev release docs|build
 looprail-dev release publish <version> <dir> <notes>
@@ -81,6 +87,17 @@ single-ticket runs `pr open --empty` right after making the worktree, so the dra
 - `close` closes the follow-ups the new issues merged and those found obsolete.
 - `report` writes the report to `.tmp/merge-followups/` from file-issue.toml's outputs. The `file` step appends them to the run state in item order, and the report matches them to the groups by that order.
 - `worktree remove` removes the detached checkout too.
+
+`planned` holds the steps of `.agents/looprails/planned-next-simple.toml` and `.agents/looprails/ticket-batch.toml`. Each is safe to run again.
+
+- `list` lists the open issues whose Status on the Looprails: Roadmap project is Planned Next (Simple), but those titled `[Needs Scoping]`, and checks out origin/main on a detached HEAD for the agents to read.
+- `triage` applies the triager's verdicts from the run state. It retitles a ticket that needs scoping `[Needs Scoping] <title>` and moves one too complex to Planned Next (Complex), each with one comment, and prints the ready tickets as ticket-batch's one item, or none.
+- `check` checks the planner's waves, every ready ticket in exactly one wave and no two tickets of a wave sharing a file, and prints them as `wave-tickets` takes them.
+- `umbrella` turns them into the batch issue file-issue.toml files once a person answers `run`.
+- `closes` adds a `Closes #<n>` line per ticket to the master pull request's body.
+- `done` comments on each ticket with its link and sets the tickets and the batch issue to Done.
+
+`pr merge --close-if false` leaves the issue of `--close` open, which `single-ticket` passes from its `close` input.
 
 `release` holds the steps of `.agents/looprails/release.toml`. `check` stops a release of a main that did not change, whose date has a release or whose checks are not green. `build` builds the `looprail-release` package and checks its version, and `publish` creates the GitHub release. `docs`, which the release does not run, commits and pushes on main what a docs-sync run by hand changed. "Releasing" in `docs/contributing/development.md` covers it.
 
