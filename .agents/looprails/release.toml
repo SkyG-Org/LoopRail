@@ -98,7 +98,6 @@ outputs = {
 [[step.notes]]
 kind = "agent"
 description = "An agent writes the release notes: the features with links to their docs, then the fixes and small changes tied to their issues."
-needs = ["commit-docs"]
 agent = { name = "release-notes" }
 brief = "briefs/release-notes.md"
 outputs = {
@@ -111,7 +110,6 @@ outputs = {
 [[step.build]]
 kind = "shell"
 description = "Builds the release package at HEAD and reads the version off a binary, failing unless it is a stable version of HEAD whose date has no release."
-needs = ["commit-docs"]
 run = ["looprail-dev release build > $LOOPRAIL_OUTPUTS"]
 outputs = {
   version = {
