@@ -15,7 +15,7 @@ looprail run [flags] [looprail] [inputs-json]
 - Every mode runs the looprail in a background process. With `--std`, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.
 - A new run in `--web` or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. `--yes` skips that; a continued run, `--std` and `--detach` never ask.
 - With `--unattended`, inputs it was not given and a checkpoint with neither `--continue` nor `--fresh` exit 2. It holds for this call only, and looprail status shows where the run stopped.
-- A looprail of an older spec major, or one it runs, gets the offer to update it before any step. `--migrate` updates it unasked; `--std` offers it only with `--offer-migrate`.
+- A looprail of an older spec major, or one it runs, or a same-major file that loads only once moved to the current spec, gets the offer to update it before any step. `--migrate` updates it unasked; `--std` offers it only with `--offer-migrate`.
 
 ## Arguments
 

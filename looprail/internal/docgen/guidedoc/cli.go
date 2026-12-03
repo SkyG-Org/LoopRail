@@ -37,7 +37,7 @@ var seeAlso = map[string][]link{
 	"validate":           {{"Changing a step for one run", "../../guide/run-control.md#changing-a-step-for-one-run"}, {"Load rules", "../../LRPS/rules/README.md"}},
 	"render":             {{"The looprail page", "../../guide/looprail-page.md"}},
 	"doctor":             {{"Checking with doctor", "../../guide/agent-setup.md#checking-with-doctor"}, {"The Nix dev shell", "../../guide/nix-shell.md"}},
-	"migrate":            {{"Updating an older file", "../../guide/running.md#updating-an-older-file"}, {"The migration guide", "../../LRPS/migrations/1.0.0.md"}},
+	"migrate":            {{"Updating an older file", "../../guide/running.md#updating-an-older-file"}, {"Migrating to 1.0.0", "../../LRPS/migrations/1.0.0.md"}, {"Migrating to 1.1.0", "../../LRPS/migrations/1.1.0.md"}},
 	"spec":               {{"The looprail file format", "../../LRPS/README.md"}},
 	"install":            {{"Installing looprail", "../../guide/looprail-install.md"}},
 	"mcp":                {{"From an agent", "../../guide/running.md#from-an-agent"}, {"The MCP server", "../mcp/README.md"}},
