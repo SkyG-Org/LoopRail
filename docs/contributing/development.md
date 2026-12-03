@@ -23,6 +23,7 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 | `pr open --base`, `pr merge --close`, `wave open --base`, `worktree remove --into` | `single-ticket-wave.toml` | Runs one issue that is too big for one coder as waves of sub-issues, into a `ticket/<issue>/<slug>` branch |
 | `followup list`, `followup check`, `followup items`, `followup close`, `followup report` | `merge-followups.toml` | Merges the open follow-ups on the Looprails: Roadmap project into fewer issues |
 | `fix-main status`, `fix-main push`, `fix-main report` | `ci-fix.toml` | Reads main-checks on main's last commit, and when it failed fixes it and pushes the fix straight to main |
+| `decide audit-diff`, `decide audit`, `decide diff`, `decide docs` | `review.toml`, `docs-sync.toml` | Review sorts each finding with the Jev decision model, and docs-sync asks it whether the change makes a doc out of date |
 
 **single-ticket.**
 
@@ -30,7 +31,7 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 - When the issue already has an open pull request, into any branch, it asks a person whether to reuse it.
 - On reuse, merge-main.toml with `resolve` merges the base in and the coder resolves the conflicts. single-ticket then continues on that branch, and moves the pull request to the base.
 - On new, it closes that pull request and deletes its branch, on origin and locally, with its worktree. Then it starts afresh.
-- It files its follow-ups with `file-issue.toml`, which needs only `gh` and `jq` and puts every issue it files on the Looprails: Roadmap project.
+- It files its follow-ups with `file-issue.toml`, which needs only `gh`, `jq` and a key of the Jev decision model, and puts every issue it files on the Looprails: Roadmap project.
 - `worktree add --issue <n> --title <t>` records the issue in the local git config keys `branch.<branch>.issueNumber` and `branch.<branch>.issueTitle`. `worktree remove` drops them with the branch.
 - Every commit `looprail-dev` makes on such a branch reads `(issue-<n>): <title> - <message> (#<n>)`, or `(issue-<n>): <title> (#<n>)` when the message is the title. That covers the work, the docs sync and the pull request's merge commit into the base.
 - A merge of origin/main into the branch keeps git's default message. A branch with no recorded issue keeps the message as given.
@@ -56,6 +57,11 @@ The other `looprail-dev` commands are the steps of the looprails in `.agents/loo
 - Each round is the fixer, then `auto-fix.toml` and `checks.toml`. A failure sends the run back to the fixer, for three rounds at most.
 - `fix-main push` commits and pushes straight to main only when every check passed, the fixer changed something and origin/main is still the commit checked. The push is never forced. It then removes the checkout. Otherwise it pushes nothing and keeps the checkout.
 - `fix-main report` hands back the outcome (`green`, `pending`, `cancelled`, `fixed` or `unfixed`), the commit checked, the CI state, the rounds used and the pushed commit, or why nothing was pushed and what each round tried.
+
+**The Jev decision model.**
+
+- `file-issue.toml` rates an issue's effort, priority and readiness, `review.toml` sorts each finding, and `docs-sync.toml` asks whether a change makes a doc out of date, through the decision model `jev`: TypeSafe, then OpenRouter, then opencode. Set `TYPESAFE_API_KEY`, `OPENROUTER_API_KEY` or `OPENCODE_API_KEY` first; with none, the decision step fails and asks a person.
+- A `ready` or an `ignore` below a confidence of 0.8 counts as Needs Scoping or optional_fix, and so does a finding left unanswered. An answer below 0.1 skips the docs investigator. A diff over 200000 bytes is left out of the audit, and goes to the investigator unasked. These cutoffs are provisional until a replay of past runs calibrates them: the readiness one is in `file-issue.toml`, the others in `nix/dev/looprail-dev/decide.nu`.
 
 **Temp files and diffs.**
 

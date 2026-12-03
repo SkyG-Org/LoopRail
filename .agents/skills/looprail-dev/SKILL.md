@@ -36,6 +36,9 @@ looprail-dev release publish <version> <dir> <notes>
 looprail-dev fix-main status [root]
 looprail-dev fix-main push <worktree> <commit> [url]
 looprail-dev fix-main report
+looprail-dev decide diff|audit-diff <patch>
+FINDING_TITLE=<t> FINDING_BODY=<b> looprail-dev decide audit [--answer <a> --confidence <c>]
+looprail-dev decide docs
 looprail-dev diff [remote/branch] [--base <rev>]
 looprail-dev scratch
 looprail-dev merge start [message] [--remote <ref>]

@@ -1378,6 +1378,7 @@ const nested_commands = [
   "followup" "followup list" "followup check" "followup items" "followup close" "followup report"
   "release" "release check" "release docs" "release build" "release publish"
   "fix-main" "fix-main status" "fix-main push" "fix-main report" "scratch"
+  "decide" "decide diff" "decide audit-diff" "decide audit" "decide docs"
 ]
 
 # The commands looprail-dev had before it was cut down, none of which is left.

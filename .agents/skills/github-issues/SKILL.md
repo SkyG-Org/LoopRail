@@ -54,7 +54,7 @@ The file-issue looprail puts every issue it files on the project, whatever its t
 
 1. Community, when the GitHub login that files it is neither `asosnovsky` nor `hermenix`, compared without regard to case.
 2. Follow Up, for the type `follow-up`.
-3. Needs Scoping, for the type `needs-scoping` or an issue its readiness agent rates not complete enough to implement as written.
-4. Ready for Work, for an issue the agent rates complete: its Summary, Why, Where, Proposal and Acceptance criteria are present and concrete, with no open decision left to a person.
+3. Needs Scoping, for the type `needs-scoping` or an issue the Jev decision model does not rate complete enough to implement as written, with a confidence of at least 0.8.
+4. Ready for Work, for an issue the decision model rates complete: its Summary, Why, Where, Proposal and Acceptance criteria are present and concrete, with no open decision left to a person.
 
 A `needs-scoping` or `follow-up` issue still takes the body headings above, as far as what is known allows. Say in `## Summary` what is not known yet.

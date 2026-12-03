@@ -185,3 +185,15 @@ export extern "looprail-dev fix-main push" [
   url?: string
 ]
 export extern "looprail-dev fix-main report" []
+export extern "looprail-dev decide" []
+export extern "looprail-dev decide diff" [
+  patch: path
+]
+export extern "looprail-dev decide audit-diff" [
+  patch: path
+]
+export extern "looprail-dev decide audit" [
+  --answer: string
+  --confidence: number
+]
+export extern "looprail-dev decide docs" []

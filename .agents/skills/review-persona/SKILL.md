@@ -1,6 +1,6 @@
 ---
 name: review-persona
-description: Use when you run as a step of a looprail that reads a checkout of the Looprail repo and changes nothing in it, such as the reviewer, the audit, the docs investigator, the planner or the release-notes writer. Your brief names this skill. It holds the rules every such step follows.
+description: Use when you run as a step of a looprail that reads a checkout of the Looprail repo and changes nothing in it, such as the reviewer, the docs investigator, the planner or the release-notes writer. Your brief names this skill. It holds the rules every such step follows.
 ---
 
 # A looprail step that only reads
