@@ -19,6 +19,18 @@ Write the body for an agent that has only the issue. Use these headings, in orde
 
 Name the user-visible symptom, how often it occurs and how much code it reaches. Link related issues.
 
+## Type and labels
+
+The issue type says what kind of work it is, and the repo has only three labels:
+
+| Kind | Issue type | Label |
+| --- | --- | --- |
+| A bug | Bug | none |
+| A new feature | Feature | `new-feature` |
+| A chore, a follow-up or work still to scope | Task | `repo-quality` |
+
+An issue about the tests, such as a failed contract test, is labelled `tests` instead. Status and Priority live in the project and the issue fields, never in a label. Never create a label.
+
 ## Always give the full link
 
 Whenever you report an issue to the human, whether a created issue, a related one or a list someone asked you to pull up, give its full link and its state, like `#14 (open) https://github.com/SkyG-Org/Looprail/issues/14`. Never a bare number. For a pull request use `https://github.com/SkyG-Org/Looprail/pull/<N>`. A list of issues is a list of links, one per line.

@@ -8,7 +8,7 @@
 # project (https://github.com/orgs/SkyG-Org/projects/15).
 [metadata]
 name = "file_issue"
-description = "Files one GitHub issue: looks for open duplicates, rates its effort and priority, creates it with its type and area labels and issue type, sets its Priority and Effort issue fields, and puts it on the Looprails: Roadmap project with the Status Community, Follow Up, Needs Scoping or Ready for Work."
+description = "Files one GitHub issue: looks for open duplicates, rates its effort and priority, creates it with its issue type and label, sets its Priority and Effort issue fields, and puts it on the Looprails: Roadmap project with the Status Community, Follow Up, Needs Scoping or Ready for Work."
 spec_version = "1.0.0"
 
 [config]
@@ -27,26 +27,8 @@ body = {
   description = "The issue's body, with the Summary, Why, Where, Proposal and Acceptance criteria sections the github-issues skill gives.",
   schema = { type = "string", minLength = 1 }
 }
-area = {
-  description = "What the issue is about, labelled area: <area>: engine (the run engine and flow), spec (the file format, load rules and LRPs), cli (the looprail command line), web (render and the web pages), mcp (the MCP server), agents (harnesses and providers), install (looprail install and its targets), telemetry, docs (docs only) or repo-quality (this repo's dev tooling, CI, checks and looprails).",
-  schema = {
-    type = "string",
-    enum = [
-      "engine",
-      "spec",
-      "cli",
-      "web",
-      "mcp",
-      "agents",
-      "install",
-      "telemetry",
-      "docs",
-      "repo-quality"
-    ]
-  }
-}
 type = {
-  description = "The kind of issue, which picks its labels and issue type: bug, feature, chore, follow-up (the follow-ups a review left) or needs-scoping (work still to be scoped).",
+  description = "The kind of issue, which picks its issue type and label: bug (the type Bug, no label), feature (the type Feature, labelled new-feature), or chore, follow-up (the follow-ups a review left) or needs-scoping (work still to be scoped), each the type Task, labelled repo-quality.",
   schema = {
     type = "string",
     enum = ["bug", "feature", "chore", "follow-up", "needs-scoping"]
@@ -232,7 +214,7 @@ run = ["echo priority=Urgent >> \"$LOOPRAIL_STATE_UPDATES\""]
 
 [[step.file]]
 kind = "shell"
-description = "Creates the issue with its type's labels and issue type and its area's label, made when the repository lacks it, and the overlapping issues under Related issues."
+description = "Creates the issue with its type's issue type and label, which the repository already has, and the overlapping issues under Related issues."
 needs = [
   "vet",
   "rate-effort",
@@ -246,33 +228,17 @@ run = [
 set -e
 TITLE={{ inputs.title }}
 BODY={{ inputs.body }}
-AREA={{ inputs.area }}
 TYPE={{ inputs.type }}
 RELATED={{ state.related }}
 case "$TYPE" in
-  bug) LABELS=bug ISSUE_TYPE=Bug ;;
-  feature) LABELS=feature ISSUE_TYPE=Feature ;;
-  chore) LABELS=chore ISSUE_TYPE=Task ;;
-  follow-up) LABELS=chore,followup ISSUE_TYPE=Task ;;
-  needs-scoping) LABELS="chore,needs: scoping" ISSUE_TYPE=Task ;;
+  bug) ISSUE_TYPE=Bug LABEL= ;;
+  feature) ISSUE_TYPE=Feature LABEL=new-feature ;;
+  chore|follow-up|needs-scoping) ISSUE_TYPE=Task LABEL=repo-quality ;;
 esac
-case "$AREA" in
-  engine) ABOUT="The run engine and flow" ;;
-  spec) ABOUT="The file format, load rules and LRPs" ;;
-  cli) ABOUT="The looprail command line" ;;
-  web) ABOUT="Render and the web pages" ;;
-  mcp) ABOUT="The MCP server" ;;
-  agents) ABOUT="Harnesses and providers" ;;
-  install) ABOUT="looprail install and its targets" ;;
-  telemetry) ABOUT="Telemetry" ;;
-  docs) ABOUT="Docs only" ;;
-  repo-quality) ABOUT="This repo's dev tooling, CI, checks and looprails" ;;
-esac
-LABEL="area: $AREA"
-has_label() { gh label list --limit 500 --json name --jq '.[].name' | grep -qxF "$LABEL"; }
-has_label || gh label create "$LABEL" --description "$ABOUT" --color 1d76db || has_label
 if [ -n "$RELATED" ]; then BODY=$(printf '%s\n\n## Related issues\n\n%s' "$BODY" "$RELATED"); fi
-URL=$(gh issue create --title "$TITLE" --body "$BODY" --label "$LABELS" --label "$LABEL" --type "$ISSUE_TYPE" | tail -n 1)
+set -- --title "$TITLE" --body "$BODY" --type "$ISSUE_TYPE"
+if [ -n "$LABEL" ]; then set -- "$@" --label "$LABEL"; fi
+URL=$(gh issue create "$@" | tail -n 1)
 jq -n --arg url "$URL" '{url: $url, number: ($url | split("/") | last | tonumber)}' > "$LOOPRAIL_OUTPUTS"
 '''
 ]
