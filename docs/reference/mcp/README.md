@@ -51,7 +51,7 @@ A run waits on a pending request of one of three kinds:
 
 Each tool answers in plain text, but for a status answer. Tools that list the looprails or report capacity, a file's validation or a migration plan add the same as JSON in a second text block. A tool that cannot do what it was asked answers with an error result.
 
-A status answer comes from `get_looprail_status`, `start_looprail`, `resume_looprail`, `cancel_looprail`, `provide_looprail_input` or a looprail's own tool. It is data only, with no text rendering: its first text block is the JSON of its `structuredContent`, which the agent shows the user in the way that suits them. `start_looprail` adds a text block with a hint, and every status answer ends with one more text block:
+A status answer comes from `get_looprail_status`, `start_looprail`, `resume_looprail`, `cancel_looprail`, `provide_looprail_input` or a looprail's own tool. It is data only, with no text rendering, and carries that data once: as its `structuredContent`, or as JSON in its first text block, as the list below says. The agent shows it to the user in the way that suits them. `start_looprail` adds a text block with a hint, and every status answer ends with one more text block:
 
 - The line `looprail-run: <run_id> <state> <done>/<total>`, one per run for a listing, whose shape stays the same for a program to read.
 - For one run, `cursor: <n>`, which `get_looprail_status` takes as `since`.
@@ -61,11 +61,13 @@ A status answer comes from `get_looprail_status`, `start_looprail`, `resume_loop
 - `wait_for` says which change of the run ends a wait, and a wait on one run never ends for another run's change.
 - The guide, `looprail://guide`, gives each in full.
 
-The five status tools declare an `outputSchema`. Their data holds the runs, the cursor, the changes since a cursor, and `next`, the call to make next. Each run has its steps, with their status, times, elapsed time, model, tokens, brief and summaries. It also has its total tokens, changes, outputs, pending requests with the calls that answer them, and machine line.
+The five status tools declare an `outputSchema`, for a client that gets `structuredContent`. Their data holds the runs, the cursor, the changes since a cursor, and `next`, the call to make next. Each run has its steps, with their status, times, elapsed time, model, tokens, brief and summaries. It also has its total tokens, changes, outputs, pending requests with the calls that answer them, and machine line.
 
 - `detail` says how much: `brief`, a `since` answer and a listing that is not `full` give, while the run goes, only the steps that run or failed. `full` adds the last output, the last event, the exit code and the commands that follow the run.
-- Claude Code (client name `claude-code`) gets no `structuredContent` and no `outputSchema` unless it declares the App UI extension, as it shows only `structuredContent` when an answer has it. It gets the data as the JSON block, and the JSON copies of the other tools' text left out. Its status line and hook read the run id from the `looprail-run:` line.
-- A client that asks for a protocol version older than `2025-06-18`, which has no structured content, gets no `structuredContent` and no `outputSchema` either.
+- A client gets the data as `structuredContent` alone, with no JSON text block, so an empty listing has no text block at all. The exceptions follow.
+- Claude Code (client name `claude-code`) and pi (client name `pi`) get no `structuredContent` and no `outputSchema` unless they declare the App UI extension. Claude Code shows only `structuredContent` when an answer has it, and pi shows the model only the text blocks. They get the data as the JSON block, and the JSON copies of the other tools' text left out. Claude Code's status line and hook read the run id from the `looprail-run:` line, and pi's looprail extension reads the runs from the JSON block.
+- A client that asks for a protocol version older than `2025-06-18`, which has no structured content, gets the JSON block, with no `structuredContent` and no `outputSchema`.
+- A client that declares the App UI extension gets both, as the App reads the JSON block.
 
 The last output in a status leaves out colour codes and the harness's debug lines: claude-agent-acp's `[session/...]` timings, and the info logs of ACP, the protocol looprail uses to talk to the harness. A shell step with a `description` gives it as its input.
 
