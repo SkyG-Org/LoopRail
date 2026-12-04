@@ -118,6 +118,7 @@ var commandGroups = []commandGroup{
 		{name: "spec", args: "[page]", summary: "Print the looprail file format", example: "looprail spec kinds/api", details: []string{
 			"With no page, the index, which names every page; with a page, such as kinds/api, that page; with --all, every page as one document.",
 			"A page that does not exist exits 2, naming the pages. --json prints the format as a JSON Schema instead.",
+			"--std prints the JSON Schema of the --std protocol's lines instead, the bytes of looprail-std.schema.json: a definition per event and per reply, and event and reply, which match any of them.",
 			"The MCP tool get_looprail_file_spec serves the same pages.",
 		}},
 	}},

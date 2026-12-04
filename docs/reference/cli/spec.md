@@ -12,20 +12,22 @@ looprail spec [flags] [page]
 
 - With no page, the index, which names every page; with a page, such as kinds/api, that page; with `--all`, every page as one document.
 - A page that does not exist exits 2, naming the pages. `--json` prints the format as a JSON Schema instead.
+- `--std` prints the JSON Schema of the `--std` protocol's lines instead, the bytes of looprail-std.schema.json: a definition per event and per reply, and event and reply, which match any of them.
 - The MCP tool get_looprail_file_spec serves the same pages.
 
 ## Arguments
 
 | Argument | Required | What |
 | --- | --- | --- |
-| `page` | no | A page of the format, such as kinds/api. The index when left out. Not with `--all` or `--json`. |
+| `page` | no | A page of the format, such as kinds/api. The index when left out. Not with `--all`, `--json` or `--std`. |
 
 ## Flags
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
-| `--all` | none | Print every page as one document. | Not with `--json`. |
-| `--json` | none | Print a JSON Schema instead of Markdown. | Not with `--all`. |
+| `--all` | none | Print every page as one document. | Not with `--json` or `--std`. |
+| `--json` | none | Print a JSON Schema instead of Markdown. | Not with `--all` or `--std`. |
+| `--std` | none | Print the JSON Schema of the `--std` protocol's lines instead of the format. | Not with `--json` or `--all`. |
 
 ## Exit codes
 

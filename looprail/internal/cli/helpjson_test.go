@@ -244,6 +244,7 @@ brief = "brief.md"
 	},
 	"spec": {
 		{"the format", func(*testing.T) []string { return []string{"spec", "--json"} }, nil},
+		{"the protocol", func(*testing.T) []string { return []string{"spec", "--std"} }, nil},
 	},
 }
 

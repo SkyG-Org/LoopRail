@@ -6,6 +6,12 @@
 
 A file that fails validation prints its errors on stderr, and stdout gets only the done line, `{"event":"done","exit":2,"end":"failed"}`. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with `stdin is closed`.
 
+[`looprail-std.schema.json`](../../../looprail/looprail-std.schema.json) is the JSON Schema, draft 2020-12, of every line, generated from the same code as these pages. `looprail spec --std` prints it, byte for byte, for the binary you run.
+
+- Its `$defs` hold a definition per event, such as `step_event`, and per reply, such as `answer_reply`, each field with its description.
+- `event` is one of the events, told apart by the `event` field, and `reply` any of the replies, each requiring its key.
+- Every object leaves additional properties open, so a line with a field it does not know still validates. A client generates its types from it, or validates lines in its tests.
+
 Answer a question by its id, or by the step's name when no question with that id is waiting. A line that is not a JSON object, or holds none of `inputs`, `continue`, `answer`, `control` and `operator`, gets `bad input`.
 
 Any reply may carry an `id`, which the `error` event the reply causes repeats as `reply`, so the process that wrote the reply knows its own. A reply appended to a run folder's `replies.jsonl` also carries `from`, which its writer adds and the run ignores.

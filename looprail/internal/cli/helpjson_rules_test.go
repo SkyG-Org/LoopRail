@@ -152,7 +152,7 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 				}
 				return "", ""
 			},
-			messages: map[string]string{"*": "looprail: spec takes one page, --all or --json"},
+			messages: map[string]string{"*": "looprail: spec takes one page, --all, --json or --std"},
 		},
 	}
 }
