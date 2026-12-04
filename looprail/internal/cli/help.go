@@ -45,7 +45,7 @@ var commandGroups = []commandGroup{
 		}},
 		{name: "runs resume", args: "[--web | --tui | --std | --detach] [run]", summary: "Continue a run from its checkpoint", example: "looprail runs resume --tui a-028aac4ddb2f", details: []string{
 			"Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.",
-			"With no mode flag, asks how to follow it as run does. --web, --tui, --std and --detach go to run as they are, and so does --unattended, for this resume only.",
+			"With no mode flag, asks how to follow it as run does. --web, --tui, --std and --detach go to run as they are, and so do --stop-with-parent and --unattended, for this resume only.",
 		}},
 		{name: "status", args: "[--watch | --web] [run folder | run id]", summary: "Show a run's state, or follow it live", example: "looprail status --watch a-028aac4ddb2f", details: []string{
 			"A run id is one looprail runs lists, under --project. Under each step it prints the operator's note on it.",

@@ -14,24 +14,36 @@ import (
 // EnvKillAfter tells a run an MCP server started how long after its server
 // goes away, when it gets SIGTERM or the server is no longer its parent, it
 // kills its own process group if it has not stopped by then.
+// Options.KillAfter tells a runner run --std started with --stop-with-parent
+// the same.
 const EnvKillAfter = "LOOPRAIL_KILL_AFTER"
 
-// Supervised is for a run an MCP server started, which sets EnvKillAfter.
-// Its server may die without stopping it, killed or on a system with no
-// parent-death signal, so the run treats the end of its replies as an
-// interrupt, and once interrupted, by that, SIGTERM or the end of ctx, kills
-// its own process group if it has not stopped within the grace period. stop
-// ends the watch when the run is done. It unsets EnvKillAfter, so the run's
-// steps, and runs they start, never inherit it. The context it returns
-// tells Gone when the end of the replies or SIGTERM said the server went,
-// with the flag ctx already holds, if any.
-// While the run goes it is the only SIGTERM handler, taking it from main's,
-// so it marks the server gone before it cancels the run; once stop is called,
-// SIGTERM has its default action again.
-func Supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill func()) (context.Context, io.Reader, func()) {
+// KillAfter is the grace period EnvKillAfter gives, 0 when it gives none.
+// It unsets EnvKillAfter, so the run's steps, and runs they start, never
+// inherit it.
+func KillAfter() time.Duration {
 	grace, err := time.ParseDuration(os.Getenv(EnvKillAfter))
 	os.Unsetenv(EnvKillAfter)
 	if err != nil || grace <= 0 {
+		return 0
+	}
+	return grace
+}
+
+// Supervised is for a run whose starter may die without stopping it: one an
+// MCP server started, or one run --std --stop-with-parent started. The
+// starter may be killed, or be on a system with no parent-death signal, so
+// the run treats the end of answers as an interrupt, and once interrupted,
+// by that, SIGTERM or the end of ctx, calls kill if it has not stopped
+// within grace. A nil answers is not watched, and the reader it returns is
+// then nil; a grace of 0 watches nothing. stop ends the watch when the run
+// is done. The context it returns tells Gone when the end of answers or
+// SIGTERM said the starter went, with the flag ctx already holds, if any.
+// While the run goes it is the only SIGTERM handler, taking it from main's,
+// so it marks the starter gone before it cancels the run; once stop is
+// called, SIGTERM has its default action again.
+func Supervised(ctx context.Context, grace time.Duration, answers io.Reader, stderr io.Writer, kill func()) (context.Context, io.Reader, func()) {
+	if grace <= 0 {
 		return ctx, answers, func() {}
 	}
 	ctx, gone := withGone(ctx)
@@ -63,7 +75,10 @@ func Supervised(ctx context.Context, answers io.Reader, stderr io.Writer, kill f
 		case <-done:
 		}
 	}()
-	return ctx, &cancelOnEnd{r: answers, cancel: cancel, gone: gone}, func() {
+	if answers != nil {
+		answers = &cancelOnEnd{r: answers, cancel: cancel, gone: gone}
+	}
+	return ctx, answers, func() {
 		signal.Stop(term)
 		close(done)
 		cancel()

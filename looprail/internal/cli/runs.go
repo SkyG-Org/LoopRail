@@ -234,6 +234,8 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	detach := fs.Bool("detach", false, "continue the run in the background, print its run id and return, as run --detach does")
 	force := fs.Bool("force", false, "go on even if the looprail, a brief or the inputs changed")
 	unattended := fs.Bool("unattended", false, "nobody watches the run, as run --unattended says; it holds for this resume only")
+	var stopWithParent time.Duration
+	fs.Var((*graceFlag)(&stopWithParent), "stop-with-parent", "with --std, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped `grace` after, as run --stop-with-parent does: "+defaultGrace.String()+" for the flag alone, or one above 0 after =, such as =30s")
 	var redo []string
 	fs.Func("redo", "run `step` and everything downstream of it again (repeatable)", func(s string) error {
 		redo = append(redo, s)
@@ -242,7 +244,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	pos, err := parseFlags(fs, args)
 	if err != nil || len(pos) > 1 {
 		if err == nil {
-			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web [--addr a] | --tui | --std | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]")
+			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web [--addr a] | --tui | --std [--stop-with-parent[=grace]] | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]")
 		}
 		return 2
 	}
@@ -252,6 +254,10 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	}
 	if *addr != "" && !*web {
 		fmt.Fprintln(stderr, "looprail: --addr goes with --web")
+		return 2
+	}
+	if stopWithParent > 0 && !*std {
+		fmt.Fprintln(stderr, "looprail: --stop-with-parent goes with --std")
 		return 2
 	}
 	project, err := filepath.Abs(*dir)
@@ -315,6 +321,9 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	}
 	if *addr != "" {
 		runArgs = append(runArgs, "--addr", *addr)
+	}
+	if stopWithParent > 0 {
+		runArgs = append(runArgs, "--stop-with-parent="+stopWithParent.String())
 	}
 	for _, s := range redo {
 		runArgs = append(runArgs, "--redo", s)

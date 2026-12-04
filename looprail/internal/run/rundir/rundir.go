@@ -104,6 +104,8 @@ type Record struct {
 	asked int
 	// closed is set once Finish closed the record.
 	closed bool
+	// abandoned is set once Abandon wrote the record's last state.json.
+	abandoned bool
 	// open holds the id of each step's and item's open question, and ids
 	// the id of its latest question, open or not, by questionKey.
 	open map[string]string
@@ -545,7 +547,32 @@ func (r *Record) Finish(exit int, end string) error {
 	return r.err
 }
 
+// Abandon is for a process about to be killed with its run still going: it
+// records the exit code and how the run ended, as Ended does, unless the
+// run already recorded its end, and writes no state.json after that, so
+// the record never shows a run with no end. It leaves the log and RunLock
+// to the process's death.
+func (r *Record) Abandon(exit int, end string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.abandoned || r.closed {
+		return nil
+	}
+	if r.st.Finished == nil {
+		r.ended(exit, end)
+	}
+	if op := r.st.Operator; op != nil && op.State == OperatorRunning {
+		op.State = OperatorStopped
+	}
+	err := r.write()
+	r.abandoned = true
+	return err
+}
+
 func (r *Record) write() error {
+	if r.abandoned {
+		return nil
+	}
 	r.lmu.Lock()
 	if r.limits != nil {
 		r.st.Limits = r.limits

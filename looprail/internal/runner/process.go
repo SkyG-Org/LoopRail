@@ -300,9 +300,12 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 	}
 	looprail := io.Reader(strings.NewReader(""))
 	var answers io.Reader = r.replies
-	// The parent's watch comes first, so a run its server left is killed
+	// The parent's watch comes first, so a run its starter left is killed
 	// after the grace period too, as Supervised kills one it interrupts.
 	ctx, gone := r.watchParent(ctx, opts.Parent)
+	// The end of the caller's stdin interrupts a supervised run, but for the
+	// looprail on stdin, which uses stdin up.
+	var ends io.Reader
 	if FromStdin(opts.Path) {
 		r.replies.end()
 	} else {
@@ -311,9 +314,12 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 				r.left.Store(true)
 			}
 		}()
-		var stop func()
-		ctx, answers, stop = Supervised(ctx, answers, stderr, KillOwnGroup)
-		defer stop()
+		ends = answers
+	}
+	ctx, ends, stop := Supervised(ctx, cmp.Or(KillAfter(), opts.KillAfter), ends, stderr, r.kill)
+	defer stop()
+	if ends != nil {
+		answers = ends
 	}
 	// The notifier reads the event lines as they are written, so it is one
 	// per run, sees no replay, and goes on whoever is attached.
@@ -323,12 +329,14 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 	// An attached front end follows the run, its controls and its operator
 	// through the run, operator_work and operator_turn events.
 	front := std.New(answers, eventsOut{w: r.events, notifier: notifier}, std.WithRunEvents())
+	r.setFront(front)
 	out := &switched{w: stderr}
 	opts.claim = r.claim
-	opts.opened = func(dir string, log *logs.Log) {
+	opts.opened = func(dir string, rec *rundir.Record) {
 		r.opened(dir, out)
-		out.toLog(log)
-		nlog.open(log)
+		r.setRecord(rec)
+		out.toLog(rec.Log())
+		nlog.open(rec.Log())
 	}
 	opts.closed = func() {
 		nlog.close()
@@ -339,7 +347,7 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 	if s, ok := any(front).(stopper); ok && ran.Stopped(ctx) {
 		s.Stopped(ResumeCommand(ran))
 	}
-	front.Done(code, end, ran.Outputs)
+	r.done(func() { front.Done(code, end, ran.Outputs) })
 	notifier.Close()
 	r.close()
 	if gone() {
@@ -362,6 +370,86 @@ type runnerState struct {
 	// left is set when the runner's stdin ended with no endMsg: the process
 	// that started it is gone, whoever its parent is now.
 	left atomic.Bool
+
+	// emu guards the run's end: the front end the done event goes to, the
+	// record once it is open, and whether the done event went.
+	emu   sync.Mutex
+	front *std.Std
+	rec   *rundir.Record
+	ended bool
+}
+
+// killedExit is the exit code the done event and the record of a run the
+// runner killed say.
+const killedExit = 1
+
+func (r *runnerState) setFront(front *std.Std) {
+	r.emu.Lock()
+	defer r.emu.Unlock()
+	r.front = front
+}
+
+func (r *runnerState) setRecord(rec *rundir.Record) {
+	r.emu.Lock()
+	defer r.emu.Unlock()
+	r.rec = rec
+}
+
+// done sends the done event with send, unless kill sent one.
+func (r *runnerState) done(send func()) {
+	r.emu.Lock()
+	defer r.emu.Unlock()
+	if !r.ended {
+		r.ended = true
+		send()
+	}
+}
+
+// killEndWithin is how long kill waits for the run's end to be written
+// before it kills the runner's process group anyway.
+const killEndWithin = time.Second
+
+// kill is for a run that did not stop within its grace period once it was
+// interrupted. It writes the run's end with end, waiting at most
+// killEndWithin so a stuck step holding a lock end needs cannot keep the
+// group alive, then kills the runner's process group.
+func (r *runnerState) kill() {
+	r.endWithin(killEndWithin)
+	KillOwnGroup()
+}
+
+// endWithin runs end and waits for it at most d. It says whether end
+// finished.
+func (r *runnerState) endWithin(d time.Duration) bool {
+	finished := make(chan struct{})
+	go func() {
+		r.end()
+		close(finished)
+	}()
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-finished:
+		return true
+	case <-t.C:
+		return false
+	}
+}
+
+// end records the run's end as interrupted, then sends the done event,
+// unless the run did either already, and writes no event after it, so the
+// run folder never shows a run with no end. It keeps emu, since the process
+// exits next.
+func (r *runnerState) end() {
+	r.emu.Lock()
+	if r.rec != nil {
+		r.rec.Abandon(killedExit, rundir.EndInterrupted)
+	}
+	if !r.ended && r.front != nil {
+		r.ended = true
+		r.front.Done(killedExit, rundir.EndInterrupted, nil)
+	}
+	r.events.Close()
 }
 
 func open(start string) (*runnerState, error) {

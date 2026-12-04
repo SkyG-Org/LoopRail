@@ -133,6 +133,39 @@ func TestFinishRecordsHowTheRunEnded(t *testing.T) {
 	}
 }
 
+// A record abandoned while its run goes says how the run ended, and a
+// step's change after that writes nothing over it; one that already
+// recorded its end keeps it.
+func TestAbandonEndsTheRecordForGood(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rec.Finish(1, EndInterrupted)
+	if err := rec.Abandon(1, EndInterrupted); err != nil {
+		t.Fatal(err)
+	}
+	rec.Changed(engine.Event{Step: "a"}, []engine.StepState{{Name: "a", Kind: "shell", Status: engine.Running}})
+	if st, err := Read(dir); err != nil || st.End != EndInterrupted || st.Exit == nil || *st.Exit != 1 || st.Finished == nil || len(st.Steps) != 0 {
+		t.Errorf("abandoned record %+v, %v", st, err)
+	}
+
+	ended := t.TempDir()
+	other, err := Open(ended, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Finish(0, EndPassed)
+	other.Ended(0, EndPassed)
+	if err := other.Abandon(1, EndInterrupted); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := Read(ended); err != nil || st.End != EndPassed || st.Exit == nil || *st.Exit != 0 {
+		t.Errorf("a record that had its end, abandoned: %+v, %v", st, err)
+	}
+}
+
 func TestOpenKeepsThePreviousRecord(t *testing.T) {
 	dir := t.TempDir()
 	first := time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC)

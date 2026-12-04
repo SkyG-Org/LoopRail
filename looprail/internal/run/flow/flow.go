@@ -162,9 +162,9 @@ type Config struct {
 	// Gone says whether the server that started the run went away, so the
 	// run ended interrupted. Nil never says so.
 	Gone func() bool
-	// Opened, when set, is called once the run's record is open, with its
-	// log, before the run writes anything to Output.
-	Opened func(*logs.Log)
+	// Opened, when set, is called once the run's record is open, with the
+	// record, before the run writes anything to Output.
+	Opened func(*rundir.Record)
 	// Unattended has the run ask nobody: each question goes in the run's
 	// log, the first also in its record's NeedsPerson, and no front end is
 	// asked it. engine.NobodyError answers it. A looprail step's run
@@ -357,7 +357,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 		rec.Log().Observe(ro.Record)
 	}
 	if cfg.Opened != nil {
-		cfg.Opened(rec.Log())
+		cfg.Opened(rec)
 	}
 	fmt.Fprintf(cfg.Output, "looprail: run folder %s\n", cfg.Dir)
 	if !cfg.child {

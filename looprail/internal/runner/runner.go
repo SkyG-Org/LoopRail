@@ -17,11 +17,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
@@ -72,12 +72,18 @@ type Options struct {
 	// starts the runner resolved it: the runner reads no configuration of
 	// its own.
 	Notify notify.Settings `json:"notify"`
+	// KillAfter, when set, has the runner stop the run when the process
+	// that started it goes away, or when its stdin ends, and kill its own
+	// process group if the run has not stopped that long after, as
+	// EnvKillAfter does for a run an MCP server started: run --std
+	// --stop-with-parent.
+	KillAfter time.Duration `json:"kill_after,omitempty"`
 
 	// claim takes the run folder once runFile knows it, opened hears that
 	// the run's record is open, and closed that flow is done with it. The
 	// runner process sets them.
 	claim  func(dir string) error
-	opened func(dir string, log *logs.Log)
+	opened func(dir string, rec *rundir.Record)
 	closed func()
 }
 
@@ -345,9 +351,9 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		c.SetControl(ctl.do)
 		defer c.SetControl(nil)
 	}
-	var opened func(*logs.Log)
+	var opened func(*rundir.Record)
 	if opts.opened != nil {
-		opened = func(log *logs.Log) { opts.opened(dir, log) }
+		opened = func(rec *rundir.Record) { opts.opened(dir, rec) }
 	}
 	resume := ""
 	if opts.Unattended {

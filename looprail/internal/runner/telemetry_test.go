@@ -40,9 +40,8 @@ func TestRunOutcome(t *testing.T) {
 	ran := []engine.StepState{{Name: "a", Kind: "shell", Status: engine.Failed}}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	t.Setenv(EnvKillAfter, "1h")
 	r, w := io.Pipe()
-	gone, answers, stop := Supervised(context.Background(), r, io.Discard, func() {})
+	gone, answers, stop := Supervised(context.Background(), time.Hour, r, io.Discard, func() {})
 	defer stop()
 	w.Close()
 	io.Copy(io.Discard, answers)
