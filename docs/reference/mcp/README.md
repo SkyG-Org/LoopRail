@@ -56,7 +56,7 @@ A status answer comes from `get_looprail_status`, `start_looprail`, `resume_loop
 - The line `looprail-run: <run_id> <state> <done>/<total>`, one per run for a listing, whose shape stays the same for a program to read.
 - For one run, `cursor: <n>`, which `get_looprail_status` takes as `since`.
 
-`get_looprail_status` and the tools that answer with a status take `detail`: `brief`, `normal` or `full`, the default for one run. Without `run_id` the listing defaults to one line per run, filtered by `state` and `limit`.
+`get_looprail_status` and the tools that answer with a status take `detail`: `brief`, `normal` or `full`, the default for one run. Without `run_id` the listing gives each run in short: its state, counts, the steps that run or failed and what it waits for, filtered by `state` and `limit`.
 
 - `wait_for` says which change of the run ends a wait, and a wait on one run never ends for another run's change.
 - The guide, `looprail://guide`, gives each in full.
