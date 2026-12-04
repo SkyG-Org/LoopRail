@@ -22,7 +22,7 @@ _looprail_dev() {
       planned) opts="list triage check done" ;;
       release) opts="check docs build publish" ;;
       fix-main) opts="status push report" ;;
-      decide) opts="diff audit-diff audit docs" ;;
+      decide) opts="diff review-diff audit-slice audit docs" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
     esac
   else

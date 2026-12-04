@@ -207,8 +207,12 @@ export extern "looprail-dev decide" []
 export extern "looprail-dev decide diff" [
   patch: path
 ]
-export extern "looprail-dev decide audit-diff" [
+export extern "looprail-dev decide review-diff" [
   patch: path
+]
+export extern "looprail-dev decide audit-slice" [
+  patch: path
+  ...files: string
 ]
 export extern "looprail-dev decide audit" [
   --answer: string

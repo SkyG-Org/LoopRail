@@ -4,7 +4,7 @@
 #
 [metadata]
 name = "Review Loop"
-description = "Reviews the worktree's change since base once, has the jev decision model sort each finding into must_fix, optional_fix or ignore, and hands back the must_fix and optional_fix ones."
+description = "Reviews the worktree's change since base once, has the jev decision model sort each finding, from the part of the diff for the files it lists, into must_fix, optional_fix or ignore, and hands back the must_fix and optional_fix ones, with any it left unanswered in must_fix."
 spec_version = "1.1.0"
 
 [config]
@@ -97,7 +97,7 @@ model = "jev-1.14"
 # ===============
 #
 [state.must_fix]
-description = "The findings sorted into must_fix, each with a title and a body."
+description = "The findings sorted into must_fix, each with a title and a body: those the decision model calls must_fix, and those it left unanswered."
 schema = {
   type = "array",
   items = {
@@ -111,7 +111,7 @@ schema = {
 }
 
 [state.optional_fix]
-description = "The findings sorted into optional_fix, each with a title and a body: those the decision model calls optional_fix, its ignores below the confidence cutoff, and those it left unanswered."
+description = "The findings sorted into optional_fix, each with a title and a body: those the decision model calls optional_fix, and its ignores below the confidence cutoff."
 schema = {
   type = "array",
   items = {
@@ -130,20 +130,20 @@ schema = {
 #
 [[step.diff]]
 kind = "shell"
-description = "Writes the worktree's change since base, or since it left main with no base, committed or not, as one diff, and the audit's copy of it, made once for every finding."
+description = "Writes the worktree's change since base, or since it left main with no base, committed or not, as one diff, and saves it in the run folder for slice to cut each finding's part from."
 cwd = "{{ inputs.worktree }}"
 run = [
   "looprail-dev diff {{ inputs.remote }} --base {{ inputs.base }} > \"$LOOPRAIL_OUTPUTS.patch\"",
-  "looprail-dev decide audit-diff \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
+  "looprail-dev decide review-diff \"$LOOPRAIL_OUTPUTS.patch\" > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {
   diff = {
     description = "The diff of the worktree against base, or against the commit where it left main with no base.",
     schema = { type = "string" }
   },
-  audit_diff = {
-    description = "The diff for the audit's decision model, or a line saying it is over the diff size limit and left out.",
-    schema = { type = "string" }
+  patch = {
+    description = "The path of the file in the run folder that holds the diff.",
+    schema = { type = "string", minLength = 1 }
   }
 }
 
@@ -160,27 +160,45 @@ outputs = {
     schema = { type = "boolean" }
   },
   findings = {
-    description = "The problems the review found, each with a title and a body; empty when clean.",
+    description = "The problems the review found, each with a title, a body and the repo-relative paths of the files it concerns, which may be empty; empty when clean.",
     schema = {
       type = "array",
       items = {
         type = "object",
-        required = ["title", "body"],
+        required = ["title", "body", "files"],
         properties = {
           title = { type = "string", minLength = 1 },
-          body = { type = "string", minLength = 1 }
+          body = { type = "string", minLength = 1 },
+          files = { type = "array", items = { type = "string" } }
         }
       }
     }
   }
 }
 
-[[step.audit]]
-kind = "decision-model"
-description = "The decision model sorts each of the review's findings into must_fix, optional_fix or ignore; skipped when the review is clean."
+[[step.slice]]
+kind = "shell"
+description = "Cuts the diff the audit sees for each finding: the parts of the files it lists, without generated files, or the whole diff without them when it lists none the diff changes or its part is too big, or a line saying the diff is left out when the audit's state would be over the decision model's size limit; skipped when the review is clean."
 needs = ["diff", "review"]
 when = "{{ steps.review.outputs.clean == false }}"
 for_each = "{{ steps.review.outputs.findings }}"
+cwd = "{{ inputs.worktree }}"
+run = [
+  "FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} AUDIT_TASK={{ inputs.task }} AUDIT_DECISIONS={{ inputs.decisions }} looprail-dev decide audit-slice {{ steps.diff.outputs.patch }} -- {{ each.files }} > \"$LOOPRAIL_OUTPUTS\""
+]
+outputs = {
+  audit_diff = {
+    description = "The diff the audit sees for the finding, or a line saying it is left out.",
+    schema = { type = "string" }
+  }
+}
+
+[[step.audit]]
+kind = "decision-model"
+description = "The decision model sorts each of the review's findings into must_fix, optional_fix or ignore, from its part of the diff; skipped when the review is clean."
+needs = ["review", "slice"]
+when = "{{ steps.review.outputs.clean == false }}"
+for_each = "{{ steps.slice.outputs }}"
 decision-model = { name = "jev" }
 state = """
 The task the change implements, which is what the change is for; empty means no task was given:
@@ -195,16 +213,20 @@ What a person decided on what the coder stopped on, each a question and the deci
 {{ inputs.decisions }}
 </decisions>
 
-The review finding to sort, with its title and body:
+The review finding to sort, with its title, its body and the files it concerns:
 
 <finding>
-{{ each }}
+{{ each.title }}
+
+{{ each.body }}
+
+Files: {{ each.files }}
 </finding>
 
-The change, as a diff:
+The part of the change's diff for the files the finding concerns, without generated files; or the whole diff without them, when the finding names no file the diff changes; or a line saying the diff is left out:
 
 <diff>
-{{ steps.diff.outputs.audit_diff }}
+{{ each.audit_diff }}
 </diff>
 """
 
@@ -271,7 +293,7 @@ state_update = {
 
 [[step.unanswered]]
 kind = "shell"
-description = "Puts each finding the decision model left unanswered, as when a person skipped the audit's failure, in optional_fix, so every finding ends up in exactly one list; skipped on a clean review."
+description = "Puts each finding the decision model left unanswered, as when a person skipped the audit's failure, in must_fix and logs it, so no finding is lost; skipped on a clean review."
 needs = ["audit"]
 for_each = "{{ steps.audit.outputs }}"
 when = "{{ steps.review.outputs.clean == false && each.audit != 'must_fix' && each.audit != 'optional_fix' && each.audit != 'ignore' }}"
@@ -279,7 +301,7 @@ run = [
   "FINDING_TITLE={{ each.title }} FINDING_BODY={{ each.body }} looprail-dev decide audit > \"$LOOPRAIL_OUTPUTS\""
 ]
 outputs = {
-  optional_fix = {
+  must_fix = {
     description = "The finding.",
     schema = {
       type = "array",
@@ -292,12 +314,16 @@ outputs = {
         }
       }
     }
+  },
+  optional_fix = {
+    description = "Always empty: an unanswered finding is must_fix.",
+    schema = { type = "array", maxItems = 0 }
   }
 }
-state_update = { append = [{ optional_fix = "{{ outputs.optional_fix }}" }] }
+state_update = { append = [{ must_fix = "{{ outputs.must_fix }}" }] }
 
 [outputs.must_fix]
-description = "The findings the audit sorted into must_fix, each with a title and a body; empty when there are none."
+description = "The findings the audit sorted into must_fix, and those it left unanswered, each with a title and a body; empty when there are none."
 from = "{{ state.must_fix }}"
 
 [outputs.optional_fix]

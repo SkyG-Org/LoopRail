@@ -87,7 +87,7 @@ _looprail_dev() {
         wave) _arguments '1:action:(report open close)' ;;
         release) _arguments '1:action:(check docs build publish)' ;;
         fix-main) _arguments '1:action:(status push report)' ;;
-        decide) _arguments '1:action:(diff audit-diff audit docs)' ;;
+        decide) _arguments '1:action:(diff review-diff audit-slice audit docs)' ;;
         followup)
           if [[ $words[2] == (check|items|close|report) ]]; then
             _arguments '--sha=[the origin/main commit the findings were verified against]:sha:' '1:action:(list check items close report)'

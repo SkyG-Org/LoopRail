@@ -4,6 +4,8 @@
 use std/assert
 use decide.nu *
 
+const looprail_dev = path self | path dirname
+
 def finding [n: int, audit: any, confidence: any] {
   { title: $"F($n)", body: $"Body ($n) with \"quotes\"\nand a newline.", audit: $audit, audit_confidence: $confidence }
 }
@@ -30,7 +32,8 @@ def "test the three lists partition the findings" [] {
   let sorted = audit-sort $entries
   let all = $sorted.must_fix ++ $sorted.optional_fix ++ $sorted.ignore | get title | sort
   assert equal $all ($entries | get title | sort) "every finding is in exactly one list"
-  assert equal ($sorted.optional_fix | get title) [F2 F4 F5 F6] "an entry with no answer is optional_fix"
+  assert equal ($sorted.optional_fix | get title) [F2 F4]
+  assert equal ($sorted.must_fix | get title) [F1 F5 F6] "an entry with no answer is must_fix"
   assert equal (audit-sort []) { must_fix: [], optional_fix: [], ignore: [] }
 }
 
@@ -40,20 +43,70 @@ def "test decide audit prints one finding in must_fix, optional_fix or neither" 
     assert equal (main decide audit --answer must_fix --confidence 0.1 | from json) { must_fix: $item, optional_fix: [] }
     assert equal (main decide audit --answer ignore --confidence 0.9 | from json) { must_fix: [], optional_fix: [] } "an ignore at or above the cutoff is in neither"
     assert equal (main decide audit --answer ignore --confidence 0.5 | from json) { must_fix: [], optional_fix: $item }
-    assert equal (main decide audit | from json) { must_fix: [], optional_fix: $item } "a finding with no answer is optional_fix"
+    assert equal (main decide audit | from json) { must_fix: $item, optional_fix: [] } "a finding with no answer is must_fix"
+    let logged = ^$nu.current-exe --no-config-file ($looprail_dev | path join main.nu) decide audit | complete
+    assert str contains $logged.stderr "Unanswered" "an unanswered finding is logged"
   }
   let refused = try { with-env { FINDING_TITLE: "", FINDING_BODY: "b" } { main decide audit --answer ignore }; "" } catch {|e| $e.msg }
   assert str contains $refused "FINDING_TITLE"
 }
 
-def "test a diff at the limit fits and one over it is left out of the audit" [] {
+def "test the limit is 80 KB and a diff at it fits" [] {
+  assert equal $diff_limit 80000 "up to 80 KB passed in run planned-next-simple-9077b16467f5, and 102 KB and above failed"
   let at = "a" | fill --width $diff_limit --character "a"
-  let over = $at + "é"
   assert (diff-fits $at)
-  assert not (diff-fits $over)
-  assert equal (audit-diff $at) $at
-  assert str contains (audit-diff $over) "left out"
-  assert str contains (audit-diff $over) $"($diff_limit + 2) bytes" "the size counts bytes, not characters"
+  assert not (diff-fits ($at | str substring 1.. | $in + "é")) "the size counts bytes, not characters"
+}
+
+# One file's section of a diff, whose added line is BODY.
+def section [path: string, body: string] {
+  $"diff --git a/($path) b/($path)\nindex 1111111..2222222 100644\n--- a/($path)\n+++ b/($path)\n@@ -1 +1 @@\n-old\n+($body)\n"
+}
+
+const generated = [{ path: "docs/LRPS/", source: "s" } { path: "looprail/looprail.schema.json", source: "s" }]
+
+def "test the audit slice holds only the listed files and never a generated one" [] {
+  let a = section "nix/a.nu" "a"
+  let b = section "nix/b.nu" "b"
+  let gen = section "docs/LRPS/steps.md" "g"
+  let schema = section "looprail/looprail.schema.json" "s"
+  let diff = $a + $gen + $b + $schema
+  assert equal (diff-sections $diff | get paths) [[nix/a.nu] [docs/LRPS/steps.md] [nix/b.nu] [looprail/looprail.schema.json]]
+  assert equal (audit-slice $diff [nix/b.nu] 0 $generated) { diff: $b, form: slice }
+  assert equal (audit-slice $diff [./nix/b.nu nix/a.nu] 0 $generated) { diff: ($a + $b), form: slice } "sections keep the diff's order"
+  assert equal (audit-slice $diff [nix/] 0 $generated) { diff: ($a + $b), form: slice } "a folder holds its files"
+  assert equal (audit-slice $diff [docs/LRPS/steps.md nix/a.nu] 0 $generated) { diff: $a, form: slice } "a generated file is left out even when listed"
+  let renamed = "diff --git a/old.go b/new.go\nsimilarity index 90%\nrename from old.go\nrename to new.go\n"
+  assert equal (audit-slice ($renamed + $a) [old.go] 0 $generated | get diff) $renamed "a rename matches its old path"
+}
+
+def "test the audit falls back to the whole diff, then to leaving it out" [] {
+  let a = section "nix/a.nu" "a"
+  let b = section "nix/b.nu" "b"
+  let gen = section "docs/LRPS/steps.md" "g"
+  let diff = $a + $gen + $b
+  let whole = $a + $b
+  assert equal (audit-slice $diff [] 0 $generated) { diff: $whole, form: whole } "no files listed"
+  assert equal (audit-slice $diff [other.go docs/LRPS/steps.md] 0 $generated) { diff: $whole, form: whole } "no listed file the diff changes, other than generated ones"
+
+
+  # OTHERS, the rest of the state, leaves room for the slice of a and b but
+  # not for the whole diff, which holds big too.
+  let size = {|t| $t | encode utf-8 | bytes length }
+  let big = section "nix/big.nu" ("x" | fill --width 4000 --character "x")
+  let diff = $a + $big + $b
+  let room = $diff_limit - $audit_state_overhead
+  let others = $room - (do $size ($a + $b))
+  assert equal (audit-slice $diff [nix/a.nu nix/b.nu] $others $generated) { diff: ($a + $b), form: slice } "a slice that fits is sent though the whole diff would not fit"
+  let over = audit-slice $diff [nix/big.nu] $others $generated
+  assert equal $over.form left_out "a slice over the limit falls back past a whole diff that is bigger still"
+  assert equal (audit-slice $diff [] $others $generated | get form) left_out "no files listed, and the whole diff over the limit"
+  assert str contains $over.diff "left out"
+  assert str contains $over.diff $"(do $size $diff) bytes"
+  assert equal (audit-slice $diff [] ($room - (do $size $diff)) $generated | get form) whole "a whole diff at the limit is sent"
+  let only_gen = audit-slice $gen [docs/LRPS/steps.md] 0 $generated
+  assert equal $only_gen.form whole
+  assert str contains $only_gen.diff "only generated files"
 }
 
 def "test the docs answer at the cutoff is investigated and one below it is not" [] {
@@ -74,16 +127,31 @@ def "test decide docs reads stale from the run state" [] {
   rm --recursive $dir
 }
 
-def "test decide diff and audit-diff read the patch file" [] {
+def "test decide diff, review-diff and audit-slice read the patch file" [] {
   let dir = ^mktemp -d -t looprail-decide-test.XXXXXX | str trim
   let patch = $dir | path join diff.patch
   "diff --git a/x b/x\n+'quoted' \"line\"\n" | save --raw $patch
   assert equal (main decide diff $patch | from json) { diff: (open --raw $patch), fits: true }
-  assert equal (main decide audit-diff $patch | from json) { diff: (open --raw $patch), audit_diff: (open --raw $patch) }
+  let review = with-env { LOOPRAIL_CURRENT_RUN_DIR: $dir } { main decide review-diff $patch } | from json
+  assert equal $review.diff (open --raw $patch)
+  assert ($review.patch | str starts-with $dir) "the copy is in the run folder"
+  assert equal (open --raw $review.patch) (open --raw $patch)
+  assert str contains (try { with-env { LOOPRAIL_CURRENT_RUN_DIR: "" } { main decide review-diff $patch }; "" } catch {|e| $e.msg }) "LOOPRAIL_CURRENT_RUN_DIR"
+
+  # audit-slice takes the generated files from the checkout's manifest.
+  let a = section "nix/a.nu" "a"
+  (section "docs/LRPS/steps.md" "g") + $a + (section "-dash.go" "d") | save --raw --force $patch
+  with-env { FINDING_TITLE: "-t", FINDING_BODY: "-b", AUDIT_TASK: "the task", AUDIT_DECISIONS: "" } {
+    assert equal (main decide audit-slice $patch nix/a.nu docs/LRPS/steps.md | from json) { audit_diff: $a }
+    assert equal (main decide audit-slice $patch "-dash.go" | from json | get audit_diff) (section "-dash.go" "d")
+    assert equal (main decide audit-slice $patch | from json | get audit_diff) ($a + (section "-dash.go" "d")) "no files listed: the whole diff without generated files"
+    let room = $diff_limit - $audit_state_overhead
+    let left = with-env { AUDIT_TASK: ("t" | fill --width $room --character "t") } { main decide audit-slice $patch nix/a.nu } | from json
+    assert str contains $left.audit_diff "left out" "the task counts towards the limit"
+  }
   "b" | fill --width ($diff_limit + 1) --character "b" | save --raw --force $patch
   let big = main decide diff $patch | from json
   assert not $big.fits
-  assert str contains (main decide audit-diff $patch | from json | get audit_diff) "left out"
   rm --recursive $dir
 }
 
@@ -93,10 +161,12 @@ def main [] {
     { name: "must_fix and optional_fix stand whatever their confidence", run: { test must_fix and optional_fix stand whatever their confidence } }
     { name: "the three lists partition the findings", run: { test the three lists partition the findings } }
     { name: "decide audit prints one finding in must_fix, optional_fix or neither", run: { test decide audit prints one finding in must_fix, optional_fix or neither } }
-    { name: "a diff at the limit fits and one over it is left out of the audit", run: { test a diff at the limit fits and one over it is left out of the audit } }
+    { name: "the limit is 80 KB and a diff at it fits", run: { test the limit is 80 KB and a diff at it fits } }
+    { name: "the audit slice holds only the listed files and never a generated one", run: { test the audit slice holds only the listed files and never a generated one } }
+    { name: "the audit falls back to the whole diff, then to leaving it out", run: { test the audit falls back to the whole diff, then to leaving it out } }
     { name: "the docs answer at the cutoff is investigated and one below it is not", run: { test the docs answer at the cutoff is investigated and one below it is not } }
     { name: "decide docs reads stale from the run state", run: { test decide docs reads stale from the run state } }
-    { name: "decide diff and audit-diff read the patch file", run: { test decide diff and audit-diff read the patch file } }
+    { name: "decide diff, review-diff and audit-slice read the patch file", run: { test decide diff, review-diff and audit-slice read the patch file } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

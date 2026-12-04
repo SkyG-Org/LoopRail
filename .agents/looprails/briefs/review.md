@@ -35,4 +35,6 @@ Look for:
 
 Report each finding with a short title and a body that says what is wrong, where, and what happens because of it: who or what it breaks, and how likely that is. An audit sorts the findings by that, so do not sort or drop them yourself.
 
-End with a JSON object. `clean` is true when you found nothing, otherwise false. `findings` lists them, empty when clean.
+Give each finding `files`: the repo-relative paths, as the diff names them, of the files it concerns, such as `nix/dev/looprail-dev/decide.nu`. The audit sees only the diff of those files, so list every changed file it needs to judge the finding, and leave the list empty only when the finding concerns no file, such as something the task asks for that the change leaves out.
+
+End with a JSON object. `clean` is true when you found nothing, otherwise false. `findings` lists them, each with its `title`, `body` and `files`, empty when clean.
