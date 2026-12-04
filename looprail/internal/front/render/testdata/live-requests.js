@@ -476,13 +476,24 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'closed', id: 'q8' });
  await send({ type: 'closed', id: 'f13' });
 
+ // The agent's last reply and the explanation of a failure show as
+ // Markdown.
+ await send(failure('fm', { failure: { error: 'exit 1', reply: MARKDOWN, summary: MARKDOWN } }));
+ await until(() => !ov.hidden && $('#lrq-error', sheet).textContent === 'exit 1', 'the failure with Markdown');
+ markdownShows($('#lrq-panel', sheet), "the agent's last reply");
+ click($('.lrq-etab[data-value="summary"]', sheet));
+ markdownShows($('#lrq-panel', sheet), 'the explanation');
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'fm' });
+
  // A request marked elsewhere never opens by itself; its row's Show opens
  // it read-only. The contrast of the request modal and its rows.
- await send(question('q5', { elsewhere: true }));
+ await send(question('q5', { elsewhere: true, ask: MARKDOWN }));
  await send({ type: 'request', request: { id: 'c4', kind: 'checkpoint', dir: '/tmp/runs/ship-3', elsewhere: true } });
  check(rov().hidden && $('.lrq-rowopen', qrow('q5')).textContent === 'Show', 'a question answered elsewhere opened by itself, or has no Show');
  click(qrow('q5'));
  check(rshown() && rsheet().textContent.includes('Answer it where the run was started') && !rbox() && !$('.lrq-acts', rsheet()) && document.activeElement === $('.lrc-x', rsheet()), 'the question answered elsewhere is not read-only');
+ markdownShows($('.lrq-ask', rsheet()), 'the question');
  themes([[rsheet(), 'the request modal'], [$('#requests .lrq-heading + .lrq-rows'), 'the rows of the requests']]);
  key(document.activeElement, 'Escape');
  check(rowsOnly(), 'a request answered elsewhere drew a card');

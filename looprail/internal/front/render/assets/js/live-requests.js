@@ -267,7 +267,7 @@ window.looprailRequests = (function () {
     } else if (r.kind === 'question') {
       title = [el('code', '', nameOf(r)), ' asks'];
       sub = ['The run waits for your answer.'];
-      v.body.append(el('pre', 'lrq-ask', r.prompt || r.ask || ''));
+      v.body.append(window.looprailMarkdown(r.prompt || r.ask || '', { cls: 'lrq-ask' }));
       var picks = choicesOf(r);
       if (!ro) {
         c.box = textBox(picks.length ? 'A note with your choice (optional)' : 'Your answer', v.body);

@@ -35,6 +35,9 @@
 
   function op() { return window.looprailOp; }
 
+  // md is what the operator wrote, as Markdown in a box of the class cls.
+  function md(text, cls) { return window.looprailMarkdown(text, { cls: cls }); }
+
   function el(tag, cls, words) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -233,18 +236,18 @@
 
   function drawAnswer(into, r, o, t, how) {
     top(into, 'Looked into it' + took(t));
-    if (o.what_happened) into.append(el('p', 'lrq-diag', o.what_happened));
+    if (o.what_happened) into.append(md(o.what_happened, 'lrq-diag'));
     if (o.likely_cause) {
       var h = el('h4', 'lrq-h4', 'Likely cause');
       if (o.confidence) h.append(el('span', 'lrq-conf is-' + o.confidence, o.confidence + ' confidence'));
-      into.append(h, el('p', 'lrq-optext', o.likely_cause));
+      into.append(h, md(o.likely_cause, 'lrq-optext'));
     }
     if (o.recommended && o.recommended.choice) {
       var rec = el('div', 'lrq-recbox'), rh = el('p', 'lrq-rech');
       rh.append(el('span', 'lrq-star', '★'), ' Recommends ', el('strong', '', how.label(o.recommended.choice, r)));
       rec.append(rh);
-      if (o.recommended.text) rec.append(el('p', 'lrq-optext', o.recommended.text));
-      if (o.recommended.evidence) rec.append(el('p', 'lrq-evid', 'Evidence: ' + o.recommended.evidence));
+      if (o.recommended.text) rec.append(md(o.recommended.text, 'lrq-optext'));
+      if (o.recommended.evidence) rec.append(md('Evidence: ' + o.recommended.evidence, 'lrq-evid'));
       into.append(rec);
     }
     if (o.fix) drawFix(into, r, o, how);
@@ -262,7 +265,7 @@
 
   function drawGaveUp(into, r, o, t) {
     top(into, 'Found no answer' + took(t));
-    if (o.what_happened) into.append(el('p', 'lrq-diag', o.what_happened));
+    if (o.what_happened) into.append(md(o.what_happened, 'lrq-diag'));
     var help = nonEmpty(o.would_help);
     if (help.length) {
       var box = el('div', 'lrq-help');

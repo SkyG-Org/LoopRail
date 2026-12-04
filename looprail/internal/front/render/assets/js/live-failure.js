@@ -165,7 +165,8 @@
           l.append(el('span', 'lrq-lnn', String(i + 1)), el('span', 'lrq-lnt', line || ' '));
           box.append(l);
         });
-      } else box = el(p.k === 'session' ? 'pre' : 'div', p.k === 'session' ? 'lrq-term lrq-termerr' : 'lrq-prose', p.body);
+      } else if (p.k === 'session') box = el('pre', 'lrq-term lrq-termerr', p.body);
+      else box = window.looprailMarkdown(p.body, { cls: 'lrq-prose' });
       box.id = 'lrq-panel';
       box.setAttribute('role', 'tabpanel');
       box.setAttribute('aria-label', p.t);

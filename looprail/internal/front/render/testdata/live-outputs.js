@@ -2,7 +2,8 @@
 // the run produced, once it is over: nothing while the run goes and no
 // section in the page's flow; then the run bar's Outputs (n) button and
 // the Outputs modal, a small, green dialog of the shell with a row per
-// output, by name, its value whole, a list or an object as JSON, Copy and
+// output, by name, its value whole, an agent's prose as Markdown, a log
+// or a path as it is, a list or an object as JSON, Copy and
 // Copy all, and focus on Close and back on the button; a failed run's
 // partial outputs; the modal that waits while another modal is open and
 // opens by itself once it closes, at most once per page; no button for a
@@ -20,8 +21,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  const button = () => $('#runbar .runouts-open'), close = () => $('.rout-close', ov()), all = () => $('.rout-all', ov());
  const rows = () => $$('.rout', ov()).map(r => r.dataset.output + '=' + $('.rout-value', r).textContent);
  const shown = () => M.openName() === 'run-outputs' && visible(sheet());
- const steps = [{ name: 'code', path: 'code', kind: 'agent', status: 'passed' }];
- const outputs = { report: 'one\ntwo', artifact: 'out/app', files: ['a', 'b'] };
+ // The agent's report renders as Markdown; the shell step's log, which
+ // reads as words, does not. The reviewer's earlier try and its last
+ // reply are text an output a template composes is made of.
+ const LOG = 'Build *1.2.3* done | ok\n- 2 warnings';
+ const EARLIER = 'Two **nits** left:\n\n- a.go\n- b.go', LAST = 'Looks good now, ship it.';
+ const steps = [{ name: 'code', path: 'code', kind: 'agent', status: 'passed', output: MARKDOWN + '\n' }, { name: 'build', path: 'build', kind: 'shell', status: 'passed', output: LOG },
+  { name: 'review', path: 'review', kind: 'agent-gate', status: 'passed', output: LAST, attempts: [{ status: 'failed', output: EARLIER }] }];
+ const outputs = { report: MARKDOWN, artifact: 'out/app', files: ['a', 'b'], log: LOG };
  const ended = (exit, more) => ({ type: 'run', run: Object.assign({ state: 'done', loop: 'ship', dir: '/tmp/runs/ship-1', exit, verdict: exit ? 'a step failed' : 'every step passed' }, more) });
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
@@ -31,10 +38,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  // A page opened on a run that is already over shows the button only.
  if (new URLSearchParams(location.search).get('phase') === 'over') {
   await send({ type: 'snapshot', run: ended(1, { outputs }).run, steps, requests: [], limits: {} });
-  check(visible(button()) && button().textContent === 'Outputs (3)', 'the button reads ' + button().textContent);
+  check(visible(button()) && button().textContent === 'Outputs (4)', 'the button reads ' + button().textContent);
   check(!M.open() && !M.queue.has('run-outputs'), 'the modal opened by itself on a run that was already over');
   click(button());
-  check(shown() && rows().length === 3, 'the button does not open the modal');
+  check(shown() && rows().length === 4, 'the button does not open the modal');
   pass();
   return;
  }
@@ -49,7 +56,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  other.foot.innerHTML = '<button type="button">OK</button>';
  check(other.open(null), 'the other modal did not open');
  await send(ended(1, { outputs }));
- check(visible(button()) && button().textContent === 'Outputs (3)', 'the button reads ' + button().textContent);
+ check(visible(button()) && button().textContent === 'Outputs (4)', 'the button reads ' + button().textContent);
  check(M.openName() === 'demo' && M.queue.has('run-outputs'), 'the Outputs modal did not wait for the other one: ' + M.openName());
  other.close();
  await until(shown, 'the Outputs modal once the other one closed');
@@ -62,6 +69,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(document.activeElement === close(), 'focus is on ' + (document.activeElement && document.activeElement.className));
  check(close().closest('.lm-foot') && all().closest('.lm-foot'), 'Close and Copy all are not in the foot');
  check($('.rout-sub', ov()).textContent.includes('before the run failed'), 'a failed run\'s outputs read ' + $('.rout-sub', ov()).textContent);
+ // The entrance ends at once, so the modal is where it rests.
+ ov().getAnimations({ subtree: true }).forEach(a => { if (isFinite(a.effect.getComputedTiming().endTime)) a.finish(); });
  const r = s.getBoundingClientRect(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
  if (innerWidth < 900) check(Math.abs(r.width - innerWidth) < 2, 'on a phone the modal is ' + r.width + ' of ' + innerWidth + ' wide');
  else check(r.width >= 32 * rem - 1 && r.width <= 52 * rem + 1, 'the modal is ' + r.width / rem + 'rem wide');
@@ -81,16 +90,19 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // A row per output, by name, its value whole, and Copy.
  const got = rows();
- check(got.length === 3 && got[0] === 'artifact=out/app' && got[1] === 'files=[\n  "a",\n  "b"\n]' && got[2] === 'report=one\ntwo', 'the outputs are ' + JSON.stringify(got));
+ check(got.length === 4 && got[0] === 'artifact=out/app' && got[1] === 'files=[\n  "a",\n  "b"\n]' && got[2] === 'log=' + LOG && got[3].startsWith('report='), 'the outputs are ' + JSON.stringify(got));
+ markdownShows($('.rout[data-output="report"] .rout-value', ov()), 'a prose output');
+ check($('.rout[data-output="artifact"] pre.rout-value', ov()) && $('.rout[data-output="files"] pre.rout-value', ov()), 'a path or a list does not show as it is');
+ check($('.rout[data-output="log"] pre.rout-value', ov()), 'a shell step\'s log renders as Markdown');
  const copies = $$('.rout-copy', ov());
- check(copies.length === 3, 'a row has no copy button');
+ check(copies.length === 4, 'a row has no copy button');
  click(copies[1]);
  await until(() => copied.length === 1, 'the value copied');
  check(copied[0] === '[\n  "a",\n  "b"\n]', 'Copy copied ' + copied[0]);
  await until(() => copies[1].textContent === 'Copied', 'Copy to say it copied');
  click(all());
  await until(() => copied.length === 2, 'every output copied');
- check(copied[1] === JSON.stringify({ artifact: 'out/app', files: ['a', 'b'], report: 'one\ntwo' }, null, 2), 'Copy all copied ' + copied[1]);
+ check(copied[1] === JSON.stringify({ artifact: 'out/app', files: ['a', 'b'], log: LOG, report: MARKDOWN }, null, 2), 'Copy all copied ' + copied[1]);
 
  // Close gives focus back to the button, which opens the modal again.
  click(close());
@@ -99,6 +111,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(shown() && document.activeElement === close(), 'the button does not open the modal');
  key(close(), 'Escape');
  check(!M.open() && document.activeElement === button(), 'Esc did not close the modal back to the button');
+
+ // An output a template makes of agent texts, an earlier try's among
+ // them, renders as Markdown; a log that quotes an agent's line does not.
+ await send(ended(0, { outputs: { summary: '## Review\n\n' + MARKDOWN + '\n\n' + EARLIER + '\n\n' + LAST, quoted: LOG + '\nreviewer: ' + LAST + '\n' + LOG } }));
+ click(button());
+ markdownShows($('.rout[data-output="summary"] .rout-value', ov()), 'a composed output');
+ check($$('.rout[data-output="summary"] .rout-value strong', ov()).some(s => s.textContent === 'nits'), 'a composed output lacks the earlier try\'s part');
+ check($('.rout[data-output="quoted"] pre.rout-value', ov()), 'a log that quotes an agent renders as Markdown');
+ key(close(), 'Escape');
 
  // A run with no outputs has no button; with them again, the modal does
  // not open by itself a second time.

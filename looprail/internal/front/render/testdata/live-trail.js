@@ -75,7 +75,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   status(13, 'region[1]/zones', 'running'),
   rec(13.1, 'region[1]/zones', 'shell', 'call', 'sh rollout.sh zones us', { data: { index: 0 } }),
   agent(13.2, 'message', 'The plan ', { block: 'm1' }),
-  agent(13.3, 'message', 'looks right.', { block: 'm1' }),
+  agent(13.3, 'message', 'looks right.\n\n' + MARKDOWN, { block: 'm1' }),
   rec(13.4, 'region[1]/zones', 'harness', 'stderr', 'warming up'),
   agent(13.5, 'call', 'Bash git diff', { block: '8', data: { id: 't2', name: 'Bash' } }),
   agent(13.6, 'result', 'done: Bash git diff', { block: '8', data: { id: 't2' } }),
@@ -161,8 +161,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => $$('.tr-r', sec('check[10]', 2)).length === 5, 'the rows of c10');
  const said = e => $('.lv-tag', e).textContent + ' ' + $('.tr-x', e).textContent + ' ' + $('.tr-tail', e).textContent;
  const c10 = $$('.tr-r', sec('check[10]', 2)).map(said);
- const want = ['think ▸"The canary config pins two zones." 0s', 'tool Read deploy.yaml ✓ done: Read deploy.yaml · 0s', 'file deploy.yaml ', 'msg ▸"The plan looks right." 0s', 'tool Bash git diff ✓ done: Bash git diff · 0s'];
+ const want = ['think ▸"The canary config pins two zones." 0s', 'tool Read deploy.yaml ✓ done: Read deploy.yaml · 0s', 'file deploy.yaml ', 'msg ▸"' + ('The plan looks right.\n\n' + MARKDOWN).replace(/\s+/g, ' ') + '" 0s', 'tool Bash git diff ✓ done: Bash git diff · 0s'];
  check(c10.join('|') === want.join('|'), 'c10 shows ' + JSON.stringify(c10));
+ // An opened message shows as Markdown.
+ const msg = () => $$('.tr-r', sec('check[10]', 2))[3];
+ await tap($('[data-act="expand"]', msg()));
+ markdownShows($('.tr-x > .md', msg()), 'the opened message');
+ await tap($('[data-act="expand"]', msg()));
+ check(!$('.md', msg()), 'the folded message still shows its Markdown');
  check(said($('.tr-r', sec('region[1]/zones', 1))) === '$ sh rollout.sh zones us ⋯' && said($$('.tr-r', sec('region[1]/zones', 1))[1]) === 'err warming up ', 'the zones of us show ' + $$('.tr-r', sec('region[1]/zones', 1)).map(said));
  check($$('.tr-r', sec('region[0]/zone[1]/canary', 2)).map(said)[0] === 'mcp create_issue on tracker ✓ ok · 0s', 'the mcp call shows ' + $$('.tr-r', sec('region[0]/zone[1]/canary', 2)).map(said));
  await tap($('[data-act="fold"]', ep('region[0]/zone[0]', 1)));

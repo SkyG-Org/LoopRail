@@ -74,15 +74,9 @@ window.looprailAsk = (function () {
   function nameOf(r) { return (r.step || '') + (r.item !== undefined && r.item !== null ? '[' + r.item + ']' : ''); }
   function keptOf(id) { return kept[id] || (kept[id] = { entered: null, errors: null, msg: '' }); }
 
-  // prompt is the question's Markdown as elements. looprailMarkdown builds
-  // them from text, and every link it makes opens in a new tab, on a click.
+  // prompt is the question's Markdown, whose links open in a new tab.
   function prompt(r) {
-    var source = typeof r.prompt === 'string' && r.prompt ? r.prompt : r.ask || '', box;
-    if (window.looprailMarkdown) box = window.looprailMarkdown(source);
-    else { box = el('div'); box.append(el('p', '', source)); }
-    box.className = 'lra-prompt';
-    box.querySelectorAll('a').forEach(function (a) { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
-    return box;
+    return window.looprailMarkdown(typeof r.prompt === 'string' && r.prompt ? r.prompt : r.ask || '', { cls: 'lra-prompt' });
   }
 
   function size(n) {
@@ -142,8 +136,8 @@ window.looprailAsk = (function () {
     var box = el('section', 'lra-proposal');
     box.setAttribute('aria-label', 'The operator proposes an answer');
     box.append(el('p', 'lra-plead', 'The run\'s operator proposes'), el('p', 'lra-pvalue', valueWords(r, given(p.value) ? p.value : p.text)));
-    if (given(p.value) && p.text) box.append(el('p', 'lra-pnote', p.text));
-    if (p.evidence) box.append(el('p', 'lra-pwhy', 'Why: ' + p.evidence));
+    if (given(p.value) && p.text) box.append(window.looprailMarkdown(p.text, { cls: 'lra-pnote' }));
+    if (p.evidence) box.append(window.looprailMarkdown('Why: ' + p.evidence, { cls: 'lra-pwhy' }));
     box.append(button('Use this answer', '', 'proposal'));
     return box;
   }

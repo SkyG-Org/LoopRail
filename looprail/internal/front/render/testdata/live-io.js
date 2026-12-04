@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  await until(() => document.body.dataset.rail === 'on' && iob('notify'), 'the In and out button of notify');
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship', inputs: { '': { task: 'Add a button' } } }, requests: [], limits: {},
-  steps: [{ name: 'code', path: 'code', kind: 'agent', status: 'passed', started: ago(60), finished: ago(50) },
+  steps: [{ name: 'code', path: 'code', kind: 'agent', status: 'passed', started: ago(60), finished: ago(50), outputs: { notes: 'two **bugs**', n: 2 } },
    { name: 'notify', path: 'notify', kind: 'api', status: 'running', started: ago(5), recent: Array.from({ length: 80 }, (_, i) => ({ kind: 'command', text: 'curl ' + i })) }] });
 
  // A pink bottom modal of the shell, named detail, that keeps its parts'
@@ -100,5 +100,19 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(!IO.isOpen() && M.openName() === 'requests', 'the Answer left In and out open, or did not open the question');
  M.open().close();
  await send({ type: 'closed', id: 'q1' });
+
+ // A brief shows the values its run has in place of its references, and
+ // marks the rest.
+ const refs = window.looprailLive.refs('review');
+ check(refs('inputs.task') === 'Add a button' && refs('steps.code.outputs.notes') === 'two **bugs**' && refs('steps.code.outputs.n') === '2' &&
+  refs('steps.code.outputs.none') === undefined && refs('steps.notify.outputs.x') === undefined && refs('each.x') === undefined, 'the run gives the wrong values of references');
+ const codeIO = iob('code');
+ codeIO.focus();
+ click(codeIO);
+ settle(ov);
+ await until(() => $('.lio-brief', sheet), 'the brief of code');
+ const brief = $('.lio-brief', sheet);
+ check(brief.classList.contains('md') && $('code', brief).textContent === 'Add a button' && !$('.ph', brief) && $('li', brief) && $('h4', brief), 'the brief of code shows ' + brief.innerHTML);
+ IO.close(true);
  pass();
 });

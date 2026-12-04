@@ -47,11 +47,7 @@
     return e;
   }
 
-  function markdown(text) {
-    var md = window.looprailMarkdown;
-    if (typeof md === 'function') return md(String(text || ''));
-    return el('pre', 'lrq-pre', text);
-  }
+  function markdown(text) { return window.looprailMarkdown(text); }
 
   function clock(from) {
     var c = el('span', 'lop-clock', live.elapsed(from));

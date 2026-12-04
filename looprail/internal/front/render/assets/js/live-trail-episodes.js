@@ -58,7 +58,7 @@ window.LooprailKit.ready(function () {
       var open = T.expanded(w.id);
       cls += open ? ' is-open' : '';
       x = '<button type="button" class="tr-op" data-act="expand" data-row="' + E(w.id) + '" aria-expanded="' + open + '" aria-label="' + (open ? 'Fold' : 'Open') + ' the ' + E(w.kind) + '">' + (open ? '▾' : '▸') + '</button>' +
-        E(open ? w.text : '"' + w.text.trim().replace(/\s+/g, ' ') + '"');
+        (open ? '<div class="md">' + window.looprailMarkdown.html(w.text) + '</div>' : E('"' + w.text.trim().replace(/\s+/g, ' ') + '"'));
     } else x = E(w.text.replace(/\n/g, ' ⏎ '));
     return '<div class="' + cls + '"' + head + '><span class="tr-t">' + E(T.clock(w.began)) + '</span><span class="lv-tag t-' + E(tag === '$' ? 'sh' : tag) + '">' + E(tag) + '</span>' +
       '<span class="tr-x">' + x + '</span><span class="tr-tail ' + t.cls + '">' + E(t.text) + '</span></div>';

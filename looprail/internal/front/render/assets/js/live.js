@@ -338,6 +338,41 @@
     return Array.from(byPath.get(path) || []).map(function (n) { return steps.get(n); });
   }
 
+  // refs looks up a reference in the brief of the step at path, as its
+  // latest execution reads it: an input of its looprail's run, or an
+  // output of a step beside it. It gives undefined for a value the run has
+  // not got yet, and refs is null when the step's looprail has not run.
+  function refs(path) {
+    var x = executions(path), last = x[x.length - 1];
+    var pre = last ? last.name.slice(0, last.name.lastIndexOf('/') + 1) : path.indexOf('/') < 0 ? '' : null;
+    if (pre === null) return null;
+    return function (ref) {
+      var p = refParts(ref), from = null;
+      if (p[0] === 'inputs' && p.length === 2) from = (run.inputs || {})[pre];
+      else if (p[0] === 'steps' && p[2] === 'outputs' && p.length === 4) {
+        var v = beside(pre, p[1]);
+        from = v && v.outputs;
+      }
+      var key = p[p.length - 1];
+      if (!from || !Object.prototype.hasOwnProperty.call(from, key)) return undefined;
+      return typeof from[key] === 'string' ? from[key] : JSON.stringify(from[key]);
+    };
+  }
+
+  // refParts are the names of a reference, as steps."a b".outputs.x.
+  function refParts(ref) {
+    var out = [], re = /"((?:[^"\\]|\\.)*)"|[^."\s]+/g, m;
+    while ((m = re.exec(ref))) out.push(m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[0]);
+    return out;
+  }
+
+  // beside is the latest execution of the step name in the run of the
+  // looprail prefix pre names.
+  function beside(pre, name) {
+    var x = executions(pathOf(pre + name)).filter(function (v) { return v.name.indexOf(pre) === 0 && v.name.indexOf('/', pre.length) < 0; });
+    return x[x.length - 1] || null;
+  }
+
   function status(path) {
     var asking = false;
     open.forEach(function (r) { if (r.path === path) asking = true; });
@@ -1108,6 +1143,7 @@
     step: function (name) { return steps.get(name) || null; },
     all: function () { return Array.from(steps.values()); },
     executions: executions,
+    refs: refs,
     status: status,
     requests: function () { return Array.from(open.values()); },
     limits: function () { return limits; },

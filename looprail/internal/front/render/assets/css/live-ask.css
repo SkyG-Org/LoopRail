@@ -1,14 +1,6 @@
 /* A question a step's agent asks, in the request modal: its prompt as
    Markdown, the files it shows, the operator's proposal, the kind's
    control and the files a person sends with the answer. */
-.lra-prompt { font-size: .95rem; line-height: 1.5 }
-.lra-prompt > * + * { margin-top: .45rem }
-.lra-prompt h4, .lra-prompt h5, .lra-prompt h6 { font-size: 1rem; font-weight: 700 }
-.lra-prompt pre { padding: .5rem .65rem; font: .85rem/1.45 var(--mono); background: var(--code); border-radius: 3px; overflow-x: auto; white-space: pre-wrap }
-.lra-prompt code { font: .88em var(--mono); background: var(--code); padding: 0 .2rem; border-radius: 2px }
-.lra-prompt ul, .lra-prompt ol { padding-left: 1.4rem }
-.lra-prompt blockquote { padding-left: .7rem; border-left: 3px solid var(--line); color: var(--fg) }
-.lra-prompt a { color: var(--accent); text-underline-offset: 3px }
 
 .lra-files { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; list-style: none }
 .lra-file { display: grid; gap: .2rem; max-width: 16rem; padding: .4rem .55rem; background: var(--bg); border: 1px solid var(--line); border-radius: 3px }
@@ -20,7 +12,7 @@
 .lra-proposal > * + * { margin-top: .35rem }
 .lra-plead { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--fg) }
 .lra-pvalue { font-weight: 650; white-space: pre-line }
-.lra-pnote, .lra-pwhy { font-size: .88rem; white-space: pre-line }
+.lra-pnote, .lra-pwhy { font-size: .88rem }
 .lra-proposal .btn { min-height: 44px }
 
 .lra-choices { margin: 0; padding: 0; border: 0; display: grid; gap: .35rem }

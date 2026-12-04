@@ -347,7 +347,7 @@ window.LooprailKit.ready(function () {
     var copy = src.cloneNode(true);
     copy.removeAttribute('id');
     var brief = $('.brieftext', copy);
-    if (brief) { var md = window.looprailMarkdown(brief.textContent); md.className = 'brieftext md'; brief.replaceWith(md); briefScreen(copy); }
+    if (brief) { var md = window.looprailMarkdown.brief(brief.textContent, copy.dataset.path); md.classList.add('brieftext'); brief.replaceWith(md); briefScreen(copy); }
     return copy;
   }
 

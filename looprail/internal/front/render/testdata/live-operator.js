@@ -41,8 +41,8 @@ document.addEventListener('DOMContentLoaded', async function () {
    const result = '# Reflection\n\nreview failed twice on a missing fixture.';
    return later({ reflection: result, path: '/tmp/runs/ship-1/operator/reflection.md', turn: done(8, 'reflection', { result }) }, init);
   }
-  if (r.is === 'transcript' && r.params.get('n') === '7') return json({ transcript: '### thought\n\nThe run waits on review.\n' });
-  if (r.is === 'note') { notes.push(r.params.get('step')); return json({ note: 'code passed in 40s, and wrote the whole change.', issues: ['one flaky test'] }); }
+  if (r.is === 'transcript' && r.params.get('n') === '7') return json({ transcript: '### thought\n\nThe run waits on review.\n\n' + MARKDOWN });
+  if (r.is === 'note') { notes.push(r.params.get('step')); return json({ note: 'code passed in 40s, and wrote the whole change.\n\n' + MARKDOWN, issues: ['one flaky test'] }); }
   return real(url, init);
  });
 
@@ -67,6 +67,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => $('.rl-opbody .rl-opall', line()), 'the whole note');
  check(notes.join() === 'code', 'the page read the notes of ' + notes.join());
  check($('.rl-opall', line()).textContent.includes('wrote the whole change') && $('.rl-opissues', line()).textContent === 'one flaky test', 'the whole note shows ' + $('.rl-opbody', line()).textContent);
+ markdownShows($('.rl-opall', line()), 'the whole note');
  check($('.rl-opnote', line()).getAttribute('aria-expanded') === 'true', 'the open note does not say so');
 
  // The Line view holds no ask box: the Ask Operator button opens the view
@@ -91,13 +92,16 @@ document.addEventListener('DOMContentLoaded', async function () {
  click(choice('Feedback…'));
  type($('#lrq-text'), 'look at the fixture');
  const response = {
-  verdict: 'answer', what_happened: 'The tests read a fixture that is not there.', likely_cause: 'testdata/fixture.json was never copied', confidence: 'high',
-  recommended: { choice: 'retry', text: 'after the fix', evidence: 'test.log line 12' }, access_missing: [], looked_at: [],
+  verdict: 'answer', what_happened: 'The tests read a fixture that is not there.', likely_cause: 'testdata/fixture.json was never copied\n\n' + MARKDOWN, confidence: 'high',
+  recommended: { choice: 'retry', text: 'after the fix\n\n' + MARKDOWN, evidence: 'test.log line 12' }, access_missing: [], looked_at: [],
   fix: { number: 1, kind: 'shell', description: 'copy the fixture', commands: ['cp testdata/fixture.json .tmp/'] }, would_help: ['the CI log']
  };
  await send(failure(response, all.concat('fix')));
  check(visible(col) && $('.op-mark', col).textContent === 'operator' && $('.lrq-diag', col).textContent === 'The tests read a fixture that is not there.', 'the response does not show: ' + col.textContent);
  check($('.lrq-conf', col).textContent === 'high confidence' && col.textContent.includes('testdata/fixture.json was never copied'), 'the likely cause shows as ' + col.textContent);
+ markdownShows($('.lrq-optext', col), 'the likely cause');
+ markdownShows($('.lrq-recbox .lrq-optext', col), 'what the operator recommends');
+ check($('.lrq-diag.md', col) && $('.lrq-evid.md', col), 'what happened and the evidence are not in the Markdown box');
  check(!col.textContent.includes('Access it did not have') && !col.textContent.includes('Looked at') && !/\bnone\b/.test(col.textContent), 'empty sections show: ' + col.textContent);
  const more = /** @type {HTMLDetailsElement} */ ($('.lrq-more', col));
  check(more && !more.open && $('summary', more).textContent === 'What it checked1 what else would help', 'what it checked is not folded: ' + (more && more.outerHTML));
@@ -174,6 +178,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(how && !how.open, 'the answer has no closed fold of how the operator got there');
  how.open = true;
  await until(() => $('.lop-howbody', how).textContent.includes('The run waits on review.'), 'the transcript');
+ markdownShows($('.lop-howbody > .md', how), 'the transcript');
 
  // Self-reflect shows once the run ended. The run's events ended with it,
  // so the page shows the reflection waiting until its reply comes, and
