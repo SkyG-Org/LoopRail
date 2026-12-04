@@ -288,6 +288,7 @@ func TestExplainError(t *testing.T) {
 	}{
 		{"not signed in", "codex-acp", `session/new: {"code":-32000,"message":"Authentication required"}`, "not signed in", "codex login"},
 		{"not signed in, by message", "grok", `session/new: {"code":-32603,"message":"Authentication required"}`, "not signed in", "grok login"},
+		{"not signed in, bare text", "pi-acp", "pi-acp: session/new: Authentication required", "not signed in", "run pi, then /login"},
 		{"not signed in, unknown harness", "/opt/bin/my-acp", `my-acp: session/new: {"code":-32000,"message":"Auth required"}`, "not signed in", "sign in to my-acp"},
 		{"goose with no provider", "goose", `session/new: {"code":-32603,"message":"Internal error","data":"Failed to resolve provider and model: Configuration value not found: GOOSE_PROVIDER"}`, "no provider set (GOOSE_PROVIDER is unset)", "goose configure"},
 		{"another harness with no provider", "x-acp", "Configuration value not found: X_PROVIDER", "no provider set (X_PROVIDER is unset)", "set X_PROVIDER"},

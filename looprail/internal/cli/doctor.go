@@ -34,13 +34,15 @@ const doctorWait = 2 * time.Minute
 
 // doctorLogins is how to sign in to each built-in harness, by the first word
 // of its command. Checked against the help of claude 2.1.332, codex-cli
-// 0.172.0, grok 1.0.77, goose 1.60.2 and pi 1.5.2.
+// 0.172.0, grok 1.0.77, goose 1.60.2 and pi 1.5.2. pi's own sign-in, which
+// asks for the provider, is its /login, typed in pi and not on its command
+// line; pi auth login needs a provider doctor does not know.
 var doctorLogins = map[string]string{
 	"claude-agent-acp": "claude auth login",
 	"codex-acp":        "codex login",
 	"grok":             "grok login",
 	"goose":            "goose configure",
-	"pi-acp":           "pi auth login <provider>",
+	"pi-acp":           "run pi, then /login",
 }
 
 // knownHarnesses are the harnesses doctor looks for on PATH, besides the
@@ -543,16 +545,17 @@ func explainError(bin, raw, again string) (msg, fix string) {
 		return fmt.Sprintf("no provider set (%s is unset)", m[1]), fix
 	}
 	e, ok := jsonRPCError(raw)
-	if !ok {
-		return raw, ""
-	}
-	// -32000 is ACP's auth_required.
-	if e.Code == -32000 || strings.Contains(strings.ToLower(e.Message), "authentication") {
+	// -32000 is ACP's auth_required. A harness can also give the bare text.
+	if strings.Contains(strings.ToLower(raw), "authentication required") ||
+		ok && (e.Code == -32000 || strings.Contains(strings.ToLower(e.Message), "authentication")) {
 		fix := doctorLogins[bin]
 		if fix == "" && bin != "" {
 			fix = "sign in to " + filepath.Base(bin)
 		}
 		return "not signed in", fix
+	}
+	if !ok {
+		return raw, ""
 	}
 	return cmp.Or(strings.ToLower(e.Message), fmt.Sprintf("error %d", e.Code)), again
 }

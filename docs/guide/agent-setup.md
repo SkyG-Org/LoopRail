@@ -221,7 +221,7 @@ Without `--json`, doctor prints a checklist:
 
 | The harness's error | The line says | Its fix |
 | ------------------- | ------------- | ------- |
-| `{"code":-32000,...}` or `Authentication required` | not signed in | `claude auth login`, `codex login`, `grok login`, `goose configure` or `pi auth login <provider>` |
+| `{"code":-32000,...}`, or `Authentication required` alone or as a JSON-RPC message | not signed in | `claude auth login`, `codex login`, `grok login`, `goose configure`, or for pi, `/login` typed in `pi` |
 | `Configuration value not found: GOOSE_PROVIDER` | no provider set | `goose configure` |
 | Not on `PATH` | not installed | None: with no looprail, a skip |
 | No answer within 2 minutes | no answer within 2m0s | `looprail doctor --verbose` |
