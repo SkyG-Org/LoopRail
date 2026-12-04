@@ -149,7 +149,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody; a step with failover = \"agent\" still goes to its agent")
 	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
 	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts never asks, even with it")
-	fs.Var((*graceFlag)(&opts.stopWithParent), "stop-with-parent", "with --std, stop the run when the process that started looprail goes away or stdin ends, and kill it, marked interrupted, if it has not stopped `grace` after: "+defaultGrace.String()+" for the flag alone, or one above 0 after =, such as =30s")
+	fs.Var((*graceFlag)(&opts.stopWithParent), "stop-with-parent", "with --std, stop the run, as interrupted, when the process that started looprail goes away or stdin ends; kill it if it has not stopped `grace` after: "+defaultGrace.String()+" for the flag alone, or a grace above 0 after =, such as =30s")
 	var notifyFlags notify.Flags
 	fs.BoolVar(&notifyFlags.Off, "no-notify", false, "send no desktop notification for this run")
 	fs.Var((*notifyList)(&notifyFlags), "notify", "`events` the desktop notifications this run sends: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")

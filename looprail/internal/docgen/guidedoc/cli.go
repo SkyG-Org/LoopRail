@@ -129,7 +129,10 @@ func flagTable(flags []cli.FlagDoc) string {
 	for _, f := range flags {
 		what, repeatable := strings.CutSuffix(f.Description, " (repeatable)")
 		value := "none"
-		if f.ValueCount > 0 {
+		switch {
+		case f.ValueOptional:
+			value = "none, or `=" + f.ValueName + "` in the flag"
+		case f.ValueCount > 0:
 			value = "`" + strings.Join(f.ValueNames, " ") + "`"
 			if def := fmt.Sprint(f.Default); f.Default != nil && def != "" && def != "0" {
 				value += ", default `" + def + "`"

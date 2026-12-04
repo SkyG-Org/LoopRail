@@ -6,11 +6,11 @@
 
 A file that fails validation prints its errors on stderr, and stdout gets only the done line, `{"event":"done","exit":2,"end":"failed"}`. A looprail read from stdin uses up stdin, so no reply can come, and a human step or a failover then fails with `stdin is closed`.
 
-A program that drives the run passes `--stop-with-parent`, so the run never outlives it. The flag alone gives a grace period of 10s; `--stop-with-parent=30s` gives another one, which must be above 0, and goes after `=`. `looprail runs resume --std` takes it too.
+A program that drives the run passes `--stop-with-parent`, so the run never outlives it. The flag alone gives a grace period of 10s; `--stop-with-parent=30s` gives another one, which must be above 0. The grace goes after the `=`, never as the next argument, which would be taken as the looprail: `looprail help --json` marks such a flag `value_optional`. `looprail runs resume --std` takes it too.
 
 - Once the process that started `looprail run --std` goes away, or stdin ends, the run is interrupted, as Ctrl-C would stop it. A looprail read from stdin uses stdin up, so only the process going away interrupts it.
-- If the run has not stopped after the grace period, looprail kills it and its steps' processes, such as a harness that ignores the cancel or a request that never gets an answer.
-- Before it kills the run, looprail writes its record and a `done` event that say `interrupted`, so `looprail status` and `events.jsonl` show how it ended.
+- If the run has not stopped after the grace period, whether it was interrupted or cancelled, as by SIGINT, looprail kills it and its steps' processes, such as a harness that ignores the cancel or a request that never gets an answer.
+- Before it kills the run, looprail writes its record and a last `done` event that say how it ended, `interrupted` or `cancelled`, so `looprail status` and `events.jsonl` agree on it. A run that recorded its own end before keeps that end, and its exit code.
 - Without the flag, the end of stdin only ends the replies, and a run whose parent died goes on until a write to stdout fails.
 
 [`looprail-std.schema.json`](../../../looprail/looprail-std.schema.json) is the JSON Schema, draft 2020-12, of every line, generated from the same code as these pages. `looprail spec --std` prints it, byte for byte, for the binary you run.
