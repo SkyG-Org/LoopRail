@@ -22,6 +22,7 @@ func notifySink(t *testing.T) string {
 	sink := filepath.Join(t.TempDir(), "notifications.jsonl")
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv(notify.EnvNotify, "")
+	t.Setenv(notify.EnvNotifyCommand, "")
 	t.Setenv(notify.EnvTestSink, sink)
 	return sink
 }
@@ -89,8 +90,10 @@ func TestRunNotifiesTheDesktop(t *testing.T) {
 		sink := notifySink(t)
 		wf := writeLooprail(t, askingLooprail)
 		dir := filepath.Join(t.TempDir(), "run")
+		hook := filepath.Join(t.TempDir(), "hook.jsonl")
 		var stdout, stderr lockedBuffer
-		if code := Run(context.Background(), []string{"run", "--detach", "--dir", dir, wf, "{}"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		args := []string{"run", "--detach", "--dir", dir, "--notify-command", "{ cat; echo; } >> '" + hook + "'", wf, "{}"}
+		if code := Run(context.Background(), args, strings.NewReader(""), &stdout, &stderr); code != 0 {
 			t.Fatalf("run --detach: exit %d\n%s", code, stderr.String())
 		}
 		t.Cleanup(func() {
@@ -119,6 +122,17 @@ func TestRunNotifiesTheDesktop(t *testing.T) {
 		}
 		if recs[1].Closed != q.ID {
 			t.Errorf("closed %d, want the question's %d", recs[1].Closed, q.ID)
+		}
+		var hooked []notify.HookEvent
+		waitfor.WaitFor(t, "the notify command's done.passed", func() bool {
+			hooked = hookEvents(t, hook)
+			return len(hooked) == 2
+		})
+		if h := hooked[0]; h.Event != "question.human" || h.RunID != id || h.RunDir != dir || h.Started != notify.StartedDetached || h.Step != "ask" {
+			t.Errorf("the command read %+v", h)
+		}
+		if hooked[1].Event != "done.passed" {
+			t.Errorf("the command read %+v last", hooked[1])
 		}
 	})
 
@@ -205,14 +219,21 @@ func TestOnlyAnExplicitNotifyWarnsOfNoBus(t *testing.T) {
 	}
 	on.Explicit = true
 	warnNoBus(runOptions{notify: on}, &stderr)
-	if !strings.Contains(stderr.String(), "--notify: no session bus") {
+	if !strings.Contains(stderr.String(), "--notify: no session bus; the run goes on without notifications") {
 		t.Errorf("an explicit --notify warned %q", stderr.String())
+	}
+	stderr.Reset()
+	on.Command = "true"
+	warnNoBus(runOptions{notify: on}, &stderr)
+	if !strings.Contains(stderr.String(), "through the notify command only") {
+		t.Errorf("with a notify command, warned %q", stderr.String())
 	}
 }
 
 func TestNotifyCommand(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv(notify.EnvNotify, "")
+	t.Setenv(notify.EnvNotifyCommand, "")
 	t.Setenv(notify.EnvTestSink, "")
 	for _, c := range []struct {
 		args []string
@@ -247,5 +268,81 @@ func TestNotifyCommand(t *testing.T) {
 	}
 	if code, out, _ := runCLI(t, "notify", "status"); code != 0 || !strings.Contains(out, "Switch: test_binary\n") || !strings.Contains(out, "Detail: on\n") {
 		t.Errorf("status: exit %d\n%s", code, out)
+	}
+}
+
+// hookEvents is the complete lines a notify command appended to path.
+func hookEvents(t *testing.T, path string) []notify.HookEvent {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(data), "\n")
+	var out []notify.HookEvent
+	for _, line := range lines[:len(lines)-1] {
+		var e notify.HookEvent
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("%s: %v", line, err)
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func TestNotifyCommandSetShowAndTest(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv(notify.EnvNotify, "")
+	t.Setenv(notify.EnvNotifyCommand, "")
+	t.Setenv(notify.EnvTestSink, filepath.Join(t.TempDir(), "sink.jsonl"))
+	hook := filepath.Join(t.TempDir(), "hook.jsonl")
+	command := "{ cat; echo; } >> '" + hook + "'"
+	if code, _, errOut := runCLI(t, "notify", "command", "set", command); code != 0 {
+		t.Fatalf("command set: exit %d\n%s", code, errOut)
+	}
+	if fi, err := os.Stat(filepath.Join(home, ".looprail", "notify", "config.json")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("config.json: %v, %v; want 0600", fi.Mode().Perm(), err)
+	}
+	code, out, _ := runCLI(t, "notify", "command", "show", "--json")
+	var shown notifyCommandShow
+	if err := json.Unmarshal([]byte(out), &shown); code != 0 || err != nil || shown.Command != command || shown.Source != "config" {
+		t.Errorf("command show --json: exit %d, %v, %+v", code, err, shown)
+	}
+	t.Setenv(notify.EnvNotifyCommand, "true")
+	if code, out, _ := runCLI(t, "notify", "status"); code != 0 || !strings.Contains(out, "Command: true (from LOOPRAIL_NOTIFY_COMMAND)\n") {
+		t.Errorf("status: exit %d\n%s", code, out)
+	}
+	t.Setenv(notify.EnvNotifyCommand, "")
+	code, out, _ = runCLI(t, "notify", "status", "--json")
+	var st notifyStatus
+	if err := json.Unmarshal([]byte(out), &st); code != 0 || err != nil || st.Command != command || st.CommandSource != "config" {
+		t.Errorf("status --json: exit %d, %v, %+v", code, err, st)
+	}
+	if code, out, _ := runCLI(t, "notify", "test"); code != 0 || !strings.Contains(out, "Ran the notify command: exit status 0.") {
+		t.Errorf("test: exit %d\n%s", code, out)
+	}
+	if got := hookEvents(t, hook); len(got) != 1 || got[0].Event != "test" || got[0].Version != notify.HookVersion {
+		t.Errorf("the command read %+v", got)
+	}
+	t.Setenv(notify.EnvNotifyCommand, "echo nope >&2; exit 4")
+	if code, out, _ := runCLI(t, "notify", "test"); code != 1 || !strings.Contains(out, "exit status 4: nope") {
+		t.Errorf("test with a failing command: exit %d\n%s", code, out)
+	}
+	t.Setenv(notify.EnvNotifyCommand, "")
+	if code, out, _ := runCLI(t, "notify", "command", "clear"); code != 0 || !strings.Contains(out, "cleared") {
+		t.Errorf("command clear: exit %d\n%s", code, out)
+	}
+	if code, out, _ := runCLI(t, "notify", "command", "show"); code != 0 || out != "Command: none\n" {
+		t.Errorf("command show: exit %d, %q", code, out)
+	}
+	if code, _, _ := runCLI(t, "notify", "command", "set", " "); code != 2 {
+		t.Errorf("an empty command: exit %d", code)
+	}
+	if err := os.Chmod(filepath.Join(home, ".looprail", "notify", "config.json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := runCLI(t, "notify", "status"); code != 0 || !strings.Contains(errOut, "warning: ignoring") || !strings.Contains(errOut, "chmod 600") {
+		t.Errorf("status of a 0644 file: exit %d, stderr %q", code, errOut)
 	}
 }

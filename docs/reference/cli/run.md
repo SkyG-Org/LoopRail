@@ -37,8 +37,9 @@ looprail run [flags] [looprail] [inputs-json]
 | `--kind-limit` | `kind=N` | Cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home. | Repeatable. |
 | `--limit` | `key=N` | Override a limit. | Repeatable. |
 | `--migrate` | none | Update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand. | Not with `--continue` or `--offer-migrate`. |
-| `--no-notify` | none | Send no desktop notification for this run. |  |
-| `--notify` | `events` | The desktop notifications this run sends: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key. |  |
+| `--no-notify` | none | Send no notification for this run, to the desktop or the notify command. |  |
+| `--notify` | `events` | The notifications this run sends, to the desktop and the notify command: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key. |  |
+| `--notify-command` | `command` | The command to run with sh -c for each notification, with the event as one JSON object on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and looprail notify command set, and an empty one runs none. |  |
 | `--offer-migrate` | none | With `--std`, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts never asks, even with it. | Not with `--migrate`, `--yes`, `--unattended` or `--continue`. Needs `--std`. |
 | `--redo` | `step` | With `--continue`, run step and everything downstream of it again. | Repeatable. Needs `--continue`. |
 | `--set` | `step\|*\|@agent key=V,...` | Set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use, or a decision model's llm, the row to pin. | Repeatable. |

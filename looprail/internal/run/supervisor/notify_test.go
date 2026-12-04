@@ -14,16 +14,21 @@ import (
 func TestARunTheServerStartsNotifiesAsStd(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv(notify.EnvNotify, "done")
+	t.Setenv(notify.EnvNotifyCommand, "notify-me")
 	sink := filepath.Join(t.TempDir(), "sink.jsonl")
 	t.Setenv(notify.EnvTestSink, sink)
 	s := New(Config{})
 	got := s.notifySettings(&run{id: "r1"})
 	want, _ := notify.ParseList("done")
-	if got.Started != notify.StartedStd || !slices.Equal(got.Events, want) || got.TestSink != sink || got.WebURL != "" {
+	if got.Started != notify.StartedStd || !slices.Equal(got.Events, want) || got.TestSink != sink || got.WebURL != "" || got.Command != "notify-me" {
 		t.Errorf("got %+v", got)
 	}
+	t.Setenv(notify.EnvNotify, "off")
+	if got := s.notifySettings(&run{id: "r2"}); got.On() || got.Command != "" {
+		t.Errorf("%s=off still runs the command: %+v", notify.EnvNotify, got)
+	}
 	t.Setenv(notify.EnvNotify, "nope")
-	if got := s.notifySettings(&run{id: "r2"}); got.On() {
+	if got := s.notifySettings(&run{id: "r3"}); got.On() {
 		t.Errorf("a wrong %s still notifies: %+v", notify.EnvNotify, got)
 	}
 }

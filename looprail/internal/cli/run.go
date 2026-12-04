@@ -67,7 +67,8 @@ type runOptions struct {
 	// --offer-migrate.
 	offer bool
 	// notify is what the run notifies, resolved from --notify, --no-notify,
-	// LOOPRAIL_NOTIFY and the notifier's config file.
+	// --notify-command, LOOPRAIL_NOTIFY, LOOPRAIL_NOTIFY_COMMAND and the
+	// notifier's config file.
 	notify notify.Resolved
 	// stopWithParent is --stop-with-parent: with --std, the run stops when the
 	// process that started run --std goes away or stdin ends, and is killed
@@ -151,8 +152,9 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts never asks, even with it")
 	fs.Var((*graceFlag)(&opts.stopWithParent), "stop-with-parent", "with --std, stop the run, as interrupted, when the process that started looprail goes away or stdin ends; kill it if it has not stopped `grace` after: "+defaultGrace.String()+" for the flag alone, or a grace above 0 after =, such as =30s")
 	var notifyFlags notify.Flags
-	fs.BoolVar(&notifyFlags.Off, "no-notify", false, "send no desktop notification for this run")
-	fs.Var((*notifyList)(&notifyFlags), "notify", "`events` the desktop notifications this run sends: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")
+	fs.BoolVar(&notifyFlags.Off, "no-notify", false, "send no notification for this run, to the desktop or the notify command")
+	fs.Var((*notifyList)(&notifyFlags), "notify", "`events` the notifications this run sends, to the desktop and the notify command: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")
+	fs.Var((*notifyCommand)(&notifyFlags), "notify-command", "`command` the command to run with sh -c for each notification, with the event as one JSON object on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and looprail notify command set, and an empty one runs none")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
 	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
@@ -377,6 +379,7 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	// LOOPRAIL_VIA survives the Nix shell's re-execution, and stops here, in
 	// the process that runs the steps, so no step inherits it.
 	os.Unsetenv(telemetry.EnvVia)
+	warnNotifyConfig(opts.notify, stderr)
 	warnNoBus(opts, stderr)
 	return runMode(ctx, opts, stdin, stdout, stderr, webHooks{})
 }

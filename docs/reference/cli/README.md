@@ -38,7 +38,7 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`statusline`](statusline.md) | Print the active runs for Claude Code's status line. |
 | [`hook post-tool-use`](hook-post-tool-use.md) | Show a run's progress after a looprail tool call in Claude Code. |
 | [`telemetry`](telemetry.md) | Turn anonymous usage data off or on, or see what it sends. |
-| [`notify`](notify.md) | Turn desktop notifications off or on, or see where they go. |
+| [`notify`](notify.md) | Turn notifications off or on, set the notify command, or see where they go. |
 | [`version`](version.md) | Print the version. |
 
 ## help

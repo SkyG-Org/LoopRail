@@ -55,7 +55,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `looprail/internal/systemone` | The client for the decision-model providers: their presets and the three wire formats. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
 | `looprail/internal/update` | The update check: whether a newer release is out, its switches, its cache and the notice. [Installing looprail](../guide/looprail-install.md#knowing-a-newer-release-is-out) says what a person sees. |
-| `looprail/internal/notify` | The desktop notifier of a run: its settings, the classifier that turns `--std` events into notifications, the rate-limited dispatcher, and a D-Bus sink on Linux. It imports `front/events` and nothing under `internal/run/`. [Notifications](../guide/notifications.md) says what a person sees. |
+| `looprail/internal/notify` | The notifier of a run: its settings, the classifier of `--std` events, the rate-limited dispatcher and its sinks: D-Bus on Linux, and the notify command. It imports `front/events` and nothing under `internal/run/`. [Notifications](../guide/notifications.md) says what a person sees. |
 | `looprail/internal/browser` | Opening a page in the person's browser, for `render`, `run --web` and the notifier's click. |
 | `looprail/internal/front/icons` | The run's status icons, which the live page's tab and the notifier show. |
 | `looprail/internal/scripting` | The Starlark engine the operator's scripts run in: validation, and in-process runs under limits, with only the language's built-ins. A copy of `safeg/scripting` from safety-harness that may diverge from it. |
@@ -87,7 +87,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - System One test helpers, with the fake server, go in `internal/systemone/systemonetest`.
 - Telemetry test helpers, with the fake collector, go in `internal/telemetry/telemetrytest`. The `TestMain` of a package whose code records events sets `LOOPRAIL_TELEMETRY=off`.
 - A test turns telemetry on with `telemetrytest.On`, which bounds each send to half a second, in the test and in the binaries it starts. `telemetrytest.Terminal` makes one writer count as a terminal, so the test sees the notice. The tests of telemetry's hard rules across every collector reply are in `internal/cli/telemetry_e2e_test.go`.
-- Desktop notifications are off in a Go test binary, the runners it starts included, so no test reaches the desktop. A test that checks what a run notifies sets `LOOPRAIL_NOTIFY_TEST_SINK` (`notify.EnvTestSink`) to a file, which the runner appends each notification to as a JSON line, as `internal/cli/notify_test.go` does.
+- Notifications are off in a Go test binary, the runners it starts included, so no test reaches the desktop or runs a notify command it did not give. A test that checks what a run notifies sets `LOOPRAIL_NOTIFY_TEST_SINK` (`notify.EnvTestSink`) to a file, which the runner appends each notification to as a JSON line, as `internal/cli/notify_test.go` does.
 
 ### The packages looprail-dev runs
 

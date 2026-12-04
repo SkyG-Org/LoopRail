@@ -1157,16 +1157,23 @@ func (r *run) detail() Detail {
 	return d
 }
 
-// notifySettings are the desktop notifications of r's run, resolved as run
-// resolves them with no flag: a run the MCP server starts notifies as one a
-// person starts, and says it was started with --std, as the server drives it
-// over the event stream.
+// notifySettings are the notifications of r's run, resolved as run resolves
+// them with no flag: a run the MCP server starts notifies as one a person
+// starts, and says it was started with --std, as the server drives it over
+// the event stream. Its notify command is the server's, from its environment
+// or the config file, and never a tool call's.
 func (s *Supervisor) notifySettings(r *run) notify.Settings {
 	res, err := notify.Resolve(notify.Flags{})
 	if err != nil {
 		s.logf("run %s: no notifications: %v", r.id, err)
 		return notify.Settings{}
 	}
+	if res.Warning != "" {
+		s.logf("run %s: %s", r.id, res.Warning)
+	}
 	res.Started = notify.StartedStd
+	if !res.On() {
+		res.Command = ""
+	}
 	return res.Settings
 }

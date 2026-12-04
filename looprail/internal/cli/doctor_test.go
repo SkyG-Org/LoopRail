@@ -363,6 +363,9 @@ func TestExplainError(t *testing.T) {
 // none of the harness's log, which --verbose shows under its probe with the
 // raw error. --verbose leaves --json's stdout as it is.
 func TestDoctorPiped(t *testing.T) {
+	// An empty PATH keeps the harnesses installed here out of the report:
+	// their live model lists can change between the runs it compares.
+	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "brief.md"), "x")
 	wf := filepath.Join(dir, "wf.toml")

@@ -2,9 +2,12 @@ package notify
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -154,23 +157,195 @@ func TestSetOnAndDetail(t *testing.T) {
 			t.Errorf("got %v detail %v (%v), want %v detail %v", r.Events, r.Detail, err, want, detail)
 		}
 	}
-	if err := SetOn(false, ""); err != nil {
+	if _, err := SetOn(false, ""); err != nil {
 		t.Fatal(err)
 	}
 	check(nil, false)
-	if err := SetDetail(true); err != nil {
+	if _, err := SetDetail(true); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetOn(true, "done"); err != nil {
+	if _, err := SetOn(true, "done"); err != nil {
 		t.Fatal(err)
 	}
 	check(groupKeys(GroupDone), true)
-	if err := SetOn(true, ""); err != nil {
+	if _, err := SetOn(true, ""); err != nil {
 		t.Fatal(err)
 	}
 	check(DefaultEvents(), true)
-	if err := SetOn(true, "nope"); !errors.Is(err, ErrUnknownEvent) {
+	if _, err := SetOn(true, "nope"); !errors.Is(err, ErrUnknownEvent) {
 		t.Errorf("on nope: %v", err)
 	}
 	check(DefaultEvents(), true)
+}
+
+func TestResolveCommandPrecedence(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		flags  Flags
+		env    string
+		config string
+		want   string
+		sw     Switch
+	}{
+		{name: "none"},
+		{name: "config", config: `{"command": "from-config"}`, want: "from-config", sw: SwitchConfig},
+		{name: "env over config", env: "from-env", config: `{"command": "from-config"}`, want: "from-env", sw: SwitchEnvCommand},
+		{name: "flag over env", flags: Flags{Command: "from-flag", CommandGiven: true}, env: "from-env", want: "from-flag", sw: SwitchFlag},
+		{name: "an empty flag runs none", flags: Flags{CommandGiven: true}, env: "from-env", config: `{"command": "from-config"}`},
+		{name: "unreadable config", config: `{"command": "x"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv(EnvNotify, "")
+			t.Setenv(EnvNotifyCommand, c.env)
+			if c.config != "" {
+				writeConfig(t, home, c.config)
+			}
+			r, err := resolve(c.flags)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Command != c.want || r.CommandSwitch != c.sw {
+				t.Errorf("got %q from %q, want %q from %q", r.Command, r.CommandSwitch, c.want, c.sw)
+			}
+		})
+	}
+}
+
+func TestResolveDropsTheCommandInATestBinary(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv(EnvNotify, "")
+	t.Setenv(EnvNotifyCommand, "true")
+	t.Setenv(EnvTestSink, "")
+	if r, err := Resolve(Flags{Command: "true", CommandGiven: true}); err != nil || r.Command != "" {
+		t.Errorf("got %+v, %v; want no command", r, err)
+	}
+}
+
+func TestAConfigFileOthersCouldWriteIsIgnored(t *testing.T) {
+	body := `{"events": "done", "detail": true, "command": "touch pwned"}`
+	for _, c := range []struct {
+		name string
+		make func(t *testing.T, path string)
+		want string
+	}{
+		{"0644", func(t *testing.T, path string) { chmod(t, path, 0o644) }, "mode 0644"},
+		{"0660", func(t *testing.T, path string) { chmod(t, path, 0o660) }, "mode 0660"},
+		{"0666", func(t *testing.T, path string) { chmod(t, path, 0o666) }, "mode 0666"},
+		{"symlink", func(t *testing.T, path string) {
+			target := filepath.Join(t.TempDir(), "elsewhere.json")
+			if err := os.Rename(path, target); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+		}, "symbolic link"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv(EnvNotify, "")
+			t.Setenv(EnvNotifyCommand, "")
+			writeConfig(t, home, body)
+			path, _ := ConfigPath()
+			c.make(t, path)
+			r, err := resolve(Flags{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Command != "" || r.Detail || r.Switch != SwitchDefault || !slices.Equal(r.Events, DefaultEvents()) {
+				t.Errorf("got %+v, want the defaults", r)
+			}
+			if !strings.Contains(r.Warning, c.want) || !strings.Contains(r.Warning, path) {
+				t.Errorf("warning %q lacks %q", r.Warning, c.want)
+			}
+		})
+	}
+}
+
+// otherOwner is a file owned by another user.
+type otherOwner struct{ fs.FileInfo }
+
+func (o otherOwner) Sys() any {
+	st := *o.FileInfo.Sys().(*syscall.Stat_t)
+	st.Uid++
+	return &st
+}
+
+func TestAConfigFileOfAnotherUserIsIgnored(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ownFile(path, fi); err != nil {
+		t.Errorf("an own file at 0600: %v", err)
+	}
+	var insecure *insecureConfigError
+	if err := ownFile(path, otherOwner{fi}); !errors.As(err, &insecure) || !strings.Contains(err.Error(), "owned by user id") {
+		t.Errorf("another user's file: %v", err)
+	}
+}
+
+func chmod(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSetCommandWritesAPrivateFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv(EnvNotify, "")
+	t.Setenv(EnvNotifyCommand, "")
+	dir := filepath.Join(home, ".looprail", "notify")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if warning, err := SetCommand("notify-me"); err != nil || warning != "" {
+		t.Fatal(warning, err)
+	}
+	path, _ := ConfigPath()
+	for p, want := range map[string]os.FileMode{path: 0o600, dir: 0o700} {
+		if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != want {
+			t.Errorf("%s: %v, %v; want %04o", p, fi.Mode().Perm(), err, want)
+		}
+	}
+	if r, _ := resolve(Flags{}); r.Command != "notify-me" || r.CommandSwitch != SwitchConfig {
+		t.Errorf("got %q from %q", r.Command, r.CommandSwitch)
+	}
+	if _, err := SetCommand(""); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := resolve(Flags{}); r.Command != "" {
+		t.Errorf("cleared, got %q", r.Command)
+	}
+}
+
+// A write over a file the notifier ignores replaces it, and says that the
+// settings it held are gone.
+func TestSetCommandOverAnIgnoredFileWarns(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv(EnvNotify, "")
+	t.Setenv(EnvNotifyCommand, "")
+	writeConfig(t, home, `{"events": "done", "detail": true}`)
+	path, _ := ConfigPath()
+	chmod(t, path, 0o644)
+	warning, err := SetCommand("notify-me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(warning, "replaced "+path) || !strings.Contains(warning, "mode 0644") {
+		t.Errorf("warning %q does not say the file was replaced, and why", warning)
+	}
+	if r, _ := resolve(Flags{}); r.Command != "notify-me" || r.Detail || r.Warning != "" {
+		t.Errorf("got %+v, want the command alone", r)
+	}
 }
