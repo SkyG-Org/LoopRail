@@ -2,7 +2,9 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,7 +37,77 @@ func foreignSupervisor(t *testing.T) (s *Supervisor, project, runs string) {
 	t.Setenv(rundir.RunDirEnv, runs)
 	s = New(Config{Scope: project, Cwd: project, Command: []string{"false"}})
 	s.pollEvery = 10 * time.Millisecond
+	// Shutdown stops the follower before the test's folders go.
+	t.Cleanup(s.Shutdown)
 	return s, project, runs
+}
+
+// polled is what a long poll answered.
+type polled struct {
+	all []Status
+	err error
+}
+
+// poll starts a long poll of id, whose answer comes on the channel it returns.
+func poll(ctx context.Context, s *Supervisor, id string) <-chan polled {
+	ch := make(chan polled, 1)
+	go func() {
+		all, err := s.Status(ctx, id, 30*time.Second)
+		ch <- polled{all, err}
+	}()
+	return ch
+}
+
+// answer is the answer of the long poll on ch. The test fails when it takes
+// longer than the poll's own wait would allow.
+func answer(t *testing.T, ch <-chan polled) polled {
+	t.Helper()
+	select {
+	case p := <-ch:
+		return p
+	case <-time.After(20 * time.Second):
+		t.Fatal("the long poll did not answer")
+	}
+	return polled{}
+}
+
+// refreshed waits until refresh has run n more times than when the test
+// called it.
+func refreshed(t *testing.T, s *Supervisor, n int64) {
+	t.Helper()
+	from := s.counts.refreshes.Load()
+	waitfor.WaitFor(t, fmt.Sprintf("%d more reads of the run folders", n), func() bool {
+		return s.counts.refreshes.Load() >= from+n
+	})
+}
+
+// unanswered fails the test when the long poll on ch has already answered.
+func unanswered(t *testing.T, ch <-chan polled, what string) {
+	t.Helper()
+	select {
+	case p := <-ch:
+		t.Fatalf("%s: the long poll answered while nothing changed: %+v, %v", what, p.all, p.err)
+	default:
+	}
+}
+
+// age sets the times of the record and run lock of the run folder dir an
+// hour back, so refresh trusts their stamp.
+func age(t *testing.T, dir string) {
+	t.Helper()
+	old := time.Now().Add(-time.Hour)
+	for _, name := range []string{rundir.StateFile, rundir.RunLock} {
+		if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+}
+
+// following says the follower runs.
+func following(s *Supervisor) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.following
 }
 
 func TestARunAnotherProcessStartedIsReportedWhileItRuns(t *testing.T) {
@@ -122,25 +194,22 @@ func TestALongPollEndsWhenTheRunAnotherProcessRunsChanges(t *testing.T) {
 		t.Fatalf("%+v, %v", all, err)
 	}
 
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		now, exit := time.Now().UTC(), 0
-		st.Finished, st.Exit, st.End = &now, &exit, rundir.EndPassed
-		st.Steps = []engine.StepState{{Name: "code", Kind: "agent", Status: engine.Passed, Accepted: true}}
-		stoppedRun(t, runs, "code-1", st, "")
-		os.Remove(filepath.Join(dir, rundir.CheckpointFile))
-		claim.Release()
-	}()
-	start := time.Now()
-	all, err := s.Status(ctx, "code-1", 30*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if time.Since(start) > 10*time.Second {
-		t.Error("the long poll waited for its whole time")
+	// The poll may start before the run ends or after it: either way it
+	// answers with how the run ended.
+	answered := poll(ctx, s, "code-1")
+	now, exit := time.Now().UTC(), 0
+	st.Finished, st.Exit, st.End = &now, &exit, rundir.EndPassed
+	st.Steps = []engine.StepState{{Name: "code", Kind: "agent", Status: engine.Passed, Accepted: true}}
+	stoppedRun(t, runs, "code-1", st, "")
+	os.Remove(filepath.Join(dir, rundir.CheckpointFile))
+	claim.Release()
+	p := answer(t, answered)
+	if p.err != nil || len(p.all) != 1 || p.all[0].State != Passed {
+		t.Fatalf("the long poll: %+v, %v", p.all, p.err)
 	}
 	// The poll ends on the final state, which can land just before the other
 	// process lets go of its claim, so wait for the claim to go.
+	all := p.all
 	waitfor.WaitFor(t, "the run to stop being foreign", func() bool {
 		now, err := s.Status(ctx, "code-1", 0)
 		if err != nil {
@@ -161,14 +230,15 @@ func TestALongPollEndsWhenTheRunAnotherProcessRunsChanges(t *testing.T) {
 func TestALongPollOfEveryRunWaitsOnARunAnotherProcessRuns(t *testing.T) {
 	s, project, runs := foreignSupervisor(t)
 	foreignRun(t, runs, "code-1", rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: time.Now().UTC()})
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	start := time.Now()
-	if all, err := s.Status(ctx, "", 30*time.Second); err != nil || len(all) != 1 || all[0].State != Running {
-		t.Fatalf("%+v, %v", all, err)
-	}
-	if time.Since(start) < 90*time.Millisecond {
-		t.Error("the listing answered at once, with a live run in it")
+	answered := poll(ctx, s, "")
+	// The poll's own read, then two of its ticks or the follower's.
+	refreshed(t, s, 3)
+	unanswered(t, answered, "a listing with a live run in it")
+	cancel()
+	if p := answer(t, answered); p.err != nil || len(p.all) != 1 || p.all[0].State != Running {
+		t.Fatalf("%+v, %v", p.all, p.err)
 	}
 }
 
@@ -242,15 +312,182 @@ func TestALongPollWaitsOnARunAnotherProcessRunsThatAsksForAnAnswer(t *testing.T)
 		t.Fatal(err)
 	}
 	for _, id := range []string{"code-1", ""} {
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-		start := time.Now()
-		all, err := s.Status(ctx, id, 30*time.Second)
+		ctx, cancel := context.WithCancel(context.Background())
+		answered := poll(ctx, s, id)
+		refreshed(t, s, 3)
+		unanswered(t, answered, fmt.Sprintf("id %q, a run only a person can answer", id))
 		cancel()
-		if err != nil || len(all) != 1 || all[0].State != NeedsInput || !all[0].Foreign || len(all[0].Pending) != 1 {
-			t.Fatalf("id %q: %+v, %v", id, all, err)
+		p := answer(t, answered)
+		if p.err != nil || len(p.all) != 1 || p.all[0].State != NeedsInput || !p.all[0].Foreign || len(p.all[0].Pending) != 1 {
+			t.Fatalf("id %q: %+v, %v", id, p.all, p.err)
 		}
-		if time.Since(start) < 90*time.Millisecond {
-			t.Errorf("id %q: the long poll answered at once, though only a person can answer the run", id)
-		}
+	}
+}
+
+func TestChangedClosesWhenARunAnotherProcessRunsChanges(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	st := rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: time.Now().UTC()}
+	_, claim := foreignRun(t, runs, "code-1", st)
+	if all, err := s.Status(context.Background(), "", 0); err != nil || len(all) != 1 || !all[0].Foreign {
+		t.Fatalf("%+v, %v", all, err)
+	}
+	changed := s.Changed()
+	now, exit := time.Now().UTC(), 1
+	st.Finished, st.Exit, st.End = &now, &exit, rundir.EndFailed
+	stoppedRun(t, runs, "code-1", st, "")
+	claim.Release()
+	// No call is made: the follower reads the folder.
+	select {
+	case <-changed:
+	case <-time.After(20 * time.Second):
+		t.Fatal("Changed did not close when the run of another process ended")
+	}
+	changes, _, _ := s.Changes(0)
+	if last := changes[len(changes)-1]; last.Run != "code-1" || last.State != Failed {
+		t.Errorf("changes %+v", changes)
+	}
+}
+
+func TestTheFollowerStopsWhenNoRunIsForeignAndAtShutdown(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	ctx := context.Background()
+	dir, claim := foreignRun(t, runs, "code-1", rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: time.Now().UTC()})
+	if _, err := s.Status(ctx, "code-1", 0); err != nil {
+		t.Fatal(err)
+	}
+	if !following(s) {
+		t.Fatal("no follower while a run is foreign")
+	}
+
+	// Its process dies, so no run is foreign.
+	claim.Release()
+	waitfor.WaitFor(t, "the follower to stop", func() bool { return !following(s) })
+	if all, _ := s.Status(ctx, "code-1", 0); all[0].Foreign || all[0].State != Interrupted {
+		t.Errorf("after its process died: %+v", all[0])
+	}
+
+	// Another process resumes it, so the follower starts again, and Shutdown
+	// waits for it to stop.
+	again, err := rundir.ClaimRun(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { again.Release() })
+	if all, _ := s.Status(ctx, "code-1", 0); !all[0].Foreign {
+		t.Fatalf("after another process resumed it: %+v", all[0])
+	}
+	if !following(s) {
+		t.Fatal("no follower once the run is foreign again")
+	}
+	s.Shutdown()
+	if following(s) {
+		t.Error("Shutdown returned while the follower ran")
+	}
+}
+
+func TestAListingReadsAgainOnlyTheFoldersThatChanged(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	ctx := context.Background()
+	started := time.Now().UTC().Add(-time.Hour)
+	ended := started.Add(time.Minute)
+	dirs := []string{
+		// A run of another project, in the shared runs folder.
+		stoppedRun(t, runs, "other-1", rundir.State{Looprail: "x", File: "x.toml", Project: t.TempDir(), Started: started}, `{}`),
+		// A run that died before it saved anything.
+		stoppedRun(t, runs, "unsaved-1", rundir.State{Looprail: "x", File: "x.toml", Project: project, Started: started}, ""),
+		// A run that ended with nothing to continue.
+		stoppedRun(t, runs, "ended-1", rundir.State{Looprail: "x", File: "x.toml", Project: project, Started: started, Finished: &ended, End: rundir.EndFailed}, ""),
+		// A stopped run the listing holds.
+		stoppedRun(t, runs, "stopped-1", rundir.State{Looprail: "x", File: "x.toml", Project: project, Started: started, Finished: &ended, End: rundir.EndCancelled}, `{}`),
+	}
+	broken := filepath.Join(runs, "broken-1")
+	if err := os.MkdirAll(broken, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, rundir.StateFile), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range append(dirs, broken) {
+		age(t, dir)
+	}
+
+	if all, err := s.Status(ctx, "", 0); err != nil || len(all) != 1 || all[0].ID != "stopped-1" {
+		t.Fatalf("first listing: %+v, %v", all, err)
+	}
+	reads, probes := s.counts.reads.Load(), s.counts.probes.Load()
+	if all, err := s.Status(ctx, "", 0); err != nil || len(all) != 1 || all[0].ID != "stopped-1" {
+		t.Fatalf("second listing: %+v, %v", all, err)
+	}
+	if r, p := s.counts.reads.Load()-reads, s.counts.probes.Load()-probes; r != 0 || p != 0 {
+		t.Errorf("the second listing read %d records and probed %d folders, none of which changed", r, p)
+	}
+}
+
+func TestARunAnotherProcessResumesIsSeenAgain(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	ctx := context.Background()
+	ended := time.Now().UTC().Add(-time.Hour)
+	st := rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: ended.Add(-time.Minute), Finished: &ended, End: rundir.EndCancelled}
+	dir := stoppedRun(t, runs, "code-1", st, `{}`)
+	age(t, dir)
+	if all, err := s.Status(ctx, "", 0); err != nil || len(all) != 1 || all[0].State != Cancelled || all[0].Foreign {
+		t.Fatalf("before: %+v, %v", all, err)
+	}
+	probes := s.counts.probes.Load()
+	s.Status(ctx, "", 0)
+	if p := s.counts.probes.Load() - probes; p != 0 {
+		t.Errorf("a stopped run nothing touched was probed %d times", p)
+	}
+
+	// Another process resumes it: it claims run.lock and rewrites the record.
+	claim, err := rundir.ClaimRun(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { claim.Release() })
+	st.Finished, st.End = nil, ""
+	stoppedRun(t, runs, "code-1", st, "")
+	all, err := s.Status(ctx, "", 0)
+	if err != nil || len(all) != 1 || all[0].State != Running || !all[0].Foreign || all[0].PID != os.Getpid() {
+		t.Fatalf("after another process resumed it: %+v, %v", all, err)
+	}
+}
+
+func TestStartContinueResumesARunAnotherProcessStoppedAfterTheFirstScan(t *testing.T) {
+	project, runs := t.TempDir(), t.TempDir()
+	t.Setenv(rundir.RunDirEnv, runs)
+	wf := filepath.Join(project, "x.toml")
+	if err := os.WriteFile(wf, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The runner is a shell that reads its options and exits.
+	s := New(Config{Scope: project, Cwd: project, Command: []string{"sh", "-c", "head -n 1 >/dev/null"}})
+	s.pollEvery = 10 * time.Millisecond
+	t.Cleanup(s.Shutdown)
+	ctx := context.Background()
+	started := time.Now().UTC().Add(-time.Hour)
+	ended := started.Add(time.Minute)
+
+	// The first scan finds a stopped run of x, which another process then
+	// resumes, so it is the latest run of x but not one to continue.
+	latest := rundir.State{Looprail: "x", File: "x.toml", Project: project, Started: started.Add(30 * time.Minute), Finished: &ended, End: rundir.EndCancelled}
+	live := stoppedRun(t, runs, "x-live", latest, `{}`)
+	s.Discover()
+	claim, err := rundir.ClaimRun(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { claim.Release() })
+	latest.Finished, latest.End = nil, ""
+	stoppedRun(t, runs, "x-live", latest, "")
+	// Another process stops a run of x after the first scan.
+	stoppedRun(t, runs, "x-1", rundir.State{Looprail: "x", File: "x.toml", Project: project, Started: started, Finished: &ended, End: rundir.EndCancelled}, `{"inputs":{}}`)
+
+	st, err := s.Start(ctx, wf, nil, Continue, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.ID != "x-1" {
+		t.Errorf("continue started %s, not the run another process stopped", st.ID)
 	}
 }
