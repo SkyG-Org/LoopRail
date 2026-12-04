@@ -2,6 +2,7 @@ package events
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -176,16 +177,7 @@ func TestEveryFieldDocIsADescription(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range sorted() {
-		docs := e.fields
-		if e.direction == DirReply {
-			docs = map[string]Doc{}
-			for k, d := range e.fields {
-				docs[k] = d
-			}
-			for k, d := range replyDocs {
-				docs[k] = d
-			}
-		}
+		docs := e.docs()
 		name := DefName(e.direction, e.name)
 		if s.Defs[name].Description != e.summary {
 			t.Errorf("%s is described %q", name, s.Defs[name].Description)
@@ -212,5 +204,70 @@ func TestTheSchemaNeedsADocForEachField(t *testing.T) {
 		fields: map[string]Doc{"event": {Type: "string", What: "Always extra."}, "note": {Type: "string", What: "A note."}, "gone": {Type: "string", What: "Gone."}}})
 	if _, err := Schema(); err == nil || !strings.Contains(err.Error(), "event extra describes gone") {
 		t.Errorf("error %v", err)
+	}
+}
+
+// The written schema holds <, > and & as they are, and a JSON string that
+// holds the text of an escape keeps it.
+func TestTheSchemaHasNoHTMLEscapes(t *testing.T) {
+	b, err := JSONSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []byte("<>&") {
+		if strings.Contains(string(b), escape(c)) {
+			t.Errorf("the schema holds %s", escape(c))
+		}
+	}
+	if !strings.Contains(string(b), "agent.<command>") {
+		t.Error("the schema does not hold agent.<command> as it is")
+	}
+	want := "<a> & " + escape('<') + ` \`
+	m, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := json.Unmarshal(unescapeHTML(m), &got); err != nil || got != want {
+		t.Errorf("%s unescapes to %q, %v", m, got, err)
+	}
+}
+
+// omitNullFields is a line whose fields are named as encoding/json names
+// them: by tag, by Go name with no tag or an empty tag name, or not at all.
+type omitNullFields struct {
+	Tagged  *omitNullInner `json:"tagged,omitempty"`
+	Bare    *omitNullInner
+	Omitted *omitNullInner `json:",omitempty"`
+	Skipped *omitNullInner `json:"-"`
+}
+
+type omitNullInner struct {
+	List []string `json:"list,omitempty"`
+}
+
+// A field with no json tag, or an empty tag name, gets the null handling of
+// a tagged field, under the name encoding/json writes it with.
+func TestOmitNullNamesFieldsAsJSONDoes(t *testing.T) {
+	s, err := jsonschema.ForType(reflect.TypeFor[omitNullFields](), &jsonschema.ForOptions{TypeSchemas: typeSchemas})
+	if err != nil {
+		t.Fatal(err)
+	}
+	omitNull(reflect.TypeFor[omitNullFields](), s)
+	nullable := func(s *jsonschema.Schema) bool { return slices.Contains(s.Types, "null") }
+	for name, want := range map[string]bool{"tagged": false, "Bare": true, "Omitted": false} {
+		p := s.Properties[name]
+		if p == nil {
+			t.Fatalf("no property %s among %v", name, s.Properties)
+		}
+		if nullable(p) != want {
+			t.Errorf("%s may be null: %v, want %v", name, nullable(p), want)
+		}
+		if list := p.Properties["list"]; list == nil || nullable(list) {
+			t.Errorf("%s.list: %v", name, list)
+		}
+	}
+	if s.Properties["Skipped"] != nil || s.Properties["-"] != nil {
+		t.Errorf("properties %v", s.Properties)
 	}
 }
