@@ -312,3 +312,122 @@ func TestAReplaySendsEveryLoopOfALooprailStep(t *testing.T) {
 		t.Errorf("the replay sent w/x as %v, want %v", got, want)
 	}
 }
+
+// A replay sends exactly the open questions rundir.ReadNestedActivity
+// lists, with the same ids: not those of a looprail step's run that ended,
+// nor of one whose log is older than the run's latest session.
+func TestAReplaySendsTheQuestionsReadNestedActivityLists(t *testing.T) {
+	dir := t.TempDir()
+	open := func(rel string, cont bool) *rundir.Record {
+		t.Helper()
+		rec, err := rundir.Open(filepath.Join(dir, filepath.FromSlash(rel)), rundir.State{Looprail: "demo", Started: time.Now()}, cont)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec
+	}
+	ask := func(rec *rundir.Record, step string) {
+		rec.Question(engine.Question{Step: step, Ask: "Go on?", Choices: []string{"yes", "no"}})
+	}
+	states := func(names ...string) []engine.StepState {
+		var out []engine.StepState
+		for _, n := range names {
+			out = append(out, engine.StepState{Name: n, Kind: "looprail", Status: engine.Running, Loops: 1})
+		}
+		return out
+	}
+	parent := open("", false)
+	parent.Changed(engine.Event{Step: "stale", Status: engine.Running, Loops: 1}, states("stale"))
+	stale := open("steps/stale/1/run", false)
+	ask(stale, "x")
+	t.Cleanup(func() { stale.Finish(1, rundir.EndFailed) })
+	if err := parent.Finish(1, rundir.EndFailed); err != nil {
+		t.Fatal(err)
+	}
+
+	parent = open("", true)
+	parent.Changed(engine.Event{Step: "live", Status: engine.Running, Loops: 1}, states("stale", "live", "done"))
+	ask(parent, "check")
+	live := open("steps/live/1/run", false)
+	ask(live, "x")
+	t.Cleanup(func() { live.Finish(1, rundir.EndFailed) })
+	done := open("steps/done/1/run", false)
+	ask(done, "x")
+	if err := done.Finish(1, rundir.EndFailed); err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.Finish(1, rundir.EndFailed); err != nil {
+		t.Fatal(err)
+	}
+
+	act, err := rundir.ReadNestedActivity(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, q := range act.Open {
+		want = append(want, q.ID+" "+q.Step)
+	}
+	if !slices.Equal(want, []string{"2-1 check", "live/1-1 live/x"}) {
+		t.Fatalf("ReadNestedActivity lists %v", want)
+	}
+	front := newLines()
+	if err := Attach(t.Context(), dir, front); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range front.lines() {
+		if q, ok := l.Value.(*events.Question); ok {
+			got = append(got, q.ID+" "+q.Step)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the replay sent the questions %v, want %v", got, want)
+	}
+}
+
+// A replay whose read of the run's own log fails closes none of the
+// questions it sent: the next poll reads the log again.
+func TestAReplayKeepsItsQuestionsWhenTheRunsLogFailsToRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file without permissions")
+	}
+	dir := t.TempDir()
+	rec, err := rundir.Open(dir, rundir.State{Looprail: "demo", Started: time.Now()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rec.Finish(1, rundir.EndFailed) })
+	rec.Question(engine.Question{Step: "check", Ask: "Go on?", Choices: []string{"yes", "no"}})
+	front := newLines()
+	r := &replayer{dir: dir, front: front, sent: map[string]string{}, open: map[string]bool{}}
+	r.questions(nil)
+	if len(r.open) != 1 {
+		t.Fatalf("the replay sent the questions %v, want one", r.open)
+	}
+	var files []string
+	filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && strings.HasSuffix(p, ".jsonl") {
+			files = append(files, p)
+		}
+		return nil
+	})
+	for _, f := range files {
+		if err := os.Chmod(f, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(f, 0o644) })
+	}
+	if _, err := rundir.NestedActivity(dir, nil); err == nil {
+		t.Fatal("the run's log still reads")
+	}
+	r.questions(nil)
+	for _, l := range front.lines() {
+		if c, ok := l.Value.(*events.Closed); ok {
+			t.Errorf("the replay closed %s on a failed read", c.ID)
+		}
+	}
+	if len(r.open) != 1 {
+		t.Errorf("the replay holds the questions %v, want one", r.open)
+	}
+}

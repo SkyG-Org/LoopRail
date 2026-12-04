@@ -38,7 +38,7 @@ func operatorWork() operator.Work {
 // its folder relative to the run folder once it started, every running
 // turn with the oldest as current, and no line of a turn's text goes out.
 func TestTheOperatorsWorkAndTurnsAreLines(t *testing.T) {
-	a := attach(t)
+	a := newAttached(t)
 	s := a.s
 	s.OperatorWork(operatorWork())
 	ev := a.next()
@@ -105,7 +105,7 @@ func (f fakeOperator) Stop(id string) error {
 // the operator refuses is an error naming the reply, and so is a stop of
 // no turn.
 func TestAnOperatorReplyGoesToTheOperator(t *testing.T) {
-	a := attach(t)
+	a := newAttached(t)
 	s := a.s
 	s.Begin(designFile(), ".")
 	a.until("run")
@@ -160,7 +160,7 @@ func TestAnAskedTurnIsReadFromItsFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := attach(t)
+	a := newAttached(t)
 	s := a.s
 	s.Begin(f, ".")
 	if _, err := flow.Run(context.Background(), flow.Config{File: f, Static: map[string]any{}, Dir: dir, Mode: flow.Fresh, Front: s, Output: io.Discard}); err != nil {

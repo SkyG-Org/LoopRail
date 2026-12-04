@@ -13,7 +13,7 @@ import (
 // title while a person's stands changes no run event, and an empty title
 // gives the title back to the operator.
 func TestATitleReplyWinsOverTheOperator(t *testing.T) {
-	a := attach(t)
+	a := newAttached(t)
 	s := a.s
 	s.Begin(designFile(), ".")
 	a.until("run")

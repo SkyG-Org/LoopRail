@@ -165,7 +165,7 @@ func (r *replayer) poll(st rundir.State) bool {
 			r.steps(c, s, st)
 		}
 	}
-	r.questions(runs)
+	r.questions(runs[1:])
 	r.operator()
 	r.turns()
 	if st.Exit == nil {
@@ -309,39 +309,30 @@ func (r *replayer) unitLogs(c rundir.ChildRun, s engine.StepState, item *int) (l
 	return log, output
 }
 
-// questions sends each question of the runs' latest sessions still open,
-// once, and closes each sent that is no longer. A looprail step's run
-// numbers its own questions, so its ids are prefixed as its steps are.
-func (r *replayer) questions(runs []rundir.ChildRun) {
+// questions sends each question still open in the latest sessions of the
+// run and children, the runs of its looprail steps, as
+// rundir.NestedActivity lists them, once, and closes each sent that is no
+// longer. A failed read of the run's own log changes nothing: the next poll
+// reads it again.
+func (r *replayer) questions(children []rundir.ChildRun) {
 	open := map[string]bool{}
-	for _, c := range runs {
-		a, err := rundir.ReadActivity(filepath.Join(r.dir, filepath.FromSlash(c.Rel)))
-		if err != nil {
-			continue
+	a, err := rundir.NestedActivity(r.dir, children)
+	if err != nil {
+		return
+	}
+	for _, q := range a.Open {
+		open[q.ID] = true
+		ev := events.Question{Event: "question", ID: q.ID, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices,
+			Source: q.Source, Kind: q.Kind, Options: OptionsOf(q.Options), Schema: q.Schema, Default: q.Default,
+			Attachments: AttachmentsOf(q.Attachments), Proposal: ProposalOf(q.Proposal)}
+		if q.Failure != nil {
+			ev.Failure = &events.Failure{}
+			if b, err := json.Marshal(q.Failure); err == nil {
+				json.Unmarshal(b, ev.Failure)
+			}
 		}
-		for _, q := range a.Open {
-			id := c.Prefix + q.ID
-			open[id] = true
-			ev := events.Question{Event: "question", ID: id, Step: c.Prefix + q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices,
-				Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
-			for _, o := range q.Options {
-				ev.Options = append(ev.Options, events.Option{ID: o.ID, Label: o.Label, Description: o.Description})
-			}
-			for _, a := range q.Attachments {
-				ev.Attachments = append(ev.Attachments, events.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
-			}
-			if p := q.Proposal; p != nil {
-				ev.Proposal = &events.Proposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
-			}
-			if q.Failure != nil {
-				ev.Failure = &events.Failure{}
-				if b, err := json.Marshal(q.Failure); err == nil {
-					json.Unmarshal(b, ev.Failure)
-				}
-			}
-			r.open[id] = true
-			r.once("question "+id, ev)
-		}
+		r.open[q.ID] = true
+		r.once("question "+q.ID, ev)
 	}
 	for _, id := range slices.Sorted(maps.Keys(r.open)) {
 		if !open[id] {

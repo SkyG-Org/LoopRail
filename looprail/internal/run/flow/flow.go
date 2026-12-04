@@ -613,7 +613,8 @@ func (o observers) Live(step string, item *int, kind engine.LiveKind, text strin
 }
 
 // recorded writes each question, its revisions and its answer into the run
-// record, and takes the answer from the front end. The engine reports how
+// record, or that it closed with no answer, and takes the answer from the
+// front end. The engine reports how
 // each failure was resolved, to the record's Resolution.
 type recorded struct {
 	a     engine.Attention
@@ -635,11 +636,13 @@ func (r *recorded) Ask(ctx context.Context, q engine.Question) (engine.Answer, e
 		delete(r.revised, id)
 	}
 	r.mu.Unlock()
-	if err == nil {
-		r.rec.Answer(id, q, answer)
-		r.track.answered(q, answer)
+	if err != nil {
+		r.rec.Closed(id, q, err)
+		return answer, err
 	}
-	return answer, err
+	r.rec.Answer(id, q, answer)
+	r.track.answered(q, answer)
+	return answer, nil
 }
 
 // Revise records q as the revision of the open question of its step and

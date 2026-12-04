@@ -11,7 +11,7 @@ import (
 // SetControl gave, the run event says the pause state, and a refusal is an
 // error that names the reply's id.
 func TestAControlReplyPausesResumesAndKills(t *testing.T) {
-	a := attach(t)
+	a := newAttached(t)
 	s := a.s
 	s.Begin(designFile(), ".")
 	a.until("run")
@@ -60,7 +60,7 @@ func TestAControlReplyPausesResumesAndKills(t *testing.T) {
 // for, a continue with no checkpoint question, inputs already in, and a
 // line that is no reply.
 func TestARefusedReplyNamesItsID(t *testing.T) {
-	a := attach(t)
+	a := newAttached(t)
 	a.send(`{"answer":"q9","text":"go","id":"a1"}`)
 	want(t, a.next(), map[string]any{"error": "not waiting", "step": "q9", "reply": "a1"})
 	a.send(`{"continue":true,"id":"a2"}`)
