@@ -264,7 +264,7 @@ const (
 func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string) func() error {
 	type given struct{ set, file string }
 	var raw []given
-	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use (repeatable)", func(s string) error {
+	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use, or a decision model's llm, the row to pin (repeatable)", func(s string) error {
 		raw = append(raw, given{set: s})
 		return nil
 	})

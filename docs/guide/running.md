@@ -84,6 +84,7 @@ A new run in the terminal UI or on the page, unless it is [unattended](run-contr
 - In an editor, Enter and ↓ go to the next field, ←/→ pick, Ctrl-R resets the field, and Reset and Done are at its foot. It fits 80 columns by 24 lines and marks every edit and error in words, so it reads with `NO_COLOR` set.
 - `--yes` skips the confirmation: `run --web --yes` and `run --tui --yes` start at once, as before, for a script. It never answers the offer to [update an older file](#updating-an-older-file): on a looprail that gets the offer the run starts nothing and fails, exit 2, naming `looprail migrate --write`. [`--migrate`](../reference/cli/run.md#flags) updates the files unasked.
 - None shows for a run that continues from a checkpoint (`--continue`, `runs resume`), `--std`, `--detach`, an unattended run ([`--unattended`](run-control.md#running-unattended), which needs no `--yes`) or the runs of an MCP server. `--std` sends no `confirm` event, and a program that wants one never sees it.
+- A run started from [`looprail list`](list.md) at a terminal shows none either: the list's run form is its confirmation, with the inputs checked the same way and the models and limits among its overrides, and it passes `--yes`.
 
 ## In a terminal
 

@@ -290,7 +290,9 @@ func parseCommand(text string) ([]string, string, bool, error) {
 // --set always has the last word. A step that does not exist, or is not an
 // agent or agent-gate step, is an error, as is a model or a command for a
 // step or AllSteps, or any setting of OperatorSet: they belong to a named
-// agent.
+// agent. A @<name> that names a decision model takes only llm=<index>, which
+// pins that llm row of it for the run; a decision model and a named agent
+// never share a name.
 func (f *File) ApplySets(sets Sets) error {
 	if len(sets) == 0 {
 		return nil
@@ -304,10 +306,15 @@ func (f *File) ApplySets(sets Sets) error {
 		}
 	})
 	boxes := f.allNamedAgents()
+	models := f.allDecisionModels()
 	var errs []string
 	for _, name := range sortedKeys(sets) {
 		if box, ok := strings.CutPrefix(name, AgentPrefix); ok {
-			errs = append(errs, checkAgentSet(name, sets[name], boxes[box], boxes)...)
+			if found := models[box]; len(found) > 0 {
+				errs = append(errs, checkModelSet(name, sets[name], found)...)
+				continue
+			}
+			errs = append(errs, checkAgentSet(name, sets[name], boxes[box], boxes, models)...)
 			continue
 		}
 		if name == OperatorSet {
@@ -345,6 +352,13 @@ func (f *File) ApplySets(sets Sets) error {
 			}
 		}
 	}
+	for _, name := range sortedKeys(models) {
+		if set, ok := sets[AgentPrefix+name]; ok {
+			for _, m := range models[name] {
+				m.Pin = set.LLM
+			}
+		}
+	}
 	for _, name := range agents {
 		set := sets[AllSteps].over(sets[name])
 		s := steps[name]
@@ -358,11 +372,14 @@ func (f *File) ApplySets(sets Sets) error {
 	return nil
 }
 
-func checkAgentSet(key string, set AgentSet, found []*NamedAgent, boxes map[string][]*NamedAgent) []string {
+func checkAgentSet(key string, set AgentSet, found []*NamedAgent, boxes map[string][]*NamedAgent, models map[string][]*DecisionModel) []string {
 	if len(found) == 0 {
 		names := "the looprail has none"
 		if len(boxes) > 0 {
 			names = "the named agents are " + strings.Join(sortedKeys(boxes), ", ")
+		}
+		if len(models) > 0 {
+			names += "; the decision models are " + strings.Join(sortedKeys(models), ", ")
 		}
 		return []string{fmt.Sprintf("--set %s: no named agent is named %q; %s", key, strings.TrimPrefix(key, AgentPrefix), names)}
 	}
@@ -373,6 +390,37 @@ func checkAgentSet(key string, set AgentSet, found []*NamedAgent, boxes map[stri
 		return []string{fmt.Sprintf("--set %s: llm=%d, but the agent has %d llm rows, from 0 to %d", key, *set.LLM, n, n-1)}
 	}
 	return nil
+}
+
+// checkModelSet checks a --set @<name> of a decision model, which takes only
+// llm=<index>: the row it pins for the run.
+func checkModelSet(key string, set AgentSet, found []*DecisionModel) []string {
+	if set.LLM == nil || set.Command != nil || set.Model != nil || set.Provider != nil || set.Config != nil || set.IdleLimit != nil || set.Env != nil {
+		return []string{fmt.Sprintf("--set %s: a decision model takes only llm=<index>, the llm row to pin", key)}
+	}
+	if n := len(found[0].LLM); *set.LLM >= n {
+		return []string{fmt.Sprintf("--set %s: llm=%d, but the decision model has %d llm rows, from 0 to %d", key, *set.LLM, n, n-1)}
+	}
+	return nil
+}
+
+// allDecisionModels lists the decision models the file and the looprails it
+// runs define, by name. A looprail it runs may define one again, the same.
+func (f *File) allDecisionModels() map[string][]*DecisionModel {
+	out := map[string][]*DecisionModel{}
+	var add func(*File)
+	add = func(file *File) {
+		for name, m := range file.DecisionModels {
+			out[name] = append(out[name], m)
+		}
+		for _, s := range file.Steps {
+			if s.Child != nil {
+				add(s.Child)
+			}
+		}
+	}
+	add(f)
+	return out
 }
 
 // allNamedAgents lists the named agents of the file and of the looprails it

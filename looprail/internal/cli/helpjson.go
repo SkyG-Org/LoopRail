@@ -140,7 +140,12 @@ var commandDetails = map[string]commandDetail{
 		},
 	},
 	"list": {
-		exits:  exitsDone,
+		exits: []exitCode{
+			{0, "Done, or the run the table started in the terminal UI or on the page passed, or started detached."},
+			{1, "The run the table started failed."},
+			{2, "The invocation was wrong, a folder that exists could not be read, or the run the table started could not start."},
+			{130, "A person cancelled the run the table started, before any step."},
+		},
 		output: outputOf[catalog.Listing],
 	},
 	"validate": {

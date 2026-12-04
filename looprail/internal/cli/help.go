@@ -81,7 +81,10 @@ var commandGroups = []commandGroup{
 	{"Looprails", []command{
 		{name: "list", summary: "List the project's and your home's looprails", example: "looprail list --global", details: []string{
 			"Looks in the project's .agents/looprails, under --dir, and in your home's ~/.agents/looprails. --global lists only your home's.",
-			"A file that does not load is listed with its errors, and list still exits 0. A name more than one file has is marked as a clash.",
+			"At a terminal, opens a table: space opens a row, / filters, f cycles the scope, s the sort, e edits the file and r reads them again. Piped, or with --json, it prints the list.",
+			"Enter opens the run form in the row: the inputs, checked against their schemas, the run mode and --unattended. It shows the looprail run command it starts, and a run started detached comes back.",
+			"Ctrl-O opens the overrides of one run: pin an agent's or a decision model's model, limits, an agent step's idle_limit and env, notify, --migrate and --dir. A secret env goes through a pipe.",
+			"A file that does not load is listed with its errors and cannot start, and list still exits 0. A name more than one file has is marked as a clash, and starts by its path.",
 			"--json gives each input of a looprail in the shape of a --std inputs field.",
 		}},
 		{name: "validate", args: "looprail", summary: "Check a looprail and every looprail it runs", example: "looprail validate --json .agents/looprails/checks.toml", details: []string{

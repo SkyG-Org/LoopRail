@@ -19,7 +19,8 @@ import (
 )
 
 // decisionModel runs decision-model steps. It asks the step's questions of
-// the llm rows of its decision model in order, taking the limit slot of each
+// the llm rows of its decision model in order, or only the one --set pins,
+// taking the limit slot of each
 // row's provider as it tries it, and moves to the next row only when the
 // provider is the problem: unreachable, overloaded, the key rejected or
 // missing, the model unknown, or an answer that does not fit. A rejected
@@ -39,7 +40,9 @@ func (d decisionModel) Run(ctx context.Context, t *engine.Task) engine.Result {
 	}
 	req := systemone.Request{State: decisionState(text), Questions: decisionQuestions(t.Step.Questions)}
 	var tried []string
-	for i, l := range m.LLM {
+	rows := m.Rows()
+	for n, i := range rows {
+		l := m.LLM[i]
 		out, err := d.ask(ctx, t, l, req)
 		if err == nil {
 			return sec.result(engine.Result{Outputs: out})
@@ -53,7 +56,7 @@ func (d decisionModel) Run(ctx context.Context, t *engine.Task) engine.Result {
 			return sec.result(engine.Result{Err: failed(t, fmt.Errorf("decision model %s: %w", m.Name, err))})
 		}
 		tried = append(tried, err.Error())
-		if i < len(m.LLM)-1 {
+		if n < len(rows)-1 {
 			fmt.Fprintf(t.Output, "looprail: %s: %s; trying the next llm row\n", t.Step.Name, sec.Hide(err.Error()))
 		}
 	}

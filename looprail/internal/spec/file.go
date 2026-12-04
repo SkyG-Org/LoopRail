@@ -256,6 +256,22 @@ type DecisionModel struct {
 	LLM []*DecisionLLM `toml:"llm"`
 
 	Name string `toml:"-"`
+	// Pin is the llm row --set @<name> llm=<index> pins for the whole run,
+	// or nil to try the rows in order.
+	Pin *int `toml:"-"`
+}
+
+// Rows are the indexes of the llm rows a call tries, in order: every row,
+// or the one --set @<name> llm=<index> pins.
+func (m *DecisionModel) Rows() []int {
+	if m.Pin != nil {
+		return []int{*m.Pin}
+	}
+	out := make([]int, len(m.LLM))
+	for i := range out {
+		out[i] = i
+	}
+	return out
 }
 
 // DecisionLLM is one row of a decision model's llm list.
