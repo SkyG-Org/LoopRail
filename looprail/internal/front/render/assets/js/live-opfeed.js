@@ -159,10 +159,10 @@
     var b = /** @type {HTMLElement} */ (e.querySelector('.lop-stop'));
     if (b) b.dataset.opStop = t.id;
     var pop = /** @type {HTMLElement} */ (e.querySelector('.lop-pop')), last = (t.lines || []).slice(-LAST);
-    var sig = t.id + '|' + last.map(function (l) { return l.n + ':' + String(l.text).slice(0, 6) + String(l.text).length; }).join(',');
+    var sig = t.id + '|' + (t.ended ? 'ended|' : '') + last.map(function (l) { return l.n + ':' + String(l.text).slice(0, 6) + String(l.text).length; }).join(',');
     if (pop.dataset.sig === sig) return;
     pop.dataset.sig = sig;
-    pop.replaceChildren(last.length ? trail(last, 'pop|' + t.id) : el('p', 'lv-more', t.started ? 'Nothing yet.' : 'It waits for the turn before it.'));
+    pop.replaceChildren(last.length ? trail(last, 'pop|' + t.id, !!t.ended) : el('p', 'lv-more', t.started ? 'Nothing yet.' : 'It waits for the turn before it.'));
   }
 
   var local = new Map();

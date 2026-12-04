@@ -113,6 +113,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => $('.lio-brief', sheet), 'the brief of code');
  const brief = $('.lio-brief', sheet);
  check(brief.classList.contains('md') && $('code', brief).textContent === 'Add a button' && !$('.ph', brief) && $('li', brief) && $('h4', brief), 'the brief of code shows ' + brief.innerHTML);
+ check(!brief.parentElement.textContent.includes('The run fills in'), 'a brief whose references all have values says the run fills them in');
  IO.close(true);
  pass();
 });
