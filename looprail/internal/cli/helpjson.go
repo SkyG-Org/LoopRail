@@ -285,7 +285,11 @@ type (
 		// first value may also follow an = in the flag itself.
 		ValueCount int `json:"value_count"`
 		// ValueNames names each of those arguments.
-		ValueNames    []string `json:"value_names"`
+		ValueNames []string `json:"value_names"`
+		// ValueOptional is set for a flag that stands alone, with a
+		// value_count of 0, and takes its value, value_name, only after an
+		// = in the flag itself, as --stop-with-parent=30s.
+		ValueOptional bool     `json:"value_optional"`
 		Repeatable    bool     `json:"repeatable"`
 		Default       any      `json:"default"`
 		Description   string   `json:"description"`
@@ -435,7 +439,10 @@ func describeFlag(f *flag.Flag, detail commandDetail) FlagDoc {
 	valueName, text := flagUsage(f)
 	typ, def := flagValue(f)
 	names := []string{valueName}
+	optional := optionalValue(f)
 	switch {
+	case optional:
+		names = []string{}
 	case typ == "bool":
 		valueName, names = "", []string{}
 	case f.Name == setName:
@@ -461,6 +468,7 @@ func describeFlag(f *flag.Flag, detail commandDetail) FlagDoc {
 		ValueName:     valueName,
 		ValueCount:    len(names),
 		ValueNames:    names,
+		ValueOptional: optional,
 		Repeatable:    strings.Contains(f.Usage, "(repeatable)"),
 		Default:       def,
 		Description:   text,
@@ -470,9 +478,15 @@ func describeFlag(f *flag.Flag, detail commandDetail) FlagDoc {
 	}
 }
 
+// optionalValue says f stands alone and takes its value only after an =.
+func optionalValue(f *flag.Flag) bool {
+	_, ok := f.Value.(interface{ optionalValue() })
+	return ok
+}
+
 // flagValue is the type of f's value and its default.
 func flagValue(f *flag.Flag) (string, any) {
-	if _, ok := f.Value.(interface{ optionalValue() }); ok {
+	if optionalValue(f) {
 		return "string", f.DefValue
 	}
 	if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {

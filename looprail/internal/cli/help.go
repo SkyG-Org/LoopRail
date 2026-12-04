@@ -299,6 +299,12 @@ func writeFlags(b *strings.Builder, s helpStyles, fs *flag.FlagSet) {
 			text += s.faint.Render(" (default " + f.DefValue + ")")
 		}
 		r := row{"--" + f.Name, value, text}
+		if optionalValue(f) {
+			// The value goes after an = in the flag, never as the next
+			// argument.
+			r.flag += "[=" + value + "]"
+			r.value = ""
+		}
 		width = max(width, len(r.flag)+1+len(r.value))
 		rows = append(rows, r)
 	})

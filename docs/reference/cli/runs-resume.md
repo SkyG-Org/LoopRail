@@ -29,7 +29,7 @@ looprail runs resume [flags] [--web | --tui | --std | --detach] [run]
 | `--force` | none | Go on even if the looprail, a brief or the inputs changed. |  |
 | `--redo` | `step` | Run step and everything downstream of it again. | Repeatable. |
 | `--std` | none | Use `--std` events instead of the terminal UI; needs the run named. | Not with `--web`, `--tui` or `--detach`. |
-| `--stop-with-parent` | `grace` | With `--std`, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped grace after, as run `--stop-with-parent` does: 10s for the flag alone, or one above 0 after =, such as =30s. | Needs `--std`. |
+| `--stop-with-parent` | none, or `=grace` in the flag | With `--std`, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped grace after, as run `--stop-with-parent` does: 10s for the flag alone, or a grace above 0 after =, such as =30s. | Needs `--std`. |
 | `--tui` | none | Follow and answer the run in the terminal UI, without asking for a mode. | Not with `--web`, `--std` or `--detach`. |
 | `--unattended` | none | Nobody watches the run, as run `--unattended` says; it holds for this resume only. |  |
 | `--web` | none | Follow and answer the run in the browser, as run `--web` does. | Not with `--tui`, `--std` or `--detach`. |

@@ -235,7 +235,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	force := fs.Bool("force", false, "go on even if the looprail, a brief or the inputs changed")
 	unattended := fs.Bool("unattended", false, "nobody watches the run, as run --unattended says; it holds for this resume only")
 	var stopWithParent time.Duration
-	fs.Var((*graceFlag)(&stopWithParent), "stop-with-parent", "with --std, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped `grace` after, as run --stop-with-parent does: "+defaultGrace.String()+" for the flag alone, or one above 0 after =, such as =30s")
+	fs.Var((*graceFlag)(&stopWithParent), "stop-with-parent", "with --std, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped `grace` after, as run --stop-with-parent does: "+defaultGrace.String()+" for the flag alone, or a grace above 0 after =, such as =30s")
 	var redo []string
 	fs.Func("redo", "run `step` and everything downstream of it again (repeatable)", func(s string) error {
 		redo = append(redo, s)

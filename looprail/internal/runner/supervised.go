@@ -9,6 +9,9 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 )
 
 // EnvKillAfter tells a run an MCP server started how long after its server
@@ -35,14 +38,16 @@ func KillAfter() time.Duration {
 // starter may be killed, or be on a system with no parent-death signal, so
 // the run treats the end of answers as an interrupt, and once interrupted,
 // by that, SIGTERM or the end of ctx, calls kill if it has not stopped
-// within grace. A nil answers is not watched, and the reader it returns is
-// then nil; a grace of 0 watches nothing. stop ends the watch when the run
-// is done. The context it returns tells Gone when the end of answers or
-// SIGTERM said the starter went, with the flag ctx already holds, if any.
+// within grace. kill gets how the run ended: interrupted when its starter
+// went, cancelled when a person or a client cancelled it. A nil answers is
+// not watched, and the reader it returns is then nil; a grace of 0 watches
+// nothing. stop ends the watch when the run is done. The context it returns
+// tells Gone when the end of answers or SIGTERM said the starter went, with
+// the flag ctx already holds, if any.
 // While the run goes it is the only SIGTERM handler, taking it from main's,
 // so it marks the starter gone before it cancels the run; once stop is
 // called, SIGTERM has its default action again.
-func Supervised(ctx context.Context, grace time.Duration, answers io.Reader, stderr io.Writer, kill func()) (context.Context, io.Reader, func()) {
+func Supervised(ctx context.Context, grace time.Duration, answers io.Reader, stderr io.Writer, kill func(end string)) (context.Context, io.Reader, func()) {
 	if grace <= 0 {
 		return ctx, answers, func() {}
 	}
@@ -71,7 +76,7 @@ func Supervised(ctx context.Context, grace time.Duration, answers io.Reader, std
 		select {
 		case <-t.C:
 			fmt.Fprintf(stderr, "looprail: the run did not stop %s after it was interrupted; killing it\n", grace)
-			kill()
+			kill(flow.End(ctx, engine.StoppedExit, gone.Load()))
 		case <-done:
 		}
 	}()
@@ -102,6 +107,35 @@ func withGone(ctx context.Context) (context.Context, *atomic.Bool) {
 func Gone(ctx context.Context) bool {
 	gone, ok := ctx.Value(goneKey{}).(*atomic.Bool)
 	return ok && gone.Load()
+}
+
+// ParentEvery is how often a process looks whether the process that started
+// it is still there: the runner, and run --std --stop-with-parent.
+const ParentEvery = 100 * time.Millisecond
+
+// WhenGone looks every ParentEvery whether gone says the process that
+// started this one went, and once it does calls then and stops looking. It
+// stops too once ctx ends. The function it returns waits until it stopped:
+// called after ctx ended, then is not called once it returns.
+func WhenGone(ctx context.Context, gone func() bool, then func()) (wait func()) {
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		t := time.NewTicker(ParentEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			if gone() {
+				then()
+				return
+			}
+		}
+	}()
+	return func() { <-stopped }
 }
 
 // KillOwnGroup kills the process group this process leads, or only this
