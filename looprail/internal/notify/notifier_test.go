@@ -137,14 +137,45 @@ type clock struct{ t time.Time }
 
 func (c *clock) now() time.Time { return c.t }
 
-func newDispatcher(c *clock, logged *[]string, sinks ...Sink) *dispatcher {
+// syncDispatcher is a dispatcher whose take applies what it queued before
+// it returns, in place of the sinks' workers.
+type syncDispatcher struct{ *dispatcher }
+
+func (d syncDispatcher) take(note Notification) {
+	d.dispatcher.take(note)
+	for _, s := range d.sinks {
+		for len(s.queue) > 0 {
+			d.apply(s, <-s.queue)
+		}
+	}
+}
+
+func newDispatcher(c *clock, logged *[]string, sinks ...Sink) syncDispatcher {
 	cfg := Config{now: c.now, Log: func(l string) { *logged = append(*logged, l) }}
 	cfg.defaults()
 	d := &dispatcher{cfg: cfg}
 	for _, s := range sinks {
-		d.sinks = append(d.sinks, &sinkState{sink: s, ids: map[string]uint32{}})
+		d.sinks = append(d.sinks, &sinkState{sink: s, ids: map[string]uint32{}, queue: make(chan op, sendQueue)})
 	}
-	return d
+	return syncDispatcher{d}
+}
+
+func TestASinkThatIsBehindIsLoggedOnce(t *testing.T) {
+	c := &clock{t: time.Unix(1000, 0)}
+	var logged []string
+	d := newDispatcher(c, &logged, &fakeSink{})
+	for range sendQueue + 3 {
+		d.dispatcher.take(Notification{Key: "done.passed", Group: GroupDone})
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], "dropped") {
+		t.Errorf("logged %v, want one line for the drops", logged)
+	}
+	<-d.sinks[0].queue
+	d.dispatcher.take(Notification{Key: "done.passed", Group: GroupDone})
+	d.dispatcher.take(Notification{Key: "done.passed", Group: GroupDone})
+	if len(logged) != 2 {
+		t.Errorf("logged %v, want a second line once it fell behind again", logged)
+	}
 }
 
 func TestRateLimitCoalescesPerGroup(t *testing.T) {
@@ -209,8 +240,8 @@ func TestASinkThatFailsIsLoggedOnce(t *testing.T) {
 		d.take(Notification{Key: "done.passed", Group: GroupDone})
 		c.t = c.t.Add(2 * retryAfter)
 	}
-	if never.calls != 1 || len(logged) != 1 {
-		t.Errorf("a sink that never worked: %d calls, logged %v; want 1 call and 1 line", never.calls, logged)
+	if never.calls != 3 || len(logged) != 1 {
+		t.Errorf("a sink that never worked: %d calls, logged %v; want it tried again each minute and 1 line", never.calls, logged)
 	}
 
 	logged = nil

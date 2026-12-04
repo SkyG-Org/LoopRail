@@ -157,7 +157,7 @@ var commandGroups = []commandGroup{
 			"A run notifies when it needs a person, fails or ends: the desktop, on Linux over the freedesktop notification server, and the notify command when one is set. It is on by default.",
 			"on turns them on in ~/.looprail/notify/config.json, with the events a list names or the default ones, and off turns them off. detail on or off adds or takes away a question's or an error's first line.",
 			"command set writes a command every run runs with sh -c per notification, the event as JSON on stdin; command clear takes it away, and command show [--json] prints it and its source.",
-			"The file is written at mode 0600, and ignored with a warning, the defaults applying, when it is a symbolic link, another user's or open to other users.",
+			"The file is written at mode 0600. One that is a symbolic link, another user's or open to others is ignored with a warning, and on, off, detail and command replace it, with a warning.",
 			"status [--json] prints whether they are on and which switch decided, the events, detail, the notification server and the command's source; test sends a sample, and runs the command once.",
 			"run --notify, --no-notify and --notify-command, LOOPRAIL_NOTIFY and LOOPRAIL_NOTIFY_COMMAND win over the file.",
 		}},

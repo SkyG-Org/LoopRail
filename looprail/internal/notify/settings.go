@@ -299,38 +299,52 @@ func ownFile(path string, fi fs.FileInfo) error {
 }
 
 // updateConfig changes the config file, which it writes at mode 0600 in a
-// folder at 0700.
-func updateConfig(change func(*config)) error {
+// folder at 0700. A file it could not use, such as one open to other users,
+// is replaced by one with change alone: the warning says so, and is ""
+// otherwise.
+func updateConfig(change func(*config)) (warning string, err error) {
 	path, err := ConfigPath()
 	if err != nil {
-		return fmt.Errorf("find the notifier's folder: %w", err)
+		return "", fmt.Errorf("find the notifier's folder: %w", err)
 	}
-	cfg, _ := readConfig()
+	cfg, readErr := readConfig()
+	if readErr != nil {
+		cfg = config{}
+		why := readErr.Error()
+		var insecure *insecureConfigError
+		if errors.As(readErr, &insecure) {
+			why = "it " + insecure.why
+		}
+		warning = fmt.Sprintf("replaced %s, which was ignored (%s): the settings it held are gone, and it holds only this one", path, why)
+	}
 	change(&cfg)
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
-		return err
+		return "", err
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return "", err
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
-		return err
+		return "", err
 	}
 	tmp, err := os.CreateTemp(dir, "config.json.*.tmp")
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := writeTemp(tmp, data); err != nil {
 		os.Remove(tmp.Name())
-		return err
+		return "", err
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		os.Remove(tmp.Name())
-		return err
+		return "", err
 	}
-	return os.Chmod(path, 0o600)
+	if err := os.Chmod(path, 0o600); err != nil {
+		return "", err
+	}
+	return warning, nil
 }
 
 func writeTemp(tmp *os.File, data []byte) error {
@@ -347,11 +361,11 @@ func writeTemp(tmp *os.File, data []byte) error {
 
 // SetOn writes the config file: on with list's events, the default when
 // list is empty, or off. A list with an unknown key is an error, and
-// writes nothing.
-func SetOn(on bool, list string) error {
+// writes nothing. Each setter returns updateConfig's warning.
+func SetOn(on bool, list string) (warning string, err error) {
 	if on && list != "" {
 		if _, err := ParseList(list); err != nil {
-			return err
+			return "", err
 		}
 	}
 	return updateConfig(func(c *config) {
@@ -364,12 +378,12 @@ func SetOn(on bool, list string) error {
 }
 
 // SetDetail writes detail to the config file.
-func SetDetail(on bool) error {
+func SetDetail(on bool) (warning string, err error) {
 	return updateConfig(func(c *config) { c.Detail = on })
 }
 
 // SetCommand writes the notify command to the config file, or takes it
 // away when command is empty.
-func SetCommand(command string) error {
+func SetCommand(command string) (warning string, err error) {
 	return updateConfig(func(c *config) { c.Command = command })
 }

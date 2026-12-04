@@ -157,22 +157,22 @@ func TestSetOnAndDetail(t *testing.T) {
 			t.Errorf("got %v detail %v (%v), want %v detail %v", r.Events, r.Detail, err, want, detail)
 		}
 	}
-	if err := SetOn(false, ""); err != nil {
+	if _, err := SetOn(false, ""); err != nil {
 		t.Fatal(err)
 	}
 	check(nil, false)
-	if err := SetDetail(true); err != nil {
+	if _, err := SetDetail(true); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetOn(true, "done"); err != nil {
+	if _, err := SetOn(true, "done"); err != nil {
 		t.Fatal(err)
 	}
 	check(groupKeys(GroupDone), true)
-	if err := SetOn(true, ""); err != nil {
+	if _, err := SetOn(true, ""); err != nil {
 		t.Fatal(err)
 	}
 	check(DefaultEvents(), true)
-	if err := SetOn(true, "nope"); !errors.Is(err, ErrUnknownEvent) {
+	if _, err := SetOn(true, "nope"); !errors.Is(err, ErrUnknownEvent) {
 		t.Errorf("on nope: %v", err)
 	}
 	check(DefaultEvents(), true)
@@ -308,8 +308,8 @@ func TestSetCommandWritesAPrivateFile(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetCommand("notify-me"); err != nil {
-		t.Fatal(err)
+	if warning, err := SetCommand("notify-me"); err != nil || warning != "" {
+		t.Fatal(warning, err)
 	}
 	path, _ := ConfigPath()
 	for p, want := range map[string]os.FileMode{path: 0o600, dir: 0o700} {
@@ -320,10 +320,32 @@ func TestSetCommandWritesAPrivateFile(t *testing.T) {
 	if r, _ := resolve(Flags{}); r.Command != "notify-me" || r.CommandSwitch != SwitchConfig {
 		t.Errorf("got %q from %q", r.Command, r.CommandSwitch)
 	}
-	if err := SetCommand(""); err != nil {
+	if _, err := SetCommand(""); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := resolve(Flags{}); r.Command != "" {
 		t.Errorf("cleared, got %q", r.Command)
+	}
+}
+
+// A write over a file the notifier ignores replaces it, and says that the
+// settings it held are gone.
+func TestSetCommandOverAnIgnoredFileWarns(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv(EnvNotify, "")
+	t.Setenv(EnvNotifyCommand, "")
+	writeConfig(t, home, `{"events": "done", "detail": true}`)
+	path, _ := ConfigPath()
+	chmod(t, path, 0o644)
+	warning, err := SetCommand("notify-me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(warning, "replaced "+path) || !strings.Contains(warning, "mode 0644") {
+		t.Errorf("warning %q does not say the file was replaced, and why", warning)
+	}
+	if r, _ := resolve(Flags{}); r.Command != "notify-me" || r.Detail || r.Warning != "" {
+		t.Errorf("got %+v, want the command alone", r)
 	}
 }

@@ -47,6 +47,17 @@ func warnNotifyConfig(r notify.Resolved, stderr io.Writer) {
 	}
 }
 
+// warnReplaced returns a function that says, on stderr, that a write of the
+// config file replaced one it ignored, and passes the write's error on.
+func warnReplaced(stderr io.Writer) func(warning string, err error) error {
+	return func(warning string, err error) error {
+		if err == nil && warning != "" {
+			fmt.Fprintf(stderr, "looprail: warning: %s\n", warning)
+		}
+		return err
+	}
+}
+
 // warnNoBus says once, on stderr, that a run whose --notify named its
 // events has no session bus to send them on. The default, the config file
 // and LOOPRAIL_NOTIFY stay silent.
@@ -113,17 +124,17 @@ func notifyCmd(args []string, stdout, stderr io.Writer) int {
 	switch sub, rest := pos[0], pos[1:]; {
 	case sub == "on" && len(rest) <= 1:
 		list := strings.Join(rest, "")
-		if err := notify.SetOn(true, list); err != nil {
+		if err := warnReplaced(stderr)(notify.SetOn(true, list)); err != nil {
 			return notifyFailed(stderr, err)
 		}
 		return printNotifyState(stdout)
 	case sub == "off" && len(rest) == 0:
-		if err := notify.SetOn(false, ""); err != nil {
+		if err := warnReplaced(stderr)(notify.SetOn(false, "")); err != nil {
 			return notifyFailed(stderr, err)
 		}
 		return printNotifyState(stdout)
 	case sub == "detail" && len(rest) == 1 && (rest[0] == "on" || rest[0] == "off"):
-		if err := notify.SetDetail(rest[0] == "on"); err != nil {
+		if err := warnReplaced(stderr)(notify.SetDetail(rest[0] == "on")); err != nil {
 			return notifyFailed(stderr, err)
 		}
 		fmt.Fprintf(stdout, "Notification detail is %s.\n", rest[0])
@@ -147,13 +158,13 @@ func notifyCommandCmd(args []string, stdout, stderr io.Writer, asJSON bool, usag
 			fmt.Fprintln(stderr, "looprail: notify command set: the command is empty; use notify command clear to take it away")
 			return 2
 		}
-		if err := notify.SetCommand(args[1]); err != nil {
+		if err := warnReplaced(stderr)(notify.SetCommand(args[1])); err != nil {
 			return notifyFailed(stderr, err)
 		}
 		fmt.Fprintln(stdout, "The notify command is set.")
 		return printCommandOverride(stdout)
 	case len(args) == 1 && args[0] == "clear":
-		if err := notify.SetCommand(""); err != nil {
+		if err := warnReplaced(stderr)(notify.SetCommand("")); err != nil {
 			return notifyFailed(stderr, err)
 		}
 		fmt.Fprintln(stdout, "The notify command is cleared.")

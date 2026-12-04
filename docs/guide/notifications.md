@@ -86,6 +86,7 @@ The object's `version` is 1, and later versions only add fields. A field with no
 - With `looprail notify detail on`, the first line of a question or an error goes to the command, and leaves the machine when it posts to a chat or a phone. Detail is off by default.
 - The run's page and its token are never given to it.
 - The config file has every later run start a program. `looprail notify` writes it at mode 0600, in a folder at 0700. A file that is a symbolic link, is not a regular file, is owned by another user, or has any group or other permission bit is ignored whole: the default events, detail off and no command apply. `run`, `notify status`, `notify test` and `notify command show` warn on stderr, and the MCP server in its log, saying why and how to fix it.
+- `notify on`, `off`, `detail` and `command set` or `clear` replace such a file, or one that cannot be read, with one holding only the new setting, and warn on stderr that the settings it held are gone.
 
 ## Turning them off, or picking the events
 
@@ -117,8 +118,7 @@ At most 5 notifications of one run go out in 10 seconds. Beyond that, one per gr
 A run with nowhere to send them sends nothing, and its events, exit code and time are those of any run. Nothing is printed, and the run's log holds one line that says why, such as `notifications: no session bus`. A notify command still runs in each case below.
 
 - With no session bus: no `DBUS_SESSION_BUS_ADDRESS` and no `$XDG_RUNTIME_DIR/bus`, as over SSH, in a container, in CI or from cron. `DBUS_SESSION_BUS_ADDRESS=disabled:` counts as none, and so do Flatpak and snap, whose notification portal looprail does not use. looprail never starts a bus.
-- With a bus and no notification server: the first notification fails or times out, and the run sends no more.
-- A server that goes away while the run goes: the notification that failed is logged once, and a later one is tried again at most once a minute.
+- With a bus and no notification server, or a server that goes away while the run goes: the notification that failed or timed out is logged once, and a later one is tried again at most once a minute. A server that fails from the first notification is never switched off for the run.
 - Every call to the server gives up after 2 seconds, and none holds up the run or its events.
 - On any OS but Linux, nothing is sent: `--notify` is taken, and `looprail notify status` says it is not supported on this platform.
 - Only a `--notify <events>` given to `run` warns, once, on stderr, when there is no session bus, and says the run notifies through the notify command only when one is set. The default, the file and `LOOPRAIL_NOTIFY` stay silent.

@@ -337,7 +337,7 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 		r.opened(dir, out)
 		r.setRecord(rec)
 		out.toLog(rec.Log())
-		nlog.open(rec.Log())
+		nlog.open(dir, rec.Log())
 	}
 	opts.closed = func() {
 		nlog.close()
@@ -349,7 +349,11 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 		s.Stopped(ResumeCommand(ran))
 	}
 	r.done(func() { front.Done(code, end, ran.Outputs) })
+	// The notifier sends the run's end after its log closed: what it logs
+	// then, such as a notify command that failed or timed out, goes in once
+	// it closed, before the runner lets the run folder go.
 	notifier.Close()
+	nlog.finish()
 	r.close()
 	if gone() {
 		os.RemoveAll(start)
@@ -549,40 +553,65 @@ func (e eventsOut) Write(p []byte) (int, error) {
 
 // notifyLog writes the notifier's lines to the run's log, and nowhere else:
 // a run with no notification server prints nothing. What comes before the
-// log opens waits for it.
+// log opens waits for it, and so does what comes after it closed, such as a
+// notify command that failed on the run's end, until finish.
 type notifyLog struct {
 	mu      sync.Mutex
 	w       *logs.Writer
+	dir     string
 	pending []string
-	closed  bool
 }
 
 func (l *notifyLog) line(text string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	switch {
-	case l.w != nil:
+	if l.w != nil {
 		l.w.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindStderr, Text: text})
-	case !l.closed:
-		l.pending = append(l.pending, text)
+		return
 	}
+	l.pending = append(l.pending, text)
 }
 
-func (l *notifyLog) open(log *logs.Log) {
+func (l *notifyLog) open(dir string, log *logs.Log) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.w = log.Run(nil)
-	for _, text := range l.pending {
-		l.w.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindStderr, Text: text})
-	}
-	l.pending = nil
+	l.w, l.dir = log.Run(nil), dir
+	l.flush()
 }
 
+// close stops writing to the run's log, which closes with the run.
 func (l *notifyLog) close() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.w.Close()
-	l.w, l.closed = nil, true
+	l.w = nil
+}
+
+// finish writes what came after close into the run's latest log session,
+// once the notifier closed and while the runner still holds RunLock, so no
+// other process writes that session. A run whose log never opened drops it.
+func (l *notifyLog) finish() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.pending) == 0 || l.dir == "" {
+		return
+	}
+	log, err := logs.Reopen(l.dir, nil)
+	if err != nil {
+		return
+	}
+	l.w = log.Run(nil)
+	l.flush()
+	l.w.Close()
+	l.w = nil
+	log.Close()
+}
+
+func (l *notifyLog) flush() {
+	for _, text := range l.pending {
+		l.w.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindStderr, Text: text})
+	}
+	l.pending = nil
 }
 
 // replies is the stream of reply lines std reads: those appended to the

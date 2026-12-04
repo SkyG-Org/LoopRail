@@ -26,8 +26,8 @@ const (
 	// notifications per rateWindow, and one summary per group beyond.
 	rateWindow = 10 * time.Second
 	rateLimit  = 5
-	// retryAfter is how long a sink that failed after it worked rests
-	// before it is tried again.
+	// retryAfter is how long a sink that failed rests before it is tried
+	// again.
 	retryAfter = time.Minute
 	// closeWait bounds how long Close waits for the last notifications,
 	// and the notify command's timeout more when there is one.
@@ -273,18 +273,20 @@ type op struct {
 	note Notification
 }
 
-// sinkState is how one sink fares. Only the sink's own worker touches it.
+// sinkState is how one sink fares. Only the sink's own worker touches it,
+// but for queue and dropping, which only the dispatcher does.
 type sinkState struct {
-	sink   Sink
-	worked bool
-	failed bool
-	// off is set once a sink that never worked failed: it rests for the
-	// run. A sink that worked rests until retryAt.
-	off     bool
+	sink Sink
+	// failed is set while the sink fails, whether it ever worked or not: it
+	// rests until retryAt, and is never switched off for the run.
+	failed  bool
 	retryAt time.Time
 	ids     map[string]uint32
-	// queue feeds the sink's worker; nil applies each op at once.
+	// queue feeds the sink's worker.
 	queue chan op
+	// dropping is set while the queue is full, so a sink that is behind is
+	// logged once.
+	dropping bool
 }
 
 // window is the rate limit's window.
@@ -376,16 +378,18 @@ func (d *dispatcher) take(note Notification) {
 	}
 }
 
-// each hands o to every sink, and drops it for a sink that is behind.
+// each hands o to every sink, and drops it for a sink that is behind, with
+// one line in the log until the sink takes ops again.
 func (d *dispatcher) each(o op) {
 	for _, s := range d.sinks {
-		if s.queue == nil {
-			d.apply(s, o)
-			continue
-		}
 		select {
 		case s.queue <- o:
+			s.dropping = false
 		default:
+			if !s.dropping {
+				d.cfg.Log("notifications: a notifier is behind; a notification was dropped")
+			}
+			s.dropping = true
 		}
 	}
 }
@@ -470,12 +474,12 @@ func (d *dispatcher) send(s *sinkState, note Notification, replaces uint32) {
 
 // usable says whether s is worth a call now.
 func (d *dispatcher) usable(s *sinkState) bool {
-	return !s.off && (!s.failed || !d.cfg.now().Before(s.retryAt))
+	return !s.failed || !d.cfg.now().Before(s.retryAt)
 }
 
 // call calls f on s within the timeout, and says whether it worked. A sink
-// that fails is logged once: one that never worked rests for the run, one
-// that worked is tried again after a while.
+// that fails is logged once, and is tried again after a while, whether it
+// ever worked or not: it is never switched off for the run.
 func (d *dispatcher) call(s *sinkState, f func() error) bool {
 	result := make(chan error, 1)
 	go func() { result <- f() }()
@@ -486,14 +490,13 @@ func (d *dispatcher) call(s *sinkState, f func() error) bool {
 		err = fmt.Errorf("no answer in %s", d.cfg.timeout)
 	}
 	if err == nil {
-		s.worked, s.failed = true, false
+		s.failed = false
 		return true
 	}
 	if !s.failed {
 		d.cfg.Log("notifications: " + err.Error())
 	}
 	s.failed = true
-	s.off = !s.worked
 	s.retryAt = d.cfg.now().Add(d.cfg.retry)
 	return false
 }
