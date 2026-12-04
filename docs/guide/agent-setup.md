@@ -205,10 +205,27 @@ A `decision-model` step runs on no harness: looprail calls the decision model's 
 
 - It checks every `llm` row of each named agent the file, its overrides and the looprails it runs name, after `--set @<name>` pins. A row pinned out by `llm=<index>` is not checked.
 - Each harness, model, config and env is started once, however many rows and steps share it.
-- A step's line names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias. One line per named agent then gives each row's result.
+- A step's line (`step <name>`) names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias. Each row's result is on its own line under its agent's line, not one line per agent.
 - It warns of deprecated fields as `validate` does, and a warning never fails it. With no looprail, it reads the project's `.agents/looprails`.
 - Without `--json`, it can print the [telemetry notice](../reference/telemetry.md#the-first-run-notice) on stderr.
 - It says whether a newer looprail release is out once the [update check](looprail-install.md#knowing-a-newer-release-is-out) knows. That never fails it.
+
+Without `--json`, doctor prints a checklist:
+
+- It starts every harness at once, each bounded by the same 2 minutes. The exit code is as before.
+- A named agent's line has its `llm` rows under it, then each step that names an agent gets a line. With no looprail, each harness gets a line, and the decision-model keys fold onto one line of those set and one of those not.
+- On a terminal, each line shows a spinner, its phase and a clock, then resolves in place with its time: `✓` ok, `✗` failed, `○` skipped. A summary closes it, with the counts and the time the probes took at once against one after another.
+- Piped, or with `NO_COLOR` set, it prints ASCII. Each line prints once when its probe ends, with the `ok`, `FAIL` or `-` prefix `grep` reads.
+- A harness's own log never shows. `--verbose` prints it under the harness's line, with its path, its time and the raw error; with `--json`, it prints the log on stderr.
+- A failed line gives a few words and the one command that fixes it, as the table below says. `--json` keeps every error as the harness gave it.
+
+| The harness's error | The line says | Its fix |
+| ------------------- | ------------- | ------- |
+| `{"code":-32000,...}`, or `Authentication required` alone or as a JSON-RPC message | not signed in | `claude auth login`, `codex login`, `grok login`, `goose configure`, or for pi, `/login` typed in `pi` |
+| `Configuration value not found: GOOSE_PROVIDER` | no provider set | `goose configure` |
+| Not on `PATH` | not installed | None: with no looprail, a skip |
+| No answer within 2 minutes | no answer within 2m0s | `looprail doctor --verbose` |
+| Any other JSON-RPC error | its message | `looprail doctor --verbose` |
 
 `--json` prints the same checks as one object:
 

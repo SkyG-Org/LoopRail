@@ -19,13 +19,15 @@ result() {
 	exit 0
 }
 
-# Only doctor's exit 1 with its "no llm row started" line means the backend
-# is not set up. Any other failure, such as looprail missing from PATH, the
-# file not loading or the --set rejected, is a broken check, not a skip.
+# Only doctor's exit 1 with its row line, "FAIL  agent <name> llm[<row>] ...:
+# <short error>", means the backend is not set up. The reason is that short
+# error, such as "not installed" or "not signed in; fix: ...". Any other
+# failure, such as looprail missing from PATH, the file not loading or the
+# --set rejected, is a broken check, not a skip.
 doctor=$(looprail doctor --set @hello llm="$row" "$file" 2>"$dir.doctor")
 code=$?
 if [ "$code" -ne 0 ]; then
-	reason=$(printf '%s\n' "$doctor" | sed -n 's/^FAIL .*no llm row started: llm\[[0-9]*\]: //p' | head -n 1)
+	reason=$(printf '%s\n' "$doctor" | sed -n 's/^FAIL  agent [^ ]* llm\[[0-9]*\][^:]*: //p' | head -n 1)
 	[ "$code" -eq 1 ] && [ -n "$reason" ] && result skipped "$reason"
 	result failed "looprail doctor exited $code: $(cat "$dir.doctor") $(printf '%s\n' "$doctor" | sed -n '/^FAIL/p')"
 fi

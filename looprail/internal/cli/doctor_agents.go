@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -52,10 +52,22 @@ type namedUse struct {
 	file        *spec.File
 	agent       *spec.NamedAgent
 	env         map[string]string
-	// rows holds the result of each row the session may try, by index, and
-	// row the one it starts on, or -1.
-	rows map[int]rowResult
-	row  int
+	// probes holds the probe of each row the session may try, by index;
+	// fill sets rows, the result of each, and row, the one it starts on, or
+	// -1.
+	probes map[int]*rowProbe
+	rows   map[int]rowResult
+	row    int
+}
+
+// rowProbe starts one llm row under one env: every row and step that shares
+// its harness, model, config and env shares it.
+type rowProbe struct {
+	probe *doctorProbe
+	// command is the harness the row resolves to, or nil when it resolves
+	// to none.
+	command []string
+	result  rowResult
 }
 
 // rowResult is one llm row checked under one env: the command it started.
@@ -99,48 +111,81 @@ func namedUses(f *spec.File, prefix string) []*namedUse {
 // rowChecker checks llm rows, each harness, model, config and env once
 // however many rows and steps share them.
 type rowChecker struct {
-	stderr io.Writer
-	done   map[string]rowResult
-	probe  func(context.Context, *namedUse, spec.LLM) rowResult
+	probe func(context.Context, *namedUse, spec.LLM, *doctorProbe) rowResult
 }
 
-func checkNamed(ctx context.Context, f *spec.File, stderr io.Writer) []*namedUse {
-	rc := rowChecker{stderr: stderr, done: map[string]rowResult{}}
-	rc.probe = rc.start
-	return rc.named(ctx, f)
-}
+func newRowChecker() rowChecker { return rowChecker{probe: doctorRow} }
 
+// named checks the rows of every named agent f's steps use, all at once.
 func (rc rowChecker) named(ctx context.Context, f *spec.File) []*namedUse {
-	uses := namedUses(f, "")
+	uses, rows := rc.plan(f)
+	probes := []*doctorProbe{}
+	for _, rp := range rows {
+		probes = append(probes, rp.probe)
+	}
+	<-startProbes(ctx, probes).all
 	for _, u := range uses {
-		u.rows, u.row = map[int]rowResult{}, -1
-		for _, i := range u.agent.Rows() {
-			if i < 0 || i >= len(u.agent.LLM) {
-				continue
-			}
-			r := rc.check(ctx, u, u.agent.Row(i))
-			u.rows[i] = r
-			if r.err == nil && u.row < 0 {
-				u.row = i
-			}
-		}
+		u.fill()
 	}
 	return uses
 }
 
-func (rc rowChecker) check(ctx context.Context, u *namedUse, row spec.LLM) rowResult {
-	key, _ := json.Marshal([]any{row, harnessMap(u.file), u.env})
-	if r, ok := rc.done[string(key)]; ok {
-		return r
+// plan lists the uses of named agents in f, and the probes their rows need,
+// one for each harness, model, config and env.
+func (rc rowChecker) plan(f *spec.File) ([]*namedUse, []*rowProbe) {
+	uses := namedUses(f, "")
+	byKey := map[string]*rowProbe{}
+	var out []*rowProbe
+	for _, u := range uses {
+		u.probes, u.row = map[int]*rowProbe{}, -1
+		for _, i := range u.agent.Rows() {
+			if i < 0 || i >= len(u.agent.LLM) {
+				continue
+			}
+			row := u.agent.Row(i)
+			harnesses := harnessMap(u.file)
+			key, _ := json.Marshal([]any{row, harnesses, u.env})
+			rp := byKey[string(key)]
+			if rp == nil {
+				rp = &rowProbe{}
+				rp.command, _ = harness.ResolveCommand(row.Provider, row.Command, harnesses)
+				rp.probe = newProbe(fmt.Sprintf("agent %s llm[%d]", u.agent.Name, i), func(ctx context.Context, p *doctorProbe) {
+					rp.result = rc.probe(ctx, u, row, p)
+				})
+				byKey[string(key)] = rp
+				out = append(out, rp)
+			}
+			u.probes[i] = rp
+		}
 	}
-	r := rc.probe(ctx, u, row)
-	rc.done[string(key)] = r
-	return r
+	return uses, out
 }
 
-func (rc rowChecker) start(ctx context.Context, u *namedUse, row spec.LLM) rowResult {
-	command, err := doctorRow(ctx, u, row, rc.stderr)
-	return rowResult{command: command, err: err}
+// fill sets the result of each of the use's rows, and the row it starts on,
+// once their probes are done.
+func (u *namedUse) fill() {
+	u.rows, u.row = map[int]rowResult{}, -1
+	for _, i := range u.agent.Rows() {
+		rp, ok := u.probes[i]
+		if !ok {
+			continue
+		}
+		u.rows[i] = rp.result
+		if rp.result.err == nil && u.row < 0 {
+			u.row = i
+		}
+	}
+}
+
+// rowProbes are the probes of the uses' row i, each once.
+func rowProbes(uses []*namedUse, i int) []*rowProbe {
+	var out []*rowProbe
+	for _, u := range uses {
+		if rp, ok := u.probes[i]; ok && !slices.Contains(out, rp) {
+			out = append(out, rp)
+		}
+	}
+	return out
 }
 
 func harnessMap(f *spec.File) map[string][]string {
@@ -152,17 +197,18 @@ func harnessMap(f *spec.File) map[string][]string {
 }
 
 // doctorRow starts an llm row's harness with its model, config and env, as
-// a run does, and returns the command it started.
-func doctorRow(ctx context.Context, u *namedUse, row spec.LLM, stderr io.Writer) ([]string, error) {
+// a run does, with its output in the probe's log, and returns the command
+// it started.
+func doctorRow(ctx context.Context, u *namedUse, row spec.LLM, p *doctorProbe) rowResult {
 	command, err := harness.ResolveCommand(row.Provider, row.Command, harnessMap(u.file))
 	if err != nil {
-		return nil, err
+		return rowResult{err: err}
 	}
 	model, env := row.Model, map[string]string(nil)
 	if harness.IsClaude(row.Provider, row.Command) {
 		m, err := harness.ParseClaudeModel(model)
 		if err != nil {
-			return command, err
+			return rowResult{command: command, err: err}
 		}
 		model, env = m.Alias, m.Env()
 	}
@@ -173,13 +219,14 @@ func doctorRow(ctx context.Context, u *namedUse, row spec.LLM, stderr io.Writer)
 	ctx, cancel := context.WithTimeout(ctx, doctorWait)
 	defer cancel()
 	s, err := harness.Start(ctx, harness.Spec{
-		Command: command, Model: model, Config: config, Stderr: stderr,
+		Command: command, Model: model, Config: config, Stderr: &p.log,
 		Env: harness.MergeEnv(harness.MergeEnv(os.Environ(), env), u.env),
 	})
 	if err != nil {
-		return command, fmt.Errorf("%s: %w", command[0], err)
+		return rowResult{command: command, err: fmt.Errorf("%s: %w", command[0], err)}
 	}
-	return command, s.Close()
+	p.setPhase("closing")
+	return rowResult{command: command, err: s.Close()}
 }
 
 // err says why no row of the use's agent started, or is nil.
@@ -294,35 +341,105 @@ func pinnedVersion(row spec.LLM, env map[string]string) string {
 	return m.Pinned(env)
 }
 
-// printNamed prints a line for each step that names an agent, with the row
-// it starts on, then one for each named agent with the result of each row.
-func printNamed(w io.Writer, uses []*namedUse, agents []namedAgentReport) {
+// namedLines are a line for each named agent, the row its first step starts
+// on, with a line for each of its llm rows under it, then a line for each
+// step that names an agent, with the row it starts on. A row line resolves
+// when its own probes end, an agent's or a step's when all its rows have.
+func namedLines(uses []*namedUse, again string, verbose bool) []*doctorLine {
+	byName := map[string][]*namedUse{}
 	for _, u := range uses {
-		line := fmt.Sprintf("%s: agent %s", u.step, u.agent.Name)
-		if err := u.err(); err != nil {
-			fmt.Fprintf(w, "FAIL  %s: %v\n", line, err)
-			continue
-		}
-		fmt.Fprintf(w, "ok    %s llm[%d]: %s\n", line, u.row, rowText(u.agent.Row(u.row), u.rows[u.row], u.env))
+		byName[u.agent.Name] = append(byName[u.agent.Name], u)
 	}
-	for _, a := range agents {
-		var rows []string
-		for _, l := range a.LLM {
-			switch {
-			case !l.Checked:
-				rows = append(rows, fmt.Sprintf("llm[%d] -: %s", l.Index, l.Note))
-			case !*l.OK:
-				rows = append(rows, fmt.Sprintf("llm[%d] FAIL: %s", l.Index, l.Error))
-			default:
-				rows = append(rows, fmt.Sprintf("llm[%d] ok", l.Index))
+	var out []*doctorLine
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		group := byName[name]
+		a := group[0].agent
+		var all []*doctorProbe
+		for i := range a.LLM {
+			for _, rp := range rowProbes(group, i) {
+				all = append(all, rp.probe)
 			}
 		}
-		status := "ok   "
-		if !a.OK {
-			status = "FAIL "
+		out = append(out, &doctorLine{name: "agent " + name, probes: all, waiting: "waiting for its rows", resolve: func() doctorResult {
+			for _, u := range group {
+				u.fill()
+			}
+			r := namedAgentReports(group)[0]
+			info := fmt.Sprintf("lifetime %s, steps %s", r.Lifetime, strings.Join(r.Steps, ", "))
+			if !r.OK {
+				return doctorResult{state: doctorFailed, detail: "no llm row starts (" + info + ")"}
+			}
+			return doctorResult{state: doctorOK, detail: fmt.Sprintf("starts on llm[%d] (%s)", *r.Row, info)}
+		}})
+		for i := range a.LLM {
+			out = append(out, rowLine(group, i, again, verbose))
 		}
-		fmt.Fprintf(w, "%s agent %s (lifetime %s, steps %s): %s\n", status, a.Name, a.Lifetime, strings.Join(a.Steps, ", "), strings.Join(rows, "; "))
 	}
+	for _, u := range uses {
+		var all []*doctorProbe
+		for _, i := range slices.Sorted(maps.Keys(u.probes)) {
+			if !slices.Contains(all, u.probes[i].probe) {
+				all = append(all, u.probes[i].probe)
+			}
+		}
+		out = append(out, &doctorLine{name: "step " + u.step, probes: all, waiting: "waiting for its rows", resolve: func() doctorResult {
+			u.fill()
+			if u.row < 0 {
+				return doctorResult{state: doctorFailed, detail: fmt.Sprintf("agent %s: no llm row starts", u.agent.Name)}
+			}
+			return doctorResult{state: doctorOK, detail: fmt.Sprintf("agent %s llm[%d]: %s", u.agent.Name, u.row, rowText(u.agent.Row(u.row), u.rows[u.row], u.env))}
+		}})
+	}
+	return out
+}
+
+// rowLine is the line of a named agent's row i: whether it started for each
+// step that tries it, or the pin that keeps it from being tried.
+func rowLine(group []*namedUse, i int, again string, verbose bool) *doctorLine {
+	row := group[0].agent.Row(i)
+	label := fmt.Sprintf("llm[%d] %s", i, row.Provider)
+	if row.Provider == "" && len(row.Command) > 0 {
+		label += filepath.Base(row.Command[0])
+	}
+	if row.Model != "" {
+		label += " " + row.Model
+	}
+	rps := rowProbes(group, i)
+	l := &doctorLine{indent: 2, name: label, flat: "agent " + group[0].agent.Name + " " + label}
+	if len(rps) == 0 {
+		l.resolve = func() doctorResult {
+			return doctorResult{state: doctorSkipped, detail: llmRowReport(group, i).Note}
+		}
+		return l
+	}
+	for _, rp := range rps {
+		l.probes = append(l.probes, rp.probe)
+	}
+	l.resolve = func() doctorResult {
+		var r *doctorResult
+		var more [][2]string
+		for _, rp := range rps {
+			bin, raw := "", ""
+			if len(rp.command) > 0 {
+				bin = rp.command[0]
+			}
+			if rp.result.err != nil {
+				raw = rp.result.err.Error()
+				if r == nil || r.state != doctorFailed {
+					f := failure(bin, raw, again)
+					r = &f
+				}
+			} else if r == nil {
+				r = &doctorResult{state: doctorOK, detail: rowText(row, rp.result, group[0].env)}
+			}
+			if verbose {
+				more = append(more, probeDetail(rp.probe, strings.Join(rp.command, " "), raw, r.detail)...)
+			}
+		}
+		r.more = more
+		return *r
+	}
+	return l
 }
 
 func rowText(row spec.LLM, r rowResult, env map[string]string) string {
