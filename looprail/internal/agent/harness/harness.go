@@ -219,7 +219,8 @@ type Turn struct {
 	Refused []Refusal
 	// Abandoned is the background tasks still live when the turn, its last
 	// message Final, went IdleLimit with no update: looprail stopped them, or
-	// tried to, and no later turn waits for them.
+	// tried to, and no later turn waits for them. Text is then that Final
+	// message, not what the agent said of the stop.
 	Abandoned []bgtask.Task
 }
 
@@ -618,12 +619,14 @@ func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
 		return s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
 	})
 	s.client.tasks.PromptEnded()
-	var abandoned []bgtask.Task
+	var abandoned *abandonment
 	if err == nil && resp.StopReason == acp.StopReasonEndTurn && context.Cause(ctx) == nil && !isLimitText(s.client.lastText()) {
 		abandoned, err = s.waitTasks(ctx)
 	}
 	turn := s.client.end()
-	turn.Abandoned = abandoned
+	if abandoned != nil {
+		turn.Abandoned, turn.Text = abandoned.tasks, abandoned.text
+	}
 	if resp.Usage != nil {
 		turn.Usage = Usage{
 			InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, TotalTokens: resp.Usage.TotalTokens,

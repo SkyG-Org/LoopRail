@@ -233,6 +233,31 @@ func TestForgetEndsTheWait(t *testing.T) {
 	}
 }
 
+// TestAbandonDropsTheTurnsOfTheStop abandons a live task: the autonomous
+// turns the agent starts for its stop, before the next prompt or during it,
+// are taken as stopped, and one it starts after that prompt ended holds the
+// wait again.
+func TestAbandonDropsTheTurnsOfTheStop(t *testing.T) {
+	tr := New()
+	tr.Apply(Update{Kind: KindSpawned, ID: "b", Description: "sleep 600"})
+	tr.PromptEnded()
+	tr.Abandon("b")
+	tr.Apply(Update{Kind: KindState, ID: "b", State: "stopped"})
+	if tr.Apply(Update{Kind: KindSpawned, ID: "turn-1", Type: TurnType}) {
+		t.Error("a dropped turn is reported started")
+	}
+	tr.PromptStarted()
+	tr.Apply(Update{Kind: KindSpawned, ID: "turn-2", Type: TurnType})
+	if tr.Busy() || len(tr.Live()) > 0 {
+		t.Fatalf("busy %v, live %+v before the next prompt ended", tr.Busy(), tr.Live())
+	}
+	tr.PromptEnded()
+	tr.Apply(Update{Kind: KindSpawned, ID: "turn-3", Type: TurnType})
+	if live := tr.Live(); len(live) != 1 || live[0].ID != "turn-3" {
+		t.Errorf("live %+v after the next prompt ended, want turn-3", live)
+	}
+}
+
 func TestWaitUnlimitedEndsOnlyWithTheContext(t *testing.T) {
 	tr := New()
 	tr.Apply(Update{Kind: KindSpawned, ID: "b"})

@@ -81,6 +81,7 @@ type options struct {
 	think         string
 	air           bool
 	keepTasks     bool
+	stopTurn      bool
 	before        string
 	between       string
 	after         string
@@ -275,6 +276,7 @@ func serve(args []string) int {
 	fs.StringVar(&opt.think, "think", "", "stream this thought, a few characters a chunk, before replying")
 	fs.BoolVar(&opt.air, "air", false, "advertise the AIR asyncTasks capability when the client declares it, as claude-agent-acp does")
 	fs.BoolVar(&opt.keepTasks, "keep-tasks", false, "answer a stop of a background task with {stopped: false}, as claude-agent-acp does for one it cannot stop")
+	fs.BoolVar(&opt.stopTurn, "stop-turn", false, "after a background task's stop, start an autonomous turn for it that never ends, as claude-agent-acp may when it tells the model of the stop")
 	fs.StringVar(&opt.before, "before", "", "send these updates, a Script, just before the final message")
 	fs.StringVar(&opt.between, "between", "", "send these updates, a Script, between the two chunks of the final message")
 	fs.StringVar(&opt.after, "after", "", "send these updates, a Script, once the prompt's response went out")
@@ -675,7 +677,8 @@ func countCall(path string) (int, error) {
 
 // HandleExtensionMethod answers bgtask.StopMethod as claude-agent-acp does:
 // it reports the task stopped, to an AIR client, and answers {stopped}. With
-// -keep-tasks it stops none.
+// -keep-tasks it stops none. With -stop-turn it then starts an autonomous
+// turn for the stop, which never ends.
 func (a *agent) HandleExtensionMethod(_ context.Context, method string, params json.RawMessage) (any, error) {
 	if method != bgtask.StopMethod {
 		return nil, acp.NewMethodNotFound(method)
@@ -695,6 +698,11 @@ func (a *agent) HandleExtensionMethod(_ context.Context, method string, params j
 	}
 	if err := a.update(p.SessionID, map[string]any{"sessionUpdate": bgtask.KindState, "asyncTaskId": p.AsyncTaskID, "state": "stopped"}); err != nil {
 		return nil, err
+	}
+	if a.opt.stopTurn {
+		if err := a.script(p.SessionID, Script("turn:"+p.AsyncTaskID, "say:The task "+p.AsyncTaskID+" was stopped.")); err != nil {
+			return nil, err
+		}
 	}
 	return map[string]any{"stopped": true}, nil
 }

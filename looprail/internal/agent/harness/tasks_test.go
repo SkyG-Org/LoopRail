@@ -158,7 +158,7 @@ func TestATaskThatNeverEndsFailsAfterTheIdleLimit(t *testing.T) {
 // has its answer, so it ends with no error at the idle limit, asks the
 // harness to stop both tasks, names them in the log and in Abandoned, and
 // the next prompt does not wait for them, also when the harness stopped
-// neither.
+// neither, or started an autonomous turn for each stop that never ends.
 func TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
@@ -167,6 +167,7 @@ func TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit(t *testing.T) {
 	}{
 		{"stopped", nil, "stopped"},
 		{"not stopped", []string{"-keep-tasks"}, "could not stop it: the harness did not stop it"},
+		{"a turn for each stop", []string{"-stop-turn"}, "stopped"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w := &waits{}

@@ -111,7 +111,9 @@ func TestAgentFailsAfterItsIdleLimit(t *testing.T) {
 // TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit: an agent step and an
 // agent-gate step whose last message holds their JSON pass once their
 // idle_limit runs out with tasks still live, and their log names each task
-// they abandoned.
+// they abandoned. The harness starts a turn for each stop that never ends,
+// and says something in it: the step neither waits for that turn nor takes
+// its message for the answer.
 func TestAnAnsweredStepAbandonsItsTasks(t *testing.T) {
 	gate := strings.Replace(reviewStep, `accept = "no blockers"`, "accept = \"no blockers\"\nidle_limit = \"300ms\"", 1)
 	for _, tt := range []struct {
@@ -124,7 +126,7 @@ func TestAnAnsweredStepAbandonsItsTasks(t *testing.T) {
 			runners := Runners()
 			runners[spec.KindAgent] = Agent{grace: 50 * time.Millisecond}
 			runners[spec.KindAgentGate] = Agent{grace: 50 * time.Millisecond}
-			r := runAgentsWith(t, runners, tt.step, map[string][]string{tt.agent: {"-air",
+			r := runAgentsWith(t, runners, tt.step, map[string][]string{tt.agent: {"-air", "-stop-turn",
 				"-before", acptest.Script("spawn:b1:shell:sleep 600", "spawn:b2:monitor:watch the CI run"), "-reply", tt.reply}})
 			st := r.st.get(tt.id)
 			if r.code != 0 || st.Status != engine.Passed {
