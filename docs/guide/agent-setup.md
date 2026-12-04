@@ -103,7 +103,7 @@ brief = "brief.md"
 - **Install.** Two programs, both on `PATH`: pi itself and the [pi ACP adapter](https://github.com/svkozak/pi-acp). The adapter's README installs them with `npm install -g @earendil-works/pi-coding-agent` and `npm install -g pi-acp`, on Node.js 22 or later. Set up pi's providers and keys in pi itself.
   - In this repo, `nix develop` puts both on `PATH`. Its `pi-acp` starts pi with [Command Code's provider](https://github.com/patlux/pi-commandcode-provider) loaded, which reads its key from pi's login or `COMMAND_CODE_API_KEY`. The `pi` on `PATH` does not load it.
 - **Picked up as.** Provider `pi`, which resolves to `pi-acp`. Write it on an llm row.
-- **Model.** A name the adapter offers, `<pi provider>/<model>`, such as `commandcode/thinkingmachines/inkling-2-mini`. Unset, its default applies.
+- **Model.** A name the adapter offers, `<pi provider>/<model>`, such as `commandcode/z-ai/glm-5.3-flash`. Unset, its default applies.
 - **Config.** `thought_level`, pi's thinking level, such as `config = { thought_level = "high" }`.
 
 ```toml
@@ -163,7 +163,7 @@ brief = "brief.md"
 - **Another ACP harness.** Install it as its own docs say, then name it in one of two ways:
   - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` on an llm row, as [Harnesses](../LRPS/providers.md#harnesses) says;
   - `command` on an llm row, which replaces the provider's own harness.
-- **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `thinkingmachines/inkling-2-mini`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
+- **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `z-ai/glm-5.3-flash`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
 - **A local model or another API.** It runs through an ACP harness, `pi` or `goose`, set up in that tool. looprail calls no model itself, and [Removed providers](../LRPS/providers.md#removed-providers) says what a file written for an older spec must change.
 
 ```toml

@@ -91,7 +91,7 @@ lifetime = "run"
 
 [[agents.operator.llm]]
 command = ["cmd", "acp"]
-model = "thinkingmachines/inkling-2-mini"
+model = "z-ai/glm-5.3-flash"
 
 [operator]
 agent = { name = "operator" }
