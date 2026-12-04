@@ -7,7 +7,9 @@
 //                     words, else the first clause of its latest thought or
 //                     message, else what it is for.
 //   outcome(t)        How a turn that ended ended, in a word or two.
-//   trail(lines, key) Its lines drawn as an agent step's feed is.
+//   trail(lines, key, done)
+//                     Its lines drawn as an agent step's feed is, done
+//                     when the turn ended.
 //   status(t, how)    A one-line status of the turn t: a spinner, operator,
 //                     what it does, how long it has gone, and stop when
 //                     how.stop is set, with a popover of its last 5 lines.
@@ -111,10 +113,10 @@
     return t.ended ? 'ended' : 'interrupted';
   }
 
-  function trail(lines, key) {
+  function trail(lines, key, done) {
     var d = window.looprailDetail;
     var feed = (lines || []).map(function (l) { return { kind: l.kind === 'looprail' ? 'log' : l.kind, text: l.text }; });
-    if (d && d.feed) return d.feed(feed, key);
+    if (d && d.feed) return d.feed(feed, key, done);
     var box = el('div', 'lv-feed');
     feed.forEach(function (l) { box.append(el('div', 'lv-l lv-' + l.kind, l.text)); });
     return box;
@@ -193,8 +195,7 @@
 
   function fillHow(into, got) {
     if (got.error) { into.replaceChildren(el('p', 'lv-more', got.error)); return; }
-    var md = window.looprailMarkdown;
-    into.replaceChildren(typeof md === 'function' ? md(got.text || 'The transcript is empty.') : el('pre', 'lrq-pre', got.text));
+    into.replaceChildren(window.looprailMarkdown(got.text || 'The transcript is empty.'));
   }
 
   function howFold(n) {

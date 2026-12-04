@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const rows = () => $$('.rout', ov()).map(r => r.dataset.output + '=' + $('.rout-value', r).textContent);
  const shown = () => M.openName() === 'run-outputs' && visible(sheet());
  const steps = [{ name: 'code', path: 'code', kind: 'agent', status: 'passed' }];
- const outputs = { report: 'one\ntwo', artifact: 'out/app', files: ['a', 'b'] };
+ const outputs = { report: MARKDOWN, artifact: 'out/app', files: ['a', 'b'] };
  const ended = (exit, more) => ({ type: 'run', run: Object.assign({ state: 'done', loop: 'ship', dir: '/tmp/runs/ship-1', exit, verdict: exit ? 'a step failed' : 'every step passed' }, more) });
 
  await until(() => document.body.dataset.rail === 'on', 'the Line view');
@@ -62,6 +62,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(document.activeElement === close(), 'focus is on ' + (document.activeElement && document.activeElement.className));
  check(close().closest('.lm-foot') && all().closest('.lm-foot'), 'Close and Copy all are not in the foot');
  check($('.rout-sub', ov()).textContent.includes('before the run failed'), 'a failed run\'s outputs read ' + $('.rout-sub', ov()).textContent);
+ // The entrance ends at once, so the modal is where it rests.
+ ov().getAnimations({ subtree: true }).forEach(a => { if (isFinite(a.effect.getComputedTiming().endTime)) a.finish(); });
  const r = s.getBoundingClientRect(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
  if (innerWidth < 900) check(Math.abs(r.width - innerWidth) < 2, 'on a phone the modal is ' + r.width + ' of ' + innerWidth + ' wide');
  else check(r.width >= 32 * rem - 1 && r.width <= 52 * rem + 1, 'the modal is ' + r.width / rem + 'rem wide');
@@ -81,7 +83,9 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // A row per output, by name, its value whole, and Copy.
  const got = rows();
- check(got.length === 3 && got[0] === 'artifact=out/app' && got[1] === 'files=[\n  "a",\n  "b"\n]' && got[2] === 'report=one\ntwo', 'the outputs are ' + JSON.stringify(got));
+ check(got.length === 3 && got[0] === 'artifact=out/app' && got[1] === 'files=[\n  "a",\n  "b"\n]' && got[2].startsWith('report='), 'the outputs are ' + JSON.stringify(got));
+ markdownShows($('.rout[data-output="report"] .rout-value', ov()), 'a prose output');
+ check($('.rout[data-output="artifact"] pre.rout-value', ov()) && $('.rout[data-output="files"] pre.rout-value', ov()), 'a path or a list does not show as it is');
  const copies = $$('.rout-copy', ov());
  check(copies.length === 3, 'a row has no copy button');
  click(copies[1]);
@@ -90,7 +94,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => copies[1].textContent === 'Copied', 'Copy to say it copied');
  click(all());
  await until(() => copied.length === 2, 'every output copied');
- check(copied[1] === JSON.stringify({ artifact: 'out/app', files: ['a', 'b'], report: 'one\ntwo' }, null, 2), 'Copy all copied ' + copied[1]);
+ check(copied[1] === JSON.stringify({ artifact: 'out/app', files: ['a', 'b'], report: MARKDOWN }, null, 2), 'Copy all copied ' + copied[1]);
 
  // Close gives focus back to the button, which opens the modal again.
  click(close());

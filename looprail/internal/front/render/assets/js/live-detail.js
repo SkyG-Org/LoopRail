@@ -98,21 +98,35 @@
     return dl;
   }
 
+  // ended says a step or an item with status st streams no more, as does
+  // every step of a run that is over.
+  function ended(st) { return live.over() || st === 'passed' || st === 'failed' || st === 'skipped' || st === 'stopped'; }
+
+  // output is what a step gave back: an agent's text as Markdown, and
+  // data, a log or a shell step's output as it is.
+  function output(v, text) {
+    var md = window.looprailMarkdown;
+    if (/^agent/.test(v.kind || '') && md.prose(text)) return md(text, { cls: 'lv-prose' });
+    return el('pre', 'lv-block', text);
+  }
+
   function row(dl, name, value) {
     if (!value) return;
     dl.append(el('dt', '', name), el('dd', '', value));
   }
 
   // feed lays out what a step streamed, oldest first: talk and thinking as
-  // text, a tool call as one line that says when it ends, a command, a
-  // decision told apart from output, and each file as a fold with its text.
-  function feed(lines, key) {
+  // Markdown once a line after it, or done, says it is whole, and as text
+  // while it streams, so a fence still open does not reflow the box; a
+  // tool call as one line that says when it ends, a command, a decision
+  // told apart from output, and each file as a fold with its text.
+  function feed(lines, key, done) {
     var box = el('div', 'lv-feed'), calls = new Map(), files = {};
     box.dataset.k = key;
     box.tabIndex = 0;
     box.setAttribute('role', 'log');
     box.setAttribute('aria-label', 'Output');
-    lines.forEach(function (l) {
+    lines.forEach(function (l, i) {
       var who = l.item !== undefined && l.item !== null ? '[' + l.item + '] ' : '';
       var text = String(l.text || '');
       if (l.kind === 'file') {
@@ -138,7 +152,10 @@
       var p = el('div', 'lv-l lv-' + (asks ? 'asks' : l.kind) + (m ? ' lv-' + m[1] : ''));
       var tag = { thought: 'thinking', tool: 'tool', decision: 'decision', command: '$' }[l.kind] || (asks ? 'asks' : '');
       if (tag) p.append(el('span', 'lv-tag', tag));
-      p.append(el('span', '', who + (asks ? text.slice(6) : text)));
+      if ((l.kind === 'message' || l.kind === 'thought') && (done || i < lines.length - 1)) {
+        if (who) p.append(el('span', 'lv-who', who));
+        p.append(window.looprailMarkdown(text));
+      } else p.append(el('span', '', who + (asks ? text.slice(6) : text)));
       if (m && m[1] === 'call') calls.set(who + text, p);
       box.append(p);
     });
@@ -214,9 +231,9 @@
       u.dataset.item = it.index;
       u.append(line);
       if (it.error) u.append(el('pre', 'lv-err', it.error));
-      if (it.output) u.append(el('pre', 'lv-block', it.output));
+      if (it.output) u.append(output(v, it.output));
       var lines = (v.recent || []).filter(function (l) { return l.item === it.index; });
-      if (lines.length) u.append(feed(lines, v.name + '|item|' + it.index));
+      if (lines.length) u.append(feed(lines, v.name + '|item|' + it.index, ended(it.status)));
       s.append(u);
     });
     into.append(s);
@@ -236,9 +253,9 @@
       d.dataset.attempt = n;
       if (a.retry) d.append(el('p', 'lv-feedback', a.feedback ? 'A person retried it, saying: ' + a.feedback : 'A person retried it, with no feedback.'));
       if (a.error) d.append(el('pre', 'lv-err', a.error));
-      if (a.output) d.append(el('pre', 'lv-block', a.output));
+      if (a.output) d.append(output(v, a.output));
       if (a.outputs && Object.keys(a.outputs).length) d.append(values(a.outputs));
-      if (!current && a.recent && a.recent.length) d.append(feed(a.recent, v.name + '|attempt|' + n + '|out'));
+      if (!current && a.recent && a.recent.length) d.append(feed(a.recent, v.name + '|attempt|' + n + '|out', true));
       if (current && d.children.length === 1) d.append(el('p', 'lv-more', 'The attempt shown above.'));
       s.append(d);
     });
@@ -282,7 +299,7 @@
     if (v.error) x.append(el('pre', 'lv-err', v.error));
     if (v.recent && v.recent.length) {
       var out = el('div', 'lv-part lv-output');
-      out.append(el('h4', '', 'Output'), feed(v.recent, v.name + '|out'));
+      out.append(el('h4', '', 'Output'), feed(v.recent, v.name + '|out', ended(v.status)));
       x.append(out);
     }
     if (v.output_log) x.append(whole(v));
@@ -290,7 +307,7 @@
     if (v.output || hasOutputs) {
       var o = el('div', 'lv-part lv-outputs');
       o.append(el('h4', '', 'Outputs'));
-      if (v.output) o.append(el('pre', 'lv-block', v.output));
+      if (v.output) o.append(output(v, v.output));
       if (hasOutputs) o.append(values(v.outputs));
       x.append(o);
     }

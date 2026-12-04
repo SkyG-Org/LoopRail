@@ -181,12 +181,25 @@ dd .note { font-size: .85rem }
 .panel, .card, .detail, .outline, .view { min-width: 0; overflow-wrap: anywhere }
 .build-version { text-align: right; padding: .4rem 1rem; font-size: .75rem; overflow-wrap: anywhere; opacity: .7 }
 .build-version .build-update { color: inherit; font-weight: 600 }
+/* Markdown, as looprailMarkdown renders agent text and briefs. */
+.md { min-width: 0; overflow-wrap: anywhere; white-space: normal }
 .md > :first-child { margin-top: 0 }
-.md h4, .md h5, .md h6 { margin: 1rem 0 .3rem }
-.md p, .md ul, .md ol, .md blockquote, .md pre { margin: .5rem 0 }
+.md > :last-child { margin-bottom: 0 }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 1rem 0 .3rem; font-size: 1em; font-weight: 700; line-height: 1.35 }
+.md h3 { font-size: 1.1em }
+.md p, .md ul, .md ol, .md blockquote, .md pre, .md table, .md hr { margin: .5rem 0 }
 .md ul, .md ol { padding-left: 1.3rem }
+.md li > ul, .md li > ol { margin: .15rem 0 }
+.md li + li { margin-top: .15rem }
 .md blockquote { padding-left: .8rem; border-left: 3px solid var(--line); color: var(--muted) }
-.md pre { padding: .6rem; overflow: auto; background: var(--bg); border-radius: 3px }
+.md code { font: .88em var(--mono); background: var(--code); padding: 0 .25rem; border-radius: 2px }
+.md pre { overflow-x: auto; background: var(--code); border-radius: 3px }
+.md pre code { padding: 0; background: none; font-size: inherit }
+.md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse }
+.md th, .md td { padding: .25rem .6rem; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal }
+.md th { font-weight: 700; background: var(--code) }
+.md hr { border: 0; border-top: 1px solid var(--line) }
+.md a { color: var(--accent); text-underline-offset: 3px }
 .md .ph, .md code .ph { background: color-mix(in srgb, var(--accent) 20%, transparent); border-radius: 3px; font-family: var(--mono) }
 
 /* The detail view: the step list and, beside it, the step picked. */

@@ -69,10 +69,10 @@
     var copy = copier(button('Copy', 'btn rout-copy'), function () { return whole; });
     copy.title = 'Copy the value of ' + name;
     copy.setAttribute('aria-label', copy.title);
-    var pre = el('pre', 'rout-value', whole);
-    pre.tabIndex = 0;
-    pre.setAttribute('aria-label', 'The value of ' + name);
-    r.append(el('code', 'rout-name', name), copy, pre);
+    var md = window.looprailMarkdown, value = md.prose(outputs[name]) ? md(whole, { cls: 'rout-value' }) : el('pre', 'rout-value', whole);
+    value.tabIndex = 0;
+    value.setAttribute('aria-label', 'The value of ' + name);
+    r.append(el('code', 'rout-name', name), copy, value);
     return r;
   }
 

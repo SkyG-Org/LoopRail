@@ -59,6 +59,7 @@ body[data-rail="on"] > .requests { max-height: 45vh; max-height: 45dvh; overflow
 .lrq-vbody, .lra-vbody { padding: .45rem 0 .2rem }
 .lrq-vbody > * + *, .lra-vbody > * + * { margin-top: .65rem }
 .lrq-ask, .lrq-pre { color: var(--fg); background: var(--code); max-height: 16rem; overflow-y: auto }
+.lrq-ask.md { padding: .55rem .7rem; border-radius: 3px }
 .lrq-text, .lrq-desc { font-size: .9rem }
 .lrq-label { display: block; font-size: .85rem; font-weight: 600 }
 .lrq-label + .lrq-box { margin-top: .3rem }
@@ -141,7 +142,7 @@ textarea.lrq-input, .lrq-box { resize: vertical; min-height: 4.5rem }
 .lrq-lnt { white-space: pre-wrap; overflow-wrap: anywhere }
 .lrq-ln.is-hot { background: color-mix(in srgb, var(--st-failed) 14%, var(--code)); box-shadow: inset 3px 0 var(--st-failed) }
 .lrq-ln.is-hot .lrq-lnn { color: var(--fg); font-weight: 700 }
-.lrq-prose { max-height: 22rem; overflow: auto; margin-top: .6rem; padding: .7rem .85rem; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; background: var(--code); border-radius: 3px }
+.lrq-prose { max-height: 22rem; overflow: auto; margin-top: .6rem; padding: .7rem .85rem; font-size: .92rem; line-height: 1.55; background: var(--code); border-radius: 3px }
 .lrq-log { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin-top: .7rem; font-size: .8rem; color: var(--muted) }
 .lrq-logk { font-weight: 650 }
 .lrq-logp { min-width: 0; font: .78rem var(--mono); color: var(--fg); overflow-wrap: anywhere }

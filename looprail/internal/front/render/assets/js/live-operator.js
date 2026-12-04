@@ -40,7 +40,7 @@
   }
 
   function fillWhole(into, got) {
-    into.replaceChildren(el('p', 'rl-opall', got.note));
+    into.replaceChildren(window.looprailMarkdown(got.note, { cls: 'rl-opall' }));
     if (got.issues.length) {
       var ul = el('ul', 'rl-opissues');
       got.issues.forEach(function (t) { ul.append(el('li', '', t)); });

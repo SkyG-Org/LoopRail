@@ -105,8 +105,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send({ type: 'op_line', id: 't1', op_line: { n: 2, kind: 'tool', text: 'call: mcp__looprail-operator__repo_read' } });
  await send({ type: 'op_line', id: 't1', op_line: { n: 2, kind: 'tool', text: 'done: mcp__looprail-operator__repo_read' } });
  check($$('.lv-tool', feed()).length === 1 && $('.lv-tool.lv-done', feed()), 'the tool line did not end in place: ' + feed().innerHTML);
+ // A message shows as Markdown once a line after it says it is whole.
+ await send({ type: 'op_line', id: 't1', op_line: { n: 3, kind: 'message', text: MARKDOWN } });
+ check(!$('.lv-message .md', feed()) && $('.lv-thought .md', feed()), 'a message still streaming shows as Markdown, or a whole thought does not');
+ await send({ type: 'op_line', id: 't1', op_line: { n: 4, kind: 'tool', text: 'call: mcp__looprail-operator__repo_list' } });
+ markdownShows($('.lv-message .md', feed()), "the operator's message");
  await send({ type: 'op_work', work: { current: Object.assign({}, turn, { lines: undefined }), queue: [{ id: 't2', kind: 'note', step: 'review', queued: new Date().toISOString() }] } });
- check($$('.lv-l', feed()).length === 2, 'the trail lost its lines when the queue changed');
+ check($$('.lv-l', feed()).length === 4, 'the trail lost its lines when the queue changed');
  const queued = $('.lop-queue', view);
  check(visible(queued) && queued.textContent.includes('writing a note on review'), 'Queued shows ' + queued.textContent);
  click(named(queued, '✕ stop'));

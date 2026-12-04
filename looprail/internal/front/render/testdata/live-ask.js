@@ -68,6 +68,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(named(foot(), 'Yes').classList.contains('primary') && !named(foot(), 'No').classList.contains('primary') && document.activeElement === named(foot(), 'Yes'), 'the default is not marked, or has no focus');
  click(named(foot(), 'No'));
  await answered({ id: 'a1', values: false }, 'No');
+
+ // Markdown: the prompt, the operator's note on its proposal and its why
+ // show their tables, lists, breaks, strikethrough and code.
+ await send(ask('am', { question_kind: 'text', prompt: MARKDOWN, proposal: { value: 'staging', text: MARKDOWN, evidence: MARKDOWN } }));
+ markdownShows($('.lra-prompt', body()), 'the prompt');
+ markdownShows($('.lra-pnote', body()), 'the proposal\'s note');
+ markdownShows($('.lra-pwhy', body()), 'the proposal\'s why');
+ await closed('am');
  await until(() => ov().hidden, 'the modal to close after No');
  check($('.lm-toast').textContent === 'Sent: No.', 'the toast says ' + $('.lm-toast').textContent);
  await closed('a1');
@@ -161,8 +169,9 @@ document.addEventListener('DOMContentLoaded', async function () {
   proposal: { text: 'Use the staging bucket.', evidence: 'The config names staging.' } }));
  const prompt = $('.lra-prompt', body());
  check(!$('script, img', prompt) && prompt.textContent.includes('<script>window.pwned = 1<\/script>') && prompt.textContent.includes('a chart and the doc'), 'the prompt holds ' + plain(prompt.innerHTML));
- const doc = $('a', prompt);
- check(doc.getAttribute('href') === 'https://example.com/doc' && doc.target === '_blank' && doc.rel.includes('noopener'), 'the link opens as ' + plain(doc.outerHTML));
+ const doc = $$('a', prompt).find(a => a.textContent === 'the doc');
+ check(doc && doc.getAttribute('href') === 'https://example.com/doc' && $$('a', prompt).every(a => a.target === '_blank' && a.rel === 'noopener noreferrer'), 'the links open as ' + plain($$('a', prompt).map(a => a.outerHTML)));
+ check(prompt.classList.contains('md') && $('.lra-pwhy.md', body()), 'the prompt and the proposal\'s why are not in the Markdown box');
  check(page.pwned === 0, 'the prompt ran a script');
  const links = $$('.lra-flink', body());
  check(links.map(a => a.getAttribute('href')).join() === 'content?of=attachment&id=a5&index=0,content?of=attachment&id=a5&index=1' && links[0].textContent === 'The plan' && links[0].hasAttribute('download'), 'the files link ' + plain(links.map(a => a.outerHTML)));

@@ -101,6 +101,7 @@ interface Window {
   looprailLineFit: { redraws(width: number, fitted: number, rendered: number): boolean; THRESHOLD: number };
   looprailLive: any;
   looprailMarkdown: any;
+  markdownit: any;
   looprailMigrate: any;
   looprailNodes: any;
   looprailNotesModel: any;

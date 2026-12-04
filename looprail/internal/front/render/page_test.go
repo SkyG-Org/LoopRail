@@ -175,6 +175,12 @@ func TestPageCarriesEveryAsset(t *testing.T) {
 				t.Errorf("pageStyles leaves out %s", p)
 			}
 		case ".js":
+			if path.Dir(p) == "assets/vendor" {
+				if !slices.Contains(vendorScripts, name) {
+					t.Errorf("vendorScripts leaves out %s", p)
+				}
+				return nil
+			}
 			if !slices.Contains(pageScripts, name) && !slices.Contains(stateScripts, name) && name != "theme-head.js" {
 				t.Errorf("pageScripts leaves out %s", p)
 			}

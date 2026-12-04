@@ -386,7 +386,7 @@ window.LooprailKit.ready(function () {
     $('.rl-bt .t').innerHTML = 'Brief for <b>' + E(s.name) + '</b>';
     $('.rl-bt .p').textContent = s.brief.path;
     $('.rl-bnote').hidden = !window.looprailMarkdown.hasPlaceholder(s.brief.text);
-    sheetBody.replaceChildren.apply(sheetBody, Array.from(window.looprailMarkdown(s.brief.text).childNodes));
+    sheetBody.replaceChildren(window.looprailMarkdown.brief(s.brief.text, s.path));
     sheetBody.scrollTop = 0;
     sheet.classList.toggle('is-wide', root.clientWidth >= 900);
     sheet.hidden = false;

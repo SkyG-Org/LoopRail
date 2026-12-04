@@ -1,78 +1,124 @@
-// looprailMarkdown renders a brief's text as headings, lists, quotes, code
-// and paragraphs, building elements from text so nothing in it runs: raw
-// HTML shows as text, and an image as its alt text, never loaded. A
-// {{ reference }}, which the run fills in, is marked with the class ph.
-window.looprailMarkdown = (function () {
+// looprailMarkdown renders agent text and briefs as Markdown, through the
+// vendored markdown-it, in one container of the class md. Raw HTML shows
+// as text, an image as its alt text, never loaded, and a link only to
+// http(s), a #section or a relative path, opening in a new tab; any other
+// shows as its text. Tables, strikethrough, bare links and line breaks
+// render; code is not highlighted.
+//
+// looprailMarkdown(source, opts) is the container, and .html(source, opts)
+// its inner HTML. opts.cls adds classes to the container. opts.shift moves
+// the headings down, 2 by default: # is an h3, as agent text sits under a
+// view's own headings. opts.refs makes each {{ reference }} a placeholder:
+// a function gives
+// a reference's value as text, or undefined when the run has none yet, and
+// true gives none. A value takes the place of its reference before the
+// text renders; a reference with no value shows as itself, marked with the
+// class ph. Without refs, {{ }} is plain text.
+//
+// .brief(source, path) is a brief: its headings move down 3, and the
+// live page fills in the values its run has for the step at path.
+(function (host) {
   'use strict';
-  var placeholder = /\{\{[\s\S]*?\}\}/g;
+  var REF = /\{\{[\s\S]*?\}\}/g, MARK = /\uE000(\d+)\uE001/g, MARK_URL = /%EE%80%80(\d+)%EE%80%81/g, PRIVATE = /[\uE000\uE001]/g;
+  var engine = null;
 
-  function text(parent, t) {
-    var last = 0, m;
-    placeholder.lastIndex = 0;
-    while ((m = placeholder.exec(t))) {
-      if (m.index > last) parent.append(t.slice(last, m.index));
-      var ph = document.createElement('span');
-      ph.className = 'ph';
-      ph.textContent = m[0];
-      parent.append(ph);
-      last = placeholder.lastIndex;
-    }
-    if (last < t.length) parent.append(t.slice(last));
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function inline(parent, t) {
-    var re = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\(([^)\s]+)\)|(\{\{[\s\S]*?\}\})/g, last = 0, m;
-    function add(tag, inner) { var e = document.createElement(tag); text(e, inner); parent.append(e); }
-    while ((m = re.exec(t))) {
-      if (m.index > last) parent.append(t.slice(last, m.index));
-      if (m[1] !== undefined) add('code', m[1]);
-      else if (m[2] !== undefined) add('strong', m[2]);
-      else if (m[3] !== undefined) add('em', m[3]);
-      else if (m[4] !== undefined) text(parent, m[4]);
-      else if (m[7] !== undefined) text(parent, m[7]);
-      else if (/^(https?:|#|[^:]*$)/.test(m[6])) { var a = document.createElement('a'); a.textContent = m[5]; a.href = m[6]; parent.append(a); }
-      else parent.append(m[0]);
-      last = re.lastIndex;
-    }
-    if (last < t.length) parent.append(t.slice(last));
+  // allowed is a link to http(s), a #section or a relative path.
+  function allowed(url) {
+    var u = String(url).trim();
+    return /^(https?:|#)/i.test(u) || !/^[a-z][a-z0-9+.-]*:/i.test(u);
   }
 
-  function markdown(source) {
-    var root = document.createElement('div'), lines = source.replace(/\r\n?/g, '\n').split('\n'), i = 0;
-    function el(tag, content) { var e = document.createElement(tag); if (content !== undefined) inline(e, content); root.append(e); return e; }
-    while (i < lines.length) {
-      var line = lines[i], m;
-      if (!line.trim()) { i++; continue; }
-      if ((m = /^(```|~~~)/.exec(line))) {
-        var code = [];
-        for (i++; i < lines.length && lines[i].indexOf(m[1]) !== 0; i++) code.push(lines[i]);
-        i++;
-        text(el('pre'), code.join('\n'));
-      } else if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { el('h' + Math.min(m[1].length + 3, 6), m[2]); i++; }
-      else if (/^(-{3,}|\*{3,})\s*$/.test(line)) { el('hr'); i++; }
-      else if (/^>/.test(line)) {
-        var quote = [];
-        for (; i < lines.length && /^>/.test(lines[i]); i++) quote.push(lines[i].replace(/^>\s?/, ''));
-        el('blockquote').append(markdown(quote.join('\n')));
-      } else if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
-        var list = el(/^\s*\d/.test(line) ? 'ol' : 'ul'), li = null;
-        for (; i < lines.length && lines[i].trim(); i++) {
-          var item = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
-          if (item) { li = document.createElement('li'); list.append(li); inline(li, item[1]); }
-          else if (li) li.append(' ' + lines[i].trim());
-          else break;
-        }
-      } else {
-        var para = [];
-        for (; i < lines.length && lines[i].trim() && !/^(```|~~~|#{1,6}\s|>|\s*([-*+]|\d+[.)])\s)/.test(lines[i]); i++) para.push(lines[i].trim());
-        el('p', para.join(' '));
-      }
-    }
-    return root;
+  // chips marks each reference with no value in escaped text.
+  function chips(text, env) {
+    return text.replace(MARK, function (m, n) { return env.refs ? '<span class="ph">' + esc(env.refs[+n]) + '</span>' : ''; });
   }
 
-  return markdown;
-})();
+  function make(markdownit) {
+    var md = markdownit({ html: false, linkify: true, breaks: true, typographer: false });
+    md.validateLink = allowed;
+    var rules = md.renderer.rules, E = md.utils.escapeHtml;
+    rules.text = function (t, i, o, env) { return chips(E(t[i].content), env); };
+    rules.code_inline = function (t, i, o, env) { return '<code>' + chips(E(t[i].content), env) + '</code>'; };
+    rules.code_block = rules.fence = function (t, i, o, env) { return '<pre><code>' + chips(E(t[i].content), env) + '</code></pre>\n'; };
+    rules.image = function (t, i, o, env, self) { return chips(E(self.renderInlineAsText(t[i].children || [], o, env)), env); };
+    rules.heading_open = function (t, i, o, env) { return '<' + heading(t[i].tag, env) + '>'; };
+    rules.heading_close = function (t, i, o, env) { return '</' + heading(t[i].tag, env) + '>\n'; };
+    rules.link_open = function (t, i, o, env, self) {
+      t[i].attrSet('target', '_blank');
+      t[i].attrSet('rel', 'noopener noreferrer');
+      return self.renderToken(t, i, o);
+    };
+    return md;
+  }
 
-// hasPlaceholder says whether a brief holds a reference the run fills in.
-window.looprailMarkdown.hasPlaceholder = function (source) { return /\{\{[\s\S]*?\}\}/.test(source); };
+  function heading(tag, env) { return 'h' + Math.min(6, Number(tag.slice(1)) + env.shift); }
+
+  function markdownit() {
+    if (!engine && typeof host.markdownit === 'function') engine = make(host.markdownit);
+    return engine;
+  }
+
+  // fill puts each reference's value in source, and a mark for one with
+  // none, kept in env.refs.
+  function fill(source, refs, env) {
+    if (!refs) return source;
+    env.refs = [];
+    return source.replace(REF, function (ref) {
+      var v = typeof refs === 'function' ? refs(ref.slice(2, -2).trim()) : undefined;
+      if (v !== undefined && v !== null) return String(v).replace(PRIVATE, '');
+      env.refs.push(ref);
+      return '\uE000' + (env.refs.length - 1) + '\uE001';
+    });
+  }
+
+  function html(source, opts) {
+    opts = opts || {};
+    source = String(source === undefined || source === null ? '' : source);
+    try {
+      var md = markdownit();
+      if (!md) throw new Error('markdown-it is not on the page');
+      var env = { shift: opts.shift === undefined ? 2 : opts.shift, refs: null };
+      var out = md.render(fill(source.replace(PRIVATE, ''), opts.refs, env), env);
+      // A reference with no value in a link or a title is its text.
+      return out.trimEnd().replace(MARK_URL, function (m, n) { return esc(encodeURI(env.refs[+n])); }).replace(MARK, function (m, n) { return esc(env.refs[+n]); });
+    } catch (e) {
+      return '<pre>' + esc(source) + '</pre>';
+    }
+  }
+
+  function markdown(source, opts) {
+    var box = document.createElement('div');
+    box.className = opts && opts.cls ? 'md ' + opts.cls : 'md';
+    box.innerHTML = html(source, opts);
+    return box;
+  }
+
+  // briefRefs are the values the live run has for the step at path, or
+  // true on a page with no run.
+  function briefRefs(path) {
+    var live = host.looprailLive;
+    return (live && live.refs && path && live.refs(path)) || true;
+  }
+
+  // prose says whether a value reads as text to render, not as data: a
+  // JSON value, or one word, such as an id or a path, is data.
+  function prose(text) {
+    if (typeof text !== 'string') return false;
+    var t = text.trim();
+    if (!/\s/.test(t)) return false;
+    try { JSON.parse(t); return false; } catch (e) { return true; }
+  }
+
+  markdown.html = html;
+  markdown.prose = prose;
+  markdown.allowed = allowed;
+  markdown.brief = function (source, path) { return markdown(source, { shift: 3, refs: briefRefs(path) }); };
+  // hasPlaceholder says whether a brief holds a reference the run fills in.
+  markdown.hasPlaceholder = function (source) { REF.lastIndex = 0; return REF.test(source); };
+  host.looprailMarkdown = markdown;
+  if (typeof module !== 'undefined' && module.exports) module.exports = markdown;
+})(typeof window !== 'undefined' ? window : globalThis);

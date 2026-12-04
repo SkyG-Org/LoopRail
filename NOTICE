@@ -1,2 +1,7 @@
 Looprail
 Copyright 2026 Ariel Sosnovsky <ariel@sosnovsky.ca>
+
+This product includes markdown-it 14.3.3
+(https://github.com/markdown-it/markdown-it), embedded in the web page:
+Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin. MIT License, in
+looprail/internal/front/render/assets/vendor/LICENSE.

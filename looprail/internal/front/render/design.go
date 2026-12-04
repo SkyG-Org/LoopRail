@@ -5,10 +5,15 @@ import (
 	"strings"
 )
 
-// assetFiles are the template, styles and scripts of the page, in assets/.
+// assetFiles are the template, styles and scripts of the page, in assets/,
+// and the scripts vendored as released, in assets/vendor/.
 //
-//go:embed assets/page.html.tmpl assets/css/*.css assets/js/*.js
+//go:embed assets/page.html.tmpl assets/css/*.css assets/js/*.js assets/vendor/*.js
 var assetFiles embed.FS
+
+// vendorScripts are the vendored scripts, which the page carries first:
+// markdown.js wraps markdown-it.
+var vendorScripts = []string{"markdown-it.min.js"}
 
 // pageStyles and pageScripts are the order the page carries them in. Kit draws
 // the step kinds the other scripts use and starts them, design.js holds the
@@ -68,7 +73,7 @@ func loadAssets() assets {
 	return assets{
 		Template: read("page.html.tmpl"),
 		CSS:      join("css", pageStyles),
-		JS:       join("js", pageScripts),
+		JS:       join("vendor", vendorScripts) + "\n" + join("js", pageScripts),
 		ThemeJS:  read("js/theme-head.js"),
 		LiveCSS:  join("css", liveNames("css", "live.css")),
 		LiveJS:   runIconsJS + join("js", liveNames("js", "live.js")),

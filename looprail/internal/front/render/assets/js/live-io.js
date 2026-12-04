@@ -177,12 +177,12 @@ window.looprailIO = (function () {
   // SCRIPT those that are what the step runs or sends, whatever its kind.
   var MODEL = { agent: 1, 'decision-model': 1 }, SCRIPT = { run: 1, state: 1, accept: 1, ask: 1, command: 1, url: 1, body: 1, arguments: 1 };
 
-  function brief(sec, out) {
+  function brief(sec, out, path) {
     var s = section('Brief'), text = sec.querySelector('.brieftext');
     s.append(el('p', 'lio-path', txt(sec.querySelector('.path'))));
     if (text) {
-      var md = el('div', 'lio-brief md');
-      md.append.apply(md, Array.from(window.looprailMarkdown(text.textContent).childNodes));
+      var md = window.looprailMarkdown.brief(text.textContent, path);
+      md.classList.add('lio-brief');
       if (window.looprailMarkdown.hasPlaceholder(text.textContent)) s.append(el('p', 'lv-more', 'The run fills in each {{ reference }} when the step starts.'));
       s.append(md);
     } else s.append(el('p', 'lv-more', 'The brief file is empty.'));
@@ -215,7 +215,7 @@ window.looprailIO = (function () {
     if (!card) return out;
     card.querySelectorAll(':scope > .secs > *').forEach(function (sec) {
       var h = txt(sec.querySelector(':scope > h3'));
-      if (sec.classList.contains('brief')) brief(sec, out);
+      if (sec.classList.contains('brief')) brief(sec, out, s.path);
       else if (h === 'Configuration') config(card, sec, out);
       else { var c = copy(sec); c.classList.add('lio-sec'); out.append(c); }
     });

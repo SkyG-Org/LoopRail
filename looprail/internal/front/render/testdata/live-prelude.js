@@ -162,3 +162,19 @@ const push = async message => {
 };
 
 const pass = () => { if (!document.body.dataset.failure) document.body.dataset.test = 'passed'; };
+
+// MARKDOWN is agent text with each block the page renders, and
+// markdownShows checks that box shows it as elements: a table, a nested
+// list, a hard break, strikethrough, fenced code and a link that opens in
+// a new tab, with the raw HTML as text, the image as its alt text and the
+// javascript: link as its text.
+const MARKDOWN = '**Found** two bugs.\n\n| file | bug |\n|---|---|\n| a.go | nil |\n\n- one\n  - nested\n\nfirst\nsecond ~~old~~\n\n```\nx := 1\n```\n\n' +
+ '<b>raw</b> ![chart](http://example.invalid/c.png) [bad](javascript:alert(1)) [doc](https://example.com/doc)';
+const markdownShows = (box, what) => {
+ check(box, what + ' is not there');
+ const missing = ['strong', 'table th', 'td', 'ul ul li', 'br', 's', 'pre code'].filter(sel => !$(sel, box));
+ const links = $$('a', box), t = box.textContent;
+ check(!missing.length && !$('b, img, script', box) && t.includes('<b>raw</b> chart [bad](javascript:alert(1))') && box.closest('.md') &&
+  links.length === 1 && links[0].getAttribute('href') === 'https://example.com/doc' && links[0].target === '_blank' && links[0].rel === 'noopener noreferrer',
+ what + ' does not show its Markdown' + (missing.length ? ', lacking ' + missing.join(', ') : '') + ': ' + box.innerHTML.slice(0, 600));
+};

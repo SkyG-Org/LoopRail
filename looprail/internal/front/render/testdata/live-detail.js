@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  const code = { name: 'code', path: 'code', kind: 'agent', status: 'running', started: ago(65), model: 'opus-test', tools: 1,
   recent: [{ kind: 'thought', text: 'Reading the task' }, { kind: 'tool', text: 'call: Read src/a.go' }, { kind: 'tool', text: 'done: Read src/a.go' },
-   { kind: 'message', text: 'Building the button' }, { kind: 'command', text: 'go test ./...' }, { kind: 'decision', text: 'the change is ready' }] };
+   { kind: 'message', text: 'Building the button' }, { kind: 'message', text: MARKDOWN }, { kind: 'command', text: 'go test ./...' }, { kind: 'decision', text: 'the change is ready' }] };
  const lint = { name: 'lint', path: 'lint', kind: 'shell', status: 'passed', started: ago(40), finished: ago(30),
   outputs: { summary: 'clean', report: { warnings: 0, files: ['a.go', 'b.go'] } }, tokens: { in: 1200, out: 300 },
   changes: { added: 3, removed: 1, files_edited: 1, files_read: 2 }, output_log: 'steps/lint/1/output.log', recent: [{ kind: 'log', text: 'no findings' }] };
@@ -31,9 +31,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const join = { name: 'join', path: 'join', kind: 'shell-gate', status: 'passed', accepted: true, started: ago(29), finished: ago(28) };
  const reviewLines = Array.from({ length: 40 }, (_, i) => ({ kind: 'message', text: 'review note ' + i }));
  const review = { name: 'review', path: 'review', kind: 'agent-gate', status: 'running', started: ago(10), recent: reviewLines,
-  output: Array.from({ length: 30 }, (_, i) => 'output line ' + i).join('\n'),
+  output: MARKDOWN + '\n\n' + Array.from({ length: 30 }, (_, i) => 'output line ' + i).join('\n'),
   attempts: [
-   { kind: 'loop', status: 'failed', started: ago(100), finished: ago(90), error: 'first try failed', output: 'out 1' },
+   { kind: 'loop', status: 'failed', started: ago(100), finished: ago(90), error: 'first try failed', output: MARKDOWN },
    { kind: 'retry', retry: 1, feedback: 'Check the edge case', status: 'failed', started: ago(80), finished: ago(70), error: 'second try failed' }] };
  const notify = { name: 'notify', path: 'notify', kind: 'api', status: 'running', started: ago(5),
   recent: Array.from({ length: 80 }, (_, i) => ({ kind: 'command', text: 'curl ' + i })) };
@@ -53,10 +53,12 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(/^1m \d+s$/.test(text($('.lv-head .lv-time', det()))), 'the open stop shows the time ' + text($('.lv-head .lv-time', det())));
  has(det(), 'Building the button', 'the open stop');
  has(det(), 'opus-test', 'the open stop');
+ markdownShows($$('.lv-feed .lv-message .md', det()).find(m => $('table', m)), 'a message in the feed');
  check($('.lv-feed .lv-decision', det()) && $('.lv-feed .lv-message', det()) && !$('.lv-feed .lv-decision', det()).classList.contains('lv-message'), 'a decision line is not told apart from output');
  check($('.lv-feed .lv-tool.lv-done', det()) && $$('.lv-feed .lv-tool', det()).length === 1, 'a tool call and its end are not one line');
  await send({ type: 'live', name: 'code', line: { kind: 'message', text: 'A fresh line' } });
  has(det(), 'A fresh line', 'the open stop after a live line');
+ check(!$('.md', $$('.lv-feed > .lv-l', det()).pop()) && $('.lv-feed .lv-message .md', det()), 'a message still streaming shows as Markdown, or a whole one does not');
  check(!$('.lio-ov').hidden, 'a live line closed the modal');
  const feedBox = $('.lv-feed', det());
  check(feedBox.scrollHeight <= feedBox.clientHeight + 1 || feedBox.scrollTop + feedBox.clientHeight >= feedBox.scrollHeight - 8, 'the newest line is not in view');
@@ -122,6 +124,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  const atts = $$('.lv-att', rev());
  check(atts.length === 3 && atts.every(d => !d.open), 'review lists ' + atts.length + ' attempts');
  check(atts.map(d => text($('summary .lv-name', d))).join() === 'Attempt 1,Attempt 2,Attempt 3', 'the attempts are numbered ' + atts.map(d => text($('summary .lv-name', d))));
+ markdownShows($('.lv-outputs .lv-prose', rev()), "the agent gate's output");
+ check($('.lv-vals pre.lv-block', lv('lint')) && !$('.lv-outputs .md', lv('lint')), "a shell step's outputs show as Markdown");
  click($('summary', atts[1]));
  await until(() => atts[1].open, 'the second attempt to open');
  has(atts[1], 'second try failed', 'the second attempt');
@@ -180,6 +184,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  location.hash = '#step-review';
  await until(() => visible(rev()), 'the step view of review again');
  click($('summary', $$('.lv-att', rev())[0]));
+ await until(() => $$('.lv-att', rev())[0].open, 'the first attempt to open');
+ markdownShows($('.lv-prose', $$('.lv-att', rev())[0]), "the first attempt's output");
  for (const theme of ['light', 'dark']) {
   document.documentElement.dataset.theme = theme;
   const checked = [];
@@ -228,5 +234,7 @@ async function fanout() {
  check($$('.lv-l', shown()[2]).map(e => e.textContent).join('|').includes('c done') && !shown()[0].textContent.includes('c done'), 'a live line did not join its own item');
  location.hash = '#step-check';
  await until(() => $$('.view:not([hidden]) .panel > .card[data-path="check"] > .lv .lv-item').filter(e => e.getClientRects().length).length === 3, 'the items in the step view');
+ await send({ type: 'step', step: Object.assign({}, check0, { kind: 'agent', items: items.map((it, i) => i ? it : Object.assign({}, it, { output: MARKDOWN })) }) });
+ markdownShows($('.lv-prose', shown()[0]), "an agent item's output");
  pass();
 }

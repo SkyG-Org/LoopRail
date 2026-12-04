@@ -108,6 +108,7 @@
 .tr-x { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tr-r.is-think .tr-x { color: var(--muted); font-style: italic }
 .tr-r.is-open .tr-x { white-space: pre-wrap; overflow-wrap: anywhere }
+.tr-r.is-open .tr-x > .md { margin-top: .2rem }
 .tr-r.is-bad .tr-x { color: var(--fail) }
 .tr-op { padding: 0; margin-right: 3px; font: .7rem var(--sans); color: var(--muted); background: none; border: 0; cursor: pointer }
 .tr-tail { color: var(--muted); white-space: nowrap; font-size: .7rem }
