@@ -33,7 +33,7 @@ var seeAlso = map[string][]link{
 	"answer":             {{"Answering from another terminal", "../../guide/run-control.md#answering-from-another-terminal"}, {"Agent questions", "../../guide/agent-questions.md"}},
 	"ask":                {{"Asking it a question", "../../guide/operator.md#asking-it-a-question"}},
 	"reflect":            {{"Self-reflect", "../../guide/operator.md#self-reflect"}},
-	"list":               {{"Ways to run one", "../../guide/running.md#ways-to-run-one"}},
+	"list":               {{"Starting a run from the list", "../../guide/list.md"}, {"Ways to run one", "../../guide/running.md#ways-to-run-one"}},
 	"validate":           {{"Changing a step for one run", "../../guide/run-control.md#changing-a-step-for-one-run"}, {"Load rules", "../../LRPS/rules/README.md"}},
 	"render":             {{"The looprail page", "../../guide/looprail-page.md"}},
 	"doctor":             {{"Checking with doctor", "../../guide/agent-setup.md#checking-with-doctor"}, {"The Nix dev shell", "../../guide/nix-shell.md"}},

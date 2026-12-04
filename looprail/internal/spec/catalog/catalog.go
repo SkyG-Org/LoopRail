@@ -118,6 +118,10 @@ type Listed struct {
 	decls []spec.Input
 }
 
+// Decls are the static inputs of a listed looprail that loads, as its file
+// declares them.
+func (l Listed) Decls() []spec.Input { return l.decls }
+
 // Step is one step or looprail step of a listed looprail. A looprail step has kind
 // run and no description.
 type Step struct {
@@ -301,7 +305,7 @@ func (res Listing) WriteText(w io.Writer) {
 			fmt.Fprintf(w, "  %s\n", l.Description)
 		}
 		for _, in := range l.decls {
-			fmt.Fprintf(w, "  input %s: %s\n", in.Name, describe(in))
+			fmt.Fprintf(w, "  input %s: %s\n", in.Name, DescribeInput(in))
 			if in.Description != "" {
 				fmt.Fprintf(w, "    %s\n", in.Description)
 			}
@@ -330,7 +334,9 @@ func errorLines(errs []LoadError) []string {
 	return lines
 }
 
-func describe(in spec.Input) string {
+// DescribeInput is an input's schema, and whether it is required or its
+// default, as list prints it.
+func DescribeInput(in spec.Input) string {
 	d := in.Schema.Describe()
 	if in.Default == nil {
 		return d + ", required"

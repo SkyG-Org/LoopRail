@@ -20,6 +20,7 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 - Any number of front ends attach to one run. Each shows the same run, and a question one answers closes on the others.
 - With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. The [protocol reference](../reference/protocol/README.md) lists them, and the stream is the run's `events.jsonl`, byte for byte. `looprail spec --std` prints the JSON Schema of every line, to generate a client's types from.
 - With `looprail mcp`, the agent calls the [MCP tools](../reference/mcp/README.md). A run it started stops on its own soon after the server dies.
+- At a terminal, `looprail list` shows the project's and your home's looprails as a table and starts a run from a row's run form. See [Starting a run from the list](list.md).
 - To find errors before a run, use [`validate`](../reference/cli/validate.md) or [`doctor`](../reference/cli/doctor.md). No step runs.
 - With none of `--web`, `--tui`, `--std` and `--detach`, at a terminal, `run` asks `Follow the run how [1-3, Enter for web]?` before it starts the runner. `1` or Enter alone runs it as `--web` does, `2` as `--tui` and `3` as `--detach`. Anything else, the end of stdin or Ctrl-C is exit 2, and no runner starts.
 - A call passes at most one mode flag. The choice is not remembered, so a script at a terminal passes one, such as `--tui`.
@@ -84,6 +85,7 @@ A new run in the terminal UI or on the page, unless it is [unattended](run-contr
 - In an editor, Enter and ↓ go to the next field, ←/→ pick, Ctrl-R resets the field, and Reset and Done are at its foot. It fits 80 columns by 24 lines and marks every edit and error in words, so it reads with `NO_COLOR` set.
 - `--yes` skips the confirmation: `run --web --yes` and `run --tui --yes` start at once, as before, for a script. It never answers the offer to [update an older file](#updating-an-older-file): on a looprail that gets the offer the run starts nothing and fails, exit 2, naming `looprail migrate --write`. [`--migrate`](../reference/cli/run.md#flags) updates the files unasked.
 - None shows for a run that continues from a checkpoint (`--continue`, `runs resume`), `--std`, `--detach`, an unattended run ([`--unattended`](run-control.md#running-unattended), which needs no `--yes`) or the runs of an MCP server. `--std` sends no `confirm` event, and a program that wants one never sees it.
+- A run started from [`looprail list`](list.md) at a terminal shows none either: the list's run form is its confirmation, with the inputs checked the same way and the models and limits among its overrides, and it passes `--yes`.
 
 ## In a terminal
 

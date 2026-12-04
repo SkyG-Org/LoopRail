@@ -67,6 +67,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 | `--set <step> idle_limit=<limit>`                                                                        | An agent step's [`idle_limit`](../LRPS/kinds/agent.md)                  |
 | `--set <step> env.NAME=value`                                                                            | One variable of the step's `env`                                      |
 | `--set @<agent> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` | Pins a named agent for the whole run                                  |
+| `--set @<decision-model> llm=<index>`                                                                    | Pins a decision model to one of its `llm` rows for the whole run       |
 
 Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set @coder llm=1`.
 
@@ -75,6 +76,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
 - `model=` and `command=` on a step, on `*` or on `[operator]` fail: the named agent holds them, so set them with `--set @<agent>`.
 - `llm=<index>` starts only that row of a named agent, which never switches: a usage-limit failure on it goes to failover.
+- `--set @<name> llm=<index>` also takes a decision model's name, and then nothing else: each call goes only to that `llm` row, with no failover to the others. A decision model and a named agent never share a name.
 - The operator runs on a named agent, so `--set '[operator]'` takes nothing: pin its agent with `--set @<agent>`.
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](../LRPS/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.

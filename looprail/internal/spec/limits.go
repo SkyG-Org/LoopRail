@@ -157,13 +157,16 @@ func ResolveLimits(parent map[string]int, children []map[string]int, overrides m
 }
 
 // DecisionLimitKeys are the limits a decision-model step may count against:
-// that of the provider of each llm row of its decision model, in row order.
+// that of the provider of each llm row of its decision model it may try, in
+// row order.
 func (s *Step) DecisionLimitKeys() []string {
 	if s.DecisionModel == nil || s.DecisionModel.Model == nil {
 		return nil
 	}
 	var out []string
-	for _, l := range s.DecisionModel.Model.LLM {
+	m := s.DecisionModel.Model
+	for _, i := range m.Rows() {
+		l := m.LLM[i]
 		if k := DecisionLimitKey(l.Provider); l.Provider != "" && !slices.Contains(out, k) {
 			out = append(out, k)
 		}

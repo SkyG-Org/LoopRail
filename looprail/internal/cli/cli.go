@@ -109,7 +109,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	case "migrate":
 		return migrateCmd(args[1:], stdout, stderr)
 	case "list":
-		return listCmd(args[1:], stdout, stderr)
+		return listCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "status":
 		return statusCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "answer":

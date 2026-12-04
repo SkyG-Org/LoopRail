@@ -116,6 +116,55 @@ model = "jev-latest"
 	}
 }
 
+// A decision model pinned with --set @<name> llm=<row> is checked on that row
+// alone.
+func TestDoctorChecksThePinnedDecisionRow(t *testing.T) {
+	t.Setenv("TYPESAFE_API_KEY", "")
+	t.Setenv("GEMINI_API_KEY", "set")
+	wf := filepath.Join(t.TempDir(), "wf.toml")
+	os.WriteFile(wf, []byte(`
+[metadata]
+spec_version = "1.1.0"
+name = "d"
+
+[[step.file]]
+kind = "decision-model"
+description = "Runs file."
+decision-model = { name = "triage" }
+state = "s"
+
+[step.file.questions.ok]
+type = "yes-no"
+
+[[decision-models.triage.llm]]
+provider = "typesafe"
+model = "jev-latest"
+
+[[decision-models.triage.llm]]
+provider = "google"
+model = "gemini-decision-1"
+`), 0o644)
+	for _, tt := range []struct {
+		pin  string
+		code int
+		want string
+	}{
+		{"", 0, "ok    file: "},
+		{"llm=1", 0, "ok    file: "},
+		{"llm=0", 1, "FAIL  file: no llm row has its key: TYPESAFE_API_KEY not set"},
+	} {
+		args := []string{"doctor", wf}
+		if tt.pin != "" {
+			args = []string{"doctor", "--set", "@triage", tt.pin, wf}
+		}
+		var out, errOut bytes.Buffer
+		code := Run(context.Background(), args, nil, &out, &errOut)
+		if code != tt.code || !strings.Contains(out.String(), tt.want) {
+			t.Errorf("%q: exit %d, no %q\n%s%s", tt.pin, code, tt.want, out.String(), errOut.String())
+		}
+	}
+}
+
 func TestNixToolReports(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
