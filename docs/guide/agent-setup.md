@@ -205,7 +205,7 @@ A `decision-model` step runs on no harness: looprail calls the decision model's 
 
 - It checks every `llm` row of each named agent the file, its overrides and the looprails it runs name, after `--set @<name>` pins. A row pinned out by `llm=<index>` is not checked.
 - Each harness, model, config and env is started once, however many rows and steps share it.
-- A step's line names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias. One line per named agent then gives each row's result.
+- A step's line (`step <name>`) names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias. Each row's result is on its own line under its agent's line, not one line per agent.
 - It warns of deprecated fields as `validate` does, and a warning never fails it. With no looprail, it reads the project's `.agents/looprails`.
 - Without `--json`, it can print the [telemetry notice](../reference/telemetry.md#the-first-run-notice) on stderr.
 - It says whether a newer looprail release is out once the [update check](looprail-install.md#knowing-a-newer-release-is-out) knows. That never fails it.
