@@ -15,6 +15,7 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 - An argument has `name`, `required`, `variadic`, `choices` and `description`.
 - A flag has `name`, such as `--web`, `value` (`bool`, `string` or `int`), `value_name`, `repeatable`, `default`, `description`, `deprecated`, `conflicts_with` and `requires`. `requires` lists the flags it needs one of.
 - A flag's `value_count` is how many arguments follow it, and `value_names` names each: 0 for a `bool`, 2 for `--set`'s step and settings, as in `--set code idle_limit=10m`, and 1 for the rest. The flags come from the command's own flag set, as `--help`'s do.
+- A flag with `value_optional` true stands alone, with a `value_count` of 0, and takes its value, named by `value_name`, only after an `=` in the flag itself, as in `--stop-with-parent=30s`. Passed as the next argument, the value is taken as an argument of the command.
 - `exit_codes` lists each `code` the command exits with and its `meaning`. `json_output` is a JSON Schema of what the command prints with `--json`, and `null` for a command without it.
 - Fields may be added later. None is renamed or removed without a new `schema_version`. An empty array is `[]`, never `null`.
 - A name that is no command exits 2, and prints `error` and the `commands` there are.

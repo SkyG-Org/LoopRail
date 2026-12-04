@@ -452,8 +452,13 @@ func TestHelpJSONNamesOneCommand(t *testing.T) {
 	if f := byName["--dir"]; f.ValueCount != 1 || !slices.Equal(f.ValueNames, []string{"path"}) {
 		t.Errorf("--dir: %+v", f)
 	}
-	if f := byName["--std"]; f.ValueCount != 0 || len(f.ValueNames) != 0 {
+	if f := byName["--std"]; f.ValueCount != 0 || len(f.ValueNames) != 0 || f.ValueOptional {
 		t.Errorf("--std: %+v", f)
+	}
+	// A client that builds argv from help --json passes the grace after =,
+	// since a grace as the next argument would be the looprail.
+	if f := byName["--stop-with-parent"]; f.ValueCount != 0 || len(f.ValueNames) != 0 || !f.ValueOptional || f.ValueName != "grace" || f.Value != "string" {
+		t.Errorf("--stop-with-parent: %+v", f)
 	}
 	if run.JSONOutput != nil || len(run.Arguments) != 2 {
 		t.Errorf("run: json_output %v, arguments %+v", run.JSONOutput, run.Arguments)
