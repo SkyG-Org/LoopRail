@@ -6,8 +6,9 @@
 // button, beside the words that say the run is over, which stays for as
 // long as the page is open, also once looprail stopped serving it. The
 // button opens the Outputs modal: a row per output, its name, a Copy
-// button and its value whole, which scrolls, a string as it is and
-// anything else as pretty JSON; Copy all, which copies every output as
+// button and its value whole, which scrolls, the prose an agent step gave
+// as Markdown, any other string as it is and anything else as pretty
+// JSON; Copy all, which copies every output as
 // one pretty JSON object keyed by name; and Close, where focus lands.
 // Focus goes back to the button once it closes. When the page sees the run
 // end with outputs, the modal goes into the shell's queue, and opens by
@@ -62,6 +63,18 @@
     return b;
   }
 
+  // agentSaid says whether value is prose an agent step of the run gave, as
+  // its output or one of its outputs. An output carries no step, so a log
+  // or a shell step's words, which Markdown would mangle, show as they are.
+  function agentSaid(value) {
+    if (!window.looprailMarkdown.prose(value)) return false;
+    var t = value.trim(), same = function (s) { return typeof s === 'string' && s.trim() === t; };
+    return live.all().some(function (v) {
+      var o = v.outputs || {};
+      return /^agent/.test(v.kind || '') && (same(v.output) || Object.keys(o).some(function (k) { return same(o[k]); }));
+    });
+  }
+
   function row(name) {
     var whole = text(outputs[name]);
     var r = el('div', 'rout');
@@ -69,7 +82,7 @@
     var copy = copier(button('Copy', 'btn rout-copy'), function () { return whole; });
     copy.title = 'Copy the value of ' + name;
     copy.setAttribute('aria-label', copy.title);
-    var md = window.looprailMarkdown, value = md.prose(outputs[name]) ? md(whole, { cls: 'rout-value' }) : el('pre', 'rout-value', whole);
+    var value = agentSaid(outputs[name]) ? window.looprailMarkdown(whole, { cls: 'rout-value' }) : el('pre', 'rout-value', whole);
     value.tabIndex = 0;
     value.setAttribute('aria-label', 'The value of ' + name);
     r.append(el('code', 'rout-name', name), copy, value);

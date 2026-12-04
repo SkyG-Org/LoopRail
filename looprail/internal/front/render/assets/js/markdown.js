@@ -26,10 +26,13 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  // allowed is a link to http(s), a #section or a relative path.
+  // allowed is a link to http(s), a #section or a relative path. A path
+  // that starts with two slashes, either way, names another host, as a
+  // browser drops tabs and line breaks in a link, so it is not relative.
   function allowed(url) {
-    var u = String(url).trim();
-    return /^(https?:|#)/i.test(u) || !/^[a-z][a-z0-9+.-]*:/i.test(u);
+    var u = String(url).replace(/[\t\n\r]/g, '').trim();
+    if (/^(https?:|#)/i.test(u)) return true;
+    return !/^[a-z][a-z0-9+.-]*:/i.test(u) && !/^[\/\\]{2}/.test(u);
   }
 
   // chips marks each reference with no value in escaped text.

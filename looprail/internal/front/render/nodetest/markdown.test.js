@@ -38,6 +38,7 @@ test('nothing in the text runs or loads', () => {
     { name: 'a javascript: link', src: '[go](javascript:alert(1))', want: '<p>[go](javascript:alert(1))</p>' },
     { name: 'a data: link', src: '[go](data:text/html,x)', want: '<p>[go](data:text/html,x)</p>' },
     { name: 'a mailto: link', src: '<mailto:a@b.c>', want: '<p>&lt;mailto:a@b.c&gt;</p>' },
+    { name: 'a link to another host with no scheme', src: '[go](//evil.example/x)', want: '<p>[go](//evil.example/x)</p>' },
     { name: 'an image', src: '![the *alt*](https://e.com/x.png)', want: '<p>the alt</p>' },
   ];
   for (const c of cases) assert.equal(md.html(c.src), c.want, c.name);
@@ -52,6 +53,11 @@ test('a link to the web, a section or a path opens in a new tab', () => {
     { name: 'a relative path', src: '[a](docs/x.md)', want: '<p><a href="docs/x.md"' + tab + '>a</a></p>' },
   ];
   for (const c of cases) assert.equal(md.html(c.src), c.want, c.name);
+});
+
+test('a link that names another host is not relative', () => {
+  for (const u of ['//e.com/x', '\\\\e.com', '/\\e.com', '\\/e.com', '/\t/e.com', ' //e.com']) assert.equal(md.allowed(u), false, JSON.stringify(u));
+  for (const u of ['/docs/x', 'x/y', '../x', '#a', 'HTTPS://e.com']) assert.equal(md.allowed(u), true, u);
 });
 
 test('a reference is a placeholder only where refs says so', () => {
