@@ -151,13 +151,15 @@ func TestDoctorJSONGlobal(t *testing.T) {
 
 	// doctor_test.go never runs doctor with no looprail, so it asserts none
 	// of these lines: its decision-model line is the step's FAIL line, not
-	// this provider line of the global report.
+	// this provider line of the global report. The keys not set fold onto
+	// one line.
 	t.Setenv("TYPESAFE_API_KEY", "")
 	var out bytes.Buffer
 	if code := Run(context.Background(), []string{"doctor"}, nil, &out, &bytes.Buffer{}); code != 0 ||
-		!strings.Contains(out.String(), "ok    claude-agent-acp: fake 1, models small, big, default small") ||
-		!strings.Contains(out.String(), "-     codex-acp: codex-acp is not on PATH") ||
-		!strings.Contains(out.String(), "-     decision-model provider typesafe: TYPESAFE_API_KEY is not set") {
+		!strings.Contains(out.String(), "ok    claude-agent-acp: fake 1, models small, big, default small\n") ||
+		!strings.Contains(out.String(), "-     codex-acp: not installed\n") ||
+		!strings.Contains(out.String(), "-     keys not set: typesafe") ||
+		strings.Count(out.String(), "keys not set") != 1 {
 		t.Errorf("doctor with no looprail: exit %d\n%s", code, out.String())
 	}
 }
@@ -568,11 +570,12 @@ agent = { name = "other" }
 		t.Errorf("the report names an endpoint or an auth_env: %s", b)
 	}
 
-	coderLine := "ok    agent coder (lifetime step, steps code, review, run/fix): "
+	coderLine := "ok    agent coder: starts on llm[%d] (lifetime step, steps code, review, run/fix)\n"
 	var out bytes.Buffer
 	if code := Run(context.Background(), []string{"doctor", wf}, nil, &out, &bytes.Buffer{}); code != 0 ||
-		!strings.Contains(out.String(), "ok    code: agent coder llm[0]: harness ") || !strings.Contains(out.String(), ", model claude-opus-5-5 (alias opus)") ||
-		!strings.Contains(out.String(), coderLine+"llm[0] ok; llm[1] ok\n") {
+		!strings.Contains(out.String(), "ok    step code: agent coder llm[0]: harness ") || !strings.Contains(out.String(), ", model claude-opus-5-5 (alias opus)") ||
+		!strings.Contains(out.String(), fmt.Sprintf(coderLine, 0)) ||
+		!strings.Contains(out.String(), "ok    agent coder llm[0] claude claude-opus-5-5: harness ") || !strings.Contains(out.String(), "ok    agent coder llm[1] codex: harness ") {
 		t.Errorf("exit %d\n%s", code, out.String())
 	}
 
@@ -589,8 +592,9 @@ agent = { name = "other" }
 	writeFile(t, wf, strings.Replace(text, `model = "claude-opus-5-5"`, `model = "sonnet"`, 1))
 	out.Reset()
 	if code := Run(context.Background(), []string{"doctor", wf}, nil, &out, &bytes.Buffer{}); code != 0 ||
-		!strings.Contains(out.String(), "ok    code: agent coder llm[1]: harness ") ||
-		!strings.Contains(out.String(), coderLine+"llm[0] FAIL: ") || !strings.Contains(out.String(), "; llm[1] ok\n") {
+		!strings.Contains(out.String(), "ok    step code: agent coder llm[1]: harness ") ||
+		!strings.Contains(out.String(), fmt.Sprintf(coderLine, 1)) ||
+		!strings.Contains(out.String(), "FAIL  agent coder llm[0] claude sonnet: ") || !strings.Contains(out.String(), "ok    agent coder llm[1] codex: harness ") {
 		t.Errorf("a row that does not start goes on to the next: exit %d\n%s", code, out.String())
 	}
 

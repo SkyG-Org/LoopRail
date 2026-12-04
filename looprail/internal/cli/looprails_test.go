@@ -408,7 +408,7 @@ func TestHelloProvidersLooprail(t *testing.T) {
 	// run exits 2 without --fresh, as the real one does on an earlier check's
 	// checkpoint when unattended.
 	fake := "#!/bin/sh\ncase $1 in\ndoctor) case $DOCTOR in\n" +
-		"1) echo 'FAIL  hello: agent hello: no llm row started: llm[1]: codex-acp: not on PATH' ;;\n" +
+		"1) echo 'FAIL  step hello: agent hello: no llm row starts'; echo 'FAIL  agent hello llm[1] codex-acp: not installed' ;;\n" +
 		"2) echo 'looprail: unknown agent @hello' >&2 ;;\n" +
 		"3) echo 'FAIL  nix: not on PATH'; exit 1 ;;\nesac\nexit $DOCTOR ;;\n" +
 		"run) case \" $* \" in *\" --fresh \"*) exit $RUN ;; esac; exit 2 ;;\nstatus) echo '    error: the files differ' ;;\nesac\n"
@@ -416,7 +416,7 @@ func TestHelloProvidersLooprail(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct{ doctor, run, want string }{
-		{"1", "0", "status=skipped\nreason=codex-acp: not on PATH\n"},
+		{"1", "0", "status=skipped\nreason=not installed\n"},
 		{"2", "0", "status=failed\nreason=looprail doctor exited 2: looprail: unknown agent @hello"},
 		{"3", "0", "status=failed\nreason=looprail doctor exited 1:  FAIL  nix: not on PATH"},
 		{"0", "0", "status=passed\n"},

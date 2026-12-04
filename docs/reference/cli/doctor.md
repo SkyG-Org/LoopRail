@@ -12,7 +12,7 @@ looprail doctor [flags] [looprail]
 
 - Validates the looprail, applies any `--set`, then starts each harness and model it names and checks the model is offered. It runs no step, and exits 1 when a line fails.
 - With no looprail, checks the five built-in providers: claude-agent-acp, codex-acp, grok agent stdio, goose acp and pi-acp. A harness not installed is no failure; one that does not start is.
-- Also says whether nix and nix-shell are on PATH, which never fails it.
+- Also says whether nix and nix-shell are on PATH, which never fails it. Starts every harness at once, a line each with a short error and its fix. `--verbose` adds raw errors and logs.
 - Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.
 - At a terminal, without `--json`, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate `--write`'s update, and checked once updated.
 - Says when a newer looprail release is out once the background update check knows, in its report and, at a terminal, once a day on stderr; it never fails doctor. `--json` adds latest and outdated.
@@ -30,6 +30,7 @@ looprail doctor [flags] [looprail]
 | `--json` | none | Print the report as JSON: the same checks as one object, with the harnesses, each named agent with its llm rows, the models a step could switch to, and nix. |  |
 | `--set` | `step\|*\|@agent key=V,...` | Set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use, or a decision model's llm, the row to pin. | Repeatable. |
 | `--set-file` | `path` | Read `--sets` from a JSON file, {"step": ["key=V,...", ...]}, so a secret env value stays out of the arguments. | Repeatable. |
+| `--verbose` | none | Show under each check the harness's path, how long it took, its raw error and its own log lines; with `--json` the log lines go to stderr. |  |
 
 ## Exit codes
 

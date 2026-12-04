@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -63,7 +64,7 @@ description = "Runs run."
 looprail = %q
 `, child)+namedAgent("code", good, "big")+namedAgent("review", good, "big")), 0o644)
 	code, out, errOut := doctor(t, wf)
-	for _, want := range []string{"ok    code: agent code llm[0]: harness ", "ok    review: agent review llm[0]: harness ", "ok    run/fix: agent fix llm[0]: harness ", ", model big"} {
+	for _, want := range []string{"ok    step code: agent code llm[0]: harness ", "ok    step review: agent review llm[0]: harness ", "ok    step run/fix: agent fix llm[0]: harness ", ", model big"} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Fatalf("exit %d, no %q\n%s\n%s", code, want, out, errOut)
 		}
@@ -95,12 +96,16 @@ model = "jev-latest"
 `+namedAgent("code", agentVector(t, "-models", "small,big"), "huge")+namedAgent("ok", agentVector(t), "")+namedAgent("missing", `["looprail-no-such-harness"]`, "")), 0o644)
 	code, out, _ := doctor(t, wf)
 	for _, want := range []string{
-		"FAIL  code: agent code: agent code: no llm row started: llm[0]: ",
-		"model huge is not offered; the harness offers small, big",
-		"ok    ok: agent ok llm[0]: harness ",
+		"FAIL  step code: agent code: no llm row starts\n",
+		"FAIL  agent code: no llm row starts (lifetime step, steps code)\n",
+		"FAIL  agent code llm[0] cli.test huge: ",
+		"model huge is not offered; the harness offers small, big\n",
+		"ok    step ok: agent ok llm[0]: harness ",
 		"(its default model)",
-		"FAIL  missing: agent missing: agent missing: no llm row started: llm[0]: looprail-no-such-harness: starting looprail-no-such-harness",
-		"FAIL  file: no llm row has its key: TYPESAFE_API_KEY not set",
+		"FAIL  agent missing llm[0] looprail-no-such-harness: not installed\n",
+		"FAIL  step file: no llm row has its key: TYPESAFE_API_KEY not set\n",
+		"\n7 failed, ",
+		"Raw errors and harness logs: looprail doctor --verbose " + wf + "\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor output has no %q:\n%s", want, out)
@@ -149,9 +154,9 @@ model = "gemini-decision-1"
 		code int
 		want string
 	}{
-		{"", 0, "ok    file: "},
-		{"llm=1", 0, "ok    file: "},
-		{"llm=0", 1, "FAIL  file: no llm row has its key: TYPESAFE_API_KEY not set"},
+		{"", 0, "ok    step file: "},
+		{"llm=1", 0, "ok    step file: "},
+		{"llm=0", 1, "FAIL  step file: no llm row has its key: TYPESAFE_API_KEY not set"},
 	} {
 		args := []string{"doctor", wf}
 		if tt.pin != "" {
@@ -251,9 +256,13 @@ brief = "brief.md"
 					t.Fatal(err)
 				}
 			}
+			// The rows are probed at once, so probed is in no order.
+			var mu sync.Mutex
 			var probed []string
-			rc := rowChecker{done: map[string]rowResult{}, probe: func(_ context.Context, _ *namedUse, row spec.LLM) rowResult {
+			rc := rowChecker{probe: func(_ context.Context, _ *namedUse, row spec.LLM, _ *doctorProbe) rowResult {
+				mu.Lock()
 				probed = append(probed, row.Provider)
+				mu.Unlock()
 				if row.Provider == tt.fail {
 					return rowResult{command: []string{row.Provider}, err: errors.New("model not offered")}
 				}
@@ -279,7 +288,7 @@ brief = "brief.md"
 			if got := strings.Join(rows, " "); got != tt.rows || !a.OK || a.Row == nil || *a.Row != tt.row {
 				t.Errorf("agent %+v, rows %s", a, got)
 			}
-			if !slices.Equal(probed, tt.probed) {
+			if slices.Sort(probed); !slices.Equal(probed, tt.probed) {
 				t.Errorf("probed %v, want %v", probed, tt.probed)
 			}
 		})
@@ -315,8 +324,82 @@ brief = "brief.md"
 accept = "ok"
 `+namedAgent("code", `["claude-agent-acp"]`, "looprail-no-such-model")+namedAgent("review", `["claude-agent-acp"]`, "sonnet")), 0o644)
 	code, out, errOut := doctor(t, wf)
-	if code != 1 || !strings.Contains(out, "FAIL  code: agent code: agent code: no llm row started: llm[0]: claude-agent-acp: ") || !strings.Contains(out, "ok    review: agent review llm[0]: harness claude-agent-acp, model sonnet") {
+	if code != 1 || !strings.Contains(out, "FAIL  agent code llm[0] claude-agent-acp looprail-no-such-model: claude-agent-acp: ") || !strings.Contains(out, "ok    step review: agent review llm[0]: harness claude-agent-acp, model sonnet") {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
 	t.Logf("%s", out)
+}
+
+func TestExplainError(t *testing.T) {
+	again := "looprail doctor --verbose wf.toml"
+	for _, tt := range []struct {
+		name, bin, raw, msg, fix string
+	}{
+		{"not signed in", "codex-acp", `session/new: {"code":-32000,"message":"Authentication required"}`, "not signed in", "codex login"},
+		{"not signed in, by message", "grok", `session/new: {"code":-32603,"message":"Authentication required"}`, "not signed in", "grok login"},
+		{"not signed in, bare text", "pi-acp", "pi-acp: session/new: Authentication required", "not signed in", "run pi, then /login"},
+		{"not signed in, unknown harness", "/opt/bin/my-acp", `my-acp: session/new: {"code":-32000,"message":"Auth required"}`, "not signed in", "sign in to my-acp"},
+		{"goose with no provider", "goose", `session/new: {"code":-32603,"message":"Internal error","data":"Failed to resolve provider and model: Configuration value not found: GOOSE_PROVIDER"}`, "no provider set (GOOSE_PROVIDER is unset)", "goose configure"},
+		{"another harness with no provider", "x-acp", "Configuration value not found: X_PROVIDER", "no provider set (X_PROVIDER is unset)", "set X_PROVIDER"},
+		{"not on PATH", "pi-acp", "pi-acp is not on PATH", "not installed", ""},
+		{"no executable", "nope", `nope: starting nope: exec: "nope": executable file not found in $PATH`, "not installed", ""},
+		{"no answer", "codex-acp", "codex-acp: initialize: context deadline exceeded", "no answer within 2m0s", again},
+		{"another JSON-RPC error", "claude-agent-acp", `config x=y: {"code":-32602,"message":"Invalid Params"}`, "invalid params", again},
+		{"message before code", "claude-agent-acp", `config x=y: {"message":"Invalid Params","code":-32602}`, "invalid params", again},
+		{"message before code, not signed in", "codex-acp", `session/new: {"message":"Auth required","code":-32000}`, "not signed in", "codex login"},
+		{"nested JSON-RPC error", "x-acp", `x-acp: {"jsonrpc":"2.0","id":3,"error":{"data":null,"code":-32601,"message":"Method not found"}}`, "method not found", again},
+		{"other JSON", "x-acp", `x-acp: session/new: {"reason":"boom"}`, "x-acp: session/new", again},
+		{"no JSON-RPC error", "codex-acp", "codex-acp: model huge is not offered; the harness offers small, big", "codex-acp: model huge is not offered; the harness offers small, big", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if msg, fix := explainError(tt.bin, tt.raw, again); msg != tt.msg || fix != tt.fix {
+				t.Errorf("got %q, %q; want %q, %q", msg, fix, tt.msg, tt.fix)
+			}
+		})
+	}
+}
+
+// TestDoctorPiped checks piped output: ASCII, a short error with its fix and
+// none of the harness's log, which --verbose shows under its probe with the
+// raw error. --verbose leaves --json's stdout as it is.
+func TestDoctorPiped(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "brief.md"), "x")
+	wf := filepath.Join(dir, "wf.toml")
+	writeFile(t, wf, `
+[metadata]
+spec_version = "1.0.0"
+name = "d"
+`+agentStep("code")+namedAgent("code", agentVector(t, "-auth-required"), ""))
+	run := func(args ...string) (int, string, string) {
+		var out, errOut bytes.Buffer
+		code := Run(context.Background(), append([]string{"doctor"}, append(args, wf)...), nil, &out, &errOut)
+		return code, out.String(), errOut.String()
+	}
+
+	code, out, errOut := run()
+	if code != 1 || !strings.Contains(out, "FAIL  agent code llm[0] cli.test: not signed in; fix: sign in to cli.test\n") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	for _, not := range []string{`{"code"`, "fake agent: started", "\x1b"} {
+		if strings.Contains(out+errOut, not) {
+			t.Errorf("output has %q:\n%s\n%s", not, out, errOut)
+		}
+	}
+	for i, r := range out {
+		if r > 127 {
+			t.Fatalf("output is not ASCII at %d:\n%s", i, out)
+		}
+	}
+
+	code, out, _ = run("--verbose")
+	if code != 1 || !strings.Contains(out, "\n      log   fake agent: started\n") || !strings.Contains(out, "\n      raw   ") || !strings.Contains(out, `{"code":-32000`) || strings.Contains(out, "Raw errors and harness logs") {
+		t.Errorf("--verbose: exit %d\n%s", code, out)
+	}
+
+	_, plain, _ := run("--json")
+	code, verbose, errOut := run("--json", "--verbose")
+	if code != 1 || plain != verbose || !strings.Contains(errOut, "agent code llm[0]:\n  fake agent: started\n") {
+		t.Errorf("--json --verbose: exit %d\n%s\n%s\nwant stdout\n%s", code, verbose, errOut, plain)
+	}
 }
