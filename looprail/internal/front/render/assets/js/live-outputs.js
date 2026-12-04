@@ -6,8 +6,8 @@
 // button, beside the words that say the run is over, which stays for as
 // long as the page is open, also once looprail stopped serving it. The
 // button opens the Outputs modal: a row per output, its name, a Copy
-// button and its value whole, which scrolls, the prose an agent step gave
-// as Markdown, any other string as it is and anything else as pretty
+// button and its value whole, which scrolls, prose that is mostly text
+// agent steps gave as Markdown, any other string as it is and anything else as pretty
 // JSON; Copy all, which copies every output as
 // one pretty JSON object keyed by name; and Close, where focus lands.
 // Focus goes back to the button once it closes. When the page sees the run
@@ -63,16 +63,47 @@
     return b;
   }
 
-  // agentSaid says whether value is prose an agent step of the run gave, as
-  // its output or one of its outputs. An output carries no step, so a log
-  // or a shell step's words, which Markdown would mangle, show as they are.
+  // agentTexts are the prose texts the agent steps of the run gave, each
+  // once and the longest first: the output and the outputs of a step, of
+  // each of its earlier attempts and of each of their items.
+  function agentTexts() {
+    var seen = {}, out = [], prose = window.looprailMarkdown.prose;
+    function add(s) {
+      if (!prose(s)) return;
+      var t = s.trim();
+      if (!seen[t]) { seen[t] = true; out.push(t); }
+    }
+    function gave(src) {
+      if (!src) return;
+      add(src.output);
+      var o = src.outputs || {};
+      Object.keys(o).forEach(function (k) { add(o[k]); });
+    }
+    live.all().forEach(function (v) {
+      if (!/^agent/.test(v.kind || '')) return;
+      [v].concat(v.attempts || []).forEach(function (a) {
+        gave(a);
+        (a.items || []).forEach(gave);
+      });
+    });
+    return out.sort(function (a, b) { return b.length - a.length; });
+  }
+
+  // agentSaid says whether value is prose that agent steps of the run gave:
+  // at least half of it is their texts, so an output a template makes of
+  // one or more of them, with a few words around, renders too. An output
+  // carries no step, so a log or a shell step's words, which Markdown
+  // would mangle, show as they are, also when they quote an agent's line.
   function agentSaid(value) {
     if (!window.looprailMarkdown.prose(value)) return false;
-    var t = value.trim(), same = function (s) { return typeof s === 'string' && s.trim() === t; };
-    return live.all().some(function (v) {
-      var o = v.outputs || {};
-      return /^agent/.test(v.kind || '') && (same(v.output) || Object.keys(o).some(function (k) { return same(o[k]); }));
+    var rest = value.trim(), whole = rest.length, said = 0;
+    agentTexts().forEach(function (t) {
+      var at = rest.indexOf(t);
+      if (at < 0) return;
+      said += t.length;
+      rest = rest.slice(0, at) + rest.slice(at + t.length);
     });
+    return said * 2 >= whole;
   }
 
   function row(name) {

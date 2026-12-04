@@ -53,6 +53,7 @@ test('a link to the web, a section or a path opens in a new tab', () => {
     { name: 'a relative path', src: '[a](docs/x.md)', want: '<p><a href="docs/x.md"' + tab + '>a</a></p>' },
   ];
   for (const c of cases) assert.equal(md.html(c.src), c.want, c.name);
+  assert.equal(md.html('see README.md, main.py, a@b.co and www.e.com'), '<p>see README.md, main.py, a@b.co and www.e.com</p>', 'a bare name with no scheme is a link');
 });
 
 test('a link that names another host is not relative', () => {

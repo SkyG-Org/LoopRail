@@ -22,9 +22,12 @@ document.addEventListener('DOMContentLoaded', async function () {
  const rows = () => $$('.rout', ov()).map(r => r.dataset.output + '=' + $('.rout-value', r).textContent);
  const shown = () => M.openName() === 'run-outputs' && visible(sheet());
  // The agent's report renders as Markdown; the shell step's log, which
- // reads as words, does not.
+ // reads as words, does not. The reviewer's earlier try and its last
+ // reply are text an output a template composes is made of.
  const LOG = 'Build *1.2.3* done | ok\n- 2 warnings';
- const steps = [{ name: 'code', path: 'code', kind: 'agent', status: 'passed', output: MARKDOWN + '\n' }, { name: 'build', path: 'build', kind: 'shell', status: 'passed', output: LOG }];
+ const EARLIER = 'Two **nits** left:\n\n- a.go\n- b.go', LAST = 'Looks good now, ship it.';
+ const steps = [{ name: 'code', path: 'code', kind: 'agent', status: 'passed', output: MARKDOWN + '\n' }, { name: 'build', path: 'build', kind: 'shell', status: 'passed', output: LOG },
+  { name: 'review', path: 'review', kind: 'agent-gate', status: 'passed', output: LAST, attempts: [{ status: 'failed', output: EARLIER }] }];
  const outputs = { report: MARKDOWN, artifact: 'out/app', files: ['a', 'b'], log: LOG };
  const ended = (exit, more) => ({ type: 'run', run: Object.assign({ state: 'done', loop: 'ship', dir: '/tmp/runs/ship-1', exit, verdict: exit ? 'a step failed' : 'every step passed' }, more) });
 
@@ -108,6 +111,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(shown() && document.activeElement === close(), 'the button does not open the modal');
  key(close(), 'Escape');
  check(!M.open() && document.activeElement === button(), 'Esc did not close the modal back to the button');
+
+ // An output a template makes of agent texts, an earlier try's among
+ // them, renders as Markdown; a log that quotes an agent's line does not.
+ await send(ended(0, { outputs: { summary: '## Review\n\n' + MARKDOWN + '\n\n' + EARLIER + '\n\n' + LAST, quoted: LOG + '\nreviewer: ' + LAST + '\n' + LOG } }));
+ click(button());
+ markdownShows($('.rout[data-output="summary"] .rout-value', ov()), 'a composed output');
+ check($$('.rout[data-output="summary"] .rout-value strong', ov()).some(s => s.textContent === 'nits'), 'a composed output lacks the earlier try\'s part');
+ check($('.rout[data-output="quoted"] pre.rout-value', ov()), 'a log that quotes an agent renders as Markdown');
+ key(close(), 'Escape');
 
  // A run with no outputs has no button; with them again, the modal does
  // not open by itself a second time.

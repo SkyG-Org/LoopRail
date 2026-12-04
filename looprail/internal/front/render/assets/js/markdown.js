@@ -2,7 +2,7 @@
 // vendored markdown-it, in one container of the class md. Raw HTML shows
 // as text, an image as its alt text, never loaded, and a link only to
 // http(s), a #section or a relative path, opening in a new tab; any other
-// shows as its text. Tables, strikethrough, bare links and line breaks
+// shows as its text. Tables, strikethrough, bare links with a scheme and line breaks
 // render; code is not highlighted.
 //
 // looprailMarkdown(source, opts) is the container, and .html(source, opts)
@@ -42,6 +42,9 @@
 
   function make(markdownit) {
     var md = markdownit({ html: false, linkify: true, breaks: true, typographer: false });
+    // Only a bare link with its scheme is one: README.md, main.py or
+    // www.e.com, whose endings are domains, stay text.
+    md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
     md.validateLink = allowed;
     var rules = md.renderer.rules, E = md.utils.escapeHtml;
     rules.text = function (t, i, o, env) { return chips(E(t[i].content), env); };
