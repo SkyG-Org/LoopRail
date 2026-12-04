@@ -1094,14 +1094,20 @@ func seconds(d time.Duration) string { return fmt.Sprintf("%.1fs", d.Seconds()) 
 type decision struct {
 	name        string
 	description string
-	rows        []*spec.DecisionLLM
+	// rows are the llm rows a call tries: every row, or the one --set pins.
+	rows []*spec.DecisionLLM
 }
 
 func decisionSteps(f *spec.File, prefix string) []decision {
 	var out []decision
 	for _, s := range f.Steps {
 		if s.Kind == spec.KindDecisionModel {
-			out = append(out, decision{name: prefix + s.Name, description: s.Description, rows: s.DecisionModel.Model.LLM})
+			m := s.DecisionModel.Model
+			d := decision{name: prefix + s.Name, description: s.Description}
+			for _, i := range m.Rows() {
+				d.rows = append(d.rows, m.LLM[i])
+			}
+			out = append(out, d)
 		}
 		if s.Child != nil {
 			out = append(out, decisionSteps(s.Child, prefix+s.Name+"/")...)

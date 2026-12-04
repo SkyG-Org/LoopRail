@@ -98,3 +98,33 @@ func (f *File) LimitKeys() []string {
 	slices.Sort(keys)
 	return keys
 }
+
+// DecisionModelChoices lists the decision models of the file, and of the
+// looprails it runs, by name, with a label for each llm row, which a person
+// may pin one of for one run with --set @<name> llm=<row>.
+func (f *File) DecisionModelChoices() []AgentChoice {
+	models := f.allDecisionModels()
+	var out []AgentChoice
+	for _, name := range sortedKeys(models) {
+		m := models[name][0]
+		c := AgentChoice{Name: name, Pinned: m.Pin}
+		for _, l := range m.LLM {
+			c.Models = append(c.Models, strings.TrimSpace(l.Provider+" "+l.Model))
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// AgentSteps names the steps --set takes, the agent and agent-gate steps of
+// the file and of the looprails it runs, a looprail step's own as
+// <step>/<its step>, in file order.
+func (f *File) AgentSteps() []string {
+	var out []string
+	f.walk("", func(name string, s *Step) {
+		if isAgent(s) {
+			out = append(out, name)
+		}
+	})
+	return out
+}

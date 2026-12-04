@@ -27,7 +27,7 @@ looprail validate [flags] looprail
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
 | `--json` | none | Print the result as JSON: each error with its field, its message and the rule it breaks, as the spec's load rules list them. |  |
-| `--set` | `step\|*\|@agent key=V,...` | Set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use. | Repeatable. |
+| `--set` | `step\|*\|@agent key=V,...` | Set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use, or a decision model's llm, the row to pin. | Repeatable. |
 | `--set-file` | `path` | Read `--sets` from a JSON file, {"step": ["key=V,...", ...]}, so a secret env value stays out of the arguments. | Repeatable. |
 
 ## Exit codes
