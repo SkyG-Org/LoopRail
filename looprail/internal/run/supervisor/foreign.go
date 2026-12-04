@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
@@ -21,9 +22,15 @@ import (
 // an ordinary stopped one, which resume_looprail continues from its
 // checkpoint.
 
-// pollEvery is how often a long poll reads the folders of the foreign runs it
-// waits on.
+// pollEvery is how often the server reads the folders of the foreign runs it
+// knows, and a long poll of every run the whole runs folder.
 const pollEvery = time.Second
+
+// settleAfter is how long after a run folder's files last changed refresh
+// trusts their stamp. A file system keeps coarse times, so two writes close
+// together can leave the same stamp; a folder that changed this recently is
+// read again on the next refresh.
+const settleAfter = 2 * time.Second
 
 // resolve is the id of the run folder that arg names: an id, or the path of
 // a run folder in RunsDir, absolute or relative to Cwd.
@@ -92,12 +99,59 @@ func readLook(dir string, owned bool) (look, bool) {
 	return lk, true
 }
 
+// fileStamp is what a file looked like: its time, size and inode. A file
+// that is not there has the zero stamp.
+type fileStamp struct {
+	mtime time.Time
+	size  int64
+	ino   uint64
+}
+
+func fileStampOf(path string) fileStamp {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{}
+	}
+	fs := fileStamp{mtime: info.ModTime(), size: info.Size()}
+	if sys, ok := info.Sys().(*syscall.Stat_t); ok {
+		fs.ino = uint64(sys.Ino)
+	}
+	return fs
+}
+
+// stamp is what a run folder's record and run lock looked like. A start,
+// resume, claim or release of the run rewrites one of them, so a folder whose
+// stamp is the same as at the last read has nothing new to say, unless its
+// process died meanwhile.
+type stamp struct{ state, lock fileStamp }
+
+// stampOf is the stamp of the run folder dir, and whether it is settled:
+// whether its files changed long enough ago that a later write changes it.
+func stampOf(dir string) (stamp, bool) {
+	st := stamp{fileStampOf(filepath.Join(dir, rundir.StateFile)), fileStampOf(filepath.Join(dir, rundir.RunLock))}
+	latest := st.state.mtime
+	if st.lock.mtime.After(latest) {
+		latest = st.lock.mtime
+	}
+	return st, time.Since(latest) >= settleAfter
+}
+
 // refresh reads the folders of the runs the server does not run itself: the
 // run named id, or every folder of RunsDir when id is empty. It adopts the
 // live runs of other processes and the stopped ones that left a checkpoint,
 // and brings the ones it adopted up to date, so a run that was live and is
 // now over shows how it ended.
+//
+// It reads a folder only when the folder's stamp changed since it last read
+// it, or the folder is a foreign run, whose process can die or ask without
+// its record changing. It probes the folder's locks only then too, so a
+// stopped run nothing touched is never probed while another process claims
+// it. A run asked for by an id the server does not know is always read, as a
+// listing may leave it out.
 func (s *Supervisor) refresh(id string) {
+	s.refreshing.Lock()
+	defer s.refreshing.Unlock()
+	s.counts.refreshes.Add(1)
 	names := []string{id}
 	if id == "" {
 		entries, err := os.ReadDir(s.RunsDir())
@@ -117,20 +171,32 @@ func (s *Supervisor) refresh(id string) {
 		}
 		s.mu.Lock()
 		r := s.runs[name]
-		skipped := s.skipped[name]
+		last, seen := s.stamps[name]
 		known, ours, foreign := r != nil, r != nil && r.proc != nil, r != nil && r.foreign
 		s.mu.Unlock()
-		if ours || skipped && id == "" {
+		if ours {
 			continue
 		}
 		dir := filepath.Join(s.RunsDir(), name)
-		owned := rundir.Owned(dir)
-		if known && !owned && !foreign {
+		now, settled := stampOf(dir)
+		if !foreign && seen && now == last && (known || id == "") {
 			continue
 		}
-		if lk, ok := readLook(dir, owned); ok {
-			s.apply(name, dir, lk, id != "")
+		s.counts.probes.Add(1)
+		owned := rundir.Owned(dir)
+		if !known || owned || foreign {
+			s.counts.reads.Add(1)
+			if lk, ok := readLook(dir, owned); ok {
+				s.apply(name, dir, lk, id != "")
+			}
 		}
+		s.mu.Lock()
+		if settled {
+			s.stamps[name] = now
+		} else {
+			delete(s.stamps, name)
+		}
+		s.mu.Unlock()
 	}
 }
 
@@ -158,14 +224,9 @@ func (s *Supervisor) apply(name, dir string, lk look, byID bool) {
 		case !ok:
 			return
 		case lk.owned || byID:
-		case lk.st.Finished == nil && !rundir.HasCheckpoint(dir):
-			// It died before it saved anything, or has only just started.
-			return
-		case lk.st.Finished != nil && !rundir.HasCheckpoint(dir):
-			if s.skipped == nil {
-				s.skipped = map[string]bool{}
-			}
-			s.skipped[name] = true
+		case !rundir.HasCheckpoint(dir):
+			// It died before it saved anything, or ended with nothing to
+			// continue. Its stamp keeps refresh from reading it again.
 			return
 		}
 		r = newRun(name, dir, absIn(project, lk.st.File))
@@ -179,6 +240,7 @@ func (s *Supervisor) apply(name, dir string, lk look, byID bool) {
 	switch {
 	case lk.owned:
 		r.foreign, r.pid = true, lk.pid
+		s.follow()
 		r.note = fmt.Sprintf("run by %s, which this server did not start: it reports the run and cannot cancel, resume or answer it", ownerText(lk.pid))
 	case r.foreign:
 		r.foreign, r.pid = false, 0
@@ -290,12 +352,10 @@ func recordStep(s engine.StepState) *Step {
 	return step
 }
 
-// watching says a long poll on id waits on a run of another process, which
-// no event of this server wakes it for. It must be called with s.mu held.
-func (s *Supervisor) watching(id string) bool {
-	if id != "" {
-		return s.runs[id].foreign
-	}
+// watching says some run is foreign, so a long poll of every run reads the
+// runs folder meanwhile, which no event of this server wakes it for. It must
+// be called with s.mu held.
+func (s *Supervisor) watching() bool {
 	for _, r := range s.runs {
 		if r.foreign {
 			return true
@@ -304,10 +364,51 @@ func (s *Supervisor) watching(id string) bool {
 	return false
 }
 
+// follow starts the follower, unless it runs or the server shuts down. It
+// must be called with s.mu held.
+func (s *Supervisor) follow() {
+	if s.following || s.closed {
+		return
+	}
+	s.following = true
+	s.wg.Go(s.follower)
+}
+
+// follower reads the folders of the foreign runs every pollEvery, so a change
+// of one closes Changed and logs its state in Changes with no call to the
+// server. It stops when no run is foreign, or at Shutdown.
+func (s *Supervisor) follower() {
+	t := time.NewTicker(s.pollEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-t.C:
+		case <-s.done:
+		}
+		s.mu.Lock()
+		var ids []string
+		for _, id := range s.order {
+			if !s.closed && s.runs[id].foreign {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			s.following = false
+			s.mu.Unlock()
+			return
+		}
+		s.mu.Unlock()
+		for _, id := range ids {
+			s.refresh(id)
+		}
+	}
+}
+
 // waitChange waits until ch closes, timer fires or ctx ends, and says
-// whether ch closed. When poll is set it reads the folders of the foreign
-// runs every pollEvery meanwhile, which closes ch if a run changed.
-func (s *Supervisor) waitChange(ctx context.Context, ch <-chan struct{}, timer *time.Timer, poll bool, id string) bool {
+// whether ch closed. When poll is set it reads the runs folder every
+// pollEvery meanwhile, which closes ch if a run changed or another process
+// started one. The follower reads the foreign runs already known.
+func (s *Supervisor) waitChange(ctx context.Context, ch <-chan struct{}, timer *time.Timer, poll bool) bool {
 	var tick <-chan time.Time
 	if poll {
 		t := time.NewTicker(s.pollEvery)
@@ -323,7 +424,7 @@ func (s *Supervisor) waitChange(ctx context.Context, ch <-chan struct{}, timer *
 		case <-ctx.Done():
 			return false
 		case <-tick:
-			s.refresh(id)
+			s.refresh("")
 			select {
 			case <-ch:
 				return true

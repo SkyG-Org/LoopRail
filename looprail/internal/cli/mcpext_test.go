@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
@@ -516,5 +518,104 @@ func TestMCPClaudeCodeGetsNoJSONCopy(t *testing.T) {
 				t.Errorf("%s %s %s: output schema %v", tc.client, tc.caps, tc.protocol, tool["outputSchema"])
 			}
 		}
+	}
+}
+
+// otherProcessRun is a run another process runs in the shared runs folder,
+// for which the test's process holds run.lock.
+type otherProcessRun struct {
+	t     *testing.T
+	dir   string
+	st    rundir.State
+	claim *rundir.Claim
+}
+
+func startOtherProcessRun(t *testing.T, project string) *otherProcessRun {
+	t.Helper()
+	runs := t.TempDir()
+	t.Setenv(rundir.RunDirEnv, runs)
+	r := &otherProcessRun{t: t, dir: filepath.Join(runs, "code-1"), st: rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: time.Now().UTC()}}
+	claim, err := rundir.ClaimRun(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.claim = claim
+	t.Cleanup(func() { claim.Release() })
+	r.write()
+	return r
+}
+
+func (r *otherProcessRun) write() {
+	b, err := json.Marshal(r.st)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.dir, rundir.StateFile), b, 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// ask has the run ask a person a question.
+func (r *otherProcessRun) ask() {
+	l, err := logs.Open(r.dir, nil)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	run := l.Run(nil)
+	run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: "ci", Text: "Go on?", Data: logs.QuestionData{ID: "1-1"}})
+	run.Close()
+	if err := l.Close(); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// end has the run pass, and its process let go of the folder.
+func (r *otherProcessRun) end() {
+	now, exit := time.Now().UTC(), 0
+	r.st.Finished, r.st.Exit, r.st.End = &now, &exit, rundir.EndPassed
+	r.write()
+	r.claim.Release()
+}
+
+func TestMCPTasksResultEndsWhenARunAnotherProcessRunsEnds(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	run := startOtherProcessRun(t, project)
+	c, _ := startRawMCP(t, project, `{"tasks":{}}`)
+	var task mcpserver.Task
+	c.ok("tasks/get", `{"taskId":"code-1"}`, &task)
+	if task.Status != "working" {
+		t.Fatalf("tasks/get %+v", task)
+	}
+	_, result := c.send("tasks/result", `{"taskId":"code-1"}`)
+	run.end()
+	// No other call: the server follows the run's folder on its own.
+	select {
+	case a := <-result:
+		var res struct {
+			Meta map[string]map[string]string `json:"_meta"`
+		}
+		if a.Error != nil || json.Unmarshal(a.Result, &res) != nil || res.Meta["io.modelcontextprotocol/related-task"]["taskId"] != "code-1" {
+			t.Errorf("tasks/result %s, %+v", a.Result, a.Error)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("tasks/result did not answer when the run ended\nstderr: %s", c.stderr)
+	}
+}
+
+func TestMCPTasksNotifyTheStatesOfARunAnotherProcessRuns(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	project := t.TempDir()
+	run := startOtherProcessRun(t, project)
+	c, _ := startRawMCP(t, project, `{"tasks":{}}`)
+	c.ok("tasks/get", `{"taskId":"code-1"}`, nil)
+	c.waitStatus("code-1", "working")
+	// No other call from here on.
+	run.ask()
+	c.waitStatus("code-1", "input_required")
+	run.end()
+	c.waitStatus("code-1", "completed")
+	if got := c.statuses("code-1"); !slices.Equal(got, []string{"working", "input_required", "completed"}) {
+		t.Errorf("notified %v", got)
 	}
 }
