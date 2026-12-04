@@ -129,7 +129,7 @@ run = ["make test"]
 
 ## What it can reach
 
-- It reads the run and the working folder, a page at a time, and nothing it can call changes the repo. It has no shell. A file cannot narrow what it reaches.
+- It reads the run, the working folder and a worktree of its git repository that git lists, a page at a time, and nothing it can call changes the repo. A worktree's path may lie outside the working folder. It has no shell. A file cannot narrow what it reaches.
 - What it writes stays in its own place in the run, and what it proposes is attached to the run for a person to see.
 - It may analyse what it collected in a sandbox that reaches no file, network or clock.
 
