@@ -90,12 +90,12 @@ func runStd(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 	return code
 }
 
-// startParent is the process that started this one.
+// startParent is the process that started this one, read as early as this
+// process can. A parent that died before then cannot be told from the
+// process that took this one over, which is a real parent when a
+// container's first process starts looprail; the end of stdin, which that
+// parent held, still stops the run.
 var startParent = os.Getppid()
-
-// parentEvery is how often run --std --stop-with-parent looks whether the
-// process that started it is still there.
-const parentEvery = 100 * time.Millisecond
 
 // watchParent sends the runner p SIGTERM once the process that started this
 // one is gone, without waiting for a write to stdout to fail, until the
@@ -103,27 +103,11 @@ const parentEvery = 100 * time.Millisecond
 // it as its starter gone: it interrupts the run, and kills it if it has not
 // stopped within the grace period.
 func watchParent(p *runner.Process) func() {
-	stop := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		t := time.NewTicker(parentEvery)
-		defer t.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-t.C:
-			}
-			if os.Getppid() != startParent {
-				p.Signal(syscall.SIGTERM)
-				return
-			}
-		}
-	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	wait := runner.WhenGone(ctx, func() bool { return os.Getppid() != startParent }, func() { p.Signal(syscall.SIGTERM) })
 	return func() {
-		close(stop)
-		<-done
+		cancel()
+		wait()
 	}
 }
 

@@ -44,7 +44,7 @@ looprail run [flags] [looprail] [inputs-json]
 | `--set` | `step\|*\|@agent key=V,...` | Set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use. | Repeatable. |
 | `--set-file` | `path` | Read `--sets` from a JSON file, {"step": ["key=V,...", ...]}, so a secret env value stays out of the arguments. | Repeatable. |
 | `--std` | none | Write events to stdout and read answers from stdin, as JSON lines. | Not with `--web`, `--tui` or `--detach`. |
-| `--stop-with-parent` | `grace` | With `--std`, stop the run when the process that started looprail goes away or stdin ends, and kill it, marked interrupted, if it has not stopped grace after: 10s for the flag alone, or one above 0 after =, such as =30s. | Needs `--std`. |
+| `--stop-with-parent` | none, or `=grace` in the flag | With `--std`, stop the run, as interrupted, when the process that started looprail goes away or stdin ends; kill it if it has not stopped grace after: 10s for the flag alone, or a grace above 0 after =, such as =30s. | Needs `--std`. |
 | `--tui` | none | Follow and answer the run in the terminal UI, without asking for a mode. | Not with `--web`, `--std` or `--detach`. |
 | `--unattended` | none | Nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody; a step with failover = "agent" still goes to its agent. | Not with `--offer-migrate`. |
 | `--web` | none | Follow and answer the run in the browser, on a page served on 127.0.0.1. | Not with `--tui`, `--std` or `--detach`. |

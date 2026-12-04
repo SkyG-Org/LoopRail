@@ -134,9 +134,13 @@ type run struct {
 	state map[string]any
 }
 
+// StoppedExit is the exit code Run returns for a run that was stopped, or
+// one of whose steps failed and nothing sent it elsewhere.
+const StoppedExit = 1
+
 // Run runs the looprail to the end and returns the exit code: 0 when every
-// step passed or was skipped, 1 when a step failed and nothing sent it
-// elsewhere.
+// step passed or was skipped, StoppedExit when the run was stopped or a
+// step failed and nothing sent it elsewhere.
 func (e *Engine) Run(ctx context.Context) int {
 	r := &run{e: e, byName: map[string]*node{}, msgs: make(chan msg), slots: e.Slots}
 	r.ctx, r.cancel = context.WithCancel(ctx)
@@ -219,7 +223,7 @@ func (r *run) loop() int {
 	}
 	for _, n := range r.nodes {
 		if n.fixOf == nil && (r.stopping || n.st.Status != Passed && n.st.Status != Skipped) {
-			return 1
+			return StoppedExit
 		}
 	}
 	return 0

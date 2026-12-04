@@ -2,13 +2,18 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
@@ -28,8 +33,8 @@ func TestKillAfterIsNotInheritedByTheSteps(t *testing.T) {
 
 func TestSupervisedRunStopsWhenItsServerGoes(t *testing.T) {
 	r, w := io.Pipe()
-	killed := make(chan struct{}, 1)
-	ctx, answers, stop := Supervised(context.Background(), 50*time.Millisecond, r, io.Discard, func() { killed <- struct{}{} })
+	killed := make(chan string, 1)
+	ctx, answers, stop := Supervised(context.Background(), 50*time.Millisecond, r, io.Discard, func(end string) { killed <- end })
 	defer stop()
 	go io.Copy(io.Discard, answers)
 	w.Close()
@@ -39,7 +44,10 @@ func TestSupervisedRunStopsWhenItsServerGoes(t *testing.T) {
 		t.Fatal("the end of stdin did not interrupt the run")
 	}
 	select {
-	case <-killed:
+	case end := <-killed:
+		if end != rundir.EndInterrupted {
+			t.Errorf("a run whose server went was killed as %q, want interrupted", end)
+		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("a run that did not stop was not killed")
 	}
@@ -49,7 +57,7 @@ func TestSupervisedRunThatStopsIsNotKilled(t *testing.T) {
 	r, w := io.Pipe()
 	defer w.Close()
 	killed := false
-	ctx, _, stop := Supervised(context.Background(), time.Hour, r, io.Discard, func() { killed = true })
+	ctx, _, stop := Supervised(context.Background(), time.Hour, r, io.Discard, func(string) { killed = true })
 	stop()
 	if ctx.Err() == nil || killed {
 		t.Errorf("after stop: ctx %v, killed %v", ctx.Err(), killed)
@@ -58,7 +66,7 @@ func TestSupervisedRunThatStopsIsNotKilled(t *testing.T) {
 
 func TestUnsupervisedRunIsLeftAlone(t *testing.T) {
 	r, w := io.Pipe()
-	ctx, answers, stop := Supervised(context.Background(), 0, r, io.Discard, func() {})
+	ctx, answers, stop := Supervised(context.Background(), 0, r, io.Discard, func(string) {})
 	defer stop()
 	w.Close()
 	io.Copy(io.Discard, answers)
@@ -76,7 +84,7 @@ func TestSupervisedSIGTERMMarksTheServerGoneFirst(t *testing.T) {
 	defer cancel()
 	r, w := io.Pipe()
 	defer w.Close()
-	ctx, _, stop := Supervised(parent, time.Hour, r, io.Discard, func() {})
+	ctx, _, stop := Supervised(parent, time.Hour, r, io.Discard, func(string) {})
 	defer stop()
 	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
 		t.Fatal(err)
@@ -94,14 +102,95 @@ func TestSupervisedSIGTERMMarksTheServerGoneFirst(t *testing.T) {
 	}
 }
 
+// A run that was cancelled, with nothing to watch the end of, is killed as
+// cancelled once it has not stopped within its grace period, and gives back
+// no reader.
+func TestSupervisedCancelledRunIsKilledAsCancelled(t *testing.T) {
+	parent, cancel := context.WithCancel(context.Background())
+	killed := make(chan string, 1)
+	_, answers, stop := Supervised(parent, 50*time.Millisecond, nil, io.Discard, func(end string) { killed <- end })
+	defer stop()
+	if answers != nil {
+		t.Errorf("Supervised gave a reader %v for none", answers)
+	}
+	cancel()
+	select {
+	case end := <-killed:
+		if end != rundir.EndCancelled {
+			t.Errorf("a cancelled run was killed as %q, want cancelled", end)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a cancelled run that did not stop was not killed")
+	}
+}
+
 func TestKillDoesNotWaitOnAStuckEnd(t *testing.T) {
 	r := &runnerState{events: &rundir.EventsWriter{}}
 	r.emu.Lock()
-	if r.endWithin(50 * time.Millisecond) {
+	if r.endWithin(50*time.Millisecond, rundir.EndInterrupted) {
 		t.Fatal("the run's end was written while its lock was held")
 	}
 	r.emu.Unlock()
-	if !(&runnerState{events: &rundir.EventsWriter{}}).endWithin(10 * time.Second) {
+	if !(&runnerState{events: &rundir.EventsWriter{}}).endWithin(10*time.Second, rundir.EndInterrupted) {
 		t.Error("the run's end was not written with its lock free")
+	}
+}
+
+// The end the kill path writes is the one the record holds: the kill's for
+// a run still going, the run's own for one that recorded its end. events.jsonl
+// ends with that done event, though a step's event comes after it, and the
+// run's own done event, sent later, is not sent.
+func TestKillEndsTheRunAsItsRecordSays(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		recorded bool
+		exit     int
+		end      string
+	}{
+		{"going", false, engine.StoppedExit, rundir.EndCancelled},
+		{"ended", true, 0, rundir.EndPassed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			rec, err := rundir.Open(dir, rundir.State{Looprail: "w", Started: time.Now().UTC()}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rec.Finish(1, rundir.EndInterrupted)
+			if c.recorded {
+				rec.Ended(0, rundir.EndPassed)
+			}
+			events, err := rundir.OpenEvents(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := &runnerState{events: events}
+			front := std.New(strings.NewReader(""), eventsOut{w: events})
+			r.setFront(front)
+			r.setRecord(rec)
+			r.end(rundir.EndCancelled)
+			front.Changed(engine.Event{Step: "a"}, []engine.StepState{{Name: "a", Kind: "shell", Status: engine.Running}})
+			r.done(func() { front.Done(0, rundir.EndPassed, nil) })
+
+			st, err := rundir.Read(dir)
+			if err != nil || st.Exit == nil || *st.Exit != c.exit || st.End != c.end {
+				t.Errorf("state.json %+v, %v; want exit %d, end %s", st, err, c.exit, c.end)
+			}
+			b, err := os.ReadFile(filepath.Join(dir, rundir.EventsFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+			var last struct {
+				Event, End string
+				Exit       int
+			}
+			if err := json.Unmarshal([]byte(lines[len(lines)-1]), &last); err != nil || last.Event != "done" || last.Exit != c.exit || last.End != c.end {
+				t.Errorf("events.jsonl ends with %s, want a done event with exit %d, end %s", lines[len(lines)-1], c.exit, c.end)
+			}
+			if n := strings.Count(string(b), `"event":"done"`); n != 1 {
+				t.Errorf("events.jsonl has %d done events, want 1", n)
+			}
+		})
 	}
 }

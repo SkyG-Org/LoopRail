@@ -22,6 +22,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/std"
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
@@ -55,10 +56,6 @@ const staleAfter = time.Minute
 
 // readyFD is the runner's file it closes once it holds its starting folder.
 const readyFD = 3
-
-// parentEvery is how often the runner looks whether the process that
-// started it is still there.
-const parentEvery = 100 * time.Millisecond
 
 // Process is a runner this process started.
 type Process struct {
@@ -304,9 +301,12 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 	// after the grace period too, as Supervised kills one it interrupts.
 	ctx, gone := r.watchParent(ctx, opts.Parent)
 	// The end of the caller's stdin interrupts a supervised run, but for the
-	// looprail on stdin, which uses stdin up.
+	// looprail on stdin, which uses stdin up. A run with its looprail on
+	// stdin is supervised only for run --std --stop-with-parent, which still
+	// watches its parent; one an MCP server started keeps going as it did.
 	var ends io.Reader
-	if FromStdin(opts.Path) {
+	grace := opts.KillAfter
+	if env := KillAfter(); FromStdin(opts.Path) {
 		r.replies.end()
 	} else {
 		go func() {
@@ -315,8 +315,9 @@ func Main(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer)
 			}
 		}()
 		ends = answers
+		grace = cmp.Or(env, grace)
 	}
-	ctx, ends, stop := Supervised(ctx, cmp.Or(KillAfter(), opts.KillAfter), ends, stderr, r.kill)
+	ctx, ends, stop := Supervised(ctx, grace, ends, stderr, r.kill)
 	defer stop()
 	if ends != nil {
 		answers = ends
@@ -379,10 +380,6 @@ type runnerState struct {
 	ended bool
 }
 
-// killedExit is the exit code the done event and the record of a run the
-// runner killed say.
-const killedExit = 1
-
 func (r *runnerState) setFront(front *std.Std) {
 	r.emu.Lock()
 	defer r.emu.Unlock()
@@ -410,20 +407,20 @@ func (r *runnerState) done(send func()) {
 const killEndWithin = time.Second
 
 // kill is for a run that did not stop within its grace period once it was
-// interrupted. It writes the run's end with end, waiting at most
-// killEndWithin so a stuck step holding a lock end needs cannot keep the
-// group alive, then kills the runner's process group.
-func (r *runnerState) kill() {
-	r.endWithin(killEndWithin)
+// interrupted or cancelled, which end says. It writes the run's end,
+// waiting at most killEndWithin so a stuck step holding a lock the end
+// needs cannot keep the group alive, then kills the runner's process group.
+func (r *runnerState) kill(end string) {
+	r.endWithin(killEndWithin, end)
 	KillOwnGroup()
 }
 
-// endWithin runs end and waits for it at most d. It says whether end
-// finished.
-func (r *runnerState) endWithin(d time.Duration) bool {
+// endWithin writes the run's end as end does and waits for it at most d.
+// It says whether the end was written.
+func (r *runnerState) endWithin(d time.Duration, end string) bool {
 	finished := make(chan struct{})
 	go func() {
-		r.end()
+		r.end(end)
 		close(finished)
 	}()
 	t := time.NewTimer(d)
@@ -436,18 +433,21 @@ func (r *runnerState) endWithin(d time.Duration) bool {
 	}
 }
 
-// end records the run's end as interrupted, then sends the done event,
-// unless the run did either already, and writes no event after it, so the
-// run folder never shows a run with no end. It keeps emu, since the process
-// exits next.
-func (r *runnerState) end() {
+// end records that the run ended as end says, with the exit code of a
+// stopped run, then sends the done event, unless the run did either
+// already, so the run folder never shows a run with no end. The done event
+// says what the record holds, which is the run's own end when it recorded
+// one before. The front end sends no event after it.
+func (r *runnerState) end(end string) {
 	r.emu.Lock()
+	defer r.emu.Unlock()
+	exit := engine.StoppedExit
 	if r.rec != nil {
-		r.rec.Abandon(killedExit, rundir.EndInterrupted)
+		exit, end, _ = r.rec.Abandon(exit, end)
 	}
 	if !r.ended && r.front != nil {
 		r.ended = true
-		r.front.Done(killedExit, rundir.EndInterrupted, nil)
+		r.front.Done(exit, end, nil)
 	}
 	r.events.Close()
 }
@@ -514,23 +514,10 @@ func (r *runnerState) watchParent(ctx context.Context, parent int) (context.Cont
 	left := func() bool { return parent > 0 && os.Getppid() != parent || r.left.Load() }
 	ctx, flag := withGone(ctx)
 	ctx, cancel := context.WithCancel(ctx)
-	go func() {
-		t := time.NewTicker(parentEvery)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-			}
-			if !left() || r.kept() {
-				continue
-			}
-			flag.Store(true)
-			cancel()
-			return
-		}
-	}()
+	WhenGone(ctx, func() bool { return left() && !r.kept() }, func() {
+		flag.Store(true)
+		cancel()
+	})
 	return ctx, left
 }
 
