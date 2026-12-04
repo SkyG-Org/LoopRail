@@ -13,15 +13,16 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
-// TestSpecMatchesTheCommittedFiles fails when a page of docs/LRPS or
-// looprail.schema.json is stale, missing or extra: run the generator from
-// looprail/.
+// TestSpecMatchesTheCommittedFiles fails when a page of docs/LRPS,
+// looprail.schema.json or looprail-std.schema.json is stale, missing or
+// extra: run the generator from looprail/.
 func TestSpecMatchesTheCommittedFiles(t *testing.T) {
 	dir := filepath.Join("..", "..", specdoc.Dir)
-	want := map[string][]string{specdoc.SchemaFile: {"spec", "--json"}}
+	want := map[string][]string{specdoc.SchemaFile: {"spec", "--json"}, events.SchemaFile: {"spec", "--std"}}
 	for _, p := range lrinfo.SpecPages() {
 		want[filepath.Join(dir, p.Path)] = []string{"spec", p.Name}
 	}
@@ -44,7 +45,7 @@ func TestSpecMatchesTheCommittedFiles(t *testing.T) {
 			t.Fatalf("%v: exit %d: %s", args, code, errOut.String())
 		}
 		path := file
-		if file == specdoc.SchemaFile {
+		if file == specdoc.SchemaFile || file == events.SchemaFile {
 			path = filepath.Join("..", "..", file)
 		}
 		got, err := os.ReadFile(path)
@@ -109,9 +110,11 @@ func TestSpecPages(t *testing.T) {
 func TestSpecUsage(t *testing.T) {
 	for args, want := range map[string]string{
 		"--yaml":        "looprail help spec",
-		"--json x":      "looprail spec [<page> | --all | --json]",
-		"--all --json":  "looprail spec [<page> | --all | --json]",
-		"file inputs":   "looprail spec [<page> | --all | --json]",
+		"--json x":      "looprail spec [<page> | --all | --json | --std]",
+		"--all --json":  "looprail spec [<page> | --all | --json | --std]",
+		"--std --json":  "looprail spec [<page> | --all | --json | --std]",
+		"--std index":   "looprail spec [<page> | --all | --json | --std]",
+		"file inputs":   "looprail spec [<page> | --all | --json | --std]",
 		"nope":          `the spec has no page "nope"; its pages are index, file, inputs,`,
 		"kinds/bash.md": `the spec has no page "kinds/bash"`,
 	} {
