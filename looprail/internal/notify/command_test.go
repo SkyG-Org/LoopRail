@@ -174,11 +174,16 @@ func TestTheDesktopAndTheCommandGetEveryNotificationAlone(t *testing.T) {
 		name    string
 		desktop func(hang chan struct{}) (Sink, error)
 		command func(out string) string
+		// cmdTimeout is short only where the command hangs or fails. A
+		// command that must run for both notifications gets the real
+		// timeout, within which the queue drains on Close: two shells under
+		// -race can take longer than a short one.
+		cmdTimeout time.Duration
 	}{
-		{"no session bus", func(chan struct{}) (Sink, error) { return nil, ErrNoBus }, appendCommand},
-		{"a desktop that hangs", func(hang chan struct{}) (Sink, error) { return &fakeSink{block: hang}, nil }, appendCommand},
-		{"a command that hangs", nil, func(string) string { return "sleep 60" }},
-		{"a command that fails", nil, func(string) string { return "exit 1" }},
+		{"no session bus", func(chan struct{}) (Sink, error) { return nil, ErrNoBus }, appendCommand, 0},
+		{"a desktop that hangs", func(hang chan struct{}) (Sink, error) { return &fakeSink{block: hang}, nil }, appendCommand, 0},
+		{"a command that hangs", nil, func(string) string { return "sleep 60" }, 300 * time.Millisecond},
+		{"a command that fails", nil, func(string) string { return "exit 1" }, 300 * time.Millisecond},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "events.jsonl")
@@ -191,7 +196,7 @@ func TestTheDesktopAndTheCommandGetEveryNotificationAlone(t *testing.T) {
 			}
 			var logs logLines
 			n := Start(Config{Settings: Settings{Events: DefaultEvents(), Command: c.command(out)}, Log: logs.log,
-				newSink: func(Settings) (Sink, error) { return open() }, timeout: 50 * time.Millisecond, cmdTimeout: 300 * time.Millisecond})
+				newSink: func(Settings) (Sink, error) { return open() }, timeout: 50 * time.Millisecond, cmdTimeout: c.cmdTimeout})
 			n.Write(events)
 			n.Close()
 			if c.desktop == nil {
