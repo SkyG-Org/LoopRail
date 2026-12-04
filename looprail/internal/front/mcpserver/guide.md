@@ -84,7 +84,7 @@ Leave `run_id` out for each run in short: its state, counts, the steps that run 
 
 ### The parts of a status
 
-A status answer is data. Its first text block is a JSON object, the same as its structured content for a client that takes it: `runs`, one run, or every run a listing shows, `cursor`, and `next`, the one thing to do now with a call ready to copy. Then comes the block with the machine line and the cursor. `start_looprail` puts a hint between them.
+A status answer is data, a JSON object that comes once: as its structured content for a client that takes it, or else as its first text block. It holds `runs`, one run, or every run a listing shows, `cursor`, and `next`, the one thing to do now with a call ready to copy. Then comes the block with the machine line and the cursor. `start_looprail` puts a hint between them.
 
 Each run in `runs` has:
 

@@ -229,9 +229,9 @@ func filterRuns(all []supervisor.Status, state string, limit int) (kept []superv
 	return kept, more, nil
 }
 
-// StatusOutput is a status answer's data, as structured content and as the
-// JSON of its first text block. The client shows it to the user in the way
-// that suits them.
+// StatusOutput is a status answer's data, as structured content or as the
+// JSON of its first text block, whichever the client reads (see toolResult).
+// The client shows it to the user in the way that suits them.
 type StatusOutput struct {
 	Runs    []RunOutput    `json:"runs" jsonschema:"the run the answer reports, or every run a listing shows"`
 	Cursor  *uint64        `json:"cursor,omitempty" jsonschema:"the run's version, which since takes to give only what changed after this answer"`
