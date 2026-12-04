@@ -79,7 +79,7 @@ var commandDetails = map[string]commandDetail{
 			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs, and the looprail comes from stdin. Flags and the two arguments come in any order."},
 		},
 		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}, {"offer-migrate", "migrate"}, {"offer-migrate", "yes"}, {"offer-migrate", "unattended"}, {"offer-migrate", "continue"}},
-		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}},
+		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}, "stop-with-parent": {"std"}},
 		exits:     exitsRun,
 	},
 	"runs": {
@@ -89,7 +89,7 @@ var commandDetails = map[string]commandDetail{
 	"runs resume": {
 		arguments: []argument{{name: "run", about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
 		conflicts: [][]string{{"web", "tui", "std", "detach"}},
-		requires:  map[string][]string{"addr": {"web"}},
+		requires:  map[string][]string{"addr": {"web"}, "stop-with-parent": {"std"}},
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
 			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force, or the looprail, or one it runs, declares an older spec major, which run --fresh starts over."},
@@ -472,6 +472,9 @@ func describeFlag(f *flag.Flag, detail commandDetail) FlagDoc {
 
 // flagValue is the type of f's value and its default.
 func flagValue(f *flag.Flag) (string, any) {
+	if _, ok := f.Value.(interface{ optionalValue() }); ok {
+		return "string", f.DefValue
+	}
 	if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
 		v, _ := strconv.ParseBool(f.DefValue)
 		return "bool", v

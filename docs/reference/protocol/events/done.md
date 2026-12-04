@@ -19,7 +19,7 @@ An event: looprail writes it to stdout.
 | `changes.files_edited` | integer | Distinct files the run's agents edited. Left out when none. |
 | `changes.files_read` | integer | Distinct files the run's agents read. |
 | `changes.removed` | integer | Lines the run's edits removed. |
-| `end` | string | How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when its server went away. Absent from older producers. |
+| `end` | string | How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when the process that started it went away: its server, or, with run --std --stop-with-parent, its parent or its stdin's end. Absent from older producers. |
 | `event` | string | Always done. |
 | `exit` | integer | The run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong. |
 | `outputs` | object | By name, the top-level [outputs] whose step passed, a failed run's included, each with its step's JSON type. A valueless output is absent, as is the field if none has one or on a looprail step's run. |

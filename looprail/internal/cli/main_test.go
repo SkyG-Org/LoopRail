@@ -436,3 +436,27 @@ func TestParseRunArgs(t *testing.T) {
 		t.Errorf("got %+v %v", opts, err)
 	}
 }
+
+// TestStopWithParentGrace checks that --stop-with-parent alone gives the
+// default grace and leaves the looprail as the next argument, that a grace
+// goes after =, and that no grace turns it off unseen.
+func TestStopWithParentGrace(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want time.Duration
+	}{
+		{[]string{"--std", "--stop-with-parent", "wf.toml"}, defaultGrace},
+		{[]string{"--std", "--stop-with-parent=30s", "wf.toml"}, 30 * time.Second},
+		{[]string{"--std", "wf.toml"}, 0},
+	} {
+		opts, err := parseRunArgs(c.args, io.Discard)
+		if err != nil || opts.stopWithParent != c.want || opts.path != "wf.toml" {
+			t.Errorf("%v: got %v, path %q, %v; want %v", c.args, opts.stopWithParent, opts.path, err, c.want)
+		}
+	}
+	for _, grace := range []string{"0", "0s", "-1s", "false", "soon"} {
+		if _, err := parseRunArgs([]string{"--std", "--stop-with-parent=" + grace, "wf.toml"}, io.Discard); err == nil {
+			t.Errorf("--stop-with-parent=%s: taken, want it refused", grace)
+		}
+	}
+}

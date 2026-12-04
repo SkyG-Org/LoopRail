@@ -52,6 +52,9 @@ func runStd(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	if opts.stopWithParent > 0 {
+		defer watchParent(p)()
+	}
 	front := attach.NewPassThrough(stdout, runner.StdMode)
 	var leave func() bool
 	if !runner.FromStdin(opts.path) {
@@ -85,6 +88,43 @@ func runStd(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 	stopForwarding()
 	p.Remove()
 	return code
+}
+
+// startParent is the process that started this one.
+var startParent = os.Getppid()
+
+// parentEvery is how often run --std --stop-with-parent looks whether the
+// process that started it is still there.
+const parentEvery = 100 * time.Millisecond
+
+// watchParent sends the runner p SIGTERM once the process that started this
+// one is gone, without waiting for a write to stdout to fail, until the
+// function it returns is called. A runner run with --stop-with-parent takes
+// it as its starter gone: it interrupts the run, and kills it if it has not
+// stopped within the grace period.
+func watchParent(p *runner.Process) func() {
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		t := time.NewTicker(parentEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+			}
+			if os.Getppid() != startParent {
+				p.Signal(syscall.SIGTERM)
+				return
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		<-done
+	}
 }
 
 // movedTo is the run folder the runner that started in start went on in,

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
@@ -68,6 +69,11 @@ type runOptions struct {
 	// notify is what the run notifies, resolved from --notify, --no-notify,
 	// LOOPRAIL_NOTIFY and the notifier's config file.
 	notify notify.Resolved
+	// stopWithParent is --stop-with-parent: with --std, the run stops when the
+	// process that started run --std goes away or stdin ends, and is killed
+	// if it has not stopped this long after. 0, without the flag, leaves it
+	// off.
+	stopWithParent time.Duration
 }
 
 // run is the options the runner takes.
@@ -76,7 +82,7 @@ func (o runOptions) run() runner.Options {
 		Path: o.path, Inputs: o.inputs, Dir: o.dir, Mode: o.mode, Force: o.force, Redo: o.redo,
 		Limits: o.limits, Kinds: o.kinds, Sets: o.sets, Via: o.via(), Loaded: o.loaded, Confirm: o.confirm,
 		Unattended: o.unattended, Migrate: o.migrateMode(),
-		Notify: o.notifySettings(),
+		Notify: o.notifySettings(), KillAfter: o.stopWithParent,
 	}
 }
 
@@ -93,6 +99,44 @@ func (o runOptions) migrateMode() string {
 	return runner.MigrateNever
 }
 
+// defaultGrace is the grace period of --stop-with-parent given alone.
+const defaultGrace = 10 * time.Second
+
+// graceFlag is --stop-with-parent[=grace]: the flag alone is defaultGrace,
+// and a grace after = must be above 0, so that no value turns it off
+// unseen. Without the flag it is 0, which is off.
+type graceFlag time.Duration
+
+func (g *graceFlag) String() string {
+	if g == nil || *g == 0 {
+		return ""
+	}
+	return time.Duration(*g).String()
+}
+
+func (g *graceFlag) Set(s string) error {
+	if s == "true" {
+		*g = graceFlag(defaultGrace)
+		return nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return fmt.Errorf("takes a grace period above 0 after =, such as --stop-with-parent=10s, or none for %s", defaultGrace)
+	}
+	*g = graceFlag(d)
+	return nil
+}
+
+// Get makes the flag a flag.Getter, as a flag that is not repeatable is.
+func (g *graceFlag) Get() any { return time.Duration(*g) }
+
+// IsBoolFlag lets the flag stand alone; its grace goes after =.
+func (*graceFlag) IsBoolFlag() bool { return true }
+
+// optionalValue marks a flag whose value may be left out, which help --json
+// describes by its value rather than as a bool.
+func (*graceFlag) optionalValue() {}
+
 func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	opts := runOptions{limits: map[string]int{}, kinds: map[string]int{}, sets: spec.Sets{}}
 	fs := newFlags("run", stderr)
@@ -105,6 +149,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody; a step with failover = \"agent\" still goes to its agent")
 	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
 	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts never asks, even with it")
+	fs.Var((*graceFlag)(&opts.stopWithParent), "stop-with-parent", "with --std, stop the run when the process that started looprail goes away or stdin ends, and kill it, marked interrupted, if it has not stopped `grace` after: "+defaultGrace.String()+" for the flag alone, or one above 0 after =, such as =30s")
 	var notifyFlags notify.Flags
 	fs.BoolVar(&notifyFlags.Off, "no-notify", false, "send no desktop notification for this run")
 	fs.Var((*notifyList)(&notifyFlags), "notify", "`events` the desktop notifications this run sends: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")
@@ -151,6 +196,8 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	switch {
 	case opts.addr != "" && !opts.web:
 		return opts, errors.New("--addr goes with --web")
+	case opts.stopWithParent > 0 && !opts.std:
+		return opts, errors.New("--stop-with-parent goes with --std")
 	case opts.force && !cont:
 		return opts, errors.New("--force goes with --continue")
 	case len(opts.redo) > 0 && !cont:
