@@ -124,8 +124,8 @@ func resultText(res *mcp.CallToolResult, i int) string {
 }
 
 // ok calls a tool that must succeed and decodes its JSON block into out:
-// for an answer about one run, the run in its data. It answers the first
-// block, which is a status answer's data.
+// for an answer about one run, the run in its data. It answers a status
+// answer's data, indented as its JSON block is, or else the first block.
 func (h *mcpHarness) ok(name string, args, out any) string {
 	h.t.Helper()
 	res := h.call(name, args)
@@ -136,21 +136,35 @@ func (h *mcpHarness) ok(name string, args, out any) string {
 		reflect.ValueOf(out).Elem().SetZero()
 		data := jsonBlock(res)
 		if _, whole := out.(*mcpserver.StatusOutput); whole {
-			data = resultText(res, 0)
+			data = statusData(res)
 		}
 		if err := json.Unmarshal([]byte(data), out); err != nil {
 			h.t.Fatalf("%s: the JSON block does not decode: %v\n%s", name, err, data)
 		}
 	}
+	if res.StructuredContent != nil {
+		return statusData(res)
+	}
 	return resultText(res, 0)
 }
 
-// jsonBlock is the first block of res that holds a JSON object, as runData
-// gives it.
+// jsonBlock is a status answer's data, or else the first block of res that
+// holds a JSON object, as runData gives it.
 func jsonBlock(res *mcp.CallToolResult) string {
+	return runData(statusData(res))
+}
+
+// statusData is the JSON of a status answer's structured content, which a
+// client that takes it gets alone, or else the first block of res that
+// holds a JSON object.
+func statusData(res *mcp.CallToolResult) string {
+	if res.StructuredContent != nil {
+		b, _ := json.MarshalIndent(res.StructuredContent, "", "  ")
+		return string(b)
+	}
 	for i := range res.Content {
 		if s := resultText(res, i); strings.HasPrefix(s, "{") {
-			return runData(s)
+			return s
 		}
 	}
 	return ""

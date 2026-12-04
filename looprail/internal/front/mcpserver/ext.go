@@ -125,7 +125,7 @@ func (c *extConn) take(req *jsonrpc.Request) bool {
 	c.mu.Unlock()
 	c.usage.request(req)
 	switch req.Method {
-	case "initialize", "server/discover", "tools/list", "resources/list":
+	case "initialize", "server/discover", "tools/list", "resources/list", "tools/call":
 		c.mu.Lock()
 		if req.Method == "initialize" {
 			c.oldProtocol = protocolOf(req.Params) < structuredSince
@@ -146,13 +146,6 @@ func (c *extConn) take(req *jsonrpc.Request) bool {
 		}
 		c.answer(req, c.readApp)
 		return true
-	case "tools/call":
-		c.mu.Lock()
-		if c.plain() {
-			c.extend[req.ID] = req.Method
-		}
-		c.mu.Unlock()
-		return false
 	}
 	return false
 }
@@ -206,10 +199,12 @@ func (c *extConn) declared(params json.RawMessage) {
 }
 
 // textOnlyClients name the clients that put every text block of an answer
-// in front of the model and the user, and draw none of them. Claude Code
-// shows only structuredContent when an answer has it, so it gets a status
-// answer's data as its JSON block, and the hint and machine line beside it.
-var textOnlyClients = map[string]bool{"claude-code": true}
+// in front of the model and the user, and draw none of them. Each gets a
+// status answer's data as its JSON block, and the hint and machine line
+// beside it: Claude Code shows only structuredContent when an answer has
+// it, and pi shows the model only the content, and its looprail extension
+// reads a status from the JSON block.
+var textOnlyClients = map[string]bool{"claude-code": true, "pi": true}
 
 // client notes the client's name, from initialize or from a request's _meta.
 func (c *extConn) client(params json.RawMessage) {
@@ -238,15 +233,46 @@ func (c *extConn) client(params json.RawMessage) {
 	c.usage.named(p.ClientInfo.Name)
 }
 
-// dropJSON removes the text blocks of a tool's answer that hold only a JSON
-// object, keeping at least one block.
-func dropJSON(raw json.RawMessage) (json.RawMessage, error) {
+// toolResult makes a tool's answer carry its data once for the client. A
+// status answer is the only one with a top-level structuredContent, and its
+// first text block holds the same data: a plain client keeps only that
+// block, an App UI client keeps both, as the App reads the block, and any
+// other client keeps only the structured content its outputSchema declares.
+// Another answer's JSON blocks copy its text, and a text-only client that
+// does not declare the App UI extension gets none of them.
+func toolResult(raw json.RawMessage, plain, textOnly, ui bool) (json.RawMessage, error) {
+	if !textOnly && !bytes.Contains(raw, []byte(`"structuredContent"`)) {
+		// Not a status answer, and nothing to drop.
+		return raw, nil
+	}
 	var res map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &res); err != nil {
 		return nil, err
 	}
+	data, status := res["structuredContent"]
+	status = status && string(data) != "null"
+	switch {
+	case status && plain:
+		delete(res, "structuredContent")
+		return json.Marshal(res)
+	case status && ui, !status && !textOnly:
+		return raw, nil
+	}
+	// The structured content is a status answer's data even when its JSON
+	// block was all its content, as for an empty listing.
+	content, err := dropJSON(res["content"], status)
+	if err != nil || content == nil {
+		return raw, err
+	}
+	res["content"] = content
+	return json.Marshal(res)
+}
+
+// dropJSON is content without its text blocks that hold only a JSON object,
+// or nil when it has none, or nothing else and not mayEmpty.
+func dropJSON(raw json.RawMessage, mayEmpty bool) (json.RawMessage, error) {
 	var content []map[string]any
-	if err := json.Unmarshal(res["content"], &content); err != nil {
+	if err := json.Unmarshal(raw, &content); err != nil {
 		return nil, err
 	}
 	kept := content[:0:0]
@@ -256,15 +282,11 @@ func dropJSON(raw json.RawMessage) (json.RawMessage, error) {
 		}
 		kept = append(kept, block)
 	}
-	if len(kept) == 0 || len(kept) == len(content) {
-		return raw, nil
+	if len(kept) == 0 && !mayEmpty || len(kept) == len(content) {
+		return nil, nil
 	}
-	b, err := json.Marshal(kept)
-	if err != nil {
-		return nil, err
-	}
-	res["content"] = b
-	return json.Marshal(res)
+	// kept is never nil here, so it is [] when it is empty.
+	return json.Marshal(kept)
 }
 
 func isJSONObject(s string) bool {
@@ -289,15 +311,7 @@ func (c *extConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 	switch {
 	case !extend || resp.Error != nil:
 	case method == "tools/call":
-		// A status answer's JSON block is its data, the same as its
-		// structured content, so it stays; another answer's is a copy of
-		// its text.
-		data := bytes.Contains(resp.Result, []byte(`"structuredContent"`))
-		res, err := dropKey(resp.Result, "structuredContent")
-		if err == nil && textOnly && !ui && !data {
-			res, err = dropJSON(res)
-		}
-		if err == nil {
+		if res, err := toolResult(resp.Result, plain, textOnly && !ui, ui); err == nil {
 			resp.Result = res
 		}
 	case tasks || ui || plain && method == "tools/list":
@@ -314,19 +328,6 @@ func (c *extConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 		c.watchTasks()
 	}
 	return err
-}
-
-// dropKey removes key from the JSON object raw.
-func dropKey(raw json.RawMessage, key string) (json.RawMessage, error) {
-	if !bytes.Contains(raw, []byte(`"`+key+`"`)) {
-		return raw, nil
-	}
-	var res map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &res); err != nil {
-		return nil, err
-	}
-	delete(res, key)
-	return json.Marshal(res)
 }
 
 func (c *extConn) extendResult(method string, raw json.RawMessage, tasks, ui, plain bool) (json.RawMessage, error) {

@@ -86,15 +86,34 @@ func (h *progressHarness) call(name string, args map[string]any, token any) (str
 	for _, c := range res.Content {
 		parts = append(parts, c.(*mcp.TextContent).Text)
 	}
+	if data, err := json.Marshal(res.StructuredContent); err == nil {
+		parts = append([]string{string(data)}, parts...)
+	}
 	text := strings.Join(parts, "\n")
 	if res.IsError {
 		h.t.Fatalf("%s: %s", name, text)
 	}
-	var out StatusOutput
-	if err := json.Unmarshal([]byte(parts[0]), &out); err != nil || len(out.Runs) != 1 {
+	out, err := statusData(res)
+	if err != nil || len(out.Runs) != 1 {
 		h.t.Fatalf("%s: %v %+v", name, err, out)
 	}
 	return text, out.Runs[0]
+}
+
+// statusData is a status answer's data, which a client that takes
+// structured content gets there alone.
+func statusData(res *mcp.CallToolResult) (StatusOutput, error) {
+	var out StatusOutput
+	for _, c := range res.Content {
+		if t, ok := c.(*mcp.TextContent); ok && isJSONObject(t.Text) {
+			return out, fmt.Errorf("the data is also a text block: %s", t.Text)
+		}
+	}
+	b, err := json.Marshal(res.StructuredContent)
+	if err == nil {
+		err = json.Unmarshal(b, &out)
+	}
+	return out, err
 }
 
 // started starts the run without waiting and waits until both steps show.
@@ -173,8 +192,8 @@ func TestProgressNotificationsNeedAToken(t *testing.T) {
 		p.SetProgressToken("p1")
 		res, err := h.sess.CallTool(context.Background(), p)
 		var out StatusOutput
-		if err == nil && len(res.Content) > 0 {
-			json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &out)
+		if err == nil {
+			out, _ = statusData(res)
 		}
 		var got RunOutput
 		if len(out.Runs) == 1 {
@@ -277,11 +296,11 @@ func TestStatusSinceACursorGivesWhatChanged(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("brief status: %v %+v", err, res)
 	}
-	out, _ := res.StructuredContent.(map[string]any)
-	cursor, ok := out["cursor"].(float64)
-	if !ok || !strings.Contains(res.Content[1].(*mcp.TextContent).Text, fmt.Sprintf("looprail-run: %s running 0/2\ncursor: %d\n", st.ID, int(cursor))) {
-		t.Fatalf("structured %v, content %v", out, res.Content)
+	out, err := statusData(res)
+	if err != nil || out.Cursor == nil || !strings.Contains(res.Content[len(res.Content)-1].(*mcp.TextContent).Text, fmt.Sprintf("looprail-run: %s running 0/2\ncursor: %d\n", st.ID, *out.Cursor)) {
+		t.Fatalf("structured %+v %v, content %v", out, err, res.Content)
 	}
+	cursor := *out.Cursor
 	done := make(chan *mcp.CallToolResult, 1)
 	go func() {
 		res, _ := callRaw(map[string]any{"run_id": st.ID, "since": cursor, "wait_for": "step", "wait_seconds": 60})
@@ -292,16 +311,16 @@ func TestStatusSinceACursorGivesWhatChanged(t *testing.T) {
 	if res == nil || res.IsError {
 		t.Fatalf("since %v: %+v", cursor, res)
 	}
-	var since StatusOutput
-	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &since); err != nil || len(since.Changes) == 0 || since.Changes[0].Text != "step a passed" || *since.Since != uint64(cursor) {
+	since, err := statusData(res)
+	if err != nil || len(since.Changes) == 0 || since.Changes[0].Text != "step a passed" || *since.Since != cursor {
 		t.Errorf("since %v: %+v %v", cursor, since, err)
 	}
 	if run := since.Runs[0]; slices.ContainsFunc(run.Steps, func(s StepOutput) bool { return s.Name == "a" }) || run.Follow != nil {
 		t.Errorf("since %v gives the whole status: %+v", cursor, run)
 	}
 	res, _ = callRaw(map[string]any{"run_id": st.ID, "since": 1 << 40, "wait_seconds": 0})
-	var full StatusOutput
-	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &full); err != nil || full.Expired == nil || len(full.Runs[0].Steps) != 2 || full.Runs[0].Follow == nil {
+	full, err := statusData(res)
+	if err != nil || full.Expired == nil || len(full.Runs[0].Steps) != 2 || full.Runs[0].Follow == nil {
 		t.Errorf("an unknown cursor: %+v %v", full, err)
 	}
 }
