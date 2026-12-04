@@ -80,6 +80,7 @@ type options struct {
 	argvFile      string
 	think         string
 	air           bool
+	keepTasks     bool
 	before        string
 	between       string
 	after         string
@@ -273,6 +274,7 @@ func serve(args []string) int {
 	fs.StringVar(&opt.argvFile, "argv-file", "", "write the arguments it was started with to this file, one a line")
 	fs.StringVar(&opt.think, "think", "", "stream this thought, a few characters a chunk, before replying")
 	fs.BoolVar(&opt.air, "air", false, "advertise the AIR asyncTasks capability when the client declares it, as claude-agent-acp does")
+	fs.BoolVar(&opt.keepTasks, "keep-tasks", false, "answer a stop of a background task with {stopped: false}, as claude-agent-acp does for one it cannot stop")
 	fs.StringVar(&opt.before, "before", "", "send these updates, a Script, just before the final message")
 	fs.StringVar(&opt.between, "between", "", "send these updates, a Script, between the two chunks of the final message")
 	fs.StringVar(&opt.after, "after", "", "send these updates, a Script, once the prompt's response went out")
@@ -669,4 +671,30 @@ func countCall(path string) (int, error) {
 	}
 	b, err := os.ReadFile(path)
 	return strings.Count(string(b), "\n"), err
+}
+
+// HandleExtensionMethod answers bgtask.StopMethod as claude-agent-acp does:
+// it reports the task stopped, to an AIR client, and answers {stopped}. With
+// -keep-tasks it stops none.
+func (a *agent) HandleExtensionMethod(_ context.Context, method string, params json.RawMessage) (any, error) {
+	if method != bgtask.StopMethod {
+		return nil, acp.NewMethodNotFound(method)
+	}
+	var p struct {
+		SessionID   acp.SessionId `json:"sessionId"`
+		AsyncTaskID string        `json:"asyncTaskId"`
+	}
+	if err := json.Unmarshal(params, &p); err != nil || p.SessionID == "" || p.AsyncTaskID == "" {
+		return nil, acp.NewInvalidParams(map[string]any{"error": "async task stop params require a sessionId and an asyncTaskId"})
+	}
+	a.mu.Lock()
+	air := a.air
+	a.mu.Unlock()
+	if !air || a.opt.keepTasks {
+		return map[string]any{"stopped": false}, nil
+	}
+	if err := a.update(p.SessionID, map[string]any{"sessionUpdate": bgtask.KindState, "asyncTaskId": p.AsyncTaskID, "state": "stopped"}); err != nil {
+		return nil, err
+	}
+	return map[string]any{"stopped": true}, nil
 }

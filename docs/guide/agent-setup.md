@@ -224,7 +224,7 @@ A `decision-model` step runs on no harness: looprail calls the decision model's 
 
 ## When a harness compacts
 
-A [harness](glossary.md#harness) compacts a long session's conversation by itself. looprail asks for no compaction and sets nothing, and a read-only session, such as the [operator](operator.md#its-sessions)'s, goes on through one. Each compaction is a `looprail: compaction ...` line in the step's log, or in the operator's `harness.log`.
+A [harness](glossary.md#harness) compacts a long session's conversation by itself. looprail asks for no compaction and sets nothing, and a read-only session, such as the [operator](operator.md#its-sessions)'s, goes on through one. Each compaction is a `looprail: compaction ...` line in the step's log, or in the operator's `harness.log`. A harness that sends a compaction's figures after its end, as claude-agent-acp does, gets one more line there, `looprail: compaction figures ...`, with them. The operator's turn shows one line for the compaction, which gains the figures when they come.
 
 | Harness | How looprail learns of a compaction | The harness's own setting |
 | ------- | ----------------------------------- | ------------------------- |

@@ -66,8 +66,8 @@ type Spec struct {
 	// context that no compaction the harness reported covers is taken to be
 	// a compaction of its own.
 	// One that sends a compaction's figures after its end, as claude-agent-acp
-	// does, has it heard ended twice, with the same ID: first with no
-	// figures, then with them.
+	// does, has its end heard with no figures, then a report with Update set
+	// and the same ID, which replaces that end.
 	OnCompaction func(Compaction)
 	// OnChange hears what each tool call that changed or read files did,
 	// once it completed.
@@ -217,6 +217,10 @@ type Turn struct {
 	// Refused is the calls the session was refused in the turn, in the order
 	// it asked for them. The agent saw each as a failed call and went on.
 	Refused []Refusal
+	// Abandoned is the background tasks still live when the turn, its last
+	// message Final, went IdleLimit with no update: looprail stopped them, or
+	// tried to, and no later turn waits for them.
+	Abandoned []bgtask.Task
 }
 
 // Refusal is a call the session asked for and may not make.
@@ -598,12 +602,13 @@ func isLimitError(err error) bool {
 // session/prompt ends with end_turn while a background task or an
 // autonomous turn is live, the turn goes on until nothing is, and the last
 // autonomous turn's message is the last message; a wait that goes
-// IdleLimit with no update is a bgtask.IdleError. A permission the session
-// is refused fails that call and lets the agent go on, and the turn's Refused
-// lists them. An agent that asks for more than gateRefusals refused calls ends
-// the turn with a PermissionError. A usage limit is
-// a LimitedError, also when the turn ends with end_turn and its last line is
-// a limit notice.
+// IdleLimit with no update is a bgtask.IdleError, unless the last message is
+// Final: then the tasks still live are stopped, forgotten and in Abandoned.
+// A permission the session is refused fails that call and lets the agent go
+// on, and the turn's Refused lists them. An agent that asks for more than
+// gateRefusals refused calls ends the turn with a PermissionError. A usage
+// limit is a LimitedError, also when the turn ends with end_turn and its last
+// line is a limit notice.
 func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -613,10 +618,12 @@ func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
 		return s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
 	})
 	s.client.tasks.PromptEnded()
+	var abandoned []bgtask.Task
 	if err == nil && resp.StopReason == acp.StopReasonEndTurn && context.Cause(ctx) == nil && !isLimitText(s.client.lastText()) {
-		err = s.waitTasks(ctx)
+		abandoned, err = s.waitTasks(ctx)
 	}
 	turn := s.client.end()
+	turn.Abandoned = abandoned
 	if resp.Usage != nil {
 		turn.Usage = Usage{
 			InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, TotalTokens: resp.Usage.TotalTokens,
@@ -1034,9 +1041,14 @@ func (c *client) SessionUpdate(_ context.Context, n acp.SessionNotification) err
 }
 
 // compacted passes on a compaction the harness reported: to the log and to
-// onCompaction.
+// onCompaction. The log is append-only, so an update is a figures line of
+// its own after the end it updates.
 func (c *client) compacted(cp Compaction) {
-	fmt.Fprintf(c.log, "looprail: %s\n", cp.Line())
+	line := cp.Line()
+	if cp.Update {
+		line = cp.FiguresLine()
+	}
+	fmt.Fprintf(c.log, "looprail: %s\n", line)
 	if c.onCompaction != nil {
 		c.onCompaction(cp)
 	}
@@ -1140,8 +1152,8 @@ func (c *client) compactionCall(id acp.ToolCallId, status acp.ToolCallStatus, ra
 
 // lateFigures records an update of a compaction call that ended with no
 // figures: claude-agent-acp ends it, then sends its figures in an update of
-// their own, with no status. When the update gives figures, the compaction
-// is heard ended again, with them, and with its status, or the one it ended
+// their own, with no status. When the update gives figures, it returns an
+// Update of that end, with them, and with its status, or the one it ended
 // with when the update gives none that ends it. c.mu must be held.
 func (c *client) lateFigures(id acp.ToolCallId, status acp.ToolCallStatus, raw any) []Compaction {
 	if !terminal(status) {
@@ -1152,6 +1164,7 @@ func (c *client) lateFigures(id acp.ToolCallId, status acp.ToolCallStatus, raw a
 		return nil
 	}
 	delete(c.unfigured, id)
+	end.Update = true
 	return []Compaction{end}
 }
 

@@ -211,6 +211,28 @@ func TestWaitFailsWhenIdle(t *testing.T) {
 	}
 }
 
+// TestForgetEndsTheWait forgets a live task, and another that ended and
+// whose autonomous turn is awaited: nothing is live or awaited after, and a
+// wait returns at once, while a task that ended keeps its own state.
+func TestForgetEndsTheWait(t *testing.T) {
+	c := &clock{t: time.Unix(1000, 0)}
+	tr := New(WithClock(c.now), WithGrace(10*time.Second))
+	tr.Apply(Update{Kind: KindSpawned, ID: "b", Description: "sleep 600"})
+	tr.Apply(Update{Kind: KindSpawned, ID: "m", Type: "monitor", Name: "Monitor"})
+	tr.Apply(Update{Kind: KindState, ID: "m", State: "completed"})
+	tr.Forget("b", "m", "unknown")
+	if tr.Busy() || len(tr.Live()) > 0 {
+		t.Fatalf("busy %v, live %+v after Forget", tr.Busy(), tr.Live())
+	}
+	if err := tr.Wait(context.Background(), time.Second); err != nil {
+		t.Fatalf("Wait = %v", err)
+	}
+	tasks := tr.Tasks()
+	if len(tasks) != 2 || tasks[0].State != "stopped" || tasks[1].State != "completed" {
+		t.Errorf("tasks %+v", tasks)
+	}
+}
+
 func TestWaitUnlimitedEndsOnlyWithTheContext(t *testing.T) {
 	tr := New()
 	tr.Apply(Update{Kind: KindSpawned, ID: "b"})

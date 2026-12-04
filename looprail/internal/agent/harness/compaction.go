@@ -23,6 +23,9 @@ const (
 // as it started or as it ended. Trigger, Before and After (in tokens),
 // Duration and Error are what the harness gave, zero when it gave none.
 // Inferred is set for a compaction seen only in the context size falling.
+// Update is set on a report that gives the figures, or a failure's error,
+// of an end already reported without them, with the same ID: a reader
+// replaces that entry with it.
 type Compaction struct {
 	ID       string
 	Status   CompactionStatus
@@ -32,6 +35,7 @@ type Compaction struct {
 	Duration time.Duration
 	Error    string
 	Inferred bool
+	Update   bool
 }
 
 // Line is how every reader shows the compaction, on one line.
@@ -39,7 +43,18 @@ func (c Compaction) Line() string {
 	if c.Inferred {
 		return fmt.Sprintf("compaction seen: the context fell from %d to %d tokens", c.Before, c.After)
 	}
-	line := "compaction " + string(c.Status)
+	return "compaction " + string(c.Status) + c.details()
+}
+
+// FiguresLine is the line of an Update: its figures alone, never read as a
+// second end of the compaction.
+func (c Compaction) FiguresLine() string {
+	return "compaction figures" + c.details()
+}
+
+// details is what Line puts after the status.
+func (c Compaction) details() string {
+	var line string
 	if c.Trigger != "" {
 		line += " (" + c.Trigger + ")"
 	}

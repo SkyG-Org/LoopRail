@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -149,6 +150,63 @@ func TestATaskThatNeverEndsFailsAfterTheIdleLimit(t *testing.T) {
 	}
 	if waiting, _ := w.heard(); len(waiting) != 2 || waiting[0] != "2 background tasks: sleep 600, watch the CI run" || waiting[1] != "" {
 		t.Errorf("waiting %q", waiting)
+	}
+}
+
+// TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit is
+// TestATaskThatNeverEndsFailsAfterTheIdleLimit with a Final reply: the turn
+// has its answer, so it ends with no error at the idle limit, asks the
+// harness to stop both tasks, names them in the log and in Abandoned, and
+// the next prompt does not wait for them, also when the harness stopped
+// neither.
+func TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		flags []string
+		note  string
+	}{
+		{"stopped", nil, "stopped"},
+		{"not stopped", []string{"-keep-tasks"}, "could not stop it: the harness did not stop it"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := &waits{}
+			s, stderr, err := startSpec(t, w.spec(Spec{IdleLimit: 300 * time.Millisecond}), append([]string{"-air",
+				"-before", acptest.Script("spawn:b1:shell:sleep 600", "spawn:b2:monitor:watch the CI run"),
+				"-reply", `Done. {"ok":true}`}, tt.flags...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			began := time.Now()
+			turn, err := s.Prompt(context.Background(), "x")
+			if err != nil {
+				t.Fatalf("err %v", err)
+			}
+			if d := time.Since(began); d < 300*time.Millisecond || d > 10*time.Second {
+				t.Errorf("the turn ended after %v, want the idle limit", d)
+			}
+			if len(turn.Abandoned) != 2 || turn.Abandoned[0].ID != "b1" || turn.Abandoned[1].ID != "b2" {
+				t.Errorf("abandoned %+v", turn.Abandoned)
+			}
+			if !strings.HasSuffix(turn.Text, `Done. {"ok":true}`) {
+				t.Errorf("last message %q", turn.Text)
+			}
+			for _, task := range []string{"sleep 600", "watch the CI run"} {
+				if line := fmt.Sprintf("looprail: abandoned background task %q: %s\n", task, tt.note); !strings.Contains(stderr.String(), line) {
+					t.Errorf("stderr has no %q: %s", line, stderr.String())
+				}
+			}
+			if live := s.client.tasks.Live(); len(live) > 0 {
+				t.Errorf("tasks still live %+v", live)
+			}
+			began = time.Now()
+			turn, err = s.Prompt(context.Background(), "y")
+			if err != nil || len(turn.Abandoned) > 0 {
+				t.Fatalf("the next prompt: abandoned %+v, err %v", turn.Abandoned, err)
+			}
+			if d := time.Since(began); d >= 300*time.Millisecond {
+				t.Errorf("the next prompt took %v, as if it waited for the abandoned tasks", d)
+			}
+		})
 	}
 }
 
