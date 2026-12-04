@@ -495,6 +495,15 @@ window.looprailTrail = (function () {
 
   function path(e) { return chain(e).map(function (c) { return c.label; }).join(' ▸ '); }
 
+  // said is what the index names an item episode e by: its value when the
+  // run cut it short, which looprailTrailNames reads field by field, else
+  // its title.
+  function said(e) {
+    var r = e.item && e.item.raw;
+    if (typeof r !== 'string') return e.title;
+    try { JSON.parse(r); return e.title; } catch (x) { return r; }
+  }
+
   // index is the failures and send-backs of the run grouped as the jump
   // index lists them: a failure under the step that failed, a send-back
   // under the step it sent the run back to, the groups by their first
@@ -518,7 +527,7 @@ window.looprailTrail = (function () {
         by.set(id, g);
         groups.push(g);
       }
-      var item = TN.named(at ? at.title : '');
+      var item = TN.named(at ? said(at) : '');
       g.rows.push({
         id: x.back ? e.id + '~back' : e.id, ep: e.id, back: x.back, t: x.t, lead: x.back ? s.title : '', item: item, run: s.many ? 'r' + s.loop : '',
         tip: x.back ? path(e) + ' sent the run back to ' + e.back.to : path(e) + ' failed'

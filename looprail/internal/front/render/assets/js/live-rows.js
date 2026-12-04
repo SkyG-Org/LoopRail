@@ -18,6 +18,12 @@
 // step that ran more than once shows one group per loop, under the name
 // the server gives it, with how it ended, its items and when it ran: the
 // latest open, the ones before folded, each openable to its steps.
+// An item whose run a gate inside sent back says only ↺ and how often on
+// its row; the stop says once how many items looped back, with a toggle
+// that opens every such item's timelines. A timeline, one per gate, has a
+// line per round: the steps it ran from the one the gate went back to,
+// each with its time and opening its run, when it ran, and what the gate's
+// max_loops still allows. An item's value shows only in its In and out.
 // A for_each stop in a lane of a split sums its items up on its own line
 // instead, .rl-fe-line: a strip of one cell per item in its state, while
 // the run reported a list of at most STRIP items, a count and the toggle
@@ -25,9 +31,9 @@
 // start folded unless an item asks or failed.
 window.LooprailKit.ready(function () {
   'use strict';
-  var L = window.looprailLive, line = window.looprailLine, D = window.looprailDetail, M = window.looprailItems;
+  var L = window.looprailLive, line = window.looprailLine, D = window.looprailDetail, M = window.looprailItems, W = window.looprailLoopback;
   var T = window.looprailTrack, IO = window.looprailIO, Kit = window.LooprailKit, root = document.querySelector('.railhost .line');
-  if (!L || !line || !D || !M || !T || !IO || !Kit || !root) return;
+  if (!L || !line || !D || !M || !W || !T || !IO || !Kit || !root) return;
   var E = Kit.esc, STRIP = 40;
   root.insertAdjacentHTML('afterbegin', '<svg class="rl-tdefs" width="0" height="0" aria-hidden="true">' + Kit.defs('rl-t') + '</svg>');
 
@@ -53,27 +59,66 @@ window.LooprailKit.ready(function () {
     var word = it.notRun ? 'not run' : it.stopped ? 'stopped' : it.retries ? L.says(it.status) + ', try ' + (it.retries + 1) : '';
     var nk = rec.v.name + '[' + it.index + ']';
     return '<div class="rl-r st-' + it.status + '" data-item="' + it.index + '"' + node(nk, rec) + '>' +
-      '<div class="rl-r-main"><span class="rl-r-name" title="' + E(it.raw || it.label) + '">' + E(it.label) + '</span>' + chip(it.status, it.from, it.to, word) +
+      '<div class="rl-r-main"><span class="rl-r-name" title="' + E(it.title || it.label) + '">' + E(it.label) + '</span>' + chip(it.status, it.from, it.to, word) +
       '<span class="rl-r-last">' + E(it.last) + '</span></div>' + IO.button(io, function () { return IO.item(s, rec, it, false, fk); }) + '</div>';
   }
 
-  // loopsSaid says the loops back under prefix, below base, in words.
-  function loopsSaid(l, base) {
-    return l.map(function (x) {
-      var to = x.to ? x.to.name : x.step.onFail.to;
-      return M.human(x.v.name, base) + ' → ' + to + ' ×' + x.n + (x.more ? '+' : '') + (x.max !== null ? ' (max ' + x.max + ')' : '');
-    }).join('; ');
+  // took is how long a run took, or a time that ticks while it runs.
+  function took(from, to) {
+    if (!from) return '';
+    return to ? E(L.elapsed(from, to)) : '<span class="rl-time" data-started="' + E(from) + '"></span>';
+  }
+  function goto(key, loop, cls, inner, tip) {
+    return '<button type="button" class="' + cls + '" data-goto="' + E(key) + '"' + (loop === null || loop === undefined ? '' : ' data-goto-loop="' + E(loop) + '"') + ' title="' + E(tip) + '">' + inner + '</button>';
   }
 
-  function railRow(s, rec, it, kids, depth) {
-    var prefix = M.kid(rec, it.index), xk = 'x|' + prefix + at(rec), open = M.on(xk, false);
-    var io = 'o|' + rec.v.name + '|' + it.index + at(rec), where = T.at(kids, prefix, rec, it), l = M.loops(prefix, rec);
+  // timeline is the rounds of the gate x of M.loops, below base, in the
+  // run rec: the gate and the step it went back to, how often against its
+  // cap and where it sits, then a line per round and what is left.
+  function timeline(x, base, rec) {
+    var to = x.to ? x.to.name : x.step.onFail.to, cap = W.cap(x.max, x.n), ids = line.kids(x.step.parent).map(function (t) { return t.id; });
+    var ahead = !!x.to && ids.indexOf(x.to.id) > ids.indexOf(x.step.id);
+    var path = M.where(x.v.name, base, rec).map(function (p) {
+      return '<span class="rl-tl-cr"' + (p.full ? ' title="' + E(p.full) + '"' : '') + '><b>' + E(p.step) + '</b>' + (p.text ? ' <span class="rl-tl-crl">' + E(p.text) + '</span>' : '') + '</span>';
+    });
+    var h = '<div class="rl-tl" data-gate="' + E(x.v.name) + '"><div class="rl-tl-h"><span class="rl-tl-g"><span class="rl-tl-from">' + E(x.step.name) + '</span><span class="rl-tl-arrow">→</span><span class="rl-tl-to">' + E(to) + '</span></span>' +
+      '<span class="rl-tl-n">sent ' + (ahead ? 'on' : 'back') + ' <b' + (x.more ? ' title="' + E(W.more(x.n)) + '"' : '') + '>' + E(W.times(x.n, x.more)) + '</b> · <span class="rl-tl-cap' + (cap.known ? '' : ' is-vague') + '"' + (cap.hint ? ' title="' + E(cap.hint) + '"' : '') + '>' + E(cap.text) + '</span></span>' +
+      (path.length ? '<span class="rl-tl-where">in ' + path.join('<span class="rl-tl-sep">›</span>') + '</span>' : '') + '</div><ol class="rl-tl-rounds">';
+    if (x.more) h += '<li class="rl-tl-round is-gone"><span class="rl-tl-k">Earlier</span><span>' + E(W.more(x.n)) + '</span></li>';
+    M.timeline(x, rec).forEach(function (r) {
+      var when = r.started ? clock(r.started) + (r.finished ? '–' + clock(r.finished) + ' · ' + took(r.started, r.finished) : ' · ' + took(r.started) + ' so far') : '';
+      var st = r.sent ? 'failed' : r.now ? 'running' : r.finished ? 'passed' : 'pending';
+      h += '<li class="rl-tl-round st-' + st + (r.now ? ' is-now' : '') + '"><span class="rl-tl-k">Round ' + r.n + (r.now ? ' · now' : '') + '</span><span class="rl-tl-steps">' +
+        r.steps.map(function (c, i) {
+          var t = took(c.started, c.finished), word = r.sent && c.key === x.v.name ? r.word : '';
+          return (i ? '<span class="rl-tl-seg" aria-hidden="true"></span>' : '') + goto(c.key, c.loop, 'rl-tl-s st-' + c.status, E(c.name) + (t || word ? ' <small>' + (word ? E(word) + (t ? ' · ' : '') : '') + t + '</small>' : ''), 'Open this run of ' + c.name);
+        }).join('') + (r.sent ? '<span class="rl-tl-back">' + (ahead ? '→ on to ' : '↩ back to ') + E(to) + '</span>' : '') + '</span>' +
+        '<span class="rl-tl-when">' + when + '</span>' + goto(r.key, r.loop, 'rl-tl-open', 'Open round ' + r.n, 'Open the run of ' + r.key.split('/').pop() + ' in round ' + r.n) + '</li>';
+    });
+    var next = cap.known ? cap.left ? 'can be sent back ' + count(cap.left, 'more time') + ' (' + cap.text + ')' : cap.text + ' reached' : x.max === null ? 'no cap: it can be sent back again' : cap.text;
+    h += '<li class="rl-tl-round is-ghost"><span class="rl-tl-k">Next</span><span' + (cap.hint ? ' title="' + E(cap.hint) + '"' : '') + '>' + E(next) + '</span></li>';
+    return h + '</ol></div>';
+  }
+
+  // badge is the ↺ of a row whose run a gate inside sent back, which opens
+  // its timelines under the row.
+  function badge(l, k, open) {
+    var n = 0, more = false;
+    l.forEach(function (x) { n += x.n; more = more || x.more; });
+    var tip = 'Sent back ' + count(n, 'time') + (more ? ' or more' : '') + ' by ' + count(l.length, 'gate') + ' inside. ' + (open ? 'Hide' : 'Show') + ' the rounds.';
+    return tog(k, open, 'rl-r-loop', '↺ ' + E(W.times(n, more).slice(1)), ' title="' + E(tip) + '"');
+  }
+
+  function railRow(s, rec, it, kids, depth, l, all) {
+    var prefix = M.kid(rec, it.index), xk = 'x|' + prefix + at(rec), open = M.on(xk, false), tk = 't|' + prefix + at(rec), tl = l.length > 0 && M.on(tk, all);
+    var io = 'o|' + rec.v.name + '|' + it.index + at(rec), where = T.at(kids, prefix, rec, it);
     var nk = rec.v.name + '[' + it.index + ']';
     var h = '<div class="rl-r is-rail st-' + it.status + (open ? ' is-open' : '') + '" data-item="' + it.index + '"' + node(nk, rec) + '>' +
-      tog(xk, open, 'rl-r-lab', '<span class="rl-caret" aria-hidden="true"></span><span class="rl-r-name" title="' + E(it.raw || it.label) + '">' + E(it.label) + '</span>', ' title="Open its own line"') +
+      tog(xk, open, 'rl-r-lab', '<span class="rl-caret" aria-hidden="true"></span><span class="rl-r-name" title="' + E(it.title || it.label) + '">' + E(it.label) + '</span>', ' title="Open its own line"') +
       '<span class="rl-r-trk">' + T.track(kids, prefix, rec) + '</span><span class="rl-r-side"><span class="rl-r-at">' + E(where.text) + '</span>' +
-      (l.length ? '<span class="rl-r-loop" title="' + E(loopsSaid(l, prefix)) + '">↺ ' + E(loopsSaid(l, prefix)) + '</span>' : '') +
+      (l.length ? badge(l, tk, tl) : '') +
       chip(it.status, it.from, it.to, it.notRun ? 'not run' : '') + IO.button(io, function () { return IO.item(s, rec, it, true, ''); }) + '</span></div>';
+    if (tl) h += more(nk, rec, ' rl-tls') + l.map(function (x) { return timeline(x, prefix, rec); }).join('') + '</div>';
     if (open) h += more(nk, rec, ' rl-nest') + nested(kids, prefix, rec, depth + 1) + '</div>';
     return h;
   }
@@ -85,10 +130,11 @@ window.LooprailKit.ready(function () {
       var name = prefix + c.name, cr = M.pick(L.step(name), rec), st = M.state(cr, name);
       var io = 'io|' + name + at(rec), note = [];
       if (cr && cr.cur && cr.v.loops > 1 && L.again(cr.v)) note.push('run ' + cr.v.loops);
-      if (c.onFail && cr) { var b = M.backs(cr.v, rec); if (b.n) note.push('sent back ×' + b.n + (b.more ? '+' : '')); }
+      var tip = '';
+      if (c.onFail && cr) { var b = M.backs(cr.v, rec); if (b.n) note.push('sent back ' + W.times(b.n, b.more)); if (b.more) tip = W.more(b.n); }
       var h = '<div class="rl-ns st-' + st + '"' + node(name, cr) + '><div class="rl-ns-main">' + Kit.mini(c.kind, 26) + '<span class="rl-r-name">' + E(c.name) + '</span>' + pill(c.kind) +
         (c.forEach ? '<span class="rl-tag">for_each</span>' : '') + (cr && (cr.started || st !== 'pending') ? chip(st, cr.started, cr.finished) : '') +
-        (note.length ? '<span class="rl-ns-note">' + E(note.join(' · ')) + '</span>' : '') + '</div>' + IO.button(io, function () { return IO.step(c, name, cr); }) + '</div>';
+        (note.length ? '<span class="rl-ns-note"' + (tip ? ' title="' + E(tip) + '"' : '') + '>' + E(note.join(' · ')) + '</span>' : '') + '</div>' + IO.button(io, function () { return IO.step(c, name, cr); }) + '</div>';
       if (c.forEach) h += block(c, name, depth, rec);
       else if (c.kind === 'looprail') {
         var inner = line.kids(c.id), sk = 'x|' + name + '/' + at(rec), sub = M.on(sk, false), rs = cr ? M.rounds(cr.v) : [];
@@ -127,14 +173,16 @@ window.LooprailKit.ready(function () {
 
   // railRows lists the rows of a looprail step's items, and under them the
   // fold of those that passed, which shows them in their places when open.
-  function railRows(rec, items, key, s, depth) {
+  // by holds the gates inside each item that sent its run back, and all
+  // whether the stop opens their timelines.
+  function railRows(rec, items, key, s, depth, by, all) {
     var kids = line.kids(s.id), lay = M.layout(items, true), shown = lay.first, h = '';
     lay.folds.forEach(function (g) {
       var open = M.on('g|' + key + '|' + g.group, false);
       if (open) shown = items;
       h += fold(g, key, rec, open);
     });
-    return shown.map(function (it) { return railRow(s, rec, it, kids, depth); }).join('') + h;
+    return shown.map(function (it) { return railRow(s, rec, it, kids, depth, by[it.index] || [], all); }).join('') + h;
   }
 
   // clock is the time of day t says, as 10:34.
@@ -194,7 +242,7 @@ window.LooprailKit.ready(function () {
       return empty ? '<div class="rl-fe is-empty"><p class="rl-fe-sum">No items: its list was empty.</p></div>' : '';
     }
     var items = idx.map(function (i) { return M.item(rec, i, rail); }), n = M.tally(items), total = rec.labels ? rec.labels.length : null;
-    var l = rail ? M.loops((rec.base || name) + '[', rec) : [];
+    var b = rec.base || name, l = rail ? M.loops(b + '[', rec) : [], by = M.byItem(l, b), all = M.on('T|' + key, false);
     var head = (n.passed || 0) + (total !== null ? ' of ' + total : '') + ' passed', more = '';
     [['running', 'running'], ['asking', 'need input'], ['failed', 'failed'], ['stopped', 'stopped'], ['skipped', 'skipped'], ['notrun', 'did not run']].forEach(function (g) { if (n[g[0]]) more += ' · ' + n[g[0]] + ' ' + g[1]; });
     if (n.pending && total !== null) more += ' · ' + n.pending + ' waiting';
@@ -208,14 +256,17 @@ window.LooprailKit.ready(function () {
       lane.line = (rec.labels && rec.labels.length <= STRIP ? strip(items, words) : '') + '<span class="rl-fe-n" title="' + E(words) + '">' + E(cnt) + '</span>' +
         tog(rk, open, 'btn rl-fe-tog', open ? 'Hide rows' : 'Rows');
     } else body += '<div class="rl-fe-head"><p class="rl-fe-sum"><b>' + head + '</b>' + more + '</p>' + tog(rk, open, 'btn rl-fe-tog', open ? 'Hide rows' : 'Show ' + count(items.length, 'row')) + '</div>';
+    // The stop says how many items looped back, once: what and how is on
+    // each item's row, in its timelines. A loop back in no item is
+    // counted, and its timeline opens here.
     if (l.length) {
-      var by = {};
-      var b = rec.base || name;
-      l.forEach(function (x) { var m = /^(\d+)\]\//.exec(x.v.name.slice(b.length + 1)); if (m) (by[m[1]] = by[m[1]] || []).push(x); });
-      var said = Object.keys(by).map(function (i) { return '<b>' + E(M.item(rec, +i, rail).label) + '</b> (' + E(loopsSaid(by[i], b + '[' + i + ']/')) + ')'; });
-      body += '<p class="rl-fe-loop">↺ ' + count(said.length, 'item') + ' looped back inside: ' + said.join(', ') + '</p>';
+      var looped = Object.keys(by.items).length, other = by.other.length;
+      body += '<div class="rl-fe-loop"><span class="rl-fe-loop-t"><span class="rl-fe-loop-i" aria-hidden="true">↺</span> ' + (looped ? '<b>' + count(looped, 'item') + '</b> looped back inside' : '') +
+        (other ? (looped ? ' · ' : '') + count(other, 'gate') + ' sent the run back' : '') + '</span>' +
+        (open || other ? tog('T|' + key, all, 'btn rl-fe-tog', (all ? 'Hide' : 'Show') + ' timelines', ' data-forget="' + E('t|' + b + '[') + '"') : '') + '</div>';
+      if (all && other) body += '<div class="rl-tls">' + by.other.map(function (x) { return timeline(x, b, rec); }).join('') + '</div>';
     }
-    if (open) body += '<div class="rl-fe-rows">' + (rail ? railRows(rec, items, key, s, depth) : plainRows(rec, items, key, s)) + '</div>';
+    if (open) body += '<div class="rl-fe-rows">' + (rail ? railRows(rec, items, key, s, depth, by.items, all) : plainRows(rec, items, key, s)) + '</div>';
     // A lane's stop with its rows folded and nothing to say has nothing
     // under its line.
     return body ? h + body + '</div>' : '';
@@ -302,9 +353,18 @@ window.LooprailKit.ready(function () {
     var t = /** @type {HTMLElement} */ (e.target), b = /** @type {HTMLElement} */ (t.closest && t.closest('.railhost .line [data-tog]'));
     if (!b) return;
     e.stopPropagation();
+    // The stop's toggle of the timelines sets every row's.
+    if (b.dataset.forget) M.forget(b.dataset.forget);
     M.flip(b.dataset.tog, b.dataset.on === '1');
     document.dispatchEvent(new Event('looprail-rows'));
   }, true);
+  // A step or a round of a timeline opens that run of its step.
+  root.addEventListener('click', function (e) {
+    var t = /** @type {HTMLElement} */ (e.target), b = /** @type {HTMLElement} */ (t.closest && t.closest('[data-goto]')), N = window.looprailNodes;
+    if (!b || !N) return;
+    var loop = b.dataset.gotoLoop === undefined ? null : +b.dataset.gotoLoop;
+    if (!N.open(b.dataset.goto, loop, 'detail') && loop !== null) N.open(b.dataset.goto, null, 'detail');
+  });
   document.addEventListener('input', function (e) {
     var f = /** @type {HTMLInputElement} */ (e.target);
     if (!f.dataset || !f.dataset.filter || !root.contains(f)) return;

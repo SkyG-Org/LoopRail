@@ -59,7 +59,9 @@ On `run --web` and `status --web` the Line also shows the run.
 - A gate that sent the run back says once why and where to, and how often. Its `on_fail` path is drawn solid and marked taken, and a path never used is faint.
 - A stop that ran again has a switch of its runs, each by the engine's number for it. An earlier run shows its items, rows and log as they ended.
 - The server keeps a stop's first run and its latest five, and the switch says how many it dropped. A run a send-back cut short while it ran is not kept, and the stop says so. A run that never started, as one that waited for a slot or was skipped, is not shown.
-- A loop back inside an item's run shows on its track as an arc with a count, and on the row and the stop above it, naming the item.
+- A loop back inside an item's run shows on its track as an arc with a count, and on its row as `↺` and how often. The stop above says once how many items looped back, with Show timelines.
+- The `↺` of a row, or Show timelines for every row, opens a timeline per gate that sent the run back. It says the gate, the step it went back to and where the gate sits. It says how often against the gate's `max_loops`: `max 2`, `no cap`, or `cap not reported` for a looprail drawn from the run's design. Each round lists its steps with their times and when it ran, and a step or Open round opens that run. A `+` after a count means earlier runs are no longer kept, so it is at least that many.
+- An item is named by a short id or title from its value, as `#863 follow-ups`, even when the run cut the value short, with the whole title on hover. An item with no value of its own takes the first title on the items inside its run. The value itself shows only in In and out.
 
 ## Margin notes
 
