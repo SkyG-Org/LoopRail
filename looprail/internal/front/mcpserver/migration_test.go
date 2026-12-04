@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -20,6 +21,12 @@ func (h *aliasHarness) call(name string, args map[string]any) (string, bool) {
 		h.t.Fatal(err)
 	}
 	var b strings.Builder
+	// A status answer's data, which this client gets as structured content
+	// alone.
+	if res.StructuredContent != nil {
+		data, _ := json.Marshal(res.StructuredContent)
+		b.Write(data)
+	}
 	for _, c := range res.Content {
 		if tc, ok := c.(*mcp.TextContent); ok {
 			b.WriteString(tc.Text)

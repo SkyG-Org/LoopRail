@@ -275,34 +275,42 @@ func (a *aliases) handler(al alias) mcp.ToolHandler {
 	}
 }
 
+// call answers as start_looprail or resume_looprail would, structured
+// content included, which marks it as a status answer for extConn.
 func (a *aliases) call(ctx context.Context, req *mcp.CallToolRequest, al alias, raw json.RawMessage) (*mcp.CallToolResult, error) {
+	res, out, err := a.run(ctx, req, al, raw)
+	if res != nil && out != nil {
+		res.StructuredContent = out
+	}
+	return res, err
+}
+
+func (a *aliases) run(ctx context.Context, req *mcp.CallToolRequest, al alias, raw json.RawMessage) (*mcp.CallToolResult, *StatusOutput, error) {
 	args := map[string]any{}
 	if len(raw) > 0 && string(raw) != "null" {
 		if err := json.Unmarshal(raw, &args); err != nil {
-			return nil, fmt.Errorf("the arguments are not a JSON object: %w", err)
+			return nil, nil, fmt.Errorf("the arguments are not a JSON object: %w", err)
 		}
 	}
 	id, resume := args["run_id"]
 	if !resume {
-		res, _, err := a.h.start(ctx, req, startIn{File: al.file, Inputs: args})
-		return res, err
+		return a.h.start(ctx, req, startIn{File: al.file, Inputs: args})
 	}
 	runID, ok := id.(string)
 	if !ok || runID == "" {
-		return nil, errors.New("run_id is the id of a run, as a string")
+		return nil, nil, errors.New("run_id is the id of a run, as a string")
 	}
 	if len(args) > 1 {
-		return nil, errors.New("run_id resumes a run with the inputs it started with; leave the inputs out")
+		return nil, nil, errors.New("run_id resumes a run with the inputs it started with; leave the inputs out")
 	}
 	all, err := a.h.o.Supervisor.Status(ctx, runID, 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if st := all[0]; filepath.Clean(st.File) != filepath.Clean(al.file) {
-		return nil, fmt.Errorf("run %s is a run of %s, not of %s; resume it with %s or resume_looprail", runID, runOf(st), al.looprail, aliasHint(st))
+		return nil, nil, fmt.Errorf("run %s is a run of %s, not of %s; resume it with %s or resume_looprail", runID, runOf(st), al.looprail, aliasHint(st))
 	}
-	res, _, err := a.h.resume(ctx, nil, resumeIn{RunID: runID})
-	return res, err
+	return a.h.resume(ctx, nil, resumeIn{RunID: runID})
 }
 
 func runOf(st supervisor.Status) string {

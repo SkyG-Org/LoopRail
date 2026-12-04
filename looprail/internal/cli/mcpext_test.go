@@ -179,12 +179,18 @@ func (c *rawMCP) tool(name string, args any, out any) {
 		Content []struct {
 			Text string `json:"text"`
 		} `json:"content"`
+		Structured json.RawMessage `json:"structuredContent"`
 	}
 	c.ok("tools/call", string(b), &res)
 	if res.IsError {
 		c.t.Fatalf("%s: %+v", name, res)
 	}
 	if out == nil {
+		return
+	}
+	// A status answer's data, which a client that takes structured content
+	// gets there alone.
+	if len(res.Structured) > 0 && json.Unmarshal([]byte(runData(string(res.Structured))), out) == nil {
 		return
 	}
 	for i := len(res.Content) - 1; i >= 0; i-- {
@@ -257,11 +263,16 @@ func TestMCPTasksFollowARunThatAsks(t *testing.T) {
 
 	c.tool("provide_looprail_input", map[string]any{"run_id": st.ID, "text": "yes"}, nil)
 	var res struct {
-		Meta map[string]map[string]string `json:"_meta"`
+		Meta       map[string]map[string]string  `json:"_meta"`
+		Content    []struct{ Type, Text string } `json:"content"`
+		Structured map[string]any                `json:"structuredContent"`
 	}
 	c.ok("tasks/result", `{"taskId":"`+st.ID+`"}`, &res)
 	if res.Meta["io.modelcontextprotocol/related-task"]["taskId"] != st.ID {
 		t.Errorf("tasks/result %+v", res)
+	}
+	if res.Structured != nil || jsonBlocks(res.Content) != 1 || !strings.HasPrefix(res.Content[0].Text, "{") {
+		t.Errorf("tasks/result does not carry its data once: %+v", res)
 	}
 	c.waitStatus(st.ID, "completed")
 	if got := c.statuses(st.ID); !slices.Equal(got, []string{"working", "input_required", "working", "completed"}) {
@@ -474,42 +485,51 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 	})
 }
 
-// Claude Code shows every block as it is, and only structuredContent when
-// an answer has it: unless it declares the App UI extension, it gets no JSON
-// copy, no structured content and no output schema. A status answer is data,
-// so its first block is that JSON for every client. A client that asks for
-// a protocol from before structured content gets no structured content.
-func TestMCPClaudeCodeGetsNoJSONCopy(t *testing.T) {
+// A status answer carries its data once for each client: a client that
+// asks for a protocol from before structured content, Claude Code, which
+// shows only structuredContent when an answer has it, and pi, which shows
+// only the content, get it as the first text block, with no structured
+// content and no output schema; with the App UI extension, whose App reads
+// that block, a client gets both; any other client gets the structured
+// content alone. Claude Code and pi show every block as it is: unless they
+// declare the App UI extension, they get no JSON copy of another answer's
+// text, even when that text names structuredContent.
+func TestMCPStatusDataComesOnce(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
-	writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
+	writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"good\"\ndescription = \"Quotes \\\"structuredContent\\\".\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
 	ui := `{"extensions":{"` + mcpserver.UIExtension + `":{"mimeTypes":["` + mcpserver.AppMIMEType + `"]}}}`
+	status := []string{"get_looprail_status", mcpserver.AliasName("good")}
 	for _, tc := range []struct {
-		client, caps, protocol string
-		json, structured       bool
+		client, caps, protocol       string
+		copies, dataText, structured bool
 	}{
-		{"claude-code", `{}`, "2025-11-25", false, false},
-		{"claude-code", ui, "2025-11-25", true, true},
-		{"raw", `{}`, "2025-11-25", true, true},
-		{"raw", `{}`, "2025-03-26", true, false},
+		{"claude-code", `{}`, "2025-11-25", false, true, false},
+		{"claude-code", ui, "2025-11-25", true, true, true},
+		{"pi", `{}`, "2025-11-25", false, true, false},
+		{"raw", `{}`, "2025-11-25", true, false, true},
+		{"raw", `{}`, "2025-03-26", true, true, false},
 	} {
 		c, _ := startRawMCPOn(t, project, tc.caps, tc.client, tc.protocol)
-		for _, tool := range []string{"list_looprails", "get_looprail_capacity", "get_looprail_status"} {
+		for _, tool := range append([]string{"list_looprails", "get_looprail_capacity"}, status...) {
 			var res struct {
 				Content    []struct{ Type, Text string } `json:"content"`
 				Structured map[string]any                `json:"structuredContent"`
 			}
 			c.ok("tools/call", `{"name":"`+tool+`","arguments":{}}`, &res)
-			hasJSON := false
-			for _, block := range res.Content {
-				hasJSON = hasJSON || strings.HasPrefix(strings.TrimSpace(block.Text), "{")
+			blocks := jsonBlocks(res.Content)
+			if !slices.Contains(status, tool) {
+				if (blocks == 1) != tc.copies || res.Structured != nil {
+					t.Errorf("%s %s %s %s: %d JSON blocks, structured %v: %+v", tc.client, tc.caps, tc.protocol, tool, blocks, res.Structured, res.Content)
+				}
+				continue
 			}
 			data := len(res.Content) > 0 && strings.HasPrefix(res.Content[0].Text, "{")
-			if tool == "get_looprail_status" && !data || tool != "get_looprail_status" && (hasJSON != tc.json || data) {
-				t.Errorf("%s %s %s: JSON block %v, want %v: %+v", tc.client, tc.caps, tool, hasJSON, tc.json, res.Content)
+			if data != tc.dataText || blocks != map[bool]int{true: 1}[tc.dataText] {
+				t.Errorf("%s %s %s %s: %d JSON blocks, want the data as text %v: %+v", tc.client, tc.caps, tc.protocol, tool, blocks, tc.dataText, res.Content)
 			}
-			if got := res.Structured != nil; tool == "get_looprail_status" && got != tc.structured {
-				t.Errorf("%s %s %s: structured content %v, want %v", tc.client, tc.caps, tc.protocol, res.Structured, tc.structured)
+			if (res.Structured != nil) != tc.structured {
+				t.Errorf("%s %s %s %s: structured content %v, want %v", tc.client, tc.caps, tc.protocol, tool, res.Structured, tc.structured)
 			}
 		}
 		var tools struct{ Tools []map[string]any }
@@ -520,6 +540,16 @@ func TestMCPClaudeCodeGetsNoJSONCopy(t *testing.T) {
 			}
 		}
 	}
+}
+
+func jsonBlocks(content []struct{ Type, Text string }) int {
+	n := 0
+	for _, block := range content {
+		if strings.HasPrefix(strings.TrimSpace(block.Text), "{") {
+			n++
+		}
+	}
+	return n
 }
 
 // otherProcessRun is a run another process runs in the shared runs folder,
