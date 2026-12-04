@@ -1,5 +1,6 @@
 // Command looprail-gen writes looprail's spec pages in docs/LRPS,
-// looprail.schema.json, the reference pages in docs/reference, for the MCP
+// looprail.schema.json, looprail-std.schema.json for the --std protocol's
+// lines, the reference pages in docs/reference, for the MCP
 // tools, the --std protocol and telemetry, and docs/looprail.html from the
 // code. It removes any other file of those two folders. With -pages it
 // writes only docs/looprail.html, which Git ignores: the site's Nix build
@@ -18,6 +19,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/guidedoc"
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
 
 const dir = "."
@@ -66,7 +68,11 @@ func generate() (map[string][]byte, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	files := map[string][]byte{specdoc.SchemaFile: schema}
+	std, err := events.JSONSchema()
+	if err != nil {
+		return nil, nil, err
+	}
+	files := map[string][]byte{specdoc.SchemaFile: schema, events.SchemaFile: std}
 	for _, p := range spec {
 		files[filepath.Join(specdoc.Dir, p.Path)] = p.Text
 	}

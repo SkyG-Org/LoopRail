@@ -22,6 +22,10 @@ path = "looprail/looprail.schema.json"
 source = "looprail/internal/spec/ and looprail/internal/docgen/specdoc/"
 
 [[generated]]
+path = "looprail/looprail-std.schema.json"
+source = "the types, field docs and summaries in looprail/internal/front/events/, built by its schema.go"
+
+[[generated]]
 path = "docs/looprail.html"
 source = "the docs it is built from, the page_sources in nix/dev/go-packages.toml (Git ignores this page)"
 

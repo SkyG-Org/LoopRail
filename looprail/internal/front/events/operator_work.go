@@ -71,7 +71,11 @@ func init() {
 		"running": {Type: "array", What: "Every turn the operator takes now, oldest first, each with the fields of current: one taken from a queue that waits for the operator's slot has no started. Absent when it takes none."},
 		"queue":   {Type: "array", What: "The turns waiting for the operator, oldest first, each with the fields of current but started and dir. Absent when none waits."},
 	}
-	maps.Copy(fields, turnDocs("current"))
+	// The turns of running and queue hold the fields of current. The pages
+	// list current's alone, and the JSON Schema describes all three.
+	for _, list := range []string{"current", "running", "queue"} {
+		maps.Copy(fields, turnDocs(list))
+	}
 	register(entry{
 		order: 62, name: "operator_work", direction: DirEvent,
 		summary: "Only a run with an operator: each time one of the operator's running turns or its queue changes.",
