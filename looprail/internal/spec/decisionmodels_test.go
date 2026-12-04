@@ -187,6 +187,38 @@ func TestDecisionModelLookup(t *testing.T) {
 	}
 }
 
+func TestSetPinsADecisionModel(t *testing.T) {
+	second := "\n[[decision-models.triage.llm]]\nprovider = \"google\"\nmodel = \"gemini-decision-1\"\n"
+	text := dmTop + dmFile + second + dmRun
+	child := dmChild + dmRow + second
+	f := loadDecisionModels(t, text, map[string]string{"c.toml": child})
+	if err := f.ApplySets(Sets{"@triage": {LLM: new(1)}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []*Step{f.Step("d"), f.Step("c").Child.Step("d")} {
+		if m := s.DecisionModel.Model; !slices.Equal(m.Rows(), []int{1}) || !slices.Equal(s.DecisionLimitKeys(), []string{"decision-model.google"}) {
+			t.Errorf("%s: rows %v, keys %v", s.Field, m.Rows(), s.DecisionLimitKeys())
+		}
+	}
+	for _, tt := range []struct {
+		set  AgentSet
+		want string
+	}{
+		{AgentSet{LLM: new(2)}, "--set @triage: llm=2, but the decision model has 2 llm rows, from 0 to 1"},
+		{AgentSet{Model: new("x")}, "--set @triage: a decision model takes only llm=<index>"},
+		{AgentSet{LLM: new(0), Config: map[string]string{"a": "b"}}, "a decision model takes only llm=<index>"},
+	} {
+		f := loadDecisionModels(t, text, map[string]string{"c.toml": child})
+		if err := f.ApplySets(Sets{"@triage": tt.set}); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%+v: %v, want %q", tt.set, err, tt.want)
+		}
+	}
+	f = loadDecisionModels(t, text, map[string]string{"c.toml": child})
+	if err := f.ApplySets(Sets{"@nosuch": {LLM: new(0)}}); err == nil || !strings.Contains(err.Error(), `no named agent is named "nosuch"; the looprail has none; the decision models are triage`) {
+		t.Errorf("unknown name: %v", err)
+	}
+}
+
 func TestDecisionLLMBackend(t *testing.T) {
 	text := dmTop + dmUses + dmYesNo + dmLocalRow + dmLocal + dmRow + "endpoint = \"https://example.com/v1/systemone\"\n" +
 		"\n[[decision-models.triage.llm]]\nprovider = \"google\"\nmodel = \"gemini-decision-1\"\n"

@@ -13,7 +13,8 @@ import (
 
 func keyMsg(k string) tea.KeyMsg {
 	named := map[string]tea.KeyType{"enter": tea.KeyEnter, "esc": tea.KeyEsc, "backspace": tea.KeyBackspace,
-		"up": tea.KeyUp, "down": tea.KeyDown, "space": tea.KeySpace}
+		"up": tea.KeyUp, "down": tea.KeyDown, "space": tea.KeySpace, "tab": tea.KeyTab, "shift+tab": tea.KeyShiftTab,
+		"left": tea.KeyLeft, "right": tea.KeyRight, "ctrl+s": tea.KeyCtrlS, "ctrl+o": tea.KeyCtrlO, "ctrl+u": tea.KeyCtrlU}
 	if t, ok := named[k]; ok {
 		return tea.KeyMsg{Type: t}
 	}

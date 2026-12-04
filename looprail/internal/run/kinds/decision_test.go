@@ -237,6 +237,31 @@ func TestDecisionModelFailover(t *testing.T) {
 	}
 }
 
+// pinned runs decision-model steps with their decision model pinned to row,
+// as --set @<name> llm=<row> does.
+type pinned struct {
+	slotSpy
+	row int
+}
+
+func (p *pinned) Run(ctx context.Context, t *engine.Task) engine.Result {
+	t.Step.DecisionModel.Model.Pin = &p.row
+	return p.slotSpy.Run(ctx, t)
+}
+
+// A pinned row is the only one asked: the rows before it are never called.
+func TestDecisionModelPinnedRow(t *testing.T) {
+	first := fakeFor(t, "typesafe", "")
+	second := fakeFor(t, "openrouter", "")
+	p := &pinned{row: 1}
+	runners := Runners()
+	runners[spec.KindDecisionModel] = p
+	r := runLooprailWith(t, triageSteps+row("typesafe", "jev-1.14.0", first.URL)+row("openrouter", "typesafe/jev-1.14", second.URL), nil, nil, runners)
+	if r.code != 0 || len(first.Calls()) != 0 || len(second.Calls()) != 1 || !reflect.DeepEqual(p.keys, []string{"decision-model.openrouter"}) {
+		t.Errorf("exit %d, rows called %d and %d times, slots %v\n%s", r.code, len(first.Calls()), len(second.Calls()), p.keys, r.output)
+	}
+}
+
 // Every row failing fails the step, naming each row, and a key a provider
 // echoes in its error is hidden.
 func TestDecisionModelEveryRowFails(t *testing.T) {
