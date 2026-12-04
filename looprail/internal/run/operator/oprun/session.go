@@ -178,8 +178,17 @@ func (o *Operator) open(ctx context.Context) (*session, error) {
 			s.used, s.size = used, size
 			t := s.cur
 			s.mu.Unlock()
-			if t != nil && t.tokens > 0 && used > t.tokens {
-				t.cancel(errTurnTokens)
+			if t == nil || t.tokens <= 0 {
+				return
+			}
+			// What the turn journalled so far says whether it concluded. The
+			// turn is checked while it is still current, so its marker is
+			// never written once it ended.
+			t.read()
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.cur == t {
+				t.context(used, size)
 			}
 		},
 		OnCompaction: s.compacted,
@@ -208,6 +217,14 @@ func (s *session) close() {
 func (s *session) closeLog() {
 	s.stderr.Close()
 	s.log.Close()
+}
+
+// window is the size of the session's window as the harness last reported
+// it, 0 when it reported none.
+func (s *session) window() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.size
 }
 
 // spent says why the session is to be replaced once its turn ended, empty

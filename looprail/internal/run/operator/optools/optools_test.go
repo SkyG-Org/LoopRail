@@ -1,7 +1,9 @@
 package optools
 
 import (
+	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,7 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/scripting"
@@ -571,7 +576,7 @@ func TestProposeValueChecksTheValueAgainstTheQuestion(t *testing.T) {
 
 func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {
 	f := newFixture(t)
-	gitInit(t, f.project)
+	worktrees(t, f)
 	writeFile(t, filepath.Join(f.project, "src", "main.go"), "package main\n\nfunc main() { panic(1) }\n")
 	operatorDir := filepath.Join(f.runDir, operator.Dir)
 	before := tree(t, filepath.Dir(f.project), operatorDir)
@@ -600,6 +605,16 @@ func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {
 		{"request_access", map[string]any{"what": "w"}},
 		{"respond", map[string]any{"what_happened": "w", "likely_cause": "c", "how_sure": "low"}},
 		{"give_up", map[string]any{"looked_at": []string{"l"}}},
+	}
+	for _, wt := range []string{".worktrees/t", "../wt"} {
+		calls = append(calls, []struct {
+			name string
+			args any
+		}{
+			{"repo.list", map[string]any{"worktree": wt}}, {"repo.read", map[string]any{"worktree": wt, "path": "src/main.go"}},
+			{"repo.git_status", map[string]any{"worktree": wt}}, {"repo.git_log", map[string]any{"worktree": wt}},
+			{"repo.git_diff", map[string]any{"worktree": wt}}, {"repo.git_diff", map[string]any{"worktree": wt, "from": "main", "to": "HEAD"}},
+		}...)
 	}
 	for _, call := range calls {
 		c.try(call.name, call.args)
@@ -653,5 +668,399 @@ func TestAToolJournalsToItsSessionsTurn(t *testing.T) {
 	}
 	if entries := journal(t, f.runDir, other); len(entries) != 0 {
 		t.Errorf("the other session's turn journalled %+v", entries)
+	}
+}
+
+// toolCalls are, for each tool, the arguments of a call with its defaults
+// and of one with its largest page, on the large fixture. reads says the
+// call must succeed.
+var toolCalls = map[string]struct {
+	defaults, most []map[string]any
+	reads          bool
+}{
+	"run.status":          {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},
+	"run.events":          {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},
+	"run.question":        {defaults: []map[string]any{nil}, reads: true},
+	"run.capacity":        {defaults: []map[string]any{nil}, reads: true},
+	"run.inputs":          {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},
+	"run.outputs":         {defaults: []map[string]any{{"step": bigStep}, {"step": eachStep}}, most: []map[string]any{{"step": bigStep, "limit": 200}, {"step": eachStep, "limit": 200}}, reads: true},
+	"run.file":            {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 500}}, reads: true},
+	"run.brief":           {defaults: []map[string]any{{"step": "code"}}, most: []map[string]any{{"step": "code", "max": 500}}, reads: true},
+	"log.read":            {defaults: []map[string]any{{"step": noisyStep}}, most: []map[string]any{{"step": noisyStep, "max": 500}}, reads: true},
+	"log.search":          {defaults: []map[string]any{{"pattern": "noise"}}, most: []map[string]any{{"pattern": "noise", "max": 200}}, reads: true},
+	"log.summary":         {defaults: []map[string]any{{"step": "code"}}, reads: true},
+	"log.fix":             {defaults: []map[string]any{{"n": 1}}, most: []map[string]any{{"n": 1, "max": 500}}, reads: true},
+	"repo.list":           {defaults: []map[string]any{nil, {"path": manyDir}}, most: []map[string]any{{"path": manyDir, "limit": 200}}, reads: true},
+	"repo.read":           {defaults: []map[string]any{{"path": bigFile}}, most: []map[string]any{{"path": bigFile, "to": 500}}, reads: true},
+	"repo.git_status":     {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 500}}, reads: true},
+	"repo.git_log":        {defaults: []map[string]any{nil}, most: []map[string]any{{"n": 200}}, reads: true},
+	"repo.git_diff":       {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 500}}, reads: true},
+	"session.transcript":  {defaults: []map[string]any{{"step": noisyStep}}, most: []map[string]any{{"step": noisyStep, "max": 500}}, reads: true},
+	"notes.read":          {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},
+	"notes.write":         {defaults: []map[string]any{{"text": "x"}}},
+	"notes.title":         {defaults: []map[string]any{{"title": "x"}}},
+	"script.write":        {defaults: []map[string]any{{"name": "s", "source": "def main(input):\n    return input\n"}}},
+	"script.run":          {defaults: []map[string]any{{"name": bigScript}}, reads: true},
+	"script.list":         {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},
+	"propose.answer":      {defaults: []map[string]any{{"choice": "retry"}}},
+	"propose.value":       {defaults: []map[string]any{{"value": "x"}}},
+	"propose.fix_step":    {defaults: []map[string]any{{"kind": "agent", "description": "d", "brief": "b"}}},
+	"propose.loop_change": {defaults: []map[string]any{{"diff": "d", "reason": "r"}}},
+	"request_access":      {defaults: []map[string]any{{"what": "w"}}},
+	"give_up":             {defaults: []map[string]any{{"looked_at": []string{strings.Repeat("l", 100<<10)}}}},
+	"respond":             {defaults: []map[string]any{{"what_happened": strings.Repeat("w", 100<<10), "likely_cause": "c", "how_sure": "low"}}},
+}
+
+// TestEveryToolResultFitsTheCap calls every tool on a run past every cap,
+// with its defaults and with its largest page, and finds each result at
+// most 64 KB of text.
+func TestEveryToolResultFitsTheCap(t *testing.T) {
+	f := newLargeFixture(t)
+	c := connect(t, f.runDir)
+	for _, name := range Names(true) {
+		calls, ok := toolCalls[name]
+		if !ok {
+			t.Errorf("%s has no calls in toolCalls", name)
+			continue
+		}
+		for _, args := range append(calls.defaults, calls.most...) {
+			text, isErr := c.try(name, args)
+			if calls.reads && isErr {
+				t.Errorf("%s %v failed: %s", name, args, text)
+			}
+			if len(text) > maxResultBytes {
+				t.Errorf("%s %v sent %d bytes", name, args, len(text))
+			}
+		}
+	}
+}
+
+// TestAListStopsAtThePageCapAndSaysHowToGetTheRest pages through each long
+// list of the large fixture: a page stops at the cap and says how to get
+// the rest, and following it returns every item exactly once.
+func TestAListStopsAtThePageCapAndSaysHowToGetTheRest(t *testing.T) {
+	f := newLargeFixture(t)
+	c := connect(t, f.runDir)
+	type page struct {
+		Total  int             `json:"total"`
+		Steps  int             `json:"total_steps"`
+		Next   int             `json:"next_offset"`
+		More   string          `json:"more"`
+		Values []valueView     `json:"values"`
+		Status []stepView      `json:"steps"`
+		Notes  []operator.Note `json:"notes"`
+		List   []entryView     `json:"entries"`
+		Op     map[string]any  `json:"operator"`
+	}
+	keys := func(p page) []string {
+		var out []string
+		for _, v := range p.Values {
+			if v.Item != nil {
+				out = append(out, strconv.Itoa(*v.Item))
+			} else {
+				out = append(out, v.Name)
+			}
+		}
+		for _, s := range p.Status {
+			out = append(out, s.Name)
+		}
+		for i, n := range p.Notes {
+			out = append(out, strconv.Itoa(i)+n.Text[:20])
+		}
+		for _, e := range p.List {
+			out = append(out, e.Name)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"run.outputs", map[string]any{"step": bigStep}}, {"run.outputs", map[string]any{"step": eachStep}},
+		{"run.inputs", map[string]any{}}, {"run.status", map[string]any{}}, {"notes.read", map[string]any{}},
+		{"repo.list", map[string]any{"path": manyDir}},
+	} {
+		seen := map[string]int{}
+		total, pages := 0, 0
+		for offset := 0; ; {
+			args := maps.Clone(tc.args)
+			args["offset"] = offset
+			var p page
+			c.call(tc.name, args, &p)
+			pages++
+			total = max(p.Total, p.Steps)
+			if pages == 1 && (p.Next == 0 || p.More == "" || p.Next >= defaultItems) {
+				t.Errorf("%s %v: the first page did not stop at the cap: next %d, more %q", tc.name, tc.args, p.Next, p.More)
+			}
+			if _, ok := p.Op["notes"]; ok {
+				t.Errorf("run.status holds the operator's notes")
+			}
+			for _, k := range keys(p) {
+				seen[k]++
+			}
+			if p.Next == 0 {
+				break
+			}
+			if !strings.Contains(p.More, "offset = "+strconv.Itoa(p.Next)) {
+				t.Errorf("%s: more %q, next %d", tc.name, p.More, p.Next)
+			}
+			offset = p.Next
+		}
+		if tc.name == "notes.read" {
+			// Notes are told apart by their place, which restarts each page.
+			continue
+		}
+		if len(seen) != total {
+			t.Errorf("%s %v: %d items of %d in %d pages", tc.name, tc.args, len(seen), total, pages)
+		}
+		for k, n := range seen {
+			if n != 1 {
+				t.Errorf("%s: %s %d times", tc.name, k, n)
+			}
+		}
+	}
+
+	all, err := logs.Search(f.runDir, logs.Query{}, logs.OnlyProducer(logs.RunProducer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	args := map[string]any{}
+	for pages := 1; ; pages++ {
+		var p eventsOut
+		c.call("run.events", args, &p)
+		if pages == 1 && (p.Older == "" || len(p.Events) >= defaultItems) {
+			t.Errorf("run.events: the first page did not stop at the cap: %d events, older %q", len(p.Events), p.Older)
+		}
+		for _, e := range p.Events {
+			seen[e.ID]++
+		}
+		if p.Older == "" {
+			break
+		}
+		before, _, _ := strings.Cut(strings.TrimPrefix(p.Older, "call run_events with before = "), " ")
+		args = map[string]any{"before": before}
+	}
+	if len(seen) != len(all.Records) {
+		t.Errorf("run.events: %d events of %d", len(seen), len(all.Records))
+	}
+	for id, n := range seen {
+		if n != 1 {
+			t.Errorf("run.events: %s %d times", id, n)
+		}
+	}
+}
+
+// TestTheBackstopCutsAResultPastTheCap serves a tool whose result is 200 KB
+// and finds it sent cut, as text that ends with the cut line.
+func TestTheBackstopCutsAResultPastTheCap(t *testing.T) {
+	f := newFixture(t)
+	c := connectWith(t, f.runDir, func(s *Server, m *mcp.Server) {
+		typed(func(context.Context, struct{}) (any, error) {
+			return map[string]string{"text": strings.Repeat("a", 200<<10)}, nil
+		})(s, m, "huge", "A huge result.")
+	})
+	res, err := c.sess.CallTool(t.Context(), &mcp.CallToolParams{Name: "huge"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Content) != 1 || res.StructuredContent != nil || res.IsError {
+		t.Fatalf("the result %+v", res)
+	}
+	text := res.Content[0].(*mcp.TextContent).Text
+	if len(text) > maxResultBytes || !strings.HasSuffix(text, cutResult) || !strings.HasPrefix(text, `{"text":"aaa`) {
+		t.Errorf("the result is %d bytes: %q…%q", len(text), text[:20], text[len(text)-100:])
+	}
+}
+
+// TestAToolRecordsItsResultSize marks a turn, calls a tool that succeeds
+// and one that fails, and finds a line of each in the turn's tools.jsonl;
+// with no turn marked, a call writes nothing.
+func TestAToolRecordsItsResultSize(t *testing.T) {
+	f := newFixture(t)
+	c := connect(t, f.runDir)
+	c.call("run.status", nil, nil)
+	if found, _ := filepath.Glob(filepath.Join(f.runDir, operator.Dir, "turns", "*", operator.ToolsFile)); len(found) != 0 {
+		t.Errorf("a call with no turn wrote %v", found)
+	}
+	turn := startTurn(t, f.runDir, operator.TurnInvestigation)
+	text, _ := c.try("run.status", nil)
+	c.fails("run.outputs", map[string]any{"step": "nope"})
+	b, err := os.ReadFile(filepath.Join(f.runDir, operator.Dir, "turns", strconv.Itoa(turn.N), operator.ToolsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []operator.ToolCall
+	for line := range strings.Lines(string(b)) {
+		var call operator.ToolCall
+		if err := json.Unmarshal([]byte(line), &call); err != nil {
+			t.Fatal(err)
+		}
+		calls = append(calls, call)
+	}
+	if len(calls) != 2 || calls[0].Tool != "run_status" || calls[0].Bytes != len(text) || calls[0].FullBytes != len(text) || calls[0].Error ||
+		calls[0].At.IsZero() || calls[1].Tool != "run_outputs" || !calls[1].Error || calls[1].Bytes == 0 {
+		t.Errorf("tools.jsonl = %+v", calls)
+	}
+
+	f = newLargeFixture(t)
+	c = connect(t, f.runDir)
+	folder, _ := operator.Open(f.runDir)
+	cur, err := folder.Current("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, _ = c.try("script.run", map[string]any{"name": bigScript})
+	b, err = os.ReadFile(filepath.Join(folder.TurnDir(cur.N), operator.ToolsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var call operator.ToolCall
+	if err := json.Unmarshal(b, &call); err != nil || call.Bytes != len(text) || call.FullBytes != len(text) {
+		t.Errorf("tools.jsonl of script.run = %s, sent %d bytes", b, len(text))
+	}
+}
+
+// TestWrapUpClosesTheReadToolsButNotRespond marks a turn wrap_up and finds
+// run.status closed, and notes.write, respond and give_up open.
+func TestWrapUpClosesTheReadToolsButNotRespond(t *testing.T) {
+	f := newFixture(t)
+	c := connect(t, f.runDir)
+	folder, _ := operator.Open(f.runDir)
+	for _, end := range []string{"respond", "give_up"} {
+		turn := startTurn(t, f.runDir, operator.TurnInvestigation)
+		turn.WrapUp = true
+		if err := folder.SetCurrent("", turn); err != nil {
+			t.Fatal(err)
+		}
+		if msg := c.fails("run.status", nil); msg != wrapUpText {
+			t.Errorf("run.status once wrapping up: %s", msg)
+		}
+		c.call("notes.write", map[string]any{"step": "code", "text": "It stopped."}, nil)
+		args := map[string]any{"looked_at": []string{"the log"}}
+		if end == "respond" {
+			args = map[string]any{"what_happened": "It failed.", "likely_cause": "No fixture.", "how_sure": "high"}
+		}
+		c.call(end, args, nil)
+	}
+}
+
+// worktrees makes the fixture's working folder a git repository with a
+// worktree inside it, .worktrees/t on branch t, whose src/main.go changed,
+// and one outside it, ../wt on branch wt, with a commit of its own. It
+// returns the outside worktree's path.
+func worktrees(t *testing.T, f fixture) string {
+	t.Helper()
+	gitInit(t, f.project)
+	outside := filepath.Join(filepath.Dir(f.project), "wt")
+	gitRun(t, f.project, "worktree", "add", "-q", "-b", "t", ".worktrees/t")
+	gitRun(t, f.project, "worktree", "add", "-q", "-b", "wt", outside)
+	writeFile(t, filepath.Join(f.project, ".worktrees", "t", "src", "main.go"), "package main\n\nfunc main() { panic(2) }\n")
+	writeFile(t, filepath.Join(outside, "wt.txt"), "made in wt\n")
+	gitRun(t, outside, "add", "wt.txt")
+	gitRun(t, outside, "commit", "-q", "-m", "in wt")
+	return outside
+}
+
+func TestGitToolsReadAListedWorktree(t *testing.T) {
+	f := newFixture(t)
+	outside := worktrees(t, f)
+	c := connect(t, f.runDir)
+
+	var out gitOut
+	c.call("repo.git_status", nil, &out)
+	if text := joinText(out.Lines); strings.Contains(text, "src/main.go") || !strings.HasPrefix(text, "## main") || out.Worktree != "" {
+		t.Errorf("repo.git_status of the working folder %q:\n%s", out.Worktree, text)
+	}
+	c.call("repo.git_status", map[string]any{"worktree": ".worktrees/t"}, &out)
+	if text := joinText(out.Lines); !strings.Contains(text, " M src/main.go") || !strings.HasPrefix(text, "## t") || out.Worktree != ".worktrees/t" {
+		t.Errorf("repo.git_status of .worktrees/t %q:\n%s", out.Worktree, text)
+	}
+	c.call("repo.git_diff", map[string]any{"worktree": ".worktrees/t"}, &out)
+	if text := joinText(out.Lines); !strings.Contains(text, "+func main() { panic(2) }") {
+		t.Errorf("repo.git_diff of .worktrees/t:\n%s", text)
+	}
+	c.call("repo.git_diff", nil, &out)
+	if out.Total != 0 {
+		t.Errorf("repo.git_diff of the working folder: %+v", out)
+	}
+
+	c.call("repo.git_log", map[string]any{"worktree": "../wt"}, &out)
+	if len(out.Lines.Lines) != 2 || !strings.HasSuffix(out.Lines.Lines[0].Text, "\tin wt") || out.Worktree == "" || !strings.HasSuffix(out.Worktree, "wt") {
+		t.Errorf("repo.git_log of ../wt = %+v", out)
+	}
+	c.call("repo.git_status", map[string]any{"worktree": outside}, &out)
+	if text := joinText(out.Lines); !strings.HasPrefix(text, "## wt") {
+		t.Errorf("repo.git_status of %s:\n%s", outside, text)
+	}
+	c.call("repo.git_log", nil, &out)
+	if len(out.Lines.Lines) != 1 {
+		t.Errorf("repo.git_log of the working folder = %+v", out)
+	}
+}
+
+func TestRepoToolsReadAWorktreeOutsideTheWorkingFolder(t *testing.T) {
+	f := newFixture(t)
+	outside := worktrees(t, f)
+	if err := os.Symlink(f.outside, filepath.Join(outside, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	c := connect(t, f.runDir)
+	for _, name := range []string{"../wt", outside} {
+		var list listOut
+		c.call("repo.list", map[string]any{"worktree": name}, &list)
+		var names []string
+		for _, e := range list.Entries {
+			names = append(names, e.Name)
+		}
+		if want := []string{".git", "escape", fixtureFile, "src/", "wt.txt"}; !slices.Equal(names, want) || list.Worktree == "" {
+			t.Errorf("repo.list of %s = %v in %q, want %v", name, names, list.Worktree, want)
+		}
+		var read readOut
+		c.call("repo.read", map[string]any{"worktree": name, "path": "wt.txt"}, &read)
+		if len(read.Lines.Lines) != 1 || read.Lines.Lines[0].Text != "made in wt" {
+			t.Errorf("repo.read of %s/wt.txt = %+v", name, read)
+		}
+		for _, p := range []string{"../x", "../project/src/main.go", "escape", f.outside, filepath.Join(outside, "wt.txt")} {
+			if msg := c.fails("repo.read", map[string]any{"worktree": name, "path": p}); strings.Contains(msg, "outside\n") {
+				t.Errorf("repo.read %s in %s read the file outside: %s", p, name, msg)
+			}
+		}
+		c.fails("repo.list", map[string]any{"worktree": name, "path": ".."})
+	}
+}
+
+func TestAWorktreeGitDoesNotListIsRefused(t *testing.T) {
+	f := newFixture(t)
+	worktrees(t, f)
+	base := filepath.Dir(f.project)
+	gone := filepath.Join(base, "gone")
+	gitRun(t, f.project, "worktree", "add", "-q", "-b", "gone", gone)
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(base, filepath.Join(f.project, "parent")); err != nil {
+		t.Fatal(err)
+	}
+	// git lists each worktree by its path with no symlink in it, the
+	// pruned one not at all.
+	real, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "is no worktree of the working folder's repository; its worktrees are ., .worktrees/t, " + filepath.Join(real, "wt")
+	c := connect(t, f.runDir)
+	for _, name := range []string{"src", "..", f.runDir, ".looprail/runs/loop-1", "parent", "../gone", gone, "nope"} {
+		for _, tool := range []string{"repo.list", "repo.git_status"} {
+			if msg := c.fails(tool, map[string]any{"worktree": name}); !strings.HasSuffix(msg, want) {
+				t.Errorf("%s in %s: %s", tool, name, msg)
+			}
+		}
+	}
+
+	f = newFixture(t)
+	c = connect(t, f.runDir)
+	if msg := c.fails("repo.list", map[string]any{"worktree": ".worktrees/t"}); !strings.Contains(msg, "no git repository") {
+		t.Errorf("a worktree with no git repository: %s", msg)
 	}
 }

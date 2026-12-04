@@ -25,6 +25,32 @@ var (
 	errTurnTokens = errors.New("the investigation ran out of tokens")
 )
 
+// budgetLimit is the context a turn with a budget of tokens may reach: the
+// budget, or 3/4 of the session's window when the harness reported one of
+// size and that is less, since a harness compacts near its window's end.
+func budgetLimit(tokens, size int) int {
+	if size > 0 {
+		return min(tokens, size*3/4)
+	}
+	return tokens
+}
+
+// lastWordsBytes is how much of the end of its thoughts and messages a turn
+// that ran out keeps.
+const lastWordsBytes = 2000
+
+// lastWords is the end of a turn's thoughts and messages, in order, at
+// most lastWordsBytes of it.
+func lastWords(lines []operator.TurnLine) string {
+	var said []string
+	for _, l := range lines {
+		if text := strings.TrimSpace(l.Text); (l.Kind == "thought" || l.Kind == "message") && text != "" {
+			said = append(said, text)
+		}
+	}
+	return tailText(strings.Join(said, "\n\n"), lastWordsBytes)
+}
+
 // turnResult is what a turn left: its last message, what its tools
 // journalled, what it spent, and, for an investigation, the response.
 type turnResult struct {
@@ -32,8 +58,10 @@ type turnResult struct {
 	entries []operator.Entry
 	tokens  engine.Tokens
 	seconds float64
-	// ranOut says why the budget ended the turn, nil when it did not.
-	ranOut error
+	// ranOut says why the budget ended the turn, nil when it did not, and
+	// lastWords is the end of what the turn thought and said by then.
+	ranOut    error
+	lastWords string
 	// refused is the calls the session was refused in the turn: the agent
 	// went on without them, so they are access it did not have.
 	refused []harness.Refusal
@@ -140,7 +168,7 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	}
 	tctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	t := &turnState{o: o, j: j, rec: rec, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: s.out.Hide}
+	t := &turnState{o: o, j: j, rec: rec, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: s.out.Hide, session: s.id, turn: turn}
 	o.setCurrent(s, j, t)
 	defer s.setCurrent(nil)
 	limit := time.AfterFunc(j.limit, func() { cancel(errTurnTime) })
@@ -156,8 +184,12 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	res := turnResult{text: s.out.Hide(reply.Text), entries: t.all(), seconds: time.Since(start).Seconds(), turn: &rec,
 		tokens: engine.Tokens{In: reply.Usage.InputTokens, Out: reply.Usage.OutputTokens, Context: reply.Usage.ContextUsed}, refused: reply.Refused}
 	cause := context.Cause(tctx)
+	budget := errors.Is(cause, errTurnTime) || errors.Is(cause, errTurnTokens)
 	switch {
-	case errors.Is(cause, errTurnTime) || errors.Is(cause, errTurnTokens):
+	case budget && concluded(res.entries):
+		// A turn that already responded keeps its response: it is a
+		// finished turn, whatever its cancelled prompt answered.
+	case budget:
 		res.ranOut = cause
 	case errors.Is(cause, errStoppedByYou) || j.stopped():
 		res.stopped = true
@@ -172,7 +204,7 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	case refusedOut(err):
 	case err != nil:
 		res.err = fmt.Errorf("turn %d: %w", turn.N, err)
-	case j.tokens > 0 && res.tokens.In+res.tokens.Out > j.tokens && !concluded(res.entries):
+	case j.tokens > 0 && res.tokens.Context > budgetLimit(j.tokens, s.window()) && !concluded(res.entries):
 		res.ranOut = errTurnTokens
 	}
 	return res
@@ -220,9 +252,18 @@ func (o *Operator) settle(j *job, res turnResult) turnResult {
 		return res
 	}
 	gaveUp := slices.ContainsFunc(res.entries, func(e operator.Entry) bool { return e.Kind == operator.EntryGiveUp })
+	if res.ranOut != nil && res.turn != nil {
+		if lines, err := o.folder.Lines(res.turn.N); err == nil {
+			res.lastWords = lastWords(lines)
+		}
+	}
 	if res.ranOut != nil && !gaveUp {
+		text := "no answer: " + res.ranOut.Error() + journalSoFar(res.entries)
+		if res.lastWords != "" {
+			text += "; its last words: " + res.lastWords
+		}
 		o.emit(engine.OperatorEvent{Kind: engine.OperatorGaveUp, Step: j.step, Item: j.item, Verdict: engine.VerdictGiveUp,
-			Text: "no answer: " + res.ranOut.Error() + journalSoFar(res.entries), Tokens: &res.tokens, Seconds: res.seconds})
+			Text: text, Tokens: &res.tokens, Seconds: res.seconds})
 	}
 	switch j.kind {
 	case operator.TurnAnswer:
@@ -347,6 +388,8 @@ func (o *Operator) response(q *engine.Question, res turnResult) *engine.Operator
 		}
 	}
 	switch {
+	case res.ranOut != nil && res.lastWords != "":
+		r.WhatHappened = fmt.Sprintf("The investigation was stopped before it ended: %v. Its last thoughts and messages:\n\n%s", res.ranOut, res.lastWords)
 	case res.ranOut != nil:
 		r.WhatHappened = fmt.Sprintf("The investigation was stopped before it ended: %v.", res.ranOut)
 	case give != nil:
@@ -440,10 +483,53 @@ type turnState struct {
 	cancel  context.CancelCauseFunc
 	tokens  int
 	hide    func(string) string
+	// session is the id of the session that takes the turn, whose marker
+	// names turn.
+	session string
+	turn    operator.Turn
 
 	mu      sync.Mutex
 	offset  int64
 	entries []operator.Entry
+	// wrapUp says the turn passed 3/4 of its token budget and its marker
+	// says so.
+	wrapUp bool
+}
+
+// context hears the size of the session's context, used, in a window of
+// size, while the turn runs. A turn with a token budget that has not
+// concluded is asked to respond once used reaches 3/4 of its limit, and is
+// cancelled once used passes it.
+func (t *turnState) context(used, size int) {
+	if t.tokens <= 0 || concluded(t.all()) {
+		return
+	}
+	limit := budgetLimit(t.tokens, size)
+	switch {
+	case used > limit:
+		t.cancel(errTurnTokens)
+	case used >= limit*3/4:
+		t.windUp(used, limit)
+	}
+}
+
+// windUp marks the turn wrap_up in its session's marker, once, so its tools
+// that read close and ask it to respond, and says so in its transcript.
+func (t *turnState) windUp(used, limit int) {
+	t.mu.Lock()
+	if t.wrapUp {
+		t.mu.Unlock()
+		return
+	}
+	t.wrapUp = true
+	t.mu.Unlock()
+	marked := t.turn
+	marked.WrapUp = true
+	if err := t.o.folder.SetCurrent(t.session, marked); err != nil {
+		t.tr.add("looprail", "marking the turn wrap_up: "+err.Error(), false)
+		return
+	}
+	t.tr.add("looprail", fmt.Sprintf("the turn passed 3/4 of its token budget (%d of %d): its tools now ask it to respond", used, limit), false)
 }
 
 // read records the entries the tools journalled since the last read.
