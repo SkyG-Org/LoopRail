@@ -150,12 +150,12 @@ Before you call a ` + "`looprail`" + ` command you have not used, read its schem
 ` + "`start_looprail`" + ` returns long before the run ends, so the run is yours to follow and report. Do not go quiet until it ends.
 
 - Tell the user the run started: the looprail, its ` + "`run_id`" + ` and its inputs.
-- Every status answer starts with ` + "`## Show the user`" + `: show the user that part after each call.
-- Every status answer ends with ` + "`## Next`" + `, the one call to make next. Make that call rather than polling quickly in a loop.
-- After each wait, say in a line or two what changed. Do not copy the steps table again on every poll.
+- A status answer is data: the run's state, its steps, what it waits for under ` + "`pending`" + ` and ` + "`next`" + `, the one call to make next. Show the user that data in the way that suits them.
+- Follow the run with ` + "`get_looprail_status`" + ` often, with a short ` + "`wait_seconds`" + ` and ` + "`since`" + ` the last cursor, so each change reaches the user soon.
+- After each wait, say in a line or two what changed. Show the steps once more when the run ends; on a failure name the failed step and its last output, and after a limited step say when to resume.
 - When the run asks for something, say what it asks. Answer with ` + "`provide_looprail_input`" + ` only if the user has already given you the answer; otherwise ask them.
-- On a run another process runs, that tool refuses the answer, naming the process. The status's Next then says to tell the user and hand them the ` + "`looprail answer`" + ` command it shows.
-- Report what the status says; never guess at a step's result.
+- On a run another process runs, that tool refuses the answer, naming the process. The status's next then says to tell the user and hand them the ` + "`looprail answer`" + ` command it shows.
+- Report only what the status says; never guess at a step's result.
 `
 
 const (

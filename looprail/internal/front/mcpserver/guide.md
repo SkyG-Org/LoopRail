@@ -52,7 +52,7 @@ The step that stopped an unattended run fails with an error that says it needs a
 {"run_id": "release-3f9a01c2", "detail": "brief", "wait_for": "step"}
 ```
 
-While the run is running and asks for nothing, the call waits for a change before it answers, as `wait_seconds` and `wait_for` say. Another run's changes never end the wait, and a run that waits for an answer, or has ended, is reported at once. Make the call `## Next` gives, which waits long enough, rather than calling quickly in a loop.
+While the run is running and asks for nothing, the call waits for a change before it answers, as `wait_seconds` and `wait_for` say. Another run's changes never end the wait, and a run that waits for an answer, or has ended, is reported at once. Call it often with a short `wait_seconds`, as its argument table says, and `wait_for` `step` or `any`, so each change reaches the user soon: the call `next` gives does that.
 
 `detail` says how much of the status the answer gives. `start_looprail`, `resume_looprail`, `cancel_looprail` and `provide_looprail_input` take it too.
 
@@ -62,11 +62,11 @@ The server only reports such a run. `cancel_looprail`, `resume_looprail` and `pr
 
 ### The cursor
 
-Every status answer ends with a block of its own holding two lines. The first, `looprail-run: <run_id> <state> <done>/<total>`, stays the same from one version to the next for a program to read; `<done>` counts the steps that passed or were skipped. The second, `cursor: <n>`, is the run's version.
+Every status answer ends with a text block of its own holding two lines. The first, `looprail-run: <run_id> <state> <done>/<total>`, stays the same from one version to the next for a program to read; `<done>` counts the steps that passed or were skipped. The second, `cursor: <n>`, is the run's version.
 
-Give that number back as `since`, and the answer is only what changed since then. That is the state line, the steps that started or finished, the requests that opened or were answered, the steps on one line, what the run waits for and Next, whose call carries the new cursor.
+Give that number back as `since`, and the answer is only what changed since then. That is the state, the counts, the `changes`: the steps that started or finished and the requests that opened or were answered, each with a short `text`; the steps that run or failed, what the run waits for and `next`, whose call carries the new cursor. Once the run ended, it gives every step.
 
-The answer comes at once when a step or a request already changed since the cursor, and otherwise waits as `wait_seconds` and `wait_for` say. A cursor the run no longer knows gives the full status instead, and says so. That is a cursor from before the last few hundred changes, or from another server.
+The answer comes at once when a step or a request already changed since the cursor, and otherwise waits as `wait_seconds` and `wait_for` say. A cursor the run no longer knows gives the full status instead, with that cursor as `expired`. That is a cursor from before the last few hundred changes, or from another server.
 
 ```json
 {"run_id": "release-3f9a01c2", "since": 41, "wait_for": "step"}
@@ -74,7 +74,7 @@ The answer comes at once when a step or a request already changed since the curs
 
 ### Every run, and its events
 
-Leave `run_id` out for one line per run. The list holds every run the server owns, and every run that is live or stopped with a checkpoint in the project's runs folder, whoever started it. `state` and `limit` narrow it, and a full `detail` gives each run's full status instead of a line.
+Leave `run_id` out for each run in short: its state, counts, the steps that run or failed and what it waits for. The list holds every run the server owns, and every run that is live or stopped with a checkpoint in the project's runs folder, whoever started it. `state` and `limit` narrow it, `more` counts the older runs `limit` left out, and a full `detail` gives each run's full status.
 
 ```json
 {"state": "live", "limit": 5}
@@ -84,52 +84,55 @@ Leave `run_id` out for one line per run. The list holds every run the server own
 
 ### The parts of a status
 
-The full status has these parts, in this order:
+A status answer is data. Its first text block is a JSON object, the same as its structured content for a client that takes it: `runs`, one run, or every run a listing shows, `cursor`, and `next`, the one thing to do now with a call ready to copy. Then comes the block with the machine line and the cursor. `start_looprail` puts a hint between them.
 
-- `## Show the user`: the state line, the steps table and the `Tokens spent:` line. Once the run ended, the run's outputs follow the steps table, by name with each value whole, and in the JSON block they are `outputs`. This is what the user sees from you after each call.
-  - Once a session, when a newer looprail release is out, a line before the state line says so, with the release and how to install it. Show it to the user as it is: you cannot update looprail yourself.
-- `## Waiting on you`, only when the run asks for something: each pending request and the call that answers it.
-- `## Details`: the run folder, the last event, the exit code, errors and the last output.
-- `## Next`: the one thing to do now, with a call ready to copy, such as the `get_looprail_status` call that waits while the run goes. After a short `detail` or a `since` answer, the call keeps that view and waits for a step.
+Each run in `runs` has:
+
+- `run_id`, `looprail` and `title`; `state` and `note`, what the server says about it, such as where it found it.
+- `done` and `total`: the steps that passed or were skipped, and all the steps.
+- `steps`, in the looprail's order. A part a step does not have is left out. Each step has:
+  - its `name`, `status`, `started`, `finished` and `elapsed`, still counting at the answer for a running step.
+  - its `model`, the harness and model of an agent step, and `tokens`, what its agents spent over all its loops. That is `in`, cached tokens included, and `out` of the turns that ended, and `context` for a turn still running, the only figure a harness gives before the turn ends.
+  - its `brief`, the path of its brief file, and `input` and `output`, one-line summaries of what it is given and what it produced.
+  - its `changes`, `loops`, `retries` with their feedback, `accepted`, `items`, `waiting`, `outcome`, the first line of its `error` and the operator's note.
+- `tokens`, the run's total so far, and `changes`: the lines the run's agents added and removed, and the files they edited and read. Once the run ended, `outputs`, the run's outputs by name with each value whole.
+- `pending`, what the run waits for: each request with its `id`, `kind`, what it asks and `answer`, the `provide_looprail_input` arguments that answer it.
+- `operator`, `limited`, `errors`, `resumable`, `foreign` and `dir`. A full status adds `last_event`, `exit`, `last_output` and `follow`, the commands that follow the run in a terminal and in a browser. A failed run gives its `last_output` in every view.
+
+Once a session, when a newer looprail release is out, `update` says so, with the release and how to install it. Show it to the user as it is: you cannot update looprail yourself.
+
+`detail` says how much of that an answer gives. `brief` and a `since` answer give, while the run goes, only the steps that run or failed, with no tokens, changes or operator; once it ended they give every step. `normal` gives every step, and `full` adds what is listed above.
 
 A client that sends a `progressToken` with `get_looprail_status` or `start_looprail` gets `notifications/progress` while the call waits. They come on each change and every few seconds, with the steps finished out of all the steps. Their message names the running steps with their model and elapsed time, such as `review running (claude-agent-acp sonnet) 2m10s`, and they stop when the call answers.
 
-The run's state is in the status's state line. A failed run's last output says why it failed, and a cancelled or interrupted run keeps its checkpoint.
+A failed run's last output says why it failed, and a cancelled or interrupted run keeps its checkpoint.
 
-A step whose harness hit a usage or rate limit fails with the outcome `limited`, and the status lists it. That is not a crash: wait for the limit to reset, then resume the run.
+A step whose harness hit a usage or rate limit fails with the outcome `limited`, and the status lists it in `limited`. That is not a crash: wait for the limit to reset, then resume the run.
 
 ## Report progress to the user
 
-`start_looprail` returns before the run finishes, so keep the user informed while it goes. Each answer tells you how: show the user its `## Show the user` part, and do what its `## Next` line says.
+`start_looprail` returns before the run finishes, so keep the user informed while it goes. Each answer gives you the data and `next`, the call to make next. Show the user the data in the way that suits them, their client and their question, and do what `next` says.
 
 - Say the run started, with the looprail, its `run_id` and its inputs.
-- Follow it with the call `## Next` gives. Pass a short `detail` with `wait_for`, or `since` with the last answer's cursor, so each answer is short and comes when a step starts or finishes.
-- After each wait, say in a line or two what changed: steps finished, the step running now, and output that matters. Do not copy the steps table again on every poll.
-- Show the user the steps as a table when they ask, and once more when the run ends. Copy it from the status's `Steps:` table, one row per step in the looprail's order, with these columns:
+- Follow it often with the call `next` gives: `since` the last cursor, `wait_for` `step` and a short `wait_seconds`. Each answer is then short, and comes as soon as a step starts or finishes, so the user hears of each change soon.
+- After each wait, say in a line or two what changed: steps finished, the step running now and its model, and output that matters. Do not show every step again on every poll.
+- Show the user the steps when they ask, and once more when the run ends. A table with a row per step works well in a client that draws Markdown, with the run's tokens and changes under it:
 
-  | Step | Status | Elapsed | Model | Tokens | Brief | Input | Output |
-  | --- | --- | --- | --- | --- | --- | --- | --- |
-  | `code` | passed | 3m07s | claude-agent-acp opus | 120.4k in / 6.1k out | [code.md](file:///repo/briefs/code.md) | brief code.md [needs plan] | branch=fix-1 |
-  | `review` | running | 41s | claude-agent-acp sonnet | 38.2k context | [review.md](file:///repo/briefs/review.md) | brief review.md [needs code] | - |
-  | `test` | pending | - | - | - | - | go test ./... | - |
+  | Step | Status | Elapsed | Model | Tokens | Input | Output |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `code` | passed | 3m07s | claude-agent-acp opus | 120.4k in / 6.1k out | brief code.md [needs plan] | branch=fix-1 |
+  | `review` | running | 41s | claude-agent-acp sonnet | 38.2k context | brief review.md [needs code] | - |
+  | `test` | pending | - | - | - | go test ./... | - |
 
-  Tokens spent: 120.4k in / 6.1k out, 38.2k context
-
-  - **Status** is the step's status, with its loop, accepted, items or error notes.
-  - **Elapsed** is how long the step has run, still counting for a running step, and `-` before it starts.
-  - **Model** is the harness and model of an agent step, so say which model is running a step now. It is `-` for a step with no model.
-  - **Tokens** is what the step's agents spent over all the step's loops: the input, cached tokens included, and the output of the turns that ended. For a turn still running it is the context, the only figure a harness gives before the turn ends. It is `-` for a step that spent none.
-  - Under the table, copy the `Tokens spent:` line, the run's total so far, and the `Changes:` line: the lines the run's agents added and removed, and how many files they read.
-  - **Brief** links the step's brief file, and is `-` for a step without one.
-  - **Input** and **Output** are the status's one-line summaries of what the step is given and what it produced. Do not invent them for a step that has none; leave `-`.
+  It is a suggestion, not a rule: a short list, a line per step, or only the step the user asks about may suit them better.
 - In Claude Code, `looprail install` adds a status line, `looprail statusline`, that shows the active runs under the prompt. It also adds a PostToolUse hook, `looprail hook post-tool-use`, that shows the user the run's state and a line per step after each looprail tool call that reports a run, a looprail's own tool included. The user sees that status without you, so say only what changed.
 - When the run needs input, say what it asks. Answer it yourself only if the user already gave you the answer; otherwise ask them.
-- When it ends, show the table once more with the final state, and on a failure name the failed step and its last output. For `limited`, say when to resume.
-- Report only what the status says; never guess a step's result.
+- When it ends, show the steps once more with the final state, and on a failure name the failed step and its last output. For `limited`, say when to resume.
+- Report only what the data says; never guess a step's result, and leave out a summary a step does not have.
 
 ## Answer a run
 
-A run that waits for its inputs or for an answer does not move on until `provide_looprail_input` answers it. Each pending request has an `id` and a `kind`, and the call that answers it is under `## Waiting on you`. Give one kind of answer per call, and leave `id` out only when one request of that kind is open.
+A run that waits for its inputs or for an answer does not move on until `provide_looprail_input` answers it. Each pending request has an `id` and a `kind`, and its `answer` holds the arguments of the call that answers it. Give one kind of answer per call, and leave `id` out only when one request of that kind is open.
 
 The inputs, for a request of kind `inputs`. A value still wrong comes back in the request's `errors`, naming the field, and the run waits again:
 
@@ -147,7 +150,7 @@ What the text does is the step's business. For a human step it is the step's `an
 
 A question may carry `choices`: answer it with one of them as `action`. The `action` argument says what each choice does, and the `text` argument what text it takes and what it costs. An action the question does not offer is refused, and the question still waits. Plain `text` still answers any question.
 
-When a step fails, its question carries `failure`, which `get_looprail_status` shows under `## Waiting on you`. It holds the step's error, the end of the failed command's output and the path of the step run's log folder, which holds all of that output. When there is one, it also holds the `summary` that explains the failure.
+When a step fails, its question carries `failure`, which `get_looprail_status` gives in the request under `pending`. It holds the step's error, the end of the failed command's output and the path of the step run's log folder, which holds all of that output. When there is one, it also holds the `summary` that explains the failure.
 
 A failed step's choices depend on the step. When a gate's agent, or the agent of its `on_fail` target, still has a live session, the question also offers choices that send `text` to that session, which the `action` and `text` arguments describe:
 
@@ -155,9 +158,9 @@ A failed step's choices depend on the step. When a gate's agent, or the agent of
 {"run_id": "release-3f9a01c2", "id": "q3", "action": "feedback", "text": "The test needs the fixture from testdata; use it."}
 ```
 
-A step offers its retries as many times per loop as its `max_retries` says, and then only lets you go on past it or stop. The step list shows each retry with its feedback. A human step that declares `choices` offers those, and the chosen one becomes its `answer`.
+A step offers its retries as many times per loop as its `max_retries` says, and then only lets you go on past it or stop. A step's `retries` holds each retry's feedback. A human step that declares `choices` offers those, and the chosen one becomes its `answer`.
 
-A question a step's agent asks has `source` `agent` and a `question_kind`. `get_looprail_status` shows its options or its form's fields, its default and the files it attaches by path, size and type. It also shows the operator's proposal, and the call that answers the question.
+A question a step's agent asks has `source` `agent` and a `question_kind`. `get_looprail_status` gives its `options` or its form's `schema`, its `default` and the `attachments` it shows by path, size and type. It also gives the operator's `proposal`, with `proposed`, the call that gives it, and the calls that answer the question and that leave it to the agent.
 
 Answer an agent's question with `values` in its kind's shape. `text` beside `values` is a note, and `files` lists paths of files to give the agent, which are copied into the run folder:
 
@@ -165,7 +168,7 @@ Answer an agent's question with `values` in its kind's shape. `text` beside `val
 {"run_id": "release-3f9a01c2", "id": "q4", "values": ["api", "docs"], "files": ["notes/scope.md"]}
 ```
 
-An answer the run refuses, such as `values` of the wrong shape, is an error that says why, and the question still waits. `text` or `action` alone still answers an agent's question that takes a single value: its text, yes or no, or an option id. The operator's proposal is the user's to give: give it only when the user takes it, with the call `get_looprail_status` shows.
+An answer the run refuses, such as `values` of the wrong shape, is an error that says why, and the question still waits. `text` or `action` alone still answers an agent's question that takes a single value: its text, yes or no, or an option id. The operator's proposal is the user's to give: give it only when the user takes it, with the request's `proposed` call.
 
 A checkpoint, of kind `checkpoint`, is answered with `continue`:
 

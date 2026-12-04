@@ -130,7 +130,7 @@ var commandGroups = []commandGroup{
 		}},
 		{name: "mcp", summary: "Serve the MCP tools on stdin and stdout", example: "looprail mcp --kind-limit agent=4", details: []string{
 			"Each run is a child looprail run --std.",
-			"When a newer looprail release is out, the first start_looprail or get_looprail_status answer of a session says so under ## Show the user.",
+			"When a newer looprail release is out, the first start_looprail or get_looprail_status answer of a session says so in its update field.",
 		}},
 		{name: "statusline", summary: "Print the active runs for Claude Code's status line", example: "looprail statusline", details: []string{
 			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs.",

@@ -6,7 +6,7 @@ Start a run of a looprail, wait a few seconds for its first change, and answer w
 
 ## Details
 
-- The status holds the steps to show the user, what the run waits for, and the call to make next.
+- The status is data: the steps to show the user in the way that suits them, what the run waits for, and the call to make next.
 - It never waits for the run to finish: the run goes on after the answer.
 - When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema.
 - A client that sends a progressToken gets progress notifications while it waits.
@@ -20,7 +20,7 @@ Start a run of a looprail, wait a few seconds for its first change, and answer w
 | `mode` | no | string | fresh starts from the first step (the default); continue resumes the latest stopped run of this file with a checkpoint, and with these inputs when they are given |
 | `wait_seconds` | no | integer | once the run has started and while it is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300 |
 | `unattended` | no | boolean | true when nobody will answer the run, as in CI or cron: a failure that would ask a person, a human step and an agent's ask_human stop it instead, and missing inputs fail it; for this start only |
-| `detail` | no | string | how much to show: brief (head line, steps on one line, what the run waits for, Next), normal (all but the commands that follow the run, Details and last output) or full, every part and the default |
+| `detail` | no | string | how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output |
 
 ## Example
 

@@ -9,7 +9,7 @@ Stop a run: interrupt its process and everything it started, and keep its checkp
 | Argument | Required | Type | What |
 | --- | --- | --- | --- |
 | `run_id` | yes | string | the run's id, as start_looprail or get_looprail_status gave it |
-| `detail` | no | string | how much to show: brief (head line, steps on one line, what the run waits for, Next), normal (all but the commands that follow the run, Details and last output) or full, every part and the default |
+| `detail` | no | string | how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output |
 
 ## Example
 

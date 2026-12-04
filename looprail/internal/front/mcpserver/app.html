@@ -82,7 +82,13 @@ async function call(name, args) {
   return res;
 }
 
+// runOf is the one run of a status answer's data, or the data as it is.
+function runOf(v) {
+  return v && Array.isArray(v.runs) && v.runs.length === 1 ? v.runs[0] : v;
+}
+
 function pickRun(v) {
+  v = runOf(v);
   if (v && typeof v.run_id === "string" && v.run_id) { runID = v.run_id; view = "run"; }
   else if (v && Array.isArray(v.loops)) view = "runs";
   refresh();
@@ -268,14 +274,14 @@ function changesText(c) {
 }
 
 async function renderRun() {
-  const st = dataOf(await call("get_looprail_status", { run_id: runID }));
+  const st = runOf(dataOf(await call("get_looprail_status", { run_id: runID })));
   if (!st) throw new Error("get_looprail_status gave no run");
   runLive = live.has(st.state);
   let events = [];
   try { events = (dataOf(await call(EVENTS_TOOL, { run_id: runID, limit: 20 })) || {}).events || []; } catch (_) {}
   const tokens = (st.steps || []).reduce((n, s) => n + (s.tokens ? s.tokens.in + s.tokens.out : 0), 0);
   return [
-    el("div", { class: "row" }, el("a", { onclick: () => { view = "runs"; refresh(); } }, "← all runs"), el("h1", {}, st.loop || st.run_id)),
+    el("div", { class: "row" }, el("a", { onclick: () => { view = "runs"; refresh(); } }, "← all runs"), el("h1", {}, st.looprail || st.file || st.run_id)),
     el("div", { class: "row" }, el("span", { class: "state " + st.state }, st.state), el("span", { class: "muted" }, st.run_id), st.pid ? el("span", { class: "muted" }, "pid " + st.pid) : null, tokens ? el("span", { class: "muted" }, tokens + " tokens") : null, st.changes ? el("span", { class: "muted" }, changesText(st.changes)) : null),
     st.note ? el("p", { class: "muted" }, st.note) : null,
     el("div", { class: "row" },

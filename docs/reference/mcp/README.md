@@ -24,7 +24,7 @@ Each run is a child process, `looprail run --std`, in its own run folder, `<LOOP
 
 A run another process runs, such as `looprail run --detach`, a terminal or another session's server, is a foreign run:
 
-- The server finds it in the runs folder on each `get_looprail_status`, however late it started. It reads it from its run folder as `looprail status` does: its state, steps table, tokens, changes, operator notes and open questions, and its outputs once it ended.
+- The server finds it in the runs folder on each `get_looprail_status`, however late it started. It reads it from its run folder as `looprail status` does: its state, steps, tokens, changes, operator notes and open questions, and its outputs once it ended.
 - `run_id` is its id or the path of its run folder, which must be a folder of the project's runs folder. The answer marks it with `foreign` and the process id in its note, and `wait_seconds` returns when the record changes.
 - Once a call has seen it, the server reads its run folder again about once a second while its process holds it, with no call needed, so `tasks/result` and `notifications/tasks/status` follow it. A foreign run started after the last call is found by the next one.
 - While its record does not yet say it ended, it is `running` or `needs_input`, never `interrupted` or `failed`. Once its record says how it ended, it shows that end, even while its process still holds `run.lock`.
@@ -44,14 +44,14 @@ A run waits on a pending request of one of three kinds:
 - A question leaves the pending requests when its step, or its item of a `for_each` step, stops running without an answer, as when the step times out.
 - An answer that cannot be written to the run leaves its request pending.
 - A run with an operator sends a failure's question again, under the same id, once the operator responded. The request takes its response and its choices, `fix` among them when it proposed a fix step, and no second request opens.
-- A status names the run by its title, a person's over the one the operator set. It shows the operator's note on each step's line, its state, and its response under the request, above the choices. With a proposed fix, it shows its full command or brief and the call that gives the recommended answer.
+- A status names the run by its title, a person's over the one the operator set. It gives the operator's note on each step, its state, and its response in the request's `failure`, with its choices. With a proposed fix, it gives its full command or brief, and `recommended`, the call that gives the recommended answer.
 - The operator recommends and the user decides: nothing answers on its own. When the operator failed, the status says so and the question stands as it would with no operator.
 
 ## Tools
 
-Each tool answers in plain text. Tools that report a run, a listing, capacity, a file's validation or a migration plan add the same as JSON in a second text block. A tool that cannot do what it was asked answers with an error result.
+Each tool answers in plain text, but for a status answer. Tools that list the looprails or report capacity, a file's validation or a migration plan add the same as JSON in a second text block. A tool that cannot do what it was asked answers with an error result.
 
-A status answer comes from `get_looprail_status`, `start_looprail`, `resume_looprail`, `cancel_looprail`, `provide_looprail_input` or a looprail's own tool. It ends with one more text block:
+A status answer comes from `get_looprail_status`, `start_looprail`, `resume_looprail`, `cancel_looprail`, `provide_looprail_input` or a looprail's own tool. It is data only, with no text rendering: its first text block is the JSON of its `structuredContent`, which the agent shows the user in the way that suits them. `start_looprail` adds a text block with a hint, and every status answer ends with one more text block:
 
 - The line `looprail-run: <run_id> <state> <done>/<total>`, one per run for a listing, whose shape stays the same for a program to read.
 - For one run, `cursor: <n>`, which `get_looprail_status` takes as `since`.
@@ -61,14 +61,13 @@ A status answer comes from `get_looprail_status`, `start_looprail`, `resume_loop
 - `wait_for` says which change of the run ends a wait, and a wait on one run never ends for another run's change.
 - The guide, `looprail://guide`, gives each in full.
 
-The five status tools declare an `outputSchema` and answer with `structuredContent` too: the runs with their steps, pending requests and machine line, the cursor, the changes since a cursor and the call to make next. The text stays its rendering.
+The five status tools declare an `outputSchema`. Their data holds the runs, the cursor, the changes since a cursor, and `next`, the call to make next. Each run has its steps, with their status, times, elapsed time, model, tokens, brief and summaries. It also has its total tokens, changes, outputs, pending requests with the calls that answer them, and machine line.
 
-- Both follow `detail`: only `full` copies the whole status into the JSON block, as it always did.
-- A `brief`, `normal` or `since` answer and a one-line listing give in the JSON block and in `structuredContent` only what their text shows. While the steps fit on one line, they give only the steps that run or failed.
-- Claude Code (client name `claude-code`) gets no JSON block, no `structuredContent` and no `outputSchema` unless it declares the App UI extension. It shows every block as it is, and only `structuredContent` when an answer has it. Its status line and hook read the run id from the `looprail-run:` line.
+- `detail` says how much: `brief`, a `since` answer and a listing that is not `full` give, while the run goes, only the steps that run or failed. `full` adds the last output, the last event, the exit code and the commands that follow the run.
+- Claude Code (client name `claude-code`) gets no `structuredContent` and no `outputSchema` unless it declares the App UI extension, as it shows only `structuredContent` when an answer has it. It gets the data as the JSON block, and the JSON copies of the other tools' text left out. Its status line and hook read the run id from the `looprail-run:` line.
 - A client that asks for a protocol version older than `2025-06-18`, which has no structured content, gets no `structuredContent` and no `outputSchema` either.
 
-The last output in a status leaves out colour codes and the harness's debug lines: claude-agent-acp's `[session/...]` timings, and the info logs of ACP, the protocol looprail uses to talk to the harness. A shell step with a `description` shows it as its input.
+The last output in a status leaves out colour codes and the harness's debug lines: claude-agent-acp's `[session/...]` timings, and the info logs of ACP, the protocol looprail uses to talk to the harness. A shell step with a `description` gives it as its input.
 
 Each tool has a page of its own, with its details, its arguments and an example.
 

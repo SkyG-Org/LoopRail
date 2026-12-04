@@ -188,7 +188,7 @@ func (c *rawMCP) tool(name string, args any, out any) {
 		return
 	}
 	for i := len(res.Content) - 1; i >= 0; i-- {
-		if json.Unmarshal([]byte(res.Content[i].Text), out) == nil {
+		if s := res.Content[i].Text; strings.HasPrefix(s, "{") && json.Unmarshal([]byte(runData(s)), out) == nil {
 			return
 		}
 	}
@@ -476,9 +476,9 @@ func TestMCPAppsBesideTheTextResources(t *testing.T) {
 
 // Claude Code shows every block as it is, and only structuredContent when
 // an answer has it: unless it declares the App UI extension, it gets no JSON
-// copy, no structured content and no output schema, so the text it gets
-// stays what it was. A client that asks for a protocol from before
-// structured content gets none either.
+// copy, no structured content and no output schema. A status answer is data,
+// so its first block is that JSON for every client. A client that asks for
+// a protocol from before structured content gets no structured content.
 func TestMCPClaudeCodeGetsNoJSONCopy(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	project := t.TempDir()
@@ -504,7 +504,8 @@ func TestMCPClaudeCodeGetsNoJSONCopy(t *testing.T) {
 			for _, block := range res.Content {
 				hasJSON = hasJSON || strings.HasPrefix(strings.TrimSpace(block.Text), "{")
 			}
-			if hasJSON != tc.json && tool != "get_looprail_status" || len(res.Content) == 0 || strings.HasPrefix(res.Content[0].Text, "{") {
+			data := len(res.Content) > 0 && strings.HasPrefix(res.Content[0].Text, "{")
+			if tool == "get_looprail_status" && !data || tool != "get_looprail_status" && (hasJSON != tc.json || data) {
 				t.Errorf("%s %s %s: JSON block %v, want %v: %+v", tc.client, tc.caps, tool, hasJSON, tc.json, res.Content)
 			}
 			if got := res.Structured != nil; tool == "get_looprail_status" && got != tc.structured {

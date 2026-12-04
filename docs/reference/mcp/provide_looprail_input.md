@@ -23,7 +23,7 @@ Answer a run's pending request: its input form, a question, or a checkpoint.
 | `values` | no | any | answers an agent's question in its kind's shape: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the schema's fields for form |
 | `files` | no | array | the paths of files the answer gives an agent's question, absolute or relative to the project folder; each is copied into the run folder for the agent |
 | `continue` | no | boolean | answers a checkpoint request: true continues from the checkpoint, false starts from the first step |
-| `detail` | no | string | how much to show: brief (head line, steps on one line, what the run waits for, Next), normal (all but the commands that follow the run, Details and last output) or full, every part and the default |
+| `detail` | no | string | how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output |
 
 ## Example
 

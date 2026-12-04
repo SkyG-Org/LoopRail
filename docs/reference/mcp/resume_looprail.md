@@ -10,7 +10,7 @@ Continue a cancelled, failed or interrupted run from its checkpoint, in its own 
 | --- | --- | --- | --- |
 | `run_id` | yes | string | the run's id, as start_looprail or get_looprail_status gave it |
 | `unattended` | no | boolean | true when nobody will answer the run, as start_looprail's unattended says; for this resume only, as a run does not keep it |
-| `detail` | no | string | how much to show: brief (head line, steps on one line, what the run waits for, Next), normal (all but the commands that follow the run, Details and last output) or full, every part and the default |
+| `detail` | no | string | how much data: brief (state, counts, steps that run or failed, pending, next; all steps once ended), normal (all steps, tokens, changes, outputs, operator) or full, the default, adding the last output |
 
 ## Example
 

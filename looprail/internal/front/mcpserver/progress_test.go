@@ -71,7 +71,8 @@ func startProgress(t *testing.T, o Options) *progressHarness {
 	return h
 }
 
-func (h *progressHarness) call(name string, args map[string]any, token any) (string, supervisor.Status) {
+// call makes the call, and answers its text blocks and its run.
+func (h *progressHarness) call(name string, args map[string]any, token any) (string, RunOutput) {
 	h.t.Helper()
 	p := &mcp.CallToolParams{Name: name, Arguments: args}
 	if token != nil {
@@ -85,19 +86,19 @@ func (h *progressHarness) call(name string, args map[string]any, token any) (str
 	for _, c := range res.Content {
 		parts = append(parts, c.(*mcp.TextContent).Text)
 	}
-	text := strings.Join(slices.Delete(slices.Clone(parts), 1, min(2, len(parts))), "\n")
+	text := strings.Join(parts, "\n")
 	if res.IsError {
 		h.t.Fatalf("%s: %s", name, text)
 	}
-	var st supervisor.Status
-	if err := json.Unmarshal([]byte(res.Content[1].(*mcp.TextContent).Text), &st); err != nil {
-		h.t.Fatalf("%s: %v", name, err)
+	var out StatusOutput
+	if err := json.Unmarshal([]byte(parts[0]), &out); err != nil || len(out.Runs) != 1 {
+		h.t.Fatalf("%s: %v %+v", name, err, out)
 	}
-	return text, st
+	return text, out.Runs[0]
 }
 
 // started starts the run without waiting and waits until both steps show.
-func (h *progressHarness) started() supervisor.Status {
+func (h *progressHarness) started() RunOutput {
 	h.t.Helper()
 	_, st := h.call("start_looprail", map[string]any{"file": h.file, "wait_seconds": 0}, nil)
 	waitfor.WaitFor(h.t, "both steps to show", func() bool {
@@ -130,7 +131,7 @@ func TestStatusWaitsByDefault(t *testing.T) {
 	st := h.started()
 	begin := time.Now()
 	_, st = h.call("get_looprail_status", map[string]any{"run_id": st.ID}, nil)
-	if waited := time.Since(begin); waited < 900*time.Millisecond || st.State != supervisor.Running {
+	if waited := time.Since(begin); waited < 900*time.Millisecond || st.State != string(supervisor.Running) {
 		t.Errorf("without wait_seconds an unchanging run answered after %s, %s", waited, st.State)
 	}
 	begin = time.Now()
@@ -143,14 +144,18 @@ func TestStatusWaitsByDefault(t *testing.T) {
 func TestStartAnswersWithTheStatus(t *testing.T) {
 	h := startProgress(t, Options{DefaultWait: time.Second})
 	text, st := h.call("start_looprail", map[string]any{"file": h.file}, nil)
-	for _, want := range []string{"## Show the user", "| Step | Status |", "| a | running", "Tokens spent:", "## Details", "## Next",
-		fmt.Sprintf(`get_looprail_status {"run_id":%q,"wait_seconds":120}`, st.ID), startHint} {
+	if len(st.Steps) != 2 || st.Steps[0].Name != "a" || st.Steps[0].Status != "running" || st.Steps[0].Model != "sonnet" || st.Follow == nil {
+		t.Errorf("start gives %+v", st)
+	}
+	for _, want := range []string{fmt.Sprintf(`get_looprail_status {\"run_id\":\"%s\",\"since\":`, st.ID), startHint} {
 		if !strings.Contains(text, want) {
 			t.Errorf("start lacks %q:\n%s", want, text)
 		}
 	}
-	if strings.Index(text, "## Show the user") > strings.Index(text, "## Details") || strings.Index(text, "## Details") > strings.Index(text, "## Next") {
-		t.Errorf("the parts are out of order:\n%s", text)
+	for _, gone := range []string{"## Show the user", "| Step |", "## Details", "## Next"} {
+		if strings.Contains(text, gone) {
+			t.Errorf("start renders %q:\n%s", gone, text)
+		}
 	}
 	// The machine line and the cursor are the last block, after the hint.
 	tail := text[strings.LastIndex(text, startHint)+len(startHint):]
@@ -162,14 +167,18 @@ func TestStartAnswersWithTheStatus(t *testing.T) {
 func TestProgressNotificationsNeedAToken(t *testing.T) {
 	h := startProgress(t, Options{DefaultWait: time.Minute, ProgressEvery: time.Hour})
 	st := h.started()
-	done := make(chan supervisor.Status, 1)
+	done := make(chan RunOutput, 1)
 	go func() {
 		p := &mcp.CallToolParams{Name: "get_looprail_status", Arguments: map[string]any{"run_id": st.ID, "wait_seconds": 60}}
 		p.SetProgressToken("p1")
 		res, err := h.sess.CallTool(context.Background(), p)
-		var got supervisor.Status
-		if err == nil && len(res.Content) > 1 {
-			json.Unmarshal([]byte(res.Content[1].(*mcp.TextContent).Text), &got)
+		var out StatusOutput
+		if err == nil && len(res.Content) > 0 {
+			json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &out)
+		}
+		var got RunOutput
+		if len(out.Runs) == 1 {
+			got = out.Runs[0]
 		}
 		done <- got
 	}()
@@ -206,18 +215,18 @@ func TestNextSaysWhatToCall(t *testing.T) {
 		want string
 	}{
 		{supervisor.Status{ID: "r-1", State: supervisor.Running},
-			`The run is still going. Call get_looprail_status {"run_id":"r-1","wait_seconds":120}, then show the user the table above and what changed.`},
+			`The run is still going. Call get_looprail_status {"run_id":"r-1","since":0,"wait_for":"step","wait_seconds":10} now, then tell the user what changed.`},
 		{supervisor.Status{ID: "r-1", State: supervisor.AwaitingInputs, Pending: []supervisor.Request{{ID: "inputs", Kind: supervisor.KindInputs}}},
 			`provide_looprail_input {"run_id":"r-1","inputs":{...}}`},
 		{supervisor.Status{ID: "r-1", State: supervisor.NeedsInput, Pending: []supervisor.Request{{ID: "q2", Kind: supervisor.KindQuestion, Item: &item}}},
-			`Ask the user what the run asks under "Waiting on you", unless they already answered it, then call provide_looprail_input {"run_id":"r-1","id":"q2","text":"..."}`},
+			`Ask the user what the run's pending request q2 asks, unless they already answered it, then call provide_looprail_input {"run_id":"r-1","id":"q2","text":"..."}`},
 		{supervisor.Status{ID: "r-1", State: supervisor.NeedsInput, Pending: []supervisor.Request{{ID: "checkpoint", Kind: supervisor.KindCheckpoint}}},
 			`provide_looprail_input {"continue":true,"run_id":"r-1"}`},
-		{supervisor.Status{ID: "r-1", State: supervisor.Passed}, "The run passed. Show the user the final table above, the tokens spent and the changes. There is nothing more to call."},
+		{supervisor.Status{ID: "r-1", State: supervisor.Passed}, "The run passed. Show the user its steps once more, with the tokens spent and the changes. There is nothing more to call."},
 		{supervisor.Status{ID: "r-1", State: supervisor.Failed}, "There is nothing more to call."},
 		{supervisor.Status{ID: "r-1", State: supervisor.Failed, Resumable: true}, `resume_looprail {"run_id":"r-1"}`},
-		{supervisor.Status{ID: "r-1", State: supervisor.Cancelled, Resumable: true}, `The run was cancelled. Show the user the final table above. It left a checkpoint; resume_looprail continues it: resume_looprail {"run_id":"r-1"}`},
-		{supervisor.Status{ID: "r-1", State: supervisor.Interrupted, Resumable: true}, `It stopped before it finished. Show the user the final table above. It left a checkpoint; resume_looprail continues it`},
+		{supervisor.Status{ID: "r-1", State: supervisor.Cancelled, Resumable: true}, `The run was cancelled. Show the user its steps once more. It left a checkpoint; resume_looprail continues it: resume_looprail {"run_id":"r-1"}`},
+		{supervisor.Status{ID: "r-1", State: supervisor.Interrupted, Resumable: true}, `It stopped before it finished. Show the user its steps once more. It left a checkpoint; resume_looprail continues it`},
 	} {
 		if got := nextStep(c.st); !strings.Contains(got, c.want) {
 			t.Errorf("%s: next is %q, want %q in it", c.st.State, got, c.want)
@@ -270,7 +279,7 @@ func TestStatusSinceACursorGivesWhatChanged(t *testing.T) {
 	}
 	out, _ := res.StructuredContent.(map[string]any)
 	cursor, ok := out["cursor"].(float64)
-	if !ok || !strings.Contains(res.Content[2].(*mcp.TextContent).Text, fmt.Sprintf("looprail-run: %s running 0/2\ncursor: %d\n", st.ID, int(cursor))) {
+	if !ok || !strings.Contains(res.Content[1].(*mcp.TextContent).Text, fmt.Sprintf("looprail-run: %s running 0/2\ncursor: %d\n", st.ID, int(cursor))) {
 		t.Fatalf("structured %v, content %v", out, res.Content)
 	}
 	done := make(chan *mcp.CallToolResult, 1)
@@ -283,12 +292,16 @@ func TestStatusSinceACursorGivesWhatChanged(t *testing.T) {
 	if res == nil || res.IsError {
 		t.Fatalf("since %v: %+v", cursor, res)
 	}
-	got := res.Content[0].(*mcp.TextContent).Text
-	if !strings.Contains(got, fmt.Sprintf("Since cursor %d:\n- step a passed\n", int(cursor))) || strings.Contains(got, "| Step |") {
-		t.Errorf("since %v:\n%s", cursor, got)
+	var since StatusOutput
+	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &since); err != nil || len(since.Changes) == 0 || since.Changes[0].Text != "step a passed" || *since.Since != uint64(cursor) {
+		t.Errorf("since %v: %+v %v", cursor, since, err)
+	}
+	if run := since.Runs[0]; slices.ContainsFunc(run.Steps, func(s StepOutput) bool { return s.Name == "a" }) || run.Follow != nil {
+		t.Errorf("since %v gives the whole status: %+v", cursor, run)
 	}
 	res, _ = callRaw(map[string]any{"run_id": st.ID, "since": 1 << 40, "wait_seconds": 0})
-	if got := res.Content[0].(*mcp.TextContent).Text; !strings.Contains(got, "so this is its full status") || !strings.Contains(got, "## Details") {
-		t.Errorf("an unknown cursor:\n%s", got)
+	var full StatusOutput
+	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &full); err != nil || full.Expired == nil || len(full.Runs[0].Steps) != 2 || full.Runs[0].Follow == nil {
+		t.Errorf("an unknown cursor: %+v %v", full, err)
 	}
 }

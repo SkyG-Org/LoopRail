@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
@@ -145,18 +146,12 @@ func TestMCPAnswersAFailureByAction(t *testing.T) {
 	if len(st.Pending) != 1 || st.Pending[0].Failure == nil || !reflect.DeepEqual(st.Pending[0].Choices, []string{"retry", "skip", "stop"}) {
 		t.Fatalf("pending %+v", st.Pending)
 	}
-	text := h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 0}, nil)
-	for _, want := range []string{
-		"step ci failed.",
-		"Error: run[0] (echo FAIL TestLogin; exit 1) exited 1",
-		"    FAIL TestLogin",
-		"Log folder: " + filepath.Join(st.Dir, "logs", "0001", "ci~1"),
-		"Choices: retry, skip, stop",
-		`"action":"<retry|skip|stop>"`,
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("status has no %q:\n%s", want, text)
-		}
+	var run mcpserver.RunOutput
+	h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 0}, &run)
+	q := run.Pending[0]
+	if f := q.Failure; q.Step != "ci" || f.Error != "run[0] (echo FAIL TestLogin; exit 1) exited 1" || !strings.Contains(f.Output, "FAIL TestLogin") ||
+		f.Log != filepath.Join(st.Dir, "logs", "0001", "ci~1") || !reflect.DeepEqual(q.Choices, []string{"retry", "skip", "stop"}) || !strings.Contains(q.Answer, `"action":"<retry|skip|stop>"`) {
+		t.Errorf("the failure %+v, %+v", q, q.Failure)
 	}
 	if msg := h.fails("provide_looprail_input", map[string]any{"run_id": st.ID, "action": "investigate"}); !strings.Contains(msg, "choose retry, skip, stop") {
 		t.Errorf("an action not offered: %s", msg)
@@ -232,7 +227,7 @@ func TestMCPRetriesAFailure(t *testing.T) {
 	if !reflect.DeepEqual(st.Pending[0].Choices, []string{"skip", "stop"}) {
 		t.Errorf("pending %+v", st.Pending)
 	}
-	if !strings.Contains(text, `retry 1: "try it again"`) {
+	if !slices.ContainsFunc(st.Steps, func(s supervisor.Step) bool { return slices.Equal(s.Retries, []string{"try it again"}) }) {
 		t.Errorf("status has no retry:\n%s", text)
 	}
 	h.provide(map[string]any{"run_id": st.ID, "action": "stop"})

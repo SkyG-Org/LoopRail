@@ -1,25 +1,26 @@
 package mcpserver
 
 import (
+	"encoding/json"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // The detail levels of a status answer.
 const (
-	// DetailBrief is the head line, the steps on one line, what the run
-	// waits for and Next; once the run ended, its final table too.
+	// DetailBrief is the run's state and counts, the steps that run or
+	// failed, what the run waits for and next; once the run ended, every
+	// step too.
 	DetailBrief = "brief"
-	// DetailNormal is DetailFull without the commands that follow the run,
-	// the Details part and the last output.
+	// DetailNormal is DetailFull without the run's last output, its last
+	// event, its exit code and the commands that follow it.
 	DetailNormal = "normal"
 	// DetailFull is every part of the status, the default.
 	DetailFull = "full"
@@ -32,6 +33,10 @@ const MachineLinePrefix = "looprail-run:"
 
 // defaultLimit is how many runs a listing shows when limit is left out.
 const defaultLimit = 20
+
+// pollWait is the wait_seconds of the get_looprail_status call that follows
+// a run: short, so each change reaches the user soon.
+const pollWait = 10
 
 func parseDetail(s string) (string, error) {
 	switch s {
@@ -56,41 +61,62 @@ type view struct {
 	// expired is the cursor of a since call the run no longer knows, which
 	// is answered with the full status.
 	expired *uint64
+	// listed is one run of a listing that is not full: the run in short.
+	listed bool
 }
 
-func (v view) full() bool { return v.detail == "" || v.detail == DetailFull }
-
-// table says whether the answer shows the whole steps table: every view
-// does but brief and since while the run is live.
-func (v view) table(st supervisor.Status) bool {
-	return !st.State.Live() || v.since == nil && v.detail != DetailBrief
+// full says whether the answer gives every part: the full view does, and
+// neither a since answer nor a listing's run in short.
+func (v view) full() bool {
+	return !v.listed && v.since == nil && (v.detail == "" || v.detail == DetailFull)
 }
 
-// runResult is the answer about one run as v shows it: its text, the JSON
-// copy of the status, and the machine line and cursor. The full view's
-// JSON copy is the whole status, as it always was; any other view's, like
-// its structured content, holds only what its text shows.
+// whole says whether the answer gives every step, the tokens, the changes
+// and the outputs: every view does but a listing's, and brief and since
+// while the run is live.
+func (v view) whole(st supervisor.Status) bool {
+	return !v.listed && (!st.State.Live() || v.since == nil && v.detail != DetailBrief)
+}
+
+// runResult is the answer about one run as v shows it: its data, and the
+// machine line and cursor.
 func runResult(st supervisor.Status, v view) (*mcp.CallToolResult, *StatusOutput) {
+	out := runStatus(st, v)
+	return out.result(""), out
+}
+
+// runStatus is the data of the answer about one run as v shows it.
+func runStatus(st supervisor.Status, v view) *StatusOutput {
 	st = withFilesOf(st, v.step)
-	var b strings.Builder
-	writeView(&b, st, v)
-	run := runOutput(st, v.table(st))
-	copied := asJSON(run)
-	if v.full() && v.since == nil {
-		copied = asJSON(st)
+	out := &StatusOutput{Runs: []RunOutput{runOutput(st, v, time.Now())}, Cursor: &st.Version, Since: v.since, Expired: v.expired, Next: nextStep(st)}
+	if v.step != "" && !slices.ContainsFunc(st.Steps, func(s supervisor.Step) bool { return s.Name == v.step }) {
+		out.Runs[0].Missing = v.step
 	}
-	res := text(b.String(), copied, trailer(st))
-	out := &StatusOutput{Runs: []RunOutput{run}, Cursor: &st.Version, Since: v.since, Next: nextFor(st, v)}
 	for _, d := range v.changes {
 		out.Changes = append(out.Changes, changeOutput(d))
 	}
-	return res, out
+	return out
 }
 
-// trailer is the last block of an answer about one run: the machine line
-// and the cursor that since takes.
-func trailer(st supervisor.Status) string {
-	return fmt.Sprintf("%s\ncursor: %d\n", machineLine(st), st.Version)
+// result is the answer that carries o: its data as JSON, the hint when
+// there is one, and a last block with each run's machine line and, for one
+// run, the cursor that since takes.
+func (o *StatusOutput) result(hint string) *mcp.CallToolResult {
+	var trailer strings.Builder
+	for _, r := range o.Runs {
+		fmt.Fprintln(&trailer, r.Line)
+	}
+	if o.Cursor != nil {
+		fmt.Fprintf(&trailer, "cursor: %d\n", *o.Cursor)
+	}
+	parts := []string{asJSON(o)}
+	if hint != "" {
+		parts = append(parts, hint)
+	}
+	if trailer.Len() > 0 {
+		parts = append(parts, trailer.String())
+	}
+	return text(parts...)
 }
 
 func machineLine(st supervisor.Status) string {
@@ -106,147 +132,6 @@ func stepCounts(steps []supervisor.Step) (done, total int) {
 		}
 	}
 	return done, len(steps)
-}
-
-func runHead(st supervisor.Status) string {
-	name := st.Looprail
-	if name == "" {
-		name = st.File
-	}
-	head := fmt.Sprintf("Run %s (%s)", st.ID, name)
-	title := st.Title
-	if op := st.Operator; title == "" && op != nil {
-		title = op.Title
-	}
-	if title != "" {
-		head += ": " + strings.Join(strings.Fields(title), " ")
-	}
-	return head
-}
-
-// writeView writes the status of one run as v shows it. The full view is
-// the status as it has always been.
-func writeView(w io.Writer, st supervisor.Status, v view) {
-	now := time.Now()
-	full := v.full()
-	fmt.Fprintln(w, "## Show the user")
-	fmt.Fprintf(w, "%s is %s.\n", runHead(st), st.State)
-	if st.Note != "" {
-		fmt.Fprintf(w, "Note: %s.\n", st.Note)
-	}
-	if v.expired != nil {
-		fmt.Fprintf(w, "Cursor %d is not one this run still knows, so this is its full status.\n", *v.expired)
-	}
-	if v.since != nil {
-		writeChanges(w, *v.since, v.changes)
-	}
-	if v.table(st) {
-		if len(st.Steps) > 0 {
-			writeStepTable(w, st.Steps, now)
-			fmt.Fprintf(w, "Changes: %s\n", st.Changes)
-		}
-		rundir.FormatOutputs(w, st.Outputs)
-	} else if len(st.Steps) > 0 {
-		fmt.Fprintf(w, "Steps: %s\n", stepsLine(st.Steps, now))
-	}
-	if v.since == nil && v.detail != DetailBrief {
-		writeOperatorState(w, st.Operator)
-	}
-	if v.step != "" {
-		writeStepFiles(w, st.Steps, v.step)
-	}
-	if full {
-		writeViewCommands(w, st.Dir)
-	}
-	if len(st.Pending) > 0 {
-		fmt.Fprintln(w, "\n## Waiting on you")
-		for _, req := range st.Pending {
-			writeRequestFor(w, st.ID, foreignDir(st), req)
-		}
-	}
-	if full {
-		writeDetails(w, st)
-	}
-	fmt.Fprintln(w, "\n## Next")
-	fmt.Fprintln(w, nextFor(st, v))
-}
-
-func writeDetails(w io.Writer, st supervisor.Status) {
-	fmt.Fprintln(w, "\n## Details")
-	fmt.Fprintf(w, "Run folder: %s\n", st.Dir)
-	if st.LastEvent != nil {
-		fmt.Fprintf(w, "Last event: %s\n", st.LastEvent.Format(time.RFC3339))
-	}
-	if st.Exit != nil {
-		fmt.Fprintf(w, "Exit: %d\n", *st.Exit)
-	}
-	if len(st.Limited) > 0 {
-		fmt.Fprintf(w, "Limited (the harness hit a usage limit): %s\n", strings.Join(st.Limited, ", "))
-	}
-	for _, e := range st.Errors {
-		fmt.Fprintf(w, "Error: %s\n", e)
-	}
-	if lines := readableOutput(st.Output); len(lines) > 0 {
-		fmt.Fprintln(w, "Last output:")
-		for _, line := range lines {
-			fmt.Fprintf(w, "  %s\n", line)
-		}
-	}
-}
-
-// stepsLine is the steps on one line: how many are done, and the ones that
-// run with their elapsed time, failed or wait.
-func stepsLine(steps []supervisor.Step, now time.Time) string {
-	done, total := stepCounts(steps)
-	line := fmt.Sprintf("%d/%d done", done, total)
-	var running, failed []string
-	for _, s := range steps {
-		switch s.Status {
-		case "running":
-			r := s.Name
-			if s.Started != nil {
-				r += " " + shortElapsed(now.Sub(*s.Started))
-			}
-			if s.Waiting != "" {
-				r += " (waiting for " + s.Waiting + ")"
-			}
-			running = append(running, r)
-		case "failed":
-			failed = append(failed, s.Name)
-		}
-	}
-	if len(running) > 0 {
-		line += ", running: " + strings.Join(running, ", ")
-	}
-	if len(failed) > 0 {
-		line += ", failed: " + strings.Join(failed, ", ")
-	}
-	return line
-}
-
-// shortElapsed is d to the largest whole unit that says it: 42s, 3m or
-// 1h05m.
-func shortElapsed(d time.Duration) string {
-	d = max(d, 0)
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	}
-	return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
-}
-
-// writeChanges lists what changed since the cursor since.
-func writeChanges(w io.Writer, since uint64, changes []supervisor.Delta) {
-	if len(changes) == 0 {
-		fmt.Fprintf(w, "No step or request changed since cursor %d.\n", since)
-		return
-	}
-	fmt.Fprintf(w, "Since cursor %d:\n", since)
-	for _, d := range changes {
-		fmt.Fprintf(w, "- %s\n", deltaText(d))
-	}
 }
 
 func deltaText(d supervisor.Delta) string {
@@ -276,101 +161,29 @@ func deltaText(d supervisor.Delta) string {
 }
 
 // pollCall is the get_looprail_status call that follows the run after this
-// answer, waiting up to wait seconds: as it always was for the full view,
-// else with the same detail, or since the answer's cursor, and only for a
-// step or the state.
-func pollCall(st supervisor.Status, v view, wait int) string {
-	args := map[string]any{"run_id": st.ID, "wait_seconds": wait}
-	if v.full() && v.since == nil {
-		return call(args)
-	}
-	args["wait_for"] = string(supervisor.WaitStep)
-	if v.since != nil {
-		args["since"] = st.Version
-	} else {
-		args["detail"] = v.detail
-	}
-	return call(args)
+// answer: since the answer's cursor, so it answers at once on a change it
+// would otherwise miss, waiting a short while for a step or the state.
+func pollCall(st supervisor.Status) string {
+	return call(map[string]any{"run_id": st.ID, "since": st.Version, "wait_for": string(supervisor.WaitStep), "wait_seconds": pollWait})
 }
 
-// listResult is the answer that lists runs: one line each, or for detail
-// full each run's full status, as it always was. more counts the runs the
-// limit left out. The JSON copy and the structured content follow: every
-// run's whole status for full, else what each run's line shows.
+// listResult is the answer that lists runs: each run in short, or for
+// detail full each run's full status. more counts the runs the limit left
+// out.
 func listResult(all []supervisor.Status, detail string, more int) (*mcp.CallToolResult, *StatusOutput) {
-	full := detail == DetailFull
-	out := &StatusOutput{Runs: []RunOutput{}, More: more}
-	var b, lines strings.Builder
-	for i, st := range all {
-		st = withFilesOf(st, "")
-		all[i] = st
-		out.Runs = append(out.Runs, runOutput(st, full))
-		fmt.Fprintln(&lines, machineLine(st))
-	}
-	if detail == DetailFull {
-		for i, st := range all {
-			if i > 0 {
-				b.WriteString("\n")
-			}
-			writeStatus(&b, st)
-		}
-	} else {
-		writeRunList(&b, all, more)
-	}
-	if more > 0 && detail == DetailFull {
-		fmt.Fprintf(&b, "\n%s\n", moreText(more))
-	}
-	out.Next = listNext(all)
-	if full {
-		return text(b.String(), asJSON(map[string]any{"runs": all}), lines.String()), out
-	}
-	fmt.Fprintf(&b, "\n## Next\n%s\n", out.Next)
-	return text(b.String(), asJSON(map[string]any{"runs": out.Runs}), lines.String()), out
+	out := listStatus(all, detail, more)
+	return out.result(""), out
 }
 
-func moreText(more int) string {
-	if more == 1 {
-		return "1 older run is not listed; pass a larger limit to list it."
-	}
-	return fmt.Sprintf("%d older runs are not listed; pass a larger limit to list them.", more)
-}
-
-// writeRunList writes one line per run.
-func writeRunList(w io.Writer, all []supervisor.Status, more int) {
+// listStatus is the data of a listing.
+func listStatus(all []supervisor.Status, detail string, more int) *StatusOutput {
 	now := time.Now()
-	fmt.Fprintln(w, "## Show the user")
-	if len(all) == 1 {
-		fmt.Fprintln(w, "1 run:")
-	} else {
-		fmt.Fprintf(w, "%d runs:\n", len(all))
-	}
+	v := view{detail: detail, listed: detail != DetailFull}
+	out := &StatusOutput{Runs: []RunOutput{}, More: more, Next: listNext(all)}
 	for _, st := range all {
-		line := fmt.Sprintf("- %s is %s", runHead(st), st.State)
-		var parts []string
-		if len(st.Steps) > 0 {
-			parts = append(parts, stepsLine(st.Steps, now))
-		}
-		if len(st.Pending) > 0 {
-			var asks []string
-			for _, p := range st.Pending {
-				asks = append(asks, p.ID+" ("+p.Kind+")")
-			}
-			parts = append(parts, "waits for "+strings.Join(asks, ", "))
-		}
-		if st.Foreign {
-			parts = append(parts, "run by another process")
-		}
-		if st.Resumable {
-			parts = append(parts, "resume_looprail continues it")
-		}
-		if len(parts) > 0 {
-			line += ": " + strings.Join(parts, "; ")
-		}
-		fmt.Fprintln(w, line)
+		out.Runs = append(out.Runs, runOutput(withFilesOf(st, ""), v, now))
 	}
-	if more > 0 {
-		fmt.Fprintln(w, moreText(more))
-	}
+	return out
 }
 
 // listNext is the call to make after a listing: the status of the run that
@@ -416,53 +229,115 @@ func filterRuns(all []supervisor.Status, state string, limit int) (kept []superv
 	return kept, more, nil
 }
 
-// StatusOutput is a status answer as structured content, for a client that
-// takes it; the answer's text is its rendering.
+// StatusOutput is a status answer's data, as structured content and as the
+// JSON of its first text block. The client shows it to the user in the way
+// that suits them.
 type StatusOutput struct {
 	Runs    []RunOutput    `json:"runs" jsonschema:"the run the answer reports, or every run a listing shows"`
 	Cursor  *uint64        `json:"cursor,omitempty" jsonschema:"the run's version, which since takes to give only what changed after this answer"`
 	Since   *uint64        `json:"since,omitempty" jsonschema:"the cursor the changes are after"`
-	Changes []ChangeOutput `json:"changes,omitempty" jsonschema:"what changed since the cursor since"`
-	More    int            `json:"more,omitempty" jsonschema:"how many runs the listing left out"`
+	Changes []ChangeOutput `json:"changes,omitempty" jsonschema:"what changed since the cursor since, left out when nothing did"`
+	Expired *uint64        `json:"expired,omitempty" jsonschema:"the since cursor the run no longer knows, so the answer is its full status"`
+	More    int            `json:"more,omitempty" jsonschema:"how many older runs the listing left out; a larger limit lists them"`
+	Update  string         `json:"update,omitempty" jsonschema:"once a session, that a newer looprail release is out and how to install it: show it to the user as it is"`
 	Next    string         `json:"next" jsonschema:"the one thing to do next, with the call to make"`
 }
 
 // RunOutput is one run in a StatusOutput.
 type RunOutput struct {
-	ID        string          `json:"run_id"`
-	Looprail  string          `json:"looprail,omitempty"`
-	Title     string          `json:"title,omitempty"`
-	State     string          `json:"state"`
-	Started   time.Time       `json:"started"`
-	Line      string          `json:"line" jsonschema:"the machine line: looprail-run: <id> <state> <done>/<total>"`
-	Done      int             `json:"done" jsonschema:"the steps that passed or were skipped"`
-	Total     int             `json:"total"`
-	Steps     []StepOutput    `json:"steps" jsonschema:"every step, or while a brief or since answer or a listing shows the steps on one line only the steps that run or failed"`
-	Pending   []RequestOutput `json:"pending"`
-	Changes   string          `json:"changes,omitempty" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
-	Outputs   map[string]any  `json:"outputs,omitempty"`
-	Resumable bool            `json:"resumable"`
-	Foreign   bool            `json:"foreign,omitempty" jsonschema:"another process runs it, which only it can answer, cancel or resume"`
-	Dir       string          `json:"dir"`
+	ID         string                      `json:"run_id"`
+	Looprail   string                      `json:"looprail,omitempty"`
+	File       string                      `json:"file,omitempty"`
+	Title      string                      `json:"title,omitempty" jsonschema:"the run's title, a person's over the one its operator set"`
+	State      string                      `json:"state"`
+	Note       string                      `json:"note,omitempty" jsonschema:"what the server says about the run, such as where it found it"`
+	Started    time.Time                   `json:"started"`
+	Finished   *time.Time                  `json:"finished,omitempty"`
+	Line       string                      `json:"line" jsonschema:"the machine line: looprail-run: <id> <state> <done>/<total>"`
+	Done       int                         `json:"done" jsonschema:"the steps that passed or were skipped"`
+	Total      int                         `json:"total"`
+	Steps      []StepOutput                `json:"steps" jsonschema:"every step in the looprail's order, or while a brief or since answer or a listing gives the run in short only the steps that run or failed and the step named by step"`
+	Tokens     *supervisor.Tokens          `json:"tokens,omitempty" jsonschema:"what the steps' agents spent so far, summed: input with cached tokens, output, and the context of the turns still running"`
+	Changes    *engine.Changes             `json:"changes,omitempty" jsonschema:"the lines the run's agents added and removed, and the files they edited and read"`
+	Outputs    map[string]any              `json:"outputs,omitempty" jsonschema:"the looprail's outputs by name, each value whole, once the run ended"`
+	Pending    []RequestOutput             `json:"pending" jsonschema:"what the run waits for, each with the call that answers it"`
+	Operator   *OperatorOutput             `json:"operator,omitempty"`
+	Limited    []string                    `json:"limited,omitempty" jsonschema:"the steps whose harness hit a usage or rate limit: resume the run once the limit resets"`
+	Errors     []string                    `json:"errors,omitempty"`
+	Limits     map[string]supervisor.Limit `json:"limits,omitempty" jsonschema:"the limit slots the run holds and waits for, by limit key"`
+	LastEvent  *time.Time                  `json:"last_event,omitempty"`
+	Exit       *int                        `json:"exit,omitempty"`
+	LastOutput []string                    `json:"last_output,omitempty" jsonschema:"the run's last output lines, without colour codes or harness noise: a failed run's says why"`
+	Follow     *FollowOutput               `json:"follow,omitempty"`
+	Missing    string                      `json:"missing_step,omitempty" jsonschema:"the step named by step, which the run does not have"`
+	Resumable  bool                        `json:"resumable"`
+	Foreign    bool                        `json:"foreign,omitempty" jsonschema:"another process runs it, which only it can answer, cancel or resume"`
+	PID        int                         `json:"pid,omitempty"`
+	Dir        string                      `json:"dir"`
 }
 
 // StepOutput is one step of a RunOutput.
 type StepOutput struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	Model  string `json:"model,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Name     string     `json:"name"`
+	Kind     string     `json:"kind,omitempty"`
+	Status   string     `json:"status"`
+	Started  *time.Time `json:"started,omitempty"`
+	Finished *time.Time `json:"finished,omitempty"`
+	Elapsed  string     `json:"elapsed,omitempty" jsonschema:"how long the step has run, as 3m07s, until the answer for a running step; absent before it starts"`
+	Model    string     `json:"model,omitempty" jsonschema:"the harness and model of an agent step"`
+	// Tokens is a pointer so a step that spent none leaves it out.
+	Tokens       *supervisor.Tokens `json:"tokens,omitempty" jsonschema:"what the step's agents spent over all its loops: input with cached tokens and output of the turns that ended, and the context of a turn still running"`
+	Brief        string             `json:"brief,omitempty" jsonschema:"the path of the step's brief file"`
+	Input        string             `json:"input,omitempty" jsonschema:"a one-line summary of what the step is given"`
+	Output       string             `json:"output,omitempty" jsonschema:"a one-line summary of what the step produced"`
+	Changes      *engine.Changes    `json:"changes,omitempty"`
+	Loops        int                `json:"loops,omitempty"`
+	Retries      []string           `json:"retries,omitempty" jsonschema:"the feedback of each retry of the step's current loop, in order, empty for one with none"`
+	Accepted     *bool              `json:"accepted,omitempty"`
+	Items        map[string]int     `json:"items,omitempty" jsonschema:"how many of a for_each step's items are in each status"`
+	Waiting      string             `json:"waiting,omitempty" jsonschema:"what a running step waits for, such as a slot"`
+	Outcome      string             `json:"outcome,omitempty" jsonschema:"how the step ended, such as limited"`
+	Error        string             `json:"error,omitempty" jsonschema:"the first line of the step's error"`
+	OperatorNote string             `json:"operator_note,omitempty"`
+	Files        *engine.Files      `json:"files,omitempty" jsonschema:"what the step named by step read, edited and ran"`
 }
 
 // RequestOutput is one pending request of a RunOutput.
 type RequestOutput struct {
-	ID           string   `json:"id"`
-	Kind         string   `json:"kind"`
-	Step         string   `json:"step,omitempty"`
-	Ask          string   `json:"ask,omitempty"`
-	Choices      []string `json:"choices,omitempty"`
-	QuestionKind string   `json:"question_kind,omitempty"`
-	Answer       string   `json:"answer" jsonschema:"the provide_looprail_input arguments that answer it"`
+	ID           string                  `json:"id"`
+	Kind         string                  `json:"kind"`
+	Step         string                  `json:"step,omitempty"`
+	Item         *int                    `json:"item,omitempty"`
+	Ask          string                  `json:"ask,omitempty"`
+	About        string                  `json:"about,omitempty"`
+	Schema       any                     `json:"schema,omitempty" jsonschema:"the input form's fields, or an agent's form question's schema"`
+	Errors       []supervisor.InputError `json:"errors,omitempty" jsonschema:"what is still wrong with the inputs"`
+	Choices      []string                `json:"choices,omitempty"`
+	Failure      *engine.Failure         `json:"failure,omitempty" jsonschema:"what failed: the error, the end of its output, its log folder, and the operator's response"`
+	Source       string                  `json:"source,omitempty"`
+	QuestionKind string                  `json:"question_kind,omitempty"`
+	Options      []engine.Option         `json:"options,omitempty"`
+	Default      any                     `json:"default,omitempty"`
+	Attachments  []engine.Attachment     `json:"attachments,omitempty"`
+	Proposal     *engine.Proposal        `json:"proposal,omitempty" jsonschema:"the answer the run's operator proposes, which only a person decides to give"`
+	Answer       string                  `json:"answer" jsonschema:"the provide_looprail_input arguments that answer it"`
+	Decline      string                  `json:"decline,omitempty" jsonschema:"the provide_looprail_input arguments that leave an agent's question to the agent"`
+	Recommended  string                  `json:"recommended,omitempty" jsonschema:"the provide_looprail_input arguments that give the operator's recommended answer, only if the user takes it"`
+	Proposed     string                  `json:"proposed,omitempty" jsonschema:"the provide_looprail_input arguments that give the operator's proposal, only if the user takes it"`
+	Terminal     string                  `json:"terminal,omitempty" jsonschema:"for a run another process runs, the looprail answer command the user answers it with from a terminal"`
+}
+
+// OperatorOutput is the run's operator.
+type OperatorOutput struct {
+	State string `json:"state"`
+	Error string `json:"error,omitempty" jsonschema:"why it failed; its failure questions stand"`
+	Note  string `json:"note,omitempty" jsonschema:"its latest note on the run"`
+}
+
+// FollowOutput is the commands that follow the run.
+type FollowOutput struct {
+	Terminal string `json:"terminal"`
+	Browser  string `json:"browser"`
 }
 
 // ChangeOutput is one change of a since answer.
@@ -477,42 +352,110 @@ type ChangeOutput struct {
 	Text    string `json:"text"`
 }
 
-// runOutput is st as structured content. whole gives every step, the
-// changes and the outputs, as the steps table shows them; else only the
-// steps that run or failed, as the steps line shows them.
-func runOutput(st supervisor.Status, whole bool) RunOutput {
+// runOutput is st as v shows it, with the elapsed times at now.
+func runOutput(st supervisor.Status, v view, now time.Time) RunOutput {
 	done, total := stepCounts(st.Steps)
-	out := RunOutput{ID: st.ID, Looprail: st.Looprail, Title: st.Title, State: string(st.State), Started: st.Started, Line: machineLine(st), Done: done, Total: total,
-		Steps: []StepOutput{}, Pending: []RequestOutput{}, Resumable: st.Resumable, Foreign: st.Foreign, Dir: st.Dir}
+	out := RunOutput{ID: st.ID, Looprail: st.Looprail, Title: st.Title, State: string(st.State), Note: st.Note, Started: st.Started, Finished: st.Finished,
+		File: st.File, Line: machineLine(st), Done: done, Total: total, Steps: []StepOutput{}, Pending: []RequestOutput{}, Limited: st.Limited, Errors: st.Errors,
+		Resumable: st.Resumable, Foreign: st.Foreign, PID: st.PID, Dir: st.Dir}
 	if out.Title == "" && st.Operator != nil {
 		out.Title = st.Operator.Title
 	}
+	out.Title = strings.Join(strings.Fields(out.Title), " ")
+	whole := v.whole(st)
 	if whole {
 		out.Outputs = st.Outputs
-		if st.Changes != nil {
-			out.Changes = st.Changes.String()
-		}
+		out.Changes = st.Changes
+	}
+	if op := st.Operator; op != nil && !v.listed && v.since == nil && v.detail != DetailBrief {
+		out.Operator = &OperatorOutput{State: op.State, Error: op.Error, Note: op.Note}
+	}
+	if v.full() {
+		out.LastEvent, out.Exit, out.Limits = st.LastEvent, st.Exit, st.Limits
+		q := "'" + strings.ReplaceAll(st.Dir, "'", `'\''`) + "'"
+		out.Follow = &FollowOutput{Terminal: "looprail status --watch " + q, Browser: "looprail status --web " + q}
+	}
+	if v.full() || st.State == supervisor.Failed && !v.listed {
+		out.LastOutput = readableOutput(st.Output)
 	}
 	for _, s := range st.Steps {
-		if !whole && s.Status != "running" && s.Status != "failed" {
+		if t := s.Tokens; t != nil && whole {
+			if out.Tokens == nil {
+				out.Tokens = &supervisor.Tokens{}
+			}
+			out.Tokens.In, out.Tokens.Out, out.Tokens.Context = out.Tokens.In+t.In, out.Tokens.Out+t.Out, out.Tokens.Context+t.Context
+		}
+		if !whole && s.Status != "running" && s.Status != "failed" && (v.step == "" || s.Name != v.step) {
 			continue
 		}
-		e, _, _ := strings.Cut(s.Error, "\n")
-		out.Steps = append(out.Steps, StepOutput{Name: s.Name, Status: s.Status, Model: s.Model, Error: e})
+		out.Steps = append(out.Steps, stepOutput(s, now))
 	}
 	for _, q := range st.Pending {
-		r := RequestOutput{ID: q.ID, Kind: q.Kind, Step: q.Step, Ask: q.Ask, Choices: q.Choices, Answer: answerCall(st.ID, q)}
-		if q.Agent() {
-			r.QuestionKind = q.KindName()
-		}
-		if q.Failure != nil && r.Ask == "" {
-			r.Ask = "step " + q.Step + " failed: " + q.Failure.Error
-		}
-		out.Pending = append(out.Pending, r)
+		out.Pending = append(out.Pending, requestOutput(st, q))
 	}
 	return out
 }
 
+func stepOutput(s supervisor.Step, now time.Time) StepOutput {
+	e, _, _ := strings.Cut(s.Error, "\n")
+	out := StepOutput{Name: s.Name, Kind: s.Kind, Status: s.Status, Started: s.Started, Finished: s.Finished, Model: s.Model, Tokens: s.Tokens,
+		Brief: s.Brief, Input: s.Input, Output: s.Output, Changes: s.Changes, Loops: s.Loops, Retries: s.Retries, Items: s.Items,
+		Outcome: s.Outcome, Error: e, OperatorNote: strings.Join(strings.Fields(s.OperatorNote), " "), Files: s.Files}
+	if s.Started != nil {
+		out.Elapsed = engine.Elapsed(s.Started, s.Finished, now)
+	}
+	if s.Status == "passed" {
+		out.Accepted = s.Accepted
+	}
+	if s.Status == "running" {
+		out.Waiting = s.Waiting
+	}
+	return out
+}
+
+// requestOutput is the pending request q of the run st, with the calls
+// that answer it.
+func requestOutput(st supervisor.Status, q supervisor.Request) RequestOutput {
+	r := RequestOutput{ID: q.ID, Kind: q.Kind, Step: q.Step, Item: q.Item, Ask: q.Ask, About: q.About, Errors: q.Errors, Choices: q.Choices,
+		Failure: q.Failure, Source: q.Source, Options: q.Options, Default: q.Default, Attachments: q.Attachments, Proposal: q.Proposal,
+		Answer: answerCall(st.ID, q), Recommended: recommendedCall(st.ID, q), Proposed: proposalCall(st.ID, q)}
+	if len(q.Schema) > 0 {
+		var schema any
+		if json.Unmarshal(q.Schema, &schema) == nil {
+			r.Schema = schema
+		}
+	}
+	if q.Agent() {
+		r.QuestionKind = q.KindName()
+		r.Decline = declineCall(st.ID, q)
+	}
+	if f := q.Failure; f != nil {
+		failure := *f
+		failure.Output = strings.Join(readableOutput(strings.Split(strings.TrimRight(f.Output, "\n"), "\n")), "\n")
+		r.Failure = &failure
+		if r.Ask == "" {
+			r.Ask = "step " + q.Step + " failed: " + f.Error
+		}
+	}
+	if st.Foreign {
+		r.Terminal = foreignAnswer(st.Dir, q)
+	}
+	return r
+}
+
 func changeOutput(d supervisor.Delta) ChangeOutput {
 	return ChangeOutput{Version: d.Version, What: d.What, Name: d.Name, Kind: d.Kind, Step: d.Step, From: d.From, To: d.To, Text: deltaText(d)}
+}
+
+// readableOutput is the last output without colour codes or harness noise.
+func readableOutput(lines []string) []string {
+	var out []string
+	for _, line := range lines {
+		line = ansiCode.ReplaceAllString(line, "")
+		if harnessNoise.MatchString(line) {
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
 }
