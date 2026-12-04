@@ -58,7 +58,7 @@ func (s *Server) sessionTools() []tool {
 
 // runKinds are the kinds only the run's own log holds; a step run's log
 // holds the others.
-var runKinds = []string{logs.KindStep, logs.KindQuestion, logs.KindAnswer, logs.KindOperator, logs.KindResolution}
+var runKinds = []string{logs.KindStep, logs.KindQuestion, logs.KindAnswer, logs.KindClosed, logs.KindOperator, logs.KindResolution}
 
 // stepRecords are the records of the step runs' logs, oldest first: of the
 // step named so, exactly, or of every step for "".

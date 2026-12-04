@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -81,6 +82,11 @@ func TestAnUnattendedRunStopsWhereItWouldAskAPerson(t *testing.T) {
 			}
 			if tc.name == "failure" && (n.Question.Failure == nil || !strings.Contains(n.Question.Failure.Error, "exited 3")) {
 				t.Errorf("the question holds the failure %+v", n.Question.Failure)
+			}
+			for _, c := range append([]rundir.ChildRun{{}}, rundir.ChildRuns(p.runDir())...) {
+				if act, err := rundir.ReadActivity(filepath.Join(p.runDir(), filepath.FromSlash(c.Rel))); err != nil || len(act.Open) != 0 {
+					t.Errorf("the log of run %q has open %+v %v", c.Rel, act.Open, err)
+				}
 			}
 
 			run(Continue, false)

@@ -32,7 +32,7 @@ type attached struct {
 	out lineChan
 }
 
-func attach(t *testing.T) *attached {
+func newAttached(t *testing.T) *attached {
 	inR, inW := io.Pipe()
 	out := make(lineChan, 1000)
 	t.Cleanup(func() { inW.Close() })
@@ -93,7 +93,7 @@ func want(t *testing.T, ev map[string]any, fields map[string]any) {
 // running once its own inputs are in, and done, with the resume command,
 // just before done.
 func TestTheRunEventFollowsTheRun(t *testing.T) {
-	a := attach(t)
+	a := newAttached(t)
 	s := a.s
 	s.Paused(engine.Paused)
 	s.Begin(designFile(), ".")
