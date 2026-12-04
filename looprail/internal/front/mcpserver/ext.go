@@ -207,8 +207,8 @@ func (c *extConn) declared(params json.RawMessage) {
 
 // textOnlyClients name the clients that put every text block of an answer
 // in front of the model and the user, and draw none of them. Claude Code
-// shows only structuredContent when an answer has it, so the JSON copy
-// cannot move there either.
+// shows only structuredContent when an answer has it, so it gets a status
+// answer's data as its JSON block, and the hint and machine line beside it.
 var textOnlyClients = map[string]bool{"claude-code": true}
 
 // client notes the client's name, from initialize or from a request's _meta.
@@ -289,8 +289,12 @@ func (c *extConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 	switch {
 	case !extend || resp.Error != nil:
 	case method == "tools/call":
+		// A status answer's JSON block is its data, the same as its
+		// structured content, so it stays; another answer's is a copy of
+		// its text.
+		data := bytes.Contains(resp.Result, []byte(`"structuredContent"`))
 		res, err := dropKey(resp.Result, "structuredContent")
-		if err == nil && textOnly && !ui {
+		if err == nil && textOnly && !ui && !data {
 			res, err = dropJSON(res)
 		}
 		if err == nil {

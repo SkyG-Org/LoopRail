@@ -673,7 +673,7 @@
         },
         "end": {
           "type": "string",
-          "description": "How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when the process that started it went away: its server, or, with run --std --stop-with-parent, its parent or its stdin's end. Absent from older producers."
+          "description": "How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted. Absent from older producers."
         },
         "changes": {
           "type": "object",

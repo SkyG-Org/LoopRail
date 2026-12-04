@@ -18,12 +18,13 @@ func init() {
 		summary: "Always the last line of a session, but for a run event that carries a title a person set once the run ended.",
 		details: []string{
 			"end says how the run ended, which exit alone does not: a run stopped by a signal and a run whose step failed both exit non-zero.",
+			"end is interrupted when the process that started the run went away: its server, or, with run --std --stop-with-parent, its parent or its stdin's end.",
 		},
 		example: Done{Event: "done", Exit: 0, End: "passed", Changes: &Changes{Added: 1231, Removed: 123, FilesEdited: 17, FilesRead: 42}, Outputs: map[string]any{"artifact": "out/app"}},
 		fields: map[string]Doc{
 			"event": {Type: "string", What: "Always done."},
 			"exit":  {Type: "integer", What: "The run's exit code: 0 passed, 1 a step failed, 2 the invocation or the file was wrong."},
-			"end":   {Type: "string", What: "How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted when the process that started it went away: its server, or, with run --std --stop-with-parent, its parent or its stdin's end. Absent from older producers."},
+			"end":   {Type: "string", What: "How the run ended: passed, failed (a person's stop after a failure included), cancelled when a signal or the client stopped it, or interrupted. Absent from older producers."},
 
 			"changes":              {Type: "object", What: "What the whole run's agents changed and read, those of its looprail steps included, as the last step event's run_changes. Absent when they changed and read nothing."},
 			"changes.added":        {Type: "integer", What: "Lines the run's edits added."},

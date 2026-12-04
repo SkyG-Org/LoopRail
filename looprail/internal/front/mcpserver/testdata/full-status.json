@@ -1,0 +1,127 @@
+{
+  "runs": [
+    {
+      "run_id": "release-3f9a01c2",
+      "looprail": "release",
+      "title": "Ship 1.4",
+      "state": "needs_input",
+      "note": "found when the server started",
+      "started": "2026-11-02T10:00:00Z",
+      "line": "looprail-run: release-3f9a01c2 needs_input 2/4",
+      "done": 2,
+      "total": 4,
+      "steps": [
+        {
+          "name": "plan",
+          "status": "passed",
+          "started": "2026-11-02T10:00:00Z",
+          "finished": "2026-11-02T10:02:00Z",
+          "elapsed": "2m00s",
+          "model": "sonnet",
+          "tokens": {
+            "in": 1200,
+            "out": 300
+          },
+          "accepted": true
+        },
+        {
+          "name": "code",
+          "status": "passed",
+          "started": "2026-11-02T10:02:00Z",
+          "finished": "2026-11-02T10:07:00Z",
+          "elapsed": "5m00s",
+          "brief": "/p/briefs/code.md",
+          "input": "brief code.md",
+          "output": "a|b",
+          "changes": {
+            "added": 4,
+            "removed": 1,
+            "files_edited": 1,
+            "files_read": 3
+          },
+          "files": {
+            "read": [
+              "a.go"
+            ],
+            "edited": [
+              "a.go"
+            ],
+            "commands": [
+              "go test ./..."
+            ]
+          }
+        },
+        {
+          "name": "test",
+          "status": "failed",
+          "started": "2026-11-02T10:07:00Z",
+          "finished": "2026-11-02T10:08:00Z",
+          "elapsed": "1m00s",
+          "error": "exit 1",
+          "operator_note": "flaky"
+        },
+        {
+          "name": "ship",
+          "status": "pending"
+        }
+      ],
+      "tokens": {
+        "in": 1200,
+        "out": 300
+      },
+      "changes": {
+        "added": 4,
+        "removed": 1,
+        "files_edited": 1,
+        "files_read": 3
+      },
+      "outputs": {
+        "version": "1.4.0"
+      },
+      "pending": [
+        {
+          "id": "q1",
+          "kind": "question",
+          "step": "test",
+          "ask": "step test failed: exit 1",
+          "choices": [
+            "retry",
+            "skip",
+            "stop"
+          ],
+          "failure": {
+            "error": "exit 1",
+            "output": "FAIL TestLogin",
+            "log": "/p/.looprail/runs/release-3f9a01c2/logs/0003",
+            "summary": "a test failed"
+          },
+          "answer": "{\"run_id\":\"release-3f9a01c2\",\"id\":\"q1\",\"action\":\"\u003cretry|skip|stop\u003e\"}"
+        }
+      ],
+      "operator": {
+        "state": "running",
+        "note": "watching the tests"
+      },
+      "limited": [
+        "code"
+      ],
+      "errors": [
+        "a warning"
+      ],
+      "last_event": "2026-11-02T10:09:00Z",
+      "exit": 1,
+      "last_output": [
+        "building",
+        "done"
+      ],
+      "follow": {
+        "terminal": "looprail status --watch '/p/.looprail/runs/release-3f9a01c2'",
+        "browser": "looprail status --web '/p/.looprail/runs/release-3f9a01c2'"
+      },
+      "resumable": false,
+      "dir": "/p/.looprail/runs/release-3f9a01c2"
+    }
+  ],
+  "cursor": 7,
+  "next": "Ask the user what the run's pending request q1 asks, unless they already answered it, then call provide_looprail_input {\"run_id\":\"release-3f9a01c2\",\"id\":\"q1\",\"action\":\"\u003cretry|skip|stop\u003e\"} with their answer."
+}

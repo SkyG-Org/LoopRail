@@ -191,7 +191,7 @@ func TestMCPAskAndFeedback(t *testing.T) {
 	}
 	h.provide(map[string]any{"run_id": st.ID, "action": "ask", "text": "why?"})
 	status := h.waitQuestion(st.ID, "q2")
-	if !strings.Contains(status, "The agent replied") || !strings.Contains(status, talkReply) {
+	if !strings.Contains(status, `"reply": `) || !strings.Contains(status, talkReply) {
 		t.Errorf("status shows no reply:\n%s", status)
 	}
 	heardOne(t, prompts, "asks: why?")

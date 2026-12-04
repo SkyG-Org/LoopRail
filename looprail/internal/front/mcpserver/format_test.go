@@ -5,27 +5,37 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
-func TestStatusShowsTheStepTable(t *testing.T) {
+// fullRun is the run of the full status of st.
+func fullRun(st supervisor.Status) RunOutput { return runStatus(st, view{}).Runs[0] }
+
+// The steps carry everything a table of them shows: the times, the
+// elapsed time at the answer, the model, the tokens, the brief and the
+// summaries, with the run's total tokens.
+func TestStatusCarriesWhatTheStepTableShowed(t *testing.T) {
 	start := time.Now().Add(-3 * time.Minute)
-	var b strings.Builder
-	writeStepTable(&b, []supervisor.Step{
-		{Name: "code", Status: "running", Started: &start, Model: "claude-agent-acp opus", Brief: "/w/briefs/code.md", Input: "brief code.md", Output: "a|b", Tokens: &supervisor.Tokens{In: 120400, Out: 6100, Context: 38200}},
-		{Name: "fix", Status: "passed", Tokens: &supervisor.Tokens{In: 900, Out: 50}},
+	accepted := true
+	run := fullRun(supervisor.Status{ID: "r-1", State: supervisor.Running, Changes: &engine.Changes{Added: 4, FilesRead: 2}, Steps: []supervisor.Step{
+		{Name: "code", Status: "running", Started: &start, Model: "claude-agent-acp opus", Brief: "/w/briefs/code.md", Input: "brief code.md", Output: "a|b",
+			Tokens: &supervisor.Tokens{In: 120400, Out: 6100, Context: 38200}, Loops: 2, Retries: []string{"", "use the fixture"}, Waiting: "a slot", Error: "boom\nmore"},
+		{Name: "fix", Status: "passed", Tokens: &supervisor.Tokens{In: 900, Out: 50}, Accepted: &accepted, Items: map[string]int{"passed": 3}},
 		{Name: "ship", Status: "pending"},
-	}, time.Now())
-	got := b.String()
-	for _, want := range []string{"| Step | Status | Elapsed | Model | Tokens | Brief | Input | Output |", "3m00s", "claude-agent-acp opus",
-		"| 120.4k in / 6.1k out, 38.2k context |", "| 900 in / 50 out |", "[code.md](file:///w/briefs/code.md)", `a\|b`, "| ship | pending | - | - | - | - | - | - |",
-		"Tokens spent: 121.3k in / 6.2k out, 38.2k context"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("table lacks %q:\n%s", want, got)
-		}
+	}})
+	code, fix, ship := run.Steps[0], run.Steps[1], run.Steps[2]
+	if code.Started == nil || code.Elapsed != "3m00s" || code.Model != "claude-agent-acp opus" || code.Brief != "/w/briefs/code.md" || code.Input != "brief code.md" || code.Output != "a|b" {
+		t.Errorf("code %+v", code)
+	}
+	if *code.Tokens != (supervisor.Tokens{In: 120400, Out: 6100, Context: 38200}) || code.Loops != 2 || len(code.Retries) != 2 || code.Waiting != "a slot" || code.Error != "boom" {
+		t.Errorf("code's notes %+v", code)
+	}
+	if !*fix.Accepted || fix.Items["passed"] != 3 || ship.Elapsed != "" || ship.Started != nil || ship.Tokens != nil {
+		t.Errorf("fix %+v, ship %+v", fix, ship)
+	}
+	if *run.Tokens != (supervisor.Tokens{In: 121300, Out: 6150, Context: 38200}) || run.Changes.Added != 4 || run.Done != 1 || run.Total != 3 {
+		t.Errorf("run %+v", run)
 	}
 }
 
@@ -46,13 +56,9 @@ func TestLastOutputDropsColourAndHarnessNoise(t *testing.T) {
 }
 
 func TestStatusGivesTheViewCommands(t *testing.T) {
-	var b strings.Builder
-	writeStatus(&b, supervisor.Status{ID: "code-1", State: supervisor.Running, Dir: "/p/.looprail/runs/code-1"})
-	got := b.String()
-	for _, want := range []string{"looprail status --watch '/p/.looprail/runs/code-1'", "looprail status --web '/p/.looprail/runs/code-1'"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("status lacks %q:\n%s", want, got)
-		}
+	run := fullRun(supervisor.Status{ID: "code-1", State: supervisor.Running, Dir: "/p/.looprail/runs/code-1"})
+	if f := run.Follow; f == nil || f.Terminal != "looprail status --watch '/p/.looprail/runs/code-1'" || f.Browser != "looprail status --web '/p/.looprail/runs/code-1'" {
+		t.Errorf("follow %+v", run.Follow)
 	}
 }
 
@@ -63,37 +69,32 @@ func TestStatusForAStepListsItsFilesAndCommands(t *testing.T) {
 		{Name: "review", Status: "passed", Files: files},
 	}}
 	res := stepStatusResult(st, "code")
-	got := res.Content[0].(*mcp.TextContent).Text
-	for _, want := range []string{"Step code: running, changes +2 -0, 1 file edited, 5 files read.", "Files read (5):\n- a.go\n- b.go\n- … and 3 more not listed\n",
-		"Files edited (1):\n- a.go\n", "Commands run (1):\n- go test ./...\n"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("status lacks %q:\n%s", want, got)
-		}
+	if j := blocks(res)[0]; strings.Count(j, `"files"`) != 1 || !strings.Contains(j, `"read_dropped": 3`) || !strings.Contains(j, `"go test ./..."`) {
+		t.Errorf("the data does not carry the files of only the named step:\n%s", j)
 	}
-	if j := res.Content[1].(*mcp.TextContent).Text; strings.Count(j, `"files"`) != 1 {
-		t.Errorf("the JSON carries the files of more than the named step:\n%s", j)
-	}
-	plain := statusResult(st)
-	if strings.Contains(plain.Content[0].(*mcp.TextContent).Text, "Files read") || strings.Contains(plain.Content[1].(*mcp.TextContent).Text, `"files"`) {
+	if strings.Contains(blocks(statusResult(st))[0], `"files"`) {
 		t.Error("a status for no step lists files")
+	}
+	var cursor uint64 = 1
+	if out := runStatus(st, view{step: "review", since: &cursor}); len(out.Runs[0].Steps) != 2 || out.Runs[0].Steps[1].Files == nil {
+		t.Errorf("a since answer for a step that ended lacks it: %+v", out.Runs[0].Steps)
+	}
+	if out := runStatus(st, view{step: "nope"}); out.Runs[0].Missing != "nope" {
+		t.Errorf("a step the run lacks: %+v", out.Runs[0])
 	}
 }
 
-func TestStatusShowsAFailureWithItsChoicesAndReply(t *testing.T) {
-	var b strings.Builder
-	writeRequest(&b, "code-1", supervisor.Request{ID: "q1", Kind: supervisor.KindQuestion, Step: "gate",
+func TestStatusCarriesAFailureWithItsChoicesAndReply(t *testing.T) {
+	st := supervisor.Status{ID: "code-1", State: supervisor.NeedsInput, Pending: []supervisor.Request{{ID: "q1", Kind: supervisor.KindQuestion, Step: "gate",
 		Choices: []string{engine.ActionRetry, engine.ActionSkip, engine.ActionStop, engine.ActionFeedback, engine.ActionAsk},
-		Failure: &engine.Failure{Error: "rejected", Summary: "could not generate summary", Reply: "The fixture is missing.\n", Log: "/runs/x/logs/0001/gate~1"}})
-	got := b.String()
-	for _, want := range []string{"step gate failed", "  Explanation: could not generate summary\n", "  The agent replied:\n    The fixture is missing.\n",
-		"  Log folder: /runs/x/logs/0001/gate~1\n",
-		"  Choices: retry, skip, stop, feedback, ask\n"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("status lacks %q:\n%s", want, got)
-		}
+		Failure: &engine.Failure{Error: "rejected", Summary: "could not generate summary", Reply: "The fixture is missing.\n", Output: "\x1b[1mFAIL\x1b[0m\n", Log: "/runs/x/logs/0001/gate~1"}}}}
+	q := fullRun(st).Pending[0]
+	if q.Ask != "step gate failed: rejected" || q.Failure.Summary != "could not generate summary" || q.Failure.Reply != "The fixture is missing.\n" ||
+		q.Failure.Log != "/runs/x/logs/0001/gate~1" || q.Failure.Output != "FAIL" || len(q.Choices) != 5 {
+		t.Errorf("request %+v, failure %+v", q, q.Failure)
 	}
-	if strings.Contains(got, "nvestigat") {
-		t.Errorf("status offers investigate:\n%s", got)
+	if q.Answer != `{"run_id":"code-1","id":"q1","action":"<retry|skip|stop|feedback|ask>"}` {
+		t.Errorf("answer %s", q.Answer)
 	}
 }
 
@@ -108,68 +109,50 @@ func operatorStatus() supervisor.Status {
 				Fix:         &engine.FixProposal{Number: 1, Kind: "shell", Description: "Copy the fixture.", Commands: []string{"cp testdata/login.json .tmp/"}}}}}}}
 }
 
-func TestStatusShowsTheOperatorsNoteResponseAndFix(t *testing.T) {
-	var b strings.Builder
-	writeStatus(&b, operatorStatus())
-	got := b.String()
-	for _, want := range []string{
-		"| test | failed (the operator's note: The fixture is missing.) |",
-		"Operator: running.\n",
-		"  The operator investigated and responded. It recommends; the user decides.\n  What happened:\n    TestLogin could not open its fixture.\n",
-		"  Likely cause (confidence high):\n    testdata/login.json was never copied.\n",
-		"  Recommended answer: fix\n",
-		"  Fix step fix-1 (shell), which the choice fix runs, in this run only: Copy the fixture.\n  Its commands:\n    cp testdata/login.json .tmp/\n",
-		"  Access it did not have:\n    none\n",
-		"  Choices: retry, skip, stop, fix\n",
-		`If the user takes its recommendation, call provide_looprail_input {"action":"fix","id":"q1","run_id":"code-1"}.`,
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("status lacks %q:\n%s", want, got)
-		}
+func TestStatusCarriesTheOperatorsNoteResponseAndFix(t *testing.T) {
+	out := runStatus(operatorStatus(), view{})
+	run := out.Runs[0]
+	if run.Steps[0].OperatorNote != "The fixture is missing." || run.Operator == nil || run.Operator.State != "running" {
+		t.Errorf("run %+v", run)
 	}
-	if strings.Index(got, "What happened") > strings.Index(got, "Choices:") {
-		t.Errorf("the response is not above the choices:\n%s", got)
+	q := run.Pending[0]
+	if op := q.Failure.Operator; op == nil || op.WhatHappened != "TestLogin could not open its fixture." || op.Confidence != "high" || op.Fix.Commands[0] != "cp testdata/login.json .tmp/" {
+		t.Errorf("the operator's response %+v", q.Failure.Operator)
+	}
+	want := `{"action":"fix","id":"q1","run_id":"code-1"}`
+	if q.Recommended != want || !strings.Contains(out.Next, "If the user takes its recommendation, call provide_looprail_input "+want+".") {
+		t.Errorf("recommended %q, next %q", q.Recommended, out.Next)
 	}
 }
 
-func TestStatusHeaderShowsTheRunsTitle(t *testing.T) {
+func TestStatusNamesTheRunsTitle(t *testing.T) {
 	st := operatorStatus()
 	st.Looprail = "code"
-	var plain strings.Builder
-	writeStatus(&plain, st)
-	if !strings.Contains(plain.String(), "## Show the user\nRun code-1 (code) is needs_input.\n") {
-		t.Errorf("the header with no title:\n%s", plain.String())
+	if run := fullRun(st); run.Title != "" || run.Looprail != "code" {
+		t.Errorf("no title: %+v", run)
 	}
 	st.Operator.Title = "Fix flaky\ntrail test"
-	var titled strings.Builder
-	writeStatus(&titled, st)
-	if !strings.Contains(titled.String(), "## Show the user\nRun code-1 (code): Fix flaky trail test is needs_input.\n") {
-		t.Errorf("the header with a title:\n%s", titled.String())
+	if run := fullRun(st); run.Title != "Fix flaky trail test" {
+		t.Errorf("the operator's title: %q", run.Title)
 	}
 	st.Title, st.TitleBy = "Ship the release", "person"
-	var person strings.Builder
-	writeStatus(&person, st)
-	if !strings.Contains(person.String(), "## Show the user\nRun code-1 (code): Ship the release is needs_input.\n") {
-		t.Errorf("the header with a person's title:\n%s", person.String())
+	if run := fullRun(st); run.Title != "Ship the release" {
+		t.Errorf("a person's title: %q", run.Title)
 	}
 }
 
-func TestStatusShowsAFailedOperatorAndTheQuestionStands(t *testing.T) {
+func TestStatusCarriesAFailedOperatorAndTheQuestionStands(t *testing.T) {
 	st := operatorStatus()
 	st.Operator = &supervisor.Operator{State: "failed", Error: "the harness exited"}
 	st.Pending[0].Failure.Operator = nil
 	st.Pending[0].Choices = st.Pending[0].Choices[:3]
-	var b strings.Builder
-	writeStatus(&b, st)
-	got := b.String()
-	for _, want := range []string{"The operator failed: the harness exited. Its failure questions stand; answer them as before.\n",
-		"Waiting for an answer to question q1: step test failed.", `"action":"<retry|skip|stop>"`} {
-		if !strings.Contains(got, want) {
-			t.Errorf("status lacks %q:\n%s", want, got)
-		}
+	out := runStatus(st, view{})
+	run := out.Runs[0]
+	if run.Operator.State != "failed" || run.Operator.Error != "the harness exited" || run.Pending[0].Answer != `{"run_id":"code-1","id":"q1","action":"<retry|skip|stop>"}` {
+		t.Errorf("run %+v", run)
 	}
-	if strings.Contains(got, "recommends") {
-		t.Errorf("a question with no response shows a recommendation:\n%s", got)
+	if run.Pending[0].Recommended != "" || strings.Contains(out.Next, "recommends") {
+		t.Errorf("a question with no response carries a recommendation: %+v, %s", run.Pending[0], out.Next)
 	}
 }
 
@@ -190,22 +173,10 @@ func TestAnEndedRunWithAnOperatorNamesReflect(t *testing.T) {
 	}
 }
 
-func TestStatusSaysAStoppedInvestigationWasStopped(t *testing.T) {
-	st := operatorStatus()
-	st.Pending[0].Choices = []string{engine.ActionRetry, engine.ActionSkip, engine.ActionStop}
-	st.Pending[0].Failure.Operator = &engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}
-	var b strings.Builder
-	writeStatus(&b, st)
-	got := b.String()
-	if !strings.Contains(got, "  A person stopped the operator's investigation before it answered: answer as with no operator.\n") || strings.Contains(got, "investigated and") || strings.Contains(got, "What happened") {
-		t.Errorf("the stopped investigation shows as:\n%s", got)
-	}
-}
-
-// An agent's question shows its kind, its options or its form's fields,
+// An agent's question carries its kind, its options or its form's schema,
 // its attachments and the operator's proposal, with the calls that answer
 // it, decline it and give the proposal.
-func TestStatusShowsAnAgentsQuestionAndTheCallsThatAnswerIt(t *testing.T) {
+func TestStatusCarriesAnAgentsQuestionAndTheCallsThatAnswerIt(t *testing.T) {
 	agent := func(id, kind string) supervisor.Request {
 		return supervisor.Request{ID: id, Kind: supervisor.KindQuestion, Step: "code", Ask: "Which?", Source: engine.SourceAgent, QuestionKind: kind}
 	}
@@ -220,29 +191,30 @@ func TestStatusShowsAnAgentsQuestionAndTheCallsThatAnswerIt(t *testing.T) {
 	multi.Options = choice.Options
 	st := supervisor.Status{ID: "code-1", State: supervisor.NeedsInput, Dir: "/r",
 		Pending: []supervisor.Request{choice, form, agent("q3", engine.QuestionConfirm), multi, agent("q5", "")}}
-	var b strings.Builder
-	writeStatus(&b, st)
-	got := b.String()
-	for _, want := range []string{
-		"Waiting for an answer to question q1, which the agent of step code asks: Which?\n  kind: choice (answer with one option's id, or decline)\n  options:\n    - api: The API\n    - ui\n",
-		"  attachments:\n    - /w/plan.md (12 bytes, text/markdown)\n",
-		"  the operator proposes: \"api\" (it proposes; a person decides)\n    evidence: the plan names it\n",
-		`  Answer with provide_looprail_input {"run_id":"code-1","id":"q1","values":"<api|ui>"}.`,
-		`  Or leave it to the agent with provide_looprail_input {"action":"decline","id":"q1","run_id":"code-1"}`,
-		`  To give the operator's proposal, only if the user takes it: provide_looprail_input {"id":"q1","run_id":"code-1","values":"api"}`,
-		"  fields:\n    - n (integer, required)\n",
+	out := runStatus(st, view{})
+	p := out.Runs[0].Pending
+	if p[0].QuestionKind != "choice" || p[0].Options[0].Label != "The API" || p[0].Attachments[0].Path != "/w/plan.md" || p[0].Proposal.Evidence != "the plan names it" {
+		t.Errorf("q1 %+v", p[0])
+	}
+	if schema, ok := p[1].Schema.(map[string]any); !ok || schema["type"] != "object" {
+		t.Errorf("q2's schema %#v", p[1].Schema)
+	}
+	for i, want := range []string{
+		`{"run_id":"code-1","id":"q1","values":"<api|ui>"}`,
 		`{"run_id":"code-1","id":"q2","values":{"<field>": <value>, ...}}`,
 		`{"run_id":"code-1","id":"q3","values":<true|false>}`,
 		`{"run_id":"code-1","id":"q4","values":["<api|ui>", ...]}`,
 		`{"run_id":"code-1","id":"q5","text":"..."}`,
-		`only the user decides to give it. If the user takes its proposal, call provide_looprail_input {"id":"q1","run_id":"code-1","values":"api"}.`,
 	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("status lacks %q:\n%s", want, got)
+		if p[i].Answer != want {
+			t.Errorf("%s answer %s, want %s", p[i].ID, p[i].Answer, want)
 		}
 	}
-	if strings.Contains(got, "Choices:") {
-		t.Errorf("an agent's question lists its choices as a failure's:\n%s", got)
+	if p[0].Decline != `{"action":"decline","id":"q1","run_id":"code-1"}` || p[0].Proposed != `{"id":"q1","run_id":"code-1","values":"api"}` {
+		t.Errorf("q1's calls %+v", p[0])
+	}
+	if !strings.Contains(out.Next, `only the user decides to give it. If the user takes its proposal, call provide_looprail_input {"id":"q1","run_id":"code-1","values":"api"}.`) {
+		t.Errorf("next %s", out.Next)
 	}
 }
 
@@ -250,15 +222,30 @@ func TestStatusOfARunAnotherProcessRunsSaysTheServerCannotAnswerIt(t *testing.T)
 	st := supervisor.Status{ID: "code-1", Looprail: "code", Dir: "/runs/code-1", State: supervisor.NeedsInput, Foreign: true, PID: 42,
 		Note:    "run by process 42, which this server did not start",
 		Pending: []supervisor.Request{{ID: "q1", Kind: supervisor.KindQuestion, Step: "gate", Ask: "Go on?", Choices: []string{"retry", "stop"}}}}
-	var b strings.Builder
-	writeStatus(&b, st)
-	got := b.String()
-	for _, want := range []string{"Note: run by process 42", "looprail answer /runs/code-1 --id q1 <retry | stop> [text]", "this server cannot answer it"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("status lacks %q:\n%s", want, got)
-		}
+	out := runStatus(st, view{})
+	run := out.Runs[0]
+	if !strings.HasPrefix(run.Note, "run by process 42") || !run.Foreign || run.PID != 42 || run.Pending[0].Terminal != "looprail answer /runs/code-1 --id q1 <retry | stop> [text]" {
+		t.Errorf("run %+v", run)
 	}
-	if strings.Contains(got, "provide_looprail_input") {
-		t.Errorf("status offers provide_looprail_input for a run the server cannot answer:\n%s", got)
+	if !strings.Contains(out.Next, "this server cannot answer it") || strings.Contains(out.Next, "provide_looprail_input") {
+		t.Errorf("next %s", out.Next)
+	}
+}
+
+// A failed run gives its last output and names the steps that hit a usage
+// limit in every view, so the user hears why it failed and when to resume.
+func TestAFailedRunGivesItsLastOutputAndWhenToResume(t *testing.T) {
+	var cursor uint64 = 3
+	st := supervisor.Status{ID: "r-1", State: supervisor.Failed, Resumable: true, Limited: []string{"code"}, Output: []string{"\x1b[1mquota\x1b[0m"},
+		Steps: []supervisor.Step{{Name: "code", Status: "failed", Outcome: "limited"}}}
+	for name, v := range map[string]view{"brief": {detail: DetailBrief}, "since": {since: &cursor}, "normal": {detail: DetailNormal}} {
+		out := runStatus(st, v)
+		run := out.Runs[0]
+		if len(run.LastOutput) != 1 || run.LastOutput[0] != "quota" || run.Limited[0] != "code" || run.Steps[0].Outcome != "limited" {
+			t.Errorf("%s: %+v", name, run)
+		}
+		if !strings.Contains(out.Next, "Steps code hit a usage limit: tell the user to resume once the limit resets.") {
+			t.Errorf("%s next: %s", name, out.Next)
+		}
 	}
 }

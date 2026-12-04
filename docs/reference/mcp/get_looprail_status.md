@@ -6,9 +6,9 @@ Report one run, or every run the server knows, and the call to make next.
 
 ## Details
 
-- With no run_id it lists the runs, one line each.
+- With no run_id it lists the runs, each in short.
 - A foreign run, which another process runs, such as looprail run --detach, is only reported: only that process can answer, cancel or resume it.
-- The answer starts with "## Show the user", the part to show the user after each call, and ends with "## Next", the one call to make next.
+- The answer is data: the state, the steps with their times, models, tokens and summaries, pending and next, the call to make next. Show it to the user in the way that suits them.
 - Its last block holds the line looprail-run: <id> <state> <done>/<total> and the run's cursor, which since takes.
 - With step, it also lists the files that step read and edited and the commands it ran.
 - A client that sends a progressToken gets progress notifications while it waits, and the guide has the rest.
@@ -19,17 +19,17 @@ Report one run, or every run the server knows, and the call to make next.
 | --- | --- | --- | --- |
 | `run_id` | no | string | the run to report, by its id or the path of its run folder in the project's runs folder, even one another process started; left out, every run the server owns or found there live or interrupted |
 | `step` | no | string | with run_id, a step of the run, such as code or single[0]/review, whose files read and edited and commands run the status lists; no step lists them when left out |
-| `wait_seconds` | no | integer | when the run is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300; pass 60 to 120 while a run goes |
+| `wait_seconds` | no | integer | when the run is running and asks for nothing, wait up to this many seconds for a change before answering: default 5, 0 answers at once, at most 300; while a run goes, poll often with 5 to 15 |
 | `wait_for` | no | string | what ends the wait early: any change (any, the default), a step starting or finishing or the state changing (step), the state changing (state), or a request opening or the run ending (input) |
-| `detail` | no | string | brief, normal or full, as start_looprail's detail says; with run_id full is the default, and with none, one line per run unless full gives each run's full status |
-| `since` | no | integer | with run_id, the cursor an earlier status ended with: a brief status plus the steps started or finished and requests opened or answered since, at once if any; an unknown cursor gives the full status |
+| `detail` | no | string | brief, normal or full, as start_looprail's detail says; with run_id full is the default, and with none, each run in short unless full gives each run's full status |
+| `since` | no | integer | with run_id, the cursor an earlier status gave: a brief status with the steps started or finished and requests opened or answered since, at once if any; an unknown cursor gives the full status |
 | `state` | no | string | with no run_id, list only the runs in this state, such as running or needs_input, or live for every run that is awaiting_inputs, running or needs_input |
 | `limit` | no | integer | with no run_id, list at most this many runs, the latest; 20 by default |
 
 ## Example
 
 ```json
-{"run_id":"release-3f9a01c2","detail":"brief","wait_for":"step","wait_seconds":120}
+{"run_id":"release-3f9a01c2","since":41,"wait_for":"step","wait_seconds":10}
 ```
 
 ## See also

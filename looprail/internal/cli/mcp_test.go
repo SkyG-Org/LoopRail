@@ -123,7 +123,9 @@ func resultText(res *mcp.CallToolResult, i int) string {
 	return ""
 }
 
-// ok calls a tool that must succeed and decodes its JSON block into out.
+// ok calls a tool that must succeed and decodes its JSON block into out:
+// for an answer about one run, the run in its data. It answers the first
+// block, which is a status answer's data.
 func (h *mcpHarness) ok(name string, args, out any) string {
 	h.t.Helper()
 	res := h.call(name, args)
@@ -132,11 +134,39 @@ func (h *mcpHarness) ok(name string, args, out any) string {
 	}
 	if out != nil {
 		reflect.ValueOf(out).Elem().SetZero()
-		if err := json.Unmarshal([]byte(resultText(res, 1)), out); err != nil {
-			h.t.Fatalf("%s: the JSON block does not decode: %v\n%s", name, err, resultText(res, 1))
+		data := jsonBlock(res)
+		if _, whole := out.(*mcpserver.StatusOutput); whole {
+			data = resultText(res, 0)
+		}
+		if err := json.Unmarshal([]byte(data), out); err != nil {
+			h.t.Fatalf("%s: the JSON block does not decode: %v\n%s", name, err, data)
 		}
 	}
 	return resultText(res, 0)
+}
+
+// jsonBlock is the first block of res that holds a JSON object, as runData
+// gives it.
+func jsonBlock(res *mcp.CallToolResult) string {
+	for i := range res.Content {
+		if s := resultText(res, i); strings.HasPrefix(s, "{") {
+			return runData(s)
+		}
+	}
+	return ""
+}
+
+// runData is the run in the JSON data s of an answer about one run, which
+// has a cursor, and s as it is for any other answer.
+func runData(s string) string {
+	var data struct {
+		Runs   []json.RawMessage `json:"runs"`
+		Cursor *uint64           `json:"cursor"`
+	}
+	if json.Unmarshal([]byte(s), &data) == nil && data.Cursor != nil && len(data.Runs) == 1 {
+		return string(data.Runs[0])
+	}
+	return s
 }
 
 // fails calls a tool that must fail and returns its message.
@@ -586,7 +616,11 @@ func TestMCPLooprailAliasStartsAndResumes(t *testing.T) {
 
 	var st supervisor.Status
 	text := h.ok("looprail_ck", map[string]any{"work": work}, &st)
-	if st.Looprail != "ck" || st.File != filepath.Join(project, ".agents", "looprails", "ck.toml") || !strings.Contains(resultText(h.call("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 0}), 0), st.ID) {
+	var run mcpserver.RunOutput
+	if err := json.Unmarshal([]byte(runData(text)), &run); err != nil {
+		t.Fatal(err)
+	}
+	if run.Looprail != "ck" || st.File != filepath.Join(project, ".agents", "looprails", "ck.toml") || !strings.Contains(resultText(h.call("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 0}), 0), st.ID) {
 		t.Fatalf("the alias started %+v", st)
 	}
 	if !strings.Contains(text, st.ID) {
@@ -638,18 +672,18 @@ func TestMCPFindsInterruptedRun(t *testing.T) {
 	if len(all.Runs) != 1 || all.Runs[0].ID != "ck-earlier" {
 		t.Fatalf("runs %+v\n%s", all.Runs, text)
 	}
-	// The listing gives each run's line; the run's full status gives all of it.
-	var st supervisor.Status
+	// The listing gives each run in short; the run's full status gives all of it.
+	var st mcpserver.RunOutput
 	h.ok("get_looprail_status", map[string]any{"run_id": "ck-earlier", "wait_seconds": 0}, &st)
 	steps := map[string]string{}
 	for _, s := range st.Steps {
 		steps[s.Name] = s.Status
 	}
-	if st.ID != "ck-earlier" || st.State != supervisor.Interrupted || !st.Resumable || st.Looprail != "ck" || st.File != wf ||
+	if st.ID != "ck-earlier" || st.State != string(supervisor.Interrupted) || !st.Resumable || st.Looprail != "ck" || st.File != wf ||
 		steps["a"] != "passed" || steps["b"] == "passed" || len(steps) != 2 {
 		t.Fatalf("the interrupted run: %+v", st)
 	}
-	if !strings.Contains(text, "resume_looprail continues it") {
+	if !all.Runs[0].Resumable || !strings.Contains(text, `"resumable": true`) {
 		t.Errorf("status text %s", text)
 	}
 	h.ok("resume_looprail", map[string]any{"run_id": st.ID}, &st)
@@ -868,7 +902,7 @@ func TestMCPRunStopsWhenItsServerIsKilled(t *testing.T) {
 		t.Fatalf("start: %v %s", err, resultText(res, 0))
 	}
 	var st supervisor.Status
-	if err := json.Unmarshal([]byte(resultText(res, 1)), &st); err != nil {
+	if err := json.Unmarshal([]byte(jsonBlock(res)), &st); err != nil {
 		t.Fatal(err)
 	}
 	waitFile(t, filepath.Join(work, "waiting"))
@@ -902,7 +936,7 @@ func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
 		t.Fatalf("start: %v %s", err, resultText(res, 0))
 	}
 	var st supervisor.Status
-	if err := json.Unmarshal([]byte(resultText(res, 1)), &st); err != nil {
+	if err := json.Unmarshal([]byte(jsonBlock(res)), &st); err != nil {
 		t.Fatal(err)
 	}
 	waitFile(t, filepath.Join(work, "waiting"))

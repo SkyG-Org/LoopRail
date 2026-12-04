@@ -49,7 +49,7 @@ The other commands only read what an earlier check found, so the first run after
 | `run` in the terminal UI, `doctor` and `install` | One line on stderr, at most once a day, only when stderr is a terminal. Never with `--std`, `--json` or under `mcp`. |
 | [`doctor`](../reference/cli/doctor.md) | A line in its report for an older build, and none for a current one. `--json` adds `latest` and `outdated`, left out when no check has answered. |
 | The terminal UI and the [live page](running.md#in-a-browser) | "update available" beside the version. A page `render` writes never has it. |
-| `looprail mcp` | One line under `## Show the user` in the first `start_looprail` or `get_looprail_status` answer of a session. |
+| `looprail mcp` | One line in the `update` field of the first `start_looprail` or `get_looprail_status` answer of a session. |
 
 How the check asks:
 

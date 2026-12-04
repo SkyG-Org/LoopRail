@@ -70,7 +70,7 @@ func toolSpecs() []toolSpec {
 			}},
 		{"Start a run of a looprail, wait a few seconds for its first change, and answer with its run_id and status.",
 			[]string{
-				"The status holds the steps to show the user, what the run waits for, and the call to make next.",
+				"The status is data: the steps to show the user in the way that suits them, what the run waits for, and the call to make next.",
 				"It never waits for the run to finish: the run goes on after the answer.",
 				"When inputs are missing or wrong the run is awaiting_inputs, and its pending request carries the input form's schema.",
 				"A client that sends a progressToken gets progress notifications while it waits.",
@@ -93,14 +93,14 @@ func toolSpecs() []toolSpec {
 			}},
 		{"Report one run, or every run the server knows, and the call to make next.",
 			[]string{
-				"With no run_id it lists the runs, one line each.",
+				"With no run_id it lists the runs, each in short.",
 				"A foreign run, which another process runs, such as looprail run --detach, is only reported: only that process can answer, cancel or resume it.",
-				"The answer starts with \"## Show the user\", the part to show the user after each call, and ends with \"## Next\", the one call to make next.",
+				"The answer is data: the state, the steps with their times, models, tokens and summaries, pending and next, the call to make next. Show it to the user in the way that suits them.",
 				"Its last block holds the line looprail-run: <id> <state> <done>/<total> and the run's cursor, which since takes.",
 				"With step, it also lists the files that step read and edited and the commands it ran.",
 				"A client that sends a progressToken gets progress notifications while it waits, and the guide has the rest.",
 			},
-			`{"run_id":"release-3f9a01c2","detail":"brief","wait_for":"step","wait_seconds":120}`, statusIn{},
+			`{"run_id":"release-3f9a01c2","since":41,"wait_for":"step","wait_seconds":10}`, statusIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.status)
 			}},

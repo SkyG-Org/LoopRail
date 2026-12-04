@@ -567,7 +567,7 @@ func TestMCPServerProcessQueuesOneRunEndViaMCP(t *testing.T) {
 			t.Fatalf("%s: %v %s\nstderr: %s", name, err, resultText(res, 0), stderr)
 		}
 		var st supervisor.Status
-		if err := json.Unmarshal([]byte(resultText(res, 1)), &st); err != nil {
+		if err := json.Unmarshal([]byte(jsonBlock(res)), &st); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		return st

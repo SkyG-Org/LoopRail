@@ -14,6 +14,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
@@ -303,8 +304,9 @@ ask = "Ship it?"
 
 	h.provide(map[string]any{"run_id": st.ID, "id": st.Pending[0].ID, "text": "yes"})
 	st = h.waitState(st.ID, supervisor.Passed)
-	next = h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 0}, nil)
-	if !strings.Contains(next, "call reflect "+`{"run_id":"`+st.ID+`"}`) {
+	var ended mcpserver.StatusOutput
+	next = h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 0}, &ended)
+	if !strings.Contains(ended.Next, "call reflect "+`{"run_id":"`+st.ID+`"}`) {
 		t.Errorf("the ended run's Next names no reflect:\n%s", next)
 	}
 	res = h.call("reflect", map[string]any{"run_id": st.ID})
