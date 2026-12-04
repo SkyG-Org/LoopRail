@@ -192,7 +192,8 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 ## Page module tests
 
-`TestPageModulesInNode` in `looprail/internal/front/render` runs `nodetest/*.test.js` with `node --test`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them, which the page loads as `window.looprail*` and Node as a CommonJS module. These are `live-notes-model.js` (what a note says, where the notes go for a width, the stored toggle), `line-fit.js` (when the Line draws its rows anew), `live-trail-names.js` (how the trail's jump index names an item) and `markdown.js` (how agent text and briefs render as Markdown).
+`TestPageModulesInNode` in `looprail/internal/front/render` runs `nodetest/*.test.js` with `node --test`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them, which the page loads as `window.looprail*` and Node as a CommonJS module. These are `live-notes-model.js` (what a note says, where the notes go for a width, the stored toggle), `line-fit.js` (when the Line draws its rows anew) and `live-trail-names.js` (how the trail's jump index names an item).
+They are also `live-loopback.js` (how the Line names an item and words a loop back) and `markdown.js` (how agent text and briefs render as Markdown).
 
 - A missing `node` skips the test, or fails it when `CI` is set.
 - A new pure script goes in the list of that test and in `pageScripts` or, when its name starts with `live`, is carried by the live page on its own.

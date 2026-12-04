@@ -45,6 +45,10 @@
   margin: 0 10px 6px; padding: 5px 9px; font-size: .82rem; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere;
   background: color-mix(in srgb, var(--st-asking) 10%, var(--card)); border-left: 3px solid var(--st-asking); border-radius: 0 3px 3px 0;
 }
+/* The one line that says how many items looped back, and its toggle. */
+.line .rl-fe-loop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-top: 3px; padding-bottom: 3px }
+.line .rl-fe-loop-t { flex: 1 1 12rem; min-width: 0 }
+.line .rl-fe-loop-i, .line .rl-r-loop { color: color-mix(in srgb, var(--st-asking) 75%, var(--fg)) }
 .line .rl-fe-was { margin-top: 6px; background: color-mix(in srgb, var(--accent) 8%, var(--card)); border-left-color: var(--accent) }
 .line .rl-fe-filter {
   display: block; width: calc(100% - 20px); margin: 0 10px 6px; padding: 6px 9px; font: .85rem var(--sans); color: var(--fg);
@@ -83,7 +87,14 @@
 .line .rl-r-trk { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-x: auto; padding: 0 4px; scrollbar-width: thin }
 .line .rl-r-side { flex: 1 1 12rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; min-width: 0 }
 .line .rl-r-at { color: var(--muted); font-size: .8rem }
-.line .rl-r-loop { font: 600 .74rem var(--sans); color: color-mix(in srgb, var(--st-asking) 65%, var(--fg)); overflow-wrap: anywhere }
+/* The ↺ of a row whose run a gate inside sent back: a count that opens its
+   timelines. */
+.line .rl-r-loop {
+  flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 .55rem; font: 650 .74rem var(--sans); white-space: nowrap; cursor: pointer;
+  background: color-mix(in srgb, var(--st-asking) 12%, transparent); border: 1px solid color-mix(in srgb, var(--st-asking) 45%, transparent); border-radius: 12px;
+}
+.line .rl-r-loop[aria-expanded="true"] { background: color-mix(in srgb, var(--st-asking) 26%, transparent) }
+.line .rl-r-loop:focus-visible, .line .rl-tl-s:focus-visible, .line .rl-tl-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
 .line .rl-track { position: relative; display: block; height: 60px }
 .line .rl-tsvg { position: absolute; left: 0; top: 0; overflow: visible }
 .line .rl-tseg { fill: none; stroke: var(--edge); stroke-width: 2 }
@@ -125,12 +136,59 @@
   .line .rl-fe.is-nested { margin-left: 14px }
 }
 @media (prefers-reduced-motion: reduce) {
-  .line .rl-r > * > .rl-r-name::before, .line .rl-ms .mini, .line .rl-cell { animation: none !important }
+  .line .rl-r > * > .rl-r-name::before, .line .rl-ms .mini, .line .rl-cell, .line .rl-tl-round::before { animation: none !important }
 }
 /* Only an item's own line opens under a row: a plain row and a nested
    stop are not pressed. */
 .line div.rl-r-main, .line div.rl-ns-main { cursor: default }
 .line .rl-r:not(.is-rail):hover { background: none }
+/* The timelines of the gates that sent an item's run back, one each: the
+   gate and its step, then a line per round, its steps, when it ran and
+   what the gate still allows. */
+.line .rl-tls { padding-bottom: 4px }
+.line .rl-fe > .rl-tls { margin: 0 10px 6px }
+.line .rl-tl { margin: 2px 0 8px; font-size: .8rem; min-width: 0 }
+.line .rl-tl-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 4px; min-width: 0 }
+.line .rl-tl-g { font: 650 .78rem var(--mono); white-space: nowrap }
+.line .rl-tl-arrow { margin: 0 .3em; color: var(--st-asking) }
+.line .rl-tl-n { color: var(--muted) }
+.line .rl-tl-n b { color: var(--fg) }
+.line .rl-tl-cap.is-vague { border-bottom: 1px dotted var(--muted); cursor: help }
+.line .rl-tl-where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .35em; min-width: 0; color: var(--muted) }
+.line .rl-tl-cr { display: inline-flex; align-items: baseline; gap: .35em; max-width: 100%; font: 600 .76rem var(--mono); white-space: nowrap }
+.line .rl-tl-cr b { color: var(--fg); font-weight: 650 }
+.line .rl-tl-crl { overflow: hidden; text-overflow: ellipsis; max-width: 24ch; font-weight: 500 }
+.line .rl-tl-sep { margin: 0 .1em }
+.line .rl-tl-rounds { list-style: none; margin: 0; padding: 0 0 0 6px; border-left: 2px solid var(--line) }
+.line .rl-tl-round {
+  position: relative; display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px; padding: 3px 0 3px 14px; min-width: 0;
+}
+.line .rl-tl-round::before {
+  content: ""; position: absolute; left: -6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--st); box-shadow: 0 0 0 2px var(--card);
+}
+.line .rl-tl-round.is-now::before { animation: live-pulse 1.6s ease-in-out infinite }
+.line .rl-tl-round.is-ghost, .line .rl-tl-round.is-gone { grid-template-columns: 6.5rem minmax(0, 1fr); color: var(--muted) }
+.line .rl-tl-round.is-ghost::before, .line .rl-tl-round.is-gone::before { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--st-pending), 0 0 0 2px var(--card) }
+.line .rl-tl-k { font-weight: 700; white-space: nowrap }
+.line .rl-tl-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; min-width: 0 }
+.line .rl-tl-s {
+  display: inline-flex; align-items: center; gap: .4em; padding: 1px 8px; font: 600 .74rem var(--mono); color: var(--fg); cursor: pointer;
+  background: color-mix(in srgb, var(--st) 10%, transparent); border: 1px solid color-mix(in srgb, var(--st) 55%, transparent); border-radius: 3px;
+}
+.line .rl-tl-s::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: var(--st) }
+.line .rl-tl-s.st-pending { border-style: dashed }
+.line .rl-tl-s.st-pending::before { background: none; box-shadow: inset 0 0 0 1.5px var(--st) }
+.line .rl-tl-s small { font: 500 .7rem var(--sans); color: var(--muted) }
+.line .rl-tl-seg { width: 14px; height: 2px; background: var(--edge); opacity: .6 }
+.line .rl-tl-back { margin-left: 8px; font-weight: 650; color: var(--fail); white-space: nowrap }
+.line .rl-tl-when { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+.line .rl-tl-when .rl-time { color: var(--muted); font-weight: inherit }
+.line .rl-tl-open { padding: 0; font: 600 .76rem var(--sans); color: var(--accent); background: none; border: 0; cursor: pointer; white-space: nowrap }
+.line .rl-tl-open:hover { text-decoration: underline }
+@media (max-width: 899px) {
+  .line .rl-tl-round, .line .rl-tl-round.is-ghost, .line .rl-tl-round.is-gone { grid-template-columns: minmax(0, 1fr) }
+}
+
 /* The loops of a looprail step that ran more than once, one group each. */
 .line .rl-loops { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
 .line .rl-lps { margin: 6px 0 }

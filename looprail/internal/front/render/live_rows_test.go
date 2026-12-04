@@ -7,8 +7,8 @@ import (
 // The Line view of the live page opens each for_each stop into a row per
 // item once the run reported its list, folds and filters a long list, says
 // a send-back once and keeps the earlier run, and draws a looprail step's
-// items as tracks that open their own lines in place, as
-// testdata/live-rows.js checks.
+// items as tracks that open their own lines in place, with the round
+// timelines of a loop back inside an item, as testdata/live-rows.js checks.
 func TestLiveRows(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "rows.toml", "live-rows.js")

@@ -122,12 +122,28 @@ document.addEventListener('DOMContentLoaded', async function () {
  const minis = $$('.rl-ms', r[0]);
  check(minis.length === 2 && $('.mini.k-shell', minis[0]) && $('.mini.k-looprail', minis[1]) && minis[0].classList.contains('st-passed'), 'the track does not draw its steps in their shapes and states');
  check($('.rl-ms-c', minis[1]).textContent === '1/2' && $('.rl-ms-loop', minis[1]), 'the zone stop does not count its items or mark the loop inside');
- check($('.rl-r-at', r[0]).textContent === 'running zone' && $('.rl-r-loop', r[0]).textContent.includes('zone eu/b › probe → canary ×1'), 'the row says ' + r[0].textContent);
+ // The row says only how often, the stop how many items, once.
+ check($('.rl-r-at', r[0]).textContent === 'running zone' && $('.rl-r-loop', r[0]).textContent === '↺ 1', 'the row says ' + r[0].textContent);
  const loop = $(':scope > .rl-fes .rl-fe-loop', stop('region'));
- check(loop && loop.textContent.startsWith('↺ 1 item looped back inside: eu'), 'the stop says ' + (loop && loop.textContent));
+ check(loop && loop.textContent === '↺ 1 item looped back insideShow timelines', 'the stop says ' + (loop && loop.textContent));
+ const tls = () => $$(':scope > .rl-fes .rl-tls > .rl-tl', stop('region'));
+ check(tls().length === 0, 'the timelines are open before they are asked for');
+ // The ↺ opens a timeline per gate: a line per round, its steps, and what
+ // the gate's max_loops still allows, which a looprail drawn from the
+ // run's design does not report.
+ await tap($('.rl-r-loop', rows('region')[0]), () => tls().length === 1, 'the timeline');
+ const tl = tls()[0], rounds = $$('.rl-tl-round', tl).map(e => e.textContent);
+ check($('.rl-tl-g', tl).textContent === 'probe→canary' && $('.rl-tl-n', tl).textContent === 'sent back ×1 · cap not reported' && $('.rl-tl-where', tl).textContent === 'in zone eu/b', 'the timeline says ' + $('.rl-tl-h', tl).textContent);
+ check(rounds.length === 3 && rounds[0].startsWith('Round 1canary 1sprobe failed · 1s↩ back to canary') && rounds[1].startsWith('Round 2 · nowcanary') && rounds[2] === 'Nextcap not reported', 'the rounds are ' + rounds.join('|'));
+ check($$('.rl-tl-s', tl).map(e => e.className.replace('rl-tl-s ', '')).join() === 'st-passed,st-failed,st-running,st-pending', 'the steps of the rounds are ' + $$('.rl-tl-s', tl).map(e => e.className).join());
+ check(!$('.rl-tls', stop('region')).textContent.includes('{'), 'a timeline shows an item\'s value');
+ await tap($('.rl-r-loop', rows('region')[0]), () => tls().length === 0, 'the timeline closed');
+ // The stop's toggle opens every item's timelines.
+ await tap($('.rl-fe-loop .rl-fe-tog', stop('region')), () => tls().length === 1, 'the timelines of the stop');
+ await tap($('.rl-fe-loop .rl-fe-tog', stop('region')), () => tls().length === 0, 'the timelines of the stop closed');
 
  // The item's own line, in place, to the third level, with the arc back.
- await tap($('.rl-r-lab', r[0]), () => $(':scope > .rl-fes .rl-nest', stop('region')), 'the item\'s line');
+ await tap($('.rl-r-lab', rows('region')[0]), () => $(':scope > .rl-fes .rl-nest', stop('region')), 'the item\'s line');
  const nest = $(':scope > .rl-fes .rl-nest', stop('region'));
  check(nest && $$(':scope > .rl-nl > .rl-ns', nest).length === 2, 'the item\'s line did not open');
  const zoneRows = $$('.rl-fe.is-nested .rl-r.is-rail', nest);
@@ -135,6 +151,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  await tap($('.rl-r-lab', zoneRows[1]), () => $$('.rl-nest .rl-nest .rl-ns', stop('region')).length === 2, 'the third level');
  const deep = $$('.rl-nest .rl-nest .rl-ns', stop('region'));
  check(deep.length === 2 && deep[0].classList.contains('st-running') && $('.rl-ns-note', deep[0]).textContent === 'run 2' && $('.rl-ns-note', deep[1]).textContent === 'sent back ×1', 'the third level says ' + deep.map(e => e.textContent).join('|'));
+ // A step of a round opens that run of it.
+ await tap($('.rl-r-loop', rows('region')[0]), () => tls().length === 1, 'the timeline');
+ const sent = $$('.rl-tl-s', tls()[0])[1];
+ check(sent.dataset.goto === 'region[0]/zone[1]/probe' && sent.dataset.gotoLoop === '1', 'the gate of round 1 opens ' + sent.dataset.goto + ' run ' + sent.dataset.gotoLoop);
+ await tap(sent, () => $('.lio-ov:not([hidden])'), 'the modal of the gate\'s run');
+ await tap($('.lio-x'), () => $('.lio-ov').hidden, 'the modal closed');
+ await tap($('.rl-r-loop', rows('region')[0]), () => tls().length === 0, 'the timeline closed');
 
  // A stop on the track opens that step's detail in the modal.
  await tap($$('.rl-ms', rows('region')[0])[0], () => $('.lio-ov:not([hidden]) .lio-live .lv'), 'the track stop\'s modal');

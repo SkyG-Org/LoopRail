@@ -100,6 +100,16 @@ interface Window {
   looprailLine: any;
   looprailLineFit: { redraws(width: number, fitted: number, rendered: number): boolean; THRESHOLD: number };
   looprailLive: any;
+  looprailLoopback: {
+    named(raw: unknown, i: number): { text: string; full: string; title: boolean; bare?: boolean };
+    short(title: string): string;
+    cap(max: number | null | undefined, n?: number): { text: string; known: boolean; left: number | null; hint: string };
+    times(n: number, more: boolean): string;
+    more(n: number): string;
+    path(parts: { step: string; text: string; full: string }[]): { step: string; text: string; full: string }[];
+    WIDE: number;
+    SHORT: number;
+  };
   looprailMarkdown: any;
   markdownit: any;
   looprailMigrate: any;
