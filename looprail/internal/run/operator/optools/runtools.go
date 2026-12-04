@@ -139,6 +139,8 @@ type statusOut struct {
 	Steps    []stepView            `json:"steps"`
 	Total    int                   `json:"total_steps"`
 	Next     int                   `json:"next_offset,omitempty"`
+	// More says how to get the next page, empty on the last.
+	More string `json:"more,omitempty"`
 }
 
 func runState(st rundir.State) string {
@@ -156,21 +158,23 @@ func (s *Server) status(_ context.Context, in pageIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	start, end, next, err := items(len(st.Steps), in.Offset, in.Limit)
+	// Each step carries its own note, so the operator's state goes without
+	// the map of them.
+	var notes map[string]string
+	var op *rundir.OperatorState
+	if st.Operator != nil {
+		notes = st.Operator.Notes
+		op = &rundir.OperatorState{State: st.Operator.State, Error: cut(st.Operator.Error, 2000), Title: st.Operator.Title, Note: st.Operator.Note}
+	}
+	now := time.Now()
+	steps, next, more, err := pageItems(st.Steps, in.Offset, in.Limit, Name("run.status"), "steps", func(_ int, step engine.StepState) stepView {
+		return viewStep(step, notes, now)
+	})
 	if err != nil {
 		return nil, err
 	}
-	var notes map[string]string
-	if st.Operator != nil {
-		notes = st.Operator.Notes
-	}
-	out := statusOut{Looprail: st.Looprail, State: runState(st), File: st.File, Project: st.Project, Started: st.Started,
-		Finished: st.Finished, Exit: st.Exit, Operator: st.Operator, Steps: []stepView{}, Total: len(st.Steps), Next: next}
-	now := time.Now()
-	for _, step := range st.Steps[start:end] {
-		out.Steps = append(out.Steps, viewStep(step, notes, now))
-	}
-	return out, nil
+	return statusOut{Looprail: st.Looprail, State: runState(st), File: st.File, Project: st.Project, Started: st.Started,
+		Finished: st.Finished, Exit: st.Exit, Operator: op, Steps: steps, Total: len(st.Steps), Next: next, More: more}, nil
 }
 
 type eventView struct {
@@ -221,15 +225,42 @@ func (s *Server) events(_ context.Context, in eventsIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The page's records are newest first. A page after since keeps the
+	// oldest of them that fit, any other the newest, so the next page goes
+	// on from the last one kept.
+	recs := page.Records
+	if in.Since != "" {
+		recs = slices.Clone(recs)
+		slices.Reverse(recs)
+	}
+	var kept []logs.Record
+	var size pageSize
+	for _, r := range recs {
+		if !size.fits(viewEvent(r)) {
+			break
+		}
+		kept = append(kept, r)
+	}
+	before, after := page.Before, page.After
+	if len(kept) < len(recs) {
+		if in.Since != "" {
+			after = logs.ID(kept[len(kept)-1])
+		} else {
+			before = logs.ID(kept[len(kept)-1])
+		}
+	}
+	if in.Since == "" {
+		slices.Reverse(kept)
+	}
 	out := eventsOut{Events: []eventView{}}
-	for _, r := range slices.Backward(page.Records) {
+	for _, r := range kept {
 		out.Events = append(out.Events, viewEvent(r))
 	}
-	if page.Before != "" {
-		out.Older = "call run_events with before = " + page.Before + " for older events"
+	if before != "" {
+		out.Older = "call run_events with before = " + before + " for older events"
 	}
-	if page.After != "" {
-		out.Newer = "call run_events with since = " + page.After + " for newer events"
+	if after != "" {
+		out.Newer = "call run_events with since = " + after + " for newer events"
 	}
 	return out, nil
 }
@@ -264,12 +295,17 @@ func (s *Server) question(context.Context, struct{}) (any, error) {
 		return nil, err
 	}
 	out := questionOut{Open: []questionView{}}
+	var size pageSize
 	for _, q := range a.Open {
-		v := questionView{ID: q.ID, Step: q.Step, Item: q.Item, Ask: cut(q.Ask, maxTextBytes), Choices: q.Choices}
+		v := questionView{ID: q.ID, Step: q.Step, Item: q.Item, Ask: cut(q.Ask, questionTextBytes), Choices: q.Choices}
 		if f := q.Failure; f != nil {
-			v.Failure = &failureView{Error: cut(f.Error, maxTextBytes), Output: cut(f.Output, maxTextBytes), Log: f.Log,
-				Summary: cut(f.Summary, maxTextBytes), Reply: cut(f.Reply, maxTextBytes), SessionError: cut(f.SessionError, maxTextBytes),
-				Operator: f.Operator}
+			v.Failure = &failureView{Error: cut(f.Error, questionTextBytes), Output: cut(f.Output, maxTextBytes), Log: f.Log,
+				Summary: cut(f.Summary, questionTextBytes), Reply: cut(f.Reply, questionTextBytes),
+				SessionError: cut(f.SessionError, questionTextBytes), Operator: f.Operator}
+		}
+		if !size.fits(v) {
+			out.Note = fmt.Sprintf("%d more open questions: %s with kind = question lists them", len(a.Open)-len(out.Open), Name("run.events"))
+			break
 		}
 		out.Open = append(out.Open, v)
 	}
@@ -278,6 +314,10 @@ func (s *Server) question(context.Context, struct{}) (any, error) {
 	}
 	return out, nil
 }
+
+// questionTextBytes is the most of each text of an open question that
+// run.question holds, but the end of its output.
+const questionTextBytes = 4000
 
 type runningView struct {
 	Step    string  `json:"step"`
@@ -325,19 +365,19 @@ type valuesOut struct {
 	Values []valueView `json:"values"`
 	Total  int         `json:"total"`
 	Next   int         `json:"next_offset,omitempty"`
+	// More says how to get the next page, empty on the last.
+	More string `json:"more,omitempty"`
 }
 
-func pageMap(m map[string]any, offset, limit int) (valuesOut, error) {
+func pageMap(m map[string]any, offset, limit int, call string) (valuesOut, error) {
 	keys := slices.Sorted(maps.Keys(m))
-	start, end, next, err := items(len(keys), offset, limit)
+	values, next, more, err := pageItems(keys, offset, limit, call, "values", func(_ int, k string) valueView {
+		return valueView{Name: k, Value: capValue(m[k])}
+	})
 	if err != nil {
 		return valuesOut{}, err
 	}
-	out := valuesOut{Values: []valueView{}, Total: len(keys), Next: next}
-	for _, k := range keys[start:end] {
-		out.Values = append(out.Values, valueView{Name: k, Value: capValue(m[k])})
-	}
-	return out, nil
+	return valuesOut{Values: values, Total: len(keys), Next: next, More: more}, nil
 }
 
 func (s *Server) inputs(_ context.Context, in pageIn) (any, error) {
@@ -345,7 +385,7 @@ func (s *Server) inputs(_ context.Context, in pageIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pageMap(st.Inputs, in.Offset, in.Limit)
+	return pageMap(st.Inputs, in.Offset, in.Limit, Name("run.inputs"))
 }
 
 func (s *Server) outputs(_ context.Context, in stepPageIn) (any, error) {
@@ -353,18 +393,17 @@ func (s *Server) outputs(_ context.Context, in stepPageIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	call := Name("run.outputs")
 	if len(step.Entries) == 0 {
-		return pageMap(step.Outputs, in.Offset, in.Limit)
+		return pageMap(step.Outputs, in.Offset, in.Limit, call)
 	}
-	start, end, next, err := items(len(step.Entries), in.Offset, in.Limit)
+	values, next, more, err := pageItems(step.Entries, in.Offset, in.Limit, call, "entries", func(i int, e any) valueView {
+		return valueView{Item: &i, Value: capValue(e)}
+	})
 	if err != nil {
 		return nil, err
 	}
-	out := valuesOut{Values: []valueView{}, Total: len(step.Entries), Next: next}
-	for i := start; i < end; i++ {
-		out.Values = append(out.Values, valueView{Item: &i, Value: capValue(step.Entries[i])})
-	}
-	return out, nil
+	return valuesOut{Values: values, Total: len(step.Entries), Next: next, More: more}, nil
 }
 
 // findStep is the state of the step name, and the run folder whose record

@@ -163,9 +163,12 @@ Each turn of the operator takes a slot of its own limit key, `operator`, which a
 | Tokens of one investigation or proposal | 200000 | `operator.budget.max_tokens_per_investigation` |
 
 - Beyond them it makes one investigation per failure, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per failure. A step that fails again after a person's retry has a new failure.
-- A turn that runs out of budget is ended with a give-up that holds what it has so far.
+- A turn that runs out of budget is ended with a give-up that holds what it has so far and the last 2000 bytes of its thoughts and messages.
 - A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. See [Its sessions](#its-sessions).
-- The token cap counts the investigation's own session, which starts with it, so an investigation late in a long run has the whole cap.
+- The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap.
+- When the harness reports its window, the cap is at most 3/4 of it, since a harness compacts near the end of its window. A harness that reports no context size, as grok, has only the time cap.
+- Once the context reaches 3/4 of the cap, every tool but `respond`, `give_up`, `propose.answer`, `propose.value`, `propose.fix_step`, `request_access` and `notes.write` answers that the budget is nearly spent and asks for a response, for the rest of the turn.
+- A turn that already responded keeps its response, whatever cap it passes after.
 
 ## Its sessions
 
@@ -208,14 +211,14 @@ A run that ends on its own while the operator still has turns queued asks a pers
 
 ## What it can read and write
 
-It gets every tool below, and a file cannot narrow the list. Every result is capped in size: a tool returns a page, never a whole file. `read` tools read the run or the working folder, `own` tools write only inside `operator/`, and `propose` tools attach something to the run for a person to see.
+It gets every tool below, and a file cannot narrow the list. Every result is at most 64 KB of JSON; a list stops early and says how to get the rest. `read` tools read the run or the working folder, `own` tools write only inside `operator/`, and `propose` tools attach something to the run for a person to see.
 
 | Tool | Kind | Returns |
 | ---- | ---- | ------- |
 | `run.status`, `run.events`, `run.question`, `run.capacity`, `run.inputs`, `run.outputs`, `run.file`, `run.brief` | read | The run's state and steps, its events, the open question, slots in use, inputs as recorded, a step's outputs, the file as loaded, a step's brief. |
 | `log.read`, `log.search`, `log.summary`, `log.fix` | read | Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step's log. |
-| `repo.list`, `repo.read` | read | Files under a path; a file's lines by range. |
-| `repo.git_status`, `repo.git_log`, `repo.git_diff` | read | Only when the working folder is a git repo; absent otherwise, and the brief says so. Nothing that changes the repo. |
+| `repo.list`, `repo.read` | read | Files under a path; a file's lines by range. Of the working folder, or of a worktree given as `worktree`. |
+| `repo.git_status`, `repo.git_log`, `repo.git_diff` | read | Only when the working folder is a git repo; absent otherwise, and the brief says so. Of the working folder, or of a worktree given as `worktree`. Nothing that changes the repo. |
 | `session.transcript` | read | What a step's agent said and did, from the harness's transcript. |
 | `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), unless a person's stands. |
 | `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
@@ -228,6 +231,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is cap
 | `respond` | propose | Ends an investigation or answer with the fixed sections. |
 
 - It has no shell, and nothing it can call changes the repo.
+- The repo and git tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder. Only a worktree git lists is read, so a step that ran in one is read there. A path that leaves it is refused, as in the working folder.
 - It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers and reflection.
 - `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers, reflection, scripts and their runs, and the harness's `harness.log`, which is hidden line by line.
 
@@ -236,7 +240,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is cap
 For analysis of what it collected, the operator writes Starlark scripts and runs them in a [sandbox](glossary.md#sandbox). No modules are registered: a script sees only the language's built-ins, and the data arrives as the one argument of `main(input)`, so it can reach no file, network or clock.
 
 - `script.write` validates a script first and returns its problems with line and column.
-- `script.run` runs it in looprail's process within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints, and records the input and result next to the script.
+- `script.run` runs it in looprail's process within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints, and records the input and result next to the script. Its answer holds at most 32 KB of the value and 16 KB of the prints, and says how many printed lines it left out.
 
 ### What it records
 

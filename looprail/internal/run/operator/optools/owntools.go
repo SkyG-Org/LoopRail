@@ -46,7 +46,7 @@ func (s *Server) ownTools() []tool {
 			"Set the run's title to a few words on what this run is doing, drawn from its inputs, as \"Fix flaky trail test\": one line of at most 80 characters, written to operator/title.txt and shown above the looprail's name. Setting it again replaces it. While a title a person set stands, it writes nothing and answers with theirs."},
 		{"script.write", typed(s.scriptWrite),
 			"Validate a Starlark script and, when it is valid, save it as operator/scripts/<name>.star, replacing one of that name, with the run's secrets hidden as [env.NAME]. A script that is not valid is not saved: its problems come back with line and column."},
-		{"script.run", s.addScriptRun,
+		{"script.run", (*Server).addScriptRun,
 			"Run a saved script's main(input) with a JSON input, within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints. It returns the value, the printed lines and the step count, or the error, naming the limit when one ended it, and records the input and result as operator/scripts/<name>.<n>.json."},
 		{"script.list", typed(s.scriptList),
 			"The saved scripts and the numbers of their recorded runs."},
@@ -57,6 +57,8 @@ type notesOut struct {
 	Notes []operator.Note `json:"notes"`
 	Total int             `json:"total"`
 	Next  int             `json:"next_offset,omitempty"`
+	// More says how to get the next page, empty on the last.
+	More string `json:"more,omitempty"`
 }
 
 func (s *Server) notesRead(_ context.Context, in pageIn) (any, error) {
@@ -64,16 +66,19 @@ func (s *Server) notesRead(_ context.Context, in pageIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	start, end, next, err := items(len(notes), in.Offset, in.Limit)
+	page, next, more, err := pageItems(notes, in.Offset, in.Limit, Name("notes.read"), "notes", func(_ int, n operator.Note) operator.Note {
+		n.Text = cut(n.Text, maxTextBytes)
+		issues := make([]string, len(n.Issues))
+		for i, issue := range n.Issues {
+			issues[i] = cut(issue, maxLineBytes)
+		}
+		n.Issues = issues
+		return n
+	})
 	if err != nil {
 		return nil, err
 	}
-	out := notesOut{Notes: []operator.Note{}, Total: len(notes), Next: next}
-	for _, n := range notes[start:end] {
-		n.Text = cut(n.Text, maxTextBytes)
-		out.Notes = append(out.Notes, n)
-	}
-	return out, nil
+	return notesOut{Notes: page, Total: len(notes), Next: next, More: more}, nil
 }
 
 type done struct {
@@ -189,7 +194,7 @@ var scriptRunSchema = &jsonschema.Schema{
 }
 
 func (s *Server) addScriptRun(m *mcp.Server, name, desc string) {
-	mcp.AddTool(m, &mcp.Tool{Name: name, Description: desc, InputSchema: scriptRunSchema}, adapt(s.scriptRun))
+	mcp.AddTool(m, &mcp.Tool{Name: name, Description: desc, InputSchema: scriptRunSchema}, adapt(s, name, s.scriptRun))
 }
 
 type scriptError struct {
@@ -201,13 +206,23 @@ type scriptError struct {
 }
 
 type scriptRunOut struct {
-	Run    int          `json:"run"`
-	Value  any          `json:"value,omitempty"`
-	Prints []string     `json:"prints,omitempty"`
-	Steps  uint64       `json:"steps,omitempty"`
-	Error  *scriptError `json:"error,omitempty"`
-	Record string       `json:"record"`
+	Run    int      `json:"run"`
+	Value  any      `json:"value,omitempty"`
+	Prints []string `json:"prints,omitempty"`
+	// PrintsLeftOut is how many printed lines the result leaves out, those
+	// past scriptPrintsBytes.
+	PrintsLeftOut int          `json:"prints_left_out,omitempty"`
+	Steps         uint64       `json:"steps,omitempty"`
+	Error         *scriptError `json:"error,omitempty"`
+	Record        string       `json:"record"`
 }
+
+// The most of a script run's value and of its printed lines a result
+// holds.
+const (
+	scriptValueBytes  = 32 << 10
+	scriptPrintsBytes = 16 << 10
+)
 
 func (s *Server) scriptRun(ctx context.Context, in scriptRunIn) (any, error) {
 	src, err := s.folder.ReadScript(in.Name)
@@ -247,9 +262,17 @@ func (s *Server) scriptRun(ctx context.Context, in scriptRunIn) (any, error) {
 			return nil, err
 		}
 		run.Result = value
-		out.Value, out.Prints, out.Steps = json.RawMessage(value), res.Prints, res.Steps
-		if len(value) > maxPageBytes {
-			out.Value = cut(string(value), maxPageBytes)
+		out.Value, out.Steps = json.RawMessage(value), res.Steps
+		if len(value) > scriptValueBytes {
+			out.Value = cut(string(value), scriptValueBytes)
+		}
+		total := 0
+		for i, p := range res.Prints {
+			if total += len(p); total > scriptPrintsBytes {
+				out.PrintsLeftOut = len(res.Prints) - i
+				break
+			}
+			out.Prints = append(out.Prints, p)
 		}
 	}
 	n, err := s.folder.RecordScriptRun(in.Name, run)
@@ -267,6 +290,8 @@ type scriptsOut struct {
 	Scripts []operator.Script `json:"scripts"`
 	Total   int               `json:"total"`
 	Next    int               `json:"next_offset,omitempty"`
+	// More says how to get the next page, empty on the last.
+	More string `json:"more,omitempty"`
 }
 
 func (s *Server) scriptList(_ context.Context, in pageIn) (any, error) {
@@ -274,13 +299,11 @@ func (s *Server) scriptList(_ context.Context, in pageIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	start, end, next, err := items(len(all), in.Offset, in.Limit)
+	page, next, more, err := pageItems(all, in.Offset, in.Limit, Name("script.list"), "scripts", func(_ int, sc operator.Script) operator.Script { return sc })
 	if err != nil {
 		return nil, err
 	}
-	out := scriptsOut{Scripts: []operator.Script{}, Total: len(all), Next: next}
-	out.Scripts = append(out.Scripts, all[start:end]...)
-	return out, nil
+	return scriptsOut{Scripts: page, Total: len(all), Next: next, More: more}, nil
 }
 
 // joinLines folds a list into the lines of one text.

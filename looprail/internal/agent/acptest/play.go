@@ -30,7 +30,8 @@ type Plays struct {
 // Play is what the fake does with a prompt that holds When, the first that
 // matches: with Wait, it waits for that file to exist; with Fail, it fails
 // with an error, as a harness does, every time; with FailOnce, a prompt that
-// does not find that file makes it and fails so; then its tool calls, then the context size it reports,
+// does not find that file makes it and fails so; then its tool calls, then
+// the message Say, then the context size it reports,
 // with the window size Window, twice Context by default, then its reply,
 // or with Hang a wait to be cancelled. A prompt no play
 // matches gets an empty reply.
@@ -40,6 +41,7 @@ type Play struct {
 	Fail     bool       `json:"fail,omitempty"`
 	FailOnce string     `json:"fail_once,omitempty"`
 	Calls    []PlayCall `json:"calls,omitempty"`
+	Say      string     `json:"say,omitempty"`
 	Context  int        `json:"context,omitempty"`
 	Window   int        `json:"window,omitempty"`
 	Hang     bool       `json:"hang,omitempty"`
@@ -103,6 +105,11 @@ func (a *agent) playPrompt(ctx context.Context, id acp.SessionId, text string) (
 	}
 	for i, c := range play.Calls {
 		if err := a.playCall(ctx, id, fmt.Sprintf("play-%d", i), c, a.mcpExpand(plays.TurnFile)); err != nil {
+			return acp.PromptResponse{}, err
+		}
+	}
+	if play.Say != "" {
+		if err := a.say(ctx, id, play.Say); err != nil {
 			return acp.PromptResponse{}, err
 		}
 	}

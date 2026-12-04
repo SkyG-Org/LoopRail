@@ -13,12 +13,15 @@ package optools
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -122,7 +125,7 @@ func describe(lrpName, desc string) string {
 // tool is one tool: its name in docs/guide/operator.md and how it is added to a server.
 type tool struct {
 	name string
-	add  func(m *mcp.Server, name, desc string)
+	add  func(s *Server, m *mcp.Server, name, desc string)
 	desc string
 }
 
@@ -130,20 +133,68 @@ type tool struct {
 // back as JSON, or an error the operator reads as the tool's failure.
 type handler[In any] func(ctx context.Context, in In) (any, error)
 
-func typed[In any](h handler[In]) func(m *mcp.Server, name, desc string) {
-	return func(m *mcp.Server, name, desc string) {
-		mcp.AddTool(m, &mcp.Tool{Name: name, Description: desc}, adapt(h))
+func typed[In any](h handler[In]) func(s *Server, m *mcp.Server, name, desc string) {
+	return func(s *Server, m *mcp.Server, name, desc string) {
+		mcp.AddTool(m, &mcp.Tool{Name: name, Description: desc}, adapt(s, name, h))
 	}
 }
 
-func adapt[In any](h handler[In]) mcp.ToolHandlerFor[In, any] {
+// adapt serves h as the tool name, through finish.
+func adapt[In any](s *Server, name string, h handler[In]) mcp.ToolHandlerFor[In, any] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		out, err := h(ctx, in)
-		if err != nil {
-			return nil, nil, err
-		}
-		return nil, out, nil
+		return s.finish(name, func() (any, error) { return h(ctx, in) })
 	}
+}
+
+// maxResultBytes is the most JSON one tool result holds. A result past it
+// is sent cut, as text.
+const maxResultBytes = 64 << 10
+
+// cutResult is the line that ends a result cut at maxResultBytes.
+const cutResult = "\n(the result passed 64 KB and was cut: ask for a smaller page)"
+
+// wrapUpTools are the tools that stay open once the turn passed 3/4 of its
+// token budget: those that end it, propose or note. Every other tool
+// answers wrapUpText.
+var wrapUpTools = []string{"respond", "give_up", "propose.value", "propose.answer", "propose.fix_step", "request_access", "notes.write"}
+
+// wrapUpText is the error of a closed tool once the turn passed 3/4 of its
+// token budget.
+const wrapUpText = "the turn is nearly out of its token budget, so this tool is closed for the rest of the turn: call respond now with what you found (propose_value in a proposal turn), or give_up"
+
+// finish runs one call of the tool name, served so: it refuses a tool that
+// reads once the session's turn is marked wrap_up, cuts a result whose JSON
+// passes maxResultBytes, and records the call's size in the turn's
+// tools.jsonl when a turn is marked.
+func (s *Server) finish(name string, run func() (any, error)) (*mcp.CallToolResult, any, error) {
+	turn, err := s.folder.Current(s.session)
+	marked := err == nil
+	record := func(sent, full int, failed bool) {
+		if marked {
+			s.folder.AppendToolCall(turn.N, operator.ToolCall{At: time.Now().UTC(), Tool: name, Bytes: sent, FullBytes: full, Error: failed})
+		}
+	}
+	if marked && turn.WrapUp && !slices.ContainsFunc(wrapUpTools, func(t string) bool { return Name(t) == name }) {
+		record(len(wrapUpText), len(wrapUpText), true)
+		return nil, nil, errors.New(wrapUpText)
+	}
+	out, err := run()
+	if err != nil {
+		record(len(err.Error()), len(err.Error()), true)
+		return nil, nil, err
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		record(0, 0, true)
+		return nil, nil, err
+	}
+	if len(b) <= maxResultBytes {
+		record(len(b), len(b), false)
+		return nil, json.RawMessage(b), nil
+	}
+	text := cut(string(b), maxResultBytes-256) + cutResult
+	record(len(text), len(b), false)
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
 }
 
 // Register adds the server's tools to m.
@@ -156,6 +207,6 @@ func (s *Server) Register(m *mcp.Server) {
 	all = append(all, s.ownTools()...)
 	all = append(all, s.proposeTools()...)
 	for _, t := range all {
-		t.add(m, Name(t.name), describe(t.name, t.desc))
+		t.add(s, m, Name(t.name), describe(t.name, t.desc))
 	}
 }

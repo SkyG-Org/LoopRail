@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 )
@@ -38,10 +39,12 @@ func (k TurnKind) check() error {
 }
 
 // Turn is one turn of the operator: its number, which names turns/<n>/, and
-// its kind.
+// its kind. WrapUp says the turn passed 3/4 of its token budget, so the
+// tools that read close and ask it to respond.
 type Turn struct {
-	N    int      `json:"n"`
-	Kind TurnKind `json:"kind"`
+	N      int      `json:"n"`
+	Kind   TurnKind `json:"kind"`
+	WrapUp bool     `json:"wrap_up,omitempty"`
 }
 
 // currentFile marks the turn in progress of a session that names none, and
@@ -181,6 +184,38 @@ func (l *TurnLines) Append(line TurnLine) error {
 }
 
 func (l *TurnLines) Close() error { return l.f.Close() }
+
+// ToolsFile is the file of turns/<n>/ the tool server appends a line to
+// for each tool call of the turn, one ToolCall a line.
+const ToolsFile = "tools.jsonl"
+
+// ToolCall is one tool call of a turn, as the tool server answered it: the
+// tool's served name, the bytes it sent, the bytes of its result before the
+// result was cut, and whether it failed.
+type ToolCall struct {
+	At        time.Time `json:"at"`
+	Tool      string    `json:"tool"`
+	Bytes     int       `json:"bytes"`
+	FullBytes int       `json:"full_bytes"`
+	Error     bool      `json:"error"`
+}
+
+// AppendToolCall appends c as one line of turns/<n>/tools.jsonl, making it.
+func (f *Folder) AppendToolCall(n int, c ToolCall) error {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	fh, err := os.OpenFile(filepath.Join(f.TurnDir(n), ToolsFile), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := fh.Write(append(b, '\n')); err != nil {
+		fh.Close()
+		return err
+	}
+	return fh.Close()
+}
 
 // Lines reads turns/<n>/lines.jsonl: each line as it was last written, in
 // the order of N. A last line still being written is left out.

@@ -15,23 +15,25 @@ import (
 )
 
 type repoListIn struct {
-	Path   string `json:"path,omitempty" jsonschema:"A folder relative to the working folder; the working folder itself by default."`
-	Offset int    `json:"offset,omitempty" jsonschema:"How many entries to pass over, 0 by default."`
-	Limit  int    `json:"limit,omitempty" jsonschema:"The most entries to return: 50 by default, at most 200."`
+	Path     string `json:"path,omitempty" jsonschema:"A folder relative to the working folder, or to the worktree when one is named; that folder itself by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder; the working folder by default."`
+	Offset   int    `json:"offset,omitempty" jsonschema:"How many entries to pass over, 0 by default."`
+	Limit    int    `json:"limit,omitempty" jsonschema:"The most entries to return: 50 by default, at most 200."`
 }
 
 type repoReadIn struct {
-	Path string `json:"path" jsonschema:"A file relative to the working folder."`
-	From int    `json:"from,omitempty" jsonschema:"The first line, counted from 1; 1 by default."`
-	To   int    `json:"to,omitempty" jsonschema:"The last line; at most 500 lines after from, and 200 by default."`
+	Path     string `json:"path" jsonschema:"A file relative to the working folder, or to the worktree when one is named."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder; the working folder by default."`
+	From     int    `json:"from,omitempty" jsonschema:"The first line, counted from 1; 1 by default."`
+	To       int    `json:"to,omitempty" jsonschema:"The last line; at most 500 lines after from, and 200 by default."`
 }
 
 func (s *Server) repoTools() []tool {
 	return []tool{
 		{"repo.list", typed(s.repoList),
-			"The files and folders in a folder of the run's working folder, a page at a time, folders marked with a trailing /. A path that leaves the working folder, by .. or a symlink, is refused."},
+			"The files and folders in a folder of the run's working folder, or of a worktree of its git repository, a page at a time, folders marked with a trailing /. A path that leaves that folder, by .. or a symlink, is refused."},
 		{"repo.read", typed(s.repoRead),
-			"A file of the run's working folder by lines, numbered from 1, at most 500 lines a call. A path that leaves the working folder, by .. or a symlink, is refused."},
+			"A file of the run's working folder, or of a worktree of its git repository, by lines, numbered from 1, at most 500 lines a call. A path that leaves that folder, by .. or a symlink, is refused."},
 	}
 }
 
@@ -59,13 +61,13 @@ func repoPath(rel string) (string, error) {
 	return clean, nil
 }
 
-// openRoot opens the working folder so that nothing opened through it can
-// leave it, by .. or by a symlink.
-func (s *Server) openRoot() (*os.Root, error) {
-	if s.project == "" {
+// openRoot opens dir, the working folder or one of its worktrees, so that
+// nothing opened through it can leave it, by .. or by a symlink.
+func openRoot(dir string) (*os.Root, error) {
+	if dir == "" {
 		return nil, errNoProject
 	}
-	return os.OpenRoot(s.project)
+	return os.OpenRoot(dir)
 }
 
 // escapes says err is os.Root's refusal of a path that leaves it, which has
@@ -82,16 +84,16 @@ func refusal(rel string, err error) error {
 	return err
 }
 
-// open opens rel in root. os.Root refuses every absolute symlink, so one
-// that names a path inside the working folder is followed here, and opened
+// open opens rel in root, which opened dir. os.Root refuses every absolute
+// symlink, so one that names a path inside dir is followed here, and opened
 // by that path.
-func (s *Server) open(root *os.Root, rel string) (*os.File, error) {
+func open(root *os.Root, dir, rel string) (*os.File, error) {
 	f, err := root.Open(rel)
 	if !escapes(err) {
 		return f, err
 	}
-	base, err1 := filepath.EvalSymlinks(s.project)
-	real, err2 := filepath.EvalSymlinks(filepath.Join(s.project, filepath.FromSlash(rel)))
+	base, err1 := filepath.EvalSymlinks(dir)
+	real, err2 := filepath.EvalSymlinks(filepath.Join(dir, filepath.FromSlash(rel)))
 	if err1 != nil || err2 != nil {
 		return nil, err
 	}
@@ -109,23 +111,31 @@ type entryView struct {
 }
 
 type listOut struct {
-	Path    string      `json:"path"`
-	Entries []entryView `json:"entries"`
-	Total   int         `json:"total"`
-	Next    int         `json:"next_offset,omitempty"`
+	// Worktree is the worktree the call named, as the tool resolved it.
+	Worktree string      `json:"worktree,omitempty"`
+	Path     string      `json:"path"`
+	Entries  []entryView `json:"entries"`
+	Total    int         `json:"total"`
+	Next     int         `json:"next_offset,omitempty"`
+	// More says how to get the next page, empty on the last.
+	More string `json:"more,omitempty"`
 }
 
-func (s *Server) repoList(_ context.Context, in repoListIn) (any, error) {
+func (s *Server) repoList(ctx context.Context, in repoListIn) (any, error) {
 	rel, err := repoPath(in.Path)
 	if err != nil {
 		return nil, err
 	}
-	root, err := s.openRoot()
+	base, shown, err := s.worktree(ctx, in.Worktree)
+	if err != nil {
+		return nil, err
+	}
+	root, err := openRoot(base)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	dir, err := s.open(root, rel)
+	dir, err := open(root, base, rel)
 	if err != nil {
 		return nil, refusal(in.Path, err)
 	}
@@ -135,17 +145,13 @@ func (s *Server) repoList(_ context.Context, in repoListIn) (any, error) {
 		return nil, refusal(in.Path, err)
 	}
 	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
-	start, end, next, err := items(len(entries), in.Offset, in.Limit)
-	if err != nil {
-		return nil, err
-	}
-	out := listOut{Path: rel, Entries: []entryView{}, Total: len(entries), Next: next}
-	for _, e := range entries[start:end] {
+	page, next, more, err := pageItems(entries, in.Offset, in.Limit, Name("repo.list"), "entries", func(_ int, e os.DirEntry) entryView {
 		v := entryView{Name: e.Name()}
 		switch {
 		case e.Type()&fs.ModeSymlink != 0:
 			// Where it points is told, not followed.
-			v.Link, _ = root.Readlink(path.Join(rel, e.Name()))
+			link, _ := root.Readlink(path.Join(rel, e.Name()))
+			v.Link = cut(link, maxLineBytes)
 		case e.IsDir():
 			v.Name += "/"
 		default:
@@ -153,19 +159,28 @@ func (s *Server) repoList(_ context.Context, in repoListIn) (any, error) {
 				v.Size = info.Size()
 			}
 		}
-		out.Entries = append(out.Entries, v)
+		return v
+	})
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return listOut{Worktree: shown, Path: rel, Entries: page, Total: len(entries), Next: next, More: more}, nil
 }
 
 type readOut struct {
-	Path   string `json:"path"`
-	Binary bool   `json:"binary,omitempty"`
+	// Worktree is the worktree the call named, as the tool resolved it.
+	Worktree string `json:"worktree,omitempty"`
+	Path     string `json:"path"`
+	Binary   bool   `json:"binary,omitempty"`
 	Lines
 }
 
-func (s *Server) repoRead(_ context.Context, in repoReadIn) (any, error) {
+func (s *Server) repoRead(ctx context.Context, in repoReadIn) (any, error) {
 	rel, err := repoPath(in.Path)
+	if err != nil {
+		return nil, err
+	}
+	base, shown, err := s.worktree(ctx, in.Worktree)
 	if err != nil {
 		return nil, err
 	}
@@ -180,12 +195,12 @@ func (s *Server) repoRead(_ context.Context, in repoReadIn) (any, error) {
 			return nil, fmt.Errorf("at most %d lines a call: to is at most %d", MaxLines, from+MaxLines-1)
 		}
 	}
-	root, err := s.openRoot()
+	root, err := openRoot(base)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	f, err := s.open(root, rel)
+	f, err := open(root, base, rel)
 	if err != nil {
 		return nil, refusal(in.Path, err)
 	}
@@ -200,11 +215,11 @@ func (s *Server) repoRead(_ context.Context, in repoReadIn) (any, error) {
 		return nil, refusal(in.Path, err)
 	}
 	if bytes.IndexByte(b[:min(len(b), 8000)], 0) >= 0 {
-		return readOut{Path: rel, Binary: true, Lines: Lines{Lines: []Line{}}}, nil
+		return readOut{Worktree: shown, Path: rel, Binary: true, Lines: Lines{Lines: []Line{}}}, nil
 	}
 	page, err := pageLines(splitLines(string(b)), from, n, Name("repo.read"))
 	if err != nil {
 		return nil, err
 	}
-	return readOut{Path: rel, Lines: page}, nil
+	return readOut{Worktree: shown, Path: rel, Lines: page}, nil
 }

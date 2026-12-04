@@ -159,7 +159,8 @@ Investigate while the question stays open. Find what happened and its
 likely cause, and how sure you are. Mark the answer you recommend with
 propose.answer, and propose a fix step with propose.fix_step when one
 helps. End with respond, in its sections, or with give_up when you find no
-answer. You have %d tokens for this.
+answer. You have %d tokens of context for this. When a tool says the budget
+is nearly spent, stop reading and call respond with what you found.
 `, tokens)
 	return b.String()
 }
@@ -208,7 +209,8 @@ with notes.read and the working folder with the repo tools. End with
 propose.value: the value, %s, a note to answer with when one helps, and the
 evidence. A value that does not fit the question is the tool's error: fix it
 and call again. End with give_up when you cannot tell. You have %d tokens
-for this.
+of context for this. When a tool says the budget is nearly spent, stop
+reading and call propose.value with what you found, or give_up.
 `, shapes[kind], tokens)
 	return b.String()
 }

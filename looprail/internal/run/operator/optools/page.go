@@ -16,8 +16,10 @@ const (
 	defaultLines = 200
 	// maxLineBytes is the most of one line a page holds.
 	maxLineBytes = 4000
-	// maxPageBytes is the most text one page holds, over all its lines.
-	maxPageBytes = 64 << 10
+	// maxPageBytes is the most JSON the items of one page hold, over all of
+	// them: its lines, or the entries of a list. It leaves 4 KB under
+	// maxResultBytes for the result's other fields.
+	maxPageBytes = 60 << 10
 	// maxItems is the most entries, such as steps, events or files, a list
 	// returns, and defaultItems how many when the call names no limit.
 	maxItems     = 200
@@ -72,21 +74,72 @@ func pageLines(all []string, from, max int, call string) (Lines, error) {
 		return Lines{}, err
 	}
 	page := Lines{Lines: []Line{}, Total: len(all)}
-	bytes := 0
+	var size pageSize
 	n := from
 	for ; n <= len(all) && n < from+max; n++ {
-		text := cut(all[n-1], maxLineBytes)
-		if bytes+len(text) > maxPageBytes && len(page.Lines) > 0 {
+		line := Line{N: n, Text: cut(all[n-1], maxLineBytes)}
+		if !size.fits(line) {
 			break
 		}
-		bytes += len(text)
-		page.Lines = append(page.Lines, Line{N: n, Text: text})
+		page.Lines = append(page.Lines, line)
 	}
 	if n <= len(all) {
 		page.Next = n
 		page.More = fmt.Sprintf("call %s again with from = %d for the next lines", call, n)
 	}
 	return page, nil
+}
+
+// jsonSize is the length of v as JSON, as the server sends it.
+func jsonSize(v any) int {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return 0
+	}
+	return len(b)
+}
+
+// pageSize counts the JSON of the items put on a page so far.
+type pageSize struct {
+	bytes, items int
+}
+
+// fits says v, as JSON, fits on the page beside the items already on it,
+// within maxPageBytes, and counts it when it does. The first item always
+// fits: the cap on the whole result cuts it when it alone is too large.
+func (p *pageSize) fits(v any) bool {
+	n := jsonSize(v) + 1
+	if p.items > 0 && p.bytes+n > maxPageBytes {
+		return false
+	}
+	p.bytes += n
+	p.items++
+	return true
+}
+
+// pageItems is the part of list that offset and limit ask for, each item as
+// view gives it, cut short to keep within maxPageBytes. next is the offset
+// of the part after it, 0 at the end, and more says how to get it, with
+// call and what naming the tool and its items.
+func pageItems[T, V any](list []T, offset, limit int, call, what string, view func(i int, t T) V) (page []V, next int, more string, err error) {
+	start, end, _, err := items(len(list), offset, limit)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	page = []V{}
+	var size pageSize
+	i := start
+	for ; i < end; i++ {
+		v := view(i, list[i])
+		if !size.fits(v) {
+			break
+		}
+		page = append(page, v)
+	}
+	if i < len(list) {
+		next, more = i, fmt.Sprintf("call %s again with offset = %d for the next %s", call, i, what)
+	}
+	return page, next, more, nil
 }
 
 // cut keeps the first n bytes of s, on a rune boundary, and says how much
