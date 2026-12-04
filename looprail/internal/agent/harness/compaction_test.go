@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -98,23 +99,35 @@ func TestAnAIRCompactionCarriesItsFigures(t *testing.T) {
 	started := Compaction{ID: "c-1", Status: CompactionStarted}
 	bare := Compaction{ID: "c-1", Status: CompactionCompleted}
 	figured := Compaction{ID: "c-1", Status: CompactionCompleted, Trigger: "manual", Before: 15, After: 2903, Duration: 46 * time.Millisecond}
+	update := figured
+	update.Update = true
 	for _, tt := range []struct {
 		name   string
 		script []string
 		want   []Compaction
+		// log is the looprail lines about the compaction's end in stderr.
+		log []string
 	}{
 		{"the figures after the end", []string{airCompactionUpdate("tool_call", "in_progress", ""), "compacted:c-1:completed",
-			airCompactionUpdate("tool_call_update", "", figures)}, []Compaction{started, bare, figured}},
+			airCompactionUpdate("tool_call_update", "", figures)}, []Compaction{started, bare, update},
+			[]string{"compaction completed", "compaction figures (manual): 15 to 2903 tokens in 0.0s"}},
+		{"two figured updates after the end", []string{airCompactionUpdate("tool_call", "in_progress", ""), "compacted:c-1:completed",
+			airCompactionUpdate("tool_call_update", "", figures), airCompactionUpdate("tool_call_update", "", figures)},
+			[]Compaction{started, bare, update}, []string{"compaction completed", "compaction figures (manual): 15 to 2903 tokens in 0.0s"}},
 		{"the figures in the end", []string{airCompactionUpdate("tool_call", "in_progress", ""),
-			airCompactionUpdate("tool_call_update", "completed", figures)}, []Compaction{started, figured}},
+			airCompactionUpdate("tool_call_update", "completed", figures)}, []Compaction{started, figured},
+			[]string{"compaction completed (manual): 15 to 2903 tokens in 0.0s"}},
 		{"an end with its figures, then one without", []string{airCompactionUpdate("tool_call", "in_progress", ""),
-			airCompactionUpdate("tool_call_update", "completed", figures), "compacted:c-1:completed"}, []Compaction{started, figured}},
+			airCompactionUpdate("tool_call_update", "completed", figures), "compacted:c-1:completed"}, []Compaction{started, figured},
+			[]string{"compaction completed (manual): 15 to 2903 tokens in 0.0s"}},
 		{"an update after the end with no figures", []string{airCompactionUpdate("tool_call", "in_progress", ""), "compacted:c-1:completed",
-			airCompactionUpdate("tool_call_update", "", "")}, []Compaction{started, bare}},
+			airCompactionUpdate("tool_call_update", "", "")}, []Compaction{started, bare}, []string{"compaction completed"}},
 		{"a failure's error after the end", []string{airCompactionUpdate("tool_call", "in_progress", ""), "compacted:c-1:failed",
 			airCompactionUpdate("tool_call_update", "", `,"error":"the prompt is too long"`)},
-			[]Compaction{started, {ID: "c-1", Status: CompactionFailed}, {ID: "c-1", Status: CompactionFailed, Error: "the prompt is too long"}}},
-		{"a first report that ends it", []string{airCompactionUpdate("tool_call", "completed", figures)}, []Compaction{figured}},
+			[]Compaction{started, {ID: "c-1", Status: CompactionFailed}, {ID: "c-1", Status: CompactionFailed, Error: "the prompt is too long", Update: true}},
+			[]string{"compaction failed", "compaction figures: the prompt is too long"}},
+		{"a first report that ends it", []string{airCompactionUpdate("tool_call", "completed", figures)}, []Compaction{figured},
+			[]string{"compaction completed (manual): 15 to 2903 tokens in 0.0s"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			turn, stderr, heard, err := compactTurn(t, true, "{}", "-before", acptest.Script(tt.script...))
@@ -130,8 +143,24 @@ func TestAnAIRCompactionCarriesItsFigures(t *testing.T) {
 			if !equalCompactions(heard, tt.want) {
 				t.Errorf("heard %+v, want %+v", heard, tt.want)
 			}
+			if got := endLines(stderr); !slices.Equal(got, tt.log) {
+				t.Errorf("stderr's end lines %q, want %q:\n%s", got, tt.log, stderr)
+			}
 		})
 	}
+}
+
+// endLines are the looprail lines of stderr about a compaction's end, or its
+// figures, without "looprail: ": every line but a start.
+func endLines(stderr string) []string {
+	var lines []string
+	for l := range strings.Lines(stderr) {
+		l, ok := strings.CutPrefix(strings.TrimSuffix(l, "\n"), "looprail: compaction ")
+		if ok && !strings.HasPrefix(l, "started") {
+			lines = append(lines, "compaction "+l)
+		}
+	}
+	return lines
 }
 
 // grokUpdate is grok's extension notification of a session update, as grok
@@ -312,6 +341,17 @@ func TestCompactionLine(t *testing.T) {
 	} {
 		if got := tt.c.Line(); got != tt.want {
 			t.Errorf("%+v: %q, want %q", tt.c, got, tt.want)
+		}
+	}
+	for _, tt := range []struct {
+		c    Compaction
+		want string
+	}{
+		{Compaction{Status: CompactionCompleted, Trigger: "manual", Before: 15, After: 2903, Update: true}, "compaction figures (manual): 15 to 2903 tokens"},
+		{Compaction{Status: CompactionFailed, Error: "the prompt is too long", Update: true}, "compaction figures: the prompt is too long"},
+	} {
+		if got := tt.c.FiguresLine(); got != tt.want {
+			t.Errorf("%+v: figures line %q, want %q", tt.c, got, tt.want)
 		}
 	}
 }

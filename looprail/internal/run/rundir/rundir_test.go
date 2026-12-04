@@ -2,15 +2,20 @@ package rundir
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 func TestDefaultDir(t *testing.T) {
@@ -31,6 +36,31 @@ func TestDefaultDir(t *testing.T) {
 	}
 	if b := DefaultDir("", "piped", nil); filepath.Dir(b) != runs || !strings.HasPrefix(filepath.Base(b), "piped-") {
 		t.Errorf("stdin dir %s", b)
+	}
+}
+
+// A project reached through a symlink finds the run folder its real path
+// finds, and a project with no symlink on its path the one it always did.
+func TestDefaultDirThroughASymlink(t *testing.T) {
+	shared := t.TempDir()
+	t.Setenv(RunDirEnv, shared)
+	real := spec.Resolved(t.TempDir())
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	inputs := map[string]any{"issue": int64(12)}
+	t.Chdir(link)
+	viaLink := DefaultDir("looprails/x.toml", "x", inputs)
+	t.Chdir(real)
+	viaReal := DefaultDir("looprails/x.toml", "x", inputs)
+	if viaLink != viaReal {
+		t.Errorf("through the symlink %s, through the real path %s", viaLink, viaReal)
+	}
+	b, _ := json.Marshal(inputs)
+	sum := sha256.Sum256([]byte(real + "\x00looprails/x.toml\x00" + string(b)))
+	if want := filepath.Join(shared, "x-"+hex.EncodeToString(sum[:])[:12]); viaReal != want {
+		t.Errorf("a project with no symlink: %s, want the folder it had before, %s", viaReal, want)
 	}
 }
 
@@ -283,6 +313,61 @@ func TestAQuestionRecordsItsLogFolderInsideTheRunFolder(t *testing.T) {
 	}
 	if len(act.Open) != 1 || act.Open[0].Failure == nil || act.Open[0].Failure.Log != logDir {
 		t.Errorf("activity %+v, want the log %s", act.Open, logDir)
+	}
+	if err := rec.Finish(1, EndFailed); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A question read back from the log is QuestionOf the question asked, with
+// its id, every field of it.
+func TestAQuestionReadsBackAsItWasAsked(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := 2
+	q := engine.Question{Step: "code", Item: &item, Ask: "Which?", Choices: []string{"a", "b"}, Source: engine.SourceAgent, Kind: engine.QuestionChoice,
+		Failure: &engine.Failure{Error: "exit 1", Output: "FAIL", Log: filepath.Join(dir, "logs", "0001", "code~1"), Summary: "It failed.",
+			Reply: "A token.", SessionError: "timed out", Operator: &engine.OperatorResponse{Verdict: "fixable", WhatHappened: "The test broke."}},
+		Options:     []engine.Option{{ID: "a", Label: "A", Description: "The first."}, {ID: "b"}},
+		Schema:      json.RawMessage(`{"type":"object"}`),
+		Default:     "a",
+		Attachments: []engine.Attachment{{Path: "/w/plan.md", Label: "plan", Size: 12, Type: "text/markdown"}},
+		Proposal:    &engine.Proposal{Value: "b", Text: "b is safer", Evidence: "the plan"}}
+	id := rec.Question(q)
+	act, err := ReadActivity(dir)
+	if err != nil || len(act.Open) != 1 {
+		t.Fatalf("activity %+v %v", act, err)
+	}
+	want := QuestionOf(q)
+	want.ID = id
+	if !reflect.DeepEqual(act.Open[0], want) {
+		t.Errorf("read back\n%+v\nasked\n%+v", act.Open[0], want)
+	}
+	if err := rec.Finish(1, EndFailed); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A question closed with no answer is no longer open, and Revise leaves it
+// alone.
+func TestAClosedQuestionIsNotOpen(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := engine.Question{Step: "approve", Ask: "Go on?"}
+	id := rec.Question(q)
+	rec.Closed(id, q, context.Canceled)
+	if got, ok := rec.Revise(q); ok {
+		t.Errorf("revise of a closed question %q", got)
+	}
+	act, err := ReadActivity(dir)
+	if err != nil || len(act.Open) != 0 {
+		t.Errorf("activity %+v %v", act, err)
 	}
 	if err := rec.Finish(1, EndFailed); err != nil {
 		t.Fatal(err)

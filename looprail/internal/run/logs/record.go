@@ -92,6 +92,9 @@ const (
 	KindQuestion = "question"
 	// KindAnswer is what a human answered: AnswerData.
 	KindAnswer = "answer"
+	// KindClosed is a question looprail stopped waiting for with no answer,
+	// its text why, as timed out: ClosedData.
+	KindClosed = "closed"
 	// KindThought is a piece of an agent's thinking, with no data.
 	KindThought = "thought"
 	// KindMessage is a piece of an agent's message, with no data.
@@ -258,6 +261,12 @@ type ResolutionData struct {
 	Moving      time.Time `json:"moving_at"`
 	ToAnswer    float64   `json:"to_answer_seconds"`
 	ToMoving    float64   `json:"to_moving_seconds"`
+}
+
+// ClosedData is the data of a closed record: the id of the question
+// nobody answered.
+type ClosedData struct {
+	ID string `json:"id"`
 }
 
 // AnswerData is the data of an answer: the question's id and the choice

@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 const checkMain = `[metadata]
@@ -72,7 +74,9 @@ func TestCheckListsStepsAndEveryFileARunReads(t *testing.T) {
 	if !reflect.DeepEqual(c.Steps, wantSteps) {
 		t.Fatalf("steps = %+v", c.Steps)
 	}
-	wantReads := []string{filepath.Join(dir, "briefs/inner.md"), filepath.Join(dir, "briefs/look.md"), filepath.Join(dir, "sub.toml")}
+	// Reads resolves symlinks, and the temporary folder can sit under one.
+	real := spec.Resolved(dir)
+	wantReads := []string{filepath.Join(real, "briefs/inner.md"), filepath.Join(real, "briefs/look.md"), filepath.Join(real, "sub.toml")}
 	if !reflect.DeepEqual(c.Reads, wantReads) {
 		t.Fatalf("reads = %v", c.Reads)
 	}

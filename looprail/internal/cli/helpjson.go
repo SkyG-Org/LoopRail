@@ -89,6 +89,7 @@ var commandDetails = map[string]commandDetail{
 	"runs resume": {
 		arguments: []argument{{name: "run", about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
 		conflicts: [][]string{{"web", "tui", "std", "detach"}},
+		requires:  map[string][]string{"addr": {"web"}},
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
 			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force, or the looprail, or one it runs, declares an older spec major, which run --fresh starts over."},

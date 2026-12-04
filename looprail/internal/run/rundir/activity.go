@@ -44,20 +44,26 @@ type Activity struct {
 	started time.Time
 }
 
-// ReadNestedActivity is ReadActivity of the run folder dir with the open
-// questions of the runs of its looprail steps, as ChildRuns finds them,
-// after the run's own. A looprail step's run records its questions in its
-// own log, and numbers them on its own, so each of its questions takes the
-// prefix its steps show under on its id and its step, as code[0]/1-2 and
+// ReadNestedActivity is NestedActivity of the run folder dir and the runs
+// of its looprail steps, as ChildRuns finds them.
+func ReadNestedActivity(dir string) (Activity, error) {
+	return NestedActivity(dir, ChildRuns(dir))
+}
+
+// NestedActivity is ReadActivity of the run folder dir with the open
+// questions of children, the runs of its looprail steps, after the run's
+// own. A looprail step's run records its questions in its own log, and
+// numbers them on its own, so each of its questions takes the prefix its
+// steps show under on its id and its step, as code[0]/1-2 and
 // code[0]/implement, the step the run's events name. A child run that
 // ended, or whose log has nothing since the run's latest session started,
 // asks nothing. Last is the latest change of any of them.
-func ReadNestedActivity(dir string) (Activity, error) {
+func NestedActivity(dir string, children []ChildRun) (Activity, error) {
 	a, err := ReadActivity(dir)
 	if err != nil {
 		return a, err
 	}
-	for _, c := range ChildRuns(dir) {
+	for _, c := range children {
 		if c.State.Exit != nil {
 			continue
 		}
@@ -79,8 +85,8 @@ func ReadNestedActivity(dir string) (Activity, error) {
 // ReadActivity reads the looprail producer of the run folder's logs, not
 // those of its looprail steps: ReadNestedActivity reads those too. A
 // folder without one has no activity. A question of an earlier session can
-// no longer be answered, so it is not open. A revised question takes the
-// place of the one it revises.
+// no longer be answered, so it is not open, nor is one answered or closed.
+// A revised question takes the place of the one it revises.
 func ReadActivity(dir string) (Activity, error) {
 	var a Activity
 	page, err := logs.Search(dir, logs.Query{}, logs.NoNested(), logs.OnlyProducer(logs.RunProducer))
@@ -108,8 +114,8 @@ func ReadActivity(dir string) (Activity, error) {
 				order = append(order, d.ID)
 			}
 			open[d.ID] = questionOf(dir, r, d)
-		case logs.KindAnswer:
-			var d logs.AnswerData
+		case logs.KindAnswer, logs.KindClosed:
+			var d logs.ClosedData
 			if json.Unmarshal(r.Data, &d) == nil {
 				delete(open, d.ID)
 			}
@@ -127,17 +133,10 @@ func ReadActivity(dir string) (Activity, error) {
 // questionOf is the question the run's log record r, with its data d,
 // asked.
 func questionOf(dir string, r logs.Record, d logs.QuestionData) Question {
-	q := Question{ID: d.ID, Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, Failure: failureOf(dir, d),
-		Source: d.Source, Kind: d.Kind, Schema: d.Schema, Default: d.Default}
-	for _, o := range d.Options {
-		q.Options = append(q.Options, engine.Option{ID: o.ID, Label: o.Label, Description: o.Description})
-	}
-	for _, a := range d.Attachments {
-		q.Attachments = append(q.Attachments, engine.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
-	}
-	if p := d.Proposal; p != nil {
-		q.Proposal = &engine.Proposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
-	}
+	eq := engineQuestion(r, d)
+	eq.Failure = failureOf(dir, d)
+	q := QuestionOf(eq)
+	q.ID = d.ID
 	return q
 }
 

@@ -153,7 +153,7 @@ const (
 
 // runKinds are the kinds only the run's own log holds; a step run's log
 // holds the others.
-var runKinds = []string{logs.KindStep, logs.KindQuestion, logs.KindAnswer, logs.KindOperator, logs.KindResolution}
+var runKinds = []string{logs.KindStep, logs.KindQuestion, logs.KindAnswer, logs.KindClosed, logs.KindOperator, logs.KindResolution}
 
 // stepFacts is what a note on ev needs, for a note turn's prompt: the
 // step's status, loops, retries, time and error, its latest failure

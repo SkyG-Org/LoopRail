@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
@@ -103,18 +104,9 @@ func questionID(n int) string {
 }
 
 func questionEvent(id string, q engine.Question) events.Question {
-	ev := events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: failure(q.Failure), About: q.About,
-		Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
-	for _, o := range q.Options {
-		ev.Options = append(ev.Options, events.Option{ID: o.ID, Label: o.Label, Description: o.Description})
-	}
-	for _, a := range q.Attachments {
-		ev.Attachments = append(ev.Attachments, events.Attachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
-	}
-	if p := q.Proposal; p != nil {
-		ev.Proposal = &events.Proposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
-	}
-	return ev
+	return events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: failure(q.Failure), About: q.About,
+		Source: q.Source, Kind: q.Kind, Options: attach.OptionsOf(q.Options), Schema: q.Schema, Default: q.Default,
+		Attachments: attach.AttachmentsOf(q.Attachments), Proposal: attach.ProposalOf(q.Proposal)}
 }
 
 func failure(f *engine.Failure) *events.Failure {

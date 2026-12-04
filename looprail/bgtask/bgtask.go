@@ -202,9 +202,15 @@ type Tracker struct {
 	// announces is set once the agent has reported a turn of its own as a
 	// task: its turns then say when they end, and no quiet window is needed.
 	announces bool
-	last      time.Time
-	seen      bool
-	change    chan struct{}
+	// dropping is set from Abandon until the next prompt ends: an
+	// autonomous turn the agent starts then answers an abandoned task's
+	// stop, and holds nothing. It lasts through that prompt, since the
+	// turn's update may be heard after the prompt went out, and the agent
+	// starts no turn of its own while a prompt is open.
+	dropping bool
+	last     time.Time
+	seen     bool
+	change   chan struct{}
 }
 
 // Option changes a Tracker.
@@ -259,6 +265,8 @@ func (t *Tracker) Apply(u Update) (turnStarted bool) {
 		task.State = "running"
 	}
 	switch {
+	case u.Kind == KindSpawned && task.Turn() && t.dropping:
+		task.State = "stopped"
 	case u.Kind == KindSpawned && task.Turn():
 		t.announces = true
 		t.expect = time.Time{}
@@ -315,6 +323,7 @@ func (t *Tracker) PromptEnded() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.prompting = false
+	t.dropping = false
 	t.signal()
 }
 
@@ -338,6 +347,17 @@ func (t *Tracker) Forget(ids ...string) {
 	}
 	t.expect = time.Time{}
 	t.signal()
+}
+
+// Abandon is Forget for the tasks a turn that has its answer gives up on,
+// before they are asked to stop: until the next prompt ends, an autonomous
+// turn the agent starts, as it may for a task's stop, is taken as stopped
+// too, so that no later turn waits for it. Call it after the prompt ended.
+func (t *Tracker) Abandon(ids ...string) {
+	t.Forget(ids...)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.dropping = true
 }
 
 func (t *Tracker) signal() {

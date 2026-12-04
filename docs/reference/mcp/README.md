@@ -26,6 +26,7 @@ A run another process runs, such as `looprail run --detach`, a terminal or anoth
 
 - The server finds it in the runs folder on each `get_looprail_status`, however late it started. It reads it from its run folder as `looprail status` does: its state, steps table, tokens, changes, operator notes and open questions, and its outputs once it ended.
 - `run_id` is its id or the path of its run folder, which must be a folder of the project's runs folder. The answer marks it with `foreign` and the process id in its note, and `wait_seconds` returns when the record changes.
+- Once a call has seen it, the server reads its run folder again about once a second while its process holds it, with no call needed, so `tasks/result` and `notifications/tasks/status` follow it. A foreign run started after the last call is found by the next one.
 - While its record does not yet say it ended, it is `running` or `needs_input`, never `interrupted` or `failed`. Once its record says how it ended, it shows that end, even while its process still holds `run.lock`.
 - The server only reports it. `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it, naming the process. A person cancels or answers it with `looprail answer` or in the terminal that runs it.
 - `ask_operator` and `reflect` work as for any run.
@@ -161,7 +162,7 @@ The requests and notifications of tasks:
 - **`tasks/get`** gives the task, with the run in `_meta."looprail/run"`: its status, its static `inputs` and its last 50 `events`, oldest first.
 - **`tasks/cancel`** works like `cancel_looprail` and keeps the checkpoint. A run that has ended is refused.
 - **`tasks/result`** waits until the run ends, then answers what `get_looprail_status` says, with `_meta."io.modelcontextprotocol/related-task"`. A `notifications/cancelled` naming the request ends the wait, and the request gets no answer.
-- **`notifications/tasks/status`** comes once for each state a run enters.
+- **`notifications/tasks/status`** comes once for each state a run enters. For a foreign run, it comes once the server has seen the run, within about a second of each change.
 
 A run still starts with `start_looprail` or a looprail's tool and is answered with `provide_looprail_input`. The server does not take task-augmented `tools/call`.
 

@@ -5,6 +5,7 @@
 package rundir
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -115,7 +116,9 @@ type Record struct {
 
 // DefaultDir is the run folder for a looprail and its inputs, so the same
 // invocation finds the same folder. The runs folder RunDirEnv names holds
-// every project's runs, so there the working directory is part of the key.
+// every project's runs, so there the working directory is part of the key,
+// symlinks resolved, so a project reached through a symlink and through its
+// real path finds the same folder.
 func DefaultDir(looprailPath, name string, inputs map[string]any) string {
 	base := name
 	if looprailPath != "" {
@@ -123,8 +126,7 @@ func DefaultDir(looprailPath, name string, inputs map[string]any) string {
 	}
 	key := looprailPath
 	if SharedRunsDir() != "" {
-		wd, _ := filepath.Abs(".")
-		key = wd + "\x00" + looprailPath
+		key = spec.Resolved(".") + "\x00" + looprailPath
 	}
 	b, _ := json.Marshal(inputs)
 	sum := sha256.Sum256(append([]byte(key+"\x00"), b...))
@@ -316,17 +318,8 @@ func (r *Record) Question(q engine.Question) string {
 }
 
 func (r *Record) writeQuestion(id string, q engine.Question, revised bool) {
-	data := logs.QuestionData{ID: id, Choices: q.Choices, Revised: revised,
-		Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
-	for _, o := range q.Options {
-		data.Options = append(data.Options, logs.QuestionOption{ID: o.ID, Label: o.Label, Description: o.Description})
-	}
-	for _, a := range q.Attachments {
-		data.Attachments = append(data.Attachments, logs.QuestionAttachment{Path: a.Path, Label: a.Label, Size: a.Size, Type: a.Type})
-	}
-	if p := q.Proposal; p != nil {
-		data.Proposal = &logs.QuestionProposal{Value: p.Value, Text: p.Text, Evidence: p.Evidence}
-	}
+	data := questionData(id, q)
+	data.Revised = revised
 	if f := q.Failure; f != nil {
 		data.Failure, data.Output, data.Log, data.Summary, data.Reply, data.SessionError =
 			f.Error, f.Output, inFolder(r.dir, f.Log), f.Summary, f.Reply, f.SessionError
@@ -337,6 +330,41 @@ func (r *Record) writeQuestion(id string, q engine.Question, revised bool) {
 		}
 	}
 	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: q.Step, Item: q.Item, Text: q.Ask, Data: data})
+}
+
+// questionData is the data of the question record of q under id, but its
+// failure. engineQuestion reads it back.
+func questionData(id string, q engine.Question) logs.QuestionData {
+	d := logs.QuestionData{ID: id, Choices: q.Choices, Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
+	for _, o := range q.Options {
+		d.Options = append(d.Options, logs.QuestionOption(o))
+	}
+	for _, a := range q.Attachments {
+		d.Attachments = append(d.Attachments, logs.QuestionAttachment(a))
+	}
+	if q.Proposal != nil {
+		p := logs.QuestionProposal(*q.Proposal)
+		d.Proposal = &p
+	}
+	return d
+}
+
+// engineQuestion is the question the record r with its data d asked, but
+// its failure: questionData the other way.
+func engineQuestion(r logs.Record, d logs.QuestionData) engine.Question {
+	q := engine.Question{Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, Source: d.Source, Kind: d.Kind,
+		Schema: d.Schema, Default: d.Default}
+	for _, o := range d.Options {
+		q.Options = append(q.Options, engine.Option(o))
+	}
+	for _, a := range d.Attachments {
+		q.Attachments = append(q.Attachments, engine.Attachment(a))
+	}
+	if d.Proposal != nil {
+		p := engine.Proposal(*d.Proposal)
+		q.Proposal = &p
+	}
+	return q
 }
 
 // NeededPerson records q as the question the unattended run stopped at,
@@ -362,11 +390,10 @@ func inFolder(dir, path string) string {
 	if err != nil {
 		return path
 	}
-	rel, err := filepath.Rel(abs, path)
-	if err != nil || !filepath.IsLocal(rel) {
-		return path
+	if rel := engine.RelTo(abs, path); rel != path {
+		return filepath.ToSlash(rel)
 	}
-	return filepath.ToSlash(rel)
+	return path
 }
 
 // questionKey names the step and item a question is about.
@@ -398,6 +425,36 @@ func (r *Record) Answer(id string, q engine.Question, a engine.Answer) {
 		}
 	}
 	r.run.Write(logs.Entry{Source: logs.SourceHuman, Kind: logs.KindAnswer, Step: q.Step, Item: q.Item, Text: text, Data: data})
+}
+
+// Closed records that the question q that Question gave id got no answer,
+// because of err, so it is no longer open and Revise leaves it alone.
+func (r *Record) Closed(id string, q engine.Question, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if key := questionKey(q.Step, q.Item); r.open[key] == id {
+		delete(r.open, key)
+	}
+	text := closedWhy(err)
+	if q.Hide != nil {
+		text = q.Hide(text)
+	}
+	r.run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindClosed, Step: q.Step, Item: q.Item, Text: text,
+		Data: logs.ClosedData{ID: id}})
+}
+
+// closedWhy says why a question closed with err.
+func closedWhy(err error) string {
+	var nobody *engine.NobodyError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timed out"
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case errors.As(err, &nobody):
+		return "nobody to ask"
+	}
+	return err.Error()
 }
 
 // hideIn is v, a decoded JSON value, with hide run over each string it

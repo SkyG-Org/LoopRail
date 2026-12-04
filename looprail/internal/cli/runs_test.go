@@ -211,3 +211,29 @@ func TestRunsResumePassesUnattended(t *testing.T) {
 		}
 	}
 }
+
+func TestRunsResumePassesAddrWithWeb(t *testing.T) {
+	p, name := resumableRun(t)
+	var got []string
+	start := func(_ context.Context, a []string, _ io.Reader, _, _ io.Writer) int {
+		got = a
+		return 0
+	}
+	var stderr bytes.Buffer
+	args := []string{"--web", "--addr", "127.0.0.1:8123", "--dir", p, name}
+	if code := resumeWith(t.Context(), args, strings.NewReader(""), io.Discard, &stderr, start); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	opts, err := parseRunArgs(got, io.Discard)
+	if err != nil || !opts.web || opts.addr != "127.0.0.1:8123" {
+		t.Errorf("run %q serves the web on %q, %v", got, opts.addr, err)
+	}
+
+	got, stderr = nil, bytes.Buffer{}
+	if code := resumeWith(t.Context(), []string{"--addr", "127.0.0.1:8123", "--dir", p, name}, strings.NewReader(""), io.Discard, &stderr, start); code != 2 || got != nil {
+		t.Errorf("--addr without --web: exit %d, ran %q", code, got)
+	}
+	if !strings.Contains(stderr.String(), "--addr goes with --web") {
+		t.Errorf("stderr %q", stderr.String())
+	}
+}

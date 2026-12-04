@@ -338,7 +338,7 @@ var fields = map[string]field{
 		Desc: "The verdict that passes the gate. The agent's JSON holds `verdict`, and any other value rejects the gate.",
 	},
 	"step.idle_limit": {
-		Desc:   "How long the step may wait on background tasks with no update, or `unlimited`. Unset, it is `1h`. See [Background tasks](#background-tasks).",
+		Desc:   "Longest silent wait on background tasks, or `unlimited`; unset, `1h`. Past it, a JSON reply [stops them](#background-tasks), and none fails.",
 		Schema: map[string]any{"pattern": `^(unlimited|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`}, Blank: true,
 		Rules: []string{durationRule},
 	},

@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -109,21 +110,31 @@ type Supervisor struct {
 
 	mu   sync.Mutex
 	runs map[string]*run
-	// skipped holds the runs of other processes that ended with no checkpoint,
-	// which a listing leaves out and never reads again.
-	skipped map[string]bool
+	// stamps are what each run folder's files looked like when refresh last
+	// read it, so it reads again only a folder that changed.
+	stamps  map[string]stamp
 	order   []string
 	changed chan struct{}
 	closed  bool
 	wg      sync.WaitGroup
+	// done closes at Shutdown, which stops the follower.
+	done chan struct{}
+	// following says the follower goroutine reads the foreign runs.
+	following bool
+
+	// refreshing lets one refresh read the run folders at a time, so a
+	// stamp is never stored over a newer one.
+	refreshing sync.Mutex
+	// counts are what refresh did, for the tests.
+	counts struct{ refreshes, reads, probes atomic.Int64 }
 
 	// changes logs the runs' state changes, oldest first, for the Tasks
 	// layer's status notifications; seq numbers them.
 	changes []Change
 	seq     uint64
 
-	// pollEvery is how often a long poll reads the folders of the runs of other
-	// processes.
+	// pollEvery is how often the follower reads the folders of the foreign
+	// runs, and a long poll of every run the runs folder.
 	pollEvery time.Duration
 }
 
@@ -144,7 +155,7 @@ func New(cfg Config) *Supervisor {
 	if cfg.Log == nil {
 		cfg.Log = io.Discard
 	}
-	return &Supervisor{cfg: cfg, runs: map[string]*run{}, changed: make(chan struct{}), pollEvery: pollEvery}
+	return &Supervisor{cfg: cfg, runs: map[string]*run{}, stamps: map[string]stamp{}, changed: make(chan struct{}), done: make(chan struct{}), pollEvery: pollEvery}
 }
 
 // Command is the command that starts looprail, which the children run.
@@ -297,12 +308,12 @@ func absIn(dir, path string) string {
 // projectOf is the folder a discovered run continues in: the project it
 // recorded while that folder is still there, else Cwd. A shared runs folder
 // holds other projects' runs too, and a server for one project adopts only
-// its own.
+// its own, whether it or the run reached the project through a symlink.
 func (s *Supervisor) projectOf(st rundir.State) (string, bool) {
 	if st.Project == "" {
 		return s.cfg.Cwd, true
 	}
-	if rundir.SharedRunsDir() != "" && s.cfg.Scope == s.cfg.Cwd && st.Project != s.cfg.Cwd {
+	if rundir.SharedRunsDir() != "" && s.cfg.Scope == s.cfg.Cwd && spec.Resolved(st.Project) != spec.Resolved(s.cfg.Cwd) {
 		return "", false
 	}
 	if info, err := os.Stat(st.Project); err != nil || !info.IsDir() {
@@ -383,6 +394,9 @@ func (s *Supervisor) Start(ctx context.Context, file string, inputs map[string]a
 	}
 	note := ""
 	if mode == Continue {
+		// Read the runs folder again: another process may have stopped a run
+		// of file since the first scan, or be running one it found.
+		s.sync("")
 		if id := s.latestResumable(file, inputs); id != "" {
 			return s.Resume(ctx, id, unattended)
 		}
@@ -739,9 +753,13 @@ func (s *Supervisor) killReply(r *run, p *proc) bool {
 }
 
 // Shutdown interrupts every run the server owns and waits for their
-// runners to stop. No run starts after it.
+// runners, and the follower of the foreign runs, to stop. No run starts
+// after it.
 func (s *Supervisor) Shutdown() {
 	s.mu.Lock()
+	if !s.closed {
+		close(s.done)
+	}
 	s.closed = true
 	for _, r := range s.runs {
 		if r.proc != nil {
@@ -1061,11 +1079,11 @@ func (s *Supervisor) StatusUntil(ctx context.Context, id string, wait time.Durat
 		return nil, fmt.Errorf("no run has the id %q", id)
 	}
 	if wait > 0 && !s.settled(id) {
-		from, poll := s.marks(id), s.watching(id)
+		from, poll := s.marks(id), id == "" && s.watching()
 		for {
 			ch := s.changed
 			s.mu.Unlock()
-			woke := s.waitChange(ctx, ch, timer, poll, id)
+			woke := s.waitChange(ctx, ch, timer, poll)
 			s.mu.Lock()
 			if !woke || s.woken(id, from, until) {
 				break
