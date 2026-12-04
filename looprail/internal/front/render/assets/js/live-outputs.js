@@ -94,10 +94,11 @@
   // one or more of them, with a few words around, renders too. An output
   // carries no step, so a log or a shell step's words, which Markdown
   // would mangle, show as they are, also when they quote an agent's line.
-  function agentSaid(value) {
+  // texts are agentTexts(), made once for every output of a draw.
+  function agentSaid(value, texts) {
     if (!window.looprailMarkdown.prose(value)) return false;
     var rest = value.trim(), whole = rest.length, said = 0;
-    agentTexts().forEach(function (t) {
+    texts.forEach(function (t) {
       var at = rest.indexOf(t);
       if (at < 0) return;
       said += t.length;
@@ -106,14 +107,14 @@
     return said * 2 >= whole;
   }
 
-  function row(name) {
+  function row(name, texts) {
     var whole = text(outputs[name]);
     var r = el('div', 'rout');
     r.dataset.output = name;
     var copy = copier(button('Copy', 'btn rout-copy'), function () { return whole; });
     copy.title = 'Copy the value of ' + name;
     copy.setAttribute('aria-label', copy.title);
-    var value = agentSaid(outputs[name]) ? window.looprailMarkdown(whole, { cls: 'rout-value' }) : el('pre', 'rout-value', whole);
+    var value = agentSaid(outputs[name], texts) ? window.looprailMarkdown(whole, { cls: 'rout-value' }) : el('pre', 'rout-value', whole);
     value.tabIndex = 0;
     value.setAttribute('aria-label', 'The value of ' + name);
     r.append(el('code', 'rout-name', name), copy, value);
@@ -127,7 +128,8 @@
     var title = el('h2', 'rout-title', 'Outputs');
     title.id = 'rout-title';
     modal.head.replaceChildren(title, el('p', 'rout-sub', sub));
-    modal.body.replaceChildren.apply(modal.body, names.map(row));
+    var texts = names.length ? agentTexts() : [];
+    modal.body.replaceChildren.apply(modal.body, names.map(function (n) { return row(n, texts); }));
   }
 
   function paint() {

@@ -246,7 +246,7 @@
         cur.steps.forEach(function (s) { on.append(el('li', '', s)); });
         e.append(on);
       }
-      var feed = op().trail(cur.lines, 'op|' + cur.id);
+      var feed = op().trail(cur.lines, 'op|' + cur.id, !!cur.ended);
       feed.classList.add('lop-feed');
       feed.setAttribute('aria-label', 'What the operator does');
       e.append(cur.lines.length ? feed : el('p', 'lv-more', 'It is starting the turn.'));
