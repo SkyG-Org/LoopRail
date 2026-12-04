@@ -210,6 +210,23 @@ A `decision-model` step runs on no harness: looprail calls the decision model's 
 - Without `--json`, it can print the [telemetry notice](../reference/telemetry.md#the-first-run-notice) on stderr.
 - It says whether a newer looprail release is out once the [update check](looprail-install.md#knowing-a-newer-release-is-out) knows. That never fails it.
 
+Without `--json`, doctor prints a checklist:
+
+- It starts every harness at once, each bounded by the same 2 minutes. The exit code is as before.
+- A named agent's line has its `llm` rows under it, then each step that names an agent gets a line. With no looprail, each harness gets a line, and the decision-model keys fold onto one line of those set and one of those not.
+- On a terminal, each line shows a spinner, its phase and a clock, then resolves in place with its time: `✓` ok, `✗` failed, `○` skipped. A summary closes it, with the counts and the time the probes took at once against one after another.
+- Piped, or with `NO_COLOR` set, it prints ASCII. Each line prints once when its probe ends, with the `ok`, `FAIL` or `-` prefix `grep` reads.
+- A harness's own log never shows. `--verbose` prints it under the harness's line, with its path, its time and the raw error; with `--json`, it prints the log on stderr.
+- A failed line gives a few words and the one command that fixes it, as the table below says. `--json` keeps every error as the harness gave it.
+
+| The harness's error | The line says | Its fix |
+| ------------------- | ------------- | ------- |
+| `{"code":-32000,...}` or `Authentication required` | not signed in | `claude auth login`, `codex login`, `grok login`, `goose configure` or `pi auth login <provider>` |
+| `Configuration value not found: GOOSE_PROVIDER` | no provider set | `goose configure` |
+| Not on `PATH` | not installed | None: with no looprail, a skip |
+| No answer within 2 minutes | no answer within 2m0s | `looprail doctor --verbose` |
+| Any other JSON-RPC error | its message | `looprail doctor --verbose` |
+
 `--json` prints the same checks as one object:
 
 - `harnesses` lists the built-in providers, then each harness the file names.
