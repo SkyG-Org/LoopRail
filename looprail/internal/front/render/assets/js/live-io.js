@@ -141,7 +141,7 @@ window.looprailIO = (function () {
           x.append(el('h3', 'lv-title', 'In this run · ' + L.says(it.status)));
           if (it.error) x.append(el('pre', 'lv-err', it.error));
           if (it.retries) x.append(el('p', 'lv-more', it.retries + (it.retries === 1 ? ' earlier try' : ' earlier tries') + ' of this item.'));
-          if (lines.length) x.append(window.looprailDetail.feed(lines, key));
+          if (lines.length) x.append(window.looprailDetail.feed(lines, key, L.over() || window.looprailItems.settled(it.status)));
           else x.append(el('p', 'lv-more', it.status === 'pending' ? 'It has not started.' : 'The page has no lines of it.'));
           return x;
         }
@@ -183,7 +183,7 @@ window.looprailIO = (function () {
     if (text) {
       var md = window.looprailMarkdown.brief(text.textContent, path);
       md.classList.add('lio-brief');
-      if (window.looprailMarkdown.hasPlaceholder(text.textContent)) s.append(el('p', 'lv-more', 'The run fills in each {{ reference }} when the step starts.'));
+      if (window.looprailMarkdown.hasPlaceholder(text.textContent, path)) s.append(el('p', 'lv-more', 'The run fills in each {{ reference }} when the step starts.'));
       s.append(md);
     } else s.append(el('p', 'lv-more', 'The brief file is empty.'));
     out.append(s);

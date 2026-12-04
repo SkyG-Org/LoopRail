@@ -123,8 +123,16 @@
   markdown.prose = prose;
   markdown.allowed = allowed;
   markdown.brief = function (source, path) { return markdown(source, { shift: 3, refs: briefRefs(path) }); };
-  // hasPlaceholder says whether a brief holds a reference the run fills in.
-  markdown.hasPlaceholder = function (source) { REF.lastIndex = 0; return REF.test(source); };
+  // hasPlaceholder says whether the brief of the step at path holds a
+  // reference the run has no value for yet, so it fills it in later: on a
+  // page with no run, any reference.
+  markdown.hasPlaceholder = function (source, path) {
+    var refs = briefRefs(path);
+    return (String(source).match(REF) || []).some(function (ref) {
+      var v = typeof refs === 'function' ? refs(ref.slice(2, -2).trim()) : undefined;
+      return v === undefined || v === null;
+    });
+  };
   host.looprailMarkdown = markdown;
   if (typeof module !== 'undefined' && module.exports) module.exports = markdown;
 })(typeof window !== 'undefined' ? window : globalThis);
