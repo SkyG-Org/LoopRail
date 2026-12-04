@@ -1,10 +1,10 @@
 # Notifications
 
-This page covers the desktop notifications a run sends when it needs a person, fails or ends: what is on by default, what each one shows, how to turn them off or pick the events, and where nothing is sent. The command that sets them is [`looprail notify`](#the-notify-command), and `run`'s flags are on [its page](../reference/cli/run.md#flags).
+This page covers the notifications a run sends when it needs a person, fails or ends: to the desktop, and to a command of your own. It says what is on by default, what each one shows, how to turn them off or pick the events, and where nothing is sent. The command that sets them is [`looprail notify`](#setting-them-with-looprail-notify), and `run`'s flags are on [its page](../reference/cli/run.md#flags).
 
 ## What notifies
 
-On Linux, every run tells the desktop when it needs a person, fails or ends, through the freedesktop notification server, `org.freedesktop.Notifications`, on the session bus. It is on by default, and a run notifies the same way whoever started it: a person, with any mode, `--detach` included, or the MCP server for an agent.
+On Linux, every run tells the desktop when it needs a person, fails or ends, through the freedesktop notification server, `org.freedesktop.Notifications`, on the session bus. It is on by default, and a run notifies the same way whoever started it: a person, with any mode, `--detach` included, or the MCP server for an agent. A run also runs [your notify command](#running-a-command-for-each-notification), when one is set, for the same notifications, on any machine.
 
 - The [runner](glossary.md#runner) sends them, the one process that runs the run. So a run sends each notification once, however many front ends attach, and attaching later, with `status`, `status --watch` or `status --web`, or to a run that ended, sends none. A run goes on notifying after looprail stopped following it.
 - By default a run notifies when a person is asked: a `human` step's question, a failed step's question and a step agent's [question](agent-questions.md).
@@ -12,7 +12,7 @@ On Linux, every run tells the desktop when it needs a person, fails or ends, thr
 - It notifies when the run ends: passed, failed, cancelled (by a signal, a kill or its client, in the foreground or detached alike) or interrupted.
 - A failed step whose failure question follows shows only as the question. A step's notification waits up to 12 seconds for that question, the time the failed agent's summary may take, and goes out at once under `--unattended`.
 - Answering a question closes its notification, and so does the end of the run. A question the operator sends again with its response replaces nothing unless `question.revised` is on, and never raises a second notification.
-- A runner that dies with no end, as on `kill -9`, sends no notification of its end.
+- A runner that dies with no end, as on `kill -9`, sends no notification of its end, to the desktop or the command. `looprail status <run id>` says how such a run stands.
 
 ## What a notification shows
 
@@ -39,6 +39,54 @@ A run started with `looprail run --web` opens its page in the browser when a per
 - After looprail stopped following a run, as [Leaving a run](running.md#leaving-a-run) says, its page is gone and a click opens a dead address. Once the run ended, a click on a notification still shown does nothing. The body still names `looprail status <run id>`.
 - The page's address holds its token. The runner keeps it in memory and passes it only to the browser: no notification's text, event or log holds it.
 
+## Running a command for each notification
+
+A notify command reaches what the desktop does not: a run over SSH, in a container or in CI, a phone through `ntfy` or a chat webhook, `terminal-notifier` on a Mac, or a tmux status line. looprail runs it with `sh -c` for each notification, with the event as one JSON object on stdin. The first of these that names one decides:
+
+1. `looprail run --notify-command <command>`, for one run. `--notify-command ''` runs none.
+2. `LOOPRAIL_NOTIFY_COMMAND`.
+3. `~/.looprail/notify/config.json`, which `looprail notify command set <command>` writes.
+
+```sh
+looprail notify command set 'jq -r ".summary + \"\n\" + .body" | curl -s --data-binary @- https://ntfy.sh/my-topic'
+looprail notify command set 'jq -e ".group == \"needs-input\"" >/dev/null && tmux display-message "looprail needs you"'
+```
+
+- It gets the same notifications as the desktop, with the same events, rate limit and detail rule, and runs with no session bus too. One command takes every event; it picks its own by `event` or `group`.
+- It runs in the runner, one at a time and in order, with the runner's environment and nothing added. Its stdout and stderr are dropped.
+- It has 10 seconds. Then it is killed with its process group, and whatever it started in that group is killed once it exits too.
+- Up to 32 notifications wait for it, and more are dropped with one line in the run's log. A failure, its exit status and the end of its stderr are logged once, and again only after it worked. It is never switched off for the run, and the run's events and exit code are those of any run.
+- It replaces and closes nothing: an answered question, a revised one and a summary's update send it nothing more.
+- When the run ends, the runner waits up to 10 seconds for what is queued, `done` included, then kills it.
+- `--no-notify`, `LOOPRAIL_NOTIFY=off` and `looprail notify off` stop it as they stop the desktop.
+
+### The JSON on stdin
+
+The object's `version` is 1, and later versions only add fields. A field with no value is left out, but for the four always there.
+
+| Field | Holds |
+| ----- | ----- |
+| `version` | Always: `1`. |
+| `event` | Always: the event key, such as `question.human` or `done.failed`; `summary.<group>` for a rate limit's summary; `test` from `looprail notify test`. |
+| `group` | Always: `needs-input`, `error`, `done`, or empty for an event in none. |
+| `run_id`, `run_dir` | The run's id and its folder. |
+| `title`, `looprail` | The run's title, and the looprail's file name. |
+| `started` | How the run was started: `detached`, `web`, `tui` or `std`, which a run the MCP server started says. |
+| `step`, `item` | The step, with its path in a looprail step's run, and the `for_each` item. |
+| `failed`, `resume`, `changes` | On a run's end: the failed step, the command that continues the run, and `added`, `removed`, `files_edited` and `files_read` of its agents' changes. |
+| `count` | How many notifications a summary stands for. |
+| `detail` | With `looprail notify detail on`, the first line of the question or the error. |
+| `summary`, `body` | The title and the body a desktop notification shows; `summary` is always there. |
+| `time` | Always: when it was sent, in RFC 3339, UTC. |
+
+### Trust
+
+- The command is as trusted as the shell that set it, and runs as you. Only `run`'s flag, the environment and the config file set it: no looprail file, input, event, agent's output or MCP tool argument can. A run the MCP server starts takes the server's.
+- The text of an event is data on stdin, never part of a command line, a variable or a shell string, however it is quoted.
+- With `looprail notify detail on`, the first line of a question or an error goes to the command, and leaves the machine when it posts to a chat or a phone. Detail is off by default.
+- The run's page and its token are never given to it.
+- The config file has every later run start a program. `looprail notify` writes it at mode 0600, in a folder at 0700. A file that is a symbolic link, is not a regular file, is owned by another user, or has any group or other permission bit is ignored whole: the default events, detail off and no command apply. `run`, `notify status`, `notify test` and `notify command show` warn on stderr, and the MCP server in its log, saying why and how to fix it.
+
 ## Turning them off, or picking the events
 
 The first of these that says anything decides:
@@ -46,7 +94,7 @@ The first of these that says anything decides:
 1. `looprail run --no-notify`, for one run.
 2. `looprail run --notify <events>`, for one run.
 3. `LOOPRAIL_NOTIFY`: the same list, or `off`, `0` or `false`. Set it in an agent's environment to keep the runs it starts quiet.
-4. `~/.looprail/notify/config.json`, which `looprail notify` writes. A file that exists and cannot be read keeps them off.
+4. `~/.looprail/notify/config.json`, which `looprail notify` writes. A file that exists and cannot be read keeps them off, and one others could have written is [ignored](#trust).
 5. The default events.
 
 `<events>` is comma-separated event keys and the groups `needs-input`, `error` and `done`, which name all their keys, with `default` for the default events and `all` for every one. It is read left to right from none, and `-key` takes a key or a group away; a list that starts with a `-key` starts from the default events. Such as `--notify needs-input,done`, `--notify -done.passed` or `--notify all,-step.passed`. An unknown key is exit 2, from `run`, `notify on` and a wrong `LOOPRAIL_NOTIFY` alike.
@@ -66,17 +114,17 @@ At most 5 notifications of one run go out in 10 seconds. Beyond that, one per gr
 
 ## Where nothing is sent
 
-A run with nowhere to send them sends nothing, and its events, exit code and time are those of any run. Nothing is printed, and the run's log holds one line that says why, such as `notifications: no session bus`.
+A run with nowhere to send them sends nothing, and its events, exit code and time are those of any run. Nothing is printed, and the run's log holds one line that says why, such as `notifications: no session bus`. A notify command still runs in each case below.
 
 - With no session bus: no `DBUS_SESSION_BUS_ADDRESS` and no `$XDG_RUNTIME_DIR/bus`, as over SSH, in a container, in CI or from cron. `DBUS_SESSION_BUS_ADDRESS=disabled:` counts as none, and so do Flatpak and snap, whose notification portal looprail does not use. looprail never starts a bus.
 - With a bus and no notification server: the first notification fails or times out, and the run sends no more.
 - A server that goes away while the run goes: the notification that failed is logged once, and a later one is tried again at most once a minute.
 - Every call to the server gives up after 2 seconds, and none holds up the run or its events.
 - On any OS but Linux, nothing is sent: `--notify` is taken, and `looprail notify status` says it is not supported on this platform.
-- Only a `--notify <events>` given to `run` warns, once, on stderr, when there is no session bus. The default, the file and `LOOPRAIL_NOTIFY` stay silent.
+- Only a `--notify <events>` given to `run` warns, once, on stderr, when there is no session bus, and says the run notifies through the notify command only when one is set. The default, the file and `LOOPRAIL_NOTIFY` stay silent.
 - A run inside the [Nix dev shell](nix-shell.md) keeps `DBUS_SESSION_BUS_ADDRESS`, and notifies as any other.
 
-## The notify command
+## Setting them with looprail notify
 
 `looprail notify` writes `~/.looprail/notify/config.json` and says how notifications stand.
 
@@ -85,7 +133,12 @@ A run with nowhere to send them sends nothing, and its events, exit code and tim
 | `looprail notify on [<events>]` | Turns them on, with the events named, or the default events. |
 | `looprail notify off` | Turns them off: no run sends one, or opens a connection to the bus. |
 | `looprail notify detail on`, `detail off` | Adds the first line of a question or an error, or takes it away again. |
-| `looprail notify status [--json]` | Prints whether they are on, which switch decided (`default`, `config`, `LOOPRAIL_NOTIFY` or `test_binary`), the events, detail, and whether a session bus and a notification server were found, with its name, version and capabilities. |
-| `looprail notify test` | Sends one sample notification, and says what took it, or why none was sent. |
+| `looprail notify command set <command>` | Sets the [notify command](#running-a-command-for-each-notification) every run runs, and says when `LOOPRAIL_NOTIFY_COMMAND` still wins. |
+| `looprail notify command clear` | Takes the command away. |
+| `looprail notify command show [--json]` | Prints the command and its source: `LOOPRAIL_NOTIFY_COMMAND` or `config`. |
+| `looprail notify status [--json]` | Prints whether they are on, which switch decided (`default`, `config`, `LOOPRAIL_NOTIFY` or `test_binary`), the events and detail. It prints whether a session bus and a notification server were found, with its name, version and capabilities, and the command with its source. |
+| `looprail notify test` | Sends one sample notification, and says what took it, or why none was sent. It runs the command once with a sample event, whose `event` is `test`, and prints its exit status. |
 
-`on` and `off` print the resulting state, and say when `LOOPRAIL_NOTIFY` still decides. Exit 0 is done, 1 a switch that could not be written or a `test` that sent nothing, and 2 a wrong action, event or flag. A Go test binary sends nothing: notifications are off there unless a test hands the runner a sink of its own.
+`on` and `off` print the resulting state, and say when `LOOPRAIL_NOTIFY` still decides. Exit 0 is done, and 2 a wrong action, event or flag. Exit 1 is a switch that could not be written, a command that failed in `test`, or, with no command, a `test` that sent nothing.
+
+A Go test binary sends nothing and runs no command: notifications are off there unless a test hands the runner a sink of its own.

@@ -2,27 +2,27 @@
 
 # `looprail notify`
 
-Turn desktop notifications off or on, or see where they go.
+Turn notifications off or on, set the notify command, or see where they go.
 
 ```
-looprail notify [flags] <on [events] | off | detail on|off | status | test>
+looprail notify [flags] <on [events] | off | detail on|off | command set <command> | command clear | command show | status | test>
 ```
 
 ## Details
 
-- A run notifies the desktop when it needs a person, fails or ends, on Linux over the freedesktop notification server, and on by default.
-- on turns them on in ~/.looprail/notify/config.json, with the events a list names, or the default ones; off turns them off.
-- detail on adds the first line of a question or an error to each notification, and detail off takes it away again.
-- status prints whether they are on, which switch decided that (default, config, LOOPRAIL_NOTIFY or test_binary), the events, detail, and the notification server found; `--json` prints it as JSON.
-- test sends one sample notification, or says why it could not.
-- run `--notify` and `--no-notify`, and LOOPRAIL_NOTIFY, win over the file.
+- A run notifies when it needs a person, fails or ends: the desktop, on Linux over the freedesktop notification server, and the notify command when one is set. It is on by default.
+- on turns them on in ~/.looprail/notify/config.json, with the events a list names or the default ones, and off turns them off. detail on or off adds or takes away a question's or an error's first line.
+- command set writes a command every run runs with sh -c per notification, the event as JSON on stdin; command clear takes it away, and command show [--json] prints it and its source.
+- The file is written at mode 0600, and ignored with a warning, the defaults applying, when it is a symbolic link, another user's or open to other users.
+- status [--json] prints whether they are on and which switch decided, the events, detail, the notification server and the command's source; test sends a sample, and runs the command once.
+- run `--notify`, `--no-notify` and `--notify-command`, LOOPRAIL_NOTIFY and LOOPRAIL_NOTIFY_COMMAND win over the file.
 
 ## Arguments
 
 | Argument | Required | What |
 | --- | --- | --- |
-| `action` | yes | on or off turns notifications on or off, detail on or off adds or takes away the first line of a question or an error, status says how they stand, and test sends a sample. One of `on`, `off`, `detail`, `status` or `test`. |
-| `value` | no | With on, the events: comma-separated event keys and the groups needs-input, error and done, with default, all and -key; the default events when left out. With detail, on or off. |
+| `action` | yes | on or off turns notifications on or off, detail on or off adds or takes away the first line of a question or an error, command sets, clears or shows the notify command, status says how they stand, and test sends a sample. One of `on`, `off`, `detail`, `command`, `status` or `test`. |
+| `value` | no | With on, the events: comma-separated event keys and the groups needs-input, error and done, with default, all and -key; the default events when left out. With detail, on or off. With command, set and the command, clear, or show. |
 
 ## Flags
 
@@ -35,7 +35,7 @@ looprail notify [flags] <on [events] | off | detail on|off | status | test>
 | Exit | Meaning |
 | --- | --- |
 | 0 | Done. |
-| 1 | It could not write its switch, or test sent nothing. |
+| 1 | It could not write its switch, or test sent nothing or the notify command failed. |
 | 2 | The action, an event or a flag was missing or wrong. |
 
 ## Example

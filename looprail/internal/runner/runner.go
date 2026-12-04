@@ -68,9 +68,9 @@ type Options struct {
 	// unasked. A run that continues from a checkpoint, or of the looprail on
 	// stdin, updates nothing.
 	Migrate string `json:"migrate,omitempty"`
-	// Notify is what the run's desktop notifier sends, as the process that
-	// starts the runner resolved it: the runner reads no configuration of
-	// its own.
+	// Notify is what the run's notifier sends, and its notify command, as
+	// the process that starts the runner resolved it: the runner reads no
+	// configuration of its own.
 	Notify notify.Settings `json:"notify"`
 	// KillAfter, when set, has the runner stop the run when the process
 	// that started it goes away, or when its stdin ends, and kill its own

@@ -4,16 +4,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
 // EnvNotify is the environment variable that sets the events a run
 // notifies, as --notify does, or turns notifications off.
 const EnvNotify = "LOOPRAIL_NOTIFY"
+
+// EnvNotifyCommand is the environment variable that sets the command each
+// notification runs, as --notify-command does.
+const EnvNotifyCommand = "LOOPRAIL_NOTIFY_COMMAND"
 
 // EnvTestSink names a file a test binary's run appends each notification
 // to, as JSON lines, in place of the desktop. It is read in a test binary
@@ -45,6 +51,10 @@ type Settings struct {
 	Explicit bool `json:"explicit,omitempty"`
 	// TestSink is EnvTestSink's file, in a test binary.
 	TestSink string `json:"test_sink,omitempty"`
+	// Command is the person's notify command, run with sh -c for each
+	// notification with the event as JSON on stdin. It reaches the runner
+	// in its options on stdin, never on its command line.
+	Command string `json:"command,omitempty"`
 }
 
 // On says whether the run notifies at all.
@@ -60,6 +70,9 @@ const (
 	SwitchConfig     Switch = "config"
 	SwitchEnv        Switch = EnvNotify
 	SwitchTestBinary Switch = "test_binary"
+	// SwitchEnvCommand is where a command LOOPRAIL_NOTIFY_COMMAND set came
+	// from.
+	SwitchEnvCommand Switch = EnvNotifyCommand
 )
 
 // Flags are run's notification flags.
@@ -69,18 +82,27 @@ type Flags struct {
 	// List is --notify's list, when Given.
 	List  string
 	Given bool
+	// Command is --notify-command's command, when CommandGiven.
+	Command      string
+	CommandGiven bool
 }
 
 // Resolved is the outcome of Resolve.
 type Resolved struct {
 	Settings
 	Switch Switch
+	// CommandSwitch is where Command came from: the flag, the environment
+	// or the config file. It is empty with no command.
+	CommandSwitch Switch
+	// Warning says why the config file was ignored, and how to fix it.
+	Warning string
 }
 
 // Resolve reads the flags, LOOPRAIL_NOTIFY and the config file, the first
-// that says anything winning, else the default. An unknown key in the flag
-// or the environment is an error. In a test binary it is off, unless
-// EnvTestSink names a file.
+// that says anything winning, else the default; and the command from
+// --notify-command, LOOPRAIL_NOTIFY_COMMAND and the config file, in that
+// order. An unknown key in the flag or the environment is an error. In a
+// test binary it is off, with no command, unless EnvTestSink names a file.
 func Resolve(f Flags) (Resolved, error) {
 	r, err := resolve(f)
 	if err != nil {
@@ -89,7 +111,7 @@ func Resolve(f Flags) (Resolved, error) {
 	if testing.Testing() {
 		sink := os.Getenv(EnvTestSink)
 		if sink == "" {
-			return Resolved{Switch: SwitchTestBinary, Settings: Settings{Detail: r.Detail}}, nil
+			return Resolved{Switch: SwitchTestBinary, Settings: Settings{Detail: r.Detail}, Warning: r.Warning}, nil
 		}
 		r.TestSink = sink
 	}
@@ -98,7 +120,14 @@ func Resolve(f Flags) (Resolved, error) {
 
 func resolve(f Flags) (Resolved, error) {
 	cfg, cfgErr := readConfig()
-	r := Resolved{Settings: Settings{Detail: cfgErr == nil && cfg.Detail}}
+	var r Resolved
+	var insecure *insecureConfigError
+	if errors.As(cfgErr, &insecure) {
+		r.Warning = insecure.Error()
+		cfg, cfgErr = config{}, nil
+	}
+	r.Detail = cfgErr == nil && cfg.Detail
+	r.Command, r.CommandSwitch = resolveCommand(f, cfg, cfgErr)
 	switch {
 	case f.Off:
 		r.Switch = SwitchFlag
@@ -139,6 +168,24 @@ func resolve(f Flags) (Resolved, error) {
 	return r, nil
 }
 
+// resolveCommand is the command and where it came from: the flag, which
+// given empty means none, then the environment, then the config file.
+func resolveCommand(f Flags, cfg config, cfgErr error) (string, Switch) {
+	if f.CommandGiven {
+		if strings.TrimSpace(f.Command) == "" {
+			return "", ""
+		}
+		return f.Command, SwitchFlag
+	}
+	if v := os.Getenv(EnvNotifyCommand); strings.TrimSpace(v) != "" {
+		return v, SwitchEnvCommand
+	}
+	if cfgErr == nil && strings.TrimSpace(cfg.Command) != "" {
+		return cfg.Command, SwitchConfig
+	}
+	return "", ""
+}
+
 func envOff(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "off", "0", "false":
@@ -149,9 +196,10 @@ func envOff(v string) bool {
 
 // config is ~/.looprail/notify/config.json.
 type config struct {
-	Off    bool    `json:"off,omitempty"`
-	Events *string `json:"events,omitempty"`
-	Detail bool    `json:"detail,omitempty"`
+	Off     bool    `json:"off,omitempty"`
+	Events  *string `json:"events,omitempty"`
+	Detail  bool    `json:"detail,omitempty"`
+	Command string  `json:"command,omitempty"`
 }
 
 // Dir is the folder that holds the notifier's config file.
@@ -177,14 +225,16 @@ func ConfigPath() (string, error) {
 
 // readConfig reads the config file. No home folder and no file are the
 // default; a file that cannot be read or parsed is an error, which keeps
-// notifications off rather than guess.
+// notifications off rather than guess. The file has every later run start
+// a program, so one that someone else could have written is an
+// insecureConfigError, and the defaults apply in its place.
 func readConfig() (config, error) {
 	var cfg config
 	path, err := ConfigPath()
 	if err != nil {
 		return cfg, nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := readOwnFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return cfg, nil
 	}
@@ -197,6 +247,59 @@ func readConfig() (config, error) {
 	return cfg, nil
 }
 
+// insecureConfigError is a config file that is ignored: why, and how to
+// fix it.
+type insecureConfigError struct {
+	path, why, fix string
+}
+
+func (e *insecureConfigError) Error() string {
+	return fmt.Sprintf("ignoring %s, so the default notification settings apply: it %s; %s", e.path, e.why, e.fix)
+}
+
+// readOwnFile reads path when it is a regular file, not a symbolic link,
+// owned by this user and open to nobody else.
+func readOwnFile(path string) ([]byte, error) {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if fi.Mode()&fs.ModeSymlink != 0 {
+		return nil, &insecureConfigError{path, "is a symbolic link", "remove it, and set it again with looprail notify"}
+	}
+	// O_NOFOLLOW and the checks on the open file leave no gap for the file
+	// to be swapped between the check and the read; O_NONBLOCK keeps a
+	// FIFO from blocking the open.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err = f.Stat(); err != nil {
+		return nil, err
+	}
+	if err := ownFile(path, fi); err != nil {
+		return nil, err
+	}
+	return io.ReadAll(f)
+}
+
+// ownFile says why fi is not a file only this user could have written.
+func ownFile(path string, fi fs.FileInfo) error {
+	if !fi.Mode().IsRegular() {
+		return &insecureConfigError{path, "is not a regular file", "remove it, and set it again with looprail notify"}
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Getuid() {
+		return &insecureConfigError{path, fmt.Sprintf("is owned by user id %d, not by you", st.Uid), "remove it, and set it again with looprail notify"}
+	}
+	if perm := fi.Mode().Perm(); perm&0o077 != 0 {
+		return &insecureConfigError{path, fmt.Sprintf("has mode %04o, open to other users", perm), "run chmod 600 " + path}
+	}
+	return nil
+}
+
+// updateConfig changes the config file, which it writes at mode 0600 in a
+// folder at 0700.
 func updateConfig(change func(*config)) error {
 	path, err := ConfigPath()
 	if err != nil {
@@ -208,19 +311,18 @@ func updateConfig(change func(*config)) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "config.json.*.tmp")
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, "config.json.*.tmp")
 	if err != nil {
 		return err
 	}
-	if _, err := tmp.Write(append(data, '\n')); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Close(); err != nil {
+	if err := writeTemp(tmp, data); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
@@ -228,7 +330,19 @@ func updateConfig(change func(*config)) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	return nil
+	return os.Chmod(path, 0o600)
+}
+
+func writeTemp(tmp *os.File, data []byte) error {
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		tmp.Close()
+		return err
+	}
+	return tmp.Close()
 }
 
 // SetOn writes the config file: on with list's events, the default when
@@ -252,4 +366,10 @@ func SetOn(on bool, list string) error {
 // SetDetail writes detail to the config file.
 func SetDetail(on bool) error {
 	return updateConfig(func(c *config) { c.Detail = on })
+}
+
+// SetCommand writes the notify command to the config file, or takes it
+// away when command is empty.
+func SetCommand(command string) error {
+	return updateConfig(func(c *config) { c.Command = command })
 }

@@ -1,8 +1,9 @@
-// Package notify is the desktop notifier of a run: it turns the run's
-// --std events into notifications, when a run needs a person, fails or
-// ends, and hands them to sinks, such as the freedesktop notification
-// server on Linux. It runs in the runner, the one writer of a run's events,
-// and imports nothing under run/.
+// Package notify is the notifier of a run: it turns the run's --std events
+// into notifications, when a run needs a person, fails or ends, and hands
+// them to sinks: the freedesktop notification server on Linux, and the
+// person's notify command, which reads each as JSON on stdin. It runs in
+// the runner, the one writer of a run's events, and imports nothing under
+// run/.
 package notify
 
 import (

@@ -29,7 +29,8 @@ const (
 	// retryAfter is how long a sink that failed after it worked rests
 	// before it is tried again.
 	retryAfter = time.Minute
-	// closeWait bounds how long Close waits for the last notifications.
+	// closeWait bounds how long Close waits for the last notifications,
+	// and the notify command's timeout more when there is one.
 	closeWait = 3 * time.Second
 )
 
@@ -43,14 +44,15 @@ type Config struct {
 	// Unattended is a run that asks nobody, whose failed steps are not
 	// held back for a question.
 	Unattended bool
-	// Sinks are where notifications go; nil is the platform's own sink.
+	// Sinks are where notifications go; nil is the platform's own sink,
+	// where it has one, and the notify command, when Settings names one.
 	Sinks []Sink
 	// Log writes one line to the run's log.
 	Log func(line string)
 
-	hold, window, timeout, retry, wait time.Duration
-	limit                              int
-	now                                func() time.Time
+	hold, window, timeout, retry, wait, cmdTimeout time.Duration
+	limit                                          int
+	now                                            func() time.Time
 	// newSink makes the sink when Sinks is nil, platformSink by default.
 	newSink func(Settings) (Sink, error)
 }
@@ -77,8 +79,14 @@ func (c *Config) defaults() {
 	if c.retry == 0 {
 		c.retry = retryAfter
 	}
+	if c.cmdTimeout == 0 {
+		c.cmdTimeout = commandTimeout
+	}
 	if c.wait == 0 {
 		c.wait = closeWait
+		if c.Settings.Command != "" {
+			c.wait += c.cmdTimeout
+		}
 	}
 	if c.now == nil {
 		c.now = time.Now
@@ -247,7 +255,25 @@ func (n *Notifier) hand(note Notification) {
 	}
 }
 
-// sinkState is how one sink fares.
+// opKind is what an op asks of a sink.
+type opKind int
+
+const (
+	// opSend shows a notification.
+	opSend opKind = iota
+	// opRevise replaces the sink's notification of note.ref, where it can.
+	opRevise
+	// opClose closes the sink's notification of note.ref.
+	opClose
+)
+
+// op is one thing the dispatcher asks of every sink.
+type op struct {
+	kind opKind
+	note Notification
+}
+
+// sinkState is how one sink fares. Only the sink's own worker touches it.
 type sinkState struct {
 	sink   Sink
 	worked bool
@@ -257,6 +283,8 @@ type sinkState struct {
 	off     bool
 	retryAt time.Time
 	ids     map[string]uint32
+	// queue feeds the sink's worker; nil applies each op at once.
+	queue chan op
 }
 
 // window is the rate limit's window.
@@ -268,28 +296,59 @@ type window struct {
 	n       int
 }
 
+// opens are the sinks this notifier sends to, each opened by its own
+// worker, so a sink slow to connect holds up no other.
+func (n *Notifier) opens() []func() (Sink, error) {
+	var opens []func() (Sink, error)
+	if n.cfg.Sinks != nil {
+		for _, s := range n.cfg.Sinks {
+			opens = append(opens, func() (Sink, error) { return s, nil })
+		}
+		return opens
+	}
+	opens = append(opens, func() (Sink, error) { return n.cfg.newSink(n.cfg.Settings) })
+	if n.cfg.Settings.Command != "" {
+		opens = append(opens, func() (Sink, error) {
+			return newCommandSink(n.cfg.Settings.Command, n.cfg.cmdTimeout, n.cfg.Log), nil
+		})
+	}
+	return opens
+}
+
 func (n *Notifier) dispatch() {
 	defer close(n.done)
-	sinks := n.cfg.Sinks
-	if sinks == nil {
-		s, err := n.cfg.newSink(n.cfg.Settings)
-		if err != nil {
-			n.cfg.Log("notifications: " + err.Error())
-			for range n.out {
-			}
-			return
-		}
-		sinks = []Sink{s}
-		if c, ok := s.(interface{ Shutdown() }); ok {
-			defer c.Shutdown()
-		}
-	}
-	d := dispatcher{cfg: n.cfg}
-	for _, s := range sinks {
-		d.sinks = append(d.sinks, &sinkState{sink: s, ids: map[string]uint32{}})
+	d := &dispatcher{cfg: n.cfg}
+	var wg sync.WaitGroup
+	for _, open := range n.opens() {
+		s := &sinkState{ids: map[string]uint32{}, queue: make(chan op, sendQueue)}
+		d.sinks = append(d.sinks, s)
+		wg.Go(func() { d.serve(s, open) })
 	}
 	for note := range n.out {
 		d.take(note)
+	}
+	for _, s := range d.sinks {
+		close(s.queue)
+	}
+	wg.Wait()
+}
+
+// serve opens s's sink and hands it its ops in order. A sink that cannot
+// open is logged once, and its ops are dropped; the other sinks go on.
+func (d *dispatcher) serve(s *sinkState, open func() (Sink, error)) {
+	sink, err := open()
+	if err != nil {
+		d.cfg.Log("notifications: " + err.Error())
+		for range s.queue {
+		}
+		return
+	}
+	s.sink = sink
+	if c, ok := sink.(interface{ Shutdown() }); ok {
+		defer c.Shutdown()
+	}
+	for o := range s.queue {
+		d.apply(s, o)
 	}
 }
 
@@ -303,19 +362,9 @@ type dispatcher struct {
 func (d *dispatcher) take(note Notification) {
 	switch {
 	case note.close:
-		for _, s := range d.sinks {
-			id := s.ids[note.ref]
-			delete(s.ids, note.ref)
-			if id != 0 && s.sink.Caps().Close && d.usable(s) {
-				d.call(s, func() error { s.sink.Close(id); return nil })
-			}
-		}
+		d.each(op{kind: opClose, note: note})
 	case note.revise:
-		for _, s := range d.sinks {
-			if id := s.ids[note.ref]; id != 0 && s.sink.Caps().Replace {
-				d.send(s, note, id)
-			}
-		}
+		d.each(op{kind: opRevise, note: note})
 	default:
 		// The run's end always says how it ended: it is never folded
 		// into a summary, nor counted against the limit.
@@ -323,9 +372,40 @@ func (d *dispatcher) take(note Notification) {
 			d.summarise(note)
 			return
 		}
-		for _, s := range d.sinks {
-			d.send(s, note, 0)
+		d.each(op{kind: opSend, note: note})
+	}
+}
+
+// each hands o to every sink, and drops it for a sink that is behind.
+func (d *dispatcher) each(o op) {
+	for _, s := range d.sinks {
+		if s.queue == nil {
+			d.apply(s, o)
+			continue
 		}
+		select {
+		case s.queue <- o:
+		default:
+		}
+	}
+}
+
+// apply does o on s, without what s cannot do.
+func (d *dispatcher) apply(s *sinkState, o op) {
+	caps := s.sink.Caps()
+	switch o.kind {
+	case opClose:
+		id := s.ids[o.note.ref]
+		delete(s.ids, o.note.ref)
+		if id != 0 && caps.Close && d.usable(s) {
+			d.call(s, func() error { s.sink.Close(id); return nil })
+		}
+	case opRevise:
+		if id := s.ids[o.note.ref]; id != 0 && caps.Replace {
+			d.send(s, o.note, id)
+		}
+	default:
+		d.send(s, o.note, 0)
 	}
 }
 
@@ -354,14 +434,11 @@ func (d *dispatcher) summarise(note Notification) {
 		d.win.summary[note.Group] = sum
 	}
 	sum.Count++
-	for _, s := range d.sinks {
-		switch id := s.ids[sum.ref]; {
-		case first:
-			d.send(s, *sum, 0)
-		case id != 0 && s.sink.Caps().Replace:
-			d.send(s, *sum, id)
-		}
+	if first {
+		d.each(op{kind: opSend, note: *sum})
+		return
 	}
+	d.each(op{kind: opRevise, note: *sum})
 }
 
 // send hands note to s, in place of its notification replaces, without
