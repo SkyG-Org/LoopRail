@@ -233,7 +233,8 @@ func (s *Server) logSearch(_ context.Context, in logSearchIn) (any, error) {
 	var runs []unit
 	var counts []int
 	out := searchOut{Matches: []match{}}
-	seen, bytes := 0, 0
+	seen := 0
+	var size pageSize
 	for _, r := range recs {
 		u := unitOf(r)
 		i := slices.IndexFunc(runs, u.same)
@@ -248,14 +249,13 @@ func (s *Server) logSearch(_ context.Context, in logSearchIn) (any, error) {
 		if seen <= in.Offset {
 			continue
 		}
-		text := cut(lineOf(r), maxLineBytes)
-		if len(out.Matches) == limit || bytes+len(text) > maxPageBytes {
+		m := match{Step: r.Step, Loop: r.Loop, Item: r.Item, N: counts[i], Text: cut(lineOf(r), maxLineBytes)}
+		if len(out.Matches) == limit || !size.fits(m) {
 			out.Next = seen - 1
 			out.More = fmt.Sprintf("call %s again with offset = %d for the next matches", Name("log.search"), out.Next)
 			break
 		}
-		bytes += len(text)
-		out.Matches = append(out.Matches, match{Step: r.Step, Loop: r.Loop, Item: r.Item, N: counts[i], Text: text})
+		out.Matches = append(out.Matches, m)
 	}
 	return out, nil
 }
@@ -286,16 +286,36 @@ func (s *Server) logSummary(_ context.Context, in struct {
 	if err != nil {
 		return nil, err
 	}
+	// The open question's summaries come first, then the files' newest
+	// first while they fit; the files kept are then put oldest first.
+	var size pageSize
+	left := 0
 	for _, q := range a.Open {
 		if q.Step == in.Step && q.Failure != nil && q.Failure.Summary != "" {
-			out.Summaries = append(out.Summaries, summaryView{From: "open question " + q.ID, Text: cut(q.Failure.Summary, maxTextBytes)})
+			v := summaryView{From: "open question " + q.ID, Text: cut(q.Failure.Summary, maxTextBytes)}
+			if !size.fits(v) {
+				left++
+				continue
+			}
+			out.Summaries = append(out.Summaries, v)
 		}
 	}
-	for _, sum := range found {
-		rel, _ := filepath.Rel(s.runDir, sum.Path)
-		out.Summaries = append(out.Summaries, summaryView{From: filepath.ToSlash(rel), Text: cut(sum.Text, maxTextBytes)})
+	var files []summaryView
+	for i := len(found) - 1; i >= 0; i-- {
+		rel, _ := filepath.Rel(s.runDir, found[i].Path)
+		v := summaryView{From: filepath.ToSlash(rel), Text: cut(found[i].Text, maxTextBytes)}
+		if !size.fits(v) {
+			left += i + 1
+			break
+		}
+		files = append(files, v)
 	}
-	if len(out.Summaries) == 0 {
+	slices.Reverse(files)
+	out.Summaries = append(out.Summaries, files...)
+	switch {
+	case left > 0:
+		out.Note = fmt.Sprintf("%d older summaries left out", left)
+	case len(out.Summaries) == 0:
 		out.Note = "the run wrote no failure summary for this step"
 	}
 	return out, nil
