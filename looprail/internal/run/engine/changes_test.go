@@ -1,6 +1,9 @@
 package engine
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestTallyCountsFilesOnceAndAddsToItsParent(t *testing.T) {
 	root := NewTally(nil)
@@ -37,6 +40,22 @@ func TestChangesString(t *testing.T) {
 	} {
 		if got := c.String(); got != want {
 			t.Errorf("%+v is %q, want %q", c, got, want)
+		}
+	}
+}
+
+func TestRelTo(t *testing.T) {
+	for _, c := range []struct{ name, dir, p, want string }{
+		{"inside", "/w", "/w/a/b.toml", "a/b.toml"},
+		{"the folder itself", "/w", "/w", "."},
+		{"outside", "/w", "/x/b.toml", "/x/b.toml"},
+		{"next to it", "/w", "/wx/b.toml", "/wx/b.toml"},
+		{"a relative path", "/w", "a/b.toml", "a/b.toml"},
+		{"an empty folder", "", "/w/a", "/w/a"},
+		{"a name that starts with ..", "/w", "/w/..notes/x.toml", "..notes/x.toml"},
+	} {
+		if got := RelTo(filepath.FromSlash(c.dir), filepath.FromSlash(c.p)); got != filepath.FromSlash(c.want) {
+			t.Errorf("%s: RelTo(%q, %q) is %q, want %q", c.name, c.dir, c.p, got, c.want)
 		}
 	}
 }

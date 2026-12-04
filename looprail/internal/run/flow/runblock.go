@@ -57,8 +57,10 @@ func (b *runBlock) Run(ctx context.Context, t *engine.Task) engine.Result {
 		i := t.Index
 		place.Item = &i
 	}
+	// The child continues only in the loop the parent's checkpoint left
+	// active: a new loop, a retry or a redone step starts it afresh.
 	mode := Fresh
-	if b.cont {
+	if b.cont && t.Resume {
 		mode = Continue
 	}
 	dir := filepath.Join(t.Dir, "run")

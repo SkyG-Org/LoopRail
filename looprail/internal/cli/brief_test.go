@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 const waitingStep = `
@@ -39,7 +41,9 @@ message = { description = "The message.", schema = { type = "string" } }
 %s`, waitingStep, namedAgent("coder", agentVector(t, "-models", "m1", "-reply", `{"message":"done"}`), "m1")))
 	brief = filepath.Join(filepath.Dir(wf), "brief.md")
 	writeBrief(t, brief, "Change it.\n")
-	return wf, brief
+	// The checkpoint names the brief by its path with symlinks resolved, as
+	// the temporary folder can sit under one (macOS's /var).
+	return wf, spec.Resolved(brief)
 }
 
 func writeBrief(t *testing.T, path, text string) {

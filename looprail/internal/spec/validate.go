@@ -486,13 +486,25 @@ func (v *validator) readBrief(field, path string) (string, bool) {
 		v.add(field, ruleBrief, err)
 		return "", false
 	}
-	key, err := filepath.Abs(path)
-	if err != nil {
-		key = filepath.Clean(path)
-	}
 	sum := sha256.Sum256(b)
-	v.f.briefs[key] = hex.EncodeToString(sum[:])
+	v.f.briefs[Resolved(path)] = hex.EncodeToString(sum[:])
 	return string(b), true
+}
+
+// Resolved is p made absolute with its symlinks resolved, so a folder
+// reached through a symlink and through its real path give the same path.
+// It is filepath.Abs of p when p cannot be resolved, such as when it is
+// gone, and p cleaned when even that fails. Compare paths and key by them
+// with it, but show and record the path as it was typed.
+func Resolved(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return filepath.Clean(p)
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
 }
 
 // parseIdleLimit is bgtask.ParseLimit under a name of its own: the rules

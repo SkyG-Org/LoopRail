@@ -634,6 +634,10 @@ type Task struct {
 	LiveModel func(string)
 	// Retry is set when a person answered the step's failure with retry.
 	Retry *Retry
+	// Resume is set when the unit runs again in the loop and retry the
+	// checkpoint a run continues left active, so a looprail step's child
+	// continues from its own checkpoint. It is never set with Retry.
+	Resume bool
 	// SummaryWait is how long an agent step that fails may take, in its own
 	// session before it closes, to summarise the failure for the person the
 	// engine will ask about it. Zero asks for no summary.

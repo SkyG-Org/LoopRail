@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 )
 
@@ -96,18 +95,6 @@ func capList(list []string, dropped *int, v string) []string {
 		return list
 	}
 	return append(slices.Clip(list), v)
-}
-
-// relTo is p relative to dir when p is an absolute path inside dir.
-func relTo(dir, p string) string {
-	if dir == "" || !filepath.IsAbs(p) {
-		return p
-	}
-	r, err := filepath.Rel(dir, p)
-	if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
-		return p
-	}
-	return r
 }
 
 // Tally counts the changes of a run, and of the runs its looprail steps run:

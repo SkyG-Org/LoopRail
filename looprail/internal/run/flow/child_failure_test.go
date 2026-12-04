@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -273,5 +274,183 @@ func TestAChildRunIsNeverAskedToContinue(t *testing.T) {
 	ok, err := prefixed{prefix: "w/"}.Resume(context.Background(), CheckpointInfo{})
 	if ok || err == nil || !strings.Contains(err.Error(), "never asked whether to continue") {
 		t.Errorf("Resume = %v, %v; want a refusal", ok, err)
+	}
+}
+
+// countedChild is a child of three shell steps, a, b and c, that log their
+// names to work/log. b fails until it has run pass times.
+func countedChild(work string, pass int) string {
+	return fmt.Sprintf(`
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["echo a >> %[1]s/log"]
+[[step.b]]
+kind = "shell"
+description = "Fails at first."
+needs = ["a"]
+run = ["n=$(( $(cat %[1]s/count 2>/dev/null || echo 0) + 1 )); echo $n > %[1]s/count; echo b >> %[1]s/log; test $n -ge %[2]d"]
+[[step.c]]
+kind = "shell"
+description = "Runs c."
+needs = ["b"]
+run = ["echo c >> %[1]s/log"]
+`, work, pass)
+}
+
+// oneChild is a parent that passes a step and then runs child.toml as w,
+// so it has a checkpoint to continue from.
+const oneChild = "\n[[step.ready]]\nkind = \"shell\"\ndescription = \"Passes.\"\nrun = [\"true\"]\n" +
+	"\n[[step.w]]\nkind = \"looprail\"\ndescription = \"Runs the child.\"\nlooprail = \"child.toml\"\nneeds = [\"ready\"]\n"
+
+func readLog(t *testing.T, work string) string {
+	t.Helper()
+	log, err := os.ReadFile(filepath.Join(work, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(log)
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func TestAFailedChildContinuesFromItsCheckpoint(t *testing.T) {
+	work := t.TempDir()
+	p := newParent(t, oneChild, countedChild(work, 2), true)
+	if code, _ := p.run(context.Background(), Fresh); code != 1 {
+		t.Fatalf("stopped: exit %d", code)
+	}
+	raw, err := os.ReadFile(filepath.Join(p.runDir(), rundir.CheckpointFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"retry"`) {
+		t.Errorf("a run that never retried wrote a retry:\n%s", raw)
+	}
+	cp, err := rundir.ReadCheckpoint(p.runDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := cp.Steps["w"]; w == nil || !w.Active || w.Loops != 1 || w.Retry != 0 {
+		t.Fatalf("the failed looprail step is saved as %+v, want active in loop 1", w)
+	}
+	if code, err := p.run(context.Background(), Continue); code != 0 || err != nil {
+		t.Fatalf("continued: exit %d, %v", code, err)
+	}
+	if got := readLog(t, work); got != "a\nb\nb\nc\n" {
+		t.Errorf("log %q, want a once, b again and c", got)
+	}
+	steps := filepath.Join(p.runDir(), "steps", "w")
+	if exists(filepath.Join(steps, "2")) {
+		t.Errorf("the continued step ran in a new loop, %s", filepath.Join(steps, "2"))
+	}
+}
+
+func TestAFailedItemContinuesFromItsCheckpoint(t *testing.T) {
+	work := t.TempDir()
+	// Item 1 fails once item 0 is in the parent's checkpoint, six folders
+	// above the child's run folder, so its failure cancels nothing.
+	child := fmt.Sprintf(`
+[inputs.static]
+ticket = { description = "The ticket.", schema = { type = "integer" } }
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["echo a{{ inputs.ticket }} >> %[1]s/log"]
+[[step.b]]
+kind = "shell"
+description = "Fails item 1 at first."
+needs = ["a"]
+run = ["echo b{{ inputs.ticket }} >> %[1]s/log; test {{ inputs.ticket }} = 7 || test -f %[1]s/flag || { while ! grep -q '\"index\": 0' \"$LOOPRAIL_CURRENT_RUN_DIR/../../../../../../checkpoint.json\"; do sleep 0.02; done; touch %[1]s/flag; false; }"]
+`, work)
+	p := newParent(t, fmt.Sprintf(listStep, `[{\"ticket\":7},{\"ticket\":8}]`)+eachTicket, child, true)
+	if code, _ := p.run(context.Background(), Fresh); code != 1 {
+		t.Fatalf("stopped: exit %d", code)
+	}
+	if code, err := p.run(context.Background(), Continue); code != 0 || err != nil {
+		t.Fatalf("continued: exit %d, %v", code, err)
+	}
+	lines := strings.Fields(readLog(t, work))
+	slices.Sort(lines)
+	if got, want := strings.Join(lines, " "), "a7 a8 b7 b8 b8"; got != want {
+		t.Errorf("log %s, want item 0 once, and item 1's b again without its a", got)
+	}
+}
+
+func TestARedoneChildStartsAfresh(t *testing.T) {
+	work := t.TempDir()
+	p := newParent(t, oneChild, countedChild(work, 2), true)
+	if code, _ := p.run(context.Background(), Fresh); code != 1 {
+		t.Fatalf("stopped: exit %d", code)
+	}
+	code, err := Run(context.Background(), Config{File: p.file, Static: map[string]any{}, Dir: p.runDir(), Mode: Continue, Redo: []string{"w"},
+		Front: p.front, Output: io.Discard, Report: &p.report})
+	if code != 0 || err != nil {
+		t.Fatalf("redone: exit %d, %v", code, err)
+	}
+	if got := readLog(t, work); got != "a\nb\na\nb\nc\n" {
+		t.Errorf("log %q, want the child run again from a", got)
+	}
+}
+
+func TestARetriedChildContinuesFromItsCheckpoint(t *testing.T) {
+	work := t.TempDir()
+	p := newParent(t, oneChild, countedChild(work, 3), true)
+	retried := false
+	p.front.answer = func(q engine.Question) engine.Answer {
+		if q.Step == "w" && !retried {
+			retried = true
+			return engine.Answer{Action: engine.ActionRetry}
+		}
+		return engine.Answer{Action: engine.ActionStop}
+	}
+	if code, _ := p.run(context.Background(), Fresh); code != 1 {
+		t.Fatalf("stopped: exit %d", code)
+	}
+	if got := readLog(t, work); got != "a\nb\na\nb\n" {
+		t.Fatalf("log %q, want the child and its retry to fail at b", got)
+	}
+	raw, err := os.ReadFile(filepath.Join(p.runDir(), rundir.CheckpointFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, err := rundir.ReadCheckpoint(p.runDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := cp.Steps["w"]; w == nil || !w.Active || w.Loops != 1 || w.Retry != 1 || !strings.Contains(string(raw), `"retry": 1`) {
+		t.Fatalf("the failed looprail step is saved as %+v, want active in loop 1's retry 1:\n%s", w, raw)
+	}
+	steps := filepath.Join(p.runDir(), "steps", "w")
+	first, err := os.ReadFile(filepath.Join(steps, "1", "run", rundir.StateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p.front.mu.Lock()
+	p.front.events = nil
+	p.front.mu.Unlock()
+	if code, err := p.run(context.Background(), Continue); code != 0 || err != nil {
+		t.Fatalf("continued: exit %d, %v", code, err)
+	}
+	if got := readLog(t, work); got != "a\nb\na\nb\nb\nc\n" {
+		t.Errorf("log %q, want the retry's child to run b again and c", got)
+	}
+	if again, _ := os.ReadFile(filepath.Join(steps, "1", "run", rundir.StateFile)); string(again) != string(first) {
+		t.Error("the continued run touched the first attempt's child")
+	}
+	if exists(filepath.Join(steps, "2")) {
+		t.Errorf("the continued step ran in a new loop, %s", filepath.Join(steps, "2"))
+	}
+	// The retry spent before the stop counts against the step's retries.
+	p.front.mu.Lock()
+	defer p.front.mu.Unlock()
+	for _, ev := range p.front.events {
+		if ev.Step == "w" && ev.Item == nil && ev.Retry != 1 {
+			t.Errorf("w's %s event counts %d retries, want 1", ev.Status, ev.Retry)
+		}
 	}
 }

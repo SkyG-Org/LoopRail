@@ -23,6 +23,7 @@ looprail runs resume [flags] [--web | --tui | --std | --detach] [run]
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
+| `--addr` | `address` | With `--web`, the loopback address or port to serve on, as run `--addr` says. | Needs `--web`. |
 | `--detach` | none | Continue the run in the background, print its run id and return, as run `--detach` does. | Not with `--web`, `--tui` or `--std`. |
 | `--dir` | `path`, default `.` | The project, whose .looprail/runs holds the runs. |  |
 | `--force` | none | Go on even if the looprail, a brief or the inputs changed. |  |

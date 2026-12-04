@@ -25,7 +25,8 @@ type Checked struct {
 	Steps []Step
 	// Reads is every file a run reads besides the looprail itself: its
 	// briefs and the looprails its looprail steps name, with theirs, as
-	// absolute paths, sorted.
+	// absolute paths with their symlinks resolved, as the checkpoint keys
+	// the briefs, sorted.
 	Reads []string
 }
 
@@ -56,10 +57,7 @@ func Check(path, base string) (Checked, error) {
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(base, p)
 		}
-		if abs, err := filepath.Abs(p); err == nil {
-			p = abs
-		}
-		reads[p] = true
+		reads[spec.Resolved(p)] = true
 	}
 	c.Reads = slices.Sorted(maps.Keys(reads))
 	return c, nil

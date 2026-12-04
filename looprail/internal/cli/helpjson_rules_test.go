@@ -85,6 +85,7 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 			},
 		},
 		"runs resume": {
+			values: map[string]string{"addr": "127.0.0.1:0"},
 			// No run has the name, so a resume that takes the flags fails,
 			// past them, on finding no run with a checkpoint to continue.
 			refuse: func(t *testing.T, flags []string) (int, string) {
@@ -98,7 +99,7 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 				}
 				return "", ""
 			},
-			messages: map[string]string{"*": "looprail: " + errModeConflict.Error()},
+			messages: map[string]string{"*": "looprail: " + errModeConflict.Error(), "addr": "looprail: --addr goes with --web"},
 		},
 		"status": {
 			values: map[string]string{"addr": "127.0.0.1:0"},

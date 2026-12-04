@@ -116,7 +116,9 @@ type Record struct {
 
 // DefaultDir is the run folder for a looprail and its inputs, so the same
 // invocation finds the same folder. The runs folder RunDirEnv names holds
-// every project's runs, so there the working directory is part of the key.
+// every project's runs, so there the working directory is part of the key,
+// symlinks resolved, so a project reached through a symlink and through its
+// real path finds the same folder.
 func DefaultDir(looprailPath, name string, inputs map[string]any) string {
 	base := name
 	if looprailPath != "" {
@@ -124,8 +126,7 @@ func DefaultDir(looprailPath, name string, inputs map[string]any) string {
 	}
 	key := looprailPath
 	if SharedRunsDir() != "" {
-		wd, _ := filepath.Abs(".")
-		key = wd + "\x00" + looprailPath
+		key = spec.Resolved(".") + "\x00" + looprailPath
 	}
 	b, _ := json.Marshal(inputs)
 	sum := sha256.Sum256(append([]byte(key+"\x00"), b...))
@@ -389,11 +390,10 @@ func inFolder(dir, path string) string {
 	if err != nil {
 		return path
 	}
-	rel, err := filepath.Rel(abs, path)
-	if err != nil || !filepath.IsLocal(rel) {
-		return path
+	if rel := engine.RelTo(abs, path); rel != path {
+		return filepath.ToSlash(rel)
 	}
-	return filepath.ToSlash(rel)
+	return path
 }
 
 // questionKey names the step and item a question is about.
