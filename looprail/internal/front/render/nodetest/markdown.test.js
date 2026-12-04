@@ -73,6 +73,13 @@ test('a reference is a placeholder only where refs says so', () => {
   assert.equal(md.html('[a]({{inputs.u}})', { refs: true }), '<p><a href="%7B%7Binputs.u%7D%7D" target="_blank" rel="noopener noreferrer">a</a></p>', 'in a link');
   assert.equal(md.hasPlaceholder(src), true);
   assert.equal(md.hasPlaceholder('none'), false);
+  globalThis.looprailLive = { refs: () => refs };
+  try {
+    assert.equal(md.hasPlaceholder(src, 'code'), true, 'a reference the run has no value for yet');
+    assert.equal(md.hasPlaceholder('Fix {{ steps.review.outputs.notes }}.', 'code'), false, 'every reference has its value');
+  } finally {
+    delete globalThis.looprailLive;
+  }
 });
 
 test('prose is text to render, not data', () => {

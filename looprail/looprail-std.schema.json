@@ -200,7 +200,7 @@
             "properties": {
               "key": {
                 "type": "string",
-                "description": "The limit's key: shell, agent.\u003ccommand\u003e or decision-model.\u003cprovider\u003e."
+                "description": "The limit's key: shell, agent.<command> or decision-model.<provider>."
               },
               "max": {
                 "type": "integer",
@@ -419,7 +419,7 @@
             "properties": {
               "name": {
                 "type": "string",
-                "description": "The entry's name, as {{ state.\u003cname\u003e }} references it."
+                "description": "The entry's name, as {{ state.<name> }} references it."
               },
               "description": {
                 "type": "string",
@@ -450,7 +450,7 @@
             "properties": {
               "step": {
                 "type": "string",
-                "description": "The step's name as a step event names it, without the item: \u003clooprail step\u003e/\u003cstep\u003e for a step of a looprail step."
+                "description": "The step's name as a step event names it, without the item: <looprail step>/<step> for a step of a looprail step."
               },
               "kind": {
                 "type": "string",
@@ -491,7 +491,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "The state entries the step's text references as {{ state.\u003cname\u003e }}, in its run, when, for_each, brief and request fields, each once, in the order [state] declares them. Absent when it references none."
+                "description": "The state entries the step's text references as {{ state.<name> }}, in its run, when, for_each, brief and request fields, each once, in the order [state] declares them. Absent when it references none."
               },
               "state_file": {
                 "type": "boolean",
@@ -516,7 +516,7 @@
                     "output"
                   ]
                 },
-                "description": "The step outputs the step's text references as {{ steps.\u003cstep\u003e.outputs.\u003cname\u003e }}, each once, in the order of the steps they come from. Absent when it references none."
+                "description": "The step outputs the step's text references as {{ steps.<step>.outputs.<name> }}, each once, in the order of the steps they come from. Absent when it references none."
               },
               "runs": {
                 "type": "object",
@@ -563,7 +563,7 @@
                   },
                   "state_outputs": {
                     "type": "object",
-                    "description": "Each of its [outputs] whose from is {{ state.\u003cname\u003e }}, by output name, to the name of the state entry it hands back. Absent when none is.",
+                    "description": "Each of its [outputs] whose from is {{ state.<name> }}, by output name, to the name of the state entry it hands back. Absent when none is.",
                     "additionalProperties": {
                       "type": "string"
                     }
@@ -1453,7 +1453,7 @@
             },
             "dir": {
               "type": "string",
-              "description": "Its folder, operator/turns/\u003cn\u003e in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result."
+              "description": "Its folder, operator/turns/<n> in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result."
             },
             "reply": {
               "type": "string",
@@ -1540,7 +1540,7 @@
             },
             "dir": {
               "type": "string",
-              "description": "Its folder, operator/turns/\u003cn\u003e in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result."
+              "description": "Its folder, operator/turns/<n> in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result."
             },
             "reply": {
               "type": "string",
@@ -1614,7 +1614,7 @@
               },
               "dir": {
                 "type": "string",
-                "description": "Its folder, operator/turns/\u003cn\u003e in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result."
+                "description": "Its folder, operator/turns/<n> in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result."
               },
               "reply": {
                 "type": "string",
@@ -1689,7 +1689,7 @@
               },
               "dir": {
                 "type": "string",
-                "description": "Its folder, operator/turns/\u003cn\u003e in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result."
+                "description": "Its folder, operator/turns/<n> in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result."
               },
               "reply": {
                 "type": "string",
@@ -1777,7 +1777,7 @@
             },
             "log": {
               "type": "string",
-              "description": "The failed run's absolute log folder, `logs/\u003csession\u003e/\u003cstep\u003e~\u003cloop\u003e[~\u003citem\u003e]/`: the failed command's whole output, a failed api or mcp call's records, or the agent's thoughts, messages and tool calls."
+              "description": "The failed run's absolute log folder, `logs/<session>/<step>~<loop>[~<item>]/`: the failed command's whole output, a failed api or mcp call's records, or the agent's thoughts, messages and tool calls."
             },
             "summary": {
               "type": "string",
@@ -1836,7 +1836,7 @@
                   "properties": {
                     "number": {
                       "type": "integer",
-                      "description": "The proposal's number, as in operator/proposals/\u003cnumber\u003e.toml."
+                      "description": "The proposal's number, as in operator/proposals/<number>.toml."
                     },
                     "kind": {
                       "type": "string",
@@ -1858,7 +1858,7 @@
                       "description": "The brief an agent fix step runs. Absent for a shell fix step."
                     }
                   },
-                  "description": "A fix step the operator proposes, which the choice fix runs as the step fix-\u003cnumber\u003e of this run only. Absent when it proposes none.",
+                  "description": "A fix step the operator proposes, which the choice fix runs as the step fix-<number> of this run only. Absent when it proposes none.",
                   "required": [
                     "number",
                     "kind",
@@ -2185,11 +2185,11 @@
         },
         "step": {
           "type": "string",
-          "description": "The step's name, or \u003clooprail step\u003e[\u003citem\u003e]/\u003cstep\u003e for a step of a looprail step."
+          "description": "The step's name, or <looprail step>[<item>]/<step> for a step of a looprail step."
         },
         "loop_path": {
           "type": "string",
-          "description": "On a looprail step's run, whose loops' steps share step: step with @\u003cloop\u003e from 1 after each looprail step above, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's 3rd loop. Absent on the run's own."
+          "description": "On a looprail step's run, whose loops' steps share step: step with @<loop> from 1 after each looprail step above, as wave@1[0]/w@3[0]/ci for wave[0]/w[0]/ci in w's 3rd loop. Absent on the run's own."
         },
         "item": {
           "type": "integer",

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -127,66 +128,50 @@ func pidIn(t *testing.T, path string) int {
 }
 
 // run --std --stop-with-parent whose parent is killed with SIGKILL stops
-// the run, though its stdin stays open and its stdout is still read: a
-// shell step's sleep, an agent's harness that ignores cancel and a
-// decision-model step whose endpoint never answers, side by side, are gone
-// within the grace period and 2 seconds, and the run's record and events
-// end as interrupted.
+// the run, though its stdin stays open and its stdout is still read. Each
+// case is a run of its own, so one step that blocks cannot hide another: a
+// shell step's sleep, an agent's harness that ignores cancel, and a
+// decision-model step whose endpoint never answers. Each is gone, with run
+// --std and the runner, within the grace period and 2 seconds, and the
+// run's record and events end as interrupted.
 func TestStopWithParentEndsTheRunWithItsParent(t *testing.T) {
 	const grace = 2 * time.Second
-	work := t.TempDir()
-	sleepPID, harnessPID, stdPID := filepath.Join(work, "sleep.pid"), filepath.Join(work, "harness.pid"), filepath.Join(work, "std.pid")
-	runDir := filepath.Join(t.TempDir(), "run")
-	harness := append([]string{"sh", "-c", `[ "$` + kinds.CurrentRunDirEnv + `" = "$1" ] && echo $$ > "$0"; shift; exec "$@"`, harnessPID, runDir}, acptest.Command(t, "TestFakeAgent", "-hang")...)
-	vector, err := json.Marshal(harness)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The endpoint takes each connection and never answers.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	asked := make(chan struct{})
-	var conns []net.Conn
-	var connsMu sync.Mutex
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			connsMu.Lock()
-			if conns = append(conns, c); len(conns) == 1 {
-				close(asked)
-			}
-			connsMu.Unlock()
-		}
-	}()
-	t.Cleanup(func() {
-		ln.Close()
-		connsMu.Lock()
-		defer connsMu.Unlock()
-		for _, c := range conns {
-			c.Close()
-		}
-	})
-	path := writeLooprail(t, fmt.Sprintf(`
-[metadata]
-spec_version = "1.1.0"
-name = "orphaned"
-
+	endpoint, asked := silentEndpoint(t)
+	for _, c := range []struct {
+		name string
+		// step is the run's one step, given the file its process writes
+		// its pid to and the run folder.
+		step func(t *testing.T, pidFile, runDir string) string
+		// pid says the step's process writes its pid; otherwise the step
+		// is going once it asks the endpoint.
+		pid bool
+	}{
+		{"shell", func(_ *testing.T, pidFile, _ string) string {
+			return fmt.Sprintf(`
 [[step.sh]]
 kind = "shell"
 description = "Sleeps."
 run = ["echo $$ > %s; exec sleep 600"]
-
+`, pidFile)
+		}, true},
+		{"agent", func(t *testing.T, pidFile, runDir string) string {
+			// Only the step's own harness, the one started with the run's
+			// folder in its env, writes its pid.
+			harness := append([]string{"sh", "-c", `[ "$` + kinds.CurrentRunDirEnv + `" = "$1" ] && echo $$ > "$0"; shift; exec "$@"`, pidFile, runDir}, acptest.Command(t, "TestFakeAgent", "-hang")...)
+			vector, err := json.Marshal(harness)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return `
 [[step.code]]
 kind = "agent"
 description = "Hangs in its turn."
 brief = "brief.md"
 agent = { name = "hanger" }
-
+` + namedAgent("hanger", string(vector), "")
+		}, true},
+		{"decision-model", func(*testing.T, string, string) string {
+			return fmt.Sprintf(`
 [[step.triage]]
 kind = "decision-model"
 description = "Asks an endpoint that never answers."
@@ -205,72 +190,164 @@ model = "jev-latest"
 format = "system-one"
 endpoint = "http://%s"
 auth_env = "LOCAL_KEY"
-%s`, sleepPID, ln.Addr(), namedAgent("hanger", string(vector), "")))
-	writeFile(t, filepath.Join(filepath.Dir(path), "brief.md"), "Change it.\n")
+`, endpoint)
+		}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			work := t.TempDir()
+			pidFile := filepath.Join(work, "step.pid")
+			runDir := filepath.Join(t.TempDir(), "run")
+			path := writeLooprail(t, "[metadata]\nspec_version = \"1.1.0\"\nname = \"orphaned\"\n"+c.step(t, pidFile, runDir))
+			writeFile(t, filepath.Join(filepath.Dir(path), "brief.md"), "Change it.\n")
+			before := asked.Load()
+			p := startUnderParent(t, runDir, "run", "--std", "--stop-with-parent="+grace.String(), "--dir", runDir, path, "{}")
 
-	// The parent is a shell that waits for run --std, which it gives its own
-	// stdin, and writes its pid.
-	argv := append(selfCommand(t), "run", "--std", "--stop-with-parent="+grace.String(), "--dir", runDir, path, "{}")
-	parent := exec.Command("sh", append([]string{"-c", `exec 3<&0; "$@" <&3 3<&- & echo $! > "$0"; wait`, stdPID}, argv...)...)
-	parent.Env = append(os.Environ(), "LOCAL_KEY=local-secret")
-	stdin, err := parent.StdinPipe()
+			pids := map[string]int{"run --std": p.std}
+			if c.pid {
+				pids["the step's process"] = pidIn(t, pidFile)
+			} else {
+				waitfor.WaitFor(t, "the step to ask its endpoint", func() bool { return asked.Load() > before })
+			}
+			waitfor.WaitFor(t, "the runner to hold the run folder", func() bool {
+				pid, err := rundir.Owner(runDir)
+				pids["the runner"] = pid
+				return err == nil
+			})
+			for _, pid := range pids {
+				t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
+			}
+			if err := p.cmd.Process.Signal(syscall.SIGKILL); err != nil {
+				t.Fatal(err)
+			}
+			killed := time.Now()
+			for what, pid := range pids {
+				waitfor.WaitFor(t, what+" to go", func() bool { return waitfor.Gone(pid) })
+			}
+			if took := time.Since(killed); took > grace+2*time.Second {
+				t.Errorf("the run's processes went %s after its parent, want at most %s", took, grace+2*time.Second)
+			}
+			<-p.ended
+			wantEnded(t, runDir, rundir.EndInterrupted)
+		})
+	}
+}
+
+// With --stop-with-parent, the end of run --std's stdin interrupts the run,
+// though the process that started it is still there: the shell step's
+// sleep is stopped, run --std exits, and the run's record and events end as
+// interrupted.
+func TestStopWithParentInterruptsTheRunWhenStdinEnds(t *testing.T) {
+	sleepPID := filepath.Join(t.TempDir(), "sleep.pid")
+	runDir := filepath.Join(t.TempDir(), "run")
+	path := writeLooprail(t, fmt.Sprintf(`
+[metadata]
+spec_version = "1.1.0"
+name = "left"
+
+[[step.sh]]
+kind = "shell"
+description = "Sleeps."
+run = ["echo $$ > %s; exec sleep 600"]
+`, sleepPID))
+	s := start(t, nil, "run", "--std", "--stop-with-parent", "--dir", runDir, path, "{}")
+	pid := pidIn(t, sleepPID)
+	t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
+	s.in.Close()
+	if code := <-s.code; code == 0 {
+		t.Errorf("run --std exited 0 for a run its stdin's end stopped\nstderr: %s", s.stderr)
+	}
+	waitfor.WaitFor(t, "the shell step's sleep to go", func() bool { return waitfor.Gone(pid) })
+	wantEnded(t, runDir, rundir.EndInterrupted)
+}
+
+// parented is run --std started by a shell that waits for it, which gives
+// it its own stdin and writes its pid.
+type parented struct {
+	cmd   *exec.Cmd
+	ended chan struct{}
+	// std is the pid of run --std.
+	std int
+}
+
+// startUnderParent starts the shell that starts looprail with args, and
+// waits for the pid of looprail. Its cleanup kills the shell and waits for
+// the runner to give runDir back.
+func startUnderParent(t *testing.T, runDir string, args ...string) *parented {
+	t.Helper()
+	stdPID := filepath.Join(t.TempDir(), "std.pid")
+	argv := append(selfCommand(t), args...)
+	cmd := exec.Command("sh", append([]string{"-c", `exec 3<&0; "$@" <&3 3<&- & echo $! > "$0"; wait`, stdPID}, argv...)...)
+	cmd.Env = append(os.Environ(), "LOCAL_KEY=local-secret")
+	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr lockedBuffer
-	parent.Stdout, parent.Stderr = &stdout, &stderr
-	if err := parent.Start(); err != nil {
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	ended := make(chan struct{})
-	go func() { parent.Wait(); close(ended) }()
+	p := &parented{cmd: cmd, ended: make(chan struct{})}
+	go func() { cmd.Wait(); close(p.ended) }()
 	t.Cleanup(func() {
 		stdin.Close()
-		parent.Process.Kill()
-		<-ended
+		cmd.Process.Kill()
+		<-p.ended
 		waitfor.WaitFor(t, "the runner to give the run folder back", func() bool { return !rundir.Running(runDir) })
 		if t.Failed() {
 			t.Logf("stdout of run --std: %s", stdout.String())
 			t.Logf("stderr of run --std: %s", stderr.String())
 		}
 	})
+	p.std = pidIn(t, stdPID)
+	return p
+}
 
-	pids := map[string]int{"run --std": pidIn(t, stdPID), "the shell step's sleep": pidIn(t, sleepPID), "the harness": pidIn(t, harnessPID)}
-	for _, pid := range pids {
-		t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
-	}
-	waitfor.WaitFor(t, "the decision-model step to ask its endpoint", func() bool {
-		select {
-		case <-asked:
-			return true
-		default:
-			return false
-		}
-	})
-	waitfor.WaitFor(t, "the runner to hold the run folder", func() bool {
-		pid, err := rundir.Owner(runDir)
-		pids["the runner"] = pid
-		return err == nil
-	})
-	if err := parent.Process.Signal(syscall.SIGKILL); err != nil {
+// silentEndpoint takes each connection and never answers. asked counts the
+// connections it took.
+func silentEndpoint(t *testing.T) (addr string, asked *atomic.Int64) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
 		t.Fatal(err)
 	}
-	killed := time.Now()
-	for what, pid := range pids {
-		waitfor.WaitFor(t, what+" to go", func() bool { return waitfor.Gone(pid) })
-	}
-	if took := time.Since(killed); took > grace+2*time.Second {
-		t.Errorf("the run's processes went %s after its parent, want at most %s", took, grace+2*time.Second)
-	}
-	<-ended
+	asked = &atomic.Int64{}
+	var conns []net.Conn
+	var mu sync.Mutex
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			conns = append(conns, c)
+			mu.Unlock()
+			asked.Add(1)
+		}
+	}()
+	t.Cleanup(func() {
+		ln.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range conns {
+			c.Close()
+		}
+	})
+	return ln.Addr().String(), asked
+}
 
+// wantEnded checks that status --json and the done event that ends
+// events.jsonl both say the run in runDir ended as end.
+func wantEnded(t *testing.T, runDir, end string) {
+	t.Helper()
 	code, out, errOut := runCLI(t, "status", "--json", runDir)
 	var report statusReport
 	if err := json.Unmarshal([]byte(out), &report); code != 0 || err != nil {
 		t.Fatalf("status --json: exit %d, %v: %s %s", code, err, out, errOut)
 	}
-	if report.State.End != rundir.EndInterrupted || report.State.Finished == nil {
-		t.Errorf("status --json says end %q, finished %v; want interrupted", report.State.End, report.State.Finished)
+	if report.State.End != end || report.State.Finished == nil {
+		t.Errorf("status --json says end %q, finished %v; want %s", report.State.End, report.State.Finished, end)
 	}
 	events, err := os.ReadFile(filepath.Join(runDir, rundir.EventsFile))
 	if err != nil {
@@ -278,7 +355,7 @@ auth_env = "LOCAL_KEY"
 	}
 	lines := strings.Split(strings.TrimSpace(string(events)), "\n")
 	var last struct{ Event, End string }
-	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &last); err != nil || last.Event != "done" || last.End != rundir.EndInterrupted {
-		t.Errorf("events.jsonl ends with %s, want a done event that says interrupted", lines[len(lines)-1])
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &last); err != nil || last.Event != "done" || last.End != end {
+		t.Errorf("events.jsonl ends with %s, want a done event that says %s", lines[len(lines)-1], end)
 	}
 }

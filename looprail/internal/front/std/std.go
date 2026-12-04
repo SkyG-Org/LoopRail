@@ -40,7 +40,10 @@ var errClosed = errors.New("stdin is closed")
 type Std struct {
 	out io.Writer
 	wmu sync.Mutex
-	eof chan struct{}
+	// done is set, under wmu, once the done event went: s writes nothing
+	// after it.
+	done bool
+	eof  chan struct{}
 	// ctx ends once the replies end, and with it what a reply started.
 	ctx  context.Context
 	stop context.CancelFunc
@@ -85,14 +88,23 @@ func New(in io.Reader, out io.Writer, opts ...Option) *Std {
 	return s
 }
 
-func (s *Std) emit(v any) {
+func (s *Std) emit(v any) { s.write(v, false) }
+
+// write sends v unless the done event went. With last, v is the done
+// event, so no event follows it, not even a step's that ends after the
+// runner killed its run.
+func (s *Std) write(v any, last bool) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return
 	}
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
+	if s.done {
+		return
+	}
 	s.out.Write(append(b, '\n'))
+	s.done = last
 }
 
 // refuse sends the error event of a reply, or an input, that is refused.

@@ -551,22 +551,26 @@ func (r *Record) Finish(exit int, end string) error {
 // records the exit code and how the run ended, as Ended does, unless the
 // run already recorded its end, and writes no state.json after that, so
 // the record never shows a run with no end. It leaves the log and RunLock
-// to the process's death.
-func (r *Record) Abandon(exit int, end string) error {
+// to the process's death. It answers the exit code and the end the record
+// holds, which are the run's own when it had recorded them.
+func (r *Record) Abandon(exit int, end string) (int, string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.abandoned || r.closed {
-		return nil
+	var err error
+	if !r.abandoned && !r.closed {
+		if r.st.Finished == nil {
+			r.ended(exit, end)
+		}
+		if op := r.st.Operator; op != nil && op.State == OperatorRunning {
+			op.State = OperatorStopped
+		}
+		err = r.write()
+		r.abandoned = true
 	}
-	if r.st.Finished == nil {
-		r.ended(exit, end)
+	if r.st.Exit != nil && r.st.End != "" {
+		return *r.st.Exit, r.st.End, err
 	}
-	if op := r.st.Operator; op != nil && op.State == OperatorRunning {
-		op.State = OperatorStopped
-	}
-	err := r.write()
-	r.abandoned = true
-	return err
+	return exit, end, err
 }
 
 func (r *Record) write() error {

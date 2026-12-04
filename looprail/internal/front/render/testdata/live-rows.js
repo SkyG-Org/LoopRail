@@ -36,14 +36,14 @@ document.addEventListener('DOMContentLoaded', async function () {
  await send(step('plan', 'passed'));
  await send(step('check', 'running', {
   labels: ['"dns"', '"tls"', '"disk"'], begun: { 0: at(1), 1: at(1) }, items: [{ index: 0, status: 'passed', ended: at(3), outputs: { ok: true } }],
-  lines: { 0: [{ item: 0, kind: 'command', text: 'echo dns' }, { item: 0, kind: 'log', text: 'dns is fine' }], 1: [{ item: 1, kind: 'log', text: 'tls checking' }] }
+  lines: { 0: [{ item: 0, kind: 'command', text: 'echo dns' }, { item: 0, kind: 'log', text: 'dns is fine' }, { item: 0, kind: 'message', text: 'All **clear**.' }], 1: [{ item: 1, kind: 'log', text: 'tls checking' }] }
  }));
  check(sum('check') === '1 of 3 passed · 1 running · 1 waiting', 'the check stop sums up ' + JSON.stringify(sum('check')));
  check(note('check') === '', 'the check stop counts its items twice: ' + JSON.stringify(note('check')));
  let r = rows('check');
  check(r.length === 3 && r.map(e => $('.rl-r-name', e).textContent).join() === 'dns,tls,disk', 'the rows are ' + r.map(e => e.textContent).join('|'));
  check(['passed', 'running', 'pending'].every((st, i) => r[i].classList.contains('st-' + st)), 'the rows are not in their states');
- check($('.rl-time', r[0]).textContent === '2s' && $('.rl-r-last', r[0]).textContent === 'dns is fine', 'the passed row says ' + r[0].textContent);
+ check($('.rl-time', r[0]).textContent === '2s' && $('.rl-r-last', r[0]).textContent === 'All **clear**.', 'the passed row says ' + r[0].textContent);
  check($('.rl-time', r[1]).dataset.started === at(1) && !$('.rl-time', r[2]), 'the running row does not tick, or the waiting one has a time');
  await send({ type: 'live', name: 'check', line: { item: 1, kind: 'log', text: 'tls is fine' } });
  check($('.rl-r-last', rows('check')[1]).textContent === 'tls is fine', 'a live line did not reach its row');
@@ -56,6 +56,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  const io = $('.lio-ov:not([hidden]) .rl-io');
  check(io && !$('.rl-io', stop('check')) && io.textContent.includes('Ran with each') && io.textContent.includes('"dns"') && io.textContent.includes('ok'), 'the row\'s inputs and outputs are ' + (io && io.textContent));
  check($$('.lio-live .lv-l').map(e => e.textContent).join('|').includes('dns is fine'), 'the modal of the row has no stream');
+ // The item passed, so its last message is whole, and renders as Markdown.
+ const said = $$('.lio-live .lv-message').pop();
+ check(said && $('.md strong', said) && $('.md strong', said).textContent === 'clear', 'the last message of a passed item is ' + (said && said.innerHTML));
  check($('.lio-name').textContent === 'check · dns', 'the modal of the row is named ' + $('.lio-name').textContent);
  await tap($('.lio-x'), () => $('.lio-ov').hidden, 'the modal closed');
  check($('.lio-ov').hidden, 'the modal of the row did not close');

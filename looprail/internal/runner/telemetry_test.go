@@ -41,7 +41,7 @@ func TestRunOutcome(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	r, w := io.Pipe()
-	gone, answers, stop := Supervised(context.Background(), time.Hour, r, io.Discard, func() {})
+	gone, answers, stop := Supervised(context.Background(), time.Hour, r, io.Discard, func(string) {})
 	defer stop()
 	w.Close()
 	io.Copy(io.Discard, answers)

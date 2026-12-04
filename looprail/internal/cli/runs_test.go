@@ -212,6 +212,37 @@ func TestRunsResumePassesUnattended(t *testing.T) {
 	}
 }
 
+// runs resume --std passes --stop-with-parent on to run with its grace, the
+// default one for the flag alone, and refuses it without --std.
+func TestRunsResumePassesStopWithParent(t *testing.T) {
+	for _, c := range []struct {
+		flag string
+		want time.Duration
+	}{{"--stop-with-parent", defaultGrace}, {"--stop-with-parent=30s", 30 * time.Second}} {
+		p, name := resumableRun(t)
+		var got []string
+		start := func(_ context.Context, a []string, _ io.Reader, _, _ io.Writer) int {
+			got = a
+			return 0
+		}
+		var stderr bytes.Buffer
+		if code := resumeWith(t.Context(), []string{"--std", c.flag, "--dir", p, name}, strings.NewReader(""), io.Discard, &stderr, start); code != 0 {
+			t.Fatalf("%s: exit %d: %s", c.flag, code, stderr.String())
+		}
+		opts, err := parseRunArgs(got, io.Discard)
+		if err != nil || !opts.std || opts.run().KillAfter != c.want {
+			t.Errorf("%s: run %q kills after %s, %v; want %s", c.flag, got, opts.stopWithParent, err, c.want)
+		}
+	}
+	p, name := resumableRun(t)
+	var stderr bytes.Buffer
+	ran := false
+	start := func(context.Context, []string, io.Reader, io.Writer, io.Writer) int { ran = true; return 0 }
+	if code := resumeWith(t.Context(), []string{"--tui", "--stop-with-parent", "--dir", p, name}, strings.NewReader(""), io.Discard, &stderr, start); code != 2 || ran || !strings.Contains(stderr.String(), "--stop-with-parent goes with --std") {
+		t.Errorf("--stop-with-parent without --std: exit %d, ran %v, stderr %q", code, ran, stderr.String())
+	}
+}
+
 func TestRunsResumePassesAddrWithWeb(t *testing.T) {
 	p, name := resumableRun(t)
 	var got []string

@@ -134,6 +134,18 @@ type entry struct {
 	key string
 }
 
+// docs are the docs of the line's fields by path: its fields, and on a
+// reply also replyDocs, the fields of ReplyMeta.
+func (e entry) docs() map[string]Doc {
+	if e.direction != DirReply {
+		return e.fields
+	}
+	docs := make(map[string]Doc, len(e.fields)+len(replyDocs))
+	maps.Copy(docs, e.fields)
+	maps.Copy(docs, replyDocs)
+	return docs
+}
+
 var table []entry
 
 // register adds a line to the protocol's table. Each event's and reply's
@@ -191,12 +203,10 @@ func (e entry) message() (Message, error) {
 	} else {
 		walk("", reflect.TypeOf(e.example), keys)
 	}
-	docs := e.fields
+	docs := e.docs()
 	if e.direction == DirReply {
-		docs = maps.Clone(e.fields)
-		for k, d := range replyDocs {
+		for k := range replyDocs {
 			keys[k] = true
-			docs[k] = d
 		}
 	}
 	names := make([]string, 0, len(keys))
