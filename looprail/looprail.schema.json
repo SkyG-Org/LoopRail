@@ -1456,7 +1456,7 @@
               "pattern": "^(unlimited|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$"
             }
           ],
-          "description": "How long the step may wait on background tasks with no update, or `unlimited`. Unset, it is `1h`. See [Background tasks](#background-tasks).",
+          "description": "Longest silent wait on background tasks, or `unlimited`; unset, `1h`. Past it, a JSON reply [stops them](#background-tasks), and none fails.",
           "type": "string"
         },
         "kind": {

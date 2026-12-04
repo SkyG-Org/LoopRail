@@ -55,26 +55,45 @@ func TestReadTextFile(t *testing.T) {
 }
 
 func TestWriteTextFile(t *testing.T) {
-	dir := t.TempDir()
-	deep := filepath.Join(dir, "a", "b", "f.txt")
-	nested := filepath.Join(dir, "ro", "f.txt")
+	deep := filepath.Join("a", "b", "f.txt")
+	writeDeep := func(t *testing.T, dir string) {
+		t.Helper()
+		path := filepath.Join(dir, deep)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, c := range []struct {
 		name     string
 		client   *client
+		setup    func(t *testing.T, dir string)
 		path     string
+		relative bool
 		content  string
 		wantErr  string
 		wantPerm bool
 		wantFile bool
+		notMade  string
 	}{
-		{name: "relative path", client: &client{}, path: "f.txt", wantErr: "path must be absolute: f.txt"},
+		{name: "relative path", client: &client{}, path: "f.txt", relative: true, wantErr: "path must be absolute: f.txt"},
 		{name: "creates the folders and the file", client: &client{}, path: deep, content: "hello\n", wantFile: true},
-		{name: "overwrites", client: &client{}, path: deep, content: "again\n", wantFile: true},
-		{name: "a folder in the way", client: &client{}, path: filepath.Join(deep, "g.txt"), wantErr: "not a directory"},
-		{name: "read-only", client: &client{readOnly: true}, path: nested, content: "no", wantErr: nested, wantPerm: true},
+		{name: "overwrites", client: &client{}, setup: writeDeep, path: deep, content: "again\n", wantFile: true},
+		{name: "a folder in the way", client: &client{}, setup: writeDeep, path: filepath.Join(deep, "g.txt"), wantErr: "not a directory"},
+		{name: "read-only", client: &client{readOnly: true}, path: filepath.Join("ro", "f.txt"), content: "no", wantErr: filepath.Join("ro", "f.txt"), wantPerm: true, notMade: "ro"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := c.client.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: c.path, Content: c.content})
+			dir := t.TempDir()
+			if c.setup != nil {
+				c.setup(t, dir)
+			}
+			path := c.path
+			if !c.relative {
+				path = filepath.Join(dir, c.path)
+			}
+			_, err := c.client.WriteTextFile(context.Background(), acp.WriteTextFileRequest{Path: path, Content: c.content})
 			if c.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 					t.Fatalf("err %v, want one with %q", err, c.wantErr)
@@ -87,15 +106,17 @@ func TestWriteTextFile(t *testing.T) {
 				t.Errorf("permission error %v, want %v", perr, c.wantPerm)
 			}
 			if c.wantFile {
-				b, err := os.ReadFile(c.path)
+				b, err := os.ReadFile(path)
 				if err != nil || string(b) != c.content {
 					t.Errorf("file %q, err %v, want %q", b, err, c.content)
 				}
 			}
+			if c.notMade != "" {
+				if _, err := os.Stat(filepath.Join(dir, c.notMade)); !os.IsNotExist(err) {
+					t.Errorf("the write made %s: %v", c.notMade, err)
+				}
+			}
 		})
-	}
-	if _, err := os.Stat(filepath.Dir(nested)); !os.IsNotExist(err) {
-		t.Errorf("the read-only write made %s: %v", filepath.Dir(nested), err)
 	}
 }
 

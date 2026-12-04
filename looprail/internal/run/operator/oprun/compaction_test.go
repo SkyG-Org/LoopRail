@@ -2,6 +2,7 @@ package oprun
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -92,6 +93,61 @@ func TestACompactionCallIsALineOfItsTurn(t *testing.T) {
 	}
 }
 
+// TestACompactionsLateFiguresAreOneLineOfItsTurn runs an operator whose
+// fake agent, as claude-agent-acp does for AIR, ends a compaction with no
+// figures and sends them after, in each turn, and finds one compaction line
+// that carries them among the turn's looprail lines and in its transcript,
+// and in harness.log one completed line and one figures line for each.
+func TestACompactionsLateFiguresAreOneLineOfItsTurn(t *testing.T) {
+	air := func(kind, status, figures string) string {
+		u := `{"sessionUpdate":"` + kind + `","toolCallId":"c1"`
+		if kind == "tool_call" {
+			u += `,"title":"Compact conversation","kind":"think"`
+		}
+		if status != "" {
+			u += `,"status":"` + status + `"`
+		}
+		return "raw:" + u + `,"_meta":{"jetbrains":{"air":{"version":1,"contextCompaction":{"version":1` + figures + `}}}}}`
+	}
+	r := newFakeRun(t)
+	before := acptest.Script(air("tool_call", "in_progress", ""), "compacted:c1:completed",
+		air("tool_call_update", "", `,"trigger":"auto","preTokens":182000,"postTokens":41000,"durationMs":12300`))
+	o := r.startFake(Config{}, "-reply", "Done.", "-before", before)
+	o.End(context.Background(), 0)
+	want := "compaction completed (auto): 182000 to 41000 tokens in 12.3s"
+	turns := r.turns()
+	if len(turns) == 0 {
+		t.Fatal("no turn")
+	}
+	for _, turn := range turns {
+		got, tr := r.looprailLines(turn.N)
+		var ends []string
+		for _, l := range got {
+			if strings.HasPrefix(l, "compaction ") && !strings.HasPrefix(l, "compaction started") {
+				ends = append(ends, l)
+			}
+		}
+		if !slices.Equal(ends, []string{want}) {
+			t.Errorf("turn %d's looprail lines = %q, want one %q", turn.N, got, want)
+		}
+		if strings.Count(tr, "### looprail\n\ncompaction completed") != 1 || !strings.Contains(tr, "### looprail\n\n"+want+"\n") {
+			t.Errorf("turn %d's transcript = %q", turn.N, tr)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(r.dir, operator.Dir, "harness.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := string(b)
+	if n := strings.Count(log, "looprail: compaction completed\n"); n != len(turns) || strings.Count(log, "looprail: compaction completed") != n {
+		t.Errorf("harness.log has %d bare completed lines and others, want %d alone: %q", n, len(turns), log)
+	}
+	if n := strings.Count(log, "looprail: compaction figures (auto): 182000 to 41000 tokens in 12.3s\n"); n != len(turns) {
+		t.Errorf("harness.log has %d figures lines, want %d: %q", n, len(turns), log)
+	}
+	r.endedWell()
+}
+
 // TestAFallingContextIsALineOfItsTurn runs a notes session whose context
 // falls from 50000 tokens in its first turn to 10000 in its second, and
 // finds the compaction inferred from it among the second turn's lines.
@@ -157,4 +213,134 @@ func TestACompactionBetweenTurnsStartsTheNextTurn(t *testing.T) {
 	if len(*lines2) > 0 {
 		t.Errorf("the turn after has lines %+v", *lines2)
 	}
+}
+
+// TestACompactionsFiguresReplaceItsEnd reports a compaction's end with no
+// figures, then the update that gives them, around the turns of a session,
+// and finds one line for it that gains them while the turn that shows it
+// is in progress, and none added once that turn ended.
+func TestACompactionsFiguresReplaceItsEnd(t *testing.T) {
+	bare := harness.Compaction{ID: "c-1", Status: harness.CompactionCompleted}
+	update := harness.Compaction{ID: "c-1", Status: harness.CompactionCompleted, Trigger: "manual", Before: 15, After: 2903, Update: true}
+	type turn struct {
+		lines []string
+		tr    string
+	}
+	block := func(kind, text string) string { return "### " + kind + "\n\n" + text + "\n\n" }
+	for _, tt := range []struct {
+		name string
+		// before, during and after are what the session hears before its
+		// first turn, during it and between it and the second.
+		before, during, after []harness.Compaction
+		want                  []turn
+	}{
+		{"in one turn", nil, []harness.Compaction{bare, update}, nil, []turn{
+			{[]string{"looprail:" + update.Line(), "message:Done."}, block("looprail", update.Line()) + block("message", "Done.")},
+			{nil, ""},
+		}},
+		{"both before a turn", []harness.Compaction{bare, update}, nil, nil, []turn{
+			{[]string{"looprail:" + update.Line(), "message:Done."}, block("looprail", update.Line()) + block("message", "Done.")},
+			{nil, ""},
+		}},
+		{"the end before a turn and the update in it", []harness.Compaction{bare}, []harness.Compaction{update}, nil, []turn{
+			{[]string{"looprail:" + update.Line(), "message:Done."}, block("looprail", update.Line()) + block("message", "Done.")},
+			{nil, ""},
+		}},
+		{"the update after its turn", nil, []harness.Compaction{bare}, []harness.Compaction{update}, []turn{
+			{[]string{"looprail:" + bare.Line(), "message:Done."}, block("looprail", bare.Line()) + block("message", "Done.")},
+			{nil, ""},
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			s := &session{}
+			var got []turn
+			run := func(name string, during []harness.Compaction, last bool) {
+				tr, err := newTranscript(filepath.Join(dir, name), func(s string) string { return s }, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var lines []operator.TurnLine
+				tr.live = func(n int, kind, text string) { lines = append(lines, operator.TurnLine{N: n, Kind: kind, Text: text}) }
+				ts := &turnState{tr: tr}
+				s.setCurrent(ts)
+				for _, c := range during {
+					s.compacted(c)
+				}
+				if !last {
+					s.hear("message", "Done.", true)
+				}
+				s.setCurrent(nil)
+				tr.close()
+				b, err := os.ReadFile(filepath.Join(dir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var texts []string
+				for _, l := range operator.ParseLines(linesJSON(t, lines)) {
+					texts = append(texts, l.Kind+":"+l.Text)
+				}
+				got = append(got, turn{texts, string(b)})
+			}
+			for _, c := range tt.before {
+				s.compacted(c)
+			}
+			run("1.md", tt.during, false)
+			for _, c := range tt.after {
+				s.compacted(c)
+			}
+			run("2.md", nil, true)
+			if len(got) != len(tt.want) {
+				t.Fatalf("turns %+v, want %+v", got, tt.want)
+			}
+			for i := range got {
+				if !slices.Equal(got[i].lines, tt.want[i].lines) || got[i].tr != tt.want[i].tr {
+					t.Errorf("turn %d: lines %q, transcript %q; want %q, %q", i+1, got[i].lines, got[i].tr, tt.want[i].lines, tt.want[i].tr)
+				}
+			}
+		})
+	}
+}
+
+// TestReplacingABlockKeepsTheOnesAfterIt replaces a line between other
+// blocks with a shorter one, then a longer one with a secret, and finds the transcript
+// holds each block once, in order, hidden.
+func TestReplacingABlockKeepsTheOnesAfterIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.md")
+	tr, err := newTranscript(path, func(s string) string { return strings.ReplaceAll(s, "s3cret", "[hidden]") }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.add("message", "Before.", true)
+	n := tr.add("looprail", "compaction completed", false)
+	tr.add("message", "After", true)
+	tr.add("message", ".", true)
+	tr.add("tool", "read f.txt", false)
+	tr.replace(n, "looprail", "compaction failed")
+	tr.add("thought", "Then.", true)
+	tr.replace(n, "looprail", "compaction completed (s3cret): 15 to 2903 tokens in 0.1s")
+	tr.close()
+	tr.replace(n, "looprail", "after the close")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "### message\n\nBefore.\n\n### looprail\n\ncompaction completed ([hidden]): 15 to 2903 tokens in 0.1s\n\n### message\n\nAfter.\n\n### tool\n\nread f.txt\n\n### thought\n\nThen.\n\n"
+	if string(b) != want {
+		t.Errorf("transcript %q, want %q", b, want)
+	}
+}
+
+// linesJSON is lines as lines.jsonl holds them.
+func linesJSON(t *testing.T, lines []operator.TurnLine) []byte {
+	t.Helper()
+	var b []byte
+	for _, l := range lines {
+		j, err := json.Marshal(l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = append(append(b, j...), '\n')
+	}
+	return b
 }

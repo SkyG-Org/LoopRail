@@ -107,6 +107,40 @@ func TestAgentFailsAfterItsIdleLimit(t *testing.T) {
 	}
 }
 
+// TestAnAnsweredStepAbandonsItsTasks adds to the harness's
+// TestAnAnsweredTurnAbandonsItsTasksAfterTheIdleLimit: an agent step and an
+// agent-gate step whose last message holds their JSON pass once their
+// idle_limit runs out with tasks still live, and their log names each task
+// they abandoned. The harness starts a turn for each stop that never ends,
+// and says something in it: the step neither waits for that turn nor takes
+// its message for the answer.
+func TestAnAnsweredStepAbandonsItsTasks(t *testing.T) {
+	gate := strings.Replace(reviewStep, `accept = "no blockers"`, "accept = \"no blockers\"\nidle_limit = \"300ms\"", 1)
+	for _, tt := range []struct {
+		name, step, id, agent, reply string
+	}{
+		{"agent", strings.Replace(bgStep, "%LIMIT", `idle_limit = "300ms"`, 1), "code", "CODE", `Done. {"message":"fixed it"}`},
+		{"agent-gate", gate, "review", "REVIEW", `{"verdict":"no blockers","findings":[]}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			runners := Runners()
+			runners[spec.KindAgent] = Agent{grace: 50 * time.Millisecond}
+			runners[spec.KindAgentGate] = Agent{grace: 50 * time.Millisecond}
+			r := runAgentsWith(t, runners, tt.step, map[string][]string{tt.agent: {"-air", "-stop-turn",
+				"-before", acptest.Script("spawn:b1:shell:sleep 600", "spawn:b2:monitor:watch the CI run"), "-reply", tt.reply}})
+			st := r.st.get(tt.id)
+			if r.code != 0 || st.Status != engine.Passed {
+				t.Fatalf("exit %d, %+v\n%s", r.code, st, r.output)
+			}
+			for _, task := range []string{"sleep 600", "watch the CI run"} {
+				if line := `looprail: abandoned background task "` + task + `": stopped`; !strings.Contains(r.output, line) {
+					t.Errorf("output has no %q: %s", line, r.output)
+				}
+			}
+		})
+	}
+}
+
 // TestAgentWithoutJSONAndNothingLiveFails adds to the harness's
 // TestNoJSONAndNothingLiveEndsTheTurn: the step fails with the error that
 // says whether the harness reported background tasks, and the run folder

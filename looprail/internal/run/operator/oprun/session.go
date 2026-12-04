@@ -62,6 +62,17 @@ type session struct {
 	// progress, which its next turn starts with. A session that closes with
 	// some drops them: they are in its harness.log.
 	pending []string
+	// shown is where the line of each compaction end it showed went, by its
+	// ID, so the figures that come after it replace it: an index in pending,
+	// or a block of its turn in progress. It forgets a turn's as it ends.
+	shown map[string]shownAt
+}
+
+// shownAt is where a compaction's line went: block n of turn t, or
+// pending[n] when t is nil.
+type shownAt struct {
+	t *turnState
+	n int
 }
 
 func (s *session) current() *turnState {
@@ -76,11 +87,19 @@ func (s *session) current() *turnState {
 func (s *session) setCurrent(t *turnState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	blocks := make([]int, len(s.pending))
 	if t != nil {
-		for _, line := range s.pending {
-			t.tr.add("looprail", line, false)
+		for i, line := range s.pending {
+			blocks[i] = t.tr.add("looprail", line, false)
 		}
 		s.pending = nil
+	}
+	for id, at := range s.shown {
+		if at.t == nil && t != nil {
+			s.shown[id] = shownAt{t: t, n: blocks[at.n]}
+		} else if at.t != nil {
+			delete(s.shown, id)
+		}
 	}
 	s.cur = t
 }
@@ -92,16 +111,36 @@ func (s *session) hear(kind, text string, chunk bool) {
 }
 
 // compacted adds the line of a compaction to its turn in progress, or keeps
-// it for its next turn when none is.
+// it for its next turn when none is. An update replaces the line of the end
+// it updates, while that is pending or in the turn in progress; it is
+// dropped once that turn ended, and harness.log has it.
 func (s *session) compacted(c harness.Compaction) {
 	s.mu.Lock()
-	t := s.cur
-	if t == nil {
-		s.pending = append(s.pending, c.Line())
+	defer s.mu.Unlock()
+	if c.Update {
+		at, ok := s.shown[c.ID]
+		delete(s.shown, c.ID)
+		switch {
+		case !ok:
+		case at.t == nil:
+			s.pending[at.n] = c.Line()
+		case at.t == s.cur:
+			at.t.tr.replace(at.n, "looprail", c.Line())
+		}
+		return
 	}
-	s.mu.Unlock()
-	if t != nil {
-		t.tr.add("looprail", c.Line(), false)
+	at := shownAt{t: s.cur}
+	if s.cur == nil {
+		at.n = len(s.pending)
+		s.pending = append(s.pending, c.Line())
+	} else {
+		at.n = s.cur.tr.add("looprail", c.Line(), false)
+	}
+	if c.ID != "" && c.Status != harness.CompactionStarted && at.n >= 0 {
+		if s.shown == nil {
+			s.shown = map[string]shownAt{}
+		}
+		s.shown[c.ID] = at
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -515,15 +516,24 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 // bytes further back, the length of the longest text hide replaces, and
 // those span bytes are dropped once hidden: a secret split across two
 // chunks never shows, and each chunk costs no more than the window.
+// blocks holds where each block flushed so far is in the file, by its
+// number, so replace can rewrite one, and size is the file's size.
 type transcript struct {
-	mu    sync.Mutex
-	f     *os.File
-	hide  func(string) string
-	span  int
-	kind  string
-	block strings.Builder
-	n     int
-	live  func(n int, kind, text string)
+	mu     sync.Mutex
+	f      *os.File
+	hide   func(string) string
+	span   int
+	kind   string
+	block  strings.Builder
+	n      int
+	blocks []blockAt
+	size   int64
+	live   func(n int, kind, text string)
+}
+
+// blockAt is where a block is in the transcript's file.
+type blockAt struct {
+	off, len int64
 }
 
 // liveText is how much of a block's end live hears.
@@ -538,12 +548,12 @@ func newTranscript(path string, hide func(string) string, span int) (*transcript
 }
 
 // add adds a chunk of a block of kind, or, when chunk is false, a line of
-// its own.
-func (t *transcript) add(kind, text string, chunk bool) {
+// its own, and returns the block's number, -1 when it added nothing.
+func (t *transcript) add(kind, text string, chunk bool) int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.f == nil || text == "" {
-		return
+		return -1
 	}
 	if kind != t.kind || !chunk {
 		t.flush()
@@ -558,6 +568,40 @@ func (t *transcript) add(kind, text string, chunk bool) {
 	}
 	if !chunk {
 		t.flush()
+	}
+	return t.n - 1
+}
+
+// replace makes text, of kind, block n, a line add wrote: live hears it
+// with the same number, and the block is rewritten in the file in place,
+// with the blocks after it moved. A block not yet written, or a closed
+// transcript, is left as it is.
+func (t *transcript) replace(n int, kind, text string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.f == nil || n < 0 || n >= len(t.blocks) {
+		return
+	}
+	if t.live != nil {
+		t.live(n, kind, tailText(strings.TrimRight(t.hide(text), "\n"), liveText))
+	}
+	at := t.blocks[n]
+	rest := make([]byte, t.size-at.off-at.len)
+	if _, err := t.f.ReadAt(rest, at.off+at.len); err != nil && !errors.Is(err, io.EOF) {
+		return
+	}
+	block := t.blockText(kind, text)
+	if _, err := t.f.WriteAt(append([]byte(block), rest...), at.off); err != nil {
+		return
+	}
+	moved := int64(len(block)) - at.len
+	t.size += moved
+	if err := t.f.Truncate(t.size); err != nil {
+		return
+	}
+	t.blocks[n].len = int64(len(block))
+	for i := n + 1; i < len(t.blocks); i++ {
+		t.blocks[i].off += moved
 	}
 }
 
@@ -598,9 +642,16 @@ func tailText(s string, most int) string {
 // flush writes the block so far. t.mu must be held.
 func (t *transcript) flush() {
 	if t.block.Len() > 0 {
-		fmt.Fprintf(t.f, "### %s\n\n%s\n\n", t.kind, strings.TrimRight(t.hide(t.block.String()), "\n"))
+		n, _ := t.f.WriteAt([]byte(t.blockText(t.kind, t.block.String())), t.size)
+		t.blocks = append(t.blocks, blockAt{off: t.size, len: int64(n)})
+		t.size += int64(n)
 		t.block.Reset()
 	}
+}
+
+// blockText is a block of kind as the file holds it, hidden.
+func (t *transcript) blockText(kind, text string) string {
+	return fmt.Sprintf("### %s\n\n%s\n\n", kind, strings.TrimRight(t.hide(text), "\n"))
 }
 
 func (t *transcript) close() {
