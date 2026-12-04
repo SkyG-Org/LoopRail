@@ -296,6 +296,10 @@ func TestExplainError(t *testing.T) {
 		{"no executable", "nope", `nope: starting nope: exec: "nope": executable file not found in $PATH`, "not installed", ""},
 		{"no answer", "codex-acp", "codex-acp: initialize: context deadline exceeded", "no answer within 2m0s", again},
 		{"another JSON-RPC error", "claude-agent-acp", `config x=y: {"code":-32602,"message":"Invalid Params"}`, "invalid params", again},
+		{"message before code", "claude-agent-acp", `config x=y: {"message":"Invalid Params","code":-32602}`, "invalid params", again},
+		{"message before code, not signed in", "codex-acp", `session/new: {"message":"Auth required","code":-32000}`, "not signed in", "codex login"},
+		{"nested JSON-RPC error", "x-acp", `x-acp: {"jsonrpc":"2.0","id":3,"error":{"data":null,"code":-32601,"message":"Method not found"}}`, "method not found", again},
+		{"other JSON", "x-acp", `x-acp: session/new: {"reason":"boom"}`, "x-acp: session/new", again},
 		{"no JSON-RPC error", "codex-acp", "codex-acp: model huge is not offered; the harness offers small, big", "codex-acp: model huge is not offered; the harness offers small, big", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

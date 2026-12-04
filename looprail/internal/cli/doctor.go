@@ -527,9 +527,9 @@ var configValueNotFound = regexp.MustCompile(`Configuration value not found: (\w
 // explainError turns a probe's raw error into a few words and the one
 // command that fixes it, or no command when doctor knows none. bin is the
 // first word of the harness's command, and again the doctor command that
-// shows the raw error and the harness's log. An error it does not know is
-// left as it is, but for a JSON-RPC error, whose message it keeps. --json
-// keeps every error raw.
+// shows the raw error and the harness's log. Of a JSON-RPC error it does not
+// know it keeps the message, and from any other error it cuts the JSON, so
+// the line never shows raw JSON. --json keeps every error raw.
 func explainError(bin, raw, again string) (msg, fix string) {
 	switch {
 	case strings.Contains(raw, "is not on PATH"), strings.Contains(raw, exec.ErrNotFound.Error()):
@@ -554,27 +554,64 @@ func explainError(bin, raw, again string) (msg, fix string) {
 		}
 		return "not signed in", fix
 	}
-	if !ok {
-		return raw, ""
+	if ok {
+		return cmp.Or(strings.ToLower(e.Message), fmt.Sprintf("error %d", e.Code)), again
 	}
-	return cmp.Or(strings.ToLower(e.Message), fmt.Sprintf("error %d", e.Code)), again
+	// Any other JSON the error carries is cut from the line: --verbose
+	// shows it raw.
+	if text, cut := withoutJSON(raw); cut {
+		return cmp.Or(text, "error"), again
+	}
+	return raw, ""
+}
+
+// rpcError is a JSON-RPC error object.
+type rpcError struct {
+	Code    int
+	Message string
 }
 
 // jsonRPCError finds the JSON-RPC error object an ACP error string carries,
-// such as session/new: {"code":-32000,"message":"Authentication required"}.
-func jsonRPCError(raw string) (struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-}, bool) {
-	var e struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
+// such as session/new: {"code":-32000,"message":"Authentication required"},
+// whatever the order of its keys and however deep it is nested.
+func jsonRPCError(raw string) (rpcError, bool) {
+	for i := range len(raw) {
+		if raw[i] != '{' {
+			continue
+		}
+		var e struct {
+			Code    *int   `json:"code"`
+			Message string `json:"message"`
+		}
+		if json.NewDecoder(strings.NewReader(raw[i:])).Decode(&e) == nil && e.Code != nil {
+			return rpcError{Code: *e.Code, Message: e.Message}, true
+		}
 	}
-	i := strings.Index(raw, `{"code":`)
-	if i < 0 {
-		return e, false
+	return rpcError{}, false
+}
+
+// withoutJSON cuts every JSON object and array out of an error, with the
+// separators it leaves dangling at the end, and says whether it cut any.
+func withoutJSON(raw string) (string, bool) {
+	var b strings.Builder
+	cut := false
+	for i := 0; i < len(raw); {
+		if raw[i] == '{' || raw[i] == '[' {
+			var v any
+			d := json.NewDecoder(strings.NewReader(raw[i:]))
+			if d.Decode(&v) == nil {
+				i += int(d.InputOffset())
+				cut = true
+				continue
+			}
+		}
+		b.WriteByte(raw[i])
+		i++
 	}
-	return e, json.NewDecoder(strings.NewReader(raw[i:])).Decode(&e) == nil
+	if !cut {
+		return raw, false
+	}
+	return strings.TrimRight(strings.TrimSpace(b.String()), ":;, "), true
 }
 
 // failure is a failed line's result for a probe's raw error.
@@ -695,7 +732,8 @@ func decisionLines(f *spec.File) []*doctorLine {
 		s := decisionReport(d)
 		r := doctorResult{state: doctorOK, detail: "decision-model " + s.Provider + " " + s.Model}
 		if !s.OK {
-			r = doctorResult{state: doctorFailed, detail: s.Error}
+			// Its error names the keys not set, so it needs no fix.
+			r = failure("", s.Error, "")
 		}
 		out = append(out, staticLine("step "+s.Step, r))
 	}
