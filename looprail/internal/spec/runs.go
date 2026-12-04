@@ -141,7 +141,8 @@ func isAgent(s *Step) bool {
 }
 
 // Briefs lists the hash of every brief the file and the looprails it runs
-// read, by absolute path, so how the looprail path was typed doesn't matter.
+// read, by its Resolved path, so neither how the looprail path was typed
+// nor a symlink on the way to it matters.
 func (f *File) Briefs() map[string]string {
 	out := maps.Clone(f.briefs)
 	if out == nil {

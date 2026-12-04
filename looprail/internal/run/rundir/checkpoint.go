@@ -134,20 +134,20 @@ func (c *Checkpoint) Mismatch(now Checkpoint) string {
 			why = append(why, fmt.Sprintf("the looprail no longer references %s", path))
 		}
 	}
-	briefs := now.Briefs
-	if c.Briefs == nil && len(briefs) > 0 {
+	briefs, saved := now.Briefs, resolvedKeys(c.Briefs)
+	if saved == nil && len(briefs) > 0 {
 		why = append(why, "the checkpoint was saved by an older looprail that did not record briefs, so use --fresh")
 		briefs = nil
 	}
 	for _, path := range slices.Sorted(maps.Keys(briefs)) {
-		switch h, ok := c.Briefs[path]; {
+		switch h, ok := saved[path]; {
 		case !ok:
 			why = append(why, fmt.Sprintf("the checkpoint has no hash of the brief %s", path))
 		case h != briefs[path]:
 			why = append(why, fmt.Sprintf("the brief %s changed since the checkpoint", path))
 		}
 	}
-	for _, path := range slices.Sorted(maps.Keys(c.Briefs)) {
+	for _, path := range slices.Sorted(maps.Keys(saved)) {
 		if _, ok := briefs[path]; !ok {
 			why = append(why, fmt.Sprintf("the looprail no longer reads the brief %s", path))
 		}
@@ -160,19 +160,46 @@ func (c *Checkpoint) Mismatch(now Checkpoint) string {
 	return strings.Join(why, "; ")
 }
 
-func mainChanged(was, is string) string {
-	if was == is || was == "" || is == "" {
-		return "the looprail file changed since the checkpoint"
+// resolvedKeys is briefs keyed by the spec.Resolved path of each key, so a
+// checkpoint an older build keyed by filepath.Abs alone, through a symlink,
+// still matches. Every build wrote absolute keys, and any other key stays
+// as it is rather than be read against the working directory. It is nil for
+// nil briefs.
+func resolvedKeys(briefs map[string]string) map[string]string {
+	if briefs == nil {
+		return nil
 	}
-	return "the looprail" + changed(was, is) + " since the checkpoint"
+	out := make(map[string]string, len(briefs))
+	for path, h := range briefs {
+		if filepath.IsAbs(path) {
+			path = spec.Resolved(path)
+		}
+		out[path] = h
+	}
+	return out
 }
 
-// changed says how a file's spec version moved, when both are known.
-func changed(was, is string) string {
-	if was == is || was == "" || is == "" {
-		return " changed"
+func mainChanged(was, is string) string {
+	if m, ok := specMoved(was, is); ok {
+		return "the looprail changed" + m + " since the checkpoint"
 	}
-	return " changed from spec " + was + " to " + is
+	return "the looprail file changed since the checkpoint"
+}
+
+// changed says that a file changed, and how its spec version moved when
+// specMoved knows.
+func changed(was, is string) string {
+	m, _ := specMoved(was, is)
+	return " changed" + m
+}
+
+// specMoved says how a file's spec version moved, and whether it did: both
+// versions are known and differ.
+func specMoved(was, is string) (string, bool) {
+	if was == is || was == "" || is == "" {
+		return "", false
+	}
+	return " from spec " + was + " to " + is, true
 }
 
 // CheckpointWriter replaces checkpoint.json atomically each time the engine

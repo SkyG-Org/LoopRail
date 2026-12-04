@@ -3,8 +3,10 @@ package rundir
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
@@ -180,11 +182,13 @@ brief = "brief.md"
 
 func TestHeadRecordsEveryBrief(t *testing.T) {
 	dir := t.TempDir()
+	// write gives the path as the briefs are keyed, symlinks resolved, as
+	// the temporary folder can sit under one (macOS's /var).
 	write := func(rel, text string) string {
 		t.Helper()
 		path := filepath.Join(dir, rel)
 		writeFile(t, path, text)
-		return path
+		return spec.Resolved(path)
 	}
 	wf := write("parent.toml", briefedParent)
 	write("plain/child.toml", briefedChild)
@@ -271,5 +275,143 @@ func writeFile(t *testing.T, path, text string) {
 	}
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+const (
+	nestedParent = `
+[metadata]
+spec_version = "1.0.0"
+name = "parent"
+
+[[step.kid]]
+kind = "looprail"
+description = "Runs the child."
+looprail = "kid/child.toml"
+`
+	nestedChild = `
+[metadata]
+spec_version = "1.0.0"
+name = "child"
+
+[[step.grand]]
+kind = "looprail"
+description = "Runs the grandchild."
+looprail = "kid/grand/grand.toml"
+`
+	nestedGrand = `
+[metadata]
+spec_version = "1.0.0"
+name = "grand"
+
+[[step.code]]
+kind = "agent"
+description = "Runs code."
+agent = { name = "a" }
+brief = "brief.md"
+` + agentA
+)
+
+// headOf loads the looprail wf of the project dir and gives its Head.
+func headOf(t *testing.T, dir, wf string) Checkpoint {
+	t.Helper()
+	f, err := spec.Load(wf)
+	if err == nil {
+		err = f.LoadRuns(dir)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Head(f, map[string]any{})
+}
+
+func TestHeadRecordsNestedLooprails(t *testing.T) {
+	dir := t.TempDir()
+	wf := filepath.Join(dir, "parent.toml")
+	writeFile(t, wf, nestedParent)
+	writeFile(t, filepath.Join(dir, "kid/child.toml"), nestedChild)
+	grand := filepath.Join(dir, "kid/grand/grand.toml")
+	writeFile(t, grand, nestedGrand)
+	brief := filepath.Join(dir, "kid/grand/brief.md")
+	writeFile(t, brief, "Change it.\n")
+
+	was := headOf(t, dir, wf)
+	for _, ref := range []string{"kid/child.toml", "kid/grand/grand.toml"} {
+		if was.Files[ref] == "" || was.SpecVersions[ref] != "1.0.0" {
+			t.Errorf("Head records %s with hash %q and spec %q: %v %v", ref, was.Files[ref], was.SpecVersions[ref], was.Files, was.SpecVersions)
+		}
+	}
+	if len(was.Files) != 2 {
+		t.Errorf("Head records the files %v, want the child and the grandchild", was.Files)
+	}
+	key := spec.Resolved(brief)
+	if len(was.Briefs) != 1 || was.Briefs[key] == "" {
+		t.Errorf("Head records the briefs %v, want the grandchild's %s", was.Briefs, key)
+	}
+	if got := was.Mismatch(headOf(t, dir, wf)); got != "" {
+		t.Errorf("an unchanged run: %q", got)
+	}
+
+	writeFile(t, brief, "Change it differently.\n")
+	if got, want := was.Mismatch(headOf(t, dir, wf)), fmt.Sprintf("the brief %s changed since the checkpoint", key); got != want {
+		t.Errorf("the grandchild's brief changed: %q, want %q", got, want)
+	}
+	writeFile(t, brief, "Change it.\n")
+	writeFile(t, grand, strings.Replace(nestedGrand, `spec_version = "1.0.0"`, `spec_version = "1.1.0"`, 1))
+	want := "the referenced looprail kid/grand/grand.toml changed from spec 1.0.0 to 1.1.0 since the checkpoint"
+	if got := was.Mismatch(headOf(t, dir, wf)); got != want {
+		t.Errorf("the grandchild's file changed: %q, want %q", got, want)
+	}
+}
+
+// symlinked is a project folder holding the briefed looprails, and a
+// symlink to it.
+func symlinked(t *testing.T) (real, link string) {
+	t.Helper()
+	real = t.TempDir()
+	writeFile(t, filepath.Join(real, "parent.toml"), briefedParent)
+	writeFile(t, filepath.Join(real, "plain/child.toml"), briefedChild)
+	writeFile(t, filepath.Join(real, "over/child.toml"), briefedChild)
+	for _, b := range []string{"main.md", "failover.md", "plain/brief.md", "over/brief.md"} {
+		writeFile(t, filepath.Join(real, b), "Change it.\n")
+	}
+	link = filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	return real, link
+}
+
+func TestBriefsMatchThroughASymlink(t *testing.T) {
+	real, link := symlinked(t)
+	viaReal := headOf(t, real, filepath.Join(real, "parent.toml"))
+	viaLink := headOf(t, link, filepath.Join(link, "parent.toml"))
+	if !maps.Equal(viaReal.Briefs, viaLink.Briefs) {
+		t.Errorf("the briefs through the real path %v and the symlink %v differ", viaReal.Briefs, viaLink.Briefs)
+	}
+	if got := viaLink.Mismatch(viaReal); got != "" {
+		t.Errorf("from the symlink to the real path: %q", got)
+	}
+	if got := viaReal.Mismatch(viaLink); got != "" {
+		t.Errorf("from the real path to the symlink: %q", got)
+	}
+}
+
+// An older build keyed the briefs by filepath.Abs alone, through the
+// symlink. Such a checkpoint still matches.
+func TestUnresolvedBriefKeysStillMatch(t *testing.T) {
+	real, link := symlinked(t)
+	now := headOf(t, real, filepath.Join(real, "parent.toml"))
+	old := now
+	old.Briefs = map[string]string{}
+	for path, h := range now.Briefs {
+		rel, err := filepath.Rel(spec.Resolved(real), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old.Briefs[filepath.Join(link, rel)] = h
+	}
+	if got := old.Mismatch(now); got != "" {
+		t.Errorf("a checkpoint with briefs keyed through the symlink: %q", got)
 	}
 }

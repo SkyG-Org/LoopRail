@@ -9,6 +9,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 - The question appears as `question` on `--std`, as a row of the page's failure bar and its failure modal, in the terminal UI's box, and in `get_looprail_status`.
 - Every answer, from any front end, is a reply the runner takes. A failure one front end answers closes on every other that is attached.
 - It holds the error, the end of a failed command's output, the path of the failed step run's log folder (see [the logs](run-folder.md#the-logs)), a `summary` and your choices.
+- A failed looprail step's question also says that a stop keeps the checkpoint of the looprail it runs, and that `--continue` or `runs resume` resumes that looprail where it stopped.
 
 | Answer     | Send                                                    | In the terminal or on the page |
 | ---------- | ------------------------------------------------------- | ------------------------------ |

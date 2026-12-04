@@ -14,6 +14,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 func TestAnswersGoToTheOldestQuestion(t *testing.T) {
@@ -148,7 +149,7 @@ func TestAnIDWinsOverAStepOfThatName(t *testing.T) {
 }
 
 func failureQuestion() engine.Question {
-	return engine.Question{Step: "test", Ask: engine.FailedAsk("test", errors.New("exit 1")), Choices: slices.Clone(engine.FailureChoices),
+	return engine.Question{Step: "test", Ask: engine.FailedAsk("test", spec.KindShell, errors.New("exit 1")), Choices: slices.Clone(engine.FailureChoices),
 		Failure: &engine.Failure{Error: "exit 1"}}
 }
 

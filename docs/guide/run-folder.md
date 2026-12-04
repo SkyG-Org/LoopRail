@@ -8,7 +8,7 @@ This page covers what a run leaves on disk and the commands that read it: the ru
 
 - Unset or empty, it is `.tmp/agents/looprail/runs`.
 - A relative value is relative to the working directory.
-- Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`. The hash also covers the working directory.
+- Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`. The hash also covers the working directory, with its symlinks resolved, so a project opened through a symlink and through its real path finds the same run folder.
 - A `looprail` [step](glossary.md#step)'s [looprail](glossary.md#looprail) gets its own run folder.
 - `run`, `runs`, `runs resume`, `status` by run id, `statusline`, `hook post-tool-use`, `mcp` and the pi extension all look for runs there.
 
@@ -128,6 +128,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 - On a shell, shell-gate or api step with `retries`, every [attempt](glossary.md#attempt) writes its own records, in order, and their `data.attempt` is the attempt's number, from 1. A step with no retries writes no `attempt`. An attempt that ran past its `timeout` has the result `timed out after <timeout>`, which also says when SIGKILL was needed.
 - A secret is hidden in every record, as in every other output: the value of a variable a step or session is given shows as `[env.<NAME>]`.
 - A `question` record's `text` is the question as it was asked. For a failed step it is `Step <step> failed: <error>. Continue, or stop?`, where the error of a failed command ends with the end of its output. Its `data` holds the question's `id` and `choices`, `revised`, and for a failure the `failure` (the error without the output), `output` (the end of the output), `log`, `summary`, `reply`, `session_error` and `operator`. A question about no step, the operator's queue question, has an empty `step` and `about` set to `operator_queue`.
+- A failed looprail step's question adds a sentence before `Continue, or stop?`, as [Answering a failure](run-control.md#answering-a-failure) says.
 - A question a step's agent asks also has in its `data` its `source`, which is `agent`, and the shape of the answer it wants. That is its `kind` (`text`, `confirm`, `choice`, `multi_choice` or `form`), its `options`, a form's `schema`, its `default`, and its `attachments`, each with its `path`, `label`, `size` and `type`. The operator's `proposal`, with its `value`, `text` and `evidence`, comes in a `revised` record of the same `id`.
 - An `answer` record's `text` is what the person said, or the choice they took when they said nothing, and is empty for an agent's question answered with `values` alone. Its `data` holds the question's `id` and the `choice`, and for an agent's question the `values` and `files` the answer gave and `declined` when the person left the answer to the agent. The answer's secrets are hidden in all of them.
 - A `closed` record, from `looprail`, closes the question its `data.id` names when nobody answered it. Its `text` says why: `timed out`, `cancelled`, `nobody to ask` when the run is unattended, or the error, such as the front end closing. A question answered or closed is no longer open.
@@ -191,7 +192,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - what finished in each step,
 - the run's [state](glossary.md#run-state), as its last change left it.
 
-A brief is hashed by its absolute path. A changed hash refuses `--continue`, naming each: `the brief <path> changed since the checkpoint`. A checkpoint from before briefs were hashed is refused: `the checkpoint was saved by an older looprail that did not record briefs, so use --fresh`.
+A brief is hashed by its absolute path with its symlinks resolved, so a project opened through a symlink continues from either path. A checkpoint an older looprail saved through the symlink still loads. A changed hash refuses `--continue`, naming each: `the brief <path> changed since the checkpoint`. A checkpoint from before briefs were hashed is refused: `the checkpoint was saved by an older looprail that did not record briefs, so use --fresh`.
 
 | Flag of `run` | What it does |
 | ------------- | ------------ |
@@ -202,6 +203,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 
 - Without `--force`, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and `--std` sends the `proceed` event and waits for the `continue` reply. An [unattended](run-control.md#running-unattended) run asks nobody, and is exit 2 here too.
 - When a file moved to another spec version, `--continue` names both: `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
+- A looprail step that failed runs again in the loop it failed in, in the folder of its latest retry. The looprail it runs continues from its own checkpoint, so what that looprail finished does not run again. With `--redo` on the step, that looprail starts afresh.
 - A run that continues from a checkpoint whose looprail, or a looprail it runs, declares an older spec major stops before any step with exit 2, and `--force` does not lift it: a run does not continue across a major, so start it over with `looprail run --fresh`.
 - `--continue` and `--fresh` cannot be passed together.
 
@@ -210,7 +212,7 @@ A brief is hashed by its absolute path. A changed hash refuses `--continue`, nam
 `runs` lists the run folders in the runs folder, newest first. `runs resume` continues one that has a checkpoint.
 
 - Name the run or a prefix of it. With no name, at a terminal, `runs resume` asks you to pick.
-- `runs resume` takes `--web`, `--tui`, `--std` or `--detach`, at most one. With none, at a terminal, it asks how to follow the run, as [Ways to run one](running.md#ways-to-run-one) says.
+- `runs resume` takes `--web`, `--tui`, `--std` or `--detach`, at most one. `--addr` goes with `--web`, as for `run`. With none, at a terminal, it asks how to follow the run, as [Ways to run one](running.md#ways-to-run-one) says.
 - At a terminal, `runs` opens a list titled with how many runs it shows, such as `Runs (7 of 42) · state: failed · sort: started ↓`.
 - Each input takes one line of the table, its value cut to 100 characters. A run's page shows it in full.
 - A search looks in each run's id, looprail, file, state and full input values. It ignores case unless it has an uppercase letter.
