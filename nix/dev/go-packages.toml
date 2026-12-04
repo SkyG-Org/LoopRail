@@ -134,6 +134,7 @@ web = [
   "looprail/internal/front/render"
 ]
 "docs/LRPS/" = ["looprail/internal/cli"]
+"looprail/looprail-std.schema.json" = ["looprail/internal/cli"]
 "README.md" = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render"

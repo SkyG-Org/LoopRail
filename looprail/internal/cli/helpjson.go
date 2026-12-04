@@ -179,8 +179,8 @@ var commandDetails = map[string]commandDetail{
 		output: outputOf[migrate.Result],
 	},
 	"spec": {
-		arguments: []argument{{name: "page", about: "A page of the format, such as kinds/api. The index when left out. Not with --all or --json."}},
-		conflicts: [][]string{{"json", "all"}},
+		arguments: []argument{{name: "page", about: "A page of the format, such as kinds/api. The index when left out. Not with --all, --json or --std."}},
+		conflicts: [][]string{{"json", "all", "std"}},
 		exits: []exitCode{
 			{0, "Printed."},
 			{1, "It could not print."},
@@ -189,7 +189,7 @@ var commandDetails = map[string]commandDetail{
 		output: func() (*jsonschema.Schema, error) {
 			return &jsonschema.Schema{
 				Ref:         "https://json-schema.org/draft/2020-12/schema",
-				Description: "The looprail file format, as a JSON Schema.",
+				Description: "The looprail file format, or with --std the --std protocol's lines, as a JSON Schema.",
 			}, nil
 		},
 	},

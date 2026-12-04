@@ -6,10 +6,11 @@ import (
 	"io"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/specdoc"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
-const specUsage = "looprail spec [<page> | --all | --json]"
+const specUsage = "looprail spec [<page> | --all | --json | --std]"
 
 // specCmd prints the format, and sets page to the page telemetry records.
 func specCmd(args []string, stdout, stderr io.Writer, page *string) int {
@@ -17,16 +18,26 @@ func specCmd(args []string, stdout, stderr io.Writer, page *string) int {
 	fs := newFlags("spec", stderr)
 	asJSON := fs.Bool("json", false, "print a JSON Schema instead of Markdown")
 	all := fs.Bool("all", false, "print every page as one document")
+	std := fs.Bool("std", false, "print the JSON Schema of the --std protocol's lines instead of the format")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
-	if len(pos) > 1 || len(pos) == 1 && (*asJSON || *all) || *asJSON && *all {
-		fmt.Fprintf(stderr, "looprail: spec takes one page, --all or --json: %s\n", specUsage)
+	picked := 0
+	for _, on := range []bool{len(pos) > 0, *asJSON, *all, *std} {
+		if on {
+			picked++
+		}
+	}
+	if len(pos) > 1 || picked > 1 {
+		fmt.Fprintf(stderr, "looprail: spec takes one page, --all, --json or --std: %s\n", specUsage)
 		return 2
 	}
 	var out []byte
 	switch {
+	case *std:
+		*page = "std"
+		out, err = events.JSONSchema()
 	case *asJSON:
 		*page = "json"
 		out, err = specdoc.JSONSchema()
