@@ -1,7 +1,6 @@
 package events
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -49,14 +48,48 @@ func JSONSchema() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(s); err != nil {
+	// The schema marshals itself, escaping <, > and & whatever an encoder
+	// is told, so the escapes are undone after.
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
 		return nil, err
 	}
-	return b.Bytes(), nil
+	return append(unescapeHTML(b), '\n'), nil
+}
+
+// htmlEscapes are the escapes json.Marshal writes for <, > and &, such as
+// a backslash, u and 003c for <.
+var htmlEscapes = map[string]byte{
+	escape('<'): '<',
+	escape('>'): '>',
+	escape('&'): '&',
+}
+
+// escape is c as a JSON \u escape.
+func escape(c byte) string {
+	return fmt.Sprintf(`\%c%04x`, 'u', c)
+}
+
+// unescapeHTML turns the escapes of <, > and & in the JSON b back into the
+// characters. Every other escape, such as \\ before u003c, is kept.
+func unescapeHTML(b []byte) []byte {
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\\' || i+1 >= len(b) {
+			out = append(out, b[i])
+			continue
+		}
+		if i+6 <= len(b) {
+			if c, ok := htmlEscapes[string(b[i:i+6])]; ok {
+				out = append(out, c)
+				i += 5
+				continue
+			}
+		}
+		out = append(out, b[i], b[i+1])
+		i++
+	}
+	return out
 }
 
 // Schema is what JSONSchema writes.
@@ -105,16 +138,7 @@ func (e entry) schema() (*jsonschema.Schema, error) {
 	walkSchema(s, openProperties)
 	omitNull(t, s)
 	s.Description = e.summary
-	docs := e.fields
-	if e.direction == DirReply {
-		docs = map[string]Doc{}
-		for k, d := range e.fields {
-			docs[k] = d
-		}
-		for k, d := range replyDocs {
-			docs[k] = d
-		}
-	}
+	docs := e.docs()
 	d := describer{docs: docs, used: map[string]bool{}}
 	d.children("", s)
 	for k := range docs {
@@ -243,7 +267,14 @@ func omitNull(t reflect.Type, s *jsonschema.Schema) {
 			if f.Anonymous || !f.IsExported() {
 				continue
 			}
-			name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+			tag := f.Tag.Get("json")
+			if tag == "-" {
+				continue
+			}
+			name, opts, _ := strings.Cut(tag, ",")
+			if name == "" {
+				name = f.Name
+			}
 			p := s.Properties[name]
 			if p == nil {
 				continue
