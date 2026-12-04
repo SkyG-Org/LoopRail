@@ -561,7 +561,11 @@ func TestOnlyAGateWithALiveAgentOffersFeedbackAndAsk(t *testing.T) {
 
 // The wording of a failed step's question is part of what --std clients see.
 func TestFailedAskWording(t *testing.T) {
-	if got, want := FailedAsk("ci", errors.New("exit 1")), "Step ci failed: exit 1. Continue, or stop?"; got != want {
+	if got, want := FailedAsk("ci", spec.KindShell, errors.New("exit 1")), "Step ci failed: exit 1. Continue, or stop?"; got != want {
 		t.Errorf("FailedAsk = %q, want %q", got, want)
+	}
+	want := "Step w failed: child.toml exited 1. If you stop, the looprail it runs keeps its checkpoint, and --continue (or runs resume) resumes it where it stopped. Continue, or stop?"
+	if got := FailedAsk("w", spec.KindLooprail, errors.New("child.toml exited 1")); got != want {
+		t.Errorf("FailedAsk of a looprail step = %q, want %q", got, want)
 	}
 }

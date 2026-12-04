@@ -308,12 +308,12 @@ func absIn(dir, path string) string {
 // projectOf is the folder a discovered run continues in: the project it
 // recorded while that folder is still there, else Cwd. A shared runs folder
 // holds other projects' runs too, and a server for one project adopts only
-// its own.
+// its own, whether it or the run reached the project through a symlink.
 func (s *Supervisor) projectOf(st rundir.State) (string, bool) {
 	if st.Project == "" {
 		return s.cfg.Cwd, true
 	}
-	if rundir.SharedRunsDir() != "" && s.cfg.Scope == s.cfg.Cwd && st.Project != s.cfg.Cwd {
+	if rundir.SharedRunsDir() != "" && s.cfg.Scope == s.cfg.Cwd && spec.Resolved(st.Project) != spec.Resolved(s.cfg.Cwd) {
 		return "", false
 	}
 	if info, err := os.Stat(st.Project); err != nil || !info.IsDir() {

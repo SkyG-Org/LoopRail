@@ -24,8 +24,11 @@ type Checkpoint struct {
 type StepCheckpoint struct {
 	// Status is passed or skipped for a finished step, and pending
 	// otherwise.
-	Status   string         `json:"status"`
-	Loops    int            `json:"loops"`
+	Status string `json:"status"`
+	Loops  int    `json:"loops"`
+	// Retry is the retry of run Loops that Items and Units belong to, as
+	// StepState.Retry counts them: 0 for the first attempt.
+	Retry    int            `json:"retry,omitempty"`
 	Returns  int            `json:"returns,omitempty"`
 	Accepted bool           `json:"accepted,omitempty"`
 	Outputs  map[string]any `json:"outputs,omitempty"`
@@ -33,7 +36,9 @@ type StepCheckpoint struct {
 	Error    string         `json:"error,omitempty"`
 	Outcome  string         `json:"outcome,omitempty"`
 	Failover string         `json:"failover,omitempty"`
-	// Active says run Loops was in flight; Items and Units belong to it.
+	// Active says run Loops, in its retry Retry, was in flight, or that a
+	// looprail step failed in it, so that its child continues there. Items
+	// and Units belong to it.
 	Active bool `json:"active,omitempty"`
 	// Items are the for_each items that finished, by index.
 	Items map[string]ItemState `json:"items,omitempty"`
@@ -80,8 +85,9 @@ type checkpoints struct {
 }
 
 // restore sets a step's state from the checkpoint a run continues. A step
-// that was in flight runs again as the same loop, so its finished commands
-// and items count. Only the file's steps are restored: a checkpointed step
+// that was in flight, or a looprail step that failed, runs again as the same
+// loop and retry, so its finished commands and items, and its child's
+// checkpoint, count. Only the file's steps are restored: a checkpointed step
 // the file does not have, such as a fix step of the run before, is not.
 func restore(st StepState, resume *Checkpoint) StepState {
 	if resume == nil || resume.Steps[st.Name] == nil {
@@ -96,6 +102,7 @@ func restore(st StepState, resume *Checkpoint) StepState {
 	}
 	if c.Active {
 		st.Loops--
+		st.Retry = c.Retry
 	}
 	return st
 }
@@ -183,30 +190,51 @@ func sameState(a, b map[string]any) bool {
 	return errA == nil && errB == nil && bytes.Equal(x, y)
 }
 
-// begin marks run loop of a step as in flight. Progress kept for that same
-// run, from the checkpoint a run continues, stays.
+// begin marks run loop of a step, in its retry, as in flight. Progress kept
+// for that same run and retry, from the checkpoint a run continues, stays:
+// a new retry starts afresh. A looprail step saves at once, as its child
+// keeps its progress in a checkpoint of its own, which a run that stops
+// mid-step re-enters only when this one says where.
 func (c *checkpoints) begin(st StepState) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.entry(st.Name)
-	if !e.Active || e.Loops != st.Loops {
+	if !e.Active || e.Loops != st.Loops || e.Retry != st.Retry {
 		e.Items, e.Units = nil, nil
 	}
-	e.Status, e.Active, e.Loops, e.Returns = Pending, true, st.Loops, st.Returns
+	e.Status, e.Active, e.Loops, e.Retry, e.Returns = Pending, true, st.Loops, st.Retry, st.Returns
+	if st.Kind == spec.KindLooprail {
+		c.save()
+	}
 }
 
 // settle records a step that is no longer running: finished when it passed
-// or was skipped, and to run again otherwise.
+// or was skipped, and to run again otherwise. A looprail step that failed
+// stays active in the loop and retry it failed in, with the items it
+// finished there, so a run that continues re-enters them and the child
+// continues from its own checkpoint.
 func (c *checkpoints) settle(st StepState) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := &StepCheckpoint{Status: Pending, Loops: st.Loops, Returns: st.Returns}
+	if was := c.steps[st.Name]; st.Kind == spec.KindLooprail && st.Status == Failed &&
+		was != nil && was.Active && was.Loops == st.Loops && was.Retry == st.Retry {
+		e.Active, e.Retry, e.Items = true, st.Retry, was.Items
+	}
 	if st.Status == Passed || st.Status == Skipped {
 		e.Status, e.Accepted, e.Outputs, e.Entries = st.Status, st.Accepted, st.Outputs, st.Entries
 		e.Error, e.Outcome, e.Failover = st.Error, st.Outcome, st.Failover
 	}
 	c.steps[st.Name] = e
 	c.save()
+}
+
+// resumes reports whether run loop of a step re-enters a loop that the
+// checkpoint left active.
+func (c *checkpoints) resumes(name string, loop int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.current(name, loop) != nil
 }
 
 func (c *checkpoints) current(name string, loop int) *StepCheckpoint {

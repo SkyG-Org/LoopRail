@@ -180,7 +180,7 @@ func runsTable(runs []runInfo, project string, color bool) (string, [][]string) 
 				continue
 			}
 			block = append(block, []cell{{r.Run, cyan + bold}, {r.Started.Local().Format("2006-01-02 15:04"), dim},
-				{r.Looprail, ""}, {r.State, stateColor(r.State)}, {r.Steps, ""}, cp, {dash(relTo(abs, r.File)), dim}, {l, ""}})
+				{r.Looprail, ""}, {r.State, stateColor(r.State)}, {r.Steps, ""}, cp, {dash(engine.RelTo(abs, r.File)), dim}, {l, ""}})
 		}
 		rows = append(rows, block)
 	}
@@ -228,6 +228,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	fs := newFlags("runs resume", stderr)
 	dir := fs.String("dir", ".", "`path` the project, whose .looprail/runs holds the runs")
 	web := fs.Bool("web", false, "follow and answer the run in the browser, as run --web does")
+	addr := fs.String("addr", "", "with --web, the loopback `address` or port to serve on, as run --addr says")
 	tui := fs.Bool("tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
 	std := fs.Bool("std", false, "use --std events instead of the terminal UI; needs the run named")
 	detach := fs.Bool("detach", false, "continue the run in the background, print its run id and return, as run --detach does")
@@ -241,12 +242,16 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	pos, err := parseFlags(fs, args)
 	if err != nil || len(pos) > 1 {
 		if err == nil {
-			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web | --tui | --std | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]")
+			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web [--addr a] | --tui | --std | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]")
 		}
 		return 2
 	}
 	if err := modeConflict(*web, *tui, *std, *detach); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	if *addr != "" && !*web {
+		fmt.Fprintln(stderr, "looprail: --addr goes with --web")
 		return 2
 	}
 	project, err := filepath.Abs(*dir)
@@ -307,6 +312,9 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		if f.set {
 			runArgs = append(runArgs, f.name)
 		}
+	}
+	if *addr != "" {
+		runArgs = append(runArgs, "--addr", *addr)
 	}
 	for _, s := range redo {
 		runArgs = append(runArgs, "--redo", s)
@@ -450,12 +458,4 @@ func runText(r runInfo) string {
 		parts = append(parts, kv.value)
 	}
 	return strings.Join(parts, "\n")
-}
-
-// relTo shortens a file under base to a path relative to it.
-func relTo(base, file string) string {
-	if rel, err := filepath.Rel(base, file); err == nil && filepath.IsAbs(file) && !strings.HasPrefix(rel, "..") {
-		return rel
-	}
-	return file
 }

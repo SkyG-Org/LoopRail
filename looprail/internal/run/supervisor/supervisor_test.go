@@ -236,6 +236,35 @@ func TestDiscoverResumesSharedRunsInTheirOwnProject(t *testing.T) {
 	}
 }
 
+// A project reached through a symlink is the same project as its real path,
+// whichever spelling the run recorded and the server runs in.
+func TestDiscoverAdoptsAProjectThroughASymlink(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ recorded, cwd string }{{link, real}, {real, link}} {
+		shared := t.TempDir()
+		t.Setenv(rundir.RunDirEnv, shared)
+		dir := filepath.Join(shared, "x-1")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		st, _ := json.Marshal(rundir.State{Looprail: "x", File: "looprails/x.toml", Project: c.recorded})
+		if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), st, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, rundir.CheckpointFile), []byte(`{}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s := New(Config{Scope: c.cwd, Cwd: c.cwd})
+		s.Discover()
+		if r := s.runs["x-1"]; r == nil || r.project != c.recorded {
+			t.Errorf("a server in %s did not adopt the run recorded in %s as its own: %v", c.cwd, c.recorded, s.order)
+		}
+	}
+}
 func TestSpawnTellsTheRunnerItRunsForMCP(t *testing.T) {
 	project := t.TempDir()
 	t.Setenv(rundir.RunDirEnv, t.TempDir())

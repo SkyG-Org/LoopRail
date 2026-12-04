@@ -263,14 +263,21 @@ func (r *run) start(n *node) {
 		}
 	}
 	n.st.Loops++
-	n.st.Retry, n.st.Feedback = 0, ""
+	// A loop the checkpoint left active runs again in the retry it was in.
+	if !r.ck.resumes(n.step.Name, n.st.Loops) {
+		n.st.Retry = 0
+	}
+	n.st.Feedback = ""
 	r.launch(n, sc, nil)
 }
 
-// launch runs the step's current loop: anew, or again for a person's retry,
-// whose units get a folder of their own under the loop's.
+// launch runs the step's current loop: anew, again for a person's retry,
+// whose units get a folder of their own under the loop's, or again in the
+// loop and retry the checkpoint a run continues left active, whose units
+// resume what they did there.
 func (r *run) launch(n *node, sc *scope, retry *Retry) {
 	n.st.Started, n.st.Finished, n.st.Output, n.st.Session = nil, nil, "", ""
+	resume := retry == nil && r.ck.resumes(n.step.Name, n.st.Loops)
 	if n.fixOf == nil {
 		r.ck.begin(n.st)
 	}
@@ -283,7 +290,7 @@ func (r *run) launch(n *node, sc *scope, retry *Retry) {
 	ctx, cancel := context.WithCancel(r.ctx)
 	n.cancel = cancel
 	dir := r.unitDir(n, n.st.Loops)
-	if retry != nil {
+	if n.st.Retry > 0 {
 		dir = filepath.Join(dir, "retry-"+strconv.Itoa(n.st.Retry))
 	}
 	n.dir = dir
@@ -292,10 +299,10 @@ func (r *run) launch(n *node, sc *scope, retry *Retry) {
 		n.log, n.outputLog = r.unitLogs(n.step, n.st.Loops, nil, dir)
 		n.startState = r.startStateOf(dir)
 	}
-	go r.work(ctx, n, sc, n.st.Loops, dir, retry, r.summaryWait(n))
+	go r.work(ctx, n, sc, n.st.Loops, dir, retry, resume, r.summaryWait(n))
 }
 
-func (r *run) work(ctx context.Context, n *node, sc *scope, loop int, dir string, retry *Retry, wait time.Duration) {
+func (r *run) work(ctx context.Context, n *node, sc *scope, loop int, dir string, retry *Retry, resume bool, wait time.Duration) {
 	var once sync.Once
 	started := func() {
 		once.Do(func() {
@@ -306,11 +313,11 @@ func (r *run) work(ctx context.Context, n *node, sc *scope, loop int, dir string
 	}
 	var out outcome
 	if n.step.ForEachRef != nil {
-		out = r.each(ctx, n, sc, loop, dir, retry, wait, started)
+		out = r.each(ctx, n, sc, loop, dir, retry, resume, wait, started)
 	} else if t, err := r.task(n, sc, loop, dir); err != nil {
 		out.res = Result{Err: err}
 	} else {
-		t.Retry, t.SummaryWait = retry, wait
+		t.Retry, t.Resume, t.SummaryWait = retry, resume, wait
 		out.res = r.unit(ctx, n, t, started)
 		t.Log.Close()
 	}
@@ -349,6 +356,20 @@ func InRunDir(runDir, path string) string {
 		return filepath.ToSlash(abs)
 	}
 	return filepath.ToSlash(rel)
+}
+
+// RelTo is p relative to dir when p is an absolute path inside dir, or dir
+// itself, and p as it is otherwise: for a relative p, an empty dir, or a
+// path outside dir. Unlike InRunDir, it never gives a path with "..".
+func RelTo(dir, p string) string {
+	if dir == "" || !filepath.IsAbs(p) {
+		return p
+	}
+	rel, err := filepath.Rel(dir, p)
+	if err != nil || !filepath.IsLocal(rel) {
+		return p
+	}
+	return rel
 }
 
 func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
@@ -493,7 +514,7 @@ func (r *run) acquire(ctx context.Context, s *spec.Step, key string) (func(), er
 // each runs a for_each step: every item whose when holds runs as its own
 // unit, taking its own slot. Slots are taken in item order, so a capped key
 // runs the items in order.
-func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string, retry *Retry, wait time.Duration, started func()) outcome {
+func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string, retry *Retry, resume bool, wait time.Duration, started func()) outcome {
 	list, err := forEachList(n.step, sc)
 	if err != nil {
 		return outcome{res: Result{Err: err}}
@@ -544,7 +565,7 @@ func (r *run) each(ctx context.Context, n *node, sc *scope, loop int, dir string
 			failed(i, err, "")
 			break
 		}
-		t.Retry, t.SummaryWait = retry, wait
+		t.Retry, t.Resume, t.SummaryWait = retry, resume, wait
 		l, release, err := r.lease(ictx, n, t)
 		if err != nil {
 			t.Log.Close()
@@ -839,10 +860,15 @@ func (r *run) failover(n *node) {
 }
 
 // FailedAsk is the text of the question a failed step asks: the step, why it
-// failed, and what to do. It ends in "Continue, or stop?", which a client that
-// reads neither the question's failure nor its choices goes by.
-func FailedAsk(step string, failure error) string {
-	return fmt.Sprintf("Step %s failed: %v. Continue, or stop?", step, failure)
+// failed, and what to do. A looprail step's question also says that a stop
+// keeps where its child got to. It ends in "Continue, or stop?", which a
+// client that reads neither the question's failure nor its choices goes by.
+func FailedAsk(step, kind string, failure error) string {
+	resume := ""
+	if kind == spec.KindLooprail {
+		resume = " If you stop, the looprail it runs keeps its checkpoint, and --continue (or runs resume) resumes it where it stopped."
+	}
+	return fmt.Sprintf("Step %s failed: %v.%s Continue, or stop?", step, failure, resume)
 }
 
 // takeOver handles a failure on_fail did not: an agent takes the step over,
@@ -875,7 +901,7 @@ func (r *run) takeOver(ctx context.Context, n *node, fc *failureCase, sc *scope,
 	for {
 		key := r.pool.liveKey(talk)
 		failed := *f
-		q := v.ask(Question{Step: n.step.Name, Ask: FailedAsk(n.step.Name, failure),
+		q := v.ask(Question{Step: n.step.Name, Ask: FailedAsk(n.step.Name, n.step.Kind, failure),
 			Choices: failureChoices(canRetry, key.key != ""), Failure: &failed})
 		if fc.asked.IsZero() {
 			fc.asked = time.Now()
@@ -1147,7 +1173,7 @@ func (r *run) change(n *node, c Change, cwd string) {
 		if p = filepath.Clean(p); !n.edited[p] {
 			n.edited[p] = true
 			sum.FilesEdited++
-			files.Edited = capList(files.Edited, &files.EditedDropped, relTo(cwd, p))
+			files.Edited = capList(files.Edited, &files.EditedDropped, RelTo(cwd, p))
 			listed = true
 		}
 	}
@@ -1155,7 +1181,7 @@ func (r *run) change(n *node, c Change, cwd string) {
 		if p = filepath.Clean(p); !n.read[p] {
 			n.read[p] = true
 			sum.FilesRead++
-			files.Read = capList(files.Read, &files.ReadDropped, relTo(cwd, p))
+			files.Read = capList(files.Read, &files.ReadDropped, RelTo(cwd, p))
 			listed = true
 		}
 	}

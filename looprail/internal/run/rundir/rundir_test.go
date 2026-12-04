@@ -3,6 +3,8 @@ package rundir
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 func TestDefaultDir(t *testing.T) {
@@ -33,6 +36,31 @@ func TestDefaultDir(t *testing.T) {
 	}
 	if b := DefaultDir("", "piped", nil); filepath.Dir(b) != runs || !strings.HasPrefix(filepath.Base(b), "piped-") {
 		t.Errorf("stdin dir %s", b)
+	}
+}
+
+// A project reached through a symlink finds the run folder its real path
+// finds, and a project with no symlink on its path the one it always did.
+func TestDefaultDirThroughASymlink(t *testing.T) {
+	shared := t.TempDir()
+	t.Setenv(RunDirEnv, shared)
+	real := spec.Resolved(t.TempDir())
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	inputs := map[string]any{"issue": int64(12)}
+	t.Chdir(link)
+	viaLink := DefaultDir("looprails/x.toml", "x", inputs)
+	t.Chdir(real)
+	viaReal := DefaultDir("looprails/x.toml", "x", inputs)
+	if viaLink != viaReal {
+		t.Errorf("through the symlink %s, through the real path %s", viaLink, viaReal)
+	}
+	b, _ := json.Marshal(inputs)
+	sum := sha256.Sum256([]byte(real + "\x00looprails/x.toml\x00" + string(b)))
+	if want := filepath.Join(shared, "x-"+hex.EncodeToString(sum[:])[:12]); viaReal != want {
+		t.Errorf("a project with no symlink: %s, want the folder it had before, %s", viaReal, want)
 	}
 }
 
