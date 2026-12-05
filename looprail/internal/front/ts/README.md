@@ -38,7 +38,7 @@ Run this in `looprail/`, once in a fresh clone and again after a change to a `.t
 go generate ./...
 ```
 
-Each page's package has two `//go:generate` lines: `tsc -p ../ts/<page>`, then `go run ../ts/stamp ../ts assets/gen`. The stamp removes each compiled script whose `.ts` is gone, and writes `ts_gen.go`, which Git ignores and which declares `runGoGenerate`. The package refers to it, so a `go build` before `go generate` fails with `undefined: runGoGenerate`, at a comment that names the command.
+Each page's package has two `//go:generate` lines: `tsc -p ../ts/<page>`, then `go run ../ts/stamp ../ts assets/gen`. The stamp removes each compiled script whose `.ts` is gone, and writes `ts_gen.go`, which Git ignores and which declares `run_go_generate_in_looprail_first`. The package refers to it, so a `go build` before `go generate` fails with `undefined: run_go_generate_in_looprail_first`: the compiler's own message names the command.
 
 `looprail-dev` runs `go generate ./...` before every command that compiles Go, in the checkout or in the staged copy a check makes. The nix packages run it before they build, with `typescript` from nixpkgs, and CI runs it before `go list` and `go test`. Nothing reaches the network.
 

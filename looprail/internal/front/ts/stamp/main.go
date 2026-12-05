@@ -4,10 +4,11 @@
 //	go run ../ts/stamp <ts folder> <out folder>
 //
 // It removes each compiled script of the out folder whose TypeScript is
-// gone, and writes ts_gen.go, which declares runGoGenerate for the package
-// go generate runs in. The package refers to it, so it compiles only once
-// its scripts are built, and a build before fails with
-// "undefined: runGoGenerate".
+// gone, and writes ts_gen.go, which declares
+// run_go_generate_in_looprail_first for the package go generate runs in.
+// The package refers to it, so it compiles only once its scripts are built.
+// A build before fails with "undefined: run_go_generate_in_looprail_first",
+// and the compiler's own message names the command to run.
 package main
 
 import (
@@ -40,9 +41,9 @@ func stamp() error {
 
 package %s
 
-// runGoGenerate is here once go generate ./... has compiled the page's
-// TypeScript into %s.
-const runGoGenerate = true
+// run_go_generate_in_looprail_first is here once go generate ./... has
+// compiled the page's TypeScript into %s.
+const run_go_generate_in_looprail_first = true
 `, pkg, filepath.ToSlash(os.Args[2]))
 	return os.WriteFile("ts_gen.go", []byte(src), 0o644)
 }

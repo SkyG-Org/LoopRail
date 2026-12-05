@@ -48,11 +48,13 @@ import (
 
 // The page's TypeScript, in ../ts/simple/ and ../ts/common/, compiles to
 // assets/gen/, which Git does not track: run go generate ./... in looprail/
-// first, or the build fails on undefined: runGoGenerate.
+// first. Until then the build fails with
+// "undefined: run_go_generate_in_looprail_first", so the compiler's own
+// message names the command. ts_gen.go declares it once the scripts are built.
 //
 //go:generate tsc -p ../ts/simple
 //go:generate go run ../ts/stamp ../ts assets/gen
-var _ = runGoGenerate
+var _ = run_go_generate_in_looprail_first
 
 //go:embed assets
 var assets embed.FS
