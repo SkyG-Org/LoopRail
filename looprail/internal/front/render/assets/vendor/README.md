@@ -8,4 +8,4 @@ The page carries these scripts as they were released, unmodified. The page's CSP
 
 `TestVendoredScriptsMatchTheirRecordedSum` fails when a file's sha256 differs from the one in this table. To update a script, replace the file with the new release's, unmodified, and change its version, source and sha256 here.
 
-`js/markdown.js` is the one script that calls markdown-it.
+[`ts/common/markdown.ts`](../../../ts/common/markdown.ts) is the one script that calls markdown-it, and declares the part of it it calls.

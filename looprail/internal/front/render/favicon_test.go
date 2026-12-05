@@ -12,7 +12,8 @@ import (
 )
 
 // TestFaviconIsTheAgentBot checks favicon.svg draws the agent the way
-// kit.js does, with the colours of theme.css.
+// mini does, in the compiled kit.js of ../ts/common/kit.ts, with the
+// colours of theme.css.
 func TestFaviconIsTheAgentBot(t *testing.T) {
 	read := func(name string) string {
 		b, err := assetFiles.ReadFile("assets/" + name)
@@ -21,7 +22,7 @@ func TestFaviconIsTheAgentBot(t *testing.T) {
 		}
 		return string(b)
 	}
-	glyph := regexp.MustCompile(`if \(kind === 'agent'\) g = '(.+?)';\n`).FindStringSubmatch(read("js/kit.js"))
+	glyph := regexp.MustCompile(`if \(kind === 'agent'\)\s+g = '(.+?)';\n`).FindStringSubmatch(read("gen/common/kit.js"))
 	if glyph == nil {
 		t.Fatal("kit.js draws no agent")
 	}

@@ -27,3 +27,4 @@ A script whose HTML is safe for a reason the lint cannot see is an exception: `b
 | Script | Why its HTML is safe |
 | --- | --- |
 | `ts/simple/page.ts` | It swaps in the parts of the page as the server rendered them, with Go's `html/template`, which escapes every value. It builds no HTML itself. |
+| `ts/common/markdown.ts` | Its one sink takes what `html` renders: markdown-it with `html: false`, so raw HTML shows as text, and rules that escape every text, listing, alt text and reference. A link reaches the page only when `allowed` passes it. |

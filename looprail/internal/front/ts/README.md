@@ -57,5 +57,6 @@ A module that decides with no page under it has its tests beside it, as `<name>.
 - Write `expert/<area>/<name>.ts` with the base name of `render/assets/js/<name>.js`, and delete the `.js`. The page carries it in the same place, with no change to `design.go`.
 - Put what it exports in a namespace under `looprail`, such as `looprail.lineFit`.
 - Keep the `window` global the scripts still in JavaScript call, as an alias of the namespace: `window.looprailLineFit = looprail.lineFit`. The last task of #930 removes them all.
+- A shared module in `common/` compiles for the Simple page too, whose tsconfig reads no `globals*.d.ts`. It assigns its alias through `window as Window & { LooprailKit?: unknown }`, as `kit.ts` does: the Expert build checks the value against the type its globals file declares, and the Simple build takes any value.
 - Move its Node test beside it, loading it with `load.js`.
 - What still calls it is declared in `render/testdata/globals*.d.ts`, which the Expert tsconfig reads.

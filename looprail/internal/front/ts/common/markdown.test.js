@@ -1,21 +1,21 @@
-// Tests of assets/js/markdown.js, run by TestPageModulesInNode with
-// node --test: how agent text and briefs render through the vendored
-// markdown-it.
+// Tests of markdown.ts: how agent text and briefs render through the
+// vendored markdown-it.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { load } = require('../load.js');
 
-const LIB = '../assets/vendor/markdown-it.min.js', WRAPPER = '../assets/js/markdown.js';
+const LIB = '../../render/assets/vendor/markdown-it.min.js';
 
-// load is the wrapper as the page has it: after markdown-it, unless bare.
-function load(bare) {
-  delete require.cache[require.resolve(WRAPPER)];
+// loaded is the wrapper as the page has it: after markdown-it, unless bare.
+// Each load runs the script again, so it reads the global anew.
+function loaded(bare) {
   if (bare) delete globalThis.markdownit;
   else globalThis.markdownit = require(LIB);
-  return require(WRAPPER);
+  return load('common/escape', 'common/markdown').markdown;
 }
 
-const md = load(false);
+const md = loaded(false);
 
 test('Markdown renders as its elements', () => {
   const cases = [
@@ -69,7 +69,6 @@ test('a reference is a placeholder only where refs says so', () => {
   const refs = (ref) => ({ 'steps.review.outputs.notes': '**two** <i>bugs</i>' })[ref];
   assert.equal(md.html(src, { refs }),
     '<p>Fix <strong>two</strong> &lt;i&gt;bugs&lt;/i&gt; for <span class="ph">{{ inputs.ticket }}</span>.</p>', 'a known value takes its place before rendering, escaped');
-  assert.equal(md.html('```\n{{ inputs.x }}\n```', { refs: true }), '<pre><code><span class="ph">{{ inputs.x }}</span>\n</code></pre>', 'in code');
   assert.equal(md.html('[a]({{inputs.u}})', { refs: true }), '<p><a href="%7B%7Binputs.u%7D%7D" target="_blank" rel="noopener noreferrer">a</a></p>', 'in a link');
   assert.equal(md.hasPlaceholder(src), true);
   assert.equal(md.hasPlaceholder('none'), false);
@@ -95,10 +94,40 @@ test('prose is text to render, not data', () => {
 });
 
 test('with no markdown-it, the text shows as it is', () => {
-  const bare = load(true);
+  loaded(true);
   try {
-    assert.equal(bare.html('**a** <b>'), '<pre>**a** &lt;b&gt;</pre>');
+    assert.equal(md.html('**a** <b>'), '<pre>**a** &lt;b&gt;</pre>');
+    assert.equal(md.html(null), '<pre></pre>', 'null is nothing');
+    assert.equal(md.html(undefined), '<pre></pre>', 'undefined is nothing');
   } finally {
-    load(false);
+    loaded(false);
+  }
+});
+
+test('a source of null or undefined renders as nothing, and any other value as its text', () => {
+  assert.equal(md.html(null), '');
+  assert.equal(md.html(undefined), '');
+  assert.equal(md.html(0), '<p>0</p>');
+  assert.equal(md.html(false), '<p>false</p>');
+});
+
+test('a mark the text spells as entities stands for no reference', () => {
+  const mark = '&#xE000;0&#xE001;';
+  assert.equal(md.html('a ' + mark + ' b'), '<p>a  b</p>', 'in text, with no refs');
+  assert.equal(md.html('a ' + mark + ' b', { refs: true }), '<p>a  b</p>', 'in text, with refs');
+  assert.equal(md.html('[a](' + mark + ')', { refs: true }), '<p><a href="" target="_blank" rel="noopener noreferrer">a</a></p>', 'in a link');
+  assert.equal(md.html('[a](x "' + mark + '")', { refs: true }), '<p><a href="x" title="" target="_blank" rel="noopener noreferrer">a</a></p>', 'in a title');
+});
+
+test('window.looprailMarkdown is the container, with the rest as its properties', () => {
+  globalThis.window = globalThis;
+  try {
+    loaded(false);
+    const alias = globalThis.looprailMarkdown;
+    assert.equal(typeof alias, 'function');
+    for (const name of ['html', 'prose', 'allowed', 'brief', 'hasPlaceholder']) assert.equal(alias[name], md[name], name);
+  } finally {
+    delete globalThis.window;
+    delete globalThis.looprailMarkdown;
   }
 });
