@@ -2,9 +2,11 @@ package mcpserver
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 
@@ -27,7 +29,8 @@ const (
 
 // Server is looprail's MCP server: the SDK's server, with the Tasks and App
 // UI layers on each connection whose client declares them. A client that
-// declares neither sees only the SDK's server.
+// declares neither sees only the SDK's server, and a notifications/message
+// when a run needs a person or fails.
 type Server struct {
 	*mcp.Server
 	h *handlers
@@ -80,6 +83,9 @@ type extConn struct {
 	// oldProtocol is set for a client that asked for a protocol version
 	// from before structured content, 2025-06-18.
 	oldProtocol bool
+	// logLevel is the level the client last set with logging/setLevel, or
+	// empty while it has set none.
+	logLevel string
 	// extend holds the calls whose answer the layers add to, by method.
 	extend map[jsonrpc.ID]string
 	// calls cancels each call a layer is answering, by its id, when the
@@ -137,9 +143,13 @@ func (c *extConn) take(req *jsonrpc.Request) bool {
 		if !tasks {
 			return false
 		}
-		c.watchTasks()
+		c.watchRuns()
 		c.answer(req, c.taskCall)
 		return true
+	case "logging/setLevel":
+		// The SDK still answers it.
+		c.setLevel(req.Params)
+		return false
 	case "resources/read":
 		if !ui || !strings.HasPrefix(uriOf(req.Params), appScheme) {
 			return false
@@ -159,6 +169,27 @@ const structuredSince = "2025-06-18"
 // declares the App UI extension. It must be called with c.mu held.
 func (c *extConn) plain() bool {
 	return c.oldProtocol || c.textOnly && !c.ui
+}
+
+// setLevel notes the level logging/setLevel's params set, when it is one
+// of the MCP log levels.
+func (c *extConn) setLevel(params json.RawMessage) {
+	var p struct {
+		Level string `json:"level"`
+	}
+	if json.Unmarshal(params, &p) != nil || !slices.Contains(logLevels, p.Level) {
+		return
+	}
+	c.mu.Lock()
+	c.logLevel = p.Level
+	c.mu.Unlock()
+}
+
+// logs says the client gets a log message at level: one it set with
+// logging/setLevel or above, or warning and above while it has set none.
+// It must be called with c.mu held.
+func (c *extConn) logs(level string) bool {
+	return level != "" && slices.Index(logLevels, level) >= slices.Index(logLevels, cmp.Or(c.logLevel, defaultLogLevel))
 }
 
 // protocolOf is the protocol version initialize's params ask for.
@@ -324,8 +355,8 @@ func (c *extConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 	// record the session's counts, before this call is in them.
 	c.usage.answered(resp)
 	err := c.Connection.Write(ctx, msg)
-	if tasks && (method == "initialize" || method == "server/discover") {
-		c.watchTasks()
+	if method == "initialize" || method == "server/discover" {
+		c.watchRuns()
 	}
 	return err
 }

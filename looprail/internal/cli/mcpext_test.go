@@ -650,3 +650,91 @@ func TestMCPTasksNotifyTheStatesOfARunAnotherProcessRuns(t *testing.T) {
 		t.Errorf("notified %v", got)
 	}
 }
+
+// logs are the notifications/message the server sent.
+func (c *rawMCP) logs() []rawLog {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []rawLog
+	for _, n := range c.notes {
+		var l rawLog
+		if n.Method == "notifications/message" && json.Unmarshal(n.Params, &l) == nil {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+type rawLog struct {
+	Level, Logger string
+	Data          any
+}
+
+// waitState waits until get_looprail_status reports run id in state.
+func (c *rawMCP) waitState(id string, state supervisor.State) {
+	c.t.Helper()
+	waitfor.WaitFor(c.t, fmt.Sprintf("run %s to be %s", id, state), func() bool {
+		var st supervisor.Status
+		c.tool("get_looprail_status", map[string]any{"run_id": id, "wait_seconds": 0}, &st)
+		return st.State == state
+	})
+}
+
+// A client without the Tasks extension gets a log message when a run needs
+// a person or fails, at or above the level it set, warning by default. One
+// with the extension gets only notifications/tasks/status.
+func TestMCPRunLogsForAClientWithoutTasks(t *testing.T) {
+	for _, tc := range []struct {
+		name, caps, level string
+		want              []string
+	}{
+		{"no level set", `{}`, "", []string{"warning", "error"}},
+		{"debug", `{}`, "debug", []string{"warning", "error"}},
+		{"error", `{}`, "error", []string{"error"}},
+		{"tasks", `{"tasks":{}}`, "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			project := t.TempDir()
+			writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
+			writeProjectLooprail(t, project, "boom.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"boom\"\n[[step.boom]]\nkind = \"shell\"\ndescription = \"Runs boom.\"\nrun = [\"false\"]\n")
+			c, _ := startRawMCP(t, project, tc.caps)
+			if tc.level != "" {
+				c.ok("logging/setLevel", `{"level":"`+tc.level+`"}`, nil)
+			}
+			var ask, boom supervisor.Status
+			c.tool("start_looprail", map[string]any{"file": ".agents/looprails/ask.toml"}, &ask)
+			c.waitState(ask.ID, supervisor.NeedsInput)
+			c.tool("provide_looprail_input", map[string]any{"run_id": ask.ID, "text": "yes"}, nil)
+			c.waitState(ask.ID, supervisor.Passed)
+			c.tool("start_looprail", map[string]any{"file": ".agents/looprails/boom.toml", "unattended": true}, &boom)
+			c.waitState(boom.ID, supervisor.Failed)
+			// The server notifies the changes in order, so once it notified
+			// the failed run, it has dealt with every change before it.
+			if tc.want == nil {
+				c.waitStatus(boom.ID, "failed")
+			} else {
+				waitfor.WaitFor(t, "the failed run's log message", func() bool {
+					logs := c.logs()
+					return len(logs) > 0 && strings.Contains(fmt.Sprint(logs[len(logs)-1].Data), boom.ID)
+				})
+			}
+			logs := c.logs()
+			var levels []string
+			for _, l := range logs {
+				levels = append(levels, l.Level)
+				data, _ := l.Data.(string)
+				id, next := boom.ID, "resume_looprail"
+				if l.Level == "warning" {
+					id, next = ask.ID, "provide_looprail_input"
+				}
+				if l.Logger != mcpserver.RunLogger || !strings.HasPrefix(data, "run "+id+": ") || !strings.Contains(data, next) {
+					t.Errorf("log message %+v", l)
+				}
+			}
+			if !slices.Equal(levels, tc.want) {
+				t.Errorf("log levels %v, want %v: %+v", levels, tc.want, logs)
+			}
+		})
+	}
+}

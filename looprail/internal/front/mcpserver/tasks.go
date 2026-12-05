@@ -95,9 +95,11 @@ func taskMessage(st supervisor.Status, state supervisor.State) string {
 	return string(state)
 }
 
-// watchTasks sends notifications/tasks/status for each state a run
-// enters, from now until the connection closes.
-func (c *extConn) watchTasks() {
+// watchRuns follows each state a run enters, from now until the
+// connection closes. A client with the Tasks extension gets
+// notifications/tasks/status for each; any other client gets a
+// notifications/message when a run needs a person or fails.
+func (c *extConn) watchRuns() {
 	c.watch.Do(func() {
 		sup := c.h.o.Supervisor
 		_, seq, wake := sup.Changes(0)
@@ -111,17 +113,62 @@ func (c *extConn) watchTasks() {
 				var changes []supervisor.Change
 				changes, seq, wake = sup.Changes(seq)
 				for _, ch := range changes {
+					c.mu.Lock()
+					tasks := c.tasks
+					logs := c.logs(runLogLevel(ch.State))
+					c.mu.Unlock()
+					if !tasks && !logs {
+						continue
+					}
 					d, err := sup.Detail(ch.Run, 0)
 					if err != nil {
 						continue
 					}
-					if c.notify("notifications/tasks/status", taskOf(d, ch.State, ch.At)) != nil {
+					method, params := "notifications/tasks/status", any(taskOf(d, ch.State, ch.At))
+					if !tasks {
+						method, params = "notifications/message", runLog(d, ch.State)
+					}
+					if c.notify(method, params) != nil {
 						return
 					}
 				}
 			}
 		}()
 	})
+}
+
+// RunLogger is the logger of the notifications/message a client without
+// the Tasks extension gets about a run.
+const RunLogger = "looprail.run"
+
+// logLevels are the MCP log levels, lowest first.
+var logLevels = []string{"debug", "info", "notice", "warning", "error", "critical", "alert", "emergency"}
+
+// defaultLogLevel is the lowest level a client gets before it sends
+// logging/setLevel.
+const defaultLogLevel = "warning"
+
+// runLogLevel is the level of the log message about a run entering state:
+// warning when it needs a person, error when it failed or was
+// interrupted, and none for any other state.
+func runLogLevel(state supervisor.State) string {
+	switch TaskStatus(state) {
+	case "input_required":
+		return "warning"
+	case "failed":
+		return "error"
+	}
+	return ""
+}
+
+// runLog is the log message about a run entering state, which names the
+// run and the tool that goes on with it.
+func runLog(d supervisor.Detail, state supervisor.State) map[string]any {
+	data := "run " + d.ID + ": " + taskMessage(d.Status, state)
+	if state == supervisor.Failed && d.Resumable {
+		data += "; resume_looprail continues it"
+	}
+	return map[string]any{"level": runLogLevel(state), "logger": RunLogger, "data": data}
 }
 
 func (c *extConn) taskCall(ctx context.Context, method string, params json.RawMessage) (any, error) {

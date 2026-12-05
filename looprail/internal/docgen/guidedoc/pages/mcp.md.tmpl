@@ -140,6 +140,27 @@ The requests and notifications of tasks:
 
 A run still starts with `start_looprail` or a looprail's tool and is answered with `provide_looprail_input`. The server does not take task-augmented `tools/call`.
 
+### Log messages without tasks
+
+A client that does not declare tasks gets an MCP log message, `notifications/message`, for each state a run enters that needs a person or is a failure. The server declares `logging`, and the SDK answers `logging/setLevel`.
+
+| Run state | Level |
+| --- | --- |
+| `awaiting_inputs`, `needs_input` | `warning` |
+| `failed`, `interrupted` | `error` |
+| any other | no message |
+
+- `logger` is `looprail.run`. `data` is a string, `run <run_id>: ` and the task's `statusMessage`, which names the pending requests and `provide_looprail_input`, or how to resume. A failed run that `resume_looprail` can continue adds `; resume_looprail continues it`.
+- Until the client sends `logging/setLevel`, the server sends `warning` and above, as the MCP spec allows. After it, the server sends the level the client set and above.
+- A client that declares tasks gets `notifications/tasks/status` alone. For a foreign run, a message comes once the server has seen the run, as for tasks.
+
+Not every client shows these messages, so they do not always reach a person. [Notifications](../../guide/notifications.md) reach the person outside the client.
+
+| Client | Shows `notifications/message` | Sends `logging/setLevel` |
+| --- | --- | --- |
+| Claude Code 2.1.332 | No, at any level: not on screen, in the transcript, in stream-json or in its debug log. It shows `notifications/progress` under a running tool call. | No |
+| Codex | Not tested | Not tested |
+
 ### Apps
 
 A client that declares the extension `io.modelcontextprotocol/ui` (MCP Apps) gets two more resources beside the text ones. They are HTML apps of MIME type `text/html;profile=mcp-app`:

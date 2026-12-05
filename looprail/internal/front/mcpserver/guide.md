@@ -105,6 +105,20 @@ Once a session, when a newer looprail release is out, `update` says so, with the
 
 A client that sends a `progressToken` with `get_looprail_status` or `start_looprail` gets `notifications/progress` while the call waits. They come on each change and every few seconds, with the steps finished out of all the steps. Their message names the running steps with their model and elapsed time, such as `review running (claude-agent-acp sonnet) 2m10s`, and they stop when the call answers.
 
+A client that does not declare the Tasks extension gets a log message, `notifications/message` with the logger `looprail.run`, each time a run needs a person or fails. Its level is `warning` when the run needs a person, and `error` when it failed or was interrupted. Its data is `run <run_id>: ` and what the run waits for or why it stopped, with the tool to call next: `provide_looprail_input` or `resume_looprail`.
+
+- Until the client sends `logging/setLevel`, the server sends `warning` and above. After that, it sends what the level the client set lets through.
+- A client that declares the Tasks extension gets `notifications/tasks/status` instead, never both.
+
+Not every client shows these messages:
+
+| Client | Shows the log message | Sends `logging/setLevel` |
+| --- | --- | --- |
+| Claude Code 2.1.332 | No, at any level, on screen, in its transcript or in its stream-json output. It shows `notifications/progress` under a running tool call. | No |
+| Codex | Not tested | Not tested |
+
+So the server does not always tell you, and Claude Code never does: follow the run with `get_looprail_status`. The run's notify command and desktop notifications reach the user outside the client.
+
 A failed run's last output says why it failed, and a cancelled or interrupted run keeps its checkpoint.
 
 A step whose harness hit a usage or rate limit fails with the outcome `limited`, and the status lists it in `limited`. That is not a crash: wait for the limit to reset, then resume the run.

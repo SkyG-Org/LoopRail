@@ -3,6 +3,8 @@ package mcpserver
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 )
 
 // Only a top-level structuredContent makes an answer a status answer, which
@@ -45,6 +47,40 @@ func TestToolResultCarriesTheDataOnce(t *testing.T) {
 		}
 		if len(res.Content) != tc.blocks || (res.Structured != nil) != tc.structured || dataText != tc.dataText {
 			t.Errorf("%s: %s", tc.name, got)
+		}
+	}
+}
+
+// A client gets a run's log message at warning and above until it sends
+// logging/setLevel, then at the level it set and above. A level the MCP
+// spec does not name changes nothing.
+func TestRunLogsFollowTheLevelTheClientSet(t *testing.T) {
+	for _, tc := range []struct {
+		set            []string
+		warning, error bool
+	}{
+		{nil, true, true},
+		{[]string{"debug"}, true, true},
+		{[]string{"error"}, false, true},
+		{[]string{"critical"}, false, false},
+		{[]string{"critical", "loud"}, false, false},
+		{[]string{"critical", "warning"}, true, true},
+	} {
+		c := &extConn{}
+		for _, level := range tc.set {
+			c.setLevel(json.RawMessage(`{"level":"` + level + `"}`))
+		}
+		if c.logs("warning") != tc.warning || c.logs("error") != tc.error || c.logs("") {
+			t.Errorf("after setLevel %v: warning %v, error %v, none %v", tc.set, c.logs("warning"), c.logs("error"), c.logs(""))
+		}
+	}
+	for state, want := range map[supervisor.State]string{
+		supervisor.AwaitingInputs: "warning", supervisor.NeedsInput: "warning",
+		supervisor.Failed: "error", supervisor.Interrupted: "error",
+		supervisor.Running: "", supervisor.Passed: "", supervisor.Cancelled: "",
+	} {
+		if got := runLogLevel(state); got != want {
+			t.Errorf("%s logs at %q, want %q", state, got, want)
 		}
 	}
 }
