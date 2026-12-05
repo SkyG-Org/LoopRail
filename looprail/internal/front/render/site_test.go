@@ -390,7 +390,7 @@ func TestSiteScriptsTypeCheck(t *testing.T) {
 	if err := os.WriteFile(own, []byte(scripts[len(scripts)-1][1]), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	files := []string{"testdata/globals.d.ts", "assets/js/kit.js", own, "testdata/site.js"}
+	files := append(declarations(t), "assets/js/kit.js", own, "testdata/site.js")
 	if out, err := typeCheck(tsc, files); err != nil {
 		t.Fatalf("tsc on the page's script: %v\n%s", err, out)
 	}
