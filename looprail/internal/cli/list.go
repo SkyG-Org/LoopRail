@@ -29,12 +29,17 @@ func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, s
 		fmt.Fprintln(stderr, "looprail: list takes no arguments: looprail list [--json] [--dir d] [--global]")
 		return 2
 	}
+	project, err := env.abs(*dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
 	home, err := env.home()
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	res, err := catalog.List(*dir, home, *global)
+	res, err := catalog.List(project, home, *global)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -48,15 +53,16 @@ func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, s
 		res.WriteText(stdout)
 		return 0
 	}
-	return browseLooprails(ctx, *dir, home, *global, in, out, stderr)
+	return browseLooprails(ctx, project, home, *global, env.get("NO_COLOR") == "", in, out, stderr)
 }
 
 // browseLooprails shows the looprails on screen until a person quits, or
 // starts a run that takes the terminal. A run started detached, and a file
-// edited, come back to the list.
-func browseLooprails(ctx context.Context, project, home string, global bool, in, out *os.File, stderr io.Writer) int {
+// edited, come back to the list. project is the project's absolute path,
+// and color says whether to color the table.
+func browseLooprails(ctx context.Context, project, home string, global, color bool, in, out *os.File, stderr io.Writer) int {
 	load := func() ([]listEntry, []catalog.Clash, error) { return loadLooprails(project, home, global) }
-	v := newListView(project, home, global, os.Getenv("NO_COLOR") == "", load)
+	v := newListView(project, home, global, color, load)
 	for {
 		final, err := tea.NewProgram(v, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
 		if err != nil {

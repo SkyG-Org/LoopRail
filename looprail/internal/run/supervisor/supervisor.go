@@ -99,8 +99,9 @@ type Config struct {
 	// rundir.RunsDir gives for Scope from this process's environment.
 	Runs string
 	// Env is the environment each child starts with, before the variables
-	// the supervisor adds, and the one the Nix shell is looked up in. Nil is
-	// this process's.
+	// the supervisor adds, the one the Nix shell is looked up in, and the
+	// one a run's notifications are resolved in, with the config file under
+	// its HOME. Nil is this process's.
 	Env []string
 }
 
@@ -329,7 +330,7 @@ func (s *Supervisor) projectOf(st rundir.State) (string, bool) {
 	if st.Project == "" {
 		return s.cfg.Cwd, true
 	}
-	if rundir.SharedRunsDir() != "" && s.cfg.Scope == s.cfg.Cwd && spec.Resolved(st.Project) != spec.Resolved(s.cfg.Cwd) {
+	if s.cfg.Scope == s.cfg.Cwd && spec.Resolved(st.Project) != spec.Resolved(s.cfg.Cwd) {
 		return "", false
 	}
 	if info, err := os.Stat(st.Project); err != nil || !info.IsDir() {
@@ -1177,10 +1178,10 @@ func (r *run) detail() Detail {
 // notifySettings are the notifications of r's run, resolved as run resolves
 // them with no flag: a run the MCP server starts notifies as one a person
 // starts, and says it was started with --std, as the server drives it over
-// the event stream. Its notify command is the server's, from its environment
-// or the config file, and never a tool call's.
+// the event stream. Its notify command is the server's, from Env or the
+// config file under Env's home, and never a tool call's.
 func (s *Supervisor) notifySettings(r *run) notify.Settings {
-	res, err := notify.Resolve(notify.Flags{})
+	res, err := notify.ResolveIn(notify.Flags{}, s.cfg.Env)
 	if err != nil {
 		s.logf("run %s: no notifications: %v", r.id, err)
 		return notify.Settings{}

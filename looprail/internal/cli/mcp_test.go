@@ -22,6 +22,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
@@ -67,13 +68,17 @@ type mcpHarness struct {
 	stdout *lockedBuffer
 }
 
-// homeEnviron is this process's environment with a home of the test's own
-// and the variables kv, KEY=value, so the test's servers, runs and kind
-// limits share nothing with another test's, and the test can run in
-// parallel.
+// homeEnviron is this process's environment with a home of the test's own,
+// none of the notify variables, and the variables kv, KEY=value, so the
+// test's servers, runs, kind limits and notifications share nothing with
+// another test's or the person's, and the test can run in parallel.
 func homeEnviron(t *testing.T, kv ...string) environ {
 	t.Helper()
 	env := processEnviron()
+	env.vars = slices.DeleteFunc(env.vars, func(v string) bool {
+		k, _, _ := strings.Cut(v, "=")
+		return k == "HOME" || k == notify.EnvNotify || k == notify.EnvNotifyCommand || k == notify.EnvTestSink
+	})
 	env.vars = slices.Concat(env.vars, []string{"HOME=" + t.TempDir()}, kv)
 	return env
 }
