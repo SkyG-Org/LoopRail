@@ -736,11 +736,11 @@ func TestEveryToolResultFitsTheCap(t *testing.T) {
 }
 
 // TestAListStopsAtThePageCapAndSaysHowToGetTheRest pages through each long
-// list of the large fixture: a page stops at the cap and says how to get
-// the rest, and following it returns every item exactly once.
+// list of the paging fixture: a page stops at the cap and says how to get
+// the rest, and following it returns every item exactly once. Each list
+// runs in parallel on its own fixture, since every call adds a line to the
+// turn's tools.jsonl.
 func TestAListStopsAtThePageCapAndSaysHowToGetTheRest(t *testing.T) {
-	f := newLargeFixture(t)
-	c := connect(t, f.runDir)
 	type page struct {
 		Total  int             `json:"total"`
 		Steps  int             `json:"total_steps"`
@@ -773,82 +773,105 @@ func TestAListStopsAtThePageCapAndSaysHowToGetTheRest(t *testing.T) {
 		return out
 	}
 	for _, tc := range []struct {
-		name string
-		args map[string]any
+		test, name string
+		args       map[string]any
+		// values is set for a list of values, one of which must be past
+		// maxValueBytes, so the list still checks that a value is cut.
+		values bool
 	}{
-		{"run.outputs", map[string]any{"step": bigStep}}, {"run.outputs", map[string]any{"step": eachStep}},
-		{"run.inputs", map[string]any{}}, {"run.status", map[string]any{}}, {"notes.read", map[string]any{}},
-		{"repo.list", map[string]any{"path": manyDir}},
+		{"outputs", "run.outputs", map[string]any{"step": bigStep}, true},
+		{"entries", "run.outputs", map[string]any{"step": eachStep}, true},
+		{"inputs", "run.inputs", map[string]any{}, true},
+		{"status", "run.status", map[string]any{}, false},
+		{"notes", "notes.read", map[string]any{}, false},
+		{"files", "repo.list", map[string]any{"path": manyDir}, false},
 	} {
-		seen := map[string]int{}
-		total, pages := 0, 0
-		for offset := 0; ; {
-			args := maps.Clone(tc.args)
-			args["offset"] = offset
-			var p page
-			c.call(tc.name, args, &p)
-			pages++
-			total = max(p.Total, p.Steps)
-			if pages == 1 && (p.Next == 0 || p.More == "" || p.Next >= defaultItems) {
-				t.Errorf("%s %v: the first page did not stop at the cap: next %d, more %q", tc.name, tc.args, p.Next, p.More)
+		t.Run(tc.test, func(t *testing.T) {
+			t.Parallel()
+			c := connect(t, newPagingFixture(t).runDir)
+			seen := map[string]int{}
+			total, pages, cut := 0, 0, false
+			for offset := 0; ; {
+				args := maps.Clone(tc.args)
+				args["offset"] = offset
+				var p page
+				c.call(tc.name, args, &p)
+				pages++
+				total = max(p.Total, p.Steps)
+				if pages == 1 && (p.Next == 0 || p.More == "" || p.Next >= defaultItems) {
+					t.Errorf("%s %v: the first page did not stop at the cap: next %d, more %q", tc.name, tc.args, p.Next, p.More)
+				}
+				if _, ok := p.Op["notes"]; ok {
+					t.Errorf("run.status holds the operator's notes")
+				}
+				for _, v := range p.Values {
+					if s, ok := v.Value.(string); ok && strings.Contains(s, "… (cut: ") {
+						cut = true
+					}
+				}
+				for _, k := range keys(p) {
+					seen[k]++
+				}
+				if p.Next == 0 {
+					break
+				}
+				if !strings.Contains(p.More, "offset = "+strconv.Itoa(p.Next)) {
+					t.Errorf("%s: more %q, next %d", tc.name, p.More, p.Next)
+				}
+				offset = p.Next
 			}
-			if _, ok := p.Op["notes"]; ok {
-				t.Errorf("run.status holds the operator's notes")
+			if tc.values && !cut {
+				t.Errorf("%s %v: no value is past %d bytes, so none was cut", tc.name, tc.args, maxValueBytes)
 			}
-			for _, k := range keys(p) {
-				seen[k]++
+			if tc.name == "notes.read" {
+				// Notes are told apart by their place, which restarts each page.
+				return
 			}
-			if p.Next == 0 {
-				break
+			if len(seen) != total {
+				t.Errorf("%s %v: %d items of %d in %d pages", tc.name, tc.args, len(seen), total, pages)
 			}
-			if !strings.Contains(p.More, "offset = "+strconv.Itoa(p.Next)) {
-				t.Errorf("%s: more %q, next %d", tc.name, p.More, p.Next)
+			for k, n := range seen {
+				if n != 1 {
+					t.Errorf("%s: %s %d times", tc.name, k, n)
+				}
 			}
-			offset = p.Next
-		}
-		if tc.name == "notes.read" {
-			// Notes are told apart by their place, which restarts each page.
-			continue
-		}
-		if len(seen) != total {
-			t.Errorf("%s %v: %d items of %d in %d pages", tc.name, tc.args, len(seen), total, pages)
-		}
-		for k, n := range seen {
-			if n != 1 {
-				t.Errorf("%s: %s %d times", tc.name, k, n)
-			}
-		}
+		})
 	}
 
-	all, err := logs.Search(f.runDir, logs.Query{}, logs.OnlyProducer(logs.RunProducer))
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]int{}
-	args := map[string]any{}
-	for pages := 1; ; pages++ {
-		var p eventsOut
-		c.call("run.events", args, &p)
-		if pages == 1 && (p.Older == "" || len(p.Events) >= defaultItems) {
-			t.Errorf("run.events: the first page did not stop at the cap: %d events, older %q", len(p.Events), p.Older)
+	t.Run("events", func(t *testing.T) {
+		t.Parallel()
+		f := newPagingFixture(t)
+		c := connect(t, f.runDir)
+		all, err := logs.Search(f.runDir, logs.Query{}, logs.OnlyProducer(logs.RunProducer))
+		if err != nil {
+			t.Fatal(err)
 		}
-		for _, e := range p.Events {
-			seen[e.ID]++
+		seen := map[string]int{}
+		args := map[string]any{}
+		for pages := 1; ; pages++ {
+			var p eventsOut
+			c.call("run.events", args, &p)
+			if pages == 1 && (p.Older == "" || len(p.Events) >= defaultItems) {
+				t.Errorf("run.events: the first page did not stop at the cap: %d events, older %q", len(p.Events), p.Older)
+			}
+			for _, e := range p.Events {
+				seen[e.ID]++
+			}
+			if p.Older == "" {
+				break
+			}
+			before, _, _ := strings.Cut(strings.TrimPrefix(p.Older, "call run_events with before = "), " ")
+			args = map[string]any{"before": before}
 		}
-		if p.Older == "" {
-			break
+		if len(seen) != len(all.Records) {
+			t.Errorf("run.events: %d events of %d", len(seen), len(all.Records))
 		}
-		before, _, _ := strings.Cut(strings.TrimPrefix(p.Older, "call run_events with before = "), " ")
-		args = map[string]any{"before": before}
-	}
-	if len(seen) != len(all.Records) {
-		t.Errorf("run.events: %d events of %d", len(seen), len(all.Records))
-	}
-	for id, n := range seen {
-		if n != 1 {
-			t.Errorf("run.events: %s %d times", id, n)
+		for id, n := range seen {
+			if n != 1 {
+				t.Errorf("run.events: %s %d times", id, n)
+			}
 		}
-	}
+	})
 }
 
 // TestTheBackstopCutsAResultPastTheCap serves a tool whose result is 200 KB
