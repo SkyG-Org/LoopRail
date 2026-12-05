@@ -1,11 +1,14 @@
-// The globals of kit.js and markdown.js, which every page carries, and of
-// the markdown-it they render through. The tests read every globals*.d.ts
+// The globals of kit and markdown, which every page carries: the aliases
+// window.LooprailKit and window.looprailMarkdown of looprail.kit and
+// looprail.markdown, in ../ts/common/, which the scripts still in
+// JavaScript call. kit.ts and markdown.ts assign each alias against its
+// type here, so the two cannot drift. The tests read every globals*.d.ts
 // with --checkJs, as globals.d.ts says.
 
 interface LooprailKit {
   mini(kind: string, size?: number): string;
   icon(kind: string): string;
-  defs(prefix?: string): string;
+  defs(prefix: string): string;
   esc(s: unknown): string;
   short(path: string | string[]): string;
   count(n: number): string;
@@ -32,7 +35,7 @@ interface LooprailSchema {
 }
 
 // LooprailMarkdownOptions are the opts of looprailMarkdown, as the header of
-// markdown.js gives them: cls adds classes to the container, shift moves the
+// markdown.ts gives them: cls adds classes to the container, shift moves the
 // headings down, and refs gives a reference's value as text, or undefined
 // when the run has none yet, or with true gives none.
 interface LooprailMarkdownOptions {
@@ -55,9 +58,6 @@ interface LooprailMarkdown {
 interface Window {
   LooprailKit: LooprailKit;
   looprailMarkdown: LooprailMarkdown;
-  // markdownit is the vendored markdown-it, which no declaration of its own
-  // comes with: the page loads it as a script, and markdown.js alone calls it.
-  markdownit: any;
 }
 
 declare var LooprailKit: LooprailKit;

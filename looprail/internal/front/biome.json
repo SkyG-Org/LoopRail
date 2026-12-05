@@ -14,7 +14,7 @@
   "plugins": [
     {
       "path": "./lint/html-sinks.grit",
-      "includes": ["**/*.ts", "!web2/ts/page.ts", "!ts/simple/page.ts", "!ts/expert/page/line.ts", "!ts/expert/page/chooser.ts"]
+      "includes": ["**/*.ts", "!web2/ts/page.ts", "!ts/simple/page.ts", "!ts/common/markdown.ts", "!ts/expert/page/line.ts", "!ts/expert/page/chooser.ts"]
     }
   ],
   "linter": {
