@@ -16,7 +16,7 @@ The `report` string is empty for `passed`, holds the first failure for `flaky` (
 What runs them:
 
 - The [Git hooks](#git-hooks) run the fast checks at each commit, and the rest with the affected tests at each push.
-- CI runs every check, the auto-fixes and the tests on `main`. Its `lint` job fails when `looprail-dev auto-fix all` changes a tracked file or leaves an untracked one. That also covers stale and missing generated files.
+- CI runs every check, the auto-fixes and the tests on `main`. It runs the tests only under `-race`, one job per Go package, and its `tests (-race)` job passes when every package passed, as [Tests](development.md#tests) says. Its `lint` job fails when `looprail-dev auto-fix all` changes a tracked file or leaves an untracked one. That also covers stale and missing generated files.
 - An agent runs only the checks and tests its change touches, and never all of them as a last pass unless its brief asks.
 
 Checks change nothing. To fix what they find (review the result yourself):
