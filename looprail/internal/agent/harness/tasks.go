@@ -266,24 +266,27 @@ func (s *Session) waitTasks(ctx context.Context) (*abandonment, error) {
 }
 
 // settle waits up to the grace for a background task to be reported, and
-// reports whether one was.
+// reports whether one was. Any task update applied counts, also one whose
+// task has already ended: a task can be reported, end and have its
+// autonomous turn end between the caller's look at the last message and
+// this wait, which leaves nothing live, and the caller looks again. An
+// update applied before that look may wake it once for nothing.
 func (s *Session) settle(ctx context.Context) (bool, error) {
+	if s.client.tasks.Busy() {
+		return true, nil
+	}
 	timer := time.NewTimer(s.grace())
 	defer timer.Stop()
-	for {
-		if s.client.tasks.Busy() {
-			return true, nil
+	select {
+	case <-s.client.applied:
+		return true, nil
+	case <-timer.C:
+		return s.client.tasks.Busy(), nil
+	case <-ctx.Done():
+		if cause := context.Cause(ctx); !errors.Is(cause, context.Canceled) {
+			return false, cause
 		}
-		select {
-		case <-s.client.applied:
-		case <-timer.C:
-			return s.client.tasks.Busy(), nil
-		case <-ctx.Done():
-			if cause := context.Cause(ctx); !errors.Is(cause, context.Canceled) {
-				return false, cause
-			}
-			return false, fmt.Errorf("waiting for background tasks: %w", ctx.Err())
-		}
+		return false, fmt.Errorf("waiting for background tasks: %w", ctx.Err())
 	}
 }
 
