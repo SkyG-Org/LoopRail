@@ -80,7 +80,7 @@ func wantExtension(t *testing.T, dir string, want map[string]string) {
 	}
 	for path, content := range files {
 		want[path] = "created extension pi"
-		if got := string(readBytes(t, path)); got != content {
+		if got := string(readBytes(t, path)); got != string(install.Stamped(path, []byte(content))) {
 			t.Errorf("%s differs from the embedded file", path)
 		}
 	}
@@ -242,15 +242,17 @@ func TestInstallProjectScope(t *testing.T) {
 		}
 	}
 	for _, skill := range []string{".claude/skills/looprail/SKILL.md", ".grok/skills/looprail/SKILL.md", ".agents/skills/looprail/SKILL.md"} {
-		if got := string(readBytes(t, p(skill))); got != install.Skill {
+		if got := string(readBytes(t, p(skill))); got != string(install.Stamped(skill, []byte(install.Skill))) {
 			t.Errorf("%s: %s", skill, got)
 		}
 	}
 	if !strings.Contains(strings.Join(r.Notes, "\n"), "goose has no project config file") {
 		t.Errorf("no note about goose: %v", r.Notes)
 	}
-	if got := tree(t, f.home); len(got) != 0 {
-		t.Errorf("project scope wrote into the home directory: %v", got)
+	for path := range tree(t, f.home) {
+		if path != filepath.Join(f.home, ".looprail/install/manifest.json") {
+			t.Errorf("project scope wrote %s into the home directory", path)
+		}
 	}
 }
 
@@ -796,7 +798,7 @@ func TestInstallPiKeepsExposureAndRewritesExtension(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(readBytes(t, index)) != string(embedded) {
+	if string(readBytes(t, index)) != string(install.Stamped(index, embedded)) {
 		t.Error("the edited extension file was not rewritten")
 	}
 }

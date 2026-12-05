@@ -200,8 +200,8 @@ var commandDetails = map[string]commandDetail{
 	},
 	"install": {
 		exits: []exitCode{
-			{0, "Every file was written or already right."},
-			{1, "A file could not be merged."},
+			{0, "Every file was written or already right; with --check, the install is current or there is none."},
+			{1, "A file could not be merged or removed; with --check, the install is outdated."},
 			{2, "The invocation was wrong."},
 		},
 		output: outputOf[install.Report],

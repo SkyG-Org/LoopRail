@@ -105,6 +105,7 @@ func dispatch(ctx context.Context, env environ, args []string, stdin io.Reader, 
 		return 2
 	}
 	ev.Command = args[0]
+	installNotice(env, args, stderr)
 	switch args[0] {
 	case "run":
 		return runCmd(ctx, args[1:], stdin, stdout, stderr)

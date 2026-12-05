@@ -109,6 +109,7 @@ var commandGroups = []commandGroup{
 			"Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.",
 			"At a terminal, without --json, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and checked once updated.",
 			"Says when a newer looprail release is out once the background update check knows, in its report and, at a terminal, once a day on stderr; it never fails doctor. --json adds latest and outdated.",
+			"Shows an install line for the global and the project install: current, outdated with how many files differ, or not installed, with the command that updates it; it never fails doctor.",
 		}},
 		{name: "migrate", args: "<looprail | folder>", summary: "Update a looprail of an older spec, and the looprails it runs", example: "looprail migrate --write .agents/looprails", details: []string{
 			"With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.",
@@ -129,11 +130,13 @@ var commandGroups = []commandGroup{
 		{name: "install", summary: "Add the skill and MCP server to your agents", example: "looprail install --global", details: []string{
 			"Registers looprail mcp for Claude Code, Codex, Grok, goose and pi, in the project or, with --global, in your home.",
 			"For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.",
-			"At a terminal, without --json, it says on stderr when a newer looprail release is out, at most once a day.",
+			"Each file carries a looprail-install marker with its checksum, or for JSON an entry in ~/.looprail/install/manifest.json. A marked file this build no longer writes is removed.",
+			"--check writes nothing: it lists the files that differ and exits 1 when the install is outdated. Every other command says so on stderr, once a day, at a terminal.",
+			"--auto-update on has those commands update an outdated global or project install instead, and updates it now; off, the default, stops that. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops the check.",
 		}},
 		{name: "mcp", summary: "Serve the MCP tools on stdin and stdout", example: "looprail mcp --kind-limit agent=4", details: []string{
 			"Each run is a child looprail run --std.",
-			"When a newer looprail release is out, the first start_looprail or get_looprail_status answer of a session says so in its update field.",
+			"When a newer looprail release is out, or the install is outdated, the first start_looprail or get_looprail_status answer of a session says so in its update field.",
 		}},
 		{name: "statusline", summary: "Print the active runs for Claude Code's status line", example: "looprail statusline", details: []string{
 			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs.",

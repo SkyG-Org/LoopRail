@@ -87,8 +87,9 @@ type Options struct {
 	TelemetryEvery time.Duration
 	// onTelemetryTick, when set, is called after each interval's record,
 	// so a test can wait for intervals to pass instead of sleeping.
-	// UpdateNotice is the line that says a newer looprail is out, empty when
-	// none is known; refresh asks it to check again in the background when
+	// UpdateNotice is the line that says a newer looprail is out, or that
+	// the install is outdated or was updated, empty when there is nothing
+	// to say; refresh asks it to check again in the background when
 	// its cache is stale. The first start or status answer of a session that
 	// gets a line shows it to the user. Nil shows none.
 	UpdateNotice    func(refresh bool) string

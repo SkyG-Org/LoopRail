@@ -208,7 +208,7 @@ A `decision-model` step runs on no harness: looprail calls the decision model's 
 - A step's line (`step <name>`) names the row it starts on, as a run picks it: the first in order that starts. A Claude row also shows its pinned version with its alias. Each row's result is on its own line under its agent's line, not one line per agent.
 - It warns of deprecated fields as `validate` does, and a warning never fails it. With no looprail, it reads the project's `.agents/looprails`.
 - Without `--json`, it can print the [telemetry notice](../reference/telemetry.md#the-first-run-notice) on stderr.
-- It says whether a newer looprail release is out once the [update check](looprail-install.md#knowing-a-newer-release-is-out) knows. That never fails it.
+- It says whether a newer looprail release is out once the [update check](looprail-install.md#knowing-a-newer-release-is-out) knows, and an [`install` line](looprail-install.md#keeping-the-install-current) says whether the global or the project install is outdated. Neither ever fails it.
 
 Without `--json`, doctor prints a checklist:
 
