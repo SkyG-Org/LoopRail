@@ -169,7 +169,7 @@ var commandDetails = map[string]commandDetail{
 		arguments: []argument{{name: "looprail", about: "The looprail whose harnesses and models to check. The harnesses on PATH when left out, which --set needs."}},
 		exits: []exitCode{
 			{0, "Every harness and model checked out."},
-			{1, "A harness or model failed."},
+			{1, "A harness or model failed, or the config file cannot be used."},
 			{2, "The invocation or the file was wrong."},
 		},
 		output: outputOf[doctorReport],

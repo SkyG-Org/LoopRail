@@ -161,7 +161,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	notifyFlags := &opts.notifyFlags
 	fs.BoolVar(&notifyFlags.Off, "no-notify", false, "send no notification for this run, to the desktop or the notify command")
 	fs.Var((*notifyList)(notifyFlags), "notify", "`events` the notifications this run sends, to the desktop and the notify command: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")
-	fs.Var((*notifyCommand)(notifyFlags), "notify-command", "`command` the command to run with sh -c for each notification, with the event as one JSON object on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and looprail notify command set, and an empty one runs none")
+	fs.Var((*notifyCommand)(notifyFlags), "notify-command", "`command` the command to run with sh -c for each notification, with the event as one JSON object on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and the config file's notify.command, and an empty one runs none")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
 	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
@@ -176,7 +176,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 		opts.limits[key] = n
 		return err
 	})
-	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home (repeatable)", func(s string) error {
+	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
 		kind, n, err := spec.ParseKindLimit(s)
 		opts.kinds[kind] = n
 		return err

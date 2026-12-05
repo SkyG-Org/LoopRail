@@ -39,7 +39,7 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	dir := fs.String("dir", ".", "`path` the project, where runs work")
 	global := fs.Bool("global", false, "use your home as the scope instead of the project")
 	kinds := map[string]int{}
-	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home (repeatable)", func(s string) error {
+	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
 		kind, n, err := spec.ParseKindLimit(s)
 		kinds[kind] = n
 		return err
