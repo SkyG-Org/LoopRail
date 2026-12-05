@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -156,7 +157,9 @@ func TestFollowShowsALiveRunAndLeavingLeavesItRunning(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		f, err := follow(t.Context(), dir, panes, "test", attach.Attach, teaIO(in, out)...)
+		f, err := follow(t.Context(), dir, panes, "test", func(ctx context.Context, dir string, front attach.Front) error {
+			return attach.Attach(ctx, dir, front)
+		}, teaIO(in, out)...)
 		done <- result{f, err}
 	}()
 	waitfor.WaitFor(t, "the running plan step", func() bool { return out.shows("running     plan") })

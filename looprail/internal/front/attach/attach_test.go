@@ -127,3 +127,22 @@ func TestAttachFollowsTheRunnerIntoTheRunFolder(t *testing.T) {
 		}
 	}
 }
+
+// TestReplayPollDefaultsTo500ms holds production to a replay that reads
+// the record every 500ms, whatever poll the tests hand ReplayPoll.
+func TestReplayPollDefaultsTo500ms(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		opts []Option
+		want time.Duration
+	}{
+		{"no option", nil, 500 * time.Millisecond},
+		{"zero", []Option{ReplayPoll(0)}, 500 * time.Millisecond},
+		{"negative", []Option{ReplayPoll(-time.Second)}, 500 * time.Millisecond},
+		{"set", []Option{ReplayPoll(5 * time.Millisecond)}, 5 * time.Millisecond},
+	} {
+		if got := optionsOf(c.opts).replayPoll; got != c.want {
+			t.Errorf("%s: replay poll %v, want %v", c.name, got, c.want)
+		}
+	}
+}

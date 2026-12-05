@@ -17,14 +17,14 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
-// watchPoll is what statusCmd hands the watcher. Nothing polls any more:
-// the run's events and records wake the watcher and the page.
-const watchPoll = time.Second
-
 func statusCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return statusWith(ctx, args, stdin, stdout, stderr, watchPoll, webHooks{})
+	return statusWith(ctx, args, stdin, stdout, stderr, 0, webHooks{})
 }
 
+// statusWith is status with poll, how often the watcher, the page or the
+// screen reads the record of a run folder with no events.jsonl again while
+// a process holds it, as attach.ReplayPoll says: zero keeps attach's 500ms.
+// The events of any other run wake them, so nothing else polls.
 func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, poll time.Duration, h webHooks) int {
 	fs := newFlags("status", stderr)
 	dir := fs.String("dir", "", "`path` the run folder, or the id of a run under the project")
@@ -53,7 +53,7 @@ func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		return 2
 	}
 	if *inWeb {
-		return statusWeb(ctx, found, *addr, stderr, h)
+		return statusWeb(ctx, found, *addr, stderr, poll, h)
 	}
 	if *watch {
 		f, ok := stdout.(*os.File)
@@ -61,7 +61,7 @@ func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		return w.run(ctx)
 	}
 	if in, out, ok := terminals(stdin, stdout); ok && !*asJSON {
-		return statusTUI(ctx, found, in, out, stderr, h.front)
+		return statusTUI(ctx, found, in, out, stderr, poll, h.front)
 	}
 	st, err := rundir.Read(found)
 	if err != nil {
