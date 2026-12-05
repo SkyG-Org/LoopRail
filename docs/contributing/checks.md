@@ -105,7 +105,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 - The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the run bar's Pause, Resume and Kill.
 - It covers the operator's note lines, trail and live work on a failure, and the failure bar and modal with its decision bar, keys and operator column. It also covers the shared modal shell (`TestLiveModal`), In and out (`TestLiveIO`), an editable fix, and Ask Operator and Self-reflect with their Stop.
 - Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
-- The simple page of `--web2` replays trimmed real runs and checks the Now strip, counts and time line at chosen points, and the page drawn whole on the server. In headless Chromium, its script posts the reply of each kind of request, shows what the server refuses, and swaps in a change. `TestTheScriptIsBuiltFromItsTypeScript` fails when `assets/page.js` is stale.
+- The simple page of `--web2` replays trimmed real runs and checks the Now strip, counts and time line at chosen points, and the page drawn whole on the server. In headless Chromium, its script posts the reply of each kind of request, shows what the server refuses, and swaps in a change.
 - Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as [Where code goes](development.md#where-code-goes) says.
 - `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says.
 
@@ -199,11 +199,12 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 ## Page module tests
 
-`TestPageModulesInNode` in `looprail/internal/front/render` runs `nodetest/*.test.js` with `node --test`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them, which the page loads as `window.looprail*` and Node as a CommonJS module. These are `live-notes-model.js` (what a note says, where the notes go for a width, the stored toggle), `line-fit.js` (when the Line draws its rows anew) and `live-trail-names.js` (how the trail's jump index names an item).
-They are also `live-loopback.js` (how the Line names an item and words a loop back) and `markdown.js` (how agent text and briefs render as Markdown).
+`TestPageModulesInNode` in `looprail/internal/front/render` runs `node --test` on every `*.test.js` under `looprail/internal/front/ts/` and `render/nodetest/`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them.
+The TypeScript modules are namespaces under the one `looprail` global, and the tests run each from its compiled script through `ts/load.js`; only the scripts still in JavaScript are CommonJS modules.
+These are `live-notes-model.js` (what a note says, where the notes go for a width, the stored toggle), `live-trail-names.js` (how the trail's jump index names an item), `live-loopback.js` (how the Line names an item and words a loop back) and `markdown.js` (how agent text and briefs render as Markdown). `line-fit` (when the Line draws its rows anew) is `ts/expert/page/line-fit.ts`, tested beside it.
 
 - A missing `node` skips the test, or fails it when `CI` is set.
-- A new pure script goes in the list of that test and in `pageScripts` or, when its name starts with `live`, is carried by the live page on its own.
+- A new pure TypeScript module's test needs no change to the test, and the page carries a script by its base name in `pageScripts` (or `stateScripts`, or `theme-head.js`), compiled or not. When its name starts with `live`, the live page carries it on its own.
 
 ## System One live tests
 

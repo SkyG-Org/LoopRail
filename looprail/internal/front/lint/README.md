@@ -26,4 +26,4 @@ A script whose HTML is safe for a reason the lint cannot see is an exception: `b
 
 | Script | Why its HTML is safe |
 | --- | --- |
-| `web2/ts/page.ts`, and `ts/simple/page.ts` once it moves there | It swaps in the parts of the page as the server rendered them, with Go's `html/template`, which escapes every value. It builds no HTML itself. |
+| `ts/simple/page.ts` | It swaps in the parts of the page as the server rendered them, with Go's `html/template`, which escapes every value. It builds no HTML itself. |
