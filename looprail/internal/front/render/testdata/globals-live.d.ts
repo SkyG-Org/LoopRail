@@ -460,7 +460,7 @@ interface LooprailDesignEvent {
 // LooprailReplyBody is what a post or a read answers with. Each answers
 // with some of these: error whenever it failed, gone once looprail stopped
 // serving the page, aborted once a signal stopped it, and the rest as the
-// header of live.js says for each call.
+// header of live.ts says for each call.
 interface LooprailReplyBody {
   ok?: boolean;
   error?: string;
