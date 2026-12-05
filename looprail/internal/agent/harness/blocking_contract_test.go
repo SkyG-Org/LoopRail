@@ -48,8 +48,9 @@ const (
 	blockingStubWait = "HARNESS_BLOCKING_STUB_WAIT"
 	blockingMarker   = "the answer looprail-blocked"
 	// blockingWait is longer than the 60 seconds a harness caps an MCP call
-	// at when it takes the MCP SDKs' default.
-	blockingWait = 3 * time.Minute
+	// at when it takes the MCP SDKs' default, with a margin over it. The long
+	// run covers the longer caps.
+	blockingWait = 75 * time.Second
 	// blockingMargin is what a turn may take beyond the tool's block.
 	blockingMargin = 5 * time.Minute
 	// blockingStart is what starting the harness and ending the turn take
