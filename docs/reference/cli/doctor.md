@@ -16,6 +16,7 @@ looprail doctor [flags] [looprail]
 - Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.
 - At a terminal, without `--json`, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate `--write`'s update, and checked once updated.
 - Says when a newer looprail release is out once the background update check knows, in its report and, at a terminal, once a day on stderr; it never fails doctor. `--json` adds latest and outdated.
+- Shows an install line for the global and the project install: current, outdated with how many files differ, or not installed, with the command that updates it; it never fails doctor.
 
 ## Arguments
 
