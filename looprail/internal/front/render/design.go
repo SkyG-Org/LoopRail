@@ -2,29 +2,50 @@ package render
 
 import (
 	"embed"
+	"errors"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
 	"strings"
 )
 
-// assetFiles are the template, styles and scripts of the page, in assets/,
-// and the scripts vendored as released, in assets/vendor/.
+// The page's TypeScript, in ../ts/expert/ and ../ts/common/, compiles to
+// assets/gen/, which Git does not track: run go generate ./... in looprail/
+// first. Until then the build fails with
+// "undefined: run_go_generate_in_looprail_first", so the compiler's own
+// message names the command. ts_gen.go declares it once the scripts are built.
 //
-//go:embed assets/page.html.tmpl assets/css/*.css assets/js/*.js assets/vendor/*.js
+//go:generate tsc -p ../ts/expert
+//go:generate go run ../ts/stamp ../ts assets/gen
+var _ = run_go_generate_in_looprail_first
+
+// assetFiles are the template, styles and scripts of the page, in assets/:
+// the scripts still in JavaScript in assets/js/, the compiled TypeScript in
+// assets/gen/, and the scripts vendored as released in assets/vendor/.
+//
+//go:embed assets
 var assetFiles embed.FS
+
+// builtDir is where tsc writes the page's compiled TypeScript.
+const builtDir = "assets/gen"
 
 // vendorScripts are the vendored scripts, which the page carries first:
 // markdown.js wraps markdown-it.
 var vendorScripts = []string{"markdown-it.min.js"}
 
-// pageStyles and pageScripts are the order the page carries them in. Kit draws
-// the step kinds the other scripts use and starts them, design.js holds the
-// steps the Line view draws, and page.js comes last, so the views it routes
-// to are ready when it routes the first time. A file whose
-// name starts with live is a live asset instead, carried by the live page,
+// pageStyles and pageScripts are the order the page carries them in. The
+// shared modules of ../ts/common/ come first, so every script can use them.
+// Kit draws the step kinds the other scripts use and starts them, design.js
+// holds the steps the Line view draws, and page.js comes last, so the views
+// it routes to are ready when it routes the first time. A file whose name
+// starts with live is a live asset instead, carried by the live page,
 // live.css and live.js first, then the rest by name, and by no other but
-// the ones stateStyles and stateScripts name.
+// the ones stateStyles and stateScripts name. A script is named by its base
+// name, whether it is compiled TypeScript or still JavaScript.
 var (
 	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css"}
-	pageScripts = []string{"kit.js", "markdown.js", "theme.js", "design.js", "line-fit.js", "line.js", "chooser.js", "page.js"}
+	pageScripts = []string{"escape.js", "format.js", "kit.js", "markdown.js", "theme.js", "design.js", "line-fit.js", "line.js", "chooser.js", "page.js"}
 )
 
 // stateStyles and stateScripts are what a page looprail render wrote
@@ -57,45 +78,99 @@ var pageAssets = loadAssets()
 
 func loadAssets() assets {
 	read := func(name string) string {
-		b, err := assetFiles.ReadFile("assets/" + name)
+		b, err := assetFiles.ReadFile(name)
 		if err != nil {
 			panic(err)
 		}
 		return string(b)
 	}
-	join := func(dir string, names []string) string {
-		parts := make([]string, len(names))
-		for i, name := range names {
-			parts[i] = read(dir + "/" + name)
+	join := func(paths []string) string {
+		parts := make([]string, len(paths))
+		for i, p := range paths {
+			parts[i] = read(p)
 		}
 		return strings.Join(parts, "\n")
 	}
-	return assets{
-		Template: read("page.html.tmpl"),
-		CSS:      join("css", pageStyles),
-		JS:       join("vendor", vendorScripts) + "\n" + join("js", pageScripts),
-		ThemeJS:  read("js/theme-head.js"),
-		LiveCSS:  join("css", liveNames("css", "live.css")),
-		LiveJS:   runIconsJS + join("js", liveNames("js", "live.js")),
-		StateCSS: join("css", stateStyles),
-		StateJS:  join("js", stateScripts),
+	in := func(dir string, names []string) []string {
+		paths := make([]string, len(names))
+		for i, name := range names {
+			paths[i] = "assets/" + dir + "/" + name
+		}
+		return paths
 	}
-}
-
-// liveNames are the live assets of assets/dir, first and then the others by
-// name.
-func liveNames(dir, first string) []string {
-	files, err := assetFiles.ReadDir("assets/" + dir)
+	scripts := scriptPaths()
+	js := func(names []string) []string {
+		paths := make([]string, len(names))
+		for i, name := range names {
+			p, ok := scripts[name]
+			if !ok {
+				panic("render: the page's script " + name + " is in neither " + builtDir + " nor assets/js: run go generate ./... in looprail/")
+			}
+			paths[i] = p
+		}
+		return paths
+	}
+	css, err := fs.ReadDir(assetFiles, "assets/css")
 	if err != nil {
 		panic(err)
 	}
-	names := []string{first}
-	for _, f := range files {
-		if name := f.Name(); isLive(name) && name != first {
-			names = append(names, name)
+	var styles []string
+	for _, f := range css {
+		styles = append(styles, f.Name())
+	}
+	return assets{
+		Template: read("assets/page.html.tmpl"),
+		CSS:      join(in("css", pageStyles)),
+		JS:       join(in("vendor", vendorScripts)) + "\n" + join(js(pageScripts)),
+		ThemeJS:  read(js([]string{"theme-head.js"})[0]),
+		LiveCSS:  join(in("css", liveNames(styles, "live.css"))),
+		LiveJS:   runIconsJS + join(js(liveNames(slices.Collect(maps.Keys(scripts)), "live.js"))),
+		StateCSS: join(in("css", stateStyles)),
+		StateJS:  join(js(stateScripts)),
+	}
+}
+
+// scriptPaths maps the base name of each of the page's scripts to its path:
+// the compiled TypeScript of builtDir, at any depth, then what is still
+// JavaScript in assets/js. Two compiled scripts of one base name panic.
+func scriptPaths() map[string]string {
+	paths := map[string]string{}
+	err := fs.WalkDir(assetFiles, builtDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || path.Ext(p) != ".js" {
+			return err
+		}
+		name := path.Base(p)
+		if other, ok := paths[name]; ok {
+			panic("render: " + p + " and " + other + " share a base name")
+		}
+		paths[name] = p
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		panic(err)
+	}
+	hand, err := fs.Glob(assetFiles, "assets/js/*.js")
+	if err != nil {
+		panic(err)
+	}
+	for _, p := range hand {
+		if name := path.Base(p); paths[name] == "" {
+			paths[name] = p
 		}
 	}
-	return names
+	return paths
+}
+
+// liveNames are the live names of names, first and then the others sorted.
+func liveNames(names []string, first string) []string {
+	var rest []string
+	for _, name := range names {
+		if isLive(name) && name != first {
+			rest = append(rest, name)
+		}
+	}
+	slices.Sort(rest)
+	return append([]string{first}, rest...)
 }
 
 func isLive(name string) bool { return strings.HasPrefix(name, "live") }

@@ -44,11 +44,14 @@ export def "main gen" [
     { name: "spec", run: { cd (go-dir); ^go run $generator } }
     { name: "pages", run: { cd (go-dir); ^go run $generator -pages } }
   ]
+  # The generator builds the pages, whose compiled TypeScript go generate
+  # writes first.
+  let ts = { name: "go generate", run: { go-generate (root) } }
   let chosen = match $what {
     "all" => ($steps | where name != "pages")
     "spec" | "pages" => ($steps | where name == $what)
     _ => (error make --unspanned { msg: $"unknown generator '($what)': use spec, pages or all" })
-  }
+  } | prepend $ts
   if $watch {
     if $what != "pages" or $check {
       error make --unspanned { msg: "--watch requires gen pages and cannot be combined with --check" }

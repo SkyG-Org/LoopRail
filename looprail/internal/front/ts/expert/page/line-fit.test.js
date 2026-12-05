@@ -1,9 +1,8 @@
-// Tests of assets/js/line-fit.js, run by TestPageModulesInNode with
-// node --test: when the Line draws its rows anew for a new width.
+// Tests of line-fit.ts: when the Line draws its rows anew for a new width.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { redraws } = require('../assets/js/line-fit.js');
+const { redraws } = require('../../load.js').load('expert/page/line-fit').lineFit;
 
 test('the rows are drawn anew only for a change of more than 40 px', () => {
   const cases = [

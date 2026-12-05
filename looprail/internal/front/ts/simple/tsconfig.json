@@ -4,8 +4,8 @@
     "target": "es2020",
     "lib": ["es2020", "dom", "dom.iterable"],
     "types": [],
-    "rootDir": ".",
-    "outDir": "../assets",
+    "rootDir": "..",
+    "outDir": "../../web2/assets/gen",
     "newLine": "lf",
     "noEmitOnError": true,
     "noUnusedLocals": true,
@@ -13,5 +13,5 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true
   },
-  "files": ["events.d.ts", "page.ts"]
+  "include": ["**/*.ts", "../common/**/*.ts"]
 }

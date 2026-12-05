@@ -94,16 +94,6 @@ function releaseHeld(): void {
   if (html !== undefined && el && !busy(el)) swap('ask', html);
 }
 
-function pad(n: number): string {
-  return (n < 10 ? '0' : '') + n;
-}
-
-function clock(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  if (s >= 3600) return Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
-  return Math.floor(s / 60) + ':' + pad(s % 60);
-}
-
 // tick counts each running clock on: its base, at the time it counts from,
 // plus the time since.
 function tick(): void {
@@ -111,7 +101,7 @@ function tick(): void {
     const since = Date.parse(t.dataset.since ?? '');
     const base = Number(t.dataset.base ?? '0');
     if (Number.isNaN(since)) return;
-    const text = clock(base + (Date.now() - since) / 1000);
+    const text = looprail.format.stopwatch(base + (Date.now() - since) / 1000);
     if (t.textContent !== text) t.textContent = text;
   });
 }
