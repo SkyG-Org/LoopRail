@@ -107,6 +107,15 @@ func TestSwitches(t *testing.T) {
 			}
 		}
 	}
+	writeTOML := func(body string, mode os.FileMode) func(t *testing.T) {
+		return func(t *testing.T) {
+			path := filepath.Join(os.Getenv("HOME"), ".looprail", "config.toml")
+			if err := os.WriteFile(path, []byte(body), mode); err != nil {
+				t.Fatal(err)
+			}
+			os.Chmod(path, mode)
+		}
+	}
 	setenv := func(kv ...string) func(t *testing.T) {
 		return func(t *testing.T) {
 			for i := 0; i < len(kv); i += 2 {
@@ -139,6 +148,12 @@ func TestSwitches(t *testing.T) {
 		{"do not track", setenv(telemetry.EnvDoNotTrack, "1"), telemetry.SwitchDoNotTrack},
 		{"config off", writeConfig(`{"off":true}`), telemetry.SwitchConfig},
 		{"config malformed", writeConfig(`{"off":`), telemetry.SwitchConfig},
+		{"config.toml off", writeTOML("[telemetry]\nenabled = false\n", 0o600), telemetry.SwitchConfig},
+		{"config.toml on", writeTOML("[telemetry]\nenabled = true\n", 0o600), telemetry.SwitchDefault},
+		{"config.toml open to others", writeTOML("[telemetry]\nenabled = true\n", 0o646), telemetry.SwitchConfig},
+		{"config.toml malformed", writeTOML("[telemetry\n", 0o600), telemetry.SwitchConfig},
+		{"an older off beats config.toml on", both(writeConfig(`{"off":true}`), writeTOML("[telemetry]\nenabled = true\n", 0o600)), telemetry.SwitchConfig},
+		{"a moved older off gives way to config.toml", both(writeConfig(`{"off":true,"migrated":true}`), writeTOML("[telemetry]\nenabled = true\n", 0o600)), telemetry.SwitchDefault},
 		{"disabled version", writeConfig(`{"disabled_version":"` + telemetrytest.Version + `"}`), telemetry.SwitchDisabledVersion},
 		{"no home", setenv("HOME", ""), telemetry.SwitchNoHome},
 		{"missing home", func(t *testing.T) { t.Setenv("HOME", filepath.Join(t.TempDir(), "gone")) }, telemetry.SwitchNoHome},

@@ -39,6 +39,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 type State string
@@ -1179,19 +1180,39 @@ func (r *run) detail() Detail {
 // them with no flag: a run the MCP server starts notifies as one a person
 // starts, and says it was started with --std, as the server drives it over
 // the event stream. Its notify command is the server's, from Env or the
-// config file under Env's home, and never a tool call's.
+// config file under Env's home, read again for each run, and never a tool
+// call's. A config file that cannot be used means no notifications.
 func (s *Supervisor) notifySettings(r *run) notify.Settings {
-	res, err := notify.ResolveIn(notify.Flags{}, s.cfg.Env)
+	f, err := userconfig.Load(lookupEnv(s.cfg.Env, "HOME"))
 	if err != nil {
 		s.logf("run %s: no notifications: %v", r.id, err)
 		return notify.Settings{}
 	}
-	if res.Warning != "" {
-		s.logf("run %s: %s", r.id, res.Warning)
+	for _, w := range f.Warnings {
+		s.logf("run %s: %s", r.id, w)
+	}
+	res, err := notify.Resolve(notify.Flags{}, s.cfg.Env, f.Notify())
+	if err != nil {
+		s.logf("run %s: no notifications: %v", r.id, err)
+		return notify.Settings{}
 	}
 	res.Started = notify.StartedStd
 	if !res.On() {
 		res.Command = ""
 	}
 	return res.Settings
+}
+
+// lookupEnv is key's value in env, KEY=value with the last one winning, or
+// the process's for a nil env.
+func lookupEnv(env []string, key string) string {
+	if env == nil {
+		return os.Getenv(key)
+	}
+	for i := len(env) - 1; i >= 0; i-- {
+		if k, v, ok := strings.Cut(env[i], "="); ok && k == key {
+			return v
+		}
+	}
+	return ""
 }

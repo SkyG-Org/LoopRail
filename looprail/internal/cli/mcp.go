@@ -39,7 +39,7 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	dir := fs.String("dir", ".", "`path` the project, where runs work")
 	global := fs.Bool("global", false, "use your home as the scope instead of the project")
 	kinds := map[string]int{}
-	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home (repeatable)", func(s string) error {
+	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
 		kind, n, err := spec.ParseKindLimit(s)
 		kinds[kind] = n
 		return err
@@ -66,12 +66,16 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	cfg, ok := loadSettings(home, stderr)
+	if !ok {
+		return 2
+	}
 	scope := project
 	if *global {
 		scope = home
 	}
 	update.Start()
-	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: kinds, SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
+	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
 	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: *global, Supervisor: sup, CLI: cliSchema, Log: stderr, UpdateNotice: mcpUpdateNotice})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 	telemetry.Flush()

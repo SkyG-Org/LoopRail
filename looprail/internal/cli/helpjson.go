@@ -169,7 +169,7 @@ var commandDetails = map[string]commandDetail{
 		arguments: []argument{{name: "looprail", about: "The looprail whose harnesses and models to check. The harnesses on PATH when left out, which --set needs."}},
 		exits: []exitCode{
 			{0, "Every harness and model checked out."},
-			{1, "A harness or model failed."},
+			{1, "A harness or model failed, or the config file cannot be used."},
 			{2, "The invocation or the file was wrong."},
 		},
 		output: outputOf[doctorReport],
@@ -216,12 +216,32 @@ var commandDetails = map[string]commandDetail{
 	},
 	"statusline":         {exits: exitsQuiet},
 	"hook post-tool-use": {exits: exitsQuiet},
+	"config": {
+		arguments: []argument{
+			{name: "action", choices: configSubcommands, about: "list, the default, prints every setting; get one value; set and unset change the file; path prints where it is; edit opens the settings at a terminal."},
+			{name: "key", about: "With get, set, unset and edit, a setting such as notify.events or global_limits.agent, as config list names it."},
+			{name: "value", about: "With set, the value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text."},
+		},
+		exits: []exitCode{
+			{0, "Done."},
+			{1, "It could not write the file."},
+			{2, "The invocation, the key or the value was wrong, or the config file cannot be used: other users can read or write it, it does not parse, or it is managed and the action writes."},
+		},
+		output: outputOf[configReport],
+	},
+	"completion": {
+		arguments: []argument{{name: "shell", required: true, choices: completionShells, about: "The shell whose completion script to print."}},
+		exits: []exitCode{
+			{0, "Printed the script."},
+			{2, "The shell was missing or is not one of bash, zsh and fish."},
+		},
+	},
 	"telemetry": {
 		arguments: []argument{{name: "action", required: true, choices: []string{"off", "on", "status", "show"}, about: "off or on turns telemetry off or on, status says whether it is on and why, and show prints the queued events."}},
 		exits: []exitCode{
 			{0, "Done."},
 			{1, "It could not write its switch."},
-			{2, "The action or a flag was missing or wrong."},
+			{2, "The action or a flag was missing or wrong, or the config file cannot be used."},
 		},
 	},
 	"notify": {
@@ -232,7 +252,7 @@ var commandDetails = map[string]commandDetail{
 		exits: []exitCode{
 			{0, "Done."},
 			{1, "It could not write its switch, or test sent nothing or the notify command failed."},
-			{2, "The action, an event or a flag was missing or wrong."},
+			{2, "The action, an event or a flag was missing or wrong, or the config file cannot be used."},
 		},
 		output: outputOf[notifyStatus],
 	},

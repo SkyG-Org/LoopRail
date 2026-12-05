@@ -37,6 +37,8 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`mcp`](mcp.md) | Serve the MCP tools on stdin and stdout. |
 | [`statusline`](statusline.md) | Print the active runs for Claude Code's status line. |
 | [`hook post-tool-use`](hook-post-tool-use.md) | Show a run's progress after a looprail tool call in Claude Code. |
+| [`config`](config.md) | Show and change your own settings in ~/.looprail/config.toml. |
+| [`completion`](completion.md) | Print a shell completion script for looprail. |
 | [`telemetry`](telemetry.md) | Turn anonymous usage data off or on, or see what it sends. |
 | [`notify`](notify.md) | Turn notifications off or on, set the notify command, or see where they go. |
 | [`version`](version.md) | Print the version. |

@@ -235,6 +235,7 @@ Without `--json`, doctor prints a checklist:
 - Its `llm` lists every row, `--set` applied: `index`, `provider`, `model`, `pinned`, `command` (the harness it resolves to), `config`, `checked`, `ok`, `error` and `note`.
 - A row has `ok` only when `checked` is true. A row `--set @<name> llm=<index>` leaves out has no `ok` and no `error`, and its `note` names the pin.
 - `nix` has one entry per tool, with `tool`, `found` and, when found, `path`.
+- `config` has `path`, `ok`, `managed`, `error` and `fix`. A config file that fails the owner and mode check, or does not parse, fails doctor (exit 1) with its fix, as in [Configuration](configuration.md#who-may-read-and-write-it).
 - `latest` is the latest release the update check knows, and `outdated` whether this build is older. Both are left out until a check has answered.
 - `providers` lists each decision-model preset with `name`, `implemented`, `env`, the variable of its key, `key_set` and, when the key is not set, `note`.
 - A decision-model step has `env`, the key variables of its rows, and once a row has its key, `provider` and `model` of the first such row.

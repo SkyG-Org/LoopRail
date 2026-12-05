@@ -107,7 +107,8 @@ All runs in your home share a limit per step kind, whoever started them, counted
 | `api`, `decision-model` | 50         |
 
 - A step whose kind is full waits for a slot and says so on stderr. No run is refused for the number of runs.
-- `--kind-limit kind=N`, repeatable, sets a kind's limit, for `run` and `mcp`.
+- `[global_limits]` in your [config file](configuration.md) sets a kind's limit for every run, such as `agent = 2`.
+- `--kind-limit kind=N`, repeatable, sets a kind's limit for `run` and `mcp`, over the config file kind by kind.
 - Slots are lock files under `~/.looprail/slots/<kind>/`, so a run that dies gives its slots back.
 
 ## Agent steps during a run

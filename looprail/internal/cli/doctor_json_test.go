@@ -70,7 +70,7 @@ func wantKeys(t *testing.T, what string, m map[string]any, required, optional []
 }
 
 var (
-	reportKeys   = []string{"version", "ok", "exit", "harnesses", "steps", "named_agents", "providers", "nix"}
+	reportKeys   = []string{"version", "ok", "exit", "harnesses", "steps", "named_agents", "providers", "nix", "config"}
 	harnessKeys  = []string{"command", "found", "ok", "models"}
 	harnessOpt   = []string{"path", "error", "name", "version", "default_model"}
 	stepKeys     = []string{"step", "kind", "model", "env", "ok"}

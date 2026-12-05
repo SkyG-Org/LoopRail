@@ -257,9 +257,9 @@ func TestNotifyCommand(t *testing.T) {
 			t.Errorf("%v: exit %d, %q; want %d, %q", c.args, code, out, c.code, c.out)
 		}
 	}
-	data, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".looprail", "notify", "config.json"))
-	if err != nil || !strings.Contains(string(data), `"events": "needs-input,-question.agent"`) || !strings.Contains(string(data), `"detail": true`) {
-		t.Errorf("config.json: %s, %v", data, err)
+	data, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".looprail", "config.toml"))
+	if err != nil || !strings.Contains(string(data), `events = "needs-input,-question.agent"`) || !strings.Contains(string(data), `detail = true`) {
+		t.Errorf("config.toml: %s, %v", data, err)
 	}
 	code, out, _ := runCLI(t, "notify", "status", "--json")
 	var st notifyStatus
@@ -301,8 +301,8 @@ func TestNotifyCommandSetShowAndTest(t *testing.T) {
 	if code, _, errOut := runCLI(t, "notify", "command", "set", command); code != 0 {
 		t.Fatalf("command set: exit %d\n%s", code, errOut)
 	}
-	if fi, err := os.Stat(filepath.Join(home, ".looprail", "notify", "config.json")); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Errorf("config.json: %v, %v; want 0600", fi.Mode().Perm(), err)
+	if fi, err := os.Stat(filepath.Join(home, ".looprail", "config.toml")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("config.toml: %v, %v; want 0600", fi.Mode().Perm(), err)
 	}
 	code, out, _ := runCLI(t, "notify", "command", "show", "--json")
 	var shown notifyCommandShow
@@ -339,10 +339,13 @@ func TestNotifyCommandSetShowAndTest(t *testing.T) {
 	if code, _, _ := runCLI(t, "notify", "command", "set", " "); code != 2 {
 		t.Errorf("an empty command: exit %d", code)
 	}
-	if err := os.Chmod(filepath.Join(home, ".looprail", "notify", "config.json"), 0o644); err != nil {
+	open, problem := openMode()
+	if err := os.Chmod(filepath.Join(home, ".looprail", "config.toml"), open); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errOut := runCLI(t, "notify", "status"); code != 0 || !strings.Contains(errOut, "warning: ignoring") || !strings.Contains(errOut, "chmod 600") {
-		t.Errorf("status of a 0644 file: exit %d, stderr %q", code, errOut)
+	for _, args := range [][]string{{"notify", "status"}, {"notify", "off"}, {"telemetry", "status"}, {"config", "list"}} {
+		if code, _, errOut := runCLI(t, args...); code != 2 || !strings.Contains(errOut, problem) || !strings.Contains(errOut, "chmod 600") {
+			t.Errorf("%v with a %04o file: exit %d, stderr %q", args, open, code, errOut)
+		}
 	}
 }

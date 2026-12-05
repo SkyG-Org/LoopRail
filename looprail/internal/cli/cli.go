@@ -37,10 +37,12 @@ const (
 // quietCommands start no sender and record nothing. Claude Code runs hook
 // and statusline every few seconds, telemetry show must not change the
 // queue it prints, and the operator's tool server and an agent step's state
-// and ask tool servers write nothing but MCP. None of them starts the update
+// and ask tool servers write nothing but MCP, a shell's startup file
+// sources completion in every new shell, and a shell calls __complete on
+// every Tab. None of them starts the update
 // check either: only run at a terminal or with --web, doctor, install and
 // mcp do.
-var quietCommands = []string{"hook", "statusline", "telemetry", operator.ToolsCommand, kinds.StateToolsCommand, kinds.AskToolsCommand}
+var quietCommands = []string{"hook", "statusline", "telemetry", "completion", completeCommand, operator.ToolsCommand, kinds.StateToolsCommand, kinds.AskToolsCommand}
 
 // quiet says whether the command a flag set or argument names is one of
 // quietCommands.
@@ -139,7 +141,13 @@ func dispatch(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	case "telemetry":
 		return telemetryCmd(args[1:], stdout, stderr)
 	case "notify":
-		return notifyCmd(args[1:], stdout, stderr)
+		return notifyCmd(env, args[1:], stdout, stderr)
+	case "config":
+		return configCmd(env, args[1:], stdin, stdout, stderr)
+	case "completion":
+		return completionCmd(args[1:], stdout, stderr)
+	case completeCommand:
+		return completeCmd(args[1:], stdout)
 	case operator.ToolsCommand:
 		return operatorToolsCmd(ctx, args[1:], stdin, stdout, stderr)
 	case kinds.AskToolsCommand:

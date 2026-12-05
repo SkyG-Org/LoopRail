@@ -58,7 +58,7 @@ How the check asks:
 - It waits 2 seconds at most and in the background. It never slows a command, changes its exit code or prints its failures.
 - The answer is kept in `~/.looprail/update/latest.json` for a day, or an hour after a failure. A file it cannot read counts as no answer, and with a home it cannot write to it asks nothing.
 - A quick command such as `install` can end before the answer comes. That counts as a failure, so it asks at most once an hour; a longer command, such as `run`, `mcp` or `version --check`, brings the answer.
-- `LOOPRAIL_UPDATE_CHECK=off` (or `0` or `false`) or `DO_NOT_TRACK=1` (or `true`) turns the background check off, and so do a build that is not a release and no home folder. `version --check` still asks.
+- `LOOPRAIL_UPDATE_CHECK=off` (or `0` or `false`), `DO_NOT_TRACK=1` (or `true`) or `update.check = false` in your [config file](configuration.md) turns the background check off, and so do a build that is not a release and no home folder. `LOOPRAIL_UPDATE_CHECK=on` outranks the file, and `DO_NOT_TRACK` outranks both. `version --check` still asks.
 - `LOOPRAIL_UPDATE_URL` replaces the address it asks.
 
 ## Check it

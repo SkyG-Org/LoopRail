@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // Switch names what decided whether telemetry is on.
@@ -43,8 +45,12 @@ type settings struct {
 	endpoint string
 }
 
+// config is telemetry's state file. Off is a copy of telemetry.enabled in the
+// config file, kept for an older looprail, and Migrated says the config
+// file holds it.
 type config struct {
 	Off             bool   `json:"off,omitempty"`
+	Migrated        bool   `json:"migrated,omitempty"`
 	DisabledVersion string `json:"disabled_version,omitempty"`
 	NoticeShown     bool   `json:"notice_shown,omitempty"`
 }
@@ -83,11 +89,16 @@ func (c *client) state() settings {
 		return off(SwitchNoHome)
 	}
 	s.dir = dir
-	cfg, err := readConfig(dir)
-	if err != nil || cfg.Off {
+	// The config file, or an older telemetry file not yet moved into it,
+	// turns telemetry off; one that cannot be used keeps it off.
+	f, err := userconfig.Load(homeOf(dir))
+	if err != nil {
 		return off(SwitchConfig)
 	}
-	if cfg.DisabledVersion == s.version {
+	if on, ok := f.Bool("telemetry.enabled"); ok && !on {
+		return off(SwitchConfig)
+	}
+	if cfg, err := readConfig(dir); err == nil && cfg.DisabledVersion == s.version {
 		return off(SwitchDisabledVersion)
 	}
 	s.endpoint = os.Getenv(EnvURL)
@@ -133,13 +144,19 @@ func (c *client) status() (st State) {
 	return st
 }
 
+// setEnabled writes telemetry.enabled to the config file, which keeps the
+// copy in the state file for an older looprail.
 func (c *client) setEnabled(on bool) error {
 	dir, err := Dir()
 	if err != nil {
 		return fmt.Errorf("find telemetry's folder: %w", err)
 	}
-	return updateConfig(dir, func(cfg *config) { cfg.Off = !on })
+	_, err = userconfig.Update(homeOf(dir), func(e *userconfig.Editor) error { return e.Set("telemetry.enabled", on) })
+	return err
 }
+
+// homeOf is the home of telemetry's folder, ~/.looprail/telemetry.
+func homeOf(dir string) string { return filepath.Dir(filepath.Dir(dir)) }
 
 func configPath(dir string) string { return filepath.Join(dir, "config.json") }
 
@@ -162,7 +179,15 @@ func readConfig(dir string) (config, error) {
 	return cfg, nil
 }
 
+// updateConfig changes config.json under the config file's lock, which the
+// move into the config file and its setter hold when they rewrite it, so
+// neither loses the other's change.
 func updateConfig(dir string, change func(*config)) error {
+	unlock, err := userconfig.Lock(homeOf(dir))
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	cfg, _ := readConfig(dir)
 	change(&cfg)
 	data, err := json.MarshalIndent(cfg, "", "  ")

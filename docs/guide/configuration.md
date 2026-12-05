@@ -1,0 +1,117 @@
+# Configuration
+
+This page covers your own looprail settings: the one file that keeps them, `~/.looprail/config.toml`, which source wins for each setting, who may read and write the file, the `looprail config` command that reads and changes it, shell completion, and the move of the older settings files into it. A looprail file's own `[limits]` are no part of it; they are in [Run control](run-control.md).
+
+## The file
+
+The file is `~/.looprail/config.toml`, under the same home every other looprail file uses. `XDG_CONFIG_HOME` is not read, and there is no file per project. Every key is optional, and a file with none behaves as no file.
+
+```toml
+# ~/.looprail/config.toml
+# Your own LoopRail settings. Must be readable and writable by you alone (mode 0600).
+# Order for every setting: flag > environment variable > this file > built-in default.
+# Change it by hand, or with: looprail config set <key> <value>
+
+[telemetry]
+enabled = false                 # default: true
+
+[notify]
+enabled = true                  # default: true
+events = "needs-input,error,done,-done.passed"   # default: "default"
+detail = true                   # default: false
+command = "~/bin/looprail-notify.sh"   # default: none
+
+[update]
+check = true                    # default: true
+
+[run]
+dir = "~/looprail-runs"         # default: each project's own runs folder
+
+[global_limits]
+agent = 2                       # default: 30
+shell = 20                      # default: 10 per CPU
+mcp   = 50                      # default: 50
+api   = 50                      # default: 50
+```
+
+- An unknown table or key, or a value of the wrong type, is an error that names the file, the line and the column, with the nearest key when one is close, such as `did you mean notify.events?`.
+- `notify.events` is one comma-separated string, read as `run --notify` reads it, as [Notifications](notifications.md#turning-them-off-or-picking-the-events) says.
+- `[global_limits]` takes the keys `agent`, `shell`, `mcp` and `api`, each a whole number of at least 1. Each caps the steps of its kind running at once across every run of your home, as [Limits across runs](run-control.md#limits-across-runs) says.
+- `run.dir` may start with `~` for your home. A relative folder is read against the working directory, as `LOOPRAIL_RUN_DIR` is.
+
+## Every setting
+
+| Key | Flag | Environment variable | Default |
+| --- | ---- | -------------------- | ------- |
+| `telemetry.enabled` | none | `LOOPRAIL_TELEMETRY=off`, `DO_NOT_TRACK=1` | `true` |
+| `notify.enabled` | `--no-notify`, `--notify` | `LOOPRAIL_NOTIFY` | `true` |
+| `notify.events` | `--notify` | `LOOPRAIL_NOTIFY` | `default` |
+| `notify.detail` | none | none | `false` |
+| `notify.command` | `--notify-command` | `LOOPRAIL_NOTIFY_COMMAND` | none |
+| `update.check` | none | `LOOPRAIL_UPDATE_CHECK`, `DO_NOT_TRACK=1` | `true` |
+| `run.dir` | none | `LOOPRAIL_RUN_DIR` | each project's own runs folder |
+| `global_limits.agent`, `.shell`, `.mcp`, `.api` | `--kind-limit kind=N` on `run` and `mcp` | none | 30, 10 per CPU, 50, 50 |
+
+The file never holds what changes what a run does or where its data goes. `LOOPRAIL_MODELS`, `LOOPRAIL_MCP_SERVERS`, `LOOPRAIL_TELEMETRY_URL`, `LOOPRAIL_UPDATE_URL` and every flag of one run stay in the environment and on the command line. Telemetry's ID, queue and notice, the update check's cache in `~/.looprail/update/` and the slots in `~/.looprail/slots/` are state, not settings, and stay where they are.
+
+## Which source wins
+
+For every setting, a flag wins over an environment variable, which wins over the file, which wins over the built-in default. An empty environment variable counts as unset. These exceptions hold:
+
+- Telemetry is off when any source says off: a build that is not a release, `LOOPRAIL_TELEMETRY=off`, `DO_NOT_TRACK`, the file, or the collector turning off this version. Nothing turns it on over an off.
+- `DO_NOT_TRACK=1` turns the update check off too, even over `LOOPRAIL_UPDATE_CHECK=on`.
+- A test binary keeps telemetry and notifications off.
+- `--kind-limit` merges over `[global_limits]` kind by kind: `--kind-limit agent=5` over `agent = 2` and `shell = 20` gives agent 5 and shell 20.
+
+`looprail mcp` loads the same file when it starts, so the runs an agent starts get the same settings: the global caps from the server's start, and the notify settings read again for each run.
+
+## Who may read and write it
+
+The file is checked each time it is loaded or written. `~/.looprail/config.toml` and `~/.looprail` may be symbolic links, and the check applies to the file a link leads to. That file must be a regular file and one of:
+
+- **yours alone**: owned by you, with no group or other permission bit (mode `0600` or `0400`);
+- **managed and read-only**: owned by root and writable by nobody else, as a file in the nix store is (`0444`). looprail reads it and never writes it, and only such a file may be readable by other users.
+
+The folder that holds the file must not be writable by group or other, unless root owns it. Anything else is an error, exit 2, never a warning and never a fall back to the defaults. It names the path, what is wrong and the fix:
+
+```
+looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix it with: chmod 600 ~/.looprail/config.toml
+```
+
+- A file that does not parse is the same kind of error, with its line and column. Telemetry and notifications are then off, never on by default.
+- The commands that load settings stop on it: `run`, `runs resume`, `mcp`, which fails at its start, `config`, `notify` and `telemetry`. `validate`, `spec`, `list` and `render` load no settings and are not affected. `looprail doctor` shows it on its `config` line.
+- A write takes a lock on `~/.looprail/config.lock`, writes a temp file at mode `0600` in the folder of the file a link leads to, syncs it and renames it over that file, so the link stays. Two writes at once both land. A write never replaces a file that fails the check, and never makes the file in a folder that fails it.
+- A managed file refuses every write, from `config set`, `unset` and `edit`, `telemetry on` or `off`, and `notify on`, `off`, `detail` or `command`, with exit 2 and a line that says to change it where it is managed.
+
+## looprail config
+
+| Command | Does |
+| ------- | ---- |
+| `looprail config`, `config list [--json]` | Prints every setting by table, with its value and its source: `file`, `default`, `env NAME`, `flag`, `legacy <path>` for an older file not yet moved, or `forced <switch>`. When something outranks the file, the file's own value shows below. On a pipe, it prints one plain line per setting. |
+| `looprail config get <key> [--verbose] [--json]` | Prints the value alone, for scripts. `--verbose` adds its source, the file's value, its default and the order of its sources. |
+| `looprail config set <key> <value>` | Checks the value as its flag does, changes only that key's line so comments and order stay, and prints the old and the new value. It says when an environment variable set in your shell outranks the file. |
+| `looprail config unset <key>` | Removes the key, and prints the default now in force. |
+| `looprail config path [--resolved]` | Prints the file, with the file a link leads to, and whether it is managed and read-only. |
+| `looprail config edit [key]` | At a terminal, opens the settings at `key`: ↑/↓ move, Enter changes a value in place with its description and default shown, `u` unsets it, `/` filters, `e` opens the file in `$EDITOR`, `q` quits. On a managed file it only reads. |
+
+- `--json` on `list` and `get` prints the file, whether it exists and is managed, and each setting with its `value`, `source`, the file's own value under `file`, and its `default`.
+- An unknown key, a wrong value, or a setting only the environment sets, such as `LOOPRAIL_MODELS`, exits 2 and names what to use.
+- `looprail telemetry on` or `off` and `looprail notify on`, `off`, `detail` and `command` write the same file as `config set` does, and their `status` names it.
+- [The command's page](../reference/cli/config.md) lists its flags and exit codes.
+
+## Shell completion
+
+`looprail completion bash`, `zsh` or `fish` prints a completion script. The nix package installs all three, and otherwise you source it, as `source <(looprail completion bash)`.
+
+- It completes the commands, the `config` actions, and the keys after `config get`, `set`, `unset` and `edit`, such as `looprail config get no<Tab>` to the four `notify.` keys. After `config set` of a boolean key it offers `true` and `false`.
+- The script asks looprail for the keys each time, through a hidden command, so a new setting completes with no new script.
+- Inside `config edit`, Tab completes the key in the filter, and `true`, `false` or an event name in the value.
+
+## Moving the older files
+
+looprail kept these settings in `~/.looprail/telemetry/config.json` and `~/.looprail/notify/config.json` before. The first command that loads settings moves them into `~/.looprail/config.toml`, under the lock, before any setting is read. It needs no command and no flag, and says once on stderr which files it read, the keys it wrote and what it kept.
+
+- Telemetry: `off: true` becomes `telemetry.enabled = false`, and the file is marked `"migrated": true`. It stays as telemetry's state, so the notice never shows again, and keeps `off` up to date for an older looprail.
+- Notify: `off`, `events`, `detail` and `command` become the `notify` keys, and the file is renamed `config.json.migrated`, kept and never read. An `events` value that is not valid is not copied: as before, it keeps notifications off unless `config.toml` sets its own `notify.events`, so the move writes `notify.enabled = false` and says so. One that is a link, another user's or open to others is not moved, and is ignored with a warning.
+- A key already in `config.toml` wins, but an older telemetry `off` beats `enabled = true`. Each such choice prints one line.
+- Until a file is moved, its values count as the config file's, so nothing changes when the move cannot be written: a read-only home, a managed config file or one that does not parse. It is safe to stop at any point, and to run twice.

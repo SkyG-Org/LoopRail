@@ -325,6 +325,16 @@ func TestEachSwitchStopsTheRequest(t *testing.T) {
 			c.home = func() (string, error) { return f, nil }
 		},
 		"test binary": func(t *testing.T, c *client) { unset(t, EnvURL) },
+		"config.toml check = false": func(t *testing.T, c *client) {
+			writeUserConfig(t, c, "[update]\ncheck = false\n", 0o600)
+		},
+		"config.toml open to others": func(t *testing.T, c *client) {
+			writeUserConfig(t, c, "[update]\ncheck = true\n", 0o646)
+		},
+		"DO_NOT_TRACK over " + EnvCheck + "=on": func(t *testing.T, c *client) {
+			t.Setenv(EnvCheck, "on")
+			t.Setenv(EnvDoNotTrack, "1")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, _ := testClient(t, oldBuild, gh.URL)
@@ -338,6 +348,31 @@ func TestEachSwitchStopsTheRequest(t *testing.T) {
 	}
 	if n := gh.requests.Load(); n != 0 {
 		t.Errorf("%d requests with a switch off", n)
+	}
+}
+
+func writeUserConfig(t *testing.T, c *client, text string, mode os.FileMode) {
+	t.Helper()
+	home, _ := c.home()
+	path := filepath.Join(home, ".looprail", "config.toml")
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	if err := os.WriteFile(path, []byte(text), mode); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(path, mode)
+}
+
+// TestTheVariableOutranksTheConfigFile checks that LOOPRAIL_UPDATE_CHECK=on
+// asks even when the config file says check = false.
+func TestTheVariableOutranksTheConfigFile(t *testing.T) {
+	gh := newFakeGitHub(t, redirectTo(latestTag))
+	c, _ := testClient(t, oldBuild, gh.URL)
+	writeUserConfig(t, c, "[update]\ncheck = false\n", 0o600)
+	t.Setenv(EnvCheck, "on")
+	c.start()
+	c.wg.Wait()
+	if gh.requests.Load() != 1 {
+		t.Errorf("%d requests, want 1", gh.requests.Load())
 	}
 }
 

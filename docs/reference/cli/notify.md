@@ -11,9 +11,9 @@ looprail notify [flags] <on [events] | off | detail on|off | command set <comman
 ## Details
 
 - A run notifies when it needs a person, fails or ends: the desktop, on Linux over the freedesktop notification server, and the notify command when one is set. It is on by default.
-- on turns them on in ~/.looprail/notify/config.json, with the events a list names or the default ones, and off turns them off. detail on or off adds or takes away a question's or an error's first line.
-- command set writes a command every run runs with sh -c per notification, the event as JSON on stdin; command clear takes it away, and command show [--json] prints it and its source.
-- The file is written at mode 0600. One that is a symbolic link, another user's or open to others is ignored with a warning, and on, off, detail and command replace it, with a warning.
+- on writes notify.enabled to ~/.looprail/config.toml, with notify.events when a list names them, and off turns them off. detail on or off sets notify.detail, a question's or an error's first line.
+- command set writes notify.command, which every run runs with sh -c per notification, the event as JSON on stdin; command clear removes it, and command show [--json] prints it and its source.
+- They write the config file as looprail config set does, and stop with exit 2 on a file others can read or write, or a managed one.
 - status [--json] prints whether they are on and which switch decided, the events, detail, the notification server and the command's source; test sends a sample, and runs the command once.
 - run `--notify`, `--no-notify` and `--notify-command`, LOOPRAIL_NOTIFY and LOOPRAIL_NOTIFY_COMMAND win over the file.
 
@@ -36,7 +36,7 @@ looprail notify [flags] <on [events] | off | detail on|off | command set <comman
 | --- | --- |
 | 0 | Done. |
 | 1 | It could not write its switch, or test sent nothing or the notify command failed. |
-| 2 | The action, an event or a flag was missing or wrong. |
+| 2 | The action, an event or a flag was missing or wrong, or the config file cannot be used. |
 
 ## Example
 
@@ -48,3 +48,4 @@ looprail notify on needs-input,error
 
 - [Command line](README.md), every command by group.
 - [Notifications](../../guide/notifications.md)
+- [Configuration](../../guide/configuration.md)

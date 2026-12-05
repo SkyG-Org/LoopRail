@@ -304,9 +304,9 @@ func TestTelemetryCommandSwitches(t *testing.T) {
 		}
 	}
 	status := []string{"telemetry", "status"}
-	want(status, "Telemetry is on.\nSwitch: default (nothing turns it off)\nID: none yet\n")
+	want(status, "Telemetry is on.\nSwitch: default (nothing turns it off)\nID: none yet\nFile: ~/.looprail/config.toml\n")
 	want([]string{"telemetry", "off"}, "Telemetry is off.\n")
-	want(status, "Telemetry is off.\nSwitch: config (looprail telemetry off turned it off, in ~/.looprail/telemetry/config.json)\nID: none yet\n")
+	want(status, "Telemetry is off.\nSwitch: config (telemetry.enabled = false in ~/.looprail/config.toml turns it off, as looprail telemetry off writes it)\nID: none yet\nFile: ~/.looprail/config.toml\n")
 	want([]string{"telemetry", "on"}, "Telemetry is on.\n")
 
 	runCLI(t, "version")
@@ -315,14 +315,14 @@ func TestTelemetryCommandSwitches(t *testing.T) {
 	if id == "" {
 		t.Fatal("recording made no ID")
 	}
-	want(status, "Telemetry is on.\nSwitch: default (nothing turns it off)\nID: "+id+"\n")
+	want(status, "Telemetry is on.\nSwitch: default (nothing turns it off)\nID: "+id+"\nFile: ~/.looprail/config.toml\n")
 
 	t.Setenv(telemetry.EnvTelemetry, "off")
-	want(status, "Telemetry is off.\nSwitch: LOOPRAIL_TELEMETRY (LOOPRAIL_TELEMETRY turns it off)\nID: "+id+"\n")
+	want(status, "Telemetry is off.\nSwitch: LOOPRAIL_TELEMETRY (LOOPRAIL_TELEMETRY turns it off)\nID: "+id+"\nFile: ~/.looprail/config.toml\n")
 	want([]string{"telemetry", "on"}, "Telemetry is still off: LOOPRAIL_TELEMETRY turns it off.\n")
 	t.Setenv(telemetry.EnvTelemetry, "")
 	t.Setenv(telemetry.EnvDoNotTrack, "1")
-	want(status, "Telemetry is off.\nSwitch: DO_NOT_TRACK (DO_NOT_TRACK turns it off)\nID: "+id+"\n")
+	want(status, "Telemetry is off.\nSwitch: DO_NOT_TRACK (DO_NOT_TRACK turns it off)\nID: "+id+"\nFile: ~/.looprail/config.toml\n")
 }
 
 func TestTelemetryCommandUsage(t *testing.T) {

@@ -467,8 +467,8 @@ func (o *overrides) commit(f *runForm, id, raw string) string {
 		o.env = append(o.env, e)
 	case "notify":
 		if text != "" {
-			if _, err := notify.Resolve(notify.Flags{List: text, Given: true}); err != nil {
-				return err.Error()
+			if _, err := notify.ParseList(text); err != nil {
+				return "--notify: " + err.Error()
 			}
 			o.noNotify = false
 		}

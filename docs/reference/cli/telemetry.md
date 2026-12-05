@@ -10,9 +10,9 @@ looprail telemetry <off|on|status|show>
 
 ## Details
 
-- off turns telemetry off in ~/.looprail/telemetry/config.json until on turns it back on, and each prints the resulting state.
+- off writes telemetry.enabled = false to ~/.looprail/config.toml until on turns it back on, and each prints the resulting state.
 - on says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or DO_NOT_TRACK=1, still keeps it off.
-- status prints whether it is on, which switch decided that, and the install's ID.
+- status prints whether it is on, which switch decided that, the install's ID and the config file.
 - show prints the queued events exactly as they would be sent.
 
 ## Arguments
@@ -31,7 +31,7 @@ It takes no flags.
 | --- | --- |
 | 0 | Done. |
 | 1 | It could not write its switch. |
-| 2 | The action or a flag was missing or wrong. |
+| 2 | The action or a flag was missing or wrong, or the config file cannot be used. |
 
 ## Example
 
@@ -43,3 +43,4 @@ looprail telemetry status
 
 - [Command line](README.md), every command by group.
 - [Telemetry](../telemetry.md)
+- [Configuration](../../guide/configuration.md)

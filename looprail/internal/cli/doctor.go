@@ -26,6 +26,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // doctorWait bounds how long one harness has to start and close. Every
@@ -72,6 +73,18 @@ type doctorReport struct {
 	// whether this build is older; both are left out when it knows none.
 	Latest   string `json:"latest,omitempty"`
 	Outdated *bool  `json:"outdated,omitempty"`
+	// Config is the check of the person's config file.
+	Config configCheck `json:"config"`
+}
+
+// configCheck is whether the config file can be used: its path, and when
+// it cannot, why and the fix.
+type configCheck struct {
+	Path    string `json:"path"`
+	OK      bool   `json:"ok"`
+	Managed bool   `json:"managed,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Fix     string `json:"fix,omitempty"`
 }
 
 type nixToolReport struct {
@@ -197,6 +210,7 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		r.Providers = append(r.Providers, providerReportOf(p))
 	}
 	r.Nix = nixToolReports()
+	r.Config = checkConfig()
 	probes := []*doctorProbe{}
 	for _, rp := range rows {
 		probes = append(probes, rp.probe)
@@ -220,6 +234,7 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		} else {
 			lines = append(harnessLines(checks, again, *verbose), providerLines(r.Providers, *verbose)...)
 		}
+		lines = append(lines, configLine(r.Config))
 		lines = append(lines, nixLines(r.Nix)...)
 		view = newDoctorView(stdout, *verbose, again, cmp.Or(r.Looprail, "harnesses on PATH"), lines)
 	}
@@ -296,10 +311,13 @@ func providerReportOf(p string) providerReport {
 	return r
 }
 
-// doctorExit is 1 when a step of the looprail fails, or, with no looprail,
-// when a harness on PATH fails. A known harness that is not installed is
-// no failure.
+// doctorExit is 1 when the config file cannot be used, when a step of the
+// looprail fails, or, with no looprail, when a harness on PATH fails. A
+// known harness that is not installed is no failure.
 func doctorExit(r doctorReport) int {
+	if !r.Config.OK {
+		return 1
+	}
 	if r.Looprail != "" {
 		if slices.ContainsFunc(r.Steps, func(s stepReport) bool { return !s.OK }) {
 			return 1
@@ -1151,4 +1169,32 @@ func decisionReport(d decision) stepReport {
 		r.Error = "no llm row has its key: " + strings.Join(missing, ", ") + " not set"
 	}
 	return r
+}
+
+// checkConfig checks the person's config file as a command that loads
+// settings would, without moving the older files into it.
+func checkConfig() configCheck {
+	home, _ := os.UserHomeDir()
+	f, err := userconfig.Load(home)
+	c := configCheck{Path: f.Path, OK: err == nil, Managed: f.Managed}
+	var cerr *userconfig.Error
+	switch {
+	case errors.As(err, &cerr):
+		c.Error, c.Fix = cerr.Error(), cerr.Fix
+	case err != nil:
+		c.Error = err.Error()
+	}
+	return c
+}
+
+// configLine is doctor's line for the config file.
+func configLine(c configCheck) *doctorLine {
+	if !c.OK {
+		return staticLine("config", doctorResult{state: doctorFailed, detail: c.Error, fix: c.Fix})
+	}
+	detail := userconfig.ShownPath
+	if c.Managed {
+		detail += " · managed, read-only"
+	}
+	return staticLine("config", doctorResult{state: doctorOK, detail: detail})
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 const notifyUsage = "looprail notify <on [events] | off | detail on|off | command set <command> | command clear | command show [--json] | status [--json] | test>"
@@ -37,25 +38,6 @@ func (o runOptions) notifySettings() notify.Settings {
 		s.WebURL, s.Command = "", ""
 	}
 	return s
-}
-
-// warnNotifyConfig says, on stderr, why the notifier's config file was
-// ignored and how to fix it.
-func warnNotifyConfig(r notify.Resolved, stderr io.Writer) {
-	if r.Warning != "" {
-		fmt.Fprintf(stderr, "looprail: warning: %s\n", r.Warning)
-	}
-}
-
-// warnReplaced returns a function that says, on stderr, that a write of the
-// config file replaced one it ignored, and passes the write's error on.
-func warnReplaced(stderr io.Writer) func(warning string, err error) error {
-	return func(warning string, err error) error {
-		if err == nil && warning != "" {
-			fmt.Fprintf(stderr, "looprail: warning: %s\n", warning)
-		}
-		return err
-	}
 }
 
 // warnNoBus says once, on stderr, that a run whose --notify named its
@@ -90,7 +72,9 @@ type notifyStatus struct {
 	// flag, LOOPRAIL_NOTIFY_COMMAND or config.
 	Command       string `json:"command,omitempty"`
 	CommandSource string `json:"command_source,omitempty"`
-	// Warning says why the config file was ignored.
+	// File is the config file that holds the switch.
+	File string `json:"file"`
+	// Warning says why an older notify file was ignored.
 	Warning string `json:"warning,omitempty"`
 }
 
@@ -103,8 +87,9 @@ type notifyCommandShow struct {
 }
 
 // notifyCmd turns notifications on or off, sets detail and the notify
-// command, says how they stand, or sends a sample.
-func notifyCmd(args []string, stdout, stderr io.Writer) int {
+// command, says how they stand, or sends a sample. Its switches are the
+// notify keys of the config file, which it writes as config set does.
+func notifyCmd(env environ, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("notify", stderr)
 	asJSON := fs.Bool("json", false, "with status, print the status as JSON")
 	pos := args
@@ -121,65 +106,106 @@ func notifyCmd(args []string, stdout, stderr io.Writer) int {
 	if len(pos) == 0 || *asJSON && pos[0] != "status" && !slices.Equal(pos, []string{"command", "show"}) {
 		return usage()
 	}
+	cfg, ok := env.settings(stderr)
+	if !ok {
+		return 2
+	}
+	n := notifier{env: env, cfg: cfg, stdout: stdout, stderr: stderr}
 	switch sub, rest := pos[0], pos[1:]; {
 	case sub == "on" && len(rest) <= 1:
 		list := strings.Join(rest, "")
-		if err := warnReplaced(stderr)(notify.SetOn(true, list)); err != nil {
-			return notifyFailed(stderr, err)
+		if list != "" {
+			if _, err := notify.ParseList(list); err != nil {
+				return n.failed(err)
+			}
 		}
-		return printNotifyState(stdout)
+		return n.write(func(e *userconfig.Editor) error {
+			if list == "" {
+				if err := e.Unset("notify.events"); err != nil {
+					return err
+				}
+			} else if err := e.Set("notify.events", list); err != nil {
+				return err
+			}
+			return e.Set("notify.enabled", true)
+		}, n.printState)
 	case sub == "off" && len(rest) == 0:
-		if err := warnReplaced(stderr)(notify.SetOn(false, "")); err != nil {
-			return notifyFailed(stderr, err)
-		}
-		return printNotifyState(stdout)
+		return n.write(func(e *userconfig.Editor) error { return e.Set("notify.enabled", false) }, n.printState)
 	case sub == "detail" && len(rest) == 1 && (rest[0] == "on" || rest[0] == "off"):
-		if err := warnReplaced(stderr)(notify.SetDetail(rest[0] == "on")); err != nil {
-			return notifyFailed(stderr, err)
-		}
-		fmt.Fprintf(stdout, "Notification detail is %s.\n", rest[0])
-		return 0
+		return n.write(func(e *userconfig.Editor) error { return e.Set("notify.detail", rest[0] == "on") }, func() int {
+			fmt.Fprintf(stdout, "Notification detail is %s.\n", rest[0])
+			return 0
+		})
 	case sub == "command":
-		return notifyCommandCmd(rest, stdout, stderr, *asJSON, usage)
+		return n.commandCmd(rest, *asJSON, usage)
 	case sub == "status" && len(rest) == 0:
-		return notifyStatusCmd(stdout, stderr, *asJSON)
+		return n.status(*asJSON)
 	case sub == "test" && len(rest) == 0:
-		return notifyTestCmd(stdout, stderr)
+		return n.test()
 	}
 	return usage()
 }
 
-// notifyCommandCmd sets, clears or shows the notify command of the config
-// file.
-func notifyCommandCmd(args []string, stdout, stderr io.Writer, asJSON bool, usage func() int) int {
+// notifier is the notify command at work: its environment, the config file
+// as last loaded or written, and its output.
+type notifier struct {
+	env            environ
+	cfg            *userconfig.File
+	stdout, stderr io.Writer
+}
+
+func (n *notifier) resolve() (notify.Resolved, error) {
+	return notify.Resolve(notify.Flags{}, n.env.vars, n.cfg.Notify())
+}
+
+// write changes the config file with change, then runs then.
+func (n *notifier) write(change func(*userconfig.Editor) error, then func() int) int {
+	home, _ := n.env.home()
+	cfg, err := userconfig.Update(home, change)
+	if err != nil {
+		printSettingsError(n.stderr, err)
+		return settingsExit(err)
+	}
+	n.cfg = cfg
+	return then()
+}
+
+// failed prints err: an unknown event is an invocation error, any other a
+// setting that could not be read.
+func (n *notifier) failed(err error) int {
+	fmt.Fprintf(n.stderr, "looprail: %v\n", err)
+	if errors.Is(err, notify.ErrUnknownEvent) {
+		return 2
+	}
+	return 1
+}
+
+// commandCmd sets, clears or shows the notify command of the config file.
+func (n *notifier) commandCmd(args []string, asJSON bool, usage func() int) int {
 	switch {
 	case len(args) == 2 && args[0] == "set":
 		if strings.TrimSpace(args[1]) == "" {
-			fmt.Fprintln(stderr, "looprail: notify command set: the command is empty; use notify command clear to take it away")
+			fmt.Fprintln(n.stderr, "looprail: notify command set: the command is empty; use notify command clear to take it away")
 			return 2
 		}
-		if err := warnReplaced(stderr)(notify.SetCommand(args[1])); err != nil {
-			return notifyFailed(stderr, err)
-		}
-		fmt.Fprintln(stdout, "The notify command is set.")
-		return printCommandOverride(stdout)
+		return n.write(func(e *userconfig.Editor) error { return e.Set("notify.command", args[1]) }, func() int {
+			fmt.Fprintln(n.stdout, "The notify command is set.")
+			return n.printCommandOverride()
+		})
 	case len(args) == 1 && args[0] == "clear":
-		if err := warnReplaced(stderr)(notify.SetCommand("")); err != nil {
-			return notifyFailed(stderr, err)
-		}
-		fmt.Fprintln(stdout, "The notify command is cleared.")
-		return printCommandOverride(stdout)
+		return n.write(func(e *userconfig.Editor) error { return e.Unset("notify.command") }, func() int {
+			fmt.Fprintln(n.stdout, "The notify command is cleared.")
+			return n.printCommandOverride()
+		})
 	case len(args) == 1 && args[0] == "show":
-		r, err := notify.Resolve(notify.Flags{})
+		r, err := n.resolve()
 		if err != nil {
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
-			return 2
+			return n.failed(err)
 		}
-		warnNotifyConfig(r, stderr)
 		if asJSON {
-			return printNotifyJSON(stdout, stderr, notifyCommandShow{Command: r.Command, Source: string(r.CommandSwitch)})
+			return printNotifyJSON(n.stdout, n.stderr, notifyCommandShow{Command: r.Command, Source: string(r.CommandSwitch)})
 		}
-		fmt.Fprintln(stdout, commandText(r))
+		fmt.Fprintln(n.stdout, commandText(r))
 		return 0
 	}
 	return usage()
@@ -187,9 +213,9 @@ func notifyCommandCmd(args []string, stdout, stderr io.Writer, asJSON bool, usag
 
 // printCommandOverride says when LOOPRAIL_NOTIFY_COMMAND wins over the
 // command the config file now holds.
-func printCommandOverride(stdout io.Writer) int {
-	if r, err := notify.Resolve(notify.Flags{}); err == nil && r.CommandSwitch == notify.SwitchEnvCommand {
-		fmt.Fprintf(stdout, "%s is set, and wins over it.\n", notify.EnvNotifyCommand)
+func (n *notifier) printCommandOverride() int {
+	if r, err := n.resolve(); err == nil && r.CommandSwitch == notify.SwitchEnvCommand {
+		fmt.Fprintf(n.stdout, "%s is set, and wins over it.\n", notify.EnvNotifyCommand)
 	}
 	return 0
 }
@@ -199,7 +225,16 @@ func commandText(r notify.Resolved) string {
 	if r.Command == "" {
 		return "Command: none"
 	}
-	return fmt.Sprintf("Command: %s (from %s)", r.Command, r.CommandSwitch)
+	return fmt.Sprintf("Command: %s (from %s)", r.Command, commandSource(r.CommandSwitch))
+}
+
+// commandSource names where the command came from, the config file by its
+// path.
+func commandSource(sw notify.Switch) string {
+	if sw == notify.SwitchConfig {
+		return userconfig.ShownPath
+	}
+	return string(sw)
 }
 
 func printNotifyJSON(stdout, stderr io.Writer, v any) int {
@@ -212,20 +247,19 @@ func printNotifyJSON(stdout, stderr io.Writer, v any) int {
 	return 0
 }
 
-// notifyTestCmd sends a sample notification to the desktop, and runs the
-// notify command once with a sample event. It fails when the command
-// fails, or with no command when the desktop took nothing.
-func notifyTestCmd(stdout, stderr io.Writer) int {
-	r, err := notify.Resolve(notify.Flags{})
+// test sends a sample notification to the desktop, and runs the notify
+// command once with a sample event. It fails when the command fails, or
+// with no command when the desktop took nothing.
+func (n *notifier) test() int {
+	r, err := n.resolve()
 	if err != nil {
-		return notifyFailed(stderr, err)
+		return n.failed(err)
 	}
-	warnNotifyConfig(r, stderr)
 	srv, desktopErr := notify.SendTest(r.Settings)
 	if desktopErr != nil {
-		fmt.Fprintf(stdout, "No notification was sent: %v.\n", desktopErr)
+		fmt.Fprintf(n.stdout, "No notification was sent: %v.\n", desktopErr)
 	} else {
-		fmt.Fprintf(stdout, "Sent a notification to %s.\n", serverText(srv))
+		fmt.Fprintf(n.stdout, "Sent a notification to %s.\n", serverText(srv))
 	}
 	if r.Command == "" {
 		if desktopErr != nil {
@@ -234,10 +268,10 @@ func notifyTestCmd(stdout, stderr io.Writer) int {
 		return 0
 	}
 	if err := notify.RunTestCommand(r.Command); err != nil {
-		fmt.Fprintf(stdout, "The notify command failed: %v.\n", err)
+		fmt.Fprintf(n.stdout, "The notify command failed: %v.\n", err)
 		return 1
 	}
-	fmt.Fprintln(stdout, "Ran the notify command: exit status 0.")
+	fmt.Fprintln(n.stdout, "Ran the notify command: exit status 0.")
 	return 0
 }
 
@@ -253,23 +287,13 @@ func isEventList(fs *flag.FlagSet, args []string) bool {
 		name != "" && name != "h" && name != "help" && fs.Lookup(name) == nil
 }
 
-// notifyFailed prints err: an unknown event is an invocation error, any
-// other a switch that could not be written.
-func notifyFailed(stderr io.Writer, err error) int {
-	fmt.Fprintf(stderr, "looprail: %v\n", err)
-	if errors.Is(err, notify.ErrUnknownEvent) {
-		return 2
-	}
-	return 1
-}
-
-func printNotifyState(stdout io.Writer) int {
-	r, err := notify.Resolve(notify.Flags{})
+func (n *notifier) printState() int {
+	r, err := n.resolve()
 	if err != nil {
-		fmt.Fprintf(stdout, "The setting is written, and %v.\n", err)
+		fmt.Fprintf(n.stdout, "The setting is written, and %v.\n", err)
 		return 0
 	}
-	fmt.Fprintln(stdout, notifyStateLine(r))
+	fmt.Fprintln(n.stdout, notifyStateLine(r))
 	return 0
 }
 
@@ -292,15 +316,21 @@ func switchSuffix(sw notify.Switch) string {
 	return ""
 }
 
-func notifyStatusCmd(stdout, stderr io.Writer, asJSON bool) int {
-	r, err := notify.Resolve(notify.Flags{})
-	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
-		return 2
+// notifySwitchText says what a switch is, the config file by its path.
+func notifySwitchText(sw notify.Switch) string {
+	if sw == notify.SwitchConfig {
+		return string(sw) + " (" + userconfig.ShownPath + ")"
 	}
-	warnNotifyConfig(r, stderr)
+	return string(sw)
+}
+
+func (n *notifier) status(asJSON bool) int {
+	r, err := n.resolve()
+	if err != nil {
+		return n.failed(err)
+	}
 	st := notifyStatus{On: r.On(), Switch: string(r.Switch), Events: r.Events, Detail: r.Detail, Supported: notify.Supported,
-		Command: r.Command, CommandSource: string(r.CommandSwitch), Warning: r.Warning}
+		Command: r.Command, CommandSource: string(r.CommandSwitch), File: userconfig.ShownPath, Warning: strings.Join(n.cfg.Warnings, "; ")}
 	if st.Events == nil {
 		st.Events = []string{}
 	}
@@ -319,27 +349,28 @@ func notifyStatusCmd(stdout, stderr io.Writer, asJSON bool) int {
 		}
 	}
 	if asJSON {
-		return printNotifyJSON(stdout, stderr, st)
+		return printNotifyJSON(n.stdout, n.stderr, st)
 	}
-	fmt.Fprintln(stdout, notifyStateLine(r))
-	fmt.Fprintf(stdout, "Switch: %s\n", st.Switch)
+	fmt.Fprintln(n.stdout, notifyStateLine(r))
+	fmt.Fprintf(n.stdout, "Switch: %s\n", notifySwitchText(r.Switch))
 	events := strings.Join(st.Events, ", ")
 	if events == "" {
 		events = "none"
 	}
-	fmt.Fprintf(stdout, "Events: %s\n", events)
+	fmt.Fprintf(n.stdout, "Events: %s\n", events)
 	detail := "off"
 	if st.Detail {
 		detail = "on"
 	}
-	fmt.Fprintf(stdout, "Detail: %s\n", detail)
+	fmt.Fprintf(n.stdout, "Detail: %s\n", detail)
 	switch {
 	case st.Server != nil:
-		fmt.Fprintf(stdout, "Server: %s\n", serverText(*st.Server))
+		fmt.Fprintf(n.stdout, "Server: %s\n", serverText(*st.Server))
 	default:
-		fmt.Fprintf(stdout, "Server: none found: %s\n", st.Problem)
+		fmt.Fprintf(n.stdout, "Server: none found: %s\n", st.Problem)
 	}
-	fmt.Fprintln(stdout, commandText(r))
+	fmt.Fprintln(n.stdout, commandText(r))
+	fmt.Fprintf(n.stdout, "File: %s\n", userconfig.ShownPath)
 	return 0
 }
 
