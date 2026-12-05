@@ -10,8 +10,8 @@ namespace looprail.liveOutline {
     return '[data-path="' + CSS.escape(path) + '"]';
   }
 
-  function paintEntry(live: any, li: HTMLElement, path: string): void {
-    const st: string = live.status(path);
+  function paintEntry(live: LooprailLive, li: HTMLElement, path: string): void {
+    const st = live.status(path);
     const a = li.querySelector<HTMLElement>(':scope > a.entry, :scope > details > summary > a.entry');
     if (!a) return;
     let b = a.querySelector<HTMLElement>(':scope > .st');
