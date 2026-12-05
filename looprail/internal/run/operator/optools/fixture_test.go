@@ -161,6 +161,89 @@ const (
 	manyDir   = "many"
 )
 
+// bigText is a text of n bytes that starts with characters JSON escapes,
+// so a value cut short is escaped twice, and is plain after, so the run
+// folder stays small enough to read quickly.
+func bigText(n int) string { return strings.Repeat("<&>", 100) + strings.Repeat("a", n-300) }
+
+// valueBytes is the size of each input, output and entry of the large and
+// paging fixtures: just past maxValueBytes, so a tool cuts each value, and
+// small, since each run tool reads the whole of state.json.
+const valueBytes = maxValueBytes + 1<<10
+
+// writeMany fills the folder manyDir of the working folder with n entries,
+// every other one a symlink with a long target.
+func writeMany(t *testing.T, project string, n int) {
+	t.Helper()
+	for i := range n {
+		name := filepath.Join(project, manyDir, fmt.Sprintf("f%03d", i))
+		if i%2 == 0 {
+			writeFile(t, name, "x\n")
+		} else if err := os.Symlink(strings.Repeat("l/", 1500), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// growState adds to the run record values inputs, values outputs of the
+// step big and values entries of the step each, each valueBytes long, and
+// failed steps up to steps in all, each with a long error and a note.
+func growState(t *testing.T, runDir string, values, steps int) {
+	t.Helper()
+	lt := strings.Repeat("<", 2000)
+	var st rundir.State
+	b, err := os.ReadFile(filepath.Join(runDir, rundir.StateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &st); err != nil {
+		t.Fatal(err)
+	}
+	for i := range values {
+		st.Inputs[fmt.Sprintf("in%03d", i)] = bigText(valueBytes)
+	}
+	outputs := map[string]any{}
+	var entries []any
+	for i := range values {
+		outputs[fmt.Sprintf("out%03d", i)] = bigText(valueBytes)
+		entries = append(entries, map[string]any{"diff": bigText(valueBytes)})
+	}
+	st.Steps = append(st.Steps,
+		engine.StepState{Name: bigStep, Kind: spec.KindAgent, Status: engine.Passed, Outputs: outputs},
+		engine.StepState{Name: eachStep, Kind: spec.KindShell, Status: engine.Passed, Entries: entries},
+		engine.StepState{Name: noisyStep, Kind: spec.KindAgent, Status: engine.Failed, Error: lt})
+	for i := len(st.Steps); i < steps; i++ {
+		name := fmt.Sprintf("s%03d", i)
+		st.Steps = append(st.Steps, engine.StepState{Name: name, Kind: spec.KindShell, Status: engine.Failed, Error: lt})
+		st.Operator.Notes[name] = strings.Repeat("n", 300)
+	}
+	b, err = json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(runDir, rundir.StateFile), string(b))
+}
+
+// writeOperatorEvents writes n long operator events to the run's own log.
+func writeOperatorEvents(run *logs.Writer, n int) {
+	for i := range n {
+		run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindOperator, Step: "code", Text: fmt.Sprintf("event %d %s", i, bigText(10<<10)),
+			Data: map[string]string{"text": bigText(10 << 10)}})
+	}
+}
+
+// appendNotes adds n long notes, each with two long issues, to the
+// operator's notes.
+func appendNotes(t *testing.T, folder *operator.Folder, n int) {
+	t.Helper()
+	for i := range n {
+		if err := folder.AppendNote(operator.Note{Step: "code", Text: fmt.Sprintf("note %d %s", i, bigText(20<<10)),
+			Issues: []string{bigText(10 << 10), bigText(10 << 10)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // newLargeFixture is the fixture of a run past every cap: long steps,
 // values, events, questions, summaries, logs, files, notes, a script's
 // result and a git diff, many of them full of characters JSON escapes. A
@@ -168,11 +251,6 @@ const (
 func newLargeFixture(t *testing.T) fixture {
 	t.Helper()
 	f := newFixture(t)
-	lt := strings.Repeat("<", 2000)
-	// big is a text of n bytes that starts with characters JSON escapes, so
-	// a value cut short is escaped twice, and is plain after, so the run
-	// folder stays small enough to read quickly.
-	big := func(n int) string { return strings.Repeat("<&>", 100) + strings.Repeat("a", n-300) }
 
 	// A 2 MB file, committed and then changed, for repo.read and a large
 	// diff.
@@ -183,48 +261,11 @@ func newLargeFixture(t *testing.T) fixture {
 	writeFile(t, filepath.Join(f.project, bigFile), file.String())
 	gitInit(t, f.project)
 	writeFile(t, filepath.Join(f.project, bigFile), strings.ReplaceAll(file.String(), "b", "c"))
-	for i := range 300 {
-		name := filepath.Join(f.project, manyDir, fmt.Sprintf("f%03d", i))
-		if i%2 == 0 {
-			writeFile(t, name, "x\n")
-		} else if err := os.Symlink(strings.Repeat("l/", 1500), name); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeMany(t, f.project, 300)
 
-	var st rundir.State
-	b, err := os.ReadFile(filepath.Join(f.runDir, rundir.StateFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(b, &st); err != nil {
-		t.Fatal(err)
-	}
-	for i := range 120 {
-		st.Inputs[fmt.Sprintf("in%03d", i)] = big(40 << 10)
-	}
-	outputs := map[string]any{}
-	var entries []any
-	for i := range 120 {
-		outputs[fmt.Sprintf("out%03d", i)] = big(40 << 10)
-		entries = append(entries, map[string]any{"diff": big(40 << 10)})
-	}
-	st.Steps = append(st.Steps,
-		engine.StepState{Name: bigStep, Kind: spec.KindAgent, Status: engine.Passed, Outputs: outputs},
-		engine.StepState{Name: eachStep, Kind: spec.KindShell, Status: engine.Passed, Entries: entries},
-		engine.StepState{Name: noisyStep, Kind: spec.KindAgent, Status: engine.Failed, Error: lt})
-	for i := len(st.Steps); i < 300; i++ {
-		name := fmt.Sprintf("s%03d", i)
-		st.Steps = append(st.Steps, engine.StepState{Name: name, Kind: spec.KindShell, Status: engine.Failed, Error: lt})
-		st.Operator.Notes[name] = strings.Repeat("n", 300)
-	}
-	b, err = json.Marshal(st)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(f.runDir, rundir.StateFile), string(b))
+	growState(t, f.runDir, 120, 300)
 	for i := 1; i <= 25; i++ {
-		writeFile(t, filepath.Join(f.runDir, "steps", "code", strconv.Itoa(i), engine.FailureSummaryFile), big(30<<10))
+		writeFile(t, filepath.Join(f.runDir, "steps", "code", strconv.Itoa(i), engine.FailureSummaryFile), bigText(30<<10))
 	}
 
 	l, err := logs.Open(f.runDir, nil)
@@ -232,18 +273,15 @@ func newLargeFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	run := l.Run(nil)
-	for i := range 500 {
-		run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindOperator, Step: "code", Text: fmt.Sprintf("event %d %s", i, big(10<<10)),
-			Data: map[string]string{"text": big(10 << 10)}})
-	}
+	writeOperatorEvents(run, 500)
 	for i := range 5 {
-		run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: "code", Text: big(50 << 10),
+		run.Write(logs.Entry{Source: logs.SourceLooprail, Kind: logs.KindQuestion, Step: "code", Text: bigText(50 << 10),
 			Data: logs.QuestionData{ID: fmt.Sprintf("2-%d", i), Choices: engine.FailureChoices,
-				Failure: big(50 << 10), Output: big(50 << 10), Summary: big(50 << 10)}})
+				Failure: bigText(50 << 10), Output: bigText(50 << 10), Summary: bigText(50 << 10)}})
 	}
 	step := l.Step(noisyStep, 0, nil, nil)
 	for i := range 300 {
-		step.Write(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindMessage, Text: fmt.Sprintf("noise %d %s", i, big(10<<10))})
+		step.Write(logs.Entry{Source: logs.SourceAgent, Kind: logs.KindMessage, Text: fmt.Sprintf("noise %d %s", i, bigText(10<<10))})
 	}
 	step.Close()
 	run.Close()
@@ -255,16 +293,42 @@ func newLargeFixture(t *testing.T) fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range 60 {
-		if err := folder.AppendNote(operator.Note{Step: "code", Text: fmt.Sprintf("note %d %s", i, big(20<<10)),
-			Issues: []string{big(10 << 10), big(10 << 10)}}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	appendNotes(t, folder, 60)
 	src := "def main(input):\n    for i in range(60):\n        print(\"p\" * 1000)\n    return \"y\" * 200000\n"
 	if _, err := folder.WriteScript(bigScript, src); err != nil {
 		t.Fatal(err)
 	}
+	startTurn(t, f.runDir, operator.TurnInvestigation)
+	return f
+}
+
+// newPagingFixture is the fixture of a run whose long lists, its values,
+// steps, notes, files and events, each take a few pages. Paging to the end
+// calls a tool once a page, and each run tool reads the whole of
+// state.json, so it holds far fewer of each than the large fixture. A turn
+// is marked, as in the large fixture.
+func newPagingFixture(t *testing.T) fixture {
+	t.Helper()
+	f := newFixture(t)
+	writeMany(t, f.project, 120)
+	growState(t, f.runDir, 20, 40)
+
+	l, err := logs.Open(f.runDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := l.Run(nil)
+	writeOperatorEvents(run, 60)
+	run.Close()
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	folder, err := operator.Open(f.runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendNotes(t, folder, 12)
 	startTurn(t, f.runDir, operator.TurnInvestigation)
 	return f
 }
