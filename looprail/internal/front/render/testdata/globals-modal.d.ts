@@ -1,6 +1,8 @@
-// The globals of live-modal.js, the shell of the live page's modals, whose
-// API its header gives. The tests read every globals*.d.ts with --checkJs,
-// as globals.d.ts says.
+// The globals of live-modal.ts, the shell of the live page's modals, whose
+// API its header gives. It is looprail.modal, and window.looprailModal is
+// its alias for the scripts still in JavaScript, until the last task of
+// #930 removes it. The tests read every globals*.d.ts with --checkJs, as
+// globals.d.ts says.
 
 interface LooprailModalPart {
   ov: HTMLElement;
