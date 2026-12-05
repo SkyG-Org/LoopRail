@@ -94,7 +94,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 
 ### The web check
 
-- The `render` scripts and the browser tests' scripts type-check with `tsc --checkJs`, with the page's globals declared in `testdata/globals.d.ts`.
+- The `render` scripts and the browser tests' scripts type-check with `tsc --checkJs`, with the page's globals declared in `testdata/globals*.d.ts` and the tests' own in `testdata/test-globals.d.ts`.
 - `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and
   `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`, and the
   `html-sinks.grit` plugin holds every HTML sink to a static string. The tests hold the same files to the rules biome has no rule for: no
