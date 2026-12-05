@@ -166,7 +166,7 @@ func Open(home string, stderr io.Writer) (*File, error) {
 // twice, and to stop between any two of its steps: the config file is
 // written first, then telemetry's file is marked, then notify's renamed.
 func moveLegacy(home string, stderr io.Writer) bool {
-	unlock, err := lock(home)
+	unlock, err := Lock(home)
 	if err != nil {
 		return false
 	}

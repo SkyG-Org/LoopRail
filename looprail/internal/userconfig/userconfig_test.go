@@ -45,7 +45,8 @@ func TestCheckFile(t *testing.T) {
 		{"root 0644", true, 0, 1000, 0o644, true, "", ""},
 		{"root 0664", true, 0, 1000, 0o664, false, "is owned by root and has mode 0664, so other users can write it", ""},
 		{"another user", true, 1001, 1000, 0o600, false, "is owned by user id 1001, not by you (1000)", "rm ~/c"},
-		{"root's own 0644", true, 0, 0, 0o644, false, "has mode 0644, so other users can read it", "chmod 600 ~/c"},
+		{"root's own 0644", true, 0, 0, 0o644, true, "", ""},
+		{"root's own 0664", true, 0, 0, 0o664, false, "has mode 0664, so other users can write it", "chmod 600 ~/c"},
 		{"root's own 0444", true, 0, 0, 0o444, true, "", ""},
 		{"a folder", false, 1000, 1000, 0o700, false, "is not a regular file", "rm ~/c"},
 	}
@@ -63,14 +64,11 @@ func TestCheckFile(t *testing.T) {
 			}
 		})
 	}
-	if checkFolder("~/c", 1000, 1000, 0o700) != nil || checkFolder("~/c", 0, 1000, 0o777) != nil {
+	if checkFolder("~/c", 1000, 0o700) != nil || checkFolder("~/c", 0, 0o777) != nil {
 		t.Error("a folder only its owner or root can write failed")
 	}
-	if err := checkFolder("~/c", 1000, 1000, 0o775); err == nil || !strings.Contains(err.Fix, "chmod go-w") {
+	if err := checkFolder("~/c", 1000, 0o775); err == nil || !strings.Contains(err.Fix, "chmod go-w") {
 		t.Errorf("a folder the group can write: %v", err)
-	}
-	if checkFolder("~/c", 0, 0, 0o777) == nil {
-		t.Error("root's own folder others can write passed for root")
 	}
 }
 
@@ -80,7 +78,14 @@ func TestLoadStopsOnAFileOthersCanUse(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
 			writeConfig(t, home, "[update]\ncheck = false\n", mode)
-			_, err := Load(home)
+			f, err := Load(home)
+			if os.Getuid() == 0 && mode&0o022 == 0 {
+				// Root's own file nobody else can write is managed.
+				if err != nil || !f.Managed {
+					t.Fatalf("Load as root = %v, managed %v, want a managed file", err, f.Managed)
+				}
+				return
+			}
 			var cerr *Error
 			if !errors.As(err, &cerr) || !strings.Contains(cerr.Text(), "chmod 600 ~/.looprail/config.toml") {
 				t.Fatalf("Load = %v, want an error with the fix", err)
@@ -88,6 +93,9 @@ func TestLoadStopsOnAFileOthersCanUse(t *testing.T) {
 		})
 	}
 	t.Run("folder", func(t *testing.T) {
+		if os.Getuid() == 0 {
+			t.Skip("a folder root owns may be open to others")
+		}
 		home := t.TempDir()
 		writeConfig(t, home, "", 0o600)
 		os.Chmod(filepath.Join(home, ".looprail"), 0o777)
@@ -305,6 +313,48 @@ func TestUpdateNeverReplacesABadFile(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); string(data) != "[update]\ncheck = true\n" {
 		t.Errorf("the file changed: %q", data)
+	}
+}
+
+// TestUpdateNeverMakesTheFileInAnOpenFolder checks the folder a write would
+// make the file in, while a load with no file still works as before.
+func TestUpdateNeverMakesTheFileInAnOpenFolder(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("a folder root owns may be open to others")
+	}
+	home := t.TempDir()
+	dir := filepath.Join(home, ".looprail")
+	os.MkdirAll(dir, 0o700)
+	os.Chmod(dir, 0o777)
+	if _, err := Load(home); err != nil {
+		t.Fatalf("Load with no file = %v", err)
+	}
+	_, err := Update(home, func(e *Editor) error { return e.Set("update.check", false) })
+	if err == nil || !strings.Contains(err.Error(), "folder other users can write") {
+		t.Fatalf("Update = %v", err)
+	}
+	if _, err := Create(home); err == nil {
+		t.Fatal("Create made the file")
+	}
+	if _, err := os.Stat(Path(home)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the file was made: %v", err)
+	}
+}
+
+// TestTelemetryOnRepairsABadStateFile writes a telemetry file that does not
+// parse anew, as telemetry on did before the config file.
+func TestTelemetryOnRepairsABadStateFile(t *testing.T) {
+	home := t.TempDir()
+	writeLegacy(t, telemetryJSON(home), `{"off":`, 0o600)
+	if !telemetryOff(t, home) {
+		t.Fatal("a bad file did not keep telemetry off")
+	}
+	if _, err := Update(home, func(e *Editor) error { return e.Set("telemetry.enabled", true) }); err != nil {
+		t.Fatal(err)
+	}
+	if telemetryOff(t, home) {
+		data, _ := os.ReadFile(telemetryJSON(home))
+		t.Fatalf("telemetry is still off, with %s", data)
 	}
 }
 

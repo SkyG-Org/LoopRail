@@ -31,6 +31,16 @@ func writeUserConfig(t *testing.T, home, text string) string {
 	return path
 }
 
+// openMode is a mode that makes the caller's own config file one others can
+// use, and the problem it is named by: 0644, which others can read, or for
+// root, whose own file nobody else can write counts as managed, 0646.
+func openMode() (os.FileMode, string) {
+	if os.Getuid() == 0 {
+		return 0o646, "other users can write it"
+	}
+	return 0o644, "other users can read it"
+}
+
 // runConfig runs looprail with args in an environment of its own, with
 // home as its HOME and the variables vars.
 func runConfig(t *testing.T, home string, vars []string, args ...string) (int, string, string) {
@@ -243,12 +253,13 @@ func TestAManagedConfigIsNeverWritten(t *testing.T) {
 // command that loads settings with exit 2 and the fix.
 func TestABadConfigStopsTheCommandsThatLoadSettings(t *testing.T) {
 	wf := writeLooprail(t, goodLooprail)
+	open, problem := openMode()
 	for _, c := range []struct {
 		name, text string
 		mode       os.FileMode
 		want       string
 	}{
-		{"0644", "[update]\ncheck = true\n", 0o644, "chmod 600"},
+		{"open", "[update]\ncheck = true\n", open, problem + "; fix it with: chmod 600"},
 		{"0606", "[update]\ncheck = true\n", 0o606, "so other users can write it; fix it with: chmod 600"},
 		{"malformed", "[update]\ncheck = \n", 0o600, "config.toml:2:"},
 		{"unknown key", "[update]\nchek = true\n", 0o600, "config.toml:2:1: update.chek is not a setting; did you mean update.check?"},
@@ -337,6 +348,12 @@ func TestCompletions(t *testing.T) {
 	}
 	if completeValue(userconfig.Key{Name: "notify.events"}, "needs-input,-done.pa") != "needs-input,-done.passed" {
 		t.Error("an event did not complete")
+	}
+	// A shell's startup file sources completion in every new shell, and
+	// calls __complete on every Tab: neither records telemetry or checks
+	// for an update.
+	if !quiet("completion") || !quiet(completeCommand) {
+		t.Error("completion is not a quiet command")
 	}
 }
 
@@ -545,10 +562,11 @@ func TestDoctorChecksTheConfigFile(t *testing.T) {
 		t.Errorf("no file: %+v", c)
 	}
 	path := writeUserConfig(t, home, "")
-	os.Chmod(path, 0o644)
+	open, problem := openMode()
+	os.Chmod(path, open)
 	c := checkConfig()
-	if c.OK || !strings.Contains(c.Error, "other users can read it") || c.Fix != "chmod 600 ~/.looprail/config.toml" {
-		t.Errorf("0644: %+v", c)
+	if c.OK || !strings.Contains(c.Error, problem) || c.Fix != "chmod 600 ~/.looprail/config.toml" {
+		t.Errorf("%04o: %+v", open, c)
 	}
 	var b bytes.Buffer
 	v := &doctorView{w: &b}

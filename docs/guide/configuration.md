@@ -80,7 +80,7 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 
 - A file that does not parse is the same kind of error, with its line and column. Telemetry and notifications are then off, never on by default.
 - The commands that load settings stop on it: `run`, `runs resume`, `mcp`, which fails at its start, `config`, `notify` and `telemetry`. `validate`, `spec`, `list` and `render` load no settings and are not affected. `looprail doctor` shows it on its `config` line.
-- A write takes a lock on `~/.looprail/config.lock`, writes a temp file at mode `0600` in the folder of the file a link leads to, syncs it and renames it over that file, so the link stays. Two writes at once both land, and a write never replaces a file that fails the check.
+- A write takes a lock on `~/.looprail/config.lock`, writes a temp file at mode `0600` in the folder of the file a link leads to, syncs it and renames it over that file, so the link stays. Two writes at once both land. A write never replaces a file that fails the check, and never makes the file in a folder that fails it.
 - A managed file refuses every write, from `config set`, `unset` and `edit`, `telemetry on` or `off`, and `notify on`, `off`, `detail` or `command`, with exit 2 and a line that says to change it where it is managed.
 
 ## looprail config

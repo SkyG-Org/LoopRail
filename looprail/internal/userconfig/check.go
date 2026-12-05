@@ -51,20 +51,20 @@ func owner(fi fs.FileInfo) int {
 // checkFile says whether a file of owner and mode, read by the user me, may
 // be used: one that is the user's alone, or one that is managed and
 // read-only, owned by root and writable by nobody else, as a file in the
-// nix store is. Root's own file counts as managed only with no write bit
-// at all.
+// nix store is. For root, its own file is managed when others can read it
+// but not write it.
 func checkFile(shown string, regular bool, fileOwner, me int, mode fs.FileMode) (managed bool, err *Error) {
 	perm := mode.Perm()
 	if !regular {
 		return false, &Error{Path: shown, Problem: "is not a regular file", Fix: "rm " + shown + ", then looprail config set what it held"}
 	}
+	if fileOwner == me && perm&0o077 == 0 {
+		return false, nil
+	}
+	if fileOwner == 0 && perm&0o022 == 0 {
+		return true, nil
+	}
 	if fileOwner == me {
-		if perm&0o077 == 0 {
-			return false, nil
-		}
-		if me == 0 && perm&0o222 == 0 {
-			return true, nil
-		}
 		if perm&0o022 != 0 {
 			return false, &Error{Path: shown, Problem: fmt.Sprintf("has mode %04o, so other users can write it", perm), Fix: "chmod 600 " + shown}
 		}
@@ -80,10 +80,9 @@ func checkFile(shown string, regular bool, fileOwner, me int, mode fs.FileMode) 
 }
 
 // checkFolder says whether the folder that holds the config file lets only
-// its owner change what is in it, unless root owns it and the user me is
-// not root.
-func checkFolder(shown string, dirOwner, me int, mode fs.FileMode) *Error {
-	if mode.Perm()&0o022 == 0 || dirOwner == 0 && me != 0 {
+// its owner change what is in it, unless root owns it.
+func checkFolder(shown string, dirOwner int, mode fs.FileMode) *Error {
+	if mode.Perm()&0o022 == 0 || dirOwner == 0 {
 		return nil
 	}
 	return &Error{Path: shown, Problem: fmt.Sprintf("is in a folder other users can write (mode %04o)", mode.Perm()), Fix: "chmod go-w " + filepath.Dir(shown)}
@@ -110,6 +109,8 @@ func locate(home, path string) (located, error) {
 			target, _ := os.Readlink(path)
 			return l, &Error{Path: l.shown, Problem: "is a symbolic link to " + target + ", which does not exist", Fix: "rm " + l.shown + ", or make the file it points to"}
 		}
+		// With no file, there is nothing to load; a write checks the folder
+		// it would make the file in, with checkNew.
 		return l, nil
 	}
 	if err != nil {
@@ -130,11 +131,26 @@ func (l *located) check(fi fs.FileInfo) error {
 		return cerr
 	}
 	l.managed = managed
+	return l.checkDir()
+}
+
+// checkNew checks the folder a write would make f in, when f is not there
+// yet, so a file is never made where others could swap it.
+func checkNew(f *File) error {
+	if f.Exists {
+		return nil
+	}
+	l := located{resolved: f.Resolved, shown: f.Shown}
+	return l.checkDir()
+}
+
+// checkDir checks the folder that holds the resolved file.
+func (l *located) checkDir() error {
 	dir, err := os.Stat(filepath.Dir(l.resolved))
 	if err != nil {
 		return &Error{Path: l.shown, Problem: "cannot be read: " + err.Error()}
 	}
-	if ferr := checkFolder(l.shown, owner(dir), os.Getuid(), dir.Mode()); ferr != nil {
+	if ferr := checkFolder(l.shown, owner(dir), dir.Mode()); ferr != nil {
 		return ferr
 	}
 	return nil

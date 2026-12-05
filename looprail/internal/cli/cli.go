@@ -37,11 +37,12 @@ const (
 // quietCommands start no sender and record nothing. Claude Code runs hook
 // and statusline every few seconds, telemetry show must not change the
 // queue it prints, and the operator's tool server and an agent step's state
-// and ask tool servers write nothing but MCP, and a shell calls
-// __complete on every Tab. None of them starts the update
+// and ask tool servers write nothing but MCP, a shell's startup file
+// sources completion in every new shell, and a shell calls __complete on
+// every Tab. None of them starts the update
 // check either: only run at a terminal or with --web, doctor, install and
 // mcp do.
-var quietCommands = []string{"hook", "statusline", "telemetry", completeCommand, operator.ToolsCommand, kinds.StateToolsCommand, kinds.AskToolsCommand}
+var quietCommands = []string{"hook", "statusline", "telemetry", "completion", completeCommand, operator.ToolsCommand, kinds.StateToolsCommand, kinds.AskToolsCommand}
 
 // quiet says whether the command a flag set or argument names is one of
 // quietCommands.

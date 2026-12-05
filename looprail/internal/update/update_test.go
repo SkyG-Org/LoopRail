@@ -329,7 +329,7 @@ func TestEachSwitchStopsTheRequest(t *testing.T) {
 			writeUserConfig(t, c, "[update]\ncheck = false\n", 0o600)
 		},
 		"config.toml open to others": func(t *testing.T, c *client) {
-			writeUserConfig(t, c, "[update]\ncheck = true\n", 0o644)
+			writeUserConfig(t, c, "[update]\ncheck = true\n", 0o646)
 		},
 		"DO_NOT_TRACK over " + EnvCheck + "=on": func(t *testing.T, c *client) {
 			t.Setenv(EnvCheck, "on")

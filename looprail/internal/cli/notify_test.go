@@ -339,12 +339,13 @@ func TestNotifyCommandSetShowAndTest(t *testing.T) {
 	if code, _, _ := runCLI(t, "notify", "command", "set", " "); code != 2 {
 		t.Errorf("an empty command: exit %d", code)
 	}
-	if err := os.Chmod(filepath.Join(home, ".looprail", "config.toml"), 0o644); err != nil {
+	open, problem := openMode()
+	if err := os.Chmod(filepath.Join(home, ".looprail", "config.toml"), open); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"notify", "status"}, {"notify", "off"}, {"telemetry", "status"}, {"config", "list"}} {
-		if code, _, errOut := runCLI(t, args...); code != 2 || !strings.Contains(errOut, "other users can read it") || !strings.Contains(errOut, "chmod 600") {
-			t.Errorf("%v with a 0644 file: exit %d, stderr %q", args, code, errOut)
+		if code, _, errOut := runCLI(t, args...); code != 2 || !strings.Contains(errOut, problem) || !strings.Contains(errOut, "chmod 600") {
+			t.Errorf("%v with a %04o file: exit %d, stderr %q", args, open, code, errOut)
 		}
 	}
 }

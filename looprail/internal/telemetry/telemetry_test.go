@@ -150,7 +150,7 @@ func TestSwitches(t *testing.T) {
 		{"config malformed", writeConfig(`{"off":`), telemetry.SwitchConfig},
 		{"config.toml off", writeTOML("[telemetry]\nenabled = false\n", 0o600), telemetry.SwitchConfig},
 		{"config.toml on", writeTOML("[telemetry]\nenabled = true\n", 0o600), telemetry.SwitchDefault},
-		{"config.toml open to others", writeTOML("[telemetry]\nenabled = true\n", 0o644), telemetry.SwitchConfig},
+		{"config.toml open to others", writeTOML("[telemetry]\nenabled = true\n", 0o646), telemetry.SwitchConfig},
 		{"config.toml malformed", writeTOML("[telemetry\n", 0o600), telemetry.SwitchConfig},
 		{"an older off beats config.toml on", both(writeConfig(`{"off":true}`), writeTOML("[telemetry]\nenabled = true\n", 0o600)), telemetry.SwitchConfig},
 		{"a moved older off gives way to config.toml", both(writeConfig(`{"off":true,"migrated":true}`), writeTOML("[telemetry]\nenabled = true\n", 0o600)), telemetry.SwitchDefault},

@@ -179,7 +179,15 @@ func readConfig(dir string) (config, error) {
 	return cfg, nil
 }
 
+// updateConfig changes config.json under the config file's lock, which the
+// move into the config file and its setter hold when they rewrite it, so
+// neither loses the other's change.
 func updateConfig(dir string, change func(*config)) error {
+	unlock, err := userconfig.Lock(homeOf(dir))
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	cfg, _ := readConfig(dir)
 	change(&cfg)
 	data, err := json.MarshalIndent(cfg, "", "  ")

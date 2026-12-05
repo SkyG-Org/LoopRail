@@ -86,7 +86,7 @@ func Update(home string, change func(*Editor) error) (*File, error) {
 	if home == "" {
 		return nil, errors.New("there is no home folder to keep the config file in")
 	}
-	unlock, err := lock(home)
+	unlock, err := Lock(home)
 	if err != nil {
 		return nil, fmt.Errorf("lock %s: %w", filepath.Join(home, dirName, lockName), err)
 	}
@@ -104,7 +104,7 @@ func Create(home string) (*File, error) {
 	if home == "" {
 		return nil, errors.New("there is no home folder to keep the config file in")
 	}
-	unlock, err := lock(home)
+	unlock, err := Lock(home)
 	if err != nil {
 		return nil, fmt.Errorf("lock %s: %w", filepath.Join(home, dirName, lockName), err)
 	}
@@ -116,6 +116,9 @@ func Create(home string) (*File, error) {
 	case f.Managed:
 		return f, managedError(f)
 	case !f.Exists:
+		if err := checkNew(f); err != nil {
+			return f, err
+		}
 		if err := writeAtomic(f.Resolved, []byte(header)); err != nil {
 			return f, err
 		}
@@ -153,6 +156,9 @@ func update(home string, change func(*Editor) error) error {
 	if len(e.touched) == 0 {
 		return nil
 	}
+	if err := checkNew(f); err != nil {
+		return err
+	}
 	out := doc.Bytes()
 	values, err := decode(f.Shown, out)
 	if err != nil {
@@ -163,13 +169,20 @@ func update(home string, change func(*Editor) error) error {
 	}
 	if slices.Contains(e.touched, "telemetry.enabled") {
 		enabled, set := values["telemetry.enabled"].(bool)
-		_ = mirrorTelemetry(home, !set || enabled)
+		if err := mirrorTelemetry(home, !set || enabled); err != nil {
+			// An older file telemetry cannot read keeps it off, so say so
+			// rather than report a change that does not hold.
+			shown := tilde(home, telemetryJSON(home))
+			return &Error{Path: shown, Problem: "cannot be updated, so telemetry stays as it was: " + err.Error(), Fix: "rm " + shown + ", then run this again"}
+		}
 	}
 	return nil
 }
 
-// lock takes the lock every writer of the config file holds.
-func lock(home string) (func(), error) {
+// Lock takes the lock every writer of the config file holds, and of
+// telemetry's state file, which the move and the setter rewrite. It makes
+// ~/.looprail when there is none. The returned func lets it go.
+func Lock(home string) (func(), error) {
 	dir := filepath.Join(home, dirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -218,7 +231,8 @@ func writeAtomic(path string, data []byte) error {
 
 // mirrorTelemetry keeps off in telemetry's state file the same as
 // telemetry.enabled, so an older looprail stays off, and marks the file
-// moved.
+// moved. A file that does not parse is written anew, as telemetry on did
+// before the config file, so the setter can repair it.
 func mirrorTelemetry(home string, enabled bool) error {
 	path := telemetryJSON(home)
 	state := map[string]any{}
@@ -231,8 +245,8 @@ func mirrorTelemetry(home string, enabled bool) error {
 	case err != nil:
 		return err
 	default:
-		if err := json.Unmarshal(data, &state); err != nil {
-			return err
+		if json.Unmarshal(data, &state) != nil || state == nil {
+			state = map[string]any{}
 		}
 	}
 	state["off"] = !enabled
