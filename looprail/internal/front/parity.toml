@@ -25,6 +25,14 @@
 #             item and run, once each, sorted. How the episodes split and
 #             order is each trail's own: the page's come from the steps,
 #             one per run and retry, the TUI's from the records
+#
+# The simple page of --web2 (front/web2) has no entry: it is exempt. It is
+# a preview that sums up the run, and leaves out on purpose much of what
+# the live page and the TUI show, so the two have no pane for each of its
+# parts to match. Its server is this page's, which serves this page beside
+# it as Expert, so every element here stays one click away from it. The
+# layering check holds front/web2 to the same rules as front/web, and its
+# own tests replay recorded real runs into it.
 
 [[element]]
 web = "version"

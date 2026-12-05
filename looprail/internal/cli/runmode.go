@@ -20,9 +20,10 @@ const (
 	modeWeb    = "web"
 	modeTUI    = "tui"
 	modeDetach = "detach"
+	modeWeb2   = "web2"
 )
 
-var errModeConflict = errors.New("pass one of --web, --tui, --std and --detach, not two")
+var errModeConflict = errors.New("pass one of --web, --web2, --tui, --std and --detach, not two")
 
 // modeConflict says whether more than one of the mode flags is set.
 func modeConflict(set ...bool) error {
@@ -39,11 +40,12 @@ func modeConflict(set ...bool) error {
 }
 
 // modeChoices are the modes the prompt offers, by number, web first: Enter
-// alone picks it.
+// alone picks it. A new mode goes last, so the numbers do not change.
 var modeChoices = []struct{ flag, label string }{
 	{modeWeb, "web, in the browser (default)"},
 	{modeTUI, "terminal UI"},
 	{modeDetach, "detach, in the background"},
+	{modeWeb2, "web2, new browser UI (preview)"},
 }
 
 // pickMode asks how to follow the run when no mode flag picked one and
@@ -51,7 +53,7 @@ var modeChoices = []struct{ flag, label string }{
 // with the looprail read from stdin, it prints and reads nothing, and the
 // run goes on to the terminal UI as before.
 func pickMode(ctx context.Context, opts *runOptions, stdin io.Reader, stdout io.Writer) error {
-	if opts.std || opts.web || opts.tui || opts.detach || os.Getenv("CI") != "" || runner.FromStdin(opts.path) {
+	if opts.std || opts.web || opts.web2 || opts.tui || opts.detach || os.Getenv("CI") != "" || runner.FromStdin(opts.path) {
 		return nil
 	}
 	if !promptTerminals(stdin, stdout) {
@@ -89,9 +91,9 @@ func askMode(ctx context.Context, opts *runOptions, stdin io.Reader, stdout io.W
 		fmt.Fprintln(stdout)
 		switch {
 		case ctx.Err() != nil:
-			return errors.New("no mode picked: interrupted; pass --web, --tui or --detach to pick one")
+			return errors.New("no mode picked: interrupted; pass --web, --web2, --tui or --detach to pick one")
 		case errors.Is(err, io.EOF):
-			return errors.New("no mode picked: stdin ended; pass --web, --tui or --detach to pick one")
+			return errors.New("no mode picked: stdin ended; pass --web, --web2, --tui or --detach to pick one")
 		}
 		return fmt.Errorf("no mode picked: %w", err)
 	}
@@ -101,7 +103,7 @@ func askMode(ctx context.Context, opts *runOptions, stdin io.Reader, stdout io.W
 		n, err = strconv.Atoi(answer)
 	}
 	if err != nil || n < 1 || n > len(modeChoices) {
-		return fmt.Errorf("%q is not a number from 1 to %d; pass --web, --tui or --detach to pick a mode", answer, len(modeChoices))
+		return fmt.Errorf("%q is not a number from 1 to %d; pass --web, --web2, --tui or --detach to pick a mode", answer, len(modeChoices))
 	}
 	opts.chosen = modeChoices[n-1].flag
 	switch opts.chosen {
@@ -111,6 +113,8 @@ func askMode(ctx context.Context, opts *runOptions, stdin io.Reader, stdout io.W
 		opts.tui = true
 	case modeDetach:
 		opts.detach = true
+	case modeWeb2:
+		opts.web, opts.web2 = true, true
 	}
 	return nil
 }

@@ -12,17 +12,18 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 | -------- | ------------------------------ | --------------------------------- | ----------------------------------------------------------------- |
 | Terminal | `looprail run --tui tidy.toml` | You, in the terminal UI.          | Running a looprail by hand and watching it.                       |
 | Browser  | `looprail run --web tidy.toml` | You, on the page it opens.        | Running by hand with the Line in view, or with no terminal.      |
+| Browser, simple | `looprail run --web2 tidy.toml` | You, on the page it opens. | A preview: what is happening and how long, at a glance, with the `--web` page one click away. |
 | Program  | `looprail run --std tidy.toml` | The program, in JSON lines.       | A program that drives runs.                                       |
 | Agent    | `looprail mcp`                 | The agent, through the [MCP](glossary.md#mcp) tools. | An agent that starts, watches, answers, cancels and [resumes](glossary.md#resume) runs. |
 | Nothing  | `looprail run --detach tidy.toml` | Whoever attaches later.        | A run that goes on with no front end, as [leaving a run](#leaving-a-run) says. |
 
-- `run` starts a runner and attaches to it. `looprail status <run-id>`, `status --watch` and `status --web` attach to one that exists, however it started. [Watching a run](run-folder.md#watching-a-run) says which front end each is.
+- `run` starts a runner and attaches to it. `looprail status <run-id>`, `status --watch`, `status --web` and `status --web2` attach to one that exists, however it started. [Watching a run](run-folder.md#watching-a-run) says which front end each is.
 - Any number of front ends attach to one run. Each shows the same run, and a question one answers closes on the others.
 - With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. The [protocol reference](../reference/protocol/README.md) lists them, and the stream is the run's `events.jsonl`, byte for byte. `looprail spec --std` prints the JSON Schema of every line, to generate a client's types from.
 - With `looprail mcp`, the agent calls the [MCP tools](../reference/mcp/README.md). A run it started stops on its own soon after the server dies.
 - At a terminal, `looprail list` shows the project's and your home's looprails as a table and starts a run from a row's run form. See [Starting a run from the list](list.md).
 - To find errors before a run, use [`validate`](../reference/cli/validate.md) or [`doctor`](../reference/cli/doctor.md). No step runs.
-- With none of `--web`, `--tui`, `--std` and `--detach`, at a terminal, `run` asks `Follow the run how [1-3, Enter for web]?` before it starts the runner. `1` or Enter alone runs it as `--web` does, `2` as `--tui` and `3` as `--detach`. Anything else, the end of stdin or Ctrl-C is exit 2, and no runner starts.
+- With none of `--web`, `--web2`, `--tui`, `--std` and `--detach`, at a terminal, `run` asks `Follow the run how [1-4, Enter for web]?` before it starts the runner. `1` or Enter alone runs it as `--web` does, `2` as `--tui`, `3` as `--detach` and `4` as `--web2`, the simple page, a preview. Anything else, the end of stdin or Ctrl-C is exit 2, and no runner starts.
 - A call passes at most one mode flag. The choice is not remembered, so a script at a terminal passes one, such as `--tui`.
 - It asks once, after the pick of a looprail when a name matches two, after the offer to [update an older file](#updating-an-older-file), and before the [Nix shell](nix-shell.md). `run --continue`, `run --fresh` and `runs resume` ask too, and `runs resume` passes its mode flag to `run`.
 - It asks nothing when stdin or stdout is not a terminal, when `CI` is set, or when the looprail comes from stdin, and `run` goes to the terminal UI as before.
@@ -249,6 +250,20 @@ The operator on the page once the run ended:
 - Once a run with an operator ended, the server stays up while a page of it is open, whose events stay open after the end, and while an ask or a Self-reflect runs. With no page open, it waits two minutes for one to connect or reconnect, then exits. looprail says so on stderr, and Ctrl-C ends it at once.
 - Once looprail stopped serving it, as when the process exited or was killed, the page says so in the run bar. It greys out Self-reflect, the ask box and the title, with a tooltip and a note to run `looprail reflect <run folder>` or `looprail ask` instead, and does not reconnect.
 - `status --web` offers the same ask, Self-reflect and Stop, and on a run that ended stays up the same way once its page connects. For a run folder an older looprail wrote, with no `events.jsonl`, it shows the notes, the operator's state, its responses and its turns read-only, and does not stay up.
+
+### The simple page (`--web2`)
+
+`run --web2`, `status --web2` and `runs resume --web2` serve a simpler page, a preview, for a person who wants to know what the run does now and how long it will take. Everything else is as `--web`: the server, its address and token, `--addr`, `--yes`, the confirmation, the inputs, the offer to update, the replies, the exit codes and the five seconds for open pages at the end. `--web2` with another mode flag is exit 2.
+
+- The page's address serves the simple page, and `<address>expert` the `--web` page of the same run, which its Expert switch links to.
+- The server draws the whole page from the run's state, so a reload, or a client with no script, gets it all. Each change comes as the HTML of the parts it changed, which the page swaps in.
+- The Now strip, at the top, says the step the run is at, with the counts that exist, as `item 3 of 6`, `round 2` or `sent back once`, and the step's description cut to a line. While one step holds over nine tenths of the run's time, it says `in <step> for <time>` in place of `step n of m`.
+- The strip also holds the run's icon, the time line, Pause and Stop, which asks first and kills as Kill does, and a bar with a segment per step of the run, a cell per item of a `for_each` step whose list is known. A list not known yet is hatched, and says the step that sets it.
+- Below, at most three cards: the run's steps, the items of the outermost `for_each` step the run is in, and the steps of the run the focus is in, with the way down to it. The focus is a step that asks you, else a failure that asks, else the step running longest. A tile pins its item, and `auto` releases it.
+- The open request the focus has, or the first, shows with its buttons or fields, and a pager through the others. Each is answered through the reply route, as on the `--web` page. See … on the Line opens the `--web` page at that step, as `expert?node=<loop path>`.
+- Red marks only a failure that asks a person. A gate that sends the run back is amber, `sent back n times`, with `(max m)` only when `run --web2` loaded the looprail file.
+- The time line never gives one number. It says `Can't tell yet` with what it knows, until the run did 5 minutes of work and a step ran twice or two items finished. Then it gives a range, from the fastest to the slowest of them, with where it comes from and what it leaves out.
+- The time the run waits for you is never in an estimate. It shows apart, as the page measured it while it was open, since no event carries the time of a question.
 
 ## Leaving a run
 

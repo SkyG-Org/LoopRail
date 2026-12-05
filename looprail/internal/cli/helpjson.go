@@ -67,7 +67,7 @@ var (
 		{0, "Every step passed or was skipped."},
 		{1, "A step failed and the file sent it nowhere else."},
 		{2, "The invocation or the file was wrong, no mode was picked at the prompt, or the run could not start."},
-		{130, "A person cancelled the run before any step: at the offer to update a looprail of an older spec major, at the confirmation of --web or --tui, or at its inputs, on the page, in the terminal UI or with a --std inputs reply that has \"cancel\": true."},
+		{130, "A person cancelled the run before any step: at the offer to update a looprail of an older spec major, at the confirmation of --web, --web2 or --tui, or at its inputs, on the page, in the terminal UI or with a --std inputs reply that has \"cancel\": true."},
 	}
 )
 
@@ -78,8 +78,8 @@ var commandDetails = map[string]commandDetail{
 			{name: "looprail", about: "A looprail file, or a name: an argument with no folder, no .toml or .json ending and no such file here, found by file name or name in the project's and your home's .agents/looprails. - or none reads stdin, which the looprail then uses up, so with --std nothing can answer."},
 			{name: "inputs-json", about: "The looprail's inputs as a JSON object. A lone argument that starts with { is the inputs, and the looprail comes from stdin. Flags and the two arguments come in any order."},
 		},
-		conflicts: [][]string{{"web", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}, {"offer-migrate", "migrate"}, {"offer-migrate", "yes"}, {"offer-migrate", "unattended"}, {"offer-migrate", "continue"}},
-		requires:  map[string][]string{"addr": {"web"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}, "stop-with-parent": {"std"}},
+		conflicts: [][]string{{"web", "web2", "tui", "std", "detach"}, {"continue", "fresh"}, {"continue", "migrate"}, {"offer-migrate", "migrate"}, {"offer-migrate", "yes"}, {"offer-migrate", "unattended"}, {"offer-migrate", "continue"}},
+		requires:  map[string][]string{"addr": {"web", "web2"}, "force": {"continue"}, "redo": {"continue"}, "offer-migrate": {"std"}, "stop-with-parent": {"std"}},
 		exits:     exitsRun,
 	},
 	"runs": {
@@ -88,8 +88,8 @@ var commandDetails = map[string]commandDetail{
 	},
 	"runs resume": {
 		arguments: []argument{{name: "run", about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
-		conflicts: [][]string{{"web", "tui", "std", "detach"}},
-		requires:  map[string][]string{"addr": {"web"}, "stop-with-parent": {"std"}},
+		conflicts: [][]string{{"web", "web2", "tui", "std", "detach"}},
+		requires:  map[string][]string{"addr": {"web", "web2"}, "stop-with-parent": {"std"}},
 		exits: []exitCode{
 			exitsRun[0], exitsRun[1],
 			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force, or the looprail, or one it runs, declares an older spec major, which run --fresh starts over."},
@@ -98,11 +98,11 @@ var commandDetails = map[string]commandDetail{
 	},
 	"status": {
 		arguments: []argument{{name: "run", about: "A run folder, or the id of a run under --project. Needed when --dir is not given."}},
-		conflicts: [][]string{{"json", "watch", "web"}},
-		requires:  map[string][]string{"addr": {"web"}},
+		conflicts: [][]string{{"json", "watch", "web", "web2"}},
+		requires:  map[string][]string{"addr": {"web", "web2"}},
 		exits: []exitCode{
-			{0, "Printed the run, or with --watch or --web, the run passed."},
-			{1, "With --watch or --web, the run failed or its process died."},
+			{0, "Printed the run, or with --watch, --web or --web2, the run passed."},
+			{1, "With --watch, --web or --web2, the run failed or its process died."},
 			{2, "The invocation was wrong, or the run folder could not be read."},
 			{130, "Ctrl-C stopped watching. The run goes on."},
 		},

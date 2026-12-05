@@ -1,0 +1,188 @@
+package web2
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
+)
+
+// The page reads real runs as their events tell them, at points a person
+// following them would have seen.
+func TestTheNowStripOfRealRuns(t *testing.T) {
+	for _, c := range []struct {
+		name, run string
+		at        stop
+		// sentence is the strip's sentence, counts its counts, class and
+		// icon its state.
+		sentence, counts, class, icon string
+		// layers is how many cards the stack holds.
+		layers int
+	}{
+		{"three steps at once, none of which repeats", "file_issue", atLine(20), "submitter", "2 of 9 steps done", "", icons.Running, 1},
+		{"a run of no for_each, passed", "file_issue", nil, "Finished: passed", "", "passed", icons.Passed, 1},
+		{"one-item wrappers drawn as plain stops", "ci_fix", atStep("checks[0]/tests", "running"), "tests", "step 5 of 8", "", icons.Running, 2},
+		{"one-item wrappers, passed", "ci_fix", nil, "Finished: passed", "", "passed", icons.Passed, 1},
+		{"a failure that asks, and nothing else runs", "release", atQuestion("q1"), "check failed and asks what to do", "step 1 of 5", "blocked", icons.Waiting, 1},
+		{"cancelled at the failure's question", "release", nil, "Cancelled", "", "cancelled", icons.Cancelled, 1},
+		{"a step that holds the run, in a round a gate sent back", "single_ticket", atLine(400), "code", "round 2 · sent back once · in code for 26 min", "", icons.Running, 2},
+		{"nested looprails, two steps at once", "single_ticket", atLine(1500), "tests", "implement round 4 · in code for 51 min", "", icons.Running, 2},
+		{"an agent asks while other items run", "wave_tickets", atQuestion("q1"), "code is asking you", "item 3 of 3 · in single-ticket for 4 min 05 s", "partly", icons.Running, 3},
+		{"the second round of a for_each", "wave_tickets", atLine(2000), "code", "item 3 of 3 · single-ticket round 2 · step 2 of 5", "", icons.Running, 3},
+		{"the operator's queue, about no step", "wave_tickets", atQuestion("q2"), "The run is asking you", "", "blocked", icons.Waiting, 1},
+		{"a long run with a long person wait, passed", "wave_tickets", nil, "Finished: passed", "", "passed", icons.Passed, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			v := replayRun(t, c.run, c.at).view(Input{})
+			got := strings.TrimSpace(v.Now.Name + " " + v.Now.Verb)
+			if got != c.sentence || v.Now.Counts != c.counts || v.Now.Class != c.class || v.Icon != c.icon || len(v.Layers) != c.layers {
+				t.Errorf("now %q · %q, class %q, icon %s, %d cards; want %q · %q, class %q, icon %s, %d cards",
+					got, v.Now.Counts, v.Now.Class, v.Icon, len(v.Layers), c.sentence, c.counts, c.class, c.icon, c.layers)
+			}
+		})
+	}
+}
+
+// looprailWords are the words of the repo's own looprails.
+var looprailWords = regexp.MustCompile(`\b(waves?|tickets?|plans?|reviews?|code|land(ed)?)\b`)
+
+// Nothing on the page names a looprail's own words: it says round, item
+// and step, and the names it shows are the design's.
+func TestThePageHoldsNoLooprailsWords(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, "assets/page.html.tmpl", "assets/page.css", "assets/page.js", "ts/page.ts", "ts/events.d.ts")
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w := looprailWords.FindString(strings.ToLower(string(b))); w != "" {
+			t.Errorf("%s says %q", name, w)
+		}
+	}
+}
+
+// With no history of the run's own, the time line says it cannot tell,
+// and says what it knows: never a number.
+func TestTheTimeLineSaysWhenItCannotTell(t *testing.T) {
+	for _, c := range []struct {
+		run  string
+		at   stop
+		head string
+	}{
+		{"file_issue", atLine(20), "Can't tell yet · 5 more steps"},
+		{"ci_fix", atStep("checks[0]/tests", "running"), "Can't tell yet · 3 more steps, 1 list not known yet"},
+		{"wave_tickets", atQuestion("q1"), "Can't tell yet · 3 more steps"},
+	} {
+		tl := replayRun(t, c.run, c.at).view(Input{}).Time
+		if tl.Head != c.head || tl.Kind != "Unknown" || tl.Source == "" {
+			t.Errorf("%s: %q [%s] %q, want %q", c.run, tl.Head, tl.Kind, tl.Source, c.head)
+		}
+	}
+}
+
+// A step run again after a send-back is estimated from its earlier passes
+// as a range, with where it comes from and what it leaves out; one pass
+// is no range.
+func TestARepeatIsARange(t *testing.T) {
+	one := replayRun(t, "single_ticket", atLine(400)).view(Input{}).Time
+	if one.Kind != "Unknown" || !strings.Contains(one.Source, "the one earlier pass of code took 19 min") {
+		t.Errorf("one earlier pass: %q [%s] %q", one.Head, one.Kind, one.Source)
+	}
+	tl := replayRun(t, "single_ticket", atLine(1500)).view(Input{}).Time
+	if tl.Kind != "Range" || !strings.HasPrefix(tl.Head, "tests: about ") || !strings.Contains(tl.Head, " to ") ||
+		!strings.HasPrefix(tl.Source, "Repeat: 4 earlier passes of tests took ") || !strings.Contains(tl.NotCounted, "waits for you") {
+		t.Errorf("four earlier passes: %q [%s] %q %q", tl.Head, tl.Kind, tl.Source, tl.NotCounted)
+	}
+}
+
+// The time a run waits for a person is shown apart, as the page saw it,
+// and the run's duration still holds it.
+func TestPersonTimeIsShownApart(t *testing.T) {
+	v := replayRun(t, "wave_tickets", nil).view(Input{})
+	if v.Time.Waited == nil || v.Time.Waited.Base < 60 || v.Time.WaitedNote != "measured while this page was open" {
+		t.Fatalf("waited %+v %q", v.Time.Waited, v.Time.WaitedNote)
+	}
+	if !strings.Contains(v.Now.Sub, "waiting for you") || !strings.HasPrefix(v.Summary.Lines[0], "Took 55 min, of which") {
+		t.Errorf("the end: %q %q", v.Now.Sub, v.Summary.Lines)
+	}
+}
+
+// A gate's send-backs are counted as the gate's own, and its cap shows
+// only when the server knows it.
+func TestSendBacksShowTheirCapOnlyWhenKnown(t *testing.T) {
+	r := replayRun(t, "wave_tickets", atLine(2000))
+	if arcs := r.view(Input{}).Bar.Arcs; len(arcs) != 1 || arcs[0].Label != "sent back once" {
+		t.Errorf("no cap: %+v", arcs)
+	}
+	if arcs := r.view(Input{Caps: map[string]int{"more": 60}}).Bar.Arcs; len(arcs) != 1 || arcs[0].Label != "sent back once (max 60)" {
+		t.Errorf("a known cap: %+v", arcs)
+	}
+}
+
+// Red is for a failure that asks a person: a failed step that asks
+// nothing is not.
+func TestRedIsAFailureThatAsks(t *testing.T) {
+	asking := replayRun(t, "release", atQuestion("q1")).view(Input{})
+	if asking.Bar.Segs[0].Class != "bad" || asking.Layers[0].Rail.Stops[0].Class != "st-failed is-active sel" {
+		t.Errorf("the failure that asks: %q %q", asking.Bar.Segs[0].Class, asking.Layers[0].Rail.Stops[0].Class)
+	}
+	ended := replayRun(t, "release", nil).view(Input{})
+	if ended.Bar.Segs[0].Class != "stopped" || ended.Layers[0].Rail.Stops[0].Class != "st-stopped" {
+		t.Errorf("the failure once nobody is asked: %q %q", ended.Bar.Segs[0].Class, ended.Layers[0].Rail.Stops[0].Class)
+	}
+}
+
+// The page served first, with no script, already holds the Now strip,
+// the bar, the stack and the open question.
+func TestThePageIsRenderedWhole(t *testing.T) {
+	for _, c := range []struct {
+		run   string
+		at    stop
+		wants []string
+	}{
+		{"wave_tickets", atQuestion("q1"), []string{`<b>code</b> <span>is asking you</span>`, `class="segs"`, `aria-label="Items: single-ticket"`, `data-shape="agent"`, `value="poll-only"`, `href="expert?node=single-ticket%401%5b2%5d%2fcode%401%5b0%5d%2fimplement%401%5b0%5d%2fcode"`}},
+		{"single_ticket", atLine(400), []string{`<b>code</b>`, `aria-label="Now in: code › implement"`, `sent back once`}},
+		{"release", atQuestion("q1"), []string{`<b>check</b> <span>failed and asks what to do</span>`, `value="retry"`, `value="stop" class="kill"`}},
+		{"file_issue", nil, []string{`<b>Finished: passed</b>`, `data-end="passed"`, `How it ended`}},
+	} {
+		b, err := Page(replayRun(t, c.run, c.at).view(Input{Controls: true}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range c.wants {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s: the page holds no %s", c.run, want)
+			}
+		}
+	}
+}
+
+// A pinned item narrows the focus to the steps in it; the focus otherwise
+// follows a question first, then a failure that asks, then the step
+// running longest.
+func TestTheFocusRule(t *testing.T) {
+	r := replayRun(t, "wave_tickets", atQuestion("q1"))
+	if v := r.view(Input{}); v.Now.Name != "code" || v.Now.Verb != "is asking you" {
+		t.Errorf("the focus is %q %q, not the question", v.Now.Name, v.Now.Verb)
+	}
+	v := r.view(Input{Pin: "single-ticket@1[0]"})
+	if v.Now.Verb != "" || !strings.HasPrefix(v.Now.Where, "single-ticket main/901") || v.Auto == "" {
+		t.Errorf("pinned: %q %q in %q, auto %q", v.Now.Name, v.Now.Verb, v.Now.Where, v.Auto)
+	}
+	if tiles := v.Layers[1].Tiles.Tiles; !tiles[0].Selected || tiles[2].Selected {
+		t.Errorf("the pinned tile is not the one selected: %+v", tiles)
+	}
+	if v.Ask == nil || v.Ask.Card.ID != "q1" {
+		t.Errorf("a pinned item hides the question: %+v", v.Ask)
+	}
+}

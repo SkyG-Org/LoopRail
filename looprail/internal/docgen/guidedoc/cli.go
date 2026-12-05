@@ -219,7 +219,7 @@ func commandBlocks(g generated, files map[string]lrinfo.File, pictures map[strin
 	return out
 }
 
-var flagWord = regexp.MustCompile(`(^|[\s(])(--[a-z][a-z-]*[a-z])`)
+var flagWord = regexp.MustCompile(`(^|[\s(])(--[a-z][a-z0-9-]*[a-z0-9])`)
 
 // helpText makes a string of the help Markdown: a < is escaped, so a
 // placeholder such as <n> is not read as HTML, and a flag such as --web is

@@ -24,8 +24,11 @@ import (
 )
 
 // webStatusFlag is the flag of status that follows a run as run --web
-// showed it.
-const webStatusFlag = "--web"
+// showed it, and web2StatusFlag as run --web2 did.
+const (
+	webStatusFlag  = "--web"
+	web2StatusFlag = "--web2"
+)
 
 // webHooks lets tests open the page without a browser and learn its
 // address, and see what the front end of status and run gets.
@@ -60,10 +63,10 @@ func webAddr(addr string) (string, error) {
 	return addr, nil
 }
 
-// runWeb is run --web. The run goes in a runner, as run --std's does, and
-// this process serves the page and attaches to it: the page shows the
-// run's events and hands each answer and control to the runner as a
-// reply. A signal is passed on to the runner; with a terminal on stdin
+// runWeb is run --web, and run --web2, whose page is the simple one. The
+// run goes in a runner, as run --std's does, and this process serves the
+// page and attaches to it: the page shows the run's events and hands each
+// answer and control to the runner as a reply. A signal is passed on to the runner; with a terminal on stdin
 // and stderr, a person is there, and Ctrl-C asks whether the run keeps
 // going instead.
 func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Writer, h webHooks) int {
@@ -113,6 +116,10 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	flag, command := webStatusFlag, followRunWeb
+	if opts.web2 {
+		flag, command = web2StatusFlag, followRunWeb2
+	}
 	var resume string
 	code := serveOn(ctx, ln, token, "follow the run and answer it", stderr, h, func(w *web.Web) int {
 		if err := w.Begin(page); err != nil {
@@ -129,7 +136,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 			leave = func() bool {
 				answers, stop := lines.ask()
 				defer stop()
-				return leaving{dir: p.Dir, runDir: func() string { return movedTo(p.Dir) }, flag: webStatusFlag,
+				return leaving{dir: p.Dir, runDir: func() string { return movedTo(p.Dir) }, flag: flag,
 					reply: w.Reply, ended: p.Done(), answers: answers, out: tty}.leave()
 			}
 		}
@@ -138,7 +145,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		attached := make(chan struct{})
 		go func() {
 			defer close(attached)
-			if err := attachFront(context.Background(), followRunWeb, p.Dir, w, h.front); err != nil {
+			if err := attachFront(context.Background(), command, p.Dir, w, h.front); err != nil {
 				fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
 			}
 		}()
@@ -182,12 +189,31 @@ func webPage(opts runOptions) (web.Page, error) {
 	if err := f.ApplySets(opts.sets); err != nil {
 		return web.Page{}, err
 	}
-	return flagPage(opts), nil
+	page := flagPage(opts)
+	if opts.web2 {
+		page.Caps = caps(f, "", map[string]int{})
+	}
+	return page, nil
+}
+
+// caps are the max_loops of the gates of f and of the looprails it runs, by
+// their name in the design event, as review/check, which the simple page
+// shows beside a gate's send-backs: the design event does not carry them.
+func caps(f *spec.File, prefix string, out map[string]int) map[string]int {
+	for _, s := range f.Steps {
+		if s.MaxLoops != nil {
+			out[prefix+s.Name] = int(*s.MaxLoops)
+		}
+		if s.Child != nil {
+			caps(s.Child, prefix+s.Name+"/", out)
+		}
+	}
+	return out
 }
 
 // flagPage is what webPage shows, made from the flags alone.
 func flagPage(opts runOptions) web.Page {
-	var page web.Page
+	page := web.Page{Simple: opts.web2}
 	if ks := runner.KindSlots(opts.kinds); ks != nil {
 		page.Kinds = ks.Limits
 	}

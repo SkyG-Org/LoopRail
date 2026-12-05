@@ -1,0 +1,178 @@
+package web
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
+)
+
+// simpleRoutes are the paths the server answers beside routes when it
+// serves the simple page at the page's address: this page at expert, and
+// the simple page's changes at view.
+var simpleRoutes = map[string]string{"expert": http.MethodGet, "view": http.MethodGet}
+
+const (
+	// redrawEvery bounds how often a simple page is drawn again while the
+	// run's events come fast, as when its record is replayed.
+	redrawEvery = 200 * time.Millisecond
+	// retimeEvery is how often a simple page is drawn again with no event,
+	// as its estimate moves with time.
+	retimeEvery = 5 * time.Second
+)
+
+func (w *Web) isSimple() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.simple
+}
+
+// simpleView is the simple page as the run stands now, with the item pin
+// pinned and the question ask turned to.
+func (w *Web) simpleView(pin, ask string) web2.View {
+	w.mu.Lock()
+	in := web2.Input{Pin: pin, Ask: ask, Caps: w.caps, Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
+		Controls: w.view.run.Controls, Version: render.Version, UpdateURL: w.updateURL}
+	if w.over && w.exit == nil {
+		in.Left = w.verdict
+	}
+	w.mu.Unlock()
+	in.Now = time.Now()
+	var v web2.View
+	w.model.Read(func(run *model.Run) {
+		in.Run = run
+		v = web2.Build(in)
+	})
+	return v
+}
+
+// serveSimple serves the simple page, drawn whole as the run stands now:
+// it needs no script to show the run.
+func (w *Web) serveSimple(rw http.ResponseWriter, r *http.Request) {
+	w.mu.Lock()
+	begun := w.page != nil
+	w.mu.Unlock()
+	if !begun {
+		http.Error(rw, "the looprail is still loading; reload in a moment", http.StatusServiceUnavailable)
+		return
+	}
+	q := r.URL.Query()
+	page, err := web2.Page(w.simpleView(q.Get("pin"), q.Get("q")))
+	if err != nil {
+		http.Error(rw, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writePage(rw, page)
+}
+
+// serveView sends the simple page's parts that changed, drawn again as the
+// run's view changes and as time passes, as events of web2.Update, the
+// first with every part. A page that follows them counts as open, and the
+// run's end waits for it as for one that follows the events.
+func (w *Web) serveView(rw http.ResponseWriter, r *http.Request) {
+	rc := http.NewResponseController(rw)
+	h := rw.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	q := r.URL.Query()
+	pin, ask := q.Get("pin"), q.Get("q")
+	w.mu.Lock()
+	finished := w.finished
+	if w.over {
+		finished = nil
+	} else {
+		w.pages.Add(1)
+	}
+	w.watching++
+	w.stir()
+	w.mu.Unlock()
+	defer func() {
+		w.mu.Lock()
+		w.watching--
+		w.stir()
+		w.mu.Unlock()
+		if finished != nil {
+			w.pages.Done()
+		}
+	}()
+	rw.WriteHeader(http.StatusOK)
+	sent := map[string]string{}
+	push := func() (bool, error) {
+		u, err := web2.UpdateOf(w.simpleView(pin, ask))
+		if err != nil {
+			return false, err
+		}
+		changed := false
+		for name, html := range u.Parts {
+			if last, ok := sent[name]; ok && last == html {
+				delete(u.Parts, name)
+				continue
+			}
+			sent[name], changed = html, true
+		}
+		head := u.Title + "\x00" + u.Icon + "\x00" + u.End + "\x00" + strconv.Itoa(u.Needs)
+		if !changed && sent[""] == head {
+			return false, nil
+		}
+		sent[""] = head
+		b, err := json.Marshal(u)
+		if err != nil {
+			return false, err
+		}
+		if err := writeEvent(rw, b); err != nil {
+			return false, err
+		}
+		return true, rc.Flush()
+	}
+	if _, err := push(); err != nil {
+		return
+	}
+	tick := time.NewTicker(retimeEvery)
+	defer tick.Stop()
+	for {
+		w.mu.Lock()
+		redrawn := w.redrawn
+		w.mu.Unlock()
+		select {
+		case <-redrawn:
+			select {
+			case <-time.After(redrawEvery):
+			case <-r.Context().Done():
+				return
+			}
+		case <-finished:
+			_, err := push()
+			finished = nil
+			w.pages.Done()
+			if err != nil {
+				return
+			}
+			continue
+		case <-tick.C:
+			wrote, err := push()
+			if err == nil && !wrote {
+				_, err = io.WriteString(rw, ": keep-alive\n\n")
+				if err == nil {
+					err = rc.Flush()
+				}
+			}
+			if err != nil {
+				return
+			}
+			continue
+		case <-w.closing:
+			push()
+			return
+		case <-r.Context().Done():
+			return
+		}
+		if _, err := push(); err != nil {
+			return
+		}
+	}
+}

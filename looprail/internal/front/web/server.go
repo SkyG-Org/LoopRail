@@ -145,6 +145,10 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	method, known := routes[sub]
+	simple := w.isSimple()
+	if m, ok := simpleRoutes[sub]; ok && simple {
+		method, known = m, true
+	}
 	switch {
 	case !slash:
 		http.Redirect(rw, r, "/"+w.token+"/", http.StatusFound)
@@ -152,7 +156,11 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		http.NotFound(rw, r)
 	case r.Method != method:
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
-	case sub == "":
+	case sub == "" && simple:
+		w.serveSimple(rw, r)
+	case sub == "view":
+		w.serveView(rw, r)
+	case sub == "" || sub == "expert":
 		w.servePage(rw)
 	case sub == "events":
 		w.serveEvents(rw, r)
@@ -182,6 +190,12 @@ func (w *Web) servePage(rw http.ResponseWriter) {
 		http.Error(rw, "the looprail is still loading; reload in a moment", http.StatusServiceUnavailable)
 		return
 	}
+	writePage(rw, page)
+}
+
+// writePage answers with page, under the pages' content policy: no other
+// host, inline styles and scripts, connections to this server only.
+func writePage(rw http.ResponseWriter, page []byte) {
 	h := rw.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")

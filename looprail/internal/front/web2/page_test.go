@@ -1,0 +1,183 @@
+package web2
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
+)
+
+func TestMain(m *testing.M) { os.Exit(browsertest.Run(m)) }
+
+// pageCheck is what the test script does on a page: fill fields, click
+// the button value of the form, and compare what the page posted to post;
+// with reply, the server answers that instead of ok, and errs are the
+// texts the page shows then, by data-err.
+type pageCheck struct {
+	Fill   map[string]string `json:"fill,omitempty"`
+	Tick   []string          `json:"tick,omitempty"`
+	Click  string            `json:"click,omitempty"`
+	Post   any               `json:"post,omitempty"`
+	Reply  any               `json:"reply,omitempty"`
+	Errs   map[string]string `json:"errs,omitempty"`
+	Update any               `json:"update,omitempty"`
+}
+
+// checkScript runs before the page's own: it stands in for the server's
+// reply route and its view stream, then does what window.check says.
+const checkScript = `
+window.posts = [];
+window.EventSource = class { constructor(u) { window.stream = this; this.url = u; } close() {} };
+window.fetch = function (url, init) {
+  window.posts.push({ url: url, body: JSON.parse(init.body) });
+  return Promise.resolve({ json: function () { return Promise.resolve(window.check.reply || { ok: true }); } });
+};
+function canon(v) {
+  if (Array.isArray(v)) return v.map(canon);
+  if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { o[k] = canon(v[k]); }); return o; }
+  return v;
+}
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
+  var c = window.check, fail = function (why) { document.body.dataset.failure = why; };
+  try {
+    if (c.update) {
+      window.stream.onmessage({ data: JSON.stringify(c.update) });
+      if (document.title !== c.update.title) return fail('title ' + document.title);
+      if (!document.querySelector('[data-part="now"]').textContent.includes('swapped in')) return fail('the part was not swapped in');
+      document.body.dataset.test = 'passed';
+      return;
+    }
+    var form = document.querySelector('form[data-reply-form]');
+    Object.keys(c.fill || {}).forEach(function (n) { var f = form.elements.namedItem(n); f.value = c.fill[n]; f.dispatchEvent(new Event('input', { bubbles: true })); });
+    (c.tick || []).forEach(function (v) { form.querySelector('input[value="' + v + '"]').checked = true; });
+    var b = document.querySelector('[data-control="' + c.click + '"], button[name="pick"][value="' + c.click + '"]');
+    if (!b) return fail('no button ' + c.click);
+    if (b.dataset.control) b.click(); else form.requestSubmit(b);
+    await wait(50);
+    if (window.posts.length !== 1) return fail(window.posts.length + ' posts');
+    var got = JSON.stringify(canon(window.posts[0].body)), want = JSON.stringify(canon(c.post));
+    if (window.posts[0].url !== 'reply' || got !== want) return fail('posted ' + window.posts[0].url + ' ' + got + ', want ' + want);
+    var errs = c.errs || {};
+    for (var k in errs) {
+      var e = form.querySelector('[data-err="' + k + '"]');
+      if (!e || e.textContent !== errs[k]) return fail('error ' + k + ': ' + (e && e.textContent));
+    }
+    document.body.dataset.test = 'passed';
+  } catch (e) { fail(String(e)); }
+}, 0); });
+`
+
+// viewOf is the page of a run that went through evs.
+func viewOf(t *testing.T, evs ...any) View {
+	t.Helper()
+	run := model.New()
+	run.Apply(&events.Run{Event: "run", State: events.RunRunning, Controls: true})
+	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{
+		{Step: "build", Kind: "shell", Description: "Builds it."},
+		{Step: "ask", Kind: "agent", Description: "Asks a person.", Needs: []string{"build"}},
+	}})
+	for _, ev := range evs {
+		run.Apply(ev)
+	}
+	return Build(Input{Run: run, Now: time.Now(), Controls: true})
+}
+
+func TestTheScriptAnswersEachRequest(t *testing.T) {
+	browsertest.Chromium(t)
+	started := time.Now()
+	running := &events.Step{Event: "step", Step: "ask", Status: "running", Loops: 1, Started: &started}
+	agent := func(kind string, more func(q *events.Question)) []any {
+		q := &events.Question{Event: "question", ID: "q1", Step: "ask", Ask: "Which?", Source: events.SourceAgent, Kind: kind,
+			Options: []events.Option{{ID: "a", Label: "A"}, {ID: "b"}}}
+		if more != nil {
+			more(q)
+		}
+		return []any{running, q}
+	}
+	for _, c := range []struct {
+		name  string
+		evs   []any
+		check pageCheck
+	}{
+		{"an agent's choice", agent("choice", nil), pageCheck{Click: "b", Post: map[string]any{"reply": "answer", "id": "q1", "values": "b"}}},
+		{"an agent's confirm", agent("confirm", nil), pageCheck{Click: "no", Post: map[string]any{"reply": "answer", "id": "q1", "values": false}}},
+		{"an agent's free text", agent("text", nil), pageCheck{Fill: map[string]string{"text": "go on"}, Click: "send",
+			Post: map[string]any{"reply": "answer", "id": "q1", "values": "go on"}}},
+		{"an agent's multi_choice", agent("multi_choice", nil), pageCheck{Tick: []string{"a", "b"}, Click: "send",
+			Post: map[string]any{"reply": "answer", "id": "q1", "values": []string{"a", "b"}}}},
+		{"an agent's form, refused", agent("form", func(q *events.Question) {
+			q.Options = nil
+			q.Schema = json.RawMessage(`{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}`)
+		}), pageCheck{Fill: map[string]string{"n": "x"}, Click: "send", Post: map[string]any{"reply": "answer", "id": "q1", "values": map[string]any{"n": "x"}},
+			Reply: map[string]any{"errors": []any{map[string]any{"field": "n", "msg": "is not a whole number"}}}, Errs: map[string]string{"n": "is not a whole number"}}},
+		{"left to the agent", agent("choice", nil), pageCheck{Click: "decline", Post: map[string]any{"reply": "answer", "id": "q1", "action": "decline"}}},
+		{"a human step's text", []any{running, &events.Question{Event: "question", ID: "q2", Step: "ask", Ask: "Why?"}},
+			pageCheck{Fill: map[string]string{"text": "because"}, Click: "send", Post: map[string]any{"reply": "answer", "id": "q2", "text": "because"}}},
+		{"a failure's retry", []any{&events.Step{Event: "step", Step: "build", Status: "failed", Loops: 1, Started: &started},
+			&events.Question{Event: "question", ID: "q3", Step: "build", Ask: "Step build failed.", Choices: []string{"retry", "skip", "stop"}, Failure: &events.Failure{Error: "exit 1"}}},
+			pageCheck{Click: "retry", Post: map[string]any{"reply": "answer", "id": "q3", "action": "retry"}, Reply: map[string]any{"error": "the run is not waiting for that"},
+				Errs: map[string]string{"": "the run is not waiting for that"}}},
+		{"the operator's queue", []any{&events.Question{Event: "question", ID: "q4", Ask: "Finish?", Choices: []string{"finish", "close"}, About: events.AboutOperatorQueue}},
+			pageCheck{Click: "close", Post: map[string]any{"reply": "answer", "id": "q4", "action": "close"}}},
+		{"the confirmation", []any{&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "slug", Value: "a"}}}},
+			pageCheck{Fill: map[string]string{"slug": "b"}, Click: "start", Post: map[string]any{"reply": "answer", "id": "confirm", "confirm": map[string]any{"start": true, "inputs": map[string]any{"slug": "b"}}}}},
+		{"the inputs, cancelled", []any{&events.Inputs{Event: "inputs", Fields: []events.Field{{Name: "slug"}}}},
+			pageCheck{Click: "cancel", Post: map[string]any{"reply": "answer", "id": "inputs", "cancel": true}}},
+		{"the inputs", []any{&events.Inputs{Event: "inputs", Fields: []events.Field{{Name: "slug"}}}},
+			pageCheck{Fill: map[string]string{"slug": "c"}, Click: "start", Post: map[string]any{"reply": "answer", "id": "inputs", "values": map[string]any{"slug": "c"}}}},
+		{"the offer to update", []any{&events.Migrate{Event: "migrate", File: "a.toml", From: "1.0.0", To: "2.0.0"}},
+			pageCheck{Click: "update", Post: map[string]any{"reply": "answer", "id": "migrate", "migrate": map[string]any{"update": true}}}},
+		{"the checkpoint", []any{&events.Checkpoint{Event: "checkpoint", Dir: "/r"}},
+			pageCheck{Click: "yes", Post: map[string]any{"reply": "answer", "id": "checkpoint", "continue": true}}},
+		{"pause", []any{running}, pageCheck{Click: "pause", Post: map[string]any{"reply": "control", "action": "pause"}}},
+		{"an update swaps the parts in", []any{running}, pageCheck{Update: map[string]any{"parts": map[string]string{"now": "<p>swapped in</p>"},
+			"title": "Needs you · demo", "icon": "", "end": "", "needs": 1}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			page, err := Page(viewOf(t, c.evs...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			check, err := json.Marshal(c.check)
+			if err != nil {
+				t.Fatal(err)
+			}
+			html := strings.Replace(string(page), "<head>", "<head><script>window.check = "+string(check)+";"+checkScript+"</script>", 1)
+			file := filepath.Join(t.TempDir(), "page.html")
+			if err := os.WriteFile(file, []byte(html), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			browsertest.Browse(t, 2*time.Second, "1000,900", "file://"+file)
+		})
+	}
+}
+
+// The page works at a phone's width and in the dark: it draws with no
+// error, and the strip holds less than a third of the screen.
+func TestThePageAtAPhonesWidth(t *testing.T) {
+	browsertest.Chromium(t)
+	page, err := Page(replayRun(t, "wave_tickets", atQuestion("q1")).view(Input{Controls: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := `<script>window.EventSource = class { close() {} };
+document.addEventListener('DOMContentLoaded', function () { setTimeout(function () {
+  var strip = document.querySelector('.strip').getBoundingClientRect().height, wide = document.documentElement.scrollWidth;
+  if (strip > innerHeight / 3 + 1) document.body.dataset.failure = 'the strip is ' + strip + 'px of ' + innerHeight;
+  else if (wide > innerWidth) document.body.dataset.failure = 'the page is ' + wide + 'px wide';
+  else document.body.dataset.test = 'passed';
+}, 0); });</script>`
+	file := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+probe, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	browsertest.Browse(t, 2*time.Second, "390,844", "file://"+file, browsertest.Dark)
+}
