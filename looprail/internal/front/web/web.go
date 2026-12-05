@@ -21,6 +21,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/web2"
 )
 
 const (
@@ -67,6 +68,12 @@ type Page struct {
 	Kinds     map[string]int
 	Given     map[string]any
 	UpdateURL string
+	// Simple serves the simple page of front/web2 at the page's address,
+	// as --web2 does, with this page at expert beside it. Caps are the
+	// max_loops of the gates, by the design's step name, when the command
+	// loaded the looprail file, which the simple page shows.
+	Simple bool
+	Caps   map[string]int
 }
 
 // Web is the front end. Its zero value is not usable: make one with New.
@@ -178,6 +185,17 @@ type Web struct {
 	lingered   bool
 	held       bool
 	stirred    chan struct{}
+
+	// simple says the page's address serves the simple page, caps are
+	// what it shows of the gates' max_loops and updateURL the newer
+	// release. waits is what the page saw happen that no event times,
+	// and redrawn is closed, and made again, whenever the run's view
+	// changed, so each simple page draws it again.
+	simple    bool
+	caps      map[string]int
+	updateURL string
+	waits     *web2.Waits
+	redrawn   chan struct{}
 }
 
 // New makes the front end for a server listening on addr, a loopback
@@ -190,6 +208,7 @@ func New(addr, token string, ready func(url string)) *Web {
 		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{}, uploads: map[string][]string{},
 		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
 		closing: make(chan struct{}), stirred: make(chan struct{}), attached: make(chan struct{}),
+		waits: web2.NewWaits(time.Now()), redrawn: make(chan struct{}),
 	}
 	w.model = attach.Adapt(w)
 	w.view.run = runView{State: events.RunRunning}
@@ -212,6 +231,7 @@ func (w *Web) Begin(p Page) error {
 	}
 	w.mu.Lock()
 	w.page, w.kinds, w.given = page, p.Kinds, p.Given
+	w.simple, w.caps, w.updateURL = p.Simple, p.Caps, p.UpdateURL
 	w.refreshRun()
 	w.mu.Unlock()
 	if w.ready != nil {

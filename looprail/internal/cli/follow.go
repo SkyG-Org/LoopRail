@@ -12,8 +12,10 @@ const (
 	followRunTUI      = "run"
 	followRunStd      = "run --std"
 	followRunWeb      = "run --web"
+	followRunWeb2     = "run --web2"
 	followStatus      = "status"
 	followStatusWeb   = "status --web"
+	followStatusWeb2  = "status --web2"
 	followStatusWatch = "status --watch"
 )
 

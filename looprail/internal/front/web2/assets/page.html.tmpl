@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ .Title }}</title>
+<link rel="icon" href="{{ .Favicon }}" data-favicon>
+<script>{{ .ThemeHead }}</script>
+<style>{{ .Tokens }}</style>
+<style>{{ .CSS }}</style>
+</head>
+<body{{ with .End }} data-end="{{ . }}"{{ end }}>
+{{ .Sprite }}
+<a class="skip" href="#main">Skip to the run</a>
+<header class="top">
+<div class="title"><h1>{{ with .Looprail }}{{ . }}{{ else }}looprail{{ end }}</h1>{{ with .Description }}<p class="lead">{{ clip . 150 }}</p>{{ end }}</div>
+<nav class="hdr-right" aria-label="Views">
+<span class="switch"><a class="on" aria-current="page" href="./">Simple</a><a href="expert">Expert</a></span>
+<span class="preview" title="The simple page is a preview">preview</span>
+<span class="notconn" data-conn hidden>Not connected</span>
+<button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">
+<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+<svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+</button>
+</nav>
+</header>
+<div class="strip" data-part="now">{{ template "now" . }}</div>
+<main id="main" class="simplewrap">
+<div class="panel">
+<div data-part="ask">{{ template "ask" . }}</div>
+<div data-part="time">{{ template "time" . }}</div>
+<div data-part="stack">{{ template "stack" . }}</div>
+<div data-part="end">{{ template "end" . }}</div>
+</div>
+</main>
+<dialog class="stopdlg" data-stop-dialog aria-labelledby="stop-h">
+<form method="dialog">
+<h2 id="stop-h">Stop the run?</h2>
+<p>Every step that runs now is killed, and the run stops. Its checkpoint stays, so it can be continued.</p>
+<div class="row"><button value="keep" class="primary">Keep it running</button><button value="kill" class="kill">Stop the run</button></div>
+</form>
+</dialog>
+<div class="sr" aria-live="polite" data-live></div>
+<footer class="ver">looprail {{ .Version }}{{ with .UpdateURL }} · <a href="{{ . }}" target="_blank" rel="noopener">update available</a>{{ end }}</footer>
+<script>{{ .JS }}</script>
+</body>
+</html>
+{{- define "now" }}
+<div class="nowbox {{ .Now.Class }}">
+<div class="sline">
+<span class="sico">{{ .Now.Icon }}<span class="sr">{{ .Icon }}</span></span>
+<div class="smain">
+<p class="ssent">{{ with .Now.Shape }}<span class="skind">{{ . }}</span>{{ end }}<b>{{ .Now.Name }}</b>{{ with .Now.Verb }} <span>{{ . }}</span>{{ end }}{{ with .Now.Counts }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Now.Pause }} <span class="chip">{{ . }}</span>{{ end }}</p>
+{{ with .Now.Sub }}<p class="ssub">{{ . }}</p>{{ end }}
+{{ with .Now.Where }}<p class="ssub mut">in {{ . }}</p>{{ end }}
+{{ with .Now.Others }}<p class="ssub mut">{{ . }}</p>{{ end }}
+{{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}
+</div>
+<div class="seta">
+<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}</p>
+<p class="clockrow"><span>Run time {{ template "clock" .Time.Elapsed }}</span>{{ with .Time.Waited }} <span>Waited for you {{ template "clock" . }}</span>{{ end }}</p>
+{{ if .Controls.Live }}<p class="ctl">{{ if .Controls.Paused }}<button type="button" data-control="resume">Resume</button>{{ else }}<button type="button" data-control="pause">Pause</button>{{ end }}<button type="button" class="kill" data-stop>Stop…</button></p>{{ end }}
+</div>
+</div>
+<div class="barrow">{{ template "bar" .Bar }}{{ if .Needs }}<a class="needs" href="#ask">needs you · {{ .Needs }}</a>{{ end }}</div>
+</div>
+{{- end }}
+{{- define "clock" }}<time class="tk"{{ with .Since }} data-since="{{ . }}"{{ end }} data-base="{{ .Base }}">{{ .Text }}</time>{{ end }}
+{{- define "bar" }}
+<div class="segwrap{{ if .Arcs }} arcs{{ end }}">
+<div class="segs" style="{{ .Cols }}" role="list" aria-label="The run's steps">{{ range .Segs }}<span class="sg {{ .Class }}" role="listitem" title="{{ .Title }}"><span class="sr">{{ .Title }}</span>{{ range .Cells }}<i class="{{ .Class }}" title="{{ .Title }}"></i>{{ end }}</span>{{ end }}</div>
+{{ range .Arcs }}<div class="arc" style="{{ .Style }}"><b>{{ .Label }}</b></div>{{ end }}
+</div>
+{{ range .Notes }}<p class="barnote">{{ . }}</p>{{ end }}
+{{- end }}
+{{- define "ask" }}{{ with .Ask }}
+<section class="action" id="ask" aria-labelledby="ask-h">
+<div class="pagerow"><h2 id="ask-h">Needs you</h2>{{ if gt .N 1 }}<nav class="pager" aria-label="Open questions">{{ with .Prev }}<a href="{{ . }}">‹ previous</a>{{ end }}<span>{{ .Index }} of {{ .N }}</span>{{ with .Next }}<a href="{{ . }}">next ›</a>{{ end }}</nav>{{ end }}</div>
+{{ with .Card }}<form class="qc{{ if .Fail }} fail{{ end }}" data-reply-form data-id="{{ .ID }}" data-shape="{{ .Shape }}" data-kind="{{ .Kind }}" aria-label="Answer">
+<p class="qpath">{{ .Where }}{{ with .Since }} · waiting {{ template "clock" . }}{{ end }}</p>
+{{ with .Failure }}{{ with .Summary }}<p class="qtxt">{{ . }}</p>{{ end }}<p class="qcons">{{ .Error }}</p>{{ with .Output }}<details class="qcons"><summary>Output of the failed command</summary><pre>{{ . }}</pre></details>{{ end }}{{ end }}
+{{ with .Ask }}{{ if gt (len .) 420 }}<details class="qtxt"><summary>{{ clip . 400 }}</summary><div class="long">{{ . }}</div></details>{{ else }}<div class="qtxt long">{{ . }}</div>{{ end }}{{ end }}
+{{ with .Proposal }}<p class="qcons">The operator proposes: {{ . }}</p>{{ end }}
+{{ range .Fields }}<label class="fld"><span class="fl">{{ .Label }}{{ if .Required }} <span aria-hidden="true">*</span>{{ end }}</span>{{ if .Choices }}<select name="{{ .Name }}"{{ if .Required }} required{{ end }}>{{ $v := .Value }}{{ if not .Required }}<option value=""></option>{{ end }}{{ range .Choices }}<option{{ if eq . $v }} selected{{ end }}>{{ . }}</option>{{ end }}</select>{{ else if .Long }}<textarea name="{{ .Name }}" rows="3">{{ .Value }}</textarea>{{ else }}<input name="{{ .Name }}" value="{{ .Value }}"{{ if .Required }} required{{ end }}>{{ end }}{{ with .Description }}<small>{{ . }}</small>{{ end }}<em class="err" data-err="{{ .Name }}">{{ .Error }}</em></label>
+{{ end }}{{ if .Options }}<fieldset class="opts"><legend class="sr">Pick any</legend>{{ range .Options }}<label><input type="checkbox" name="option" value="{{ .Value }}"> {{ .Label }}</label>{{ end }}</fieldset>{{ end }}
+{{ if .Text }}<label class="fld"><span class="fl">Your answer</span><textarea name="text" rows="3"></textarea></label>{{ end }}
+<p class="err" data-err="" role="alert">{{ range .Errors }}{{ . }} {{ end }}</p>
+<div class="qacts">{{ range .Buttons }}<button type="submit" name="pick" value="{{ .Value }}"{{ if .Danger }} class="kill"{{ else if .Primary }} class="primary"{{ end }}>{{ .Label }}</button>{{ end }}{{ if .Node }}<span class="sp"></span><a class="linkish" href="expert?node={{ .Node }}">See {{ .NodeName }} on the Line</a>{{ end }}</div>
+{{ with .Note }}<p class="qcons">{{ . }}</p>{{ end }}
+</form>{{ end }}
+</section>
+{{- end }}{{ end }}
+{{- define "time" }}
+<section class="time1" aria-label="Time">
+<p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}</p>
+{{ with .Time.Source }}<p class="eta2">{{ . }}</p>{{ end }}
+{{ with .Time.NotCounted }}<p class="eta3">{{ . }}</p>{{ end }}
+<p class="clockrow"><span>Run time {{ template "clock" .Time.Elapsed }}</span>{{ with .Time.Waited }} <span>Waited for you {{ template "clock" . }} <span class="mut">({{ $.Time.WaitedNote }})</span></span>{{ end }}{{ if .Time.Stopped }} <span class="stopped">Nothing runs now: the clock waits on you</span>{{ end }}</p>
+{{ with .Time.Queue }}<p class="eta3"><span class="chip">{{ . }}</span></p>{{ end }}
+{{ with .Time.Late }}<p class="eta3 late">{{ . }}</p>{{ end }}
+</section>
+{{- end }}
+{{- define "stack" }}
+<div class="stack">{{ range .Layers }}
+<section class="layer l{{ .Level }} {{ .Class }}" aria-label="{{ .Head }}: {{ .Title }}">
+<div class="lay-h"><span>{{ .Head }}</span><span class="ttl">{{ .Title }}</span><span class="mut">{{ .Counts }}</span>{{ with .Auto }}<span class="sp"></span><a class="quiet" href="{{ . }}">auto</a>{{ end }}</div>
+{{ with .Note }}<p class="sent2">{{ . }}</p>{{ end }}
+{{ with .Rail }}{{ template "rail" . }}{{ end }}
+{{ with .Tiles }}{{ template "tiles" . }}{{ end }}
+</section>{{ end }}
+</div>
+{{- end }}
+{{- define "rail" }}
+<div class="hrail{{ if not .Arcs }} noarc{{ end }}">
+<ol class="hcells" style="{{ .Cols }}">{{ range .Stops }}<li class="hs {{ .Class }}" data-in="{{ .In }}" data-out="{{ .Out }}" title="{{ .Title }}"><span class="hstop{{ if .Hatch }} hatched{{ end }}">{{ .Shape }}</span><span class="hlab">{{ .Label }}</span><span class="sr">{{ .Title }}</span>{{ if .Cells }}<span class="hcell">{{ range .Cells }}<i class="{{ .Class }}"></i>{{ end }}</span>{{ end }}{{ with .Extra }}<span class="hcap">{{ . }}</span>{{ end }}</li>{{ end }}</ol>
+{{ range .Arcs }}<div class="harc" style="{{ .Style }}"><b>{{ .Label }}</b></div>{{ end }}
+</div>
+{{ range .Notes }}<p class="barnote">{{ . }}</p>{{ end }}
+{{- end }}
+{{- define "tiles" }}
+{{ if .Cells }}<div class="cellstrip">{{ range .Cells }}{{ if .Href }}<a class="c {{ .Class }}" href="{{ .Href }}" title="{{ .Title }}"><span class="sr">{{ .Title }}</span></a>{{ else }}<span class="c {{ .Class }}" title="{{ .Title }}"><span class="sr">{{ .Title }}</span></span>{{ end }}{{ end }}</div>{{ end }}
+{{ if .Tiles }}<div class="tiles">{{ range .Tiles }}{{ if .Href }}<a class="tile {{ .Class }}{{ if .Selected }} sel{{ end }}" href="{{ .Href }}"{{ if .Selected }} aria-current="true"{{ end }} title="{{ .Title }}">{{ else }}<span class="tile {{ .Class }}{{ if .Selected }} sel{{ end }}" title="{{ .Title }}">{{ end }}<span class="tl1">{{ .Label }}{{ with .Back }}<span class="lp" title="sent back">{{ . }}</span>{{ end }}</span>{{ if .Dots }}<span class="pd">{{ range .Dots }}<i class="{{ .Class }}"></i>{{ end }}</span>{{ end }}<span class="mut">{{ .Sub }}</span>{{ if .Href }}</a>{{ else }}</span>{{ end }}{{ end }}</div>{{ end }}
+{{- end }}
+{{- define "end" }}{{ with .Summary }}
+<section class="endwrap" aria-labelledby="end-h">
+<h2 id="end-h">How it ended</h2>
+{{ range .Lines }}<p>{{ . }}</p>{{ end }}
+{{ if .Outputs }}<dl class="outs">{{ range .Outputs }}<dt>{{ .Name }}</dt><dd>{{ .Value }}</dd>{{ end }}</dl>{{ end }}
+</section>
+{{- end }}{{ end }}

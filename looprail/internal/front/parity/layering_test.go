@@ -18,7 +18,7 @@ const module = "github.com/SkyG-Org/Looprail/looprail/internal/"
 var forbidden = []string{"run/engine", "run/flow", "run/operator"}
 
 // fronts are the front ends held to forbidden.
-var fronts = []string{"front/web", "front/tui"}
+var fronts = []string{"front/web", "front/web2", "front/tui"}
 
 // exempt are the imports of a forbidden package a front end still has, each
 // with its reason, by front end and package. None is left: every front end
@@ -157,7 +157,7 @@ func reached(t *testing.T, from string) []path {
 // runner, never the other way round.
 var (
 	engineSide = []string{"runner"}
-	noFront    = []string{"front/web", "front/tui"}
+	noFront    = []string{"front/web", "front/web2", "front/tui"}
 )
 
 // frontImports is each import of a front end in noFront by a package of

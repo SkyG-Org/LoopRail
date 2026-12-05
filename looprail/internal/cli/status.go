@@ -32,7 +32,8 @@ func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	asJSON := fs.Bool("json", false, "print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs")
 	watch := fs.Bool("watch", false, "follow the run until it ends, with each question's kind, options, proposal and answer command, and exit 0 when it passed or 1 when it failed")
 	inWeb := fs.Bool("web", false, "follow the run on a page served on 127.0.0.1 until it ends, and exit as --watch does")
-	addr := fs.String("addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
+	inWeb2 := fs.Bool("web2", false, "follow the run on the new, simpler page (a preview) as --web does, with the page of --web beside it as Expert")
+	addr := fs.String("addr", "", "with --web or --web2, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
@@ -41,9 +42,9 @@ func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		*dir = pos[0]
 		pos = nil
 	}
-	if *dir == "" || len(pos) > 0 || moreThanOne(*watch, *asJSON, *inWeb) || (*addr != "" && !*inWeb) {
+	if *dir == "" || len(pos) > 0 || moreThanOne(*watch, *asJSON, *inWeb, *inWeb2) || (*addr != "" && !*inWeb && !*inWeb2) {
 		recordError(telemetry.ClassInvalidInvocation, whereStatus)
-		fmt.Fprintln(stderr, "looprail: usage: looprail status [--json | --watch | --web [--addr address]] [--project path] [--dir] <run folder | run id>")
+		fmt.Fprintln(stderr, "looprail: usage: looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] <run folder | run id>")
 		return 2
 	}
 	found, err := rundir.Find(*project, *dir)
@@ -52,8 +53,8 @@ func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	if *inWeb {
-		return statusWeb(ctx, found, *addr, stderr, poll, h)
+	if *inWeb || *inWeb2 {
+		return statusWeb(ctx, found, *addr, *inWeb2, stderr, poll, h)
 	}
 	if *watch {
 		f, ok := stdout.(*os.File)

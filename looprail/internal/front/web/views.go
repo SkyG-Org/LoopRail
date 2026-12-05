@@ -366,6 +366,7 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 		st.run.Checkpoint = filepath.Join(run.Dir, filepath.FromSlash(run.Checkpoint))
 	}
 	w.readRoot()
+	w.waits.Observe(run, time.Now())
 	if run.Design != nil && (c.Design || w.design == nil) {
 		w.looprail, w.design = run.Design.Looprail, run.Design
 		w.broadcast(message{Type: "design", Design: w.design})
@@ -437,6 +438,8 @@ func (w *Web) refreshRun() {
 	}
 	st.run = r
 	w.sendOnce("run", message{Type: "run", Run: &st.run})
+	close(w.redrawn)
+	w.redrawn = make(chan struct{})
 }
 
 // sendOnce sends m unless the message last sent about key was the same.

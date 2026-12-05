@@ -270,5 +270,19 @@ window.looprailNodes = (function () {
     }).observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-node', 'data-nodes', 'data-loop', 'data-hides'] });
   });
 
+  // ?node=<loop path>, as the simple page's "See X on the Line" links here,
+  // opens that node once the Line first draws it. Its key is the loop path
+  // without the loop of each looprail step above it.
+  var wanted = new URLSearchParams(location.search).get('node');
+  function openWanted() {
+    if (!wanted || !open(wanted.replace(/@\d+/g, ''), null)) return;
+    wanted = null;
+    document.removeEventListener('looprail-nodes', openWanted);
+  }
+  if (wanted) {
+    document.addEventListener('looprail-nodes', openWanted);
+    window.LooprailKit.ready(function () { setTimeout(openWanted); });
+  }
+
   return { key: key, within: within, of: of, all: all, find: find, open: open };
 })();

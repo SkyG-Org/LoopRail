@@ -22,8 +22,9 @@ import (
 // for a Self-reflect or a question to the operator. Leaving
 // detaches, and the run goes on. The page draws the looprail from the
 // run's design event, so a looprail file changed or gone since the run
-// started changes nothing it shows.
-func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, poll time.Duration, h webHooks) int {
+// started changes nothing it shows. With simple, as status --web2, the
+// page's address serves the simple page, and the page beside it.
+func statusWeb(ctx context.Context, dir, addr string, simple bool, stderr io.Writer, poll time.Duration, h webHooks) int {
 	if _, err := webAddr(addr); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -40,6 +41,10 @@ func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, poll tim
 		_, err := os.Stat(filepath.Join(dir, rundir.EventsFile))
 		return err != nil
 	}
+	command := followStatusWeb
+	if simple {
+		command = followStatusWeb2
+	}
 	return serveWeb(ctx, addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
 		if !replayed() || rundir.Running(dir) {
 			w.SetAfterEnd(afterEnd)
@@ -49,7 +54,7 @@ func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, poll tim
 		attached := make(chan struct{})
 		go func() {
 			defer close(attached)
-			if err := attachFront(follow, followStatusWeb, dir, w, h.front, attach.ReplayPoll(poll)); err != nil && follow.Err() == nil {
+			if err := attachFront(follow, command, dir, w, h.front, attach.ReplayPoll(poll)); err != nil && follow.Err() == nil {
 				fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
 			}
 		}()
@@ -62,7 +67,7 @@ func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, poll tim
 			}
 			w.Sync()
 		}
-		if err := w.Begin(web.Page{UpdateURL: updateURL()}); err != nil {
+		if err := w.Begin(web.Page{UpdateURL: updateURL(), Simple: simple}); err != nil {
 			fmt.Fprintf(stderr, "looprail: %v\n", err)
 			return 2
 		}
