@@ -25,10 +25,10 @@ type frontWrap func(command string, front attach.Front) attach.Front
 // does. It is the one call by which run, which follows the runner it
 // started, and status, which follows a run by its folder or id, reach
 // their front end; command names the one that calls it. wrap, unless it
-// is nil, wraps front first.
-func attachFront(ctx context.Context, command, dir string, front attach.Front, wrap frontWrap) error {
+// is nil, wraps front first. opts go to attach.Attach.
+func attachFront(ctx context.Context, command, dir string, front attach.Front, wrap frontWrap, opts ...attach.Option) error {
 	if wrap != nil {
 		front = wrap(command, front)
 	}
-	return attach.Attach(ctx, dir, front)
+	return attach.Attach(ctx, dir, front, opts...)
 }

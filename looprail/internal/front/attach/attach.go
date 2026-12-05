@@ -13,6 +13,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -41,19 +42,49 @@ type Replaying interface {
 	Replaying()
 }
 
+// Option changes how Attach follows a run.
+type Option func(*options)
+
+type options struct {
+	// replayPoll is how often a replay reads the record again while a
+	// process holds the run folder.
+	replayPoll time.Duration
+}
+
+// ReplayPoll has a replay read the record of a run folder with no
+// events.jsonl again every d while a process holds it, in place of every
+// 500ms. A d of zero or less keeps 500ms.
+func ReplayPoll(d time.Duration) Option {
+	return func(o *options) {
+		if d > 0 {
+			o.replayPoll = d
+		}
+	}
+}
+
+// optionsOf is what opts make of the defaults.
+func optionsOf(opts []Option) options {
+	o := options{replayPoll: replayPoll}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return o
+}
+
 // Attach hands front every event of the run in dir, from the first, until
 // the runner is gone and every line is read, or ctx ends. When the runner
 // started in a folder of its own and went on in the run folder, Attach goes
 // on reading there, so front sees one stream. A run folder with no
 // events.jsonl is replayed from its record, as replay says.
-func Attach(ctx context.Context, dir string, front Front) error {
+func Attach(ctx context.Context, dir string, front Front, opts ...Option) error {
+	o := optionsOf(opts)
 	reader := content.Open(dir)
 	if legacy(ctx, dir) {
 		if r, ok := front.(Replaying); ok {
 			r.Replaying()
 		}
 		front.Attached(func([]byte) error { return ErrNoReplies }, reader)
-		return replay(ctx, dir, front, replayPoll)
+		return replay(ctx, dir, front, o.replayPoll)
 	}
 	var mu sync.Mutex
 	current := dir

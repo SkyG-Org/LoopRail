@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -21,7 +23,7 @@ import (
 // detaches, and the run goes on. The page draws the looprail from the
 // run's design event, so a looprail file changed or gone since the run
 // started changes nothing it shows.
-func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, h webHooks) int {
+func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, poll time.Duration, h webHooks) int {
 	if _, err := webAddr(addr); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
@@ -47,7 +49,7 @@ func statusWeb(ctx context.Context, dir, addr string, stderr io.Writer, h webHoo
 		attached := make(chan struct{})
 		go func() {
 			defer close(attached)
-			if err := attachFront(follow, followStatusWeb, dir, w, h.front); err != nil && follow.Err() == nil {
+			if err := attachFront(follow, followStatusWeb, dir, w, h.front, attach.ReplayPoll(poll)); err != nil && follow.Err() == nil {
 				fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
 			}
 		}()
