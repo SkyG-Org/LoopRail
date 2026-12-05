@@ -126,10 +126,12 @@ func slow() bool {
 	return raceBuild || os.Getenv("CI") != ""
 }
 
-// Tests in parallel would otherwise swamp the machine with tabs.
+// Tests in parallel would otherwise swamp the machine with tabs. A slow
+// machine gets half as many, not two: Chromium is not race-instrumented, so a
+// tab costs about as much under -race, and two slots left the tests queueing.
 func slots() int {
 	if slow() {
-		return 2
+		return max(2, runtime.GOMAXPROCS(0)/4)
 	}
 	return max(2, runtime.GOMAXPROCS(0)/2)
 }
