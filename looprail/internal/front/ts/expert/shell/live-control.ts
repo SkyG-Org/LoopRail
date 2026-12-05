@@ -4,41 +4,54 @@
 // and post the action through looprailLive.control. A refused action shows
 // the server's reason beside them, and the server's note shows otherwise.
 //
-// Kill asks in a small modal of the shell window.looprailModal, named
+// Kill asks in a small modal of the shell looprail.modal, named
 // controls: Kill the run closes it and posts kill, while Keep running, which
 // has focus, Esc and the scrim post nothing. Focus goes back to Kill in
 // every case, and while the kill is sent Kill stays enabled and focused,
 // marked aria-disabled, and takes no click. The modal closes itself when
 // the controls leave, as when the run ends. This script may load before
 // live-modal.js, so it makes the modal at ready time, never as it loads.
-(function () {
-  'use strict';
-  var live = window.looprailLive;
-  var box = null, toggle = null, kill = null, note = null, modal = null, keep = null, refused = '', busy = false;
-  var ASK = 'Kill the run?';
-  var KILL = 'Its running steps end at once, with no grace. The run keeps its checkpoint, so you can continue it later.';
+namespace looprail.liveControl {
+  const ASK = 'Kill the run?';
+  const KILL = 'Its running steps end at once, with no grace. The run keeps its checkpoint, so you can continue it later.';
 
-  function el(tag, cls, words) {
-    var e = document.createElement(tag);
+  // Parts are the controls in the run bar, made at ready time.
+  interface Parts {
+    box: HTMLElement;
+    toggle: HTMLButtonElement;
+    kill: HTMLButtonElement;
+    note: HTMLElement;
+  }
+
+  const live = window.looprailLive;
+  let ui: Parts | null = null;
+  let modal: LooprailModalPart | null = null;
+  let keep: HTMLButtonElement | null = null;
+  let refused = '';
+  let busy = false;
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, words?: string): HTMLElementTagNameMap[K] {
+    const e = document.createElement(tag);
     if (cls) e.className = cls;
     if (words !== undefined) e.textContent = words;
     return e;
   }
 
-  function send(action) {
+  function send(action: string): void {
     busy = true;
     refused = '';
     paint();
-    live.control(action).then(function (r) {
+    void live.control(action).then((r) => {
       busy = false;
       refused = r.status === 200 ? '' : (r.body && r.body.error) || 'The run did not take the ' + action + '.';
       paint();
     });
   }
 
-  function paint() {
-    if (!box) return;
-    var run = live.run();
+  function paint(): void {
+    if (!ui) return;
+    const { box, toggle, kill, note } = ui;
+    const run = live.run();
     box.hidden = live.over() || !run.controls;
     toggle.textContent = run.pause ? 'Resume' : 'Pause';
     toggle.title = run.pause ? 'Start new steps again' : 'Let the running steps finish, and start no new one';
@@ -54,42 +67,58 @@
 
   // makeModal makes the modal Kill asks in, with its words in the head and
   // the body and its two answers in the foot.
-  function makeModal() {
-    modal = window.looprailModal.make({
-      el: 'controls', label: 'runkill-title', describe: 'runkill-words',
+  function makeModal(): void {
+    const m = looprail.modal.make({
+      el: 'controls',
+      label: 'runkill-title',
+      describe: 'runkill-words',
       cls: { sheet: 'runkillsheet', head: 'runkillhead', body: 'runkillbody', foot: 'runkillfoot' },
-      first: function () { return keep; }
+      first: () => keep,
     });
-    var title = el('h2', '', ASK), words = el('p', '', KILL);
+    if (!m) return;
+    modal = m;
+    const title = el('h2', '', ASK);
+    const words = el('p', '', KILL);
     title.id = 'runkill-title';
     words.id = 'runkill-words';
-    var yes = el('button', 'btn runkill', 'Kill the run');
-    keep = el('button', 'btn', 'Keep running');
-    yes.type = keep.type = 'button';
-    modal.head.append(title);
-    modal.body.append(words);
-    modal.foot.append(keep, yes);
-    keep.addEventListener('click', function () { modal.close(); });
-    yes.addEventListener('click', function () { modal.close(); send('kill'); });
+    const yes = el('button', 'btn runkill', 'Kill the run');
+    const no = el('button', 'btn', 'Keep running');
+    keep = no;
+    yes.type = no.type = 'button';
+    m.head.append(title);
+    m.body.append(words);
+    m.foot.append(no, yes);
+    no.addEventListener('click', () => {
+      m.close();
+    });
+    yes.addEventListener('click', () => {
+      m.close();
+      send('kill');
+    });
   }
 
-  window.LooprailKit.ready(function () {
-    var bar = document.getElementById('runbar');
+  window.LooprailKit.ready(() => {
+    const bar = document.getElementById('runbar');
     if (!live || !bar) return;
-    box = el('span', 'runcontrols');
+    const box = el('span', 'runcontrols');
     box.dataset.el = 'controls';
     box.hidden = true;
-    toggle = el('button', 'btn runpause', 'Pause');
-    kill = el('button', 'btn runkill', 'Kill');
+    const toggle = el('button', 'btn runpause', 'Pause');
+    const kill = el('button', 'btn runkill', 'Kill');
     kill.title = 'End the run now, its running steps with it';
     toggle.type = kill.type = 'button';
-    note = el('span', 'runcontrolnote');
+    const note = el('span', 'runcontrolnote');
     note.hidden = true;
     box.append(toggle, kill, note);
     bar.append(box);
-    if (window.looprailModal) makeModal();
-    toggle.addEventListener('click', function () { send(live.run().pause ? 'resume' : 'pause'); });
-    kill.addEventListener('click', function () { if (!busy && modal) modal.open(kill); });
+    ui = { box, toggle, kill, note };
+    if (looprail.modal) makeModal();
+    toggle.addEventListener('click', () => {
+      send(live.run().pause ? 'resume' : 'pause');
+    });
+    kill.addEventListener('click', () => {
+      if (!busy && modal) modal.open(kill);
+    });
     live.onPaint(paint);
   });
-})();
+}
