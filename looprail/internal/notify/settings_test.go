@@ -109,7 +109,7 @@ func TestResolvePrecedence(t *testing.T) {
 			if c.config != "" {
 				writeConfig(t, home, c.config)
 			}
-			r, err := resolve(c.flags)
+			r, err := resolve(c.flags, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -123,11 +123,11 @@ func TestResolvePrecedence(t *testing.T) {
 func TestResolveRefusesAnUnknownKey(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv(EnvNotify, "")
-	if _, err := resolve(Flags{List: "nope", Given: true}); !errors.Is(err, ErrUnknownEvent) {
+	if _, err := resolve(Flags{List: "nope", Given: true}, nil); !errors.Is(err, ErrUnknownEvent) {
 		t.Errorf("--notify nope: %v", err)
 	}
 	t.Setenv(EnvNotify, "done,nope")
-	if _, err := resolve(Flags{}); !errors.Is(err, ErrUnknownEvent) {
+	if _, err := resolve(Flags{}, nil); !errors.Is(err, ErrUnknownEvent) {
 		t.Errorf("%s=done,nope: %v", EnvNotify, err)
 	}
 }
@@ -147,12 +147,37 @@ func TestResolveIsOffInATestBinary(t *testing.T) {
 	}
 }
 
+// TestResolveInReadsItsEnviron checks that ResolveIn reads the variables
+// and the config file of the environment it is given, never the process's,
+// so a server can resolve a run's notifications in its own.
+func TestResolveInReadsItsEnviron(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	writeConfig(t, home, `{"events": "done", "detail": true}`)
+	env := []string{"HOME=" + home, EnvNotifyCommand + "=notify-me"}
+	r, err := resolve(Flags{}, env)
+	if err != nil || !slices.Equal(r.Events, groupKeys(GroupDone)) || r.Switch != SwitchConfig || !r.Detail || r.Command != "notify-me" || r.CommandSwitch != SwitchEnvCommand {
+		t.Errorf("config and command: got %+v, %v", r, err)
+	}
+	r, err = resolve(Flags{}, []string{"HOME=" + t.TempDir(), EnvNotify + "=off"})
+	if err != nil || r.On() || r.Switch != SwitchEnv || r.Command != "" || r.Detail {
+		t.Errorf("%s=off in a bare home: got %+v, %v", EnvNotify, r, err)
+	}
+	sink := filepath.Join(t.TempDir(), "sink.jsonl")
+	if r, err := ResolveIn(Flags{}, []string{"HOME=" + home, EnvTestSink + "=" + sink}); err != nil || !r.On() || r.TestSink != sink {
+		t.Errorf("with a test sink: got %+v, %v", r, err)
+	}
+	if r, err := ResolveIn(Flags{}, []string{"HOME=" + home, EnvTestSink + "="}); err != nil || r.On() || r.Switch != SwitchTestBinary {
+		t.Errorf("without a test sink: got %+v, %v", r, err)
+	}
+}
+
 func TestSetOnAndDetail(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv(EnvNotify, "")
 	check := func(want []string, detail bool) {
 		t.Helper()
-		r, err := resolve(Flags{})
+		r, err := resolve(Flags{}, nil)
 		if err != nil || !slices.Equal(r.Events, want) || r.Detail != detail {
 			t.Errorf("got %v detail %v (%v), want %v detail %v", r.Events, r.Detail, err, want, detail)
 		}
@@ -202,7 +227,7 @@ func TestResolveCommandPrecedence(t *testing.T) {
 			if c.config != "" {
 				writeConfig(t, home, c.config)
 			}
-			r, err := resolve(c.flags)
+			r, err := resolve(c.flags, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -251,7 +276,7 @@ func TestAConfigFileOthersCouldWriteIsIgnored(t *testing.T) {
 			writeConfig(t, home, body)
 			path, _ := ConfigPath()
 			c.make(t, path)
-			r, err := resolve(Flags{})
+			r, err := resolve(Flags{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -317,13 +342,13 @@ func TestSetCommandWritesAPrivateFile(t *testing.T) {
 			t.Errorf("%s: %v, %v; want %04o", p, fi.Mode().Perm(), err, want)
 		}
 	}
-	if r, _ := resolve(Flags{}); r.Command != "notify-me" || r.CommandSwitch != SwitchConfig {
+	if r, _ := resolve(Flags{}, nil); r.Command != "notify-me" || r.CommandSwitch != SwitchConfig {
 		t.Errorf("got %q from %q", r.Command, r.CommandSwitch)
 	}
 	if _, err := SetCommand(""); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := resolve(Flags{}); r.Command != "" {
+	if r, _ := resolve(Flags{}, nil); r.Command != "" {
 		t.Errorf("cleared, got %q", r.Command)
 	}
 }
@@ -345,7 +370,7 @@ func TestSetCommandOverAnIgnoredFileWarns(t *testing.T) {
 	if !strings.Contains(warning, "replaced "+path) || !strings.Contains(warning, "mode 0644") {
 		t.Errorf("warning %q does not say the file was replaced, and why", warning)
 	}
-	if r, _ := resolve(Flags{}); r.Command != "notify-me" || r.Detail || r.Warning != "" {
+	if r, _ := resolve(Flags{}, nil); r.Command != "notify-me" || r.Detail || r.Warning != "" {
 		t.Errorf("got %+v, want the command alone", r)
 	}
 }

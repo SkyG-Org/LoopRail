@@ -22,6 +22,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
@@ -41,7 +42,7 @@ func TestLooprailProcess(t *testing.T) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	var code int
 	if args[1] == "mcp" {
-		code = serveMCP(ctx, args[2:], os.Stdin, os.Stdout, os.Stderr, selfCommand(t))
+		code = serveMCP(ctx, processEnviron(), args[2:], os.Stdin, os.Stdout, os.Stderr, selfCommand(t))
 	} else {
 		code = Run(ctx, args[1:], os.Stdin, os.Stdout, os.Stderr)
 	}
@@ -67,16 +68,37 @@ type mcpHarness struct {
 	stdout *lockedBuffer
 }
 
+// homeEnviron is this process's environment with a home of the test's own,
+// none of the notify variables, and the variables kv, KEY=value, so the
+// test's servers, runs, kind limits and notifications share nothing with
+// another test's or the person's, and the test can run in parallel.
+func homeEnviron(t *testing.T, kv ...string) environ {
+	t.Helper()
+	env := processEnviron()
+	env.vars = slices.DeleteFunc(env.vars, func(v string) bool {
+		k, _, _ := strings.Cut(v, "=")
+		return k == "HOME" || k == notify.EnvNotify || k == notify.EnvNotifyCommand || k == notify.EnvTestSink
+	})
+	env.vars = slices.Concat(env.vars, []string{"HOME=" + t.TempDir()}, kv)
+	return env
+}
+
 // startMCP serves the MCP server for the project folder dir over pipes, as
 // looprail mcp does over stdin and stdout, and connects the SDK's client.
 func startMCP(t *testing.T, dir string, args ...string) *mcpHarness {
+	t.Helper()
+	return startMCPIn(t, processEnviron(), dir, args...)
+}
+
+// startMCPIn is startMCP with the server in the environment env.
+func startMCPIn(t *testing.T, env environ, dir string, args ...string) *mcpHarness {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	h := &mcpHarness{t: t, dir: dir, code: make(chan int, 1), stderr: &lockedBuffer{}, stdout: &lockedBuffer{}}
 	self := selfCommand(t)
 	go func() {
-		code := serveMCP(context.Background(), append([]string{"--dir", dir}, args...), inR, io.MultiWriter(outW, h.stdout), h.stderr, self)
+		code := serveMCP(context.Background(), env, append([]string{"--dir", dir}, args...), inR, io.MultiWriter(outW, h.stdout), h.stderr, self)
 		outW.Close()
 		h.code <- code
 	}()
@@ -255,11 +277,12 @@ var toolNames = []string{
 }
 
 func TestMCPToolsAndResources(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project := t.TempDir()
 	good := writeProjectLooprail(t, project, "good.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"good\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
 	bad := writeProjectLooprail(t, project, "bad.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"bad\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"echo {{ inputs.tag }}\"]\n")
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 
 	if !strings.Contains(h.sess.InitializeResult().Instructions, "provide_looprail_input") {
 		t.Errorf("instructions %q", h.sess.InitializeResult().Instructions)
@@ -368,7 +391,7 @@ func TestMCPToolsAndResources(t *testing.T) {
 	}
 	text = h.ok("list_looprails", map[string]any{}, &listing)
 	out.Reset()
-	Run(context.Background(), []string{"list", "--dir", project}, nil, &out, io.Discard)
+	run(context.Background(), env, []string{"list", "--dir", project}, nil, &out, io.Discard)
 	if text != out.String() || len(listing.Looprails) != 2 {
 		t.Errorf("list_looprails says %q (%+v), looprail list %q", text, listing, out.String())
 	}
@@ -382,11 +405,13 @@ func TestMCPToolsAndResources(t *testing.T) {
 }
 
 func TestMCPOverStdio(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project := t.TempDir()
 	wf := writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
 	args := append(selfCommand(t), "mcp", "--dir", project)
 	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = env.vars
 	stderr := &lockedBuffer{}
 	cmd.Stderr = stderr
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
@@ -432,12 +457,12 @@ run = ["echo hello {{ inputs.who }} > out"]
 `
 
 func TestMCPInputsThenRun(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	shared := t.TempDir()
-	t.Setenv(rundir.RunDirEnv, shared)
+	env := homeEnviron(t, rundir.RunDirEnv+"="+shared)
 	project, work := t.TempDir(), t.TempDir()
 	wf := writeProjectLooprail(t, project, "greet.toml", inputsLooprail)
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/greet.toml"})
 	if st.State != supervisor.AwaitingInputs || len(st.Pending) != 1 || st.Pending[0].Kind != "inputs" {
 		t.Fatalf("after start: %+v", st)
@@ -475,7 +500,8 @@ func TestMCPInputsThenRun(t *testing.T) {
 }
 
 func TestMCPQuestionsByID(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project := t.TempDir()
 	writeProjectLooprail(t, project, "ids.toml", `
 [metadata]
@@ -497,7 +523,7 @@ needs = ["list"]
 for_each = "{{ steps.list.outputs.names }}"
 ask = "Review {{ each }}?"
 `)
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/ids.toml"})
 	waitfor.WaitFor(t, "two questions", func() bool {
 		st = h.status(st.ID)
@@ -530,12 +556,12 @@ ask = "Review {{ each }}?"
 }
 
 func TestMCPRunsDoNotCollide(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	shared := t.TempDir()
-	t.Setenv(rundir.RunDirEnv, shared)
+	env := homeEnviron(t, rundir.RunDirEnv+"="+shared)
 	wf := writeLooprail(t, "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
 	one, two := t.TempDir(), t.TempDir()
-	h1, h2 := startMCP(t, one), startMCP(t, two)
+	h1, h2 := startMCPIn(t, env, one), startMCPIn(t, env, two)
 	a := h1.start(map[string]any{"file": wf, "inputs": map[string]any{}})
 	b := h2.start(map[string]any{"file": wf, "inputs": map[string]any{}})
 	c := h1.start(map[string]any{"file": wf, "inputs": map[string]any{}})
@@ -586,10 +612,11 @@ run = ["echo b >> log; if [ ! -f flag ]; then touch flag; echo $$ > shellpid; to
 `
 
 func TestMCPCancelThenResume(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}})
 	waitFile(t, filepath.Join(work, "waiting"))
 	st = h.status(st.ID)
@@ -622,11 +649,12 @@ func TestMCPCancelThenResume(t *testing.T) {
 }
 
 func TestMCPLooprailAliasStartsAndResumes(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
 	writeProjectLooprail(t, project, "other.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"other\"\n[[step.hi]]\nkind = \"shell\"\ndescription = \"Runs hi.\"\nrun = [\"true\"]\n")
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 
 	var st supervisor.Status
 	text := h.ok("looprail_ck", map[string]any{"work": work}, &st)
@@ -663,22 +691,18 @@ func TestMCPLooprailAliasStartsAndResumes(t *testing.T) {
 }
 
 func TestMCPFindsInterruptedRun(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	shared := t.TempDir()
-	t.Setenv(rundir.RunDirEnv, shared)
+	env := homeEnviron(t, rundir.RunDirEnv+"="+shared)
 	project, work := t.TempDir(), t.TempDir()
-	t.Chdir(project)
 	wf := writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
 	dir := filepath.Join(shared, "ck-earlier")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	s := startCtx(t, ctx, nil, "run", "--std", "--dir", dir, wf, fmt.Sprintf(`{"work":%q}`, work))
+	stop := runStdIn(t, env, project, "--dir", dir, wf, fmt.Sprintf(`{"work":%q}`, work))
 	waitFile(t, filepath.Join(work, "waiting"))
-	cancel()
-	s.exit()
+	stop()
 	unfinish(t, dir)
 
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 	var all struct {
 		Runs []supervisor.Status `json:"runs"`
 	}
@@ -710,24 +734,20 @@ func TestMCPFindsInterruptedRun(t *testing.T) {
 // A run stopped by a signal ends cancelled with its checkpoint, as its
 // record says: the next server must still be able to resume it.
 func TestMCPResumesARunThatEndedWithItsCheckpoint(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	shared := t.TempDir()
-	t.Setenv(rundir.RunDirEnv, shared)
+	env := homeEnviron(t, rundir.RunDirEnv+"="+shared)
 	project, work := t.TempDir(), t.TempDir()
-	t.Chdir(project)
 	wf := writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
 	dir := filepath.Join(shared, "ck-stopped")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	s := startCtx(t, ctx, nil, "run", "--std", "--dir", dir, wf, fmt.Sprintf(`{"work":%q}`, work))
+	stop := runStdIn(t, env, project, "--dir", dir, wf, fmt.Sprintf(`{"work":%q}`, work))
 	waitFile(t, filepath.Join(work, "waiting"))
-	cancel()
-	s.exit()
+	stop()
 	if st, err := rundir.Read(dir); err != nil || st.Finished == nil || !rundir.HasCheckpoint(dir) {
 		t.Fatalf("the stopped run: %+v, %v, checkpoint %v", st, err, rundir.HasCheckpoint(dir))
 	}
 
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 	var all struct {
 		Runs []supervisor.Status `json:"runs"`
 	}
@@ -740,6 +760,25 @@ func TestMCPResumesARunThatEndedWithItsCheckpoint(t *testing.T) {
 	h.waitState(st.ID, supervisor.Passed)
 	if got := readLog(t, filepath.Join(work, "log")); got != "a\nb\nb\n" {
 		t.Errorf("log %q", got)
+	}
+}
+
+// runStdIn starts looprail run --std with args in another process, in the
+// environment env and the working directory wd, which the run records as
+// its project. stop interrupts it, as Ctrl-C does, and waits for it to
+// exit.
+func runStdIn(t *testing.T, env environ, wd string, args ...string) (stop func()) {
+	t.Helper()
+	argv := slices.Concat(selfCommand(t), []string{"run", "--std"}, args)
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir, cmd.Env = wd, env.vars
+	_, wait := startAnother(t, cmd)
+	return func() {
+		t.Helper()
+		if err := cmd.Process.Signal(os.Interrupt); err != nil {
+			t.Fatal(err)
+		}
+		wait()
 	}
 }
 
@@ -761,10 +800,11 @@ func unfinish(t *testing.T, dir string) {
 }
 
 func TestMCPStartContinue(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 	file := ".agents/looprails/ck.toml"
 	inputs := map[string]any{"work": work}
 	first := h.start(map[string]any{"file": file, "inputs": inputs, "mode": "continue"})
@@ -782,10 +822,11 @@ func TestMCPStartContinue(t *testing.T) {
 }
 
 func TestMCPCapacity(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project := t.TempDir()
 	wf := limitsLooprail(t, false)
-	h := startMCP(t, project, "--kind-limit", "shell=4")
+	h := startMCPIn(t, env, project, "--kind-limit", "shell=4")
 	works := []string{t.TempDir(), t.TempDir()}
 	var ids []string
 	for _, work := range works {
@@ -829,10 +870,11 @@ func TestMCPCapacity(t *testing.T) {
 }
 
 func TestMCPStatusWaits(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}})
 	waitFile(t, filepath.Join(work, "waiting"))
 	// The supervisor reads the run's events on its own, and each ends a wait
@@ -866,12 +908,13 @@ func TestMCPStatusWaits(t *testing.T) {
 }
 
 func TestMCPServersShareTheKindLimits(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	work := t.TempDir()
 	wf := writeLooprail(t, "[metadata]\nspec_version = \"1.0.0\"\nname = \"wait\"\n[inputs.static]\nwork = { description = \"The work.\", schema = { type = \"string\" } }\n"+
 		"[[step.wait]]\nkind = \"shell\"\ndescription = \"Runs wait.\"\ncwd = \"{{ inputs.work }}\"\nrun = [\"while [ ! -f go ]; do sleep 0.05; done\"]\n")
-	h1 := startMCP(t, t.TempDir(), "--kind-limit", "shell=1")
-	h2 := startMCP(t, t.TempDir(), "--kind-limit", "shell=1")
+	h1 := startMCPIn(t, env, t.TempDir(), "--kind-limit", "shell=1")
+	h2 := startMCPIn(t, env, t.TempDir(), "--kind-limit", "shell=1")
 	a := h1.start(map[string]any{"file": wf, "inputs": map[string]any{"work": work}})
 	waitfor.WaitFor(t, "the first run's step to run", func() bool {
 		st := h1.status(a.ID)
@@ -899,11 +942,13 @@ func TestMCPServersShareTheKindLimits(t *testing.T) {
 }
 
 func TestMCPRunStopsWhenItsServerIsKilled(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
 	args := append(selfCommand(t), "mcp", "--dir", project)
 	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = env.vars
 	cmd.Stderr = &lockedBuffer{}
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	sess, err := client.Connect(context.Background(), &mcp.CommandTransport{Command: cmd, TerminateDuration: 20 * time.Second}, nil)
@@ -933,11 +978,13 @@ func TestMCPRunStopsWhenItsServerIsKilled(t *testing.T) {
 // A run whose server was killed stops on its own, and the next server
 // lists it as interrupted, never starting it again.
 func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
 	args := append(selfCommand(t), "mcp", "--dir", project)
 	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = env.vars
 	cmd.Stderr = &lockedBuffer{}
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	sess, err := client.Connect(context.Background(), &mcp.CommandTransport{Command: cmd, TerminateDuration: 20 * time.Second}, nil)
@@ -957,7 +1004,7 @@ func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
 	cmd.Process.Kill()
 	waitfor.WaitFor(t, "the run to stop after its server was killed", func() bool { return waitfor.Gone(st.PID) })
 
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 	got := h.status(st.ID)
 	if got.State != supervisor.Interrupted || !got.Resumable || got.PID != 0 {
 		t.Fatalf("the next server found %+v", got)
@@ -970,10 +1017,11 @@ func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
 // A second front end attached to a run the server started sees its
 // events, and the question it answers shows answered in the status.
 func TestMCPRunTakesTheAnswerOfAnotherFrontEnd(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
+	env := homeEnviron(t)
 	project := t.TempDir()
 	writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n[[step.after]]\nkind = \"shell\"\ndescription = \"Runs after.\"\nneeds = [\"approve\"]\nrun = [\"sleep 30\"]\n")
-	h := startMCP(t, project)
+	h := startMCPIn(t, env, project)
 	st := h.start(map[string]any{"file": ".agents/looprails/ask.toml"})
 	st = h.waitState(st.ID, supervisor.NeedsInput)
 	if len(st.Pending) != 1 {

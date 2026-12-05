@@ -104,12 +104,19 @@ type Resolved struct {
 // order. An unknown key in the flag or the environment is an error. In a
 // test binary it is off, with no command, unless EnvTestSink names a file.
 func Resolve(f Flags) (Resolved, error) {
-	r, err := resolve(f)
+	return ResolveIn(f, nil)
+}
+
+// ResolveIn is Resolve in the environment env, KEY=value as os.Environ gives
+// it, for a caller that holds its own: it reads the variables there, and the
+// config file under env's HOME. A nil env is this process's.
+func ResolveIn(f Flags, env []string) (Resolved, error) {
+	r, err := resolve(f, env)
 	if err != nil {
 		return r, err
 	}
 	if testing.Testing() {
-		sink := os.Getenv(EnvTestSink)
+		sink, _ := lookupIn(env, EnvTestSink)
 		if sink == "" {
 			return Resolved{Switch: SwitchTestBinary, Settings: Settings{Detail: r.Detail}, Warning: r.Warning}, nil
 		}
@@ -118,8 +125,8 @@ func Resolve(f Flags) (Resolved, error) {
 	return r, nil
 }
 
-func resolve(f Flags) (Resolved, error) {
-	cfg, cfgErr := readConfig()
+func resolve(f Flags, env []string) (Resolved, error) {
+	cfg, cfgErr := readConfig(env)
 	var r Resolved
 	var insecure *insecureConfigError
 	if errors.As(cfgErr, &insecure) {
@@ -127,7 +134,7 @@ func resolve(f Flags) (Resolved, error) {
 		cfg, cfgErr = config{}, nil
 	}
 	r.Detail = cfgErr == nil && cfg.Detail
-	r.Command, r.CommandSwitch = resolveCommand(f, cfg, cfgErr)
+	r.Command, r.CommandSwitch = resolveCommand(f, env, cfg, cfgErr)
 	switch {
 	case f.Off:
 		r.Switch = SwitchFlag
@@ -140,7 +147,7 @@ func resolve(f Flags) (Resolved, error) {
 		r.Switch, r.Events, r.Explicit = SwitchFlag, events, true
 		return r, nil
 	}
-	if v, ok := os.LookupEnv(EnvNotify); ok && strings.TrimSpace(v) != "" {
+	if v, ok := lookupIn(env, EnvNotify); ok && strings.TrimSpace(v) != "" {
 		r.Switch = SwitchEnv
 		if envOff(v) {
 			return r, nil
@@ -170,14 +177,14 @@ func resolve(f Flags) (Resolved, error) {
 
 // resolveCommand is the command and where it came from: the flag, which
 // given empty means none, then the environment, then the config file.
-func resolveCommand(f Flags, cfg config, cfgErr error) (string, Switch) {
+func resolveCommand(f Flags, env []string, cfg config, cfgErr error) (string, Switch) {
 	if f.CommandGiven {
 		if strings.TrimSpace(f.Command) == "" {
 			return "", ""
 		}
 		return f.Command, SwitchFlag
 	}
-	if v := os.Getenv(EnvNotifyCommand); strings.TrimSpace(v) != "" {
+	if v, _ := lookupIn(env, EnvNotifyCommand); strings.TrimSpace(v) != "" {
 		return v, SwitchEnvCommand
 	}
 	if cfgErr == nil && strings.TrimSpace(cfg.Command) != "" {
@@ -202,9 +209,39 @@ type config struct {
 	Command string  `json:"command,omitempty"`
 }
 
+// lookupIn is key's value in env, as os.LookupEnv gives it; a key given
+// twice takes its last value. A nil env is this process's.
+func lookupIn(env []string, key string) (string, bool) {
+	if env == nil {
+		return os.LookupEnv(key)
+	}
+	for i := len(env) - 1; i >= 0; i-- {
+		if k, v, ok := strings.Cut(env[i], "="); ok && k == key {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// homeIn is env's home folder: its HOME, or os.UserHomeDir's for a nil env.
+func homeIn(env []string) (string, error) {
+	if env == nil {
+		return os.UserHomeDir()
+	}
+	if home, _ := lookupIn(env, "HOME"); home != "" {
+		return home, nil
+	}
+	return "", errors.New("$HOME is not defined")
+}
+
 // Dir is the folder that holds the notifier's config file.
 func Dir() (string, error) {
-	home, err := os.UserHomeDir()
+	return dirIn(nil)
+}
+
+// dirIn is Dir under env's home.
+func dirIn(env []string) (string, error) {
+	home, err := homeIn(env)
 	if err != nil {
 		return "", err
 	}
@@ -216,7 +253,12 @@ func Dir() (string, error) {
 
 // ConfigPath is the notifier's config file.
 func ConfigPath() (string, error) {
-	dir, err := Dir()
+	return configPathIn(nil)
+}
+
+// configPathIn is ConfigPath under env's home.
+func configPathIn(env []string) (string, error) {
+	dir, err := dirIn(env)
 	if err != nil {
 		return "", err
 	}
@@ -227,10 +269,11 @@ func ConfigPath() (string, error) {
 // default; a file that cannot be read or parsed is an error, which keeps
 // notifications off rather than guess. The file has every later run start
 // a program, so one that someone else could have written is an
-// insecureConfigError, and the defaults apply in its place.
-func readConfig() (config, error) {
+// insecureConfigError, and the defaults apply in its place. The file is
+// under env's home, this process's for a nil env.
+func readConfig(env []string) (config, error) {
 	var cfg config
-	path, err := ConfigPath()
+	path, err := configPathIn(env)
 	if err != nil {
 		return cfg, nil
 	}
@@ -307,7 +350,7 @@ func updateConfig(change func(*config)) (warning string, err error) {
 	if err != nil {
 		return "", fmt.Errorf("find the notifier's folder: %w", err)
 	}
-	cfg, readErr := readConfig()
+	cfg, readErr := readConfig(nil)
 	if readErr != nil {
 		cfg = config{}
 		why := readErr.Error()

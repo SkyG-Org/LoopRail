@@ -157,6 +157,8 @@ Tests stay deterministic under `-race`:
 
 - Call `t.Error` and `t.Fatal` only from the test's own goroutine. Cleanups count. A goroutine sends its result over a channel, and the test checks it. A goroutine that waits uses `waitfor.Until`, which takes no `t`, and sends what it returns.
 - Don't add a package-level var as a knob for tests. Put the value on the struct, or in an unexported option that defaults to the production constant.
+- `cli.Run` reads the environment and the working directory once, as an `environ`, and passes it to the commands that take one, such as `mcp` and `list`. Such a command reads its variables, `HOME` and `NO_COLOR` among them, from the `environ`, and resolves a relative `--dir` against the `environ`'s working directory.
+- Code below such a command takes the variables as an argument, as `supervisor.Config.Env` and `notify.ResolveIn` do, rather than calling `os.Getenv` or `os.UserHomeDir`. A test gives such a command its own `environ` instead of calling `t.Setenv` or `t.Chdir`, which keep it from calling `t.Parallel()`. A process the test starts gets them as its `cmd.Env` and `cmd.Dir`.
 - Wait for background work with `waitfor.WaitFor`, which fails the test when it times out. Never use a hand-written loop, a fixed sleep, or one read straight after a related event.
 - A harness whose work outlives the test registers a `t.Cleanup` after `t.TempDir()` that settles the work and waits for it within a bound. Otherwise the work can write after the dir is gone, or hang the test.
 - Prove a race fix with `looprail-dev test race --run <Test> --count 20 <pkg>`. One passing run proves nothing.

@@ -110,8 +110,14 @@ func TestRunsDirEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := sharedRunsDir("rel/runs"), filepath.Join(wd, "rel", "runs"); got != want {
+	if got, want := SharedRunsDirIn("rel/runs", ""), filepath.Join(wd, "rel", "runs"); got != want {
 		t.Errorf("relative: %s, want %s", got, want)
+	}
+	if got, want := SharedRunsDirIn("rel/runs", project), filepath.Join(project, "rel", "runs"); got != want {
+		t.Errorf("relative to a given folder: %s, want %s", got, want)
+	}
+	if got, want := SharedRunsDirIn("", project), filepath.Join(project, DefaultRunDir); got != want {
+		t.Errorf("unset: %s, want %s", got, want)
 	}
 }
 

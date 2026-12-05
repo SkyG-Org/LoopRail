@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"reflect"
@@ -121,6 +122,32 @@ func TestListClashAndBrokenFile(t *testing.T) {
 	} {
 		if !strings.Contains(out, line) {
 			t.Errorf("text output has no %q:\n%s", line, out)
+		}
+	}
+}
+
+// TestListResolvesDirInItsEnviron checks that list finds the project, under
+// the default --dir and a relative one, in its environ's working directory
+// and its home in the environ's HOME, not in the process's.
+func TestListResolvesDirInItsEnviron(t *testing.T) {
+	t.Parallel()
+	root, home := t.TempDir(), t.TempDir()
+	f := listFixture{project: filepath.Join(root, "proj"), home: home}
+	good := f.add(t, f.project, "good.toml", goodLooprail)
+	f.add(t, f.home, "other.json", `{"metadata":{"spec_version":"1.0.0","name":"other"},"step":{"a":{"kind":"shell","description":"Runs a.","run":["true"]}}}`)
+	want := map[string]string{"good.toml": "project:good", "other.json": "global:other"}
+	for _, c := range []struct{ wd, dir string }{{f.project, "."}, {root, "proj"}} {
+		env := environ{vars: []string{"HOME=" + home}, wd: c.wd}
+		var out, errOut strings.Builder
+		if code := run(context.Background(), env, []string{"list", "--json", "--dir", c.dir}, nil, &out, &errOut); code != 0 {
+			t.Fatalf("wd %s, --dir %s: exit %d: %s", c.wd, c.dir, code, errOut.String())
+		}
+		var res catalog.Listing
+		if err := json.Unmarshal([]byte(out.String()), &res); err != nil {
+			t.Fatalf("%v: %s", err, out.String())
+		}
+		if got := names(res); !reflect.DeepEqual(got, want) || res.Looprails[0].File != good {
+			t.Errorf("wd %s, --dir %s: %+v", c.wd, c.dir, res.Looprails)
 		}
 	}
 }

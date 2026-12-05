@@ -56,12 +56,18 @@ func quiet(name string) bool {
 // own, only the run's events; the runner an MCP server starts records the
 // run command its options name.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return run(ctx, processEnviron(), args, stdin, stdout, stderr)
+}
+
+// run is Run in the environment and working directory env, which the
+// commands that take an environ read instead of the process's.
+func run(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == runner.Command {
 		ownSession()
 		return runner.Main(ctx, args[1:], stdin, stderr)
 	}
 	return recorded(args, func(ev *telemetry.CommandEvent) int {
-		return dispatch(ctx, args, stdin, stdout, stderr, ev)
+		return dispatch(ctx, env, args, stdin, stdout, stderr, ev)
 	})
 }
 
@@ -90,7 +96,7 @@ func recorded(args []string, cmd func(ev *telemetry.CommandEvent) int) int {
 }
 
 // dispatch runs the command args name, and names it in ev.
-func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, ev *telemetry.CommandEvent) int {
+func dispatch(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, ev *telemetry.CommandEvent) int {
 	if len(args) == 0 {
 		ev.Command = commandNone
 		printUsage(stderr)
@@ -109,7 +115,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	case "migrate":
 		return migrateCmd(args[1:], stdout, stderr)
 	case "list":
-		return listCmd(ctx, args[1:], stdin, stdout, stderr)
+		return listCmd(ctx, env, args[1:], stdin, stdout, stderr)
 	case "status":
 		return statusCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "answer":
@@ -121,7 +127,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	case "runs":
 		return runsCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "mcp":
-		return mcpCmd(ctx, args[1:], stdin, stdout, stderr)
+		return mcpCmd(ctx, env, args[1:], stdin, stdout, stderr)
 	case "install":
 		return installCmd(args[1:], stdout, stderr)
 	case "statusline":
