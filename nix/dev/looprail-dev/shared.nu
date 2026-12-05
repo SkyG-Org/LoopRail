@@ -4,6 +4,13 @@ export def root [] { ^git rev-parse --show-toplevel | str trim }
 
 export def go-dir [] { root | path join looprail }
 
+# Compiles the pages' TypeScript in TOP's Go module, which every go build,
+# vet, staticcheck and test of it needs first: Git tracks no compiled script.
+export def go-generate [top: path] {
+  cd ($top | path join looprail)
+  ^go generate ./...
+}
+
 # The checkout's own temp folder: on disk under the user's cache folder rather
 # than in the /tmp tmpfs, and short enough for Chromium's socket path, one per
 # checkout.

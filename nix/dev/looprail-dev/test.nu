@@ -134,6 +134,16 @@ export def "main test" [
     return
   }
   if $affected { print --stderr=$json ($sel | str join "\n") }
+  # go test needs the pages' compiled TypeScript. Its output goes to stderr,
+  # so --json keeps stdout to the results.
+  let generate = ^go generate ./... | complete
+  print --stderr --no-newline ($generate.stdout + $generate.stderr)
+  if $generate.exit_code != 0 {
+    let failed = { name: "go generate", status: failed, report: ($generate.stdout + $generate.stderr) }
+    if $state { lr-append-state failures ($failed | to json --raw); return }
+    if $json { print ({ tests: [$failed] } | to json --raw) }
+    exit $generate.exit_code
+  }
   let args = $flags ++ $extra ++ $sel
   let gorace = if $mode == "race" { [($env.GORACE? | default "") "atexit_sleep_ms=0"] | where {|o| $o != "" } | str join " " } else { $env.GORACE? | default "" }
   with-env { GORACE: $gorace } {

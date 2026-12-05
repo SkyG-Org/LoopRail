@@ -11,6 +11,7 @@ def formatter [name: string] {
 def go-lint-steps [] {
   [
     (formatter go-format)
+    { name: "go generate", run: { go-generate (root) } }
     { name: "go vet", run: { cd (go-dir); ^go vet ./... } }
     { name: "staticcheck", run: { cd (go-dir); ^staticcheck ./... } }
   ]

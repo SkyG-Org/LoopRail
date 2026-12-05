@@ -120,6 +120,11 @@ web = [
   "looprail/internal/front/parity"
 ]
 "looprail/internal/front/render/assets/" = ["looprail/internal/front/parity"]
+"looprail/internal/front/ts/" = [
+  "looprail/internal/front/parity",
+  "looprail/internal/front/render",
+  "looprail/internal/front/web2"
+]
 "looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
 "looprail/internal/front/parity/testdata/" = ["looprail/internal/notify"]
 "docs/guide/" = [

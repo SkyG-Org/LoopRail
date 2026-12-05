@@ -13,8 +13,15 @@ p.buildGoModule.override { go = import ./go.nix { pkgs = p; }; } {
   # Static, so one binary runs on any Linux.
   env.CGO_ENABLED = "0";
   doCheck = false;
-  # The completion scripts, as looprail completion prints them.
-  nativeBuildInputs = [ p.installShellFiles ];
+  # The pages' TypeScript compiles before the Go that embeds it: Git does
+  # not track the compiled scripts, so the source has none. The release and
+  # the site build inherit the step.
+  postConfigure = ''
+    go generate ./...
+  '';
+  # tsc for go generate, and the completion scripts, as looprail completion
+  # prints them.
+  nativeBuildInputs = [ p.typescript p.installShellFiles ];
   postInstall = ''
     installShellCompletion --cmd looprail \
       --bash <($out/bin/looprail completion bash) \
