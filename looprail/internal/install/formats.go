@@ -27,6 +27,95 @@ func matches(have map[string]any, want map[string]any) bool {
 	return true
 }
 
+// ConfigFormat is how install reads and writes its entry in one kind of
+// harness config file.
+type ConfigFormat struct {
+	// Merge writes the entry, with its marker when the file holds comments.
+	Merge Format
+	// Part is the entry in data, as the fields install owns, and false when
+	// data has none.
+	Part func(data []byte) (map[string]any, bool, error)
+	// Want is the fields Merge writes for e.
+	Want func(e Entry) map[string]any
+	// Marker is the checksum the marker beside the entry names, "" for
+	// none, and false when the entry is written in a form that cannot hold
+	// the marker, so the manifest holds it. Nil when the file holds no
+	// comments, so the manifest always holds it.
+	Marker func(data []byte) (string, bool)
+}
+
+var (
+	mcpServersFormat = ConfigFormat{Merge: MCPServersJSON, Part: jsonPart, Want: mcpWant}
+	piMCPFormat      = ConfigFormat{Merge: PiMCPJSON, Part: jsonPart, Want: mcpWant}
+	codexFormat      = ConfigFormat{Merge: CodexTOML, Part: codexPart, Want: mcpWant, Marker: codexMarker}
+	gooseFormat      = ConfigFormat{Merge: GooseYAML, Part: goosePart, Want: gooseWant, Marker: gooseMarker}
+)
+
+// mcpWant is the fields of an MCP entry install owns: the command and its
+// arguments. Every other key, such as env or pi's exposure, is the user's.
+func mcpWant(e Entry) map[string]any {
+	return map[string]any{"command": e.Command, "args": stringsAny(e.Args)}
+}
+
+// pick is the keys of want's from have.
+func pick(have map[string]any, want map[string]any) map[string]any {
+	out := map[string]any{}
+	for k := range want {
+		out[k] = have[k]
+	}
+	return out
+}
+
+func jsonPart(data []byte) (map[string]any, bool, error) {
+	top, err := parseObject(data)
+	if err != nil {
+		return nil, false, err
+	}
+	servers, err := top.child("mcpServers")
+	if err != nil {
+		return nil, false, err
+	}
+	raw, ok := servers.get(ServerName)
+	if !ok || string(raw) == "null" {
+		return nil, false, nil
+	}
+	entry, err := parseObject(raw)
+	if err != nil {
+		return nil, false, fmt.Errorf("mcpServers.%s is not a JSON object", ServerName)
+	}
+	return pick(entry.decode(), mcpWant(Entry{})), true, nil
+}
+
+func codexPart(data []byte) (map[string]any, bool, error) {
+	have, found, err := codexEntry(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
+	if err != nil || !found {
+		return nil, false, err
+	}
+	return pick(have, mcpWant(Entry{})), true, nil
+}
+
+// codexMarker is the marker among the lines of the [mcp_servers.looprail]
+// table, and false when the entry is not written as that table, such as an
+// inline table or dotted keys, which hold no marker.
+func codexMarker(data []byte) (string, bool) {
+	lines := strings.Split(string(data), "\n")
+	for i, l := range lines {
+		if !codexHeader.MatchString(strings.TrimSuffix(l, "\r")) {
+			continue
+		}
+		for _, l := range lines[i+1:] {
+			if tomlHeader.MatchString(l) {
+				break
+			}
+			if m := markerLine.FindStringSubmatch(l); m != nil {
+				return m[1], true
+			}
+		}
+		return "", true
+	}
+	return "", false
+}
+
 func stringsAny(ss []string) []any {
 	out := make([]any, len(ss))
 	for i, s := range ss {
@@ -218,14 +307,15 @@ func CodexTOML(old []byte, e Entry) ([]byte, error) {
 
 func codexTOML(old []byte, e Entry) ([]byte, error) {
 	want := map[string]any{"command": e.Command, "args": stringsAny(e.Args)}
+	sum := checksumOf(mcpWant(e))
 	have, found, err := codexEntry(old)
 	if err != nil {
 		return nil, err
 	}
-	if found && matches(have, want) {
+	if marker, table := codexMarker(old); found && matches(have, want) && (marker == sum || !table) {
 		return old, nil
 	}
-	own := []string{"command = " + tomlString(e.Command), "args = " + tomlArray(e.Args)}
+	own := []string{markerText("config.toml", sum), "command = " + tomlString(e.Command), "args = " + tomlArray(e.Args)}
 	var out string
 	if !found {
 		out = string(old)
@@ -252,7 +342,7 @@ func codexTOML(old []byte, e Entry) ([]byte, error) {
 		kept = append(kept, own...)
 		i := at + 1
 		for ; i < len(lines) && !tomlHeader.MatchString(lines[i]); i++ {
-			if !codexOwnKey.MatchString(lines[i]) {
+			if !codexOwnKey.MatchString(lines[i]) && !markerLine.MatchString(lines[i]) {
 				kept = append(kept, lines[i])
 			}
 		}
@@ -315,6 +405,77 @@ func GooseYAML(old []byte, e Entry) ([]byte, error) {
 	return keepLineEnding(old, e, gooseYAML)
 }
 
+// gooseWant is the fields of goose's entry install owns; enabled and timeout
+// are the user's once set.
+func gooseWant(e Entry) map[string]any {
+	return map[string]any{
+		"type":        "stdio",
+		"name":        ServerName,
+		"description": description,
+		"cmd":         e.Command,
+		"args":        stringsAny(e.Args),
+	}
+}
+
+// gooseKey is the key node of the extensions.looprail entry in data, nil
+// when it has none.
+func gooseKey(data []byte) (*yaml.Node, *yaml.Node, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, nil, fmt.Errorf("it is not valid YAML: %w", err)
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, nil, nil
+	}
+	_, ext := findKey(doc.Content[0], "extensions")
+	if ext == nil || ext.Kind != yaml.MappingNode {
+		return nil, nil, nil
+	}
+	k, v := findKey(ext, ServerName)
+	return k, v, nil
+}
+
+func findKey(m *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i], m.Content[i+1]
+		}
+	}
+	return nil, nil
+}
+
+func goosePart(data []byte) (map[string]any, bool, error) {
+	k, v, err := gooseKey(data)
+	if err != nil || k == nil || v.Kind != yaml.MappingNode {
+		return nil, false, err
+	}
+	var have map[string]any
+	if err := v.Decode(&have); err != nil {
+		return nil, false, err
+	}
+	return pick(have, gooseWant(Entry{})), true, nil
+}
+
+func gooseMarker(data []byte) (string, bool) {
+	k, _, err := gooseKey(data)
+	if err != nil || k == nil {
+		return "", true
+	}
+	return readMarker([]byte(k.HeadComment)), true
+}
+
+// setMarker puts the marker line in the comment above n, in place of any
+// marker it had.
+func setMarker(n *yaml.Node, line string) {
+	var keep []string
+	for _, l := range strings.Split(n.HeadComment, "\n") {
+		if l != "" && !markerLine.MatchString(l) {
+			keep = append(keep, l)
+		}
+	}
+	n.HeadComment = strings.Join(append(keep, line), "\n")
+}
+
 func gooseYAML(old []byte, e Entry) ([]byte, error) {
 	head, bare, err := onlyComments(old)
 	if err != nil {
@@ -354,23 +515,20 @@ func gooseDoc(old []byte, doc *yaml.Node, e Entry) ([]byte, error) {
 	if entry.Kind != yaml.MappingNode {
 		*entry = yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	}
+	key, _ := findKey(ext, ServerName)
+	sum := checksumOf(gooseWant(e))
 	var have map[string]any
 	entry.Decode(&have)
-	want := map[string]any{
-		"type":        "stdio",
-		"name":        ServerName,
-		"description": description,
-		"cmd":         e.Command,
-		"args":        stringsAny(e.Args),
-	}
+	want := gooseWant(e)
 	for k, v := range gooseDefaults {
 		if have[k] == nil {
 			want[k] = v
 		}
 	}
-	if matches(have, want) {
+	if matches(have, want) && readMarker([]byte(key.HeadComment)) == sum {
 		return old, nil
 	}
+	setMarker(key, markerText("config.yaml", sum))
 	for _, k := range []string{"enabled", "type", "name", "description", "cmd", "args", "timeout"} {
 		v, ok := want[k]
 		if !ok {

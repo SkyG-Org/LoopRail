@@ -27,7 +27,6 @@ func ClaudeSettings(old []byte, command string, addLine bool) ([]byte, bool, err
 	if err != nil {
 		return nil, false, err
 	}
-	hookCmd := command + " hook post-tool-use"
 	hooks, err := top.child("hooks")
 	if err != nil {
 		return nil, false, err
@@ -36,7 +35,7 @@ func ClaudeSettings(old []byte, command string, addLine bool) ([]byte, bool, err
 	if err != nil {
 		return nil, false, err
 	}
-	groups, changed, err := mergeHook(groups, hookCmd)
+	groups, changed, err := mergeHook(groups, command)
 	if err != nil {
 		return nil, false, err
 	}
@@ -57,7 +56,7 @@ func ClaudeSettings(old []byte, command string, addLine bool) ([]byte, bool, err
 			Command string `json:"command"`
 		}
 		json.Unmarshal(line, &sl)
-		kept = !runsStatusline(sl.Command)
+		kept = !runsStatusline(sl.Command, command)
 	}
 	if !changed {
 		return old, kept, nil
@@ -70,19 +69,111 @@ func ClaudeSettings(old []byte, command string, addLine bool) ([]byte, bool, err
 	return out.Bytes(), kept, nil
 }
 
-func runsStatusline(command string) bool {
-	return strings.Contains(command, "looprail") && strings.Contains(command, "statusline")
+// runsStatusline says whether a status line's command runs looprail's,
+// command being how this build starts looprail.
+func runsStatusline(line, command string) bool {
+	return line == command+" statusline" || strings.Contains(line, "looprail") && strings.Contains(line, "statusline")
 }
 
-func ownHook(command string) bool {
-	return strings.Contains(command, "looprail") && strings.HasSuffix(strings.TrimSpace(command), "hook post-tool-use")
+// ownHook says whether a hook's command, in a group with matcher, runs
+// looprail's hook: one that names looprail, the one this build's command
+// runs, or any post-tool-use hook in a group with install's own matcher, so
+// a binary not named looprail is found again once its path changes.
+func ownHook(cmd, matcher, command string) bool {
+	hook := strings.HasSuffix(strings.TrimSpace(cmd), "hook post-tool-use")
+	return cmd == command+" hook post-tool-use" || hook && (strings.Contains(cmd, "looprail") || matcher == HookMatcher)
+}
+
+// settingsPart is the part of a Claude Code settings file install owns: the
+// matcher and command of looprail's hook, and whether the status line runs
+// looprail's. found is false when it has neither.
+func settingsPart(data []byte, command string) (map[string]any, bool, error) {
+	top, err := parseObject(data)
+	if err != nil {
+		return nil, false, err
+	}
+	hooks, err := top.child("hooks")
+	if err != nil {
+		return nil, false, err
+	}
+	groups, err := hooks.array("PostToolUse")
+	if err != nil {
+		return nil, false, err
+	}
+	part := map[string]any{"hook": nil, "status_line": false}
+	if matcher, cmd, ok := findHook(groups, command); ok {
+		part["hook"] = map[string]any{"matcher": matcher, "command": cmd}
+	}
+	switch line := statusLine(top); {
+	case line == nil:
+	case runsStatusline(*line, command):
+		part["status_line"] = true
+	}
+	return part, part["hook"] != nil || part["status_line"] == true, nil
+}
+
+// settingsWant is the part settingsPart reads that install writes into
+// data: its hook, and its status line when data has looprail's, or has none
+// and addLine is set.
+func settingsWant(data []byte, command string, addLine bool) map[string]any {
+	line := addLine
+	if top, err := parseObject(data); err == nil {
+		if have := statusLine(top); have != nil {
+			line = runsStatusline(*have, command)
+		}
+	}
+	return map[string]any{
+		"hook":        map[string]any{"matcher": HookMatcher, "command": command + " hook post-tool-use"},
+		"status_line": line,
+	}
+}
+
+// statusLine is the command of the file's status line, nil when it sets
+// none.
+func statusLine(top object) *string {
+	line, ok := top.get("statusLine")
+	if !ok || string(line) == "null" {
+		return nil
+	}
+	var sl struct {
+		Command string `json:"command"`
+	}
+	json.Unmarshal(line, &sl)
+	return &sl.Command
+}
+
+// findHook is the matcher and command of looprail's hook in groups.
+func findHook(groups []json.RawMessage, command string) (string, string, bool) {
+	for _, raw := range groups {
+		group, err := parseObject(raw)
+		if err != nil {
+			continue
+		}
+		list, err := group.array("hooks")
+		if err != nil {
+			continue
+		}
+		matcher, _ := group.decode()["matcher"].(string)
+		for _, h := range list {
+			hook, err := parseObject(h)
+			if err != nil {
+				continue
+			}
+			cmd, _ := hook.decode()["command"].(string)
+			if ownHook(cmd, matcher, command) {
+				return matcher, cmd, true
+			}
+		}
+	}
+	return "", "", false
 }
 
 // mergeHook finds the group that runs looprail's hook and brings its matcher
 // and command to the ones wanted, or adds a group when none runs it. A group
 // whose matcher differs and that runs other hooks too keeps its matcher, and
 // looprail's hook moves to a group of its own.
-func mergeHook(groups []json.RawMessage, command string) ([]json.RawMessage, bool, error) {
+func mergeHook(groups []json.RawMessage, looprail string) ([]json.RawMessage, bool, error) {
+	command := looprail + " hook post-tool-use"
 	for i, raw := range groups {
 		group, err := parseObject(raw)
 		if err != nil {
@@ -99,10 +190,10 @@ func mergeHook(groups []json.RawMessage, command string) ([]json.RawMessage, boo
 			}
 			have := hook.decode()
 			cmd, _ := have["command"].(string)
-			if !ownHook(cmd) {
+			matcher, _ := group.decode()["matcher"].(string)
+			if !ownHook(cmd, matcher, looprail) {
 				continue
 			}
-			matcher, _ := group.decode()["matcher"].(string)
 			if cmd == command && have["type"] == "command" && matcher == HookMatcher {
 				return groups, false, nil
 			}

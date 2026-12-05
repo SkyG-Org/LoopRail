@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/install"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
@@ -31,12 +32,22 @@ func runInstall(args []string, stdout, stderr io.Writer, global, project []strin
 	asJSON := fs.Bool("json", false, "print what was written as JSON")
 	dir := fs.String("dir", ".", "`path` the project to install into")
 	asGlobal := fs.Bool("global", false, "install into your home instead")
+	check := fs.Bool("check", false, "write nothing: list the files that differ from what this looprail writes, and exit 1 when the install is outdated")
+	auto := fs.String("auto-update", "", "`on|off` have any command that finds the global or the project install outdated update it, instead of saying so; not with --check or --json")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) > 0 {
-		fmt.Fprintln(stderr, "looprail: install takes no arguments: looprail install [--json] [--dir path] [--global]")
+		fmt.Fprintln(stderr, "looprail: install takes no arguments: looprail install [--json] [--dir path] [--global] [--check] [--auto-update on|off]")
+		return 2
+	}
+	if *auto != "" && (*check || *asJSON) {
+		fmt.Fprintln(stderr, "looprail: install --auto-update takes neither --check nor --json")
+		return 2
+	}
+	if *auto != "" && *auto != "on" && *auto != "off" {
+		fmt.Fprintf(stderr, "looprail: --auto-update takes on or off, not %q\n", *auto)
 		return 2
 	}
 	abs, err := filepath.Abs(*dir)
@@ -49,12 +60,25 @@ func runInstall(args []string, stdout, stderr io.Writer, global, project []strin
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	command := project
-	if *asGlobal {
-		command = global
+	options := func(asGlobal bool) install.Options {
+		command := project
+		if asGlobal {
+			command = global
+		}
+		return install.Options{Dir: abs, Home: home, Global: asGlobal, Path: os.Getenv("PATH"), Getenv: os.Getenv, Command: command}
+	}
+	if *check {
+		return installCheck(options(*asGlobal), *asJSON, stdout)
+	}
+	if *auto != "" {
+		scopes := []install.Options{options(true)}
+		if !samePath(abs, home) {
+			scopes = append(scopes, options(false))
+		}
+		return setAutoUpdate(home, *auto == "on", scopes, stdout, stderr)
 	}
 	update.Start()
-	r := install.Install(install.Options{Dir: abs, Home: home, Global: *asGlobal, Path: os.Getenv("PATH"), Getenv: os.Getenv, Command: command})
+	r := install.Install(options(*asGlobal))
 	telemetry.Record(installEvent(r))
 	if *asJSON {
 		stdout.Write(r.JSON())
@@ -68,6 +92,71 @@ func runInstall(args []string, stdout, stderr io.Writer, global, project []strin
 		update.Notice(stderr)
 	}
 	if r.Failed() {
+		return 1
+	}
+	return 0
+}
+
+// installCheck prints how the install in one scope differs from what this
+// build writes, and exits 1 when it is outdated.
+func installCheck(o install.Options, asJSON bool, stdout io.Writer) int {
+	r := install.Check(o)
+	if asJSON {
+		stdout.Write(r.JSON())
+	} else {
+		switch {
+		case !*r.Installed:
+			fmt.Fprintf(stdout, "%s: looprail is not installed there. %s installs it.\n", r.Dir, r.Update)
+		case !*r.Outdated:
+			fmt.Fprintf(stdout, "%s is current.\n", capitalize(installWhere(r)))
+		default:
+			fmt.Fprintf(stdout, "%s is outdated: %s from what this looprail writes.\n", capitalize(installWhere(r)), countFiles(len(r.Files), "differs", "differ"))
+			for _, f := range r.Files {
+				line := f.Status + " " + f.Path + ": " + f.What()
+				if f.Reason != "" {
+					line += ", " + f.Reason
+				}
+				fmt.Fprintln(stdout, line)
+			}
+			fmt.Fprintf(stdout, "Run %s to update it, or looprail install --auto-update on to have looprail keep it updated.\n", r.Update)
+		}
+	}
+	if *r.Outdated {
+		return 1
+	}
+	return 0
+}
+
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// setAutoUpdate saves the auto-update setting. Turning it on updates every
+// outdated install in scopes at once, removals included.
+func setAutoUpdate(home string, on bool, scopes []install.Options, stdout, stderr io.Writer) int {
+	if err := install.SaveSettings(home, install.Settings{AutoUpdate: on}); err != nil {
+		fmt.Fprintf(stderr, "looprail: could not save the auto-update setting: %v\n", err)
+		return 1
+	}
+	failed := false
+	for _, o := range scopes {
+		if !on || !*install.Check(o).Outdated {
+			continue
+		}
+		r := install.Install(o)
+		failed = failed || r.Failed()
+		fmt.Fprintf(stdout, "Updated %s:\n", installWhere(r))
+		r.WriteText(stdout)
+	}
+	if on {
+		fmt.Fprintf(stdout, "Auto-update is on: a looprail command that finds the global install, or the install of the project it runs in, outdated updates it. %s saves it.\n", install.SettingsPath(home))
+	} else {
+		fmt.Fprintf(stdout, "Auto-update is off: a looprail command that finds an install outdated says so, once a day, and writes nothing. %s saves it.\n", install.SettingsPath(home))
+	}
+	if failed {
 		return 1
 	}
 	return 0

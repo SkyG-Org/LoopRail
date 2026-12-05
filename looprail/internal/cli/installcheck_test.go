@@ -1,0 +1,264 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/install"
+	"github.com/SkyG-Org/Looprail/looprail/internal/update"
+)
+
+// noticeFixture is a project and a home with an install an older build
+// made, with no markers, and the install check on with stderr taken for a
+// terminal.
+type noticeFixture struct {
+	installFixture
+	stderr *bytes.Buffer
+}
+
+func newNoticeFixture(t *testing.T) noticeFixture {
+	f := noticeFixture{installFixture: newInstallFixture(t), stderr: &bytes.Buffer{}}
+	for _, name := range []string{update.EnvCheck, update.EnvDoNotTrack} {
+		t.Setenv(name, "")
+		os.Unsetenv(name)
+	}
+	on, terminal := installCheckOn, installTerminal
+	installCheckOn = true
+	installTerminal = func(w io.Writer) bool { return w == f.stderr }
+	t.Cleanup(func() { installCheckOn, installTerminal = on, terminal })
+	writeFile(t, filepath.Join(f.project, ".mcp.json"), `{"mcpServers": {"looprail": {"command": "looprail", "args": ["mcp"]}}}`)
+	writeFile(t, filepath.Join(f.home, ".claude.json"), `{"mcpServers": {"looprail": {"command": "/old/looprail", "args": ["mcp", "--global"]}}}`)
+	return f
+}
+
+// run runs a command in the project, and is its exit code and what it
+// wrote on stderr.
+func (f noticeFixture) run(t *testing.T, args ...string) (int, string) {
+	t.Helper()
+	f.stderr.Reset()
+	env := environ{vars: os.Environ(), wd: f.project}
+	code := run(context.Background(), env, args, strings.NewReader(""), io.Discard, f.stderr)
+	return code, f.stderr.String()
+}
+
+func (f noticeFixture) forgetNotices(t *testing.T) {
+	t.Helper()
+	os.Remove(filepath.Join(install.StateDir(f.home), "notice.json"))
+}
+
+func TestInstallNoticeOncePerDayPerScope(t *testing.T) {
+	f := newNoticeFixture(t)
+	code, got := f.run(t, "version")
+	if code != 0 {
+		t.Errorf("version exit %d", code)
+	}
+	project := "the looprail install in " + f.project + " is outdated"
+	global := "the global looprail install in " + f.home + " is outdated"
+	for _, want := range []string{project, "Run looprail install to update it", global, "Run looprail install --global to update it", "looprail install --auto-update on"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("notice lacks %q:\n%s", want, got)
+		}
+	}
+	if _, again := f.run(t, "version"); again != "" {
+		t.Errorf("the notice showed twice in a day:\n%s", again)
+	}
+	if code, again := f.run(t, "validate", filepath.Join(f.project, "missing.toml")); code != 2 || strings.Contains(again, "outdated") {
+		t.Errorf("validate exit %d, stderr %q", code, again)
+	}
+	f.forgetNotices(t)
+	if code, _ := f.run(t, "validate", filepath.Join(f.project, "missing.toml")); code != 2 {
+		t.Errorf("the notice changed validate's exit code to %d", code)
+	}
+
+	// The project's install alone is brought up to date: only the global
+	// one is named.
+	f.forgetNotices(t)
+	if code, out := f.run(t, "install", "--dir", f.project); code != 0 || strings.Contains(out, "outdated") {
+		t.Fatalf("install exit %d: %s", code, out)
+	}
+	if _, got := f.run(t, "version"); strings.Contains(got, project) || !strings.Contains(got, global) {
+		t.Errorf("after a project install:\n%s", got)
+	}
+}
+
+func TestInstallNoticeSilentCommands(t *testing.T) {
+	f := newNoticeFixture(t)
+	for _, args := range [][]string{
+		{"statusline"},
+		{"hook", "post-tool-use"},
+		{"help", "--json"},
+		{"version", "--json"},
+		{"list", "--json"},
+		{"install", "--check"},
+	} {
+		if _, got := f.run(t, args...); strings.Contains(got, "outdated") {
+			t.Errorf("%v printed the notice:\n%s", args, got)
+		}
+	}
+	f.stderr.Reset()
+	if _, got := f.run(t, "version"); !strings.Contains(got, "outdated") {
+		t.Errorf("the silent commands used up the notice: %q", got)
+	}
+}
+
+func TestInstallNoticeSwitches(t *testing.T) {
+	for _, env := range [][2]string{{update.EnvCheck, "off"}, {update.EnvDoNotTrack, "1"}} {
+		f := newNoticeFixture(t)
+		t.Setenv(env[0], env[1])
+		if _, got := f.run(t, "version"); got != "" {
+			t.Errorf("%s=%s: %q", env[0], env[1], got)
+		}
+	}
+	f := newNoticeFixture(t)
+	installTerminal = func(io.Writer) bool { return false }
+	if _, got := f.run(t, "version"); got != "" {
+		t.Errorf("not at a terminal: %q", got)
+	}
+}
+
+// TestInstallNoticeInDevBuild checks that a dev build, which has no release
+// to compare, checks the install as a release build does.
+func TestInstallNoticeInDevBuild(t *testing.T) {
+	f := newNoticeFixture(t)
+	for _, v := range []string{"dev", "2026.12.3-dev+0000000", oldRelease} {
+		SetVersion(v)
+		f.forgetNotices(t)
+		if _, got := f.run(t, "version"); !strings.Contains(got, "outdated") {
+			t.Errorf("%s: %q", v, got)
+		}
+	}
+	SetVersion("dev")
+}
+
+func TestInstallAutoUpdate(t *testing.T) {
+	f := newNoticeFixture(t)
+	mcp := filepath.Join(f.project, ".mcp.json")
+	before := string(readBytes(t, mcp))
+	f.run(t, "version")
+	if got := string(readBytes(t, mcp)); got != before {
+		t.Fatalf("with auto-update off a command wrote %s", mcp)
+	}
+
+	var out, errOut bytes.Buffer
+	if code := runInstall([]string{"--auto-update", "on", "--dir", f.project}, &out, &errOut, []string{"/new/looprail"}, []string{"looprail"}); code != 0 {
+		t.Fatalf("exit %d: %s %s", code, out.String(), errOut.String())
+	}
+	if !install.LoadSettings(f.home).AutoUpdate || !strings.Contains(out.String(), "Auto-update is on") || strings.Count(out.String(), "Updated the") != 2 {
+		t.Errorf("--auto-update on:\n%s", out.String())
+	}
+	if e := jsonEntry(t, filepath.Join(f.home, ".claude.json")); e.Command != "/new/looprail" {
+		t.Errorf("turning it on did not update the global install: %+v", e)
+	}
+
+	// Another binary finds the global install outdated, and updates it.
+	f.forgetNotices(t)
+	if _, got := f.run(t, "version"); !strings.Contains(got, "Updated the global looprail install in "+f.home) || strings.Contains(got, "outdated") {
+		t.Errorf("auto-update: %q", got)
+	}
+	self, _ := os.Executable()
+	if e := jsonEntry(t, filepath.Join(f.home, ".claude.json")); e.Command != self {
+		t.Errorf("the global install was not updated: %+v", e)
+	}
+	if _, got := f.run(t, "version"); got != "" {
+		t.Errorf("a current install: %q", got)
+	}
+
+	// A file it cannot write is reported once a day.
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only folder")
+	}
+	skill := filepath.Join(f.home, ".claude/skills/looprail/SKILL.md")
+	writeFile(t, skill, "mine\n")
+	dir := filepath.Dir(skill)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	if _, got := f.run(t, "version"); !strings.Contains(got, "could not update the global looprail install") || !strings.Contains(got, skill) {
+		t.Errorf("a failed update: %q", got)
+	}
+	// Nor tried again within the day: a file it could write stays as it is.
+	claude := filepath.Join(f.home, ".claude.json")
+	writeFile(t, claude, `{"mcpServers": {"looprail": {"command": "/old/looprail", "args": ["mcp", "--global"]}}}`)
+	if _, got := f.run(t, "version"); got != "" {
+		t.Errorf("the failure was reported twice in a day: %q", got)
+	}
+	if e := jsonEntry(t, claude); e.Command != "/old/looprail" {
+		t.Errorf("the failed update was tried again within the day: %+v", e)
+	}
+
+	out.Reset()
+	if code := runInstall([]string{"--auto-update", "off"}, &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 || install.LoadSettings(f.home).AutoUpdate {
+		t.Errorf("--auto-update off: exit %d: %s", code, out.String())
+	}
+	if code := runInstall([]string{"--auto-update", "on", "--check"}, &out, &errOut, selfCommand(t), selfCommand(t)); code != 2 {
+		t.Errorf("--auto-update with --check: exit %d", code)
+	}
+}
+
+func TestInstallCheckCommand(t *testing.T) {
+	f := newNoticeFixture(t)
+	check := func(args ...string) (int, string) {
+		var out, errOut bytes.Buffer
+		code := runInstall(append([]string{"--check", "--dir", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t))
+		return code, out.String()
+	}
+	code, out := check()
+	if code != 1 || !strings.Contains(out, "is outdated") || !strings.Contains(out, "outdated "+filepath.Join(f.project, ".mcp.json")+": the MCP registration for Claude Code, "+install.ReasonNoMarker) {
+		t.Errorf("legacy: exit %d:\n%s", code, out)
+	}
+	code, out = check("--json")
+	var r install.Report
+	if err := json.Unmarshal([]byte(out), &r); err != nil || code != 1 || !*r.Outdated || len(r.Files) == 0 {
+		t.Errorf("--json: exit %d, %v:\n%s", code, err, out)
+	}
+
+	f.install(t)
+	if code, out := check(); code != 0 || !strings.Contains(out, "is current") {
+		t.Errorf("after install: exit %d:\n%s", code, out)
+	}
+	if code, _ := check("--global"); code != 1 {
+		t.Errorf("the global install: exit %d", code)
+	}
+	elsewhere := installFixture{project: t.TempDir(), home: f.home}
+	var out2, errOut bytes.Buffer
+	if code := runInstall([]string{"--check", "--dir", elsewhere.project}, &out2, &errOut, selfCommand(t), selfCommand(t)); code != 0 || !strings.Contains(out2.String(), "not installed") {
+		t.Errorf("no install: exit %d:\n%s", code, out2.String())
+	}
+}
+
+func TestInstallDoctorLine(t *testing.T) {
+	f := newNoticeFixture(t)
+	fakePath(t)
+	t.Chdir(f.project)
+	code, out, _ := runCLI(t, "doctor")
+	if !strings.Contains(out, "install: global outdated") || !strings.Contains(out, "· project outdated") {
+		t.Errorf("doctor exit %d:\n%s", code, out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "install:") && strings.Contains(line, "✗") {
+			t.Errorf("the install line fails doctor: %s", line)
+		}
+	}
+}
+
+func TestInstallMCPNotice(t *testing.T) {
+	f := newNoticeFixture(t)
+	env := environ{vars: os.Environ(), wd: f.project}
+	got := mcpInstallNotice(env, f.project)
+	if !strings.Contains(got, "the looprail install in "+f.project+" is outdated") || !strings.Contains(got, "the global looprail install") {
+		t.Errorf("MCP notice: %q", got)
+	}
+	if got := mcpInstallNotice(environ{vars: append(os.Environ(), update.EnvCheck+"=off"), wd: f.project}, f.project); got != "" {
+		t.Errorf("switched off: %q", got)
+	}
+	if got := mcpInstallNotice(env, f.home); strings.Count(got, "outdated") != 1 {
+		t.Errorf("a project in the home folder is checked as the global install only: %q", got)
+	}
+}

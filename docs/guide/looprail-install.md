@@ -106,6 +106,32 @@ Restart the harness session afterwards. `--dir path` installs into another proje
 - The CRLF line ends of a Codex, Grok or goose file stay.
 - **A file that changes during `install`**, as `~/.claude.json` does under a running Claude Code session, is merged again, up to three times. Then `install` reports it failed.
 
+### Keeping the install current
+
+A newer looprail can write a different skill, extension, hook or registration. Each looprail build, release, `-dev` or `dev`, checks the install against what it writes.
+
+- **Markers.** Every file `install` writes carries a `looprail-install: sha256:...` comment with the checksum of what it wrote. JSON holds no comments, so `~/.looprail/install/manifest.json` lists each JSON file's path with the checksum of looprail's entry. It does the same for a Codex or Grok entry written as an inline table or dotted keys, which `install` keeps in that form.
+- **Outdated.** An install is outdated when a file differs from what this build writes, is missing, or has no marker. `install --check` says why: another build wrote it, it was changed by hand, or it has no marker.
+- **Installed.** Only an install counts: a harness config that registers looprail, or files the manifest lists. A stray marked file alone is not an install. A project that is your home directory is checked as the global install.
+- **Removed files.** A skill or extension file that this build no longer writes is deleted by `install` when it carries the marker, or when it is a JSON file the manifest lists. That covers files in the skill's or the extension's `looprail` folder, and files an older build wrote in a folder this build no longer uses. A file without the marker is never touched, nor are the files of a harness `install` does not find. A config file this build no longer writes is never deleted, as your settings share it: `install` names it so you can remove its `looprail` entry, and drops it from the manifest.
+- **The manifest.** When `install` cannot write `~/.looprail/install/manifest.json`, it reports that file failed, as the JSON files then still count as outdated.
+- **Your edits.** The checksum covers only looprail's part of a config: the command and its arguments, goose's fixed keys, and the hook and status line in `settings.json`. Your other keys, and goose's `enabled` and `timeout`, are yours.
+
+Every looprail command checks the project it runs in and your home. An outdated install gets one line on stderr, at most once a day for each:
+
+```
+looprail: the looprail install in /work/app is outdated: 3 files differ from what this looprail writes. Run looprail install to update it, or looprail install --auto-update on to have looprail keep it updated.
+```
+
+- The line shows only at a terminal, never with `--json` or `--std`, and never changes an exit code. `statusline`, `hook`, `install` and the tool servers never print it.
+- `doctor` shows an `install` line, which never fails it. Under `mcp` the line goes in the `update` field of the first `start_looprail` or `get_looprail_status` answer of a session.
+- `looprail install --check [--global] [--json]` lists the outdated files and the files to remove, and exits 1 when the install is outdated.
+- `looprail install --auto-update on` updates every outdated install at once. From then on a command that would print the line updates the install instead, and says `Updated the looprail install in ...`. A file it cannot write is reported once a day, and the update is tried again a day later.
+- `--auto-update off`, the default, writes nothing outside `install`. The setting is in `~/.looprail/install/config.json`.
+- `LOOPRAIL_UPDATE_CHECK=off` or `DO_NOT_TRACK=1` turns the check off. It reads and hashes files only, and asks no network.
+
+With auto-update on, a command rewrites the committed install files of the project it runs in. Two binaries, or a `-dev` build in a worktree, each register their own path, so they flip a global install between them. A harness installed after `install`, or a lost `~/.looprail`, makes the install count as outdated until the next update.
+
 ### Claude Code
 
 `install` also writes `.claude/settings.json` in the project, or `~/.claude/settings.json` with `--global`, so you see a run's progress without the model reporting it:

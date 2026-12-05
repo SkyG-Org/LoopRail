@@ -235,6 +235,9 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 			lines = append(harnessLines(checks, again, *verbose), providerLines(r.Providers, *verbose)...)
 		}
 		lines = append(lines, configLine(r.Config))
+		if reports := installReports(processEnviron()); len(reports) > 0 {
+			lines = append(lines, installLine(reports))
+		}
 		lines = append(lines, nixLines(r.Nix)...)
 		view = newDoctorView(stdout, *verbose, again, cmp.Or(r.Looprail, "harnesses on PATH"), lines)
 	}

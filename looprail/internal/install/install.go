@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/install/pi"
@@ -33,7 +35,7 @@ type Harness struct {
 	GlobalDir    string
 	HomeEnv      string
 	GlobalConfig string
-	Format       Format
+	Format       ConfigFormat
 	Skills       string
 	// GlobalSkills, when set, is the skills folder of a global install,
 	// relative to the harness's own folder, in place of Skills in the
@@ -56,13 +58,13 @@ type Harness struct {
 
 // Harnesses is every harness install writes for. A new harness is one entry.
 var Harnesses = []Harness{
-	{Name: "Claude Code", ProjectConfig: ".mcp.json", GlobalConfig: ".claude.json", Format: MCPServersJSON, Skills: ".claude/skills",
+	{Name: "Claude Code", ProjectConfig: ".mcp.json", GlobalConfig: ".claude.json", Format: mcpServersFormat, Skills: ".claude/skills",
 		Settings: ".claude/settings.json", SettingsFormat: ClaudeSettings},
-	{Name: "Codex", ProjectConfig: ".codex/config.toml", GlobalDir: ".codex", HomeEnv: "CODEX_HOME", GlobalConfig: "config.toml", Format: CodexTOML, Skills: ".agents/skills"},
-	{Name: "Grok", ProjectConfig: ".grok/config.toml", GlobalDir: ".grok", HomeEnv: "GROK_HOME", GlobalConfig: "config.toml", Format: CodexTOML,
+	{Name: "Codex", ProjectConfig: ".codex/config.toml", GlobalDir: ".codex", HomeEnv: "CODEX_HOME", GlobalConfig: "config.toml", Format: codexFormat, Skills: ".agents/skills"},
+	{Name: "Grok", ProjectConfig: ".grok/config.toml", GlobalDir: ".grok", HomeEnv: "GROK_HOME", GlobalConfig: "config.toml", Format: codexFormat,
 		Skills: ".grok/skills", GlobalSkills: "skills", Found: foundAs("grok")},
-	{Name: "goose", GlobalDir: ".config/goose", GlobalConfig: "config.yaml", Format: GooseYAML, Skills: ".agents/skills"},
-	{Name: "pi", ProjectConfig: ".pi/mcp.json", GlobalDir: ".pi/agent", HomeEnv: "PI_CODING_AGENT_DIR", GlobalConfig: "mcp.json", Format: PiMCPJSON, Skills: ".agents/skills",
+	{Name: "goose", GlobalDir: ".config/goose", GlobalConfig: "config.yaml", Format: gooseFormat, Skills: ".agents/skills"},
+	{Name: "pi", ProjectConfig: ".pi/mcp.json", GlobalDir: ".pi/agent", HomeEnv: "PI_CODING_AGENT_DIR", GlobalConfig: "mcp.json", Format: piMCPFormat, Skills: ".agents/skills",
 		Extension: pi.Files, ProjectExtensions: ".pi/extensions", GlobalExtensions: "extensions", Found: foundAs("pi")},
 }
 
@@ -163,11 +165,30 @@ const (
 	KindSkill     = "skill"
 	KindExtension = "extension"
 	KindSettings  = "settings"
+	// KindManifest is ~/.looprail/install/manifest.json, reported only
+	// when install cannot write it.
+	KindManifest = "manifest"
 
 	Created   = "created"
 	Updated   = "updated"
 	Unchanged = "unchanged"
 	Failed    = "failed"
+	// Removed is a file an older build wrote that this one no longer
+	// writes, which install deleted.
+	Removed = "removed"
+
+	// The statuses install --check gives a file that is not as this build
+	// writes it.
+	Outdated = "outdated"
+	Missing  = "missing"
+	ToRemove = "to remove"
+)
+
+// The reasons install --check gives for an outdated file.
+const (
+	ReasonOlder    = "written by another looprail build"
+	ReasonEdited   = "changed by hand"
+	ReasonNoMarker = "has no install marker"
 )
 
 // Options says where to install and what the registration runs.
@@ -187,24 +208,36 @@ type Options struct {
 	Command []string
 }
 
-// File is one file install wrote or left as it was.
+// File is one file install wrote or left as it was, or with --check one
+// that is not as this build writes it.
 type File struct {
 	Path      string   `json:"path"`
 	Kind      string   `json:"kind"`
 	Harnesses []string `json:"harnesses"`
-	Status    string   `json:"status"`
+	Status    string   `json:"status" jsonschema:"created, updated, unchanged, removed or failed; with --check outdated, missing or to remove"`
 	Error     string   `json:"error,omitempty"`
+	Reason    string   `json:"reason,omitempty" jsonschema:"with --check, why an outdated file is: written by another looprail build, changed by hand, or has no install marker"`
 }
 
-// Report is what install did.
+// Report is what install did, or with --check what it would change.
 type Report struct {
-	Scope   string   `json:"scope"`
+	Scope string `json:"scope"`
+	// Dir is the folder of the install: the project, or the home directory.
+	Dir     string   `json:"dir"`
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
 	Files   []File   `json:"files"`
 	// Skipped is the harnesses install did not find, and wrote nothing for.
 	Skipped []string `json:"skipped"`
 	Notes   []string `json:"notes"`
+	// Installed, with --check, says a harness config registers looprail
+	// here or the manifest lists files install wrote here.
+	Installed *bool `json:"installed,omitempty" jsonschema:"with --check, whether looprail is installed here"`
+	// Outdated, with --check, says the install is not what this build
+	// writes: Files lists what differs.
+	Outdated *bool `json:"outdated,omitempty" jsonschema:"with --check, whether the install differs from what this build writes"`
+	// Update, with --check, is the command that updates it.
+	Update string `json:"update,omitempty" jsonschema:"with --check, the command that updates the install"`
 }
 
 func (r Report) Failed() bool {
@@ -223,24 +256,35 @@ func (r Report) JSON() []byte {
 
 func (r Report) WriteText(w io.Writer) {
 	for _, f := range r.Files {
-		what := "the MCP registration"
-		switch f.Kind {
-		case KindSkill:
-			what = "the skill"
-		case KindExtension:
-			what = "the extension"
-		case KindSettings:
-			what = "the progress hook and status line"
-		}
+		what := f.What()
 		if f.Status == Failed {
-			fmt.Fprintf(w, "failed %s, %s for %s: %s\n", f.Path, what, joinNames(f.Harnesses), f.Error)
+			fmt.Fprintf(w, "failed %s, %s: %s\n", f.Path, what, f.Error)
 			continue
 		}
-		fmt.Fprintf(w, "%s %s: %s for %s\n", f.Status, f.Path, what, joinNames(f.Harnesses))
+		fmt.Fprintf(w, "%s %s: %s\n", f.Status, f.Path, what)
 	}
 	for _, n := range r.Notes {
 		fmt.Fprintln(w, n)
 	}
+}
+
+// What names what the file holds for whom, as the skill for Claude Code.
+func (f File) What() string {
+	what := "the MCP registration"
+	switch f.Kind {
+	case KindSkill:
+		what = "the skill"
+	case KindExtension:
+		what = "the extension"
+	case KindSettings:
+		what = "the progress hook and status line"
+	case KindManifest:
+		what = "the install manifest"
+	}
+	if len(f.Harnesses) > 0 {
+		what += " for " + joinNames(f.Harnesses)
+	}
+	return what
 }
 
 func joinNames(names []string) string {
@@ -250,19 +294,80 @@ func joinNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-type target struct {
+// item is one file install writes, and how its part of the file is read
+// back and compared with what this build writes.
+type item struct {
 	file  File
 	merge func(old []byte) ([]byte, error)
+	// sum is the checksum of install's part of data, and false when data
+	// has none.
+	sum func(data []byte) (string, bool, error)
+	// want is the checksum of the part this build writes into data.
+	want func(data []byte) string
+	// marker is the checksum the file's own marker names, and false when
+	// the entry's form holds no marker; nil when the file holds no
+	// comments. The manifest holds the checksum of a file without one.
+	marker func(data []byte) (string, bool)
+	// config says the file is a harness's config, which registers
+	// looprail when it holds the entry.
+	config bool
 }
 
-func fixed(b []byte) func([]byte) ([]byte, error) {
-	return func([]byte) ([]byte, error) { return b, nil }
+// textItem is a file install writes whole, with content.
+func textItem(path, kind string, content []byte) *item {
+	it := &item{
+		file:  File{Path: path, Kind: kind},
+		merge: func([]byte) ([]byte, error) { return content, nil },
+		sum: func(data []byte) (string, bool, error) {
+			return checksum(stripMarker(data)), true, nil
+		},
+		want: func([]byte) string { return checksum(content) },
+	}
+	if _, _, ok := commentStyle(path); ok {
+		stamped := Stamped(path, content)
+		it.merge = func([]byte) ([]byte, error) { return stamped, nil }
+		it.marker = func(data []byte) (string, bool) { return readMarker(data), true }
+	}
+	return it
 }
 
-// Install writes the registration, the skill and the extension for every
-// harness it finds, and reports each file. A file that cannot be merged is
-// left as it was and reported failed; the others are still written.
-func Install(o Options) Report {
+// configItem is the registration e in a harness's config file.
+func configItem(path string, format ConfigFormat, e Entry) *item {
+	return &item{
+		file:  File{Path: path, Kind: KindMCP},
+		merge: func(old []byte) ([]byte, error) { return format.Merge(old, e) },
+		sum: func(data []byte) (string, bool, error) {
+			part, ok, err := format.Part(data)
+			if err != nil || !ok {
+				return "", false, err
+			}
+			return checksumOf(part), true, nil
+		},
+		want:   func([]byte) string { return checksumOf(format.Want(e)) },
+		marker: format.Marker,
+		config: true,
+	}
+}
+
+// plan is every file install writes in one scope, with what install says
+// of the harnesses it skips and the configs it leaves alone.
+type plan struct {
+	o      Options
+	report Report
+	// scope is the manifest's name for it: global, or the project folder.
+	scope string
+	items []*item
+	// failed is the files install cannot plan, such as an extension it
+	// cannot read.
+	failed []File
+	// dirs is the folders install alone writes into: each skill's and
+	// extension's looprail folder.
+	dirs              []string
+	keptLine          []string
+	noProject, shared []string
+}
+
+func newPlan(o Options) *plan {
 	base, scope := o.Dir, "project"
 	if o.Global {
 		base, scope = o.Home, "global"
@@ -271,50 +376,56 @@ func Install(o Options) Report {
 	if o.Global {
 		e.Args = append(e.Args, "--global")
 	}
-	r := Report{Scope: scope, Command: e.Command, Args: e.Args, Skipped: []string{}, Notes: []string{}}
-	var targets []*target
-	byPath := map[string]*target{}
-	add := func(path, kind, harness string, merge func([]byte) ([]byte, error)) {
-		t := byPath[path]
-		if t == nil {
-			t = &target{file: File{Path: path, Kind: kind}, merge: merge}
-			byPath[path] = t
-			targets = append(targets, t)
+	p := &plan{o: o, scope: o.Dir, report: Report{Scope: scope, Dir: base, Command: e.Command, Args: e.Args, Skipped: []string{}, Notes: []string{}}}
+	if o.Global {
+		p.scope = "global"
+	}
+	byPath := map[string]*item{}
+	add := func(harness string, it *item) {
+		if have := byPath[it.file.Path]; have != nil {
+			have.file.Harnesses = append(have.file.Harnesses, harness)
+			return
 		}
-		t.file.Harnesses = append(t.file.Harnesses, harness)
+		it.file.Harnesses = []string{harness}
+		byPath[it.file.Path] = it
+		p.items = append(p.items, it)
+	}
+	addDir := func(dir string) {
+		if !slices.Contains(p.dirs, dir) {
+			p.dirs = append(p.dirs, dir)
+		}
 	}
 	var found []Harness
 	for _, h := range Harnesses {
 		if h.Found != nil && !h.Found(o, h) {
-			r.Skipped = append(r.Skipped, h.Name)
+			p.report.Skipped = append(p.report.Skipped, h.Name)
 			continue
 		}
 		found = append(found, h)
 	}
-	var noProject, shared []string
 	for _, h := range found {
 		global := filepath.Join(o.globalDir(h), h.GlobalConfig)
 		path := global
 		if !o.Global {
 			if h.ProjectConfig == "" {
-				noProject = append(noProject, h.Name)
+				p.noProject = append(p.noProject, h.Name)
 				continue
 			}
 			path = filepath.Join(o.Dir, h.ProjectConfig)
 			if resolve(path) == resolve(global) {
-				shared = append(shared, h.Name+"'s "+global)
+				p.shared = append(p.shared, h.Name+"'s "+global)
 				continue
 			}
 		}
-		format := h.Format
-		add(path, KindMCP, h.Name, func(old []byte) ([]byte, error) { return format(old, e) })
+		add(h.Name, configItem(path, h.Format, e))
 	}
 	for _, h := range found {
 		dir := filepath.Join(base, h.Skills)
 		if o.Global && h.GlobalSkills != "" {
 			dir = filepath.Join(o.globalDir(h), h.GlobalSkills)
 		}
-		add(filepath.Join(dir, ServerName, "SKILL.md"), KindSkill, h.Name, fixed([]byte(Skill)))
+		addDir(filepath.Join(dir, ServerName))
+		add(h.Name, textItem(filepath.Join(dir, ServerName, "SKILL.md"), KindSkill, []byte(Skill)))
 	}
 	for _, h := range found {
 		if h.Extension == nil {
@@ -324,6 +435,7 @@ func Install(o Options) Report {
 		if !o.Global {
 			dir = filepath.Join(o.Dir, h.ProjectExtensions)
 		}
+		addDir(filepath.Join(dir, ServerName))
 		err := fs.WalkDir(h.Extension, ".", func(rel string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
 				return err
@@ -332,14 +444,13 @@ func Install(o Options) Report {
 			if err != nil {
 				return err
 			}
-			add(filepath.Join(dir, ServerName, filepath.FromSlash(rel)), KindExtension, h.Name, fixed(b))
+			add(h.Name, textItem(filepath.Join(dir, ServerName, filepath.FromSlash(rel)), KindExtension, b))
 			return nil
 		})
 		if err != nil {
-			r.Files = append(r.Files, File{Path: filepath.Join(dir, ServerName), Kind: KindExtension, Harnesses: []string{h.Name}, Status: Failed, Error: err.Error()})
+			p.failed = append(p.failed, File{Path: filepath.Join(dir, ServerName), Kind: KindExtension, Harnesses: []string{h.Name}, Status: Failed, Error: err.Error()})
 		}
 	}
-	var keptLine []string
 	for _, h := range found {
 		if h.Settings == "" {
 			continue
@@ -349,7 +460,7 @@ func Install(o Options) Report {
 		if !o.Global {
 			path = filepath.Join(o.Dir, h.Settings)
 			if resolve(path) == resolve(global) {
-				shared = append(shared, h.Name+"'s "+global)
+				p.shared = append(p.shared, h.Name+"'s "+global)
 				continue
 			}
 		}
@@ -364,43 +475,121 @@ func Install(o Options) Report {
 				}
 			}
 		}
-		add(path, KindSettings, h.Name, func(old []byte) ([]byte, error) {
-			out, kept, err := format(old, command, addLine)
-			switch {
-			case err != nil:
-			case kept:
-				keptLine = append(keptLine, path)
-			case !addLine:
-				keptLine = append(keptLine, global)
-			}
-			return out, err
+		add(h.Name, &item{
+			file: File{Path: path, Kind: KindSettings},
+			merge: func(old []byte) ([]byte, error) {
+				out, kept, err := format(old, command, addLine)
+				switch {
+				case err != nil:
+				case kept:
+					p.keptLine = append(p.keptLine, path)
+				case !addLine:
+					p.keptLine = append(p.keptLine, global)
+				}
+				return out, err
+			},
+			sum: func(data []byte) (string, bool, error) {
+				part, ok, err := settingsPart(data, command)
+				if err != nil || !ok {
+					return "", false, err
+				}
+				return checksumOf(part), true, nil
+			},
+			want: func(data []byte) string { return checksumOf(settingsWant(data, command, addLine)) },
 		})
 	}
-	for _, t := range targets {
-		t.file.Status, t.file.Error = write(t.file.Path, t.merge)
-		r.Files = append(r.Files, t.file)
+	return p
+}
+
+// notes is what install says after the files: the status lines it left,
+// the harnesses it skipped and the configs it left to another scope.
+func (p *plan) notes() []string {
+	o := p.o
+	var notes []string
+	if len(p.keptLine) > 0 {
+		notes = append(notes, fmt.Sprintf("%s already sets a status line, so it was left as it is. To show the active looprail runs in it, have your status line script pass the JSON it reads on stdin to `%s statusline` too and print that line after its own, for example: input=$(cat); echo \"$(printf '%%s' \"$input\" | your-script) $(printf '%%s' \"$input\" | %s statusline)\"", p.keptLine[len(p.keptLine)-1], ShellCommand(o.Command), ShellCommand(o.Command)))
 	}
-	if len(keptLine) > 0 {
-		r.Notes = append(r.Notes, fmt.Sprintf("%s already sets a status line, so it was left as it is. To show the active looprail runs in it, have your status line script pass the JSON it reads on stdin to `%s statusline` too and print that line after its own, for example: input=$(cat); echo \"$(printf '%%s' \"$input\" | your-script) $(printf '%%s' \"$input\" | %s statusline)\"", keptLine[len(keptLine)-1], ShellCommand(o.Command), ShellCommand(o.Command)))
+	for _, name := range p.report.Skipped {
+		notes = append(notes, name+" not found, skipped. Install it, then run looprail install again.")
 	}
-	for _, name := range r.Skipped {
-		r.Notes = append(r.Notes, name+" not found, skipped. Install it, then run looprail install again.")
+	if len(p.noProject) > 0 {
+		notes = append(notes, fmt.Sprintf("%s has no project config file, so it is not registered here: looprail install --global registers it in the home directory.", joinNames(p.noProject)))
 	}
-	if len(noProject) > 0 {
-		r.Notes = append(r.Notes, fmt.Sprintf("%s has no project config file, so it is not registered here: looprail install --global registers it in the home directory.", joinNames(noProject)))
-	}
-	switch len(shared) {
+	switch len(p.shared) {
 	case 0:
 	case 1:
-		r.Notes = append(r.Notes, fmt.Sprintf("This project is the home directory, so %s is the global config: it is left to looprail install --global, and not registered for the project.", shared[0]))
+		notes = append(notes, fmt.Sprintf("This project is the home directory, so %s is the global config: it is left to looprail install --global, and not registered for the project.", p.shared[0]))
 	default:
-		r.Notes = append(r.Notes, fmt.Sprintf("This project is the home directory, so %s are the global configs: they are left to looprail install --global, and not registered for the project.", joinNames(shared)))
+		notes = append(notes, fmt.Sprintf("This project is the home directory, so %s are the global configs: they are left to looprail install --global, and not registered for the project.", joinNames(p.shared)))
 	}
 	if !o.Global {
-		r.Notes = append(r.Notes, "The project registration runs looprail from PATH, so it needs to be on PATH wherever the harness starts it.")
-		r.Notes = append(r.Notes, "A harness may ask you to trust the project before it starts a server from a project config file.")
+		notes = append(notes, "The project registration runs looprail from PATH, so it needs to be on PATH wherever the harness starts it.")
+		notes = append(notes, "A harness may ask you to trust the project before it starts a server from a project config file.")
 	}
-	r.Notes = append(r.Notes, "Restart the harness sessions to load the tools and the skill.")
+	return append(notes, "Restart the harness sessions to load the tools and the skill.")
+}
+
+// Install writes the registration, the skill and the extension for every
+// harness it finds, each with its marker or its manifest entry, removes the
+// files an older build wrote that this one no longer writes, and reports
+// each file. A file that cannot be merged is left as it was and reported
+// failed; the others are still written.
+func Install(o Options) Report {
+	p := newPlan(o)
+	r := p.report
+	r.Files = append(r.Files, p.failed...)
+	stamps := map[string]ManifestEntry{}
+	for _, it := range p.items {
+		var out []byte
+		merge := func(old []byte) ([]byte, error) {
+			b, err := it.merge(old)
+			out = b
+			return b, err
+		}
+		it.file.Status, it.file.Error = write(it.file.Path, merge)
+		if it.file.Status != Failed {
+			if sum, ok, err := it.sum(out); err == nil && ok {
+				stamps[it.file.Path] = ManifestEntry{Sum: sum, Kind: it.file.Kind, Scope: p.scope, Harnesses: slices.Clone(it.file.Harnesses)}
+			}
+		}
+		r.Files = append(r.Files, it.file)
+	}
+	m := readManifest(o.Home)
+	// forget is the manifest entries this build no longer writes that
+	// install drops: a file gone, a file it removes, a config it leaves.
+	var forget []string
+	left := p.leftConfigs(m)
+	forget = append(forget, left...)
+	for path := range p.retired(m) {
+		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+			forget = append(forget, path)
+		}
+	}
+	for _, f := range p.stale(m) {
+		if err := os.Remove(f.Path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			f.Status, f.Error = Failed, err.Error()
+		} else {
+			f.Status = Removed
+			forget = append(forget, f.Path)
+			os.Remove(filepath.Dir(f.Path))
+		}
+		r.Files = append(r.Files, f)
+	}
+	err := saveManifest(o.Home, func(m Manifest) {
+		maps.Copy(m.Files, stamps)
+		for _, path := range forget {
+			delete(m.Files, path)
+		}
+	})
+	if err != nil {
+		// Without the manifest the JSON files still count as outdated, so
+		// install has failed: an auto-update says so once a day, rather
+		// than updating again on every command.
+		r.Files = append(r.Files, File{Path: manifestPath(o.Home), Kind: KindManifest, Harnesses: []string{}, Status: Failed,
+			Error: fmt.Sprintf("%v, so the JSON files will count as outdated", err)})
+	}
+	r.Notes = append(r.Notes, leftNotes(left)...)
+	r.Notes = append(r.Notes, p.notes()...)
 	return r
 }
 

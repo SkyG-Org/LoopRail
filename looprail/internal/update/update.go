@@ -238,10 +238,7 @@ func (c *client) getVersion() string {
 // switch turns the background check off.
 func (c *client) enabled() (dir, endpoint string, ok bool) {
 	env := os.Getenv(EnvCheck)
-	if !Release(c.getVersion()) || envOff(env) {
-		return "", "", false
-	}
-	if v := strings.ToLower(strings.TrimSpace(os.Getenv(EnvDoNotTrack))); v == "1" || v == "true" {
+	if !Release(c.getVersion()) || SwitchedOff(os.Getenv) {
 		return "", "", false
 	}
 	dir, err := c.dir()
@@ -267,6 +264,18 @@ func (c *client) enabled() (dir, endpoint string, ok bool) {
 		endpoint = LatestURL
 	}
 	return dir, endpoint, true
+}
+
+// SwitchedOff says whether the variables getenv reads turn the checks off:
+// LOOPRAIL_UPDATE_CHECK=off, 0 or false, or DO_NOT_TRACK=1 or true. They
+// turn off the install check too, which unlike the release check runs in
+// every build.
+func SwitchedOff(getenv func(string) string) bool {
+	if envOff(getenv(EnvCheck)) {
+		return true
+	}
+	v := strings.ToLower(strings.TrimSpace(getenv(EnvDoNotTrack)))
+	return v == "1" || v == "true"
 }
 
 func envOff(v string) bool {
