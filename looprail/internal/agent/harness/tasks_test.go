@@ -109,19 +109,26 @@ func TestTheTurnWaitsForABackgroundTaskAndItsAutonomousTurn(t *testing.T) {
 // The reply is not Final, so the turn waits Grace for a task to be reported.
 // The task's end starts an autonomous turn, which the adapter announces, as
 // claude-agent-acp does from 0.99, and which says nothing: its end ends the
-// wait, so the long Grace is never sat out.
+// wait, so the long Grace is never sat out. That holds also when the whole
+// task, from its report to its turn's end, comes between the turn's look at
+// the reply and its wait for a task to be reported.
 func TestTheTurnWaitsForATaskReportedAfterEndTurn(t *testing.T) {
 	w := &waits{}
-	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: time.Minute, Grace: time.Minute}), "-air",
+	const grace = time.Minute
+	s, _, err := startSpec(t, w.spec(Spec{IdleLimit: time.Minute, Grace: grace}), "-air",
 		"-reply", "I'm waiting for the six repeated test runs.",
 		"-after", acptest.Script("spawn:b1:shell:go test -count=6", "say:All six passed.\n", `say:{"ok":true}`, "state:b1:completed",
 			"turn:1", "turn-end:1"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	began := time.Now()
 	turn, err := s.Prompt(context.Background(), "x")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if d := time.Since(began); d > grace/6 {
+		t.Errorf("the turn took %v, near the %v grace it should never sit out", d, grace)
 	}
 	if !strings.HasSuffix(turn.Text, "All six passed.\n{\"ok\":true}") {
 		t.Errorf("last message %q", turn.Text)
