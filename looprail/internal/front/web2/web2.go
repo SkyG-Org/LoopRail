@@ -1,0 +1,144 @@
+// Package web2 draws the simple page of a run, which run --web2 and status
+// --web2 serve: a Now strip, a progress bar, a stack of at most three
+// cards (the run, the items of its outermost for_each step, and the frame
+// the run is at now) and the open requests, for a person who wants to know
+// what is happening and how long it will take. The server renders the
+// whole page from the run's model, and each change as the HTML of the
+// parts it changed, which the page's script only swaps in. Its script is
+// TypeScript, in ts/, compiled to assets/page.js.
+//
+// What the page reads, from the --std events through front/model, and
+// nothing else:
+//
+//	design   looprail, description, steps[].{step, kind, description, needs,
+//	         for_each, takes[].{step, output}, on_fail}
+//	step     step, loop_path, item, label, status, loops, accepted, outcome,
+//	         started_at, finished_at, outputs.<name> (the list a for_each
+//	         step takes), with its earlier runs as the model keeps them
+//	question id, step, item, ask, choices, failure.{summary, error, output},
+//	         about, source, kind, options, schema, default, proposal,
+//	         attachments (counted only)
+//	closed   id; the requests before the first step: migrate, confirm,
+//	         inputs, checkpoint, proceed
+//	limits   <key>.{max, waiting}
+//	run      state, pause, controls
+//	done     exit, end, outputs
+//
+// What the page itself sees while it follows the run, which no event
+// times: when each question opened and closed, when an item of a step that
+// runs no looprail settled, and when the run ended (Waits). What the
+// server knows when it loaded the looprail file, not in any event: a
+// gate's max_loops (Input.Caps), shown only when present.
+//
+// Not used anywhere: timeout, item start times, step titles, phases, the
+// content of any step's outputs but a for_each list, the consequences of a
+// skip, the reasons of a send-back, which step waits for a slot. The
+// rendering holds no looprail's or step's name: everything it shows comes
+// from the design and the events.
+package web2
+
+import (
+	"bytes"
+	"embed"
+	"html/template"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
+)
+
+//go:embed assets/page.html.tmpl assets/page.css assets/page.js
+var assets embed.FS
+
+func read(name string) string {
+	b, err := assets.ReadFile("assets/" + name)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+var (
+	pageCSS = template.CSS(read("page.css"))
+	pageJS  = template.JS(read("page.js"))
+	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"clip": clip}).Parse(read("page.html.tmpl")))
+)
+
+// doc is what the page's template draws.
+type doc struct {
+	View
+	Tokens, CSS   template.CSS
+	JS, ThemeHead template.JS
+	Sprite        template.HTML
+}
+
+// Page renders the whole page of v.
+func Page(v View) ([]byte, error) {
+	var b bytes.Buffer
+	err := tmpl.Execute(&b, doc{View: v, Tokens: render.Tokens(), CSS: pageCSS, JS: pageJS, ThemeHead: render.ThemeHead(), Sprite: render.Sprite()})
+	return b.Bytes(), err
+}
+
+// Parts are the parts of the page a change redraws, by the data-part that
+// holds each.
+var Parts = []string{"now", "ask", "time", "stack", "end"}
+
+// Update is one change of the page, as the server sends it to the page's
+// script: the HTML of each part, and what the page shows beside them.
+type Update struct {
+	Parts map[string]string `json:"parts"`
+	Title string            `json:"title"`
+	Icon  string            `json:"icon"`
+	End   string            `json:"end"`
+	Needs int               `json:"needs"`
+	// Asking is what the request the page shows asks, which the page
+	// announces when a new one waits.
+	Asking string `json:"asking,omitempty"`
+}
+
+// UpdateOf renders the parts of v. A running clock's time is left out of
+// them, which the page's script writes as it swaps a part in: a part's HTML
+// changes when what it shows does, not as its clocks count on.
+func UpdateOf(v View) (Update, error) {
+	u := Update{Parts: map[string]string{}, Title: v.Title, Icon: string(v.Favicon), End: v.End, Needs: v.Needs}
+	if v.Ask != nil && v.Ask.Card != nil {
+		u.Asking = clip(firstLine(v.Ask.Card.Ask), 160)
+	}
+	untimed(&v)
+	d := doc{View: v}
+	for _, name := range Parts {
+		var b bytes.Buffer
+		if err := tmpl.ExecuteTemplate(&b, name, d); err != nil {
+			return Update{}, err
+		}
+		u.Parts[name] = b.String()
+	}
+	return u, nil
+}
+
+// untimed leaves the time of each running clock of v out, on copies: what
+// v points to stays as it was.
+func untimed(v *View) {
+	untime := func(c *Clock) *Clock {
+		if c == nil || c.Since == "" {
+			return c
+		}
+		cp := *c
+		cp.Text = ""
+		return &cp
+	}
+	v.Time.Elapsed = *untime(&v.Time.Elapsed)
+	v.Time.Waited = untime(v.Time.Waited)
+	if v.Ask != nil && v.Ask.Card != nil {
+		ask, card := *v.Ask, *v.Ask.Card
+		card.Since = untime(card.Since)
+		ask.Card, v.Ask = &card, &ask
+	}
+}
+
+func firstLine(s string) string {
+	for i, r := range s {
+		if r == '\n' {
+			return s[:i]
+		}
+	}
+	return s
+}

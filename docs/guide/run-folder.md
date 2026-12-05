@@ -239,6 +239,7 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 | `status --json` | Prints the record, `state.json`, and the checkpoint. |
 | `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |
+| `status --web2` | Attaches [the simple page](running.md#the-simple-page---web2), a preview, with the browser page beside it, as `status --web` does. |
 
 Any number of these attach to one run, and a question one answers closes on the others. Leaving one never ends the run, except the prompt of [`run`](running.md#leaving-a-run). The commands that still read `state.json` are those that find or list runs, and `status` and `answer` for what the record alone holds: `runs`, `runs resume`, `status --json` and its plain print, `answer`, `statusline`, `hook post-tool-use` and `looprail mcp`'s list. A front end reads `state.json` only to replay a run folder with no `events.jsonl`.
 

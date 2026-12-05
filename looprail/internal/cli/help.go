@@ -29,9 +29,9 @@ var commandGroups = []commandGroup{
 	{"Run", []command{
 		{name: "run", args: "[looprail] [inputs-json]", summary: "Run a looprail", example: `looprail run --tui checks '{"dir": "."}'`, details: []string{
 			"The looprail is a file path, or a bare name such as checks found in the project's or your home's .agents/looprails. When both have it, run asks which, and --std fails.",
-			"--web, --tui, --std and --detach pick how to follow the run, at most one. With none, at a terminal, run asks which; with CI set, or stdin or stdout not a terminal, it opens the terminal UI.",
+			"--web, --web2, --tui, --std and --detach pick how to follow the run, at most one. With none, at a terminal, run asks which; with CI set, or stdin or stdout not a terminal, it opens the terminal UI.",
 			"Every mode runs the looprail in a background process. With --std, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.",
-			"A new run in --web or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. --yes skips that; a continued run, --std and --detach never ask.",
+			"A new run in --web, --web2 or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. --yes skips that; a continued run, --std and --detach never ask.",
 			"With --unattended, inputs it was not given and a checkpoint with neither --continue nor --fresh exit 2. It holds for this call only, and looprail status shows where the run stopped.",
 			"A looprail, or one it runs, of an older spec major, or that loads only once updated, gets the offer to update it before any step. --migrate updates unasked; --std offers only with --offer-migrate.",
 		}},
@@ -43,17 +43,17 @@ var commandGroups = []commandGroup{
 			"Watch follows a live run as status --watch does, or prints a finished run's status. Stop asks a live run to stop as Ctrl-C would, keeping its checkpoint.",
 			"Cancel goes back to the list. An action the run does not allow is dimmed, with a line saying why.",
 		}},
-		{name: "runs resume", args: "[--web | --tui | --std | --detach] [run]", summary: "Continue a run from its checkpoint", example: "looprail runs resume --tui a-028aac4ddb2f", details: []string{
+		{name: "runs resume", args: "[--web | --web2 | --tui | --std | --detach] [run]", summary: "Continue a run from its checkpoint", example: "looprail runs resume --tui a-028aac4ddb2f", details: []string{
 			"Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.",
-			"With no mode flag, asks how to follow it as run does. --web, --tui, --std and --detach go to run as they are, and so do --stop-with-parent and --unattended, for this resume only.",
+			"With no mode flag, asks how to follow it as run does. --web, --web2, --tui, --std and --detach go to run as they are, and so do --stop-with-parent and --unattended, for this resume only.",
 		}},
-		{name: "status", args: "[--watch | --web] [run folder | run id]", summary: "Show a run's state, or follow it live", example: "looprail status --watch a-028aac4ddb2f", details: []string{
+		{name: "status", args: "[--watch | --web | --web2] [run folder | run id]", summary: "Show a run's state, or follow it live", example: "looprail status --watch a-028aac4ddb2f", details: []string{
 			"A run id is one looprail runs lists, under --project. Under each step it prints the operator's note on it.",
 			"Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question its kind, options or form fields, attachments and the operator's proposal.",
 			"A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal.",
-			"Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. --watch and --web get them in the done event, and a --detach run keeps them.",
-			"--watch follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. --web follows it on run --web's page.",
-			"--watch and --web exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.",
+			"Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. --watch and the web pages get them at the end, and a --detach run keeps them.",
+			"--watch follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. --web and --web2 follow it on run's pages.",
+			"--watch, --web and --web2 exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.",
 		}},
 		{name: "answer", args: "<run folder | run id> <action> [text]", summary: "Answer a question a running run waits on", example: "looprail answer --id 1-1 a-028aac4ddb2f retry 'Run the tests first.'", details: []string{
 			"Answers from another terminal a question a run waits on, with no MCP server, through the run folder, which the process running the run reads. Any front end may have started it, run --std included.",
@@ -178,7 +178,7 @@ var commandGroups = []commandGroup{
 			"A release's version is YYYY.M.D+<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+<short commit>.",
 			"An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.",
 			"--check asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask.",
-			"run at a terminal or with --web, doctor, install and mcp ask GitHub at most once a day. LOOPRAIL_UPDATE_CHECK=off, DO_NOT_TRACK=1 or update.check = false stops that; --check still asks.",
+			"run at a terminal or with --web or --web2, doctor, install and mcp ask GitHub at most once a day. LOOPRAIL_UPDATE_CHECK=off, DO_NOT_TRACK=1 or update.check = false stops that; --check still asks.",
 		}},
 	}},
 }

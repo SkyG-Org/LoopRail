@@ -22,8 +22,11 @@ import (
 )
 
 type runOptions struct {
-	std    bool
-	web    bool
+	std bool
+	web bool
+	// web2 is --web2: web is set too, and the page's address serves
+	// the simple page, with the page of --web beside it.
+	web2   bool
 	tui    bool
 	detach bool
 	addr   string
@@ -146,9 +149,10 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs := newFlags("run", stderr)
 	fs.BoolVar(&opts.std, "std", false, "write events to stdout and read answers from stdin, as JSON lines")
 	fs.BoolVar(&opts.web, "web", false, "follow and answer the run in the browser, on a page served on 127.0.0.1")
-	fs.StringVar(&opts.addr, "addr", "", "with --web, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
+	fs.BoolVar(&opts.web2, "web2", false, "follow and answer the run in the browser on the new, simpler page (a preview), served as --web serves its page, which it links to as Expert")
+	fs.StringVar(&opts.addr, "addr", "", "with --web or --web2, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
 	fs.BoolVar(&opts.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
-	fs.BoolVar(&opts.yes, "yes", false, "with --web or --tui, start without asking to confirm the inputs, models and limits first")
+	fs.BoolVar(&opts.yes, "yes", false, "with --web, --web2 or --tui, start without asking to confirm the inputs, models and limits first")
 	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id once the run has its folder and return; it goes on until it ends")
 	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody; a step with failover = \"agent\" still goes to its agent")
 	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
@@ -189,9 +193,10 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	if err := parseSets(); err != nil {
 		return opts, err
 	}
-	if err := modeConflict(opts.web, opts.tui, opts.std, opts.detach); err != nil {
+	if err := modeConflict(opts.web, opts.web2, opts.tui, opts.std, opts.detach); err != nil {
 		return opts, err
 	}
+	opts.web = opts.web || opts.web2
 	if err := offerMigrateConflict(opts, cont); err != nil {
 		return opts, err
 	}
@@ -202,8 +207,8 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 		return opts, err
 	}
 	switch {
-	case opts.addr != "" && !opts.web:
-		return opts, errors.New("--addr goes with --web")
+	case opts.addr != "" && !opts.web && !opts.web2:
+		return opts, errors.New("--addr goes with --web or --web2")
 	case opts.stopWithParent > 0 && !opts.std:
 		return opts, errors.New("--stop-with-parent goes with --std")
 	case opts.force && !cont:
@@ -248,7 +253,7 @@ func offerMigrateConflict(opts runOptions, cont bool) error {
 		}
 	}
 	if !opts.std {
-		return errors.New("--offer-migrate goes with --std: --web and the terminal UI offer the update on their own, and --detach never asks")
+		return errors.New("--offer-migrate goes with --std: --web, --web2 and the terminal UI offer the update on their own, and --detach never asks")
 	}
 	return nil
 }

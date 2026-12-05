@@ -229,7 +229,8 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	fs := newFlags("runs resume", stderr)
 	dir := fs.String("dir", ".", "`path` the project, whose .looprail/runs holds the runs")
 	web := fs.Bool("web", false, "follow and answer the run in the browser, as run --web does")
-	addr := fs.String("addr", "", "with --web, the loopback `address` or port to serve on, as run --addr says")
+	web2 := fs.Bool("web2", false, "follow and answer the run in the browser on the new, simpler page (a preview), as run --web2 does")
+	addr := fs.String("addr", "", "with --web or --web2, the loopback `address` or port to serve on, as run --addr says")
 	tui := fs.Bool("tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
 	std := fs.Bool("std", false, "use --std events instead of the terminal UI; needs the run named")
 	detach := fs.Bool("detach", false, "continue the run in the background, print its run id and return, as run --detach does")
@@ -245,16 +246,16 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	pos, err := parseFlags(fs, args)
 	if err != nil || len(pos) > 1 {
 		if err == nil {
-			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web [--addr a] | --tui | --std [--stop-with-parent[=grace]] | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]")
+			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web | --web2 [--addr a] | --tui | --std [--stop-with-parent[=grace]] | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]")
 		}
 		return 2
 	}
-	if err := modeConflict(*web, *tui, *std, *detach); err != nil {
+	if err := modeConflict(*web, *web2, *tui, *std, *detach); err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
-	if *addr != "" && !*web {
-		fmt.Fprintln(stderr, "looprail: --addr goes with --web")
+	if *addr != "" && !*web && !*web2 {
+		fmt.Fprintln(stderr, "looprail: --addr goes with --web or --web2")
 		return 2
 	}
 	if stopWithParent > 0 && !*std {
@@ -322,7 +323,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	for _, f := range []struct {
 		name string
 		set  bool
-	}{{"--web", *web}, {"--tui", *tui}, {"--std", *std}, {"--detach", *detach}, {"--force", *force}, {"--unattended", *unattended}} {
+	}{{"--web", *web}, {"--web2", *web2}, {"--tui", *tui}, {"--std", *std}, {"--detach", *detach}, {"--force", *force}, {"--unattended", *unattended}} {
 		if f.set {
 			runArgs = append(runArgs, f.name)
 		}

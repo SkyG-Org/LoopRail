@@ -5,13 +5,13 @@
 Continue a run from its checkpoint.
 
 ```
-looprail runs resume [flags] [--web | --tui | --std | --detach] [run]
+looprail runs resume [flags] [--web | --web2 | --tui | --std | --detach] [run]
 ```
 
 ## Details
 
 - Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.
-- With no mode flag, asks how to follow it as run does. `--web`, `--tui`, `--std` and `--detach` go to run as they are, and so do `--stop-with-parent` and `--unattended`, for this resume only.
+- With no mode flag, asks how to follow it as run does. `--web`, `--web2`, `--tui`, `--std` and `--detach` go to run as they are, and so do `--stop-with-parent` and `--unattended`, for this resume only.
 
 ## Arguments
 
@@ -23,16 +23,17 @@ looprail runs resume [flags] [--web | --tui | --std | --detach] [run]
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
-| `--addr` | `address` | With `--web`, the loopback address or port to serve on, as run `--addr` says. | Needs `--web`. |
-| `--detach` | none | Continue the run in the background, print its run id and return, as run `--detach` does. | Not with `--web`, `--tui` or `--std`. |
+| `--addr` | `address` | With `--web` or `--web2`, the loopback address or port to serve on, as run `--addr` says. | Needs `--web` or `--web2`. |
+| `--detach` | none | Continue the run in the background, print its run id and return, as run `--detach` does. | Not with `--web`, `--web2`, `--tui` or `--std`. |
 | `--dir` | `path`, default `.` | The project, whose .looprail/runs holds the runs. |  |
 | `--force` | none | Go on even if the looprail, a brief or the inputs changed. |  |
 | `--redo` | `step` | Run step and everything downstream of it again. | Repeatable. |
-| `--std` | none | Use `--std` events instead of the terminal UI; needs the run named. | Not with `--web`, `--tui` or `--detach`. |
+| `--std` | none | Use `--std` events instead of the terminal UI; needs the run named. | Not with `--web`, `--web2`, `--tui` or `--detach`. |
 | `--stop-with-parent` | none, or `=grace` in the flag | With `--std`, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped grace after, as run `--stop-with-parent` does: 10s for the flag alone, or a grace above 0 after =, such as =30s. | Needs `--std`. |
-| `--tui` | none | Follow and answer the run in the terminal UI, without asking for a mode. | Not with `--web`, `--std` or `--detach`. |
+| `--tui` | none | Follow and answer the run in the terminal UI, without asking for a mode. | Not with `--web`, `--web2`, `--std` or `--detach`. |
 | `--unattended` | none | Nobody watches the run, as run `--unattended` says; it holds for this resume only. |  |
-| `--web` | none | Follow and answer the run in the browser, as run `--web` does. | Not with `--tui`, `--std` or `--detach`. |
+| `--web` | none | Follow and answer the run in the browser, as run `--web` does. | Not with `--web2`, `--tui`, `--std` or `--detach`. |
+| `--web2` | none | Follow and answer the run in the browser on the new, simpler page (a preview), as run `--web2` does. | Not with `--web`, `--tui`, `--std` or `--detach`. |
 
 ## Exit codes
 

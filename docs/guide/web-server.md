@@ -1,6 +1,6 @@
 # The `--web` server
 
-This page covers the routes the server of `run --web` and `status --web` answers, the replies and content its page sends and reads, and the page a run shows before its file loads. What the page shows, and how to run it, is in [In a browser](running.md#in-a-browser).
+This page covers the routes the server of `run --web` and `status --web` answers, and of `--web2`, which serves the simple page beside it, the replies and content its page sends and reads, and the page a run shows before its file loads. What the page shows, and how to run it, is in [In a browser](running.md#in-a-browser).
 
 ## Routes
 
@@ -13,6 +13,16 @@ The server answers five routes under the address, and any other is status 404:
 | `POST <address>reply` | Every answer, input, continue, control and question to the operator, as a JSON object whose `reply` names it: `answer`, `control`, `migrate`, `operator` or `title`. |
 | `POST <address>upload?id=<question>&name=<file name>` | A file a person sends with their answer to the open agent's question `<question>`, posted as `application/octet-stream`. |
 | `GET <address>content?of=<what>` | What the events point to, named by `of`: `search`, a page of the log records; `output`, `brief`, `state` and `attachment`, below; and the operator's `note`, `transcript` and `lines`. |
+
+With `--web2`, the server answers two more, and `GET <address>` is the simple page:
+
+| Route | What it is |
+| --- | --- |
+| `GET <address>` | The simple page, drawn whole on the server. `?pin=<loop path>` pins an item and `?q=<id>` turns to an open request. |
+| `GET <address>expert` | The `--web` page of the same run. `?node=<loop path>` opens that step. |
+| `GET <address>view` | Each change of the simple page, as server-sent events: the HTML of each part it changed, by `now`, `ask`, `time`, `stack` and `end`, the first with every part, and the tab's title and icon. It takes the page's `pin` and `q`. |
+
+The simple page posts to `reply` as the `--web` page does, and its server is the same, so every route above answers there too.
 
 - A reply's `values` names the inputs request's texts or, for an agent's question, its answer in the question kind's shape. The server checks it first: one that does not fit is status 422 with `errors` per field, and never reaches the run. `{"action": "decline"}` leaves the answer to the agent.
 - `{"reply": "answer", "id": "inputs", "cancel": true}`, `inputs` being the request's id, declines the inputs request instead. The run ends before any step with exit 130, any `values` are ignored, and the post is answered with status 200 once the run has taken it.

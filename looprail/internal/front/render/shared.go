@@ -1,0 +1,45 @@
+package render
+
+import (
+	"html/template"
+	"regexp"
+	"strings"
+)
+
+// The simple page of a run, front/web2, draws with this page's palette,
+// state colours, kind shapes, icon sprite and saved theme, so the two
+// never drift apart.
+
+// rootBlocks are the :root blocks of a style sheet, which hold its
+// colours.
+var rootBlocks = regexp.MustCompile(`(?s):root \{.*?\n\}`)
+
+// Tokens are the colours of the pages: theme.css whole, the kind shapes of
+// shapes.css, and the state and end colours of live.css.
+func Tokens() template.CSS {
+	read := func(name string) string {
+		b, err := assetFiles.ReadFile("assets/css/" + name)
+		if err != nil {
+			panic(err)
+		}
+		return string(b)
+	}
+	parts := []string{read("theme.css"), read("shapes.css")}
+	parts = append(parts, rootBlocks.FindAllString(read("live.css"), -1)...)
+	return template.CSS(strings.Join(parts, "\n"))
+}
+
+// sprite is the page's sprite of kind icons, as its template holds it.
+var sprite = regexp.MustCompile(`(?s)<svg class="sprite".*?</svg>`)
+
+// Sprite is the sprite of kind icons the pages draw a kind's icon from, by
+// #icon-<kind>.
+func Sprite() template.HTML {
+	return template.HTML(sprite.FindString(pageAssets.Template))
+}
+
+// ThemeHead is the script that applies a saved theme before a page paints.
+func ThemeHead() template.JS { return template.JS(pageAssets.ThemeJS) }
+
+// RunIcon is the run icon name, as front/icons names them, as a data URL.
+func RunIcon(name string) string { return runIcons[name] }
