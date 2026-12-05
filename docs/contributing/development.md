@@ -68,7 +68,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal. A front end may import `internal/askhuman`.
-- `internal/runner` imports no front end but `front/std`: a front end attaches to the runner through `internal/front/attach`. `looprail-dev check parity` fails on an import of `front/web` or `front/tui`. The runner runs the notifier beside its events.
+- `internal/runner` imports no front end but `front/std`: a front end attaches to the runner through `internal/front/attach`. `looprail-dev check parity` fails on an import of `front/web`, `front/web2` or `front/tui`. The runner runs the notifier beside its events.
 - `internal/cli` runs no looprail in its own process: every mode of `run` starts the runner with `runner.Start` and attaches to it. `looprail-dev check parity` fails on a call of `runner.Run` there.
 - A front end reads what an event points to, such as a step's log or the operator's note, through `internal/front/content`, which may import `run/logs`, `run/rundir` and `run/operator` so the front end does not.
 - The lines of the `--std` protocol are the types of `internal/front/events`, which imports nothing under `internal/run/`. A new event or reply is one new file there, which registers itself in the protocol's table. `internal/front/std` turns the engine's types into them, and `internal/front/design` builds the `design` event from a loaded file, for `front/std` and for `render`'s page, which draws a file's `[state]` from it.
