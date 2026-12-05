@@ -257,13 +257,13 @@ The operator on the page once the run ended:
 
 - The page's address serves the simple page, and `<address>expert` the `--web` page of the same run, which its Expert switch links to.
 - The server draws the whole page from the run's state, so a reload, or a client with no script, gets it all. Each change comes as the HTML of the parts it changed, which the page swaps in.
-- The Now strip, at the top, says the step the run is at, with the counts that exist, as `item 3 of 6`, `round 2` or `sent back once`, and the step's description cut to a line. While one step holds over nine tenths of the run's time, it says `in <step> for <time>` in place of `step n of m`.
+- The Now strip, at the top, says the step the run is at, with the counts that exist, as `item 3 of 6`, `round 2` or `sent back once`, and the step's description cut to a line. While one step holds over nine tenths of the run's time, it says `in <step> for <time>` in place of `step n of m`. When no step runs, asks or failed, as between two steps or while a `for_each` list is not known yet, it says `Between steps` and names none.
 - The strip also holds the run's icon, the time line, Pause and Stop, which asks first and kills as Kill does, and a bar with a segment per step of the run, a cell per item of a `for_each` step whose list is known. A list not known yet is hatched, and says the step that sets it.
 - Below, at most three cards: the run's steps, the items of the outermost `for_each` step the run is in, and the steps of the run the focus is in, with the way down to it. The focus is a step that asks you, else a failure that asks, else the step running longest. A tile pins its item, and `auto` releases it.
 - The open request the focus has, or the first, shows with its buttons or fields, and a pager through the others. Each is answered through the reply route, as on the `--web` page. See … on the Line opens the `--web` page at that step, as `expert?node=<loop path>`.
 - Red marks only a failure that asks a person. A gate that sends the run back is amber, `sent back n times`, with `(max m)` only when `run --web2` loaded the looprail file.
 - The time line never gives one number. It says `Can't tell yet` with what it knows, until the run did 5 minutes of work and a step ran twice or two items finished. Then it gives a range, from the fastest to the slowest of them, with where it comes from and what it leaves out.
-- The time the run waits for you is never in an estimate. It shows apart, as the page measured it while it was open, since no event carries the time of a question.
+- The time the run waits for you is taken out of every estimate, and shows apart, as the page measured it while it was open, since no event carries the time of a question. A page that began following the run after it started, as `status --web2` does, says so: it knows the earlier passes and send-backs only as far as the run's record keeps them, and none of the time the run waited for you before then. An estimate drawn from passes or items that ran before then says they may hold such time.
 
 ## Leaving a run
 

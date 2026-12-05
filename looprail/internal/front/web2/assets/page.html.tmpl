@@ -97,6 +97,7 @@
 {{ with .Time.NotCounted }}<p class="eta3">{{ . }}</p>{{ end }}
 <p class="clockrow"><span>Run time {{ template "clock" .Time.Elapsed }}</span>{{ with .Time.Waited }} <span>Waited for you {{ template "clock" . }} <span class="mut">({{ $.Time.WaitedNote }})</span></span>{{ end }}{{ if .Time.Stopped }} <span class="stopped">Nothing runs now: the clock waits on you</span>{{ end }}</p>
 {{ with .Time.Queue }}<p class="eta3"><span class="chip">{{ . }}</span></p>{{ end }}
+{{ with .Time.Late }}<p class="eta3 late">{{ . }}</p>{{ end }}
 </section>
 {{- end }}
 {{- define "stack" }}

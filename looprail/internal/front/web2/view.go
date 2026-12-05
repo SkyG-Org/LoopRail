@@ -252,6 +252,9 @@ func (b *builder) endOf() string {
 	return "failed"
 }
 
+// late says the page began following the run after the run started.
+func (b *builder) late() bool { return !b.start.IsZero() && b.waits.unseen(b.start) }
+
 // waited is how long the run waited for a person, as the page saw it.
 func (b *builder) waited() time.Duration {
 	if b.start.IsZero() {
@@ -295,6 +298,9 @@ func (b *builder) now1(v *View) Now {
 		n.Name = "Starting"
 		if b.run.State == events.RunRunning && len(b.tree.leaves) > 0 {
 			n.Name = "Between steps"
+			if b.focus != nil {
+				n.Where = crumb(b.focus.chain)
+			}
 		}
 		if b.focus != nil && b.focus.pinned {
 			n.Name, n.Where = "Nothing runs in this item now", crumb(b.focus.chain)
@@ -414,9 +420,9 @@ func (b *builder) stepOf(l *node, chain []link) []string {
 	}
 	if since := started(top); !since.IsZero() && b.elapsed >= time.Minute && float64(b.now.Sub(since)) > 0.9*float64(b.elapsed) {
 		if top == l {
-			return []string{"for " + spanWords(b.now.Sub(since))}
+			return []string{"for " + inWords(b.now.Sub(since))}
 		}
-		return []string{"in " + top.name + " for " + spanWords(b.now.Sub(since))}
+		return []string{"in " + top.name + " for " + inWords(b.now.Sub(since))}
 	}
 	if running > 1 {
 		return []string{fmt.Sprintf("%d of %d steps done", passedCount(nodes), len(nodes))}
@@ -561,11 +567,14 @@ func (b *builder) layers() []Layer {
 	if len(f.chain) > 0 {
 		l := Layer{Level: 3, Head: "Now in", Title: crumb(f.chain), Rail: b.rail(f.frame, f.leaf),
 			Counts: fmt.Sprintf("%d of %d steps passed", passedCount(f.frame.nodes), len(f.frame.nodes))}
+		if f.leaf == nil && !f.pinned {
+			l.Note = "Nothing runs here now"
+		}
 		if f.leaf != nil {
 			l.Class = "st-" + f.leaf.st
 			l.Note = f.leaf.name + " " + stateWords[f.leaf.st]
 			if since := started(f.leaf); !since.IsZero() && live(f.leaf.st) {
-				l.Note += " for " + spanWords(b.now.Sub(since))
+				l.Note += " for " + inWords(b.now.Sub(since))
 			}
 		}
 		out = append(out, l)
@@ -688,22 +697,17 @@ func (b *builder) href(pin, ask string) string {
 // timeLine is what the page says of time.
 func (b *builder) timeLine() TimeLine {
 	var tl TimeLine
-	var tick time.Time
-	if !b.ended && !b.Over && !b.start.IsZero() {
-		tick = b.now
-	}
-	tl.Elapsed = clockOf(b.elapsed, tick)
+	tl.Elapsed = b.clockOf(b.elapsed, !b.ended && !b.Over && !b.start.IsZero())
 	if w := b.waited(); w > 0 || b.waits.anyOpen() && !b.Over {
-		var open time.Time
-		if b.waits.anyOpen() && !b.ended && !b.Over {
-			open = b.now
-		}
-		c := clockOf(w, open)
+		c := b.clockOf(w, b.waits.anyOpen() && !b.ended && !b.Over)
 		tl.Waited = &c
 		tl.WaitedNote = "measured while this page was open"
-		if !b.start.IsZero() && b.start.Before(b.waits.Since().Add(-5*time.Second)) {
+		if b.late() {
 			tl.WaitedNote += ", which was after the run started: waits before that are not known"
 		}
+	}
+	if b.late() {
+		tl.Late = "This page began following the run after it started, so it may know less of what came before: earlier passes and sent-back counts only as far as the run's record keeps them, and none of the time the run waited for you before then."
 	}
 	tl.Queue = b.queue()
 	if b.ended {

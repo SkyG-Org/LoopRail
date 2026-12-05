@@ -4,9 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 )
 
@@ -30,7 +33,7 @@ func TestTheNowStripOfRealRuns(t *testing.T) {
 		{"cancelled at the failure's question", "release", nil, "Cancelled", "", "cancelled", icons.Cancelled, 1},
 		{"a step that holds the run, in a round a gate sent back", "single_ticket", atLine(400), "code", "round 2 · sent back once · in code for 26 min", "", icons.Running, 2},
 		{"nested looprails, two steps at once", "single_ticket", atLine(1500), "tests", "implement round 4 · in code for 51 min", "", icons.Running, 2},
-		{"an agent asks while other items run", "wave_tickets", atQuestion("q1"), "code is asking you", "item 3 of 3 · in single-ticket for 4 min 05 s", "partly", icons.Running, 3},
+		{"an agent asks while other items run", "wave_tickets", atQuestion("q1"), "code is asking you", "item 3 of 3 · in single-ticket for 4 min", "partly", icons.Running, 3},
 		{"the second round of a for_each", "wave_tickets", atLine(2000), "code", "item 3 of 3 · single-ticket round 2 · step 2 of 5", "", icons.Running, 3},
 		{"the operator's queue, about no step", "wave_tickets", atQuestion("q2"), "The run is asking you", "", "blocked", icons.Waiting, 1},
 		{"a long run with a long person wait, passed", "wave_tickets", nil, "Finished: passed", "", "passed", icons.Passed, 1},
@@ -185,4 +188,94 @@ func TestTheFocusRule(t *testing.T) {
 	if v.Ask == nil || v.Ask.Card.ID != "q1" {
 		t.Errorf("a pinned item hides the question: %+v", v.Ask)
 	}
+}
+
+// A page that began following the run after it started says so, and an
+// estimate drawn from passes it did not see says they may hold time the run
+// waited for a person.
+func TestALatePageSaysWhatItMayNotKnow(t *testing.T) {
+	r := replayRun(t, "single_ticket", atLine(1500))
+	seen := r.view(Input{}).Time
+	if seen.Late != "" || strings.Contains(seen.Source, "before this page") {
+		t.Errorf("a page that saw the run start: %q %q", seen.Late, seen.Source)
+	}
+	r.waits = NewWaits(r.now)
+	r.waits.Observe(r.run, r.now)
+	late := r.view(Input{}).Time
+	if late.Kind != "Range" || !strings.Contains(late.Source, "Some of these passes ran before this page began following the run") ||
+		!strings.Contains(late.NotCounted, "only the time the run waited for you while this page was open") ||
+		!strings.Contains(late.Late, "sent-back counts") {
+		t.Errorf("a late page: %q [%s] %q %q %q", late.Head, late.Kind, late.Source, late.NotCounted, late.Late)
+	}
+}
+
+// Between steps the strip names no step: the one that started last has
+// passed, and the stack marks none as the current one.
+func TestBetweenStepsNamesNoStep(t *testing.T) {
+	idle := func(r *replay, line events.Line) bool {
+		s, ok := line.Value.(*events.Step)
+		if !ok || s.Status != "passed" || r.run.State == events.RunDone {
+			return false
+		}
+		return !slices.ContainsFunc(newTree(r.run, nil).leaves, func(l leaf) bool { return live(l.n.st) })
+	}
+	v := replayRun(t, "ci_fix", idle).view(Input{})
+	if v.Now.Name != "Between steps" || v.Now.Counts != "" || v.Icon != icons.Running {
+		t.Errorf("now %q · %q, icon %s", v.Now.Name, v.Now.Counts, v.Icon)
+	}
+	for _, l := range v.Layers {
+		if l.Rail == nil {
+			continue
+		}
+		for _, s := range l.Rail.Stops {
+			if strings.Contains(s.Class, "is-active") || l.Level > 1 && strings.Contains(s.Class, "sel") {
+				t.Errorf("card %d marks %s current: %q", l.Level, s.Label, s.Class)
+			}
+		}
+	}
+}
+
+// While nothing changes, the parts the page is sent are the same from one
+// render to the next: the running clocks count on in the page's script,
+// so the page does not swap a question a person reads every few seconds.
+// The words of how long a step runs change only with the minute, which
+// the two renders here fall within.
+func TestUnchangedStateRendersTheSameParts(t *testing.T) {
+	r := replayRun(t, "wave_tickets", atQuestion("q1"))
+	r.now = r.now.Add(20 * time.Second)
+	first, err := UpdateOf(r.view(Input{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.now = r.now.Add(7*time.Second + 300*time.Millisecond)
+	later := r.view(Input{})
+	again, err := UpdateOf(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, html := range first.Parts {
+		if again.Parts[name] != html {
+			t.Errorf("part %s changed with time alone:\n%s", name, firstDiff(html, again.Parts[name]))
+		}
+	}
+	if !strings.Contains(first.Parts["ask"], "data-since=") || !strings.Contains(first.Parts["now"], "data-since=") {
+		t.Error("the running clocks are not counted on by the page's script")
+	}
+	page, err := Page(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), ">"+later.Time.Elapsed.Text+"</time>") || later.Time.Elapsed.Text == "" {
+		t.Errorf("the whole page does not show the run time %q", later.Time.Elapsed.Text)
+	}
+}
+
+// firstDiff is where a and b first differ, with a little of each around it.
+func firstDiff(a, b string) string {
+	i := 0
+	for i < len(a) && i < len(b) && a[i] == b[i] {
+		i++
+	}
+	from := max(i-60, 0)
+	return a[from:min(i+60, len(a))] + "\n---\n" + b[from:min(i+60, len(b))]
 }

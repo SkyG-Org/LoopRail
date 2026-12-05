@@ -90,11 +90,23 @@ func (w *Waits) Clone() *Waits {
 // Since is when the page began following the run.
 func (w *Waits) Since() time.Time { return w.since }
 
+// lateSlack is how long before the page began following the run something
+// may start and still count as seen: the page starts just before its run.
+const lateSlack = 5 * time.Second
+
+// unseen says what started at t started before the page began following
+// the run: questions that opened and closed since then are not in waited,
+// and the page has only the run's record of it.
+func (w *Waits) unseen(t time.Time) bool { return t.Before(w.since.Add(-lateSlack)) }
+
 // waited is how long questions waited for a person within [from, to], as
 // the page saw them, only those of the step named step when it is not
-// empty. A question still open counts until now.
+// empty. A question still open counts until now. Questions open at the
+// same time count once: it is the time the run waited, which grows as a
+// clock does while any of them is open.
 func (w *Waits) waited(from, to, now time.Time, step string) time.Duration {
-	var total time.Duration
+	type cut struct{ a, b time.Time }
+	var cuts []cut
 	for _, s := range w.spans {
 		if step != "" && s.Step != step {
 			continue
@@ -105,7 +117,17 @@ func (w *Waits) waited(from, to, now time.Time, step string) time.Duration {
 		}
 		a, b := later(s.From, from), earlier(end, to)
 		if b.After(a) {
-			total += b.Sub(a)
+			cuts = append(cuts, cut{a, b})
+		}
+	}
+	slices.SortFunc(cuts, func(x, y cut) int { return x.a.Compare(y.a) })
+	var total time.Duration
+	var upTo time.Time
+	for _, c := range cuts {
+		a := later(c.a, upTo)
+		if c.b.After(a) {
+			total += c.b.Sub(a)
+			upTo = c.b
 		}
 	}
 	return total

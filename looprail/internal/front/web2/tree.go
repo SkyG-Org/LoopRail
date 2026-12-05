@@ -544,28 +544,42 @@ func (t *tree) focusOf(root *frame, pin string) *focus {
 		return started(a.n).Compare(started(b.n))
 	})
 	if len(cands) == 0 {
-		var last *leaf
-		for i, l := range t.leaves {
-			if l.n.s != nil && l.n.s.Started != nil && l.n.st != stAgain && (last == nil || l.n.s.Started.After(*last.n.s.Started)) {
-				last = &t.leaves[i]
-			}
-		}
-		if last == nil || t.run.State == events.RunDone {
-			return nil
-		}
-		cands = []leaf{*last}
+		return t.between(root)
 	}
 	l := cands[0]
-	fc := &focus{leaf: l.n, chain: l.chain, frame: root, others: len(cands) - 1, pinned: pinned}
-	if k := len(l.chain); k > 0 {
-		last := l.chain[k-1]
-		fc.frame = last.n.frame
-		if last.it != nil {
-			fc.frame = last.it.frame
-		}
-	}
+	fc := &focus{leaf: l.n, chain: l.chain, frame: chainFrame(root, l.chain), others: len(cands) - 1, pinned: pinned}
 	fc.tiles = tilesOf(l.chain)
 	return fc
+}
+
+// between is the focus of a run between steps: no step runs, asks or
+// failed. It keeps the frame of the step that started last, so the stack
+// stays where the run was, but has no leaf: that step is not the current
+// one, as it passed or stopped. It is nil when no step started or the run
+// is done.
+func (t *tree) between(root *frame) *focus {
+	var last *leaf
+	for i, l := range t.leaves {
+		if l.n.s != nil && l.n.s.Started != nil && l.n.st != stAgain && (last == nil || l.n.s.Started.After(*last.n.s.Started)) {
+			last = &t.leaves[i]
+		}
+	}
+	if last == nil || t.run.State == events.RunDone {
+		return nil
+	}
+	return &focus{chain: last.chain, frame: chainFrame(root, last.chain), tiles: tilesOf(last.chain)}
+}
+
+// chainFrame is the frame at the end of chain: root when it is empty.
+func chainFrame(root *frame, chain []link) *frame {
+	k := len(chain)
+	if k == 0 {
+		return root
+	}
+	if last := chain[k-1]; last.it != nil {
+		return last.it.frame
+	}
+	return chain[k-1].n.frame
 }
 
 // tilesOf is the outermost for_each looprail step on chain with two items

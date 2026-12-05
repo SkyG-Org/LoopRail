@@ -94,12 +94,15 @@ type Update struct {
 	Asking string `json:"asking,omitempty"`
 }
 
-// UpdateOf renders the parts of v.
+// UpdateOf renders the parts of v. A running clock's time is left out of
+// them, which the page's script writes as it swaps a part in: a part's HTML
+// changes when what it shows does, not as its clocks count on.
 func UpdateOf(v View) (Update, error) {
 	u := Update{Parts: map[string]string{}, Title: v.Title, Icon: string(v.Favicon), End: v.End, Needs: v.Needs}
 	if v.Ask != nil && v.Ask.Card != nil {
 		u.Asking = clip(firstLine(v.Ask.Card.Ask), 160)
 	}
+	untimed(&v)
 	d := doc{View: v}
 	for _, name := range Parts {
 		var b bytes.Buffer
@@ -109,6 +112,26 @@ func UpdateOf(v View) (Update, error) {
 		u.Parts[name] = b.String()
 	}
 	return u, nil
+}
+
+// untimed leaves the time of each running clock of v out, on copies: what
+// v points to stays as it was.
+func untimed(v *View) {
+	untime := func(c *Clock) *Clock {
+		if c == nil || c.Since == "" {
+			return c
+		}
+		cp := *c
+		cp.Text = ""
+		return &cp
+	}
+	v.Time.Elapsed = *untime(&v.Time.Elapsed)
+	v.Time.Waited = untime(v.Time.Waited)
+	if v.Ask != nil && v.Ask.Card != nil {
+		ask, card := *v.Ask, *v.Ask.Card
+		card.Since = untime(card.Since)
+		ask.Card, v.Ask = &card, &ask
+	}
 }
 
 func firstLine(s string) string {

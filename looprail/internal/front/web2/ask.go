@@ -207,7 +207,7 @@ func (b *builder) questionCard(c *Card, r *model.Request) {
 		c.Where = r.Step
 	}
 	if at := b.waits.openSince(r.ID, r.Step); !at.IsZero() {
-		cl := clockOf(b.now.Sub(at), b.now)
+		cl := b.clockOf(b.now.Sub(at), true)
 		c.Since = &cl
 	}
 	if r.Source == events.SourceAgent {

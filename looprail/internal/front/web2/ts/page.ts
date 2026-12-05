@@ -67,6 +67,8 @@ function swap(name: PartName, html: string): void {
   delete held[name];
   shown[name] = html;
   el.innerHTML = html;
+  // The server leaves a running clock's time out of a part: write it now.
+  tick();
 }
 
 function apply(u: Update): void {
@@ -78,7 +80,6 @@ function apply(u: Update): void {
   else delete document.body.dataset.end;
   if (needs >= 0 && u.needs > needs) announce('Needs you' + (u.asking ? ': ' + u.asking : ''));
   needs = u.needs;
-  tick();
 }
 
 function announce(text: string): void {
@@ -103,8 +104,8 @@ function clock(seconds: number): string {
   return Math.floor(s / 60) + ':' + pad(s % 60);
 }
 
-// tick counts each running clock on: its base, from the time since the
-// server measured it.
+// tick counts each running clock on: its base, at the time it counts from,
+// plus the time since.
 function tick(): void {
   document.querySelectorAll<HTMLElement>('time.tk[data-since]').forEach((t) => {
     const since = Date.parse(t.dataset.since ?? '');

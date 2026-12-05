@@ -2,6 +2,7 @@ package web2
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -13,17 +14,26 @@ import (
 const minWork = 5 * time.Minute
 
 // Clock is a time the page shows, which the page's script counts on from
-// Since while it is set: Base seconds, plus the time since Since.
+// Since while it is set: Base seconds, plus the time since Since. Text is
+// the time at the render, which only the whole page shows: the parts of an
+// Update leave it out, so that Base and Since, which a running clock keeps
+// from one render to the next, make the same HTML while nothing changes.
 type Clock struct {
 	Base  int64
 	Since string
 	Text  string
 }
 
-func clockOf(base time.Duration, since time.Time) Clock {
-	c := Clock{Base: int64(base / time.Second), Text: clock(base)}
-	if !since.IsZero() {
-		c.Since = since.UTC().Format(time.RFC3339)
+// clockOf is a clock that shows value now, and counts on while running.
+// A running clock counts from when the page began following the run, to
+// the second, rather than from now: its Base and Since stay the same from
+// one render to the next as long as it runs.
+func (b *builder) clockOf(value time.Duration, running bool) Clock {
+	c := Clock{Base: int64(value / time.Second), Text: clock(value)}
+	if running {
+		from := b.waits.Since().Truncate(time.Second)
+		base := value - b.now.Sub(from)
+		c.Base, c.Since = int64(math.Floor(base.Seconds())), from.UTC().Format(time.RFC3339)
 	}
 	return c
 }
@@ -57,6 +67,15 @@ func spanWords(d time.Duration) string {
 // minutes is a remaining time in whole minutes, at least 1.
 func minutes(d time.Duration) int64 { return max(int64((d+30*time.Second)/time.Minute), 1) }
 
+// inWords is how long something runs so far, in whole minutes: a time
+// line drawn again every few seconds says the same until a minute passes.
+func inWords(d time.Duration) string {
+	if d < time.Minute {
+		return "under a minute"
+	}
+	return fmt.Sprintf("%d min", int64(d/time.Minute))
+}
+
 // TimeLine is what the page says of time: the estimate, or none, with what
 // it is drawn from and what it leaves out, the run's clock and the time it
 // waited for a person, which no estimate counts.
@@ -72,6 +91,9 @@ type TimeLine struct {
 	// and WaitedNote what that leaves out; nil when it waited for none.
 	Waited     *Clock
 	WaitedNote string
+	// Late says the page began following the run after it started, and
+	// what it may know less of for that; empty when it saw the run start.
+	Late string
 	// Queue is how many steps wait for a slot of a limit.
 	Queue string
 	// Done says the run ended: Head is its duration.
@@ -152,9 +174,11 @@ func (b *builder) repeat(tl *TimeLine) bool {
 	}
 	s := f.leaf.s
 	var samples []sample
+	unseen := b.waits.unseen(*s.Started)
 	add := func(st, fin *time.Time) {
 		if st != nil && fin != nil && fin.After(*st) {
 			samples = append(samples, fin.Sub(*st)-b.waits.waited(*st, *fin, b.now, s.Name))
+			unseen = unseen || b.waits.unseen(*st)
 		}
 	}
 	for _, a := range s.Attempts {
@@ -170,11 +194,12 @@ func (b *builder) repeat(tl *TimeLine) bool {
 	}
 	in := b.now.Sub(*s.Started) - b.waits.waited(*s.Started, b.now, b.now, s.Name)
 	lo, hi := spread(samples)
+	defer b.unseenNote(tl, unseen, "passes")
 	if len(samples) == 1 {
-		tl.Source = fmt.Sprintf("Repeat: the one earlier pass of %s took %s. One pass is not enough for a range. This pass is %s in.", f.leaf.name, spanWords(lo), spanWords(in))
+		tl.Source = fmt.Sprintf("Repeat: the one earlier pass of %s took %s. One pass is not enough for a range. This pass is %s in.", f.leaf.name, spanWords(lo), inWords(in))
 		return true
 	}
-	tl.Source = fmt.Sprintf("Repeat: %d earlier passes of %s took %s to %s. This pass is %s in.", len(samples), f.leaf.name, spanWords(lo), spanWords(hi), spanWords(in))
+	tl.Source = fmt.Sprintf("Repeat: %d earlier passes of %s took %s to %s. This pass is %s in.", len(samples), f.leaf.name, spanWords(lo), spanWords(hi), inWords(in))
 	if hi-in <= 20*time.Second {
 		tl.Source += " It already ran longer than every earlier pass, so there is no estimate."
 		return true
@@ -207,6 +232,7 @@ func (b *builder) counted(tl *TimeLine) bool {
 	}
 	lo, hi := spread(samples)
 	in := b.now.Sub(from) - b.waits.waited(from, b.now, b.now, "")
+	defer b.unseenNote(tl, b.waits.unseen(from), "items")
 	tl.Source = fmt.Sprintf("Counted: %d of %d items of %s finished after %s to %s. The item running longest has no bound.",
 		len(samples), len(n.items), n.name, spanWords(lo), spanWords(hi))
 	if hi-in <= 20*time.Second {
@@ -215,6 +241,18 @@ func (b *builder) counted(tl *TimeLine) bool {
 	}
 	tl.Head, tl.Kind = b.rangeWords(n.name, lo-in, hi-in)
 	return true
+}
+
+// unseenNote warns, when the samples of an estimate began before the page
+// began following the run, that they may hold time the run waited for a
+// person: the page did not see those questions, so it took none of them
+// out. what names the samples: passes or items.
+func (b *builder) unseenNote(tl *TimeLine, unseen bool, what string) {
+	if !unseen {
+		return
+	}
+	tl.Source += fmt.Sprintf(" Some of these %s ran before this page began following the run: any time the run waited for you then is not known, and may be inside these times.", what)
+	tl.NotCounted = "Not counted: steps after this one and more rounds if a gate sends the run back. Taken out: only the time the run waited for you while this page was open."
 }
 
 // eachStep is the for_each step with two items or more the focus is in,
