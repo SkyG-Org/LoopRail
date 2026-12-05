@@ -27,5 +27,5 @@ A script whose HTML is safe for a reason the lint cannot see is an exception: `b
 | Script | Why its HTML is safe |
 | --- | --- |
 | `ts/simple/page.ts` | It swaps in the parts of the page as the server rendered them, with Go's `html/template`, which escapes every value. It builds no HTML itself. |
-| `ts/expert/page/line.ts` | It draws the Line as strings. Each value from the page or the run goes through `LooprailKit.esc`, or `encodeURIComponent` in an address. The rest is numbers, and the markup `LooprailKit.mini`, `icon` and `defs` draw for a step's kind, one of the format's kinds. |
+| `ts/expert/page/line.ts` | Every page or run value goes through `LooprailKit.esc`, or `encodeURIComponent` in an address. The rest is numbers, the markup `LooprailKit.mini`, `icon` and `defs` draw for one of the format's kinds, and the state: a word of letters the page's own classes carry, so no markup can ride on it. |
 | `ts/expert/page/chooser.ts` | It draws the looprail chooser's rows as strings. Every value read from the page goes through `LooprailKit.esc`, or into an address through `encodeURIComponent`. |
