@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 )
 
 func writeConfig(t *testing.T, home, text string, mode fs.FileMode) string {
@@ -513,6 +515,63 @@ func TestMoveConflicts(t *testing.T) {
 	}
 	out := errOut.String()
 	if strings.Count(out, "looprail: kept ") != 2 || !strings.Contains(out, `kept notify.events = "done" from ~/.looprail/config.toml over "error"`) {
+		t.Errorf("stderr %q", out)
+	}
+}
+
+// TestMoveNotifyBadEvents moves an older notify file whose events are not
+// valid: as before, they keep notifications off rather than stop a command,
+// and the move drops them, so they never block it.
+func TestMoveNotifyBadEvents(t *testing.T) {
+	home := t.TempDir()
+	writeLegacy(t, notifyJSON(home), `{"events":"error,no-such-event","detail":true}`, 0o600)
+	f, err := Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, src, ok := f.Value("notify.enabled"); !ok || v != false || src.Kind != SourceLegacy {
+		t.Errorf("before the move notify.enabled = %v from %s, want off", v, src)
+	}
+	if _, err := notify.Resolve(notify.Flags{}, []string{"HOME=" + home}, f.Notify()); err != nil {
+		t.Errorf("the older events stop the notifier: %v", err)
+	}
+	var errOut bytes.Buffer
+	if f, err = Open(home, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if v, src, ok := f.Value("notify.enabled"); !ok || v != false || src.Kind != SourceFile {
+		t.Errorf("after the move notify.enabled = %v from %s", v, src)
+	}
+	if _, _, ok := f.Value("notify.events"); ok {
+		t.Error("the events that are not valid were moved")
+	}
+	if b, _ := f.Bool("notify.detail"); !b {
+		t.Error("notify.detail was not moved")
+	}
+	if _, err := os.Stat(notifyJSON(home) + MovedSuffix); err != nil {
+		t.Error("notify's file was not renamed")
+	}
+	if out := errOut.String(); !strings.Contains(out, `kept notify.events unset, as "error,no-such-event" from ~/.looprail/notify/config.json is not valid`) || !strings.Contains(out, "notifications stay off") {
+		t.Errorf("stderr %q", out)
+	}
+
+	home = t.TempDir()
+	writeLegacy(t, notifyJSON(home), `{"events":"no-such-event"}`, 0o600)
+	writeConfig(t, home, "[notify]\nevents = \"error\"\n", 0o600)
+	if f, err = Load(home); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := f.Value("notify.enabled"); ok {
+		t.Error("the older events turn off the file's own events")
+	}
+	errOut.Reset()
+	if f, err = Open(home, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := f.String("notify.events"); s != "error" {
+		t.Errorf("notify.events = %q, want the file's", s)
+	}
+	if out := errOut.String(); !strings.Contains(out, `kept notify.events = "error" from ~/.looprail/config.toml over "no-such-event"`) {
 		t.Errorf("stderr %q", out)
 	}
 }

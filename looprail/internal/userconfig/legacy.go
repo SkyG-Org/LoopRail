@@ -31,6 +31,11 @@ type legacyFiles struct {
 	telemetry bool
 	// notify is notify/config.json, which passed its owner and mode check.
 	notify bool
+	// badEvents is the events value of notify/config.json when it is not
+	// valid, and why. It is never copied: as before, it keeps notifications
+	// off.
+	badEvents    string
+	badEventsErr error
 }
 
 func (l legacyFiles) any() bool { return l.telemetry || l.notify }
@@ -90,7 +95,16 @@ func (f *File) readLegacyNotify() {
 		f.legacy["notify.enabled"] = legacyValue{false, shown}
 	}
 	if c.Events != nil {
-		f.legacy["notify.events"] = legacyValue{*c.Events, shown}
+		if err := checkEvents(*c.Events); err != nil {
+			// As before, events that are not valid keep notifications off,
+			// unless the config file names its own events.
+			f.pending.badEvents, f.pending.badEventsErr = *c.Events, err
+			if _, has := f.values["notify.events"]; !has {
+				f.legacy["notify.enabled"] = legacyValue{false, shown}
+			}
+		} else {
+			f.legacy["notify.events"] = legacyValue{*c.Events, shown}
+		}
 	}
 	if c.Detail {
 		f.legacy["notify.detail"] = legacyValue{true, shown}
@@ -201,6 +215,18 @@ func moveLegacy(home string, stderr io.Writer) bool {
 			}
 			if cur != l.value {
 				kept = append(kept, fmt.Sprintf("%s = %s from %s over %s from %s", name, quoted(cur), f.Shown, quoted(l.value), l.path))
+			}
+		}
+		if bad := f.pending.badEvents; bad != "" {
+			path := tilde(home, notifyJSON(home))
+			if cur, has := f.values["notify.events"]; has {
+				kept = append(kept, fmt.Sprintf("notify.events = %s from %s over %s from %s, which is not valid: %v", quoted(cur), f.Shown, quoted(bad), path, f.pending.badEventsErr))
+			} else {
+				line := fmt.Sprintf("notify.events unset, as %s from %s is not valid: %v", quoted(bad), path, f.pending.badEventsErr)
+				if changes["notify.enabled"] == false {
+					line += "; notifications stay off until looprail config set notify.events <events> and looprail notify on"
+				}
+				kept = append(kept, line)
 			}
 		}
 	}
