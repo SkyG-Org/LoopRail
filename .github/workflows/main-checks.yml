@@ -61,20 +61,59 @@ jobs:
             exit 1
           fi
 
-  test:
-    name: tests (-race)
+  # The tests run only under -race: every package, so the non-race build adds no
+  # coverage the race build lacks. Each package is its own job, so the runner
+  # (which shares the Go cache and the nix store between jobs) schedules them side
+  # by side. `looprail-dev test unit|affected|all` stay non-race for local work.
+  packages:
+    name: go packages
     runs-on: [self-hosted, nixos]
-    timeout-minutes: 60
+    timeout-minutes: 10
+    outputs:
+      list: ${{ steps.list.outputs.list }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Unit tests
-        run: nix develop --command looprail-dev test all
+      - name: The Go packages of the module
+        id: list
+        run: |
+          list=$(nix develop --command bash -c 'cd looprail && go list ./...' | sed 's/.*/"&"/' | paste -sd, | sed 's/.*/[&]/')
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+  race:
+    name: race ${{ matrix.package }}
+    needs: packages
+    runs-on: [self-hosted, nixos]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.packages.outputs.list) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - name: Race tests
         env:
           GORACE: atexit_sleep_ms=0
-        run: nix develop --command bash -c 'cd looprail && go test -race -count=1 -timeout=30m ./...'
+          PACKAGE: ${{ matrix.package }}
+        run: nix develop --command bash -c 'cd looprail && go test -race -count=1 -timeout=30m "$PACKAGE"'
+
+  # One result for the whole matrix, under the name the tests had before.
+  test:
+    name: tests (-race)
+    needs: race
+    if: ${{ always() }}
+    runs-on: [self-hosted, nixos]
+    timeout-minutes: 5
+    steps:
+      - name: Every package passed under -race
+        env:
+          RESULT: ${{ needs.race.result }}
+        run: |
+          echo "The race jobs ended: $RESULT"
+          test "$RESULT" = success
 
   build:
     name: nix build
