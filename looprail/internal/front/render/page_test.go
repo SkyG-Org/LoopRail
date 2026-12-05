@@ -213,8 +213,8 @@ func TestPageCarriesEveryAsset(t *testing.T) {
 }
 
 // TestPageScriptsTypeCheck type-checks the page's scripts with --checkJs, with
-// the TypeScript compiler nix develop provides and the globals
-// testdata/globals.d.ts declares. Each test script is checked as the
+// the TypeScript compiler nix develop provides and the globals the
+// declarations declare. Each test script is checked as the
 // browser loads it: on a page with every page script and, for a live one,
 // the live prelude, but never with another test's script.
 func TestPageScriptsTypeCheck(t *testing.T) {
@@ -223,7 +223,7 @@ func TestPageScriptsTypeCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page = append([]string{"testdata/globals.d.ts"}, page...)
+	page = append(declarations(t), page...)
 	if out, err := typeCheck(tsc, page); err != nil {
 		t.Fatalf("tsc on the page's scripts: %v\n%s", err, out)
 	}
@@ -253,24 +253,43 @@ func pageTestScripts(t *testing.T) []string {
 	return slices.DeleteFunc(all, func(p string) bool { return filepath.Base(p) == "site.js" })
 }
 
-// The type check fails a script that calls what LooprailKit does not have,
-// which a check for syntax alone passes.
+// declarations are the files that declare the page's globals: every
+// testdata/globals*.d.ts, split by the scripts that own them, and
+// testdata/test-globals.d.ts, what only the tests put on window.
+func declarations(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob("testdata/globals*.d.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no testdata/globals*.d.ts")
+	}
+	return append(files, "testdata/test-globals.d.ts")
+}
+
+// The type check fails a script that calls what a hub does not have, which
+// a check for syntax alone passes: LooprailKit, and looprailLive and the
+// views it returns.
 func TestPageScriptsTypeCheckCatchesAnUnknownCall(t *testing.T) {
 	tsc := lookTSC(t)
 	kit, err := os.ReadFile("assets/js/kit.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	bad := filepath.Join(t.TempDir(), "kit.js")
-	if err := os.WriteFile(bad, append(kit, []byte("\nLooprailKit.nope();\n")...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	out, err := typeCheck(tsc, []string{"testdata/globals.d.ts", bad})
-	if err == nil {
-		t.Fatal("tsc passed a script that calls LooprailKit.nope")
-	}
-	if !strings.Contains(string(out), "nope") {
-		t.Errorf("tsc failed for another reason:\n%s", out)
+	for _, call := range []string{"LooprailKit.nope();", "window.looprailLive.nope();", "window.looprailLive.run().nope;"} {
+		bad := filepath.Join(t.TempDir(), "kit.js")
+		if err := os.WriteFile(bad, append(slices.Clone(kit), []byte("\n"+call+"\n")...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := typeCheck(tsc, append(declarations(t), bad))
+		if err == nil {
+			t.Errorf("tsc passed a script that calls %s", call)
+			continue
+		}
+		if !strings.Contains(string(out), "nope") {
+			t.Errorf("tsc failed on %s for another reason:\n%s", call, out)
+		}
 	}
 }
 

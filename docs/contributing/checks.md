@@ -94,7 +94,12 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 
 ### The web check
 
-- The `render` scripts and the browser tests' scripts type-check with `tsc --checkJs`, with the page's globals declared in `testdata/globals.d.ts`.
+- The `render` scripts and the browser tests' scripts type-check with `tsc --checkJs`, with the page's globals declared in `testdata/globals*.d.ts` and the tests' own in `testdata/test-globals.d.ts`.
+- `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and
+  `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`, and the
+  `html-sinks.grit` plugin holds every HTML sink to a static string. The tests hold the same files to the rules biome has no rule for: no
+  `@ts-nocheck`, no source suppression but an `any` with its reason, and `///` references only by path. The rules live in
+  `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set.
 - The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for.
 - In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the theme.
 - The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the run bar's Pause, Resume and Kill.
