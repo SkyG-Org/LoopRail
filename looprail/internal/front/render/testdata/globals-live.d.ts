@@ -1,5 +1,7 @@
-// The globals of live.js, the core of the live page, whose API its header
-// gives, with the views it holds as the server sends them: the Go structs of
+// The globals of live.ts (ts/expert/core/), the core of the live page, whose
+// API its header gives: window.looprailLive is the alias of its namespace,
+// looprail.live, which must stay assignable to LooprailLive. With them are
+// the views it holds as the server sends them: the Go structs of
 // internal/front/web and the design event of internal/front/events. A time
 // is the text of an RFC 3339 time. The tests read every globals*.d.ts with
 // --checkJs, as globals.d.ts says.
