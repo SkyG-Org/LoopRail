@@ -400,7 +400,7 @@ func (*flagSink) Write(p []byte) (int, error) { return len(p), nil }
 // every command stops at before it does anything.
 func commandFlags(ctx context.Context, name string) *flag.FlagSet {
 	sink := &flagSink{}
-	dispatch(ctx, append(strings.Fields(name), "--help"), strings.NewReader(""), io.Discard, sink, &telemetry.CommandEvent{})
+	dispatch(ctx, processEnviron(), append(strings.Fields(name), "--help"), strings.NewReader(""), io.Discard, sink, &telemetry.CommandEvent{})
 	return sink.fs
 }
 

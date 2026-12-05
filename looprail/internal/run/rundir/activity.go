@@ -203,12 +203,18 @@ func RunsDir(project string) string {
 // SharedRunsDir is the absolute folder RunDirEnv names, resolved against the
 // working directory, or DefaultRunDir when it is unset or empty.
 func SharedRunsDir() string {
-	return sharedRunsDir(os.Getenv(RunDirEnv))
+	return SharedRunsDirIn(os.Getenv(RunDirEnv), "")
 }
 
-func sharedRunsDir(env string) string {
+// SharedRunsDirIn is SharedRunsDir for the RunDirEnv value env and the
+// working directory wd, for a caller that holds its own environment. An
+// empty wd is this process's.
+func SharedRunsDirIn(env, wd string) string {
 	if env == "" {
 		env = DefaultRunDir
+	}
+	if wd != "" && !filepath.IsAbs(env) {
+		env = filepath.Join(wd, env)
 	}
 	if abs, err := filepath.Abs(env); err == nil {
 		return abs

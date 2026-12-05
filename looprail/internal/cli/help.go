@@ -359,6 +359,6 @@ func helpCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	// help itself is the command telemetry records, not the one it shows.
-	dispatch(ctx, append(args, "--help"), nil, io.Discard, stdout, &telemetry.CommandEvent{})
+	dispatch(ctx, processEnviron(), append(args, "--help"), nil, io.Discard, stdout, &telemetry.CommandEvent{})
 	return 0
 }

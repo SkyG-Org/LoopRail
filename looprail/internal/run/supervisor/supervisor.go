@@ -95,6 +95,13 @@ type Config struct {
 	// SlotsDir is where the runs of the home share the kind limits, read
 	// for the capacity. Empty reports none running.
 	SlotsDir string
+	// Runs is the folder that holds the run folders. Empty is the one
+	// rundir.RunsDir gives for Scope from this process's environment.
+	Runs string
+	// Env is the environment each child starts with, before the variables
+	// the supervisor adds, and the one the Nix shell is looked up in. Nil is
+	// this process's.
+	Env []string
 }
 
 // EnvKillAfter tells a run's runner how long after its server goes away it
@@ -165,7 +172,16 @@ func (s *Supervisor) Command() []string {
 
 // RunsDir is the folder that holds the run folders.
 func (s *Supervisor) RunsDir() string {
-	return rundir.RunsDir(s.cfg.Scope)
+	return cmp.Or(s.cfg.Runs, rundir.RunsDir(s.cfg.Scope))
+}
+
+// env is the environment a child starts with, before the supervisor's own
+// variables.
+func (s *Supervisor) env() []string {
+	if s.cfg.Env == nil {
+		return os.Environ()
+	}
+	return s.cfg.Env
 }
 
 func (s *Supervisor) logf(format string, args ...any) {
@@ -526,7 +542,7 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) er
 		return err
 	}
 	project := cmp.Or(r.project, s.cfg.Cwd)
-	wrap, err := nixWrap(r.file, project)
+	wrap, err := nixWrap(r.file, project, s.env())
 	if err != nil {
 		lock.Close()
 		return err
@@ -539,7 +555,7 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) er
 	p := &proc{lock: lock, exited: make(chan struct{})}
 	start := runner.Spawn{
 		Command: s.cfg.Command, Wrap: wrap, Runs: s.RunsDir(), Dir: project,
-		Env:  append(os.Environ(), EnvKillAfter+"="+s.cfg.KillAfter.String(), telemetry.EnvVia+"="+string(telemetry.ViaMCP)),
+		Env:  slices.Concat(s.env(), []string{EnvKillAfter + "=" + s.cfg.KillAfter.String(), telemetry.EnvVia + "=" + string(telemetry.ViaMCP)}),
 		Attr: childAttr(), Wait: p.wait, Stderr: errW,
 	}
 	rp, err := start.Start(runner.Options{Path: r.file, Inputs: inputs, Dir: r.dir, Mode: flowMode, Kinds: s.cfg.KindLimits, Via: telemetry.ViaMCP, Command: "run", Unattended: unattended, Notify: s.notifySettings(r)})
@@ -571,8 +587,9 @@ func (s *Supervisor) spawn(r *run, mode Mode, inputs string, unattended bool) er
 // nixWrap is the Nix shell's entry the runner of the looprail file goes
 // through, as run enters it, when the file sets enable_nix and the server
 // runs in no Nix shell; nil when it needs none. A file that does not read
-// or parse is left for the run to report.
-func nixWrap(file, project string) (func([]string) []string, error) {
+// or parse is left for the run to report. env is the environment the
+// server looks for the Nix shell in.
+func nixWrap(file, project string, env []string) (func([]string) []string, error) {
 	data, src, err := runner.ReadLooprail(file, nil)
 	if err != nil {
 		return nil, nil
@@ -581,7 +598,7 @@ func nixWrap(file, project string) (func([]string) []string, error) {
 	if err != nil || !f.Config.EnableNix {
 		return nil, nil
 	}
-	entry, err := nixshell.Resolve(project, os.Environ(), exec.LookPath)
+	entry, err := nixshell.Resolve(project, env, exec.LookPath)
 	if err != nil || entry.Inside {
 		return nil, err
 	}

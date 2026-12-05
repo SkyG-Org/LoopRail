@@ -16,7 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
 
-func listCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("list", stderr)
 	asJSON := fs.Bool("json", false, "print the list as JSON")
 	dir := fs.String("dir", ".", "`path` the project")
@@ -29,7 +29,7 @@ func listCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		fmt.Fprintln(stderr, "looprail: list takes no arguments: looprail list [--json] [--dir d] [--global]")
 		return 2
 	}
-	home, err := os.UserHomeDir()
+	home, err := env.home()
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
