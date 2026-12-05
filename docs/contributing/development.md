@@ -145,6 +145,7 @@ Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `g
 - `affected` covers the changed packages, everything importing them, and the packages whose tests read a changed file. Those are `read_by_tests` in `nix/dev/go-packages.toml`.
 - `affected` runs everything when `go.mod`, `go.sum` or the flake changed.
 - Narrow a run with `--run <pattern>`, `--count N` and `-v`, or name packages after the mode.
+- Every mode but `race` runs without `-race`. CI runs the tests only under `-race`: `go test -race -count=1` in one job per package that `go list ./...` finds, named `race <package>`, which run side by side. Its `tests (-race)` job passes when every one of them passed. Rerun a failed package's job alone.
 - The page's pure scripts, such as `live-notes-model.js`, `line-fit.js`, `live-trail-names.js` and `live-loopback.js` in `looprail/internal/front/render/assets/js/`, hold the decisions that need no DOM and export themselves for Node. Their tests are `nodetest/*.test.js` there, run with `node --test` by `TestPageModulesInNode`, so every mode that runs the `render` package runs them and a change to the page's scripts reaches them in `affected`. A browser test keeps only the wiring and the geometry that need a real page.
 
 With `--json`, stdout contains one document, `{"tests":[...]}`, with one result per package-qualified top-level test. If `--run` selects one result, stdout contains that object directly. An empty selection gives `{"tests":[]}`.
@@ -163,7 +164,7 @@ Tests stay deterministic under `-race`:
 - A harness whose work outlives the test registers a `t.Cleanup` after `t.TempDir()` that settles the work and waits for it within a bound. Otherwise the work can write after the dir is gone, or hang the test.
 - Prove a race fix with `looprail-dev test race --run <Test> --count 20 <pkg>`. One passing run proves nothing.
 
-Tests stay small and few. What costs time is what a test starts: each fake agent, runner or MCP server is the test binary started again. `looprail-dev test race` and CI's race step set `GORACE=atexit_sleep_ms=0`, since otherwise each such child that exits 0 sleeps a second before it exits.
+Tests stay small and few. What costs time is what a test starts: each fake agent, runner or MCP server is the test binary started again. `looprail-dev test race` and each of CI's race jobs set `GORACE=atexit_sleep_ms=0`, since otherwise each such child that exits 0 sleeps a second before it exits.
 
 - Test a rule with a unit test of the function that decides it. Keep an integration or end-to-end test only for what the whole path alone proves: that the parts are wired together, what a person sees, or a contract with a real tool. One such test per path is enough.
 - Group slow integration tests that check the same path into one test, a table of cases over one fixture, rather than a test each. A case that only changes the input to a decision belongs in that decision's unit test.
