@@ -1,0 +1,29 @@
+# The lint of the pages' TypeScript
+
+`../biome.json` lints every `.ts` file under `looprail/internal/front/`, wherever it lies, with the `biome` that `nix develop` provides. It leaves out `render/testdata/` and every git-ignored file. The compiled output is `.js`, which the config never reads. `render/tslint_test.go` runs it, as part of `looprail-dev check web`, and holds the same files to the rules biome has no rule for.
+
+## The rules
+
+| Rule | Enforced by |
+| --- | --- |
+| No `any`, unless a `// biome-ignore lint/suspicious/noExplicitAny: <why>` says why. Biome fails a suppression with no reason. | `noExplicitAny`, `noImplicitAnyLet` |
+| No unused code. | `noUnusedVariables`, `noUnusedImports`, `noUnusedFunctionParameters`, `noUnusedPrivateClassMembers`, `noUnusedLabels`, `noUnreachable` |
+| No floating promise: await, return or `void` it. | `noFloatingPromises`, `noMisusedPromises` |
+| No `// @ts-ignore`. | `noTsIgnore` |
+| No `// @ts-nocheck`. | The Go test: biome has no rule for it. |
+| A namespace is written with `namespace`, never `module`. | `useNamespaceKeyword` |
+| A `///` directive is only `/// <reference path="..." />`. tsconfig sets the types and the libs. | The Go test: biome has no rule for it. |
+| No suppression in a source but of an `any`. Every other exception goes in `biome.json`. | The Go test. |
+| No HTML sink fed with markup that is not static. | `html-sinks.grit` |
+
+Biome skips its type inference under a folder named `.cache` or `node_modules`, so a checkout there would pass a floating promise. The test's own cases run under the repo's git-ignored `.tmp/`, so a checkout in such a place fails them.
+
+## HTML sinks
+
+The pages build their HTML as strings, and a lint cannot tell an escaped string from an unescaped one once it sits in a variable. So `html-sinks.grit` holds the line at the sink: a script writes `innerHTML` or `outerHTML` (with `=` or `+=`), or calls `insertAdjacentHTML`, only with a string literal, or a template literal with no substitution. Every other value is an error.
+
+A script whose HTML is safe for a reason the lint cannot see is an exception: `biome.json` leaves its path out of the plugin's `includes`, and the list below says why. The exception covers the file, so add one only after you have read every sink in it.
+
+| Script | Why its HTML is safe |
+| --- | --- |
+| `web2/ts/page.ts`, and `ts/simple/page.ts` once it moves there | It swaps in the parts of the page as the server rendered them, with Go's `html/template`, which escapes every value. It builds no HTML itself. |

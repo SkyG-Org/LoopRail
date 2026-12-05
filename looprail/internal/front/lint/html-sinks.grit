@@ -1,0 +1,32 @@
+// No HTML sink fed with markup that is not static.
+//
+// The pages build their HTML as strings, so a lint rule cannot tell an
+// escaped string from an unescaped one once it sits in a variable. This
+// plugin holds the line at the sink instead: a script writes innerHTML or
+// outerHTML (= and +=), or calls insertAdjacentHTML, only with a string
+// literal or a template literal with no substitution, which no input can
+// reach. Every other value is an error.
+//
+// A script whose HTML is safe for a reason the lint cannot see is a stated
+// exception in ../biome.json: its path is left out of this plugin's
+// "includes", and lint/README.md says why. A source never suppresses this
+// rule itself (sourceRules in render/tslint_test.go).
+language js
+
+or {
+  `$el.innerHTML = $html`,
+  `$el.outerHTML = $html`,
+  `$el.innerHTML += $html`,
+  `$el.outerHTML += $html`,
+  `$el.insertAdjacentHTML($where, $html)`
+} where {
+  $html <: not or {
+    JsStringLiteralExpression(),
+    and { JsTemplateExpression(), not contains JsTemplateElement() }
+  },
+  register_diagnostic(
+    span = $html,
+    message = "HTML sink fed with markup that is not a static string: write it with DOM calls or textContent, or state the script as an exception in biome.json and lint/README.md.",
+    severity = "error"
+  )
+}
