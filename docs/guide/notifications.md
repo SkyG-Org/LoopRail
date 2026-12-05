@@ -45,7 +45,7 @@ A notify command reaches what the desktop does not: a run over SSH, in a contain
 
 1. `looprail run --notify-command <command>`, for one run. `--notify-command ''` runs none.
 2. `LOOPRAIL_NOTIFY_COMMAND`.
-3. `~/.looprail/notify/config.json`, which `looprail notify command set <command>` writes.
+3. `notify.command` in your [config file](configuration.md), `~/.looprail/config.toml`, which `looprail notify command set <command>` writes.
 
 ```sh
 looprail notify command set 'jq -r ".summary + \"\n\" + .body" | curl -s --data-binary @- https://ntfy.sh/my-topic'
@@ -85,8 +85,8 @@ The object's `version` is 1, and later versions only add fields. A field with no
 - The text of an event is data on stdin, never part of a command line, a variable or a shell string, however it is quoted.
 - With `looprail notify detail on`, the first line of a question or an error goes to the command, and leaves the machine when it posts to a chat or a phone. Detail is off by default.
 - The run's page and its token are never given to it.
-- The config file has every later run start a program. `looprail notify` writes it at mode 0600, in a folder at 0700. A file that is a symbolic link, is not a regular file, is owned by another user, or has any group or other permission bit is ignored whole: the default events, detail off and no command apply. `run`, `notify status`, `notify test` and `notify command show` warn on stderr, and the MCP server in its log, saying why and how to fix it.
-- `notify on`, `off`, `detail` and `command set` or `clear` replace such a file, or one that cannot be read, with one holding only the new setting, and warn on stderr that the settings it held are gone.
+- The config file has every later run start a program, so it must be yours alone, or managed and read-only, as [Who may read and write it](configuration.md#who-may-read-and-write-it) says. Any other file stops `run`, `mcp` and `notify` with exit 2 and the fix, and never falls back to the defaults.
+- An older `~/.looprail/notify/config.json` that is a symbolic link, another user's or open to others is never moved into the config file. It is ignored with a warning on stderr, and the MCP server says so in its log.
 
 ## Turning them off, or picking the events
 
@@ -95,7 +95,7 @@ The first of these that says anything decides:
 1. `looprail run --no-notify`, for one run.
 2. `looprail run --notify <events>`, for one run.
 3. `LOOPRAIL_NOTIFY`: the same list, or `off`, `0` or `false`. Set it in an agent's environment to keep the runs it starts quiet.
-4. `~/.looprail/notify/config.json`, which `looprail notify` writes. A file that exists and cannot be read keeps them off, and one others could have written is [ignored](#trust).
+4. `notify.enabled` and `notify.events` in your [config file](configuration.md), which `looprail notify` writes.
 5. The default events.
 
 `<events>` is comma-separated event keys and the groups `needs-input`, `error` and `done`, which name all their keys, with `default` for the default events and `all` for every one. It is read left to right from none, and `-key` takes a key or a group away; a list that starts with a `-key` starts from the default events. Such as `--notify needs-input,done`, `--notify -done.passed` or `--notify all,-step.passed`. An unknown key is exit 2, from `run`, `notify on` and a wrong `LOOPRAIL_NOTIFY` alike.
@@ -126,7 +126,7 @@ A run with nowhere to send them sends nothing, and its events, exit code and tim
 
 ## Setting them with looprail notify
 
-`looprail notify` writes `~/.looprail/notify/config.json` and says how notifications stand.
+`looprail notify` writes the notify keys of `~/.looprail/config.toml`, as [`looprail config set`](configuration.md#looprail-config) does, and says how notifications stand. A managed, read-only config file refuses every write with exit 2.
 
 | Command | Does |
 | ------- | ---- |

@@ -56,8 +56,9 @@ func (e environ) abs(path string) (string, error) {
 }
 
 // runsDir is the folder that holds the run folders: the one
-// LOOPRAIL_RUN_DIR names, else rundir.DefaultRunDir, against the working
-// directory.
+// LOOPRAIL_RUN_DIR names, else the config file's run.dir, else
+// rundir.DefaultRunDir, against the working directory.
 func (e environ) runsDir() string {
-	return rundir.SharedRunsDirIn(e.get(rundir.RunDirEnv), e.wd)
+	home, _ := e.home()
+	return rundir.SharedRunsDirIn(rundir.ConfiguredRunDir(e.get(rundir.RunDirEnv), home), e.wd)
 }

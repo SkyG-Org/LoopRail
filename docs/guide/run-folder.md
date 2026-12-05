@@ -6,7 +6,7 @@ This page covers what a run leaves on disk and the commands that read it: the ru
 
 `LOOPRAIL_RUN_DIR` names the folder that holds every run's folder.
 
-- Unset or empty, it is `.tmp/agents/looprail/runs`.
+- Unset or empty, `run.dir` in your [config file](configuration.md) names it, and with neither it is `.tmp/agents/looprail/runs`.
 - A relative value is relative to the working directory.
 - Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`. The hash also covers the working directory, with its symlinks resolved, so a project opened through a symlink and through its real path finds the same run folder.
 - A `looprail` [step](glossary.md#step)'s [looprail](glossary.md#looprail) gets its own run folder.

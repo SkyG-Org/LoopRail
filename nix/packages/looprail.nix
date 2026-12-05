@@ -13,5 +13,13 @@ p.buildGoModule.override { go = import ./go.nix { pkgs = p; }; } {
   # Static, so one binary runs on any Linux.
   env.CGO_ENABLED = "0";
   doCheck = false;
+  # The completion scripts, as looprail completion prints them.
+  nativeBuildInputs = [ p.installShellFiles ];
+  postInstall = ''
+    installShellCompletion --cmd looprail \
+      --bash <($out/bin/looprail completion bash) \
+      --zsh <($out/bin/looprail completion zsh) \
+      --fish <($out/bin/looprail completion fish)
+  '';
   meta.mainProgram = "looprail";
 }

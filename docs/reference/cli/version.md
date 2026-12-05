@@ -14,7 +14,7 @@ looprail version [flags]
 - A release's version is YYYY.M.D+\<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+\<short commit>.
 - An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.
 - `--check` asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask.
-- run at a terminal or with `--web`, doctor, install and mcp ask GitHub in the background at most once a day. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops that; `--check` still asks.
+- run at a terminal or with `--web`, doctor, install and mcp ask GitHub at most once a day. LOOPRAIL_UPDATE_CHECK=off, DO_NOT_TRACK=1 or update.check = false stops that; `--check` still asks.
 
 ## Arguments
 

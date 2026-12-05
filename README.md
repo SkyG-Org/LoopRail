@@ -93,6 +93,7 @@ accept = "clean"
 | [Starting a run from the list](docs/guide/list.md)    | `looprail list` at a terminal: the table of looprails, the run form in a row, and the overrides of one run            |
 | [Run control](docs/guide/run-control.md)              | Answering a failure or from another terminal, running unattended, changing a step for one run, the limits across runs and agent steps |
 | [Notifications](docs/guide/notifications.md)            | The notifications a run sends when it needs a person, fails or ends, to the desktop and to a notify command of your own, and how to turn them off |
+| [Configuration](docs/guide/configuration.md)          | Your own settings in `~/.looprail/config.toml`: which source wins, who may read and write it, `looprail config`, shell completion and the move of the older files |
 | [The `--web` server](docs/guide/web-server.md)        | The routes of the `--web` page's server, the replies and content its page sends and reads, and the page before the file loads |
 | [The looprail page](docs/guide/looprail-page.md)      | What `render` draws of a looprail, and what the live pages add: the Line, Setup and State views and the margin notes |
 | [The Nix dev shell](docs/guide/nix-shell.md)          | How `run` enters the shell `enable_nix` asks for, and the errors it prints when it cannot                            |

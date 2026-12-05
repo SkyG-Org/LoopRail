@@ -6,12 +6,15 @@ import (
 	"io"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 const telemetryUsage = "looprail telemetry <off|on|status|show>"
 
 // telemetryCmd turns telemetry off or on, or shows its state or its queue.
-// Run records nothing for it, so show prints the queue as it stands.
+// Its switch is telemetry.enabled of the config file, which it writes as
+// config set does. Run records nothing for it, so show prints the queue as
+// it stands.
 func telemetryCmd(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("telemetry", stderr)
 	pos, err := parseFlags(fs, args)
@@ -23,10 +26,19 @@ func telemetryCmd(args []string, stdout, stderr io.Writer) int {
 		sub = pos[0]
 	}
 	switch sub {
+	case "off", "on", "status", "show":
+	default:
+		fmt.Fprintf(stderr, "looprail: usage: %s\n", telemetryUsage)
+		return 2
+	}
+	if _, ok := processSettings(stderr); !ok {
+		return 2
+	}
+	switch sub {
 	case "off", "on":
 		if err := telemetry.SetEnabled(sub == "on"); err != nil {
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
-			return 1
+			printSettingsError(stderr, err)
+			return settingsExit(err)
 		}
 		st := telemetry.Status()
 		if sub == "on" && !st.On {
@@ -44,17 +56,15 @@ func telemetryCmd(args []string, stdout, stderr io.Writer) int {
 			id = "none yet"
 		}
 		fmt.Fprintf(stdout, "ID: %s\n", id)
-		return 0
-	case "show":
-		batch := telemetry.Batch()
-		if !bytes.HasSuffix(batch, []byte("\n")) {
-			batch = append(batch, '\n')
-		}
-		stdout.Write(batch)
+		fmt.Fprintf(stdout, "File: %s\n", userconfig.ShownPath)
 		return 0
 	}
-	fmt.Fprintf(stderr, "looprail: usage: %s\n", telemetryUsage)
-	return 2
+	batch := telemetry.Batch()
+	if !bytes.HasSuffix(batch, []byte("\n")) {
+		batch = append(batch, '\n')
+	}
+	stdout.Write(batch)
+	return 0
 }
 
 func stateLine(st telemetry.State) string {
@@ -76,7 +86,7 @@ func switchText(sw telemetry.Switch) string {
 	case telemetry.SwitchDoNotTrack:
 		return telemetry.EnvDoNotTrack + " turns it off"
 	case telemetry.SwitchConfig:
-		return "looprail telemetry off turned it off, in ~/.looprail/telemetry/config.json"
+		return "telemetry.enabled = false in " + userconfig.ShownPath + " turns it off, as looprail telemetry off writes it"
 	case telemetry.SwitchDisabledVersion:
 		return "the collector turned it off for this version"
 	case telemetry.SwitchNoHome:

@@ -12,12 +12,15 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // The environment variables the check reads.
@@ -234,7 +237,8 @@ func (c *client) getVersion() string {
 // enabled is the cache's folder and the address to ask, and false when a
 // switch turns the background check off.
 func (c *client) enabled() (dir, endpoint string, ok bool) {
-	if !Release(c.getVersion()) || envOff(os.Getenv(EnvCheck)) {
+	env := os.Getenv(EnvCheck)
+	if !Release(c.getVersion()) || envOff(env) {
 		return "", "", false
 	}
 	if v := strings.ToLower(strings.TrimSpace(os.Getenv(EnvDoNotTrack))); v == "1" || v == "true" {
@@ -243,6 +247,17 @@ func (c *client) enabled() (dir, endpoint string, ok bool) {
 	dir, err := c.dir()
 	if err != nil {
 		return "", "", false
+	}
+	if on, set := userconfig.ParseBool(env); !set || !on {
+		// The config file's update.check, under the variable; one that
+		// cannot be used keeps the check off.
+		f, err := userconfig.Load(filepath.Dir(filepath.Dir(dir)))
+		if err != nil {
+			return "", "", false
+		}
+		if check, ok := f.Bool("update.check"); ok && !check {
+			return "", "", false
+		}
 	}
 	endpoint = os.Getenv(EnvURL)
 	if endpoint == "" {

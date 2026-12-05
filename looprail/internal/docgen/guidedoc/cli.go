@@ -43,8 +43,10 @@ var seeAlso = map[string][]link{
 	"mcp":                {{"From an agent", "../../guide/running.md#from-an-agent"}, {"The MCP server", "../mcp/README.md"}},
 	"statusline":         {{"Claude Code", "../../guide/looprail-install.md#claude-code"}},
 	"hook post-tool-use": {{"Claude Code", "../../guide/looprail-install.md#claude-code"}},
-	"telemetry":          {{"Telemetry", "../telemetry.md"}},
-	"notify":             {{"Notifications", "../../guide/notifications.md"}},
+	"config":             {{"Configuration", "../../guide/configuration.md"}},
+	"completion":         {{"Shell completion", "../../guide/configuration.md#shell-completion"}},
+	"telemetry":          {{"Telemetry", "../telemetry.md"}, {"Configuration", "../../guide/configuration.md"}},
+	"notify":             {{"Notifications", "../../guide/notifications.md"}, {"Configuration", "../../guide/configuration.md"}},
 	"version":            {{"Stable releases", "../../guide/looprail-install.md#stable-releases"}},
 }
 

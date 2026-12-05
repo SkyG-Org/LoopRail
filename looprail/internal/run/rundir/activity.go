@@ -11,6 +11,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // Question is a question a run asked and nobody has answered yet: its id
@@ -200,10 +201,23 @@ func RunsDir(project string) string {
 	return filepath.Join(Base(project), "runs")
 }
 
-// SharedRunsDir is the absolute folder RunDirEnv names, resolved against the
-// working directory, or DefaultRunDir when it is unset or empty.
+// SharedRunsDir is the absolute folder RunDirEnv names, else the config
+// file's run.dir, resolved against the working directory, or DefaultRunDir
+// when neither names one.
 func SharedRunsDir() string {
-	return SharedRunsDirIn(os.Getenv(RunDirEnv), "")
+	home, _ := os.UserHomeDir()
+	return SharedRunsDirIn(ConfiguredRunDir(os.Getenv(RunDirEnv), home), "")
+}
+
+// ConfiguredRunDir is the runs folder RunDirEnv's value env names, else the
+// one home's config file names, or "" for neither. A config file that
+// cannot be used names none here: the commands that load settings stop on
+// it themselves.
+func ConfiguredRunDir(env, home string) string {
+	if env != "" {
+		return env
+	}
+	return userconfig.RunDir(home)
 }
 
 // SharedRunsDirIn is SharedRunsDir for the RunDirEnv value env and the

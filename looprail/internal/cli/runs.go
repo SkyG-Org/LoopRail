@@ -15,6 +15,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 type runInfo struct {
@@ -258,6 +259,13 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	}
 	if stopWithParent > 0 && !*std {
 		fmt.Fprintln(stderr, "looprail: --stop-with-parent goes with --std")
+		return 2
+	}
+	// The run command loads the settings; a config file it would stop on
+	// stops the resume before it picks a run.
+	home, _ := os.UserHomeDir()
+	if _, err := userconfig.Load(home); err != nil {
+		printSettingsError(stderr, err)
 		return 2
 	}
 	project, err := filepath.Abs(*dir)

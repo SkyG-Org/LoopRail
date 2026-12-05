@@ -56,6 +56,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
 | `looprail/internal/update` | The update check: whether a newer release is out, its switches, its cache and the notice. [Installing looprail](../guide/looprail-install.md#knowing-a-newer-release-is-out) says what a person sees. |
 | `looprail/internal/notify` | The notifier of a run: its settings, the classifier of `--std` events, the rate-limited dispatcher and its sinks: D-Bus on Linux, and the notify command. It imports `front/events` and nothing under `internal/run/`. [Notifications](../guide/notifications.md) says what a person sees. |
+| `looprail/internal/userconfig` | A person's own settings in `~/.looprail/config.toml`: the schema, loading each value with its source, the owner and mode check, the move of the older files, and locked atomic writes. Every feature reads its settings through it. [Configuration](../guide/configuration.md) says what a person sees. |
 | `looprail/internal/browser` | Opening a page in the person's browser, for `render`, `run --web` and the notifier's click. |
 | `looprail/internal/front/icons` | The run's status icons, which the live page's tab and the notifier show. |
 | `looprail/internal/scripting` | The Starlark engine the operator's scripts run in: validation, and in-process runs under limits, with only the language's built-ins. A copy of `safeg/scripting` from safety-harness that may diverge from it. |
@@ -96,6 +97,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
 - After adding or renaming a mode or flag, update the completions in `nix/dev/completions/` and the `looprail-dev` skill.
+- Those completions are `looprail-dev`'s. `looprail`'s own come from `looprail completion bash|zsh|fish` in `internal/cli/completion.go`, which ask the binary for the setting keys, and the flake's package installs them.
 
 ## Code style
 
@@ -250,6 +252,7 @@ Update the matching doc in the same change.
 | What a run shows or how it is answered | [Running a looprail](../guide/running.md) for the ways to run one and what each shows. [Run control](../guide/run-control.md) for answering a failure, changing a step for one run with `--set`, the limits across runs and agent steps during a run |
 | The run folder, checkpoints, `runs` or `status` | [The run folder](../guide/run-folder.md) |
 | Install or upgrade | [Installing looprail](../guide/looprail-install.md) |
+| A setting of `~/.looprail/config.toml`: its key, default, source order or who may write the file | [Configuration](../guide/configuration.md), and the key in `internal/userconfig/schema.go` |
 | A harness or provider looprail knows | [Setting up agents](../guide/agent-setup.md) |
 | A telemetry event, field, switch, file or env var | [Telemetry](../reference/telemetry.md), from the sources under [Generated files](#generated-files): an event or field is its struct's `desc` tag, and the rest is the page's template. |
 | A check or a contract test | [Repository checks](checks.md) |

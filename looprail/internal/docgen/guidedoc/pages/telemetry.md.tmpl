@@ -14,7 +14,7 @@ The switches are checked in this order, and the first that holds turns telemetry
 | `LOOPRAIL_TELEMETRY` | It is `off`, `0` or `false`, in any case. | `LOOPRAIL_TELEMETRY` |
 | `DO_NOT_TRACK` | It is `1` or `true`, the [consoledonottrack.com](https://consoledonottrack.com) convention. | `DO_NOT_TRACK` |
 | No home | There is no home folder to keep the [files](#its-files) in. | `home` |
-| `looprail telemetry off` | `config.json` says so, or cannot be read. `looprail telemetry on` clears it. | `config` |
+| `telemetry.enabled = false` | Your [config file](../guide/configuration.md), `~/.looprail/config.toml`, says so, as `looprail telemetry off` writes it, or the file cannot be used. An older `config.json` holding `off` not yet moved into it counts too. | `config` |
 | The collector | The collector answered `{"disable":true}` to this version. | `disabled_version` |
 | A test binary | The process is a Go test binary and `LOOPRAIL_TELEMETRY_URL` is unset. | `test_binary` |
 
@@ -24,9 +24,9 @@ When none holds, telemetry is on and `status` says `default`. No other value of 
 
 | Call | Prints |
 | ---- | ------ |
-| `looprail telemetry status` | Whether telemetry is on, the switch that decided it and what that means, and the install's ID, or `none yet`. |
+| `looprail telemetry status` | Whether telemetry is on, the switch that decided it and what that means, the install's ID, or `none yet`, and the config file. |
 | `looprail telemetry show` | The queued events, exactly as the next batch would send them. It prints them even while telemetry is off. |
-| `looprail telemetry off`, `on` | The state after it set the switch. |
+| `looprail telemetry off`, `on` | The state after it set `telemetry.enabled` in the config file, as `looprail config set` does. A config file that cannot be used, or a managed one, stops it with exit 2. |
 
 `telemetry`, `hook` and `statusline` record nothing and start no sender, so `show` never changes the queue it prints. Claude Code runs `hook` and `statusline` every few seconds. Each command's exit codes are on its page, under [Command line](cli/README.md).
 
@@ -87,13 +87,13 @@ Telemetry keeps its files in `~/.looprail/telemetry/`, a folder only you can rea
 | File | Holds |
 | ---- | ----- |
 | `id` | The install's ID, made with the first event. Delete it to get a new one. |
-| `config.json` | `off` from `looprail telemetry off`, `disabled_version` from the collector, and `notice_shown`. |
+| `config.json` | Telemetry's state: `disabled_version` from the collector and `notice_shown`. `off` is a copy of `telemetry.enabled` kept for an older looprail, and `migrated` says the config file holds it. |
 | `queue.jsonl` | The events not sent yet, one JSON object per line, oldest first. It is capped at 256 KB and 2000 lines, and the oldest go first. |
 | `queue.<pid>.sending` | The batch a process is sending. Another process puts one older than five minutes back in the queue. |
 | `lock` | The lock a process holds while it changes the queue. An event that waits more than 250 ms for it is dropped. |
 
 - The queue and the `.sending` files are deleted once nobody has touched them for 30 days, and an event older than 30 days is never sent.
-- `id` and `config.json` are never deleted, so `looprail telemetry off` stays off.
+- `id` and `config.json` are never deleted, so the notice never shows again and an older looprail stays off.
 - An event that cannot be written, because the home is read-only or full, is dropped.
 
 ## The network

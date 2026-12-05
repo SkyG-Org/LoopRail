@@ -66,12 +66,16 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	cfg, ok := loadSettings(home, stderr)
+	if !ok {
+		return 2
+	}
 	scope := project
 	if *global {
 		scope = home
 	}
 	update.Start()
-	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: kinds, SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
+	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
 	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: *global, Supervisor: sup, CLI: cliSchema, Log: stderr, UpdateNotice: mcpUpdateNotice})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 	telemetry.Flush()

@@ -70,6 +70,9 @@ type runOptions struct {
 	// --notify-command, LOOPRAIL_NOTIFY, LOOPRAIL_NOTIFY_COMMAND and the
 	// notifier's config file.
 	notify notify.Resolved
+	// notifyFlags are --notify, --no-notify and --notify-command, which
+	// applySettings resolves over the config file into notify.
+	notifyFlags notify.Flags
 	// stopWithParent is --stop-with-parent: with --std, the run stops when the
 	// process that started run --std goes away or stdin ends, and is killed
 	// if it has not stopped this long after. 0, without the flag, leaves it
@@ -151,10 +154,10 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
 	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts never asks, even with it")
 	fs.Var((*graceFlag)(&opts.stopWithParent), "stop-with-parent", "with --std, stop the run, as interrupted, when the process that started looprail goes away or stdin ends; kill it if it has not stopped `grace` after: "+defaultGrace.String()+" for the flag alone, or a grace above 0 after =, such as =30s")
-	var notifyFlags notify.Flags
+	notifyFlags := &opts.notifyFlags
 	fs.BoolVar(&notifyFlags.Off, "no-notify", false, "send no notification for this run, to the desktop or the notify command")
-	fs.Var((*notifyList)(&notifyFlags), "notify", "`events` the notifications this run sends, to the desktop and the notify command: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")
-	fs.Var((*notifyCommand)(&notifyFlags), "notify-command", "`command` the command to run with sh -c for each notification, with the event as one JSON object on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and looprail notify command set, and an empty one runs none")
+	fs.Var((*notifyList)(notifyFlags), "notify", "`events` the notifications this run sends, to the desktop and the notify command: event keys and the groups needs-input, error and done, comma-separated, with default, all and -key")
+	fs.Var((*notifyCommand)(notifyFlags), "notify-command", "`command` the command to run with sh -c for each notification, with the event as one JSON object on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and looprail notify command set, and an empty one runs none")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	var cont, fresh bool
 	fs.BoolVar(&cont, "continue", false, "continue from the run folder's checkpoint")
@@ -192,7 +195,10 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 	if err := offerMigrateConflict(opts, cont); err != nil {
 		return opts, err
 	}
-	if opts.notify, err = notify.Resolve(notifyFlags); err != nil {
+	// Resolved here with no config file, so a bad --notify or
+	// LOOPRAIL_NOTIFY is a flag error; applySettings resolves it again over
+	// the file.
+	if opts.notify, err = notify.Resolve(opts.notifyFlags, nil, notify.File{}); err != nil {
 		return opts, err
 	}
 	switch {
@@ -359,6 +365,16 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return 2
 	}
 	opts.viaMCP = viaMCP
+	cfg, ok := processSettings(stderr)
+	if !ok {
+		recordError(telemetry.ClassInvalidInvocation, whereRun)
+		return 2
+	}
+	if err := opts.applySettings(cfg); err != nil {
+		recordError(telemetry.ClassInvalidInvocation, whereRun)
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
 	if err := resolveName(&opts, stdin, stdout); err != nil {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
@@ -379,7 +395,6 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	// LOOPRAIL_VIA survives the Nix shell's re-execution, and stops here, in
 	// the process that runs the steps, so no step inherits it.
 	os.Unsetenv(telemetry.EnvVia)
-	warnNotifyConfig(opts.notify, stderr)
 	warnNoBus(opts, stderr)
 	return runMode(ctx, opts, stdin, stdout, stderr, webHooks{})
 }
