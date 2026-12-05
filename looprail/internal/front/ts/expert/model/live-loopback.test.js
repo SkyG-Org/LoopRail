@@ -1,9 +1,9 @@
-// Tests of assets/js/live-loopback.js, run by TestPageModulesInNode with
-// node --test: how the Line view names an item and words a loop back.
+// Tests of live-loopback.ts: how the Line view names an item and words a
+// loop back.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { named, short, cap, times, path, WIDE } = require('../assets/js/live-loopback.js');
+const { named, short, cap, times, more, path, WIDE } = require('../../load.js').load('expert/model/live-loopback').loopback;
 
 test('an item is named by its title, short, even when the run cut its value short', () => {
   const cut = '{"base":"origin/main","merge_main":"Follow-ups for #863: JSON Schema for the --std protocol, generated from the Go types","remote":"origin/main","task":"# Follow-ups for #863: JSON Schema\\n\\n## Summary\\n\\nThe revi…';
@@ -69,6 +69,7 @@ test('the cap reads max N, no cap or cap not reported, never max undefined', () 
 test('a count says when earlier runs are no longer kept', () => {
   assert.equal(times(1, false), '×1');
   assert.equal(times(3, true), '×3+');
+  assert.equal(more(3), 'At least 3: the earlier runs are no longer kept.');
 });
 
 test('a path leaves out a label equal to the one before', () => {
