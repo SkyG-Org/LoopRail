@@ -122,8 +122,14 @@ func (p *requestsPane) migrateKey(k tea.KeyMsg, r *runmodel.Request, st *State) 
 }
 
 // diffKey scrolls the diff, moves to the next or previous of files, and
-// goes back to the offer with Esc.
+// goes back to the offer with Esc. An offer with no files, as one that
+// replaced the offer the diff was of, has no diff to show: the offer comes
+// back.
 func (s *migrateState) diffKey(k tea.KeyMsg, files int) {
+	if files <= 0 {
+		s.diff = -1
+		return
+	}
 	if s.diffScroll.key(k) {
 		return
 	}
@@ -164,32 +170,28 @@ func (s *scroll) offer(lines []string, height int) []string {
 	return append(append(shown, faint.Render(where)), choices)
 }
 
-// offerBody is the whole offer, the choices on its last line.
+// offerBody is the whole offer, the choices on its last line, each line
+// wrapped to width so a long path shows whole.
 func offerBody(m *events.Migrate, width int) []string {
-	lines := []string{
-		fmt.Sprintf("%s is spec %s; this looprail reads %s.", m.File, m.From, majorOf(m.To)),
-		faint.Render("Nothing runs until you answer. Updating writes spec " + m.To + " to each file the run loads:"),
-		"",
-	}
+	lines := wrapIndented(fmt.Sprintf("%s is spec %s; this looprail reads %s.", m.File, m.From, majorOf(m.To)), "", width)
+	lines = append(lines, wrapIndented(faint.Render("Nothing runs until you answer. Updating writes spec "+m.To+" to each file the run loads:"), "", width)...)
+	lines = append(lines, "")
 	w := 0
 	for _, f := range m.Files {
 		w = max(w, len([]rune(f.Path)))
 	}
 	for _, f := range m.Files {
-		lines = append(lines, "  "+labelStyle.Render(padTo(f.Path, w))+"  "+f.Counts()+"  "+faint.Render(runBy(f)))
+		lines = append(lines, wrapIndented(labelStyle.Render(padTo(f.Path, w))+"  "+f.Counts()+"  "+faint.Render(runBy(f)), "  ", width)...)
 		if notes := fileNotes(f); len(notes) > 0 {
-			lines = append(lines, "    "+faint.Render(strings.Join(notes, " · ")))
+			lines = append(lines, wrapIndented(faint.Render(strings.Join(notes, " · ")), "    ", width)...)
 		}
 		if !f.Writable {
-			lines = append(lines, errStyle.Render("    ! "+f.Path+" cannot be written"))
+			lines = append(lines, wrapIndented(errStyle.Render("! "+f.Path+" cannot be written"), "    ", width)...)
 		}
 		if len(f.Places) > 0 {
 			lines = append(lines, "    "+askStyle.Render("left by hand:"))
-			wrap := lipgloss.NewStyle().Width(max(width-6, 20))
 			for _, pl := range f.Places {
-				for _, l := range strings.Split(wrap.Render(placeText(pl)), "\n") {
-					lines = append(lines, "      "+strings.TrimRight(l, " "))
-				}
+				lines = append(lines, wrapIndented(placeText(pl), "      ", width)...)
 			}
 		}
 	}
@@ -198,6 +200,16 @@ func offerBody(m *events.Migrate, width int) []string {
 		keys = append(keys, choiceMark.Render("["+a.Key+"]")+" "+labelStyle.Render(a.Label))
 	}
 	return append(lines, "", strings.Join(keys, "   "))
+}
+
+// wrapIndented is text wrapped to what width leaves after indent, but to
+// no fewer than 20 columns, each line after indent.
+func wrapIndented(text, indent string, width int) []string {
+	lines := strings.Split(wrap(text, max(width-len(indent), 20)), "\n")
+	for i, l := range lines {
+		lines[i] = indent + strings.TrimRight(l, " ")
+	}
+	return lines
 }
 
 // majorOf is a spec version's major, as 1.x.
@@ -302,7 +314,10 @@ func (p *requestsPane) migrateHints(r *runmodel.Request) []string {
 func offerFiles(m *events.Migrate) string {
 	files := m.File
 	if n := len(m.Files) - 1; n > 0 {
-		files += fmt.Sprintf(" and %d more file%s", n, map[bool]string{true: "s", false: ""}[n > 1])
+		files += fmt.Sprintf(" and %d more file", n)
+		if n > 1 {
+			files += "s"
+		}
 	}
 	return files + " from spec " + m.From + " to " + m.To
 }

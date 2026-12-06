@@ -79,7 +79,7 @@ func End(out io.Writer, run *runmodel.Run, exit int, color bool) {
 		b.WriteString("\n" + strings.Join(lines, "\n") + "\n")
 	}
 	if r := run.Request(runmodel.KindMigrate); r != nil && r.Migrate != nil {
-		b.WriteString(endOffer(r.Migrate, paint))
+		b.WriteString(endOffer(r.Migrate, exit, paint))
 	}
 	for _, e := range run.Errors {
 		b.WriteString(paint(term.Red, "looprail: "+runError(e)) + "\n")
@@ -130,12 +130,21 @@ func endSteps(run *runmodel.Run, paint func(code, text string) string) []string 
 	return out
 }
 
+// cancelledExit is the exit code of a run a person cancelled at the offer
+// to update the files, or at the confirmation: runner.CancelledExit.
+const cancelledExit = 130
+
 // endOffer says the run ended at the offer to update the files: cancelled,
-// with nothing written, or stopped with steps left by hand, each place
-// named with its step of the guide.
-func endOffer(m *events.Migrate, paint func(code, text string) string) string {
+// with nothing written, stopped with steps left by hand, each place named
+// with its step of the guide, or ended another way before the update was
+// confirmed. The event keeps no reply, so only a cancel's exit says that
+// nothing was written. exit is the runner's exit code.
+func endOffer(m *events.Migrate, exit int, paint func(code, text string) string) string {
 	if !m.ByHand() {
-		return "\n" + paint(term.Yellow, "looprail: the offer to update "+offerFiles(m)+" was cancelled: nothing was written and no step ran") + "\n"
+		if exit == cancelledExit {
+			return "\n" + paint(term.Yellow, "looprail: the offer to update "+offerFiles(m)+" was cancelled: nothing was written and no step ran") + "\n"
+		}
+		return "\n" + paint(term.Yellow, "looprail: the run ended at the offer to update "+offerFiles(m)+" before the update was confirmed; check the files") + "\n"
 	}
 	var b strings.Builder
 	b.WriteString("\n" + paint(term.Yellow, "looprail: the run ended at the offer to update "+offerFiles(m)+": no step ran, and these places are left by hand:") + "\n")
