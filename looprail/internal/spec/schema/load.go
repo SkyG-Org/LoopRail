@@ -65,7 +65,6 @@ var banned = map[string]string{
 	"format":  whyContent, "contentEncoding": whyContent, "contentMediaType": whyContent, "contentSchema": whyContent,
 }
 
-// Keywords by what they hold.
 var (
 	// lengths hold a whole number of 0 or more.
 	lengths = []string{"minLength", "maxLength", "minItems", "maxItems", "minContains", "maxContains", "minProperties", "maxProperties"}
@@ -394,7 +393,6 @@ func validBound(k string, v any) bool {
 	return ok
 }
 
-// compare orders two numbers, whole ones exactly.
 func compare(a, b any) int {
 	ai, aok := a.(int64)
 	bi, bok := b.(int64)
@@ -430,7 +428,6 @@ func format(v any) string {
 	return strconv.FormatFloat(f, 'g', -1, 64)
 }
 
-// number reads a number a decoder gives.
 func number(v any) (float64, bool) {
 	switch t := v.(type) {
 	case int:
@@ -466,7 +463,6 @@ func stringSet(v any) bool {
 	return true
 }
 
-// hasNull reports a null anywhere in a value.
 func hasNull(v any) bool {
 	switch t := v.(type) {
 	case nil:
