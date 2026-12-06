@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
@@ -121,11 +122,13 @@ func TestUpdateAndCancelSendTheMigrateReply(t *testing.T) {
 func TestARunThatEndsAtTheOfferSaysSo(t *testing.T) {
 	migrated := `{"event":"migrated","file":"ship.toml","to_version":"1.0.0","files":[{"path":"ship.toml","by_hand":1}],"by_hand":1}`
 	for _, tc := range []struct {
-		events []string
-		want   string
+		events      []string
+		exit        int
+		want, never string
 	}{
-		{[]string{offerEvent}, "the offer to update ship.toml and 1 more file from spec 0.10.0 to 1.0.0 was cancelled"},
-		{[]string{byHandEvent, migrated}, "ship.toml: line 12, agents.reviewer.llm[0].provider: Replace an llm row"},
+		{[]string{offerEvent}, 130, "the offer to update ship.toml and 1 more file from spec 0.10.0 to 1.0.0 was cancelled: nothing was written", "check the files"},
+		{[]string{offerEvent}, 2, "the run ended at the offer to update ship.toml and 1 more file from spec 0.10.0 to 1.0.0 before the update was confirmed; check the files", "nothing was written"},
+		{[]string{byHandEvent, migrated}, 2, "ship.toml: line 12, agents.reviewer.llm[0].provider: Replace an llm row", "nothing was written"},
 	} {
 		want := tc.want
 		dir := t.TempDir()
@@ -133,7 +136,7 @@ func TestARunThatEndsAtTheOfferSaysSo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, l := range append(append([]string{starting}, tc.events...), `{"event":"done","exit":2}`) {
+		for _, l := range append(append([]string{starting}, tc.events...), fmt.Sprintf(`{"event":"done","exit":%d}`, tc.exit)) {
 			if err := w.Write([]byte(l)); err != nil {
 				t.Fatal(err)
 			}
@@ -144,9 +147,12 @@ func TestARunThatEndsAtTheOfferSaysSo(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out bytes.Buffer
-		End(&out, run, 2, false)
+		End(&out, run, tc.exit, false)
 		if !strings.Contains(out.String(), want) {
-			t.Errorf("the end shows no %q:\n%s", want, out.String())
+			t.Errorf("exit %d: the end shows no %q:\n%s", tc.exit, want, out.String())
+		}
+		if strings.Contains(out.String(), tc.never) {
+			t.Errorf("exit %d: the end says %q:\n%s", tc.exit, tc.never, out.String())
 		}
 	}
 	var out bytes.Buffer
@@ -155,5 +161,47 @@ func TestARunThatEndsAtTheOfferSaysSo(t *testing.T) {
 	p.Changed(d.a.st.Run, d.a.st.Change)
 	if want := "run  offers to update ship.toml and 1 more file from spec 0.10.0 to 1.0.0: 20 automatic, 0 by hand"; !strings.Contains(out.String(), want) {
 		t.Errorf("the printer wrote no %q:\n%s", want, out.String())
+	}
+	two := &events.Migrate{File: "a.toml", From: "0.10.0", To: "1.0.0", Files: []events.MigrateFile{{Path: "a.toml"}, {Path: "b.toml"}, {Path: "c.toml"}}}
+	if got, want := offerFiles(two), "a.toml and 2 more files from spec 0.10.0 to 1.0.0"; got != want {
+		t.Errorf("the offer names %q, want %q", got, want)
+	}
+}
+
+// An offer replaced by one with no files while a diff shows has no file to
+// move to: the keys that move between files go back to the offer.
+func TestAnOfferWithNoFilesMovesToNoDiff(t *testing.T) {
+	for _, key := range []string{">", "<", "tab", "shift+tab", "left", "right"} {
+		d := drive(t, 120, starting, offerEvent)
+		d.after(time.Second)
+		d.press("d")
+		d.feed(`{"event":"migrate","file":"ship.toml","from_version":"0.10.0","to_version":"1.0.0","files":[]}`)
+		d.press(key)
+		if screen := d.screen(); strings.Contains(screen, "Diff ") || !strings.Contains(screen, "[c] cancel") {
+			t.Errorf("%s does not go back to the offer:\n%s", key, screen)
+		}
+	}
+}
+
+// On a narrow screen a long path wraps onto the lines below, in the first
+// line of the offer and in its file's line, instead of being cut.
+func TestALongPathInTheOfferWraps(t *testing.T) {
+	long := "looprails/a/rather/deeply/nested/folder/of/the/repository/ship.toml"
+	m := &events.Migrate{File: long, From: "0.10.0", To: "1.0.0", Files: []events.MigrateFile{{Path: long, Automatic: 3, Writable: true}}}
+	body := offerBody(m, 40)
+	var lines []string
+	for _, l := range body[:len(body)-1] { // the last line is the choices
+		l = plain(l)
+		if n := len([]rune(l)); n > 40 {
+			t.Errorf("a line is %d wide, past 40: %q", n, l)
+		}
+		lines = append(lines, strings.TrimSpace(l))
+	}
+	// Where a line breaks drops its space, so the lines are read without any.
+	joined := strings.ReplaceAll(strings.Join(lines, ""), " ", "")
+	for _, want := range []string{long + "isspec0.10.0", long + "3automatic"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("the offer shows no whole %q:\n%s", want, strings.Join(lines, "\n"))
+		}
 	}
 }
