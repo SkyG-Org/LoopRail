@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -361,9 +362,7 @@ func TestRunWithNixOnRefusesAPipedSetFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-wrote; err != nil {
-		t.Fatal(err)
-	}
+	awaitPipeWriter(t, wrote)
 	if code != 2 || !strings.Contains(stderr, errNixSetFile(pipe).Error()) {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
@@ -557,9 +556,7 @@ func TestRunReadsAPipedLooprailOnce(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d; stderr: %s", code, stderr.String())
 	}
-	if err := <-wrote; err != nil {
-		t.Fatal(err)
-	}
+	awaitPipeWriter(t, wrote)
 	if !f.marked() {
 		t.Error("the step did not run")
 	}
@@ -624,5 +621,20 @@ run = ["printenv DBUS_SESSION_BUS_ADDRESS > `+bus+`"]
 	got, err := os.ReadFile(bus)
 	if err != nil || strings.TrimSpace(string(got)) != addr {
 		t.Errorf("inside the shell DBUS_SESSION_BUS_ADDRESS is %q, %v; want %q", got, err, addr)
+	}
+}
+
+// awaitPipeWriter waits for the goroutine that writes a FIFO to say how it
+// ended, and fails the test if it does not within a time bound: a writer
+// blocks until something opens the FIFO and reads it all.
+func awaitPipeWriter(t *testing.T, wrote <-chan error) {
+	t.Helper()
+	select {
+	case err := <-wrote:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the FIFO writer did not finish within 30s: nothing read the pipe to its end")
 	}
 }

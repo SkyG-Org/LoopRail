@@ -43,7 +43,7 @@ looprail run [flags] [looprail] [inputs-json]
 | `--offer-migrate` | none | With `--std`, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts never asks, even with it. | Not with `--migrate`, `--yes`, `--unattended` or `--continue`. Needs `--std`. |
 | `--redo` | `step` | With `--continue`, run step and everything downstream of it again. | Repeatable. Needs `--continue`. |
 | `--set` | `step\|*\|@agent key=V,...` | Set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use, or a decision model's llm, the row to pin. | Repeatable. |
-| `--set-file` | `path` | Read `--sets` from a JSON file, {"step": ["key=V,...", ...]}, so a secret env value stays out of the arguments. | Repeatable. |
+| `--set-file` | `path` | Read `--sets` from a JSON file, {"step": ["key=V,...", ...]}, so a secret env value stays out of the arguments; a regular file its group or other users can read gets a warning. | Repeatable. |
 | `--std` | none | Write events to stdout and read answers from stdin, as JSON lines. | Not with `--web`, `--web2`, `--tui` or `--detach`. |
 | `--stop-with-parent` | none, or `=grace` in the flag | With `--std`, stop the run, as interrupted, when the process that started looprail goes away or stdin ends; kill it if it has not stopped grace after: 10s for the flag alone, or a grace above 0 after =, such as =30s. | Needs `--std`. |
 | `--tui` | none | Follow and answer the run in the terminal UI, without asking for a mode. | Not with `--web`, `--web2`, `--std` or `--detach`. |

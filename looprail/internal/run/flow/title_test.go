@@ -146,3 +146,64 @@ headers = { Authorization = "Bearer {{ env.FLOW_TITLE_TOKEN }}" }
 		t.Errorf("title.txt %q, %v", kept, err)
 	}
 }
+
+// A title on an ended run whose looprail is gone or no longer loads is
+// refused, since the secrets of the file cannot be hidden in it, and the
+// run folder keeps what it had.
+func TestATitleOnAnEndedRunWhoseLooprailNoLongerLoadsIsRefused(t *testing.T) {
+	for name, text := range map[string]string{"gone": "", "broken": "[metadata\n"} {
+		t.Run(name, func(t *testing.T) {
+			work, dir := t.TempDir(), t.TempDir()
+			if text != "" {
+				if err := os.WriteFile(filepath.Join(work, "w.toml"), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rec, err := rundir.Open(dir, rundir.State{Looprail: "w", File: "w.toml", Project: work}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec.Finish(0, rundir.EndPassed)
+			before, err := os.ReadFile(filepath.Join(dir, rundir.StateFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := TitleEnded(dir, "Ship it"); err == nil || !strings.Contains(err.Error(), "no longer loads") {
+				t.Errorf("TitleEnded: %v", err)
+			}
+			after, err := os.ReadFile(filepath.Join(dir, rundir.StateFile))
+			if err != nil || string(after) != string(before) {
+				t.Errorf("state.json changed, %v:\n%s", err, after)
+			}
+			if _, err := os.Stat(filepath.Join(dir, rundir.TitleFile)); !os.IsNotExist(err) {
+				t.Errorf("title.txt: %v", err)
+			}
+		})
+	}
+}
+
+// The run's record keeps the @<agent> sets it was given, for ask and
+// reflect once it ended, and no step's set, whose env may hold a secret.
+func TestTheRecordKeepsOnlyTheAgentSets(t *testing.T) {
+	r := newOpRun(t)
+	f := r.file("\n[[step.ci]]\nkind = \"shell\"\ndescription = \"Passes.\"\nrun = [\"true\"]\n")
+	model := "big"
+	sets := spec.Sets{"@ops": {Model: &model}, "code": {Env: map[string]string{"TOKEN": "SECRET-VALUE"}}}
+	if code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Sets: sets, Dir: r.dir, Mode: Fresh, Front: newPersonFront(), Output: io.Discard}); err != nil || code != 0 {
+		t.Fatalf("exit %d, %v", code, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(r.dir, rundir.StateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "SECRET-VALUE") {
+		t.Errorf("state.json holds a step's env value:\n%s", raw)
+	}
+	st, err := rundir.Read(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Sets) != 1 || st.Sets["@ops"].Model == nil || *st.Sets["@ops"].Model != model {
+		t.Errorf("the record's sets %+v", st.Sets)
+	}
+}

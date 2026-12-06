@@ -81,6 +81,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](../LRPS/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones, and looprail writes no `env.*` value into the run folder.
+- The run folder's `state.json` keeps the run's `--set @<agent>` sets as given, so `ask` and `reflect` on the ended run use the same agents. A secret put in a `command=` or `config.*` value is kept there too.
 
 ### Keeping a secret out of the arguments
 
@@ -93,6 +94,7 @@ Any user of the machine can read a process's arguments, so a token in `--set <st
 - `run`, `doctor` and `validate` all take it, and it may be repeated.
 - The file's sets apply where the flag stands among the `--set`s, a later one winning.
 - Write the file readable only by you, or pass a pipe such as `--set-file /dev/fd/3`. Stdin is not taken, as it may carry the looprail or the answers.
+- A regular file its group or other users can read gets a warning on stderr that names it and says to run `chmod 600`, and is read all the same. A pipe or `/dev/fd/<n>` is not checked, since its mode says nothing about who reads it.
 - An error names the file and the step, never the text after `env.`.
 
 ## Limits across runs

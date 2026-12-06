@@ -41,7 +41,7 @@ func validateCmd(ctx context.Context, args []string, stdin io.Reader, stdout, st
 	fs := newFlags("validate", stderr)
 	asJSON := fs.Bool("json", false, "print the result as JSON: each error with its field, its message and the rule it breaks, as the spec's load rules list them")
 	sets := spec.Sets{}
-	parseSets := setFlag(fs, sets, nil)
+	parseSets := setFlag(fs, sets, nil, stderr)
 	args, err := pairSets(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)

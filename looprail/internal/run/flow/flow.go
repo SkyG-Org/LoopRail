@@ -129,8 +129,11 @@ type Config struct {
 	File *spec.File
 	// Static holds the static inputs, already checked.
 	Static map[string]any
-	Dir    string
-	Mode   Mode
+	// Sets are the --set sets File already has applied. The run's record
+	// keeps their @<agent> sets alone, for ask and reflect once it ended.
+	Sets spec.Sets
+	Dir  string
+	Mode Mode
 	// Force continues from a checkpoint even when the looprail, a brief or
 	// the inputs changed since it was saved.
 	Force bool
@@ -348,7 +351,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	project, _ := filepath.Abs(".")
 	rec, err := rundir.Open(cfg.Dir, rundir.State{
 		Looprail: f.Name, File: f.Path, Project: project, Hash: f.Hash, Inputs: inputs,
-		Started: time.Now().UTC(), Steps: pendingSteps(f),
+		Sets: cfg.Sets.Agents(), Started: time.Now().UTC(), Steps: pendingSteps(f),
 	}, resume != nil)
 	if err != nil {
 		return setup("run folder %s: %w", cfg.Dir, err)

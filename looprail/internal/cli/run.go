@@ -181,7 +181,7 @@ func parseRunArgs(args []string, stderr io.Writer) (runOptions, error) {
 		opts.kinds[kind] = n
 		return err
 	})
-	parseSets := setFlag(fs, opts.sets, &opts.setFiles)
+	parseSets := setFlag(fs, opts.sets, &opts.setFiles, stderr)
 	args, err := pairSets(args)
 	if err != nil {
 		return opts, err
@@ -274,14 +274,14 @@ const (
 // given, a later one winning. The flag package would print a value it
 // refuses in full, and an env value may be a secret. Each --set-file's path
 // is added to files, when it is not nil.
-func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string) func() error {
+func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string, stderr io.Writer) func() error {
 	type given struct{ set, file string }
 	var raw []given
 	fs.Func(setName, "`step|*|@agent key=V,...` set an agent step's idle_limit or env.NAME, or a named agent's model, provider, command, llm or config.OPTION, which the operator and every step that names the agent use, or a decision model's llm, the row to pin (repeatable)", func(s string) error {
 		raw = append(raw, given{set: s})
 		return nil
 	})
-	fs.Func("set-file", "`path` read --sets from a JSON file, {\"step\": [\"key=V,...\", ...]}, so a secret env value stays out of the arguments (repeatable)", func(s string) error {
+	fs.Func("set-file", "`path` read --sets from a JSON file, {\"step\": [\"key=V,...\", ...]}, so a secret env value stays out of the arguments; a regular file its group or other users can read gets a warning (repeatable)", func(s string) error {
 		switch s {
 		case "":
 			return errors.New("name a file")
@@ -297,7 +297,7 @@ func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string) func() error {
 	return func() error {
 		for _, g := range raw {
 			if g.file != "" {
-				if err := addSetFile(sets, g.file); err != nil {
+				if err := addSetFile(sets, g.file, stderr); err != nil {
 					return err
 				}
 				continue
@@ -313,8 +313,14 @@ func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string) func() error {
 	}
 }
 
-// addSetFile adds the sets of the --set-file at path to sets.
-func addSetFile(sets spec.Sets, path string) error {
+// addSetFile adds the sets of the --set-file at path to sets. A regular file
+// its group or other users can read gets a warning on stderr, since it may
+// hold a secret; a pipe's mode says nothing about who reads it, so it gets
+// none.
+func addSetFile(sets spec.Sets, path string, stderr io.Writer) error {
+	if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o077 != 0 {
+		fmt.Fprintf(stderr, "warning: --set-file %s has mode %04o, open to other users: run chmod 600 %s\n", path, fi.Mode().Perm(), path)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("--set-file: %w", err)

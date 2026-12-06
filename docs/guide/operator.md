@@ -60,7 +60,7 @@ A run's title is a few words that say what this run is doing, such as "Fix flaky
 - An empty title clears a person's: the operator's last title shows again, and `notes.title` sets one again. With no title, every front shows the run as it does without one.
 - Every title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and `{{ env.<NAME> }}` values hidden before it is cut.
 - A [resumed](glossary.md#resume) run keeps a person's title. Without one, it shows the operator's title its folder holds until the operator sets a new one.
-- A run that ended has no runner, so `status --web` writes a person's title to the run folder itself, as it opens the operator for an ask, and appends a `run` event with it to `events.jsonl`, so a front that attaches later shows it too.
+- A run that ended has no runner, so `status --web` writes a person's title to the run folder itself, as it opens the operator for an ask, and appends a `run` event with it to `events.jsonl`, so a front that attaches later shows it too. When the run's looprail no longer loads, its secrets cannot be hidden, so the title is refused with an error and nothing is saved.
 
 ## A failure, from question to fix to retry
 
@@ -130,7 +130,7 @@ A person can put a question to the operator of a running or an ended run, such a
 - The answer is written to `operator/answers/<n>.md` and returned. On an ended run it is recorded without changing the checkpoint, so the run can still be continued.
 - [`looprail ask`](../reference/cli/ask.md) and the MCP tool `ask_operator` ask it. `ask` works through the run folder, so `run --std` needs no MCP server, and the answer's path goes to stderr.
 - While a runner runs the run, the question goes to it in `replies.jsonl`, as an `operator` reply, and its operator answers in a session of its own, in its questions lane, while its notes and investigations go on. `ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`.
-- Once the run ended, `ask` opens the operator on the folder and starts a session of its own. The turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time. A turn that answers keeps the operator's `max_turn_seconds` and writes only to the operator's folder.
+- Once the run ended, `ask` opens the operator on the folder and starts a session of its own. It loads the looprail with the `--set @<agent>` sets the run started with, which `state.json` keeps, as `reflect` does. The turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time. A turn that answers keeps the operator's `max_turn_seconds` and writes only to the operator's folder.
 - A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no question from another process. `ask` says it has to be asked where it was started, and exits 1.
 
 ## Self-reflect

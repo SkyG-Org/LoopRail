@@ -350,7 +350,7 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		resume = ResumeCommand(Folder{Dir: dir, Path: opts.Path, Static: static})
 	}
 	code, err := flow.Run(ctx, flow.Config{
-		File: f, Static: static, Dir: dir, Mode: opts.Mode, Force: opts.Force, Redo: opts.Redo,
+		File: f, Static: static, Sets: opts.Sets, Dir: dir, Mode: opts.Mode, Force: opts.Force, Redo: opts.Redo,
 		Unattended: opts.Unattended, Resume: resume,
 		Limits:    spec.ResolveLimits(f.Limits, f.ChildLimits(), opts.Limits),
 		KindSlots: KindSlots(opts.Kinds),
