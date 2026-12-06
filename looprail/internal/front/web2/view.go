@@ -68,6 +68,8 @@ type View struct {
 	// when the run has neither inputs nor state.
 	Details  *Details
 	Controls Controls
+	// Operator is the run's operator, nil when the run has none.
+	Operator *Presence
 	// Auto is the address that releases a pin, empty while none is.
 	Auto               string
 	Version, UpdateURL string
@@ -89,9 +91,6 @@ type Now struct {
 	// cancelled or interrupted, or empty while the run goes.
 	Class string
 	Pause string
-	// Status is the operator's latest status update, nil when there is
-	// none to show.
-	Status *Status
 }
 
 // Bar is the progress bar: a segment per step of the run, in rail order,
@@ -220,6 +219,7 @@ func Build(in Input) View {
 		v.Needs = 0
 	}
 	v.Now = b.now1(&v)
+	v.Operator = b.presence(&v)
 	v.Bar = b.bar()
 	v.Layers = b.layers()
 	v.Details = b.details()
@@ -307,7 +307,6 @@ func (b *builder) now1(v *View) Now {
 		b.stepNow(v, &n)
 	}
 	n.Icon = inlineIcon(v.Icon)
-	n.Status = b.status(v)
 	return n
 }
 

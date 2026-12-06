@@ -94,17 +94,6 @@ body[data-end="interrupted"] .top::before { background: repeating-linear-gradien
 .skind { line-height: 0 }
 .ssub { margin-top: .1rem; font-size: .88rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .ssub.note { color: var(--st-asking); font-weight: 600; white-space: normal }
-/* The operator's latest status update, under what runs now. */
-.opstat { margin-top: .4rem; padding: .35rem 0 0 .6rem; border-left: 2px solid var(--line); font-size: .88rem; line-height: 1.4 }
-.opstat .ophead { overflow-wrap: anywhere }
-.opby { display: inline-block; margin-right: .2rem; font: 700 .64rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); vertical-align: 1px }
-.opdetail, .opworries, .opstat .opeta { margin-top: .2rem }
-.opdetail { color: var(--muted) }
-.opworries { margin-bottom: 0; padding-left: 1.2rem; color: var(--st-asking) }
-.opworries li { overflow-wrap: anywhere }
-.opearlier { margin-top: .2rem; color: var(--muted) }
-.opearlier ol { margin: .2rem 0 0; padding-left: 1.2rem }
-.opearlier li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .seta { flex: 0 1 24rem; min-width: 0; text-align: right; font-size: .88rem }
 .seta p { margin: 0 }
 .eta1 { font-size: 1rem; font-weight: 650 }
@@ -310,4 +299,83 @@ details summary { cursor: pointer }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)) }
   .dtab, .dtab tbody, .dtab tr, .dtab th, .dtab td { display: block; width: auto }
   .dtab td { border-top: 0; padding-top: 0 }
+}
+
+/* The operator, under the Now strip: one control that opens its briefing
+   sheet. Text the operator wrote carries its .opby mark. */
+.opwrap { display: flex; justify-content: center; padding: .5rem 12px 0 }
+.opctl {
+  display: inline-flex; align-items: center; gap: .6rem; max-width: min(40rem, 100%); min-height: 52px; padding: .3rem .9rem .3rem .35rem;
+  text-align: left; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
+}
+.opctl:hover { border-color: var(--edge) }
+.opctl.op-needs { border-color: var(--st-asking); background: color-mix(in srgb, var(--st-asking) 10%, var(--card)) }
+.opctl.op-stopped { border-style: dashed }
+.opring { flex: none }
+.opring circle { fill: none; stroke-width: 4 }
+.opring .rtrack { stroke: var(--track-ahead) }
+.opring .rdone { stroke: var(--st-running) }
+.opring .rend { stroke: color-mix(in srgb, var(--st-running) 35%, transparent) }
+.opring .reye { fill: var(--k-agent); stroke: none }
+.opring .rpupil { fill: var(--bg); stroke: none }
+.opctl.op-needs .rdone, .opctl.op-needs .reye { stroke: var(--st-asking); fill: var(--st-asking) }
+.opctl.op-needs .rdone { fill: none }
+.opctl.op-stopped .reye { fill: var(--muted) }
+.opctl.op-busy .rpupil { animation: live-pulse 1.6s ease-in-out infinite }
+.optext { display: flex; flex-direction: column; min-width: 0; line-height: 1.3 }
+.opword { font: 700 .7rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.opctl.op-needs .opword, .opword.op-needs { color: var(--st-asking) }
+.opctl.op-stopped .opword, .opword.op-stopped { color: var(--fail) }
+.opline { font-size: .9rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.opleft { flex: none; font-size: .82rem; color: var(--muted); white-space: nowrap }
+.opnew { flex: none; padding: 0 .5rem; border-radius: 999px; font-size: .74rem; font-weight: 700; color: var(--on-accent); background: var(--accent) }
+
+/* the briefing sheet */
+.opsheet {
+  width: min(42rem, 94vw); max-height: 86vh; padding: 0; overflow: auto; color: var(--fg); background: var(--card);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.opsheet[open] { animation: sheet-in .18s ease-out }
+@keyframes sheet-in { from { transform: translateY(12px); opacity: 0 } }
+.opsheet::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent) }
+.shbody { padding: .8rem 1rem 1rem }
+.shhead { position: sticky; top: -.8rem; z-index: 1; display: flex; align-items: center; gap: .6rem; margin: -.8rem -1rem 0; padding: .6rem 1rem; background: var(--card); border-bottom: 1px solid var(--line) }
+.shhead h2 { margin: 0; font-size: 1.05rem }
+.shstopped { margin: .7rem 0 0; padding: .4rem .6rem; border-left: 3px solid var(--fail); background: color-mix(in srgb, var(--fail) 8%, var(--card)); font-size: .88rem }
+.shsec { margin-top: .9rem }
+.shsec h3 { margin: 0 0 .3rem; font-size: .9rem }
+.shsec h3 .opby { vertical-align: 2px }
+.shneeds .qc + .qc { margin-top: .6rem }
+.opby { display: inline-block; margin-right: .2rem; font: 700 .64rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); vertical-align: 1px }
+.opupd, .opearlier li { padding-left: .6rem; border-left: 2px solid var(--line); font-size: .9rem; line-height: 1.45 }
+.ophead { margin: 0; overflow-wrap: anywhere }
+.opat { margin-right: .3rem; font: .78rem var(--mono); color: var(--muted) }
+.opdetail { margin-top: .2rem; color: var(--muted) }
+.opsub { margin: .7rem 0 .3rem; font-size: .8rem; color: var(--muted) }
+.opearlier { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none }
+.opworries { margin: 0; padding-left: 1.2rem; color: var(--st-asking) }
+.opworries li { overflow-wrap: anywhere }
+.shtimes { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem }
+.shest { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 3px; background: var(--panel) }
+.shest p { margin: 0 }
+.shk { font-size: .78rem; color: var(--muted) }
+.shv { font-weight: 650 }
+.shb { margin-top: .15rem !important; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere }
+.conf.op { color: var(--k-agent); border-color: color-mix(in srgb, var(--k-agent) 45%, var(--line)) }
+.opresp { margin-top: .4rem; padding-left: .6rem; border-left: 2px solid var(--line) }
+.opcwd { font: .8rem var(--mono); overflow-wrap: anywhere }
+.opfix { margin: .3rem 0 0; white-space: pre-wrap; font-size: .78rem; background: var(--panel); padding: .4rem; border-radius: 3px }
+.opchips { display: flex; flex-wrap: wrap; gap: .4rem }
+.opchips button { min-height: 36px; border-radius: 999px; font-size: .85rem }
+.opworking { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: .5rem 0 0; font-size: .88rem }
+.opanswer:not(:empty) { margin-top: .6rem; padding: .5rem .6rem; border-left: 2px solid var(--k-agent); background: var(--panel); border-radius: 0 3px 3px 0 }
+.opanswer .opq { margin: 0; font-size: .82rem; color: var(--muted) }
+.opanswer .opa { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem }
+.opanswer .err { margin: .25rem 0 0 }
+
+@media (max-width: 600px) {
+  .opwrap { padding: .4rem 8px 0 }
+  .opctl { width: 100%; flex-wrap: wrap }
+  .opctl .optext { flex: 1 1 10rem }
+  .opsheet { width: 100%; max-width: 100%; margin: auto 0 0; max-height: 88vh; border-radius: 12px 12px 0 0; border-bottom: 0 }
 }

@@ -19,7 +19,7 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 - `run` starts a runner and attaches to it. `looprail status <run-id>`, `status --watch`, `status --web` and `status --web2` attach to one that exists, however it started. [Watching a run](run-folder.md#watching-a-run) says which front end each is.
 - Any number of front ends attach to one run. Each shows the same run, and a question one answers closes on the others.
-- With an [operator](glossary.md#operator), every mode shows its latest [status update](glossary.md#status-update), its estimate and confidence: the terminal UI's run bar and Operator view, the Ask Operator view of `--web`, the Now strip of `--web2`, `looprail status` and `status --watch`, the `operator` events of `--std`, and `get_looprail_status`. [Where each run mode shows it](operator.md#where-each-run-mode-shows-it) says how.
+- With an [operator](glossary.md#operator), every mode shows its latest [status update](glossary.md#status-update), its estimate and confidence: the terminal UI's run bar and Operator view, the Ask Operator view of `--web`, the operator's control and briefing sheet on `--web2`, `looprail status` and `status --watch`, the `operator` events of `--std`, and `get_looprail_status`. [Where each run mode shows it](operator.md#where-each-run-mode-shows-it) says how.
 - With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. The [protocol reference](../reference/protocol/README.md) lists them, and the stream is the run's `events.jsonl`, byte for byte. `looprail spec --std` prints the JSON Schema of every line, to generate a client's types from.
 - With `looprail mcp`, the agent calls the [MCP tools](../reference/mcp/README.md). A run it started stops on its own soon after the server dies.
 - At a terminal, `looprail list` shows the project's and your home's looprails as a table and starts a run from a row's run form. See [Starting a run from the list](list.md).
@@ -256,6 +256,8 @@ The operator on the page once the run ended:
 ### The simple page (`--web2`)
 
 `run --web2`, `status --web2` and `runs resume --web2` serve a simpler page, a preview, for a person who wants to know what the run does now and how long it will take. Everything else is as `--web`. [The simple page](simple-page.md) says what it shows.
+
+- With an operator, a control under its Now strip opens the operator's briefing sheet, as [The operator](simple-page.md#the-operator) says.
 
 ## Leaving a run
 

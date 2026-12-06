@@ -4,9 +4,12 @@
 // the reply route, and keeps the theme. The header's path chips copy their
 // paths as looprail.chips says. The Run details card, its Show all and its
 // reveals stay open or closed as a person left them while their part is
-// swapped. It never builds the page from the run's events.
+// swapped. The operator's control opens its briefing sheet, whose badge
+// counts the updates new to this browser, and whose Ask puts a question to
+// the operator and shows its answer. It never builds the page from the
+// run's events.
 
-type PartName = 'head' | 'now' | 'ask' | 'time' | 'stack' | 'details' | 'end';
+type PartName = 'head' | 'now' | 'op' | 'sheet' | 'ask' | 'time' | 'stack' | 'details' | 'end';
 
 // Update is one change of the page, as web2.Update sends it.
 interface Update {
@@ -22,6 +25,7 @@ interface Update {
 interface ReplyResult {
   ok?: boolean;
   error?: string;
+  answer?: string;
   errors?: { field: string; msg: string }[];
 }
 
@@ -36,6 +40,7 @@ type Answer =
 
 type AnswerPost = { reply: 'answer'; id: Std.Question['id'] } & Answer;
 type ControlPost = { reply: 'control'; action: Std.Control };
+type OperatorPost = { reply: 'operator'; operator: 'ask'; question: string } | { reply: 'operator'; operator: 'stop'; id: string };
 
 const shown: Partial<Record<PartName, string>> = {};
 const held: Partial<Record<PartName, string>> = {};
@@ -85,11 +90,29 @@ function busy(el: HTMLElement): boolean {
   return el.querySelector('form[data-dirty]') !== null;
 }
 
+// answering says a person answers in a form of el: one holds the focus,
+// or what they typed. The open sheet always holds the focus, so only a
+// form's counts.
+function answering(el: HTMLElement): boolean {
+  const a = document.activeElement;
+  if (a instanceof HTMLElement && el.contains(a) && a.closest('form')) return true;
+  return el.querySelector('form[data-dirty]') !== null;
+}
+
 function swap(name: PartName, html: string): void {
   const el = part(name);
-  if (!el || shown[name] === html) return;
+  // A page drawn before the run had an operator has no place for it.
+  if (!el) {
+    if (html) location.reload();
+    return;
+  }
+  if (shown[name] === html) return;
   const now = el.querySelector<HTMLFormElement>('form[data-reply-form]');
   if (name === 'ask' && now && busy(el) && questionOf(html) === (now.dataset.id ?? '')) {
+    held[name] = html;
+    return;
+  }
+  if (name === 'sheet' && answering(el)) {
     held[name] = html;
     return;
   }
@@ -97,9 +120,16 @@ function swap(name: PartName, html: string): void {
   shown[name] = html;
   // A chip with the focus keeps it as the header is drawn again.
   const chip = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement.dataset.chip : undefined;
+  // The open sheet keeps the focus as it is drawn again.
+  const inSheet = name === 'sheet' && el.contains(document.activeElement);
   el.innerHTML = html;
   keepOpen(el);
   if (chip) el.querySelector<HTMLElement>('.pathchip[data-chip="' + CSS.escape(chip) + '"]')?.focus();
+  if (name === 'sheet') {
+    drawAnswer();
+    if (inSheet) el.querySelector<HTMLElement>('[data-op-close]')?.focus();
+  }
+  if (name === 'op') fresh();
   // The server leaves a running clock's time out of a part: write it now.
   tick();
 }
@@ -120,11 +150,12 @@ function announce(text: string): void {
   if (live) live.textContent = text;
 }
 
-// releaseHeld swaps in a change held back while a person answered.
+// releaseHeld swaps in the changes held back while a person answered.
 function releaseHeld(): void {
-  const html = held.ask;
-  const el = part('ask');
-  if (html !== undefined && el && !busy(el)) swap('ask', html);
+  const ask = part('ask');
+  if (held.ask !== undefined && ask && !busy(ask)) swap('ask', held.ask);
+  const sheet = part('sheet');
+  if (held.sheet !== undefined && sheet && !answering(sheet)) swap('sheet', held.sheet);
 }
 
 // tick counts each running clock on: its base, at the time it counts from,
@@ -151,7 +182,7 @@ function follow(): void {
   };
 }
 
-async function post(body: AnswerPost | ControlPost): Promise<ReplyResult> {
+async function post(body: AnswerPost | ControlPost | OperatorPost): Promise<ReplyResult> {
   try {
     const res = await fetch('reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return (await res.json()) as ReplyResult;
@@ -240,6 +271,110 @@ async function control(action: Std.Control): Promise<void> {
   if (r.error) announce(r.error);
 }
 
+// asked is the latest question this page put to the operator, and what
+// came of it: its answer, or why there is none; neither while it waits.
+let asked: { question: string; answer?: string; error?: string } | null = null;
+// firstUpdates is how many status updates the page found as it loaded,
+// or one more than it showed when the sheet was last opened.
+let firstUpdates = -1;
+
+// fresh writes how many of the operator's updates are new to this browser
+// on the control's badge.
+function fresh(): void {
+  const ctl = document.querySelector<HTMLElement>('[data-op-open]');
+  const badge = ctl?.querySelector<HTMLElement>('[data-op-new]');
+  if (!ctl || !badge) return;
+  const n = Number(ctl.dataset.updates ?? '0');
+  if (firstUpdates < 0) firstUpdates = n;
+  const k = looprail.operator.unread(n, storedSeen(ctl.dataset.run ?? ''), firstUpdates);
+  badge.hidden = k === 0;
+  badge.textContent = k > 0 ? k + ' new' : '';
+}
+
+function storedSeen(run: string): number | null {
+  try {
+    const v = localStorage.getItem(looprail.operator.seenKey(run));
+    return v === null ? null : Number(v);
+  } catch {
+    return null;
+  }
+}
+
+// openSheet opens the briefing sheet, and counts the updates it shows as
+// seen.
+function openSheet(): void {
+  const sheet = document.querySelector<HTMLDialogElement>('[data-op-sheet]');
+  const ctl = document.querySelector<HTMLElement>('[data-op-open]');
+  if (!sheet || !ctl) return;
+  if (!sheet.open) sheet.showModal();
+  const n = ctl.dataset.updates ?? '0';
+  firstUpdates = Number(n) + 1;
+  try {
+    localStorage.setItem(looprail.operator.seenKey(ctl.dataset.run ?? ''), n);
+  } catch {
+    // no storage: the count lasts until the page reloads
+  }
+  fresh();
+}
+
+// drawAnswer writes the latest question put to the operator, and what came
+// of it, under the sheet's Ask: the server draws the sheet without them.
+function drawAnswer(): void {
+  const slot = document.querySelector<HTMLElement>('[data-op-answer]');
+  if (!slot) return;
+  slot.replaceChildren();
+  if (!asked) return;
+  const a = document.createElement('p');
+  if (asked.error !== undefined) {
+    a.className = 'err';
+    a.textContent = asked.error;
+  } else if (asked.answer !== undefined) {
+    a.className = 'opa';
+    const by = document.createElement('span');
+    by.className = 'opby';
+    by.textContent = 'Operator';
+    a.append(by, ' ', asked.answer);
+  } else {
+    a.className = 'opa';
+    a.textContent = 'Waiting for the operator’s answer…';
+  }
+  if (asked.question) {
+    const q = document.createElement('p');
+    q.className = 'opq';
+    q.textContent = 'You asked: ' + asked.question;
+    slot.append(q);
+  }
+  slot.append(a);
+}
+
+// askOperator puts a question to the operator: the chip's, else what the
+// form's box holds.
+async function askOperator(form: HTMLFormElement, chip: string): Promise<void> {
+  const box = form.elements.namedItem('question');
+  const question = (chip || (box instanceof HTMLTextAreaElement ? box.value : '')).trim();
+  if (!question) {
+    asked = { question: '', error: 'Write a question, or pick one.' };
+    drawAnswer();
+    return;
+  }
+  if (!chip && box instanceof HTMLTextAreaElement) box.value = '';
+  delete form.dataset.dirty;
+  asked = { question };
+  drawAnswer();
+  const r = await post({ reply: 'operator', operator: 'ask', question });
+  if (asked?.question !== question) return;
+  asked = r.error !== undefined ? { question, error: r.error } : { question, answer: r.answer ?? '' };
+  drawAnswer();
+  announce('The operator answered');
+  releaseHeld();
+}
+
+// stopTurn stops the operator's turn id, which answers a question.
+async function stopTurn(id: string): Promise<void> {
+  const r = await post({ reply: 'operator', operator: 'stop', id });
+  if (r.error) announce(r.error);
+}
+
 const themeKey = 'looprail-theme';
 
 function dark(): boolean {
@@ -266,13 +401,19 @@ function start(): void {
   looprail.chips.wire();
   document.addEventListener('submit', (e: SubmitEvent) => {
     const form = e.target;
-    if (!(form instanceof HTMLFormElement) || !form.matches('[data-reply-form]')) return;
-    e.preventDefault();
+    if (!(form instanceof HTMLFormElement)) return;
     const pick = e.submitter instanceof HTMLButtonElement ? e.submitter.value : '';
+    if (form.matches('[data-op-ask]')) {
+      e.preventDefault();
+      void askOperator(form, pick);
+      return;
+    }
+    if (!form.matches('[data-reply-form]')) return;
+    e.preventDefault();
     void answer(form, pick);
   });
   document.addEventListener('input', (e: Event) => {
-    const form = e.target instanceof Element ? e.target.closest<HTMLFormElement>('form[data-reply-form]') : null;
+    const form = e.target instanceof Element ? e.target.closest<HTMLFormElement>('form[data-reply-form], form[data-op-ask]') : null;
     if (form) form.dataset.dirty = '';
   });
   document.addEventListener('focusout', () => setTimeout(releaseHeld));
@@ -285,6 +426,10 @@ function start(): void {
     const theme = t?.closest<HTMLElement>('[data-theme-toggle]');
     if (theme) toggleTheme(theme);
     if (t?.closest('[data-open-details]')) openDetails();
+    if (t?.closest('[data-op-open]')) openSheet();
+    if (t?.closest('[data-op-close]')) document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.close();
+    const stop = t?.closest<HTMLElement>('[data-op-stop]');
+    if (stop) void stopTurn(stop.dataset.opStop ?? '');
   });
   const dialog = document.querySelector<HTMLDialogElement>('[data-stop-dialog]');
   dialog?.addEventListener('close', () => {
@@ -294,6 +439,7 @@ function start(): void {
   if (theme) labelTheme(theme);
   setInterval(tick, 1000);
   tick();
+  fresh();
   follow();
 }
 

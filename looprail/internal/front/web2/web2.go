@@ -1,11 +1,13 @@
 // Package web2 draws the simple page of a run, which run --web2 and status
 // --web2 serve: a Now strip, a progress bar, a stack of at most three
 // cards (the run, the items of its outermost for_each step, and the frame
-// the run is at now) and the open requests, for a person who wants to know
-// what is happening and how long it will take. The server renders the
-// whole page from the run's model, and each change as the HTML of the
-// parts it changed, which the page's script only swaps in. Its script is
-// TypeScript, in ../ts/simple/, compiled to assets/gen/.
+// the run is at now) and the open requests, and, when the run has an
+// operator, one control under the strip that opens the operator's briefing
+// sheet, for a person who wants to know what is happening and how long it
+// will take. The server renders the whole page from the run's model, and
+// each change as the HTML of the parts it changed, which the page's script
+// only swaps in. Its script is TypeScript, in ../ts/simple/, compiled to
+// assets/gen/.
 //
 // What the page reads, from the --std events through front/model, and
 // nothing else:
@@ -28,6 +30,14 @@
 //	confirm  inputs[].{name, default, source}, while it is open
 //	inputs   fields[].{name, default}, while it is open
 //	done     exit, end, outputs
+//	run      operator (whether the run has one)
+//	operator kind (started, failed, note on the run, investigation and proposal
+//	         on a failed step, status), text, step, item, and a status's
+//	         headline, detail, worries, eta.{from, to, basis}, confidence
+//	operator_work running[].{id, kind, ask}
+//	question about (operator_command), command.{run, cwd},
+//	         failure.operator.{what_happened, likely_cause, confidence,
+//	         recommended, fix}
 //
 // What the page itself sees while it follows the run, which no event
 // times: when each question opened and closed, when an item of a step that
@@ -38,7 +48,8 @@
 // gate's max_loops (Input.Caps), shown only when present. What the server
 // knows of the run beside its events: the folder it started in, which the
 // header's paths are relative to, and a title set or cleared once it ended
-// (Input.Root, Input.Title).
+// (Input.Root, Input.Title). When each status update of the operator came,
+// which the page saw (Waits): the sheet shows the time of each.
 //
 // Not used anywhere: timeout, item start times, step titles, phases, the
 // content of any step's outputs but a for_each list, the consequences of a
@@ -71,7 +82,7 @@ var assets embed.FS
 
 // scripts are the compiled scripts the page carries, in order, under
 // assets/gen/.
-var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/live-chips.js", "simple/page.js"}
+var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/live-chips.js", "simple/operator.js", "simple/page.js"}
 
 func read(name string) string {
 	b, err := assets.ReadFile("assets/" + name)
@@ -112,7 +123,7 @@ func Page(v View) ([]byte, error) {
 
 // Parts are the parts of the page a change redraws, by the data-part that
 // holds each.
-var Parts = []string{"head", "now", "ask", "time", "stack", "details", "end"}
+var Parts = []string{"head", "now", "op", "sheet", "ask", "time", "stack", "details", "end"}
 
 // Update is one change of the page, as the server sends it to the page's
 // script: the HTML of each part, and what the page shows beside them.
@@ -164,5 +175,15 @@ func untimed(v *View) {
 		ask, card := *v.Ask, *v.Ask.Card
 		card.Since = untime(card.Since)
 		ask.Card, v.Ask = &card, &ask
+	}
+	if v.Operator != nil {
+		op := *v.Operator
+		op.Sheet.Needs = make([]*Card, len(op.Sheet.Needs))
+		for i, c := range v.Operator.Sheet.Needs {
+			card := *c
+			card.Since = untime(card.Since)
+			op.Sheet.Needs[i] = &card
+		}
+		v.Operator = &op
 	}
 }
