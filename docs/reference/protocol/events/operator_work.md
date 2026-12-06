@@ -21,7 +21,7 @@ An event: looprail writes it to stdout.
 | `current.dir` | string | Its folder, operator/turns/<n> in the run folder, once started: lines.jsonl has its lines as they come, transcript.md each whole block once ended, turn.json its purpose, how it ended and its result. |
 | `current.id` | string | The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it. |
 | `current.item` | integer | The for_each item the turn is about. Absent for any other step. |
-| `current.kind` | string | What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection. |
+| `current.kind` | string | What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update. |
 | `current.queued` | string | When the turn was queued, RFC 3339. |
 | `current.reply` | string | The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id. |
 | `current.started` | string | When the turn started, RFC 3339. Absent while it waits for the operator's slot. |

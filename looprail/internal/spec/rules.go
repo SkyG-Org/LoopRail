@@ -205,9 +205,10 @@ var (
 	ruleStateUpdateItemField   = rules.New(rules.StateTypes, "state-update-item-field", "A `state_update` puts a list output whose `items` lack a field the state's `items` declare.", "the items of %s have no field %q, which the items of %s have")
 	ruleStateUpdateEnum        = rules.New(rules.StateTypes, "state-update-enum", "A `state_update` puts an enum output, or an enum field of its items, where the state's enum lacks one of its values.", "%s may be %q, which is not one of the values of %s (%s)")
 
-	ruleOperatorAgent      = rules.New(rules.Operator, "operator-agent-required", "`[operator]` has no `agent`.", "is required; the operator runs on a named agent, { name = \"<agent>\" }")
-	ruleOperatorStuckAfter = rules.New(rules.Operator, "operator-stuck-after", "The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`.", "%q is not a duration above zero, such as 30m or 2h")
-	ruleOperatorBudgetLow  = rules.New(rules.Operator, "operator-budget-low", "A field of `[operator.budget]` is below 1.", "%d is below 1")
+	ruleOperatorAgent       = rules.New(rules.Operator, "operator-agent-required", "`[operator]` has no `agent`.", "is required; the operator runs on a named agent, { name = \"<agent>\" }")
+	ruleOperatorStuckAfter  = rules.New(rules.Operator, "operator-stuck-after", "The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`.", "%q is not a duration above zero, such as 30m or 2h")
+	ruleOperatorStatusEvery = rules.New(rules.Operator, "operator-status-every", "The operator's `status_every` is neither `\"off\"` nor a duration above zero, such as `10m` or `1h`.", "%q is neither \"off\" nor a duration above zero, such as 10m or 1h")
+	ruleOperatorBudgetLow   = rules.New(rules.Operator, "operator-budget-low", "A field of `[operator.budget]` is below 1.", "%d is below 1")
 )
 
 func at(field string, r *rules.Rule, args ...any) FieldError {

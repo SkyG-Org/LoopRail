@@ -10,7 +10,7 @@ looprail version [flags]
 
 ## Details
 
-- Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.1).
+- Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.2).
 - A release's version is YYYY.M.D+\<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+\<short commit>.
 - An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.
 - `--check` asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask.

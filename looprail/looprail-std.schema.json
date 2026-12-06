@@ -1288,7 +1288,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer or command."
+          "description": "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer, command or status."
         },
         "step": {
           "type": "string",
@@ -1335,6 +1335,49 @@
         "edited": {
           "type": "boolean",
           "description": "Set on a fix event when a person replaced the proposed command or brief with an answer's text."
+        },
+        "headline": {
+          "type": "string",
+          "description": "For status: the update in one line, at most 300 characters. Absent for any other kind."
+        },
+        "detail": {
+          "type": "string",
+          "description": "For status: a paragraph on where the run stands, at most 1000 characters. Absent when none."
+        },
+        "worries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For status: what worries the operator, at most 5 lines of at most 300 characters each. Absent when nothing does."
+        },
+        "eta": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "description": "The earliest the work ends, RFC 3339.",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "description": "The latest the work ends, RFC 3339.",
+              "format": "date-time"
+            },
+            "basis": {
+              "type": "string",
+              "description": "What the estimate rests on, at most 300 characters. Absent when none."
+            }
+          },
+          "description": "For status: when the operator estimates the work ends. Absent when that is unknown.",
+          "required": [
+            "from",
+            "to"
+          ]
+        },
+        "confidence": {
+          "type": "string",
+          "description": "For status: how sure the operator is of the update: high, medium or low."
         }
       },
       "description": "The run's operator did something, as kind says, or a person ran the fix step it proposed.",
@@ -1403,7 +1446,7 @@
             },
             "kind": {
               "type": "string",
-              "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection."
+              "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update."
             },
             "step": {
               "type": "string",
@@ -1490,7 +1533,7 @@
             },
             "kind": {
               "type": "string",
-              "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection."
+              "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update."
             },
             "step": {
               "type": "string",
@@ -1564,7 +1607,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection."
+                "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update."
               },
               "step": {
                 "type": "string",
@@ -1639,7 +1682,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection."
+                "description": "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update."
               },
               "step": {
                 "type": "string",

@@ -12,17 +12,24 @@ An event: looprail writes it to stdout.
 - A note is on a step or on the run, and the whole note is in the run folder's operator/notes.md; title is for the run's title the operator set.
 - replaced is for a session it closed and starts anew, with why in text: its turn count, its context size or an error.
 - proposal is for a fix step or for an answer to a step agent's question, fix for a fix step a person ran, and command for a command it asked a person to run and then for what came of it.
-- queued is the question it asks once the run ended with turns still queued, whether to finish them; queue_answer is the answer it heard, with text finish or close and who gave it.
-- queue_answer's text reads as finish: a person answered, or close: no answer in 30s.
+- queued asks, once the run ended with turns still queued, whether to finish them; queue_answer's text reads as finish: a person answered, or close: no answer in 30s.
+- status is an update the operator posted unprompted, with headline, detail, worries, eta and confidence; every update is in operator/status.jsonl.
 
 ## Fields
 
 | Field | Type | What |
 | --- | --- | --- |
+| `confidence` | string | For status: how sure the operator is of the update: high, medium or low. |
+| `detail` | string | For status: a paragraph on where the run stands, at most 1000 characters. Absent when none. |
 | `edited` | boolean | Set on a fix event when a person replaced the proposed command or brief with an answer's text. |
+| `eta` | object | For status: when the operator estimates the work ends. Absent when that is unknown. |
+| `eta.basis` | string | What the estimate rests on, at most 300 characters. Absent when none. |
+| `eta.from` | string | The earliest the work ends, RFC 3339. |
+| `eta.to` | string | The latest the work ends, RFC 3339. |
 | `event` | string | Always operator. |
+| `headline` | string | For status: the update in one line, at most 300 characters. Absent for any other kind. |
 | `item` | integer | The for_each item it is about. Absent for any other step. |
-| `kind` | string | What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer or command. |
+| `kind` | string | What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer, command or status. |
 | `seconds` | number | How long the turn took. Absent for an event that is not a turn's. |
 | `step` | string | The step it is about, named as in step events. Absent when it is about the run itself. |
 | `text` | string | The note for note, the title for title, why for failed, the question for queued, the answer and who gave it for queue_answer, else a line on what it did; at most 300 characters. Absent when none. |
@@ -31,6 +38,7 @@ An event: looprail writes it to stdout.
 | `tokens.in` | integer | Input tokens of the turn, cached tokens included. |
 | `tokens.out` | integer | Output tokens of the turn. |
 | `verdict` | string | How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page. |
+| `worries` | array | For status: what worries the operator, at most 5 lines of at most 300 characters each. Absent when nothing does. |
 
 ## Example
 

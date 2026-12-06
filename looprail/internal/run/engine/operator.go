@@ -158,7 +158,9 @@ type AccessRequest struct {
 // ended with turns queued, in Text, and OperatorQueueAnswer its answer,
 // finish or close, and who or what gave it, in Text. OperatorCommand is a
 // command the operator asked a person to run, and then what came of it.
+// OperatorStatus is a status update the operator posted, in Status.
 const (
+	OperatorStatus        = "status"
 	OperatorCommand       = "command"
 	OperatorQueued        = "queued"
 	OperatorQueueAnswer   = "queue_answer"
@@ -189,6 +191,29 @@ type OperatorEvent struct {
 	Verdict string
 	// Edited marks a fix step whose command or brief a person replaced.
 	Edited bool
+	// Status is the update of an OperatorStatus event.
+	Status *StatusUpdate
+}
+
+// StatusUpdate is what the operator tells a person, unprompted, about the
+// run: when it posted it, a one-line headline, a detail paragraph, what
+// worries it, one short line each, its estimate of when the work ends, nil
+// when that is unknown, and how confident it is: high, medium or low.
+type StatusUpdate struct {
+	Posted     time.Time `json:"posted"`
+	Headline   string    `json:"headline"`
+	Detail     string    `json:"detail,omitempty"`
+	Worries    []string  `json:"worries,omitempty"`
+	ETA        *ETA      `json:"eta,omitempty"`
+	Confidence string    `json:"confidence"`
+}
+
+// ETA is the earliest and the latest time a status update says the work
+// ends, and what it bases them on.
+type ETA struct {
+	From  time.Time `json:"from"`
+	To    time.Time `json:"to"`
+	Basis string    `json:"basis,omitempty"`
 }
 
 // Resolution is how a failure question was resolved, the two times docs/guide/operator.md

@@ -251,3 +251,29 @@ func TestAnAgentsQuestionAndItsAnswerAreRecords(t *testing.T) {
 		t.Errorf("answer %+v %s", r, r.Data)
 	}
 }
+
+// A status event's update is the latest in state.json, and its record's
+// text is its headline.
+func TestTheLatestStatusIsInTheState(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorStatus, Status: &engine.StatusUpdate{Posted: at, Headline: "Coding.", Confidence: "low"}})
+	latest := engine.StatusUpdate{Posted: at.Add(time.Minute), Headline: "Tests pass; the review is next.", Detail: "d",
+		Worries: []string{"w"}, ETA: &engine.ETA{From: at.Add(12 * time.Minute), To: at.Add(20 * time.Minute), Basis: "b"}, Confidence: "medium"}
+	rec.Operator(engine.OperatorEvent{Kind: engine.OperatorStatus, Status: &latest})
+	st, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if op := st.Operator; op == nil || op.Status == nil || !reflect.DeepEqual(*op.Status, latest) {
+		t.Errorf("operator state %+v", st.Operator)
+	}
+	recs, err := logs.Tail(dir, 10)
+	if err != nil || len(recs) != 2 || recs[1].Text != latest.Headline {
+		t.Errorf("records %+v %v", recs, err)
+	}
+}

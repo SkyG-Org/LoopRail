@@ -27,9 +27,11 @@ const (
 	// TurnProposal proposes an answer to the question a step's agent asks,
 	// which turns/<n>/question.json holds.
 	TurnProposal TurnKind = "proposal"
+	// TurnStatus posts a routine status update on the run.
+	TurnStatus TurnKind = "status"
 )
 
-var turnKinds = []TurnKind{TurnNote, TurnInvestigation, TurnAnswer, TurnReflection, TurnStuckCheck, TurnProposal}
+var turnKinds = []TurnKind{TurnNote, TurnInvestigation, TurnAnswer, TurnReflection, TurnStuckCheck, TurnProposal, TurnStatus}
 
 func (k TurnKind) check() error {
 	if slices.Contains(turnKinds, k) {

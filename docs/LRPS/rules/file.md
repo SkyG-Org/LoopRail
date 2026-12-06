@@ -94,6 +94,31 @@ Adding this to the end of the [base file](README.md#base-file) fails with `confi
 enable_nix = "yes"
 ```
 
+This file fails with `operator.status_every: line 15: is a whole number, but must be a string`:
+
+```toml
+[metadata]
+spec_version = "1.1.2"
+name = "x"
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+
+[operator]
+agent = {
+  name = "watcher"
+}
+status_every = 10
+
+[agents.watcher]
+lifetime = "step"
+
+[[agents.watcher.llm]]
+provider = "claude"
+```
+
 This file fails with `step.note.state_update.append: line 21: is a table, but must be a list`:
 
 ```toml

@@ -30,6 +30,43 @@ func TestOperatorDefaults(t *testing.T) {
 	if o.StuckWait() != 30*time.Minute || o.TurnSeconds() != 300 || o.TokensPerInvestigation() != 200000 {
 		t.Errorf("defaults %v, %d, %d", o.StuckWait(), o.TurnSeconds(), o.TokensPerInvestigation())
 	}
+	if d, on := o.StatusWait(); d != 10*time.Minute || !on {
+		t.Errorf("status wait %v, %v; want 10m, on", d, on)
+	}
+}
+
+func TestOperatorStatusEvery(t *testing.T) {
+	for _, tt := range []struct {
+		value string
+		want  time.Duration
+		on    bool
+	}{
+		{"5m", 5 * time.Minute, true},
+		{"1h30m", 90 * time.Minute, true},
+		{"off", 0, false},
+	} {
+		f, err := parse(t, versioned("1.1.2", shellStep+opStatus(tt.value)))
+		if err != nil {
+			t.Fatalf("%s: %v", tt.value, err)
+		}
+		if d, on := f.Operator.StatusWait(); d != tt.want || on != tt.on {
+			t.Errorf("%s: status wait %v, %v; want %v, %v", tt.value, d, on, tt.want, tt.on)
+		}
+	}
+}
+
+func TestStatusEveryNeedsSpec112(t *testing.T) {
+	if _, err := parse(t, versioned("1.1.1", shellStep+watcher+"\n[operator]\nagent = { name = \"watcher\" }\n")); err != nil {
+		t.Errorf("1.1.1 without status_every: %v", err)
+	}
+	_, err := parse(t, versioned("1.1.1", shellStep+opStatus("5m")))
+	if got := sinceErrors(err); len(got) != 1 || got[0].Field != "operator.status_every" {
+		t.Errorf("1.1.1 with status_every: %v", err)
+	}
+}
+
+func opStatus(value string) string {
+	return watcher + "\n[operator]\nagent = { name = \"watcher\" }\nstatus_every = \"" + value + "\"\n"
 }
 
 func TestOperatorFields(t *testing.T) {
@@ -81,6 +118,10 @@ func TestOperatorRules(t *testing.T) {
 		{"zero wait", "agent = { name = \"watcher\" }\nstuck_after = \"0s\"\n", "operator.stuck_after", "operator-stuck-after"},
 		{"unlimited wait", "agent = { name = \"watcher\" }\nstuck_after = \"unlimited\"\n", "operator.stuck_after", "operator-stuck-after"},
 		{"not a duration", "agent = { name = \"watcher\" }\nstuck_after = \"soon\"\n", "operator.stuck_after", "operator-stuck-after"},
+		{"zero status", "agent = { name = \"watcher\" }\nstatus_every = \"0s\"\n", "operator.status_every", "operator-status-every"},
+		{"status not a duration", "agent = { name = \"watcher\" }\nstatus_every = \"soon\"\n", "operator.status_every", "operator-status-every"},
+		{"unlimited status", "agent = { name = \"watcher\" }\nstatus_every = \"unlimited\"\n", "operator.status_every", "operator-status-every"},
+		{"status of the wrong type", "agent = { name = \"watcher\" }\nstatus_every = 10\n", "operator.status_every", "toml-type"},
 		{"turn below 1", "agent = { name = \"watcher\" }\n[operator.budget]\nmax_turn_seconds = 0\n", "operator.budget.max_turn_seconds", "operator-budget-low"},
 		{"tokens below 1", "agent = { name = \"watcher\" }\n[operator.budget]\nmax_tokens_per_investigation = -1\n", "operator.budget.max_tokens_per_investigation", "operator-budget-low"},
 		{"a fraction", "agent = { name = \"watcher\" }\n[operator.budget]\nmax_turn_seconds = 1.5\n", "operator.budget.max_turn_seconds", "whole-number"},
