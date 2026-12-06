@@ -5,12 +5,14 @@ set -eu
 cmd=$1; shift
 up() { printf '%s\n' "$1" >> "$LOOPRAIL_STATE_UPDATES"; }
 fail() { up "failures+={\"file\":\"$1\",\"message\":\"$2\"}"; }
-count=.demo-count
+# count keeps how many times lint ran for each ticket, in the folder of
+# the ticket run's checks: each pass of checks runs in a fresh run folder
+# under it, and each ticket run has its own.
+count="$LOOPRAIL_CURRENT_RUN_DIR/../../demo-count"
 pass() { cat "$count/$1" 2>/dev/null || echo 0; }
 
 case $cmd in
 plan)
-  rm -rf "$count"; mkdir -p "$count"
   echo "Reading the board: 3 tickets in Planned Next"
   sleep 1
   up 'open_tickets+={"id":"412","title":"Round invoice totals to the cent"}'
@@ -27,6 +29,7 @@ code)
   echo "3 files changed"
   ;;
 lint)
+  mkdir -p "$count"
   n=$(( $(pass "$1") + 1 )); echo "$n" > "$count/$1"
   echo "golangci-lint run ./pkg/billing/... (pass $n)"
   sleep 1
