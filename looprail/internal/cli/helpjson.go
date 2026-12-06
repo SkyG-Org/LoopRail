@@ -116,7 +116,7 @@ var commandDetails = map[string]commandDetail{
 		},
 		exits: []exitCode{
 			{0, "The run took the answer and recorded it."},
-			{1, "Nothing was answered: no process runs the run, nothing waits, the id is not open, or more than one question waits and --id was left out. Or the question does not offer the action, --value is not JSON, or the run refused the answer, such as a value of the wrong kind; it still waits."},
+			{1, "Nothing was answered: no process runs the run, nothing waits, the id is not open, or more than one question waits and --id was left out. Or the question does not offer the action, --value is null or not JSON, or the run refused the answer, such as a value of the wrong kind; it still waits."},
 			{2, "The invocation was wrong, or the run folder could not be found or read."},
 		},
 	},

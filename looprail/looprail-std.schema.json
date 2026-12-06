@@ -37,17 +37,17 @@
         },
         "text": {
           "type": "string",
-          "description": "The answer as text, required without action and values; with action, a note beside the choice; for an agent's question, a text question's answer or a note beside values."
+          "description": "The answer as text, required without action, values or files; with action, a note beside the choice; for an agent's question, a text question's answer or a note beside values."
         },
         "values": {
-          "description": "An agent's question's answer in its kind's shape: text a string, confirm a boolean, choice an option id, multi_choice a list of ids, form an object of the schema. Any other question gets bad input."
+          "description": "An agent's question's answer in its kind's shape: text a string, confirm a boolean, choice an option id, multi_choice a list of ids, form an object of the schema. Null gets bad input: values is null."
         },
         "files": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "The paths of files the answer gives an agent's question. Absent when none."
+          "description": "The paths of files the answer gives an agent's question. Absent when none. Any other question gets bad input with field values for values or files alike: it takes neither."
         }
       },
       "description": "Answers a question by its id, with action, text or both, or an agent's question with values and files as well or alone.",

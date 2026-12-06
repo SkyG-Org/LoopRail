@@ -3,8 +3,10 @@ package std
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
@@ -93,7 +95,8 @@ func decode(t *testing.T, s string) map[string]any {
 // An agent's question takes decline though its choices do not list it, and
 // its check does not see it; answered by step name, it is still closed. An
 // action it does not offer is refused naming the question. Any
-// other question refuses decline as a choice it does not offer, and values.
+// other question refuses decline as a choice it does not offer, and values
+// or files. Values of null are refused as null.
 func TestDeclineAnswersOnlyAnAgentsQuestion(t *testing.T) {
 	s, in, out := pipe(t)
 	got := make(chan engine.Answer, 1)
@@ -110,6 +113,10 @@ func TestDeclineAnswersOnlyAnAgentsQuestion(t *testing.T) {
 	if ev := out.next(); ev["error"] != "bad input" || ev["field"] != "values" {
 		t.Errorf("values for a human step's question %v", ev)
 	}
+	io.WriteString(in, `{"answer":"q1","files":["/w/x"]}`+"\n")
+	if ev := out.next(); ev["error"] != "bad input" || ev["field"] != "values" || !strings.Contains(fmt.Sprint(ev["message"]), "takes no values or files") {
+		t.Errorf("files for a human step's question %v", ev)
+	}
 	io.WriteString(in, `{"answer":"q1","action":"a"}`+"\n")
 	<-got
 
@@ -120,6 +127,10 @@ func TestDeclineAnswersOnlyAnAgentsQuestion(t *testing.T) {
 		got <- a
 	}()
 	out.next()
+	io.WriteString(in, `{"answer":"q2","values":null}`+"\n")
+	if ev := out.next(); ev["error"] != "bad input" || ev["field"] != "values" || !strings.HasPrefix(fmt.Sprint(ev["message"]), "values is null") {
+		t.Errorf("null values for an agent's question %v", ev)
+	}
 	io.WriteString(in, `{"answer":"code","action":"nope"}`+"\n")
 	if ev := out.next(); ev["error"] != "bad input" || ev["field"] != "action" || ev["id"] != "q2" {
 		t.Errorf("a refused action on an agent's question %v", ev)
