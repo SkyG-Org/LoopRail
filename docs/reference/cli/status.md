@@ -30,7 +30,7 @@ looprail status [flags] [--watch | --web | --web2] [run folder | run id]
 | `--addr` | `address` | With `--web` or `--web2`, the loopback address or port to serve on (default a free port of 127.0.0.1). | Needs `--web` or `--web2`. |
 | `--dir` | `path` | The run folder, or the id of a run under the project. |  |
 | `--json` | none | Print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs. | Not with `--watch`, `--web` or `--web2`. |
-| `--project` | `path`, default `.` | The project, whose .looprail/runs holds the runs a run id names. |  |
+| `--project` | `path`, default `.` | The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs. |  |
 | `--watch` | none | Follow the run until it ends, with each question's kind, options, proposal and answer command, and exit 0 when it passed or 1 when it failed. | Not with `--json`, `--web` or `--web2`. |
 | `--web` | none | Follow the run on a page served on 127.0.0.1 until it ends, and exit as `--watch` does. | Not with `--json`, `--watch` or `--web2`. |
 | `--web2` | none | Follow the run on the new, simpler page (a preview) as `--web` does, with the page of `--web` beside it as Expert. | Not with `--json`, `--watch` or `--web`. |

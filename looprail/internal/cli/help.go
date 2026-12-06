@@ -104,7 +104,7 @@ var commandGroups = []commandGroup{
 		}},
 		{name: "doctor", args: "[looprail]", summary: "Check the harnesses a looprail uses", example: "looprail doctor --json .agents/looprails/checks.toml", details: []string{
 			"Validates the looprail, applies any --set, then starts every harness and model it names at once and checks the model is offered. It runs no step, and exits 1 when a line fails.",
-			"With no looprail, checks the five built-in providers: claude-agent-acp, codex-acp, grok agent stdio, goose acp and pi-acp. A harness not installed is no failure; one that does not start is.",
+			"With no looprail, checks the built-in providers, such as claude-agent-acp, codex-acp, grok agent stdio and goose acp. A harness not installed is no failure; one that does not start is.",
 			"A line per check with its fix; --verbose adds raw errors and logs. Says if nix and nix-shell are on PATH, never failing. Fails on a ~/.looprail/config.toml that does not parse or is not private.",
 			"Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.",
 			"At a terminal, without --json, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and checked once updated.",
@@ -127,15 +127,17 @@ var commandGroups = []commandGroup{
 	}},
 	{"Setup", []command{
 		{name: "install", summary: "Add the skill and MCP server to your agents", example: "looprail install --global", details: []string{
-			"Registers looprail mcp for Claude Code, Codex, Grok, goose and pi, in the project or, with --global, in your home.",
+			"Registers looprail mcp for Claude Code, Codex, Grok and goose, in the project or, with --global, in your home.",
 			"For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.",
 			"Each file carries a looprail-install marker with its checksum, or for JSON an entry in ~/.looprail/install/manifest.json. A marked file this build no longer writes is removed.",
 			"--check writes nothing: it lists the files that differ and exits 1 when the install is outdated. Every other command says so on stderr, once a day, at a terminal.",
+			"--check also names a config an older build wrote that this one no longer writes, whether the install is current or not.",
 			"--auto-update on has those commands update an outdated global or project install instead, and updates it now; off, the default, stops that. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops the check.",
 		}},
 		{name: "mcp", summary: "Serve the MCP tools on stdin and stdout", example: "looprail mcp --kind-limit agent=4", details: []string{
 			"Each run is a child looprail run --std.",
-			"When a newer looprail release is out, or the install is outdated, the first start_looprail or get_looprail_status answer of a session says so in its update field.",
+			"When a newer looprail release is out, or the install is outdated, the update field of the first start_looprail or get_looprail_status answer after the session's install check finishes says so.",
+			"No answer waits for the check.",
 		}},
 		{name: "statusline", summary: "Print the active runs for Claude Code's status line", example: "looprail statusline", details: []string{
 			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs.",
@@ -180,8 +182,8 @@ var commandGroups = []commandGroup{
 			"A release's version is YYYY.M.D+<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+<short commit>.",
 			"An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.",
 			"--check asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask.",
-			"run at a terminal or with --web or --web2, doctor, install and mcp ask GitHub in the background when the cache is stale: a day after an answer, an hour after a failure or timeout.",
-			"The cache is also stale a minute after a check its process left. LOOPRAIL_UPDATE_CHECK=off, DO_NOT_TRACK=1 or update.check = false stops that; --check still asks.",
+			"run at a terminal or with --web or --web2, doctor, install and mcp ask GitHub in the background when the cache is stale; LOOPRAIL_UPDATE_CHECK=off, DO_NOT_TRACK=1 or update.check = false stops that.",
+			"The cache is stale a day after an answer, an hour after a failure or timeout, and a minute after a check its process left. --check still asks.",
 		}},
 	}},
 }

@@ -59,7 +59,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 | `acp`         | `internal/agent/harness` tests except `TestClaude*` and `TestACPContract*`, with fake ACP processes. `TestOpaqueArgv` passes spaces, quotes, shell metacharacters and a newline unchanged                                                                                                                   |
 | `shell`       | `TestShell*` in `internal/run/kinds`: outputs through LOOPRAIL_OUTPUTS, quoting, an absolute LOOPRAIL_CURRENT_RUN_DIR                                                                                                                                                                                       |
 | `web`         | Every test in `internal/front/render` and `internal/front/web2`, and `TestRender*`, `TestWebServesAWaitingRun`, `TestStatusWebPageDraws*`, `TestStatusWebShowsWhatRunWebShows` and `TestStatusWebShowsAFailureAsRunWebDoes` in `internal/cli`. [The web check](#the-web-check) has the detail                                         |
-| `tooling`     | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks                                                                                 |
+| `tooling`     | Runs every `*_test.nu` in `nix/dev/looprail-dev/`, which check the developer commands, the launcher's choice of scripts and its quoting of arguments, failure files, staged checks, Git hooks, completions, auto-fixes, package selection and LRP checks                                                                                 |
 | `looprails`   | Builds `looprail` from the checkout, then runs `looprail validate` from the root on every `*.toml` in `.agents/looprails/` and below `docs/examples/`, with the looprails each one runs. It names each file that does not load                                                                              |
 | `nix-build`   | `nix build --no-link --no-update-lock-file` of `…#looprail`, `…#looprail-release` and `…#looprail-site`, when what they are built from changed: the packages, the vendorHash, the cross-compiled release targets and the site                                                                           |
 | `security`    | `govulncheck ./...` for known vulnerabilities, then `gitleaks` for secrets in a checkout's history or a `--staged` copy                                                                                                                                                                                     |
@@ -109,7 +109,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 - Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
 - The simple page of `--web2` replays trimmed real runs and checks the Now strip, counts and time line at chosen points, and the page drawn whole on the server. In headless Chromium, its script posts the reply of each kind of request, shows what the server refuses, and swaps in a change.
 - Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as [Where code goes](development.md#where-code-goes) says.
-- `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says.
+- `TestSite*` checks the landing page, the docs and the frozen guide: links, the version marker, nothing loaded from another site, and the docs page in headless Chromium, as [The website](site.md#how-it-is-checked) says.
 
 ## Front-end parity
 
@@ -286,7 +286,7 @@ looprail-dev check tidy --staged
 **The Nix build.**
 
 - **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release` and `looprail-site`.
-- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `site/`, `docs/`, `assets/` and `README.md`, what the flake and the packages' filesets read.
+- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/` and `site/`, what the flake and the packages' filesets read.
 - **Compared to.** `--staged` compares what is staged to HEAD. Without it, as at pre-push, checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
 - **Staged.** The build uses a path flake of the export, with HEAD's commit timestamp as `lastModified` and the revision `dirty`.
 - **Standalone.** The check refuses an untracked file under those sources, because a Git-flake build would leave them out. Stage the inputs you have reviewed. Checks never stage for you.

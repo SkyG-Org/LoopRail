@@ -10,7 +10,7 @@ This page covers what a run leaves on disk and the commands that read it: the ru
 - A relative value is relative to the working directory.
 - Each run gets `<LOOPRAIL_RUN_DIR>/<looprail file name>-<hash>`. The hash also covers the working directory, with its symlinks resolved, so a project opened through a symlink and through its real path finds the same run folder.
 - A `looprail` [step](glossary.md#step)'s [looprail](glossary.md#looprail) gets its own run folder.
-- `run`, `runs`, `runs resume`, `status` by run id, `statusline`, `hook post-tool-use`, `mcp` and the pi extension all look for runs there.
+- `run`, `runs`, `runs resume`, `status` by run id, `statusline`, `hook post-tool-use` and `mcp` all look for runs there.
 
 Set it to an absolute path and every project shares the folder.
 

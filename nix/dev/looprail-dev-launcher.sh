@@ -25,4 +25,62 @@ else
     fi
   fi
 fi
-exec @nu@ --no-config-file "$dir/main.nu" "$@"
+
+# `nu main.nu ARGS` joins ARGS into a command line, and leaves an argument
+# that starts with -- unquoted, so `--title '--web2: a b'` reaches main as
+# three words, and `--title '--a;b'` even runs b. The launcher builds that
+# line itself: each argument is a quoted string, but for a flag, a number or
+# a plain word, which nu reads as it would have, and --name=VALUE, whose
+# VALUE alone follows that rule, so --issue=7 stays an int.
+
+# Sets q to $1 as a nushell string: in single quotes, or as a raw string
+# r#'…'# with enough #s when it holds a quote.
+quote() {
+  case $1 in
+    *"'"*)
+      h='#'
+      while :; do
+        case $1 in
+          *"'$h"*) h="$h#" ;;
+          *) break ;;
+        esac
+      done
+      q="r$h'$1'$h"
+      ;;
+    *) q="'$1'" ;;
+  esac
+}
+
+# Sets q to the word of the command line that nu reads as the argument $1.
+word() {
+  case $1 in
+    --?*=*)
+      name=${1%%=*}
+      case $name in
+        --*[!A-Za-z0-9_-]*) quote "$1" ;;
+        *)
+          value "${1#*=}"
+          q="$name=$q"
+          ;;
+      esac
+      ;;
+    *) value "$1" ;;
+  esac
+}
+
+# Sets q to $1 as is when it is a plain word, which nu reads as a flag, a
+# number, a bool or a string, as the command expects; else quoted.
+value() {
+  case $1 in
+    '' | *[!A-Za-z0-9_./+-]*) quote "$1" ;;
+    *) q=$1 ;;
+  esac
+}
+
+quote "$dir/main.nu"
+line="source $q; main"
+for a do
+  word "$a"
+  line="$line $q"
+done
+exec @nu@ --no-config-file -c "$line"

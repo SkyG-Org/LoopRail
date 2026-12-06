@@ -70,7 +70,7 @@ func (v *validator) llm(field string, l *LLM) {
 		if slices.Contains(RemovedProviders, l.Provider) {
 			v.add(field+".provider", ruleLLMProviderRemoved, l.Provider)
 		} else {
-			v.add(field+".provider", ruleLLMProvider, l.Provider, strings.Join(ACPProviders, ", "))
+			v.add(field+".provider", ruleLLMProvider, l.Provider, strings.Join(OfferedProviders, ", "))
 		}
 	}
 	if l.Endpoint != nil {

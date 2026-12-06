@@ -25,7 +25,7 @@ looprail runs resume [flags] [--web | --web2 | --tui | --std | --detach] [run]
 | --- | --- | --- | --- |
 | `--addr` | `address` | With `--web` or `--web2`, the loopback address or port to serve on, as run `--addr` says. | Needs `--web` or `--web2`. |
 | `--detach` | none | Continue the run in the background, print its run id and return, as run `--detach` does. | Not with `--web`, `--web2`, `--tui` or `--std`. |
-| `--dir` | `path`, default `.` | The project, whose .looprail/runs holds the runs. |  |
+| `--dir` | `path`, default `.` | The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs. |  |
 | `--force` | none | Go on even if the looprail, a brief or the inputs changed. |  |
 | `--redo` | `step` | Run step and everything downstream of it again. | Repeatable. |
 | `--std` | none | Use `--std` events instead of the terminal UI; needs the run named. | Not with `--web`, `--web2`, `--tui` or `--detach`. |

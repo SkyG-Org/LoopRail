@@ -67,7 +67,7 @@ jobs:
             exit 1
           fi
           id=$(nix shell --inputs-from . nixpkgs#jq --command jq -r '."$id"' looprail/looprail.schema.json)
-          for file in index.html guide/index.html install.sh "${id##*/}"; do
+          for file in index.html docs/index.html guide/index.html install.sh "${id##*/}"; do
             if [ ! -f "$out/$file" ]; then
               echo "The site lacks $file" >&2
               exit 1

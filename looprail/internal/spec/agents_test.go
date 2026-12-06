@@ -157,10 +157,10 @@ func TestRemovedAgentsAndProvidersFailInTheLRPsWords(t *testing.T) {
 		{"operator command", "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n" + metaStep + "\n[operator]\nagent = { command = [\"x\"] }\n", nil, "operator.agent.command: " + fmt.Sprintf(agentGone, "command")},
 		{"no name", agentsTop + "agent = {}\n", nil, `step.code.agent.name: is required; an agent is { name = "<agent>" }`},
 		{"no operator agent", "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n" + metaStep + "\n[operator]\n", nil, `operator.agent: is required; the operator runs on a named agent, { name = "<agent>" }`},
-		{"removed provider", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"ollama\"\n"), nil, `agents.coder.llm[0].provider: "ollama" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use pi or goose, a [harnesses.<name>] of the file, or set command`},
+		{"removed provider", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"ollama\"\n"), nil, `agents.coder.llm[0].provider: "ollama" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use goose, a [harnesses.<name>] of the file, or set command`},
 		{"endpoint", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"pi\"\nendpoint = \"http://h/v1\"\n"), nil, "agents.coder.llm[0].endpoint: " + fmt.Sprintf(llmGone, "endpoint")},
 		{"auth_env", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"pi\"\nauth_env = \"KEY\"\n"), nil, "agents.coder.llm[0].auth_env: " + fmt.Sprintf(llmGone, "auth_env")},
-		{"unknown provider", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"acme\"\n"), nil, `agents.coder.llm[0].provider: "acme" is not a provider; use one of claude, codex, grok, goose, pi, a [harnesses.<name>] of the file, or set command`},
+		{"unknown provider", agentsUses + agentsBox(`"step"`, "\n[[agents.coder.llm]]\nprovider = \"acme\"\n"), nil, `agents.coder.llm[0].provider: "acme" is not a provider; use one of claude, codex, grok, goose, a [harnesses.<name>] of the file, or set command`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.files == nil {

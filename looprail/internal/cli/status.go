@@ -28,7 +28,7 @@ func statusCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, poll time.Duration, h webHooks) int {
 	fs := newFlags("status", stderr)
 	dir := fs.String("dir", "", "`path` the run folder, or the id of a run under the project")
-	project := fs.String("project", ".", "`path` the project, whose .looprail/runs holds the runs a run id names")
+	project := fs.String("project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	asJSON := fs.Bool("json", false, "print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs")
 	watch := fs.Bool("watch", false, "follow the run until it ends, with each question's kind, options, proposal and answer command, and exit 0 when it passed or 1 when it failed")
 	inWeb := fs.Bool("web", false, "follow the run on a page served on 127.0.0.1 until it ends, and exit as --watch does")

@@ -82,7 +82,7 @@ func pageScript() string {
 var (
 	pageCSS = template.CSS(read("page.css"))
 	pageJS  = template.JS(pageScript())
-	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"clip": clip}).Parse(read("page.html.tmpl")))
+	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"clip": clip, "plain": plain, "md": md, "mdInline": mdInline}).Parse(read("page.html.tmpl")))
 )
 
 // doc is what the page's template draws.
@@ -123,7 +123,7 @@ type Update struct {
 func UpdateOf(v View) (Update, error) {
 	u := Update{Parts: map[string]string{}, Title: v.Title, Icon: string(v.Favicon), End: v.End, Needs: v.Needs}
 	if v.Ask != nil && v.Ask.Card != nil {
-		u.Asking = clip(firstLine(v.Ask.Card.Ask), 160)
+		u.Asking = clip(firstPlain(v.Ask.Card.Ask), 160)
 	}
 	untimed(&v)
 	d := doc{View: v}
@@ -155,13 +155,4 @@ func untimed(v *View) {
 		card.Since = untime(card.Since)
 		ask.Card, v.Ask = &card, &ask
 	}
-}
-
-func firstLine(s string) string {
-	for i, r := range s {
-		if r == '\n' {
-			return s[:i]
-		}
-	}
-	return s
 }

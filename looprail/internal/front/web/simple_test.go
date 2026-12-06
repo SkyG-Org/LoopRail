@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,43 @@ func TestTheSimplePageIsServedBesideTheExpertOne(t *testing.T) {
 		if code := getPath(plain.w, sub).Code; code != http.StatusNotFound {
 			t.Errorf("without Simple, %s answers %d", sub, code)
 		}
+	}
+}
+
+// Under Simple, the expert page's header links back to the simple page
+// once, before the theme toggle, from expert and from a node of it; the
+// --web page has no such link.
+func TestTheExpertPageSwitchesBackToTheSimpleOne(t *testing.T) {
+	const link = `<a class="simple-switch" data-el="simple-switch" href="./"`
+	a := attachTo(t, t.TempDir())
+	feedQuestion(t, a)
+	if err := a.w.Begin(Page{Simple: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []string{"expert", "expert?node=x"} {
+		body := getPath(a.w, at).Body.String()
+		if n := strings.Count(body, `data-el="simple-switch"`); n != 1 || !strings.Contains(body, link) {
+			t.Fatalf("%s has %d switches to the simple page", at, n)
+		}
+		if strings.Index(body, link) > strings.Index(body, `id="theme-toggle"`) {
+			t.Errorf("on %s the switch comes after the theme toggle", at)
+		}
+		from, err := url.Parse("/test/" + at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		to := from.ResolveReference(&url.URL{Path: "./"}).Path
+		if got := getPath(a.w, strings.TrimPrefix(to, "/test/")).Body.String(); to != "/test/" || !strings.Contains(got, "<b>ask</b> <span>is asking you</span>") {
+			t.Errorf("following the switch from %s goes to %s, not the simple page", at, to)
+		}
+	}
+
+	plain := attachTo(t, t.TempDir())
+	if err := plain.w.Begin(Page{}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(getPath(plain.w, "").Body.String(), "simple-switch") {
+		t.Error("the --web page links to a simple page")
 	}
 }
 

@@ -20,7 +20,7 @@ The title names the run and what happened, such as `Looprail: fix-login needs an
 
 - the step, with its full path in a looprail step's run, such as `step ticket[1]/checks/lint`;
 - how the run was started and its id, such as `started with --web, run change-ab12cd34`: `--detach`, `--web`, `--web2`, `--tui` or `--std`, which a run the MCP server started says too; `--web2` says `--web`;
-- the run folder, such as `/work/.looprail/runs/change-ab12cd34`;
+- the run folder, such as `/work/.tmp/agents/looprail/runs/change-ab12cd34`;
 - how to respond: `looprail status change-ab12cd34`.
 
 A run's end names the failed step when it failed, the changes its agents made when it passed (`+1231 -123, 17 files`), and the command that continues the run in place of `status` when it kept its checkpoint.

@@ -42,9 +42,34 @@ func TestLivePage(t *testing.T) {
 	}
 }
 
+// The live page --web2 serves as Expert switches back to the simple page
+// once, at ./, before the theme toggle; the page of --web has no switch,
+// and is otherwise the same.
+func TestLiveSimplePageSwitchesBackToTheSimplePage(t *testing.T) {
+	page := livePage(t)
+	if strings.Contains(page, "simple-switch") || strings.Contains(page, `class="pageswitch"`) {
+		t.Error("the live page of --web switches to a simple page")
+	}
+	b, err := LiveSimple("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	simple := string(b)
+	const sw = `<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" href="./" title="The simple page of this run">Simple</a><span class="on" aria-current="page">Expert</span></nav>`
+	if n := strings.Count(simple, `data-el="simple-switch"`); n != 1 || !strings.Contains(simple, sw) {
+		t.Fatalf("the --web2 expert page has %d switches, or not %s", n, sw)
+	}
+	if strings.Index(simple, sw) > strings.Index(simple, `id="theme-toggle"`) {
+		t.Error("the switch comes after the theme toggle")
+	}
+	if strings.Replace(simple, "\n"+sw, "", 1) != page {
+		t.Error("the --web2 expert page differs from the --web one by more than the switch")
+	}
+}
+
 func TestStaticPageIsNotLive(t *testing.T) {
 	for name, page := range map[string]string{"file": filePage(t), "folder": folderPage(t)} {
-		for _, gone := range []string{pageAssets.LiveJS, pageAssets.LiveCSS, `id="runbar"`, `id="requests"`, "runchips", "runtitle", "EventSource", "--web"} {
+		for _, gone := range []string{pageAssets.LiveJS, pageAssets.LiveCSS, `id="runbar"`, `id="requests"`, "runchips", "runtitle", "EventSource", "--web", "simple-switch", "pageswitch"} {
 			if strings.Contains(page, gone) {
 				t.Errorf("the static %s page has %.80s", name, gone)
 			}

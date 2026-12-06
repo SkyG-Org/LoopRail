@@ -9,3 +9,6 @@ looprail/internal/front/web/control_test.go:generic-api-key:78
 # A fake page token in a test that checks a request with the wrong token is refused.
 818a2d6d96966b07120562dca1421ad2ca100be7:looprail/internal/front/web/operator_test.go:generic-api-key:198
 looprail/internal/front/web/operator_test.go:generic-api-key:198
+# A fake JWT in the fixture of the tests that check the operator's reads hide every secret.
+81165067f2b30eb74cf8410d599ce826c9f97dfc:looprail/internal/redact/redacttest/redacttest.go:jwt:21
+looprail/internal/redact/redacttest/redacttest.go:jwt:21

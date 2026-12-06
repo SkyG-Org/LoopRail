@@ -29,6 +29,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 `looprail-dev` runs the main checkout's `nix/dev/looprail-dev/*.nu` on every call, so a running looprail, the MCP server and an open shell all pick up a change to them on the next call. The main checkout is the one the worktrees hang off, found through `git rev-parse --git-common-dir`.
 
 - The launcher, `nix/dev/looprail-dev-launcher.sh`, picks the scripts, and `looprail-dev check tooling` tests its choice.
+- The launcher quotes each argument that is not a plain word, and the value of a `--name=VALUE` by the same rule, so `--issue=7` stays a number. It hands nu `source <dir>/main.nu; main <args>` to run. That way a flag value or a positional that starts with `-`, such as an issue titled `--web2: …`, reaches the command whole. `nu main.nu <args>` would leave such an argument unquoted, and split it or run it. Only an argument that is one flag-shaped word, such as `--web2` or `-x`, is still read as a flag where a positional is expected.
 - A change to the scripts in the main checkout, pulled or edited, committed or not, takes effect on the next call.
 - A worktree runs main's scripts too, which match main's looprail files, and its own edits do not change the checks that judge it. To try a branch's scripts, set `LOOPRAIL_DEV_SRC=<worktree>/nix/dev/looprail-dev`. A folder with no `main.nu` fails the call.
 - `LOOPRAIL_DEV_SRC=store` runs the build from when the shell was entered. So does a call in a checkout whose main checkout has no `nix/dev/looprail-dev/main.nu`, such as another repo, or outside any checkout.
@@ -67,7 +68,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
 | `.githooks/` | The Git hooks, which call `looprail-dev hook`; [Git hooks](checks.md#git-hooks) covers them. |
 | `README.md`, `docs/` | The docs. |
-| `site/` | The landing page, which [The website](site.md) covers. |
+| `site/` | The landing page, the docs and the frozen guide, which [The website](site.md) covers. |
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal. A front end may import `internal/askhuman`.
@@ -83,7 +84,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - Shared test waits go in `internal/waitfor`.
 - A test that runs git, itself or through the code it tests, calls `gittest.Isolate` from `internal/gittest` first. Otherwise, run from a Git hook, it inherits `GIT_DIR`, `GIT_INDEX_FILE` and the other variables that point git at the outer repository, and writes to that repository's index.
 - The page's CSP allows no external host, so a library the page uses is vendored, unmodified, in `internal/front/render/assets/vendor/`, with its licence. Its README records each file's version, source and sha256, and a test fails when the file differs. `ts/common/markdown.ts` wraps markdown-it, and every view that shows agent text renders it through that wrapper.
-- The simple page of `--web2` is `internal/front/web2`: the server renders it with `html/template` from `front/model`, and `front/web` serves it beside the live page. Its tests replay trimmed copies of real runs' `events.jsonl`, in its `testdata/`.
+- The simple page of `--web2` is `internal/front/web2`: the server renders it with `html/template` from `front/model`, and `front/web` serves it beside the live page. Its tests replay trimmed copies of real runs' `events.jsonl`, in its `testdata/`. It renders agent text on the server through `lrinfo.MD`, in `web2/md.go`, and strips it to plain text with `plain` wherever it clips a line.
 - Both pages' scripts are TypeScript in `looprail/internal/front/ts/`, in three parts: `common/` for the modules both share, `simple/` for the simple page and `expert/` for the page of `--web` and `looprail render`. `go generate ./...` in `looprail/` compiles them to each page's `assets/gen/`, which Git ignores, so no compiled script is committed.
 - A fresh clone runs `go generate ./...` in `looprail/` before a plain `go build`, which fails until then with `undefined: run_go_generate_in_looprail_first`. `looprail-dev`, the nix packages and CI run it themselves. [The pages' TypeScript](../../looprail/internal/front/ts/README.md) says how the build works.
 - Headless Chromium for a page's tests goes through `internal/front/render/browsertest`. A test binary starts one Chromium on the first page a test opens and drives it with chromedp, and the `TestMain` of each package that opens pages calls `browsertest.Run`, which stops it when the tests end.
@@ -204,7 +205,7 @@ Run `looprail-dev gen` after a change to the source of a generated file, and com
 - The command line's index and the page per command take each command's summary, details, arguments, flags and exit codes from `internal/cli`, as `looprail help --json` prints it, from the templates `internal/docgen/guidedoc/pages/cli.md.tmpl` and `command.md.tmpl`.
 - The marked copies show the files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load.
 - `looprail-dev gen pages` writes only `docs/looprail.html`, from the user docs, the diagrams in `assets/diagrams/` and the generated files, laid out by `internal/docgen/guidedoc`. Git ignores it.
-- `lrinfo` renders the guide page's Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. The site's build, `nix build .#looprail-site`, generates the page again, as [The website](site.md) says.
+- `lrinfo` renders the guide page's Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. The site serves a frozen copy of the page, `site/guide.html`, which its build does not regenerate, as [The website](site.md) says.
 - The page keeps a link only to a section of the page or a web address, and shows any other link as its text. Of raw HTML it draws only an `<a id>` anchor, a slot, and an `<img>` of a diagram on a line of its own between blank lines, and drops or escapes the rest.
 - Run `looprail-dev gen pages --watch` to build `docs/looprail.html` locally and rebuild it as you edit its sources. If generation fails, fix the source and the watcher retries on save. Press Ctrl-C to stop.
 - `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one.

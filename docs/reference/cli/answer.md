@@ -31,7 +31,7 @@ looprail answer [flags] <run folder | run id> <action> [text]
 | --- | --- | --- | --- |
 | `--file` | `path` | A file to give a step's agent's question with the answer, copied into the run folder. | Repeatable. |
 | `--id` | `question` | The id of the open question to answer, as looprail status prints it; needed only when more than one waits. |  |
-| `--project` | `path`, default `.` | The project, whose .looprail/runs holds the runs a run id names. |  |
+| `--project` | `path`, default `.` | The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs. |  |
 | `--text` | `text` | The answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it; with `--value`, a note beside it. |  |
 | `--value` | `json` | The answer to a step's agent's question as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form. |  |
 

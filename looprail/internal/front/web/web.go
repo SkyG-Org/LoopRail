@@ -225,7 +225,11 @@ func (w *Web) URL() string { return w.url }
 // Begin draws the page, keeps what p shows beyond the run's events, and
 // calls ready.
 func (w *Web) Begin(p Page) error {
-	page, err := render.Live(p.UpdateURL)
+	live := render.Live
+	if p.Simple {
+		live = render.LiveSimple
+	}
+	page, err := live(p.UpdateURL)
 	if err != nil {
 		return err
 	}

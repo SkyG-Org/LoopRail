@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
-	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -78,13 +76,8 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	}
 	update.Start()
 	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
-	var installOnce sync.Once
-	var installLine string
-	notice := func() string {
-		installOnce.Do(func() { installLine = mcpInstallNotice(env, project) })
-		return strings.TrimSpace(mcpUpdateNotice() + "\n" + installLine)
-	}
-	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: *global, Supervisor: sup, CLI: cliSchema, Log: stderr, UpdateNotice: notice})
+	notice := startMCPNotice(env, project)
+	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: *global, Supervisor: sup, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 	telemetry.Flush()
 	sup.Shutdown()

@@ -51,7 +51,7 @@ var errNotAnswered = errors.New("not answered")
 
 func answerCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("answer", stderr)
-	project := fs.String("project", ".", "`path` the project, whose .looprail/runs holds the runs a run id names")
+	project := fs.String("project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	id := fs.String("id", "", "`question` the id of the open question to answer, as looprail status prints it; needed only when more than one waits")
 	text := fs.String("text", "", "`text` the answer's text: alone, a text answer; with an action, the note, feedback or edited fix that goes with it; with --value, a note beside it")
 	value := fs.String("value", "", "`json` the answer to a step's agent's question as a JSON value of its kind: a string for text, true or false for confirm, an option id for choice, a list of option ids for multi_choice, an object of the fields for form")

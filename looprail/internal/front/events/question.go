@@ -142,7 +142,7 @@ func init() {
 		},
 		example: Question{Event: "question", ID: "q3", Step: "ci", Ask: "Step ci failed: run[0] (sh ci.sh) exited 1\nFAIL TestLogin. Continue, or stop?",
 			Choices: []string{"retry", "skip", "stop", "feedback", "ask"},
-			Failure: &Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.looprail/runs/x/logs/0001/ci~1", Summary: "TestLogin fails", Reply: "The login fixture is missing from testdata."}},
+			Failure: &Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.tmp/agents/looprail/runs/x/logs/0001/ci~1", Summary: "TestLogin fails", Reply: "The login fixture is missing from testdata."}},
 		fields: map[string]Doc{
 			"event":       {Type: "string", What: "Always question."},
 			"id":          {Type: "string", What: "The question's id, q1, q2, ... in the order the run asks, unique within the run."},
