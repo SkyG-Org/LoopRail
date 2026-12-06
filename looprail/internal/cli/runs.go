@@ -86,7 +86,7 @@ func runsCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		return 2
 	}
 	if len(pos) > 0 {
-		fmt.Fprintln(stderr, "looprail: usage: looprail runs [--json] [--dir d] | looprail runs resume [--std] [--force] [--redo step] [--dir d] [run]")
+		fmt.Fprintln(stderr, "looprail: usage: looprail runs [--json] [--dir d] | "+resumeUsage)
 		return 2
 	}
 	runs, err := listRuns(*dir)
@@ -218,6 +218,10 @@ func runsTable(runs []runInfo, project string, color bool) (string, [][]string) 
 	return line(header, false), blocks
 }
 
+// resumeUsage is the runs resume usage line, which the runs usage line ends
+// with too.
+const resumeUsage = "looprail runs resume [--web | --web2 [--addr a] | --tui | --std [--stop-with-parent[=grace]] | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]"
+
 // resumeCmd continues a run from its checkpoint: looprail run --continue with
 // the run's folder, looprail file and static inputs.
 func resumeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -246,7 +250,7 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	pos, err := parseFlags(fs, args)
 	if err != nil || len(pos) > 1 {
 		if err == nil {
-			fmt.Fprintln(stderr, "looprail: usage: looprail runs resume [--web | --web2 [--addr a] | --tui | --std [--stop-with-parent[=grace]] | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]")
+			fmt.Fprintln(stderr, "looprail: usage: "+resumeUsage)
 		}
 		return 2
 	}
