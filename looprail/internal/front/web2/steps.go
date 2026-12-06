@@ -85,10 +85,11 @@ type Line struct {
 }
 
 // Fact is one name and value of the panel, Block when the value shows
-// whole in a block of its own.
+// whole in a block of its own. At is the time a value that is one says,
+// in RFC 3339, which the page's script writes in the viewer's own time.
 type Fact struct {
-	Name, Value string
-	Block       bool
+	Name, Value, At string
+	Block           bool
 }
 
 // LogRef names the output.log of a step, or of its item, as the content
@@ -251,13 +252,14 @@ func (b *builder) ran(d *StepDetail, at *progress.Spot, r record, log bool) {
 	n := at.Node
 	d.Time = b.took(r)
 	if r.started != nil {
-		d.Facts = append(d.Facts, Fact{Name: "Started", Value: stamp(*r.started)})
+		d.Facts = append(d.Facts, stamp("Started", *r.started))
 	}
+	// A running step's time, running for 3 min, shows in the title alone.
 	if r.finished != nil {
-		d.Facts = append(d.Facts, Fact{Name: "Finished", Value: stamp(*r.finished)})
-	}
-	if d.Time != "" {
-		d.Facts = append(d.Facts, Fact{Name: "Took", Value: d.Time})
+		d.Facts = append(d.Facts, stamp("Finished", *r.finished))
+		if d.Time != "" {
+			d.Facts = append(d.Facts, Fact{Name: "Took", Value: d.Time})
+		}
 	}
 	if r.loops > 1 {
 		d.Facts = append(d.Facts, Fact{Name: "Loops", Value: strconv.Itoa(r.loops)})
@@ -344,8 +346,13 @@ func tookSpan(from, to *time.Time) string {
 	return spanWords(max(to.Sub(*from), 0))
 }
 
-// stamp is when something happened, as the page says it.
-func stamp(t time.Time) string { return t.Local().Format("2 Jan 15:04:05") }
+// stamp is the fact that says the time t under name, as Started. The
+// page's script writes it in the viewer's own time, as the Expert page
+// does; until it does, or with no script, it reads in UTC, and says so.
+func stamp(name string, t time.Time) Fact {
+	t = t.UTC()
+	return Fact{Name: name, Value: t.Format("2 Jan 15:04:05") + " UTC", At: t.Format(time.RFC3339)}
+}
 
 // facts are the named values of m, in the order of their names: a long or
 // many-line value, or one that is not text, shows whole in a block.
@@ -502,10 +509,15 @@ func firstLine(s string) string {
 }
 
 // pinnedNow is the Now strip of a page pinned on a stop where no step is
-// live: the stop, and how it went.
+// live: the stop, and how it went. The tab's icon is the run's own, not
+// the stop's: it waits on a person when a question about no step is open,
+// or when a request is open and no step runs.
 func (b *builder) pinnedNow(v *View, n *Now) {
 	at := b.focus.At
 	v.Icon = icons.Running
+	if b.loose() != nil || v.Needs > 0 && !slices.ContainsFunc(b.tree.Leaves, func(x progress.Leaf) bool { return x.Node.St == progress.Running }) {
+		v.Icon = icons.Waiting
+	}
 	n.Name, n.Shape = at.Node.Name, mini(at.Node.D.Kind, 30)
 	if at.Item != nil {
 		n.Name += " " + tileLabel(at.Item.Label)

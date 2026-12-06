@@ -40,7 +40,22 @@ Each file is a script, not a module, and puts what it exports in a namespace und
 - The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order: `common/escape.js`, `common/format.js`, `common/kit.js`, `common/content.js`, `common/live-chips.js`, then `simple/operator.js` and `simple/page.js`.
 - A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them, and `values.js` and `content.js` after `kit.js`.
 - `content.ts` names the addresses of the server's content route, which the Expert page reads through `looprail.live` and the Simple page's Steps panel on Show log.
-- The Steps panel is drawn on the server, in `web2/steps.go`, with the labels, section order and class names of `expert/detail/live-detail.ts` and `expert/line/live-io.ts`. The Simple page draws its values on the server, in `web2/details.go`, by the rules of `values.ts`, which `TestDetailsFollowTheSharedRules` in `web2` holds the two to. A shared module whose name starts with `live`, as `common/live-chips.ts`, the header's path chips, is in the Expert page's live set, so its static page leaves it out.
+- The Steps panel is drawn on the server, in `web2/steps.go` and `web2/assets/page.html.tmpl`, with the headings, section order and `lv-` class names of `expert/detail/live-detail.ts` and `expert/line/live-io.ts`, copied, not shared. `TestTheStepsPanelReadsAsTheExpertPage` in `web2` fails when one of those headings or classes is no longer in the Expert page. [What the Simple page does on the server](#what-the-simple-page-does-on-the-server) lists the rest.
+- The Simple page draws its values on the server, in `web2/details.go`, by the rules of `values.ts`, which `TestDetailsFollowTheSharedRules` in `web2` holds the two to. A shared module whose name starts with `live`, as `common/live-chips.ts`, the header's path chips, is in the Expert page's live set, so its static page leaves it out.
+
+## What the Simple page does on the server
+
+The Simple page's script only swaps in the HTML the server draws, so the helpers that turn a run into words are server-side only on it: Go does their work, and they stay in the Expert page's tree. The Steps panel's script uses `format.dayTime`, which writes the panel's times in the viewer's own time, and `content.output`, which names the output.log Show log reads. Each helper below is server-side only on the Simple page.
+
+| The Expert page's helper | Its work on the Simple page | What holds the two alike |
+| ------------------------ | --------------------------- | ------------------------ |
+| `key`, `parent` and `inside` of `expert/records/live-records.ts`, the loop paths | The `progress` package, which builds the tree of loop paths, and `crumb` in `web2/view.go` | The replay tests of `web2` |
+| `values.ts`: `text`, `clip`, `words`, `summary`, `secret`, the mask | `valueText`, `clip`, `words`, `summary` and `secretName` in `web2/details.go` and `web2/view.go` | `TestDetailsFollowTheSharedRules` |
+| `markdown.prose`, the rule `expert/detail/live-detail.ts` renders an agent's output by | `prose` in `web2/md.go`, which an agent step's Output in the Steps panel uses | Nothing |
+| `kit.short` and `kit.count` | None: the Simple page shows no short path and no token count | Nothing |
+| The labels, sections and classes of `expert/detail/live-detail.ts` and `expert/line/live-io.ts` | `web2/steps.go` and the `detail` template of `web2/assets/page.html.tmpl` | `TestTheStepsPanelReadsAsTheExpertPage` |
+
+[#1010](https://github.com/SkyG-Org/LoopRail/issues/1010) asks for the value rules to live once, in `common/`, with Go reusing them.
 
 ## Building
 

@@ -48,12 +48,14 @@ Pressing a stop pins it: a step that runs, passed, failed, was skipped or has no
 - The panel's Close and the card's `auto` unpin it, close the panel, and the page follows the run again. An open question still shows, with the count in the header, while a stop is pinned.
 - A pin that names no stop shows the page unpinned.
 - A step that has not started shows only what its looprail file says: its kind, description, `needs`, `takes`, `for_each` and `on_fail`.
-- A step that ran also shows In this run: its state, when it started and finished, how long it took, its loops and attempts, its error, its outcome, its output cut and its outputs. A running step adds the last lines it wrote. A failed step that asks shows its Retry, Skip and Stop, and the action area points to them.
+- A step that ran also shows In this run: its state, when it started and finished, how long it took or, while it runs, how long it has run, its loops and attempts, its error, its outcome, its output cut and its outputs. A running step adds the last lines it wrote. A failed step that asks shows its Retry, Skip and Stop, and the action area points to them.
 - A shell or shell-gate step, the only kinds that write an `output.log`, has Show log, which reads the whole of it; one whose run names none, as one of a session before a resume, says `no log for this step`, and an empty one says it is empty.
 - A looprail step shows its steps as a rail, each with how it went, or what it does and what it needs when it has not started. Pressing one moves the pin to it. A looprail step that has not run shows its steps as its file has them, not pressable yet.
 - A `for_each` step lists its items, each pressable, with the first 100 shown and Show more for the rest. A list not known yet says the step that sets it.
 - The panel reads as the step's details on the `--web` page, with the same sections and labels. Its output and errors are plain text.
-- With the page's script, a press pins the stop with no reload, the focus goes to the panel's heading, and Close gives it back to the stop. As a live change draws the panel again, the focus and the scroll inside it stay where they were.
+- With the page's script, a press pins the stop with no reload, the focus goes to the panel's heading, and Close gives it back to the stop. As a live change draws the panel again, the focus and the scroll inside it stay where they were; the panel of another stop opens at its top. A press that draws no panel moves the focus nowhere.
+- The panel's times are in the browser's own time zone, as on the `--web` page. Without the page's script they are in UTC, and say so.
+- Each stop, tile and cell is named to a screen reader as `<name>, <state>: pin and open its steps`. While a stop is pinned, the tab's icon is the run's: it shows the run waiting when it needs you and no step runs.
 
 ## Run details
 

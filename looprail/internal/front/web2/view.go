@@ -119,7 +119,10 @@ type Seg struct {
 // Current says it is the item pinned.
 type Cell struct {
 	Class, Title, Href string
-	Current            bool
+	// Name and Words are an item's whole label and its state, which name
+	// its cell to a screen reader, as a stop's.
+	Name, Words string
+	Current     bool
 }
 
 // Arc is a gate's way back over a rail or the bar, from the step it sends
@@ -172,8 +175,11 @@ type Tiles struct {
 // goes into it and Current that it is the item pinned.
 type Tile struct {
 	Href, Loop, Label, Sub, Back, Class, Title string
-	Dots                                       []Cell
-	Selected, Current                          bool
+	// Name and Words are the item's whole label and its state, which name
+	// the tile to a screen reader, as a stop's.
+	Name, Words       string
+	Dots              []Cell
+	Selected, Current bool
 }
 
 // Summary is what the page says once the run ended.
@@ -672,13 +678,14 @@ func (b *builder) tiles(n *progress.Node, on *progress.Item) *Tiles {
 	t := &Tiles{}
 	if len(n.Items) > mostTiles {
 		for _, it := range n.Items {
-			t.Cells = append(t.Cells, Cell{Class: segClass(it.St), Title: it.Label + " · " + stateWords[it.St], Href: b.href(it.Loop, b.Ask), Current: b.pinnedOn(n, it)})
+			t.Cells = append(t.Cells, Cell{Class: segClass(it.St), Title: it.Label + " · " + stateWords[it.St], Href: b.href(it.Loop, b.Ask), Current: b.pinnedOn(n, it),
+				Name: it.Label, Words: stateWords[it.St]})
 		}
 		return t
 	}
 	for _, it := range n.Items {
 		tile := Tile{Label: tileLabel(it.Label), Class: "st-" + it.St, Title: it.Label + " · " + stateWords[it.St], Selected: it == on,
-			Href: b.href(it.Loop, b.Ask), Loop: it.Loop, Current: b.pinnedOn(n, it)}
+			Href: b.href(it.Loop, b.Ask), Loop: it.Loop, Current: b.pinnedOn(n, it), Name: it.Label, Words: stateWords[it.St]}
 		tile.Sub = stateWords[it.St]
 		if it.Frame != nil {
 			for _, x := range it.Frame.Nodes {
