@@ -253,6 +253,73 @@ func TestStatusEverySetsTheTrigger(t *testing.T) {
 	}
 }
 
+// TestEndCancelsARunningStatusTurn ends the run while a status turn runs,
+// and finds the turn cancelled, no status event, the operator not failed
+// and the final note written in the notes lane the status turn held.
+func TestEndCancelsARunningStatusTurn(t *testing.T) {
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: headStatus, Hang: true}, acptest.Play{When: headRunEnded, Calls: []acptest.PlayCall{r.note("", "The run ended.")}})
+	o := r.start(Config{StatusEvery: time.Hour})
+	o.statusTick()
+	waitfor.WaitFor(t, "the status turn to run", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return slices.ContainsFunc(o.running, func(j *job) bool { return j.kind == operator.TurnStatus && j.turn != nil })
+	})
+	o.End(context.Background(), 0)
+	if q, running := o.statusJobs(); q != 0 || running != 0 {
+		t.Errorf("%d status turns queued and %d running once the run ended", q, running)
+	}
+	var status []operator.TurnRecord
+	for _, turn := range r.turns() {
+		if turn.Kind == operator.TurnStatus {
+			status = append(status, turn)
+		}
+	}
+	if len(status) != 1 || status[0].Outcome != operator.OutcomeCancelled {
+		t.Errorf("status turns %+v, want one cancelled", status)
+	}
+	if got := r.kinds(engine.OperatorNote); len(got) == 0 {
+		t.Error("no final note")
+	}
+	for _, kind := range []string{engine.OperatorStatus, engine.OperatorGaveUp, engine.OperatorFailed} {
+		if got := r.kinds(kind); len(got) != 0 {
+			t.Errorf("%s events %+v", kind, got)
+		}
+	}
+}
+
+// TestAStatusTurnCountsOnlyWhatItSpends takes a status turn in the notes
+// session whose context already passed 50,000 tokens, and finds it done:
+// its cap is what its context grew by.
+func TestAStatusTurnCountsOnlyWhatItSpends(t *testing.T) {
+	const window = 1000000
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: headRunStarted, Context: 2 * statusTokens, Window: window},
+		acptest.Play{When: headStatus, Context: 2*statusTokens + 1000, Window: window})
+	o := r.start(Config{StatusEvery: time.Hour})
+	defer o.End(context.Background(), 0)
+	waitfor.WaitFor(t, "the run started note", func() bool {
+		return slices.ContainsFunc(r.turns(), func(turn operator.TurnRecord) bool { return turn.Kind == operator.TurnNote && turn.Ended != nil })
+	})
+	o.statusTick()
+	waitfor.WaitFor(t, "the status turn to end", func() bool {
+		return slices.ContainsFunc(r.turns(), func(turn operator.TurnRecord) bool { return turn.Kind == operator.TurnStatus && turn.Ended != nil })
+	})
+	var note, status operator.TurnRecord
+	for _, turn := range r.turns() {
+		switch turn.Kind {
+		case operator.TurnNote:
+			note = turn
+		case operator.TurnStatus:
+			status = turn
+		}
+	}
+	if status.Outcome != operator.OutcomeDone || status.Session != note.Session {
+		t.Errorf("status turn %+v, the run started note's session %q", status, note.Session)
+	}
+}
+
 // TestAStatusTurnPastItsCapPostsNothing ends a status turn past 50,000
 // tokens of its own, or past its time, and finds no status event, no give
 // up, the operator not failed and the turn ran out.

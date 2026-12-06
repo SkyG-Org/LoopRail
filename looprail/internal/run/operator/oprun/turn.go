@@ -118,6 +118,9 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	if j.stopped() {
 		return turnResult{stopped: true}
 	}
+	if j.runEnded() {
+		return turnResult{cancelled: true}
+	}
 	if j.prompt == "" && len(j.ends) > 0 {
 		j.prompt = o.stepsEndedPrompt(j.ends)
 	}
@@ -174,7 +177,12 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	}
 	tctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	t := &turnState{o: o, j: j, rec: rec, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, base: s.contextUsed(), hide: s.out.Hide, session: s.id, turn: turn}
+	t := &turnState{o: o, j: j, rec: rec, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: s.out.Hide, session: s.id, turn: turn}
+	if j.kind == operator.TurnStatus {
+		// A status turn's cap is what it spends, apart from the context its
+		// session, kept by the notes lane, already holds.
+		t.base = s.contextUsed()
+	}
 	o.setCurrent(s, j, t)
 	defer s.setCurrent(nil)
 	limit := time.AfterFunc(j.limit, func() { cancel(errTurnTime) })
@@ -509,8 +517,10 @@ type turnState struct {
 	tr      *transcript
 	cancel  context.CancelCauseFunc
 	tokens  int
-	// base is the session's context as the turn started: what the turn
-	// spends of tokens is what its context grew past base.
+	// base is, for a status turn, the session's context as the turn
+	// started: what it spends of tokens is what its context grew past
+	// base. It is 0 for every other turn, whose budget is the session's
+	// whole context.
 	base int
 	hide func(string) string
 	// session is the id of the session that takes the turn, whose marker
@@ -546,7 +556,7 @@ func (t *turnState) context(used, size int) {
 // spent is what the turn spent of its token budget at a context of used,
 // in a window of size, and limit what it may spend: its budget, or less
 // when the session's context would pass 3/4 of its window first. A turn
-// of a fresh session starts at a base of 0.
+// other than a status turn, or one of a fresh session, has a base of 0.
 func (t *turnState) spent(used, size int) (spent, limit int) {
 	return used - t.base, budgetLimit(t.tokens+t.base, size) - t.base
 }
@@ -593,6 +603,10 @@ func (t *turnState) read() {
 			t.o.askCommand(t.j.step, t.j.item, e.Command.N)
 		}
 		if e.Kind == operator.EntryStatus && t.j.kind == operator.TurnStatus {
+			if t.j.runEnded() {
+				// The run ended: its status turn posts nothing more.
+				continue
+			}
 			t.o.postedBy(t.j)
 		}
 		if ev, ok := t.event(e); ok {

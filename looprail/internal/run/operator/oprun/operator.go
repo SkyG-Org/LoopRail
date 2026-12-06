@@ -353,16 +353,25 @@ type job struct {
 	// seen is what o.changes was as a status turn started.
 	seen int
 	done chan turnResult
-	// halt ends the job once it left the queue, as halted says, until its
-	// turn is current and the turn's own cancel takes over.
-	halt   context.CancelFunc
+	// halt ends the job once it left the queue, as halted says: a person's
+	// stop, until its turn is current and the turn's own cancel takes over,
+	// or errRunEnded, which ends a status turn, running or not, as the run
+	// ends.
+	halt   context.CancelCauseFunc
 	halted context.Context
 	// turn is the job's turn once it is current. o.mu holds it.
 	turn *turnState
 }
 
 // stopped says a person stopped j before its turn was current.
-func (j *job) stopped() bool { return j.halted != nil && j.halted.Err() != nil }
+func (j *job) stopped() bool {
+	return j.halted != nil && j.halted.Err() != nil && !j.runEnded()
+}
+
+// runEnded says End ended j, a status turn, as the run ended.
+func (j *job) runEnded() bool {
+	return j.halted != nil && errors.Is(context.Cause(j.halted), errRunEnded)
+}
 
 func (j *job) finish(r turnResult) {
 	if j.done != nil {
@@ -393,6 +402,8 @@ var (
 	errStopped = errors.New("the operator stopped")
 	// errStoppedByYou ends a turn a person stopped.
 	errStoppedByYou = errors.New("stopped by you")
+	// errRunEnded ends a status turn as the run ends.
+	errRunEnded = errors.New("the run ended")
 )
 
 // next waits for the next job of lane id, which it marks running. It is nil
@@ -454,7 +465,7 @@ func (o *Operator) pop(id laneID) *job {
 	if j.ended != nil {
 		j = o.batch(l, j)
 	}
-	j.halted, j.halt = context.WithCancel(context.Background())
+	j.halted, j.halt = context.WithCancelCause(context.Background())
 	o.running = append(o.running, j)
 	o.publish()
 	return j
@@ -575,7 +586,7 @@ func (o *Operator) Stop(id string) error {
 		if t != nil {
 			t.cancel(errStoppedByYou)
 		} else {
-			j.halt()
+			j.halt(nil)
 		}
 		return nil
 	}
@@ -662,7 +673,8 @@ func (o *Operator) emit(ev engine.OperatorEvent) {
 }
 
 // End stops the operator as its run ends. Its stuck checks and a status
-// turn queued are dropped, and no more status turn is queued.
+// turn queued are dropped, a status turn running is cancelled and posts
+// nothing more, and no more status turn is queued.
 // When the run ended on its own and turns are still queued, every lane is
 // held, the turns running go on, and a person is asked once whether to
 // finish the queued turns or close the run; no answer in EndWait, or no
@@ -690,6 +702,11 @@ func (o *Operator) End(ctx context.Context, code int) {
 		}
 		return false
 	})
+	for _, j := range o.running {
+		if j.kind == operator.TurnStatus {
+			j.halt(errRunEnded)
+		}
+	}
 	waiting := o.queued()
 	asking := ctx.Err() == nil && o.state == live && len(waiting) > 0
 	o.held = asking
@@ -1253,7 +1270,7 @@ func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 	defer s.close()
 	o.mu.Lock()
 	o.name(j)
-	j.halted, j.halt = context.WithCancel(context.Background())
+	j.halted, j.halt = context.WithCancelCause(context.Background())
 	o.running = append(o.running, j)
 	o.publish()
 	o.mu.Unlock()
