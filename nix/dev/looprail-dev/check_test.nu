@@ -1414,7 +1414,8 @@ def "test the launcher hands main each argument whole, also one that starts with
 }
 def main [] {}
 " | save ($echo | path join main.nu)
-  let odd = ["it's" "r#'x'#" "" "a\nb" "$x" "(echo hi)" "a;b"]
+  # A raw string fails on a text that starts with its #s, as release notes do.
+  let odd = ["it's" "r#'x'#" "" "a\nb" "$x" "(echo hi)" "a;b" "#" "##x'" "## it's" "# a\nb's" "## Features\n- the run's x" "##a'#b"]
   let r = do $launch $echo [echo "--web2: a b" ...$odd --title "--a;b c" --issue "7" --force "--base=--x=1 2"]
   assert equal $r.exit_code 0 $r.stderr
   assert equal ($r.stdout | from json) { first: "--web2: a b", rest: $odd, title: "--a;b c", issue: 7, force: true, base: "--x=1 2" }

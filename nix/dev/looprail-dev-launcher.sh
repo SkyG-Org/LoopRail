@@ -34,14 +34,15 @@ fi
 # VALUE alone follows that rule, so --issue=7 stays an int.
 
 # Sets q to $1 as a nushell string: in single quotes, or as a raw string
-# r#'…'# with enough #s when it holds a quote.
+# r#'…'# when it holds a quote. Its #s outnumber those after any quote in
+# it, which would close it, and those it starts with, which nu rejects.
 quote() {
   case $1 in
     *"'"*)
       h='#'
       while :; do
         case $1 in
-          *"'$h"*) h="$h#" ;;
+          *"'$h"* | "$h"*) h="$h#" ;;
           *) break ;;
         esac
       done
