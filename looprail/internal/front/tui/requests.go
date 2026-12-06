@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -443,8 +444,10 @@ func (p *requestsPane) formKey(k tea.KeyMsg, r *runmodel.Request, st *State) (te
 }
 
 // settle forgets what was typed and sent for each request that closed,
-// keeps the refusal of the latest reply to each that is open, and moves
-// the form's keys to the first field the run's answer to it found wrong.
+// keeps the refusal of the latest reply to each that is open, but for an
+// agent's question that draws the refusal itself, and moves the keys of
+// the inputs form, or of a form question, to the first field the run's
+// answer to it found wrong.
 func (p *requestsPane) settle(run *runmodel.Run) {
 	for id := range p.forms {
 		if run.Request(id) == nil {
@@ -466,29 +469,41 @@ func (p *requestsPane) settle(run *runmodel.Run) {
 		}
 	}
 	for req, id := range p.sent {
+		r := run.Request(req)
 		for _, e := range run.Errors {
-			if e.Reply == id {
-				p.said[req] = requestRefusal(e)
+			if e.Reply != id || e.Error == events.BadInput && isAgent(r) && p.answered(r) {
+				continue
 			}
+			p.said[req] = requestRefusal(e)
 		}
 	}
 	for _, r := range run.Requests {
 		id := p.sent[r.ID]
-		if r.Kind != runmodel.KindInputs || id == "" {
-			continue
-		}
-		f := p.form(r)
-		if f.refocused == id {
-			continue
-		}
-		for i, in := range f.fields {
-			if slices.ContainsFunc(r.Errors, func(e events.Error) bool { return e.Reply == id && e.Field == in.f.Name }) {
+		switch {
+		case id == "":
+		case r.Kind == runmodel.KindInputs:
+			f := p.form(r)
+			if i := refusedAt(r, id, "", f.fields); f.refocused != id && i >= 0 {
 				f.refocused = id
 				f.to(i)
-				break
+			}
+		case isAgent(r):
+			// The run names a form question's field values.<name>.
+			a := p.askOf(r)
+			if i := refusedAt(r, id, "values.", a.inputs()); a.refocused != id && i >= 0 {
+				a.refocused = id
+				a.to(i)
 			}
 		}
 	}
+}
+
+// refusedAt is the first of the fields the run refused in its reply id,
+// each named prefix and the field's name, or -1 for none.
+func refusedAt(r *runmodel.Request, id, prefix string, fields []*inputField) int {
+	return slices.IndexFunc(fields, func(in *inputField) bool {
+		return slices.ContainsFunc(r.Errors, func(e events.Error) bool { return e.Reply == id && e.Field == prefix+in.f.Name })
+	})
 }
 
 // requestRefusal says why the run refused a reply.
@@ -515,24 +530,14 @@ func requestRefusal(e events.Error) string {
 // field.
 func (p *requestsPane) sendInputs(r *runmodel.Request, st *State) tea.Cmd {
 	f := p.form(r)
-	values := map[string]any{}
-	f.bad = map[string]string{}
-	first := -1
+	texts := make([]fieldText, len(f.fields))
 	for i, in := range f.fields {
-		text := strings.TrimSpace(in.value())
-		if text == "" {
-			continue
-		}
-		v, err := in.schema.FromText(text)
-		if err != nil {
-			f.bad[in.f.Name] = err.Error()
-			if first < 0 {
-				first = i
-			}
-			continue
-		}
-		values[in.f.Name] = v
+		texts[i] = fieldText{name: in.f.Name, text: in.value(), value: func(text string) (any, error) {
+			return in.schema.FromText(strings.TrimSpace(text))
+		}}
 	}
+	values, first, bad := formValues(texts)
+	f.bad = bad
 	if first >= 0 {
 		return f.to(first)
 	}
@@ -650,7 +655,7 @@ func (p *requestsPane) body(st *State, r *runmodel.Request, width, height int) [
 	return append(body, tail...)
 }
 
-// answered says the inputs form carries errors of its latest reply.
+// answered says the request carries errors of its latest reply.
 func (p *requestsPane) answered(r *runmodel.Request) bool {
 	return slices.ContainsFunc(r.Errors, func(e events.Error) bool { return e.Reply == p.sent[r.ID] })
 }
@@ -691,11 +696,36 @@ func (p *requestsPane) inputsBody(r *runmodel.Request, width int, focused bool) 
 	for _, e := range r.Errors {
 		runErrs[e.Field] = e.Message
 	}
+	head := func(i int) (string, bool) {
+		in := f.fields[i].f
+		return in.Name, in.Default == nil
+	}
+	lines := p.fieldLines(f.fields, head, f.at, f.bad, runErrs, width, focused)
+	if focused && f.at >= f.startAt() {
+		p.focusLine = len(lines)
+	}
+	button := func(at int, label string) string {
+		if f.at == at && focused {
+			return choiceMark.Render("▸") + " " + choiceOn.Render("[ "+label+" ]")
+		}
+		return "  " + labelStyle.Render("[ "+label+" ]")
+	}
+	return append(lines, "", button(f.startAt(), startLabel)+"  "+button(f.cancelAt(), cancelLabel))
+}
+
+// fieldLines draws the fields of the inputs form or of a form question:
+// each with its label, its type and bounds, required when it is, its
+// description and its control, with the error of the text typed in it, or
+// else the run's, under it. head is the label field i shows and whether it
+// is required, at is the field the keys are on, and bad and runErrs are
+// the errors by field.
+func (p *requestsPane) fieldLines(fields []*inputField, head func(i int) (string, bool), at int, bad, runErrs map[string]string, width int, focused bool) []string {
 	var lines []string
-	for i, in := range f.fields {
-		on := i == f.at && focused
-		label := labelStyle.Render(in.f.Name) + " " + faint.Render(describeField(in.f))
-		if in.f.Default == nil {
+	for i, in := range fields {
+		on := i == at && focused
+		name, required := head(i)
+		label := labelStyle.Render(name) + " " + faint.Render(describeField(in.f))
+		if required {
 			label += " " + askStyle.Render("required")
 		}
 		if on {
@@ -709,24 +739,11 @@ func (p *requestsPane) inputsBody(r *runmodel.Request, width int, focused bool) 
 			lines = append(lines, faint.Render("  "+in.f.Description))
 		}
 		lines = append(lines, strings.Split(in.view(width, on), "\n")...)
-		msg := f.bad[in.f.Name]
-		if msg == "" {
-			msg = runErrs[in.f.Name]
-		}
-		if msg != "" {
+		if msg := cmp.Or(bad[in.f.Name], runErrs[in.f.Name]); msg != "" {
 			lines = append(lines, errStyle.Render("  ! "+msg))
 		}
 	}
-	if focused && f.at >= f.startAt() {
-		p.focusLine = len(lines)
-	}
-	button := func(at int, label string) string {
-		if f.at == at && focused {
-			return choiceMark.Render("▸") + " " + choiceOn.Render("[ "+label+" ]")
-		}
-		return "  " + labelStyle.Render("[ "+label+" ]")
-	}
-	return append(lines, "", button(f.startAt(), startLabel)+"  "+button(f.cancelAt(), cancelLabel))
+	return lines
 }
 
 // describeField is an input's type and bounds, as the form shows them.

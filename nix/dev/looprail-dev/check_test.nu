@@ -237,6 +237,16 @@ def "test the docs check names each file, line, rule and size, outside fences" [
   rm --recursive --force $top
 }
 
+def "test the toml-lint check fails on a warning, not only on an error" [] {
+  let top = repo
+  "[a]\nx = 1\n" | save ($top | path join x.toml)
+  assert equal (run-checks $top [toml-lint]) [] "a clean TOML file passes"
+  # Tables out of order are only a warning to tombi.
+  "[a.b]\nx = 1\n[c]\ny = 1\n[a.d]\nz = 1\n" | save --force ($top | path join x.toml)
+  assert equal (run-checks $top [toml-lint]) [toml-lint] "a warning fails the check"
+  rm --recursive --force $top
+}
+
 # A looprail file named NAME with one shell step, or with BODY as its steps.
 def looprail-file [name: string, body: string = "[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"] {
   $"[metadata]\nspec_version = \"1.0.0\"\nname = \"($name)\"\n\n($body)"
@@ -1489,6 +1499,7 @@ def main [] {
     { name: "a staged export holds only the index", run: { test a staged export holds only the index } }
     { name: "each docs rule fails the docs check in any file, and a page at every limit passes", run: { test each docs rule fails the docs check in any file, and a page at every limit passes } }
     { name: "the docs check names each file, line, rule and size, outside fences", run: { test the docs check names each file, line, rule and size, outside fences } }
+    { name: "the toml-lint check fails on a warning, not only on an error", run: { test the toml-lint check fails on a warning, not only on an error } }
     { name: "the looprails check loads every looprail file from the root and names each that does not load", run: { test the looprails check loads every looprail file from the root and names each that does not load } }
     { name: "every check has one hook tier and completes", run: { test every check has one hook tier and completes } }
     { name: "a check with no tier or an unknown one stops the hooks", run: { test a check with no tier or an unknown one stops the hooks } }
