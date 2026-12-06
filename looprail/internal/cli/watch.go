@@ -386,7 +386,7 @@ func watchHeader(dir string, run *model.Run, now time.Time) string {
 // none once nothing does: a run whose process died while paused sent no
 // done event to clear it, and never resumes.
 func shownPause(dir string, run *model.Run) string {
-	if run.Exit != nil || run.Pause == "" || !rundir.Owned(cmp.Or(run.Dir, dir)) {
+	if run.Exit != nil || run.Pause == "" || !rundir.Owned(dir) {
 		return ""
 	}
 	return run.Pause
