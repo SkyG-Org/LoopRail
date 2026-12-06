@@ -85,14 +85,14 @@ func replay(ctx context.Context, dir string, front Front, poll time.Duration) er
 	}
 	for {
 		owned := rundir.Owned(abs)
-		if r.poll(st) {
+		if r.poll(st, owned) {
 			return nil
 		}
 		if !owned {
 			// The run's process may have finished the record after it was
 			// read and before it let go of the folder.
 			if again, err := rundir.Read(abs); err == nil {
-				r.poll(again)
+				r.poll(again, false)
 			}
 			return nil
 		}
@@ -146,14 +146,18 @@ func (r *replayer) once(key string, v any) {
 }
 
 // poll sends what changed in st and the run folder since the last poll,
-// and says whether the run ended, after its done event.
-func (r *replayer) poll(st rundir.State) bool {
+// and says whether the run ended, after its done event. A run folder no
+// process owns shows no pause: its run will not resume.
+func (r *replayer) poll(st rundir.State, owned bool) bool {
 	if r.done {
 		return true
 	}
 	runs := append([]rundir.ChildRun{{State: st}}, rundir.ChildRuns(r.dir)...)
 	run := events.Run{Event: "run", State: events.RunRunning, Dir: r.dir, Logs: "logs", Checkpoint: rundir.CheckpointFile,
-		Pause: st.Pause, Inputs: map[string]map[string]any{}}
+		Inputs: map[string]map[string]any{}}
+	if owned {
+		run.Pause = st.Pause
+	}
 	for _, c := range runs {
 		run.Inputs[c.Prefix] = maps.Clone(c.State.Inputs)
 	}

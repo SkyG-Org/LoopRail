@@ -54,6 +54,20 @@ func TestTheNowStripOfRealRuns(t *testing.T) {
 	}
 }
 
+// A paused run shows its pause while the page follows it, and none once
+// the page stopped following it: its process may have died paused.
+func TestARunThatIsOverShowsNoPause(t *testing.T) {
+	run := model.New()
+	run.Apply(&events.Run{Event: "run", State: events.RunRunning, Pause: "paused"})
+	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}})
+	if v := Build(Input{Run: run, Now: time.Now(), Controls: true}); v.Now.Pause != "paused" || !v.Controls.Paused {
+		t.Errorf("a paused run shows the pause %q, Controls %+v", v.Now.Pause, v.Controls)
+	}
+	if v := Build(Input{Run: run, Now: time.Now(), Controls: true, Over: true, Left: "the run's process died"}); v.Now.Pause != "" || v.Controls.Paused {
+		t.Errorf("a run that is over shows the pause %q, Controls %+v", v.Now.Pause, v.Controls)
+	}
+}
+
 // looprailWords are the words of the repo's own looprails.
 var looprailWords = regexp.MustCompile(`\b(waves?|tickets?|plans?|reviews?|code|land(ed)?)\b`)
 

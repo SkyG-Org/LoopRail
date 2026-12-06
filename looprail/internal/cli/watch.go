@@ -193,9 +193,9 @@ func (w *watcher) changes(run *model.Run) {
 		}
 	}
 	// The pause has a key no step name can be.
-	if was := w.seen["\x00pause"]; run.Exit == nil && run.Pause != was {
-		w.seen["\x00pause"] = run.Pause
-		w.line(run, "the run is %s", cmp.Or(run.Pause, "resumed"))
+	if pause, was := shownPause(w.dir, run), w.seen["\x00pause"]; run.Exit == nil && pause != was {
+		w.seen["\x00pause"] = pause
+		w.line(run, "the run is %s", cmp.Or(pause, "resumed"))
 	}
 	for _, q := range waitingQuestions(run) {
 		key := questionLabel(q) + "\x00" + q.Ask
@@ -367,7 +367,7 @@ func watchHeader(dir string, run *model.Run, now time.Time) string {
 		state = "passed"
 	case run.Exit != nil:
 		state = fmt.Sprintf("failed (exit %d)", *run.Exit)
-	case run.Pause != "":
+	case shownPause(dir, run) != "":
 		state = run.Pause
 	case len(waitingQuestions(run)) > 0:
 		state = "waiting for an answer"
@@ -380,6 +380,16 @@ func watchHeader(dir string, run *model.Run, now time.Time) string {
 		line += "  changes " + term.Changes(run.Changes)
 	}
 	return line
+}
+
+// shownPause is the run's pause while a process owns its run folder, and
+// none once nothing does: a run whose process died while paused sent no
+// done event to clear it, and never resumes.
+func shownPause(dir string, run *model.Run) string {
+	if run.Exit != nil || run.Pause == "" || !rundir.Owned(cmp.Or(run.Dir, dir)) {
+		return ""
+	}
+	return run.Pause
 }
 
 // looprailOf is the name of the looprail the run runs, as its design has

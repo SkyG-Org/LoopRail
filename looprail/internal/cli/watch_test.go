@@ -412,6 +412,82 @@ func TestWatchShowsAPausedRun(t *testing.T) {
 	w.exit(t)
 }
 
+// A run whose process died while paused shows as any other run nobody
+// owns: status says it is not finished, and the watch shows no pause and
+// says it was interrupted. status --json still prints the record's pause.
+func TestARunThatDiedPausedIsNotShownAsPaused(t *testing.T) {
+	noPause := func(t *testing.T, what, out string) {
+		t.Helper()
+		if strings.Contains(out, engine.Pausing) || strings.Contains(out, engine.Paused) {
+			t.Errorf("%s shows a pause:\n%s", what, out)
+		}
+	}
+	t.Run("legacy", func(t *testing.T) {
+		project := t.TempDir()
+		dir := filepath.Join(rundir.RunsDir(project), "wf-abc")
+		writeDeadRun(t, dir)
+		st, err := rundir.Read(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.Pause = engine.Paused
+		b, _ := json.Marshal(st)
+		if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		var out, errOut strings.Builder
+		if code := Run(context.Background(), []string{"status", "--project", project, "wf-abc"}, nil, &out, &errOut); code != 0 {
+			t.Fatalf("exit %d: %s", code, errOut.String())
+		}
+		noPause(t, "status", out.String())
+		if !strings.Contains(out.String(), "wf: not finished") {
+			t.Errorf("status of a run that died paused:\n%s", out.String())
+		}
+		out.Reset()
+		if code := Run(context.Background(), []string{"status", "--json", "--project", project, "wf-abc"}, nil, &out, &errOut); code != 0 {
+			t.Fatalf("exit %d: %s", code, errOut.String())
+		}
+		if !strings.Contains(out.String(), `"pause":"paused"`) {
+			t.Errorf("status --json dropped the record's pause:\n%s", out.String())
+		}
+
+		w := startWatch(t, "--project", project, "wf-abc")
+		if got := w.exit(t); got != 1 {
+			t.Fatalf("exit %d, want 1; output:\n%s%s", got, w.out.String(), w.errOut.String())
+		}
+		noPause(t, "the watch", w.out.String())
+		if !strings.Contains(w.out.String(), "interrupted") {
+			t.Errorf("no resume hint:\n%s", w.out.String())
+		}
+	})
+	t.Run("events", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "run")
+		run := startEvents(t, dir, "wf", "build")
+		run.step("build", engine.Running)
+		run.emit(events.Run{Event: "run", State: events.RunRunning, Pause: engine.Paused})
+		if err := os.WriteFile(filepath.Join(dir, rundir.CheckpointFile), []byte(`{"inputs":{}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// The runner dies: it lets go of the folder and sends no done event.
+		run.ended = true
+		run.log.Close()
+		run.events.Close()
+		run.claim.Release()
+		for _, live := range []bool{false, true} {
+			var out lockedBuffer
+			w := &watcher{dir: dir, out: &out, live: live, poll: 5 * time.Millisecond}
+			if code := w.run(context.Background()); code != 1 {
+				t.Fatalf("exit %d, want 1; output:\n%s", code, out.String())
+			}
+			noPause(t, fmt.Sprintf("the watch (live %v)", live), out.String())
+			if !strings.Contains(out.String(), "interrupted") {
+				t.Errorf("no resume hint:\n%s", out.String())
+			}
+		}
+	})
+}
+
 // operatorRun is a run whose operator wrote a note on build and responded
 // to the failure question of test, which stays open.
 func operatorRun(t *testing.T) (string, *eventRun) {

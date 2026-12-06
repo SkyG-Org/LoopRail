@@ -81,6 +81,7 @@ func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		return statusJSON(found, st, waiting, stdout, stderr)
 	}
 	var b bytes.Buffer
+	st.Pause = rundir.ShownPause(found, st)
 	rundir.Format(&b, st)
 	if u, ok := recordedUpdate(st); ok {
 		fmt.Fprintf(&b, "\n%s\n", updateLine(u, time.Now()))

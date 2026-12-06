@@ -1,6 +1,7 @@
 package attach
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -216,6 +217,55 @@ func TestAReplayFollowsARunThatStillGoes(t *testing.T) {
 	b, _ := json.Marshal(got[len(got)-1].Value)
 	if !strings.Contains(string(b), `"exit":0`) {
 		t.Errorf("the replay ended with %s", b)
+	}
+}
+
+// A replay sends the pause of a run a process still owns, and none once its
+// process died while paused.
+func TestAReplaySendsNoPauseOfARunThatDied(t *testing.T) {
+	dir, rec, finish := legacyRun(t)
+	rec.Pause(engine.Paused)
+	lastRun := func(front *lines) *events.Run {
+		var run *events.Run
+		for _, l := range front.lines() {
+			if r, ok := l.Value.(*events.Run); ok {
+				run = r
+			}
+		}
+		return run
+	}
+
+	owned := newLines()
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
+	go func() { ended <- replay(ctx, dir, owned, 10*time.Millisecond) }()
+	waitfor.WaitFor(t, "the paused run", func() bool {
+		r := lastRun(owned)
+		return r != nil && r.Pause == engine.Paused
+	})
+	stop()
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+
+	// The process dies paused: it lets go of the folder and leaves the
+	// record as it was.
+	paused, err := os.ReadFile(filepath.Join(dir, rundir.StateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := finish(1, rundir.EndFailed); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, rundir.StateFile), paused, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dead := newLines()
+	if err := Attach(t.Context(), dir, dead); err != nil {
+		t.Fatal(err)
+	}
+	if r := lastRun(dead); r == nil || r.Pause != "" || r.State != events.RunRunning {
+		t.Errorf("the last run event of a run that died paused is %+v", r)
 	}
 }
 
