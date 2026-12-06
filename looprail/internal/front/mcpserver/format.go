@@ -12,6 +12,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
@@ -253,4 +255,21 @@ func (h *handlers) showUpdate(out *StatusOutput) {
 		return
 	}
 	out.Update = line
+}
+
+// statusUpdateOutput is the operator's status update u as an answer gives it,
+// with its estimate in words from now, as every front says it; nil for no
+// update.
+func statusUpdateOutput(u *engine.StatusUpdate, now time.Time) *OperatorStatusOutput {
+	if u == nil {
+		return nil
+	}
+	out := &OperatorStatusOutput{Posted: u.Posted, Headline: u.Headline, Detail: u.Detail, Worries: u.Worries, Confidence: u.Confidence}
+	ev := events.Operator{Headline: u.Headline}
+	if u.ETA != nil {
+		out.ETA = &ETAOutput{From: u.ETA.From, To: u.ETA.To, Basis: u.ETA.Basis}
+		ev.ETA = &events.ETA{From: u.ETA.From, To: u.ETA.To, Basis: u.ETA.Basis}
+	}
+	out.Estimate = model.ETAWords(ev, now)
+	return out
 }

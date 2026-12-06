@@ -3,6 +3,7 @@ package cli
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"maps"
@@ -231,8 +232,8 @@ func (w *watcher) changes(run *model.Run) {
 }
 
 // operatorChanges prints a line for the run's title the operator set, one
-// for each new note of the operator, and one when it failed. Their keys in
-// seen start with a byte no step name can.
+// for each new note and each new status update of the operator, and one
+// when it failed. Their keys in seen start with a byte no step name can.
 func (w *watcher) operatorChanges(run *model.Run) {
 	if run.Title != "" && w.seen["\x00title"] != run.Title {
 		w.seen["\x00title"] = run.Title
@@ -250,6 +251,14 @@ func (w *watcher) operatorChanges(run *model.Run) {
 		}
 		w.seen[key] = note
 		w.line(run, "%s  operator: %s", cmp.Or(step, "run"), note)
+	}
+	// An update is known by all it says, as the status event carries it.
+	if op := run.Operator; op != nil && op.Status != nil {
+		key, _ := json.Marshal(op.Status)
+		if w.seen["\x00update"] != string(key) {
+			w.seen["\x00update"] = string(key)
+			w.line(run, "run  %s", updateLine(*op.Status, time.Now()))
+		}
 	}
 	if op := run.Operator; op != nil && op.State == model.OperatorFailed && w.seen["\x00operator"] != op.Error {
 		w.seen["\x00operator"] = op.Error
