@@ -218,8 +218,8 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 
 `runs` lists the run folders in the runs folder, newest first. `runs resume` continues one that has a checkpoint.
 
-- Name the run or a prefix of it. With no name, at a terminal, `runs resume` asks you to pick.
-- `runs resume` takes `--web`, `--tui`, `--std` or `--detach`, at most one. `--addr` goes with `--web`, as for `run`. With none, at a terminal, it asks how to follow the run, as [Ways to run one](running.md#ways-to-run-one) says.
+- Name the run or a prefix of it. With no name, at a terminal, `runs resume` asks you to pick. With `--std` it never asks: the run is needed.
+- `runs resume` takes `--web`, `--web2`, `--tui`, `--std` or `--detach`, at most one. `--addr` goes with `--web` or `--web2`, as for `run`. With none, at a terminal, it asks how to follow the run, as [Ways to run one](running.md#ways-to-run-one) says.
 - At a terminal, `runs` opens a list titled with how many runs it shows, such as `Runs (7 of 42) · state: failed · sort: started ↓`.
 - Each input takes one line of the table, its value cut to 100 characters. A run's page shows it in full.
 - A search looks in each run's id, looprail, file, state and full input values. It ignores case unless it has an uppercase letter.

@@ -878,20 +878,21 @@ func TestMCPStatusWaits(t *testing.T) {
 	st := h.start(map[string]any{"file": ".agents/looprails/ck.toml", "inputs": map[string]any{"work": work}})
 	waitFile(t, filepath.Join(work, "waiting"))
 	// The supervisor reads the run's events on its own, and each ends a wait
-	// early: the step event that lists the command b runs may come after b
-	// touched the file, and so may a limits event, which goes out at most
-	// once per a span of time. When a span ends between a freeing its slot
-	// and b taking one, a limits event with no slot taken goes out, and the
-	// one with b's slot taken follows a span later. Once the supervisor
-	// shows b's command and b's slot
-	// taken, the usage the run last sent is its usage now, and the run
-	// sends nothing until b ends.
-	waitfor.WaitFor(t, "the supervisor to show the command b runs and its slot taken", func() bool {
+	// early. The step event that lists the command b runs may come after b
+	// touched the file. A limits event goes out at most once every 250 ms, so
+	// one may still be due, and until it comes the status can show the slot a
+	// held as if it were b's. Once the supervisor shows b's command and one
+	// shell slot taken, and has had no event for twice that span, no limits
+	// event is still due, and the run sends nothing until b ends.
+	const quiet = 500 * time.Millisecond
+	waitfor.WaitFor(t, "the supervisor to show the command b runs and its slot taken, and no event for a while", func() bool {
 		var b supervisor.Status
 		h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "step": "b", "wait_seconds": 0}, &b)
-		return b.Limits["shell"].InUse == 1 && slices.ContainsFunc(b.Steps, func(s supervisor.Step) bool {
-			return s.Name == "b" && s.Status == "running" && s.Files != nil && len(s.Files.Commands) > 0
-		})
+		return b.LastEvent != nil && time.Since(*b.LastEvent) > quiet &&
+			b.Limits["shell"] == (supervisor.Limit{InUse: 1}) &&
+			slices.ContainsFunc(b.Steps, func(s supervisor.Step) bool {
+				return s.Name == "b" && s.Status == "running" && s.Files != nil && len(s.Files.Commands) > 0
+			})
 	})
 	begin := time.Now()
 	h.ok("get_looprail_status", map[string]any{"run_id": st.ID, "wait_seconds": 1}, &st)
