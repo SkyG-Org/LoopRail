@@ -1,17 +1,42 @@
 package events
 
-// Operator is the operator event: one thing the run's operator did.
+import "time"
+
+// Operator is the operator event: one thing the run's operator did. A
+// status event also carries the update's parts: its headline, detail,
+// worries, estimate and confidence.
 type Operator struct {
-	Event   string  `json:"event"`
-	Kind    string  `json:"kind"`
-	Step    string  `json:"step,omitempty"`
-	Item    *int    `json:"item,omitempty"`
-	Text    string  `json:"text,omitempty"`
-	Tokens  *Tokens `json:"tokens,omitempty"`
-	Seconds float64 `json:"seconds,omitempty"`
-	Verdict string  `json:"verdict,omitempty"`
-	Edited  bool    `json:"edited,omitempty"`
+	Event      string   `json:"event"`
+	Kind       string   `json:"kind"`
+	Step       string   `json:"step,omitempty"`
+	Item       *int     `json:"item,omitempty"`
+	Text       string   `json:"text,omitempty"`
+	Tokens     *Tokens  `json:"tokens,omitempty"`
+	Seconds    float64  `json:"seconds,omitempty"`
+	Verdict    string   `json:"verdict,omitempty"`
+	Edited     bool     `json:"edited,omitempty"`
+	Headline   string   `json:"headline,omitempty"`
+	Detail     string   `json:"detail,omitempty"`
+	Worries    []string `json:"worries,omitempty"`
+	ETA        *ETA     `json:"eta,omitempty"`
+	Confidence string   `json:"confidence,omitempty"`
 }
+
+// ETA is when a status update says the work ends: no earlier than From and
+// no later than To, and what that rests on.
+type ETA struct {
+	From  time.Time `json:"from"`
+	To    time.Time `json:"to"`
+	Basis string    `json:"basis,omitempty"`
+}
+
+// The bounds of a status event's texts: its detail is cut to DetailMax
+// characters, it keeps the first WorriesMax worries, and each worry, as
+// its headline and the estimate's basis, is cut to LineMax.
+const (
+	DetailMax  = 1000
+	WorriesMax = 5
+)
 
 func init() {
 	register(entry{
@@ -22,13 +47,13 @@ func init() {
 			"A note is on a step or on the run, and the whole note is in the run folder's operator/notes.md; title is for the run's title the operator set.",
 			"replaced is for a session it closed and starts anew, with why in text: its turn count, its context size or an error.",
 			"proposal is for a fix step or for an answer to a step agent's question, fix for a fix step a person ran, and command for a command it asked a person to run and then for what came of it.",
-			"queued is the question it asks once the run ended with turns still queued, whether to finish them; queue_answer is the answer it heard, with text finish or close and who gave it.",
-			"queue_answer's text reads as finish: a person answered, or close: no answer in 30s.",
+			"queued asks, once the run ended with turns still queued, whether to finish them; queue_answer's text reads as finish: a person answered, or close: no answer in 30s.",
+			"status is an update the operator posted unprompted, with headline, detail, worries, eta and confidence; every update is in operator/status.jsonl.",
 		},
 		example: Operator{Event: "operator", Kind: "investigation", Step: "test", Text: "The fixture testdata/login.json was never copied to .tmp/.", Tokens: &Tokens{In: 18200, Out: 900}, Seconds: 41.5, Verdict: "answer"},
 		fields: map[string]Doc{
 			"event":          {Type: "string", What: "Always operator."},
-			"kind":           {Type: "string", What: "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer or command."},
+			"kind":           {Type: "string", What: "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer, command or status."},
 			"step":           {Type: "string", What: "The step it is about, named as in step events. Absent when it is about the run itself."},
 			"item":           {Type: "integer", What: "The for_each item it is about. Absent for any other step."},
 			"text":           {Type: "string", What: "The note for note, the title for title, why for failed, the question for queued, the answer and who gave it for queue_answer, else a line on what it did; at most 300 characters. Absent when none."},
@@ -39,6 +64,14 @@ func init() {
 			"seconds":        {Type: "number", What: "How long the turn took. Absent for an event that is not a turn's."},
 			"verdict":        {Type: "string", What: "How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page."},
 			"edited":         {Type: "boolean", What: "Set on a fix event when a person replaced the proposed command or brief with an answer's text."},
+			"headline":       {Type: "string", What: "For status: the update in one line, at most 300 characters. Absent for any other kind."},
+			"detail":         {Type: "string", What: "For status: a paragraph on where the run stands, at most 1000 characters. Absent when none."},
+			"worries":        {Type: "array", What: "For status: what worries the operator, at most 5 lines of at most 300 characters each. Absent when nothing does."},
+			"eta":            {Type: "object", What: "For status: when the operator estimates the work ends. Absent when that is unknown."},
+			"eta.from":       {Type: "string", What: "The earliest the work ends, RFC 3339."},
+			"eta.to":         {Type: "string", What: "The latest the work ends, RFC 3339."},
+			"eta.basis":      {Type: "string", What: "What the estimate rests on, at most 300 characters. Absent when none."},
+			"confidence":     {Type: "string", What: "For status: how sure the operator is of the update: high, medium or low."},
 		},
 	})
 }

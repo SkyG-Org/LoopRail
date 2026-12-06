@@ -29,6 +29,7 @@ func Operator(dir string) OperatorPaths {
 
 func (p OperatorPaths) Notes() string      { return filepath.Join(p.Dir, "notes.md") }
 func (p OperatorPaths) Title() string      { return filepath.Join(p.Dir, "title.txt") }
+func (p OperatorPaths) Status() string     { return filepath.Join(p.Dir, "status.jsonl") }
 func (p OperatorPaths) Reflection() string { return filepath.Join(p.Dir, "reflection.md") }
 func (p OperatorPaths) Scripts() string    { return filepath.Join(p.Dir, "scripts") }
 func (p OperatorPaths) Answer(n int) string {
@@ -55,14 +56,16 @@ const noteLimit = 300
 
 // OperatorState is the operator part of state.json: its state, why it
 // failed, the run's title it set last, which State.Title holds unless a
-// person's stands, and its latest note on the run and on
-// each step, each cut to noteLimit characters.
+// person's stands, its latest note on the run and on
+// each step, each cut to noteLimit characters, and its latest status
+// update, whose earlier ones are in operator/status.jsonl.
 type OperatorState struct {
-	State string            `json:"state"`
-	Error string            `json:"error,omitempty"`
-	Title string            `json:"title,omitempty"`
-	Note  string            `json:"note,omitempty"`
-	Notes map[string]string `json:"notes,omitempty"`
+	State  string               `json:"state"`
+	Error  string               `json:"error,omitempty"`
+	Title  string               `json:"title,omitempty"`
+	Note   string               `json:"note,omitempty"`
+	Notes  map[string]string    `json:"notes,omitempty"`
+	Status *engine.StatusUpdate `json:"status,omitempty"`
 }
 
 func (s *OperatorState) apply(ev engine.OperatorEvent) *OperatorState {
@@ -78,6 +81,11 @@ func (s *OperatorState) apply(ev engine.OperatorEvent) *OperatorState {
 		s.State = OperatorReflected
 	case engine.OperatorTitle:
 		s.Title = ev.Text
+	case engine.OperatorStatus:
+		if ev.Status != nil {
+			u := *ev.Status
+			s.Status = &u
+		}
 	case engine.OperatorNote:
 		note := cutNote(ev.Text)
 		if ev.Step == "" {
@@ -114,7 +122,11 @@ func operatorEntry(ev engine.OperatorEvent) logs.Entry {
 	if ev.Tokens != nil {
 		d.Tokens = &logs.Tokens{In: ev.Tokens.In, Out: ev.Tokens.Out, Context: ev.Tokens.Context}
 	}
-	return logs.Entry{Source: logs.SourceOperator, Kind: logs.KindOperator, Step: ev.Step, Item: ev.Item, Text: ev.Text, Data: d}
+	text := ev.Text
+	if ev.Kind == engine.OperatorStatus && ev.Status != nil {
+		text = ev.Status.Headline
+	}
+	return logs.Entry{Source: logs.SourceOperator, Kind: logs.KindOperator, Step: ev.Step, Item: ev.Item, Text: text, Data: d}
 }
 
 // Operator records what the run's operator did, in the run's log and in the

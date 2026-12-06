@@ -1,7 +1,11 @@
 package model
 
 import (
+	"math"
 	"slices"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
@@ -20,6 +24,7 @@ const (
 	operatorTitle   = "title"
 	operatorReflect = "reflect"
 	operatorFailed  = "failed"
+	operatorStatus  = "status"
 )
 
 // Operator is the run's operator, as its events tell it.
@@ -40,6 +45,11 @@ type Operator struct {
 	// Turns are the turns that ended or left the queue, oldest first, one
 	// per turn folder.
 	Turns []events.Turn
+	// Status is its latest status update, nil before the first, and
+	// Statuses the earlier ones, oldest first, at most KeptStatuses. Each
+	// is the status event as it came.
+	Status   *events.Operator
+	Statuses []events.Operator
 }
 
 // operator is the run's operator, made on first use.
@@ -64,6 +74,15 @@ func (m *Run) operatorEvent(ev *events.Operator, c *Change) {
 		op.State, op.Error = OperatorFailed, ev.Text
 	case operatorReflect:
 		op.State = OperatorReflected
+	case operatorStatus:
+		if op.Status != nil {
+			op.Statuses = append(op.Statuses, *op.Status)
+			if len(op.Statuses) > KeptStatuses {
+				op.Statuses = slices.Delete(op.Statuses, 0, len(op.Statuses)-KeptStatuses)
+			}
+		}
+		latest := *ev
+		op.Status = &latest
 	case operatorTitle:
 		// A run that sends run events sends the title on one first, and
 		// a person's title stands over the operator's.
@@ -105,4 +124,41 @@ func (m *Run) operatorTurn(ev *events.OperatorTurn, c *Change) {
 		op.Turns = slices.Delete(op.Turns, 0, len(op.Turns)-KeptTurns)
 	}
 	c.Operator = true
+}
+
+// ETAWords says the estimate of a status update in words, relative to now,
+// so every front says it the same way: "about 12 to 20 min more", "about
+// 2 to 3.5 h more", "up to 20 min more" once its earliest time passed,
+// "any time now" once its latest did, and "unknown" with no estimate.
+func ETAWords(status events.Operator, now time.Time) string {
+	eta := status.ETA
+	if eta == nil {
+		return "unknown"
+	}
+	from, to := eta.From.Sub(now), eta.To.Sub(now)
+	if to <= 0 {
+		return "any time now"
+	}
+	if from < time.Minute {
+		return "up to " + duration(to) + " more"
+	}
+	lo, hi := duration(from), duration(to)
+	if lo == hi {
+		return "about " + hi + " more"
+	}
+	// One unit is said once: 12 to 20 min, not 12 min to 20 min.
+	if l, unit, ok := strings.Cut(lo, " "); ok && strings.HasSuffix(hi, " "+unit) {
+		lo = l
+	}
+	return "about " + lo + " to " + hi + " more"
+}
+
+// duration says d in whole minutes up to two hours, rounded up, and in
+// hours to the half hour beyond.
+func duration(d time.Duration) string {
+	if d < 2*time.Hour {
+		return strconv.Itoa(int(math.Ceil(d.Minutes()))) + " min"
+	}
+	halves := math.Round(d.Hours() * 2)
+	return strconv.FormatFloat(halves/2, 'f', -1, 64) + " h"
 }

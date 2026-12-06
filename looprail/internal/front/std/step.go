@@ -251,9 +251,12 @@ func (s *Std) note(step, text string) {
 
 // cut cuts text to events.LineMax characters, ending a cut one in an
 // ellipsis.
-func cut(text string) string {
-	if r := []rune(text); len(r) > events.LineMax {
-		return string(r[:events.LineMax]) + "…"
+func cut(text string) string { return cutTo(text, events.LineMax) }
+
+// cutTo cuts text to n characters, ending a cut one in an ellipsis.
+func cutTo(text string, n int) string {
+	if r := []rune(text); len(r) > n {
+		return string(r[:n]) + "…"
 	}
 	return text
 }

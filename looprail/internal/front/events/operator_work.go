@@ -41,7 +41,7 @@ type Turn struct {
 func turnDocs(prefix string) map[string]Doc {
 	docs := map[string]Doc{
 		"id":      {Type: "string", What: "The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it."},
-		"kind":    {Type: "string", What: "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection."},
+		"kind":    {Type: "string", What: "What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update."},
 		"step":    {Type: "string", What: "The step the turn is about, named as in step events. Absent when it is about the run."},
 		"item":    {Type: "integer", What: "The for_each item the turn is about. Absent for any other step."},
 		"steps":   {Type: "array", What: "The steps a note turn writes a note on, one each, when it takes several at once; step is then the first of them. Absent for a turn about one step or the run."},
