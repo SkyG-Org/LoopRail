@@ -8,8 +8,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
-	"unsafe"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 )
@@ -63,19 +61,11 @@ func pickMode(ctx context.Context, opts *runOptions, stdin io.Reader, stdout io.
 }
 
 // promptTerminals says whether stdin and stdout are both terminals a person
-// types at and reads. A character device that is no terminal, as /dev/null,
-// is not one, so a run started with them goes on as before. Tests replace
-// it.
+// types at and reads, as terminals says. A character device that is no
+// terminal, as /dev/null, is not one. Tests replace it.
 var promptTerminals = func(stdin io.Reader, stdout io.Writer) bool {
-	in, out, ok := terminals(stdin, stdout)
-	return ok && isTTY(in) && isTTY(out)
-}
-
-// isTTY is whether f is a terminal: whether it has a terminal's settings.
-func isTTY(f *os.File) bool {
-	var t syscall.Termios
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), getTermios, uintptr(unsafe.Pointer(&t)))
-	return errno == 0
+	_, _, ok := terminals(stdin, stdout)
+	return ok
 }
 
 // askMode prints the numbered modes, reads the person's pick and sets it

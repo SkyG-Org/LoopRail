@@ -66,8 +66,11 @@ tool = "ping"
 %s`, bg, server, namedAgent("hanger", string(vector), "")))
 	writeFile(t, filepath.Join(filepath.Dir(path), "brief.md"), "Change it.\n")
 
-	argv := append(selfCommand(t), "run", "--yes", "--dir", runDir, path)
+	argv := append(selfCommand(t), "run", "--tui", "--yes", "--dir", runDir, path)
 	cmd := exec.Command(argv[0], argv[1:]...)
+	// The run is followed in the terminal UI, which needs a terminal.
+	pty := openPTY(t)
+	cmd.Stdin, cmd.Stdout = pty, pty
 	var stderr lockedBuffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {

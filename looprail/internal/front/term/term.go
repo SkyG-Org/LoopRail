@@ -6,16 +6,19 @@ import (
 	"strings"
 	"unicode"
 
+	xterm "golang.org/x/term"
+
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
 // lineWidth is how many characters Cut keeps of a line.
 const lineWidth = 160
 
-// IsTerminal says whether f is a terminal.
+// IsTerminal says whether f is a terminal: whether it has a terminal's
+// settings. A character device that is no terminal, as /dev/null, is not
+// one.
 func IsTerminal(f *os.File) bool {
-	st, err := f.Stat()
-	return err == nil && st.Mode()&os.ModeCharDevice != 0
+	return xterm.IsTerminal(int(f.Fd()))
 }
 
 // Marks is the two-character mark of each step status.
