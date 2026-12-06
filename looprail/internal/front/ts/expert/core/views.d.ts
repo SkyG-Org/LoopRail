@@ -72,6 +72,19 @@ interface LooprailRunView {
   controls?: boolean;
   control_note?: string;
   operator?: LooprailOperatorView;
+  // migrate is the offer to update the files the run ended at, once it
+  // ended with no design.
+  migrate?: LooprailMigrateEndView;
+}
+
+// LooprailMigrateEndView is the offer to update the files a run ended at,
+// with no design: the looprail, whether a step was left by hand, each
+// file's places, and what the run chose: update, cancel, or none.
+interface LooprailMigrateEndView {
+  file: string;
+  by_hand: boolean;
+  files: { path: string; places?: LooprailMigratePlace[] }[];
+  chose?: string;
 }
 
 // LooprailLiveLine is a line of a step's output, of the item it names.

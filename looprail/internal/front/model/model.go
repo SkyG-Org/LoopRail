@@ -92,6 +92,10 @@ type Run struct {
 	// Requests are what the run waits for a person to answer, in the order
 	// they were asked.
 	Requests []*Request
+	// Offered is the offer to update the files of an older spec major,
+	// nil until its event. It stays once the offer closes, so a page that
+	// opens after the run ended at it can say why.
+	Offered *events.Migrate
 	// Migrated is what the update of the files of an older spec major
 	// wrote, nil until its event.
 	Migrated *events.Migrated

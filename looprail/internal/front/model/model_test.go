@@ -535,7 +535,7 @@ func TestTheConfirmationRequest(t *testing.T) {
 }
 
 // The offer to update the files opens on a run with no design, and closes
-// once the confirmation opens or the run ends.
+// once the confirmation opens or the run ends, which keeps the offer.
 func TestTheMigrateRequest(t *testing.T) {
 	offer := `{"event":"migrate","file":"wf.toml","from_version":"0.9.0","to_version":"1.0.0","files":[{"path":"wf.toml","version":"0.9.0","automatic":14,"by_hand":0,"tracked":true,"dirty":false,"writable":true}]}`
 	m, c := replay(t, offer)
@@ -544,6 +544,9 @@ func TestTheMigrateRequest(t *testing.T) {
 	}
 	if c := m.Apply(&events.Done{Event: "done", Exit: 1, End: "cancelled"}); len(m.Requests) != 0 || !c.Requests {
 		t.Errorf("the offer stays open once the run ends: %+v", m.Requests)
+	}
+	if m.Offered == nil || m.Offered.File != "wf.toml" {
+		t.Errorf("the run's end forgets the offer: %+v", m.Offered)
 	}
 	m, _ = replay(t, offer, `{"event":"confirm","file":"wf.toml"}`)
 	if m.Request(KindMigrate) != nil || m.Request(KindConfirm) == nil {
