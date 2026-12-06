@@ -24,7 +24,8 @@
 </button>
 </nav>
 </header>
-<div class="strip" data-part="now">{{ template "now" . }}</div>
+<div class="strip" data-part="now">{{ template "now" . }}</div>{{ with .Operator }}
+<div class="opwrap" data-part="op">{{ template "op" $ }}</div>{{ end }}
 <main id="main" class="simplewrap">
 <div class="panel">
 <div data-part="ask">{{ template "ask" . }}</div>
@@ -41,7 +42,8 @@
 <p>Every step that runs now is killed, and the run stops. Its checkpoint stays, so it can be continued.</p>
 <div class="row"><button value="keep" class="primary">Keep it running</button><button value="kill" class="kill">Stop the run</button></div>
 </form>
-</dialog>
+</dialog>{{ with .Operator }}
+<dialog class="opsheet" data-op-sheet aria-labelledby="opsheet-h"><div class="shbody" data-part="sheet">{{ template "sheet" $ }}</div></dialog>{{ end }}
 <div class="sr" aria-live="polite" data-live></div>
 <footer class="ver">looprail {{ .Version }}{{ with .UpdateURL }} · <a href="{{ . }}" target="_blank" rel="noopener">update available</a>{{ end }}</footer>
 <script>{{ .JS }}</script>
@@ -68,14 +70,7 @@
 {{ with .Now.Sub }}<p class="ssub">{{ . }}</p>{{ end }}
 {{ with .Now.Where }}<p class="ssub mut">in {{ . }}</p>{{ end }}
 {{ with .Now.Others }}<p class="ssub mut">{{ . }}</p>{{ end }}
-{{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}{{ with .Now.Status }}
-<section class="opstat" aria-label="The operator's latest update">
-<p class="ophead"><span class="opby">Operator</span> <b>{{ mdInline .Headline }}</b></p>
-{{ with .Detail }}<div class="opdetail md">{{ md . }}</div>{{ end }}
-{{ with .Worries }}<ul class="opworries" aria-label="What worries the operator">{{ range . }}<li>{{ mdInline . }}</li>{{ end }}</ul>{{ end }}
-<p class="opeta"{{ with .Basis }} title="{{ . }}"{{ end }}>The operator's estimate: {{ if .Known }}{{ .ETA }}{{ else }}it cannot tell yet{{ end }}{{ with .Confidence }} <span class="conf op">{{ . }} confidence</span>{{ end }}</p>
-{{ with .Earlier }}<details class="opearlier" data-keep="operator-earlier"><summary>Earlier updates · {{ len . }}</summary><ol>{{ range . }}<li title="{{ .Title }}">{{ .Line }}</li>{{ end }}</ol></details>{{ end }}
-</section>{{ end }}
+{{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}
 </div>
 <div class="seta">
 <p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}</p>
@@ -150,14 +145,54 @@
 {{ if .Outputs }}<dl class="outs">{{ range .Outputs }}<dt>{{ .Name }}</dt><dd>{{ if .Prose }}<div class="md">{{ md .Value }}</div>{{ else }}{{ .Value }}{{ end }}</dd>{{ end }}</dl>{{ end }}
 </section>
 {{- end }}{{ end }}
+{{- define "op" }}{{ with .Operator }}
+<button type="button" class="opctl {{ .Class }}" data-op-open data-updates="{{ .Updates }}" data-run="{{ .Run }}" aria-haspopup="dialog" title="{{ .Title }}">
+<svg class="opring" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><g transform="rotate(-90 24 24)"><circle class="rtrack" cx="24" cy="24" r="20" pathLength="100"/>{{ if .Ring.Known }}<circle class="rdone" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="{{ .Ring.Done }} 100"/><circle class="rend" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="{{ .Ring.Width }} 100" stroke-dashoffset="-{{ .Ring.From }}"/>{{ end }}</g><circle class="reye" cx="24" cy="24" r="9"/><circle class="rpupil" cx="24" cy="24" r="3.6"/></svg>
+<span class="optext"><span class="sr">The operator: </span><span class="opword">{{ .Word }}</span><span class="opline">{{ .Line }}</span></span>
+{{ with .Left }}<span class="opleft"><span class="sr">Time left: </span>{{ . }}</span>{{ end }}<span class="opnew" data-op-new hidden></span>
+</button>
+{{- end }}{{ end }}
+{{- define "sheet" }}{{ with .Operator }}
+<div class="shhead"><h2 id="opsheet-h">The operator</h2><span class="opword {{ .Class }}">{{ .Word }}</span><span class="sp"></span><button type="button" data-op-close>Close</button></div>
+{{ with .Sheet }}{{ with .Stopped }}<p class="shstopped" role="status"><b>The operator stopped:</b> {{ . }}. Its updates stay below as it left them, and it answers no questions now.</p>{{ end }}
+{{ if .Needs }}<section class="shsec shneeds" aria-labelledby="sh-needs-h">
+<h3 id="sh-needs-h">Needs you</h3>
+{{ range .Needs }}{{ template "card" . }}
+{{ end }}</section>{{ end }}
+{{ if or .Status .Note }}<section class="shsec" aria-labelledby="sh-now-h">
+<h3 id="sh-now-h"><span class="opby">Operator</span> Now</h3>
+{{ with .Status }}<div class="opupd"><p class="ophead">{{ with .At }}<time class="opat">{{ . }}</time> {{ end }}<b>{{ mdInline .Headline }}</b></p>{{ with .Detail }}<div class="opdetail md">{{ md . }}</div>{{ end }}</div>
+{{ with .Earlier }}<h4 class="opsub">Earlier updates · {{ len . }}</h4><ol class="opearlier">{{ range . }}<li><p class="ophead">{{ with .At }}<time class="opat">{{ . }}</time> {{ end }}{{ mdInline .Headline }}</p>{{ with .Detail }}<div class="opdetail md">{{ md . }}</div>{{ end }}</li>{{ end }}</ol>{{ end }}{{ else }}<p class="ophead">{{ mdInline .Note }}</p>{{ end }}
+</section>{{ end }}
+{{ with .Time }}<section class="shsec" aria-labelledby="sh-time-h">
+<h3 id="sh-time-h">Time left</h3>
+<div class="shtimes"><div class="shest"><p class="shk"><span class="opby">Operator</span> estimates</p><p class="shv">{{ .Operator }}{{ with .Confidence }} <span class="conf op">{{ . }} confidence</span>{{ end }}</p>{{ with .Basis }}<p class="shb">Based on: {{ . }}</p>{{ end }}</div>
+<div class="shest"><p class="shk">The page counted</p><p class="shv">{{ .Page }}</p>{{ with .Why }}<p class="shb">{{ . }}</p>{{ end }}</div></div>
+</section>{{ end }}
+{{ with .Worries }}<section class="shsec" aria-labelledby="sh-worries-h">
+<h3 id="sh-worries-h"><span class="opby">Operator</span> Worries</h3>
+<ul class="opworries">{{ range . }}<li>{{ mdInline . }}</li>{{ end }}</ul>
+</section>{{ end }}
+{{ with .Ask }}<section class="shsec" aria-labelledby="sh-ask-h">
+<h3 id="sh-ask-h">Ask the operator</h3>
+<form class="opask" data-op-ask aria-labelledby="sh-ask-h">
+<div class="opchips" role="group" aria-label="Questions to ask">{{ range .Chips }}<button type="submit" name="chip" value="{{ . }}">{{ . }}</button>{{ end }}</div>
+<label class="fld"><span class="fl">Your question</span><textarea name="question" rows="2"></textarea></label>
+<div class="qacts"><button type="submit" name="chip" value="" class="primary">Ask</button></div>
+</form>
+{{ range .Working }}<p class="opworking"><span>The operator is answering “{{ .Ask }}”</span> <button type="button" class="kill" data-op-stop="{{ .ID }}">Stop</button></p>{{ end }}
+<div class="opanswer" data-op-answer aria-live="polite"></div>
+</section>{{ end }}{{ end }}
+{{- end }}{{ end }}
 {{- define "card" }}<form class="qc{{ if .Fail }} fail{{ end }}" data-reply-form data-id="{{ .ID }}" data-shape="{{ .Shape }}" data-kind="{{ .Kind }}" aria-label="Answer">
 <p class="qpath">{{ .Where }}{{ with .Since }} · waiting {{ template "clock" . }}{{ end }}</p>
-{{ with .Failure }}{{ with .Summary }}<div class="qtxt md">{{ md . }}</div>{{ end }}<p class="qcons">{{ .Error }}</p>{{ with .Output }}<details class="qcons"><summary>Output of the failed command</summary><pre>{{ . }}</pre></details>{{ end }}{{ end }}
+{{ with .Failure }}{{ with .Summary }}<div class="qtxt md">{{ md . }}</div>{{ end }}<p class="qcons">{{ .Error }}</p>{{ with .Output }}<details class="qcons"><summary>Output of the failed command</summary><pre>{{ . }}</pre></details>{{ end }}{{ with .Operator }}<div class="opresp"><p class="qcons"><span class="opby">Operator</span> investigated{{ with .Confidence }} · {{ . }} confidence{{ end }}</p>{{ with .WhatHappened }}<div class="md">{{ md . }}</div>{{ end }}{{ with .LikelyCause }}<p class="qcons">Likely cause: {{ mdInline . }}</p>{{ end }}{{ with .Recommended }}<p class="qcons">It recommends <b>{{ .Choice }}</b>{{ with .Text }}: {{ mdInline . }}{{ end }}</p>{{ end }}{{ with .Fix }}<p class="qcons">It proposes fix step {{ .Number }}, {{ .Kind }}: {{ mdInline .Description }}</p>{{ with .Commands }}<pre class="opfix">{{ range . }}{{ . }}
+{{ end }}</pre>{{ end }}{{ end }}</div>{{ end }}{{ end }}{{ range .OpLines }}<p class="qcons"><span class="opby">Operator</span> {{ mdInline . }}</p>{{ end }}
 {{ with .Ask }}{{ $p := plain . }}{{ if gt (len $p) 420 }}<details class="qtxt"><summary>{{ clip $p 400 }}</summary><div class="long md">{{ md . }}</div></details>{{ else }}<div class="qtxt long md">{{ md . }}</div>{{ end }}{{ end }}
 {{ with .Proposal }}<p class="qcons">The operator proposes: {{ mdInline . }}</p>{{ end }}
 {{ range .Fields }}<label class="fld"><span class="fl">{{ .Label }}{{ if .Required }} <span aria-hidden="true">*</span>{{ end }}</span>{{ if .Choices }}<select name="{{ .Name }}"{{ if .Required }} required{{ end }}>{{ $v := .Value }}{{ if not .Required }}<option value=""></option>{{ end }}{{ range .Choices }}<option{{ if eq . $v }} selected{{ end }}>{{ . }}</option>{{ end }}</select>{{ else if .Long }}<textarea name="{{ .Name }}" rows="3">{{ .Value }}</textarea>{{ else }}<input name="{{ .Name }}" value="{{ .Value }}"{{ if .Required }} required{{ end }}>{{ end }}{{ with .Description }}<small>{{ mdInline . }}</small>{{ end }}<em class="err" data-err="{{ .Name }}">{{ .Error }}</em></label>
 {{ end }}{{ if .Options }}<fieldset class="opts"><legend class="sr">Pick any</legend>{{ range .Options }}<label><input type="checkbox" name="option" value="{{ .Value }}"> {{ .Label }}</label>{{ end }}</fieldset>{{ end }}
-{{ if .Text }}<label class="fld"><span class="fl">{{ or .TextLabel "Your answer" }}</span><textarea name="text" rows="3">{{ .TextValue }}</textarea></label>{{ end }}
+{{ if .Text }}<label class="fld"><span class="fl">{{ or .TextLabel "Your answer" }}</span><textarea name="text" rows="3">{{ .TextValue }}</textarea></label>{{ end }}{{ with .Cwd }}<p class="qcons">Runs in <span class="opcwd">{{ . }}</span></p>{{ end }}
 <p class="err" data-err="" role="alert">{{ range .Errors }}{{ . }} {{ end }}</p>
 <div class="qacts">{{ range .Buttons }}<button type="submit" name="pick" value="{{ .Value }}"{{ if .Danger }} class="kill"{{ else if .Primary }} class="primary"{{ end }}>{{ .Label }}</button>{{ end }}{{ if .Node }}<span class="sp"></span><a class="linkish" href="expert?node={{ .Node }}">See {{ .NodeName }} on the Line</a>{{ end }}</div>
 {{ with .Note }}<p class="qcons">{{ . }}</p>{{ end }}

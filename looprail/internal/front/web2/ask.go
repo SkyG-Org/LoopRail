@@ -59,6 +59,11 @@ type Card struct {
 	Since          *Clock
 	Note           string
 	Fail           bool
+	// Cwd is the folder the command the operator asks to run runs in, and
+	// OpLines what the operator did about a failed step: its latest
+	// investigation and proposal, as their events say them.
+	Cwd     string
+	OpLines []string
 }
 
 // Button is one answer a button gives.
@@ -226,6 +231,9 @@ func (b *builder) questionCard(c *Card, r *model.Request) {
 		commandCard(c, r)
 		return
 	}
+	if r.Failure != nil {
+		c.OpLines = b.opLines(r)
+	}
 	for i, ch := range r.Choices {
 		c.Buttons = append(c.Buttons, Button{Value: ch, Label: ch, Primary: i == 0 && ch != "stop", Danger: ch == "stop"})
 	}
@@ -241,6 +249,7 @@ func commandCard(c *Card, r *model.Request) {
 	c.Text, c.TextLabel = true, "The command Run edited runs"
 	if r.Command != nil {
 		c.TextValue = r.Command.Run
+		c.Cwd = r.Command.Cwd
 	}
 	c.Buttons = []Button{{Value: "run", Label: "Run it", Primary: true}, {Value: "run_edited", Label: "Run edited"}, {Value: "decline", Label: "Decline"}}
 }
@@ -378,3 +387,32 @@ func textIf(v any) string {
 	}
 	return textOf(v)
 }
+
+// opLines are the operator's latest investigation and proposal about the
+// step and item of the failure r, as their events say them.
+func (b *builder) opLines(r *model.Request) []string {
+	op := b.run.Operator
+	if op == nil {
+		return nil
+	}
+	var lines []string
+	for _, kind := range []string{opInvestigation, opProposal} {
+		for _, ev := range slices.Backward(op.Events) {
+			if ev.Kind == kind && ev.Step == r.Step && sameItem(ev.Item, r.Item) && ev.Text != "" {
+				lines = append(lines, ev.Text)
+				break
+			}
+		}
+	}
+	return lines
+}
+
+func sameItem(a, c *int) bool {
+	return a == nil && c == nil || a != nil && c != nil && *a == *c
+}
+
+// The kinds of the operator's events a failure's card shows.
+const (
+	opInvestigation = "investigation"
+	opProposal      = "proposal"
+)
