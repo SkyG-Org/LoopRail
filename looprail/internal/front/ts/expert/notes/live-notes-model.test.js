@@ -1,9 +1,9 @@
-// Tests of assets/js/live-notes-model.js, run by TestPageModulesInNode with
+// Tests of live-notes-model.ts, run by TestPageModulesInNode with
 // node --test: the rules of the margin notes with no page under them.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const model = require('../assets/js/live-notes-model.js');
+const model = require('../../load.js').load('expert/notes/live-notes-model').notesModel;
 
 const at = s => new Date(Date.UTC(2026, 10, 12, 1, 0, 0) + s * 1000).toISOString();
 let seq = 0;
