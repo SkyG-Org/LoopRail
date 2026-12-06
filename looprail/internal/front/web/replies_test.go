@@ -554,20 +554,30 @@ func linger(ctx context.Context, w *Web) <-chan struct{} {
 	return out
 }
 
-// awaitHeld waits until Linger waits for what keeps the server up, and
-// fails when it returned first.
+// awaitHeld waits until something keeps the server up, and fails when
+// Linger returned first, or has returned once it does.
 func awaitHeld(t *testing.T, w *Web, lingered <-chan struct{}) {
 	t.Helper()
-	waitfor.WaitFor(t, "Linger to hold the server up", func() bool {
+	gone := false
+	waitfor.WaitFor(t, "something to keep the server up", func() bool {
 		select {
 		case <-lingered:
-			t.Fatal("Linger returned while something keeps the server up")
+			gone = true
+			return true
 		default:
 		}
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		return w.held
+		return w.keptUp()
 	})
+	select {
+	case <-lingered:
+		gone = true
+	default:
+	}
+	if gone {
+		t.Fatal("Linger returned while something keeps the server up")
+	}
 }
 
 func returned(t *testing.T, what string, lingered <-chan struct{}) {

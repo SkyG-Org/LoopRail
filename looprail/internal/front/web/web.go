@@ -176,14 +176,11 @@ type Web struct {
 	// reflecting is closed when the running reflection returns, nil while
 	// none runs, and asking counts the questions this process puts to the
 	// operator of a run that ended. lingered is set once Linger stopped
-	// keeping the server up, and held while Linger waits for a page, a
-	// question or a reflection that keeps it up. stirred is closed, and
-	// made again, whenever watching, reflecting or asking changes, so
-	// Linger looks again.
+	// keeping the server up. stirred is closed, and made again, whenever
+	// watching, reflecting or asking changes, so Linger looks again.
 	reflecting chan struct{}
 	asking     int
 	lingered   bool
-	held       bool
 	stirred    chan struct{}
 
 	// simple says the page's address serves the simple page, caps are

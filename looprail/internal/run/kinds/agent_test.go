@@ -85,6 +85,7 @@ func runAgentsWith(t *testing.T, runners map[string]engine.Runner, text string, 
 // parsed file before the run.
 func runAgentsOn(t *testing.T, runners map[string]engine.Runner, text string, flags map[string][]string, prepare func(*spec.File) error, answers ...string) agentRun {
 	t.Helper()
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	dir := t.TempDir()
 	prompts := filepath.Join(dir, "prompts")
 	for name, f := range flags {

@@ -1,9 +1,13 @@
 package tmpdirs
 
 import (
+	"bufio"
 	"crypto/rand"
+	"errors"
+	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -264,8 +268,18 @@ func TestSweepRemovesTheFoldersOfDeadRunsOnly(t *testing.T) {
 		}
 		write(t, filepath.Join(dir, lockName), 0, 0)
 	}
+	// A run killed between making its folder and its lock leaves one with
+	// no lock; one still being made is young.
+	unlocked := filepath.Join(base, "runlocked")
+	making := filepath.Join(base, "rmaking")
+	other := filepath.Join(base, "other")
+	for _, dir := range []string{unlocked, making, other} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	old := time.Now().Add(-time.Hour)
-	for _, dir := range []string{dead, live.root} {
+	for _, dir := range []string{dead, live.root, unlocked, other} {
 		if err := os.Chtimes(dir, old, old); err != nil {
 			t.Fatal(err)
 		}
@@ -286,8 +300,81 @@ func TestSweepRemovesTheFoldersOfDeadRunsOnly(t *testing.T) {
 	if !exists(elsewhere) {
 		t.Errorf("a link that does not point into the cache must stay")
 	}
-	if err := syscall.Flock(int(live.lock.Fd()), syscall.LOCK_EX); err != nil {
+	if exists(unlocked) {
+		t.Errorf("an old run's folder with no lock stays")
+	}
+	if !exists(making) || !exists(other) {
+		t.Errorf("a young folder with no lock, and an old one that is not a run's, must stay")
+	}
+	lock, err := os.OpenFile(filepath.Join(live.root, lockName), os.O_RDWR, 0)
+	if err != nil {
 		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+		t.Errorf("locking the live run's lock again gives %v, want EWOULDBLOCK: the run must still hold it", err)
+	}
+}
+
+// killedEnv makes the test binary a run that opens its temp folders, prints
+// their root and waits to be killed.
+const killedEnv = "LR_TEST_TMPDIRS_KILLED"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(killedEnv) != "" {
+		s, err := Open(nil, map[string]spec.Tmpdir{"A": {}})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(s.root, s.link)
+		select {}
+	}
+	os.Exit(m.Run())
+}
+
+func TestTheSweepRemovesTheFoldersOfAKilledRun(t *testing.T) {
+	base := cache(t)
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	cmd.Env = append(os.Environ(), killedEnv+"=1")
+	cmd.Stderr = os.Stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(out).ReadString('\n')
+	cmd.Process.Kill()
+	cmd.Wait()
+	if err != nil {
+		t.Fatalf("the run printed no folder: %v", err)
+	}
+	root, link, _ := strings.Cut(strings.TrimSpace(line), " ")
+	if filepath.Dir(root) != base || !exists(filepath.Join(root, lockName)) {
+		t.Fatalf("the run made %s, want a locked folder under %s", root, base)
+	}
+	old := time.Now().Add(-2 * staleAfter)
+	if err := os.Chtimes(root, old, old); err != nil {
+		t.Fatal(err)
+	}
+	sweep(base)
+	if exists(root) || exists(link) {
+		t.Errorf("the sweep left the folder of the killed run, or its link")
+	}
+}
+
+func TestBaseIsInHomeCacheWithoutXDGCacheHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", "")
+	got, err := Base()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(home, ".cache", "looprails"); got != want {
+		t.Errorf("Base() = %s, want %s", got, want)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/tmpl"
 )
@@ -836,5 +837,43 @@ func TestNobodyErrorNamesTheQuestion(t *testing.T) {
 	}
 	if got := (&NobodyError{Step: "code", Ask: "Which?"}).Error(); got != "step code asks a person, and nobody can be asked: Which?" {
 		t.Errorf("without an item: %s", got)
+	}
+}
+
+// fillingFailover takes a step over by filling its GOCACHE folder past 1KB.
+type fillingFailover struct{ *fake }
+
+func (f fillingFailover) Failover(_ context.Context, t *Task, _ error) Result {
+	if err := os.WriteFile(filepath.Join(t.Tmpdirs.Env()["GOCACHE"], "big"), make([]byte, 2000), 0o600); err != nil {
+		return Result{Err: err}
+	}
+	return Result{Outputs: map[string]any{"message": "fixed"}}
+}
+
+func TestAFailoverIsHeldToTheTmpdirLimits(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := writeFile(dir+"/b.md", "do it"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+named("step")+"\n[[step.code]]\nkind = \"agent\"\ndescription = \"Runs code.\"\nagent = { name = \"coder\" }\nbrief = \"b.md\"\nfailover = \"agent\"\n"), spec.Source{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp, err := tmpdirs.Open(nil, map[string]spec.Tmpdir{"GOCACHE": {MaxSize: "1KB", OnFull: spec.OnFullFail}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tmp.Close()
+	h := &harness{t: t, f: f, fake: newFake(), ev: &events{}}
+	h.fake.fn["code"] = func(context.Context, *Task, int) Result { return Result{Err: errors.New("model gave up")} }
+	h.extra = map[string]Runner{spec.KindAgent: fillingFailover{h.fake}}
+	e := h.engine()
+	e.Tmpdirs = tmp
+	if code := e.Run(context.Background()); code != 1 {
+		t.Fatalf("exit %d, want the failover's full GOCACHE to fail the run", code)
+	}
+	if s := h.state("code"); s.Status != Failed || !strings.Contains(s.Error, "GOCACHE") || !strings.Contains(s.Error, "1KB") {
+		t.Errorf("code %+v, want it failed over GOCACHE and its 1KB limit", s)
 	}
 }
