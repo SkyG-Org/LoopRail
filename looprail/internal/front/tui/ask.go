@@ -28,7 +28,8 @@ import (
 // requests pane: y and n for confirm, numbered options for choice, which a
 // number sends, and for multi_choice, which a number toggles and Enter
 // sends, the form's fields for form, each with its error, and a text box
-// for text, with the question's default filled in. The files it shows are
+// for text, or a kind this screen does not know, with the question's
+// default filled in. The files it shows are
 // listed with their label and size, and the operator's proposal shows as a
 // suggestion with its evidence. Ctrl+G lets the agent decide, Ctrl+O
 // answers with the proposal, and Ctrl+L takes the path of a file to send
@@ -46,7 +47,8 @@ const (
 )
 
 // kindHeads are the line above each kind's control, which the parity
-// replay reads the kind off.
+// replay reads the kind off. A kind with none, which a newer looprail can
+// ask, takes a text box under text's.
 var kindHeads = map[askhuman.Kind]string{
 	askhuman.KindConfirm:     "Yes or no",
 	askhuman.KindChoice:      "Pick one",
@@ -71,6 +73,11 @@ type agentAsk struct {
 	fields []*askField
 	text   *textarea.Model
 	files  []string
+	// bad are the errors the fields' text gave before it was sent, by
+	// field, and refocused the reply whose errors from the run last moved
+	// the keys.
+	bad       map[string]string
+	refocused string
 	// adding says a file's path is being typed on path, and said is why
 	// the last key sent nothing.
 	adding bool
@@ -81,9 +88,17 @@ type agentAsk struct {
 // askField is one field of a form question, typed or picked as an input
 // of the inputs form is, and checked with its askhuman field.
 type askField struct {
-	f   askhuman.Field
-	in  *inputField
-	bad string
+	f  askhuman.Field
+	in *inputField
+}
+
+// inputs are the form's fields as the inputs form holds its own.
+func (a *agentAsk) inputs() []*inputField {
+	out := make([]*inputField, len(a.fields))
+	for i, f := range a.fields {
+		out[i] = f.in
+	}
+	return out
 }
 
 func (a *agentAsk) kind() askhuman.Kind { return a.q.EffectiveKind() }
@@ -115,7 +130,7 @@ func newAgentAsk(r *runmodel.Request) *agentAsk {
 	path := textinput.New()
 	path.Prompt = "> "
 	path.Cursor.SetMode(cursor.CursorStatic)
-	a := &agentAsk{shape: askShape(r), q: q, picked: make([]bool, len(r.Options)), path: path}
+	a := &agentAsk{shape: askShape(r), q: q, picked: make([]bool, len(r.Options)), bad: map[string]string{}, path: path}
 	switch a.kind() {
 	case askhuman.KindChoice:
 		for i, o := range r.Options {
@@ -136,7 +151,9 @@ func newAgentAsk(r *runmodel.Request) *agentAsk {
 		if len(a.fields) > 0 {
 			a.fields[0].in.focus(true)
 		}
-	case askhuman.KindText:
+	default:
+		// Text, and a kind this screen does not know, whose typed text the
+		// run may refuse.
 		t := newTextarea()
 		if s, ok := r.Default.(string); ok {
 			t.SetValue(s)
@@ -211,9 +228,7 @@ func (a *agentAsk) to(i int) tea.Cmd {
 // typed field of the form.
 func (a *agentAsk) typing() bool {
 	switch {
-	case a.adding:
-		return true
-	case a.kind() == askhuman.KindText:
+	case a.adding, a.text != nil:
 		return true
 	case a.kind() == askhuman.KindForm:
 		return a.at < len(a.fields) && !a.fields[a.at].in.picked()
@@ -352,7 +367,7 @@ func (p *requestsPane) formKind(k tea.KeyMsg, r *runmodel.Request, a *agentAsk, 
 		return nil
 	}
 	f := a.fields[a.at]
-	f.bad = ""
+	delete(a.bad, f.f.Name)
 	return f.in.update(k)
 }
 
@@ -409,33 +424,55 @@ func (p *requestsPane) sendText(st *State, r *runmodel.Request, a *agentAsk) tea
 // that is wrong, or required and empty, keeps the form, with its error
 // under it and the keys on the first such field.
 func (p *requestsPane) sendForm(st *State, r *runmodel.Request, a *agentAsk) tea.Cmd {
-	values := map[string]any{}
-	first := -1
+	texts := make([]fieldText, len(a.fields))
 	for i, f := range a.fields {
-		f.bad = ""
-		text := strings.TrimSpace(f.in.value())
-		var err error
-		switch {
-		case text == "" && f.f.Required:
-			err = &askhuman.FieldError{Field: f.f.Name, Message: "is required"}
-		case text != "":
-			var v any
-			if v, err = f.f.FromText(f.in.value()); err == nil {
-				values[f.f.Name] = v
-			}
-		}
-		if err != nil {
-			f.bad = fieldMessage(err)
-			if first < 0 {
-				first = i
-			}
-		}
+		texts[i] = fieldText{name: f.f.Name, text: f.in.value(), required: f.f.Required, value: f.f.FromText}
 	}
+	values, first, bad := formValues(texts)
+	a.bad = bad
 	if first >= 0 {
 		return a.to(first)
 	}
 	a.said = ""
 	return p.sendValue(st, r, a, answer{values: values})
+}
+
+// fieldText is a field of a form being sent: its name, the text typed in
+// it, whether it is required, and how its text turns into its value.
+type fieldText struct {
+	name     string
+	text     string
+	required bool
+	value    func(text string) (any, error)
+}
+
+// formValues turns the text of each field, of the inputs form or of a form
+// question, into its value; an empty field is left out. bad are what is
+// wrong with a field, by name: text that does not turn into a value, or
+// none in a required field. first is the first such field, -1 for none.
+func formValues(fields []fieldText) (values map[string]any, first int, bad map[string]string) {
+	values, first, bad = map[string]any{}, -1, map[string]string{}
+	for i, f := range fields {
+		var err error
+		switch {
+		case strings.TrimSpace(f.text) == "":
+			if f.required {
+				err = errors.New("is required")
+			}
+		default:
+			var v any
+			if v, err = f.value(f.text); err == nil {
+				values[f.name] = v
+			}
+		}
+		if err != nil {
+			bad[f.name] = fieldMessage(err)
+			if first < 0 {
+				first = i
+			}
+		}
+	}
+	return values, first, bad
 }
 
 // fieldMessage is what is wrong with a field, without its name.
@@ -556,7 +593,7 @@ func (p *requestsPane) agentBody(r *runmodel.Request, width int, focused bool) [
 		}
 		refused = append(refused, "The run refused the answer: "+cmp.Or(e.Message, e.Error))
 	}
-	lines = append(lines, "", labelStyle.Render(kindHeads[a.kind()]))
+	lines = append(lines, "", labelStyle.Render(cmp.Or(kindHeads[a.kind()], kindHeads[askhuman.KindText])))
 	switch a.kind() {
 	case askhuman.KindConfirm:
 		lines = append(lines, yesNoRow(r.Default, focused))
@@ -720,36 +757,14 @@ func (a *agentAsk) optionRows(r *runmodel.Request, width int, focused bool) []st
 // agentFields draws a form question's fields as the inputs form does, each
 // error under its field, and the button that sends it.
 func (p *requestsPane) agentFields(a *agentAsk, runErrs map[string]string, width int, focused bool) []string {
-	var lines []string
-	for i, f := range a.fields {
-		on := i == a.at && focused
-		name := f.f.Name
-		if f.f.Title != "" {
-			name = f.f.Title + " " + faint.Render("("+f.f.Name+")")
+	head := func(i int) (string, bool) {
+		f := a.fields[i].f
+		if f.Title != "" {
+			return f.Title + " " + faint.Render("("+f.Name+")"), f.Required
 		}
-		label := labelStyle.Render(name) + " " + faint.Render(describeField(f.in.f))
-		if f.f.Required {
-			label += " " + askStyle.Render("required")
-		}
-		if on {
-			p.focusLine = len(lines)
-			label = choiceMark.Render("▸") + " " + label
-		} else {
-			label = "  " + label
-		}
-		lines = append(lines, label)
-		if f.f.Description != "" {
-			lines = append(lines, faint.Render("  "+f.f.Description))
-		}
-		lines = append(lines, strings.Split(f.in.view(width, on), "\n")...)
-		msg := f.bad
-		if msg == "" {
-			msg = runErrs[f.f.Name]
-		}
-		if msg != "" {
-			lines = append(lines, errStyle.Render("  ! "+msg))
-		}
+		return f.Name, f.Required
 	}
+	lines := p.fieldLines(a.inputs(), head, a.at, a.bad, runErrs, width, focused)
 	button := "  " + labelStyle.Render("[ "+sendLabel+" ]")
 	if a.at == len(a.fields) && focused {
 		p.focusLine = len(lines)

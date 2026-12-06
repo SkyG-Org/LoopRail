@@ -1,7 +1,5 @@
 package specdoc
 
-import ()
-
 // exUpdateVer is the spec version that brought in state_update.
 const exUpdateVer = "1.0.0"
 
