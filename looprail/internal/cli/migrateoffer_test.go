@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/gittest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -200,6 +202,101 @@ func TestOfferNamesUncommittedAndUnwritableFiles(t *testing.T) {
 	}
 	if code != 2 || readText(t, locked) != oldHello {
 		t.Errorf("render after c: exit %d", code)
+	}
+}
+
+// The text offer and the runner's offer agree on which file cannot be
+// written: a locked file, and a writable file in a locked folder.
+func TestOfferWritableMatchesRunner(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes any file")
+	}
+	dir := t.TempDir()
+	locked := filepath.Join(dir, "locked.toml")
+	writeFile(t, locked, oldHello)
+	if err := os.Chmod(locked, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	ro := filepath.Join(dir, "ro")
+	inLocked := filepath.Join(ro, "free.toml")
+	writeFile(t, inLocked, oldHello)
+	if err := os.Chmod(ro, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(ro, 0o755) })
+
+	r := planAll([]string{locked, inLocked})
+	if r == nil {
+		t.Fatal("no plan")
+	}
+	cli := offerEvent(r, locked)
+	run := runner.MigrateEvent(r, locked)
+	runner.NoteWrites(&run)
+	if len(cli.Files) != 2 || len(run.Files) != 2 {
+		t.Fatalf("files: cli %d, runner %d", len(cli.Files), len(run.Files))
+	}
+	for i, f := range cli.Files {
+		if f.Writable == nil || run.Files[i].Writable == nil || *f.Writable || *run.Files[i].Writable {
+			t.Errorf("%s: cli writable %v, runner %v, want false in both", f.Path, f.Writable, run.Files[i].Writable)
+		}
+	}
+
+	var out bytes.Buffer
+	offerUpdate(t.Context(), strings.NewReader("c\n"), &out, r, locked, "")
+	for _, want := range []string{locked + " cannot be written.", inLocked + " cannot be written."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+}
+
+// The backup the text offer's event names is the copy the update makes.
+func TestOfferBackupIsTheCopyMade(t *testing.T) {
+	gittest.Isolate(t)
+	path := filepath.Join(t.TempDir(), "hello.toml")
+	writeFile(t, path, oldHello)
+	r := planAll([]string{path})
+	ev := offerEvent(r, path)
+	if len(ev.Files) != 1 || ev.Files[0].Backup != path+".0.10.0.bak" {
+		t.Fatalf("backup: %+v", ev.Files)
+	}
+	var out bytes.Buffer
+	if offerUpdate(t.Context(), strings.NewReader("u\n"), &out, r, path, "") != offerUpdated {
+		t.Fatalf("not updated:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), ", with a copy in "+ev.Files[0].Backup+"\n") || readText(t, ev.Files[0].Backup) != oldHello {
+		t.Errorf("the copy is not %s:\n%s", ev.Files[0].Backup, out.String())
+	}
+}
+
+// A file run by a step of a step is named by its step path, in the offer
+// and in the lines of the files it does not update.
+func TestOfferNamesTheStepPath(t *testing.T) {
+	atTerminal(t)
+	dir := t.TempDir()
+	leaf := filepath.Join(dir, "leaf.toml")
+	newer := filepath.Join(dir, "newer.toml")
+	mid := filepath.Join(dir, "mid.toml")
+	main := filepath.Join(dir, "main.toml")
+	writeFile(t, leaf, oldHello)
+	writeFile(t, newer, strings.Replace(oldHello, `"0.10.0"`, `"9.0.0"`, 1))
+	midText := strings.Replace(oldRunner(leaf), "[[step.code]]", "[[step.review]]", 1) +
+		fmt.Sprintf("\n[[step.check]]\nkind = \"looprail\"\ndescription = \"Runs another.\"\nlooprail = %q\n", newer)
+	writeFile(t, mid, midText)
+	writeFile(t, main, oldRunner(mid))
+	above := newer + " is spec 9.0.0 (run by step code/check), above " + spec.Version
+
+	_, out, _ := typed(t, "c\n", "validate", main)
+	for _, want := range []string{"(run by step code/review)", above} {
+		if !strings.Contains(out, want) {
+			t.Errorf("offer: no %q in\n%s", want, out)
+		}
+	}
+	_, out, _ = typed(t, "", "migrate", main)
+	for _, want := range []string{"(run by step code/review)", above} {
+		if !strings.Contains(out, want) {
+			t.Errorf("migrate: no %q in\n%s", want, out)
+		}
 	}
 }
 
