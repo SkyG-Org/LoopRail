@@ -4,7 +4,7 @@ This page covers the [operator](glossary.md#operator) as a person works with it:
 
 ## What the operator is
 
-The operator is one more agent in a run. It watches the run, writes a short [note](glossary.md#note) after each [step](glossary.md#step), posts a status update of the run now and then, investigates each failure, and answers questions. When the run ends it can reflect on the [looprail](glossary.md#looprail).
+The operator is one more agent in a run. It watches the run, writes a short [note](glossary.md#note) after each [step](glossary.md#step), posts a [status update](glossary.md#status-update) of the run now and then, investigates each failure, and answers questions. When the run ends it can reflect on the [looprail](glossary.md#looprail).
 
 It proposes, and a person decides. It cannot answer a question, cancel a run or resume one, and it writes only to its own [folder](glossary.md#operator-folder). A run whose file has no `[operator]` table has no operator, and runs as it always did.
 
@@ -16,7 +16,7 @@ It proposes, and a person decides. It cannot answer a question, cancel a run or 
 
 ## Turning it on
 
-A file opts in with a top-level `[operator]` table that names its `agent`. The table's fields, the budget and the load rules are in [the spec](../LRPS/operator.md).
+A file opts in with a top-level `[operator]` table that names its `agent`, a named agent: `agent = { name = "<name>" }` is all an `[operator]` takes. The table's fields, the budget and the load rules are in [the spec](../LRPS/operator.md).
 
 ```toml
 [agents.watcher]
@@ -29,8 +29,6 @@ model = "sonnet"
 [operator]
 agent = { name = "watcher" }
 ```
-
-The agent is a named agent: `agent = { name = "<name>" }` is all an `[operator]` takes.
 
 - `enabled = false` turns it off again without removing the table.
 - `brief` adds instructions to the default [brief](glossary.md#brief) that ships with looprail. It does not replace it.
@@ -46,7 +44,7 @@ The agent is a named agent: `agent = { name = "<name>" }` is all an `[operator]`
 | A step's agent asks a person | Proposes an answer in the question's kind, with a note and its evidence, and the question is sent again under its id carrying it. A person accepts or overrides it: the run goes on only once they answer, and an answer first stops the proposal. A value that does not fit is dropped. |
 | A step's outcome is `limited` | Writes a note with the reset time, and recommends a [resume](glossary.md#resume) once it has passed. |
 | A running step has no event for `stuck_after` | Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels. |
-| Every `status_every` | Posts a status update of the run, unless nothing changed since the last one, the run waits only for a person, or the run ended. |
+| Every `status_every` | Posts a status update of the run, unless nothing changed since the last one, the run waits only for a person, or the run ended: see [Status updates and estimates](#status-updates-and-estimates). |
 | A person asks a question | Answers from the status, its notes and the logs. |
 | The run ends | Writes a final note. A reflection becomes available. |
 
@@ -87,8 +85,7 @@ A [fix step](glossary.md#fix-step) is a `shell` step with commands, one per line
 - The file does not change, so the [checkpoint](glossary.md#checkpoint) stays valid. If the fix passes, the failure's question is asked again with `retry` recommended, and a person answers it. Nothing retries on its own.
 - If the fix fails, the person gets its log. The operator investigates the failure again, with the fix step's error and log, and may propose a second fix step, which adds `fix` again. It never investigates the fix step as a failure of its own.
 - A failure runs at most two fix steps, and a person decides on each. After a second fix step fails, the question offers no `fix`. A fix is proposed for the file only in a reflection.
-- When the operator names a cause, it proposes a `shell` fix step with exact commands, else an `agent` fix step, else says in its response why no step can fix it. Its first `respond` with a cause and no fix step is refused once, to ask.
-- `propose.fix_step` checks a fix step before it saves it, and its error says what to change. A script must parse as `sh`, which runs a shell step's commands.
+- When the operator names a cause, it proposes a `shell` fix step with exact commands, else an `agent` fix step, else says in its response why no step can fix it. Its first `respond` with a cause and no fix step is refused once, to ask. `propose.fix_step` checks a fix step before it saves it, and its error says what to change. A script must parse as `sh`, which runs a shell step's commands.
 - A fix step's text runs as written, so `{{ env.<NAME> }}` in it is refused. It reads a secret from its environment as `${<NAME>}`. A secret the operator wrote in a command or a brief, hidden as `[env.<NAME>]`, is saved as `${<NAME>}`, so the fix still runs; a shell does not expand it inside single quotes.
 
 ## Asking you to run a command
@@ -103,8 +100,7 @@ The operator never runs a command. When one would help, it calls `operator.reque
 
 - Nothing runs before you answer `run` or `run_edited`. Neither the operator's turn nor the run waits for the answer, and several questions may be open at once. The question closes when the run ends, and then nothing runs.
 - A turn asks at most 3 commands. A note turn or a reflection asks none.
-- A command runs for at most 10 minutes. It is killed when the operator stops, once the run ended, and dies with looprail. Its first 1 MiB of output is kept.
-- The operator gets the exit code in its next turn's prompt, and reads the output with `operator.command_result`. The output has the run's secrets hidden as `[env.<NAME>]`, and text that looks like a secret as `[redacted]`.
+- A command runs for at most 10 minutes. It is killed when the operator stops, once the run ended, and dies with looprail. Its first 1 MiB of output is kept. The operator gets the exit code in its next turn's prompt, and reads the output with `operator.command_result`. The output has the run's secrets hidden as `[env.<NAME>]`, and text that looks like a secret as `[redacted]`.
 - The record is `operator/commands/<n>.json`, and the output `operator/commands/<n>.log`. Each question, and what came of it, is an `operator` event of kind `command`.
 
 ## Notes and stuck checks
@@ -112,9 +108,20 @@ The operator never runs a command. When one would help, it calls `operator.reque
 A note is a short paragraph and a list of the issues the operator saw. The status shows it on the step's line, cut to 300 characters, and the whole note is in `operator/notes.md`.
 
 - A step that passed on its first loop, with no retry and no error, and a step skipped by its `when`, get a plain note looprail writes with no operator turn. A text the operator wrote is marked as the operator's in every front end.
-- "Stuck" is judged from the live run alone: the time since the step's last event, whether it waits for a [slot](glossary.md#slot), whether its agent session is idle or still producing output, and the end of its log.
+- "Stuck" is judged from the live run alone: the time since the step's last event, whether it waits for a [slot](glossary.md#slot), whether its agent session is idle or still producing output, and the end of its log. No history is kept across runs: run folders are pruned as they are today, and the operator's files go with them.
 - One threshold, `stuck_after`, sets how long a step may be quiet. It is 30 minutes when unset. A step whose question waits for a person, an agent's or a `human` step's, is not stuck: no stuck check is queued while it waits.
-- No history is kept across runs. Run folders are pruned as they are today, and the operator's files go with them.
+
+## Status updates and estimates
+
+A status update tells a person, unasked, where the run is. The operator posts one every `status_every`, 10 minutes when unset, for as long as the run goes. `status_every = "off"` turns them off and nothing else, as [the spec](../LRPS/operator.md#status-updates) says.
+
+- An update holds a headline of one line, a paragraph of detail, what worries the operator, one short line each, an estimate of the time left and a confidence, `high`, `medium` or `low`. `operator/status.jsonl` keeps each one.
+- looprail computes the estimate from the run's own timings, with the code of [the simple page's time line](simple-page.md#the-time-line). It is a range from the fastest to the slowest earlier pass of the running step, or item of its `for_each` step that passed, with the time the run waited for a person left out.
+- `status.post` takes no number: it adds that range as `run.eta` gives it then. The operator adds its judgement, in its words, and the confidence, and never a number of its own.
+- The estimate is unknown before 5 minutes of work, without two earlier passes or two items that passed, once the work ran about as long as the slowest, and while steps are left that those do not cover. Rounds a gate's send-back may bring are not counted.
+- A timer ticks every `status_every` from the operator's start. A tick queues no turn while the run waits only for a person, or while a status turn is queued or running. It queues none either when no step changed its state, loops or retries, and no question opened, since the last update, and the estimate moved by less than a tenth of the time left that update gave.
+- A status turn goes in the notes lane, after its stuck checks, and posts at most once. It has a cap of its own, 60 seconds and 50,000 tokens, apart from `[operator.budget]`. One that runs out posts nothing, and the next tick goes on as before.
+- Once the run ended no update is posted: a queued status turn is dropped, and a running one is cancelled. A status turn, as any turn, cannot answer a question, cancel a run or resume one.
 
 ## Asking it a question
 
@@ -123,17 +130,15 @@ A person can put a question to the operator of a running or an ended run, such a
 - The answer is written to `operator/answers/<n>.md` and returned. On an ended run it is recorded without changing the checkpoint, so the run can still be continued.
 - [`looprail ask`](../reference/cli/ask.md) and the MCP tool `ask_operator` ask it. `ask` works through the run folder, so `run --std` needs no MCP server, and the answer's path goes to stderr.
 - While a runner runs the run, the question goes to it in `replies.jsonl`, as an `operator` reply, and its operator answers in a session of its own, in its questions lane, while its notes and investigations go on. `ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`.
-- Once the run ended, `ask` opens the operator on the folder and starts a session of its own. The turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time.
+- Once the run ended, `ask` opens the operator on the folder and starts a session of its own. The turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time. A turn that answers keeps the operator's `max_turn_seconds` and writes only to the operator's folder.
 - A live run with no `events.jsonl`, one an older looprail runs in its own process, takes no question from another process. `ask` says it has to be asked where it was started, and exits 1.
-- Either way the turn keeps the operator's `max_turn_seconds` and writes only to the operator's folder.
 
 ## Self-reflect
 
 Once a run has ended, whatever its outcome, the operator can reflect on it. It takes one turn over its notes and the run folder, and writes `operator/reflection.md`.
 
 - The reflection holds a table per step (time, loops, retries and tokens), what went well, what was slow or broke, proposed edits to the file and the briefs as a diff, and which of this run's fix steps to promote into the file.
-- It needs no git and opens no pull request. A person applies a change.
-- A change to the loop always means a new run, because a resume is refused when the file changed. The reflection says so.
+- It needs no git and opens no pull request. A person applies a change. A change to the loop always means a new run, because a resume is refused when the file changed. The reflection says so.
 - [`looprail reflect`](../reference/cli/reflect.md) and the MCP tool `reflect` ask for it, for any ended run whose folder still exists. `reflect` is refused while the run goes.
 - While a runner runs the run, `reflect` goes to it in `replies.jsonl`, as an `operator` reply, and its operator reflects once the run ended. Otherwise `reflect` opens the operator itself.
 - `reflect` prints the reflection and records `operator.reflect` in the run's log, and the path of `operator/reflection.md` goes to stderr.
@@ -147,7 +152,7 @@ Every answer and reflection is a file in the run folder first, and each mode onl
 | ---- | -------- | ------------------ | --------------- |
 | The run's title, a person's over the operator's | In the title line, before the file. | Above the looprail's name, in large text, with the name kept under it, and in the browser tab in place of the looprail's name. A click on it, or on the pencil beside the name, sets it. | Above the run's name in `looprail status`, and in `get_looprail_status`'s data, as the run's `title` field, a person's over the one its operator set. |
 | A note on a step | A line under the step. | A line under the step's stop; a tap opens the whole note and its issues. | In `looprail status` under the step, and in `get_looprail_status`'s steps. |
-| A status update | The Operator view's Status update section and a line under the run bar. A line under the run's state in `looprail status`. In `status --watch`, a line for each new one and one under the steps table, with its estimate in words and its confidence. | Nothing. | On `--std` the [`operator` event](../reference/protocol/events/operator.md) of kind `status`; in `get_looprail_status`'s `operator.status`, with its `estimate`. |
+| A status update | The Operator view's Status update section and a line under the run bar. A line under the run's state in `looprail status`. In `status --watch`, a line for each new one and one under the steps table, with its estimate in words and its confidence. | On the `--web` page, the Ask Operator view: the latest update between the note and Now, with the earlier ones folded, as [In a browser](running.md#in-a-browser) says. On `--web2`, the Now strip, as [The simple page](simple-page.md#the-strip-and-the-cards) says. | On `--std` the [`operator` event](../reference/protocol/events/operator.md) of kind `status`; in `get_looprail_status`'s `operator.status`, with its `estimate`. |
 | Its work while it investigates a failure | In the failure's box: queued, investigating with its latest lines, or no answer found. `x` stops it. | A chip on the failure's row of the failure bar: what it does now and its time, or queued, or starting. In the failure modal, its column: what it does now, its steps so far, live, its time, Watch it work and Stop investigating. | Nothing until the response. |
 | The response to a failure | Under the question, above the choices. | The modal's column: what happened first, the likely cause and how sure it is, the recommendation in a box, the fix, then What it checked and How the operator got there, folded. One that found no answer shows what would help first, open. The row's chip names the recommended choice. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
 | The operator's proposed answer on an agent's question | In the box, the proposal with its evidence, and Ctrl-O answers with it, as [In a terminal](running.md#in-a-terminal) says. | On the question, with its evidence and Use this answer, as [In a browser](running.md#in-a-browser) says. | On `--std`, the [`question` event's](../reference/protocol/events/question.md) `proposal` field. In `looprail status`, under the question, with the `looprail answer` commands that take it and decline it; `status --watch` prints a line for it. The list under this table says how MCP shows it. |
@@ -161,11 +166,10 @@ Every answer and reflection is a file in the run folder first, and each mode onl
 | A stopped investigation | "The operator was stopped before it answered." | "You stopped it" in the modal's column, and "operator stopped" on the row's chip. | A line saying it was stopped, in `looprail status`. In the status call, `failure.operator.verdict` is `stopped`, as on `--std`. |
 
 - On an agent's question, `get_looprail_status`'s pending request holds the operator's proposal, with its value, text and evidence, marked as a person's decision. Its Next names the `provide_looprail_input` calls that give the proposal and that decline it.
-- Every front end reads the operator's turns from the run folder and sends its asks and stops to the runner as replies, so a question asked in one shows in the others.
+- Every front end reads the operator's turns from the run folder and sends its asks and stops to the runner as replies, so a question asked in one shows in the others. On `--std` the operator's work is `operator` events, and [the `operator` event](../reference/protocol/events/operator.md) lists them.
 - `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers setting the title, the ask, the Self-reflect and Stop as `run --web` does. On a run that ended, it stays up while its page is open, as [In a browser](running.md#in-a-browser) says. For a run folder an older looprail wrote, with no `events.jsonl`, it offers none of them.
 - A stopped turn ends there and the operator goes on with its others. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
 - A turn that left the queue and waits for the operator's slot is starting: it is shown with the running turns, with no start time, and `✕ stop` stops it as it would a running turn. Once the run ended, no event names the operator's turns, so the page never learns the id of an ask or a Self-reflect it posts, and its `✕ stop` aborts the page's own request, which ends the turn.
-- On `--std` the operator's work is `operator` events, and [the `operator` event](../reference/protocol/events/operator.md) lists them.
 
 ## Its budget and its slot
 
@@ -176,13 +180,12 @@ Each turn of the operator takes a slot of its own limit key, `operator`, which a
 | One investigation, answer, proposal or reflection | 300 seconds | `operator.budget.max_turn_seconds` |
 | Tokens of one investigation or proposal | 200000 | `operator.budget.max_tokens_per_investigation` |
 
-- Beyond them it makes one investigation per failure, and one more once a fix step for it failed, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per investigation. It also makes one status turn per `status_every` while the run goes. A step that fails again after a person's retry has a new failure.
-- A turn that runs out of budget is ended with a give-up that holds what it has so far and the last 2000 bytes of its thoughts and messages. A routine status turn has a cap of its own, apart from `[operator.budget]`: 60 seconds and 50,000 tokens, set by neither the file nor the budget. One that runs out posts nothing, gives nothing up and raises no `operator.failed`, and the next one follows.
+- Beyond them it makes one investigation per failure, and one more once a fix step for it failed, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per investigation. It also makes at most one status turn per `status_every` while the run goes. A step that fails again after a person's retry has a new failure.
+- A turn that runs out of budget is ended with a give-up that holds what it has so far and the last 2000 bytes of its thoughts and messages. A status turn's cap is its own, 60 seconds and 50,000 tokens, which neither the file nor `[operator.budget]` sets. One that runs out posts nothing, gives nothing up and raises no `operator.failed`, and the next one follows.
 - A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. A status turn gets the same exception: it posts nothing and the next one follows. See [Its sessions](#its-sessions).
 - The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap. A status turn is the exception: it runs in the notes lane's session, and its cap counts only what the turn itself spends, past the context that session already held.
 - When the harness reports its window, the cap is at most 3/4 of it, since a harness compacts near the end of its window. A harness that reports no context size, as grok, has only the time cap.
-- Once the context reaches 3/4 of the cap, every tool but `respond`, `give_up`, `propose.answer`, `propose.value`, `propose.fix_step`, `request_access`, `notes.write` and `status.post` answers that the budget is nearly spent and asks for a response, for the rest of the turn.
-- A turn that already responded keeps its response, whatever cap it passes after.
+- Once the context reaches 3/4 of the cap, every tool but `respond`, `give_up`, `propose.answer`, `propose.value`, `propose.fix_step`, `request_access`, `notes.write` and `status.post` answers that the budget is nearly spent and asks for a response, for the rest of the turn. A turn that already responded keeps its response, whatever cap it passes after.
 
 ## Its sessions
 
@@ -220,8 +223,7 @@ A run that ends on its own while the operator still has turns queued asks a pers
 | `finish` | Every queued turn runs and is recorded, then the final note, which names no dropped step, and the operator stops. A turn can still be stopped, and a kill closes the run at once. |
 | `close` | The final note goes first in the notes lane, beside one turn of the notes still waiting. The operator stops once they are written or one note turn later. Later notes, and an investigation or a question still queued then, are dropped. The final note's prompt names the dropped notes' steps. |
 
-- The question says how many turns wait and of which kind, such as "15 turns queued: 14 notes and 1 investigation". While it is open, no queued turn starts, and the turns running finish.
-- No answer in 30 seconds, an answer that is not `finish`, and no front end to ask, as `run --std` with its stdin closed, all close.
+- The question says how many turns wait and of which kind, such as "15 turns queued: 14 notes and 1 investigation". While it is open, no queued turn starts, and the turns running finish. No answer in 30 seconds, an answer that is not `finish`, and no front end to ask, as `run --std` with its stdin closed, all close.
 - A run with an empty queue, and a run killed or cancelled, asks nothing. A killed or cancelled run gets no final note.
 - The question and its answer are `operator` events of kinds `queued` and `queue_answer`. The answer's text says `finish` or `close` and who gave it: a person, the timeout, or no front end.
 
@@ -257,13 +259,12 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 | `operator.request_command` | propose | Asks you to run a command, as [Asking you to run a command](#asking-you-to-run-a-command) says. It returns at once. |
 | `operator.command_result` | read | What came of a command it asked for, and its output by range. |
 
-- It has no shell, and nothing it can call changes the repo. A command it needs, it asks you to run.
+- It has no shell, and nothing it can call changes the repo. A command it needs, it asks you to run. It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers, status updates and reflection.
 - The `git` tools are there only when the working folder is a git repo, and the brief says so. Each runs only a git command that changes nothing. To compare files with the index, as `git.status`, `git.diff` of the working files, `git.ls_files` with `modified` and `git.blame` with no `rev` do, git runs the clean filters the repository's own config names, such as `git-lfs`.
 - The `fs` tools take a relative path from the working folder and an absolute path as it is, so they reach every file the user running looprail can read. Each read is bounded: at most 16 MB of a file, and a search stops after 100,000 entries or 30 seconds and says so.
 - The `fs` and `git` tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder, so a step that ran in one is read there. `worktree` may also name any other git work tree. There the `git` tools refuse the calls that compare files with the index, so no filter that repository names runs, and say what to call instead.
 - `os.which` runs only the version command of a tool on its fixed list. Other than that, the tools run only `git`, with the clean filters of the working folder's repository as above, and `ps` for `os.processes` on a machine with no `/proc`.
 - Every result has the run's secrets hidden as `[env.<NAME>]`. The `fs`, `git` and `os` tools also hide text that looks like a key, a token or a password as `[redacted]`. The `run`, `log`, `notes` and `session` tools do not, so a limit such as `token_budget` or an error reads as the run wrote it.
-- It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers, status updates and reflection.
 - `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers, reflection, scripts and their runs, and the harness's `harness.log`, which is hidden line by line.
 
 ### Its sandbox
@@ -291,8 +292,7 @@ The goal the operator is measured on is the time from a failure question being p
 | `fixed` | Whether a fix step ran for the failure. |
 
 - [The logs](run-folder.md#the-logs) lay out the records and their other keys.
-- To compare, run the same looprail with the operator off, with `enabled = false`, and on, then compare each run's `to_moving_seconds`.
-- A `give_up` or `stopped` verdict is not a resolved failure, and `matched` says how often a person took the operator's advice.
+- To compare, run the same looprail with the operator off, with `enabled = false`, and on, then compare each run's `to_moving_seconds`. A `give_up` or `stopped` verdict is not a resolved failure, and `matched` says how often a person took the operator's advice.
 
 ```sh
 cat <run folder>/logs/*/looprail/*.jsonl \
