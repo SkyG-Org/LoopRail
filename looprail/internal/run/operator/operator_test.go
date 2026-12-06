@@ -3,7 +3,9 @@ package operator
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -12,6 +14,8 @@ import (
 	"testing"
 	"time"
 	"unicode"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 )
 
 func open(t *testing.T) *Folder {
@@ -631,6 +635,44 @@ func TestTheFolderHidesWhatItWrites(t *testing.T) {
 	}
 }
 
+// TestAQuestionIsWrittenHidden writes a choice and a form question with a
+// secret in each field a reader sees, and finds [env.TOKEN] in its place.
+func TestAQuestionIsWrittenHidden(t *testing.T) {
+	f := open(t)
+	f.HideWith(func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.TOKEN]") })
+	schema := `{"type":"object","properties":{"token":{"type":"string","description":"%s"}}}`
+	for _, tc := range []struct{ in, want askhuman.Request }{
+		{
+			in: askhuman.Request{Prompt: "Use s3cret?", Kind: askhuman.KindChoice, Default: "s3cret",
+				Options:     []askhuman.Option{{ID: "s3cret", Label: "Use s3cret", Description: "Logs in with s3cret."}, {ID: "no"}},
+				Attachments: []askhuman.Attachment{{Path: "a.txt", Label: "s3cret.txt"}}},
+			want: askhuman.Request{Prompt: "Use [env.TOKEN]?", Kind: askhuman.KindChoice, Default: "[env.TOKEN]",
+				Options:     []askhuman.Option{{ID: "[env.TOKEN]", Label: "Use [env.TOKEN]", Description: "Logs in with [env.TOKEN]."}, {ID: "no"}},
+				Attachments: []askhuman.Attachment{{Path: "a.txt", Label: "[env.TOKEN].txt"}}},
+		},
+		{
+			in: askhuman.Request{Prompt: "Which?", Kind: askhuman.KindForm, Schema: json.RawMessage(fmt.Sprintf(schema, "s3cret")),
+				Default: map[string]any{"token": "s3cret"}},
+			want: askhuman.Request{Prompt: "Which?", Kind: askhuman.KindForm, Schema: json.RawMessage(fmt.Sprintf(schema, "[env.TOKEN]")),
+				Default: map[string]any{"token": "[env.TOKEN]"}},
+		},
+	} {
+		turn, err := f.NewTurn(TurnProposal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.WriteQuestion(turn.N, tc.in); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(filepath.Join(f.TurnDir(turn.N), questionFile)); err != nil || strings.Contains(string(b), "s3cret") {
+			t.Errorf("turn %d question.json: %s %v", turn.N, b, err)
+		}
+		if got, err := f.ReadQuestion(turn.N); err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("turn %d question = %+v, %v, want %+v", turn.N, got, err, tc.want)
+		}
+	}
+}
+
 // TestAScriptRunStaysJSONWhenASecretIsHidden records a run whose input
 // and result hold a secret in a string and as a bare number, and reads back
 // valid JSON with the secret hidden in each.
@@ -672,6 +714,28 @@ func TestAProposalThatQuotesASecretRunsAsSaved(t *testing.T) {
 			in:   Proposal{Kind: ProposalAgent, Description: "Use s3cret.", Brief: "Log in with s3cret."},
 			want: Proposal{Kind: ProposalAgent, Description: "Use [env.TOKEN].", Brief: "Log in with ${TOKEN}."},
 		},
+		{
+			in: Proposal{Kind: ProposalShell, Description: "d", Commands: []string{
+				`curl -H 'Bearer s3cret' -d '[env.API_KEY]' x`,
+				`curl -H "Bearer s3cret" x`,
+				`echo it\'s s3cret`,
+				`echo "it's s3cret"`,
+				`echo 'it\' s3cret`,
+				`echo 'open s3cret`,
+			}, Verify: []string{`check 's3cret'`}},
+			want: Proposal{Kind: ProposalShell, Description: "d", Commands: []string{
+				`curl -H 'Bearer '"${TOKEN}"'' -d ''"${API_KEY}"'' x`,
+				`curl -H "Bearer ${TOKEN}" x`,
+				`echo it\'s ${TOKEN}`,
+				`echo "it's ${TOKEN}"`,
+				`echo 'it\' ${TOKEN}`,
+				`echo 'open ${TOKEN}`,
+			}, Verify: []string{`check ''"${TOKEN}"''`}},
+		},
+		{
+			in:   Proposal{Kind: ProposalShell, Description: "d", Script: "login 's3cret'\necho 'it is' s3cret"},
+			want: Proposal{Kind: ProposalShell, Description: "d", Script: "login ''\"${TOKEN}\"''\necho 'it is' ${TOKEN}"},
+		},
 	} {
 		n, err := f.WriteProposal(tc.in)
 		if err != nil {
@@ -680,6 +744,28 @@ func TestAProposalThatQuotesASecretRunsAsSaved(t *testing.T) {
 		if got, err := f.ReadProposal(n); err != nil || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("proposal %d = %+v, %v, want %+v", n, got, err, tc.want)
 		}
+	}
+}
+
+// TestASingleQuotedSecretExpands saves a fix command with a secret inside
+// single quotes and runs it with sh, which sees the secret's value as one
+// word.
+func TestASingleQuotedSecretExpands(t *testing.T) {
+	f := open(t)
+	f.HideWith(func(s string) string { return strings.ReplaceAll(s, "s3cret", "[env.TOKEN]") })
+	n, err := f.WriteProposal(Proposal{Kind: ProposalShell, Description: "d", Commands: []string{`printf '<%s>' 'Bearer s3cret'`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.ReadProposal(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", "-c", p.Commands[0])
+	cmd.Env = append(os.Environ(), "TOKEN=the value")
+	out, err := cmd.Output()
+	if err != nil || string(out) != "<Bearer the value>" {
+		t.Errorf("%s printed %q, %v", p.Commands[0], out, err)
 	}
 }
 

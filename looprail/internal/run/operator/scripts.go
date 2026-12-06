@@ -42,7 +42,7 @@ func runsOf(name string) numbered { return numbered{prefix: name + ".", suffix: 
 
 // WriteScript saves a script's source, its secrets hidden, to
 // scripts/<name>.star, replacing an earlier one of that name, and returns
-// its path.
+// its path. WithSecrets gives the source back to run.
 func (f *Folder) WriteScript(name, source string) (string, error) {
 	p, err := f.ScriptPath(name)
 	if err != nil {
@@ -52,6 +52,42 @@ func (f *Folder) WriteScript(name, source string) (string, error) {
 		return "", err
 	}
 	return p, writeAtomic(p, []byte(f.hidden(source)))
+}
+
+// WithSecrets is a saved script's source with each [env.NAME] whose NAME
+// is one of secrets replaced by value(NAME), so the script runs with the
+// secret it was written with while its file keeps it hidden. Any other
+// [env.X] stays as it is. The value is escaped as the body of a Starlark
+// string literal, so a placeholder in one, quoted with ' or " and single or
+// triple, holds the value exactly, whatever quotes, backslashes or line
+// breaks it has; a raw string (r"…") keeps the escapes as written.
+func WithSecrets(source string, secrets []string, value func(string) string) string {
+	return hiddenSecret.ReplaceAllStringFunc(source, func(m string) string {
+		name := hiddenSecret.FindStringSubmatch(m)[1]
+		if !slices.Contains(secrets, name) {
+			return m
+		}
+		return starlarkEscape(value(name))
+	})
+}
+
+// starlarkEscape is s as the body of a Starlark string literal: a
+// backslash, either quote and every ASCII control character are escaped,
+// and every other byte is kept.
+func starlarkEscape(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\\' || c == '"' || c == '\'':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c < 0x20 || c == 0x7f:
+			fmt.Fprintf(&b, `\x%02x`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // ReadScript reads scripts/<name>.star.

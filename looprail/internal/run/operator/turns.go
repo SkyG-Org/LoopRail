@@ -274,9 +274,21 @@ func (f *Folder) Once(n int, what string) (bool, error) {
 const questionFile = "question.json"
 
 // WriteQuestion writes the question a proposal turn n proposes an answer to,
-// its prompt with the secrets hidden.
+// with the secrets hidden from its prompt, options, schema, default and
+// attachment labels. The tool server checks a proposed value against this
+// hidden form, which is all it ever sees.
 func (f *Folder) WriteQuestion(n int, q askhuman.Request) error {
 	q.Prompt = f.hidden(q.Prompt)
+	q.Options = slices.Clone(q.Options)
+	for i, o := range q.Options {
+		q.Options[i] = askhuman.Option{ID: f.hidden(o.ID), Label: f.hidden(o.Label), Description: f.hidden(o.Description)}
+	}
+	q.Schema = f.hiddenJSON(q.Schema)
+	q.Default = hideValue(f.hidden, q.Default)
+	q.Attachments = slices.Clone(q.Attachments)
+	for i := range q.Attachments {
+		q.Attachments[i].Label = f.hidden(q.Attachments[i].Label)
+	}
 	b, err := json.Marshal(q)
 	if err != nil {
 		return err
