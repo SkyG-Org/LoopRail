@@ -59,11 +59,10 @@ A run's title is a few words that say what this run is doing, such as "Fix flaky
 - The operator sets the title, drawn from the run's inputs, with the tool `notes.title`, which writes `operator/title.txt` and records an `operator` event of kind `title`. Setting it again replaces it.
 - A person sets it on the page of `run --web` or `status --web`: a click on the title, or on the pencil beside the looprail's name while the run has none, opens a one-line field, where Enter saves it, Escape cancels, and a refusal shows beside the field. A front end sets it with the `--std` reply [`title`](../reference/protocol/replies/title.md), which the runner takes while the run goes. A run whose file has no `[operator]` takes one too.
 - A person's title is kept in the run folder's `title.txt`, beside `state.json`, and wins wherever a title is shown. While it stands, `notes.title` writes nothing and answers that a person set the title, with it, the "run started" turn sets none, and the digest says who set it.
-- An empty title clears a person's: the operator's last title shows again, and `notes.title` sets one again.
+- An empty title clears a person's: the operator's last title shows again, and `notes.title` sets one again. With no title, every front shows the run as it does without one.
 - Every title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and `{{ env.<NAME> }}` values hidden before it is cut.
 - A [resumed](glossary.md#resume) run keeps a person's title. Without one, it shows the operator's title its folder holds until the operator sets a new one.
 - A run that ended has no runner, so `status --web` writes a person's title to the run folder itself, as it opens the operator for an ask, and appends a `run` event with it to `events.jsonl`, so a front that attaches later shows it too.
-- With no title, every front shows the run as it does without one.
 
 ## A failure, from question to fix to retry
 
@@ -121,8 +120,7 @@ A note is a short paragraph and a list of the issues the operator saw. The statu
 
 A person can put a question to the operator of a running or an ended run, such as "is the review step stuck?" or "why is this slow?". It answers from the status, its notes and the logs.
 
-- The answer is written to `operator/answers/<n>.md` and returned.
-- On an ended run the answer is recorded without changing the checkpoint, so the run can still be continued.
+- The answer is written to `operator/answers/<n>.md` and returned. On an ended run it is recorded without changing the checkpoint, so the run can still be continued.
 - [`looprail ask`](../reference/cli/ask.md) and the MCP tool `ask_operator` ask it. `ask` works through the run folder, so `run --std` needs no MCP server, and the answer's path goes to stderr.
 - While a runner runs the run, the question goes to it in `replies.jsonl`, as an `operator` reply, and its operator answers in a session of its own, in its questions lane, while its notes and investigations go on. `ask` waits for the end of the turn it made: the `operator_turn` event that names the reply, or the turn's `turn.json` in `operator/turns/<n>/`.
 - Once the run ended, `ask` opens the operator on the folder and starts a session of its own. The turns of every process that asks or reflects take turns under `operator/.turn.lock`, one at a time.
@@ -183,7 +181,7 @@ Each turn of the operator takes a slot of its own limit key, `operator`, which a
 - A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. See [Its sessions](#its-sessions).
 - The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap.
 - When the harness reports its window, the cap is at most 3/4 of it, since a harness compacts near the end of its window. A harness that reports no context size, as grok, has only the time cap.
-- Once the context reaches 3/4 of the cap, every tool but `respond`, `give_up`, `propose.answer`, `propose.value`, `propose.fix_step`, `request_access` and `notes.write` answers that the budget is nearly spent and asks for a response, for the rest of the turn.
+- Once the context reaches 3/4 of the cap, every tool but `respond`, `give_up`, `propose.answer`, `propose.value`, `propose.fix_step`, `request_access`, `notes.write` and `status.post` answers that the budget is nearly spent and asks for a response, for the rest of the turn.
 - A turn that already responded keeps its response, whatever cap it passes after.
 
 ## Its sessions
@@ -234,6 +232,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 | Tool | Kind | Returns |
 | ---- | ---- | ------- |
 | `run.status`, `run.events`, `run.question`, `run.capacity`, `run.inputs`, `run.outputs`, `run.file`, `run.brief` | read | The run's state and steps, its events, the open question, slots in use, inputs as recorded, a step's outputs, the file as loaded, a step's brief. |
+| `run.progress`, `run.timing`, `run.eta`, `step.activity`, `run.limits` | read | Step n of m, items, loops and send-backs. How long finished work took, waits for a person apart. The time the run and its running step have left, as the page computes it, or unknown and why. What a running step does now. Each limit's use and cap, and a provider limit's reset. |
 | `log.read`, `log.search`, `log.summary`, `log.fix` | read | Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step's log. |
 | `fs.glob` | read | Files that match a glob, with `**` for any folders, newest first. |
 | `fs.grep` | read | Lines that match a regular expression, with lines around them. It passes over binary files, `.git` and, in a git repo, the files git ignores. |
@@ -246,6 +245,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 | `git.grep`, `git.ls_files`, `git.branches`, `git.worktrees`, `git.state` | read | Matching lines of a commit; tracked, untracked or ignored files; branches with their upstream, ahead and behind; worktrees; a merge, rebase, cherry-pick, revert or bisect in progress, and the stash count. |
 | `session.transcript` | read | What a step's agent said and did, from the harness's transcript. |
 | `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), unless a person's stands. |
+| `status.post` | own | In a status turn, once: a status update to `operator/status.jsonl`. It takes no number: looprail adds the run's estimate as `run.eta` gives it then, or unknown. |
 | `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
 | `propose.answer` | propose | Marks one of the question's choices as recommended, with feedback text and evidence. |
 | `propose.value` | propose | In a proposal turn: the answer to an agent's question, a value in its kind, with a note and evidence. A value that does not fit the question is the tool's error. Ends the turn. |
@@ -263,7 +263,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 - The `fs` and `git` tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder, so a step that ran in one is read there. `worktree` may also name any other git work tree. There the `git` tools refuse the calls that compare files with the index, so no filter that repository names runs, and say what to call instead.
 - `os.which` runs only the version command of a tool on its fixed list. Other than that, the tools run only `git`, with the clean filters of the working folder's repository as above, and `ps` for `os.processes` on a machine with no `/proc`.
 - Every result has the run's secrets hidden as `[env.<NAME>]`. The `fs`, `git` and `os` tools also hide text that looks like a key, a token or a password as `[redacted]`. The `run`, `log`, `notes` and `session` tools do not, so a limit such as `token_budget` or an error reads as the run wrote it.
-- It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers and reflection.
+- It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers, status updates and reflection.
 - `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers, reflection, scripts and their runs, and the harness's `harness.log`, which is hidden line by line.
 
 ### Its sandbox

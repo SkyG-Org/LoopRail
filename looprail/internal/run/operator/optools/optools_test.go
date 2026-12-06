@@ -24,11 +24,12 @@ import (
 func TestNamesAreTheTicketsTools(t *testing.T) {
 	want := []string{
 		"run.status", "run.events", "run.question", "run.capacity", "run.inputs", "run.outputs", "run.file", "run.brief",
+		"run.progress", "run.timing", "run.eta", "step.activity", "run.limits",
 		"log.read", "log.search", "log.summary", "log.fix",
 		"fs.glob", "fs.grep", "fs.tree", "fs.stat", "fs.read",
 		"os.processes", "os.resources", "os.which", "os.env_names",
 		"git.status", "git.log", "git.diff", "git.show", "git.blame", "git.grep", "git.ls_files", "git.branches", "git.worktrees", "git.state",
-		"session.transcript", "notes.read", "notes.write", "notes.title", "script.write", "script.run", "script.list",
+		"session.transcript", "notes.read", "notes.write", "notes.title", "status.post", "script.write", "script.run", "script.list",
 		"propose.answer", "propose.value", "propose.fix_step", "propose.loop_change", "request_access", "give_up", "respond",
 		"operator.request_command", "operator.command_result",
 	}
@@ -531,6 +532,7 @@ func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {
 	}{
 		{"run.status", nil}, {"run.events", nil}, {"run.question", nil}, {"run.capacity", nil}, {"run.inputs", nil},
 		{"run.outputs", map[string]any{"step": "code"}}, {"run.file", nil}, {"run.brief", map[string]any{"step": "code"}},
+		{"run.progress", nil}, {"run.timing", nil}, {"run.eta", nil}, {"step.activity", map[string]any{"step": "code"}}, {"run.limits", nil},
 		{"log.read", map[string]any{"step": "code"}}, {"log.search", map[string]any{"pattern": "line"}},
 		{"log.summary", map[string]any{"step": "code"}}, {"log.fix", map[string]any{"n": 1}},
 		{"fs.tree", map[string]any{"path": "src"}}, {"fs.read", map[string]any{"path": "src/main.go"}},
@@ -566,6 +568,10 @@ func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {
 	}
 	for _, call := range calls {
 		c.try(call.name, call.args)
+	}
+	startTurn(t, f.runDir, operator.TurnStatus)
+	if text, isErr := c.try("status.post", map[string]any{"headline": "h", "confidence": "low"}); isErr {
+		t.Errorf("status.post in a status turn: %s", text)
 	}
 	after := tree(t, filepath.Dir(f.project), operatorDir)
 	for path, was := range before {
@@ -634,6 +640,11 @@ var toolCalls = map[string]struct {
 	"run.outputs":         {defaults: []map[string]any{{"step": bigStep}, {"step": eachStep}}, most: []map[string]any{{"step": bigStep, "limit": 200}, {"step": eachStep, "limit": 200}}, reads: true},
 	"run.file":            {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 500}}, reads: true},
 	"run.brief":           {defaults: []map[string]any{{"step": "code"}}, most: []map[string]any{{"step": "code", "max": 500}}, reads: true},
+	"run.progress":        {defaults: []map[string]any{nil}, reads: true},
+	"run.timing":          {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},
+	"run.eta":             {defaults: []map[string]any{nil}, reads: true},
+	"step.activity":       {defaults: []map[string]any{{"step": noisyStep}}, reads: true},
+	"run.limits":          {defaults: []map[string]any{nil}, reads: true},
 	"log.read":            {defaults: []map[string]any{{"step": noisyStep}}, most: []map[string]any{{"step": noisyStep, "max": 500}}, reads: true},
 	"log.search":          {defaults: []map[string]any{{"pattern": "noise"}}, most: []map[string]any{{"pattern": "noise", "max": 200}}, reads: true},
 	"log.summary":         {defaults: []map[string]any{{"step": "code"}}, reads: true},
@@ -661,6 +672,7 @@ var toolCalls = map[string]struct {
 	"notes.read":          {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},
 	"notes.write":         {defaults: []map[string]any{{"text": "x"}}},
 	"notes.title":         {defaults: []map[string]any{{"title": "x"}}},
+	"status.post":         {defaults: []map[string]any{{"headline": "x", "confidence": "low"}}},
 	"script.write":        {defaults: []map[string]any{{"name": "s", "source": "def main(input):\n    return input\n"}}},
 	"script.run":          {defaults: []map[string]any{{"name": bigScript}}, reads: true},
 	"script.list":         {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},
