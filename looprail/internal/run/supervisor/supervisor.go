@@ -249,34 +249,28 @@ func (s *Supervisor) scan() {
 			continue
 		}
 		dir := filepath.Join(s.RunsDir(), e.Name())
-		st, err := rundir.Read(dir)
-		if err != nil || !rundir.HasCheckpoint(dir) || rundir.Owned(dir) {
+		if !rundir.HasCheckpoint(dir) || rundir.Owned(dir) {
+			continue
+		}
+		lk, ok := readLook(dir, false)
+		if !ok {
 			continue
 		}
 		// A run whose server stopped it, as when the harness that started the
 		// server exits, ends failed but keeps its checkpoint, so it can go on.
-		project, ok := s.projectOf(st)
+		project, ok := s.projectOf(lk.st)
 		if !ok {
 			continue
 		}
-		state := discoveredState(dir, st)
-		r := newRun(e.Name(), dir, absIn(project, st.File))
+		r := newRun(e.Name(), dir, absIn(project, lk.st.File))
 		r.project = project
-		r.looprail, r.state, r.started, r.finished, r.changes, r.outputs = st.Looprail, state, st.Started, st.Finished, st.Changes, st.Outputs
-		r.exit, r.end = st.Exit, st.End
-		if state == Failed && st.Exit != nil {
-			r.errors = []string{fmt.Sprintf("looprail run exited %d before the server restarted", *st.Exit)}
-		}
+		r.fromRecord(lk)
 		r.note = fmt.Sprintf("found in %s when the server started; resume_looprail continues it", s.RunsDir())
 		r.discovered = true
-		r.reported = state
-		r.changed = st.Started
-		if st.Finished != nil {
-			r.changed = *st.Finished
-		}
-		for _, step := range st.Steps {
-			r.stepAt(step.Name).Status = step.Status
-			r.stepAt(step.Name).Kind = step.Kind
+		r.reported = r.state
+		r.changed = lk.st.Started
+		if lk.st.Finished != nil {
+			r.changed = *lk.st.Finished
 		}
 		r.seen = r.mark()
 		found = append(found, r)
