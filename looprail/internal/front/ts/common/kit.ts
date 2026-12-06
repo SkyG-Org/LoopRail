@@ -195,9 +195,49 @@ namespace looprail.kit {
     return { kind: 'text', mode: numeric(s) ? (t.includes('number') ? 'decimal' : 'numeric') : '' };
   }
 
-  // read is the value text stands for, as the run reads text: a string is
-  // the text, an enum value its own text, and anything else its JSON when
-  // it is JSON, and the text when not, which the run refuses.
+  // hasNull is whether v holds a null anywhere: no value in a looprail is
+  // null, so the run reads no such JSON.
+  function hasNull(v: unknown): boolean {
+    if (v === null) return true;
+    if (Array.isArray(v)) return v.some(hasNull);
+    if (typeof v === 'object') return Object.values(v as Record<string, unknown>).some(hasNull);
+    return false;
+  }
+
+  // typeOf is whether v is a value of the type name.
+  function typeOf(v: unknown, name: string): boolean {
+    switch (name) {
+      case 'string':
+        return typeof v === 'string';
+      case 'integer':
+        return typeof v === 'number' && Number.isInteger(v);
+      case 'number':
+        return typeof v === 'number';
+      case 'boolean':
+        return typeof v === 'boolean';
+      case 'array':
+        return Array.isArray(v);
+      case 'object':
+        return v !== null && typeof v === 'object' && !Array.isArray(v);
+    }
+    return false;
+  }
+
+  // fits is whether v is of one of the schema's types, when it names any,
+  // and one of its enum, when it has one. What else the schema says is the
+  // run's to check.
+  function fits(s: unknown, v: unknown): boolean {
+    const t = types(s);
+    if (t.length && !t.some((x) => typeOf(v, x))) return false;
+    const e = values(s);
+    return !e || e.some((x) => word(x) === word(v));
+  }
+
+  // read is the value text stands for, as the run reads text (FromText in
+  // the schema package): a string is the text, and an enum value its own
+  // text. A type that names no string is the JSON of the text when it is
+  // JSON, and the text when not, which the run refuses. Any other is the
+  // JSON when it is JSON that fits the schema, and the text when not.
   function read(s: unknown, text: string): unknown {
     if (only(s, 'string')) return text;
     const t = text.trim();
@@ -206,13 +246,16 @@ namespace looprail.kit {
       const hit = e.filter((v) => word(v) === t);
       if (hit.length) return hit[0];
     }
+    let v: unknown;
     try {
-      const v: unknown = JSON.parse(t);
-      if (v !== null) return v;
+      v = JSON.parse(t);
     } catch {
-      // Not JSON: the text itself.
+      return t;
     }
-    return t;
+    if (hasNull(v)) return t;
+    const named = types(s);
+    if (named.length && !named.includes('string')) return v;
+    return fits(s, v) ? v : t;
   }
 
   // empty is the value of the schema's one type that holds nothing.

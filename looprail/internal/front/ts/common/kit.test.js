@@ -146,6 +146,15 @@ test('read is the value a text stands for, as the run reads it', () => {
     { name: 'null, which the run refuses, as the text', s: { type: 'integer' }, text: 'null', want: 'null' },
     { name: 'no JSON, as the text', s: { type: 'integer' }, text: ' abc ', want: 'abc' },
     { name: 'no schema', s: null, text: 'true', want: true },
+    { name: 'a null inside, which the run reads as no JSON', s: null, text: '[1,null]', want: '[1,null]' },
+    // A type that names string and more takes the JSON only when it fits,
+    // as FromText does.
+    { name: 'JSON of another type, as the text', s: { type: ['string', 'integer'] }, text: ' 1.5 ', want: '1.5' },
+    { name: 'JSON of its type', s: { type: ['string', 'integer'] }, text: '123', want: 123 },
+    { name: 'an array where none is named, as the text', s: { type: ['string', 'integer'] }, text: '[1]', want: '[1]' },
+    { name: 'a JSON string, as its value', s: { type: ['string', 'integer'] }, text: '"x"', want: 'x' },
+    { name: 'an array where one is named', s: { type: ['string', 'array'] }, text: '[1]', want: [1] },
+    { name: 'JSON out of the enum, as the text', s: { type: ['string', 'integer'], enum: ['a', 1] }, text: '2', want: '2' },
   ];
   for (const c of cases) assert.deepEqual(schema.read(c.s, c.text), c.want, c.name);
 });

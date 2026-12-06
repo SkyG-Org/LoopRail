@@ -19,7 +19,9 @@
 // text of every field when none is wrong, and the run answers what it finds
 // wrong beside the field; Cancel sends no start, and nothing runs; Copy as
 // command line shows the command that starts the run with these choices,
-// with no --set that the command line gave, and copies it. A request marked
+// with no --set that the command line gave, and copies it; a looprail read
+// from stdin is named by a placeholder path, and the note that it was
+// copied is not kept once the modal closes. A request marked
 // elsewhere, as status --web shows one, is drawn read-only, with no button
 // that answers it. What was typed and the errors kept for a request also
 // outlive a redraw of its parts, by request id, while the page is open.
@@ -43,6 +45,8 @@
 //   fill(c)        Draws c.view, { head, body, foot }, for the request c.r.
 //   update(c, r)   Takes the request again: what was typed stays, and the
 //                  errors r carries show when they changed.
+//   opened(c)      Hears that the modal shows c again, and drops a note
+//                  such as Copy's, which is never kept.
 //   submit(c)      Presses Start.
 //   command(c)     The command line of the choices.
 //   first(c)       Where focus goes when the modal opens: Start, when it
@@ -78,6 +82,7 @@ namespace looprail.confirm {
     rows: Record<string, Row>;
     secs: Record<string, Section>;
     errors: Record<string, string>;
+    general: LooprailFieldError[];
     answers: boolean;
     start: HTMLButtonElement | null;
     msg: HTMLElement | null;
@@ -129,11 +134,11 @@ namespace looprail.confirm {
   type Answer = { confirm: ConfirmPost } | InputsPost;
 
   // Kept is what a request keeps across redraws: the text of each edited
-  // field and the errors that show.
+  // field and the errors that show, those beside a field and those in the
+  // foot's message alike. A note, such as Copy's, is not kept.
   interface Kept {
     values: Record<string, string>;
     errors: LooprailFieldError[] | null;
-    msg: string;
   }
 
   type SectionKey = 'inputs' | 'models' | 'limits';
@@ -167,7 +172,7 @@ namespace looprail.confirm {
   }
 
   function keptOf(id: string): Kept {
-    if (!kept[id]) kept[id] = { values: {}, errors: null, msg: '' };
+    if (!kept[id]) kept[id] = { values: {}, errors: null };
     return kept[id];
   }
 
@@ -309,9 +314,10 @@ namespace looprail.confirm {
       if (text.trim() || (looprail.kit.schema.only(f.schema, 'string') && text)) inputs[f.name] = typed(f, text);
     }
     want.push('looprail', 'run');
-    // An inputs request names no file, and '-' would read a looprail from
-    // stdin: a placeholder path says what to put there.
-    want.push(c.r.kind === 'inputs' ? 'path/to/looprail.toml' : quote(cf.file || '-'));
+    // An inputs request names no file, and a looprail read from stdin has
+    // none to name: '-' would read stdin again, which the copied command
+    // has nothing on. A placeholder path says what to put there.
+    want.push(c.r.kind === 'inputs' || !cf.file || cf.file === '-' ? 'path/to/looprail.toml' : quote(cf.file));
     if (Object.keys(inputs).length) want.push(quote(JSON.stringify(inputs)));
     for (const l of cf.limits || []) {
       const now = (v[limitOf(l.key)] || '').trim();
@@ -595,6 +601,7 @@ namespace looprail.confirm {
       rows: {},
       secs: {},
       errors: {},
+      general: [],
       answers,
       start: null,
       msg: null,
@@ -616,8 +623,9 @@ namespace looprail.confirm {
     drawFoot(s, view.foot);
     for (const name of Object.keys(s.fields)) show(s, name);
     s.rErrs = JSON.stringify(r.errors || null);
-    errors(c, k.errors || r.errors, false);
-    if (k.msg) say(c, k.msg);
+    // The errors kept for the request take over from its own only when
+    // there are some: an empty list kept leaves the request's to show.
+    errors(c, k.errors && k.errors.length ? k.errors : r.errors, false);
   }
 
   // show puts the text of a field in its control.
@@ -717,11 +725,12 @@ namespace looprail.confirm {
     return out;
   }
 
-  // say shows words in the foot's message, and keeps them for the request.
+  // say shows words in the foot's message. It keeps nothing for the
+  // request: errors puts the errors that name no field there, and keeps
+  // them, and a note, such as Copy's, only shows.
   function say(c: Asked, words: string): void {
     const msg = c.cf?.msg;
     if (msg) msg.textContent = words;
-    keptOf(c.r.id).msg = words;
   }
 
   function openSection(s: Form, key: string, on: boolean): void {
@@ -737,19 +746,26 @@ namespace looprail.confirm {
     return Object.keys(s.errors).map((n) => ({ field: n, msg: s.errors[n] }));
   }
 
-  // keep saves the errors that show now for the request.
+  // told is the words of the errors that name no field, as the foot's
+  // message says them.
+  function told(s: Form): string {
+    return s.general.map((e) => (e.field ? e.field + ': ' : '') + e.msg).join('\n');
+  }
+
+  // keep saves the errors that show now for the request: those beside a
+  // field, and those in the foot's message.
   function keep(c: Asked, s: Form): void {
-    keptOf(c.r.id).errors = errorList(s);
+    keptOf(c.r.id).errors = errorList(s).concat(s.general);
   }
 
   // errors puts each error beside its field, opening the section that has
-  // it, and what names no field in the foot's message. With focus it moves
-  // to the first field in error.
+  // it, and what names no field in the foot's message, and keeps them all
+  // for the request. With focus it moves to the first field in error.
   function errors(c: Asked, errs: readonly (LooprailFieldError | null | undefined)[] | null | undefined, focus: boolean): void {
     const s = form(c);
-    const general: string[] = [];
     let first: Control | null = null;
     s.errors = {};
+    s.general = [];
     for (const f of Object.values(s.fields)) {
       f.err.textContent = '';
       f.input.removeAttribute('aria-invalid');
@@ -762,11 +778,11 @@ namespace looprail.confirm {
         f.input.setAttribute('aria-invalid', 'true');
         s.errors[e.field] = s.errors[e.field] ? s.errors[e.field] + ' ' + e.msg : e.msg;
         openSection(s, sectionOf(e.field), true);
-      } else general.push((e.field ? e.field + ': ' : '') + e.msg);
+      } else s.general.push({ field: e.field, msg: e.msg });
     }
     for (const f of Object.values(s.fields)) if (!first && f.input.getAttribute('aria-invalid')) first = f.input;
     keep(c, s);
-    say(c, general.join('\n'));
+    say(c, told(s));
     refresh(c);
     if (focus && first) first.focus();
   }
@@ -795,6 +811,9 @@ namespace looprail.confirm {
     if (!live || c.busy || !c.cf?.answers) return;
     busy(c, true);
     c.posting = true;
+    const s = form(c);
+    s.general = [];
+    keep(c, s);
     say(c, '');
     void live.answer(c.r.id, body).then((res) => {
       if (res.status >= 200 && res.status < 300) {
@@ -807,7 +826,7 @@ namespace looprail.confirm {
       busy(c, false);
       const b = res.body || {};
       if (Array.isArray(b.errors) && b.errors.length) errors(c, b.errors, c.shows());
-      else say(c, b.error || 'The run refused the answer (' + res.status + ').');
+      else errors(c, errorList(s).concat([{ field: '', msg: b.error || 'The run refused the answer (' + res.status + ').' }]), false);
       if (!c.shows() || !c.modal) return;
       const a = document.activeElement;
       if (!a || !c.modal.sheet.contains(a) || a.closest('.lrc-x')) first(c)?.focus({ preventScroll: true });
@@ -910,6 +929,13 @@ namespace looprail.confirm {
     if (now === s.rErrs) return;
     s.rErrs = now;
     errors(c, r.errors, false);
+  }
+
+  // opened hears that the modal shows c again: a note, such as Copy's, was
+  // for the moment it was said, so the foot's message goes back to the
+  // errors that name no field.
+  export function opened(c: Asked): void {
+    if (c.cf) say(c, told(c.cf));
   }
 
   // first is where focus goes when the modal opens: Start, when it answers.
