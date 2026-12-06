@@ -30,7 +30,7 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 | a step's agent asks a person | Proposes an answer in the shape the question asks for, with a note and its evidence, which the question then carries. A person accepts or overrides it, and the run goes on only once they answer. |
 | step outcome `limited` | Writes a note with the reset time and recommends resume once it has passed. |
 | no event for `stuck_after` | Checks the step, and writes a note if it is stuck. It never cancels. |
-| every `status_every` | Posts a status update of the run, unless nothing changed since the last one, the run waits only for a person, or the run ended. See [Status updates](#status-updates). |
+| every `status_every` | Posts a status update of the run, unless nothing changed since the last one and the estimate has not moved a tenth of the time left that update gave, the run waits only for a person, or the run ended. See [Status updates](#status-updates). |
 | a fix step it proposed fails | Investigates the failure again, with the fix step's log, and may propose a second fix step. After a second fix step fails, it proposes none. |
 | a person answers its request to run a command | Gets the exit code and the output once the command ran, or that a person declined it. |
 | a person asks a question | Answers from the run's state, its notes and the logs. |
@@ -42,7 +42,7 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 
 - Every `status_every`, for as long as the run goes, the operator posts a status update without being asked. It holds a headline of one line, a paragraph of detail, what worries it, and an estimate of the time left: a range with a confidence, `high`, `medium` or `low`, or that the estimate is unknown.
 - looprail computes the estimate's numbers from the run's own timings. The operator adds its judgement and the confidence, and never gives a number looprail did not compute.
-- An update is skipped when nothing changed since the last one. None is posted while the run waits only for a person, nor after the run ended.
+- An update is skipped when nothing changed since the last one and the estimate has not moved a tenth of the time left that update gave. None is posted while the run waits only for a person, nor after the run ended.
 - `status_every = "off"` turns the routine updates off, and changes nothing else of the operator.
 
 ## Fix steps
