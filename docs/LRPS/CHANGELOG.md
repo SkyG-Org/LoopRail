@@ -4,6 +4,10 @@
 
 The LRPs each version of the spec implemented, the newest version first. [Proposals](proposals/README.md) lists every LRP, whatever its status.
 
+## Version 1.1.2
+
+- [LRP-0038: Operator status updates](proposals/0038.md), feature.
+
 ## Version 1.1.1
 
 - [LRP-0037: Operator reach, commands and a second fix step](proposals/0037.md), feature.

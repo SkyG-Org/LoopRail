@@ -7,11 +7,12 @@ import "time"
 // specifies. A file without the table has no operator, and only the top
 // run's operator ever runs.
 type Operator struct {
-	Enabled    *bool           `toml:"enabled"`
-	Agent      *Agent          `toml:"agent"`
-	Brief      string          `toml:"brief"`
-	StuckAfter string          `toml:"stuck_after"`
-	Budget     *OperatorBudget `toml:"budget"`
+	Enabled     *bool           `toml:"enabled"`
+	Agent       *Agent          `toml:"agent"`
+	Brief       string          `toml:"brief"`
+	StuckAfter  string          `toml:"stuck_after"`
+	StatusEvery string          `toml:"status_every"`
+	Budget      *OperatorBudget `toml:"budget"`
 
 	// BriefText is the brief file's text as written, which is added to the
 	// default brief.
@@ -28,6 +29,7 @@ type OperatorBudget struct {
 // The operator's defaults, for the fields a file leaves out.
 const (
 	DefaultStuckAfter             = 30 * time.Minute
+	DefaultStatusEvery            = 10 * time.Minute
 	DefaultMaxTurnSeconds         = 300
 	DefaultMaxTokensInvestigation = 200000
 )
@@ -50,6 +52,23 @@ func (o *Operator) StuckWait() time.Duration {
 		return d
 	}
 	return DefaultStuckAfter
+}
+
+// StatusOff is the value of status_every that turns the operator's routine
+// status updates off, as LRP-0038 specifies.
+const StatusOff = "off"
+
+// StatusWait is how often the operator posts a routine status update:
+// status_every, or DefaultStatusEvery when unset. It is false when
+// status_every is "off".
+func (o *Operator) StatusWait() (time.Duration, bool) {
+	if o.StatusEvery == StatusOff {
+		return 0, false
+	}
+	if d, ok := parseDuration(o.StatusEvery); ok {
+		return d, true
+	}
+	return DefaultStatusEvery, true
 }
 
 // TurnSeconds is the wall time, in seconds, one turn of the operator may
@@ -89,6 +108,11 @@ func (v *validator) operator() {
 	if o.StuckAfter != "" {
 		if _, ok := parseDuration(o.StuckAfter); !ok {
 			v.add("operator.stuck_after", ruleOperatorStuckAfter, o.StuckAfter)
+		}
+	}
+	if o.StatusEvery != "" && o.StatusEvery != StatusOff {
+		if _, ok := parseDuration(o.StatusEvery); !ok {
+			v.add("operator.status_every", ruleOperatorStatusEvery, o.StatusEvery)
 		}
 	}
 	if b := o.Budget; b != nil {
