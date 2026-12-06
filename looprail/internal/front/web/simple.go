@@ -37,7 +37,11 @@ func (w *Web) isSimple() bool {
 func (w *Web) simpleView(pin, ask string) web2.View {
 	w.mu.Lock()
 	in := web2.Input{Pin: pin, Ask: ask, Caps: w.caps, Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
-		Controls: w.view.run.Controls, Version: render.Version, UpdateURL: w.updateURL}
+		Controls: w.view.run.Controls, Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
+	if w.titled != nil {
+		title := *w.titled
+		in.Title = &title
+	}
 	if w.over && w.exit == nil {
 		in.Left = w.verdict
 	}

@@ -10,7 +10,7 @@
 // What the page reads, from the --std events through front/model, and
 // nothing else:
 //
-//	design   looprail, description, steps[].{step, kind, description, needs,
+//	design   looprail, description, path, steps[].{step, kind, description, needs,
 //	         for_each, takes[].{step, output}, on_fail}
 //	step     step, loop_path, item, label, status, loops, accepted, outcome,
 //	         started_at, finished_at, outputs.<name> (the list a for_each
@@ -21,14 +21,17 @@
 //	closed   id; the requests before the first step: migrate, confirm,
 //	         inputs, checkpoint, proceed
 //	limits   <key>.{max, waiting}
-//	run      state, pause, controls
+//	run      state, pause, controls, title, dir, checkpoint
 //	done     exit, end, outputs
 //
 // What the page itself sees while it follows the run, which no event
 // times: when each question opened and closed, when an item of a step that
 // runs no looprail settled, and when the run ended (Waits). What the
 // server knows when it loaded the looprail file, not in any event: a
-// gate's max_loops (Input.Caps), shown only when present.
+// gate's max_loops (Input.Caps), shown only when present. What the server
+// knows of the run beside its events: the folder it started in, which the
+// header's paths are relative to, and a title set or cleared once it ended
+// (Input.Root, Input.Title).
 //
 // Not used anywhere: timeout, item start times, step titles, phases, the
 // content of any step's outputs but a for_each list, the consequences of a
@@ -61,7 +64,7 @@ var assets embed.FS
 
 // scripts are the compiled scripts the page carries, in order, under
 // assets/gen/.
-var scripts = []string{"common/format.js", "simple/page.js"}
+var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/live-chips.js", "simple/page.js"}
 
 func read(name string) string {
 	b, err := assets.ReadFile("assets/" + name)
@@ -102,7 +105,7 @@ func Page(v View) ([]byte, error) {
 
 // Parts are the parts of the page a change redraws, by the data-part that
 // holds each.
-var Parts = []string{"now", "ask", "time", "stack", "end"}
+var Parts = []string{"head", "now", "ask", "time", "stack", "end"}
 
 // Update is one change of the page, as the server sends it to the page's
 // script: the HTML of each part, and what the page shows beside them.

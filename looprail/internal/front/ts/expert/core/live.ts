@@ -951,18 +951,6 @@ namespace looprail.live {
     return m ? m[1] : name;
   }
 
-  // relative is a path as the header shows it: relative to root, the
-  // folder the run started in, or short, as looprail.kit.short says, when it
-  // lies outside root or the page was not told it.
-  function relative(path: string, root: string | undefined): string {
-    if (root) {
-      const r = String(root).replace(/[\\/]+$/, '');
-      if (path === r) return '.';
-      if (path.indexOf(r) === 0 && /[\\/]/.test(path.charAt(r.length))) return path.slice(r.length + 1);
-    }
-    return looprail.kit.short(path);
-  }
-
   // paintWhere paints the header's identity line: the short run id beside
   // the looprail's name, the run's title, once a person or its operator
   // set one, after them and in the tab in place of the name, and the path
@@ -990,7 +978,7 @@ namespace looprail.live {
       let any = false;
       head.querySelectorAll<HTMLElement>('.pathchip').forEach((c) => {
         const p = paths[c.dataset.chip ?? ''] || '',
-          rel = relative(p, run.root);
+          rel = looprail.chips.relative(p, run.root);
         c.hidden = !p;
         any = any || !!p;
         c.dataset.path = p;

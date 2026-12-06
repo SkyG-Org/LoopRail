@@ -42,11 +42,19 @@ type Input struct {
 	// Version is looprail's, and UpdateURL a newer release's page, when
 	// one is out.
 	Version, UpdateURL string
+	// Title is the run's title the server set once the run ended, which no
+	// event carries: nil when it set none, and the run's own shows; an
+	// empty title is one a person cleared, and the header shows none.
+	Title *string
+	// Root is the folder the run started in, which the header shows the
+	// paths relative to; empty when the server does not know it.
+	Root string
 }
 
 // View is the page, as the templates draw it.
 type View struct {
 	Looprail, Description string
+	Head                  Head
 	// Title is the tab's title, Icon its run icon's name, Favicon that
 	// icon as a data URL, End how the run ended once it did, and Needs how
 	// many requests wait for a person.
@@ -213,6 +221,7 @@ func Build(in Input) View {
 	if d := b.run.Design; d != nil {
 		v.Looprail, v.Description = d.Looprail, d.Description
 	}
+	v.Head = b.head()
 	v.End = b.endOf()
 	v.Needs = len(b.run.Requests)
 	if in.Over {
@@ -792,9 +801,13 @@ func (b *builder) summary() *Summary {
 	return s
 }
 
-// title is the tab's title.
+// title is the tab's title: what the run does, then the run's title, else
+// the looprail's name, as the Expert page's tab.
 func (b *builder) title(v View) string {
-	name := v.Looprail
+	name := v.Head.Title
+	if name == "" {
+		name = v.Looprail
+	}
 	if name == "" {
 		name = "looprail"
 	}

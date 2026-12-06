@@ -45,6 +45,27 @@ pre { font-family: var(--mono) }
 .title { flex: 1 1 18rem; min-width: 0 }
 .title h1 { margin: 0; font-size: 1.45rem; line-height: 1.25; color: var(--k-agent); overflow-wrap: anywhere }
 .lead { margin: .1rem 0 0; font-size: .9rem; color: var(--muted) }
+/* The identity line, as the Expert page's header draws it: the name, the
+   short run id, the run's title and the path chips. */
+.idline { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; min-width: 0 }
+.runid { font: .9rem var(--mono); color: var(--muted); white-space: nowrap }
+.runid .rnum { color: var(--fg) }
+.runtitle { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: 1.3rem; font-weight: 750; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere }
+.titled h1 { font-size: .95rem }
+.runchips { display: inline-flex; flex-wrap: wrap; gap: .35rem; margin-left: auto; align-self: center }
+.pathchip {
+  min-height: 24px; padding: 0 .65rem; font: .72rem/1.4 var(--mono); color: var(--muted); cursor: pointer;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+}
+.pathchip:hover, .pathchip:focus-visible { color: var(--fg); border-color: var(--edge) }
+.pathchip.copied { color: var(--st-running); border-color: var(--st-running) }
+.pathchip.uncopied { color: var(--st-failed); border-color: var(--st-failed) }
+.chiptip {
+  position: absolute; top: calc(100% + .35rem); left: 0; z-index: 6; width: max-content; max-width: min(36rem, 100%);
+  padding: .25rem .5rem; font: .72rem var(--mono); color: var(--fg); background: var(--card); border: 1px solid var(--line);
+  border-radius: 4px; box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 20%, transparent); overflow-wrap: anywhere; pointer-events: none;
+}
+.chipsaid { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .hdr-right { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem }
 .switch { display: inline-flex }
 .switch a { display: inline-grid; place-items: center; min-height: 40px; min-width: 64px; padding: 0 .8rem; border: 1px solid var(--line); background: var(--card); color: var(--fg); text-decoration: none }
@@ -232,7 +253,8 @@ details summary { cursor: pointer }
   .clockrow, .ctl { justify-content: flex-start }
   .ssub.mut { display: none }
   .simplewrap { padding: 10px 8px 30px }
-  .lead { display: none }
+  .lead { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .runchips { flex: 1 1 100%; margin-left: 0 }
   .panel { padding: .8rem .75rem }
   .hlab, .hcap { display: none }
   .hs.is-active .hlab, .hs.sel .hlab { display: block; position: absolute; top: 32px; white-space: nowrap; max-width: none }
