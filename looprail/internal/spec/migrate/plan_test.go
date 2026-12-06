@@ -305,7 +305,7 @@ func TestPath(t *testing.T) {
 		}
 		planned += len(r.Files)
 	}
-	if planned != 43 {
-		t.Errorf("planned %d corpus files, not 43", planned)
+	if planned != corpusFiles {
+		t.Errorf("planned %d corpus files, not corpusFiles, %d: %s", planned, corpusFiles, corpusHint)
 	}
 }

@@ -261,6 +261,42 @@ func TestEditJSONKeepsOrderAndIndent(t *testing.T) {
 	}
 }
 
+// TestJSONLayout checks how jsonLayout lays out compact JSON: over lines
+// or on one, an array of plain values on one line, and a string's escaped
+// quotes, brackets and commas kept whole.
+func TestJSONLayout(t *testing.T) {
+	const src = `{"a":"q\"]},[{","b":[1,"x,]"],"c":[{"d":"\\"}],"e":{},"f":[]}`
+	for _, c := range []struct {
+		name  string
+		multi bool
+		want  string
+	}{
+		{"one line", false, `{"a": "q\"]},[{", "b": [1, "x,]"], "c": [{"d": "\\"}], "e": {}, "f": []}`},
+		{"over lines", true, `{
+>  "a": "q\"]},[{",
+>  "b": [1, "x,]"],
+>  "c": [
+>    {
+>      "d": "\\"
+>    }
+>  ],
+>  "e": {},
+>  "f": []
+>}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &jsonLayout{src: []byte(src), unit: "  "}
+			f.value(">", c.multi)
+			if got := f.out.String(); got != c.want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, c.want)
+			}
+			if f.i != len(src) {
+				t.Errorf("stopped at %d of %d", f.i, len(src))
+			}
+		})
+	}
+}
+
 func TestDocLineAndGet(t *testing.T) {
 	d, err := Parse("review.toml", []byte(layoutTOML))
 	if err != nil {
