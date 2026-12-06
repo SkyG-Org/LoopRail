@@ -116,7 +116,9 @@ command = [%q]
 
 // killStragglers kills each process whose environment has home as its HOME,
 // such as a claude CLI that claude-agent-acp started and that outlives the
-// session, still writing to home/.claude, and waits for them to go. It reads
+// session, still writing to home/.claude, and waits for them to exit. They
+// are not the test's children, so it cannot reap them, and a zombie counts
+// as exited. It reads
 // /proc, so it does nothing where there is none.
 func killStragglers(t *testing.T, home string) {
 	t.Helper()
@@ -135,6 +137,6 @@ func killStragglers(t *testing.T, home string) {
 			continue
 		}
 		syscall.Kill(pid, syscall.SIGKILL)
-		waitfor.WaitFor(t, fmt.Sprintf("process %d to go after SIGKILL", pid), func() bool { return waitfor.Gone(pid) })
+		waitfor.WaitFor(t, fmt.Sprintf("process %d to go after SIGKILL", pid), func() bool { return waitfor.Exited(pid) })
 	}
 }
