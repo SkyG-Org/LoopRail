@@ -235,9 +235,13 @@ namespace looprail.detail {
     return line;
   }
 
+  // ask is the line of a step's open request: its question as Markdown, as
+  // the request modal shows it, from the agent's own prompt, without the
+  // option ids the answer's buttons stand for.
   function ask(r: LooprailRequestView, path: string): HTMLElement {
-    const p = el('p', 'lv-ask');
-    p.append(el('span', 'lv-tag', 'asks'), el('span', '', r.ask || (r.kind === 'question' ? 'A question' : 'An answer')));
+    const p = el('div', 'lv-ask');
+    const q = r.prompt || r.ask || (r.kind === 'question' ? 'A question' : 'An answer');
+    p.append(el('span', 'lv-tag', 'asks'), looprail.markdown.container(q, { cls: 'lv-q' }));
     const b = el('button', 'btn primary lv-answer', r.elsewhere ? 'Show the question' : 'Answer');
     b.type = 'button';
     b.dataset.path = path;

@@ -185,13 +185,27 @@ document.addEventListener('DOMContentLoaded', async function () {
  const watch = e => { taken = e.detail; };
  const esc = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
  document.addEventListener('looprail-answer', watch);
- await send({ type: 'request', request: { id: 'q1', kind: 'question', step: 'notify', path: 'notify', ask: 'Go on?' } });
+ // The line shows the agent's prompt as Markdown, without the option ids
+ // the request's ask adds for an answer with no buttons.
+ const prompt = 'Go on?\n\nPick one:\n\n- `A`: ship it\n- `B`: wait';
+ await send({ type: 'request', request: { id: 'q1', kind: 'question', step: 'notify', path: 'notify', prompt, ask: prompt + "\n\nAnswer with one option's id. - `A`: ship it" } });
  esc();
- has($('.lv-ask', lv('notify')), 'Go on?', 'the question line');
+ const q = $('.lv-ask > .md', lv('notify'));
+ has(q, 'Go on?', 'the question line');
+ check(q && $$('p', q).length === 2 && $$('ul li code', q).length === 2 && text($('ul li code', q)) === 'A', 'the question line does not show its Markdown: ' + (q ? q.innerHTML : 'none'));
+ lacks(q, "Answer with one option's id", 'the question line');
  click($('.lv-answer', lv('notify')));
  check(taken && taken.path === 'notify', 'Answer did not reach answerAt: ' + JSON.stringify(taken));
  check(!$('.lrc-ov').hidden && $('.lrc-sheet').dataset.lrqId === 'q1' && document.activeElement === $('.lrc-sheet textarea'), 'Answer did not open the question\'s modal');
  esc();
+ // In the step's own view the question takes a row of its own under the
+ // tag and Answer, and scrolls, so a long one keeps Answer in sight.
+ location.hash = '#step-notify';
+ const shownAsk = () => $('.view:not([hidden]) .panel > .card[data-path="notify"] > .lv .lv-ask');
+ await until(() => visible(shownAsk()), 'the question line in the step view of notify');
+ const line = shownAsk(), md = $(':scope > .md', line), answer = $('.lv-answer', line), mr = md.getBoundingClientRect();
+ check(getComputedStyle(md).overflowY === 'auto' && getComputedStyle(md).maxHeight !== 'none', 'the question does not scroll: ' + getComputedStyle(md).overflowY + ' ' + getComputedStyle(md).maxHeight);
+ check(mr.width > line.clientWidth * 0.8 && answer.getBoundingClientRect().bottom <= mr.top + 1, 'the question does not take a row under Answer: ' + JSON.stringify([mr, answer.getBoundingClientRect(), line.clientWidth]));
  document.removeEventListener('looprail-answer', watch);
  await send({ type: 'closed', id: 'q1' });
  await send({ type: 'live', name: 'notify', line: { kind: 'log', text: 'asks: Go on? (answer it where the run was started)' } });
