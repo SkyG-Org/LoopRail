@@ -50,7 +50,7 @@ func TestTheGuideTo1HasItsMarkedSteps(t *testing.T) {
 func TestGuideStepsKeepTheirText(t *testing.T) {
 	files := valid()
 	files["migrations/1.0.0.md"] = file(guideWithSteps("1.0.0", "0.1.0", "1",
-		"Each step has a mark.\n\n1. `first-fix` (by hand): change\n   this field.\n2. `second-fix` (automatic) set it.\n\nThen load it.\n"))
+		"Each step has a mark.\n\n1. `first-fix` (by hand): change\n   this field.\n2. `second-fix` (automatic): set it.\n\nThen load it.\n"))
 	s := load(t, files)
 	if err := s.Check(); err != nil {
 		t.Fatal(err)
@@ -176,6 +176,9 @@ func TestCheckFails(t *testing.T) {
 		{"an unknown mark", func(f fstest.MapFS) {
 			f["migrations/1.0.0.md"] = file(guideWithSteps("1.0.0", "0.1.0", "1", "1. `do-it` (manual): do it.\n"))
 		}, `migrations/1.0.0.md: step 1 (do-it): unknown mark "manual"`},
+		{"a step with no colon after its mark", func(f fstest.MapFS) {
+			f["migrations/1.0.0.md"] = file(guideWithSteps("1.0.0", "0.1.0", "1", "1. `first-fix` (by hand): change it.\n2. `second-fix` (automatic) set it.\n"))
+		}, "migrations/1.0.0.md: step 2 (second-fix) has no colon after its mark"},
 		{"a repeated id", func(f fstest.MapFS) {
 			f["migrations/1.0.0.md"] = file(guideWithSteps("1.0.0", "0.1.0", "1", "1. `do-it` (automatic): a.\n2. `do-it` (by hand): b.\n"))
 		}, "migrations/1.0.0.md: steps 1 and 2 both have the fix id do-it"},

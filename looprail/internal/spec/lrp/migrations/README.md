@@ -12,4 +12,4 @@ Every guide has a `## Steps` section, a numbered list. Each line of it holds, in
 1. `spec-version` (automatic): set `[metadata].spec_version` to `"1.0.0"`.
 ```
 
-`lrp.Migration` holds the steps it reads, and the `lrp` check fails a guide with no `## Steps`, a step with no id or no mark, a mark that is neither, or an id used twice.
+`lrp.Migration` holds the steps it reads, and the `lrp` check fails a guide with no `## Steps`, a step with no id, no mark or no colon after its mark, a mark that is neither, or an id used twice.
