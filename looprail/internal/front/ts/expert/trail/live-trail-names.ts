@@ -1,4 +1,4 @@
-// live-trail-names is how the jump index of live-trail.js says the
+// live-trail-names is how the jump index of live-trail says the
 // items of its entries, with no page under it, so Node tests it
 // (live-trail-names.test.js).
 //
@@ -67,5 +67,5 @@ namespace looprail.trailNames {
   }
 }
 
-// live-trail.js still calls it as window.looprailTrailNames.
+// The tests still call it as window.looprailTrailNames.
 if (typeof window !== 'undefined') window.looprailTrailNames = looprail.trailNames;
