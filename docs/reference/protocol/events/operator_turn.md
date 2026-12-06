@@ -24,7 +24,7 @@ An event: looprail writes it to stdout.
 | `turn.error` | string | Why the turn failed or ran out. Absent otherwise. |
 | `turn.id` | string | The turn's id, t1, t2, ... in the order the operator queued them, unique within the operator's process. An operator reply stops a turn by it. |
 | `turn.item` | integer | The for_each item the turn is about. Absent for any other step. |
-| `turn.kind` | string | What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer or reflection. |
+| `turn.kind` | string | What the turn is for: note, stuck_check, investigation, proposal for an answer to a step agent's question, answer, reflection or status for a status update. |
 | `turn.outcome` | string | How the turn ended: done, stopped by a person, cancelled when its caller or run stopped waiting, ran_out of time or tokens, or failed. |
 | `turn.queued` | string | When the turn was queued, RFC 3339. |
 | `turn.reply` | string | The id of the operator reply that asked for the turn. Absent for a turn the run asked for, or a reply with no id. |

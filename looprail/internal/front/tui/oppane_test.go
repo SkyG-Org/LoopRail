@@ -15,6 +15,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
@@ -368,5 +369,91 @@ func TestAReplyToARunNoRunnerHoldsIsRefused(t *testing.T) {
 	}
 	if err := appendReply(dir, []byte(`{"operator":"reflect"}`)); err == nil {
 		t.Error("a reply to a run no runner holds was appended")
+	}
+}
+
+// statusRun is a run whose operator posted two status updates, the latest
+// with worries and an estimate 12 to 20 minutes from now.
+func statusRun(now time.Time) *runmodel.Run {
+	run := runmodel.New()
+	run.Apply(&events.Operator{Event: "operator", Kind: "status", Headline: "Coding the parser."})
+	run.Apply(&events.Operator{Event: "operator", Kind: "status", Headline: "Review is next.",
+		Detail: "The build passed and the reviewer starts.", Worries: []string{"The fixture is flaky."},
+		ETA:        &events.ETA{From: now.Add(12 * time.Minute), To: now.Add(20 * time.Minute), Basis: "two reviews took 15 min"},
+		Confidence: "medium"})
+	return run
+}
+
+func TestTheOperatorViewShowsTheLatestStatusUpdateAndTheEarlierOnes(t *testing.T) {
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	st := &State{Run: statusRun(now), Now: now}
+	got := escapes.ReplaceAllString(newOpPane().View(st, 120, 0), "")
+	for _, want := range []string{
+		"operator Review is next.",
+		"The build passed and the reviewer starts.",
+		"Worries:",
+		"- The fixture is flaky.",
+		"Estimate: about 12 to 20 min more (medium confidence)",
+		"two reviews took 15 min",
+		"Earlier updates:",
+		"  Coding the parser. · unknown",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the Operator view shows no %q:\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "Review is next.") > strings.Index(got, "Coding the parser.") {
+		t.Errorf("the earlier update is above the latest:\n%s", got)
+	}
+}
+
+func TestAStatusUpdateWithNoEstimateOrWorriesSaysUnknown(t *testing.T) {
+	run := runmodel.New()
+	run.Apply(&events.Operator{Event: "operator", Kind: "status", Headline: "Coding.", Confidence: "low"})
+	got := escapes.ReplaceAllString(newOpPane().View(&State{Run: run, Now: time.Now()}, 120, 0), "")
+	if !strings.Contains(got, "Estimate: unknown\n") || strings.Contains(got, "Worries") || strings.Contains(got, "Earlier updates") {
+		t.Errorf("the Operator view of an update with no estimate or worries:\n%s", got)
+	}
+}
+
+func TestTheStatusPaneShowsTheLatestHeadlineAndEstimate(t *testing.T) {
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	got := escapes.ReplaceAllString(statusPane{}.View(&State{Run: statusRun(now), Now: now}, 120, 0), "")
+	if want := "operator Review is next. · about 12 to 20 min more (medium confidence)"; !strings.HasSuffix(got, "\n"+want) {
+		t.Errorf("the status pane does not end with %q:\n%s", want, got)
+	}
+	run := runmodel.New()
+	run.Apply(&events.Operator{Event: "operator", Kind: "note", Text: "All good."})
+	if got := escapes.ReplaceAllString(statusPane{}.View(&State{Run: run, Now: now}, 120, 0), ""); strings.Contains(got, "operator") {
+		t.Errorf("the status pane of a run with no update shows one:\n%s", got)
+	}
+}
+
+func TestAStatusTurnIsNamedInWords(t *testing.T) {
+	turn := events.Turn{Kind: "status"}
+	if got := opPurpose(turn); got != "writing a status update" {
+		t.Errorf("a running status turn is %q", got)
+	}
+	if got := opTitle(turn); got != "status update" {
+		t.Errorf("a finished status turn is %q", got)
+	}
+}
+
+func TestThePrinterWritesALinePerStatusUpdate(t *testing.T) {
+	var out bytes.Buffer
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	p := newPrinter(&out, func() time.Time { return now })
+	run := runmodel.New()
+	for _, ev := range []*events.Operator{
+		{Event: "operator", Kind: "status", Headline: "Coding."},
+		{Event: "operator", Kind: "note", Text: "All good."},
+		{Event: "operator", Kind: "status", Headline: "Review is next.", Confidence: "medium",
+			ETA: &events.ETA{From: now.Add(12 * time.Minute), To: now.Add(20 * time.Minute)}},
+	} {
+		p.Changed(run, run.Apply(ev))
+	}
+	want := "10:00:00  operator: Coding. · unknown\n10:00:00  operator: Review is next. · about 12 to 20 min more (medium confidence)\n"
+	if got := out.String(); got != want {
+		t.Errorf("printed:\n%s\nwant:\n%s", got, want)
 	}
 }

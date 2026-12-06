@@ -11,6 +11,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -147,67 +148,66 @@ func itemRecord(it *model.Item) record {
 }
 
 // recordOf is the record of the spot's run, nil when it has not run.
-func recordOf(at *spot) *record {
-	if at.it != nil {
-		if at.it.it == nil {
+func recordOf(at *progress.Spot) *record {
+	if at.Item != nil {
+		if at.Item.It == nil {
 			return nil
 		}
-		r := itemRecord(at.it.it)
+		r := itemRecord(at.Item.It)
 		return &r
 	}
-	if at.n.s == nil {
+	if at.Node.S == nil {
 		return nil
 	}
-	r := stepRecord(at.n.s)
+	r := stepRecord(at.Node.S)
 	return &r
 }
 
 // steps is the Steps panel of the stop a person pinned, nil when none is.
 func (b *builder) steps() *StepDetail {
-	if b.focus == nil || b.focus.at == nil {
+	if b.focus == nil || b.focus.At == nil {
 		return nil
 	}
-	at := b.focus.at
-	n := at.n
-	d := &StepDetail{Name: n.name, Kind: n.d.Kind, State: at.st(), Shape: mini(n.d.Kind, 22), Description: n.d.Description,
+	at := b.focus.At
+	n := at.Node
+	d := &StepDetail{Name: n.Name, Kind: n.D.Kind, State: at.St(), Shape: mini(n.D.Kind, 22), Description: n.D.Description,
 		Close: b.href("", b.Ask), Config: config(n)}
 	d.Words = stateWords[d.State]
-	d.Where = crumb(append(slices.Clone(at.chain), link{n: n, it: at.it}))
-	rail := n.d.Kind == spec.KindLooprail
-	q := n.q
-	if at.it != nil {
-		d.Name = n.name + " · " + at.it.label
-		if at.it.raw != "" {
-			d.Ran = clip(pretty(at.it.raw), fullWidth)
+	d.Where = crumb(append(slices.Clone(at.Chain), progress.Link{Node: n, Item: at.Item}))
+	rail := n.D.Kind == spec.KindLooprail
+	q := n.Q
+	if at.Item != nil {
+		d.Name = n.Name + " · " + at.Item.Label
+		if at.Item.Raw != "" {
+			d.Ran = clip(pretty(at.Item.Raw), fullWidth)
 		}
-		q = at.it.q
+		q = at.Item.Q
 	}
 	r := recordOf(at)
-	d.Pending = (r == nil || r.status == model.Pending) && !live(d.State)
+	d.Pending = (r == nil || r.status == model.Pending) && !progress.Live(d.State)
 	if !d.Pending && r != nil {
-		shell := n.d.Kind == spec.KindShell || n.d.Kind == spec.KindShellGate
-		b.ran(d, at, *r, shell && (at.it != nil || n.d.ForEach == ""))
+		shell := n.D.Kind == spec.KindShell || n.D.Kind == spec.KindShellGate
+		b.ran(d, at, *r, shell && (at.Item != nil || n.D.ForEach == ""))
 	}
 	if q != nil && q.Failure != nil && !b.Over {
 		d.Card = b.card(q)
 	}
-	switch f := at.own(); {
+	switch f := at.Own(); {
 	case f != nil:
 		b.children(d, f)
-	case rail && (at.it != nil || n.d.ForEach == ""):
-		loop := n.loop + "@1"
-		if at.it != nil {
-			loop = at.it.loop
+	case rail && (at.Item != nil || n.D.ForEach == ""):
+		loop := n.Loop + "@1"
+		if at.Item != nil {
+			loop = at.Item.Loop
 		}
-		prefix := n.key
-		if at.it != nil {
-			prefix += "[" + strconv.Itoa(at.it.i) + "]"
+		prefix := n.Key
+		if at.Item != nil {
+			prefix += "[" + strconv.Itoa(at.Item.Index) + "]"
 		}
-		f := b.tree.frame(n.d.Step, prefix, loop)
-		f.design = true
+		f := b.tree.DesignFrame(n.D.Step, prefix, loop)
 		b.children(d, f)
 	}
-	if at.it == nil && n.d.ForEach != "" {
+	if at.Item == nil && n.D.ForEach != "" {
 		d.Items = b.itemList(n)
 	}
 	return d
@@ -224,31 +224,31 @@ func pretty(raw string) string {
 
 // config is what the design says of the step n, under the names the
 // looprail file gives them.
-func config(n *node) []Fact {
+func config(n *progress.Node) []Fact {
 	var out []Fact
 	add := func(name, value string) {
 		if value != "" {
 			out = append(out, Fact{Name: name, Value: value})
 		}
 	}
-	add("kind", n.d.Kind)
-	add("needs", strings.Join(n.d.Needs, ", "))
+	add("kind", n.D.Kind)
+	add("needs", strings.Join(n.D.Needs, ", "))
 	var takes []string
-	for _, tk := range n.d.Takes {
-		_, from := splitLast(tk.Step)
+	for _, tk := range n.D.Takes {
+		from := tk.Step[strings.LastIndex(tk.Step, "/")+1:]
 		takes = append(takes, from+"."+tk.Output)
 	}
 	add("takes", strings.Join(takes, ", "))
-	add("for_each", n.d.ForEach)
-	add("on_fail", n.d.OnFail)
+	add("for_each", n.D.ForEach)
+	add("on_fail", n.D.OnFail)
 	return out
 }
 
 // ran fills in what the events say of the run r of the spot at; log says
 // it is a shell or shell-gate step, or its item, the only runs that write
 // an output.log, so that one missing reads as lost.
-func (b *builder) ran(d *StepDetail, at *spot, r record, log bool) {
-	n := at.n
+func (b *builder) ran(d *StepDetail, at *progress.Spot, r record, log bool) {
+	n := at.Node
 	d.Time = b.took(r)
 	if r.started != nil {
 		d.Facts = append(d.Facts, Fact{Name: "Started", Value: stamp(*r.started)})
@@ -280,13 +280,13 @@ func (b *builder) ran(d *StepDetail, at *spot, r record, log bool) {
 	}
 	d.Error = r.err
 	d.Output = clip(r.output, outputWidth)
-	d.Prose = strings.HasPrefix(n.d.Kind, "agent") && prose(d.Output)
+	d.Prose = strings.HasPrefix(n.D.Kind, "agent") && prose(d.Output)
 	d.Outputs = facts(r.outputs)
 	if log {
 		if r.outputLog != "" {
-			d.Log = &LogRef{Step: n.key}
-			if at.it != nil {
-				d.Log.Item = strconv.Itoa(at.it.i)
+			d.Log = &LogRef{Step: n.Key}
+			if at.Item != nil {
+				d.Log.Item = strconv.Itoa(at.Item.Index)
 			}
 		} else {
 			d.NoLog = true
@@ -294,18 +294,18 @@ func (b *builder) ran(d *StepDetail, at *spot, r record, log bool) {
 	}
 	if r.status == model.Running {
 		var item *int
-		if at.it != nil {
-			item = &at.it.i
+		if at.Item != nil {
+			item = &at.Item.Index
 		}
-		d.Lines = lastLines(b.Lines[n.key], item)
+		d.Lines = lastLines(b.Lines[n.Key], item)
 	}
-	key := n.loop
-	if at.it != nil {
-		key = at.it.loop
+	key := n.Loop
+	if at.Item != nil {
+		key = at.Item.Loop
 	}
 	d.Attempts = attempts(key, r)
-	if at.it == nil && n.s != nil {
-		for _, rd := range n.s.Rounds {
+	if at.Item == nil && n.S != nil {
+		for _, rd := range n.S.Rounds {
 			v := stateWords[rd.Status]
 			if v == "" {
 				v = rd.Status
@@ -408,7 +408,7 @@ func attempts(key string, r record) []AttemptRow {
 // statusWords is a status of the events in words.
 func statusWords(status string) string {
 	if status == model.Failed {
-		return stateWords[stStopped]
+		return stateWords[progress.Stopped]
 	}
 	if w, ok := stateWords[status]; ok {
 		return w
@@ -417,13 +417,13 @@ func statusWords(status string) string {
 }
 
 // children are the steps of the frame f, which a looprail step runs.
-func (b *builder) children(d *StepDetail, f *frame) {
-	d.Rail, d.Design = b.rail(f, nil), f.design
-	for _, x := range f.nodes {
-		row := StepRow{Name: x.name, State: x.st, Words: stateWords[x.st], Shape: mini(x.d.Kind, 18)}
-		if x.st == stPending {
-			row.Description = clip(firstClause(x.d.Description), 140)
-			row.Needs = strings.Join(x.d.Needs, ", ")
+func (b *builder) children(d *StepDetail, f *progress.Frame) {
+	d.Rail, d.Design = b.rail(f, nil), f.Design
+	for _, x := range f.Nodes {
+		row := StepRow{Name: x.Name, State: x.St, Words: stateWords[x.St], Shape: mini(x.D.Kind, 18)}
+		if x.St == progress.Pending {
+			row.Description = clip(firstClause(x.D.Description), 140)
+			row.Needs = strings.Join(x.D.Needs, ", ")
 		} else {
 			row.Sub = b.runWords(x)
 		}
@@ -433,46 +433,46 @@ func (b *builder) children(d *StepDetail, f *frame) {
 
 // runWords is how a step that ran went, in a few words: how long it took
 // or runs, its round and its items.
-func (b *builder) runWords(n *node) string {
+func (b *builder) runWords(n *progress.Node) string {
 	var parts []string
-	if n.s != nil {
-		if t := b.took(stepRecord(n.s)); t != "" {
-			if n.s.Finished != nil {
+	if n.S != nil {
+		if t := b.took(stepRecord(n.S)); t != "" {
+			if n.S.Finished != nil {
 				t = "took " + t
 			}
 			parts = append(parts, t)
 		}
-		if n.s.Loops > 1 {
-			parts = append(parts, "round "+strconv.Itoa(n.s.Loops))
+		if n.S.Loops > 1 {
+			parts = append(parts, "round "+strconv.Itoa(n.S.Loops))
 		}
 	}
-	if len(n.items) > 1 {
-		parts = append(parts, fmt.Sprintf("%d of %d items passed", itemsPassed(n.items), len(n.items)))
+	if len(n.Items) > 1 {
+		parts = append(parts, fmt.Sprintf("%d of %d items passed", progress.ItemsPassed(n.Items), len(n.Items)))
 	}
 	return strings.Join(parts, " · ")
 }
 
 // itemList is the items of the for_each step n, ghost items and all.
-func (b *builder) itemList(n *node) *ItemList {
-	l := &ItemList{Keep: "items:" + n.loop}
-	if n.hatch {
-		l.Hatch = "list set by " + n.src
+func (b *builder) itemList(n *progress.Node) *ItemList {
+	l := &ItemList{Keep: "items:" + n.Loop}
+	if n.Hatch {
+		l.Hatch = "list set by " + n.Src
 		return l
 	}
-	l.Head = fmt.Sprintf("Items · %d", len(n.items))
-	for i, it := range n.items {
-		row := ItemRow{Href: b.href(it.loop, b.Ask), Label: clip(it.label, 60), State: it.st, Words: stateWords[it.st], Current: b.pinnedOn(n, it)}
+	l.Head = fmt.Sprintf("Items · %d", len(n.Items))
+	for i, it := range n.Items {
+		row := ItemRow{Href: b.href(it.Loop, b.Ask), Label: clip(it.Label, 60), State: it.St, Words: stateWords[it.St], Current: b.pinnedOn(n, it)}
 		switch {
-		case it.frame != nil:
-			for _, x := range it.frame.nodes {
-				if live(x.st) {
-					row.Sub = x.name + " " + stateWords[x.st]
+		case it.Frame != nil:
+			for _, x := range it.Frame.Nodes {
+				if progress.Live(x.St) {
+					row.Sub = x.Name + " " + stateWords[x.St]
 				}
 			}
-		case it.it != nil && it.it.Error != "":
-			row.Sub = clip(firstLine(it.it.Error), 90)
-		case it.it != nil:
-			if t := tookSpan(it.it.Started, it.it.Finished); t != "" {
+		case it.It != nil && it.It.Error != "":
+			row.Sub = clip(firstLine(it.It.Error), 90)
+		case it.It != nil:
+			if t := tookSpan(it.It.Started, it.It.Finished); t != "" {
 				row.Sub = "took " + t
 			}
 		}
@@ -504,19 +504,19 @@ func firstLine(s string) string {
 // pinnedNow is the Now strip of a page pinned on a stop where no step is
 // live: the stop, and how it went.
 func (b *builder) pinnedNow(v *View, n *Now) {
-	at := b.focus.at
+	at := b.focus.At
 	v.Icon = icons.Running
-	n.Name, n.Shape = at.n.name, mini(at.n.d.Kind, 30)
-	if at.it != nil {
-		n.Name += " " + tileLabel(at.it.label)
+	n.Name, n.Shape = at.Node.Name, mini(at.Node.D.Kind, 30)
+	if at.Item != nil {
+		n.Name += " " + tileLabel(at.Item.Label)
 	}
 	n.Sub = b.howItWent(at)
-	n.Where = crumb(at.chain)
+	n.Where = crumb(at.Chain)
 }
 
 // howItWent is the state of the stop at as a sentence: Passed in 4 min
 // 12 s, Failed: its error, Skipped or Not started.
-func (b *builder) howItWent(at *spot) string {
+func (b *builder) howItWent(at *progress.Spot) string {
 	r := recordOf(at)
 	var took, err, outcome string
 	if r != nil {
@@ -528,28 +528,28 @@ func (b *builder) howItWent(at *spot) string {
 		}
 		return s + sep + more
 	}
-	switch at.st() {
-	case stPassed:
+	switch at.St() {
+	case progress.Passed:
 		return with("Passed", took, " in ")
-	case stAgain:
+	case progress.Again:
 		return with("Passed", took, " in ") + "; it will run again"
-	case stStopped, stFailed:
+	case progress.Stopped, progress.Failed:
 		return with("Failed", err, ": ")
-	case stSent:
+	case progress.Sent:
 		return with("Sent back", err, ": ")
-	case stSkipped:
+	case progress.Skipped:
 		return with("Skipped", outcome, ": ")
-	case stPending:
+	case progress.Pending:
 		return "Not started"
-	case stRunning:
+	case progress.Running:
 		if r != nil {
 			return with("Running", strings.TrimPrefix(b.took(*r), "running "), " ")
 		}
 		return "Running"
-	case stOpen:
+	case progress.Open:
 		return "Not finished"
-	case stAsking:
+	case progress.Asking:
 		return "Asks you"
 	}
-	return stateWords[at.st()]
+	return stateWords[at.St()]
 }

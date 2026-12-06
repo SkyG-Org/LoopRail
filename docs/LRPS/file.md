@@ -40,7 +40,7 @@ Written as `[metadata]`. What the file is: the spec version it is written to, it
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 1, no higher than 1.1.1: no leading `v`, no pre-release and no part left out. |
+| `spec_version` | string | yes | [0.1.0](proposals/0001.md) | The version of the spec the file is written to, as `MAJOR.MINOR.PATCH`. A looprail loads a file of its own major whose version is no higher than its own. See [Versions](#versions). `MAJOR.MINOR.PATCH` with major 1, no higher than 1.1.2: no leading `v`, no pre-release and no part left out. |
 | `name` | string | yes | [0.1.0](proposals/0001.md) | The looprail's name. Must not be blank. |
 | `description` | string |  | [0.1.0](proposals/0001.md) | One sentence on what the looprail does. |
 
@@ -68,7 +68,7 @@ run = ["echo hello"]
 
 The type of an LRP picks the part it bumps, as [LRP-0000](proposals/0000.md) sets out. Versions up to 0.7.0 bumped the minor for a feature and a change alike, and keep their numbers.
 
-**What loads.** This looprail reads spec 1.1.1.
+**What loads.** This looprail reads spec 1.1.2.
 
 - It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.
 - A higher version or a newer major needs a newer looprail.

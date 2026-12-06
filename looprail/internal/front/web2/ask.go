@@ -8,6 +8,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 )
 
 // The shapes of the forms the page answers with, which its script turns
@@ -104,11 +105,11 @@ func (b *builder) asks() *Ask {
 	i := slices.IndexFunc(reqs, func(r *model.Request) bool { return r.ID == b.Ask })
 	if i < 0 && b.focus != nil {
 		var want *model.Request
-		if b.focus.leaf != nil {
-			want = b.focus.leaf.q
+		if b.focus.Leaf != nil {
+			want = b.focus.Leaf.Q
 		}
-		if want == nil && b.focus.tiles != nil && b.focus.tiles.it != nil {
-			want = b.focus.tiles.it.q
+		if want == nil && b.focus.Tiles != nil && b.focus.Tiles.Item != nil {
+			want = b.focus.Tiles.Item.Q
 		}
 		if want != nil && reqs[0].Kind == model.KindQuestion {
 			i = slices.Index(reqs, want)
@@ -204,8 +205,8 @@ func (b *builder) questionCard(c *Card, r *model.Request) {
 		c.Where = "The run itself: " + strings.ReplaceAll(r.About, "_", " ")
 	}
 	if n, chain := b.find(r.Step); n != nil {
-		c.Where = crumb(append(chain, link{n: n}))
-		c.Node, c.NodeName = n.loop, n.name
+		c.Where = crumb(append(chain, progress.Link{Node: n}))
+		c.Node, c.NodeName = n.Loop, n.Name
 		if r.Item != nil {
 			c.Node += fmt.Sprintf("[%d]", *r.Item)
 			c.Where += fmt.Sprintf(" · item %d", *r.Item+1)
@@ -213,7 +214,7 @@ func (b *builder) questionCard(c *Card, r *model.Request) {
 	} else if r.Step != "" {
 		c.Where = r.Step
 	}
-	if at := b.waits.openSince(r.ID, r.Step); !at.IsZero() {
+	if at := b.waits.OpenSince(r.ID, r.Step); !at.IsZero() {
 		cl := b.clockOf(b.now.Sub(at), true)
 		c.Since = &cl
 	}
@@ -310,33 +311,33 @@ func (b *builder) agentCard(c *Card, r *model.Request) {
 
 // find is the step of the tree whose event name is key, and the way down
 // to it.
-func (b *builder) find(key string) (*node, []link) {
+func (b *builder) find(key string) (*progress.Node, []progress.Link) {
 	if key == "" {
 		return nil, nil
 	}
-	var found *node
-	var way []link
-	var look func(f *frame, chain []link)
-	look = func(f *frame, chain []link) {
-		for _, n := range f.nodes {
+	var found *progress.Node
+	var way []progress.Link
+	var look func(f *progress.Frame, chain []progress.Link)
+	look = func(f *progress.Frame, chain []progress.Link) {
+		for _, n := range f.Nodes {
 			if found != nil {
 				return
 			}
-			if n.key == key {
+			if n.Key == key {
 				found, way = n, chain
 				return
 			}
-			if n.frame != nil && (len(n.items) <= 1) {
-				var it *item
-				if len(n.items) == 1 {
-					it = n.items[0]
+			if n.Frame != nil && (len(n.Items) <= 1) {
+				var it *progress.Item
+				if len(n.Items) == 1 {
+					it = n.Items[0]
 				}
-				look(n.frame, append(slices.Clone(chain), link{n: n, it: it}))
+				look(n.Frame, append(slices.Clone(chain), progress.Link{Node: n, Item: it}))
 			}
-			if len(n.items) > 1 {
-				for _, it := range n.items {
-					if it.frame != nil {
-						look(it.frame, append(slices.Clone(chain), link{n: n, it: it}))
+			if len(n.Items) > 1 {
+				for _, it := range n.Items {
+					if it.Frame != nil {
+						look(it.Frame, append(slices.Clone(chain), progress.Link{Node: n, Item: it}))
 					}
 				}
 			}

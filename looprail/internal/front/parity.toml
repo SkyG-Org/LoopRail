@@ -100,6 +100,10 @@ web = "operator"
 pane = "operator"
 
 [[element]]
+web = "operator-update"
+pane = "operator"
+
+[[element]]
 web = "notes"
 pane = "operator"
 

@@ -1,6 +1,7 @@
 package web2
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 )
 
 // The page reads real runs as their events tell them, at points a person
@@ -126,6 +128,41 @@ func TestARepeatIsARange(t *testing.T) {
 	}
 }
 
+// The time line shows the range progress gives a reader of the same run,
+// at the points the page's tests read the real runs; an empty head is no
+// range.
+func TestTheTimeLineShowsTheRangeOfProgress(t *testing.T) {
+	for _, c := range []struct {
+		run  string
+		at   stop
+		head string
+	}{
+		{"file_issue", atLine(20), ""},
+		{"ci_fix", atStep("checks[0]/tests", "running"), ""},
+		{"release", atQuestion("q1"), ""},
+		{"single_ticket", atLine(400), ""},
+		{"single_ticket", atLine(1500), "tests: about 1 min 20 s to 7 min 10 s more"},
+		{"single_ticket", atLine(1810), "review: at least about 1 min 30 s more"},
+		{"wave_tickets", atQuestion("q1"), ""},
+		{"wave_tickets", atLine(2000), ""},
+		{"wave_tickets", atQuestion("q2"), ""},
+	} {
+		r := replayRun(t, c.run, c.at)
+		tl := r.view(Input{}).Time
+		e := progress.New(r.run, r.waits.Waits, r.now, progress.Options{}).Estimate()
+		want := ""
+		switch e.Kind {
+		case progress.Range:
+			want = fmt.Sprintf("%s: about %s to %s more", e.Step, roughly(e.Lo), roughly(e.Hi))
+		case progress.Floor:
+			want = fmt.Sprintf("%s: at least about %s more", e.Step, roughly(e.Lo))
+		}
+		if want != c.head || c.head != "" && (tl.Head != c.head || tl.Kind != string(e.Kind)) || c.head == "" && tl.Kind != "Unknown" {
+			t.Errorf("%s: the page shows %q [%s], progress gives %q [%s], want %q", c.run, tl.Head, tl.Kind, want, e.Kind, c.head)
+		}
+	}
+}
+
 // The time a run waits for a person is shown apart, as the page saw it,
 // and the run's duration still holds it.
 func TestPersonTimeIsShownApart(t *testing.T) {
@@ -235,7 +272,7 @@ func TestBetweenStepsNamesNoStep(t *testing.T) {
 		if !ok || s.Status != "passed" || r.run.State == events.RunDone {
 			return false
 		}
-		return !slices.ContainsFunc(newTree(r.run, nil).leaves, func(l leaf) bool { return live(l.n.st) })
+		return !slices.ContainsFunc(progress.NewTree(r.run, nil).Leaves, func(l progress.Leaf) bool { return progress.Live(l.Node.St) })
 	}
 	v := replayRun(t, "ci_fix", idle).view(Input{})
 	if v.Now.Name != "Between steps" || v.Now.Counts != "" || v.Icon != icons.Running {

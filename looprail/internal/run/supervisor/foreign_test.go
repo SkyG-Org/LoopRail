@@ -124,8 +124,9 @@ func TestARunAnotherProcessStartedIsReportedWhileItRuns(t *testing.T) {
 			{Name: "build", Kind: "shell", Status: engine.Passed, Loops: 1, Accepted: true},
 			{Name: "code", Kind: "agent", Status: engine.Running, Loops: 1, Model: "claude", Tokens: &engine.Tokens{In: 100, Out: 20}, Changes: &engine.Changes{Added: 3}},
 		},
-		Changes:  &engine.Changes{Added: 3, FilesEdited: 1},
-		Operator: &rundir.OperatorState{State: rundir.OperatorRunning, Note: "Going well.", Notes: map[string]string{"code": "Slow step."}},
+		Changes: &engine.Changes{Added: 3, FilesEdited: 1},
+		Operator: &rundir.OperatorState{State: rundir.OperatorRunning, Note: "Going well.", Notes: map[string]string{"code": "Slow step."},
+			Status: &engine.StatusUpdate{Posted: started, Headline: "Coding", Confidence: "high"}},
 	})
 
 	all, err := s.Status(ctx, "", 0)
@@ -147,7 +148,8 @@ func TestARunAnotherProcessStartedIsReportedWhileItRuns(t *testing.T) {
 		if len(st.Steps) != 2 || st.Steps[1].Tokens == nil || st.Steps[1].Tokens.In != 100 || st.Steps[1].OperatorNote != "Slow step." || st.Steps[1].Model != "claude" {
 			t.Errorf("%s: steps %+v", id, st.Steps)
 		}
-		if st.Changes == nil || st.Changes.Added != 3 || st.Operator == nil || st.Operator.Note != "Going well." {
+		if st.Changes == nil || st.Changes.Added != 3 || st.Operator == nil || st.Operator.Note != "Going well." ||
+			st.Operator.Status == nil || st.Operator.Status.Headline != "Coding" || st.Operator.Status.Confidence != "high" {
 			t.Errorf("%s: changes %v, operator %+v", id, st.Changes, st.Operator)
 		}
 	}

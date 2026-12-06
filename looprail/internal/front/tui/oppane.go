@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -18,11 +19,13 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 )
 
 // The operator pane is the page's Ask Operator view and the operator's
 // notes on the steps (web elements 14, 15), the Operator view: the
-// operator's state and its note on the run; Now, the turn it takes with its
+// operator's state and its note on the run; its latest status update, with
+// the earlier ones under it; Now, the turn it takes with its
 // live lines; Queued, the turns that wait; Ask, the questions this screen
 // put and their answers; Self-reflect once the run ended; Past questions
 // and History, the turns that ended, each opening to what it gave and its
@@ -530,6 +533,7 @@ func (p *opPane) View(st *State, width, height int) string {
 		w.wrap(op.Note, "", faint)
 	}
 	rows := p.rows(st)
+	statusSection(w, op, stateNow(st))
 	p.now(w, st, op)
 	p.stopFailed(w, st)
 	if len(op.Queue) > 0 {
@@ -586,6 +590,38 @@ func (p *opPane) row(w *opWriter, st *State, r opRow, line string) {
 		line = cursorStyle.Render(lipgloss.NewStyle().MaxWidth(w.width).Render(line))
 	}
 	w.add(line)
+}
+
+// statusSection adds the operator's latest status update, marked as its,
+// with its detail, worries and estimate, then the earlier ones, newest
+// first, one line each.
+func statusSection(w *opWriter, op *runmodel.Operator, now time.Time) {
+	if op.Status == nil {
+		return
+	}
+	s := *op.Status
+	w.head("Status update")
+	w.add(opMark + " " + titleStyle.Render(cmp.Or(s.Headline, "an update")))
+	if s.Detail != "" {
+		w.wrap(s.Detail, "", lipgloss.NewStyle())
+	}
+	if len(s.Worries) > 0 {
+		w.add(faint.Render("Worries:"))
+		for _, worry := range s.Worries {
+			w.wrap("- "+worry, "  ", lipgloss.NewStyle())
+		}
+	}
+	w.add("Estimate: " + term.Estimate(s, now))
+	if s.ETA != nil && s.ETA.Basis != "" {
+		w.wrap(s.ETA.Basis, "  ", faint)
+	}
+	if len(op.Statuses) == 0 {
+		return
+	}
+	w.add("", faint.Render("Earlier updates:"))
+	for _, e := range slices.Backward(op.Statuses) {
+		w.add(faint.Render("  " + term.StatusText(e, now)))
+	}
 }
 
 // now adds what the operator does: each turn it takes, with its live
@@ -839,6 +875,8 @@ func opPurpose(t events.Turn) string {
 		return "answering a question"
 	case "reflection":
 		return "reflecting on the run"
+	case "status":
+		return "writing a status update"
 	}
 	return "taking a turn"
 }
@@ -858,6 +896,8 @@ func opTitle(t events.Turn) string {
 		return "stuck check on " + cmp.Or(on, "a step")
 	case "reflection":
 		return "reflection on the run"
+	case "status":
+		return "status update"
 	}
 	return t.Kind
 }

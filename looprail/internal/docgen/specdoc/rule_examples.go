@@ -103,6 +103,8 @@ const (
 	exOp      = exOpTop + "\n[operator]\n"
 	exOpAgent = exOp + "agent = {\n  name = \"watcher\"\n}\n"
 	exWatcher = "\n[agents.watcher]\nlifetime = \"step\"\n\n[[agents.watcher.llm]]\nprovider = \"claude\"\n"
+	// exOpStatus is exOpAgent at the spec version status_every entered in.
+	exOpStatus = "\n[metadata]\nspec_version = \"1.1.2\"\nname = \"x\"\n" + exShell + "\n[operator]\nagent = {\n  name = \"watcher\"\n}\n"
 )
 
 // operatorRuleExamples break the rules of the [operator] table, and the
@@ -115,6 +117,9 @@ var operatorRuleExamples = []example{
 	{Name: "operator-brief-read", Rule: "brief-read", TOML: exOpAgent + "brief = \"briefs/operator.md\"\n" + exWatcher, Err: "operator.brief: open briefs/operator.md: " + systemError},
 	{Name: "operator-stuck-after", Rule: "operator-stuck-after", TOML: exOpAgent + "stuck_after = \"0s\"\n" + exWatcher, Err: `operator.stuck_after: "0s" is not a duration above zero, such as 30m or 2h`},
 	{Name: "operator-stuck-after-unlimited", Rule: "operator-stuck-after", TOML: exOpAgent + "stuck_after = \"unlimited\"\n" + exWatcher, Err: `operator.stuck_after: "unlimited" is not a duration above zero`, SchemaRejects: true},
+	{Name: "operator-status-every", Rule: "operator-status-every", TOML: exOpStatus + "status_every = \"0s\"\n" + exWatcher, Err: `operator.status_every: "0s" is neither "off" nor a duration above zero, such as 10m or 1h`},
+	{Name: "operator-status-every-word", Rule: "operator-status-every", TOML: exOpStatus + "status_every = \"soon\"\n" + exWatcher, Err: `operator.status_every: "soon" is neither "off" nor a duration above zero`, SchemaRejects: true},
+	{Name: "operator-status-every-type", Rule: "toml-type", TOML: exOpStatus + "status_every = 10\n" + exWatcher, Err: "operator.status_every: line 15: is a whole number, but must be a string", SchemaRejects: true},
 	{Name: "operator-budget-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 0\n" + exWatcher, Err: "operator.budget.max_turn_seconds: 0 is below 1", SchemaRejects: true},
 	{Name: "operator-budget-tokens-low", Rule: "operator-budget-low", TOML: exOpAgent + "\n[operator.budget]\nmax_tokens_per_investigation = -5\n" + exWatcher, Err: "operator.budget.max_tokens_per_investigation: -5 is below 1", SchemaRejects: true},
 	{Name: "operator-budget-whole", Rule: "whole-number", TOML: exOpAgent + "\n[operator.budget]\nmax_turn_seconds = 2.5\n" + exWatcher, Err: "operator.budget.max_turn_seconds: line 17: 2.5 is not a whole number", SchemaRejects: true},

@@ -44,8 +44,10 @@
 //                         kill the run), control_note and operator: the
 //                         run's operator, with its state, error, note on
 //                         the run, ask (whether the page may ask it and,
-//                         once the run ended, have it reflect) and
-//                         reflecting.
+//                         once the run ended, have it reflect),
+//                         reflecting, stop, status (its latest status
+//                         update) and statuses (the earlier ones, oldest
+//                         first).
 //   step(name)            The step view an event named, as checks[1]/probe,
 //                         or of an earlier loop of a looprail step above
 //                         it, by its loop path, as checks@1[1]/probe.

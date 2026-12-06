@@ -1767,16 +1767,17 @@ run = ["true"]
 	},
 	{
 		Name: "operator", Section: "operator",
-		Title: "An operator on a named agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.",
+		Title: "An operator on a named agent, with a brief of its own, a shorter wait before it checks on a quiet step, a status update every 5 minutes, and a budget.",
 		TOML: `
 [metadata]
-spec_version = "1.0.0"
+spec_version = "1.1.2"
 name = "tests"
 
 [operator]
 agent = { name = "claude-sonnet" }
 brief = "briefs/operator.md"
 stuck_after = "15m"
+status_every = "5m"
 
 [operator.budget]
 max_turn_seconds = 600
@@ -1814,6 +1815,31 @@ model = "haiku"
 [operator]
 enabled = false
 agent = { name = "watcher" }
+
+[[step.test]]
+kind = "shell"
+description = "Runs the tests."
+run = ["make test"]
+`,
+	},
+	{
+		Name: "operator-status-off", Section: "operator",
+		Title: "An operator that posts no routine status update. It still writes its notes, investigates failures and answers questions.",
+		TOML: `
+[metadata]
+spec_version = "1.1.2"
+name = "tests"
+
+[agents.watcher]
+lifetime = "run"
+
+[[agents.watcher.llm]]
+provider = "claude"
+model = "haiku"
+
+[operator]
+agent = { name = "watcher" }
+status_every = "off"
 
 [[step.test]]
 kind = "shell"

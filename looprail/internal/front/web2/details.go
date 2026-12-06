@@ -10,6 +10,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 )
 
 // The rules of a value in words and of a secret are looprail.values's, in
@@ -103,7 +104,7 @@ func (b *builder) details() *Details {
 		d.Groups = append(d.Groups, *g)
 	}
 	if f, label := b.pinnedRun(); f != nil {
-		if in, ok := b.run.Inputs[f.prefix+"/"]; ok && len(in) > 0 {
+		if in, ok := b.run.Inputs[f.Prefix+"/"]; ok && len(in) > 0 {
 			g := Group{ID: "pin-in", Head: "Inputs of " + label}
 			for _, name := range sortedKeys(in) {
 				g.Rows = append(g.Rows, b.inputRow(g.ID, name, in[name]))
@@ -288,13 +289,13 @@ func changes(n int, last *events.StateChange) string {
 
 // pinnedRun is the run of the item a person pinned, and the way down to
 // it; nil when none is pinned.
-func (b *builder) pinnedRun() (*frame, string) {
-	if b.Pin == "" || b.focus == nil || !b.focus.pinned {
+func (b *builder) pinnedRun() (*progress.Frame, string) {
+	if b.Pin == "" || b.focus == nil || !b.focus.Pinned {
 		return nil, ""
 	}
-	for i, k := range b.focus.chain {
-		if k.it != nil && k.it.loop == b.Pin && k.it.frame != nil {
-			return k.it.frame, crumb(b.focus.chain[:i+1])
+	for i, k := range b.focus.Chain {
+		if k.Item != nil && k.Item.Loop == b.Pin && k.Item.Frame != nil {
+			return k.Item.Frame, crumb(b.focus.Chain[:i+1])
 		}
 	}
 	return nil, ""
@@ -302,12 +303,12 @@ func (b *builder) pinnedRun() (*frame, string) {
 
 // stateOf is the state of the run f: by its loop path, else the latest of
 // the runs its steps show under.
-func (b *builder) stateOf(f *frame) *model.State {
-	if st := b.run.RunState(f.loop + "/"); st != nil {
+func (b *builder) stateOf(f *progress.Frame) *model.State {
+	if st := b.run.RunState(f.Loop + "/"); st != nil {
 		return st
 	}
 	for _, st := range slices.Backward(b.run.States) {
-		if st.Key != "" && st.Prefix == f.prefix+"/" {
+		if st.Key != "" && st.Prefix == f.Prefix+"/" {
 			return st
 		}
 	}
@@ -315,12 +316,12 @@ func (b *builder) stateOf(f *frame) *model.State {
 }
 
 // declsOf is the [state] of the looprail the run f runs.
-func (b *builder) declsOf(f *frame) []events.DesignState {
+func (b *builder) declsOf(f *progress.Frame) []events.DesignState {
 	if b.run.Design == nil {
 		return nil
 	}
 	for _, d := range b.run.Design.Steps {
-		if d.Step == f.key && d.Runs != nil {
+		if d.Step == f.Key && d.Runs != nil {
 			return d.Runs.State
 		}
 	}

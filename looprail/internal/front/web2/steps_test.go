@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 )
 
@@ -86,7 +87,7 @@ func TestPressingAStopPinsIt(t *testing.T) {
 		pin, name, sub, state string
 		check                 func(t *testing.T, v View)
 	}{
-		{"existing", "existing", "Passed in 0 s", stPassed, func(t *testing.T, v View) {
+		{"existing", "existing", "Passed in 0 s", progress.Passed, func(t *testing.T, v View) {
 			s := v.Steps
 			if s.Pending || s.Output == "" || len(s.Outputs) != 4 || s.Time == "" || !hasFact(s.Facts, "Started") || !hasFact(s.Facts, "Finished") || !s.NoLog {
 				t.Errorf("a passed step: %+v", s)
@@ -95,8 +96,8 @@ func TestPressingAStopPinsIt(t *testing.T) {
 				t.Error("the pressed stop is not the current one")
 			}
 		}},
-		{"ask-reuse", "ask-reuse", "Skipped", stSkipped, nil},
-		{"commit", "commit", "Not started", stPending, func(t *testing.T, v View) {
+		{"ask-reuse", "ask-reuse", "Skipped", progress.Skipped, nil},
+		{"commit", "commit", "Not started", progress.Pending, func(t *testing.T, v View) {
 			s := v.Steps
 			if !s.Pending || s.Facts != nil || s.Log != nil || s.NoLog || s.Output != "" || !hasFact(s.Config, "needs") || !hasFact(s.Config, "takes") {
 				t.Errorf("a step not started shows more than its design: %+v", s)
@@ -105,7 +106,7 @@ func TestPressingAStopPinsIt(t *testing.T) {
 				t.Errorf("a step not started has an in and out section: %s", html)
 			}
 		}},
-		{"code@1[0]/merge", "merge", "Not started", stPending, func(t *testing.T, v View) {
+		{"code@1[0]/merge", "merge", "Not started", progress.Pending, func(t *testing.T, v View) {
 			s := v.Steps
 			if !s.Design || len(s.Steps) != 7 || s.Rail == nil {
 				t.Fatalf("a looprail step not run: design %v, %d steps", s.Design, len(s.Steps))
@@ -119,7 +120,7 @@ func TestPressingAStopPinsIt(t *testing.T) {
 				t.Errorf("a step not started: %+v", s.Steps[0])
 			}
 		}},
-		{"code@1[0]/implement@1[0]/code", "code", "The coder implements the task, or fixes the feedback.", stRunning, func(t *testing.T, v View) {
+		{"code@1[0]/implement@1[0]/code", "code", "The coder implements the task, or fixes the feedback.", progress.Running, func(t *testing.T, v View) {
 			if !v.Layers[len(v.Layers)-1].Rail.Stops[0].Current || len(v.Steps.Attempts) != 2 {
 				t.Errorf("the running step: %+v", v.Steps)
 			}
@@ -185,7 +186,7 @@ func TestAPinnedPageStillAsks(t *testing.T) {
 			Choices: []string{"retry", "skip", "stop"}, Failure: &events.Failure{Error: s.Error}}}
 	})
 	v := failed.view(Input{Pin: "existing"})
-	if v.Steps == nil || v.Steps.Card == nil || v.Steps.Card.ID != "q9" || !strings.HasPrefix(v.Steps.Error, "exit 1") || v.Steps.State != stFailed {
+	if v.Steps == nil || v.Steps.Card == nil || v.Steps.Card.ID != "q9" || !strings.HasPrefix(v.Steps.Error, "exit 1") || v.Steps.State != progress.Failed {
 		t.Fatalf("the failed step: %+v", v.Steps)
 	}
 	html := part(t, v, "detail")
@@ -241,11 +242,11 @@ func TestTheItemsOfAForEach(t *testing.T) {
 		t.Fatalf("the for_each step: %+v", v.Steps)
 	}
 	ghost := r.view(Input{Pin: checks + "@1[17]"})
-	if s := ghost.Steps; s == nil || s.State != stOpen || !s.Pending || !strings.Contains(s.Ran, `"web"`) || ghost.Now.Sub != "Not finished" {
+	if s := ghost.Steps; s == nil || s.State != progress.Open || !s.Pending || !strings.Contains(s.Ran, `"web"`) || ghost.Now.Sub != "Not finished" {
 		t.Errorf("the ghost item: %+v %q", s, ghost.Now.Sub)
 	}
 	shell := r.view(Input{Pin: checks + "@1[0]"})
-	if s := shell.Steps; s == nil || s.State != stPassed || s.Pending || s.Name != "checks · conflicts" || !s.NoLog {
+	if s := shell.Steps; s == nil || s.State != progress.Passed || s.Pending || s.Name != "checks · conflicts" || !s.NoLog {
 		t.Errorf("an item that runs no looprail: %+v", s)
 	}
 	if shell.Steps != nil && shell.Steps.Items != nil {

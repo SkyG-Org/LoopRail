@@ -332,6 +332,30 @@ type OperatorOutput struct {
 	State string `json:"state"`
 	Error string `json:"error,omitempty" jsonschema:"why it failed; its failure questions stand"`
 	Note  string `json:"note,omitempty" jsonschema:"its latest note on the run"`
+	// Status is a pointer so a run whose operator posted no update leaves
+	// it out.
+	Status *OperatorStatusOutput `json:"status,omitempty" jsonschema:"its latest status update, absent before its first"`
+}
+
+// OperatorStatusOutput is the latest status update the run's operator
+// posted. The estimate's times are looprail's, from the run's timings, and
+// the judgement of them, the headline, the worries and the confidence, the
+// operator's.
+type OperatorStatusOutput struct {
+	Posted     time.Time  `json:"posted" jsonschema:"when the operator posted it"`
+	Headline   string     `json:"headline" jsonschema:"one line on how the run goes"`
+	Detail     string     `json:"detail,omitempty" jsonschema:"a paragraph on what the run does and why"`
+	Worries    []string   `json:"worries,omitempty" jsonschema:"what worries the operator, one short line each"`
+	Estimate   string     `json:"estimate" jsonschema:"when the work ends, in words, from the time of the answer: such as about 12 to 20 min more, any time now, or unknown when the update has no eta"`
+	ETA        *ETAOutput `json:"eta,omitempty" jsonschema:"the earliest and the latest time the work ends, absent when unknown"`
+	Confidence string     `json:"confidence" jsonschema:"how confident the operator is of the estimate: high, medium or low"`
+}
+
+// ETAOutput is the estimate of a status update.
+type ETAOutput struct {
+	From  time.Time `json:"from" jsonschema:"the earliest time the work ends"`
+	To    time.Time `json:"to" jsonschema:"the latest time the work ends"`
+	Basis string    `json:"basis,omitempty" jsonschema:"what the times rest on"`
 }
 
 // FollowOutput is the commands that follow the run.
@@ -368,7 +392,7 @@ func runOutput(st supervisor.Status, v view, now time.Time) RunOutput {
 		out.Changes = st.Changes
 	}
 	if op := st.Operator; op != nil && !v.listed && v.since == nil && v.detail != DetailBrief {
-		out.Operator = &OperatorOutput{State: op.State, Error: op.Error, Note: op.Note}
+		out.Operator = &OperatorOutput{State: op.State, Error: op.Error, Note: op.Note, Status: statusUpdateOutput(op.Status, now)}
 	}
 	if v.full() {
 		out.LastEvent, out.Exit, out.Limits = st.LastEvent, st.Exit, st.Limits

@@ -182,12 +182,14 @@ type Status struct {
 
 // Operator is a run's operator as its events tell it: its state, why it
 // failed, the run's title it set last, which Status.Title shows unless a
-// person's stands, and its latest note on the run.
+// person's stands, its latest note on the run, and its latest status
+// update, nil before the first.
 type Operator struct {
-	State string `json:"state"`
-	Error string `json:"error,omitempty"`
-	Title string `json:"title,omitempty"`
-	Note  string `json:"note,omitempty"`
+	State  string               `json:"state"`
+	Error  string               `json:"error,omitempty"`
+	Title  string               `json:"title,omitempty"`
+	Note   string               `json:"note,omitempty"`
+	Status *engine.StatusUpdate `json:"status,omitempty"`
 }
 
 // proc is a run's runner, which the supervisor started and follows
@@ -585,7 +587,8 @@ func (r *run) handleQuestion(ev *events.Question) {
 }
 
 // handleOperator keeps the operator's state, why it failed, the run's
-// title, and its latest note on the run and on each step.
+// title, its latest note on the run and on each step, and its latest
+// status update, posted when its event came.
 func (r *run) handleOperator(ev *events.Operator) {
 	if r.operator == nil {
 		r.operator = &Operator{State: rundir.OperatorRunning}
@@ -599,6 +602,8 @@ func (r *run) handleOperator(ev *events.Operator) {
 		r.operator.State = rundir.OperatorReflected
 	case engine.OperatorTitle:
 		r.operator.Title = ev.Text
+	case engine.OperatorStatus:
+		r.operator.Status = statusUpdate(ev, r.lastEvent)
 	case engine.OperatorNote:
 		if ev.Step == "" {
 			r.operator.Note = ev.Text
@@ -606,6 +611,19 @@ func (r *run) handleOperator(ev *events.Operator) {
 		}
 		r.stepAt(ev.Step).OperatorNote = ev.Text
 	}
+}
+
+// statusUpdate is the update a status event carries, posted at posted, when
+// the event came.
+func statusUpdate(ev *events.Operator, posted *time.Time) *engine.StatusUpdate {
+	u := &engine.StatusUpdate{Headline: ev.Headline, Detail: ev.Detail, Worries: slices.Clone(ev.Worries), Confidence: ev.Confidence}
+	if posted != nil {
+		u.Posted = *posted
+	}
+	if ev.ETA != nil {
+		u.ETA = &engine.ETA{From: ev.ETA.From, To: ev.ETA.To, Basis: ev.ETA.Basis}
+	}
+	return u
 }
 
 func (r *run) handleError(ev *events.Error) {

@@ -220,8 +220,9 @@ func writeHook(stdin io.Reader, stdout io.Writer, home string, now time.Time) {
 	fmt.Fprintf(stdout, "%s\n", b)
 }
 
-// hookMessage is the status of the run the tool call named, or a line per
-// active run of the project when it named none.
+// hookMessage is the status of the run the tool call named, with its
+// operator's latest status update, or a line per active run of the project
+// when it named none.
 func hookMessage(in claudeInput, home string, now time.Time) string {
 	project := runsRoot(in.project(), home)
 	id := findRunID(in.ToolInput)
@@ -254,6 +255,9 @@ func hookMessage(in claudeInput, home string, now time.Time) string {
 	}
 	if st.Changes != nil {
 		head += ", " + st.Changes.String()
+	}
+	if u, ok := recordedUpdate(st); ok {
+		head += "\n" + updateLine(u, now)
 	}
 	if len(st.Steps) == 0 {
 		return head

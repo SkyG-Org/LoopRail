@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
@@ -74,5 +75,29 @@ func TestAFixStepShowsItsScriptVerifyRevertAndChecks(t *testing.T) {
 		"    then verifies, in the same step:\n    $ test -d .cache\n  To revert it: Nothing: it is rebuilt.\n  What it checked: .cache is untracked; no step reads it"
 	if !strings.Contains(got, want) {
 		t.Errorf("lines:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestAStatusLineIsTheOperatorsCutToTheWidth(t *testing.T) {
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	s := events.Operator{Kind: "status", Headline: "Review is next.", Confidence: "high",
+		ETA: &events.ETA{From: now.Add(12 * time.Minute), To: now.Add(20 * time.Minute)}}
+	plain := Painter(false)
+	if got, want := StatusLine(s, now, 0, plain), "operator: Review is next. · about 12 to 20 min more (high confidence)"; got != want {
+		t.Errorf("the line is %q, want %q", got, want)
+	}
+	if got := StatusLine(s, now, 30, plain); got != "operator: Review is next. ·..." {
+		t.Errorf("cut to 30 the line is %q", got)
+	}
+	s.ETA = nil
+	if got := StatusLine(s, now, 0, plain); got != "operator: Review is next. · unknown" {
+		t.Errorf("with no estimate the line is %q", got)
+	}
+	lines := RenderTable(nil, now, TableOpts{Status: &s})
+	if got := lines[len(lines)-1]; got != "  operator: Review is next. · unknown" {
+		t.Errorf("the table's last line is %q, want the update", got)
+	}
+	if lines := RenderTable(nil, now, TableOpts{}); strings.Contains(strings.Join(lines, "\n"), "operator:") {
+		t.Errorf("with no update the table shows one:\n%s", strings.Join(lines, "\n"))
 	}
 }
