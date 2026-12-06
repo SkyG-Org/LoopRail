@@ -445,7 +445,7 @@ var (
 	stepItemRe = regexp.MustCompile(`^\d+\.\s+(.*)$`)
 	stepIDRe   = regexp.MustCompile("^`([^`]*)`\\s*(.*)$")
 	fixIDRe    = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-	stepMarkRe = regexp.MustCompile(`^\(([^)]*)\):?\s*(.*)$`)
+	stepMarkRe = regexp.MustCompile(`^\(([^)]*)\)(:?)\s*(.*)$`)
 )
 
 // steps reads the numbered list of a guide's ## Steps section, each item
@@ -508,13 +508,16 @@ func step(n int, item string) (Step, string) {
 	if mark == nil {
 		return st, fmt.Sprintf("step %d (%s) has no mark; follow its id with (%s) or (%s)", n, st.ID, markAutomatic, markByHand)
 	}
-	st.Text = strings.TrimSpace(mark[2])
+	st.Text = strings.TrimSpace(mark[3])
 	switch strings.TrimSpace(mark[1]) {
 	case markAutomatic:
 		st.Automatic = true
 	case markByHand:
 	default:
 		return st, fmt.Sprintf("step %d (%s): unknown mark %q; use %s or %s", n, st.ID, mark[1], markAutomatic, markByHand)
+	}
+	if mark[2] == "" {
+		return st, fmt.Sprintf("step %d (%s) has no colon after its mark; write (%s): then what to change", n, st.ID, strings.TrimSpace(mark[1]))
 	}
 	return st, ""
 }
