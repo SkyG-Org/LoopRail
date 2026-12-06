@@ -43,6 +43,9 @@ type Frame struct {
 	// as outer@1[1]/inner@2[0], which names it.
 	Key, Prefix, Loop string
 	Nodes             []*Node
+	// Design says the frame is a looprail step's that has not run, drawn
+	// from the design alone: its steps have no loop path of their own yet.
+	Design bool
 }
 
 // Node is one step of a frame.
@@ -74,10 +77,12 @@ type Node struct {
 // Item is one item of a for_each step, Index from 0.
 type Item struct {
 	Index int
-	Label string
-	St    string
-	It    *model.Item
-	Q     *model.Request
+	// Label is what the page calls it, and Raw its value as JSON, empty
+	// when not known yet.
+	Label, Raw string
+	St         string
+	It         *model.Item
+	Q          *model.Request
 	// Frame is the item's run, for a looprail step's item, and Loop names
 	// it.
 	Frame *Frame
@@ -141,6 +146,15 @@ func join(prefix, name string) string {
 func (t *Tree) Root() *Frame {
 	f := t.frame("", "", "")
 	t.walk(f, nil)
+	return f
+}
+
+// DesignFrame is the frame of the looprail step whose design name is key
+// as it will run, under the event prefix prefix and the loop path loop,
+// drawn from the design alone: it is for a looprail step that has not run.
+func (t *Tree) DesignFrame(key, prefix, loop string) *Frame {
+	f := t.frame(key, prefix, loop)
+	f.Design = true
 	return f
 }
 
@@ -210,7 +224,7 @@ func (t *Tree) fill(f *Frame, n *Node) {
 		if it.It != nil && it.It.Label != "" {
 			raw = it.It.Label
 		}
-		it.Label = model.Label(raw, i+1)
+		it.Label, it.Raw = model.Label(raw, i+1), raw
 		if rail && n.S != nil {
 			it.Frame = t.frame(n.D.Step, n.Key+"["+strconv.Itoa(i)+"]", it.Loop)
 		}
@@ -474,7 +488,8 @@ func Live(st string) bool { return st == Asking || st == Failed || st == Running
 
 // Focus is the place that runs now: the step a person is asked about,
 // else one that failed and asks, else the one running longest, and the
-// way down to it. A pinned item narrows it to the steps in that item.
+// way down to it. A pinned stop narrows it to the steps in that stop, or,
+// when none of them is live, to the stop itself, with no leaf.
 type Focus struct {
 	Leaf  *Node
 	Chain []Link
@@ -488,6 +503,93 @@ type Focus struct {
 	// Others counts the other steps live now.
 	Others int
 	Pinned bool
+	// At is the stop a person pinned, nil when none is.
+	At *Spot
+}
+
+// Spot is a stop a person can press: a step, or an item of a for_each
+// step when Item is not nil, with the looprail steps above it.
+type Spot struct {
+	Node  *Node
+	Item  *Item
+	Chain []Link
+}
+
+// St is the spot's state.
+func (s *Spot) St() string {
+	if s.Item != nil {
+		return s.Item.St
+	}
+	return s.Node.St
+}
+
+// Own is the frame the spot runs, nil when it runs none or runs one per
+// item.
+func (s *Spot) Own() *Frame {
+	if s.Item != nil {
+		return s.Item.Frame
+	}
+	if len(s.Node.Items) <= 1 {
+		return s.Node.Frame
+	}
+	return nil
+}
+
+// Link is the step of the way down into the spot's own frame.
+func (s *Spot) Link() Link {
+	it := s.Item
+	if it == nil && len(s.Node.Items) == 1 {
+		it = s.Node.Items[0]
+	}
+	return Link{Node: s.Node, Item: it}
+}
+
+// holds says the leaf l is the spot or runs inside it.
+func (s *Spot) holds(l Leaf) bool {
+	if s.Item != nil {
+		return slices.ContainsFunc(l.Chain, func(k Link) bool { return k.Item == s.Item })
+	}
+	return l.Node == s.Node || slices.ContainsFunc(l.Chain, func(k Link) bool { return k.Node == s.Node })
+}
+
+// Locate is the step or item of the tree from root whose loop path is
+// pin, at any depth; nil when none is.
+func Locate(root *Frame, pin string) *Spot {
+	if pin == "" {
+		return nil
+	}
+	var found *Spot
+	var look func(f *Frame, chain []Link)
+	look = func(f *Frame, chain []Link) {
+		for _, n := range f.Nodes {
+			if found != nil {
+				return
+			}
+			if n.Loop == pin {
+				found = &Spot{Node: n, Chain: chain}
+				return
+			}
+			for _, it := range n.Items {
+				if it.Loop == pin {
+					found = &Spot{Node: n, Item: it, Chain: chain}
+					return
+				}
+			}
+			switch {
+			case len(n.Items) > 1:
+				for _, it := range n.Items {
+					if it.Frame != nil {
+						look(it.Frame, append(slices.Clone(chain), Link{Node: n, Item: it}))
+					}
+				}
+			case n.Frame != nil:
+				s := Spot{Node: n}
+				look(n.Frame, append(slices.Clone(chain), s.Link()))
+			}
+		}
+	}
+	look(root, nil)
+	return found
 }
 
 func rank(st string) int {
@@ -508,8 +610,9 @@ func Started(n *Node) time.Time {
 	return time.Time{}
 }
 
-// FocusOf picks the focus of the tree t built from root, with the item
-// whose loop path is pin pinned.
+// FocusOf picks the focus of the tree t built from root, with the step or
+// item whose loop path is pin pinned. A pin that names no stop pins
+// nothing.
 func (t *Tree) FocusOf(root *Frame, pin string) *Focus {
 	var cands []Leaf
 	for _, l := range t.Leaves {
@@ -517,22 +620,18 @@ func (t *Tree) FocusOf(root *Frame, pin string) *Focus {
 			cands = append(cands, l)
 		}
 	}
-	in := func(l Leaf) bool {
-		return slices.ContainsFunc(l.Chain, func(k Link) bool { return k.Item != nil && k.Item.Loop == pin })
-	}
-	pinned := false
-	if pin != "" {
+	at := Locate(root, pin)
+	if at != nil {
 		var narrowed []Leaf
 		for _, l := range cands {
-			if in(l) {
+			if at.holds(l) {
 				narrowed = append(narrowed, l)
 			}
 		}
-		if len(narrowed) > 0 {
-			cands, pinned = narrowed, true
-		} else if f := t.pinnedFrame(pin); f != nil {
-			return f
+		if len(narrowed) == 0 {
+			return pinnedAt(root, at)
 		}
+		cands = narrowed
 	}
 	slices.SortStableFunc(cands, func(a, b Leaf) int {
 		if r := rank(a.Node.St) - rank(b.Node.St); r != 0 {
@@ -544,7 +643,7 @@ func (t *Tree) FocusOf(root *Frame, pin string) *Focus {
 		return t.between(root)
 	}
 	l := cands[0]
-	fc := &Focus{Leaf: l.Node, Chain: l.Chain, Frame: chainFrame(root, l.Chain), Others: len(cands) - 1, Pinned: pinned}
+	fc := &Focus{Leaf: l.Node, Chain: l.Chain, Frame: chainFrame(root, l.Chain), Others: len(cands) - 1, Pinned: at != nil, At: at}
 	fc.Tiles = tilesOf(l.Chain)
 	return fc
 }
@@ -590,18 +689,18 @@ func tilesOf(chain []Link) *Link {
 	return nil
 }
 
-// pinnedFrame is the focus on the item whose loop path is pin, when no
-// step is live in it: its frame, with no leaf.
-func (t *Tree) pinnedFrame(pin string) *Focus {
-	for _, l := range t.Leaves {
-		for i, k := range l.Chain {
-			if k.Item != nil && k.Item.Loop == pin && k.Item.Frame != nil {
-				chain := slices.Clone(l.Chain[:i+1])
-				return &Focus{Chain: chain, Frame: k.Item.Frame, Tiles: tilesOf(chain), Pinned: true}
-			}
-		}
+// pinnedAt is the focus on the pinned stop at when no step is live in it,
+// with no leaf: the frame it runs, when it runs one, else the frame it is
+// a step of.
+func pinnedAt(root *Frame, at *Spot) *Focus {
+	chain := slices.Clone(at.Chain)
+	f := at.Own()
+	if f != nil {
+		chain = append(chain, at.Link())
+	} else {
+		f = chainFrame(root, chain)
 	}
-	return nil
+	return &Focus{Chain: chain, Frame: f, Tiles: tilesOf(chain), Pinned: true, At: at}
 }
 
 // PassedCount counts the steps of nodes that passed or were skipped.
