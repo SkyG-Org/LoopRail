@@ -527,6 +527,22 @@ func TestAllLinksOnlyToItself(t *testing.T) {
 	}
 }
 
+// An interface-typed field takes any value, so its schema has no type, and
+// marks a table there as open for strict-mode tools such as tombi.
+func TestAnAnyFieldIsOpen(t *testing.T) {
+	c := loadSchema(t)
+	defs := c.root["$defs"].(map[string]any)
+	for _, def := range []string{"input", "state-value"} {
+		field := defs[def].(map[string]any)["properties"].(map[string]any)["default"].(map[string]any)
+		if field["additionalProperties"] != true {
+			t.Errorf("$defs.%s.properties.default: additionalProperties is %v, want true", def, field["additionalProperties"])
+		}
+		if typ, ok := field["type"]; ok {
+			t.Errorf("$defs.%s.properties.default: has the type %v, want none", def, typ)
+		}
+	}
+}
+
 func TestSchemaAgreesWithTheLoader(t *testing.T) {
 	c := loadSchema(t)
 	dir := t.TempDir()
