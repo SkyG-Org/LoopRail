@@ -1,14 +1,11 @@
 package runner
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -133,7 +130,7 @@ func planStdin(data []byte) (*migrate.File, []byte) {
 		return nil, nil
 	}
 	from, ok := d.GetString(migrate.Key{"metadata", "spec_version"})
-	if !ok || !olderMajor(from) {
+	if !ok || !versionOfOlderMajor(from) {
 		return nil, nil
 	}
 	f := &migrate.File{Path: "-", From: from, Status: migrate.Rewrite}
@@ -145,28 +142,24 @@ func planStdin(data []byte) (*migrate.File, []byte) {
 
 func rewrites(f migrate.File) bool { return f.Status == migrate.Rewrite }
 
-func olderMajor(version string) bool {
+// versionOfOlderMajor says the spec version is of a major older than the
+// one this looprail reads.
+func versionOfOlderMajor(version string) bool {
 	v, err := spec.ParseVersion(version)
 	cur, _ := spec.ParseVersion(spec.Version)
 	return err == nil && v.Major < cur.Major
 }
 
-// MigrateEvent is the offer to update the files of the plan res, as opts
-// started the run: the oldest spec version among the files the migrators
-// rewrite, and each such file, with the step that runs it, its counts, its
-// diff and each place left by hand with its guide's step. It runs nothing
-// and touches no file: noteWrites adds what writing each file meets.
-func MigrateEvent(res *migrate.Result, opts Options) events.Migrate {
-	ev := events.Migrate{Event: "migrate", File: opts.Path, To: res.To}
-	if FromStdin(opts.Path) {
-		ev.File = "-"
-	}
-	steps := map[string]string{}
+// MigrateEvent is the offer to update the files of the plan res, for a run
+// of the looprail file, - for the one on stdin: the oldest spec version
+// among the files the migrators rewrite, and each such file, with the step
+// that runs it, its counts, its diff and each place left by hand with its
+// guide's step. It runs nothing and touches no file: NoteWrites adds what
+// writing each file meets.
+func MigrateEvent(res *migrate.Result, file string) events.Migrate {
+	ev := events.Migrate{Event: "migrate", File: file, To: res.To}
+	steps := res.StepPaths()
 	for _, f := range res.Files {
-		if len(f.RunBy) > 0 {
-			by := f.RunBy[0]
-			steps[f.Path] = strings.TrimPrefix(steps[by.File]+"/"+by.Step, "/")
-		}
 		if !rewrites(f) {
 			continue
 		}
@@ -198,23 +191,23 @@ func olderVersion(a, b string) bool {
 	return err != nil || v.Compare(w) < 0
 }
 
-// noteWrites adds to each file of ev, but the looprail on stdin, what
+// NoteWrites adds to each file of ev, but the looprail on stdin, what
 // writing it meets: whether git tracks it and it has changes not yet
 // committed, the copy it would get and whether it can be written. It runs
 // git and makes a file beside each, so only an offer that can write calls
 // it.
-func noteWrites(ev *events.Migrate) {
+func NoteWrites(ev *events.Migrate) {
 	for i := range ev.Files {
 		f := &ev.Files[i]
 		if f.Path == "-" {
 			continue
 		}
-		tracked, dirty := gitState(f.Path)
+		tracked, dirty := migrate.GitState(f.Path)
 		f.Tracked, f.Dirty = new(tracked), new(dirty)
 		if !tracked {
-			f.Backup = f.Path + "." + f.Version + ".bak"
+			f.Backup = migrate.BackupPath(f.Path, f.Version)
 		}
-		f.Writable = new(writable(f.Path) == nil)
+		f.Writable = new(migrate.Writable(f.Path) == nil)
 	}
 }
 
@@ -239,7 +232,11 @@ func guideSteps(from, to string) map[string]string {
 // updated so the run goes on and loads them again, and otherwise the exit
 // code the run ends with, having said why on stderr.
 func offerMigration(ctx context.Context, opts Options, res *migrate.Result, front Front, stderr io.Writer) (bool, int) {
-	ev := MigrateEvent(res, opts)
+	file := opts.Path
+	if FromStdin(file) {
+		file = "-"
+	}
+	ev := MigrateEvent(res, file)
 	fail := func(msg string) (bool, int) {
 		fmt.Fprintf(stderr, "looprail: %s\n", msg)
 		return false, 2
@@ -276,7 +273,7 @@ func offerMigration(ctx context.Context, opts Options, res *migrate.Result, fron
 		wrote()
 		return true, 0
 	case opts.Migrate == MigrateAsk && asks && !opts.Unattended:
-		noteWrites(&ev)
+		NoteWrites(&ev)
 		err := m.Migrate(ctx, ev, func(events.MigrateChoice) []events.Error {
 			if err := writePlan(res); err != nil {
 				return []events.Error{{Event: "error", Error: events.Refused, Field: "migrate", Message: err.Error()}}
@@ -381,7 +378,7 @@ func writePlan(res *migrate.Result) error {
 			continue
 		}
 		pending = append(pending, i)
-		if err := writable(f.Path); err != nil {
+		if err := migrate.Writable(f.Path); err != nil {
 			bad = append(bad, fmt.Sprintf("  %s: %v", f.Path, err))
 		}
 	}
@@ -400,33 +397,4 @@ func writePlan(res *migrate.Result) error {
 		return fmt.Errorf("updating the files failed: %w", err)
 	}
 	return nil
-}
-
-// writable says why the file at path cannot be replaced as migrate.Write
-// replaces it: opened for writing, and a file made and renamed beside it.
-// It changes nothing.
-func writable(path string) error {
-	fh, err := os.OpenFile(path, os.O_WRONLY, 0)
-	if err != nil {
-		return err
-	}
-	_ = fh.Close()
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_ = tmp.Close()
-	return os.Remove(tmp.Name())
-}
-
-// gitState says whether git tracks path, and whether it has changes not yet
-// committed, as migrate.Write finds them. Without git, or outside a
-// repository, it tracks nothing.
-func gitState(path string) (tracked, dirty bool) {
-	dir, base := filepath.Dir(path), filepath.Base(path)
-	if exec.Command("git", "-C", dir, "ls-files", "--error-unmatch", "--", base).Run() != nil {
-		return false, false
-	}
-	out, err := exec.Command("git", "-C", dir, "status", "--porcelain", "--", base).Output()
-	return true, err == nil && len(bytes.TrimSpace(out)) > 0
 }
