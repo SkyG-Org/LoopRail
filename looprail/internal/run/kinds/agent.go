@@ -717,7 +717,7 @@ func (a Agent) withStateTools(u unit, b *binding) ([]harness.MCPServer, *stateBr
 	if !u.stateTools {
 		return u.servers, nil, nil
 	}
-	self, err := a.command()
+	self, err := harness.Self(a.self)
 	if err != nil {
 		return nil, nil, fmt.Errorf("the state tools: %w", err)
 	}
@@ -735,7 +735,7 @@ func (a Agent) withAskTools(u unit, b *binding, servers []harness.MCPServer, lim
 	if !u.askTools {
 		return servers, nil, nil
 	}
-	self, err := a.command()
+	self, err := harness.Self(a.self)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", AskHumanTool, err)
 	}
@@ -744,19 +744,6 @@ func (a Agent) withAskTools(u unit, b *binding, servers []harness.MCPServer, lim
 		return nil, nil, fmt.Errorf("%s: %w", AskHumanTool, err)
 	}
 	return append(slices.Clone(servers), bridge.server(self)), bridge, nil
-}
-
-// command is the command that starts looprail, for the servers of its own
-// tools.
-func (a Agent) command() ([]string, error) {
-	if len(a.self) > 0 {
-		return a.self, nil
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-	return []string{exe}, nil
 }
 
 // hasStateTools says whether the unit's session gets the state tools: an

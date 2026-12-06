@@ -37,7 +37,7 @@ type StateChange struct {
 
 // StartStateFile is the file in a unit's folder that holds the state as
 // the unit saw it at its start, for a file that declares [state]. It is
-// written once, before the unit starts, and never again.
+// written before the unit starts, in each invocation that starts it.
 const StartStateFile = "start-state.json"
 
 // State is a unit's hold on the run's state, as LRP-0029 has it. The unit
@@ -48,12 +48,28 @@ const StartStateFile = "start-state.json"
 type State struct {
 	file *spec.File
 	log  *logs.Writer
-	// change applies a change to the run's state, nil for a unit that only
-	// reads it.
-	change func(op, name string, value any) error
+	// change has the run apply ops, and record cmd with them when it is
+	// not nil, nil for a unit that only reads the state. It returns how
+	// many of ops the run applied.
+	change func(ops []StateOp, cmd *ranCommand) (int, error)
 
 	mu   sync.Mutex
 	view map[string]any
+}
+
+// StateOp is one change to the run's state: the op, spec.StateSet or
+// spec.StateAppend, the entry it changes, and the value set or the list of
+// entries appended.
+type StateOp struct {
+	Op, Name string
+	Value    any
+}
+
+// ranCommand is a shell command of a unit that exited 0: its index in the
+// step's run, and the outputs file as it left it.
+type ranCommand struct {
+	i       int
+	outputs string
 }
 
 // ErrStateReadOnly is the error of a change by a step that only reads the
@@ -96,35 +112,69 @@ func (s *State) All() map[string]any {
 
 // Set replaces the value of the entry name.
 func (s *State) Set(name string, value any) error {
-	return s.apply(spec.StateSet, name, value)
+	_, err := s.apply([]StateOp{{Op: spec.StateSet, Name: name, Value: value}}, nil)
+	return err
 }
 
 // Append adds entries to the list name.
 func (s *State) Append(name string, entries []any) error {
-	return s.apply(spec.StateAppend, name, entries)
+	_, err := s.apply([]StateOp{{Op: spec.StateAppend, Name: name, Value: entries}}, nil)
+	return err
 }
 
-// apply checks the change against the declaration, then has the run apply
-// it. A change that fails the check changes nothing and never reaches the
-// run. Each change that holds goes into the unit's log.
-func (s *State) apply(op, name string, value any) error {
+// Change applies ops in order, as Set and Append do. The first that fails
+// stops there, and those before it hold. It returns how many applied.
+func (s *State) Change(ops []StateOp) (int, error) {
+	return s.apply(ops, nil)
+}
+
+// CommandDone applies ops, the changes the unit's shell command i made, as
+// Change does, and records that the command exited 0 and left outputs, as
+// Task.CommandDone does. The checkpoint saves the changes and the record
+// in one write, so a continued run has both or neither, and never runs the
+// command again on the state it changed. When an op fails, the command is
+// not recorded.
+func (s *State) CommandDone(i int, outputs string, ops []StateOp) (int, error) {
+	return s.apply(ops, &ranCommand{i: i, outputs: outputs})
+}
+
+// apply checks ops against the declaration, then has the run apply them,
+// recording cmd with them when every one holds. An op that fails the check
+// never reaches the run, nor do those after it. Each op the run applies
+// goes into the unit's log.
+func (s *State) apply(ops []StateOp, cmd *ranCommand) (int, error) {
 	if !s.Writable() {
-		return ErrStateReadOnly
+		return 0, ErrStateReadOnly
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v, err := s.file.ChangeState(s.view[name], op, name, value)
+	view := maps.Clone(s.view)
+	left := make([]any, 0, len(ops))
+	var failed error
+	for _, op := range ops {
+		v, err := s.file.ChangeState(view[op.Name], op.Op, op.Name, op.Value)
+		if err != nil {
+			failed, cmd = err, nil
+			break
+		}
+		view[op.Name] = v
+		left = append(left, v)
+	}
+	held := ops[:len(left)]
+	if len(held) == 0 && cmd == nil {
+		return 0, failed
+	}
+	n, err := s.change(held, cmd)
+	for j, op := range held[:n] {
+		s.view[op.Name] = left[j]
+		if s.log != nil {
+			s.log.Write(stateEntry(op.Op, op.Name, op.Value))
+		}
+	}
 	if err != nil {
-		return err
+		return n, err
 	}
-	if err := s.change(op, name, value); err != nil {
-		return err
-	}
-	s.view[name] = v
-	if s.log != nil {
-		s.log.Write(stateEntry(op, name, value))
-	}
-	return nil
+	return n, failed
 }
 
 // stateEntry is the log record of a change to the run's state: the op, the
@@ -135,13 +185,23 @@ func stateEntry(op, name string, value any) logs.Entry {
 		Data: logs.StateData{Op: op, Name: name, Value: value}}
 }
 
+// stateChange is what a msgState asks for: the ops to apply, and the
+// command to record with them, nil for none.
 type stateChange struct {
-	op, name string
-	value    any
-	// loop and item are those of the unit that asks for the change.
+	ops     []StateOp
+	command *ranCommand
+	// loop, item and key are those of the unit that asks for the change.
 	loop  int
 	item  *int
-	reply chan error
+	key   string
+	reply chan stateApplied
+}
+
+// stateApplied is the run's answer to a stateChange: how many of its ops
+// it applied, and why it stopped before the rest.
+type stateApplied struct {
+	n   int
+	err error
 }
 
 // initialState is the state a run starts from: the defaults, with what the
@@ -164,36 +224,49 @@ func initialState(f *spec.File, resume *Checkpoint) map[string]any {
 	return st
 }
 
-// stateFor is the hold on the state a unit of n's loop and item gets,
+// stateFor is the hold on the state a unit of n's loop and sc's item gets,
 // seeing the state sc was taken with.
-func (r *run) stateFor(n *node, sc *scope, loop int, item *int, log *logs.Writer) *State {
+func (r *run) stateFor(n *node, sc *scope, loop int, log *logs.Writer) *State {
 	s := &State{file: r.e.File, log: log, view: maps.Clone(sc.state)}
 	if n.step.Kind == spec.KindAgent || n.step.Kind == spec.KindShell {
-		s.change = func(op, name string, value any) error {
-			reply := make(chan error, 1)
-			c := &stateChange{op: op, name: name, value: value, loop: loop, item: item, reply: reply}
+		item, key := itemOf(sc), unitKey(sc.index, sc.hasEach)
+		s.change = func(ops []StateOp, cmd *ranCommand) (int, error) {
+			reply := make(chan stateApplied, 1)
+			c := &stateChange{ops: ops, command: cmd, loop: loop, item: item, key: key, reply: reply}
 			select {
 			case r.msgs <- msg{kind: msgState, n: n, state: c}:
 			case <-r.ctx.Done():
-				return r.ctx.Err()
+				return 0, r.ctx.Err()
 			}
-			return <-reply
+			a := <-reply
+			return a.n, a.err
 		}
 	}
 	return s
 }
 
-// changeState applies a change a unit of n made to the run's state, keeps
-// it in the checkpoint and tells the observer.
-func (r *run) changeState(n *node, c *stateChange) error {
-	v, err := r.e.File.ChangeState(r.state[c.name], c.op, c.name, c.value)
-	if err != nil {
-		return err
+// changeState applies the ops a unit of n asked for to the run's state, in
+// order, and tells the observer of each. It keeps them in the checkpoint in
+// one save with the command they came with. An op that fails stops there:
+// those before it are kept, and the command is not recorded.
+func (r *run) changeState(n *node, c *stateChange) stateApplied {
+	var out stateApplied
+	for _, op := range c.ops {
+		v, err := r.e.File.ChangeState(r.state[op.Name], op.Op, op.Name, op.Value)
+		if err != nil {
+			out.err = err
+			break
+		}
+		r.state[op.Name] = v
+		out.n++
+		r.stateChanged(&StateChange{Step: n.step.Name, Loop: c.loop, Item: c.item, Op: op.Op, Name: op.Name, At: time.Now().UTC()})
 	}
-	r.state[c.name] = v
-	r.ck.setState(maps.Clone(r.state))
-	r.stateChanged(&StateChange{Step: n.step.Name, Loop: c.loop, Item: c.item, Op: c.op, Name: c.name, At: time.Now().UTC()})
-	return nil
+	var cmd *commandRecord
+	if c.command != nil && out.err == nil {
+		cmd = &commandRecord{name: n.step.Name, loop: c.loop, key: c.key, i: c.command.i, outputs: c.command.outputs}
+	}
+	r.ck.setState(maps.Clone(r.state), cmd)
+	return out
 }
 
 // unitOutputs are the outputs one unit of a step ended with: the step's
@@ -296,8 +369,9 @@ func (r *run) stateChanged(by *StateChange) {
 }
 
 // writeStartState writes the state st sees into the StartStateFile of the
-// unit's folder dir, for a file that declares [state]. A file already there
-// is the unit's own from an earlier invocation, and is kept.
+// unit's folder dir, for a file that declares [state]. A unit an earlier
+// invocation started, and this one continues, replaces the file it wrote:
+// the unit starts again from the state as it is now.
 func (r *run) writeStartState(dir string, st *State) error {
 	if len(r.e.File.State) == 0 {
 		return nil
@@ -306,18 +380,7 @@ func (r *run) writeStartState(dir string, st *State) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, StartStateFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if errors.Is(err, os.ErrExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(append(b, '\n')); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return os.WriteFile(filepath.Join(dir, StartStateFile), append(b, '\n'), 0o644)
 }
 
 // startStateOf is the StartStateFile of the unit's folder dir relative to

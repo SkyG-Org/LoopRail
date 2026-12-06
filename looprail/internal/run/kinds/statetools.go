@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"strings"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -70,8 +69,7 @@ func startStateBridge(b *binding) (*stateBridge, error) {
 // server is the MCP server the harness starts for the session: looprail
 // itself, by self, serving StateToolsCommand on the bridge's socket.
 func (sb *stateBridge) server(self []string) harness.MCPServer {
-	args := append(append([]string{}, self[1:]...), StateToolsCommand, sb.socket())
-	return harness.MCPServer{Name: StateToolsServerName, Command: self[0], Args: args}
+	return harness.SelfServer(StateToolsServerName, self, StateToolsCommand, sb.socket())
 }
 
 func (sb *stateBridge) serve(conn net.Conn) {
@@ -105,7 +103,7 @@ func (sb *stateBridge) answer(req stateRequest) stateReply {
 		}
 		v, ok := st.Get(req.Name)
 		if !ok {
-			return stateReply{Error: fmt.Sprintf("state %s is not declared; the looprail declares %s", req.Name, declaredNames(st.Declared()))}
+			return stateReply{Error: u.t.File.UndeclaredState(req.Name).Error()}
 		}
 		return stateReply{Value: v}
 	}
@@ -130,17 +128,6 @@ func (sb *stateBridge) answer(req stateRequest) stateReply {
 	}
 	v, _ := st.Get(req.Name)
 	return stateReply{Value: v}
-}
-
-func declaredNames(decls []spec.StateValue) string {
-	if len(decls) == 0 {
-		return "none"
-	}
-	names := make([]string, len(decls))
-	for i, d := range decls {
-		names[i] = d.Name
-	}
-	return strings.Join(names, ", ")
 }
 
 // StateTools is the client side of the bridge: the state tools a

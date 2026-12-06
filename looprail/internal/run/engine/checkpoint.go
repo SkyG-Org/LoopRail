@@ -164,14 +164,16 @@ func (c *checkpoints) save() {
 	}
 }
 
-// setState keeps the run's state, which every save from now on holds. It
-// saves at once when the state changed from what the checkpoint holds.
-func (c *checkpoints) setState(st map[string]any) {
+// setState keeps the run's state, which every save from now on holds, and
+// records cmd, when not nil, in the same save. It saves at once when the
+// state changed from what the checkpoint holds, or cmd was recorded.
+func (c *checkpoints) setState(st map[string]any, cmd *commandRecord) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	before := c.state
 	c.state = st
-	if len(st) > 0 && before != nil && !sameState(before, st) {
+	recorded := cmd != nil && c.record(*cmd)
+	if recorded || len(st) > 0 && before != nil && !sameState(before, st) {
 		c.save()
 	}
 }
@@ -257,26 +259,45 @@ func (c *checkpoints) unit(name string, loop int, key string) *UnitProgress {
 	return &u
 }
 
-func (c *checkpoints) command(name string, loop int, key string, i int, outputs string) {
+// commandRecord is a shell command that exited 0: the step, its loop, the
+// unit's key, the command's index in the step's run and the outputs file
+// as it left it.
+type commandRecord struct {
+	name    string
+	loop    int
+	key     string
+	i       int
+	outputs string
+}
+
+func (c *checkpoints) command(cmd commandRecord) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	e := c.current(name, loop)
+	if c.record(cmd) {
+		c.save()
+	}
+}
+
+// record keeps cmd for the next save, and says whether it did: a command
+// of a loop that is not in flight is not kept. The caller holds c.mu.
+func (c *checkpoints) record(cmd commandRecord) bool {
+	e := c.current(cmd.name, cmd.loop)
 	if e == nil {
-		return
+		return false
 	}
 	if e.Units == nil {
 		e.Units = map[string]*UnitProgress{}
 	}
-	u := e.Units[key]
+	u := e.Units[cmd.key]
 	if u == nil {
 		u = &UnitProgress{}
-		e.Units[key] = u
+		e.Units[cmd.key] = u
 	}
-	if !slices.Contains(u.Commands, i) {
-		u.Commands = append(u.Commands, i)
+	if !slices.Contains(u.Commands, cmd.i) {
+		u.Commands = append(u.Commands, cmd.i)
 	}
-	u.Outputs = outputs
-	c.save()
+	u.Outputs = cmd.outputs
+	return true
 }
 
 // resetUnit forgets the commands a unit recorded, so a resume runs them

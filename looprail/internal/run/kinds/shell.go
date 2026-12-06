@@ -206,17 +206,10 @@ func (r *shellRun) attempt(ctx context.Context, a attempt) (engine.Result, bool)
 			}
 			return engine.Result{Err: &engine.CommandError{Msg: msg, Output: c.tail, Log: t.Log.Dir()}, Rejected: r.gate, Outputs: outputs}, true
 		}
-		if r.updates != "" && c.code == 0 {
-			if err := applyUpdates(t, r.updates, r.stateFile); err != nil {
-				return engine.Result{Err: fmt.Errorf("run[%d] (%s): %s: %w", i, t.Step.Run[i], StateUpdatesEnv, err)}, false
+		if c.code == 0 {
+			if err := r.commandDone(i); err != nil {
+				return engine.Result{Err: fmt.Errorf("run[%d] (%s): %w", i, t.Step.Run[i], err)}, false
 			}
-		}
-		if t.CommandDone != nil && c.code == 0 {
-			written, err := os.ReadFile(r.outFile)
-			if err != nil {
-				return engine.Result{Err: err}, false
-			}
-			t.CommandDone(i, string(written))
 		}
 	}
 	outputs, err := readOutputs(r.outFile, t.Step.Out)
@@ -434,21 +427,65 @@ func writeState(st *engine.State, path string) error {
 	return os.WriteFile(path, append(b, '\n'), 0o644)
 }
 
-// applyUpdates applies the lines the commands wrote to the updates file,
-// in order, then empties it and writes the state file again, so the
-// commands after see the change. A line that fails stops there, naming its
-// line, the state and the rule.
-func applyUpdates(t *engine.Task, updates, stateFile string) error {
-	data, err := os.ReadFile(updates)
+// commandDone applies the lines command i wrote to the updates file, in
+// order, and records that it exited 0 with the outputs it left. The
+// checkpoint saves both in one write, so a continued run never runs the
+// command again on the state it changed. It empties the updates file and
+// writes the state file again, so the commands after see the change. A line
+// that fails stops there, naming its line, the state and the rule: the
+// lines before it hold, and the command is not recorded.
+func (r *shellRun) commandDone(i int) error {
+	t := r.t
+	written, err := os.ReadFile(r.outFile)
 	if err != nil {
 		return err
 	}
-	if len(bytes.TrimSpace(data)) == 0 {
+	var ops []engine.StateOp
+	var lines []int
+	var bad error
+	if r.updates != "" {
+		ops, lines, bad = readUpdates(t.File, r.updates)
+	}
+	if len(ops) == 0 && bad == nil {
+		if t.CommandDone != nil {
+			t.CommandDone(i, string(written))
+		}
 		return nil
 	}
-	if err := os.WriteFile(updates, nil, 0o644); err != nil {
+	if len(ops) > 0 {
+		var n int
+		if bad != nil {
+			n, err = t.State.Change(ops)
+		} else {
+			n, err = t.State.CommandDone(i, string(written), ops)
+		}
+		if err != nil {
+			bad = fmt.Errorf("line %d: %w", lines[min(n, len(lines)-1)], err)
+		}
+	}
+	if err := writeState(t.State, r.stateFile); err != nil {
 		return err
 	}
+	if bad != nil {
+		return fmt.Errorf("%s: %w", StateUpdatesEnv, bad)
+	}
+	return nil
+}
+
+// readUpdates reads the KEY=value and KEY+=value lines of the updates file
+// as ops on the state of f, with the line of each, then empties it. A line
+// that does not read stops there, with the ops before it and the error
+// naming its line.
+func readUpdates(f *spec.File, updates string) ([]engine.StateOp, []int, error) {
+	data, err := os.ReadFile(updates)
+	if err != nil || len(bytes.TrimSpace(data)) == 0 {
+		return nil, nil, err
+	}
+	if err := os.WriteFile(updates, nil, 0o644); err != nil {
+		return nil, nil, err
+	}
+	var ops []engine.StateOp
+	var lines []int
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(nil, 16<<20)
 	for n := 1; sc.Scan(); n++ {
@@ -456,44 +493,41 @@ func applyUpdates(t *engine.Task, updates, stateFile string) error {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		if err := applyUpdate(t, line); err != nil {
-			if werr := writeState(t.State, stateFile); werr != nil {
-				return werr
-			}
-			return fmt.Errorf("line %d: %w", n, err)
+		op, err := readUpdate(f, line)
+		if err != nil {
+			return ops, lines, fmt.Errorf("line %d: %w", n, err)
 		}
+		ops, lines = append(ops, op), append(lines, n)
 	}
-	if err := sc.Err(); err != nil {
-		return err
-	}
-	return writeState(t.State, stateFile)
+	return ops, lines, sc.Err()
 }
 
-// applyUpdate applies one KEY=value or KEY+=value line. An entry appended to a
+// readUpdate reads one KEY=value or KEY+=value line. An entry appended to a
 // list is JSON; any other value is read by the schema's text rule, as in
-// $LOOPRAIL_OUTPUTS.
-func applyUpdate(t *engine.Task, line string) error {
+// $LOOPRAIL_OUTPUTS. An entry f does not declare is set to the text, which
+// the state's check refuses.
+func readUpdate(f *spec.File, line string) (engine.StateOp, error) {
 	key, value, ok := strings.Cut(line, "=")
 	if !ok {
-		return fmt.Errorf("%q is not KEY=value or KEY+=value", line)
+		return engine.StateOp{}, fmt.Errorf("%q is not KEY=value or KEY+=value", line)
 	}
 	name, add := strings.CutSuffix(key, "+")
-	d := t.File.StateDecl(name)
+	d := f.StateDecl(name)
 	if d == nil {
-		return t.State.Set(name, value)
+		return engine.StateOp{Op: spec.StateSet, Name: name, Value: value}, nil
 	}
 	if add {
 		entry, err := decodeJSON(value)
 		if err != nil {
-			return fmt.Errorf("state %s: an appended entry is written as JSON: %w", name, err)
+			return engine.StateOp{}, fmt.Errorf("state %s: an appended entry is written as JSON: %w", name, err)
 		}
-		return t.State.Append(name, []any{entry})
+		return engine.StateOp{Op: spec.StateAppend, Name: name, Value: []any{entry}}, nil
 	}
 	v, err := d.Schema.FromText(value)
 	if err != nil {
-		return fmt.Errorf("state %s: %w", name, err)
+		return engine.StateOp{}, fmt.Errorf("state %s: %w", name, err)
 	}
-	return t.State.Set(name, v)
+	return engine.StateOp{Op: spec.StateSet, Name: name, Value: v}, nil
 }
 
 func decodeJSON(text string) (any, error) {

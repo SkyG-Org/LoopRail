@@ -289,6 +289,41 @@ func TestTheCheckpointKeepsTheState(t *testing.T) {
 	}
 }
 
+func TestACommandsChangesAreSavedWithItsRecord(t *testing.T) {
+	f := loadState(t, shell("a", ""))
+	fk := newFake()
+	sv := &everySave{}
+	var got []string
+	fk.fn["a"] = func(_ context.Context, tk *Task, _ int) Result {
+		saved := func() string {
+			sv.mu.Lock()
+			defer sv.mu.Unlock()
+			cp := sv.all[len(sv.all)-1]
+			var cmds []int
+			if u := cp.Steps["a"].Units["step"]; u != nil {
+				cmds = u.Commands
+			}
+			return fmt.Sprintf("%d saves: passes %v ready %v, commands %v", len(sv.all), cp.State["passes"], cp.State["ready"], cmds)
+		}
+		n, err := tk.State.CommandDone(0, "", []StateOp{{Op: spec.StateSet, Name: "passes", Value: int64(1)}, {Op: spec.StateSet, Name: "ready", Value: true}})
+		got = append(got, fmt.Sprintf("%d %v: %s", n, err, saved()))
+		n, err = tk.State.CommandDone(1, "", []StateOp{{Op: spec.StateSet, Name: "passes", Value: int64(2)}, {Op: spec.StateSet, Name: "ready", Value: "no"}})
+		got = append(got, fmt.Sprintf("%d %v: %s", n, err != nil, saved()))
+		return Result{}
+	}
+	e := &Engine{File: f, Inputs: map[string]any{}, Runners: map[string]Runner{spec.KindShell: fk}, RunDir: t.TempDir(), Checkpoints: sv}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	want := []string{
+		"2 <nil>: 1 saves: passes 1 ready true, commands [0]",
+		"1 true: 2 saves: passes 2 ready true, commands [0]",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q: a command's changes and its record go in one save, and a change that fails keeps those before it and records nothing", got, want)
+	}
+}
+
 func TestAKeptValueThatNoLongerFitsStartsFromTheDefault(t *testing.T) {
 	f := loadState(t, shell("a", ""))
 	resume := &Checkpoint{Steps: map[string]*StepCheckpoint{}, State: map[string]any{"passes": "many", "ready": true, "gone": int64(1)}}

@@ -120,7 +120,7 @@ const (
 func (f *File) ChangeState(cur any, op, name string, value any) (any, error) {
 	d := f.StateDecl(name)
 	if d == nil {
-		return nil, fmt.Errorf("state %s is not declared; %s", name, f.describeState())
+		return nil, f.UndeclaredState(name)
 	}
 	value = Normalize(plain(value))
 	switch op {
@@ -146,6 +146,12 @@ func (f *File) ChangeState(cur any, op, name string, value any) (any, error) {
 		return checked, nil
 	}
 	return nil, fmt.Errorf("%q is not a change of state; use %s or %s", op, StateSet, StateAppend)
+}
+
+// UndeclaredState is the error of a read or a change of the state entry
+// name, which f does not declare.
+func (f *File) UndeclaredState(name string) error {
+	return fmt.Errorf("state %s is not declared; %s", name, f.describeState())
 }
 
 func (f *File) describeState() string {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -452,6 +453,77 @@ func briefDir(t *testing.T) string {
 
 const foundFiles = `{ description = "Files.", schema = { type = "array", items = { type = "object", required = ["file", "message"], properties = { file = { type = "string" }, message = { type = "string" } } } } }`
 
+// allSaves keeps every checkpoint a run saves.
+type allSaves struct {
+	mu  sync.Mutex
+	all []engine.Checkpoint
+}
+
+func (s *allSaves) Save(cp engine.Checkpoint) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.all = append(s.all, cp)
+	return nil
+}
+
+func TestAContinuedShellStepNeverRunsACommandAgainOnTheStateItChanged(t *testing.T) {
+	tmp := t.TempDir()
+	ran, pass := filepath.Join(tmp, "ran"), filepath.Join(tmp, "pass")
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n"+stateDecls+`
+[[step.count]]
+kind = "shell"
+description = "Counts, then fails until it may pass."
+run = ["P={{ state.passes }}; echo passes=$((P + 1)) >> $LOOPRAIL_STATE_UPDATES; echo $P >> `+ran+`", "test -f `+pass+`"]
+`), spec.Source{Dir: tmp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	sv := &allSaves{}
+	e := &engine.Engine{File: f, Inputs: map[string]any{}, Runners: Runners(), Observer: &states{}, RunDir: dir, Output: io.Discard, Checkpoints: sv}
+	if code := e.Run(context.Background()); code == 0 {
+		t.Fatal("the run passed; run[1] fails")
+	}
+	var crash *engine.Checkpoint
+	for i, cp := range sv.all {
+		c := cp.Steps["count"]
+		if c == nil || !c.Active {
+			continue
+		}
+		recorded := c.Units["step"] != nil && slices.Contains(c.Units["step"].Commands, 0)
+		if changed := cp.State["passes"] == int64(1); changed != recorded {
+			t.Errorf("save %d: passes %v, run[0] recorded %v; want the change and the record in the same save", i, cp.State["passes"], recorded)
+		}
+		if recorded {
+			crash = &sv.all[i]
+		}
+	}
+	if crash == nil {
+		t.Fatal("no save recorded run[0]")
+	}
+
+	if err := os.WriteFile(pass, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := &stateStates{dir: dir}
+	var out bytes.Buffer
+	e = &engine.Engine{File: f, Inputs: map[string]any{}, Runners: Runners(), Observer: st, RunDir: dir, Output: &out, Resume: crash, Checkpoints: &allSaves{}}
+	if code := e.Run(context.Background()); code != 0 {
+		t.Fatalf("continue: exit %d:\n%s", code, out.String())
+	}
+	if b, _ := os.ReadFile(ran); string(b) != "0\n" {
+		t.Errorf("run[0] ran with passes %q, want once, with 0", b)
+	}
+	if got := st.last()["passes"]; got != int64(1) {
+		t.Errorf("passes %v, want 1", got)
+	}
+	want := map[string]any{"errors": []any{}, "passes": float64(1)}
+	var got map[string]any
+	if b, err := os.ReadFile(filepath.Join(dir, "steps", "count", "1", engine.StartStateFile)); err != nil || json.Unmarshal(b, &got) != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("the continued step's start state is %s (%v), want %v, the state it started from again", b, err, want)
+	}
+}
+
 func TestShellRetriesApplyTheUpdateOnceForTheLastAttempt(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "tried")
 	code, st, out := runState(t, stateDecls+`
@@ -506,5 +578,22 @@ found = `+foundFiles+`
 	want := []any{map[string]any{"file": "a.go", "message": "bad"}, map[string]any{"file": "b.go", "message": "bad"}}
 	if got := st.last()["errors"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("errors %v, want the rejection's then the pass's %v", got, want)
+	}
+}
+
+func TestTheStateToolsAndTheSpecNameAnUndeclaredEntryAlike(t *testing.T) {
+	for _, decls := range []string{stateDecls, ""} {
+		f, err := spec.Parse([]byte("[metadata]\nspec_version = \""+spec.Version+"\"\nname = \"t\"\n"+decls+"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs.\"\nrun = [\"true\"]\n"), spec.Source{Dir: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, want := f.ChangeState(nil, spec.StateSet, "nope", 1)
+		if want == nil {
+			t.Fatal("the spec took a change of an undeclared entry")
+		}
+		sb := &stateBridge{b: &binding{u: &unit{t: &engine.Task{File: f, State: &engine.State{}}}}}
+		if got := sb.answer(stateRequest{Op: stateGet, Name: "nope"}); got.Error != want.Error() {
+			t.Errorf("state_get of an undeclared entry says %q, want %q as the spec says", got.Error, want)
+		}
 	}
 }
