@@ -15,7 +15,7 @@ const askUsage = "looprail: usage: looprail ask [--project path] <run folder | r
 
 func askCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("ask", stderr)
-	project := fs.String("project", ".", "`path` the project, whose .looprail/runs holds the runs a run id names")
+	project := fs.String("project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2

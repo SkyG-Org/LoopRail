@@ -23,11 +23,11 @@ Written as `[harnesses.<name>]`.
 - A row that names one fails with `llm-provider-removed`, unless the file has a `[harnesses.<name>]` table of that name or the row sets `command`. With `command`, `provider` is only a label.
 - `endpoint` and `auth_env` are no longer fields of any row. An ACP harness says in its own configuration where it calls and where its key is.
 - A `.gguf` path as a `model` has no meaning of its own: a harness that does not offer it fails the row, as it does any model.
-- `pi` and `goose` reach the same models, with tools, `config`, state tools and a limit slot of their own.
+- `goose` reaches the same models, with tools, `config`, state tools and a limit slot of their own.
 
 The decision-model providers, such as `typesafe`, are not llm providers: see [Decision-model providers](kinds/decision-model.md#decision-model-providers).
 
-<a id="example-harnesses"></a>**An extra harness, a model reached through `pi`, and a second named agent beside them.** (`harnesses`) Loads.
+<a id="example-harnesses"></a>**An extra harness, a model reached through `goose`, and a second named agent beside them.** (`harnesses`) Loads.
 
 ```toml
 [metadata]
@@ -44,8 +44,8 @@ lifetime = "run"
 provider = "amp"
 
 [[agents.triager.llm]]
-provider = "pi"
-model = "openrouter/llama-3.3-70b-versatile"
+provider = "goose"
+model = "llama-3.3-70b-versatile"
 
 [[step.triage]]
 kind = "agent"

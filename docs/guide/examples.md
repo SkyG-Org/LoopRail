@@ -165,9 +165,6 @@ provider = "codex"
 provider = "grok"
 
 [[agents.hello.llm]]
-provider = "pi"
-
-[[agents.hello.llm]]
 provider = "goose"
 
 [[agents.hello.llm]]

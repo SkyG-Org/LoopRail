@@ -26,7 +26,7 @@ looprail reflect [flags] <run folder | run id>
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
-| `--project` | `path`, default `.` | The project, whose .looprail/runs holds the runs a run id names. |  |
+| `--project` | `path`, default `.` | The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs. |  |
 
 ## Exit codes
 

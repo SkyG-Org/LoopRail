@@ -105,7 +105,7 @@ agent = { command = ["x"], model = "m" }
 
 const (
 	inlineRemoved   = "operator.agent.command: command is no longer a field; spec 1.0.0 removed inline agents (LRP-0031); name a named agent, as the migration guide to 1.0.0 says\n"
-	providerRemoved = "agents.local.llm[0].provider: \"ollama\" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use pi or goose, a [harnesses.<name>] of the file, or set command\n"
+	providerRemoved = "agents.local.llm[0].provider: \"ollama\" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use goose, a [harnesses.<name>] of the file, or set command\n"
 	endpointRemoved = "agents.local.llm[0].endpoint: endpoint is no longer a field; spec 1.0.0 runs ACP harnesses only (LRP-0031), and a harness takes none\n"
 )
 

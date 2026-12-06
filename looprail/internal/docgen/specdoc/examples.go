@@ -1883,7 +1883,7 @@ max_loops = 2
 	},
 	{
 		Name: "harnesses", Section: "providers",
-		Title: "An extra harness, a model reached through `pi`, and a second named agent beside them.",
+		Title: "An extra harness, a model reached through `goose`, and a second named agent beside them.",
 		TOML: `
 [metadata]
 spec_version = "1.0.0"
@@ -1899,8 +1899,8 @@ lifetime = "run"
 provider = "amp"
 
 [[agents.triager.llm]]
-provider = "pi"
-model = "openrouter/llama-3.3-70b-versatile"
+provider = "goose"
+model = "llama-3.3-70b-versatile"
 
 [[step.triage]]
 kind = "agent"

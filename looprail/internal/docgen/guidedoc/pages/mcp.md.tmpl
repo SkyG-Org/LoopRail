@@ -7,11 +7,11 @@ looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
 ```
 
 - `--dir` is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it.
-- `--global` uses the home directory. Run folders go under `~/.looprail/runs`, and `list_looprails` lists only `~/.agents/looprails` unless asked for both.
+- `--global` uses the home directory as the scope: `list_looprails` lists only `~/.agents/looprails` unless asked for both. Run folders still go in the runs folder below.
 - `--kind-limit kind=N` (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them. [Limits across runs](../../guide/run-control.md#limits-across-runs) says how. It merges over `[global_limits]` in your [config file](../../guide/configuration.md), which the server loads as it starts, and it passes them on to each run it starts. A config file that cannot be used stops the server with exit 2.
 - The old `--max-concurrent-runs` is still accepted, and ignored with a warning.
 
-The server runs until stdin ends, then cancels every run it owns and exits 0. A wrong invocation exits 2. `looprail install` registers it with Claude Code, Codex, Grok, goose and pi: restart the session of the harness (the agent program) afterwards.
+The server runs until stdin ends, then cancels every run it owns and exits 0. A wrong invocation exits 2. `looprail install` registers it with Claude Code, Codex, Grok and goose: restart the session of the harness (the agent program) afterwards.
 
 Each run is a child process, `looprail run --std`, in its own run folder, `<LOOPRAIL_RUN_DIR>/<file name>-<8 hex digits>`. With `LOOPRAIL_RUN_DIR` unset, the folder is `.tmp/agents/looprail/runs`.
 
@@ -63,7 +63,7 @@ The five status tools declare an `outputSchema`, for a client that gets `structu
 
 - `detail` says how much: `brief`, a `since` answer and a listing that is not `full` give, while the run goes, only the steps that run or failed. `full` adds the last output, the last event, the exit code and the commands that follow the run.
 - A client gets the data as `structuredContent` alone, with no JSON text block, so an empty listing has no text block at all. The exceptions follow.
-- Claude Code (client name `claude-code`) and pi (client name `pi`) get no `structuredContent` and no `outputSchema` unless they declare the App UI extension. Claude Code shows only `structuredContent` when an answer has it, and pi shows the model only the text blocks. They get the data as the JSON block, and the JSON copies of the other tools' text left out. Claude Code's status line and hook read the run id from the `looprail-run:` line, and pi's looprail extension reads the runs from the JSON block.
+- Claude Code (client name `claude-code`) gets no `structuredContent` and no `outputSchema` unless it declares the App UI extension, as it shows only `structuredContent` when an answer has it. It gets the data as the JSON block, and the JSON copies of the other tools' text left out. Its status line and hook read the run id from the `looprail-run:` line.
 - A client that asks for a protocol version older than `2025-06-18`, which has no structured content, gets the JSON block, with no `structuredContent` and no `outputSchema`.
 - A client that declares the App UI extension gets both, as the App reads the JSON block.
 

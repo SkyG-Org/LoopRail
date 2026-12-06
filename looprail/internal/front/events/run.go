@@ -44,7 +44,7 @@ func init() {
 			"A title a person sets once the run ended appends the run's last run event to events.jsonl again, after the done event, with that title, so a front that reads the events later shows it.",
 			"A file that does not load sends none.",
 		},
-		example: Run{Event: "run", State: RunRunning, Title: "Fix the login fixture", TitleBy: TitleByPerson, Dir: "/work/.looprail/runs/change-ab12cd34", Logs: "logs", Checkpoint: "checkpoint.json",
+		example: Run{Event: "run", State: RunRunning, Title: "Fix the login fixture", TitleBy: TitleByPerson, Dir: "/work/.tmp/agents/looprail/runs/change-ab12cd34", Logs: "logs", Checkpoint: "checkpoint.json",
 			Inputs: map[string]map[string]any{"": {"slug": "fix-login"}, "checks[1]/": {"target": "unit"}}, Pause: "paused", Controls: true, Operator: true},
 		fields: map[string]Doc{
 			"event":      {Type: "string", What: "Always run."},

@@ -98,38 +98,6 @@ brief = "brief.md"
 - **Limits.**
   - Its steps count against the `agent.grok` [limit](../LRPS/limits.md), as the argv starts with `grok`.
 
-## pi
-
-- **Install.** Two programs, both on `PATH`: pi itself and the [pi ACP adapter](https://github.com/svkozak/pi-acp). The adapter's README installs them with `npm install -g @earendil-works/pi-coding-agent` and `npm install -g pi-acp`, on Node.js 22 or later. Set up pi's providers and keys in pi itself.
-  - In this repo, `nix develop` puts both on `PATH`. Its `pi-acp` starts pi with [Command Code's provider](https://github.com/patlux/pi-commandcode-provider) loaded, which reads its key from pi's login or `COMMAND_CODE_API_KEY`. The `pi` on `PATH` does not load it.
-- **Picked up as.** Provider `pi`, which resolves to `pi-acp`. Write it on an llm row.
-- **Model.** A name the adapter offers, `<pi provider>/<model>`, such as `commandcode/z-ai/glm-5.3-flash`. Unset, its default applies.
-- **Config.** `thought_level`, pi's thinking level, such as `config = { thought_level = "high" }`.
-
-```toml
-[metadata]
-spec_version = "1.0.0"
-name = "hello-pi"
-
-[agents.hello]
-lifetime = "step"
-
-[[agents.hello.llm]]
-provider = "pi"
-
-[[step.hello]]
-kind = "agent"
-description = "Says hello."
-agent = { name = "hello" }
-brief = "brief.md"
-```
-
-- **Check.** `looprail doctor hello-pi.toml` starts `pi-acp`. `looprail doctor` with no file lists the models it offers.
-- **Limits.**
-  - `pi-acp` runs `pi`, so a missing `pi` fails the session's start, not the load.
-  - Its steps count against the `agent.pi-acp` [limit](../LRPS/limits.md).
-  - pi-acp 0.0.35 drops the MCP servers looprail gives the session, so pi has none of their tools. pi cannot be the [operator](../LRPS/operator.md), whose tools are an MCP server.
-
 ## goose
 
 - **Install.** [goose](https://goose-docs.ai/), so that `goose` is on `PATH`. It speaks ACP itself, so there is no adapter. Its install page gives `curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash`, or `brew install block-goose-cli` on macOS. Set up its provider with `goose configure`.
@@ -164,7 +132,7 @@ brief = "brief.md"
   - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` on an llm row, as [Harnesses](../LRPS/providers.md#harnesses) says;
   - `command` on an llm row, which replaces the provider's own harness.
 - **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `z-ai/glm-5.3-flash`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
-- **A local model or another API.** It runs through an ACP harness, `pi` or `goose`, set up in that tool. looprail calls no model itself, and [Removed providers](../LRPS/providers.md#removed-providers) says what a file written for an older spec must change.
+- **A local model or another API.** It runs through an ACP harness, such as `goose`, set up in that tool. looprail calls no model itself, and [Removed providers](../LRPS/providers.md#removed-providers) says what a file written for an older spec must change.
 
 ```toml
 [metadata]
@@ -223,7 +191,7 @@ Without `--json`, doctor prints a checklist:
 
 | The harness's error | The line says | Its fix |
 | ------------------- | ------------- | ------- |
-| `{"code":-32000,...}`, or `Authentication required` alone or as a JSON-RPC message | not signed in | `claude auth login`, `codex login`, `grok login`, `goose configure`, or for pi, `/login` typed in `pi` |
+| `{"code":-32000,...}`, or `Authentication required` alone or as a JSON-RPC message | not signed in | `claude auth login`, `codex login`, `grok login` or `goose configure` |
 | `Configuration value not found: GOOSE_PROVIDER` | no provider set | `goose configure` |
 | Not on `PATH` | not installed | None: with no looprail, a skip |
 | No answer within 2 minutes | no answer within 2m0s | `looprail doctor --verbose` |
@@ -252,12 +220,11 @@ A [harness](glossary.md#harness) compacts a long session's conversation by itsel
 | codex | The `Compact conversation` call of codex-acp, with the same figures | `model_auto_compact_token_limit`, the token threshold, in the [Codex config reference](https://developers.openai.com/codex/config-reference). It documents no key that turns auto-compaction off |
 | grok | grok's `_x.ai/session_notification` extension: `auto_compact_started`, then `auto_compact_completed` with the tokens before and after, `auto_compact_failed` with its error, or `auto_compact_cancelled`. grok 1.0.77 sends no context size at all | None the docs of [grok](https://docs.x.ai/build/cli/headless-scripting) document |
 | goose | Unverified. Only a fall in the context size it reports, and no contract run has passed: with the `claude-acp` provider, goose 1.51.0 answered that `/compact` is not available | `GOOSE_AUTO_COMPACT_THRESHOLD`, the share of the model's window, `0.0` turns it off, in goose's [smart context management](https://goose-docs.ai/docs/guides/sessions/smart-context-management) |
-| pi | Unverified. Only a fall in the context size it reports, and its contract test has never run, as `pi-acp` was not on PATH | `compaction.enabled`, `compaction.reserveTokens` and `compaction.keepRecentTokens` in `~/.pi/agent/settings.json`, as [pi's compaction doc](https://github.com/earendil-works/pi-mono/blob/main/packages/coding-agent/docs/compaction.md) says |
 
 - A grok compaction shows as `looprail: compaction started`, then `looprail: compaction completed: <before> to <after> tokens`, with its duration when grok gives one, or `looprail: compaction failed: <error>`. grok gives no trigger, and `cancelled` is the error of a cancelled one.
 - A fall in the context size that no compaction the harness reported covers counts as a compaction too: a report under two thirds of the one before, and at least 10000 tokens lower. A fall while a reported compaction runs, or at the first report after it ends, is that compaction's. One seen this way shows as `looprail: compaction seen: the context fell from <before> to <after> tokens`. It has no duration and no trigger, and looprail does not see it start.
-- goose and pi are listed as unverified because only that context-size rule covers them, and no contract test has shown that they report a context size that falls when they compact. [The harness contract tests](../contributing/checks.md#harness-contract-tests) have what each harness sent.
-- pi's and codex's own plain-text notices of a compaction are kept out of a step's last message, so they never reach its outputs.
+- goose is listed as unverified because only that context-size rule covers it, and no contract test has shown that it reports a context size that falls when it compacts. [The harness contract tests](../contributing/checks.md#harness-contract-tests) have what each harness sent.
+- codex's own plain-text notices of a compaction are kept out of a step's last message, so they never reach its outputs.
 - A `[harnesses.<name>]` row is covered by the context-size rule only, whatever its harness does.
 - A step sets a harness's variable through its [`env`](../LRPS/steps.md), such as `env = { DISABLE_AUTO_COMPACT = "1" }` for claude.
 

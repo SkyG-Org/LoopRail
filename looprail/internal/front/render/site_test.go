@@ -23,37 +23,38 @@ import (
 
 // The landing page, site/index.html, carries render's look, so its tests
 // live here, beside the files it copies. The site package serves it as
-// index.html, beside the guide as guide/index.html, install.sh and the
-// schema; the downloads are the GitHub release's.
+// index.html, beside the docs as docs/index.html, the guide as
+// guide/index.html, install.sh and the schema; the downloads are the GitHub
+// release's.
 const siteRoot = "../../../.."
 
 func sitePage(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(siteRoot, "site/index.html"))
+	return siteFile(t, "index.html")
+}
+
+func siteFile(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(siteRoot, "site", name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(b)
 }
 
-// GuidePage builds the guide the site serves as guide/index.html. The guide
-// is generated, not committed, and its generator imports render, so
-// site_guide_test.go, an external test, sets this to guidedoc.Page.
-var GuidePage func() ([]byte, error)
+// staticPages are the pages the site serves as they are but for the version:
+// the docs, served as docs/index.html, and the guide as looprail-gen -pages
+// once wrote it, frozen and served as guide/index.html.
+var staticPages = []string{"docs.html", "guide.html"}
 
-// guidePage is the guide, built in memory from the module root as its
-// generator expects.
+// versionMarker is what looprail-site.nix replaces with the version in each
+// of staticPages.
+const versionMarker = "@@LOOPRAIL_VERSION@@"
+
+// guidePage is the frozen guide.
 func guidePage(t *testing.T) string {
 	t.Helper()
-	if GuidePage == nil {
-		t.Fatal("GuidePage is not set; site_guide_test.go sets it")
-	}
-	t.Chdir(filepath.Join(siteRoot, "looprail"))
-	b, err := GuidePage()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	return siteFile(t, "guide.html")
 }
 
 func assetText(t *testing.T, name string) string {
@@ -201,36 +202,45 @@ const (
 	releasesPage     = "https://github.com/SkyG-Org/LoopRail/releases"
 )
 
-// Every link stays on the site, a section of the page, a part of the guide
-// that is there or install.sh, or goes to this repository's releases page or
-// a file of its latest release.
+// ids are the ids of page's elements.
+func ids(page string) map[string]bool {
+	found := map[string]bool{}
+	for _, m := range idAttr.FindAllStringSubmatch(page, -1) {
+		found[m[1]] = true
+	}
+	return found
+}
+
+// Every link stays on the site, a section of the page, a part of the docs
+// or of the guide that is there or install.sh, or goes to this repository's
+// releases page or a file of its latest release.
 func TestSiteLinksLand(t *testing.T) {
 	page := withoutScripts(sitePage(t))
-	ids := map[string]bool{}
+	own := map[string]bool{}
 	for _, m := range idAttr.FindAllStringSubmatch(body(page), -1) {
-		if ids[m[1]] {
+		if own[m[1]] {
 			t.Errorf("the id %s is used twice", m[1])
 		}
-		ids[m[1]] = true
+		own[m[1]] = true
 	}
-	guide := guidePage(t)
-	anchors := map[string]bool{}
-	for _, m := range idAttr.FindAllStringSubmatch(guide, -1) {
-		anchors[m[1]] = true
-	}
+	docs, guide := ids(siteFile(t, "docs.html")), ids(guidePage(t))
 	for _, m := range hrefAttr.FindAllStringSubmatch(body(page), -1) {
 		href := m[1]
 		file, download := strings.CutPrefix(href, releaseDownloads)
 		switch {
 		case strings.HasPrefix(href, "#"):
-			if !ids[href[1:]] {
+			if !own[href[1:]] {
 				t.Errorf("the link %s lands nowhere", href)
 			}
+		case strings.HasPrefix(href, "docs/#"):
+			if !docs[strings.TrimPrefix(href, "docs/#")] {
+				t.Errorf("the link %s lands nowhere in the docs", href)
+			}
 		case strings.HasPrefix(href, "guide/#"):
-			if !anchors[strings.TrimPrefix(href, "guide/#")] {
+			if !guide[strings.TrimPrefix(href, "guide/#")] {
 				t.Errorf("the link %s lands nowhere in the guide", href)
 			}
-		case href == "./", href == "guide/", href == "install.sh", href == releasesPage:
+		case href == "./", href == "docs/", href == "guide/", href == "install.sh", href == releasesPage:
 		case download && file != "" && !strings.ContainsAny(file, "/?#"):
 		default:
 			t.Errorf("the link %s leaves the site", href)
@@ -272,6 +282,115 @@ func TestSiteDownloadsAreTheReleaseTargets(t *testing.T) {
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("the page links %v, the release has %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+	}
+}
+
+// Each of staticPages holds the version marker once, for looprail-site.nix
+// to replace. The landing page, which the build copies as it is, holds none.
+func TestSiteStaticPagesHoldTheVersionMarkerOnce(t *testing.T) {
+	for _, name := range staticPages {
+		if n := strings.Count(siteFile(t, name), versionMarker); n != 1 {
+			t.Errorf("site/%s holds %s %d times, not once", name, versionMarker, n)
+		}
+	}
+	if strings.Contains(sitePage(t), versionMarker) {
+		t.Errorf("site/index.html holds %s, which the build does not replace there", versionMarker)
+	}
+}
+
+// offSite is a src or an href to another site.
+var offSite = regexp.MustCompile(`\s(?:src|href)="((?:https?:)?//[^"]*)"`)
+
+// guideLinksOut are the pages of other sites the frozen guide links to, to
+// set a harness up. They are links, never loaded.
+var guideLinksOut = []string{
+	"https://github.com/agentclientprotocol/claude-agent-acp",
+	"https://github.com/agentclientprotocol/codex-acp",
+	"https://docs.x.ai/build/cli/headless-scripting#acp",
+	"https://docs.x.ai/build/cli/headless-scripting",
+	"https://goose-docs.ai/",
+	"https://goose-docs.ai/docs/guides/sessions/smart-context-management",
+	"https://www.npmjs.com/package/command-code",
+	"https://code.claude.com/docs/en/env-vars",
+	"https://developers.openai.com/codex/config-reference",
+}
+
+// staticPages load nothing from another site, and link to one only where the
+// landing page does: this repository's releases page and the files of its
+// latest release. The guide may also link to guideLinksOut.
+func TestSiteStaticPagesStayOnTheSite(t *testing.T) {
+	files := releaseFiles(t)
+	for _, name := range staticPages {
+		for _, m := range offSite.FindAllStringSubmatch(siteFile(t, name), -1) {
+			file, download := strings.CutPrefix(m[1], releaseDownloads)
+			guideLink := name == "guide.html" && strings.HasPrefix(m[0], " href=") && slices.Contains(guideLinksOut, m[1])
+			if m[1] != releasesPage && !(download && files[file]) && !guideLink {
+				t.Errorf("site/%s leaves the site: %s", name, m[0])
+			}
+		}
+	}
+}
+
+// docsCheck is injected into the head of site/docs.html by
+// TestSiteDocsInTheBrowser. Once the page has loaded it opens the cheat
+// sheet, then passes when the page threw and logged no error, the sheet
+// shows, and the page fetched nothing from another site. A ResizeObserver
+// that deferred a notification to the next frame is reported as an error
+// event but logged to no console, so it is no error here.
+const docsCheck = `(function () {
+  var errors = [];
+  window.addEventListener('error', function (e) {
+    if (!/^ResizeObserver loop/.test(e.message)) errors.push(String(e.message || e));
+  });
+  window.addEventListener('unhandledrejection', function (e) { errors.push('unhandled rejection: ' + String(e.reason)); });
+  var logError = console.error;
+  console.error = function () { errors.push(Array.prototype.join.call(arguments, ' ')); return logError.apply(console, arguments); };
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      location.hash = '#sheet';
+      setTimeout(function () {
+        var off = performance.getEntriesByType('resource').map(function (r) { return r.name; }).filter(function (n) { return n.indexOf(location.origin + '/') !== 0 && n.indexOf('data:') !== 0; });
+        if (off.length) errors.push('fetched from another site: ' + off.join(', '));
+        if (document.getElementById('sheet').hidden) errors.push('#sheet does not show the cheat sheet');
+        if (errors.length) document.body.dataset.failure = errors.join('; ');
+        else document.body.dataset.test = 'passed';
+      }, 2000);
+    }, 2000);
+  });
+})();`
+
+// The docs page works in headless Chromium, served over HTTP with nothing
+// else on the server, at a desktop's and a phone's width, light and dark,
+// and with reduced motion: it throws and logs no error and fetches nothing
+// from another site, as docsCheck checks.
+func TestSiteDocsInTheBrowser(t *testing.T) {
+	browserTest(t)
+	dir := t.TempDir()
+	page := strings.Replace(siteFile(t, "docs.html"), "<head>", "<head><script>"+docsCheck+"</script>", 1)
+	frame := strings.Replace(siteFrame, "index.html?phone", "docs.html", 1)
+	for name, text := range map[string]string{"docs.html": page, "frame.html": frame} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := httptest.NewServer(http.FileServer(http.Dir(dir)))
+	t.Cleanup(server.Close)
+	cases := []struct {
+		name, size, path string
+		opts             []browsertest.Option
+	}{
+		{"1280-light", "1280,900", "docs.html", nil},
+		{"1280-dark", "1280,900", "docs.html", []browsertest.Option{browsertest.Dark}},
+		{"1280-reduced-motion", "1280,900", "docs.html", []browsertest.Option{browsertest.ReducedMotion}},
+		{"375-light", "500,800", "frame.html", nil},
+		{"375-dark", "500,800", "frame.html", []browsertest.Option{browsertest.Dark}},
+		{"375-reduced-motion", "500,800", "frame.html", []browsertest.Option{browsertest.ReducedMotion}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			browse(t, c.size, server.URL+"/"+c.path, c.opts...)
+		})
 	}
 }
 

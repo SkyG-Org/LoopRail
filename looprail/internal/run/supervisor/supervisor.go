@@ -74,8 +74,8 @@ const (
 )
 
 type Config struct {
-	// Scope is the folder whose .looprail/runs holds the run folders, unless
-	// LOOPRAIL_RUN_DIR names a folder for every project's runs.
+	// Scope is the project or the home the supervisor serves. The run
+	// folders are in Runs, not under it.
 	Scope string
 	// Cwd is where each child runs, and what a relative looprail path is
 	// relative to.

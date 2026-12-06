@@ -109,7 +109,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 - Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
 - The simple page of `--web2` replays trimmed real runs and checks the Now strip, counts and time line at chosen points, and the page drawn whole on the server. In headless Chromium, its script posts the reply of each kind of request, shows what the server refuses, and swaps in a change.
 - Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as [Where code goes](development.md#where-code-goes) says.
-- `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says.
+- `TestSite*` checks the landing page, the docs and the frozen guide: links, the version marker, nothing loaded from another site, and the docs page in headless Chromium, as [The website](site.md#how-it-is-checked) says.
 
 ## Front-end parity
 
@@ -282,7 +282,7 @@ looprail-dev check tidy --staged
 **The Nix build.**
 
 - **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release` and `looprail-site`.
-- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `site/`, `docs/`, `assets/` and `README.md`, what the flake and the packages' filesets read.
+- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/` and `site/`, what the flake and the packages' filesets read.
 - **Compared to.** `--staged` compares what is staged to HEAD. Without it, as at pre-push, checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
 - **Staged.** The build uses a path flake of the export, with HEAD's commit timestamp as `lastModified` and the revision `dirty`.
 - **Standalone.** The check refuses an untracked file under those sources, because a Git-flake build would leave them out. Stage the inputs you have reviewed. Checks never stage for you.

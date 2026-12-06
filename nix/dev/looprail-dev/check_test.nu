@@ -463,8 +463,7 @@ def "test nix-build builds the release and the site, from every file they read" 
   let inputs = [
     flake.nix flake.lock looprail/go.mod looprail/go.sum looprail/cmd/looprail/main.go looprail/looprail.schema.json
     nix/packages/looprail.nix nix/packages/looprail-release.nix nix/packages/release-targets.json
-    nix/packages/looprail-site.nix nix/packages/install.sh site/index.html
-    README.md docs/guide/looprail-install.md assets/looprails.svg
+    nix/packages/looprail-site.nix nix/packages/install.sh site/index.html site/docs.html site/guide.html
   ]
   for file in $inputs {
     assert ($top | path join $file | path exists) $"($file) is not in the checkout"
