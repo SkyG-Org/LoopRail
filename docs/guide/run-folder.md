@@ -238,7 +238,7 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 
 | Call | Does |
 | ---- | ---- |
-| `status` | At a terminal, attaches the terminal UI to the run. Away from one, prints the step list from `state.json` once, then the question an unattended run stopped at with the command that continues it, then the run's outputs. The run's title heads it once a person or its operator set one. |
+| `status` | At a terminal, attaches the terminal UI. Away from one, prints the step list from `state.json` once, then its operator's latest status update when it posted one, then the question an unattended run stopped at with the command that continues it, then the run's outputs. A set title heads it. |
 | `status --json` | Prints the record, `state.json`, and the checkpoint. |
 | `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |
