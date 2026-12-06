@@ -149,7 +149,7 @@ func doctorAt(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	asJSON := fs.Bool("json", false, "print the report as JSON: the same checks as one object, with the harnesses, each named agent with its llm rows, the models a step could switch to, and nix")
 	verbose := fs.Bool("verbose", false, "show under each check the harness's path, how long it took, its raw error and its own log lines; with --json the log lines go to stderr")
 	sets := spec.Sets{}
-	parseSets := setFlag(fs, sets, nil)
+	parseSets := setFlag(fs, sets, nil, stderr)
 	args, err := pairSets(args)
 	if err == nil {
 		err = fs.Parse(args)

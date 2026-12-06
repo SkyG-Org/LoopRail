@@ -288,8 +288,8 @@ func ReflectRun(ctx context.Context, dir string, self []string) (reflection, pat
 	return written(path)
 }
 
-// runFile reads the record of the run in dir and loads its looprail, which
-// must enable an operator.
+// runFile reads the record of the run in dir and loads its looprail, with
+// the @<agent> sets the run started with, which must enable an operator.
 func runFile(dir string) (rundir.State, *spec.File, error) {
 	st, err := rundir.Read(dir)
 	if err != nil {
@@ -305,6 +305,9 @@ func runFile(dir string) (rundir.State, *spec.File, error) {
 	f, err := spec.Load(path)
 	if err != nil {
 		return st, nil, fmt.Errorf("loading the run's looprail: %w", err)
+	}
+	if err := f.ApplySets(st.Sets); err != nil {
+		return st, nil, fmt.Errorf("applying the sets the run in %s started with: %w", dir, err)
 	}
 	if !f.OperatorEnabled() {
 		return st, nil, fmt.Errorf("the looprail %s has no enabled operator: add an [operator] table to ask it or have it reflect", path)

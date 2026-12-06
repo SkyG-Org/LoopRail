@@ -37,7 +37,7 @@ Set it to an absolute path and every project shares the folder.
 
 `state.json` holds:
 
-- the looprail, the folder it started in, its hash and the inputs;
+- the looprail, the folder it started in, its hash, the inputs, and `sets`: the run's [`--set @<agent>`](run-control.md) sets as given, which `ask` and `reflect` apply again once the run ended. A continue keeps them, its own `--set @<agent>` sets winning setting by setting. No step's `env.*` set is kept, but a secret put in a `command=` or `config.*` value is;
 - every step's status, and the lists [`for_each`](glossary.md#for_each) steps run over;
 - the [limits](glossary.md#limits) in use;
 - `pause`, `pausing` or `paused` while a person has the run [paused](glossary.md#pause);

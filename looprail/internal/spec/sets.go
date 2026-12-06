@@ -83,6 +83,21 @@ func (s Sets) Add(step string, a AgentSet) {
 	s[step] = s[step].over(a)
 }
 
+// Agents returns the sets of named agents, @<agent>, alone, nil for none.
+// They hold no env value, which only a step's set takes.
+func (s Sets) Agents() Sets {
+	var out Sets
+	for name, a := range s {
+		if strings.HasPrefix(name, AgentPrefix) {
+			if out == nil {
+				out = Sets{}
+			}
+			out[name] = a
+		}
+	}
+	return out
+}
+
 // ParseSet parses the settings of one --set of a step or of AllSteps:
 // idle_limit=<limit>, or env.<NAME>=<value> after it. The limit is a duration
 // such as 10m, or unlimited. An env value runs to the end of the text, commas
