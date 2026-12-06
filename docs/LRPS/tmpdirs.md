@@ -92,7 +92,7 @@ run = ["true"]
 - **An entry may be empty.** `NAME = {}` and a bare `[config.tmpdirs.NAME]` header each ask for a folder with every setting at its default.
 - **One folder per name.** Two names never share a folder. Each is new and empty before the first step that sees it starts, and no other run uses it.
 - **A short path.** The path of a folder is short enough that a Unix socket can be made inside it. Where looprail makes it is not part of the format.
-- **Every step that starts a process sees it,** with the variable set to the folder's absolute path: a `shell` or `shell-gate` step's commands, an `agent` or `agent-gate` step's harness, and the server an `mcp` step starts with `command`.
+- **Every step that starts a process sees it,** with the variable set to the folder's absolute path: a `shell` or `shell-gate` step's commands, an `agent` or `agent-gate` step's harness, and the server an `mcp` step starts with `command`. An `agent` or `agent-gate` step's harness sees a folder when its session starts; a session reused from a step that lacked the folder does not see it, and the step's log says so.
 - **Shared by the whole run.** Every step and every `for_each` item uses the same folder, including items that run at the same time. A step that needs a file name no other step uses makes one.
 - **A step's `env` wins.** A step whose `env` sets the same variable gets its own value.
 - **With `enable_nix`,** steps see the run's folders, not the folders the Nix dev shell names.

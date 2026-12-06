@@ -38,7 +38,6 @@ func (p *mvParser) skip(i int) int {
 		if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
 			i++
 		} else if c == '#' {
-			mvWarn("comment inside declaration dropped")
 			for i < len(p.s) && p.s[i] != '\n' {
 				i++
 			}
@@ -160,10 +159,7 @@ func mvSchemaOf(t *mvTbl) *mvTbl {
 	typ := string(t.vals[mvIndexOf(t, "type")].(mvRaw))
 	s.set("type", mvRaw(`"`+mvOldTypes[typ]+`"`))
 	if typ == `"enum"` {
-		v, ok := t.get("values")
-		if !ok {
-			mvWarn("enum without values")
-		} else {
+		if v, ok := t.get("values"); ok {
 			s.set("enum", v)
 		}
 	}
@@ -189,13 +185,6 @@ func mvSchemaOf(t *mvTbl) *mvTbl {
 			props.set(name, ps)
 		}
 		s.set("items", mvMk("type", mvRaw(`"object"`), "required", req, "properties", props))
-	}
-	for i, k := range t.keys {
-		switch k {
-		case "type", "values", "min_length", "max_length", "min", "max", "items", "description", "default":
-		default:
-			mvWarn("unhandled key %s in decl %v", k, t.vals[i])
-		}
 	}
 	return s
 }
@@ -265,7 +254,7 @@ const mvWidth = 110
 
 func mvRender(n mvNode, indent, used int, force bool) string {
 	pad := strings.Repeat(" ", indent)
-	in := pad[:0] + mvInline(n)
+	in := mvInline(n)
 	switch v := n.(type) {
 	case mvRaw:
 		return string(v)
@@ -329,36 +318,20 @@ func mvHeaderKind(h string) string {
 	return ""
 }
 
-func mvProcess(text string, ext string) (string, int) {
+func mvProcess(text string) (string, int) {
 	lines := strings.SplitAfter(text, "\n")
 	var out strings.Builder
 	n := 0
 	mode := ""
-	inRaw := false
-	isEnd := func(l string) bool {
-		switch ext {
-		case ".go":
-			return strings.Count(l, "`")%2 == 1
-		case ".md":
-			return strings.HasPrefix(l, "```")
-		}
-		return false
-	}
 	for i := 0; i < len(lines); i++ {
 		l := lines[i]
-		_ = inRaw
-		if isEnd(l) {
-			mode = ""
-			out.WriteString(l)
-			continue
-		}
 		if m := mvHeaderRe.FindStringSubmatch(strings.TrimRight(l, "\r\n")); m != nil && !strings.HasPrefix(l, " ") {
 			mode = mvHeaderKind(m[1])
 			out.WriteString(l)
 			if mode == "C" {
 				// gather body
 				j := i + 1
-				for j < len(lines) && mvHeaderRe.FindStringSubmatch(strings.TrimRight(lines[j], "\r\n")) == nil && !isEnd(lines[j]) {
+				for j < len(lines) && mvHeaderRe.FindStringSubmatch(strings.TrimRight(lines[j], "\r\n")) == nil {
 					j++
 				}
 				body := strings.Join(lines[i+1:j], "")
@@ -449,7 +422,6 @@ func mvConvertSection(body string) (string, bool) {
 		key, i = p.key(i)
 		i = p.skip(i)
 		if trim[i] != '=' {
-			mvWarn("section parse: %q", trim[i:min(len(trim), i+30)])
 			return body, false
 		}
 		i++
@@ -462,7 +434,6 @@ func mvConvertSection(body string) (string, bool) {
 	}
 	c := mvConvert(t)
 	var b strings.Builder
-	b.WriteString("\n"[:0])
 	lead := body[:len(body)-len(strings.TrimLeft(body, "\r\n"))]
 	b.WriteString(lead)
 	for k, key := range c.keys {
@@ -487,10 +458,8 @@ func mvSplitTrailer(body string) (string, string) {
 	return strings.Join(lines[:j], ""), strings.Join(lines[j:], "")
 }
 
-func mvWarn(string, ...any) {}
-
 // withSchemas moves the declarations of an example of an LRP into schema.
 func withSchemas(text string) string {
-	out, _ := mvProcess(text, "")
+	out, _ := mvProcess(text)
 	return out
 }

@@ -331,6 +331,9 @@ func (a Agent) session(ctx context.Context, u unit, failure error) (*live, bool,
 	if ok && (held.agent == nil || held.row == again || !u.exhausted.Has(held.agent.Row(held.row))) {
 		held.b.bind(&u)
 		liveModel(t, held)
+		if names := lease.Unseen(sessSpec); len(names) > 0 {
+			fmt.Fprintf(u.log, "looprail: the %s session started without the temp folders %s, so it does not see them\n", named.Name, strings.Join(names, ", "))
+		}
 		return held, false, nil
 	}
 	if ok {
@@ -361,12 +364,10 @@ func sessionSpec(u unit) engine.SessionSpec {
 	if u.askTools {
 		names = append(names, AskToolsServerName)
 	}
-	env := maps.Clone(u.t.Tmpdirs.Env())
-	if env == nil {
-		env = map[string]string{}
-	}
-	maps.Copy(env, u.t.Step.Env)
-	return engine.SessionSpec{Cwd: u.t.Cwd, Env: env, MCP: names}
+	// A folder the step's env sets is not the harness's to see.
+	tmp := u.t.Tmpdirs.Env()
+	maps.DeleteFunc(tmp, func(name, _ string) bool { _, ok := u.t.Step.Env[name]; return ok })
+	return engine.SessionSpec{Cwd: u.t.Cwd, Env: u.t.Step.Env, Tmpdirs: tmp, MCP: names}
 }
 
 // startNamed starts the named agent on the first of its llm rows that
