@@ -35,12 +35,15 @@ type State struct {
 	File     string `json:"file,omitempty"`
 	// Project is the absolute folder the run started in, which File and
 	// the looprail steps' paths are relative to.
-	Project  string         `json:"project,omitempty"`
-	Hash     string         `json:"hash"`
-	Inputs   map[string]any `json:"inputs"`
-	Started  time.Time      `json:"started"`
-	Finished *time.Time     `json:"finished,omitempty"`
-	Exit     *int           `json:"exit,omitempty"`
+	Project string         `json:"project,omitempty"`
+	Hash    string         `json:"hash"`
+	Inputs  map[string]any `json:"inputs"`
+	// Sets are the run's --set @<agent> sets, as given, which ask and
+	// reflect apply again once the run ended. They hold no step's env.
+	Sets     spec.Sets  `json:"sets,omitempty"`
+	Started  time.Time  `json:"started"`
+	Finished *time.Time `json:"finished,omitempty"`
+	Exit     *int       `json:"exit,omitempty"`
 	// End is how the run ended, one of the End values. A record an older
 	// looprail wrote has none.
 	End string `json:"end,omitempty"`

@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -68,8 +69,9 @@ func secretsOf(f *spec.File) func(string) string {
 
 // TitleEnded keeps the title a person gives the run in dir that ended,
 // which no runner holds, cleaned as the runner cleans one, with the
-// secrets of the run's looprail hidden when it still loads. An empty title
-// clears it. It returns the title in force.
+// secrets of the run's looprail hidden. When that looprail no longer loads,
+// its secrets cannot be hidden, so it keeps nothing and returns an error. An
+// empty title clears it. It returns the title in force.
 func TitleEnded(dir, title string) (string, error) {
 	st, err := rundir.Read(dir)
 	if err != nil {
@@ -80,7 +82,9 @@ func TitleEnded(dir, title string) (string, error) {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(st.Project, path)
 		}
-		f, _ = spec.Load(path)
+		if f, err = spec.Load(path); err != nil {
+			return "", fmt.Errorf("the run's looprail %s no longer loads, so its secrets cannot be hidden in a title: %w", path, err)
+		}
 	}
 	st, err = rundir.SetPersonTitle(dir, operator.HideTitle(title, secretsOf(f)))
 	if err != nil {

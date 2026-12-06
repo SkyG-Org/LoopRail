@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
@@ -434,6 +435,49 @@ func TestASetFileErrorNeverPrintsAnEnvValue(t *testing.T) {
 		var errOut strings.Builder
 		if code := Run(context.Background(), []string{"run", "--std", "--set-file", file, "wf.toml"}, strings.NewReader(""), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), want) {
 			t.Errorf("--set-file %s: exit %d, stderr %s", file, code, errOut.String())
+		}
+	}
+}
+
+// A --set-file its group or other users can read gets a warning that names
+// it and is read all the same; one readable only by its owner, or a pipe,
+// whose mode says nothing about who reads it, gets none.
+func TestASetFileOthersCanReadWarns(t *testing.T) {
+	open := writeSetFile(t, `{"code": ["env.A=x"]}`)
+	if err := os.Chmod(open, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pipe := filepath.Join(t.TempDir(), "sets.json")
+	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, path string
+		warns      bool
+	}{
+		{"0644", open, true},
+		{"0600", writeSetFile(t, `{"code": ["env.A=x"]}`), false},
+		{"a FIFO", pipe, false},
+	} {
+		var wrote chan error
+		if tc.path == pipe {
+			wrote = make(chan error, 1)
+			go func() { wrote <- os.WriteFile(pipe, []byte(`{"code": ["env.A=x"]}`), 0o600) }()
+		}
+		var stderr strings.Builder
+		opts, err := parseRunArgs([]string{"--set-file", tc.path, "wf.toml"}, &stderr)
+		if wrote != nil {
+			awaitPipeWriter(t, wrote)
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if opts.sets["code"].Env["A"] != "x" {
+			t.Errorf("%s: the sets %+v", tc.name, opts.sets)
+		}
+		warned := strings.Contains(stderr.String(), "warning: --set-file "+tc.path+" has mode 0644") && strings.Contains(stderr.String(), "chmod 600 "+tc.path)
+		if warned != tc.warns || (!tc.warns && stderr.Len() > 0) {
+			t.Errorf("%s: stderr %q", tc.name, stderr.String())
 		}
 	}
 }
