@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -110,6 +111,8 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv(rundir.RunDirEnv, dir)
 	os.Setenv(runDirOwnedEnv, dir)
+	// A run's temp folders go under the cache, never the developer's own.
+	os.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
 	code := browsertest.Run(m)
 	os.RemoveAll(dir)
 	os.Exit(code)

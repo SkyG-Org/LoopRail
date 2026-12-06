@@ -1,6 +1,7 @@
 package kinds
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/tmpdirs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -263,5 +265,79 @@ func TestATalkTurnIsBoundToItsStep(t *testing.T) {
 	}
 	if !strings.Contains(text, why) {
 		t.Errorf("code's messages %q lack the ask's reply", text)
+	}
+}
+
+// childTmpdirs runs each step decl names on a set opened from the run's, as
+// a child looprail that declares those names runs its steps.
+type childTmpdirs struct {
+	engine.Runner
+	decl map[string]map[string]spec.Tmpdir
+}
+
+func (c childTmpdirs) Run(ctx context.Context, t *engine.Task) engine.Result {
+	if decl, ok := c.decl[t.Step.Name]; ok {
+		s, err := tmpdirs.Open(t.Tmpdirs, decl)
+		if err != nil {
+			return engine.Result{Err: err}
+		}
+		defer s.Close()
+		t.Tmpdirs = s
+	}
+	return c.Runner.Run(ctx, t)
+}
+
+func TestARunSessionKeepsItsTmpdirsInAChild(t *testing.T) {
+	unshared := false
+	for _, tc := range []struct {
+		name          string
+		run, child    map[string]spec.Tmpdir
+		sessions      int
+		renewed, logs bool
+	}{
+		{"a child that only adds a folder reuses it", map[string]spec.Tmpdir{"TMPDIR": {}}, map[string]spec.Tmpdir{"EXTRA": {}}, 1, false, true},
+		{"a child that lacks a folder of the session renews it", map[string]spec.Tmpdir{"TMPDIR": {}, "PRIV": {Share: &unshared}}, nil, 2, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			log := filepath.Join(t.TempDir(), "calls")
+			runners := Runners()
+			runners[spec.KindAgent] = childTmpdirs{Runner: runners[spec.KindAgent], decl: map[string]map[string]spec.Tmpdir{"docs": tc.child}}
+			r := runAgentsOn(t, runners, fmt.Sprintf(coder, "run")+namedCode+`
+[[step.docs]]
+kind = "agent"
+description = "Runs docs."
+needs = ["code"]
+agent = { name = "coder" }
+brief = "brief.md"
+
+[step.docs.outputs]
+message = { description = "The message.", schema = { type = "string" } }
+`, map[string][]string{"CODE": {"-log", log, "-reply", `{"message":"ok"}`}}, func(f *spec.File) error {
+				f.Config.Tmpdirs = tc.run
+				return nil
+			})
+			if r.code != 0 {
+				t.Fatalf("exit %d\n%s", r.code, r.output)
+			}
+			if n := count(acptest.Calls(t, log), "session/new"); n != tc.sessions {
+				t.Errorf("%d sessions, want %d", n, tc.sessions)
+			}
+			var why string
+			for _, ev := range r.st.events {
+				if ev.Step == "docs" && ev.Session != "" {
+					why = ev.Session
+				}
+			}
+			if strings.Contains(why, "tmpdirs") != tc.renewed {
+				t.Errorf("the docs event says %q of its session; renewed for its tmpdirs: want %v", why, tc.renewed)
+			}
+			var said bool
+			for _, rec := range stepRecords(t, r.runDir, "docs") {
+				said = said || strings.Contains(rec.Text, "without the temp folders EXTRA")
+			}
+			if said != tc.logs {
+				t.Errorf("the docs log says the session lacks EXTRA: %v, want %v", said, tc.logs)
+			}
+		})
 	}
 }

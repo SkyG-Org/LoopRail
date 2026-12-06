@@ -52,7 +52,7 @@ An event: looprail writes it to stdout.
 | `run_changes.added` | integer | Lines the run's edits added so far. |
 | `run_changes.files_read` | integer | Distinct files the run's agents read so far, each counted once whichever step read it. |
 | `run_changes.removed` | integer | Lines the run's edits removed so far. |
-| `session` | string | Why the named agent got a new session, not its lifetime's live one: the harness exited, the live row hit a usage limit, or the cwd, env or MCP servers differ. Absent on reuse or a first session. |
+| `session` | string | Why the named agent got a new session: the harness exited, the row hit a usage limit, or the cwd, env, MCP servers or a temp folder the session has differ. Absent on reuse or a first session. |
 | `start_state` | string | The start-state.json, relative to the run folder, holding as a JSON object the run's [state] as the step's latest run, or the item's, saw it at its start. Absent with no [state] and wherever log is. |
 | `started_at` | string | When the step started, RFC 3339. |
 | `status` | string | The step's status: pending, running, passed, failed or skipped. |

@@ -2457,7 +2457,7 @@
         },
         "session": {
           "type": "string",
-          "description": "Why the named agent got a new session, not its lifetime's live one: the harness exited, the live row hit a usage limit, or the cwd, env or MCP servers differ. Absent on reuse or a first session."
+          "description": "Why the named agent got a new session: the harness exited, the row hit a usage limit, or the cwd, env, MCP servers or a temp folder the session has differ. Absent on reuse or a first session."
         },
         "log": {
           "type": "string",
