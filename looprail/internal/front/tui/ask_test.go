@@ -46,6 +46,8 @@ func TestEachKindDrawsItsControlAndSendsValuesOfItsShape(t *testing.T) {
 			[]string{"Fill in the form", "name", "required", "count", "[ Send the answer ]"}, map[string]any{"name": "login", "count": 2.0}},
 		{"text", "text", `"default":"main"`, presses("enter"), []string{"Your answer", "main"}, "main"},
 		{"text edited with ctrl keys", "text", `"default":"main"`, presses("ctrl+a", "ctrl+d", "ctrl+f", "enter"), []string{"Your answer"}, "ain"},
+		{"a kind the screen does not know", "rating", "", append([]tea.Msg{typing("five stars")}, presses("enter")...),
+			[]string{"Your answer", "five stars"}, "five stars"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -82,9 +84,32 @@ func TestAFormWithABadFieldShowsItsErrorAndSendsNothingUntilFixed(t *testing.T) 
 			t.Errorf("the form shows no %q:\n%s", want, shown)
 		}
 	}
-	d.press("l", "o", "g", "i", "n", "enter", "backspace", "3", "enter", "enter")
-	if p.sent["q1"] == "" {
-		t.Errorf("the fixed form sent nothing:\n%s", plain(p.View(&d.a.st, 120, 30)))
+	// The same keys, on a run folder: the one reply is the fixed form's.
+	bad := presses("enter", "backspace", "x", "enter", "enter")
+	fixed := presses("l", "o", "g", "i", "n", "enter", "backspace", "3", "enter", "enter")
+	replies, _ := answering(t, []string{runs, agentAsks("form", twoFields)}, 1, append(bad, fixed...)...)
+	if want := map[string]any{"name": "login", "count": 3.0}; len(replies) != 1 || !reflect.DeepEqual(replies[0]["values"], want) {
+		t.Errorf("replies %v, want one with values %v", replies, want)
+	}
+}
+
+func TestARefusedFieldOfAFormShowsWhyOnceAndTakesTheKeys(t *testing.T) {
+	d := drive(t, 120, runs, agentAsks("form", twoFields))
+	d.after(time.Second)
+	r := d.run.Requests[0]
+	p := d.requests()
+	d.press("l", "o", "g", "i", "n", "enter", "enter", "enter")
+	id := p.sent["q1"]
+	if id == "" || p.askOf(r).at != 2 {
+		t.Fatalf("the form sent %q with the keys on %d, want it sent from the button", id, p.askOf(r).at)
+	}
+	d.feed(`{"event":"error","error":"bad input","id":"q1","field":"values.count","message":"must be odd","reply":"` + id + `"}`)
+	shown := plain(p.View(&d.a.st, 120, 30))
+	if strings.Count(shown, "must be odd") != 1 || !strings.Contains(shown, "! must be odd") {
+		t.Errorf("the pane shows the refusal other than once, under count:\n%s", shown)
+	}
+	if a := p.askOf(d.run.Requests[0]); a.at != 1 {
+		t.Errorf("the keys are on %d, want the refused field count", a.at)
 	}
 }
 
@@ -141,7 +166,7 @@ func TestARefusedAnswerShowsWhyAndTheQuestionStillWaits(t *testing.T) {
 	}
 	d.feed(`{"event":"error","error":"bad input","id":"q1","field":"values","message":"\"fast\" is not open to you","reply":"` + id + `"}`)
 	shown := plain(d.requests().View(&d.a.st, 120, 30))
-	if !strings.Contains(shown, `The run refused the answer: "fast" is not open to you`) || !strings.Contains(shown, "Pick one") {
+	if !strings.Contains(shown, `The run refused the answer: "fast" is not open to you`) || strings.Count(shown, "is not open to you") != 1 || !strings.Contains(shown, "Pick one") {
 		t.Errorf("the pane shows:\n%s", shown)
 	}
 	if len(d.run.Requests) != 1 {
