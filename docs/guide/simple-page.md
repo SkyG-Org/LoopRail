@@ -1,6 +1,6 @@
 # The simple page
 
-This page covers the simple page that `run --web2`, `status --web2` and `runs resume --web2` serve: its header, the Now strip, the cards, the operator, the Run details card, the open requests and the time line. The `--web` page and how to run either are in [In a browser](running.md#in-a-browser), and the routes of their server in [The `--web` server](web-server.md).
+This page covers the simple page that `run --web2`, `status --web2` and `runs resume --web2` serve: its header, the Now strip, the cards, the operator, the Steps panel, the Run details card, the open requests and the time line. The `--web` page and how to run either are in [In a browser](running.md#in-a-browser), and the routes of their server in [The `--web` server](web-server.md).
 
 ## What it is
 
@@ -14,7 +14,7 @@ The simple page is a preview, for a person who wants to know what the run does n
 - The Now strip, under the header, says the step the run is at, with the counts that exist, as `item 3 of 6`, `round 2` or `sent back once`, and the step's description cut to a line. While one step holds over nine tenths of the run's time, it says `in <step> for <time>` in place of `step n of m`. When no step runs, asks or failed, as between two steps or while a `for_each` list is not known yet, it says `Between steps` and names none.
 - With an [operator](glossary.md#operator), its latest [status update](glossary.md#status-update) shows under the strip, as [The operator](#the-operator) says, not in it.
 - The strip also holds the run's icon, the time line, Pause and Stop, which asks first and kills as Kill does, and a bar with a segment per step of the run, a cell per item of a `for_each` step whose list is known. A list not known yet is hatched, and says the step that sets it.
-- Below, at most three cards: the run's steps, the items of the outermost `for_each` step the run is in, and the steps of the run the focus is in, with the way down to it. The focus is a step that asks you, else a failure that asks, else the step running longest. A tile pins its item, and `auto` releases it.
+- Below, at most three cards: the run's steps, the items of the outermost `for_each` step the run is in, and the steps of the run the focus is in, with the way down to it. The focus is a step that asks you, else a failure that asks, else the step running longest. Every stop and every item is a link that pins it and opens its [Steps panel](#the-steps-panel), and `auto` releases it.
 - The open request the focus has, or the first, shows with its buttons or fields, and a pager through the others. Each is answered through the reply route, as on the `--web` page. See … on the Line opens the `--web` page at that step, as `expert?node=<loop path>`.
 - Red marks only a failure that asks a person. A gate that sends the run back is amber, `sent back n times`, with `(max m)` only when `run --web2` loaded the looprail file.
 
@@ -39,6 +39,21 @@ The sheet's parts come in this order, and a part with nothing to show is left ou
 | Time left | The operator's estimate, its confidence and what it rests on. Beside it, the page's own estimate from [the time line](#the-time-line), or `unknown` and why. |
 | Worries | What worries the operator, one per line. |
 | Ask the operator | `What is happening?`, `How long left?`, `Why is this slow?` and a box, each posted as [the operator's `ask` reply](web-server.md#the-operators-replies-and-content). The answer shows under it, marked as the operator's, and Stop stops the turn while it answers. A failed operator is asked nothing. |
+
+## The Steps panel
+
+Pressing a stop pins it: a step that runs, passed, failed, was skipped or has not started, an item of a `for_each` step, a ghost item whose event has not come, or a looprail step that has not run. The address becomes `?pin=<loop path>`, the step's full loop path with the loop of each looprail step above it, as `code@1[0]/implement@1[0]/tests`, so a reload or a shared link opens the same pin.
+
+- While a stop is pinned, the page no longer follows what runs now. The pressed stop is marked current, and the Now strip names it with how it went: what it does while it runs, else `Passed in 4 min 12 s`, `Failed: <error>`, `Skipped` or `Not started`. A pinned item of a looprail step says `Nothing runs in this item now` while nothing does.
+- The panel's Close and the card's `auto` unpin it, close the panel, and the page follows the run again. An open question still shows, with the count in the header, while a stop is pinned.
+- A pin that names no stop shows the page unpinned.
+- A step that has not started shows only what its looprail file says: its kind, description, `needs`, `takes`, `for_each` and `on_fail`.
+- A step that ran also shows In this run: its state, when it started and finished, how long it took, its loops and attempts, its error, its outcome, its output cut and its outputs. A running step adds the last lines it wrote. A failed step that asks shows its Retry, Skip and Stop, and the action area points to them.
+- A shell or shell-gate step, the only kinds that write an `output.log`, has Show log, which reads the whole of it; one whose run names none, as one of a session before a resume, says `no log for this step`, and an empty one says it is empty.
+- A looprail step shows its steps as a rail, each with how it went, or what it does and what it needs when it has not started. Pressing one moves the pin to it. A looprail step that has not run shows its steps as its file has them, not pressable yet.
+- A `for_each` step lists its items, each pressable, with the first 100 shown and Show more for the rest. A list not known yet says the step that sets it.
+- The panel reads as the step's details on the `--web` page, with the same sections and labels. Its output and errors are plain text.
+- With the page's script, a press pins the stop with no reload, the focus goes to the panel's heading, and Close gives it back to the stop. As a live change draws the panel again, the focus and the scroll inside it stay where they were.
 
 ## Run details
 

@@ -4,12 +4,17 @@
 // the reply route, and keeps the theme. The header's path chips copy their
 // paths as looprail.chips says. The Run details card, its Show all and its
 // reveals stay open or closed as a person left them while their part is
-// swapped. The operator's control opens its briefing sheet, whose badge
-// counts the updates new to this browser, and whose Ask puts a question to
-// the operator and shows its answer. It never builds the page from the
-// run's events.
+// swapped, and the focus and the scroll inside a part stay where they
+// were. A press on a stop pins it in the page, with no reload: the
+// address takes its pin, the view stream follows the new address, and the
+// focus moves to the Steps panel's heading once it is drawn, or back to
+// the stop once the panel closes. Show log reads a step's whole output.log
+// through the content route, as looprail.content names it. The operator's
+// control opens its briefing sheet, whose badge counts the updates new to
+// this browser, and whose Ask puts a question to the operator and shows
+// its answer. It never builds the page from the run's events.
 
-type PartName = 'head' | 'now' | 'op' | 'sheet' | 'ask' | 'time' | 'stack' | 'details' | 'end';
+type PartName = 'head' | 'now' | 'op' | 'sheet' | 'ask' | 'time' | 'stack' | 'detail' | 'details' | 'end';
 
 // Update is one change of the page, as web2.Update sends it.
 interface Update {
@@ -48,6 +53,14 @@ let needs = -1;
 // opened is whether each <details data-keep> a person opened or closed is
 // open, by its data-keep: the server draws them closed.
 const opened: Record<string, boolean> = {};
+// stream is the view stream the page follows, and focusTo where the focus
+// goes once the next change is drawn: the Steps panel's heading, or the
+// stop of a loop path.
+let stream: EventSource | null = null;
+let focusTo: { panel: true } | { loop: string } | null = null;
+// logs holds each output.log a person read, by step and item, as its text
+// or as null when there is none, so a redrawn panel shows it again.
+const logs = new Map<string, string | null>();
 
 // keepOpen opens or closes each <details data-keep> in el as a person left
 // it.
@@ -99,6 +112,70 @@ function answering(el: HTMLElement): boolean {
   return el.querySelector('form[data-dirty]') !== null;
 }
 
+// Mark finds an element again in its part drawn anew: the elements the
+// selector sel matches in the part, and which of them it is.
+interface Mark {
+  sel: string;
+  i: number;
+}
+
+// attr is a selector's test that attribute name is value.
+function attr(name: string, value: string): string {
+  return '[' + name + '="' + CSS.escape(value) + '"]';
+}
+
+// markOf is the mark of el in root: by what names it, its id, its chip,
+// its log button, its link or its reveal, else by its tag and first class.
+function markOf(el: HTMLElement, root: HTMLElement): Mark {
+  const tag = el.tagName.toLowerCase();
+  const keep = el.parentElement instanceof HTMLDetailsElement ? el.parentElement.dataset.keep : undefined;
+  let sel = tag + (el.classList.length > 0 ? '.' + CSS.escape(el.classList[0]) : '');
+  if (el.id) sel = tag + attr('id', el.id);
+  else if (el.dataset.chip) sel = tag + attr('data-chip', el.dataset.chip);
+  else if (el.dataset.log !== undefined) sel = tag + '[data-log]' + attr('data-step', el.dataset.step ?? '') + attr('data-item', el.dataset.item ?? '');
+  else if (el instanceof HTMLAnchorElement && el.getAttribute('href')) sel = tag + attr('href', el.getAttribute('href') ?? '');
+  else if (tag === 'summary' && keep) sel = 'details' + attr('data-keep', keep) + ' > summary';
+  return { sel, i: Array.from(root.querySelectorAll(sel)).indexOf(el) };
+}
+
+function found(root: HTMLElement, m: Mark): HTMLElement | null {
+  const el = root.querySelectorAll(m.sel)[m.i];
+  return el instanceof HTMLElement ? el : null;
+}
+
+// scrollers are the boxes of a part that scroll on their own.
+const scrollers = '.steps, .lv-feed, .lv-block, .hrail, .tablewrap, .dmore pre';
+
+// Kept is where a person was in a part: the element with the focus, and
+// how far each box was scrolled, and whether a feed was at its end.
+interface Kept {
+  focus: Mark | null;
+  scrolls: { at: Mark; top: number; left: number; end: boolean }[];
+}
+
+function keepPlace(el: HTMLElement): Kept {
+  const a = document.activeElement;
+  const focus = a instanceof HTMLElement && a !== el && el.contains(a) ? markOf(a, el) : null;
+  const scrolls: Kept['scrolls'] = [];
+  el.querySelectorAll<HTMLElement>(scrollers).forEach((s) => {
+    const end = s.scrollHeight > s.clientHeight && s.scrollTop + s.clientHeight >= s.scrollHeight - 2;
+    if (s.scrollTop > 0 || s.scrollLeft > 0) scrolls.push({ at: markOf(s, el), top: s.scrollTop, left: s.scrollLeft, end: end && s.matches('.lv-feed') });
+  });
+  return { focus, scrolls };
+}
+
+// restorePlace puts a person back where they were in a part drawn anew: a
+// feed they read to its end stays at its end as lines come.
+function restorePlace(el: HTMLElement, k: Kept): void {
+  k.scrolls.forEach((s) => {
+    const box = found(el, s.at);
+    if (!box) return;
+    box.scrollTop = s.end ? box.scrollHeight : s.top;
+    box.scrollLeft = s.left;
+  });
+  if (k.focus) found(el, k.focus)?.focus({ preventScroll: true });
+}
+
 function swap(name: PartName, html: string): void {
   const el = part(name);
   // A page drawn before the run had an operator has no place for it.
@@ -118,16 +195,18 @@ function swap(name: PartName, html: string): void {
   }
   delete held[name];
   shown[name] = html;
-  // A chip with the focus keeps it as the header is drawn again.
-  const chip = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement.dataset.chip : undefined;
+  // The focus and the scroll stay where a person left them as the part is
+  // drawn again; the action area draws another request's form in its place.
+  const kept = keepPlace(el);
   // The open sheet keeps the focus as it is drawn again.
   const inSheet = name === 'sheet' && el.contains(document.activeElement);
   el.innerHTML = html;
   keepOpen(el);
-  if (chip) el.querySelector<HTMLElement>('.pathchip[data-chip="' + CSS.escape(chip) + '"]')?.focus();
+  if (name === 'detail') showLogs(el);
+  if (name !== 'ask') restorePlace(el, kept);
   if (name === 'sheet') {
     drawAnswer();
-    if (inSheet) el.querySelector<HTMLElement>('[data-op-close]')?.focus();
+    if (inSheet && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[data-op-close]')?.focus();
   }
   if (name === 'op') fresh();
   // The server leaves a running clock's time out of a part: write it now.
@@ -143,6 +222,85 @@ function apply(u: Update): void {
   else delete document.body.dataset.end;
   if (needs >= 0 && u.needs > needs) announce('Needs you' + (u.asking ? ': ' + u.asking : ''));
   needs = u.needs;
+  moveFocus();
+}
+
+// moveFocus moves the focus where a press on a stop, or on Close, asked
+// it to go, once the page draws it.
+function moveFocus(): void {
+  const to = focusTo;
+  if (!to) return;
+  if ('panel' in to) {
+    const h = document.querySelector<HTMLElement>('#steps-h');
+    if (!h) return;
+    focusTo = null;
+    h.focus();
+    announce('Steps of ' + (document.querySelector('#steps .ttl')?.textContent ?? '') + ' open');
+    return;
+  }
+  focusTo = null;
+  const stop = Array.from(document.querySelectorAll<HTMLElement>('[data-part="stack"] [data-loop]')).find((e) => e.dataset.loop === to.loop);
+  stop?.focus();
+  announce('Steps closed');
+}
+
+// pin follows the address of a link that pins a stop or unpins it,
+// without a reload; false when the page cannot change its address, and
+// the link is followed as it is.
+function pin(a: HTMLAnchorElement): boolean {
+  const before = new URLSearchParams(location.search).get('pin') ?? '';
+  try {
+    // A pin link changes the page's query alone: ./ is the page itself.
+    history.pushState(null, '', location.pathname + new URL(a.href).search);
+  } catch {
+    return false;
+  }
+  focusTo = a.dataset.unpin !== undefined ? { loop: before } : { panel: true };
+  follow();
+  return true;
+}
+
+function logKey(b: HTMLElement): string {
+  return (b.dataset.step ?? '') + '|' + (b.dataset.item ?? '');
+}
+
+// showLog shows the output.log read for the Show log button b, or that
+// there is none.
+function showLog(b: HTMLElement, text: string | null): void {
+  const pre = b.parentElement?.querySelector<HTMLElement>('[data-log-text]');
+  if (!pre) return;
+  pre.textContent = text === null ? 'no log for this step' : text || 'The output.log is empty.';
+  pre.hidden = false;
+  b.hidden = true;
+}
+
+// showLogs shows again each output.log read in el, as it is redrawn.
+function showLogs(el: HTMLElement): void {
+  el.querySelectorAll<HTMLElement>('[data-log]').forEach((b) => {
+    const k = logKey(b);
+    if (logs.has(k)) showLog(b, logs.get(k) ?? null);
+  });
+}
+
+// readLog reads the output.log the Show log button b names: a log the
+// run names no more, as one of a session before a resume, is none. The
+// route leaves an empty log's output out of its reply, so a reply that
+// reads with no output is an empty log.
+async function readLog(b: HTMLButtonElement): Promise<void> {
+  b.disabled = true;
+  b.textContent = 'Reading the log…';
+  let text: string | null = null;
+  try {
+    const res = await fetch(looprail.content.output(b.dataset.step ?? '', b.dataset.item));
+    const body = (await res.json()) as { output?: string };
+    text = res.ok ? (typeof body.output === 'string' ? body.output : '') : null;
+  } catch {
+    text = null;
+  }
+  logs.set(logKey(b), text);
+  // The panel may have been drawn again while the log was read.
+  const now = Array.from(document.querySelectorAll<HTMLElement>('[data-log]')).find((e) => logKey(e) === logKey(b));
+  if (now) showLog(now, text);
 }
 
 function announce(text: string): void {
@@ -170,9 +328,13 @@ function tick(): void {
   });
 }
 
+// follow follows the view stream of the page's address, in place of the
+// one it followed.
 function follow(): void {
   const conn = document.querySelector<HTMLElement>('[data-conn]');
+  stream?.close();
   const src = new EventSource('view' + location.search);
+  stream = src;
   src.onopen = () => {
     if (conn) conn.hidden = true;
   };
@@ -430,7 +592,12 @@ function start(): void {
     if (t?.closest('[data-op-close]')) document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.close();
     const stop = t?.closest<HTMLElement>('[data-op-stop]');
     if (stop) void stopTurn(stop.dataset.opStop ?? '');
+    const log = t?.closest<HTMLButtonElement>('button[data-log]');
+    if (log) void readLog(log);
+    const a = t?.closest<HTMLAnchorElement>('a[data-pin]');
+    if (a && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && pin(a)) e.preventDefault();
   });
+  window.addEventListener('popstate', () => follow());
   const dialog = document.querySelector<HTMLDialogElement>('[data-stop-dialog]');
   dialog?.addEventListener('close', () => {
     if (dialog.returnValue === 'kill') void control('kill');

@@ -1,13 +1,13 @@
 // Package web2 draws the simple page of a run, which run --web2 and status
 // --web2 serve: a Now strip, a progress bar, a stack of at most three
 // cards (the run, the items of its outermost for_each step, and the frame
-// the run is at now) and the open requests, and, when the run has an
-// operator, one control under the strip that opens the operator's briefing
-// sheet, for a person who wants to know what is happening and how long it
-// will take. The server renders the whole page from the run's model, and
-// each change as the HTML of the parts it changed, which the page's script
-// only swaps in. Its script is TypeScript, in ../ts/simple/, compiled to
-// assets/gen/.
+// the run is at now), the Steps panel of the stop a person pinned and the
+// open requests, and, when the run has an operator, one control under the
+// strip that opens the operator's briefing sheet, for a person who wants to
+// know what is happening and how long it will take. The server renders the
+// whole page from the run's model, and each change as the HTML of the
+// parts it changed, which the page's script only swaps in. Its script is
+// TypeScript, in ../ts/simple/, compiled to assets/gen/.
 //
 // What the page reads, from the --std events through front/model, and
 // nothing else:
@@ -16,7 +16,9 @@
 //	         for_each, takes[].{step, output}, on_fail}
 //	step     step, loop_path, item, label, status, loops, accepted, outcome,
 //	         started_at, finished_at, outputs.<name> (the list a for_each
-//	         step takes), with its earlier runs as the model keeps them
+//	         step takes), with its earlier runs as the model keeps them;
+//	         and for the Steps panel of a pinned step or item, error,
+//	         output, outputs, model and output_log (whether it names one)
 //	question id, step, item, ask, choices, failure.{summary, error, output},
 //	         about, source, kind, options, schema, default, proposal,
 //	         attachments (counted only)
@@ -47,13 +49,17 @@
 // server knows when it loaded the looprail file, not in any event: a
 // gate's max_loops (Input.Caps), shown only when present. What the server
 // knows of the run beside its events: the folder it started in, which the
-// header's paths are relative to, and a title set or cleared once it ended
-// (Input.Root, Input.Title). When each status update of the operator came,
-// which the page saw (Waits): the sheet shows the time of each.
+// header's paths are relative to, a title set or cleared once it ended
+// (Input.Root, Input.Title), and for a page with a stop pinned the last
+// lines each step wrote, from its logs (Input.Lines). The page's script
+// reads a step's whole output.log on Show log, through the content route.
+// When each status update of the operator came, which the page saw
+// (Waits): the sheet shows the time of each.
 //
-// Not used anywhere: timeout, item start times, step titles, phases, the
-// content of any step's outputs but a for_each list, the consequences of a
-// skip, the reasons of a send-back, which step waits for a slot. The
+// Not used anywhere: timeout, step titles, phases, the content of any
+// step's outputs but a for_each list and the Steps panel's, the
+// consequences of a skip, the reasons of a send-back, which step waits for
+// a slot. The
 // rendering holds no looprail's or step's name: everything it shows comes
 // from the design and the events.
 package web2
@@ -82,7 +88,7 @@ var assets embed.FS
 
 // scripts are the compiled scripts the page carries, in order, under
 // assets/gen/.
-var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/live-chips.js", "simple/operator.js", "simple/page.js"}
+var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/content.js", "common/live-chips.js", "simple/operator.js", "simple/page.js"}
 
 func read(name string) string {
 	b, err := assets.ReadFile("assets/" + name)
@@ -103,7 +109,7 @@ func pageScript() string {
 var (
 	pageCSS = template.CSS(read("page.css"))
 	pageJS  = template.JS(pageScript())
-	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"clip": clip, "plain": plain, "md": md, "mdInline": mdInline}).Parse(read("page.html.tmpl")))
+	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"clip": clip, "plain": plain, "md": md, "mdInline": mdInline, "tag": lineTag}).Parse(read("page.html.tmpl")))
 )
 
 // doc is what the page's template draws.
@@ -123,7 +129,7 @@ func Page(v View) ([]byte, error) {
 
 // Parts are the parts of the page a change redraws, by the data-part that
 // holds each.
-var Parts = []string{"head", "now", "op", "sheet", "ask", "time", "stack", "details", "end"}
+var Parts = []string{"head", "now", "op", "sheet", "ask", "time", "stack", "detail", "details", "end"}
 
 // Update is one change of the page, as the server sends it to the page's
 // script: the HTML of each part, and what the page shows beside them.

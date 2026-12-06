@@ -26,9 +26,13 @@ type Input struct {
 	// Caps are the max_loops of the gates, by the design's step name, when
 	// the server loaded the looprail file; nil when it did not.
 	Caps map[string]int
-	// Pin is the loop path of the item a person pinned, and Ask the id of
-	// the question they turned to; each empty when none.
+	// Pin is the loop path of the step or item a person pinned, and Ask the
+	// id of the question they turned to; each empty when none.
 	Pin, Ask string
+	// Lines are the last lines each step wrote in its run now, by its name
+	// in the events, as the server read them from its logs; nil when it
+	// read none. The Steps panel shows those of a running step.
+	Lines map[string][]Line
 	// Over says the page stopped following the run: Exit says how it ended,
 	// nil when it stopped without an end, and Left why.
 	Over bool
@@ -66,7 +70,10 @@ type View struct {
 	Summary          *Summary
 	// Details is the Run details card and the header's input chips, nil
 	// when the run has neither inputs nor state.
-	Details  *Details
+	Details *Details
+	// Steps is the Steps panel of the stop a person pinned, nil while none
+	// is.
+	Steps    *StepDetail
 	Controls Controls
 	// Operator is the run's operator, nil when the run has none.
 	Operator *Presence
@@ -108,9 +115,11 @@ type Seg struct {
 	Cells        []Cell
 }
 
-// Cell is one item, or one step, as a small block.
+// Cell is one item, or one step, as a small block. Href pins it, and
+// Current says it is the item pinned.
 type Cell struct {
 	Class, Title, Href string
+	Current            bool
 }
 
 // Arc is a gate's way back over a rail or the bar, from the step it sends
@@ -128,7 +137,8 @@ type Layer struct {
 	Class                     string
 	Rail                      *Rail
 	Tiles                     *Tiles
-	// Auto is the address that releases a pin, shown on the items card.
+	// Auto is the address that releases a pin, shown on the items card, or on
+	// the run card when there is none.
 	Auto string
 }
 
@@ -140,12 +150,15 @@ type Rail struct {
 	Notes []string
 }
 
-// Stop is one step on a rail.
+// Stop is one step on a rail. Href pins it and opens its steps, empty
+// for a step of a looprail step that has not run; Loop names it, Words
+// says its state, and Current says it is the stop pinned.
 type Stop struct {
 	Class, In, Out, Label, Title, Extra string
+	Href, Loop, Words                   string
 	Shape                               template.HTML
 	Cells                               []Cell
-	Hatch                               bool
+	Hatch, Current                      bool
 }
 
 // Tiles are the items of a for_each step: a tile each up to twelve, else
@@ -155,11 +168,12 @@ type Tiles struct {
 	Cells []Cell
 }
 
-// Tile is one item.
+// Tile is one item: Href pins it, Loop names it, Selected says the focus
+// goes into it and Current that it is the item pinned.
 type Tile struct {
-	Href, Label, Sub, Back, Class, Title string
-	Dots                                 []Cell
-	Selected                             bool
+	Href, Loop, Label, Sub, Back, Class, Title string
+	Dots                                       []Cell
+	Selected, Current                          bool
 }
 
 // Summary is what the page says once the run ended.
@@ -223,11 +237,16 @@ func Build(in Input) View {
 	v.Bar = b.bar()
 	v.Layers = b.layers()
 	v.Details = b.details()
+	v.Steps = b.steps()
 	if in.Pin != "" && b.focus != nil && b.focus.Pinned {
 		v.Auto = b.href("", in.Ask)
 	}
 	if !in.Over {
 		v.Ask = b.asks()
+	}
+	// One form per request: the Steps panel holds a pinned failed step's.
+	if a, s := v.Ask, v.Steps; a != nil && a.Card != nil && s != nil && s.Card != nil && a.Card.ID == s.Card.ID {
+		a.Card, a.InPanel = nil, true
 	}
 	v.Time = b.timeLine()
 	if b.ended {
@@ -286,6 +305,8 @@ func (b *builder) now1(v *View) Now {
 	case b.blocker() != nil:
 		v.Icon, n.Class = icons.Waiting, "blocked"
 		n.Name, n.Sub = startWords(b.blocker()), "The run starts once you answer."
+	case b.focus != nil && b.focus.Leaf == nil && b.focus.At != nil && (b.focus.At.Item == nil || b.focus.At.Item.Frame == nil):
+		b.pinnedNow(v, &n)
 	case b.loose() != nil && (b.focus == nil || b.focus.Leaf == nil || !progress.Live(b.focus.Leaf.St)):
 		v.Icon, n.Class = icons.Waiting, "blocked"
 		n.Name, n.Verb = "The run", "is asking you"
@@ -535,6 +556,8 @@ func (b *builder) layers() []Layer {
 		sel = f.Leaf
 		if len(f.Chain) > 0 {
 			sel = f.Chain[0].Node
+		} else if sel == nil && f.At != nil {
+			sel = f.At.Node
 		}
 	}
 	out := []Layer{{Level: 1, Head: "Run", Title: b.run.Design.Looprail,
@@ -543,6 +566,10 @@ func (b *builder) layers() []Layer {
 		return out
 	}
 	each := b.snap.EachStep()
+	if f.Pinned && each == nil {
+		// With no items card, the run card carries the "auto" link.
+		out[0].Auto = b.href("", b.Ask)
+	}
 	if each != nil {
 		var on *progress.Item
 		if f.Tiles != nil {
@@ -562,7 +589,11 @@ func (b *builder) layers() []Layer {
 		out = append(out, l)
 	}
 	if len(f.Chain) > 0 {
-		l := Layer{Level: 3, Head: "Now in", Title: crumb(f.Chain), Rail: b.rail(f.Frame, f.Leaf),
+		on := f.Leaf
+		if on == nil && f.At != nil && f.At.Own() == nil {
+			on = f.At.Node
+		}
+		l := Layer{Level: 3, Head: "Now in", Title: crumb(f.Chain), Rail: b.rail(f.Frame, on),
 			Counts: fmt.Sprintf("%d of %d steps passed", progress.PassedCount(f.Frame.Nodes), len(f.Frame.Nodes))}
 		if f.Leaf == nil && !f.Pinned {
 			l.Note = "Nothing runs here now"
@@ -599,6 +630,10 @@ func (b *builder) rail(f *progress.Frame, sel *progress.Node) *Rail {
 		s.Title = n.Name + " · " + stateWords[n.St]
 		if d := firstClause(n.D.Description); d != "" {
 			s.Title += " · " + clip(d, 90)
+		}
+		s.Loop, s.Words, s.Current = n.Loop, stateWords[n.St], b.pinnedOn(n, nil)
+		if !f.Design {
+			s.Href = b.href(n.Loop, b.Ask)
 		}
 		switch {
 		case n.Hatch:
@@ -637,19 +672,15 @@ func (b *builder) tiles(n *progress.Node, on *progress.Item) *Tiles {
 	t := &Tiles{}
 	if len(n.Items) > mostTiles {
 		for _, it := range n.Items {
-			c := Cell{Class: segClass(it.St), Title: it.Label + " · " + stateWords[it.St]}
-			if it.Frame != nil {
-				c.Href = b.href(it.Loop, "")
-			}
-			t.Cells = append(t.Cells, c)
+			t.Cells = append(t.Cells, Cell{Class: segClass(it.St), Title: it.Label + " · " + stateWords[it.St], Href: b.href(it.Loop, b.Ask), Current: b.pinnedOn(n, it)})
 		}
 		return t
 	}
 	for _, it := range n.Items {
-		tile := Tile{Label: tileLabel(it.Label), Class: "st-" + it.St, Title: it.Label + " · " + stateWords[it.St], Selected: it == on}
+		tile := Tile{Label: tileLabel(it.Label), Class: "st-" + it.St, Title: it.Label + " · " + stateWords[it.St], Selected: it == on,
+			Href: b.href(it.Loop, b.Ask), Loop: it.Loop, Current: b.pinnedOn(n, it)}
 		tile.Sub = stateWords[it.St]
 		if it.Frame != nil {
-			tile.Href = b.href(it.Loop, "")
 			for _, x := range it.Frame.Nodes {
 				tile.Dots = append(tile.Dots, Cell{Class: segClass(x.St), Title: x.Name + " · " + stateWords[x.St]})
 				if progress.Live(x.St) {
@@ -675,8 +706,15 @@ func tileLabel(label string) string {
 	return clip(label, 22)
 }
 
-// href is the page's address with the item pin pinned and the question
-// ask turned to.
+// pinnedOn says the stop a person pinned is n, or its item it when it is
+// not nil.
+func (b *builder) pinnedOn(n *progress.Node, it *progress.Item) bool {
+	f := b.focus
+	return f != nil && f.At != nil && f.At.Node == n && f.At.Item == it
+}
+
+// href is the page's address with the stop whose loop path is pin pinned
+// and the question ask turned to.
 func (b *builder) href(pin, ask string) string {
 	q := url.Values{}
 	if pin != "" {

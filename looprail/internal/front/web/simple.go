@@ -32,12 +32,15 @@ func (w *Web) isSimple() bool {
 	return w.simple
 }
 
-// simpleView is the simple page as the run stands now, with the item pin
-// pinned and the question ask turned to.
+// simpleView is the simple page as the run stands now, with the step or
+// item pin pinned and the question ask turned to.
 func (w *Web) simpleView(pin, ask string) web2.View {
 	w.mu.Lock()
 	in := web2.Input{Pin: pin, Ask: ask, Caps: w.caps, Waits: w.waits.Clone(), Over: w.over, Exit: w.exit,
 		Controls: w.view.run.Controls, Version: render.Version, UpdateURL: w.updateURL, Root: w.recorded}
+	if pin != "" {
+		in.Lines = w.simpleLines()
+	}
 	if w.titled != nil {
 		title := *w.titled
 		in.Title = &title
@@ -53,6 +56,29 @@ func (w *Web) simpleView(pin, ask string) web2.View {
 		v = web2.Build(in)
 	})
 	return v
+}
+
+// simpleLines are the last lines each step wrote in the run it is on, as
+// the Steps panel of the simple page shows a running step's: only a page
+// with a stop pinned draws them. w.mu must be held.
+func (w *Web) simpleLines() map[string][]web2.Line {
+	out := map[string][]web2.Line{}
+	for name, ls := range w.live {
+		times, ok := w.times[name]
+		if !ok {
+			continue
+		}
+		recent := ls.runOf(times.now).recent
+		if len(recent) == 0 {
+			continue
+		}
+		lines := make([]web2.Line, len(recent))
+		for i, l := range recent {
+			lines[i] = web2.Line{Item: l.Item, Kind: l.Kind, Text: l.Text}
+		}
+		out[name] = lines
+	}
+	return out
 }
 
 // serveSimple serves the simple page, drawn whole as the run stands now:

@@ -1,0 +1,416 @@
+package web2
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
+)
+
+// stopsOf are the stops of every rail the page draws, the Steps panel's
+// too.
+func stopsOf(v View) []Stop {
+	var out []Stop
+	for _, l := range v.Layers {
+		if l.Rail != nil {
+			out = append(out, l.Rail.Stops...)
+		}
+	}
+	if v.Steps != nil && v.Steps.Rail != nil && !v.Steps.Design {
+		out = append(out, v.Steps.Rail.Stops...)
+	}
+	return out
+}
+
+// Every stop and every item the page draws is a link that pins it: one
+// that passed, failed, was skipped or has not started, a ghost item, and
+// an item that runs no looprail.
+func TestEveryStopIsALink(t *testing.T) {
+	for _, c := range []struct {
+		run string
+		at  stop
+		pin string
+	}{
+		{"single_ticket", atLine(400), ""},
+		{"single_ticket", atLine(400), "code@1[0]/implement@1[0]"},
+		{"wave_tickets", atLine(2000), ""},
+		{"wave_tickets", atLine(2000), "single-ticket@2[0]/code@1[0]/implement@1[0]/checks@1/checks"},
+	} {
+		v := replayRun(t, c.run, c.at).view(Input{Pin: c.pin})
+		stops := stopsOf(v)
+		if len(stops) == 0 {
+			t.Fatalf("%s %q: no stops", c.run, c.pin)
+		}
+		for _, s := range stops {
+			if !strings.HasPrefix(s.Href, "?pin=") || s.Loop == "" {
+				t.Errorf("%s %q: the stop %s (%s) is no link: %q", c.run, c.pin, s.Label, s.Class, s.Href)
+			}
+		}
+		for _, l := range v.Layers {
+			if l.Tiles == nil {
+				continue
+			}
+			for _, tile := range l.Tiles.Tiles {
+				if !strings.HasPrefix(tile.Href, "?pin=") {
+					t.Errorf("%s: the tile %s is no link", c.run, tile.Label)
+				}
+			}
+			for _, cell := range l.Tiles.Cells {
+				if !strings.HasPrefix(cell.Href, "?pin=") {
+					t.Errorf("%s: the cell %s is no link", c.run, cell.Title)
+				}
+			}
+		}
+		if s := v.Steps; s != nil && s.Items != nil {
+			for _, r := range slices.Concat(s.Items.Rows, s.Items.More) {
+				if !strings.HasPrefix(r.Href, "?pin=") {
+					t.Errorf("%s: the item %s is no link", c.run, r.Label)
+				}
+			}
+		}
+	}
+}
+
+// Pressing a stop pins it: the Now strip says how it went, the stop is
+// the current one, the Steps panel shows it, and auto unpins it. A pin
+// that names no stop pins nothing.
+func TestPressingAStopPinsIt(t *testing.T) {
+	r := replayRun(t, "single_ticket", atLine(400))
+	for _, c := range []struct {
+		pin, name, sub, state string
+		check                 func(t *testing.T, v View)
+	}{
+		{"existing", "existing", "Passed in 0 s", progress.Passed, func(t *testing.T, v View) {
+			s := v.Steps
+			if s.Pending || s.Output == "" || len(s.Outputs) != 4 || s.Time == "" || !hasFact(s.Facts, "Started") || !hasFact(s.Facts, "Finished") || !s.NoLog {
+				t.Errorf("a passed step: %+v", s)
+			}
+			if !slices.ContainsFunc(v.Layers[0].Rail.Stops, func(st Stop) bool { return st.Label == "existing" && st.Current }) {
+				t.Error("the pressed stop is not the current one")
+			}
+		}},
+		{"ask-reuse", "ask-reuse", "Skipped", progress.Skipped, nil},
+		{"commit", "commit", "Not started", progress.Pending, func(t *testing.T, v View) {
+			s := v.Steps
+			if !s.Pending || s.Facts != nil || s.Log != nil || s.NoLog || s.Output != "" || !hasFact(s.Config, "needs") || !hasFact(s.Config, "takes") {
+				t.Errorf("a step not started shows more than its design: %+v", s)
+			}
+			if html := part(t, v, "detail"); strings.Contains(html, "In this run") || strings.Contains(html, "lv-outputs") {
+				t.Errorf("a step not started has an in and out section: %s", html)
+			}
+		}},
+		{"code@1[0]/merge", "merge", "Not started", progress.Pending, func(t *testing.T, v View) {
+			s := v.Steps
+			if !s.Design || len(s.Steps) != 7 || s.Rail == nil {
+				t.Fatalf("a looprail step not run: design %v, %d steps", s.Design, len(s.Steps))
+			}
+			for _, st := range s.Rail.Stops {
+				if st.Href != "" {
+					t.Errorf("a step of the design links to %s", st.Href)
+				}
+			}
+			if s.Steps[0].Description == "" || s.Steps[0].Words != "not started" {
+				t.Errorf("a step not started: %+v", s.Steps[0])
+			}
+		}},
+		{"code@1[0]/implement@1[0]/code", "code", "The coder implements the task, or fixes the feedback.", progress.Running, func(t *testing.T, v View) {
+			if !v.Layers[len(v.Layers)-1].Rail.Stops[0].Current || len(v.Steps.Attempts) != 2 {
+				t.Errorf("the running step: %+v", v.Steps)
+			}
+			if v.Steps.NoLog || v.Steps.Log != nil {
+				t.Errorf("an agent step, which writes no output.log, offers one: %v %+v", v.Steps.NoLog, v.Steps.Log)
+			}
+		}},
+	} {
+		t.Run(c.pin, func(t *testing.T) {
+			v := r.view(Input{Pin: c.pin})
+			if v.Steps == nil || v.Auto != "./" {
+				t.Fatalf("no panel, or no auto: %v %q", v.Steps != nil, v.Auto)
+			}
+			if !slices.ContainsFunc(v.Layers, func(l Layer) bool { return l.Auto == "./" }) {
+				t.Error("no card draws the auto link")
+			}
+			if v.Now.Name != c.name || v.Now.Sub != c.sub || v.Steps.State != c.state || v.Steps.Close != "./" {
+				t.Errorf("now %q %q, panel %s; want %q %q, %s", v.Now.Name, v.Now.Sub, v.Steps.State, c.name, c.sub, c.state)
+			}
+			if c.check != nil {
+				c.check(t, v)
+			}
+			page, err := Page(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(page), part(t, v, "detail")) || !strings.Contains(string(page), `aria-current="true"`) {
+				t.Error("the page served on a reload is not the one its update draws")
+			}
+		})
+	}
+	for _, pin := range []string{"no-such-step", "setup@1", "code@1[3]"} {
+		if v := r.view(Input{Pin: pin}); v.Steps != nil || v.Auto != "" || v.Now.Name != "code" {
+			t.Errorf("%s pins %v, auto %q, now %q", pin, v.Steps != nil, v.Auto, v.Now.Name)
+		}
+	}
+}
+
+func hasFact(fs []Fact, name string) bool {
+	return slices.ContainsFunc(fs, func(f Fact) bool { return f.Name == name && f.Value != "" })
+}
+
+func part(t *testing.T, v View, name string) string {
+	t.Helper()
+	u, err := UpdateOf(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Parts[name]
+}
+
+// A failed step that asks shows its error, escaped, and the card that
+// asks what to do; a question that comes while a person is pinned on a
+// finished step still shows, and counts.
+func TestAPinnedPageStillAsks(t *testing.T) {
+	failed := replayEdited(t, "single_ticket", atLine(30), func(n int, v any) []any {
+		if n != 30 {
+			return []any{v}
+		}
+		s := *v.(*events.Step)
+		s.Status, s.Error = "failed", "exit 1: <script>alert(1)</script>"
+		return []any{&s, &events.Question{Event: "question", ID: "q9", Step: "existing", Ask: "Step existing failed.",
+			Choices: []string{"retry", "skip", "stop"}, Failure: &events.Failure{Error: s.Error}}}
+	})
+	v := failed.view(Input{Pin: "existing"})
+	if v.Steps == nil || v.Steps.Card == nil || v.Steps.Card.ID != "q9" || !strings.HasPrefix(v.Steps.Error, "exit 1") || v.Steps.State != progress.Failed {
+		t.Fatalf("the failed step: %+v", v.Steps)
+	}
+	html := part(t, v, "detail")
+	if strings.Contains(html, "<script>") || !strings.Contains(html, "exit 1: &lt;script&gt;") || !strings.Contains(html, `value="retry"`) {
+		t.Errorf("the failure is not escaped, or has no card: %s", html)
+	}
+	if v.Ask == nil || v.Ask.Card != nil || !v.Ask.InPanel || strings.Contains(part(t, v, "ask"), "data-reply-form") {
+		t.Errorf("the action area draws the panel's card a second time: %+v", v.Ask)
+	}
+
+	asked := replayEdited(t, "single_ticket", atLine(400), func(n int, v any) []any {
+		if n != 400 {
+			return []any{v}
+		}
+		return []any{v, &events.Question{Event: "question", ID: "q8", Step: "code[0]/implement[0]/code", Ask: "Which way?", Source: events.SourceAgent, Kind: "text"}}
+	})
+	v = asked.view(Input{Pin: "setup"})
+	if v.Steps == nil || v.Steps.Name != "setup" || v.Now.Name != "setup" {
+		t.Errorf("the question moved the pin: %+v %q", v.Steps, v.Now.Name)
+	}
+	if v.Ask == nil || v.Ask.Card.ID != "q8" || v.Needs != 1 {
+		t.Errorf("a pinned page hides the question: %+v, %d", v.Ask, v.Needs)
+	}
+}
+
+// A running step shows the last lines it wrote, as the server read them.
+func TestARunningStepShowsItsLastLines(t *testing.T) {
+	r := replayRun(t, "single_ticket", atLine(400))
+	var lines []Line
+	for i := range 30 {
+		lines = append(lines, Line{Kind: "output", Text: "line " + string(rune('a'+i%26))})
+	}
+	lines = append(lines, Line{Kind: "tool", Text: "call: <b>read</b>"})
+	v := r.view(Input{Pin: "code@1[0]/implement@1[0]/code", Lines: map[string][]Line{"code[0]/implement[0]/code": lines}})
+	if got := v.Steps.Lines; len(got) != mostLines || got[len(got)-1].Kind != "tool" {
+		t.Fatalf("lines %+v", got)
+	}
+	if html := part(t, v, "detail"); !strings.Contains(html, `<span class="lv-tag">tool</span><span>call: &lt;b&gt;read&lt;/b&gt;</span>`) {
+		t.Errorf("the lines are not drawn, escaped: %s", html)
+	}
+}
+
+// The items of a for_each step are pressable whether or not they run a
+// looprail: a ghost item, an item that ran a shell step, an item of a
+// looprail step whose run has not started, and a step whose loop path
+// holds the loop of each looprail step above it. A list not known yet
+// says which step sets it.
+func TestTheItemsOfAForEach(t *testing.T) {
+	r := replayRun(t, "wave_tickets", atLine(2000))
+	const checks = "single-ticket@2[0]/code@1[0]/implement@1[0]/checks@1/checks"
+	v := r.view(Input{Pin: checks})
+	if v.Steps == nil || v.Now.Name != "checks" || v.Steps.Items == nil || len(v.Steps.Items.Rows) != 22 || v.Steps.Items.Head != "Items · 22" {
+		t.Fatalf("the for_each step: %+v", v.Steps)
+	}
+	ghost := r.view(Input{Pin: checks + "@1[17]"})
+	if s := ghost.Steps; s == nil || s.State != progress.Open || !s.Pending || !strings.Contains(s.Ran, `"web"`) || ghost.Now.Sub != "Not finished" {
+		t.Errorf("the ghost item: %+v %q", s, ghost.Now.Sub)
+	}
+	shell := r.view(Input{Pin: checks + "@1[0]"})
+	if s := shell.Steps; s == nil || s.State != progress.Passed || s.Pending || s.Name != "checks · conflicts" || !s.NoLog {
+		t.Errorf("an item that runs no looprail: %+v", s)
+	}
+	if shell.Steps != nil && shell.Steps.Items != nil {
+		t.Errorf("an item lists items: %+v", shell.Steps.Items)
+	}
+	docs := r.view(Input{Pin: "single-ticket@2[0]/docs@1[0]"})
+	if s := docs.Steps; s == nil || !s.Design || len(s.Steps) == 0 || docs.Now.Sub != "Not started" {
+		t.Errorf("an item whose run has not started: %+v", s)
+	}
+	hatch := r.view(Input{Pin: "single-ticket@2[0]/code@1[0]/review-round"})
+	if s := hatch.Steps; s == nil || s.Items == nil || s.Items.Hatch != "list set by an earlier step" || len(s.Items.Rows) != 0 {
+		t.Errorf("a list not known yet: %+v", s.Items)
+	}
+	// An item pinned before this page drew panels still pins it.
+	item := replayRun(t, "wave_tickets", atQuestion("q1")).view(Input{Pin: "single-ticket@1[0]"})
+	if s := item.Steps; s == nil || !strings.HasPrefix(s.Name, "single-ticket · ") || s.Rail == nil || s.Design || item.Auto == "" {
+		t.Errorf("a pinned item: %+v", s)
+	}
+}
+
+// A for_each step of many items lists the first and folds the rest away.
+func TestABigListIsCut(t *testing.T) {
+	var xs []any
+	for i := range mostItems + 20 {
+		xs = append(xs, i)
+	}
+	design := &events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "fan", Kind: "shell", ForEach: "{{ inputs.xs }}"}}}
+	run, waits := runOf(design, &events.Run{Event: "run", State: events.RunRunning, Inputs: map[string]map[string]any{"": {"xs": xs}}})
+	v := Build(Input{Run: run, Waits: waits, Now: time.Now(), Pin: "fan"})
+	if s := v.Steps; s == nil || len(s.Items.Rows) != mostItems || len(s.Items.More) != 20 || s.Items.Head != "Items · 120" {
+		t.Fatalf("the big list: %+v", v.Steps)
+	}
+	if html := part(t, v, "detail"); !strings.Contains(html, "Show 20 more") {
+		t.Error("the rest is not folded away")
+	}
+}
+
+// Each item of a for_each step keeps its attempts open or closed apart
+// from the others: their keys hold the item's loop path.
+func TestTheAttemptsOfAnItemAreItsOwn(t *testing.T) {
+	design := &events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "fan", Kind: "shell", ForEach: "{{ inputs.xs }}"}}}
+	at := func(m int) *time.Time { t := time.Date(2026, 12, 6, 10, m, 0, 0, time.UTC); return &t }
+	evs := []any{&events.Run{Event: "run", State: events.RunRunning, Inputs: map[string]map[string]any{"": {"xs": []any{"a", "b"}}}},
+		&events.Step{Event: "step", Step: "fan", Status: "running", Loops: 1, Started: at(0)}}
+	for i := range 2 {
+		evs = append(evs,
+			&events.Step{Event: "step", Step: "fan", Item: &i, Status: "running", Started: at(1)},
+			&events.Step{Event: "step", Step: "fan", Item: &i, Status: "failed", Started: at(1), Finished: at(2), Error: "exit 1"},
+			&events.Step{Event: "step", Step: "fan", Item: &i, Status: "running", Started: at(3)})
+	}
+	run, waits := runOf(design, evs...)
+	keys := map[string]bool{}
+	for _, pin := range []string{"fan@1[0]", "fan@1[1]"} {
+		s := Build(Input{Run: run, Waits: waits, Now: *at(4), Pin: pin}).Steps
+		if s == nil || len(s.Attempts) != 2 {
+			t.Fatalf("%s: %+v", pin, s)
+		}
+		for _, a := range s.Attempts {
+			if !strings.Contains(a.Keep, pin) || keys[a.Keep] {
+				t.Errorf("%s: the key %q is not the item's own", pin, a.Keep)
+			}
+			keys[a.Keep] = true
+		}
+	}
+}
+
+// A run continued from its checkpoint names no output.log of the steps
+// its earlier session ran: their panels say so, and those of the steps
+// after it read their log on Show log.
+func TestAResumedRunsEarlierLogIsMissing(t *testing.T) {
+	r := replayEdited(t, "single_ticket", atLine(400), func(n int, v any) []any {
+		switch s, ok := v.(*events.Step); {
+		case n == 52:
+			return []any{v, &events.Run{Event: "run", State: events.RunStarting}, &events.Run{Event: "run", State: events.RunRunning, Controls: true}}
+		case ok && n > 52 && s.Status != "pending":
+			c := *s
+			c.OutputLog = "logs/0002/" + s.Step + "/output.log"
+			return []any{&c}
+		}
+		return []any{v}
+	})
+	if s := r.view(Input{Pin: "setup"}).Steps; s == nil || !s.NoLog || s.Log != nil {
+		t.Errorf("a step of the earlier session: %+v", s)
+	}
+	v := r.view(Input{Pin: "code@1[0]/round"})
+	if s := v.Steps; s == nil || s.NoLog || s.Log == nil || s.Log.Step != "code[0]/round" {
+		t.Fatalf("a step after the resume: %+v", s)
+	}
+	if html := part(t, v, "detail"); !strings.Contains(html, `data-log data-step="code[0]/round"`) {
+		t.Errorf("no Show log: %s", html)
+	}
+}
+
+// In the page, a press on a stop pins it with no reload: the view stream
+// follows the new address and the focus moves to the Steps panel's
+// heading; Show log reads the log, and says when there is none; Close
+// gives the focus back to the stop.
+func TestPressingAStopInThePage(t *testing.T) {
+	browsertest.Chromium(t)
+	r := replayRun(t, "single_ticket", atLine(400))
+	page, err := Page(r.view(Input{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned := r.view(Input{Pin: "setup"})
+	pinned.Steps.NoLog, pinned.Steps.Log = false, &LogRef{Step: "setup"}
+	u, err := UpdateOf(pinned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed, err := UpdateOf(r.view(Input{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := json.Marshal(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shut, err := json.Marshal(closed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := `<script>window.streams = [];
+window.EventSource = class { constructor(u) { this.url = u; window.streams.push(this); } close() { this.closed = true; } };
+window.fetches = [];
+window.fetch = function (u) { window.fetches.push(u); return Promise.resolve({ ok: false, json: function () { return Promise.resolve({ error: 'the run names no output.log of setup' }); } }); };
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
+  var fail = function (why) { document.body.dataset.failure = why; };
+  var stop = document.querySelector('a.hlink[data-loop="setup"]');
+  if (!stop || !stop.getAttribute('aria-label').startsWith('setup, passed: pin and open its steps')) return fail('no link on the stop');
+  if (document.querySelector('#steps')) return fail('a panel before any press');
+  stop.focus();
+  stop.click();
+  await wait(50);
+  if (!location.search.includes('pin=setup')) return fail('the address is ' + location.search);
+  if (window.streams.length !== 2 || !window.streams[0].closed || window.streams[1].url !== 'view?pin=setup') return fail('the stream follows ' + window.streams.map(function (s) { return s.url; }));
+  window.streams[1].onmessage({ data: JSON.stringify(` + string(open) + `) });
+  await wait(50);
+  if (!document.activeElement || document.activeElement.id !== 'steps-h') return fail('the focus is on ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 80)));
+  if (document.querySelector('[data-live]').textContent !== 'Steps of setup open') return fail('a screen reader hears ' + document.querySelector('[data-live]').textContent);
+  if (!document.querySelector('a.hlink[data-loop="setup"][aria-current="true"]')) return fail('the pressed stop is not current');
+  document.querySelector('button[data-log]').click();
+  await wait(50);
+  if (window.fetches.join() !== 'content?of=output&step=setup') return fail('fetched ' + window.fetches.join());
+  var log = document.querySelector('[data-log-text]');
+  if (log.hidden || log.textContent !== 'no log for this step') return fail('the log says ' + log.textContent);
+  window.streams[1].onmessage({ data: JSON.stringify(` + string(open) + `).replace("lv-meta", "lv-meta ") });
+  await wait(50);
+  if (document.querySelector('[data-log-text]').textContent !== 'no log for this step') return fail('the log went as the panel was drawn again');
+  if (document.documentElement.scrollWidth > innerWidth) return fail('the page is ' + document.documentElement.scrollWidth + 'px wide');
+  document.querySelector('#steps a[data-unpin]').click();
+  await wait(50);
+  if (location.search.includes('pin=') || window.streams[2].url !== 'view') return fail('Close left the pin: ' + location.search);
+  window.streams[2].onmessage({ data: JSON.stringify(` + string(shut) + `) });
+  await wait(50);
+  if (document.querySelector('#steps')) return fail('the panel stayed');
+  if (!document.activeElement || document.activeElement.dataset.loop !== 'setup') return fail('the focus did not go back to the stop');
+  document.body.dataset.test = 'passed';
+}, 0); });</script>`
+	dir := t.TempDir()
+	file := filepath.Join(dir, "page.html")
+	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+probe, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	browsertest.Browse(t, 4*time.Second, "390,844", "file://"+file)
+}

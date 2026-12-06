@@ -30,6 +30,9 @@ type Ask struct {
 	N, Index    int
 	Prev, Next  string
 	FocusedNote string
+	// InPanel says the Steps panel shows the request's card, so the action
+	// area points there in place of drawing a second form for it.
+	InPanel bool
 }
 
 // Card is one open request, and the form that answers it.

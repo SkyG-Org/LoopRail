@@ -17,7 +17,8 @@ type Options struct {
 	// Caps are the max_loops of the gates, by the design's step name; nil
 	// when they are not known.
 	Caps map[string]int
-	// Pin is the loop path of the item the focus keeps to; empty for none.
+	// Pin is the loop path of the step or item the focus keeps to; empty
+	// for none.
 	Pin string
 	// Ended says the run ended, though the model holds no exit.
 	Ended bool
