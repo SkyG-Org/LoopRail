@@ -30,6 +30,7 @@
 <div data-part="ask">{{ template "ask" . }}</div>
 <div data-part="time">{{ template "time" . }}</div>
 <div data-part="stack">{{ template "stack" . }}</div>
+<div data-part="detail">{{ template "detail" . }}</div>
 <div data-part="details">{{ template "details" . }}</div>
 <div data-part="end">{{ template "end" . }}</div>
 </div>
@@ -89,18 +90,8 @@
 {{- define "ask" }}{{ with .Ask }}
 <section class="action" id="ask" aria-labelledby="ask-h">
 <div class="pagerow"><h2 id="ask-h">Needs you</h2>{{ if gt .N 1 }}<nav class="pager" aria-label="Open questions">{{ with .Prev }}<a href="{{ . }}">‹ previous</a>{{ end }}<span>{{ .Index }} of {{ .N }}</span>{{ with .Next }}<a href="{{ . }}">next ›</a>{{ end }}</nav>{{ end }}</div>
-{{ with .Card }}<form class="qc{{ if .Fail }} fail{{ end }}" data-reply-form data-id="{{ .ID }}" data-shape="{{ .Shape }}" data-kind="{{ .Kind }}" aria-label="Answer">
-<p class="qpath">{{ .Where }}{{ with .Since }} · waiting {{ template "clock" . }}{{ end }}</p>
-{{ with .Failure }}{{ with .Summary }}<div class="qtxt md">{{ md . }}</div>{{ end }}<p class="qcons">{{ .Error }}</p>{{ with .Output }}<details class="qcons"><summary>Output of the failed command</summary><pre>{{ . }}</pre></details>{{ end }}{{ end }}
-{{ with .Ask }}{{ $p := plain . }}{{ if gt (len $p) 420 }}<details class="qtxt"><summary>{{ clip $p 400 }}</summary><div class="long md">{{ md . }}</div></details>{{ else }}<div class="qtxt long md">{{ md . }}</div>{{ end }}{{ end }}
-{{ with .Proposal }}<p class="qcons">The operator proposes: {{ mdInline . }}</p>{{ end }}
-{{ range .Fields }}<label class="fld"><span class="fl">{{ .Label }}{{ if .Required }} <span aria-hidden="true">*</span>{{ end }}</span>{{ if .Choices }}<select name="{{ .Name }}"{{ if .Required }} required{{ end }}>{{ $v := .Value }}{{ if not .Required }}<option value=""></option>{{ end }}{{ range .Choices }}<option{{ if eq . $v }} selected{{ end }}>{{ . }}</option>{{ end }}</select>{{ else if .Long }}<textarea name="{{ .Name }}" rows="3">{{ .Value }}</textarea>{{ else }}<input name="{{ .Name }}" value="{{ .Value }}"{{ if .Required }} required{{ end }}>{{ end }}{{ with .Description }}<small>{{ mdInline . }}</small>{{ end }}<em class="err" data-err="{{ .Name }}">{{ .Error }}</em></label>
-{{ end }}{{ if .Options }}<fieldset class="opts"><legend class="sr">Pick any</legend>{{ range .Options }}<label><input type="checkbox" name="option" value="{{ .Value }}"> {{ .Label }}</label>{{ end }}</fieldset>{{ end }}
-{{ if .Text }}<label class="fld"><span class="fl">{{ or .TextLabel "Your answer" }}</span><textarea name="text" rows="3">{{ .TextValue }}</textarea></label>{{ end }}
-<p class="err" data-err="" role="alert">{{ range .Errors }}{{ . }} {{ end }}</p>
-<div class="qacts">{{ range .Buttons }}<button type="submit" name="pick" value="{{ .Value }}"{{ if .Danger }} class="kill"{{ else if .Primary }} class="primary"{{ end }}>{{ .Label }}</button>{{ end }}{{ if .Node }}<span class="sp"></span><a class="linkish" href="expert?node={{ .Node }}">See {{ .NodeName }} on the Line</a>{{ end }}</div>
-{{ with .Note }}<p class="qcons">{{ . }}</p>{{ end }}
-</form>{{ end }}
+{{ with .Card }}{{ template "card" . }}{{ end }}
+{{ if .InPanel }}<p class="qnote">This question is in the <a href="#steps-h">Steps panel</a> below.</p>{{ end }}
 </section>
 {{- end }}{{ end }}
 {{- define "time" }}
@@ -116,7 +107,7 @@
 {{- define "stack" }}
 <div class="stack">{{ range .Layers }}
 <section class="layer l{{ .Level }} {{ .Class }}" aria-label="{{ .Head }}: {{ .Title }}">
-<div class="lay-h"><span>{{ .Head }}</span><span class="ttl">{{ .Title }}</span><span class="mut">{{ .Counts }}</span>{{ with .Auto }}<span class="sp"></span><a class="quiet" href="{{ . }}">auto</a>{{ end }}</div>
+<div class="lay-h"><span>{{ .Head }}</span><span class="ttl">{{ .Title }}</span><span class="mut">{{ .Counts }}</span>{{ with .Auto }}<span class="sp"></span><a class="quiet" href="{{ . }}" data-pin data-unpin>auto</a>{{ end }}</div>
 {{ with .Note }}<p class="sent2">{{ . }}</p>{{ end }}
 {{ with .Rail }}{{ template "rail" . }}{{ end }}
 {{ with .Tiles }}{{ template "tiles" . }}{{ end }}
@@ -125,14 +116,14 @@
 {{- end }}
 {{- define "rail" }}
 <div class="hrail{{ if not .Arcs }} noarc{{ end }}">
-<ol class="hcells" style="{{ .Cols }}">{{ range .Stops }}<li class="hs {{ .Class }}" data-in="{{ .In }}" data-out="{{ .Out }}" title="{{ .Title }}"><span class="hstop{{ if .Hatch }} hatched{{ end }}">{{ .Shape }}</span><span class="hlab">{{ .Label }}</span><span class="sr">{{ .Title }}</span>{{ if .Cells }}<span class="hcell">{{ range .Cells }}<i class="{{ .Class }}"></i>{{ end }}</span>{{ end }}{{ with .Extra }}<span class="hcap">{{ . }}</span>{{ end }}</li>{{ end }}</ol>
+<ol class="hcells" style="{{ .Cols }}">{{ range .Stops }}<li class="hs {{ .Class }}" data-in="{{ .In }}" data-out="{{ .Out }}" title="{{ .Title }}">{{ if .Href }}<a class="hlink" href="{{ .Href }}" data-pin data-loop="{{ .Loop }}" aria-label="{{ .Label }}, {{ .Words }}: pin and open its steps"{{ if .Current }} aria-current="true"{{ end }}>{{ else }}<span class="hlink">{{ end }}<span class="hstop{{ if .Hatch }} hatched{{ end }}">{{ .Shape }}</span><span class="hlab">{{ .Label }}</span><span class="sr">{{ .Title }}</span>{{ if .Cells }}<span class="hcell">{{ range .Cells }}<i class="{{ .Class }}"></i>{{ end }}</span>{{ end }}{{ with .Extra }}<span class="hcap">{{ . }}</span>{{ end }}{{ if .Href }}</a>{{ else }}</span>{{ end }}</li>{{ end }}</ol>
 {{ range .Arcs }}<div class="harc" style="{{ .Style }}"><b>{{ .Label }}</b></div>{{ end }}
 </div>
 {{ range .Notes }}<p class="barnote">{{ . }}</p>{{ end }}
 {{- end }}
 {{- define "tiles" }}
-{{ if .Cells }}<div class="cellstrip">{{ range .Cells }}{{ if .Href }}<a class="c {{ .Class }}" href="{{ .Href }}" title="{{ .Title }}"><span class="sr">{{ .Title }}</span></a>{{ else }}<span class="c {{ .Class }}" title="{{ .Title }}"><span class="sr">{{ .Title }}</span></span>{{ end }}{{ end }}</div>{{ end }}
-{{ if .Tiles }}<div class="tiles">{{ range .Tiles }}{{ if .Href }}<a class="tile {{ .Class }}{{ if .Selected }} sel{{ end }}" href="{{ .Href }}"{{ if .Selected }} aria-current="true"{{ end }} title="{{ .Title }}">{{ else }}<span class="tile {{ .Class }}{{ if .Selected }} sel{{ end }}" title="{{ .Title }}">{{ end }}<span class="tl1">{{ .Label }}{{ with .Back }}<span class="lp" title="sent back">{{ . }}</span>{{ end }}</span>{{ if .Dots }}<span class="pd">{{ range .Dots }}<i class="{{ .Class }}"></i>{{ end }}</span>{{ end }}<span class="mut">{{ .Sub }}</span>{{ if .Href }}</a>{{ else }}</span>{{ end }}{{ end }}</div>{{ end }}
+{{ if .Cells }}<div class="cellstrip">{{ range .Cells }}{{ if .Href }}<a class="c {{ .Class }}{{ if .Current }} sel{{ end }}" href="{{ .Href }}" data-pin title="{{ .Title }}"{{ if .Current }} aria-current="true"{{ end }}><span class="sr">{{ .Title }}: pin and open its steps</span></a>{{ else }}<span class="c {{ .Class }}" title="{{ .Title }}"><span class="sr">{{ .Title }}</span></span>{{ end }}{{ end }}</div>{{ end }}
+{{ if .Tiles }}<div class="tiles">{{ range .Tiles }}{{ if .Href }}<a class="tile {{ .Class }}{{ if .Selected }} sel{{ end }}" href="{{ .Href }}" data-pin data-loop="{{ .Loop }}"{{ if .Current }} aria-current="true"{{ end }} title="{{ .Title }}">{{ else }}<span class="tile {{ .Class }}{{ if .Selected }} sel{{ end }}" title="{{ .Title }}">{{ end }}<span class="tl1">{{ .Label }}{{ with .Back }}<span class="lp" title="sent back">{{ . }}</span>{{ end }}</span>{{ if .Dots }}<span class="pd">{{ range .Dots }}<i class="{{ .Class }}"></i>{{ end }}</span>{{ end }}<span class="mut">{{ .Sub }}</span>{{ if .Href }}</a>{{ else }}</span>{{ end }}{{ end }}</div>{{ end }}
 {{- end }}
 {{- define "details" }}{{ with .Details }}
 <details class="layer rundetails" id="run-details" data-keep="details">
@@ -152,3 +143,43 @@
 {{ if .Outputs }}<dl class="outs">{{ range .Outputs }}<dt>{{ .Name }}</dt><dd>{{ if .Prose }}<div class="md">{{ md .Value }}</div>{{ else }}{{ .Value }}{{ end }}</dd>{{ end }}</dl>{{ end }}
 </section>
 {{- end }}{{ end }}
+{{- define "card" }}<form class="qc{{ if .Fail }} fail{{ end }}" data-reply-form data-id="{{ .ID }}" data-shape="{{ .Shape }}" data-kind="{{ .Kind }}" aria-label="Answer">
+<p class="qpath">{{ .Where }}{{ with .Since }} · waiting {{ template "clock" . }}{{ end }}</p>
+{{ with .Failure }}{{ with .Summary }}<div class="qtxt md">{{ md . }}</div>{{ end }}<p class="qcons">{{ .Error }}</p>{{ with .Output }}<details class="qcons"><summary>Output of the failed command</summary><pre>{{ . }}</pre></details>{{ end }}{{ end }}
+{{ with .Ask }}{{ $p := plain . }}{{ if gt (len $p) 420 }}<details class="qtxt"><summary>{{ clip $p 400 }}</summary><div class="long md">{{ md . }}</div></details>{{ else }}<div class="qtxt long md">{{ md . }}</div>{{ end }}{{ end }}
+{{ with .Proposal }}<p class="qcons">The operator proposes: {{ mdInline . }}</p>{{ end }}
+{{ range .Fields }}<label class="fld"><span class="fl">{{ .Label }}{{ if .Required }} <span aria-hidden="true">*</span>{{ end }}</span>{{ if .Choices }}<select name="{{ .Name }}"{{ if .Required }} required{{ end }}>{{ $v := .Value }}{{ if not .Required }}<option value=""></option>{{ end }}{{ range .Choices }}<option{{ if eq . $v }} selected{{ end }}>{{ . }}</option>{{ end }}</select>{{ else if .Long }}<textarea name="{{ .Name }}" rows="3">{{ .Value }}</textarea>{{ else }}<input name="{{ .Name }}" value="{{ .Value }}"{{ if .Required }} required{{ end }}>{{ end }}{{ with .Description }}<small>{{ mdInline . }}</small>{{ end }}<em class="err" data-err="{{ .Name }}">{{ .Error }}</em></label>
+{{ end }}{{ if .Options }}<fieldset class="opts"><legend class="sr">Pick any</legend>{{ range .Options }}<label><input type="checkbox" name="option" value="{{ .Value }}"> {{ .Label }}</label>{{ end }}</fieldset>{{ end }}
+{{ if .Text }}<label class="fld"><span class="fl">{{ or .TextLabel "Your answer" }}</span><textarea name="text" rows="3">{{ .TextValue }}</textarea></label>{{ end }}
+<p class="err" data-err="" role="alert">{{ range .Errors }}{{ . }} {{ end }}</p>
+<div class="qacts">{{ range .Buttons }}<button type="submit" name="pick" value="{{ .Value }}"{{ if .Danger }} class="kill"{{ else if .Primary }} class="primary"{{ end }}>{{ .Label }}</button>{{ end }}{{ if .Node }}<span class="sp"></span><a class="linkish" href="expert?node={{ .Node }}">See {{ .NodeName }} on the Line</a>{{ end }}</div>
+{{ with .Note }}<p class="qcons">{{ . }}</p>{{ end }}
+</form>
+{{- end }}
+{{- define "detail" }}{{ with .Steps }}{{ $d := . }}
+<section class="layer steps st-{{ .State }}" id="steps" aria-labelledby="steps-h">
+<div class="lay-h"><h2 id="steps-h" tabindex="-1">Steps</h2><span class="ttl">{{ .Name }}</span><span class="lv-st st-{{ .State }}">{{ .Words }}</span><span class="sp"></span><a class="quiet" href="{{ .Close }}" data-pin data-unpin>Close</a></div>
+<p class="sthead">{{ .Shape }}<span class="pill">{{ .Kind }}</span>{{ with .Where }}<span class="qpath">{{ . }}</span>{{ end }}</p>
+{{ with .Description }}<div class="md stdesc">{{ md . }}</div>{{ end }}
+{{ with .Ran }}<div class="rl-io"><div class="rl-io-part"><h4>Ran with each</h4><pre class="lv-block">{{ . }}</pre></div></div>{{ end }}
+{{ if .Pending }}<p class="lv-more">{{ if eq .State "open" }}Not finished: no event of it has come yet.{{ else }}Not started: it has not run in this run yet.{{ end }}</p>{{ else }}
+<section class="lv st-{{ .State }}" aria-label="What it does in this run">
+<h3 class="lv-title">In this run <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Time }} <span class="lv-time">{{ . }}</span>{{ end }}</h3>
+<div class="lv-x st-{{ .State }}">
+{{ with .Card }}{{ template "card" . }}{{ end }}
+{{ with .Error }}<pre class="lv-err">{{ . }}</pre>{{ end }}
+{{ if .Lines }}<div class="lv-part lv-output"><h4>Output</h4><div class="lv-feed" role="log" tabindex="0" aria-label="Output">{{ range .Lines }}<div class="lv-l lv-{{ .Kind }}">{{ with tag .Kind }}<span class="lv-tag">{{ . }}</span>{{ end }}<span>{{ .Text }}</span></div>{{ end }}</div></div>{{ end }}
+{{ with .Log }}<div class="lv-part lv-whole"><button type="button" class="lv-readall" data-log data-step="{{ .Step }}" data-item="{{ .Item }}">Show log</button><pre class="lv-block" data-log-text hidden></pre></div>{{ end }}
+{{ if .NoLog }}<div class="lv-part lv-whole"><p class="lv-more">no log for this step</p></div>{{ end }}
+{{ if or .Output .Outputs }}<div class="lv-part lv-outputs"><h4>Outputs</h4>{{ with .Output }}{{ if $d.Prose }}<div class="md lv-prose">{{ md . }}</div>{{ else }}<pre class="lv-block">{{ . }}</pre>{{ end }}{{ end }}{{ if .Outputs }}<dl class="lv-vals">{{ range .Outputs }}<dt>{{ .Name }}</dt><dd>{{ if .Block }}<pre class="lv-block">{{ .Value }}</pre>{{ else }}<samp>{{ .Value }}</samp>{{ end }}</dd>{{ end }}</dl>{{ end }}</div>{{ end }}
+{{ if .Facts }}<dl class="lv-meta">{{ range .Facts }}<dt>{{ .Name }}</dt><dd>{{ .Value }}</dd>{{ end }}</dl>{{ end }}
+{{ if .Rounds }}<div class="lv-part lv-rounds"><h4>Loops · {{ len .Rounds }}</h4><dl class="lv-meta">{{ range .Rounds }}<dt>{{ .Name }}</dt><dd>{{ .Value }}</dd>{{ end }}</dl></div>{{ end }}
+{{ if .Attempts }}<div class="lv-part lv-attempts"><h4>Attempts · {{ len .Attempts }}</h4>{{ range .Attempts }}<details class="lv-att st-{{ .State }}" data-keep="{{ .Keep }}"><summary><span class="lv-name">{{ .Name }}</span> <span class="lv-note">{{ .Kind }}</span> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Time }} <span class="lv-time">{{ . }}</span>{{ end }}</summary>{{ with .Error }}<pre class="lv-err">{{ . }}</pre>{{ end }}{{ with .Output }}<pre class="lv-block">{{ . }}</pre>{{ end }}{{ if and (not .Error) (not .Output) }}<p class="lv-more">{{ if eq .Kind "current" }}The attempt shown above.{{ else }}Nothing kept of it.{{ end }}</p>{{ end }}</details>{{ end }}</div>{{ end }}
+</div>
+</section>{{ end }}
+{{ if .Steps }}<div class="lv-part lv-steps"><h4>Steps · {{ len .Steps }}</h4>{{ if .Design }}<p class="lv-more">It has not run: its steps as its looprail file has them.</p>{{ end }}{{ with .Rail }}{{ template "rail" . }}{{ end }}<ul class="strows">{{ range .Steps }}<li class="st-{{ .State }}">{{ .Shape }}<b>{{ .Name }}</b> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Sub }} <span class="mut">{{ . }}</span>{{ end }}{{ with .Description }}<span class="strow2">{{ . }}</span>{{ end }}{{ with .Needs }}<span class="strow2">needs {{ . }}</span>{{ end }}</li>{{ end }}</ul></div>{{ end }}
+{{ with .Items }}<div class="lv-part lv-items">{{ with .Hatch }}<h4>Items</h4><p class="lv-more hatch">The list is not known yet: {{ . }}.</p>{{ else }}<h4>{{ .Head }}</h4>{{ end }}{{ if .Rows }}<ul class="itrows">{{ range .Rows }}{{ template "itemrow" . }}{{ end }}</ul>{{ end }}{{ if .More }}<details class="itmore" data-keep="{{ .Keep }}"><summary>Show {{ len .More }} more</summary><ul class="itrows">{{ range .More }}{{ template "itemrow" . }}{{ end }}</ul></details>{{ end }}</div>{{ end }}
+{{ if .Config }}<section class="lio-sec"><h3>Configuration</h3><dl class="lio-rows">{{ range .Config }}<dt>{{ .Name }}</dt><dd><samp>{{ .Value }}</samp></dd>{{ end }}</dl></section>{{ end }}
+</section>
+{{- end }}{{ end }}
+{{- define "itemrow" }}<li><a class="lv-item st-{{ .State }}" href="{{ .Href }}" data-pin{{ if .Current }} aria-current="true"{{ end }}><span class="lv-st st-{{ .State }}">{{ .Words }}</span> <span class="lv-name">{{ .Label }}</span>{{ with .Sub }} <span class="lv-note">{{ . }}</span>{{ end }}</a></li>{{ end }}

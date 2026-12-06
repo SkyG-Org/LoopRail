@@ -1457,11 +1457,7 @@ namespace looprail.live {
 
   // content reads what the events point to, of a kind, with params.
   export function content(of: string, params: Record<string, unknown>, what?: string): Promise<LooprailReply> {
-    const q = new URLSearchParams({ of });
-    Object.keys(params).forEach((k) => {
-      if (params[k] !== undefined && params[k] !== null) q.set(k, String(params[k]));
-    });
-    return get('content?' + q.toString(), what);
+    return get(looprail.content.url(of, params), what);
   }
 
   export function note(step: string): Promise<LooprailReply> {
