@@ -1,13 +1,15 @@
 /* The run's controls in the run bar of the live page: Pause or Resume,
    Kill, and the note beside them; and the modal Kill asks in, whose Kill
    the run shares Kill's red. Kill marks a kill in flight with
-   aria-disabled, as a disabled button looks, and keeps its focus. */
+   aria-disabled, as a disabled button looks, and keeps its focus: it
+   takes no hover look, so it keeps its own border and the card's
+   background over the .btn hover of page.css. */
 .runcontrols { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem }
 .runcontrols[hidden] { display: none }
 .runcontrols .btn { padding: .15rem .8rem; font-size: .8rem; font-weight: 600 }
-.runcontrols .runkill, .runkillfoot .runkill { color: var(--st-failed); border-color: color-mix(in srgb, var(--st-failed) 55%, transparent) }
+.runcontrols .runkill, .runkillfoot .runkill, .runcontrols .runkill[aria-disabled="true"] { color: var(--st-failed); border-color: color-mix(in srgb, var(--st-failed) 55%, transparent) }
 .runcontrols .runkill:hover:not(:disabled):not([aria-disabled="true"]), .runkillfoot .runkill:hover:not(:disabled) { border-color: var(--st-failed) }
-.runcontrols .runkill[aria-disabled="true"] { opacity: .45; cursor: progress; transform: none }
+.runcontrols .runkill[aria-disabled="true"] { opacity: .45; cursor: progress; transform: none; background: var(--card) }
 .runcontrolnote { flex: 1 1 14rem; font-size: .78rem }
 .runcontrolnote.refused { color: var(--st-failed) }
 .runkillhead { padding: .8rem 1.1rem }
