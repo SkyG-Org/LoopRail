@@ -45,10 +45,10 @@ A file of the current major that does not load gets the same offer when moving i
 | How the run starts | The offer |
 | ------------------ | --------- |
 | `--web`, `--tui`, with stdin a terminal | In the front end: a modal on the page, the box of the terminal UI. |
-| No mode flag, at a terminal | As text, before the mode prompt. With `CI` set, never, as there is no mode prompt either. `--web`, `--tui` and `--std --offer-migrate` ask for the offer, so `CI` does not stop it. |
+| No mode flag, at a terminal | As text, before the mode prompt. With `CI` set, the text offer is skipped, as the mode prompt is, and the run goes on to the terminal UI, which offers in its box as `--tui` does. `--web`, `--tui` and `--std --offer-migrate` ask for the offer, so `CI` does not stop it. |
 | `--std` with [`--offer-migrate`](../reference/cli/run.md#flags) | As a [`migrate` event](../reference/protocol/events/migrate.md), before any step and any `inputs` event, for the program driving the run to show a person. The run waits for the [`migrate` reply](../reference/protocol/replies/migrate.md). |
 | [`--migrate`](../reference/cli/run.md#flags) | Never asked: the files are updated in any mode, and the run starts. With a step left by hand nothing is written, exit 2, and `--web` opens no page. |
-| `--std` without `--offer-migrate`, `--detach`, `--yes`, [`--unattended`](run-control.md#running-unattended), no terminal, no mode flag with `CI` set, a run of an MCP server | Never, and nothing is written: the run fails, exit 2, naming the files, their counts and `looprail migrate --write <file>`. A looprail on stdin is never rewritten either. |
+| `--std` without `--offer-migrate`, `--detach`, `--yes`, [`--unattended`](run-control.md#running-unattended), no terminal, a run of an MCP server | Never, and nothing is written: the run fails, exit 2, naming the files, their counts and `looprail migrate --write <file>`. A looprail on stdin is never rewritten either. |
 | `--continue`, `runs resume` | Never: a run does not continue across a major, so the error names `looprail run --fresh`. |
 
 - On `--std`, the reply `{"migrate": {"update": true}}` writes the files, and the same run goes on. With a step left by hand it writes the automatic steps and ends, exit 2, naming each place.
