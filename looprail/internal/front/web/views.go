@@ -620,6 +620,8 @@ func (w *Web) changedRequests(run *model.Run) {
 		if !open[r.ID] {
 			delete(w.sent, "request "+r.ID)
 			delete(w.uploads, r.ID)
+			delete(w.uploadBytes, r.ID)
+			delete(w.answering, r.ID)
 			w.broadcast(message{Type: "closed", ID: r.ID})
 		}
 	}

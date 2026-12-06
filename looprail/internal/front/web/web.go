@@ -122,9 +122,14 @@ type Web struct {
 	// uploads are the paths of the files a person sent for each open
 	// agent's question, by its id, which its answer gives.
 	uploads map[string][]string
-	limits  map[string]limitView
-	work    opWorkView
-	turns   []turnView
+	// uploadBytes are the bytes of the files in uploads, by the question's
+	// id, and answering the id of the answer being sent to each question,
+	// which takes no upload until the run refused that answer.
+	uploadBytes map[string]int64
+	answering   map[string]string
+	limits      map[string]limitView
+	work        opWorkView
+	turns       []turnView
 	// sent is what the pages were last sent, by what it is about, so a
 	// change that leaves a message as it was sends nothing.
 	sent map[string]string
@@ -203,6 +208,7 @@ func New(addr, token string, ready func(url string)) *Web {
 		token: token, ready: ready, url: PageURL(addr, token), flushWait: 5 * time.Second,
 		hosts: allowedHosts(addr), steps: map[string]*stepView{}, clients: map[*client]bool{}, sent: map[string]string{},
 		live: map[string]*liveStep{}, times: map[string]stepTimes{}, outputLogs: map[string]string{}, uploads: map[string][]string{},
+		uploadBytes: map[string]int64{}, answering: map[string]string{},
 		states: map[string]*stateView{}, startStates: map[string]bool{}, finished: make(chan struct{}), reflectWait: reflectWait, tailEvery: tailEvery,
 		closing: make(chan struct{}), stirred: make(chan struct{}), attached: make(chan struct{}),
 		waits: web2.NewWaits(time.Now()), redrawn: make(chan struct{}),

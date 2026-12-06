@@ -54,7 +54,7 @@ A call looprail refuses is a tool error and asks nobody: a kind it does not know
 - A relative path is from the step's working directory.
 - Once its symlinks are followed, each file must be a regular file inside the step's working directory or the run folder. A path with `..` that leaves both, a symlink out of them and an absolute path elsewhere are refused.
 - A question shows up to 10 files, each at most 20 MiB. The question carries each file's resolved path, size and media type.
-- A file the person gives with an answer, at most 20 MiB, is copied into `<run folder>/questions/<question id>/`, and the result names the copy. A file that is missing or too large is refused, and the question goes on waiting.
+- A file the person gives with an answer, at most 20 MiB, is copied into `<run folder>/questions/<question id>/`, and the result names the copy. A file that is missing or too large is refused, and the question goes on waiting. The web page takes at most 10 files, 100 MiB in all, for one question, as [The `--web` server](web-server.md#routes) says.
 
 ## Secrets
 
