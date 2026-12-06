@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pad, timeOfDay, stopwatch, duration, elapsed, etaWords } = require('../load.js').load('common/format').format;
+const { pad, timeOfDay, dayTime, stopwatch, duration, elapsed, etaWords } = require('../load.js').load('common/format').format;
 
 test('pad gives two digits at least', () => {
   assert.deepEqual([0, 7, 10, 59, 123].map(pad), ['00', '07', '10', '59', '123']);
@@ -15,6 +15,13 @@ test('a time of day is the local wall clock, with or without its seconds', () =>
   assert.equal(timeOfDay(at.getTime(), false), '09:04');
   assert.equal(timeOfDay('not a time'), '');
   assert.equal(timeOfDay('not a time', false), '');
+});
+
+test('a day and time is the local calendar day and wall clock', () => {
+  const at = new Date(2026, 11, 6, 21, 4, 7);
+  assert.equal(dayTime(at), '6 Dec 21:04:07');
+  assert.equal(dayTime(at.toISOString()), '6 Dec 21:04:07');
+  assert.equal(dayTime('not a time'), '');
 });
 
 test('a stopwatch counts whole seconds, and hours from the first one', () => {

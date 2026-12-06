@@ -2,14 +2,17 @@ package web2
 
 import (
 	"encoding/json"
+	"html/template"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 )
@@ -53,18 +56,22 @@ func TestEveryStopIsALink(t *testing.T) {
 				t.Errorf("%s %q: the stop %s (%s) is no link: %q", c.run, c.pin, s.Label, s.Class, s.Href)
 			}
 		}
+		stack := part(t, v, "stack")
+		named := func(name, words string) bool {
+			return strings.Contains(stack, `aria-label="`+template.HTMLEscapeString(name)+", "+words+`: pin and open its steps"`)
+		}
 		for _, l := range v.Layers {
 			if l.Tiles == nil {
 				continue
 			}
 			for _, tile := range l.Tiles.Tiles {
-				if !strings.HasPrefix(tile.Href, "?pin=") {
-					t.Errorf("%s: the tile %s is no link", c.run, tile.Label)
+				if !strings.HasPrefix(tile.Href, "?pin=") || tile.Words == "" || !named(tile.Name, tile.Words) {
+					t.Errorf("%s: the tile %s is no link, or is not named as a stop is", c.run, tile.Label)
 				}
 			}
 			for _, cell := range l.Tiles.Cells {
-				if !strings.HasPrefix(cell.Href, "?pin=") {
-					t.Errorf("%s: the cell %s is no link", c.run, cell.Title)
+				if !strings.HasPrefix(cell.Href, "?pin=") || cell.Words == "" || !named(cell.Name, cell.Words) {
+					t.Errorf("%s: the cell %s is no link, or is not named as a stop is", c.run, cell.Title)
 				}
 			}
 		}
@@ -89,8 +96,11 @@ func TestPressingAStopPinsIt(t *testing.T) {
 	}{
 		{"existing", "existing", "Passed in 0 s", progress.Passed, func(t *testing.T, v View) {
 			s := v.Steps
-			if s.Pending || s.Output == "" || len(s.Outputs) != 4 || s.Time == "" || !hasFact(s.Facts, "Started") || !hasFact(s.Facts, "Finished") || !s.NoLog {
+			if s.Pending || s.Output == "" || len(s.Outputs) != 4 || s.Time == "" || !hasFact(s.Facts, "Started") || !hasFact(s.Facts, "Finished") || !hasFact(s.Facts, "Took") || !s.NoLog {
 				t.Errorf("a passed step: %+v", s)
+			}
+			if f := s.Facts[0]; f.Name != "Started" || !strings.HasSuffix(f.Value, " UTC") || !strings.HasSuffix(f.At, "Z") {
+				t.Errorf("a time of the panel says no zone: %+v", f)
 			}
 			if !slices.ContainsFunc(v.Layers[0].Rail.Stops, func(st Stop) bool { return st.Label == "existing" && st.Current }) {
 				t.Error("the pressed stop is not the current one")
@@ -127,6 +137,9 @@ func TestPressingAStopPinsIt(t *testing.T) {
 			if v.Steps.NoLog || v.Steps.Log != nil {
 				t.Errorf("an agent step, which writes no output.log, offers one: %v %+v", v.Steps.NoLog, v.Steps.Log)
 			}
+			if !strings.HasPrefix(v.Steps.Time, "running for") || slices.ContainsFunc(v.Steps.Facts, func(f Fact) bool { return f.Name == "Took" }) {
+				t.Errorf("a running step says how long it took: %q %+v", v.Steps.Time, v.Steps.Facts)
+			}
 		}},
 	} {
 		t.Run(c.pin, func(t *testing.T) {
@@ -155,6 +168,32 @@ func TestPressingAStopPinsIt(t *testing.T) {
 	for _, pin := range []string{"no-such-step", "setup@1", "code@1[3]"} {
 		if v := r.view(Input{Pin: pin}); v.Steps != nil || v.Auto != "" || v.Now.Name != "code" {
 			t.Errorf("%s pins %v, auto %q, now %q", pin, v.Steps != nil, v.Auto, v.Now.Name)
+		}
+	}
+}
+
+// The Steps panel reads as the Expert page's details of a step: each of
+// its headings and lv- classes is one of live-detail.ts or live-io.ts, but
+// the two sections the Expert page draws elsewhere.
+func TestTheStepsPanelReadsAsTheExpertPage(t *testing.T) {
+	read := func(path ...string) string {
+		b, err := os.ReadFile(filepath.Join(path...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	tmpl := read("assets", "page.html.tmpl")
+	expert := read("..", "ts", "expert", "detail", "live-detail.ts") + read("..", "ts", "expert", "line", "live-io.ts")
+	for _, label := range []string{"In this run", "Output", "Outputs", "Attempts", "Ran with each", "Configuration"} {
+		if !strings.Contains(tmpl, ">"+label) || !strings.Contains(expert, "'"+label) {
+			t.Errorf("the heading %q is not in both pages", label)
+		}
+	}
+	own := map[string]bool{"lv-rounds": true, "lv-steps": true}
+	for _, class := range regexp.MustCompile(`lv-[a-z-]+`).FindAllString(tmpl, -1) {
+		if !own[class] && !strings.Contains(expert, class) {
+			t.Errorf("the Expert page has no class %s", class)
 		}
 	}
 }
@@ -209,6 +248,9 @@ func TestAPinnedPageStillAsks(t *testing.T) {
 	}
 	if v.Ask == nil || v.Ask.Card.ID != "q8" || v.Needs != 1 {
 		t.Errorf("a pinned page hides the question: %+v, %d", v.Ask, v.Needs)
+	}
+	if v.Icon != icons.Waiting || !strings.HasPrefix(v.Title, "Needs you · ") {
+		t.Errorf("the tab of a pinned page waiting on a person: %s, %q", v.Icon, v.Title)
 	}
 }
 
@@ -342,8 +384,11 @@ func TestAResumedRunsEarlierLogIsMissing(t *testing.T) {
 
 // In the page, a press on a stop pins it with no reload: the view stream
 // follows the new address and the focus moves to the Steps panel's
-// heading; Show log reads the log, and says when there is none; Close
-// gives the focus back to the stop.
+// heading; its times read in the browser's time; Show log reads the log,
+// and says when there is none; the panel keeps its scroll as it is drawn
+// again, but the panel of another stop opens at its top; Close gives the
+// focus back to the stop; and a press that draws no panel does not pull
+// the focus to one drawn later.
 func TestPressingAStopInThePage(t *testing.T) {
 	browsertest.Chromium(t)
 	r := replayRun(t, "single_ticket", atLine(400))
@@ -361,6 +406,10 @@ func TestPressingAStopInThePage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	another, err := UpdateOf(r.view(Input{Pin: "existing"}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	open, err := json.Marshal(u)
 	if err != nil {
 		t.Fatal(err)
@@ -369,7 +418,11 @@ func TestPressingAStopInThePage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe := `<script>window.streams = [];
+	other, err := json.Marshal(another)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := `<style>#steps { max-height: 90px; overflow: auto; }</style><script>window.streams = [];
 window.EventSource = class { constructor(u) { this.url = u; window.streams.push(this); } close() { this.closed = true; } };
 window.fetches = [];
 window.fetch = function (u) { window.fetches.push(u); return Promise.resolve({ ok: false, json: function () { return Promise.resolve({ error: 'the run names no output.log of setup' }); } }); };
@@ -389,6 +442,10 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
   if (!document.activeElement || document.activeElement.id !== 'steps-h') return fail('the focus is on ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 80)));
   if (document.querySelector('[data-live]').textContent !== 'Steps of setup open') return fail('a screen reader hears ' + document.querySelector('[data-live]').textContent);
   if (!document.querySelector('a.hlink[data-loop="setup"][aria-current="true"]')) return fail('the pressed stop is not current');
+  var at = document.querySelector('#steps time[data-at]');
+  if (!at || / UTC$/.test(at.textContent) || at.textContent !== looprail.format.dayTime(at.dateTime)) return fail('a time of the panel reads ' + (at && at.textContent));
+  document.querySelector('#steps').scrollTop = 30;
+  if (document.querySelector('#steps').scrollTop !== 30) return fail('the panel does not scroll');
   document.querySelector('button[data-log]').click();
   await wait(50);
   if (window.fetches.join() !== 'content?of=output&step=setup') return fail('fetched ' + window.fetches.join());
@@ -397,14 +454,29 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
   window.streams[1].onmessage({ data: JSON.stringify(` + string(open) + `).replace("lv-meta", "lv-meta ") });
   await wait(50);
   if (document.querySelector('[data-log-text]').textContent !== 'no log for this step') return fail('the log went as the panel was drawn again');
+  if (document.querySelector('#steps').scrollTop !== 30) return fail('the panel lost its scroll as it was drawn again');
   if (document.documentElement.scrollWidth > innerWidth) return fail('the page is ' + document.documentElement.scrollWidth + 'px wide');
+  document.querySelector('a.hlink[data-loop="existing"]').click();
+  await wait(50);
+  window.streams[2].onmessage({ data: JSON.stringify(` + string(other) + `) });
+  await wait(50);
+  if (document.querySelector('#steps .ttl').textContent !== 'existing') return fail('the panel shows ' + document.querySelector('#steps .ttl').textContent);
+  if (document.querySelector('#steps').scrollTop !== 0) return fail('the panel of another stop opens scrolled to ' + document.querySelector('#steps').scrollTop);
   document.querySelector('#steps a[data-unpin]').click();
   await wait(50);
-  if (location.search.includes('pin=') || window.streams[2].url !== 'view') return fail('Close left the pin: ' + location.search);
-  window.streams[2].onmessage({ data: JSON.stringify(` + string(shut) + `) });
+  if (location.search.includes('pin=') || window.streams[3].url !== 'view') return fail('Close left the pin: ' + location.search);
+  window.streams[3].onmessage({ data: JSON.stringify(` + string(shut) + `) });
   await wait(50);
   if (document.querySelector('#steps')) return fail('the panel stayed');
-  if (!document.activeElement || document.activeElement.dataset.loop !== 'setup') return fail('the focus did not go back to the stop');
+  if (!document.activeElement || document.activeElement.dataset.loop !== 'existing') return fail('the focus did not go back to the stop');
+  document.querySelector('a.hlink[data-loop="setup"]').focus();
+  document.querySelector('a.hlink[data-loop="setup"]').click();
+  await wait(50);
+  window.streams[4].onmessage({ data: JSON.stringify(` + string(shut) + `) });
+  await wait(50);
+  window.streams[4].onmessage({ data: JSON.stringify(` + string(open) + `) });
+  await wait(50);
+  if (document.activeElement && document.activeElement.id === 'steps-h') return fail('a pin that drew no panel pulled the focus to a later one');
   document.body.dataset.test = 'passed';
 }, 0); });</script>`
 	dir := t.TempDir()

@@ -16,6 +16,16 @@ namespace looprail.format {
     return seconds ? hm + ':' + pad(d.getSeconds()) : hm;
   }
 
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // dayTime is the local day and time at says, as 2 Jan 10:34:07, and ''
+  // when at is no time.
+  export function dayTime(at: string | number | Date): string {
+    const d = new Date(at);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.getDate() + ' ' + months[d.getMonth()] + ' ' + timeOfDay(d);
+  }
+
   // stopwatch is a duration of seconds as a running clock counts it: 4:05,
   // and 1:02:05 from an hour on, in whole seconds and never below 0.
   export function stopwatch(seconds: number): string {

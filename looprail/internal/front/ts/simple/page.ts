@@ -5,14 +5,17 @@
 // paths as looprail.chips says. The Run details card, its Show all and its
 // reveals stay open or closed as a person left them while their part is
 // swapped, and the focus and the scroll inside a part stay where they
-// were. A press on a stop pins it in the page, with no reload: the
-// address takes its pin, the view stream follows the new address, and the
-// focus moves to the Steps panel's heading once it is drawn, or back to
-// the stop once the panel closes. Show log reads a step's whole output.log
-// through the content route, as looprail.content names it. The operator's
-// control opens its briefing sheet, whose badge counts the updates new to
-// this browser, and whose Ask puts a question to the operator and shows
-// its answer. It never builds the page from the run's events.
+// were, but for a Steps panel drawn for another pin, which starts at its
+// top. A press on a stop pins it in the page, with no reload: the address
+// takes its pin, the view stream follows the new address, and the focus
+// moves to the Steps panel's heading once the stream's first change draws
+// it, or back to the stop once the panel closes. The panel's times are
+// written in the viewer's own time. Show log reads a step's whole
+// output.log through the content route, as looprail.content names it.
+// The operator's control opens its briefing sheet, whose badge counts the
+// updates new to this browser, and whose Ask puts a question to the
+// operator and shows its answer. It never builds the page from the run's
+// events.
 
 type PartName = 'head' | 'now' | 'op' | 'sheet' | 'ask' | 'time' | 'stack' | 'detail' | 'details' | 'end';
 
@@ -58,6 +61,9 @@ const opened: Record<string, boolean> = {};
 // stop of a loop path.
 let stream: EventSource | null = null;
 let focusTo: { panel: true } | { loop: string } | null = null;
+// drawnFor is the pin the Steps panel's part was drawn for: a panel drawn
+// for another pin starts at its top, not where a person left the last.
+let drawnFor = pinOf();
 // logs holds each output.log a person read, by step and item, as its text
 // or as null when there is none, so a redrawn panel shows it again.
 const logs = new Map<string, string | null>();
@@ -238,11 +244,17 @@ function swap(name: PartName, html: string): void {
   // box, as it is drawn again.
   const inSheet = name === 'sheet' && el.contains(document.activeElement);
   const question = name === 'sheet' ? keepQuestion(el) : null;
+  // The Steps panel of another pin keeps nothing of the last one's place.
+  const samePanel = name !== 'detail' || drawnFor === pinOf();
+  if (name === 'detail') drawnFor = pinOf();
   el.innerHTML = html;
   keepOpen(el);
   restoreQuestion(el, question);
-  if (name === 'detail') showLogs(el);
-  if (name !== 'ask') restorePlace(el, kept);
+  if (name === 'detail') {
+    showLogs(el);
+    stamps(el);
+  }
+  if (name !== 'ask' && samePanel) restorePlace(el, kept);
   if (name === 'sheet') {
     drawAnswer();
     if (inSheet && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[data-op-close]')?.focus();
@@ -264,20 +276,34 @@ function apply(u: Update): void {
   moveFocus();
 }
 
+// pinOf is the pin of the page's address, '' for none.
+function pinOf(): string {
+  return new URLSearchParams(location.search).get('pin') ?? '';
+}
+
+// stamps writes each time in el in the viewer's own time, as the Expert
+// page does: the server writes it in UTC.
+function stamps(el: HTMLElement): void {
+  el.querySelectorAll<HTMLTimeElement>('time[data-at]').forEach((t) => {
+    const text = looprail.format.dayTime(t.dateTime);
+    if (text) t.textContent = text;
+  });
+}
+
 // moveFocus moves the focus where a press on a stop, or on Close, asked
-// it to go, once the page draws it.
+// it to go, once the page draws the first change of the stream that
+// follows the press. A pin that draws no panel moves it nowhere.
 function moveFocus(): void {
   const to = focusTo;
   if (!to) return;
+  focusTo = null;
   if ('panel' in to) {
     const h = document.querySelector<HTMLElement>('#steps-h');
     if (!h) return;
-    focusTo = null;
     h.focus();
     announce('Steps of ' + (document.querySelector('#steps .ttl')?.textContent ?? '') + ' open');
     return;
   }
-  focusTo = null;
   const stop = Array.from(document.querySelectorAll<HTMLElement>('[data-part="stack"] [data-loop]')).find((e) => e.dataset.loop === to.loop);
   stop?.focus();
   announce('Steps closed');
@@ -663,6 +689,7 @@ function start(): void {
   if (theme) labelTheme(theme);
   setInterval(tick, 1000);
   tick();
+  stamps(document.body);
   fresh();
   follow();
 }
