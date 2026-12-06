@@ -131,9 +131,9 @@ func planLine(f migrate.File, to, by string) string {
 	case migrate.Current:
 		return fmt.Sprintf("%s is spec %s%s: nothing to do", path, f.From, by)
 	case migrate.Newer:
-		return fmt.Sprintf("%s is spec %s%s, above %s: no migrator takes a file back", path, f.From, by, to)
+		return fmt.Sprintf("%s is spec %s%s, %s", path, f.From, by, f.Reason(to))
 	}
-	return fmt.Sprintf("%s%s cannot be updated: %s", path, by, f.Error)
+	return fmt.Sprintf("%s%s cannot be updated: %s", path, by, f.Reason(to))
 }
 
 // notUpdated says whether the plan r holds a file that the update leaves

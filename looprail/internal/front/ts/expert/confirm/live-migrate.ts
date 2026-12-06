@@ -122,6 +122,18 @@ namespace looprail.migrate {
     return li;
   }
 
+  function warningOf(w: LooprailMigrateWarning): HTMLElement {
+    const li = el('li', 'lrm-warning');
+    li.append(el('p', 'lrm-wline', w.line));
+    const listed = w.listed || [];
+    if (listed.length) {
+      const ul = el('ul', 'lrm-wlisted');
+      for (const l of listed) ul.append(el('li', '', l));
+      li.append(ul);
+    }
+    return li;
+  }
+
   function fileOf(f: LooprailMigrateFile): HTMLElement {
     const li = el('li', 'lrm-file');
     const top = el('div', 'lrm-ftop');
@@ -207,6 +219,13 @@ namespace looprail.migrate {
     const ul = el('ul', 'lrm-files');
     for (const f of files) ul.append(fileOf(f));
     main.append(ul);
+    const warnings = m.warnings || [];
+    if (warnings.length) {
+      main.append(el('p', 'lrm-h', (warnings.length === 1 ? 'A file' : warnings.length + ' files') + ' still will not load once updated'));
+      const wl = el('ul', 'lrm-warnings');
+      for (const w of warnings) wl.append(warningOf(w));
+      main.append(wl);
+    }
     const foot = el('footer', 'lrq-foot lrm-foot');
     const acts = el('div', 'lrq-acts');
     const lead = el('div', 'lrq-actsmain');

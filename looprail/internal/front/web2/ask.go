@@ -197,6 +197,9 @@ func (b *builder) migrateCard(c *Card, r *model.Request) {
 		c.Ask = fmt.Sprintf("%s loads files as old as spec %s, and looprail reads %s. Update %s: %d changes looprail makes, %d left to you?",
 			m.File, m.From, m.To, plural(len(m.Files), "file", "files"), auto, hand)
 		c.Note = "The Expert page shows the diff of each file."
+		if n := len(m.Warnings); n > 0 {
+			c.Note = fmt.Sprintf("%s will still not load once updated. The Expert page lists why, and shows the diff of each file.", plural(n, "file", "files"))
+		}
 	}
 	c.Buttons = []Button{{Value: "update", Label: "Update the files", Primary: true}, {Value: "keep", Label: "Do not update"}}
 }

@@ -63,6 +63,8 @@ var modelConsumer = Consumer{
 		"migrate.files.dirty", "migrate.files.backup", "migrate.files.writable",
 		"migrate.files.places", "migrate.files.places.fix", "migrate.files.places.text",
 		"migrate.files.places.field", "migrate.files.places.line",
+		"migrate.warnings", "migrate.warnings.path", "migrate.warnings.step", "migrate.warnings.kind",
+		"migrate.warnings.version", "migrate.warnings.messages",
 
 		"migrated", "migrated.event", "migrated.file", "migrated.to_version", "migrated.by_hand",
 		"migrated.files", "migrated.files.path", "migrated.files.backup", "migrated.files.by_hand",
@@ -83,6 +85,8 @@ var modelConsumer = Consumer{
 		"error.migrate.files.dirty", "error.migrate.files.backup", "error.migrate.files.writable",
 		"error.migrate.files.places", "error.migrate.files.places.fix", "error.migrate.files.places.text",
 		"error.migrate.files.places.field", "error.migrate.files.places.line",
+		"error.migrate.warnings", "error.migrate.warnings.path", "error.migrate.warnings.step", "error.migrate.warnings.kind",
+		"error.migrate.warnings.version", "error.migrate.warnings.messages",
 
 		"checkpoint", "checkpoint.event", "checkpoint.dir", "checkpoint.saved", "checkpoint.finished",
 		"proceed", "proceed.event", "proceed.dir", "proceed.why",

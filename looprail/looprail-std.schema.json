@@ -851,6 +851,46 @@
                 ]
               },
               "description": "The migrate event's files: One entry per file the run would load, the looprail first."
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "The migrate event's warnings.path: The file's path."
+                  },
+                  "step": {
+                    "type": "string",
+                    "description": "The migrate event's warnings.step: The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "description": "The migrate event's warnings.kind: newer: above the spec the files go to, which no migrator takes back; failed: could not be read or planned; does_not_load: rewritten, and still fails to load."
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The migrate event's warnings.version: The spec version the file declares. Absent when it could not be read."
+                  },
+                  "messages": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The migrate event's warnings.messages: Why: the reason of a newer or failed file, each load error of a file that does not load."
+                  }
+                },
+                "required": [
+                  "path",
+                  "kind",
+                  "messages"
+                ]
+              },
+              "description": "The migrate event's warnings: One entry per file the run loads that will still not load once updated. A file the update leaves as it is is not in files. Absent when there is none."
             }
           },
           "description": "On older spec only: what updating the files would do, with every field of the migrate event.",
@@ -1159,6 +1199,46 @@
             ]
           },
           "description": "One entry per file the run would load, the looprail first."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The file's path."
+              },
+              "step": {
+                "type": "string",
+                "description": "The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on."
+              },
+              "kind": {
+                "type": "string",
+                "description": "newer: above the spec the files go to, which no migrator takes back; failed: could not be read or planned; does_not_load: rewritten, and still fails to load."
+              },
+              "version": {
+                "type": "string",
+                "description": "The spec version the file declares. Absent when it could not be read."
+              },
+              "messages": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Why: the reason of a newer or failed file, each load error of a file that does not load."
+              }
+            },
+            "required": [
+              "path",
+              "kind",
+              "messages"
+            ]
+          },
+          "description": "One entry per file the run loads that will still not load once updated. A file the update leaves as it is is not in files. Absent when there is none."
         }
       },
       "description": "Before the confirm event, the inputs event and anything that runs, when the looprail, or a looprail it runs, declares an older spec major.",

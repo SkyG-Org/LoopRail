@@ -170,7 +170,8 @@ func (s *scroll) offer(lines []string, height int) []string {
 	return append(append(shown, faint.Render(where)), choices)
 }
 
-// offerBody is the whole offer, the choices on its last line, each line
+// offerBody is the whole offer, the files that will not load once updated
+// after the files to update, the choices on its last line, each line
 // wrapped to width so a long path shows whole.
 func offerBody(m *events.Migrate, width int) []string {
 	lines := wrapIndented(fmt.Sprintf("%s loads files as old as spec %s; this looprail reads %s.", m.File, m.From, majorOf(m.To)), "", width)
@@ -192,6 +193,15 @@ func offerBody(m *events.Migrate, width int) []string {
 			lines = append(lines, "    "+askStyle.Render("left by hand:"))
 			for _, pl := range f.Places {
 				lines = append(lines, wrapIndented(placeText(pl), "      ", width)...)
+			}
+		}
+	}
+	if len(m.Warnings) > 0 {
+		lines = append(lines, "", askStyle.Render("Still does not load once updated:"))
+		for _, wn := range m.Warnings {
+			lines = append(lines, wrapIndented(errStyle.Render("! "+wn.Line()), "  ", width)...)
+			for _, l := range wn.Listed() {
+				lines = append(lines, wrapIndented(errStyle.Render(l), "    ", width)...)
 			}
 		}
 	}

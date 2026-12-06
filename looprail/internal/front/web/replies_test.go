@@ -162,7 +162,8 @@ func TestTheOfferToUpdateIsAMigrateReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.feed(t, events.Run{Event: "run", State: events.RunStarting}, events.Migrate{Event: "migrate", File: "ship.toml", From: "0.9.0", To: "1.0.0",
-		Files: []events.MigrateFile{{Path: "ship.toml", Version: "0.9.0", Automatic: 3, ByHand: 1, Places: []events.MigratePlace{{Fix: "llm-removed-provider", Text: "Replace the row.", Line: 4}}}}})
+		Files:    []events.MigrateFile{{Path: "ship.toml", Version: "0.9.0", Automatic: 3, ByHand: 1, Places: []events.MigratePlace{{Fix: "llm-removed-provider", Text: "Replace the row.", Line: 4}}}},
+		Warnings: []events.MigrateWarning{{Path: "deploy.toml", Step: "ship", Kind: events.WarnFailed, Messages: []string{"no such file"}}}})
 	snap := a.snapshot(t)
 	if snap["design"] != nil {
 		t.Errorf("a design before the file loaded: %v", snap["design"])
@@ -171,6 +172,10 @@ func TestTheOfferToUpdateIsAMigrateReply(t *testing.T) {
 	m := offer["migrate"].(map[string]any)
 	file := m["files"].([]any)[0].(map[string]any)
 	first := m["actions"].([]any)[0].(map[string]any)
+	warning := m["warnings"].([]any)[0].(map[string]any)
+	if warning["kind"] != "failed" || warning["line"] != "deploy.toml (run by step ship) cannot be updated: no such file" || warning["listed"] != nil {
+		t.Errorf("the warning %v", warning)
+	}
 	if offer["id"] != "migrate" || m["to_version"] != "1.0.0" || m["by_hand"] != true || file["counts"] != "3 automatic, 1 by hand" ||
 		file["places"].([]any)[0].(map[string]any)["fix"] != "llm-removed-provider" || first["label"] != "update what is automatic and stop" || first["key"] != "u" {
 		t.Errorf("the offer %v", offer)

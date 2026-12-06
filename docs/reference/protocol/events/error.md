@@ -44,6 +44,12 @@ An event: looprail writes it to stdout.
 | `migrate.files.writable` | boolean | The migrate event's files.writable: True when the file can be written. Absent when the run will not write the files. |
 | `migrate.from_version` | string | The migrate event's from_version: The oldest spec version among the files to update. |
 | `migrate.to_version` | string | The migrate event's to_version: The spec version the files would be updated to. |
+| `migrate.warnings` | array | The migrate event's warnings: One entry per file the run loads that will still not load once updated. A file the update leaves as it is is not in files. Absent when there is none. |
+| `migrate.warnings.kind` | string | The migrate event's warnings.kind: newer: above the spec the files go to, which no migrator takes back; failed: could not be read or planned; does_not_load: rewritten, and still fails to load. |
+| `migrate.warnings.messages` | array | The migrate event's warnings.messages: Why: the reason of a newer or failed file, each load error of a file that does not load. |
+| `migrate.warnings.path` | string | The migrate event's warnings.path: The file's path. |
+| `migrate.warnings.step` | string | The migrate event's warnings.step: The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on. |
+| `migrate.warnings.version` | string | The migrate event's warnings.version: The spec version the file declares. Absent when it could not be read. |
 | `reply` | string | The id of the reply that caused the error. Absent when the reply had none, and for an error of the inputs the command line gave. |
 | `step` | string | The step a not waiting answer named. |
 

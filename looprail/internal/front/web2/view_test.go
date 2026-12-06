@@ -726,3 +726,19 @@ func TestDetailsFollowTheSharedRules(t *testing.T) {
 		}
 	}
 }
+
+// The offer to update counts the files that will not load once updated,
+// and sends the person to the Expert page for them.
+func TestTheOfferToUpdateCountsItsWarnings(t *testing.T) {
+	ev := &events.Migrate{Event: "migrate", File: "a.toml", From: "0.9.0", To: "1.0.0", Files: []events.MigrateFile{{Path: "a.toml", Automatic: 2}}}
+	var c Card
+	(&builder{}).migrateCard(&c, &model.Request{Kind: model.KindMigrate, Migrate: ev})
+	if c.Note != "The Expert page shows the diff of each file." {
+		t.Errorf("with no warning the note is %q", c.Note)
+	}
+	ev.Warnings = []events.MigrateWarning{{Path: "b.toml", Kind: events.WarnNewer}, {Path: "c.toml", Kind: events.WarnFailed}}
+	(&builder{}).migrateCard(&c, &model.Request{Kind: model.KindMigrate, Migrate: ev})
+	if !strings.HasPrefix(c.Note, "2 files will still not load once updated.") || !strings.Contains(c.Note, "Expert page") {
+		t.Errorf("with two warnings the note is %q", c.Note)
+	}
+}

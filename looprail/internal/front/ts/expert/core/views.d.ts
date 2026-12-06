@@ -274,7 +274,21 @@ interface LooprailMigrateView {
   to_version: string;
   by_hand: boolean;
   files: LooprailMigrateFile[];
+  warnings?: LooprailMigrateWarning[];
   actions: { id: string; key: string; label: string }[];
+}
+
+// LooprailMigrateWarning is a file the run loads that will not load once
+// the files are updated: kind is newer, failed or does_not_load, line the
+// line every front end shows for it and listed the lines under it.
+interface LooprailMigrateWarning {
+  path: string;
+  step?: string;
+  kind: string;
+  version?: string;
+  messages: string[];
+  line: string;
+  listed?: string[];
 }
 
 // LooprailOperatorResponse is the run's operator's response once it

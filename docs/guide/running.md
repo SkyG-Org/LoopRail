@@ -37,6 +37,7 @@ A looprail of an older spec major does not load. When the file you run, or a fil
 A file of the current major that does not load gets the same offer when moving it to the current spec makes it load, such as a 1.0.0 file whose decision model names `jev`, which 1.1.0 renamed `typesafe`. `looprail migrate` moves any file of an older spec, of either major.
 
 - The offer lists each file with the step that runs it, its counts of automatic steps and steps by hand, and what git knows of it.
+- After those files, it names each file the run loads that still will not load once updated, with why: one above the spec, one that could not be read or planned, and one that is rewritten and still fails to load. In the `migrate` event they are its `warnings`, apart from its `files`. A run that does not offer names them on stderr too.
 - Its choices are **update the files and start the run** (`u`), **show the diff** (`d`) and **cancel** (`c`). Cancel writes nothing and ends the run, exit 130.
 - With a [fix](glossary.md#fix) left by hand, the first choice is **update what is automatic and stop**: it writes the automatic steps, and the run does not start, exit 2. Each place left by hand is named with its file, line, field and the guide's step; change each, then run the looprail again.
 - Each file is written whole or not at all. Undo a file git tracks with git, such as `git restore <file>`. Any other first gets a copy beside it, `<file>.<version>.bak`, which stderr names.

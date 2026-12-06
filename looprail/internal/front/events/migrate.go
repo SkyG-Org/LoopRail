@@ -3,6 +3,7 @@ package events
 import (
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Migrate is the migrate event: the offer to update a looprail of an older
@@ -17,6 +18,37 @@ type Migrate struct {
 	From  string        `json:"from_version"`
 	To    string        `json:"to_version"`
 	Files []MigrateFile `json:"files"`
+	// Warnings are the files the run loads that the update does not make
+	// load: those it leaves as they are, and those that still fail once
+	// updated. A file of Files may have one.
+	Warnings []MigrateWarning `json:"warnings,omitempty"`
+}
+
+// The kinds of a MigrateWarning.
+const (
+	// WarnNewer is a file of a spec above the one the files go to, which no
+	// migrator takes back.
+	WarnNewer = "newer"
+	// WarnFailed is a file that could not be read or planned.
+	WarnFailed = "failed"
+	// WarnDoesNotLoad is a file the update rewrites that still does not
+	// load once updated.
+	WarnDoesNotLoad = "does_not_load"
+)
+
+// MigrateWarning is a file the run loads that will not load once the files
+// are updated, and why.
+type MigrateWarning struct {
+	Path string `json:"path"`
+	// Step is the step that runs the file, empty for the file the run was
+	// started on.
+	Step string `json:"step,omitempty"`
+	Kind string `json:"kind"`
+	// Version is the spec version the file declares, when it was read.
+	Version string `json:"version,omitempty"`
+	// Messages are why: the reason of a newer or failed file, each load
+	// error of one that does not load.
+	Messages []string `json:"messages"`
 }
 
 // MigrateFile is one file the run would load, and what updating it does.
@@ -93,6 +125,33 @@ func (f MigrateFile) Unwritable() bool {
 	return f.Writable != nil && !*f.Writable
 }
 
+// Line is the line a front end shows for the warning, as the text offer
+// of looprail validate words it: the file, the step that runs it, and why.
+// A file that does not load has Listed under it.
+func (w MigrateWarning) Line() string {
+	by := ""
+	if w.Step != "" {
+		by = " (run by step " + w.Step + ")"
+	}
+	why := strings.Join(w.Messages, "; ")
+	switch w.Kind {
+	case WarnNewer:
+		return w.Path + " is spec " + w.Version + by + ", " + why
+	case WarnFailed:
+		return w.Path + by + " cannot be updated: " + why
+	}
+	return w.Path + by + " does not load once updated:"
+}
+
+// Listed are the lines a front end shows under Line: each load error of a
+// file that does not load, and none for another warning.
+func (w MigrateWarning) Listed() []string {
+	if w.Kind != WarnDoesNotLoad {
+		return nil
+	}
+	return w.Messages
+}
+
 // ByHand says a step of any file is left by hand, so the run cannot start
 // once the files are updated.
 func (m *Migrate) ByHand() bool {
@@ -138,6 +197,13 @@ var migrateDocs = map[string]Doc{
 	"files.places.text":  {Type: "string", What: "The text of the guide's step."},
 	"files.places.field": {Type: "string", What: "The field of the place."},
 	"files.places.line":  {Type: "integer", What: "The line of the place in the file."},
+
+	"warnings":          {Type: "array", What: "One entry per file the run loads that will still not load once updated. A file the update leaves as it is is not in files. Absent when there is none."},
+	"warnings.path":     {Type: "string", What: "The file's path."},
+	"warnings.step":     {Type: "string", What: "The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on."},
+	"warnings.kind":     {Type: "string", What: "newer: above the spec the files go to, which no migrator takes back; failed: could not be read or planned; does_not_load: rewritten, and still fails to load."},
+	"warnings.version":  {Type: "string", What: "The spec version the file declares. Absent when it could not be read."},
+	"warnings.messages": {Type: "array", What: "Why: the reason of a newer or failed file, each load error of a file that does not load."},
 }
 
 func init() {
@@ -161,6 +227,9 @@ func init() {
 					Diff:    "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
 					Tracked: new(false), Dirty: new(false), Backup: "review.toml.bak", Writable: new(true),
 					Places: []MigratePlace{{Fix: "llm-removed-provider", Text: "Replace an llm row of a removed provider with a harness and a model.", Field: "agents.reviewer.llm[0].provider", Line: 12}}},
+			},
+			Warnings: []MigrateWarning{
+				{Path: "deploy.toml", Step: "ship", Kind: WarnNewer, Version: "2.0.0", Messages: []string{"above 1.0.0: no migrator takes a file back"}},
 			},
 		},
 		fields: migrateDocs,

@@ -10,17 +10,29 @@ import (
 
 // migrateView is the offer to update the files of an older spec major, as
 // the page draws it: the version they go to, each file with its counts, the
-// step that runs it, its diff and the places left by hand, and the choices
-// in the words the terminal UI gives them.
+// step that runs it, its diff and the places left by hand, the files that
+// will not load once updated, and the choices in the words the terminal UI
+// gives them.
 type migrateView struct {
 	File string `json:"file"`
 	From string `json:"from_version"`
 	To   string `json:"to_version"`
 	// ByHand says a step of a file is left by hand, so Update writes what
 	// is automatic and ends the run.
-	ByHand  bool            `json:"by_hand"`
-	Files   []migrateFile   `json:"files"`
-	Actions []migrateAction `json:"actions"`
+	ByHand bool          `json:"by_hand"`
+	Files  []migrateFile `json:"files"`
+	// Warnings are the files that will not load once updated, apart from
+	// the files to update.
+	Warnings []migrateWarning `json:"warnings,omitempty"`
+	Actions  []migrateAction  `json:"actions"`
+}
+
+// migrateWarning is a warning of the offer, with the line every front end
+// shows for it and the lines listed under it.
+type migrateWarning struct {
+	events.MigrateWarning
+	Line   string   `json:"line"`
+	Listed []string `json:"listed,omitempty"`
 }
 
 // migrateFile is a file of the offer, with its line of counts, as 14
@@ -79,6 +91,9 @@ func migrateOf(v *request, r *model.Request) {
 	view := &migrateView{File: ev.File, From: ev.From, To: ev.To, ByHand: ev.ByHand(), Files: []migrateFile{}}
 	for _, f := range ev.Files {
 		view.Files = append(view.Files, migrateFile{MigrateFile: f, Counts: f.Counts()})
+	}
+	for _, w := range ev.Warnings {
+		view.Warnings = append(view.Warnings, migrateWarning{MigrateWarning: w, Line: w.Line(), Listed: w.Listed()})
 	}
 	for _, a := range ev.Actions() {
 		view.Actions = append(view.Actions, migrateAction{ID: a.ID, Key: a.Key, Label: a.Label})

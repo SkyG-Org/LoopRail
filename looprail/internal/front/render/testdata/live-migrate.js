@@ -3,7 +3,8 @@
 // answers it as a person would: the modal over an empty Line lists each
 // file with its counts, the step that runs it and its notes, a diff opens
 // and closes by its button and by D, Answer later shuts it to a card that
-// opens it again, Update and start posts update true, and once the offer
+// opens it again, a file that will not load once updated is listed apart
+// from the files, Update and start posts update true, and once the offer
 // closes the design draws the Line with the modal gone. The page draws no
 // design until the scenario sends it.
 const heldDesign = window.testDesign;
@@ -21,6 +22,8 @@ document.addEventListener('DOMContentLoaded', async function () {
   { path: 'review.toml', version: '0.9.0', step: 'code/review', automatic: 6, by_hand: 0, counts: '6 automatic, 0 by hand',
    diff: '--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = "0.9.0"\n+spec_version = "1.0.0"\n', backup: 'review.toml.bak', writable: true }];
  const offer = { id: 'migrate', kind: 'migrate', migrate: { file: 'ship.toml', from_version: '0.9.0', to_version: '1.0.0', by_hand: false, files,
+  warnings: [{ path: 'deploy.toml', step: 'ship', kind: 'does_not_load', version: '0.9.0', messages: ['step.bad: kind nope is no kind'],
+   line: 'deploy.toml (run by step ship) does not load once updated:', listed: ['step.bad: kind nope is no kind'] }],
   actions: [{ id: 'update', key: 'u', label: 'update the files and start the run' }, { id: 'diff', key: 'd', label: 'show the diff' }, { id: 'cancel', key: 'c', label: 'cancel' }] } };
 
  // The offer comes with the snapshot, before any design: the modal shows
@@ -35,6 +38,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($$('.lrm-by', dialog())[1].textContent.includes('code/review'), 'a file does not name the step that runs it');
  check($$('.lrm-file', dialog())[0].textContent.includes('changes not committed'), 'a tracked file with changes is not noted');
  check($$('.lrm-file', dialog())[1].textContent.includes('review.toml.bak'), 'a file that gets a copy is not noted');
+ const warned = $$('.lrm-warning', dialog());
+ check(warned.length === 1 && !warned[0].closest('.lrm-files') && $('.lrm-wline', warned[0]).textContent === 'deploy.toml (run by step ship) does not load once updated:' &&
+  $('.lrm-wlisted li', warned[0]).textContent === 'step.bad: kind nope is no kind', 'the warnings are ' + warned.map(w => w.textContent).join(';'));
  const up = named(dialog(), 'Update the files and start the run'), cancel = named(dialog(), 'Cancel');
  check(up && cancel && $('.lrq-acts button', dialog()) === up, 'the first button is not Update and start');
  check(document.activeElement === up, 'Update does not have the keys');
