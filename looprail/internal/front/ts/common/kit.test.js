@@ -146,8 +146,49 @@ test('read is the value a text stands for, as the run reads it', () => {
     { name: 'null, which the run refuses, as the text', s: { type: 'integer' }, text: 'null', want: 'null' },
     { name: 'no JSON, as the text', s: { type: 'integer' }, text: ' abc ', want: 'abc' },
     { name: 'no schema', s: null, text: 'true', want: true },
+    { name: 'a null inside, which the run reads as no JSON', s: null, text: '[1,null]', want: '[1,null]' },
+    // A type that names string and more takes the JSON only when it fits,
+    // as FromText does.
+    { name: 'JSON of another type, as the text', s: { type: ['string', 'integer'] }, text: ' 1.5 ', want: '1.5' },
+    { name: 'JSON of its type', s: { type: ['string', 'integer'] }, text: '123', want: 123 },
+    { name: 'an array where none is named, as the text', s: { type: ['string', 'integer'] }, text: '[1]', want: '[1]' },
+    { name: 'a JSON string, as its value', s: { type: ['string', 'integer'] }, text: '"x"', want: 'x' },
+    { name: 'an array where one is named', s: { type: ['string', 'array'] }, text: '[1]', want: [1] },
+    { name: 'JSON out of the enum, as the text', s: { type: ['string', 'integer'], enum: ['a', 1] }, text: '2', want: '2' },
+    { name: 'a string enum value that is JSON, as the text', s: { enum: ['1', 'a'] }, text: '1', want: '1' },
+    // The JSON is taken only when it passes every rule of the schema, as
+    // the run's Check says.
+    { name: 'JSON below minimum, as the text', s: { type: ['string', 'integer'], minimum: 10 }, text: '5', want: '5' },
+    { name: 'JSON at minimum', s: { type: ['string', 'integer'], minimum: 10 }, text: '10', want: 10 },
+    { name: 'JSON past maximum, as the text', s: { type: ['string', 'number'], maximum: 1 }, text: '1.5', want: '1.5' },
+    { name: 'JSON not a multiple, as the text', s: { type: ['string', 'number'], multipleOf: 0.1 }, text: '0.35', want: '0.35' },
+    { name: 'JSON a decimal multiple', s: { type: ['string', 'number'], multipleOf: 0.1 }, text: '0.3', want: 0.3 },
+    { name: 'a JSON string past maxLength, as the text', s: { type: ['string', 'integer'], maxLength: 2 }, text: '"abc"', want: '"abc"' },
+    { name: 'a JSON string off the pattern, as the text', s: { type: ['string', 'integer'], pattern: '^[a-z]+$' }, text: '"ab1"', want: '"ab1"' },
+    { name: 'a JSON string on a (?i) pattern', s: { type: ['string', 'integer'], pattern: '(?i)^ab$' }, text: '"AB"', want: 'AB' },
+    { name: 'an array of items that fail, as the text', s: { type: ['string', 'array'], items: { type: 'integer' } }, text: '[1,"x"]', want: '[1,"x"]' },
+    { name: 'an array of too few items, as the text', s: { type: ['string', 'array'], minItems: 2 }, text: '[1]', want: '[1]' },
+    { name: 'an object missing a required property, as the text', s: { type: ['string', 'object'], required: ['a'] }, text: '{"b":1}', want: '{"b":1}' },
+    { name: 'an object of a property not allowed, as the text', s: { type: ['string', 'object'], properties: { a: {} }, additionalProperties: false }, text: '{"a":1,"b":2}', want: '{"a":1,"b":2}' },
+    { name: 'an object an allOf leaves unevaluated, as the text', s: { type: ['string', 'object'], allOf: [{ properties: { a: {} } }], unevaluatedProperties: false }, text: '{"a":1,"b":2}', want: '{"a":1,"b":2}' },
+    { name: 'an object an allOf evaluates', s: { type: ['string', 'object'], allOf: [{ properties: { a: {} } }], unevaluatedProperties: false }, text: '{"a":1}', want: { a: 1 } },
+    { name: 'JSON that a oneOf matches twice, as the text', s: { type: ['string', 'integer'], oneOf: [{ minimum: 1 }, { maximum: 5 }] }, text: '3', want: '3' },
+    { name: 'JSON a then refuses, as the text', s: { type: ['string', 'integer'], if: { minimum: 0 }, then: { maximum: 9 } }, text: '12', want: '12' },
+    { name: 'JSON a not refuses, as the text', s: { type: ['string', 'integer'], not: { const: 3 } }, text: '3', want: '3' },
   ];
   for (const c of cases) assert.deepEqual(schema.read(c.s, c.text), c.want, c.name);
+});
+
+test('json is the JSON of what a text stands for, with its digits as typed', () => {
+  const cases = [
+    { name: 'a string', s: { type: 'string' }, text: ' 42 ', want: '" 42 "' },
+    { name: 'a whole number past 2^53', s: { type: ['string', 'integer'] }, text: ' 9007199254740993 ', want: '9007199254740993' },
+    { name: 'a number with a zero fraction', s: { type: 'number' }, text: '1.0', want: '1.0' },
+    { name: 'JSON of several lines, without its spaces', s: { type: 'object' }, text: '{\n  "a b": [1, 2],\n  "c": "x \\" y"\n}', want: '{"a b":[1,2],"c":"x \\" y"}' },
+    { name: 'JSON the schema refuses, as a string', s: { type: ['string', 'integer'], minimum: 10 }, text: '5', want: '"5"' },
+    { name: 'no JSON, as a string', s: { type: 'integer' }, text: 'abc', want: '"abc"' },
+  ];
+  for (const c of cases) assert.equal(schema.json(c.s, c.text), c.want, c.name);
 });
 
 test('empty is the value of the one type that holds nothing', () => {

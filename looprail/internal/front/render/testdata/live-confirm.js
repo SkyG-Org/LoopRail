@@ -8,7 +8,10 @@
 // field, a refusal of the run beside its field, Start unchanged, Cancel, and
 // the command line the choices make. Closing it sends nothing and leaves a
 // row that opens it again as it was left, with a refusal that names a field
-// or none; Esc closes it while an answer is on its way. The inputs a run
+// or none, also once the request is drawn anew, but no note of Copy; Esc
+// closes it while an answer is on its way. A looprail on stdin is named by a
+// placeholder in the command line, and an input of a string or more types
+// carries its text as the run reads it. The inputs a run
 // asks for show in the same modal with only Inputs, a default in the
 // summary, Start and Cancel. A request answered elsewhere opens only from
 // its row, read-only, and the modal never opens over another.
@@ -231,6 +234,12 @@ document.addEventListener('DOMContentLoaded', async function () {
  key(document.activeElement, 'Escape');
  click(row('c5'));
  check(msg() === 'the inputs do not agree', 'the refusal that names no field did not show again: ' + msg());
+ // Both show again once the request is drawn anew, too.
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'c5' });
+ await send(request('c5'));
+ click(row('c5'));
+ check(shown() && msg() === 'the inputs do not agree', 'the refusal that names no field did not show once the request was drawn anew: ' + msg());
  reply(409, { error: 'the run no longer waits for this answer' });
  click(start());
  await until(() => msg() === 'the run no longer waits for this answer', 'the plain error');
@@ -240,6 +249,53 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(msg() === 'the run no longer waits for this answer', 'the plain error did not show again: ' + msg());
  key(document.activeElement, 'Escape');
  await send({ type: 'closed', id: 'c5' });
+ await send(request('c5'));
+ click(row('c5'));
+ check(shown() && msg() === 'the run no longer waits for this answer', 'the plain error did not show once the request was drawn anew: ' + msg());
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'c5' });
+
+ // A looprail read from stdin is named by a placeholder path in the command
+ // line, and an input of a string or more types carries its text as the run
+ // reads it: JSON that passes the schema, every rule of it, with its digits
+ // as typed, and a string when not. The note of Copy shows, and is gone once
+ // the modal closes and opens again, or the request is drawn anew.
+ await send(request('c9', { confirm: { file: '-', inputs: [
+  { name: 'n', schema: { type: ['string', 'integer'] }, describe: 'string or integer', required: false, value: '1.5', source: 'given' },
+  { name: 'm', schema: { type: ['string', 'integer'] }, describe: 'string or integer', required: false, value: '7', source: 'given' },
+  { name: 'b', schema: { type: ['string', 'integer'], minimum: 10 }, describe: 'string or integer', required: false, value: '5', source: 'given' },
+  { name: 'g', schema: { type: ['string', 'integer'] }, describe: 'string or integer', required: false, value: '9007199254740993', source: 'given' }] } }));
+ check(shown() && $('#lrc-sub').textContent.includes('the looprail on stdin'), 'the review of a looprail on stdin is titled ' + $('.lrc-mhead').textContent);
+ const clipboard = navigator.clipboard, copied = [];
+ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: text => { copied.push(text); return Promise.resolve(); } } });
+ click(named(sheet(), 'Copy as command line'));
+ await until(() => msg() === 'Copied the command line.', 'the note of Copy');
+ const stdinCmd = "looprail run path/to/looprail.toml '{\"n\":\"1.5\",\"m\":7,\"b\":\"5\",\"g\":9007199254740993}'";
+ check($('.lrc-cmd', sheet()).textContent === stdinCmd && copied.join() === stdinCmd, 'the command line of the looprail on stdin is ' + $('.lrc-cmd', sheet()).textContent + ', copied ' + copied.join());
+ key(document.activeElement, 'Escape');
+ click(row('c9'));
+ check(shown() && msg() === '', 'the note of Copy showed again after a close and an open: ' + msg());
+ click(named(sheet(), 'Copy as command line'));
+ await until(() => msg() === 'Copied the command line.', 'the note of Copy again');
+ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'c9' });
+ await send(request('c9', { confirm: { file: '-', inputs: [] } }));
+ click(row('c9'));
+ check(shown() && msg() === '', 'the note of Copy showed once the request was drawn anew: ' + msg());
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'c9' });
+
+ // A request drawn anew with errors of its own shows them, though none
+ // were kept for it.
+ await send(request('c10'));
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'c10' });
+ await send(request('c10', { errors: [{ field: 'task', msg: 'task is too short' }] }));
+ click(row('c10'));
+ check(shown() && ferr('task') === 'task is too short', 'the request drawn anew did not show its own errors: ' + ferr('task'));
+ key(document.activeElement, 'Escape');
+ await send({ type: 'closed', id: 'c10' });
 
  // While an answer is on its way the modal is busy with the keys on its
  // close button, and Esc closes it.

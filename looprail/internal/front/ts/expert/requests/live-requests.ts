@@ -74,7 +74,8 @@
 //   c.close()      Closes the modal without an answer.
 //
 // and give for it fill(c), update(c, r), first(c), where focus lands, and
-// key(c, e), which hears a key pressed in the modal first: a Drawer.
+// key(c, e), which hears a key pressed in the modal first: a Drawer. One may
+// also give opened(c), which hears that the modal shows c's parts again.
 namespace looprail.requests {
   // Part is a node or words, as head takes them.
   export type Part = Node | string;
@@ -93,6 +94,7 @@ namespace looprail.requests {
     update(c: Asked, r: LooprailRequestView): void;
     first(c: Asked): HTMLElement | null;
     key(c: Asked, e: KeyboardEvent): boolean;
+    opened?(c: Asked): void;
   }
 
   // Asked is the request c the three scripts share: what this script gives
@@ -531,6 +533,7 @@ namespace looprail.requests {
   function mount(): void {
     const c = openId === null ? null : reqs.get(openId);
     if (!modal || !c || !c.view) return;
+    if (c.drawer.opened) c.drawer.opened(c);
     modal.head.replaceChildren(c.view.head);
     modal.body.replaceChildren(c.view.body);
     modal.foot.replaceChildren(c.view.foot);

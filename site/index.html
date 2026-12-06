@@ -664,8 +664,9 @@ var looprail;
         // What the forms and the state view draw, they draw from the schema an
         // input or a state entry carries (LRP-0031): its type names, its enum and,
         // for an array of objects, the properties of its items. What the schema
-        // says beyond that is the server's to check. A schema is JSON of any
-        // shape, so each reads it a field at a time, through field.
+        // says beyond that is the server's to check, but for check, which read
+        // needs to take text as the run does. A schema is JSON of any shape, so
+        // each reads it a field at a time, through field.
         // field is the value of name in s when s is an object, and undefined
         // when it is not.
         function field(s, name) {
@@ -725,28 +726,394 @@ var looprail;
                 return { kind: 'json' };
             return { kind: 'text', mode: numeric(s) ? (t.includes('number') ? 'decimal' : 'numeric') : '' };
         }
-        // read is the value text stands for, as the run reads text: a string is
-        // the text, an enum value its own text, and anything else its JSON when
-        // it is JSON, and the text when not, which the run refuses.
-        function read(s, text) {
-            if (only(s, 'string'))
-                return text;
-            const t = text.trim();
-            const e = values(s);
-            if (e) {
-                const hit = e.filter((v) => word(v) === t);
-                if (hit.length)
-                    return hit[0];
+        // hasNull is whether v holds a null anywhere: no value in a looprail is
+        // null, so the run reads no such JSON.
+        function hasNull(v) {
+            if (v === null)
+                return true;
+            if (Array.isArray(v))
+                return v.some(hasNull);
+            if (typeof v === 'object')
+                return Object.values(v).some(hasNull);
+            return false;
+        }
+        // typeOf is whether v is a value of the type name.
+        function typeOf(v, name) {
+            switch (name) {
+                case 'string':
+                    return typeof v === 'string';
+                case 'integer':
+                    return typeof v === 'number' && Number.isInteger(v);
+                case 'number':
+                    return typeof v === 'number';
+                case 'boolean':
+                    return typeof v === 'boolean';
+                case 'array':
+                    return Array.isArray(v);
+                case 'object':
+                    return v !== null && typeof v === 'object' && !Array.isArray(v);
             }
+            return false;
+        }
+        function merge(into, from) {
+            from.props.forEach((p) => into.props.add(p));
+            from.items.forEach((i) => into.items.add(i));
+        }
+        function has(o, name) {
+            return Object.prototype.hasOwnProperty.call(o, name);
+        }
+        function isTable(v) {
+            return v !== null && typeof v === 'object' && !Array.isArray(v);
+        }
+        // num is a bound as a number: one that is not a number is 0, as the run
+        // reads it.
+        function num(v) {
+            return typeof v === 'number' ? v : 0;
+        }
+        // name is a property name as the run reads one from a list: what is not
+        // a string is ''.
+        function name(v) {
+            return typeof v === 'string' ? v : '';
+        }
+        // equal compares two values as JSON does.
+        function equal(a, b) {
+            if (Array.isArray(a))
+                return Array.isArray(b) && a.length === b.length && a.every((x, i) => equal(x, b[i]));
+            if (isTable(a)) {
+                if (!isTable(b))
+                    return false;
+                const keys = Object.keys(a);
+                return keys.length === Object.keys(b).length && keys.every((k) => has(b, k) && equal(a[k], b[k]));
+            }
+            return a === b;
+        }
+        const patterns = new Map();
+        // pattern is re as a RegExp, or null when JavaScript cannot compile it.
+        function pattern(re) {
+            const known = patterns.get(re);
+            if (known !== undefined)
+                return known;
+            const flags = /^\(\?([ims]+)\)/.exec(re);
+            let out = null;
             try {
-                const v = JSON.parse(t);
-                if (v !== null)
-                    return v;
+                out = new RegExp(flags ? re.slice(flags[0].length) : re, 'u' + (flags ? Array.from(new Set(flags[1])).join('') : ''));
             }
             catch {
-                // Not JSON: the text itself.
+                out = null;
             }
-            return t;
+            patterns.set(re, out);
+            return out;
+        }
+        // decimal is a finite x as a whole number times a power of ten, read from
+        // its shortest text, as the run reads it for multipleOf, or null.
+        function decimal(x) {
+            const m = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(x));
+            if (!m)
+                return null;
+            const frac = m[3] || '';
+            return [BigInt(m[1] + m[2] + frac), Number(m[4] || 0) - frac.length];
+        }
+        // multiple is whether v is a whole multiple of m, read as decimal
+        // numbers, so that 0.3 is a multiple of 0.1.
+        function multiple(v, m) {
+            const a = decimal(v);
+            const b = decimal(m);
+            if (!a || !b || b[0] === BigInt(0))
+                return false;
+            const d = a[1] - b[1];
+            const zero = BigInt(0);
+            return d >= 0 ? (a[0] * BigInt(10) ** BigInt(d)) % b[0] === zero : a[0] % (b[0] * BigInt(10) ** BigInt(-d)) === zero;
+        }
+        function numberRules(t, v) {
+            if (has(t, 'minimum') && v < num(t.minimum))
+                return false;
+            if (has(t, 'maximum') && v > num(t.maximum))
+                return false;
+            if (has(t, 'exclusiveMinimum') && v <= num(t.exclusiveMinimum))
+                return false;
+            if (has(t, 'exclusiveMaximum') && v >= num(t.exclusiveMaximum))
+                return false;
+            return !has(t, 'multipleOf') || multiple(v, num(t.multipleOf));
+        }
+        function stringRules(t, s) {
+            const n = Array.from(s).length;
+            if (has(t, 'minLength') && n < num(t.minLength))
+                return false;
+            if (has(t, 'maxLength') && n > num(t.maxLength))
+                return false;
+            const re = typeof t.pattern === 'string' ? pattern(t.pattern) : null;
+            return !re || re.test(s);
+        }
+        function arrayRules(t, a) {
+            if (has(t, 'minItems') && a.length < num(t.minItems))
+                return false;
+            if (has(t, 'maxItems') && a.length > num(t.maxItems))
+                return false;
+            if (t.uniqueItems === true) {
+                for (let j = 0; j < a.length; j++)
+                    for (let i = 0; i < j; i++)
+                        if (equal(a[i], a[j]))
+                            return false;
+            }
+            return true;
+        }
+        function objectRules(t, o) {
+            if (Array.isArray(t.required) && t.required.some((n) => !has(o, name(n))))
+                return false;
+            const n = Object.keys(o).length;
+            if (has(t, 'minProperties') && n < num(t.minProperties))
+                return false;
+            if (has(t, 'maxProperties') && n > num(t.maxProperties))
+                return false;
+            const deps = isTable(t.dependentRequired) ? t.dependentRequired : {};
+            for (const [key, needs] of Object.entries(deps)) {
+                if (has(o, key) && Array.isArray(needs) && needs.some((x) => !has(o, name(x))))
+                    return false;
+            }
+            return true;
+        }
+        // assertions checks the keywords that hold no schema.
+        function assertions(t, v) {
+            if (has(t, 'type') && !types(t).some((x) => typeOf(v, x)))
+                return false;
+            if (Array.isArray(t.enum) && !t.enum.some((e) => equal(e, v)))
+                return false;
+            if (has(t, 'const') && !equal(t.const, v))
+                return false;
+            if (typeof v === 'number')
+                return numberRules(t, v);
+            if (typeof v === 'string')
+                return stringRules(t, v);
+            if (Array.isArray(v))
+                return arrayRules(t, v);
+            if (isTable(v))
+                return objectRules(t, v);
+            return true;
+        }
+        function applyItems(t, v, ev) {
+            if (!Array.isArray(v))
+                return true;
+            const prefix = Array.isArray(t.prefixItems) ? t.prefixItems : [];
+            for (let i = 0; i < prefix.length && i < v.length; i++) {
+                if (!evaluate(prefix[i], v[i]))
+                    return false;
+                ev.items.add(i);
+            }
+            if (!has(t, 'items'))
+                return true;
+            for (let i = prefix.length; i < v.length; i++) {
+                if (!evaluate(t.items, v[i]))
+                    return false;
+                ev.items.add(i);
+            }
+            return true;
+        }
+        function applyContains(t, v, ev) {
+            if (!Array.isArray(v) || !has(t, 'contains'))
+                return true;
+            let count = 0;
+            v.forEach((e, i) => {
+                if (!evaluate(t.contains, e))
+                    return;
+                count++;
+                ev.items.add(i);
+            });
+            const lower = typeof t.minContains === 'number' ? Math.trunc(t.minContains) : 1;
+            if ((count === 0 && lower > 0) || count < lower)
+                return false;
+            return !has(t, 'maxContains') || count <= num(t.maxContains);
+        }
+        function applyProperties(t, v, ev) {
+            if (!isTable(v))
+                return true;
+            const props = isTable(t.properties) ? t.properties : {};
+            for (const key of Object.keys(props)) {
+                if (!has(v, key))
+                    continue;
+                if (!evaluate(props[key], v[key]))
+                    return false;
+                ev.props.add(key);
+            }
+            const byPattern = isTable(t.patternProperties) ? t.patternProperties : {};
+            for (const [re, sch] of Object.entries(byPattern)) {
+                const c = pattern(re);
+                if (!c)
+                    continue;
+                for (const key of Object.keys(v)) {
+                    if (!c.test(key))
+                        continue;
+                    if (!evaluate(sch, v[key]))
+                        return false;
+                    ev.props.add(key);
+                }
+            }
+            if (has(t, 'additionalProperties')) {
+                for (const key of Object.keys(v)) {
+                    if (ev.props.has(key))
+                        continue;
+                    if (!evaluate(t.additionalProperties, v[key]))
+                        return false;
+                    ev.props.add(key);
+                }
+            }
+            return !has(t, 'propertyNames') || Object.keys(v).every((key) => evaluate(t.propertyNames, key));
+        }
+        function applyDependentSchemas(t, v, ev) {
+            if (!isTable(v) || !isTable(t.dependentSchemas))
+                return true;
+            for (const [key, sch] of Object.entries(t.dependentSchemas)) {
+                if (!has(v, key))
+                    continue;
+                const sub = evaluate(sch, v);
+                if (!sub)
+                    return false;
+                merge(ev, sub);
+            }
+            return true;
+        }
+        // passing is what each schema of list that v passes evaluated of it.
+        function passing(list, v) {
+            return list.map((sch) => evaluate(sch, v)).filter((x) => x !== null);
+        }
+        function applyCombinators(t, v, ev) {
+            if (Array.isArray(t.allOf)) {
+                for (const sch of t.allOf) {
+                    const sub = evaluate(sch, v);
+                    if (!sub)
+                        return false;
+                    merge(ev, sub);
+                }
+            }
+            if (Array.isArray(t.anyOf)) {
+                const subs = passing(t.anyOf, v);
+                if (!subs.length)
+                    return false;
+                subs.forEach((sub) => merge(ev, sub));
+            }
+            if (Array.isArray(t.oneOf)) {
+                const subs = passing(t.oneOf, v);
+                if (subs.length !== 1)
+                    return false;
+                merge(ev, subs[0]);
+            }
+            if (has(t, 'not') && evaluate(t.not, v))
+                return false;
+            if (has(t, 'if')) {
+                const cond = evaluate(t.if, v);
+                if (cond)
+                    merge(ev, cond);
+                const branch = cond ? 'then' : 'else';
+                if (has(t, branch)) {
+                    const sub = evaluate(t[branch], v);
+                    if (!sub)
+                        return false;
+                    merge(ev, sub);
+                }
+            }
+            return true;
+        }
+        function applyUnevaluatedItems(t, v, ev) {
+            if (!Array.isArray(v) || !has(t, 'unevaluatedItems'))
+                return true;
+            for (let i = 0; i < v.length; i++) {
+                if (ev.items.has(i))
+                    continue;
+                if (!evaluate(t.unevaluatedItems, v[i]))
+                    return false;
+                ev.items.add(i);
+            }
+            return true;
+        }
+        function applyUnevaluatedProperties(t, v, ev) {
+            if (!isTable(v) || !has(t, 'unevaluatedProperties'))
+                return true;
+            for (const key of Object.keys(v)) {
+                if (ev.props.has(key))
+                    continue;
+                if (!evaluate(t.unevaluatedProperties, v[key]))
+                    return false;
+                ev.props.add(key);
+            }
+            return true;
+        }
+        // evaluate is what the schema sch evaluated of v, or null when v fails
+        // it. A schema that is neither a table nor false passes anything.
+        function evaluate(sch, v) {
+            if (sch === false)
+                return null;
+            const ev = { props: new Set(), items: new Set() };
+            if (!isTable(sch))
+                return ev;
+            const ok = assertions(sch, v) &&
+                applyItems(sch, v, ev) &&
+                applyContains(sch, v, ev) &&
+                applyProperties(sch, v, ev) &&
+                applyDependentSchemas(sch, v, ev) &&
+                applyCombinators(sch, v, ev) &&
+                applyUnevaluatedItems(sch, v, ev) &&
+                applyUnevaluatedProperties(sch, v, ev);
+            return ok ? ev : null;
+        }
+        // check is whether v passes the schema s, as the run checks it.
+        function check(s, v) {
+            return evaluate(s, v) !== null;
+        }
+        // reading reads text as the run does (FromText in the schema package),
+        // trimmed unless the type is only string, as the page sends it: with type
+        // string the text is the value. With a type that names no string, it is
+        // the JSON of the text when that is JSON, and the text when not, which
+        // the run refuses. Otherwise it is the JSON when that is JSON and passes
+        // the schema, and the text when not.
+        function reading(s, text) {
+            if (only(s, 'string'))
+                return { value: text, json: null };
+            const t = text.trim();
+            let v;
+            try {
+                v = JSON.parse(t);
+            }
+            catch {
+                return { value: t, json: null };
+            }
+            if (hasNull(v))
+                return { value: t, json: null };
+            const named = types(s);
+            if ((named.length && !named.includes('string')) || check(s, v))
+                return { value: v, json: t };
+            return { value: t, json: null };
+        }
+        // read is the value text stands for, as the run reads it.
+        function read(s, text) {
+            return reading(s, text).value;
+        }
+        // compact is JSON with no space outside its strings.
+        function compact(text) {
+            let out = '';
+            let quoted = false;
+            let escaped = false;
+            for (const ch of text) {
+                if (quoted) {
+                    if (escaped)
+                        escaped = false;
+                    else if (ch === '\\')
+                        escaped = true;
+                    else if (ch === '"')
+                        quoted = false;
+                }
+                else if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r')
+                    continue;
+                else if (ch === '"')
+                    quoted = true;
+                out += ch;
+            }
+            return out;
+        }
+        // json is the JSON of the value text stands for, as the run reads it: the
+        // JSON the text holds, as written but for its spaces, so that a number
+        // keeps its digits, or the text as a JSON string.
+        function json(s, text) {
+            const r = reading(s, text);
+            return r.json === null ? JSON.stringify(r.value) : compact(r.json);
         }
         // empty is the value of the schema's one type that holds nothing.
         function empty(s) {
@@ -771,7 +1138,7 @@ var looprail;
                 return { name, words: typeWord(p), description: typeof description === 'string' ? description : '' };
             });
         }
-        kit.schema = { types, only, numeric, word, choices, typeWord, control, read, empty, columns };
+        kit.schema = { types, only, numeric, word, choices, typeWord, control, check, read, json, empty, columns };
     })(kit = looprail.kit || (looprail.kit = {}));
 })(looprail || (looprail = {}));
 </script>
