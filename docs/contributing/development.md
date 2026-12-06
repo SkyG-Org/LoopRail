@@ -67,7 +67,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
 | `.githooks/` | The Git hooks, which call `looprail-dev hook`; [Git hooks](checks.md#git-hooks) covers them. |
 | `README.md`, `docs/` | The docs. |
-| `site/` | The landing page, which [The website](site.md) covers. |
+| `site/` | The landing page, the docs and the frozen guide, which [The website](site.md) covers. |
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal. A front end may import `internal/askhuman`.

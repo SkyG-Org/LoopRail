@@ -109,7 +109,7 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 - Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
 - The simple page of `--web2` replays trimmed real runs and checks the Now strip, counts and time line at chosen points, and the page drawn whole on the server. In headless Chromium, its script posts the reply of each kind of request, shows what the server refuses, and swaps in a change.
 - Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as [Where code goes](development.md#where-code-goes) says.
-- `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says.
+- `TestSite*` checks the landing page, the docs and the frozen guide: links, the version marker, nothing loaded from another site, and the docs page in headless Chromium, as [The website](site.md#how-it-is-checked) says.
 
 ## Front-end parity
 
