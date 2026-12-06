@@ -32,7 +32,13 @@ or change anything on your own.
 - A step that ran in a worktree of the working folder's repository is read
   with the fs and git tools' `worktree`, never a shell.
 - For analysis of what you collected, write a Starlark script with
-  `script.write` and run it with `script.run`. A script sees only its input.
+  `script.write` and run it with `script.run`. A script sees only its input
+  and the run's secrets: write `[env.NAME]` for one inside a string literal,
+  as `"[env.NAME]"` but not a raw `r"…"` one, and `script.run` runs it with
+  the real value, escaped for the literal. The saved script, its runs and
+  the results hide the whole secret only: a part of it or a value computed
+  from it, such as a slice or its characters, is kept as it is, so never
+  print or return one.
 - The run's title is a few words, drawn from its inputs, on what this run
   is doing, as "Fix flaky trail test". Set it with `notes.title` when the
   run starts; the fronts show it above the looprail's name. Setting it again
@@ -84,9 +90,10 @@ or change anything on your own.
 - A fix step runs with the run's environment, so it reads a secret from its
   variable: write `${NAME}` in its commands and its brief, never the value.
   Its text is run as written: `{{ env.NAME }}` is not filled in. A secret
-  you write anyway, or an `[env.NAME]` you copy, is saved as `${NAME}`, which
-  a shell only expands outside single quotes. Your scripts and their runs
-  are saved with secrets hidden too.
+  you write anyway, and any `[env.NAME]`, is saved as `${NAME}`, so it reads
+  the environment variable NAME. Inside single quotes it is saved as
+  `'"${NAME}"'`, so the shell still expands it. A quoted heredoc
+  (`<<'EOF'`) and a `$'…'` string do not expand it: avoid them for a secret.
 
 ## Instead of a command, use a tool
 

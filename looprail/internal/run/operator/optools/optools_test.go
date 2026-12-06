@@ -341,6 +341,9 @@ func TestTheToolsHideTheSecretsTheyAreGiven(t *testing.T) {
 }
 
 func TestScriptTools(t *testing.T) {
+	t.Setenv("OPTOOLS_TOKEN", "s3cret-value")
+	t.Setenv("OPTOOLS_QUOTED", "q\"b\\c'\nd")
+	t.Setenv(operator.SecretsEnv, "OPTOOLS_TOKEN,OPTOOLS_QUOTED")
 	f := newFixture(t)
 	c := connect(t, f.runDir)
 	turn := startTurn(t, f.runDir, operator.TurnInvestigation)
@@ -376,6 +379,34 @@ func TestScriptTools(t *testing.T) {
 		t.Errorf("scripts/count.1.json = %+v, %v", rec, err)
 	}
 
+	// A script saved with a secret keeps it hidden on disk and runs with
+	// its value; an [env.X] for no secret stays as written.
+	src = "def main(input):\n    print(\"s3cret-value\")\n    return {\"n\": len(\"s3cret-value\"), \"same\": \"[env.OPTOOLS_TOKEN]\" == \"s3cret-value\", \"other\": \"[env.NOT_SECRET]\"}\n"
+	c.call("script.write", map[string]any{"name": "secret", "source": src}, &written)
+	if b, err := os.ReadFile(filepath.Join(f.runDir, "operator", "scripts", "secret.star")); err != nil ||
+		strings.Contains(string(b), "s3cret-value") || !strings.Contains(string(b), "[env.OPTOOLS_TOKEN]") {
+		t.Errorf("scripts/secret.star = %q, %v", b, err)
+	}
+	raw, isErr := c.try("script.run", map[string]any{"name": "secret"})
+	ran.Prints = nil
+	if err := json.Unmarshal([]byte(raw), &ran); isErr || err != nil || string(ran.Value) != `{"n":12,"other":"[env.NOT_SECRET]","same":true}` || !slices.Equal(ran.Prints, []string{"[env.OPTOOLS_TOKEN]"}) || strings.Contains(raw, "s3cret-value") {
+		t.Errorf("script.run of a script with a secret = %s", raw)
+	}
+	if b, err := os.ReadFile(filepath.Join(f.runDir, "operator", "scripts", "secret.1.json")); err != nil || strings.Contains(string(b), "s3cret-value") {
+		t.Errorf("scripts/secret.1.json = %q, %v", b, err)
+	}
+
+	// A secret with quotes, a backslash and a line break is escaped for the
+	// string literal it lands in, in either quote, so it compiles and holds
+	// the value exactly.
+	src = "def main(input):\n    a, b = \"[env.OPTOOLS_QUOTED]\", '[env.OPTOOLS_QUOTED]'\n    return {\"n\": len(a), \"lines\": len(a.split(\"\\n\")), \"same\": a == b}\n"
+	c.call("script.write", map[string]any{"name": "quoted", "source": src}, &written)
+	raw, isErr = c.try("script.run", map[string]any{"name": "quoted"})
+	ran.Prints = nil
+	if err := json.Unmarshal([]byte(raw), &ran); isErr || err != nil || string(ran.Value) != `{"lines":2,"n":8,"same":true}` {
+		t.Errorf("script.run of a script with a quoted secret = %s", raw)
+	}
+
 	c.srv.scriptOpts = []scripting.Option{scripting.WithMaxSteps(1000)}
 	c.call("script.write", map[string]any{"name": "spin", "source": "def main(input):\n    n = 0\n    for i in range(1000000):\n        n += i\n    return n\n"}, nil)
 	c.call("script.run", map[string]any{"name": "spin"}, &ran)
@@ -388,7 +419,7 @@ func TestScriptTools(t *testing.T) {
 
 	var list scriptsOut
 	c.call("script.list", nil, &list)
-	want := []operator.Script{{Name: "count", Runs: []int{1}}, {Name: "spin", Runs: []int{1}}}
+	want := []operator.Script{{Name: "count", Runs: []int{1}}, {Name: "quoted", Runs: []int{1}}, {Name: "secret", Runs: []int{1}}, {Name: "spin", Runs: []int{1}}}
 	if !reflect.DeepEqual(list.Scripts, want) {
 		t.Errorf("script.list = %+v", list.Scripts)
 	}
@@ -396,7 +427,8 @@ func TestScriptTools(t *testing.T) {
 	for _, e := range journal(t, f.runDir, turn) {
 		kinds = append(kinds, e.Kind)
 	}
-	if want := []operator.EntryKind{operator.EntryScriptWritten, operator.EntryScriptRun, operator.EntryScriptWritten, operator.EntryScriptRun}; !slices.Equal(kinds, want) {
+	if want := []operator.EntryKind{operator.EntryScriptWritten, operator.EntryScriptRun, operator.EntryScriptWritten, operator.EntryScriptRun,
+		operator.EntryScriptWritten, operator.EntryScriptRun, operator.EntryScriptWritten, operator.EntryScriptRun}; !slices.Equal(kinds, want) {
 		t.Errorf("journal kinds = %v, want %v", kinds, want)
 	}
 	c.fails("script.run", map[string]any{"name": "missing"})

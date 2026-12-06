@@ -86,7 +86,7 @@ A [fix step](glossary.md#fix-step) is a `shell` step with commands, one per line
 - If the fix fails, the person gets its log. The operator investigates the failure again, with the fix step's error and log, and may propose a second fix step, which adds `fix` again. It never investigates the fix step as a failure of its own.
 - A failure runs at most two fix steps, and a person decides on each. After a second fix step fails, the question offers no `fix`. A fix is proposed for the file only in a reflection.
 - When the operator names a cause, it proposes a `shell` fix step with exact commands, else an `agent` fix step, else says in its response why no step can fix it. Its first `respond` with a cause and no fix step is refused once, to ask. `propose.fix_step` checks a fix step before it saves it, and its error says what to change. A script must parse as `sh`, which runs a shell step's commands.
-- A fix step's text runs as written, so `{{ env.<NAME> }}` in it is refused. It reads a secret from its environment as `${<NAME>}`. A secret the operator wrote in a command or a brief, hidden as `[env.<NAME>]`, is saved as `${<NAME>}`, so the fix still runs; a shell does not expand it inside single quotes.
+- A fix step's text runs as written, so `{{ env.<NAME> }}` in it is refused. It reads a secret from its environment as `${<NAME>}`. A secret the operator wrote in a command or a brief, hidden as `[env.<NAME>]`, is saved as `${<NAME>}`, so the fix still runs. Any `[env.<NAME>]` in it reads the environment variable `<NAME>`, a run's secret or not. Inside single quotes it is saved as `'"${<NAME>}"'`, so the shell still expands it. A quoted heredoc (`<<'EOF'`) and a `$'…'` string do not expand it.
 
 ## Asking you to run a command
 
@@ -265,13 +265,13 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 - The `fs` and `git` tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder, so a step that ran in one is read there. `worktree` may also name any other git work tree. There the `git` tools refuse the calls that compare files with the index, so no filter that repository names runs, and say what to call instead.
 - `os.which` runs only the version command of a tool on its fixed list. Other than that, the tools run only `git`, with the clean filters of the working folder's repository as above, and `ps` for `os.processes` on a machine with no `/proc`.
 - Every result has the run's secrets hidden as `[env.<NAME>]`. The `fs`, `git` and `os` tools also hide text that looks like a key, a token or a password as `[redacted]`. The `run`, `log`, `notes` and `session` tools do not, so a limit such as `token_budget` or an error reads as the run wrote it.
-- `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers, reflection, scripts and their runs, and the harness's `harness.log`, which is hidden line by line.
+- `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers, reflection, scripts and their runs, the questions it proposes answers to, and the harness's `harness.log`, which is hidden line by line.
 
 ### Its sandbox
 
 For analysis of what it collected, the operator writes Starlark scripts and runs them in a [sandbox](glossary.md#sandbox). No modules are registered: a script sees only the language's built-ins, and the data arrives as the one argument of `main(input)`, so it can reach no file, network or clock.
 
-- `script.write` validates a script first and returns its problems with line and column.
+- `script.write` validates a script first and returns its problems with line and column. It saves the script with the run's secrets hidden as `[env.<NAME>]`. `script.run` puts each secret's real value back in place of its `[env.<NAME>]`, escaped as the body of a Starlark string, so a script runs with the secret when it writes `"[env.<NAME>]"` in a string literal, but not in a raw `r"…"` one. Its record and its answer hide the whole secret only: a part of it or a value computed from it, such as a slice or its characters, is kept as the script returned or printed it.
 - `script.run` runs it in looprail's process within 2 seconds, 10 million steps, 1 MiB of output and 64 KiB of prints, and records the input and result next to the script. Its answer holds at most 32 KB of the value and 16 KB of the prints, and says how many printed lines it left out.
 
 ### What it records
