@@ -46,6 +46,28 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => $('.lrq-msg', dialog()).textContent === 'ship.toml is not writable', 'the refusal shown');
  check(!first().disabled && !cancel().disabled && dialog().open, 'a refused answer left the modal busy');
 
+ // The same offer sent again, as a snapshot after the stream reconnects,
+ // keeps the refusal and where the files are scrolled to; so does one whose
+ // files changed, which draws the dialog again.
+ const style = document.createElement('style');
+ style.textContent = 'dialog.lrm-sheet .lrm-main { max-height: 60px; overflow: auto; }';
+ document.head.append(style);
+ const main = () => /** @type {HTMLElement} */ ($('.lrm-main', dialog()));
+ main().scrollTop = 30;
+ const top = main().scrollTop;
+ check(top > 0, 'the files do not scroll');
+ await send({ type: 'snapshot', run: { state: 'starting' }, steps: [], requests: [JSON.parse(JSON.stringify(offer))], limits: {} });
+ await new Promise(resolve => requestAnimationFrame(resolve));
+ check($('.lrq-msg', dialog()).textContent === 'ship.toml is not writable', 'the same offer again wiped the refusal: ' + $('.lrq-msg', dialog()).textContent);
+ check(main().scrollTop === top, 'the same offer again scrolled the files to ' + main().scrollTop);
+ const changed = JSON.parse(JSON.stringify(offer));
+ changed.migrate.files[0].backup = 'ship.toml.bak';
+ await send({ type: 'snapshot', run: { state: 'starting' }, steps: [], requests: [changed], limits: {} });
+ await until(() => dialog().textContent.includes('ship.toml.bak'), 'the changed offer drawn');
+ check($('.lrq-msg', dialog()).textContent === 'ship.toml is not writable', 'drawing the offer again wiped the refusal: ' + $('.lrq-msg', dialog()).textContent);
+ check(main().scrollTop === top, 'drawing the offer again scrolled the files to ' + main().scrollTop);
+ style.remove();
+
  // Cancel posts update false.
  click(cancel());
  await until(() => posted().length === 2, 'Cancel posted');

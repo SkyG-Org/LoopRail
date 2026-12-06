@@ -56,6 +56,21 @@ func TestLiveMigrateEnd(t *testing.T) {
 	liveScenario(t, "ship.toml", "live-migrate-end.js")
 }
 
+// A page opened after the run ended at the offer, which the snapshot holds
+// only as the run's view of it, says the run ended and why: that the run
+// was cancelled, or what the update wrote and the places left by hand, as
+// testdata/live-migrate-reload.js says.
+func TestLiveMigrateReload(t *testing.T) {
+	browserTest(t)
+	file := liveFile(t, "ship.toml", "live-migrate-reload.js")
+	for _, chose := range []string{"cancel", "update"} {
+		t.Run(chose, func(t *testing.T) {
+			t.Parallel()
+			browse(t, "1440,1000", "file://"+file+"?chose="+chose)
+		})
+	}
+}
+
 // The live page draws a question of each kind a step's agent asks with its
 // own control, its files, a file sent with the answer and the operator's
 // proposal, and answers each in its kind's shape, as testdata/live-ask.js

@@ -38,6 +38,41 @@ type migrateAction struct {
 	Label string `json:"label"`
 }
 
+// migrateEndView is the offer a run ended at before its design, as the run
+// view carries it once the page ended, so a page that opens after the end
+// says why: the looprail, whether a step was left by hand, the places of
+// each file, and what the run chose: update when it updated the files,
+// cancel when it was cancelled, and empty otherwise.
+type migrateEndView struct {
+	File   string           `json:"file"`
+	ByHand bool             `json:"by_hand"`
+	Files  []migrateEndFile `json:"files"`
+	Chose  string           `json:"chose,omitempty"`
+}
+
+// migrateEndFile is a file of the offer a run ended at, with its places
+// left by hand.
+type migrateEndFile struct {
+	Path   string                `json:"path"`
+	Places []events.MigratePlace `json:"places,omitempty"`
+}
+
+// migrateEndOf is the view of the offer ev a run ended at, which ended as
+// end, with done what the update wrote, nil when nothing was.
+func migrateEndOf(ev *events.Migrate, done *events.Migrated, end string) *migrateEndView {
+	v := &migrateEndView{File: ev.File, ByHand: ev.ByHand(), Files: []migrateEndFile{}}
+	for _, f := range ev.Files {
+		v.Files = append(v.Files, migrateEndFile{Path: f.Path, Places: f.Places})
+	}
+	switch {
+	case done != nil:
+		v.Chose = events.MigrateUpdate
+	case end == endCancelled:
+		v.Chose = events.MigrateCancel
+	}
+	return v
+}
+
 // migrateOf fills v, the view of the offer r.
 func migrateOf(v *request, r *model.Request) {
 	ev := r.Migrate

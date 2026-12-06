@@ -32,6 +32,10 @@ type runState struct {
 	op       *model.Operator
 	controls bool
 	session  int
+	// offered and migrated are the model's offer to update the files and
+	// what the update wrote.
+	offered  *events.Migrate
+	migrated *events.Migrated
 }
 
 type runView struct {
@@ -73,6 +77,9 @@ type runView struct {
 	ControlNote string `json:"control_note,omitempty"`
 	// Operator is the run's operator, nil while the page heard of none.
 	Operator *operatorView `json:"operator,omitempty"`
+	// Migrate is the offer to update the files the run ended at, once the
+	// page ended with no design, nil otherwise.
+	Migrate *migrateEndView `json:"migrate,omitempty"`
 }
 
 // operatorView is the run's operator as the page shows it.
@@ -376,6 +383,7 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	st := &w.view
 	st.state, st.exit, st.end, st.ask, st.controls, st.session = run.State, run.Exit, run.End, run.Ask, run.Controls, run.Session
 	st.operated = st.operated || run.Ask || run.Operator != nil
+	st.offered, st.migrated = run.Offered, run.Migrated
 	if run.Operator != nil {
 		op := *run.Operator
 		// The model trims its earlier updates in place, so the page
@@ -443,6 +451,12 @@ func (w *Web) refreshRun() {
 			r.End = endOf(st.end, *w.exit)
 			r.Verdict = verdict(*w.exit, r.End)
 		}
+	}
+	// A run that ended at the offer to update its files, with no design,
+	// tells a page that opens after its end what the note says.
+	r.Migrate = nil
+	if w.over && st.offered != nil && w.design == nil {
+		r.Migrate = migrateEndOf(st.offered, st.migrated, r.End)
 	}
 	if w.titled != nil {
 		r.Title = *w.titled

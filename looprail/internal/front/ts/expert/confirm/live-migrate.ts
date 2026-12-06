@@ -15,7 +15,7 @@
 // close every diff and Cancel when no text box has focus; Esc or Answer
 // later shuts the dialog and leaves a card in #requests that opens it
 // again. A run that ends at the offer, with no design, leaves a note there
-// that says why. Every answer goes through looprail.live.answer. It is
+// that says why, from the run's view on a page opened after it ended. Every answer goes through looprail.live.answer. It is
 // looprail.migrate:
 //
 //   shows()   Whether the offer, or the note of a run that ended at it,
@@ -46,9 +46,11 @@ namespace looprail.migrate {
   let parts: Parts | null = null;
   // r is the offer drawn, seen its id once drawn, shut whether a person
   // shut the dialog on it, busy whether an answer is on its way, opened the
-  // paths whose diff is open, and chose what the last answer taken chose.
+  // paths whose diff is open, chose what the last answer taken chose, and
+  // filled the id of the offer the dialog holds.
   let r: Offer | null = null;
   let seen = '';
+  let filled = '';
   let shut = false;
   let busy = false;
   let opened = new Set<string>();
@@ -72,8 +74,11 @@ namespace looprail.migrate {
     return (m.actions || []).find((a) => a.id === id) || null;
   }
 
-  function placesOf(m: { files?: LooprailMigrateFile[] }): { f: LooprailMigrateFile; p: LooprailMigratePlace }[] {
-    const out: { f: LooprailMigrateFile; p: LooprailMigratePlace }[] = [];
+  // Placed is what placesOf reads of a file: its path and its places.
+  type Placed = { path: string; places?: LooprailMigratePlace[] };
+
+  function placesOf(m: { files?: Placed[] }): { f: Placed; p: LooprailMigratePlace }[] {
+    const out: { f: Placed; p: LooprailMigratePlace }[] = [];
     for (const f of m.files || []) for (const p of f.places || []) out.push({ f, p });
     return out;
   }
@@ -160,9 +165,14 @@ namespace looprail.migrate {
     b.setAttribute('aria-keyshortcuts', key);
   }
 
-  // fill draws the dialog of the offer o.
+  // fill draws the dialog of the offer o. Drawn again on the same offer
+  // while no answer is on its way, it keeps the message, as a refusal, and
+  // where the files are scrolled to.
   function fill(p: Parts, o: Offer): void {
     const m = o.migrate;
+    const was = filled === o.id && !busy ? p.dialog : null;
+    const kept = was?.querySelector('.lrq-msg')?.textContent || '';
+    const top = was?.querySelector('.lrm-main')?.scrollTop || 0;
     const head = el('header', 'lrm-head');
     const tt = el('div', 'lrm-tt');
     const title = el('h2', '');
@@ -210,10 +220,12 @@ namespace looprail.migrate {
     lead.append(ub);
     side.append(cb);
     acts.append(lead, side);
-    const msg = el('p', 'lrq-msg', busy ? 'Sending your answer.' : '');
+    const msg = el('p', 'lrq-msg', busy ? 'Sending your answer.' : kept);
     msg.setAttribute('role', 'alert');
     foot.append(acts, msg);
     p.dialog.replaceChildren(head, main, foot);
+    main.scrollTop = top;
+    filled = o.id;
     for (const b of p.dialog.querySelectorAll<HTMLButtonElement>('button[data-lrm="update"], button[data-lrm="cancel"]')) b.disabled = busy;
   }
 
@@ -263,24 +275,38 @@ namespace looprail.migrate {
 
   // The ending.
 
+  // choseOf is what the run's view says the run chose at the offer it ended
+  // at: true for update, false for cancel, null for neither.
+  function choseOf(end: LooprailMigrateEndView | null): boolean | null {
+    if (end?.chose === 'update') return true;
+    if (end?.chose === 'cancel') return false;
+    return null;
+  }
+
   // ending is what the note says of a run that ended at the offer, with no
-  // design: what the person chose, and the places left by hand.
-  function ending(): HTMLElement {
+  // design: what the person chose, and the places left by hand. A page that
+  // did not see the offer, or saw no answer to it, as one opened after the
+  // run ended, says it from end, the run's view of the offer, and never
+  // that you cancelled it: the run cannot tell who did.
+  function ending(end: LooprailMigrateEndView | null): HTMLElement {
     const d = el('div', 'lrm-end');
     d.setAttribute('role', 'status');
-    const m: Partial<LooprailMigrateView> = offered?.migrate || {};
+    const m: { file?: string; by_hand?: boolean; files?: Placed[] } = offered?.migrate || end || {};
     const file = m.file || 'the looprail';
+    const mine = chose !== null;
+    const how = mine ? chose : choseOf(end);
     let why: string;
-    if (chose === false) why = 'The run ended at the offer to update ' + file + ': you cancelled it, so no file was written and nothing ran.';
-    else if (chose === true && m.by_hand)
+    if (how === false && mine) why = 'The run ended at the offer to update ' + file + ': you cancelled it, so no file was written and nothing ran.';
+    else if (how === false) why = 'The run ended at the offer to update ' + file + ': the run was cancelled, so no file was written and nothing ran.';
+    else if (how === true && m.by_hand)
       why =
         'The run ended after the update: the automatic steps of ' +
         file +
         ' were written, and the places below are left by hand. Make those edits, then start the run again.';
-    else if (chose === true) why = 'The run ended after the update, before its looprail loaded.';
+    else if (how === true) why = 'The run ended after the update, before its looprail loaded.';
     else why = 'The run ended while it offered to update ' + file + ', with no answer from this page.';
     d.append(el('p', 'lrq-from', 'The run ended before it started'), el('p', 'lrq-text', why));
-    if (chose === true && m.by_hand) {
+    if (how === true && m.by_hand) {
       const ul = el('ul', 'lrm-places');
       for (const x of placesOf(m)) {
         const li = placeOf(x.p);
@@ -306,8 +332,11 @@ namespace looprail.migrate {
         busy = false;
         opened = new Set();
         chose = null;
+        filled = '';
       }
-      if (now !== r) {
+      // The same offer sent again, as in a snapshot, keeps the dialog as
+      // it is drawn: its message, where it is scrolled and the focus.
+      if (!r || now.id !== r.id || JSON.stringify(now.migrate) !== JSON.stringify(r.migrate)) {
         const active = document.activeElement;
         const inside = p.dialog.contains(active);
         const at = active instanceof HTMLElement ? active.dataset : null;
@@ -320,7 +349,7 @@ namespace looprail.migrate {
           );
           if (same) same.focus({ preventScroll: true });
         }
-      }
+      } else r = offered = now;
       p.card.hidden = false;
       p.note.hidden = true;
       place(p, true);
@@ -331,12 +360,16 @@ namespace looprail.migrate {
     if (r) {
       r = null;
       seen = '';
+      filled = '';
       busy = false;
       shutDialog(p);
       p.card.hidden = true;
     }
-    const ended = !!offered && p.live.over() && !p.live.design();
-    if (ended && p.note.hidden) p.note.replaceChildren(ending());
+    // A page that opens after the run ended at the offer never saw it: the
+    // run's view says what it was.
+    const end = p.live.run().migrate || null;
+    const ended = (!!offered || !!end) && p.live.over() && !p.live.design();
+    if (ended && p.note.hidden) p.note.replaceChildren(ending(end));
     p.note.hidden = !ended;
     place(p, ended);
     if (ended) p.box.hidden = false;

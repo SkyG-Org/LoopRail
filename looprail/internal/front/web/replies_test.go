@@ -194,6 +194,47 @@ func TestTheOfferToUpdateIsAMigrateReply(t *testing.T) {
 	}
 }
 
+// A run that ended at the offer to update, with no design, tells a page
+// that opens after its end the offer and what the run chose, cancel or
+// update, with the places left by hand.
+func TestARunEndedAtTheOfferSaysSoAfterAReload(t *testing.T) {
+	offer := events.Migrate{Event: "migrate", File: "ship.toml", From: "0.9.0", To: "1.0.0",
+		Files: []events.MigrateFile{{Path: "ship.toml", Version: "0.9.0", Automatic: 3, ByHand: 1, Places: []events.MigratePlace{{Fix: "llm-removed-provider", Text: "Replace the row.", Line: 4}}}}}
+	for _, c := range []struct {
+		name  string
+		evs   []any
+		exit  int
+		chose string
+	}{
+		{"cancel", []any{events.Done{Event: "done", Exit: 130, End: "cancelled"}}, 130, "cancel"},
+		{"update", []any{events.Migrated{Event: "migrated", File: "ship.toml", To: "1.0.0", ByHand: 1, Files: []events.MigratedFile{{Path: "ship.toml", ByHand: 1}}},
+			events.Done{Event: "done", Exit: 1, End: "failed"}}, 1, "update"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := attachTo(t, t.TempDir())
+			a.w.flushWait = 0
+			a.feed(t, events.Run{Event: "run", State: events.RunStarting}, offer)
+			if run := a.snapshot(t)["run"].(map[string]any); run["migrate"] != nil {
+				t.Errorf("the ending before the run ended: %v", run["migrate"])
+			}
+			a.feed(t, c.evs...)
+			a.w.Done(c.exit)
+			snap := a.snapshot(t)
+			if reqs, _ := snap["requests"].([]any); len(reqs) != 0 || snap["design"] != nil {
+				t.Errorf("the requests %v, the design %v", snap["requests"], snap["design"])
+			}
+			m, _ := snap["run"].(map[string]any)["migrate"].(map[string]any)
+			if m == nil || m["file"] != "ship.toml" || m["chose"] != c.chose || m["by_hand"] != true {
+				t.Fatalf("the ending %v", m)
+			}
+			file := m["files"].([]any)[0].(map[string]any)
+			if file["path"] != "ship.toml" || file["places"].([]any)[0].(map[string]any)["fix"] != "llm-removed-provider" || file["diff"] != nil {
+				t.Errorf("the ending's file %v", file)
+			}
+		})
+	}
+}
+
 // A checkpoint is answered with a continue reply, which the run takes once
 // it goes on.
 func TestACheckpointIsAContinueReply(t *testing.T) {
