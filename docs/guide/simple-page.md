@@ -22,7 +22,7 @@ The simple page is a preview, for a person who wants to know what the run does n
 Under the cards, a Run details card, closed until you open it, shows the run's inputs and its [state](../LRPS/state.md). A run with neither shows no card and no chips.
 
 - Each input shows its value, and `given` or `default` when the page saw the confirmation or the inputs form ask for it. A page that did not, as `status --web2` of a run that already started, says nothing of where a value came from.
-- Each state entry shows its value and how often it changed, with the step that set it last, or `at start` before the run's first state event.
+- Each state entry shows its value and how often it changed, with the step that changed it last, or `never changed` for an entry no step has written yet, or `at start` before the run's first state event.
 - A pinned item's run shows its own inputs and state there too.
 - The header shows the first three inputs as `name=value` chips, and `+n` for the rest, which opens the card.
 - A value is plain text, cut to a line, with Show all for the whole of it. A list shows its count and its first items.
