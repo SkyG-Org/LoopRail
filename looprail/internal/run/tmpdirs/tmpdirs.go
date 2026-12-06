@@ -252,8 +252,8 @@ func ownedByUser(info fs.FileInfo) bool {
 	return ok && int(st.Uid) == os.Getuid()
 }
 
-// sweep removes the folders of runs that died, which hold no lock, then
-// the links left pointing at a folder that is gone.
+// sweep removes the folders of runs that died, which hold no lock or have
+// none, then the links left pointing at a folder that is gone.
 func sweep(base string) {
 	entries, _ := os.ReadDir(base)
 	for _, e := range entries {
@@ -263,6 +263,11 @@ func sweep(base string) {
 			continue
 		}
 		lock, err := os.OpenFile(filepath.Join(dir, lockName), os.O_RDWR, 0)
+		if errors.Is(err, fs.ErrNotExist) && strings.HasPrefix(e.Name(), "r") {
+			// A run killed between making its folder and its lock.
+			removeAll(dir)
+			continue
+		}
 		if err != nil {
 			continue
 		}

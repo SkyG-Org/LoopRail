@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 func TestTmpdirsReachShellStepsAndChildrenAndAreRemoved(t *testing.T) {
@@ -45,6 +46,12 @@ GOCACHE = { max_size = "1KB", on_full = "fail" }
 kind = "shell"
 description = "Shows the folders, and leaves a file."
 run = ["echo \"$TMPDIR|$PRIV|$GOCACHE|$(ls -A $TMPDIR | wc -l)|$(cd $TMPDIR && pwd -P)\" > %[1]s/a.out", "touch $TMPDIR/left"]
+[[step.gate]]
+kind = "shell-gate"
+description = "Shows its TMPDIR."
+needs = ["a"]
+run = ["echo \"$TMPDIR\" > %[1]s/gate.out"]
+accept_exit = [0]
 [[step.child]]
 kind = "looprail"
 description = "Runs the child."
@@ -83,6 +90,9 @@ run = ["head -c 2000 /dev/zero > $GOCACHE/big"]
 		return strings.Split(strings.TrimSpace(string(b)), "|")
 	}
 	a, c := read("a.out"), read("child.out")
+	if g := read("gate.out"); g[0] != a[0] {
+		t.Errorf("the shell gate saw TMPDIR %q, want the run's %q", g[0], a[0])
+	}
 	if a[0] == "" || a[1] == "" || a[0] == a[1] || a[0] == a[2] || a[3] != "0" || !strings.HasPrefix(a[4], resolved+string(filepath.Separator)) {
 		t.Errorf("a saw %v: want two different folders under %s, the first empty", a, resolved)
 	}
@@ -96,5 +106,49 @@ run = ["head -c 2000 /dev/zero > $GOCACHE/big"]
 	}
 	if left, _ := os.ReadDir(filepath.Join(cache, "looprails")); len(left) != 0 {
 		t.Errorf("the cache holds %v after the run", left)
+	}
+}
+
+func TestTmpdirsAreRemovedWhenTheRunIsCancelled(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	out := t.TempDir()
+	dir := writeLooprails(t, map[string]string{"wf.toml": fmt.Sprintf(`[metadata]
+spec_version = "1.0.0"
+name = "wf"
+[config.tmpdirs]
+TMPDIR = {}
+[[step.wait]]
+kind = "shell"
+description = "Waits to be cancelled."
+run = ["echo \"$TMPDIR\" > %[1]s/tmp.out.part && mv %[1]s/tmp.out.part %[1]s/tmp.out && sleep 60"]
+`, out)})
+	f := loadIn(t, dir, "wf.toml")
+	ctx, cancel := context.WithCancel(context.Background())
+	done, ended := make(chan error, 1), make(chan struct{})
+	t.Cleanup(func() {
+		cancel()
+		<-ended
+	})
+	go func() {
+		defer close(ended)
+		_, err := Run(ctx, Config{File: f, Static: map[string]any{}, Dir: filepath.Join(dir, "run"), Mode: Fresh, Front: stopFront{}, Output: io.Discard})
+		done <- err
+	}()
+	started := filepath.Join(out, "tmp.out")
+	waitfor.WaitFor(t, "the step to start", func() bool { _, err := os.Stat(started); return err == nil })
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(started)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tmp := strings.TrimSpace(string(b)); tmp == "" || exists(tmp) {
+		t.Errorf("the step's TMPDIR %q is left after the run was cancelled", tmp)
+	}
+	if left, _ := os.ReadDir(filepath.Join(cache, "looprails")); len(left) != 0 {
+		t.Errorf("the cache holds %v after the cancelled run", left)
 	}
 }

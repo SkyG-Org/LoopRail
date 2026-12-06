@@ -459,7 +459,15 @@ func TestEveryStepKindRunsInsideTheEnteredShell(t *testing.T) {
 	f := newNixFixture(t, nixOn)
 	writeFile(t, filepath.Join(f.dir, "flake.nix"), "")
 	writeFile(t, filepath.Join(f.dir, "brief.md"), "Say done.\n")
-	f.tool(t, "nix", enteringTool)
+	// The shell sets its own TMPDIR, as nix develop does; the run's declared
+	// one must win over it. Looprail binds sockets in it, so its path is
+	// short, as the shell's is, not under the test's long folder.
+	shellTmp, err := os.MkdirTemp("", "nix-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(shellTmp) })
+	f.tool(t, "nix", strings.Replace(enteringTool, "export IN_NIX_SHELL\n", "export IN_NIX_SHELL\nTMPDIR="+shellTmp+"\nexport TMPDIR\n", 1))
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -474,6 +482,9 @@ spec_version = "1.0.0"
 name = "nixed"
 description = "Records what each kind of step sees."
 %s
+[config.tmpdirs]
+TMPDIR = {}
+
 [[step.shell]]
 kind = "shell"
 description = "Records its environment."
@@ -518,6 +529,15 @@ tool = "ping"
 		}
 		if bytes.Contains(data, []byte(telemetry.EnvVia+"=")) {
 			t.Errorf("%s step saw %s:\n%s", step, telemetry.EnvVia, data)
+		}
+		var tmp string
+		for line := range strings.Lines(string(data)) {
+			if v, ok := strings.CutPrefix(strings.TrimSpace(line), "TMPDIR="); ok {
+				tmp = v
+			}
+		}
+		if tmp == shellTmp || !strings.HasPrefix(filepath.Base(filepath.Dir(tmp)), "lr-") {
+			t.Errorf("%s step saw TMPDIR=%q, want the run's folder over the Nix shell's %s", step, tmp, shellTmp)
 		}
 	}
 	wantFields(t, runEnd(t), map[string]any{"via": "mcp", "outcome": "passed"})

@@ -36,6 +36,10 @@ type Talker interface {
 type SessionSpec struct {
 	Cwd string
 	Env map[string]string
+	// Tmpdirs maps each temp folder variable to its path. A step may see
+	// names the session lacks, as a child looprail's own folders, and still
+	// use it, but every name the session has must keep its path.
+	Tmpdirs map[string]string
 	// MCP names the MCP servers the session was given.
 	MCP []string
 }
@@ -48,10 +52,28 @@ func (s SessionSpec) differs(o SessionSpec) string {
 	if !maps.Equal(s.Env, o.Env) {
 		what = append(what, "env")
 	}
+	for name, path := range s.Tmpdirs {
+		if got, ok := o.Tmpdirs[name]; !ok || got != path {
+			what = append(what, "tmpdirs")
+			break
+		}
+	}
 	if !slices.Equal(sorted(s.MCP), sorted(o.MCP)) {
 		what = append(what, "MCP servers")
 	}
 	return strings.Join(what, ", ")
+}
+
+// unseen is the temp folder variables of o that the session s lacks.
+func (s SessionSpec) unseen(o SessionSpec) []string {
+	var names []string
+	for name := range o.Tmpdirs {
+		if _, ok := s.Tmpdirs[name]; !ok {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func sorted(s []string) []string {
@@ -402,7 +424,7 @@ func (l *Lease) Session(sessSpec SessionSpec) Session {
 			why = fmt.Sprintf("a new %s session: its harness exited", l.Agent)
 		case diff != "":
 			verb := "differs"
-			if strings.Contains(diff, ",") || diff == "MCP servers" {
+			if strings.Contains(diff, ",") || diff == "MCP servers" || diff == "tmpdirs" {
 				verb = "differ"
 			}
 			why = fmt.Sprintf("a new %s session: the step's %s %s from the live session's", l.Agent, diff, verb)
@@ -421,6 +443,18 @@ func (l *Lease) Session(sessSpec SessionSpec) Session {
 		}
 	}
 	return nil
+}
+
+// Unseen is the temp folder variables of sessSpec that the key's live
+// session was not started with, so its harness does not see them.
+func (l *Lease) Unseen(sessSpec SessionSpec) []string {
+	l.pool.mu.Lock()
+	defer l.pool.mu.Unlock()
+	e := l.pool.entries[l.Key]
+	if e == nil || e.sess == nil {
+		return nil
+	}
+	return e.spec.unseen(sessSpec)
 }
 
 func (l *Lease) Keep(sessSpec SessionSpec, s Session) {

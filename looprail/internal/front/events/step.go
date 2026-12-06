@@ -147,7 +147,7 @@ func init() {
 			"label":                    {Type: "string", What: "On a for_each item's event: the item's value from the list the step runs over, as JSON, cut to 300 characters."},
 			"tools":                    {Type: "integer", What: "How many tool calls the step's agents started over every loop so far, each sending no event of its own; on an item's event, the item's. Absent before the first."},
 			"note":                     {Type: "string", What: "The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one."},
-			"session":                  {Type: "string", What: "Why the named agent got a new session, not its lifetime's live one: the harness exited, the live row hit a usage limit, or the cwd, env or MCP servers differ. Absent on reuse or a first session."},
+			"session":                  {Type: "string", What: "Why the named agent got a new session: the harness exited, the row hit a usage limit, or the cwd, env, MCP servers or a temp folder the session has differ. Absent on reuse or a first session."},
 		},
 	})
 }
