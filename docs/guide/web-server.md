@@ -20,7 +20,7 @@ With `--web2`, the server answers two more, and `GET <address>` is the simple pa
 | --- | --- |
 | `GET <address>` | The simple page, drawn whole on the server. `?pin=<loop path>` pins a step or an item and opens its Steps panel, and `?q=<id>` turns to an open request. |
 | `GET <address>expert` | The `--web` page of the same run. `?node=<loop path>` opens that step. Its header's Simple links back to `<address>`, as `./`. |
-| `GET <address>view` | Each change of the simple page, as server-sent events: the HTML of each part it changed, by `head`, `now`, `ask`, `time`, `stack`, `detail`, `details` and `end`, the first with every part, and the tab's title and icon. It takes the page's `pin` and `q`. |
+| `GET <address>view` | Each change of the simple page, as server-sent events: the HTML of each part it changed, by `head`, `now`, `op`, `sheet`, `ask`, `time`, `stack`, `detail`, `details` and `end`, the first with every part, and the tab's title and icon. It takes the page's `pin` and `q`. |
 
 The simple page posts to `reply` as the `--web` page does, and its server is the same, so every route above answers there too.
 
