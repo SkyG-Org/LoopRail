@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -24,11 +25,11 @@ import (
 // how far the run is (Progress), how long its finished work took (Timing)
 // and how long its running work has left (Estimate, and RunEstimate for
 // the run as a whole). It applies the run's events in order to the model,
-// and builds the waits from the run log's records up to now: when each
-// question opened and closed, from its question, answer and closed records,
-// and when each item settled, from its step records. The run's tools and
-// its routine status turn call it. A run folder with no events.jsonl is an
-// error that says so.
+// and builds the waits from the run logs' records up to now, those of its
+// looprail steps' runs included: when each question opened and closed,
+// from its question, answer and closed records, and when each item
+// settled, from its step records. The run's tools and its routine status
+// turn call it. A run folder with no events.jsonl is an error that says so.
 func RunProgress(dir string, now time.Time) (*progress.Snapshot, error) {
 	if _, err := os.Stat(filepath.Join(dir, rundir.EventsFile)); errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("the run folder %s has no %s, so there are no events to read the run's progress from", dir, rundir.EventsFile)
@@ -39,15 +40,49 @@ func RunProgress(dir string, now time.Time) (*progress.Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	recs, err := logs.All(dir, logs.OnlyProducer(logs.RunProducer))
-	if err != nil {
-		return nil, err
-	}
 	var ended time.Time
 	if st, err := rundir.Read(dir); err == nil && st.Finished != nil {
 		ended = *st.Finished
 	}
-	return progress.New(run, recordedWaits(recs, now, ended), now, progress.Options{}), nil
+	spans, settles, err := folderWaits(dir, "", now, ended)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range rundir.ChildRuns(dir) {
+		end := ended
+		if c.State.Finished != nil {
+			end = *c.State.Finished
+		}
+		s, t, err := folderWaits(filepath.Join(dir, filepath.FromSlash(c.Rel)), c.Prefix, now, end)
+		if err != nil {
+			return nil, err
+		}
+		spans, settles = append(spans, s...), append(settles, t...)
+	}
+	return progress.New(run, progress.Recorded(spans, settles, ended), now, progress.Options{}), nil
+}
+
+// folderWaits are recordedWaits of the run folder dir's own run log, its
+// steps named as the events name them: with prefix, the prefix its run's
+// steps show under, as code[0]/, the name of its looprail step's item for
+// the run itself. Each run folder numbers its questions on its own, so
+// each is read on its own.
+func folderWaits(dir, prefix string, now, ended time.Time) ([]progress.Span, []progress.Settle, error) {
+	recs, err := logs.All(dir, logs.NoNested(), logs.OnlyProducer(logs.RunProducer))
+	if err != nil {
+		return nil, nil, err
+	}
+	if prefix != "" {
+		for i := range recs {
+			if recs[i].Step == "" {
+				recs[i].Step = strings.TrimSuffix(prefix, "/")
+			} else {
+				recs[i].Step = prefix + recs[i].Step
+			}
+		}
+	}
+	spans, settles := recordedWaits(recs, now, ended)
+	return spans, settles, nil
 }
 
 // appliedEvents is the model of the run in dir, every event of it applied
@@ -78,36 +113,46 @@ type asking struct {
 	status string
 }
 
-// recordedWaits are the waits the records recs hold up to now, as the model
-// opens and closes questions: a question closes when it is answered or
-// closed, when another of its step or item replaces it, or when its step or
-// item leaves the status it was asked in. A question still open when the
-// run ended closes then.
-func recordedWaits(recs []logs.Record, now, ended time.Time) *progress.Waits {
+// recordedWaits are the spans and settles the records recs of one run
+// folder hold up to now, as the model opens and closes questions: a
+// question closes when a record answers or closes its id, when another of
+// its step or item replaces it, or when its step or item leaves the status
+// it was asked in. A question of an earlier session can no longer be
+// answered, so it closes at that session's last record, and the time the
+// run was down is not a wait. A question still open when the run ended
+// closes then.
+func recordedWaits(recs []logs.Record, now, ended time.Time) ([]progress.Span, []progress.Settle) {
 	var spans []progress.Span
 	open := map[string]asking{}
 	status := map[string]string{}
 	settled := map[string]progress.Settle{}
-	closeIf := func(at time.Time, keep func(key string, a asking) bool) {
-		for key, a := range open {
-			if !keep(key, a) {
+	closeIf := func(at time.Time, keep func(id string, a asking) bool) {
+		for id, a := range open {
+			if !keep(id, a) {
 				spans[a.span].To = at
-				delete(open, key)
+				delete(open, id)
 			}
 		}
 	}
+	session, last := 0, time.Time{}
 	for _, r := range recs {
 		if r.At.After(now) {
 			continue
 		}
+		if r.Session != session {
+			if session != 0 {
+				closeIf(last, func(string, asking) bool { return false })
+			}
+			session = r.Session
+		}
+		last = r.At
 		switch r.Kind {
 		case logs.KindQuestion:
 			var d logs.QuestionData
 			if json.Unmarshal(r.Data, &d) != nil || d.ID == "" {
 				continue
 			}
-			key := d.ID + "\x00" + r.Step
-			if _, ok := open[key]; ok {
+			if _, ok := open[d.ID]; ok {
 				continue
 			}
 			if r.Step != "" {
@@ -117,14 +162,12 @@ func recordedWaits(recs []logs.Record, now, ended time.Time) *progress.Waits {
 			if !ok {
 				st = model.Pending
 			}
-			open[key] = asking{span: len(spans), item: r.Item, status: st}
+			open[d.ID] = asking{span: len(spans), item: r.Item, status: st}
 			spans = append(spans, progress.Span{ID: d.ID, Step: r.Step, From: r.At})
 		case logs.KindAnswer, logs.KindClosed:
-			var d struct {
-				ID string `json:"id"`
-			}
+			var d logs.ClosedData
 			if json.Unmarshal(r.Data, &d) == nil && d.ID != "" {
-				closeIf(r.At, func(key string, _ asking) bool { return key != d.ID+"\x00"+r.Step })
+				closeIf(r.At, func(id string, _ asking) bool { return id != d.ID })
 			}
 		case logs.KindStep:
 			var d logs.StepData
@@ -153,7 +196,7 @@ func recordedWaits(recs []logs.Record, now, ended time.Time) *progress.Waits {
 	for _, s := range settled {
 		settles = append(settles, s)
 	}
-	return progress.Recorded(spans, settles, ended)
+	return spans, settles
 }
 
 // unitKey names a step, or an item of it.

@@ -97,6 +97,7 @@ acp = [
 shell = [{ run = "^TestShell", packages = ["./internal/run/kinds"] }]
 web = [
   { packages = ["./internal/front/render"] },
+  { packages = ["./internal/front/progress"] },
   { packages = ["./internal/front/web2"] },
   {
     run = "^(TestRender|TestWebServesAWaitingRun|TestStatusWebPageDraws|TestStatusWebShowsWhatRunWebShows|TestStatusWebShowsAFailureAsRunWebDoes)",

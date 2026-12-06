@@ -147,3 +147,32 @@ func TestRunProgressReadsARunFolderAsThePage(t *testing.T) {
 		t.Errorf("a folder with no events: %v", err)
 	}
 }
+
+// A question closes when an answer names its id, whatever step the answer
+// is on, and a question still open when its session ended closes at that
+// session's last record: the time the run was down is no wait.
+func TestRecordedWaitsCloseAcrossSessionsAndByID(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mins := func(m int) time.Time { return at.Add(time.Duration(m) * time.Minute) }
+	rec := func(session, m int, kind, step string, d any) logs.Record {
+		return logs.Record{Session: session, At: mins(m), Kind: kind, Step: step, Data: data(t, d)}
+	}
+	recs := []logs.Record{
+		rec(1, 0, logs.KindQuestion, "", logs.QuestionData{ID: "1"}),
+		rec(1, 5, logs.KindAnswer, "", logs.ClosedData{ID: "1"}),
+		rec(1, 6, logs.KindQuestion, "plan", logs.QuestionData{ID: "2"}),
+		rec(1, 9, logs.KindAnswer, "", logs.ClosedData{ID: "2"}),
+		rec(1, 10, logs.KindQuestion, "code", logs.QuestionData{ID: "3"}),
+		rec(1, 12, logs.KindStep, "lint", logs.StepData{Status: model.Running}),
+		rec(2, 600, logs.KindStep, "code", logs.StepData{Status: model.Running}),
+	}
+	spans, _ := recordedWaits(recs, mins(700), time.Time{})
+	want := []progress.Span{
+		{ID: "1", From: mins(0), To: mins(5)},
+		{ID: "2", Step: "plan", From: mins(6), To: mins(9)},
+		{ID: "3", Step: "code", From: mins(10), To: mins(12)},
+	}
+	if !reflect.DeepEqual(spans, want) {
+		t.Errorf("spans\n%+v\nwant\n%+v", spans, want)
+	}
+}
