@@ -232,6 +232,44 @@ details summary { cursor: pointer }
 .cellstrip .c.done { background: var(--track-done) } .cellstrip .c.cur { background: var(--st-running) } .cellstrip .c.ask { background: var(--st-asking) }
 .cellstrip .c.bad { background: var(--fail) } .cellstrip .c.stopped { background: var(--st-skipped) }
 
+/* the run's inputs as chips, in the header */
+.inchips { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0 0 }
+.inchip {
+  display: inline-block; max-width: 100%; padding: 0 .6rem; font: .74rem/1.6 var(--mono); color: var(--muted);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.inchip b { font-weight: 650; color: var(--fg) }
+.inchip.more { color: var(--accent); text-decoration: none; font-weight: 650 }
+.inchip.more:hover { border-color: var(--edge) }
+
+/* Run details: the run's inputs and state, a card at the foot of the
+   stack, closed until a person opens it */
+[data-part="details"]:not(:empty) { margin-top: 14px }
+.rundetails { --lbg: var(--card) }
+.rundetails > summary { margin: 0; list-style: none; cursor: pointer }
+.rundetails > summary::-webkit-details-marker { display: none }
+.rundetails > summary::before { content: "▸"; display: inline-block; width: .9em; color: var(--muted); transition: transform .15s }
+.rundetails[open] > summary::before { transform: rotate(90deg) }
+.rundetails[open] > summary { margin-bottom: .3rem }
+.dgroup + .dgroup { margin-top: .6rem; padding-top: .5rem; border-top: 1px solid var(--line) }
+.dgroup h3 { margin: 0 0 .2rem; font-size: .85rem; font-weight: 700; overflow-wrap: anywhere }
+.dnote { margin: .15rem 0 0; font-size: .84rem; color: var(--muted) }
+.dtab { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .85rem }
+.dtab th, .dtab td { padding: .25rem .4rem .25rem 0; text-align: left; vertical-align: top; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent) }
+.dtab tr:first-child th, .dtab tr:first-child td { border-top: 0 }
+.dtab th { width: 30%; font-weight: 500 }
+.dtab th .dname { font: .8rem var(--mono); overflow-wrap: anywhere }
+.dval { overflow-wrap: anywhere; font-family: var(--mono); font-size: .8rem }
+.dmask { letter-spacing: .1em; color: var(--muted) }
+.dmore { margin-top: .1rem; font-family: var(--sans) }
+.dmore > summary { display: inline; font-size: .76rem; color: var(--accent) }
+.dval .dmask + .dmore { display: inline-block; margin: 0 0 0 .5rem }
+.dmore pre { margin: .25rem 0 0; max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .76rem; background: var(--panel); padding: .4rem; border-radius: 3px }
+.dsrc { width: 32%; font-size: .78rem }
+.dsrc .pill { display: inline-block; margin-right: .35rem; padding: 0 .4rem; border-radius: 3px; font: 700 .64rem var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); background: var(--panel) }
+.dsrc .mut { font-size: .78rem }
+
 /* how the run ended */
 .endwrap { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid var(--line) }
 .endwrap p { margin: .2rem 0 0 }
@@ -259,4 +297,6 @@ details summary { cursor: pointer }
   .hlab, .hcap { display: none }
   .hs.is-active .hlab, .hs.sel .hlab { display: block; position: absolute; top: 32px; white-space: nowrap; max-width: none }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)) }
+  .dtab, .dtab tbody, .dtab tr, .dtab th, .dtab td { display: block; width: auto }
+  .dtab td { border-top: 0; padding-top: 0 }
 }

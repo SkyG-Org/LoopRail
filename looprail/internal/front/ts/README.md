@@ -6,7 +6,7 @@ This folder holds the TypeScript of the two web pages: the Simple page of `--web
 
 | Folder | Holds |
 | ------ | ----- |
-| `common/` | The modules both pages share, such as `format.ts` (times of day and durations) and `escape.ts` (the one `esc`), and `events.d.ts`, the `--std` events the Simple page reads, which `TestEventTypesMatchTheProtocol` in `web2` holds to `front/events`. |
+| `common/` | The modules both pages share, such as `format.ts` (times and durations), `escape.ts` (the one `esc`), `values.ts` (a value in words, and secret names) and `events.d.ts`, the `--std` events the Simple page reads, which `TestEventTypesMatchTheProtocol` in `web2` holds to `front/events`. |
 | `simple/` | The Simple page, with its `tsconfig.json`. |
 | `expert/<area>/` | The Expert page, one folder per area, such as `page/` and `shell/`, with one `tsconfig.json` for the page in `expert/`. |
 | `stamp/` | The Go command `go generate` runs after `tsc`, below. |
@@ -38,7 +38,7 @@ Each file is a script, not a module, and puts what it exports in a namespace und
 
 - The Expert page: `loadAssets` in `render/design.go` names its scripts by base name, in `pageScripts`, `stateScripts` and `theme-head.js`, and joins them in that order. It reads each from `assets/gen/`, and from nowhere else. The live set is `live.js` first, then every other `live*.js` by base name. Two compiled scripts of one base name panic.
 - The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order: `common/escape.js`, `common/format.js`, `common/kit.js`, `common/live-chips.js`, then `simple/page.js`.
-- A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them. A shared module whose name starts with `live`, as `common/live-chips.ts`, the header's path chips, is in the Expert page's live set, so its static page leaves it out.
+- A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them, and `values.js` after `kit.js`. The Simple page draws its values on the server, in `web2/details.go`, by the rules of `values.ts`, which `TestDetailsFollowTheSharedRules` in `web2` holds the two to. A shared module whose name starts with `live`, as `common/live-chips.ts`, the header's path chips, is in the Expert page's live set, so its static page leaves it out.
 
 ## Building
 

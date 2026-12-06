@@ -2,10 +2,11 @@
 // of the run as the HTML of the parts it changed: this swaps those parts
 // in, counts the clocks on, posts what a person answers and does through
 // the reply route, and keeps the theme. The header's path chips copy their
-// paths as looprail.chips says. It never builds the page from the run's
-// events.
+// paths as looprail.chips says. The Run details card, its Show all and its
+// reveals stay open or closed as a person left them while their part is
+// swapped. It never builds the page from the run's events.
 
-type PartName = 'head' | 'now' | 'ask' | 'time' | 'stack' | 'end';
+type PartName = 'head' | 'now' | 'ask' | 'time' | 'stack' | 'details' | 'end';
 
 // Update is one change of the page, as web2.Update sends it.
 interface Update {
@@ -39,6 +40,33 @@ type ControlPost = { reply: 'control'; action: Std.Control };
 const shown: Partial<Record<PartName, string>> = {};
 const held: Partial<Record<PartName, string>> = {};
 let needs = -1;
+// opened is whether each <details data-keep> a person opened or closed is
+// open, by its data-keep: the server draws them closed.
+const opened: Record<string, boolean> = {};
+
+// keepOpen opens or closes each <details data-keep> in el as a person left
+// it.
+function keepOpen(el: HTMLElement): void {
+  el.querySelectorAll<HTMLDetailsElement>('details[data-keep]').forEach((d) => {
+    const open = opened[d.dataset.keep ?? ''];
+    if (open !== undefined && d.open !== open) d.open = open;
+  });
+}
+
+// toggled notes what a person opened or closed. A toggle event does not
+// bubble, so the page hears it as it goes down.
+function toggled(e: Event): void {
+  const d = e.target;
+  if (d instanceof HTMLDetailsElement && d.dataset.keep) opened[d.dataset.keep] = d.open;
+}
+
+// openDetails opens the Run details card, for its +N chip in the header.
+function openDetails(): void {
+  const card = document.querySelector<HTMLDetailsElement>('details#run-details');
+  if (!card) return;
+  card.open = true;
+  opened[card.dataset.keep ?? ''] = true;
+}
 
 function part(name: PartName): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-part="' + name + '"]');
@@ -70,6 +98,7 @@ function swap(name: PartName, html: string): void {
   // A chip with the focus keeps it as the header is drawn again.
   const chip = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement.dataset.chip : undefined;
   el.innerHTML = html;
+  keepOpen(el);
   if (chip) el.querySelector<HTMLElement>('.pathchip[data-chip="' + CSS.escape(chip) + '"]')?.focus();
   // The server leaves a running clock's time out of a part: write it now.
   tick();
@@ -247,6 +276,7 @@ function start(): void {
     if (form) form.dataset.dirty = '';
   });
   document.addEventListener('focusout', () => setTimeout(releaseHeld));
+  document.addEventListener('toggle', toggled, true);
   document.addEventListener('click', (e: MouseEvent) => {
     const t = e.target instanceof Element ? e.target : null;
     const ctl = t?.closest<HTMLElement>('[data-control]');
@@ -254,6 +284,7 @@ function start(): void {
     if (t?.closest('[data-stop]')) document.querySelector<HTMLDialogElement>('[data-stop-dialog]')?.showModal();
     const theme = t?.closest<HTMLElement>('[data-theme-toggle]');
     if (theme) toggleTheme(theme);
+    if (t?.closest('[data-open-details]')) openDetails();
   });
   const dialog = document.querySelector<HTMLDialogElement>('[data-stop-dialog]');
   dialog?.addEventListener('close', () => {

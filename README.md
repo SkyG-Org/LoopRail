@@ -90,6 +90,7 @@ accept = "clean"
 | [Setting up agents](docs/guide/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, goose and others                            |
 | [Agent questions](docs/guide/agent-questions.md)      | The `ask_human` tool an agent step asks a person with, what it returns, and what its wait means for the run           |
 | [Running a looprail](docs/guide/running.md)           | The ways to run one, in a terminal, in a browser or from an agent, and leaving and confirming a run                   |
+| [The simple page](docs/guide/simple-page.md)          | What the `--web2` page shows: the Now strip, the cards, Run details with the run's inputs and state, and the time line |
 | [Starting a run from the list](docs/guide/list.md)    | `looprail list` at a terminal: the table of looprails, the run form in a row, and the overrides of one run            |
 | [Run control](docs/guide/run-control.md)              | Answering a failure or from another terminal, running unattended, changing a step for one run, the limits across runs and agent steps |
 | [Notifications](docs/guide/notifications.md)            | The notifications a run sends when it needs a person, fails or ends, to the desktop and to a notify command of your own, and how to turn them off |

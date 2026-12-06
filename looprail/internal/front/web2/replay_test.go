@@ -27,6 +27,17 @@ type stop func(r *replay, line events.Line) bool
 
 func replayRun(t *testing.T, name string, until stop) *replay {
 	t.Helper()
+	return replayEdited(t, name, until, nil)
+}
+
+// edit gives the events a copy of a replay applies in place of the event
+// at line n, v: v with events added after it, or v changed.
+type edit func(n int, v any) []any
+
+// replayEdited is replayRun of a copy of the replay name, its events as
+// edit gives them.
+func replayEdited(t *testing.T, name string, until stop, edit edit) *replay {
+	t.Helper()
 	f, err := os.Open(filepath.Join("testdata", name+".jsonl.gz"))
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +63,13 @@ func replayRun(t *testing.T, name string, until stop) *replay {
 				}
 			}
 		}
-		r.run.Apply(line.Value)
+		evs := []any{line.Value}
+		if edit != nil {
+			evs = edit(r.lines, line.Value)
+		}
+		for _, ev := range evs {
+			r.run.Apply(ev)
+		}
 		if r.waits == nil && !r.now.IsZero() {
 			r.waits = NewWaits(r.now.Add(-time.Hour))
 		}

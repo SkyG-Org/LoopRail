@@ -30,6 +30,7 @@
 <div data-part="ask">{{ template "ask" . }}</div>
 <div data-part="time">{{ template "time" . }}</div>
 <div data-part="stack">{{ template "stack" . }}</div>
+<div data-part="details">{{ template "details" . }}</div>
 <div data-part="end">{{ template "end" . }}</div>
 </div>
 </main>
@@ -54,6 +55,7 @@
 {{- with .Head.Chips }}<span class="runchips" role="group" aria-label="Where the run is">{{ range . }}<button type="button" class="pathchip" data-chip="{{ .Chip }}" data-what="{{ .What }}" data-path="{{ .Path }}" data-rel="{{ .Rel }}" aria-label="{{ .Chip }}: copy the absolute path of {{ .What }}, {{ .Rel }}">{{ .Chip }}</button>{{ end }}<span class="chiptip" role="tooltip" hidden></span><span class="chipsaid" role="status"></span></span>{{ end }}
 </div>
 {{ with .Description }}{{ $p := plain . }}<p class="lead" title="{{ $p }}">{{ clip $p 150 }}</p>{{ end }}
+{{ with .Details }}{{ if .Chips }}<p class="inchips" role="group" aria-label="The run's inputs">{{ range .Chips }}<span class="inchip" title="{{ .Title }}"><b>{{ .Name }}</b>={{ .Value }}</span>{{ end }}{{ with .More }}<a class="inchip more" href="#run-details" data-open-details title="See every input in Run details">+{{ . }}</a>{{ end }}</p>{{ end }}{{ end }}
 </div>
 {{- end }}
 {{- define "now" }}
@@ -132,6 +134,17 @@
 {{ if .Cells }}<div class="cellstrip">{{ range .Cells }}{{ if .Href }}<a class="c {{ .Class }}" href="{{ .Href }}" title="{{ .Title }}"><span class="sr">{{ .Title }}</span></a>{{ else }}<span class="c {{ .Class }}" title="{{ .Title }}"><span class="sr">{{ .Title }}</span></span>{{ end }}{{ end }}</div>{{ end }}
 {{ if .Tiles }}<div class="tiles">{{ range .Tiles }}{{ if .Href }}<a class="tile {{ .Class }}{{ if .Selected }} sel{{ end }}" href="{{ .Href }}"{{ if .Selected }} aria-current="true"{{ end }} title="{{ .Title }}">{{ else }}<span class="tile {{ .Class }}{{ if .Selected }} sel{{ end }}" title="{{ .Title }}">{{ end }}<span class="tl1">{{ .Label }}{{ with .Back }}<span class="lp" title="sent back">{{ . }}</span>{{ end }}</span>{{ if .Dots }}<span class="pd">{{ range .Dots }}<i class="{{ .Class }}"></i>{{ end }}</span>{{ end }}<span class="mut">{{ .Sub }}</span>{{ if .Href }}</a>{{ else }}</span>{{ end }}{{ end }}</div>{{ end }}
 {{- end }}
+{{- define "details" }}{{ with .Details }}
+<details class="layer rundetails" id="run-details" data-keep="details">
+<summary class="lay-h"><span>Run details</span>{{ with .Sum }}<span class="mut">{{ . }}</span>{{ end }}</summary>
+{{ range .Groups }}<section class="dgroup" aria-labelledby="dg-{{ .ID }}">
+<h3 id="dg-{{ .ID }}">{{ .Head }}</h3>
+{{ with .Note }}<p class="dnote">{{ . }}</p>{{ end }}
+{{ if .Rows }}<table class="dtab"><tbody>{{ range .Rows }}<tr><th scope="row"><span class="dname">{{ .Name }}</span></th><td class="dval">{{ if .Secret }}<span class="dmask">••••</span><details class="dmore" data-keep="{{ .Keep }}"><summary>reveal</summary><pre>{{ .Full }}</pre></details>{{ else }}<span class="dv">{{ .Value }}</span>{{ if .Full }}<details class="dmore" data-keep="{{ .Keep }}"><summary>Show all</summary><pre>{{ .Full }}</pre></details>{{ end }}{{ end }}</td><td class="dsrc">{{ with .Source }}<span class="pill">{{ . }}</span>{{ end }}{{ with .Note }}<span class="mut">{{ . }}</span>{{ end }}</td></tr>{{ end }}</tbody></table>{{ end }}
+{{ with .Cut }}<p class="dnote">and {{ . }} more not shown</p>{{ end }}
+</section>{{ end }}
+</details>
+{{- end }}{{ end }}
 {{- define "end" }}{{ with .Summary }}
 <section class="endwrap" aria-labelledby="end-h">
 <h2 id="end-h">How it ended</h2>

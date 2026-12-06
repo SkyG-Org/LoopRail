@@ -232,3 +232,69 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 	}
 	browsertest.Browse(t, 4*time.Second, "1000,900", "file://"+file)
 }
+
+// The Run details card is closed until a person opens it, here through
+// the header's +N chip; it and a Show all opened in it stay open as the
+// card is swapped for a new one, a reveal left closed stays closed, a card
+// closed again stays closed, and the open card fits a phone's width.
+func TestTheRunDetailsCardStaysOpenAcrossUpdates(t *testing.T) {
+	browsertest.Chromium(t)
+	run := model.New()
+	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}})
+	run.Apply(&events.Run{Event: "run", State: events.RunRunning, Inputs: map[string]map[string]any{"": {
+		"a": "1", "b": "2", "body": strings.Repeat("a long body of text ", 30), "db_password": "hunter2", "labels": []any{"ui", "web"},
+	}}})
+	run.Apply(&events.State{Event: "state", Values: map[string]any{"n": 0.0}})
+	v := Build(Input{Run: run, Now: time.Now()})
+	run.Apply(&events.State{Event: "state", Values: map[string]any{"n": 1.0}, Change: &events.StateChange{Step: "build", Loop: 1, Op: "set", Name: "n"}})
+	u, err := UpdateOf(Build(Input{Run: run, Now: time.Now()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(u.Parts["details"], "last set by build") {
+		t.Fatalf("the changed card does not show the change: %s", u.Parts["details"])
+	}
+	page, err := Page(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, err := json.Marshal(u.Parts["details"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := `<script>window.EventSource = class { constructor() { window.stream = this; } close() {} };
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function send(html) { window.stream.onmessage({ data: JSON.stringify({ parts: { details: html }, title: 'demo', icon: '', end: '', needs: 0 }) }); }
+document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
+  var fail = function (why) { document.body.dataset.failure = why; };
+  var card = function () { return document.querySelector('details#run-details'); };
+  var keep = function (k) { return document.querySelector('details[data-keep="' + k + '"]'); };
+  if (!card() || card().open) return fail('the card is not drawn closed');
+  if (!document.querySelector('.inchip.more') || document.querySelector('.inchip.more').textContent !== '+2') return fail('no +2 chip');
+  if (document.querySelector('.inchips').textContent.includes('hunter2')) return fail('a chip shows the secret');
+  document.querySelector('.inchip.more').click();
+  await wait(50);
+  if (!card().open) return fail('+2 did not open the card');
+  keep('in:body').open = true;
+  await wait(50);
+  var before = card();
+  send(` + string(changed) + `);
+  await wait(50);
+  if (card() === before || !card().textContent.includes('last set by build')) return fail('the card was not swapped');
+  if (!card().open) return fail('the card closed as it was swapped');
+  if (!keep('in:body').open) return fail('Show all closed as the card was swapped');
+  if (keep('in:db_password').open) return fail('a reveal opened');
+  if (document.documentElement.scrollWidth > innerWidth) return fail('the page is ' + document.documentElement.scrollWidth + 'px wide');
+  card().open = false;
+  await wait(50);
+  send(before.outerHTML);
+  await wait(50);
+  if (card().open) return fail('a card closed again opened as it was swapped');
+  document.body.dataset.test = 'passed';
+}, 0); });</script>`
+	file := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+probe, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	browsertest.Browse(t, 4*time.Second, "390,844", "file://"+file)
+}

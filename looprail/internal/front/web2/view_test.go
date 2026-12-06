@@ -3,14 +3,17 @@ package web2
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
 
 // The page reads real runs as their events tell them, at points a person
@@ -404,6 +407,271 @@ func TestTheHeaderShowsPathsAsTheExpertPageDoes(t *testing.T) {
 	for dir, want := range map[string]string{"/r/20261206-0123456789ab/": "0123456789ab", `C:\r\plain`: "plain", "": ""} {
 		if got := runID(dir); got != want {
 			t.Errorf("runID(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}
+
+// runOf is a run of design that went through evs, hand-built, and the
+// waits of a page that followed it from the start.
+func runOf(design *events.Design, evs ...any) (*model.Run, *Waits) {
+	run := model.New()
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	w := NewWaits(at)
+	run.Apply(design)
+	for _, ev := range evs {
+		run.Apply(ev)
+		w.Observe(run, at)
+	}
+	return run, w
+}
+
+func demoDesign(state ...events.DesignState) *events.Design {
+	return &events.Design{Event: "design", Looprail: "demo", State: state, Steps: []events.DesignStep{
+		{Step: "build", Kind: "shell"}, {Step: "ask", Kind: "agent", Needs: []string{"build"}},
+	}}
+}
+
+func running(inputs map[string]map[string]any) *events.Run {
+	return &events.Run{Event: "run", State: events.RunRunning, Inputs: inputs}
+}
+
+// rowsOf is each row of g as name=value, with its source or note.
+func rowsOf(g Group) []string {
+	var out []string
+	for _, r := range g.Rows {
+		s := r.Name + "=" + r.Value
+		for _, more := range []string{r.Source, r.Note} {
+			if more != "" {
+				s += " (" + more + ")"
+			}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// The Run details card shows the run's inputs and its state, with given or
+// default when the page saw them asked and the last writer of each entry;
+// with neither, there is no card and no chip.
+func TestTheRunDetailsCard(t *testing.T) {
+	n, failures := events.DesignState{Name: "n", Schema: map[string]any{"type": "integer"}, Default: 0.0},
+		events.DesignState{Name: "failures", Schema: map[string]any{"type": "array"}}
+	long := strings.Repeat("a long body of text ", 20)
+	for _, c := range []struct {
+		name   string
+		design *events.Design
+		evs    []any
+		// sum is what the closed card says, chips the header's chips and
+		// groups each group's heading and rows; no card when all are empty.
+		sum    string
+		chips  []string
+		groups map[string][]string
+		// page holds each of wants and none of bans.
+		wants, bans []string
+	}{
+		{name: "no inputs", design: demoDesign(), evs: []any{running(nil)}, bans: []string{`id="run-details"`, `class="inchips"`}},
+		{name: "an empty inputs key", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {}})}, bans: []string{`id="run-details"`, "No inputs"}},
+		{name: "inputs only", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"slug": "fix-login", "issue": 927.0, "labels": []any{"bug", "ui"}, "draft": false}})},
+			sum: "4 inputs", chips: []string{"draft=false", "issue=927", "labels=2 items", "+1"},
+			groups: map[string][]string{"Inputs": {"draft=false", "issue=927", "labels=2 items: bug, ui", "slug=fix-login"}},
+			wants:  []string{`<details class="layer rundetails" id="run-details" data-keep="details">`, `href="#run-details"`}, bans: []string{"State", "No inputs", " open"}},
+		{name: "inputs as the confirmation asked them", design: demoDesign(), evs: []any{
+			&events.Confirm{Event: "confirm", Inputs: []events.ConfirmInput{{Name: "slug", Value: "a", Source: "given"}, {Name: "issue", Default: 1.0, Value: 1.0, Source: "default"},
+				{Name: "draft", Default: false, Value: false, Source: "default"}}},
+			&events.Closed{Event: "closed", ID: "confirm"},
+			running(map[string]map[string]any{"": {"slug": "a", "issue": 1.0, "draft": true, "extra": "x"}})},
+			sum: "4 inputs", chips: []string{"slug=a", "issue=1", "draft=true", "+1"},
+			groups: map[string][]string{"Inputs": {"slug=a (given)", "issue=1 (default)", "draft=true (given)", "extra=x"}}},
+		{name: "inputs and state", design: demoDesign(n, failures), evs: []any{running(map[string]map[string]any{"": {}}),
+			&events.State{Event: "state", Values: map[string]any{"n": 0.0, "failures": []any{}}},
+			&events.State{Event: "state", Values: map[string]any{"n": 1.0, "failures": []any{}}, Change: &events.StateChange{Step: "build", Loop: 1, Op: "set", Name: "n"}},
+			&events.State{Event: "state", Values: map[string]any{"n": 1.0, "failures": []any{map[string]any{"file": "a.go"}}}, Change: &events.StateChange{Step: "ask", Loop: 1, Op: "append", Name: "failures"}},
+			&events.State{Event: "state", Values: map[string]any{"n": 2.0, "failures": []any{map[string]any{"file": "a.go"}}}, Change: &events.StateChange{Step: "ask", Loop: 1, Op: "set", Name: "n"}},
+		}, sum: "0 inputs · 2 state entries",
+			groups: map[string][]string{"Inputs": nil, "State": {"n=2 (2 changes · last set by ask)", `failures=1 item: {"file":"a.go"} (1 change · last appended by ask)`}},
+			wants:  []string{"No inputs"}, bans: []string{`class="inchips"`}},
+		{name: "state declared, before its first event", design: demoDesign(n, failures), evs: []any{running(nil)}, sum: "2 state entries",
+			groups: map[string][]string{"State": {"n=0 (at start)", "failures=empty list (at start)"}}},
+		{name: "a long value", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"body": long}})}, sum: "1 input",
+			chips: []string{"body=a long body of text a…"}, groups: map[string][]string{"Inputs": {"body=" + clip(long, lineWidth)}},
+			wants: []string{"<summary>Show all</summary><pre>" + long + "</pre>"}},
+		{name: "a secret-named input", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"github_token": "ghp_0123", "API_KEY": "k"}})}, sum: "2 inputs",
+			chips: []string{"API_KEY=••••", "github_token=••••"}, groups: map[string][]string{"Inputs": {"API_KEY=••••", "github_token=••••"}},
+			wants: []string{`<span class="dmask">••••</span><details class="dmore" data-keep="in:github_token"><summary>reveal</summary><pre>ghp_0123</pre></details>`}},
+		{name: "values are text", design: demoDesign(), evs: []any{running(map[string]map[string]any{"": {"title": "<script>x</script> **bold**"}})}, sum: "1 input",
+			chips: []string{"title=<script>x</script>…"}, groups: map[string][]string{"Inputs": {"title=<script>x</script> **bold**"}},
+			wants: []string{"&lt;script&gt;x&lt;/script&gt; **bold**"}, bans: []string{"<script>x", "<strong>"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			run, w := runOf(c.design, c.evs...)
+			v := Build(Input{Run: run, Now: time.Now(), Waits: w})
+			d := v.Details
+			if d == nil {
+				if c.sum != "" || len(c.chips) > 0 || len(c.groups) > 0 {
+					t.Fatalf("no card, want %q %q %q", c.sum, c.chips, c.groups)
+				}
+			} else {
+				var chips []string
+				for _, ch := range d.Chips {
+					chips = append(chips, ch.Name+"="+ch.Value)
+				}
+				if d.More > 0 {
+					chips = append(chips, "+"+strconv.Itoa(d.More))
+				}
+				groups := map[string][]string{}
+				for _, g := range d.Groups {
+					groups[g.Head] = rowsOf(g)
+				}
+				if d.Sum != c.sum || !slices.Equal(chips, c.chips) || !reflect.DeepEqual(groups, c.groups) {
+					t.Errorf("card %q, chips %q, groups %q;\nwant %q, %q, %q", d.Sum, chips, groups, c.sum, c.chips, c.groups)
+				}
+			}
+			b, err := Page(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range c.wants {
+				if !strings.Contains(string(b), want) {
+					t.Errorf("the page holds no %s", want)
+				}
+			}
+			u, err := UpdateOf(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, ban := range c.bans {
+				if strings.Contains(u.Parts["details"]+u.Parts["head"], ban) {
+					t.Errorf("the card or the header holds %s", ban)
+				}
+			}
+			if strings.Contains(u.Parts["head"], "ghp_0123") {
+				t.Error("the header shows a secret")
+			}
+		})
+	}
+}
+
+// withInputs is an edit that gives each run event of a replay, once it
+// runs, the inputs inputs, as the engine's do, and adds evs after line n.
+func withInputs(inputs map[string]map[string]any, n int, evs ...any) edit {
+	return func(at int, v any) []any {
+		if r, ok := v.(*events.Run); ok && r.State != events.RunStarting {
+			cp := *r
+			cp.Inputs = inputs
+			v = &cp
+		}
+		if at == n {
+			return append([]any{v}, evs...)
+		}
+		return []any{v}
+	}
+}
+
+// Copies of real runs, with inputs in their run events and a state event
+// added, show them in the card; the pinned item's run shows its own under
+// it, and only while it is pinned.
+func TestTheRunDetailsOfRealRuns(t *testing.T) {
+	r := replayEdited(t, "file_issue", nil, withInputs(map[string]map[string]any{"": {"title": "Add a details card", "labels": []any{"ui"}}}, 10,
+		&events.State{Event: "state", Values: map[string]any{"rated": false}},
+		&events.State{Event: "state", Values: map[string]any{"rated": true}, Change: &events.StateChange{Step: "submitter", Loop: 1, Op: "set", Name: "rated"}}))
+	if d := r.view(Input{}).Details; d == nil || d.Sum != "2 inputs · 1 state entry" || !slices.Equal(rowsOf(d.Groups[1]), []string{"rated=true (1 change · last set by submitter)"}) {
+		t.Errorf("file_issue: %+v", d)
+	}
+	r = replayEdited(t, "single_ticket", atLine(400), withInputs(map[string]map[string]any{"": {"issue": 927.0}, "implement/": {"issue": 927.0}}, 100))
+	if d := r.view(Input{}).Details; d == nil || len(d.Groups) != 1 || !slices.Equal(rowsOf(d.Groups[0]), []string{"issue=927"}) {
+		t.Errorf("single_ticket: %+v", d)
+	}
+	nested := map[string]map[string]any{"": {"wave": 1.0}, "single-ticket[0]/": {"ticket": "main/901", "pr_token": "t"}}
+	r = replayEdited(t, "wave_tickets", atQuestion("q1"), withInputs(nested, 50,
+		&events.State{Event: "state", Run: "single-ticket[0]/", LoopPath: "single-ticket@1[0]/", Values: map[string]any{"tries": 0.0}},
+		&events.State{Event: "state", Run: "single-ticket[0]/", LoopPath: "single-ticket@1[0]/", Values: map[string]any{"tries": 1.0},
+			Change: &events.StateChange{Step: "single-ticket[0]/code", Loop: 1, Op: "set", Name: "tries"}}))
+	if d := r.view(Input{}).Details; d == nil || len(d.Groups) != 1 {
+		t.Errorf("unpinned, the card shows a nested run's: %+v", d)
+	}
+	d := r.view(Input{Pin: "single-ticket@1[0]"}).Details
+	var heads []string
+	for _, g := range d.Groups {
+		heads = append(heads, g.Head+": "+strings.Join(rowsOf(g), ", "))
+	}
+	want := []string{"Inputs: wave=1", "Inputs of single-ticket main/901: pr_token=••••, ticket=main/901", "State of single-ticket main/901: tries=1 (1 change · last set by single-ticket[0]/code)"}
+	if !slices.Equal(heads, want) {
+		t.Errorf("pinned: %q\nwant %q", heads, want)
+	}
+}
+
+// The details part is sent again only when what it shows changed.
+func TestTheDetailsPartChangesWithTheState(t *testing.T) {
+	run, w := runOf(demoDesign(), running(map[string]map[string]any{"": {"slug": "a"}}), &events.State{Event: "state", Values: map[string]any{"n": 0.0}})
+	now := time.Date(2026, 12, 6, 10, 0, 5, 0, time.UTC)
+	part := func() string {
+		u, err := UpdateOf(Build(Input{Run: run, Now: now, Waits: w}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Parts["details"]
+	}
+	first := part()
+	if again := part(); again != first || first == "" {
+		t.Errorf("the part changed with nothing new:\n%s", firstDiff(first, again))
+	}
+	run.Apply(&events.State{Event: "state", Values: map[string]any{"n": 1.0}, Change: &events.StateChange{Step: "build", Loop: 1, Op: "set", Name: "n"}})
+	if part() == first {
+		t.Error("the part did not change with the state")
+	}
+}
+
+// The card says a value and hides a secret by the rules of
+// looprail.values, in ../ts/common/values.ts, whose tests hold the same
+// cases.
+func TestDetailsFollowTheSharedRules(t *testing.T) {
+	ts, err := os.ReadFile(filepath.Join("..", "ts", "common", "values.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`export const secretName = /(.+)/i;`).FindSubmatch(ts)
+	if m == nil || "(?i)"+string(m[1]) != secretName.String() {
+		t.Errorf("values.ts's secretName is %q, details.go's %q", m, secretName)
+	}
+	if !strings.Contains(string(ts), "export const mask = '"+mask+"';") {
+		t.Errorf("values.ts's mask is not %q", mask)
+	}
+	for name, want := range map[string]bool{"token": true, "GITHUB_TOKEN": true, "apiKey": true, "db_password": true, "client-secret": true, "Keyring": true,
+		"slug": false, "issue": false, "tok": false, "pass": false, "ticket": false} {
+		if secretName.MatchString(name) != want {
+			t.Errorf("secret(%q) is %v", name, !want)
+		}
+	}
+	for _, c := range []struct {
+		got, want string
+	}{
+		{valueText("a <b>"), "a <b>"}, {valueText(3.0), "3"}, {valueText(true), "true"}, {valueText(map[string]any{"a": []any{1.0, "<"}}), `{"a":[1,"<"]}`}, {valueText(nil), "null"},
+		{clip("the quick brown fox jumps over the lazy dog", 24), "the quick brown fox…"}, {clip("abcdefghijklmnopqrstuvwxyz0123", 24), "abcdefghijklmnopqrstuvw…"},
+		{words([]any{}, nil), "empty list"}, {words([]any{1.0}, nil), "1 item"}, {words([]any{1.0, 2.0}, nil), "2 items"}, {words("", nil), "empty"}, {words(nil, nil), "empty"},
+		{words("", map[string]any{"type": "array"}), "empty list"}, {words(7.0, nil), "7"},
+		{summary([]any{"a", "b", "c"}, 40, nil), "3 items: a, b, c"}, {summary([]any{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"}, 30, nil), "6 items: alpha, beta, gamma, …"},
+		{summary([]any{map[string]any{"n": 1.0}}, 40, nil), `1 item: {"n":1}`}, {summary([]any{}, 40, nil), "empty list"},
+		{summary("the quick brown fox jumps over the lazy dog", 24, nil), "the quick brown fox…"},
+		{changes(1, nil), "1 change"}, {changes(3, &events.StateChange{Step: "build", Op: "set"}), "3 changes · last set by build"},
+		{changes(2, &events.StateChange{Step: "checks[1]/lint", Op: "append"}), "2 changes · last appended by checks[1]/lint"},
+	} {
+		if c.got != c.want {
+			t.Errorf("got %q, want %q", c.got, c.want)
+		}
+	}
+	// A list row has a Show all whenever its line leaves anything out: an
+	// item clipped mid-line with a whole one after it, or a last item cut.
+	// The first item is cut at its last space, well short of its limit,
+	// which leaves room for the short item after it.
+	long := strings.Repeat("word ", 8) + strings.Repeat("x", 60)
+	for _, c := range []struct {
+		v    []any
+		full bool
+	}{
+		{[]any{long, "b"}, true}, {[]any{"b", long}, true}, {[]any{"a", "b"}, false}, {[]any{}, false}, {[]any{"x…"}, false},
+	} {
+		if r := valueRow("state", "list", c.v, nil); (r.Full != "") != c.full {
+			t.Errorf("valueRow(%q) has line %q and Full %q, want a Show all: %v", c.v, r.Value, r.Full, c.full)
 		}
 	}
 }
