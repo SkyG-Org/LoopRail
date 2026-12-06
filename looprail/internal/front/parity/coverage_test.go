@@ -13,9 +13,10 @@ import (
 // it reads and what it ignores, and why.
 var Consumers = []Consumer{modelConsumer, pageConsumer}
 
-// pageScript is the script of the live page that reads the design event
-// itself, from the server's design message, which carries it as it came.
-const pageScript = "../render/assets/js/live-design.js"
+// pageScript is the TypeScript source of the script of the live page that
+// reads the design event itself, from the server's design message, which
+// carries it as it came.
+const pageScript = "../ts/expert/state/live-design.ts"
 
 // pageConsumer is the live page's JavaScript. It draws the looprail from
 // the design event as the runner sent it. Every other event it reads from
