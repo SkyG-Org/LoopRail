@@ -228,6 +228,7 @@ namespace looprail.trail {
     lead: string;
     item: { text: string; raw: string };
     run: string;
+    loop: number;
     tip: string;
     name: string;
   }
@@ -977,6 +978,7 @@ namespace looprail.trail {
         lead: back ? s.title : '',
         item,
         run: s.many ? 'r' + s.loop : '',
+        loop: s.loop,
         tip: back ? path(e) + ' sent the run back to ' + back.to : path(e) + ' failed',
         name: '',
       });
@@ -986,8 +988,7 @@ namespace looprail.trail {
       const end = TN.tail(g.rows.filter((r) => r.item.text && !r.item.raw).map((r) => r.item.text));
       g.rows.forEach((r) => {
         const it = !r.item.raw && end ? r.item.text.slice(0, r.item.text.length - end.length) : r.item.text;
-        r.name = [r.lead, it].filter(Boolean).join(' · ') + (r.run ? ' ' + r.run : '');
-        if (!r.name) r.name = 'run ' + r.ep.slice(r.ep.lastIndexOf('~') + 1);
+        r.name = TN.entry(r.lead, it, r.run, r.loop);
       });
     });
     return groups;
