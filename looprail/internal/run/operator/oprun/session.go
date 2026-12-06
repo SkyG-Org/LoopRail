@@ -228,6 +228,14 @@ func (s *session) window() int {
 	return s.size
 }
 
+// contextUsed is the size of the session's context as the harness last
+// reported it.
+func (s *session) contextUsed() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.used
+}
+
 // spent says why the session is to be replaced once its turn ended, empty
 // while it may take another.
 func (s *session) spent() string {

@@ -1,0 +1,288 @@
+package oprun
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
+)
+
+// status is the tool call of status.post with headline: it journals the
+// entry and adds the update to status.jsonl, as the tool does.
+func (r *fakeRun) status(headline string) []acptest.PlayCall {
+	s := operator.Status{Time: time.Now().UTC(), Headline: headline, Confidence: operator.ConfidenceLow}
+	line, err := json.Marshal(s)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return []acptest.PlayCall{
+		r.journal("status_post", operator.Entry{Kind: operator.EntryStatus, Status: &s}),
+		{Tool: "mcp__" + operator.ToolsServerName + "__status_post", Append: filepath.Join(r.dir, operator.Dir, "status.jsonl"), Line: string(line)},
+	}
+}
+
+// statusJobs are the status turns queued and running.
+func (o *Operator) statusJobs() (queued, running int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, j := range o.lanes[laneNotes].queue {
+		if j.kind == operator.TurnStatus {
+			queued++
+		}
+	}
+	for _, j := range o.running {
+		if j.kind == operator.TurnStatus {
+			running++
+		}
+	}
+	return queued, running
+}
+
+// dropStatus drops the status turn queued, and takes what changed as
+// posted, as a status turn that posted would.
+func (o *Operator) dropStatus(t *testing.T) {
+	t.Helper()
+	o.mu.Lock()
+	var id string
+	for _, j := range o.lanes[laneNotes].queue {
+		if j.kind == operator.TurnStatus {
+			id = j.id
+		}
+	}
+	o.posted = o.changes
+	o.mu.Unlock()
+	if err := o.Stop(id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAStatusTurnPostsEachIntervalWhileAStepRuns runs a step under a short
+// status_every and finds an update posted, then another once the run
+// moved, each an operator status event of its own turn, and never two
+// status turns at once.
+func TestAStatusTurnPostsEachIntervalWhileAStepRuns(t *testing.T) {
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: headStatus, Calls: r.status("Coding.")})
+	o := r.start(Config{StatusEvery: 20 * time.Millisecond})
+	now := time.Now()
+	o.Changed(engine.Event{Step: "a", Status: engine.Running, Loops: 1, Started: &now}, nil)
+	waitfor.WaitFor(t, "a status update", func() bool { return len(r.kinds(engine.OperatorStatus)) >= 1 })
+	o.Changed(engine.Event{Step: "a", Status: engine.Running, Loops: 2, Started: &now}, nil)
+	waitfor.WaitFor(t, "a second status update", func() bool { return len(r.kinds(engine.OperatorStatus)) >= 2 })
+	o.End(context.Background(), 0)
+	for _, ev := range r.kinds(engine.OperatorStatus) {
+		if ev.Status == nil || ev.Status.Headline != "Coding." || ev.Status.Confidence != operator.ConfidenceLow || ev.Text != "Coding." {
+			t.Errorf("status event %+v", ev)
+		}
+	}
+	var spans [][2]time.Time
+	for _, turn := range r.turns() {
+		if turn.Kind != operator.TurnStatus {
+			continue
+		}
+		if turn.Outcome != operator.OutcomeDone || turn.Result != "Coding." || turn.Started == nil || turn.Ended == nil {
+			t.Errorf("status turn %+v", turn)
+			continue
+		}
+		spans = append(spans, [2]time.Time{*turn.Started, *turn.Ended})
+	}
+	if len(spans) < 2 {
+		t.Fatalf("%d status turns", len(spans))
+	}
+	slices.SortFunc(spans, func(a, b [2]time.Time) int { return a[0].Compare(b[0]) })
+	for i := 1; i < len(spans); i++ {
+		if spans[i][0].Before(spans[i-1][1]) {
+			t.Errorf("status turns %d and %d ran at once", i, i+1)
+		}
+	}
+	if got := r.kinds(engine.OperatorFailed); len(got) != 0 {
+		t.Errorf("failed %+v", got)
+	}
+}
+
+// TestATickQueuesAStatusTurnOnlyWhenTheRunMoved holds the notes lane on the
+// run's start and ticks by hand: the first tick queues a turn, a tick with
+// one queued queues none, a tick with nothing changed none, a step that
+// ran again or a known estimate where the last update had none one, and
+// none while the run waits only for a person or once it ended.
+func TestATickQueuesAStatusTurnOnlyWhenTheRunMoved(t *testing.T) {
+	r := newFakeRun(t)
+	r.play(acptest.Play{When: headRunStarted, Wait: r.gate})
+	o := r.start(Config{StatusEvery: time.Hour})
+	ended := false
+	defer func() {
+		if !ended {
+			r.open()
+			o.End(context.Background(), 0)
+		}
+	}()
+	tick := func(want int, why string) {
+		t.Helper()
+		o.statusTick()
+		if q, _ := o.statusJobs(); q != want {
+			t.Fatalf("%s: %d status turns queued, want %d", why, q, want)
+		}
+	}
+	tick(1, "the first tick")
+	tick(1, "a tick with one queued")
+	o.dropStatus(t)
+	f, err := operator.Open(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.AppendStatus(operator.Status{Headline: "Coding.", Confidence: operator.ConfidenceLow}); err != nil {
+		t.Fatal(err)
+	}
+	tick(0, "nothing changed")
+	now := time.Now()
+	o.Changed(engine.Event{Step: "a", Status: engine.Running, Loops: 1, Started: &now}, nil)
+	tick(1, "a step started")
+	o.dropStatus(t)
+	at := time.Now().UTC()
+	if err := f.AppendStatus(operator.Status{Headline: "Coding.", Confidence: operator.ConfidenceLow, ETA: &operator.Estimate{From: at.Add(time.Hour), To: at.Add(2 * time.Hour)}}); err != nil {
+		t.Fatal(err)
+	}
+	tick(1, "the estimate went unknown")
+	o.dropStatus(t)
+	if err := f.AppendStatus(operator.Status{Headline: "Coding.", Confidence: operator.ConfidenceLow}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	o.Waits(ctx, engine.Question{Step: "a", Ask: "Ship it?", Choices: []string{"yes", "no"}})
+	tick(0, "the run waits only for a person")
+	cancel()
+	waitForUnmarked(t, o, "a")
+	tick(1, "the question closed")
+	done := make(chan struct{})
+	go func() {
+		o.End(context.Background(), 0)
+		close(done)
+	}()
+	waitfor.WaitFor(t, "End to drop the status turn", func() bool {
+		q, _ := o.statusJobs()
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return q == 0 && o.statusTimer == nil
+	})
+	o.statusTick()
+	if q, _ := o.statusJobs(); q != 0 {
+		t.Errorf("%d status turns queued once the run ended", q)
+	}
+	r.open()
+	<-done
+	ended = true
+	for _, turn := range r.turns() {
+		if turn.Kind == operator.TurnStatus {
+			t.Errorf("a status turn ran: %+v", turn)
+		}
+	}
+}
+
+func TestTheEstimateMovesByATenth(t *testing.T) {
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	now := at.Add(10 * time.Minute)
+	// The last update gave 100 minutes left: a tenth is 10 minutes.
+	last := operator.Status{Time: at, ETA: &operator.Estimate{From: at.Add(50 * time.Minute), To: at.Add(100 * time.Minute)}}
+	est := func(from, to time.Duration) *operator.Estimate {
+		return &operator.Estimate{From: at.Add(from), To: at.Add(to)}
+	}
+	for name, tc := range map[string]struct {
+		last operator.Status
+		cur  *operator.Estimate
+		want bool
+	}{
+		"the same":             {last, est(50*time.Minute, 100*time.Minute), false},
+		"within a tenth":       {last, est(55*time.Minute, 109*time.Minute), false},
+		"the end by a tenth":   {last, est(50*time.Minute, 110*time.Minute), true},
+		"the start by a tenth": {last, est(39*time.Minute, 100*time.Minute), true},
+		"known to unknown":     {last, nil, true},
+		"unknown to known":     {operator.Status{Time: at}, est(time.Minute, 2*time.Minute), true},
+		"unknown both":         {operator.Status{Time: at}, nil, false},
+	} {
+		if got := moved(tc.last, tc.cur, now); got != tc.want {
+			t.Errorf("%s: moved %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// TestStatusEverySetsTheTrigger finds a file that leaves status_every out
+// ticks every 10 minutes, and "off" never, an override for tests or not.
+func TestStatusEverySetsTheTrigger(t *testing.T) {
+	for name, tc := range map[string]struct {
+		field string
+		cfg   Config
+		want  time.Duration
+	}{
+		"left out":         {want: spec.DefaultStatusEvery},
+		"5m":               {field: `status_every = "5m"`, want: 5 * time.Minute},
+		"off":              {field: `status_every = "off"`},
+		"off, overridden":  {field: `status_every = "off"`, cfg: Config{StatusEvery: time.Millisecond}},
+		"left, overridden": {cfg: Config{StatusEvery: time.Second}, want: time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "w.toml")
+			text := "[metadata]\nspec_version = \"1.1.2\"\nname = \"w\"\n\n[operator]\nagent = { name = \"ops\" }\n" + tc.field +
+				"\n\n[agents.ops]\nlifetime = \"run\"\n\n[[agents.ops.llm]]\ncommand = [\"/bin/true\"]\n\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n"
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			f, err := spec.Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := tc.cfg
+			cfg.Dir, cfg.File, cfg.Self = dir, f, []string{"/bin/true"}
+			o, err := newOperator(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o.statusEvery != tc.want {
+				t.Errorf("every %v, want %v", o.statusEvery, tc.want)
+			}
+		})
+	}
+}
+
+// TestAStatusTurnPastItsCapPostsNothing ends a status turn past 50,000
+// tokens of its own, or past its time, and finds no status event, no give
+// up, the operator not failed and the turn ran out.
+func TestAStatusTurnPastItsCapPostsNothing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		play acptest.Play
+		cfg  Config
+	}{
+		"over 50,000 tokens": {play: acptest.Play{When: headStatus, Context: statusTokens + 1000, Hang: true}, cfg: Config{StatusEvery: time.Hour}},
+		"over its time":      {play: acptest.Play{When: headStatus, Hang: true}, cfg: Config{StatusEvery: time.Hour, StatusLimit: 100 * time.Millisecond}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newFakeRun(t)
+			r.play(tc.play)
+			o := r.start(tc.cfg)
+			o.statusTick()
+			waitfor.WaitFor(t, "the status turn to end", func() bool {
+				return slices.ContainsFunc(r.turns(), func(turn operator.TurnRecord) bool { return turn.Kind == operator.TurnStatus && turn.Ended != nil })
+			})
+			o.End(context.Background(), 0)
+			for _, turn := range r.turns() {
+				if turn.Kind == operator.TurnStatus && turn.Outcome != operator.OutcomeRanOut {
+					t.Errorf("status turn %+v", turn)
+				}
+			}
+			for _, kind := range []string{engine.OperatorStatus, engine.OperatorGaveUp, engine.OperatorFailed} {
+				if got := r.kinds(kind); len(got) != 0 {
+					t.Errorf("%s events %+v", kind, got)
+				}
+			}
+		})
+	}
+}

@@ -1,0 +1,152 @@
+package oprun
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/optools"
+)
+
+// statusTick is the status timer's tick: it queues a status turn when one
+// is due and something changed since the last update, and arms the timer
+// for the next tick while the run goes.
+func (o *Operator) statusTick() {
+	defer o.rearmStatus()
+	o.mu.Lock()
+	due, changed := o.statusDue(), o.changes != o.posted
+	o.mu.Unlock()
+	if !due || (!changed && !o.estimateMoved(time.Now())) {
+		return
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.statusDue() {
+		o.push(&job{kind: operator.TurnStatus, prompt: statusPrompt(), limit: o.statusLimit, tokens: statusTokens}, false)
+	}
+}
+
+// rearmStatus arms the status timer for the next tick, unless it was
+// stopped.
+func (o *Operator) rearmStatus() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.statusTimer != nil && o.state == live {
+		o.statusTimer.Reset(o.statusEvery)
+	}
+}
+
+// statusDue says a status turn may be queued: the run goes, it waits for
+// more than a person, and no status turn is queued or running. o.mu must
+// be held.
+func (o *Operator) statusDue() bool {
+	if o.state != live || o.statusTimer == nil || o.waitsOnlyForPerson() {
+		return false
+	}
+	isStatus := func(j *job) bool { return j.kind == operator.TurnStatus }
+	return !slices.ContainsFunc(o.lanes[laneNotes].queue, isStatus) && !slices.ContainsFunc(o.running, isStatus)
+}
+
+// waitsOnlyForPerson says a question waits for a person and every unit
+// that runs waits for one, itself or a unit under it. o.mu must be held.
+func (o *Operator) waitsOnlyForPerson() bool {
+	if len(o.asking) == 0 {
+		return false
+	}
+	for key, st := range o.status {
+		if st == engine.Running && !o.askedUnder(key) {
+			return false
+		}
+	}
+	return true
+}
+
+// askedUnder says the unit key, or an item or a step of a looprail step under
+// it, waits for a person. o.mu must be held.
+func (o *Operator) askedUnder(key string) bool {
+	for k := range o.asking {
+		if k == key || strings.HasPrefix(k, key+"[") || strings.HasPrefix(k, key+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// postedBy notes that j, a status turn, posted an update: what changed
+// before it started is in it.
+func (o *Operator) postedBy(j *job) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.posted = j.seen
+}
+
+// estimateMoved says the run's estimate at now, as the run folder's reader
+// gives it, moved by a tenth or more from the last update's, or there is
+// no last update to compare with.
+func (o *Operator) estimateMoved(now time.Time) bool {
+	statuses, err := o.folder.Statuses()
+	if err != nil || len(statuses) == 0 {
+		return true
+	}
+	return moved(statuses[len(statuses)-1], o.estimate(now), now)
+}
+
+// estimate is the run's estimate at now, as the ends of the time left, nil
+// when it is unknown or the run folder cannot be read.
+func (o *Operator) estimate(now time.Time) *operator.Estimate {
+	snap, err := optools.RunProgress(o.dir, now)
+	if err != nil {
+		return nil
+	}
+	e := snap.RunEstimate()
+	if e.Kind == progress.Unknown {
+		return nil
+	}
+	return &operator.Estimate{From: now.Add(e.Lo), To: now.Add(e.Hi)}
+}
+
+// moved says cur moved from last's estimate by a tenth or more of the time
+// left last gave, at either end. A change between unknown and known moved.
+func moved(last operator.Status, cur *operator.Estimate, now time.Time) bool {
+	old := last.ETA
+	if old == nil || cur == nil {
+		return (old == nil) != (cur == nil)
+	}
+	at := last.Time
+	if at.IsZero() {
+		at = now
+	}
+	tenth := old.To.Sub(at) / 10
+	far := func(a, b time.Time) bool {
+		d := a.Sub(b).Abs()
+		return d > 0 && d >= tenth
+	}
+	return far(cur.From, old.From) || far(cur.To, old.To)
+}
+
+// statusResult is what a status turn gave: the headline of the update it
+// posted, else its last message.
+func statusResult(res turnResult) string {
+	for _, e := range slices.Backward(res.entries) {
+		if e.Kind == operator.EntryStatus {
+			return e.Status.Headline
+		}
+	}
+	return res.text
+}
+
+// statusUpdate is s as the status update of an OperatorStatus event, its
+// time posted, else now.
+func statusUpdate(s operator.Status) *engine.StatusUpdate {
+	u := &engine.StatusUpdate{Posted: s.Time, Headline: s.Headline, Detail: s.Detail, Worries: s.Worries, Confidence: s.Confidence}
+	if u.Posted.IsZero() {
+		u.Posted = time.Now().UTC()
+	}
+	if e := s.ETA; e != nil {
+		u.ETA = &engine.ETA{From: e.From, To: e.To, Basis: e.Basis}
+	}
+	return u
+}

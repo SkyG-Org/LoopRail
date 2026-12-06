@@ -27,6 +27,7 @@ const (
 	headQuestion      = "## Question"
 	headRunEnded      = "## Run ended"
 	headReflection    = "## Reflection"
+	headStatus        = "## Status update"
 )
 
 // brief is what the first prompt of every session starts with: the default
@@ -136,6 +137,23 @@ it waits for a slot, and the tail of its log with log.read. When it looks
 stuck, write a note on the step with notes.write saying why. When it is
 working, write nothing. Never cancel anything. End the turn.
 `, headStuck, step, step, quiet.Round(time.Second))
+}
+
+// statusPrompt is the prompt of a routine status turn.
+func statusPrompt() string {
+	return fmt.Sprintf(`%s
+
+Post a status update of the run. Read how far it is with run.progress, how
+long it has left with run.eta, what the running step does now with
+step.activity, and the limits that could delay it with run.limits. Then
+post once with status.post: a headline of one line, a paragraph of detail,
+what worries you, if anything, and a confidence: high, medium or low. Its
+estimate is run.eta's range with your judgement added: never give a number
+run.eta did not give, and when run.eta says unknown, say the estimate is
+unknown. This turn has a budget of its own, %d seconds and %d tokens: read what
+you need, post and end the turn. A turn that runs out posts nothing. Never
+answer, cancel or resume anything.
+`, headStatus, int(statusTurn.Seconds()), statusTokens)
 }
 
 func investigationPrompt(q engine.Question, tokens int) string {
