@@ -28,7 +28,6 @@ const (
 	recentEntries = 80
 	// itemEntries is how many lines each item of a for_each step keeps.
 	itemEntries  = 40
-	recentText   = 4000
 	trailLines   = 10
 	clientBuffer = 1024
 	keepAlive    = 15 * time.Second
