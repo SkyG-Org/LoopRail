@@ -486,3 +486,24 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 	}
 	browsertest.Browse(t, 4*time.Second, "390,844", "file://"+file)
 }
+
+// A step's output too long to draw as a tree shows as text, cut, with its
+// secrets masked, so no update of the page carries it whole; a short one
+// is a tree.
+func TestAStepsLongOutputIsCut(t *testing.T) {
+	var big []any
+	for i := range 20000 {
+		big = append(big, map[string]any{"n": i, "token": "hunter2"})
+	}
+	fs := facts("s", map[string]any{"big": big, "small": map[string]any{"a": 1, "b": []any{1, 2}}})
+	if len(fs) != 2 {
+		t.Fatalf("facts = %d, want 2", len(fs))
+	}
+	got := string(fs[0].Tree)
+	if len(got) > 4*fullWidth || strings.Contains(got, "hunter2") || strings.Contains(got, "data-v") {
+		t.Errorf("the long output is not cut, or shows a secret: %d bytes, %.200s", len(got), got)
+	}
+	if !strings.Contains(string(fs[1].Tree), `class="jt jt-`) {
+		t.Errorf("the short output is not drawn as render.JSON draws it: %s", fs[1].Tree)
+	}
+}

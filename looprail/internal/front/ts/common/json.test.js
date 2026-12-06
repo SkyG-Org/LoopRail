@@ -50,3 +50,15 @@ test('a secret never shows in the clear outside its Reveal', () => {
   const shown = h.replace(/ data-v="[^"]*"/, '').replace(/<\/summary>.*?<\/details>/s, '</summary></details>');
   assert.equal(shown.includes('hunter2'), false);
 });
+
+test('Copy copies each secret masked until a reader reveals it', () => {
+  assert.deepEqual(J.copied('t', { user: 'me', db: { password: 'p', rows: [{ api_key: { x: 1 } }] } }), { user: 'me', db: { password: '••••', rows: [{ api_key: '••••' }] } });
+  assert.deepEqual(J.copied('t', [1, { a: 'b' }]), [1, { a: 'b' }]);
+});
+
+test('copiedAs masks a secret-named value whole, and its nested secrets', () => {
+  assert.equal(J.copiedAs('t', 'hunter2', 'api_token'), '••••');
+  assert.equal(J.copiedAs('t', { a: 1 }, 'GITHUB_TOKEN'), '••••');
+  assert.deepEqual(J.copiedAs('t', { db: { password: 'p' } }, 'config'), { db: { password: '••••' } });
+  assert.deepEqual(J.copiedAs('t', { db: { password: 'p' } }), { db: { password: '••••' } });
+});

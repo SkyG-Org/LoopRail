@@ -5,7 +5,8 @@
 // first MORE entries and Show N more, and the tree has Copy, which copies
 // the whole value as indented JSON. A value under a key that names a
 // secret, by looprail.values.secret and at any depth, shows the mask
-// until a person reveals it, and keeps a tree from showing inline.
+// until a person reveals it, and keeps a tree from showing inline; Copy
+// copies it as the mask until then too.
 // Objects show their keys sorted, as the server writes them. A string at
 // the root is text, shown as it is.
 //
@@ -195,11 +196,13 @@ namespace looprail.json {
       E(jk) +
       '"' +
       (isOpen(c, jk, false) ? ' open' : '') +
-      '><summary aria-label="' +
-      E(name) +
-      ', a secret"><span class="jt-mask">' +
+      '><summary><span class="jt-mask" aria-hidden="true">' +
       looprail.values.mask +
-      '</span><span class="jt-rv">Reveal</span><span class="jt-hd">Hide</span></summary>' +
+      '</span><span class="jt-rv">Reveal<span class="jt-sr"> ' +
+      E(name) +
+      '</span></span><span class="jt-hd">Hide<span class="jt-sr"> ' +
+      E(name) +
+      '</span></span></summary>' +
       body +
       '</details>'
     );
@@ -309,8 +312,29 @@ namespace looprail.json {
     }
   }
 
+  // copied is v of the tree id as Copy copies it: the value under each
+  // secret's key, at any depth, as the mask, unless a reader revealed it.
+  export function copied(id: string, v: unknown, path = ''): unknown {
+    if (Array.isArray(v)) return v.map((x, i) => copied(id, x, path + '/' + i));
+    if (!isObject(v)) return v;
+    const out: Record<string, unknown> = {};
+    Object.keys(v).forEach((k) => {
+      const at = path + '/' + seg(k);
+      out[k] = secret(k) && opened.get(id + '\ns' + at) !== true ? looprail.values.mask : copied(id, v[k], at);
+    });
+    return out;
+  }
+
+  // copiedAs is v, which goes by name, as the tree id's Copy copies it: the
+  // mask when name is a secret's and a reader did not reveal it, as
+  // copied otherwise. It is for a caller that draws its own Copy.
+  export function copiedAs(id: string, v: unknown, name?: string): unknown {
+    if (name !== undefined && name !== '' && secret(name) && opened.get(id + '\ns') !== true) return looprail.values.mask;
+    return copied(id, v);
+  }
+
   function copy(b: HTMLButtonElement, t: HTMLElement): void {
-    const text = JSON.stringify(parse(t.dataset.v || 'null'), null, 2);
+    const text = JSON.stringify(copied(t.dataset.jt || '', parse(t.dataset.v || 'null')), null, 2);
     void copyText(text).then((ok) => {
       b.textContent = ok ? 'Copied' : 'Select and copy';
       setTimeout(() => {

@@ -135,16 +135,24 @@ document.addEventListener('DOMContentLoaded', async function () {
  check($$(':scope > .jt-kids > .jt-r', fold(tree('config'), 'f/ids')).length === 50 && text($('.jt-more', tree('config'))) === 'Show 10 more', 'the long list shows ' + text(fold(tree('config'), 'f/ids')));
  click($('.jt-more', tree('config')));
  check($$(':scope > .jt-kids > .jt-r', fold(tree('config'), 'f/ids')).length === 60 && !$('.jt-more', tree('config')) && document.activeElement === $('summary', fold(tree('config'), 'f/ids')), 'Show more does not show the rest, or loses the focus');
+ // Copy copies a secret masked until a person reveals it, and whole once
+ // they did.
+ const copied = [];
+ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { copied.push(t); return Promise.resolve(); } } });
+ click($('.jt-copy', tree('config')));
+ await until(() => copied.length === 1, 'the copy');
+ check(JSON.parse(copied[0]).db.password === '••••' && !copied[0].includes('hunter2'), 'Copy copied a secret not revealed: ' + copied[0]);
+ // A screen reader hears what a secret's summary does, Reveal or Hide.
+ const sum = $('summary', fold(tree('config'), 's/db/password'));
+ check(!sum.hasAttribute('aria-label') && sum.textContent.includes('Reveal password') && $('.jt-mask', sum).getAttribute('aria-hidden') === 'true', 'a secret\'s summary says ' + sum.textContent);
  click($('summary', fold(tree('config'), 'f/db')));
  click($('summary', fold(tree('config'), 's/db/password')));
  click($('summary', tree('api_token')));
  await frame();
  check(!fold(tree('config'), 'f/db').open && lintView().innerText.includes('sekret'), 'a fold does not close, or a secret does not reveal');
- const copied = [];
- Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { copied.push(t); return Promise.resolve(); } } });
  click($('.jt-copy', tree('config')));
- await until(() => copied.length === 1, 'the copy');
- check(JSON.parse(copied[0]).db.password === 'hunter2' && copied[0].includes('\n  "db": {'), 'Copy copied ' + copied[0]);
+ await until(() => copied.length === 2, 'the copy');
+ check(JSON.parse(copied[1]).db.password === 'hunter2' && copied[1].includes('\n  "db": {'), 'Copy copied ' + copied[1]);
  $('summary', fold(tree('config'), 'f/db')).focus();
  const before = tree('config');
  await send({ type: 'step', step: Object.assign({}, lint, { finished: ago(29) }) });

@@ -229,6 +229,19 @@ func whole(keep, name string, v any) (string, template.HTML) {
 	return "", render.JSON(v, render.JSONOpts{ID: "dv:" + keep, Name: name})
 }
 
+// valueTree is v as render.JSON draws it, as the tree id named name,
+// within the bounds whole keeps: text cut to fullWidth, and a value whose
+// compact JSON is longer than treeMost as its text, cut, with its secrets
+// masked. A secret's stays under Reveal either way.
+func valueTree(id, name string, v any) template.HTML {
+	if s, ok := v.(string); ok {
+		v = clip(s, fullWidth)
+	} else if len(jsonText(v)) > treeMost {
+		v = clip(fullText(render.HideJSON(v)), fullWidth)
+	}
+	return render.JSON(v, render.JSONOpts{ID: id, Name: name})
+}
+
 // holds says the line summary drew of v shows all of it: a list with
 // every item there and whole, or a value it did not clip. It compares the
 // line with the whole value written out, since an item clipped at a word

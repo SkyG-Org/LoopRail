@@ -301,8 +301,9 @@ func (c jsonCtx) hidden(v any, name, path string, depth int) string {
 	} else {
 		body = c.fold(v, "", path, depth)
 	}
-	return `<details class="jt-sec" data-jk="` + jsonEsc("s"+path) + `"><summary aria-label="` + jsonEsc(name) + `, a secret"><span class="jt-mask">` + Mask +
-		`</span><span class="jt-rv">Reveal</span><span class="jt-hd">Hide</span></summary>` + body + `</details>`
+	return `<details class="jt-sec" data-jk="` + jsonEsc("s"+path) + `"><summary><span class="jt-mask" aria-hidden="true">` + Mask +
+		`</span><span class="jt-rv">Reveal<span class="jt-sr"> ` + jsonEsc(name) + `</span></span><span class="jt-hd">Hide<span class="jt-sr"> ` + jsonEsc(name) +
+		`</span></span></summary>` + body + `</details>`
 }
 
 func jsonCount(n int, one, many string) string {

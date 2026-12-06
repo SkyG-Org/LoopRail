@@ -5,8 +5,10 @@
 // output, by name, its value whole, an agent's prose as Markdown, a log
 // or a path as it is, a list or an object as looprail.json draws it, Copy and
 // Copy all, and focus on Close and back on the button; a failed run's
-// partial outputs; the modal that waits while another modal is open and
-// opens by itself once it closes, at most once per page; no button for a
+// partial outputs; a secret output masked, in view and as Copy and Copy
+// all copy it, until a reader reveals it; the modal that waits while
+// another modal is open and opens by itself once it closes, at most once
+// per page; no button for a
 // run with none; and the button that stays once looprail is gone. With
 // ?phase=over the page opens on a run that is already over, and shows the
 // button only. With ?phase=quick the run starts and ends with no paint
@@ -132,6 +134,32 @@ document.addEventListener('DOMContentLoaded', async function () {
  markdownShows($('.rout[data-output="summary"] .rout-value', ov()), 'a composed output');
  check($$('.rout[data-output="summary"] .rout-value strong', ov()).some(s => s.textContent === 'nits'), 'a composed output lacks the earlier try\'s part');
  check($('.rout[data-output="quoted"] pre.rout-value', ov()), 'a log that quotes an agent renders as Markdown');
+ key(close(), 'Escape');
+
+ // A secret's output shows masked, also when it is an agent's prose, and
+ // Copy and Copy all copy it, whole or nested, as the mask until a reader
+ // reveals it.
+ await send(ended(0, { outputs: { api_token: LAST, config: { db: { password: 'hunter2' }, user: 'me' } } }));
+ click(button());
+ const tok = $('.rout[data-output="api_token"]', ov());
+ check(!$('.rout-value', tok) && $('.rout-json .jt-sec', tok) && !$('.jt-sec', tok).open, 'a secret agent text shows in the clear');
+ const secCopies = $$('.rout-copy', ov()), before = copied.length;
+ click(secCopies[0]);
+ await until(() => copied.length === before + 1, 'the secret copied');
+ check(copied[before] === looprail.values.mask, 'Copy copied a secret in the clear: ' + copied[before]);
+ click(secCopies[1]);
+ await until(() => copied.length === before + 2, 'the nested secret copied');
+ check(copied[before + 1] === JSON.stringify({ db: { password: looprail.values.mask }, user: 'me' }, null, 2), 'Copy copied a nested secret in the clear: ' + copied[before + 1]);
+ click(all());
+ await until(() => copied.length === before + 3, 'every secret output copied');
+ check(copied[before + 2] === JSON.stringify({ api_token: looprail.values.mask, config: { db: { password: looprail.values.mask }, user: 'me' } }, null, 2), 'Copy all copied a secret in the clear: ' + copied[before + 2]);
+ const sec = $('.jt-sec', tok);
+ const toggled = new Promise(r => sec.addEventListener('toggle', r, { once: true }));
+ sec.open = true;
+ await toggled;
+ click(secCopies[0]);
+ await until(() => copied.length === before + 4, 'the revealed secret copied');
+ check(copied[before + 3] === LAST, 'Copy did not copy a revealed secret whole: ' + copied[before + 3]);
  key(close(), 'Escape');
 
  // A run with no outputs has no button; with them again, the modal does

@@ -182,7 +182,7 @@ func (b *builder) steps() *StepDetail {
 	if at.Item != nil {
 		d.Name = n.Name + " · " + at.Item.Label
 		if at.Item.Raw != "" {
-			d.Ran = render.JSON(render.ParseJSON(at.Item.Raw), render.JSONOpts{ID: "ran:" + d.Where})
+			d.Ran = valueTree("ran:"+d.Where, "", render.ParseJSON(at.Item.Raw))
 		}
 		q = at.Item.Q
 	}
@@ -349,8 +349,8 @@ func stamp(name string, t time.Time) Fact {
 
 // facts are the named values of m, in the order of their names: a long or
 // many-line text shows whole in a block, and a value that is not text, or
-// whose name is a secret's, as render.JSON draws it, by the tree id at
-// and its name.
+// whose name is a secret's, as valueTree draws it, by the tree id at and
+// its name.
 func facts(at string, m map[string]any) []Fact {
 	var out []Fact
 	for _, k := range sortedKeys(m) {
@@ -359,7 +359,7 @@ func facts(at string, m map[string]any) []Fact {
 			out = append(out, Fact{Name: k, Value: text, Block: len(text) > lineWidth || strings.Contains(text, "\n")})
 			continue
 		}
-		out = append(out, Fact{Name: k, Tree: render.JSON(m[k], render.JSONOpts{ID: "out:" + at + ":" + k, Name: k})})
+		out = append(out, Fact{Name: k, Tree: valueTree("out:"+at+":"+k, k, m[k])})
 	}
 	return out
 }
