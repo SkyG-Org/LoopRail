@@ -510,3 +510,91 @@ func TestMigrateUnwritableChangesNothing(t *testing.T) {
 	}
 	fileIs(t, "parent.toml", oldParent)
 }
+
+// warningOf is the warning of ev for path, or nil.
+func warningOf(ev *events.Migrate, path string) *events.MigrateWarning {
+	for i, w := range ev.Warnings {
+		if w.Path == path {
+			return &ev.Warnings[i]
+		}
+	}
+	return nil
+}
+
+// A file the run loads that is above the spec, or that the update rewrites
+// and still does not load, is a warning of the offer and of the error of
+// an older spec, apart from the files to update, and stderr names it.
+func TestMigrateWarnsOfFilesThatWillNotLoad(t *testing.T) {
+	broken := oldChild + "\n[[step.bad]]\nkind = \"nope\"\ndescription = \"Is no kind.\"\n"
+	newer := strings.Replace(oldChild, `"0.10.0"`, `"9.0.0"`, 1)
+	step := func(name, path string) string {
+		return "\n[[step." + name + "]]\nkind = \"looprail\"\ndescription = \"Runs a child.\"\nlooprail = " + strconv.Quote(path) + "\n"
+	}
+	for name, tc := range map[string]struct {
+		opts  Options
+		front *askingFront
+	}{
+		"asked":   {Options{Migrate: MigrateAsk}, &askingFront{}},
+		"refused": {Options{}, &askingFront{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			oldFiles(t, broken)
+			if err := os.WriteFile("newer.toml", []byte(newer), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile("parent.toml", []byte(oldParent+step("later", "newer.toml")), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, stderr, _ := runOld(t, tc.opts, tc.front)
+			ev := cmp.Or(tc.front.migrate, tc.front.older)
+			if ev == nil {
+				t.Fatalf("no offer and no error of an older spec, stderr:\n%s", stderr)
+			}
+			for _, f := range ev.Files {
+				if f.Path == "newer.toml" {
+					t.Errorf("the newer file is a file to update: %+v", ev.Files)
+				}
+			}
+			above := "above " + spec.Version + ": no migrator takes a file back"
+			if w := warningOf(ev, "newer.toml"); w == nil || w.Kind != events.WarnNewer || w.Step != "later" || w.Version != "9.0.0" ||
+				!slices.Equal(w.Messages, []string{above}) {
+				t.Errorf("newer.toml warning %+v of %+v", w, ev.Warnings)
+			}
+			w := warningOf(ev, "child.toml")
+			if w == nil || w.Kind != events.WarnDoesNotLoad || w.Step != "child" || w.Version != "0.10.0" || len(w.Messages) == 0 {
+				t.Fatalf("child.toml warning %+v of %+v", w, ev.Warnings)
+			}
+			if name != "refused" {
+				return
+			}
+			for _, want := range []string{"newer.toml is spec 9.0.0 (run by step later), " + above, "child.toml (run by step child) does not load once updated:\n    " + w.Messages[0]} {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr lacks %q:\n%s", want, stderr)
+				}
+			}
+		})
+	}
+}
+
+// The child of a looprail on stdin that cannot be planned is a warning of
+// the offer, and stderr names it.
+func TestMigrateWarnsOfAStdinChildThatCannotBePlanned(t *testing.T) {
+	oldFiles(t, oldChild)
+	data := oldParent + "\n[[step.gone]]\nkind = \"looprail\"\ndescription = \"Runs a missing child.\"\nlooprail = \"missing.toml\"\n"
+	front := &askingFront{}
+	var stderr strings.Builder
+	var ran Folder
+	opts := Options{Path: "-", Dir: filepath.Join(t.TempDir(), "run"), Inputs: "{}", Migrate: MigrateAsk}
+	Run(t.Context(), opts, strings.NewReader(data), front, &stderr, &stderr, &ran)
+	ev := front.older
+	if ev == nil {
+		t.Fatalf("no error of an older spec, stderr:\n%s", stderr.String())
+	}
+	w := warningOf(ev, "missing.toml")
+	if w == nil || w.Kind != events.WarnFailed || w.Step != "gone" || len(w.Messages) != 1 || w.Messages[0] == "" {
+		t.Fatalf("missing.toml warning %+v of %+v", w, ev.Warnings)
+	}
+	if want := "missing.toml (run by step gone) cannot be updated: " + w.Messages[0]; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr lacks %q:\n%s", want, stderr.String())
+	}
+}

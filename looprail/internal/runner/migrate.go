@@ -154,12 +154,16 @@ func versionOfOlderMajor(version string) bool {
 // of the looprail file, - for the one on stdin: the oldest spec version
 // among the files the migrators rewrite, and each such file, with the step
 // that runs it, its counts, its diff and each place left by hand with its
-// guide's step. It runs nothing and touches no file: NoteWrites adds what
-// writing each file meets.
+// guide's step; and a warning for each file that will not load once
+// updated, with the step that runs it and why. It runs nothing and touches
+// no file: NoteWrites adds what writing each file meets.
 func MigrateEvent(res *migrate.Result, file string) events.Migrate {
 	ev := events.Migrate{Event: "migrate", File: file, To: res.To}
 	steps := res.StepPaths()
 	for _, f := range res.Files {
+		if w, ok := migrateWarning(f, steps[f.Path], res.To); ok {
+			ev.Warnings = append(ev.Warnings, w)
+		}
 		if !rewrites(f) {
 			continue
 		}
@@ -178,6 +182,25 @@ func MigrateEvent(res *migrate.Result, file string) events.Migrate {
 		ev.Files = append(ev.Files, mf)
 	}
 	return ev
+}
+
+// migrateWarning is the warning of the file f of a plan to the spec version
+// to, run by the step, when f will not load once the files are updated:
+// it is above to, it could not be planned, or it is rewritten and still
+// fails to load.
+func migrateWarning(f migrate.File, step, to string) (events.MigrateWarning, bool) {
+	w := events.MigrateWarning{Path: f.Path, Step: step, Version: f.From}
+	switch {
+	case f.Status == migrate.Newer:
+		w.Kind, w.Messages = events.WarnNewer, []string{f.Reason(to)}
+	case f.Status == migrate.Failed:
+		w.Kind, w.Messages = events.WarnFailed, []string{f.Reason(to)}
+	case rewrites(f) && len(f.Loads) > 0:
+		w.Kind, w.Messages = events.WarnDoesNotLoad, f.Loads
+	default:
+		return w, false
+	}
+	return w, true
 }
 
 // olderVersion says the spec version a is lower than b. A version that does
@@ -326,8 +349,8 @@ func older(ev events.Migrate) string {
 	return fmt.Sprintf("%s runs a looprail of an older spec major, and this looprail reads %s", name, ev.To)
 }
 
-// summary lists each file of ev with its counts, and each place left by
-// hand, a line each.
+// summary lists each file of ev with its counts, each place left by hand,
+// and each file that will not load once updated, with why, a line each.
 func summary(ev events.Migrate) string {
 	var b strings.Builder
 	for _, f := range ev.Files {
@@ -338,6 +361,12 @@ func summary(ev events.Migrate) string {
 		fmt.Fprintf(&b, "  %s (spec %s%s): %s\n", f.Path, f.Version, by, f.Counts())
 	}
 	b.WriteString(places(ev))
+	for _, w := range ev.Warnings {
+		fmt.Fprintf(&b, "  %s\n", w.Line())
+		for _, m := range w.Listed() {
+			fmt.Fprintf(&b, "    %s\n", m)
+		}
+	}
 	return b.String()
 }
 

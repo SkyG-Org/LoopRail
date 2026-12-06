@@ -39,6 +39,12 @@ An event: looprail writes it to stdout.
 | `files.writable` | boolean | True when the file can be written. Absent when the run will not write the files. |
 | `from_version` | string | The oldest spec version among the files to update. |
 | `to_version` | string | The spec version the files would be updated to. |
+| `warnings` | array | One entry per file the run loads that will still not load once updated. A file the update leaves as it is is not in files. Absent when there is none. |
+| `warnings.kind` | string | newer: above the spec the files go to, which no migrator takes back; failed: could not be read or planned; does_not_load: rewritten, and still fails to load. |
+| `warnings.messages` | array | Why: the reason of a newer or failed file, each load error of a file that does not load. |
+| `warnings.path` | string | The file's path. |
+| `warnings.step` | string | The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on. |
+| `warnings.version` | string | The spec version the file declares. Absent when it could not be read. |
 
 ## Example
 
@@ -79,7 +85,18 @@ An event: looprail writes it to stdout.
     }
   ],
   "from_version": "0.9.0",
-  "to_version": "1.0.0"
+  "to_version": "1.0.0",
+  "warnings": [
+    {
+      "kind": "newer",
+      "messages": [
+        "above 1.0.0: no migrator takes a file back"
+      ],
+      "path": "deploy.toml",
+      "step": "ship",
+      "version": "2.0.0"
+    }
+  ]
 }
 ```
 

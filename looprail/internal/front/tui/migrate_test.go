@@ -205,3 +205,25 @@ func TestALongPathInTheOfferWraps(t *testing.T) {
 		}
 	}
 }
+
+// The files that will not load once updated are listed after the files
+// to update, each with why.
+func TestTheOfferListsTheFilesThatWillNotLoad(t *testing.T) {
+	ev := `{"event":"migrate","file":"ship.toml","from_version":"0.10.0","to_version":"1.0.0","files":[` +
+		`{"path":"ship.toml","version":"0.10.0","automatic":2,"by_hand":0}],"warnings":[` +
+		`{"path":"deploy.toml","step":"ship","kind":"newer","version":"9.0.0","messages":["above 1.0.0: no migrator takes a file back"]},` +
+		`{"path":"ship.toml","kind":"does_not_load","version":"0.10.0","messages":["step.bad: kind nope is no kind"]}]}`
+	d := drive(t, 120, starting, ev)
+	d.after(time.Second)
+	screen := d.screen()
+	for _, want := range []string{"Still does not load once updated:",
+		"! deploy.toml is spec 9.0.0 (run by step ship), above 1.0.0: no migrator takes a file back",
+		"! ship.toml does not load once updated:", "step.bad: kind nope is no kind"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("the offer shows no %q:\n%s", want, screen)
+		}
+	}
+	if files, warn := strings.Index(screen, "2 automatic"), strings.Index(screen, "Still does not load"); files < 0 || warn < files {
+		t.Errorf("the warnings are not after the files:\n%s", screen)
+	}
+}
