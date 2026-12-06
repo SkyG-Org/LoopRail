@@ -10,7 +10,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
 
 // The ANSI codes the helpers paint with.
@@ -89,24 +88,24 @@ type TableOpts struct {
 
 // Table lists the steps with their elapsed time, the model that runs them,
 // the tokens it spent, the brief, and a summary of each step's input and output.
-func Table(steps []engine.StepState, now time.Time) string {
+func Table(steps []*model.Step, now time.Time) string {
 	return TableWith(steps, now, TableOpts{})
 }
 
 // TableNotes is Table with the operator's latest note on each step, by its
 // name, on a line under the step's row.
-func TableNotes(steps []engine.StepState, notes map[string]string, now time.Time) string {
+func TableNotes(steps []*model.Step, notes map[string]string, now time.Time) string {
 	return TableWith(steps, now, TableOpts{Notes: notes})
 }
 
 // TableWith is the table RenderTable draws as text, each line ended.
-func TableWith(steps []engine.StepState, now time.Time, o TableOpts) string {
+func TableWith(steps []*model.Step, now time.Time, o TableOpts) string {
 	return strings.Join(append(RenderTable(steps, now, o), ""), "\n")
 }
 
 var statusColor = map[string]string{
-	engine.Pending: Dim, engine.Running: Yellow + Bold, engine.Passed: Green,
-	engine.Failed: Red + Bold, engine.Skipped: Dim,
+	model.Pending: Dim, model.Running: Yellow + Bold, model.Passed: Green,
+	model.Failed: Red + Bold, model.Skipped: Dim,
 }
 
 // Cell is one cell of a grid: its text, the ANSI code it is painted with,
@@ -115,7 +114,7 @@ type Cell struct{ Text, Code, Link string }
 
 // RenderTable is the table as lines, fitted to a window when o.Width is above
 // 0, with the operator's latest status update on a line under it.
-func RenderTable(steps []engine.StepState, now time.Time, o TableOpts) []string {
+func RenderTable(steps []*model.Step, now time.Time, o TableOpts) []string {
 	for clipTo := 50; ; clipTo -= 5 {
 		lines, wide := buildTable(steps, now, o, clipTo)
 		if o.Width == 0 || wide <= o.Width || clipTo <= 10 {
@@ -127,7 +126,7 @@ func RenderTable(steps []engine.StepState, now time.Time, o TableOpts) []string 
 	}
 }
 
-func buildTable(steps []engine.StepState, now time.Time, o TableOpts, clipTo int) ([]string, int) {
+func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]string, int) {
 	rows := [][]Cell{}
 	head := make([]Cell, len(columns))
 	for i, c := range columns {
@@ -142,18 +141,18 @@ func buildTable(steps []engine.StepState, now time.Time, o TableOpts, clipTo int
 				brief = Cell{Text: filepath.Base(s.Brief), Code: Blue, Link: "file://" + s.Brief}
 			}
 		}
-		elapsed := Cell{engine.Elapsed(s.Started, s.Finished, now), Dim, ""}
-		if s.Status == engine.Running {
+		elapsed := Cell{Elapsed(s.Started, s.Finished, now), Dim, ""}
+		if s.Status == model.Running {
 			elapsed.Code = Yellow
 		}
 		output := Cell{dash(clip(s.Output, clipTo)), Dim, ""}
 		if s.Output != "" {
 			output.Code = Green
 		}
-		if s.Status == engine.Running && s.Waiting != "" {
+		if s.Status == model.Running && s.Waiting != "" {
 			output = Cell{clip("waiting for "+s.Waiting, clipTo), Yellow, ""}
 		}
-		tokens := Cell{s.Tokens.String(), Dim, ""}
+		tokens := Cell{tokensText(s.Tokens), Dim, ""}
 		if s.Tokens != nil && s.Tokens.Context > 0 {
 			tokens.Code = Yellow
 		} else if s.Tokens != nil {
@@ -161,11 +160,11 @@ func buildTable(steps []engine.StepState, now time.Time, o TableOpts, clipTo int
 		}
 		name := Cell{Text: stepLabel(s)}
 		switch s.Status {
-		case engine.Running:
+		case model.Running:
 			name.Code = Bold
-		case engine.Failed:
+		case model.Failed:
 			name.Code = Red
-		case engine.Pending, engine.Skipped:
+		case model.Pending, model.Skipped:
 			name.Code = Dim
 		}
 		rows = append(rows, []Cell{
@@ -284,14 +283,14 @@ func dash(s string) string {
 
 // Compact lists the steps one short line each: status, name, elapsed time
 // and model, in plain text.
-func Compact(steps []engine.StepState, now time.Time) string {
+func Compact(steps []*model.Step, now time.Time) string {
 	var rows [][]Cell
 	for _, s := range steps {
-		row := []Cell{{Text: Marks[s.Status] + " " + s.Status}, {Text: stepLabel(s)}, {Text: engine.Elapsed(s.Started, s.Finished, now)}}
+		row := []Cell{{Text: Marks[s.Status] + " " + s.Status}, {Text: stepLabel(s)}, {Text: Elapsed(s.Started, s.Finished, now)}}
 		if s.Model != "" {
 			row = append(row, Cell{Text: s.Model})
 		}
-		if s.Status == engine.Running && s.Waiting != "" {
+		if s.Status == model.Running && s.Waiting != "" {
 			row = append(row, Cell{Text: "waiting for " + s.Waiting})
 		}
 		rows = append(rows, row)

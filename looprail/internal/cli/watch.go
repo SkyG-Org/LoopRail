@@ -16,6 +16,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
@@ -287,10 +288,7 @@ func operatorStatus(run *model.Run) *events.Operator {
 
 // keep adds the lines of records written since to the last watchRecords.
 func (w *watcher) keep(lines []string) {
-	w.recent = append(w.recent, lines...)
-	if n := len(w.recent); n > watchRecords {
-		w.recent = slices.Clone(w.recent[n-watchRecords:])
-	}
+	w.recent = live.Last(append(w.recent, lines...), watchRecords)
 }
 
 func (w *watcher) draw(run *model.Run) {

@@ -8,7 +8,7 @@ import (
 
 	xterm "golang.org/x/term"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
 
 // lineWidth is how many characters Cut keeps of a line.
@@ -23,13 +23,13 @@ func IsTerminal(f *os.File) bool {
 
 // Marks is the two-character mark of each step status.
 var Marks = map[string]string{
-	engine.Pending: "  ", engine.Running: "..", engine.Passed: "ok",
-	engine.Failed: "!!", engine.Skipped: "--",
+	model.Pending: "  ", model.Running: "..", model.Passed: "ok",
+	model.Failed: "!!", model.Skipped: "--",
 }
 
 // stepLabel is a step's name with its loop, items, accepted, limited and
 // failover notes, without the error of a failed step.
-func stepLabel(s engine.StepState) string {
+func stepLabel(s *model.Step) string {
 	line := s.Name
 	if s.Loops > 1 {
 		line += fmt.Sprintf("  loop %d", s.Loops)
@@ -37,16 +37,16 @@ func stepLabel(s engine.StepState) string {
 	if len(s.Items) > 0 {
 		done := 0
 		for _, it := range s.Items {
-			if it.Status == engine.Passed || it.Status == engine.Skipped {
+			if it.Status == model.Passed || it.Status == model.Skipped {
 				done++
 			}
 		}
 		line += fmt.Sprintf("  %d/%d items", done, len(s.Items))
 	}
-	if s.Accepted {
+	if s.Accepted != nil && *s.Accepted {
 		line += "  accepted"
 	}
-	if s.Outcome == engine.Limited || s.Outcome == engine.Rejected {
+	if s.Outcome == model.OutcomeLimited || s.Outcome == model.OutcomeRejected {
 		line += "  " + s.Outcome
 	}
 	if s.Failover != "" {

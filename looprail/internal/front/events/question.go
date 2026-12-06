@@ -84,6 +84,15 @@ type Failure struct {
 	Operator     *OperatorResponse `json:"operator,omitempty"`
 }
 
+// The verdicts of an investigation: VerdictAnswer when the operator
+// responded with its sections, VerdictGiveUp when it found no answer, and
+// VerdictStopped when a person stopped it.
+const (
+	VerdictAnswer  = "answer"
+	VerdictGiveUp  = "give_up"
+	VerdictStopped = "stopped"
+)
+
 // OperatorResponse is the run's operator's response once it investigated
 // the failure, in the fixed sections of LRP-0025.
 type OperatorResponse struct {
@@ -97,6 +106,22 @@ type OperatorResponse struct {
 	WouldHelp     []string        `json:"would_help,omitempty"`
 	LookedAt      []string        `json:"looked_at,omitempty"`
 	RuledOut      []string        `json:"ruled_out,omitempty"`
+}
+
+// MissingAccess is the "access I did not have" section, one line per
+// request, which always appears: "none" when the operator asked for none.
+func (o *OperatorResponse) MissingAccess() []string {
+	if o == nil || len(o.AccessMissing) == 0 {
+		return []string{"none"}
+	}
+	out := make([]string, len(o.AccessMissing))
+	for i, a := range o.AccessMissing {
+		out[i] = a.What
+		if a.Why != "" {
+			out[i] += ": " + a.Why
+		}
+	}
+	return out
 }
 
 // Recommendation is the answer the operator recommends.
