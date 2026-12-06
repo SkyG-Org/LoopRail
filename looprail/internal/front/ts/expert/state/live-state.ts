@@ -693,10 +693,10 @@ namespace looprail.state {
     return e;
   }
 
+  // words is a value in words, as looprail.values says it, which the
+  // Simple page's Run details card says it by too.
   export function words(v: unknown, decl?: LooprailDesignState | null): string {
-    if (Array.isArray(v)) return v.length === 0 ? 'empty list' : v.length + (v.length === 1 ? ' item' : ' items');
-    if (!given(v) || v === '') return decl && looprail.kit.schema.only(decl.schema, 'array') ? 'empty list' : 'empty';
-    return typeof v === 'string' ? v : JSON.stringify(v);
+    return looprail.values.words(v, decl ? decl.schema : undefined);
   }
 
   // value draws a value as its entry's schema says: the values of an enum with

@@ -67,7 +67,10 @@ type View struct {
 	Ask              *Ask
 	Time             TimeLine
 	Summary          *Summary
-	Controls         Controls
+	// Details is the Run details card and the header's input chips, nil
+	// when the run has neither inputs nor state.
+	Details  *Details
+	Controls Controls
 	// Auto is the address that releases a pin, empty while none is.
 	Auto               string
 	Version, UpdateURL string
@@ -230,6 +233,7 @@ func Build(in Input) View {
 	v.Now = b.now1(&v)
 	v.Bar = b.bar()
 	v.Layers = b.layers()
+	v.Details = b.details()
 	if in.Pin != "" && b.focus != nil && b.focus.pinned {
 		v.Auto = b.href("", in.Ask)
 	}

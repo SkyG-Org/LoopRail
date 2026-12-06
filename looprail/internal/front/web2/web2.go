@@ -21,12 +21,19 @@
 //	closed   id; the requests before the first step: migrate, confirm,
 //	         inputs, checkpoint, proceed
 //	limits   <key>.{max, waiting}
-//	run      state, pause, controls, title, dir, checkpoint
+//	run      state, pause, controls, title, dir, checkpoint, inputs (the run's
+//	         own, and the pinned item's run's)
+//	design   state[].{name, schema, default}, steps[].runs.state
+//	state    run, loop_path, values, change.{step, op, name} (counted per entry)
+//	confirm  inputs[].{name, default, source}, while it is open
+//	inputs   fields[].{name, default}, while it is open
 //	done     exit, end, outputs
 //
 // What the page itself sees while it follows the run, which no event
 // times: when each question opened and closed, when an item of a step that
-// runs no looprail settled, and when the run ended (Waits). What the
+// runs no looprail settled, and when the run ended; and which inputs the
+// confirmation or the inputs form asked for, with their defaults, which
+// the model keeps no more once they were answered (Waits). What the
 // server knows when it loaded the looprail file, not in any event: a
 // gate's max_loops (Input.Caps), shown only when present. What the server
 // knows of the run beside its events: the folder it started in, which the
@@ -105,7 +112,7 @@ func Page(v View) ([]byte, error) {
 
 // Parts are the parts of the page a change redraws, by the data-part that
 // holds each.
-var Parts = []string{"head", "now", "ask", "time", "stack", "end"}
+var Parts = []string{"head", "now", "ask", "time", "stack", "details", "end"}
 
 // Update is one change of the page, as the server sends it to the page's
 // script: the HTML of each part, and what the page shows beside them.

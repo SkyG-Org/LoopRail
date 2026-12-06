@@ -23,8 +23,10 @@ type span struct {
 
 // Waits is what the page itself saw happen, which no event times: when each
 // question opened and closed, when each item of a for_each step that runs
-// no looprail settled, and when the run ended. Its zero value is not
-// usable: make one with NewWaits. It is not safe for concurrent use.
+// no looprail settled, and when the run ended; and the inputs the run asked
+// a person for, which the model keeps no more once they were answered. Its
+// zero value is not usable: make one with NewWaits. It is not safe for
+// concurrent use.
 type Waits struct {
 	since time.Time
 	spans []span
@@ -33,6 +35,20 @@ type Waits struct {
 	// step#item.
 	items map[string]time.Time
 	ended time.Time
+	// asked are the inputs the confirmation or the inputs form asked for,
+	// in the order they asked.
+	asked []asked
+}
+
+// asked is one input as the run asked a person for it, in the confirmation
+// or the inputs form: its default, when it has one, and its source as the
+// confirmation says it, given, default or required; required for the
+// inputs form, which asks only for what is missing.
+type asked struct {
+	name       string
+	def        any
+	hasDefault bool
+	source     string
 }
 
 // NewWaits starts watching at now.
@@ -76,6 +92,27 @@ func (w *Waits) Observe(run *model.Run, now time.Time) {
 	if run.State == "done" && w.ended.IsZero() {
 		w.ended = now
 	}
+	for _, r := range run.Requests {
+		switch {
+		case r.Kind == model.KindConfirm && r.Confirm != nil:
+			for _, in := range r.Confirm.Inputs {
+				w.ask(asked{name: in.Name, def: in.Default, hasDefault: in.Default != nil, source: in.Source})
+			}
+		case r.Kind == model.KindInputs:
+			for _, f := range r.Fields {
+				w.ask(asked{name: f.Name, def: f.Default, hasDefault: f.Default != nil, source: "required"})
+			}
+		}
+	}
+}
+
+// ask keeps a, in place of what was kept of the same input.
+func (w *Waits) ask(a asked) {
+	if i := slices.IndexFunc(w.asked, func(x asked) bool { return x.name == a.name }); i >= 0 {
+		w.asked[i] = a
+		return
+	}
+	w.asked = append(w.asked, a)
 }
 
 // burst says now is still in the replay of what the run wrote before the
@@ -84,7 +121,7 @@ func (w *Waits) burst(now time.Time) bool { return now.Sub(w.since) < replayBurs
 
 // Clone is a copy that Observe on w leaves alone.
 func (w *Waits) Clone() *Waits {
-	return &Waits{since: w.since, spans: slices.Clone(w.spans), open: maps.Clone(w.open), items: maps.Clone(w.items), ended: w.ended}
+	return &Waits{since: w.since, spans: slices.Clone(w.spans), open: maps.Clone(w.open), items: maps.Clone(w.items), ended: w.ended, asked: slices.Clone(w.asked)}
 }
 
 // Since is when the page began following the run.
