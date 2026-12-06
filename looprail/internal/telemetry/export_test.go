@@ -37,8 +37,6 @@ func SendTimeoutForTest() time.Duration {
 
 func EventName(e Event) string { return e.event() }
 
-func IsTerminal(w io.Writer) bool { return isTerminal(w) }
-
 const (
 	MaxQueueBytes = maxQueueBytes
 	MaxQueueLines = maxQueueLines

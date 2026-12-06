@@ -5,11 +5,13 @@ import (
 	"testing"
 )
 
+// The line shows once a session, but every answer asks for it, so a stale
+// cache is checked again after the line was shown.
 func TestTheUpdateLineShowsOnceASession(t *testing.T) {
 	line := ""
-	var refreshed []bool
-	h := &handlers{o: Options{UpdateNotice: func(refresh bool) string {
-		refreshed = append(refreshed, refresh)
+	asked := 0
+	h := &handlers{o: Options{UpdateNotice: func() string {
+		asked++
 		return line
 	}}}
 	answer := func() *StatusOutput {
@@ -17,23 +19,25 @@ func TestTheUpdateLineShowsOnceASession(t *testing.T) {
 	}
 
 	current := answer()
-	h.showUpdate(current, true)
+	h.showUpdate(current)
 	if current.Update != "" {
 		t.Fatalf("a current build got a line: %q", current.Update)
 	}
 	line = "looprail 2026.12.3 is out, and this is 2026.12.2+e67c989."
 	outdated := answer()
-	h.showUpdate(outdated, false)
+	h.showUpdate(outdated)
 	if outdated.Update != line || !strings.Contains(blocks(outdated.result(""))[0], `"update": "looprail 2026.12.3 is out`) {
 		t.Fatalf("got %q, want %q", outdated.Update, line)
 	}
-	again := answer()
-	h.showUpdate(again, true)
-	if again.Update != "" {
-		t.Errorf("the line showed twice in a session: %q", again.Update)
+	for range 2 {
+		again := answer()
+		h.showUpdate(again)
+		if again.Update != "" {
+			t.Errorf("the line showed twice in a session: %q", again.Update)
+		}
 	}
-	if len(refreshed) != 2 || !refreshed[0] || refreshed[1] {
-		t.Errorf("refresh passed as %v", refreshed)
+	if asked != 4 {
+		t.Errorf("asked for the line %d times in 4 answers", asked)
 	}
-	(&handlers{}).showUpdate(answer(), true)
+	(&handlers{}).showUpdate(answer())
 }

@@ -80,9 +80,9 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
 	var installOnce sync.Once
 	var installLine string
-	notice := func(refresh bool) string {
+	notice := func() string {
 		installOnce.Do(func() { installLine = mcpInstallNotice(env, project) })
-		return strings.TrimSpace(mcpUpdateNotice(refresh) + "\n" + installLine)
+		return strings.TrimSpace(mcpUpdateNotice() + "\n" + installLine)
 	}
 	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: *global, Supervisor: sup, CLI: cliSchema, Log: stderr, UpdateNotice: notice})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})

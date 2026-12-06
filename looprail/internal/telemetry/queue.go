@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 )
 
 func queuePath(dir string) string { return filepath.Join(dir, "queue.jsonl") }
@@ -106,7 +108,7 @@ func appendQueue(dir string, line []byte) error {
 	if err != nil {
 		return err
 	}
-	return writeLines(dir, path, append(lines, string(line)))
+	return writeLines(path, append(lines, string(line)))
 }
 
 // requeue puts lines back at the head of the queue, as the oldest. Its
@@ -121,17 +123,17 @@ func requeue(dir string, lines []string) error {
 	if err != nil {
 		return err
 	}
-	return writeLines(dir, path, append(slices.Clone(lines), queued...))
+	return writeLines(path, append(slices.Clone(lines), queued...))
 }
 
-func writeLines(dir, path string, lines []string) error {
+func writeLines(path string, lines []string) error {
 	lines = capLines(lines)
 	var b strings.Builder
 	for _, l := range lines {
 		b.WriteString(l)
 		b.WriteByte('\n')
 	}
-	return writeFile(dir, path, []byte(b.String()))
+	return feature.WriteFile(path, []byte(b.String()))
 }
 
 // capLines drops the oldest lines until the queue fits its cap.

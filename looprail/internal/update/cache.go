@@ -8,27 +8,34 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 )
 
 // cacheEntry is latest.json: when the check last asked, whether it got an
-// answer, and the latest release it knows.
+// answer, and the latest release it knows. Asking marks a check that began
+// at Checked and has not ended, whose process may have exited first.
 type cacheEntry struct {
 	Checked time.Time `json:"checked"`
 	OK      bool      `json:"ok"`
+	Asking  bool      `json:"asking,omitempty"`
 	Latest  string    `json:"latest,omitempty"`
 }
 
 // fresh says the entry is young enough that the check does not ask again:
-// a day after an answer, an hour after a failure.
+// a day after an answer, an hour after a failure, and a minute after a
+// check began that never ended.
 func (e cacheEntry) fresh(now time.Time) bool {
 	if e.Checked.IsZero() {
 		return false
 	}
 	age := now.Sub(e.Checked)
-	if age < 0 {
+	switch {
+	case age < 0:
 		return false
-	}
-	if e.OK {
+	case e.Asking:
+		return age < askingFor
+	case e.OK:
 		return age < okFor
 	}
 	return age < failedFor
@@ -77,7 +84,7 @@ func writeCache(dir string, e cacheEntry) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(dir, cachePath(dir), append(data, '\n'))
+	return feature.WriteFile(cachePath(dir), append(data, '\n'))
 }
 
 // readShown is when the stderr notice was last shown.
@@ -91,27 +98,5 @@ func readShown(dir string) (time.Time, bool) {
 }
 
 func writeShown(dir string, now time.Time) error {
-	return writeFile(dir, shownPath(dir), []byte(now.UTC().Format(time.RFC3339)+"\n"))
-}
-
-// writeFile replaces path whole, so a reader never sees half a file.
-func writeFile(dir, path string, data []byte) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_, werr := f.Write(data)
-	cerr := f.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		os.Remove(f.Name())
-		return err
-	}
-	if err := os.Rename(f.Name(), path); err != nil {
-		os.Remove(f.Name())
-		return err
-	}
-	return nil
+	return feature.WriteFile(shownPath(dir), []byte(now.UTC().Format(time.RFC3339)+"\n"))
 }

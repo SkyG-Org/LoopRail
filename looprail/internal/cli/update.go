@@ -70,11 +70,9 @@ func updateURL() string {
 }
 
 // mcpUpdateNotice is the line the MCP server shows the user once a
-// session, empty unless the cache says a newer release is out. refresh
-// starts a background check when the cache is stale.
-func mcpUpdateNotice(refresh bool) string {
-	if refresh {
-		update.Start()
-	}
+// session, empty unless the cache says a newer release is out. It starts a
+// background check when the cache is stale.
+func mcpUpdateNotice() string {
+	update.Start()
 	return update.Cached().Text()
 }

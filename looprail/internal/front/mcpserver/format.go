@@ -231,13 +231,14 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // showUpdate puts the line that says a newer looprail is out in the update
-// field of out, once a session. refresh, for start_looprail, has a stale
-// cache checked again in the background for a later answer.
-func (h *handlers) showUpdate(out *StatusOutput, refresh bool) {
-	if h.o.UpdateNotice == nil || h.updateShown.Load() {
+// field of out, once a session. It asks for the line on every answer, so a
+// stale cache is checked again in the background however long the session
+// lasts.
+func (h *handlers) showUpdate(out *StatusOutput) {
+	if h.o.UpdateNotice == nil {
 		return
 	}
-	line := h.o.UpdateNotice(refresh)
+	line := h.o.UpdateNotice()
 	if line == "" || !h.updateShown.CompareAndSwap(false, true) {
 		return
 	}

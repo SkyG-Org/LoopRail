@@ -128,7 +128,7 @@ func (c *client) claim(dir string, now time.Time) (sent []string, body []byte, o
 	}
 	body, sent, rest := buildBody(lines, now, maxBodyBytes)
 	if len(rest) > 0 {
-		if writeLines(dir, own, sent) != nil || requeue(dir, rest) != nil {
+		if writeLines(own, sent) != nil || requeue(dir, rest) != nil {
 			return nil, nil, false
 		}
 	}

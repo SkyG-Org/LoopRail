@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
@@ -75,13 +76,13 @@ func (c *client) state() settings {
 		s.Switch = sw
 		return s
 	}
-	if releaseVersion(s.version) == "" {
+	if !feature.Release(s.version) {
 		return off(SwitchVersion)
 	}
-	if envOff(os.Getenv(EnvTelemetry)) {
+	if feature.EnvOff(os.Getenv(EnvTelemetry)) {
 		return off(SwitchEnv)
 	}
-	if v := strings.ToLower(strings.TrimSpace(os.Getenv(EnvDoNotTrack))); v == "1" || v == "true" {
+	if feature.DoNotTrack(os.Getenv(EnvDoNotTrack)) {
 		return off(SwitchDoNotTrack)
 	}
 	dir, err := Dir()
@@ -111,23 +112,6 @@ func (c *client) state() settings {
 	s.On = true
 	s.Switch = SwitchDefault
 	return s
-}
-
-func releaseVersion(v string) string {
-	v = strings.TrimSpace(v)
-	core, _, _ := strings.Cut(v, "+")
-	if v == "" || v == devVersion || strings.HasSuffix(core, devSuffix) || strings.HasSuffix(v, "-dirty") {
-		return ""
-	}
-	return v
-}
-
-func envOff(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "off", "0", "false":
-		return true
-	}
-	return false
 }
 
 func (c *client) status() (st State) {
@@ -194,7 +178,7 @@ func updateConfig(dir string, change func(*config)) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(dir, configPath(dir), append(data, '\n'))
+	return feature.WriteFile(configPath(dir), append(data, '\n'))
 }
 
 func readID(dir string) string {
@@ -221,7 +205,7 @@ func ensureID(dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	tmp, err := writeTemp(dir, "id.*.tmp", []byte(id+"\n"))
+	tmp, err := feature.WriteTemp(dir, "id.*.tmp", []byte(id+"\n"))
 	if err != nil {
 		return "", err
 	}
@@ -248,34 +232,4 @@ func newUUID() (string, error) {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
-}
-
-func writeTemp(dir, pattern string, data []byte) (string, error) {
-	f, err := os.CreateTemp(dir, pattern)
-	if err != nil {
-		return "", err
-	}
-	_, werr := f.Write(data)
-	cerr := f.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		os.Remove(f.Name())
-		return "", err
-	}
-	return f.Name(), nil
-}
-
-// writeFile replaces path whole, so a reader never sees half a file.
-func writeFile(dir, path string, data []byte) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := writeTemp(dir, filepath.Base(path)+".*.tmp", data)
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 )
 
@@ -105,13 +106,13 @@ func outranking(k Key, e Environment, fileValue any, inFile bool) (any, Source, 
 	}
 	forced := func(name string) (any, Source, bool) { return false, Source{Kind: SourceForced, Name: name}, true }
 	env := func(v any) (any, Source, bool) { return v, Source{Kind: SourceEnv, Name: k.Env}, true }
-	doNotTrack := DoNotTrack(get(EnvDoNotTrack))
+	doNotTrack := feature.DoNotTrack(get(EnvDoNotTrack))
 	switch k.Name {
 	case "telemetry.enabled":
 		switch {
 		case !e.Release:
 			return forced(ForcedNotRelease)
-		case EnvOff(get(EnvTelemetry)):
+		case feature.EnvOff(get(EnvTelemetry)):
 			return env(false)
 		case doNotTrack:
 			return forced(EnvDoNotTrack)
@@ -139,8 +140,8 @@ func outranking(k Key, e Environment, fileValue any, inFile bool) (any, Source, 
 		switch {
 		case v == "":
 		case k.Name == "notify.enabled":
-			return env(!EnvOff(v))
-		case !EnvOff(v):
+			return env(!feature.EnvOff(v))
+		case !feature.EnvOff(v):
 			return env(v)
 		}
 	default:
@@ -151,21 +152,6 @@ func outranking(k Key, e Environment, fileValue any, inFile bool) (any, Source, 
 		}
 	}
 	return nil, Source{}, false
-}
-
-// EnvOff says whether a switch variable's value turns its feature off.
-func EnvOff(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "off", "0", "false":
-		return true
-	}
-	return false
-}
-
-// DoNotTrack says whether DO_NOT_TRACK's value asks for no tracking.
-func DoNotTrack(v string) bool {
-	v = strings.ToLower(strings.TrimSpace(v))
-	return v == "1" || v == "true"
 }
 
 // Order is the order of the sources of k, first to last, as looprail config

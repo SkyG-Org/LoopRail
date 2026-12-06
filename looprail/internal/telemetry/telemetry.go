@@ -10,6 +10,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 )
 
 // The environment variables telemetry reads. EnvVia is set by the
@@ -34,7 +36,6 @@ const (
 
 const (
 	devVersion    = "dev"
-	devSuffix     = "-dev"
 	maxQueueBytes = 256 << 10
 	maxQueueLines = 2000
 	maxBodyBytes  = 256 << 10
@@ -69,7 +70,7 @@ func newClient(pid int, rt http.RoundTripper) *client {
 			},
 		},
 		pid:      pid,
-		terminal: isTerminal,
+		terminal: feature.Terminal,
 		version:  devVersion,
 	}
 }

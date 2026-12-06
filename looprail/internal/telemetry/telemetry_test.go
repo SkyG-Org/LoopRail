@@ -432,17 +432,6 @@ func TestSetTerminalForTestIsRestoredByReset(t *testing.T) {
 	}
 }
 
-func TestDevNullIsNotATerminal(t *testing.T) {
-	f, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if telemetry.IsTerminal(f) || telemetry.IsTerminal(&bytes.Buffer{}) {
-		t.Fatal("a non-terminal counts as a terminal")
-	}
-}
-
 // captureOutput runs fn with stdout and stderr going to a pipe, and returns
 // what reached it.
 func captureOutput(t *testing.T, fn func()) string {

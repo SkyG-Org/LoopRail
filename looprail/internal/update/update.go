@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
@@ -45,6 +46,7 @@ const (
 	timeout     = 2 * time.Second
 	okFor       = 24 * time.Hour
 	failedFor   = time.Hour
+	askingFor   = time.Minute
 	noticeEvery = 24 * time.Hour
 )
 
@@ -81,11 +83,10 @@ func parseDate(s string) (date, bool) {
 // 2026.12.2+e67c989. dev, a -dev pre-release and a -dirty tree are no
 // release.
 func buildDate(version string) (date, bool) {
-	version = strings.TrimSpace(version)
-	if strings.HasSuffix(version, "-dirty") {
+	if !feature.Release(version) {
 		return date{}, false
 	}
-	core, _, _ := strings.Cut(version, "+")
+	core, _, _ := strings.Cut(strings.TrimSpace(version), "+")
 	return parseDate(core)
 }
 
@@ -186,7 +187,7 @@ func newClient(rt http.RoundTripper) *client {
 				return http.ErrUseLastResponse
 			},
 		},
-		terminal: isTerminal,
+		terminal: feature.Terminal,
 		now:      time.Now,
 		home:     os.UserHomeDir,
 		version:  "dev",
@@ -212,7 +213,7 @@ func SetVersion(v string) {
 // Start asks for the latest release in the background, when the check is
 // on and the cache is stale, and returns at once. It drops every failure,
 // and the process never waits for it: a check the process exits before
-// counts as a failure, so the next one comes an hour later.
+// ends nothing, so a run a minute later asks again.
 func Start() { std.start() }
 
 // Cached is what the cache knows, with Latest empty when the check is off
@@ -271,26 +272,15 @@ func (c *client) enabled() (dir, endpoint string, ok bool) {
 // turn off the install check too, which unlike the release check runs in
 // every build.
 func SwitchedOff(getenv func(string) string) bool {
-	if envOff(getenv(EnvCheck)) {
-		return true
-	}
-	v := strings.ToLower(strings.TrimSpace(getenv(EnvDoNotTrack)))
-	return v == "1" || v == "true"
+	return feature.EnvOff(getenv(EnvCheck)) || feature.DoNotTrack(getenv(EnvDoNotTrack))
 }
 
-func envOff(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "off", "0", "false":
-		return true
-	}
-	return false
-}
-
-// start records the attempt as a failure before it asks: a quick command
-// such as install can exit before the answer comes, and the entry then
-// keeps the next runs from asking again for an hour. The answer, when it
-// comes in time, replaces it. A home it cannot write to asks nothing, as no
-// answer could be kept.
+// start records the check as asking before it asks, so the runs that start
+// while it waits do not ask too. The answer or the failure replaces the
+// entry. A quick command such as install can exit before either comes; its
+// entry then holds off the next runs for only a minute, so a person who
+// runs only quick commands still gets an answer. A home it cannot write to
+// asks nothing, as no answer could be kept.
 func (c *client) start() {
 	defer func() { _ = recover() }()
 	dir, endpoint, ok := c.enabled()
@@ -306,7 +296,7 @@ func (c *client) start() {
 	if c.checking {
 		return
 	}
-	if writeCache(dir, cacheEntry{Checked: c.now().UTC(), Latest: prev.Latest}) != nil {
+	if writeCache(dir, cacheEntry{Checked: c.now().UTC(), Asking: true, Latest: prev.Latest}) != nil {
 		return
 	}
 	c.checking = true
@@ -424,20 +414,6 @@ func (c *client) notice(w io.Writer) {
 	_, _ = io.WriteString(w, "looprail: "+s.Text()+"\n")
 }
 
-func isTerminal(w io.Writer) bool {
-	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	fi, err := f.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	// /dev/null is a character device too, and the notice must reach a person.
-	null, err := os.Stat(os.DevNull)
-	return err != nil || !os.SameFile(fi, null)
-}
-
 // WaitForTest waits for the background check. Only tests call it: the
 // process itself never waits for it.
 func WaitForTest() {
@@ -453,7 +429,7 @@ func ResetForTest() {
 		std.wg.Wait()
 		std.mu.Lock()
 		std.version = "dev"
-		std.terminal = isTerminal
+		std.terminal = feature.Terminal
 		std.mu.Unlock()
 	}
 }
