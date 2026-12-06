@@ -317,6 +317,37 @@ func TestInstallMCPNotice(t *testing.T) {
 	if got := mcpInstallNotice(env, f.home); strings.Count(got, "outdated") != 1 {
 		t.Errorf("a project in the home folder is checked as the global install only: %q", got)
 	}
+	if got := mcpInstallNotice(env, f.project); strings.Count(got, "outdated") != 2 {
+		t.Errorf("an outdated install is named every session: %q", got)
+	}
+}
+
+// TestInstallMCPNoticeCurrentOncePerDay checks that with auto-update off
+// an MCP session checks a current install at most once a day.
+func TestInstallMCPNoticeCurrentOncePerDay(t *testing.T) {
+	f := newNoticeFixture(t)
+	global, project, err := installCommands()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	for _, args := range [][]string{{"--dir", f.project}, {"--global"}} {
+		if code := runInstall(args, &out, &errOut, global, project); code != 0 {
+			t.Fatalf("install %v: exit %d: %s", args, code, errOut.String())
+		}
+	}
+	env := environ{vars: os.Environ(), wd: f.project}
+	if got := mcpInstallNotice(env, f.project); got != "" {
+		t.Errorf("a current install: %q", got)
+	}
+	writeFile(t, filepath.Join(f.home, ".claude.json"), `{"mcpServers": {"looprail": {"command": "/old/looprail", "args": ["mcp", "--global"]}}}`)
+	if got := mcpInstallNotice(env, f.project); got != "" {
+		t.Errorf("the current install was checked again within the day: %q", got)
+	}
+	f.forgetNotices(t)
+	if got := mcpInstallNotice(env, f.project); !strings.Contains(got, "the global looprail install in "+f.home+" is outdated") {
+		t.Errorf("the next day's check: %q", got)
+	}
 }
 
 // TestInstallMCPNoticeOffRequestPath checks that the install check of an

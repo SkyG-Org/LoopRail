@@ -114,9 +114,9 @@ func installNotice(env environ, args []string, stderr io.Writer) {
 // the line to show of it, empty when there is none. An outdated install is
 // named, or with auto it is updated. Every check is recorded, so a current
 // install, an updated one and one whose update failed are checked again a
-// day later. The outdated line and a failed update show only when the
-// check could be recorded, so a home it cannot write to never shows them
-// on every command.
+// day later. The outdated line and a failed update
+// show only when the check could be recorded, so a home it cannot write to
+// never shows them on every command.
 func checkScope(home string, o install.Options, auto bool, now time.Time) string {
 	key := installKey(o)
 	if auto {
@@ -205,10 +205,11 @@ func autoUpdate(o install.Options) (string, bool) {
 
 // mcpInstallNotice is what the MCP server says of the global install and
 // the one of the project it serves: that one is outdated, or with
-// auto-update on that it was updated or could not be. An outdated install
-// is named every session, as each starts a new conversation; with
-// auto-update on each scope is checked as checkScope does, at most once a
-// day, so a failed update is reported and tried again once a day.
+// auto-update on that it was updated or could not be. With auto-update on
+// each scope is checked as checkScope does, so a failed update is reported
+// and tried again once a day. With it off an outdated install is named
+// every session, as each starts a new conversation, and a current one is
+// checked at most once a day, as mcpCheckScope does.
 func mcpInstallNotice(env environ, project string) string {
 	if !installCheckOn || update.SwitchedOff(env.get) {
 		return ""
@@ -228,11 +229,28 @@ func mcpInstallNotice(env environ, project string) string {
 			}
 			continue
 		}
-		if r := install.Check(o); *r.Outdated {
-			lines = append(lines, installOutdatedText(r))
+		if line := mcpCheckScope(home, o, now); line != "" {
+			lines = append(lines, line)
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// mcpCheckScope is the line an MCP session shows of the install of one
+// scope with auto-update off. Only a clean check is recorded, under its
+// own key, so a current install is checked at most once a day, and an
+// outdated one is checked and named every session.
+func mcpCheckScope(home string, o install.Options, now time.Time) string {
+	key := "mcp " + installKey(o)
+	if !install.NoticeDue(home, key, now) {
+		return ""
+	}
+	r := install.Check(o)
+	if *r.Outdated {
+		return installOutdatedText(r)
+	}
+	install.MarkNotice(home, key, now)
+	return ""
 }
 
 // mcpNotice is the line of the update field of an MCP session: that a
