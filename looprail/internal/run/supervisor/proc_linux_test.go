@@ -2,8 +2,6 @@ package supervisor
 
 import (
 	"bufio"
-	"errors"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -42,21 +40,7 @@ func TestWaitKillsWhatTheChildLeftInItsGroup(t *testing.T) {
 			if err := p.wait(cmd); err != nil {
 				t.Fatal(err)
 			}
-			waitfor.WaitFor(t, "the process left in the group to die", func() bool { return exited(left) })
+			waitfor.WaitFor(t, "the process left in the group to die", func() bool { return waitfor.Exited(left) })
 		})
 	}
-}
-
-// exited says whether pid has exited, reaped or not.
-func exited(pid int) bool {
-	stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if errors.Is(err, os.ErrNotExist) {
-		return true
-	}
-	if err != nil {
-		return false
-	}
-	s := string(stat)
-	i := strings.LastIndexByte(s, ')')
-	return i >= 0 && i+2 < len(s) && (s[i+2] == 'Z' || s[i+2] == 'X')
 }
