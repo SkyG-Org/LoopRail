@@ -1,6 +1,8 @@
-// The globals of the page's own views: design.js, line.js, line-fit.js and
-// page.js, which a page looprail render wrote and the live page both carry.
-// The tests read every globals*.d.ts with --checkJs, as globals.d.ts says.
+// The globals of the page's own views: design, line, line-fit and page,
+// which a page looprail render wrote and the live page both carry. Their
+// TypeScript in ts/expert/page/ keeps each as an alias of its namespace
+// under looprail, for the scripts still in JavaScript. The tests read every
+// globals*.d.ts with --checkJs, as globals.d.ts says.
 
 // LooprailDesignStep is a step as design.js holds it, in the shape the Line
 // view draws it: on a page looprail render wrote, from its step data and
@@ -57,6 +59,13 @@ interface LooprailLine {
   reveal(it: Element, instant: boolean): void;
 }
 
+// LooprailHash is the address as page.js reads it: id~mode~target.
+interface LooprailHash {
+  id: string;
+  mode: string;
+  target: string;
+}
+
 interface LooprailTab {
   name: string;
   title: string;
@@ -69,7 +78,7 @@ interface LooprailTab {
 
 interface Window {
   looprailDesign: LooprailDesignHub;
-  looprailHash: any;
+  looprailHash: () => LooprailHash;
   looprailLine: LooprailLine;
   looprailLineFit: { redraws(width: number, fitted: number, rendered: number): boolean; THRESHOLD: number };
   looprailTab: LooprailTab;

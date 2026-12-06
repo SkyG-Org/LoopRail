@@ -270,10 +270,10 @@ func declarations(t *testing.T) []string {
 
 // The type check fails a script that calls what a hub does not have, which
 // a check for syntax alone passes: LooprailKit, and looprailLive and the
-// views it returns.
+// views it returns. The script is the compiled kit.js with the call added.
 func TestPageScriptsTypeCheckCatchesAnUnknownCall(t *testing.T) {
 	tsc := lookTSC(t)
-	kit, err := os.ReadFile("assets/js/kit.js")
+	kit, err := os.ReadFile(filepath.Join(builtDir, "common", "kit.js"))
 	if err != nil {
 		t.Fatal(err)
 	}
