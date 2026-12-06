@@ -41,10 +41,10 @@ func write(f *File) error {
 	if !bytes.Equal(data, []byte(f.Before)) {
 		return errors.New("it changed since it was planned; plan it again")
 	}
-	f.Tracked, f.Uncommitted = gitState(f.Path)
+	f.Tracked, f.Uncommitted = GitState(f.Path)
 	backup := ""
 	if !f.Tracked {
-		backup = f.Path + "." + f.From + ".bak"
+		backup = BackupPath(f.Path, f.From)
 		if err := replace(backup, data, info.Mode().Perm()); err != nil {
 			return fmt.Errorf("cannot keep a copy in %s: %w", backup, err)
 		}
@@ -59,10 +59,39 @@ func write(f *File) error {
 	return nil
 }
 
+// BackupPath is the copy Write keeps of a file git does not track, at path
+// and of the spec version from: <path>.<from>.bak.
+func BackupPath(path, from string) string {
+	return path + "." + from + ".bak"
+}
+
+// Writable says why the file at path cannot be replaced as Write replaces
+// it: opened for writing, and a temporary file made beside it. It changes
+// nothing.
+func Writable(path string) error {
+	fh, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_ = fh.Close()
+	tmp, err := tempBeside(path)
+	if err != nil {
+		return err
+	}
+	_ = tmp.Close()
+	return os.Remove(tmp.Name())
+}
+
+// tempBeside makes the temporary file through which path is replaced, in
+// the same folder.
+func tempBeside(path string) (*os.File, error) {
+	return os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+}
+
 // replace writes data to path through a temporary file beside it and a
 // rename, so path holds the old bytes or the new ones, never a part.
 func replace(path string, data []byte, mode os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	tmp, err := tempBeside(path)
 	if err != nil {
 		return err
 	}
@@ -83,9 +112,9 @@ func replace(path string, data []byte, mode os.FileMode) error {
 	return err
 }
 
-// gitState says whether git tracks path, and whether it has changes not yet
+// GitState says whether git tracks path, and whether it has changes not yet
 // committed. Without git, or outside a repository, it tracks nothing.
-func gitState(path string) (tracked, uncommitted bool) {
+func GitState(path string) (tracked, uncommitted bool) {
 	dir, base := filepath.Dir(path), filepath.Base(path)
 	if exec.Command("git", "-C", dir, "ls-files", "--error-unmatch", "--", base).Run() != nil {
 		return false, false

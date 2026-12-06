@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 )
@@ -45,7 +46,7 @@ func migrateCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "looprail: %s holds no looprail file: migrate looks for the .toml and .json files that declare a spec_version\n", pos[0])
 		return 2
 	}
-	writeMigrateText(stdout, r, *write)
+	writeMigrateText(stdout, r, pos[0], *write)
 	if writeErr != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", writeErr)
 	}
@@ -71,12 +72,12 @@ func migrateExit(r *migrate.Result, writeErr error) int {
 	return code
 }
 
-// writeMigrateText prints the plan r: each file and what updating it does,
-// the diff of each file it rewrites, or with written what it wrote, and the
-// places left by hand.
-func writeMigrateText(w io.Writer, r *migrate.Result, written bool) {
-	ev := migrateEvent(r)
-	steps := stepPaths(r)
+// writeMigrateText prints the plan r of target: each file and what updating
+// it does, the diff of each file it rewrites, or with written what it wrote,
+// and the places left by hand.
+func writeMigrateText(w io.Writer, r *migrate.Result, target string, written bool) {
+	ev := runner.MigrateEvent(r, target)
+	steps := r.StepPaths()
 	rewrite := false
 	for _, f := range r.Files {
 		if f.Status == migrate.Rewrite {

@@ -1,124 +1,18 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 )
-
-// migrateEvent is the migrate event of a plan: one entry for each file the
-// plan rewrites, in the plan's order, with the places left by hand and the
-// text of the guide's step for each.
-func migrateEvent(r *migrate.Result) events.Migrate {
-	ev := events.Migrate{Event: "migrate", To: r.To, Files: []events.MigrateFile{}}
-	if len(r.Files) > 0 {
-		ev.File, ev.From = r.Files[0].Path, r.Files[0].From
-	}
-	steps := stepPaths(r)
-	for _, f := range r.Files {
-		if f.Status != migrate.Rewrite {
-			continue
-		}
-		mf := events.MigrateFile{
-			Path: f.Path, Version: f.From, Step: steps[f.Path],
-			Automatic: len(f.Changes), ByHand: len(f.ByHand), Diff: f.Diff,
-		}
-		texts := guideSteps(f.Hops)
-		for _, c := range f.ByHand {
-			mf.Places = append(mf.Places, events.MigratePlace{Fix: c.Fix, Text: texts[c.Fix], Field: c.Key, Line: c.Line})
-		}
-		ev.Files = append(ev.Files, mf)
-	}
-	return ev
-}
-
-// stepPaths names, for each file a looprail step runs, the step that runs it
-// as a path from the first file that runs it, such as code/review.
-func stepPaths(r *migrate.Result) map[string]string {
-	by := map[string]migrate.RunBy{}
-	for _, f := range r.Files {
-		if len(f.RunBy) > 0 {
-			by[f.Path] = f.RunBy[0]
-		}
-	}
-	out := map[string]string{}
-	for _, f := range r.Files {
-		var parts []string
-		seen := map[string]bool{}
-		for p := f.Path; !seen[p]; {
-			seen[p] = true
-			b, ok := by[p]
-			if !ok {
-				break
-			}
-			parts = append([]string{b.Step}, parts...)
-			p = b.File
-		}
-		out[f.Path] = strings.Join(parts, "/")
-	}
-	return out
-}
-
-// guideSteps maps each fix id of the guides to the versions hops to the
-// text of its step.
-func guideSteps(hops []string) map[string]string {
-	out := map[string]string{}
-	guides, err := lrp.Migrations()
-	if err != nil {
-		return out
-	}
-	for _, g := range guides {
-		for _, h := range hops {
-			if g.To != h {
-				continue
-			}
-			for _, s := range g.Steps {
-				out[s.ID] = s.Text
-			}
-		}
-	}
-	return out
-}
-
-// noteFiles fills in, for each file of ev, whether git tracks it, whether
-// it has changes git has not committed, and whether it can be written.
-func noteFiles(ev *events.Migrate) {
-	for i := range ev.Files {
-		f := &ev.Files[i]
-		tracked, dirty := gitState(f.Path)
-		f.Tracked, f.Dirty = new(tracked), new(dirty)
-		f.Writable = new(writable(f.Path))
-	}
-}
-
-// gitState says whether git tracks path, and whether it has changes not yet
-// committed. Without git, or outside a repository, it tracks nothing.
-func gitState(path string) (tracked, dirty bool) {
-	dir, base := filepath.Dir(path), filepath.Base(path)
-	if exec.Command("git", "-C", dir, "ls-files", "--error-unmatch", "--", base).Run() != nil {
-		return false, false
-	}
-	out, err := exec.Command("git", "-C", dir, "status", "--porcelain", "--", base).Output()
-	return true, err == nil && len(bytes.TrimSpace(out)) > 0
-}
-
-// writable says whether path, and the folder its new text is written
-// through, can be written.
-func writable(path string) bool {
-	return unix.Access(path, unix.W_OK) == nil && unix.Access(filepath.Dir(path), unix.W_OK) == nil
-}
 
 // shownPath is path as the offer prints it: relative to the working
 // directory when it is under it.
@@ -257,7 +151,7 @@ func notUpdated(r *migrate.Result) bool {
 // writeNotUpdated prints a line for each file of the plan r above the
 // target or that could not be planned, with why it is not updated.
 func writeNotUpdated(w io.Writer, r *migrate.Result) {
-	steps := stepPaths(r)
+	steps := r.StepPaths()
 	for _, f := range r.Files {
 		if f.Status != migrate.Newer && f.Status != migrate.Failed {
 			continue
@@ -294,14 +188,15 @@ func askLine(actions []events.MigrateAction) string {
 	return strings.Join(parts, "   ")
 }
 
-// offerMigrate offers at the terminal to update the files r rewrites, and
-// says whether it updated them all and the command goes on. then is the
+// offerMigrate offers at the terminal to update the files r rewrites, the
+// plan of file, the looprail or target the command was given, and says
+// whether it updated them all and the command goes on. then is the
 // words that follow "update the files" in the choice to update. d prints the
 // diff and asks again. With a step left by hand, u writes what is automatic
 // and the command stops. c, the end of stdin, an answer that is no choice,
 // and Ctrl-C change nothing.
-func offerMigrate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migrate.Result, then string) bool {
-	return offerUpdate(ctx, stdin, stdout, r, then) == offerUpdated
+func offerMigrate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migrate.Result, file, then string) bool {
+	return offerUpdate(ctx, stdin, stdout, r, file, then) == offerUpdated
 }
 
 // How the text offer ended: the files updated and the command goes on, the
@@ -316,12 +211,11 @@ const (
 )
 
 // offerUpdate is offerMigrate, which says how the offer ended.
-func offerUpdate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migrate.Result, then string) offerEnd {
-	ev := migrateEvent(r)
+func offerUpdate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migrate.Result, file, then string) offerEnd {
+	ev := offerEvent(r, file)
 	if len(ev.Files) == 0 {
 		return offerStopped
 	}
-	noteFiles(&ev)
 	actions := offerActions(ev, then)
 	writeOffer(stdout, ev, r)
 	for {
@@ -347,6 +241,14 @@ func offerUpdate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migr
 			fmt.Fprintf(stdout, "%q is no choice; type u, d or c.\n", strings.TrimSpace(line))
 		}
 	}
+}
+
+// offerEvent is the event the text offer shows for the plan r of file: the
+// runner's offer event, with what writing each file meets.
+func offerEvent(r *migrate.Result, file string) events.Migrate {
+	ev := runner.MigrateEvent(r, file)
+	runner.NoteWrites(&ev)
+	return ev
 }
 
 // updateFiles writes what r rewrites and says what it wrote, and whether
@@ -417,7 +319,7 @@ func (m *migrateAsk) offer(target string, paths ...string) (updated bool, hint s
 	case r == nil:
 		return false, ""
 	case m.ask:
-		return offerMigrate(m.ctx, m.stdin, m.stdout, r, ""), ""
+		return offerMigrate(m.ctx, m.stdin, m.stdout, r, target, ""), ""
 	}
 	var b strings.Builder
 	writeNotUpdated(&b, r)
@@ -429,11 +331,16 @@ func (m *migrateAsk) offer(target string, paths ...string) (updated bool, hint s
 // is rewritten. A path that cannot be planned is a failed file of the plan,
 // which is never written, so the others are still offered.
 func planAll(paths []string) *migrate.Result {
+	return planWith(migrate.Plan, paths)
+}
+
+// planWith is planAll, which plans each file with plan.
+func planWith(plan func(string, migrate.Options) (*migrate.Result, error), paths []string) *migrate.Result {
 	all := &migrate.Result{To: spec.Version}
 	seen := map[string]bool{}
 	rewrite := false
 	for _, p := range paths {
-		r, err := migrate.Plan(p, migrate.Options{})
+		r, err := plan(p, migrate.Options{})
 		if err != nil {
 			r = &migrate.Result{Files: []migrate.File{{Path: p, Status: migrate.Failed, Error: err.Error()}}}
 		}
