@@ -67,7 +67,14 @@
 {{ with .Now.Sub }}<p class="ssub">{{ . }}</p>{{ end }}
 {{ with .Now.Where }}<p class="ssub mut">in {{ . }}</p>{{ end }}
 {{ with .Now.Others }}<p class="ssub mut">{{ . }}</p>{{ end }}
-{{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}
+{{ with .Now.Note }}<p class="ssub note">{{ . }}</p>{{ end }}{{ with .Now.Status }}
+<section class="opstat" aria-label="The operator's latest update">
+<p class="ophead"><span class="opby">Operator</span> <b>{{ mdInline .Headline }}</b></p>
+{{ with .Detail }}<div class="opdetail md">{{ md . }}</div>{{ end }}
+{{ with .Worries }}<ul class="opworries" aria-label="What worries the operator">{{ range . }}<li>{{ mdInline . }}</li>{{ end }}</ul>{{ end }}
+<p class="opeta"{{ with .Basis }} title="{{ . }}"{{ end }}>The operator's estimate: {{ if .Known }}{{ .ETA }}{{ else }}it cannot tell yet{{ end }}{{ with .Confidence }} <span class="conf op">{{ . }} confidence</span>{{ end }}</p>
+{{ with .Earlier }}<details class="opearlier" data-keep="operator-earlier"><summary>Earlier updates · {{ len . }}</summary><ol>{{ range . }}<li title="{{ .Title }}">{{ .Line }}</li>{{ end }}</ol></details>{{ end }}
+</section>{{ end }}
 </div>
 <div class="seta">
 <p class="eta1">{{ .Time.Head }}{{ with .Time.Kind }} <span class="conf {{ . }}">{{ . }}</span>{{ end }}</p>

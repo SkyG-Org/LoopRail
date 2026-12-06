@@ -227,6 +227,7 @@ The step detail:
 The Ask Operator view shows, top to bottom:
 
 - the operator's state and its note on the run;
+- its latest status update, between the note and Now: its headline, its detail as Markdown, what worries it, and its estimate, the time left in words as of now, "about 12 to 20 min more", or "unknown" with none, with its confidence and what the estimate rests on. The earlier updates fold under "Earlier updates", newest first, and nothing shows before the first update;
 - Now, every turn it takes at once, since it takes questions, investigations and notes side by side, each with its live trail of thoughts, messages and tool calls and its own Stop. A note turn on several steps shows those steps, and with no turn Now says the operator is idle;
 - Queued, the turns waiting behind them;
 - the box to ask it a question and, once the run ended, Self-reflect, each with a one-line status until the answer comes. The ask box shows nowhere else;

@@ -39,6 +39,26 @@
 .lop-state { font-weight: 500; color: var(--muted) }
 .opview.is-failed .lop-state { color: var(--st-failed) }
 .lop-note { font-size: .88rem }
+/* The operator's latest status update, and the earlier ones folded. */
+.lop-upnow { padding: .55rem .75rem; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 3px; overflow-wrap: anywhere }
+.lop-upnow > * + *, .lop-upold > * + * { margin-top: .35rem }
+.lop-headline { font-weight: 650 }
+.lop-detail { font-size: .9rem }
+.lop-upsub { font-size: .78rem; font-weight: 650; color: var(--muted) }
+.lop-worries ul { margin: .15rem 0 0; padding-left: 1.2rem; font-size: .88rem }
+.lop-eta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .4rem; font-size: .86rem }
+.lop-etal { font-size: .78rem; font-weight: 650; color: var(--muted) }
+.lop-etaw { font-weight: 600; font-variant-numeric: tabular-nums }
+.lop-conf { padding: 0 .4rem; font-size: .7rem; letter-spacing: .04em; border: 1px solid var(--muted); border-radius: 3px }
+.lop-conf.is-high { border-color: var(--st-running) }
+.lop-conf.is-medium { border-color: var(--st-asking) }
+.lop-conf.is-low { border-color: var(--st-failed) }
+.lop-basis { color: var(--muted); font-size: .8rem }
+.lop-earlier { margin-top: .4rem }
+.lop-earlier > summary { cursor: pointer; font-size: .82rem; color: var(--muted); min-height: 32px; display: flex; align-items: center; gap: .3rem }
+.lop-upn { font-variant-numeric: tabular-nums }
+.lop-uplist { display: grid; gap: .5rem; margin-top: .3rem }
+.lop-upold { padding: .4rem .7rem; font-size: .88rem; border-left: 2px solid var(--line) }
 .lop-sub { font-size: .72rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .4rem; padding-bottom: .25rem; border-bottom: 1px solid var(--line) }
 .lop-part > * + * { margin-top: .4rem }
 .lop-turn { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem }
