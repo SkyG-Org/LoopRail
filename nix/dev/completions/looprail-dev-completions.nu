@@ -197,6 +197,9 @@ export extern "looprail-dev fix-main" []
 export extern "looprail-dev fix-main status" [
   root?: string
 ]
+export extern "looprail-dev fix-main check" [
+  branch?: string
+]
 export extern "looprail-dev fix-main push" [
   worktree: string
   commit: string

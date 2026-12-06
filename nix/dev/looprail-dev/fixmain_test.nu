@@ -1,6 +1,7 @@
 # Regression tests for the fix-main commands of ci-fix.toml, run by
 # `looprail-dev check tooling`. They cover its four paths: green, pending,
-# red and fixed, and red and not fixed.
+# red and fixed, and red and not fixed; and fix-main check, the gate on the
+# start commit of the heavy looprails.
 use std/assert
 use fixmain.nu *
 
@@ -55,6 +56,52 @@ def "test ci-state skips a pending or cancelled run and fixes only a red one" []
   assert equal (ci-state [(gh-run cancelled)] abc).ci cancelled
   assert equal (ci-state [(gh-run skipped)] abc).ci cancelled
   assert equal (ci-state [(gh-run success) (gh-run failure)] abc).ci green "only the newest run counts"
+}
+
+def "test fix-main check passes only a green start commit, and says what to do otherwise" [] {
+  let check = {|runs| start-check (checks-state $runs) abc123 "Add X" main }
+  let green = do $check [(gh-run success)]
+  assert $green.pass
+  assert str contains $green.message "main is at abc123 \"Add X\"."
+  assert str contains $green.message "https://example.com/run/7"
+
+  let red = do $check [(gh-run failure)]
+  assert not $red.pass
+  for want in ["abc123" "https://example.com/run/7" "ci-fix" "skip"] { assert str contains $red.message $want }
+  assert not (do $check [(gh-run timed_out)]).pass
+
+  let running = do $check [(gh-run "" in_progress)]
+  assert not $running.pass
+  for want in ["in_progress" "hasn't finished yet" "https://example.com/run/7"] { assert str contains $running.message $want }
+
+  let none = start-check (checks-state []) def "S" ticket/1/x
+  assert not $none.pass
+  assert str contains $none.message "has not run on it"
+  assert str contains $none.message "--ref ticket/1/x"
+
+  let cancelled = do $check [(gh-run cancelled)]
+  assert not $cancelled.pass
+  assert str contains $cancelled.message "gh run rerun 7"
+
+  let branch_red = start-check (checks-state [(gh-run failure)]) def "S" ticket/1/x
+  assert not $branch_red.pass
+  for want in ["ticket/1/x is at def" "so ticket/1/x is red" "fix it on ticket/1/x" "ci-fix" "merge main into ticket/1/x"] { assert str contains $branch_red.message $want }
+}
+
+def "test fix-main check fails loudly when it cannot fetch the branch, rather than judging a stale commit" [] {
+  let r = repos
+  do {
+    cd $r.top
+    assert equal (fetch-commit main) (^git rev-parse origin/main | str trim)
+    move-main $r.origin
+    assert equal (fetch-commit main) (^git -C $r.origin rev-parse main | str trim) "fetches the commit main is at now"
+    let missing = try { fetch-commit no-such-branch; "" } catch {|err| $err.msg }
+    assert str contains $missing "could not fetch no-such-branch from origin"
+    ^git remote set-url origin ($r.top | path join gone)
+    let offline = try { fetch-commit main; "" } catch {|err| $err.msg }
+    assert str contains $offline "could not fetch main from origin"
+  }
+  rm --recursive --force $r.origin $r.top
 }
 
 def "test the fixer's task names the failed jobs, their failure lines and the end of each failed job's log" [] {
@@ -203,6 +250,8 @@ def "test push and report read the run state and write theirs" [] {
 def main [] {
   let tests = [
     { name: "ci-state skips a pending or cancelled run and fixes only a red one", run: { test ci-state skips a pending or cancelled run and fixes only a red one } }
+    { name: "fix-main check passes only a green start commit, and says what to do otherwise", run: { test fix-main check passes only a green start commit, and says what to do otherwise } }
+    { name: "fix-main check fails loudly when it cannot fetch the branch, rather than judging a stale commit", run: { test fix-main check fails loudly when it cannot fetch the branch, rather than judging a stale commit } }
     { name: "the fixer's task names the failed jobs, their failure lines and the end of each failed job's log", run: { test the fixer's task names the failed jobs, their failure lines and the end of each failed job's log } }
     { name: "fix-checkout checks out the commit afresh, dropping what an earlier run left", run: { test fix-checkout checks out the commit afresh, dropping what an earlier run left } }
     { name: "push-fix pushes a passing fix to main, and nothing while a check fails, nothing changed or main moved", run: { test push-fix pushes a passing fix to main, and nothing while a check fails, nothing changed or main moved } }

@@ -48,7 +48,7 @@ def "test the triage summary and the batch item name what was skipped, moved and
   for want in ["origin/main at abc123" "2 ready, 1 need scoping, 1 too complex" "- #3 Fix A: Clear." "retitled [Needs Scoping]" "- #5 Add B: No Where." "moved to Planned Next (Complex)" "- #7 Rewrite the engine: A new engine."] {
     assert str contains $summary $want
   }
-  assert equal (batch-items $outcome.ready $summary .worktrees /c) [{ tickets: [3 9], triage: $summary, worktrees_root: .worktrees, checkout: /c }]
+  assert equal (batch-items $outcome.ready $summary .worktrees /c) [{ tickets: [3 9], triage: $summary, worktrees_root: .worktrees, checkout: /c, check_main: false }]
   assert equal (batch-items [] $summary .worktrees /c) [] "a batch runs with no ready ticket"
 }
 
