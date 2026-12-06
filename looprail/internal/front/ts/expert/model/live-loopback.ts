@@ -17,6 +17,9 @@
 //                       cut at WIDE, as is a plain name in brackets, such
 //                       as [auth] fix login. full is the name whole, or the JSON,
 //                       for a hover.
+//   cutShort(text)      Whether a text that does not parse is an object
+//                       or a list the run cut short, not a plain name in
+//                       brackets; live-trail-names asks it too.
 //   short(title)        A title shortened: its issue and the words before
 //                       it, as #863 follow-ups, cut at SHORT, else the
 //                       title cut at WIDE.
@@ -138,19 +141,19 @@ namespace looprail.loopback {
     return s.length ? s.slice(0, 3).join('/') : w.length ? w[0] : '';
   }
 
-  // cut says whether a text that does not parse is an object or a list
-  // the run cut short. Its start must be one, as {" or [1, so that a
+  // cutShort says whether a text that does not parse is an object or a
+  // list the run cut short. Its start must be one, as {" or [1, so that a
   // plain name in brackets, as [auth] fix login, [[notes]] or {{tmpl}},
   // stays a name. An ellipsis the run put at the cut is left out.
   const OBJ = /^\{\s*(?:$|"(?:[^"\\]|\\.)*(?:\\?$|"\s*(?::|$)))/;
   const FIRST =
     /^(?:$|"(?:[^"\\]|\\.)*(?:\\?$|"\s*(?:,|$))|-$|-?\d+(?:\.\d*)?(?:[eE][+-]?\d*)?\s*(?:,|$)|(?:true|false|null)\s*(?:,|$)|(?:t(?:r(?:u)?)?|f(?:a(?:l(?:s)?)?)?|n(?:u(?:l)?)?)$)/;
-  function cut(text: string): boolean {
+  export function cutShort(text: string): boolean {
     const s = text.replace(/^\s+/, '').replace(/\s*(?:…|\.\.\.)$/, '');
     if (s.charAt(0) === '{') return OBJ.test(s);
     if (s.charAt(0) !== '[') return false;
     const rest = s.slice(1).replace(/^\s+/, '');
-    return /^[[{]/.test(rest) ? cut(rest) : FIRST.test(rest);
+    return /^[[{]/.test(rest) ? cutShort(rest) : FIRST.test(rest);
   }
 
   function isObject(v: unknown): v is Record<string, unknown> {
@@ -167,7 +170,7 @@ namespace looprail.loopback {
     } catch {
       ok = false;
     }
-    const obj = ok ? (isObject(v) ? v : null) : /^\s*\{/.test(s) && cut(s) ? fields(s) : null;
+    const obj = ok ? (isObject(v) ? v : null) : /^\s*\{/.test(s) && cutShort(s) ? fields(s) : null;
     if (obj) {
       const k = id(obj);
       const t = titled(obj);
@@ -178,7 +181,7 @@ namespace looprail.loopback {
     if (w) return { text: clip(w, WIDE), full: w, title: false };
     // A list or an object with no words of its own, whole or cut short,
     // shows as item i, its JSON kept for the hover only.
-    if (ok ? !!v && typeof v === 'object' : cut(s)) return { text: 'item ' + i, full: s, title: false, bare: true };
+    if (ok ? !!v && typeof v === 'object' : cutShort(s)) return { text: 'item ' + i, full: s, title: false, bare: true };
     const plain = ok && typeof v === 'string' ? v : s;
     return { text: clip(plain, WIDE), full: plain, title: false };
   }
