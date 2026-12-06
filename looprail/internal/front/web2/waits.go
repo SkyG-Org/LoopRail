@@ -86,9 +86,6 @@ func (w *Waits) observeUpdates(op *model.Operator, now time.Time) {
 	w.last = op.Status
 }
 
-// Updates is how many status updates of the operator the page saw come.
-func (w *Waits) Updates() int { return len(w.updates) }
-
 // UpdateAt is when the status update back updates before the latest came,
 // and whether the page saw it come rather than replayed it.
 func (w *Waits) UpdateAt(back int) (time.Time, bool) {

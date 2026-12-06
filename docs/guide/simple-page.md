@@ -27,7 +27,7 @@ When the run has an operator, the page shows it as one control under the Now str
 - The line is the latest update's headline, else the operator's latest note on the run, else `Watching the run`. A failed operator's line says why it failed.
 - The time left is the latest update's estimate in words, or `unknown`.
 - The ring's solid arc is the run's time so far, on a scale that ends at the latest end the estimate gives. Its lighter end arc spans the earliest end to the latest, so a wide arc is a loose estimate. With no estimate the ring is plain.
-- `n new` counts the updates since this browser last opened the sheet, kept in the browser for each run. A browser that never opened it counts the updates there when the page loaded as one.
+- `n new` counts the updates since the latest this browser saw in the sheet, kept in the browser for each run. The browser knows an update by what it says, so the count holds when another page server, as `status --web2` or a resume starts, follows the same run. A browser that never opened the sheet counts the updates there when the page loaded as one. Once the update it saw is no longer among the kept ones, every kept update counts.
 - A click, Enter or Space opens the sheet, a dialog that slides up from the bottom at a phone's width. Escape or Close closes it.
 
 The sheet's parts come in this order, and a part with nothing to show is left out:

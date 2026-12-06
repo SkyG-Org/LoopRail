@@ -78,11 +78,26 @@ const (
 // updates, the second with a narrow estimate it is sure of.
 func smooth(t *testing.T) *replay {
 	t.Helper()
+	return replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt-50, smoothEvents(t)...))
+}
+
+func smoothEvents(t *testing.T) []any {
+	t.Helper()
 	now := replayRun(t, "single_ticket", atLine(smoothAt)).now
-	return replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt-50,
+	return []any{
 		&events.Operator{Event: "operator", Kind: "started", Text: "the operator started"},
 		status("Planning the change", nil, "medium"),
-		status("The coder is on round 2", &events.ETA{From: now.Add(10 * time.Minute), To: now.Add(12 * time.Minute), Basis: "round 1 took 19 min"}, "high")))
+		status("The coder is on round 2", &events.ETA{From: now.Add(10 * time.Minute), To: now.Add(12 * time.Minute), Basis: "round 1 took 19 min"}, "high"),
+	}
+}
+
+// later is smooth once a third update came and the operator works on a
+// question a person put to it.
+func later(t *testing.T) *replay {
+	t.Helper()
+	return replayEdited(t, "single_ticket", atLine(smoothAt), withEvents(smoothAt-50, append(smoothEvents(t),
+		status("Review is next", nil, "medium"),
+		&events.OperatorWork{Event: "operator_work", Running: []events.Turn{{ID: "t3", Kind: "answer", Ask: "How long left?"}}})...))
 }
 
 // long is wave_tickets on a long step, with an update whose estimate is
@@ -159,7 +174,7 @@ func TestARunWithNoOperatorDrawsThePageAsBefore(t *testing.T) {
 func TestTheOperatorWhileTheRunGoesSmoothly(t *testing.T) {
 	r := smooth(t)
 	p := r.view(Input{}).Operator
-	if p == nil || p.Word != "Watching" || p.Line != "The coder is on round 2" || p.Left != "about 10 to 12 min more" || p.Updates != 2 {
+	if p == nil || p.Word != "Watching" || p.Line != "The coder is on round 2" || p.Left != "about 10 to 12 min more" || len(strings.Fields(p.Updates)) != 2 {
 		t.Fatalf("presence %+v", p)
 	}
 	if w := ringWidth(t, p.Ring); w > 10 {
@@ -170,7 +185,7 @@ func TestTheOperatorWhileTheRunGoesSmoothly(t *testing.T) {
 		t.Fatalf("sheet %+v", s)
 	}
 	parts := partsOf(t, r)
-	for _, want := range []string{`class="opctl op-watching" data-op-open data-updates="2"`, `<span class="opline">The coder is on round 2</span>`, `stroke-dasharray=`} {
+	for _, want := range []string{`class="opctl op-watching" data-op-open data-updates="` + p.Updates + `"`, `<span class="opline">The coder is on round 2</span>`, `stroke-dasharray=`} {
 		if !strings.Contains(parts["op"], want) {
 			t.Errorf("the control holds no %s:\n%s", want, parts["op"])
 		}
@@ -187,6 +202,30 @@ func TestTheOperatorWhileTheRunGoesSmoothly(t *testing.T) {
 	}
 	if strings.Contains(parts["now"], "The coder is on round 2") || strings.Contains(parts["now"], "opby") {
 		t.Errorf("the Now strip shows the update the control shows:\n%s", parts["now"])
+	}
+}
+
+// The control marks each update by what it says, not by how many a server
+// saw come: a server that follows the run anew, as status --web2 or a
+// resume does, marks the updates it keeps as the first did, so a browser
+// counts what is new to it across both; a later update adds its mark after
+// them, and an operator with no update marks none.
+func TestTheUpdatesKeepTheirMarksAcrossServers(t *testing.T) {
+	first := smooth(t)
+	marks := first.view(Input{}).Operator.Updates
+	// A Waits that saw the run come line by line, and one that found it
+	// whole, as a server that starts on a run already going does.
+	fresh := smooth(t)
+	fresh.waits = NewWaits(fresh.now)
+	fresh.waits.Observe(fresh.run, fresh.now)
+	if again := fresh.view(Input{}).Operator.Updates; again != marks || len(strings.Fields(marks)) != 2 {
+		t.Errorf("a new server marks the updates %q, not %q", again, marks)
+	}
+	if got := later(t).view(Input{}).Operator.Updates; !strings.HasPrefix(got, marks+" ") || len(strings.Fields(got)) != 3 {
+		t.Errorf("a later update marks them %q, after %q", got, marks)
+	}
+	if got := replayRun(t, "single_ticket", atLine(smoothAt)).view(Input{}).Operator.Updates; got != "" {
+		t.Errorf("no update is marked %q", got)
 	}
 }
 
@@ -333,6 +372,9 @@ func TestTheOperatorsWords(t *testing.T) {
 // opCheck is what the sheet's test script does, as check() in it says.
 type opCheck struct {
 	Run string `json:"run"`
+	// Later is the change the view stream sends once the operator works on
+	// the question and a third update came, as later draws it.
+	Later *Update `json:"later,omitempty"`
 }
 
 // The control and the sheet in a browser, at a phone's width and on a
@@ -340,13 +382,20 @@ type opCheck struct {
 // how many updates are new, and opens the sheet as a modal dialog named
 // by its heading, with each part named by its own; nothing is wider than
 // the screen, and at a phone's width the sheet sits at the bottom. Its
-// chips and its box ask the operator, its answer shows as the operator's,
-// Stop stops the turn, and the failure's and the command's cards answer
-// through the page's answer path. Close gives the focus back to the
-// control, whose badge is gone, and under reduced motion nothing moves.
+// chips and its box ask the operator, and its answer shows as the
+// operator's. The turn's Stop and a new update come into the open sheet
+// while the focus stays on the chip, which keeps it, with what the box
+// holds; the badge counts none of what the sheet shows. Stop stops the
+// turn, and the failure's and the command's cards answer through the
+// page's answer path. Close gives the focus back to the control, whose
+// badge is gone, and under reduced motion nothing moves.
 func TestTheBriefingSheet(t *testing.T) {
 	browsertest.Chromium(t)
 	smoothPage, err := Page(smooth(t).view(Input{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	laterUpdate, err := UpdateOf(later(t).view(Input{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +411,7 @@ func TestTheBriefingSheet(t *testing.T) {
 	}
 	const script = `<script>
 window.posts = [];
-window.EventSource = class { close() {} };
+window.EventSource = class { constructor() { window.stream = this; } close() {} };
 window.fetch = function (url, init) {
   var body = JSON.parse(init.body);
   window.posts.push(body);
@@ -403,18 +452,37 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     var fg = getComputedStyle(sheet).color, bg = getComputedStyle(sheet).backgroundColor;
     if (fg === bg) return fail('the sheet draws its text in its background');
     if (run === 'smooth') {
-      var chip = sheet.querySelector('form[data-op-ask] button[value="How long left?"]');
-      sheet.querySelector('form[data-op-ask]').requestSubmit(chip);
+      var form = sheet.querySelector('form[data-op-ask]');
+      var chip = form.querySelector('button[value="How long left?"]');
+      chip.focus();
+      form.requestSubmit(chip);
       await wait(50);
       if (last() !== JSON.stringify({ reply: 'operator', operator: 'ask', question: 'How long left?' })) return fail('the chip posted ' + last());
       var answer = sheet.querySelector('[data-op-answer]');
       if (!answer.textContent.includes('You asked: How long left?') || answer.querySelector('.opa .opby').textContent !== 'Operator' || !answer.textContent.includes('About 10 min')) return fail('the answer shows ' + answer.textContent);
-      var form = sheet.querySelector('form[data-op-ask]');
+      var box = form.elements.namedItem('question');
+      box.value = 'Why is th';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      chip.focus();
+      window.stream.onmessage({ data: JSON.stringify(window.check.later) });
+      await wait(50);
+      if (!sheet.querySelector('[data-op-stop="t3"]')) return fail('the turn shows no Stop while the focus is on the Ask form');
+      if (!sheet.textContent.includes('Review is next')) return fail('the sheet holds no new update');
+      form = sheet.querySelector('form[data-op-ask]');
+      if (document.activeElement !== form.querySelector('button[value="How long left?"]')) return fail('the focus moved to ' + (document.activeElement && document.activeElement.outerHTML));
+      if (form.elements.namedItem('question').value !== 'Why is th') return fail('the box lost what was typed');
+      ctl = document.querySelector('[data-op-open]');
+      badge = ctl.querySelector('[data-op-new]');
+      if (!badge.hidden) return fail('the badge counts an update the open sheet shows: ' + badge.textContent);
+      var marks = ctl.dataset.updates.split(' ');
+      if (marks.length !== 3 || localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run) !== marks[2]) return fail('the browser keeps ' + localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run) + ' of ' + marks);
+      sheet.querySelector('[data-op-stop]').click();
+      await wait(50);
+      if (last() !== JSON.stringify({ reply: 'operator', operator: 'stop', id: 't3' })) return fail('Stop posted ' + last());
       form.elements.namedItem('question').value = 'Why is the gate slow?';
       form.requestSubmit(form.querySelector('button.primary'));
       await wait(50);
       if (last() !== JSON.stringify({ reply: 'operator', operator: 'ask', question: 'Why is the gate slow?' })) return fail('the box posted ' + last());
-      if (localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run) !== '2') return fail('the browser keeps ' + localStorage.getItem('looprail-operator-seen:' + ctl.dataset.run));
     }
     if (run === 'busy') {
       sheet.querySelector('[data-op-stop]').click();
@@ -436,7 +504,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
     sheet.querySelector('[data-op-close]').click();
     await wait(50);
     if (sheet.open) return fail('Close did not close the sheet');
-    if (document.activeElement !== ctl) return fail('the focus did not come back to the control');
+    if (document.activeElement !== document.querySelector('[data-op-open]')) return fail('the focus went to ' + (document.activeElement && document.activeElement.outerHTML.slice(0, 120)) + ', not back to the control');
     document.body.dataset.test = 'passed';
   } catch (e) { fail(String(e)); }
 }, 0); });</script>`
@@ -444,7 +512,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 		run  string
 		page []byte
 	}{{"smooth", smoothPage}, {"busy", busyPage}, {"failing", failPage}} {
-		check, err := json.Marshal(opCheck{Run: c.run})
+		check, err := json.Marshal(opCheck{Run: c.run, Later: &laterUpdate})
 		if err != nil {
 			t.Fatal(err)
 		}

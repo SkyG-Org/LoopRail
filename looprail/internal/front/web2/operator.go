@@ -1,7 +1,12 @@
 package web2
 
 import (
+	"encoding/json"
 	"fmt"
+	"hash/fnv"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -23,9 +28,11 @@ type Presence struct {
 	// ended.
 	Left string
 	Ring Ring
-	// Updates counts the status updates the page saw come, and Run names
-	// the run, which the page's script counts the new ones by.
-	Updates int
+	// Updates marks each status update the model keeps, oldest first and
+	// space-separated, and Run names the run: the page's script counts the
+	// updates new to a browser by them. A mark is the update's content, so
+	// every server that follows the run marks it the same.
+	Updates string
 	Run     string
 	Sheet   Sheet
 }
@@ -120,7 +127,7 @@ func (b *builder) presence(v *View) *Presence {
 		return nil
 	}
 	over := v.End != "" || b.Over
-	p := &Presence{Updates: b.waits.Updates(), Run: v.Head.RunID}
+	p := &Presence{Updates: updateMarks(op), Run: v.Head.RunID}
 	if p.Run == "" {
 		p.Run = b.run.Dir
 	}
@@ -174,6 +181,25 @@ func (b *builder) presence(v *View) *Presence {
 		}
 	}
 	return p
+}
+
+// updateMarks marks each status update op keeps, oldest first, by a hash
+// of its content.
+func updateMarks(op *model.Operator) string {
+	if op.Status == nil {
+		return ""
+	}
+	marks := make([]string, 0, len(op.Statuses)+1)
+	for _, ev := range append(slices.Clone(op.Statuses), *op.Status) {
+		text, err := json.Marshal(ev)
+		if err != nil {
+			text = []byte(ev.Headline)
+		}
+		h := fnv.New64a()
+		h.Write(text)
+		marks = append(marks, strconv.FormatUint(h.Sum64(), 36))
+	}
+	return strings.Join(marks, " ")
 }
 
 // operatorCards are the open requests the sheet holds: each failure, with

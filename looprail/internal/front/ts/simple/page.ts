@@ -103,13 +103,44 @@ function busy(el: HTMLElement): boolean {
   return el.querySelector('form[data-dirty]') !== null;
 }
 
-// answering says a person answers in a form of el: one holds the focus,
-// or what they typed. The open sheet always holds the focus, so only a
-// form's counts.
+// answering says a person answers a request in el: one of its reply forms
+// holds the focus, or what they typed. The open sheet always holds the
+// focus, so only a reply form's counts; its Ask form is carried over as
+// the sheet is drawn again, so a turn's Stop and a new card show at once.
 function answering(el: HTMLElement): boolean {
   const a = document.activeElement;
-  if (a instanceof HTMLElement && el.contains(a) && a.closest('form')) return true;
-  return el.querySelector('form[data-dirty]') !== null;
+  if (a instanceof HTMLElement && el.contains(a) && a.closest('form[data-reply-form]')) return true;
+  return el.querySelector('form[data-reply-form][data-dirty]') !== null;
+}
+
+// Question is what a person typed in the sheet's Ask box, and where in it.
+interface Question {
+  value: string;
+  start: number;
+  end: number;
+  dirty: boolean;
+}
+
+function askBox(el: HTMLElement): { form: HTMLFormElement; box: HTMLTextAreaElement } | null {
+  const form = el.querySelector<HTMLFormElement>('form[data-op-ask]');
+  const box = form?.elements.namedItem('question');
+  return form && box instanceof HTMLTextAreaElement ? { form, box } : null;
+}
+
+function keepQuestion(el: HTMLElement): Question | null {
+  const a = askBox(el);
+  if (!a) return null;
+  return { value: a.box.value, start: a.box.selectionStart, end: a.box.selectionEnd, dirty: a.form.dataset.dirty !== undefined };
+}
+
+// restoreQuestion puts what a person typed back in the Ask box of the sheet
+// drawn anew.
+function restoreQuestion(el: HTMLElement, q: Question | null): void {
+  const a = askBox(el);
+  if (!a || !q) return;
+  a.box.value = q.value;
+  a.box.setSelectionRange(q.start, q.end);
+  if (q.dirty) a.form.dataset.dirty = '';
 }
 
 // Mark finds an element again in its part drawn anew: the elements the
@@ -125,13 +156,18 @@ function attr(name: string, value: string): string {
 }
 
 // markOf is the mark of el in root: by what names it, its id, its chip,
-// its log button, its link or its reveal, else by its tag and first class.
+// its name in the Ask form or a reply form, its log button, its link or
+// its reveal, else by its tag and first class.
 function markOf(el: HTMLElement, root: HTMLElement): Mark {
   const tag = el.tagName.toLowerCase();
   const keep = el.parentElement instanceof HTMLDetailsElement ? el.parentElement.dataset.keep : undefined;
+  const form = el.closest('form');
+  const scope = form?.dataset.opAsk !== undefined ? 'form[data-op-ask] ' : form?.dataset.id ? 'form' + attr('data-id', form.dataset.id) + ' ' : '';
+  const name = el.getAttribute('name');
   let sel = tag + (el.classList.length > 0 ? '.' + CSS.escape(el.classList[0]) : '');
   if (el.id) sel = tag + attr('id', el.id);
   else if (el.dataset.chip) sel = tag + attr('data-chip', el.dataset.chip);
+  else if (scope && name) sel = scope + tag + attr('name', name) + (el instanceof HTMLButtonElement ? attr('value', el.value) : '');
   else if (el.dataset.log !== undefined) sel = tag + '[data-log]' + attr('data-step', el.dataset.step ?? '') + attr('data-item', el.dataset.item ?? '');
   else if (el instanceof HTMLAnchorElement && el.getAttribute('href')) sel = tag + attr('href', el.getAttribute('href') ?? '');
   else if (tag === 'summary' && keep) sel = 'details' + attr('data-keep', keep) + ' > summary';
@@ -198,17 +234,20 @@ function swap(name: PartName, html: string): void {
   // The focus and the scroll stay where a person left them as the part is
   // drawn again; the action area draws another request's form in its place.
   const kept = keepPlace(el);
-  // The open sheet keeps the focus as it is drawn again.
+  // The open sheet keeps the focus, and what a person typed in its Ask
+  // box, as it is drawn again.
   const inSheet = name === 'sheet' && el.contains(document.activeElement);
+  const question = name === 'sheet' ? keepQuestion(el) : null;
   el.innerHTML = html;
   keepOpen(el);
+  restoreQuestion(el, question);
   if (name === 'detail') showLogs(el);
   if (name !== 'ask') restorePlace(el, kept);
   if (name === 'sheet') {
     drawAnswer();
     if (inSheet && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[data-op-close]')?.focus();
   }
-  if (name === 'op') fresh();
+  if (name === 'op' || name === 'sheet') fresh();
   // The server leaves a running clock's time out of a part: write it now.
   tick();
 }
@@ -436,27 +475,37 @@ async function control(action: Std.Control): Promise<void> {
 // asked is the latest question this page put to the operator, and what
 // came of it: its answer, or why there is none; neither while it waits.
 let asked: { question: string; answer?: string; error?: string } | null = null;
-// firstUpdates is how many status updates the page found as it loaded,
-// or one more than it showed when the sheet was last opened.
-let firstUpdates = -1;
+// seen is the mark of the latest update this page counts as seen while the
+// browser stores none: null for none, undefined until the page finds the
+// control.
+let seen: string | null | undefined;
 
 // fresh writes how many of the operator's updates are new to this browser
-// on the control's badge.
+// on the control's badge. While the sheet is open and drawn, what it shows
+// is seen.
 function fresh(): void {
   const ctl = document.querySelector<HTMLElement>('[data-op-open]');
   const badge = ctl?.querySelector<HTMLElement>('[data-op-new]');
   if (!ctl || !badge) return;
-  const n = Number(ctl.dataset.updates ?? '0');
-  if (firstUpdates < 0) firstUpdates = n;
-  const k = looprail.operator.unread(n, storedSeen(ctl.dataset.run ?? ''), firstUpdates);
+  const updates = looprail.operator.marks(ctl.dataset.updates ?? '');
+  const key = looprail.operator.seenKey(ctl.dataset.run ?? '');
+  if (seen === undefined) seen = looprail.operator.firstSeen(updates);
+  if (document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.open && held.sheet === undefined) {
+    seen = updates.length > 0 ? updates[updates.length - 1] : null;
+    try {
+      if (seen !== null) localStorage.setItem(key, seen);
+    } catch {
+      // no storage: the mark lasts until the page reloads
+    }
+  }
+  const k = looprail.operator.unread(updates, storedSeen(key) ?? seen);
   badge.hidden = k === 0;
   badge.textContent = k > 0 ? k + ' new' : '';
 }
 
-function storedSeen(run: string): number | null {
+function storedSeen(key: string): string | null {
   try {
-    const v = localStorage.getItem(looprail.operator.seenKey(run));
-    return v === null ? null : Number(v);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -466,17 +515,20 @@ function storedSeen(run: string): number | null {
 // seen.
 function openSheet(): void {
   const sheet = document.querySelector<HTMLDialogElement>('[data-op-sheet]');
-  const ctl = document.querySelector<HTMLElement>('[data-op-open]');
-  if (!sheet || !ctl) return;
+  if (!sheet) return;
   if (!sheet.open) sheet.showModal();
-  const n = ctl.dataset.updates ?? '0';
-  firstUpdates = Number(n) + 1;
-  try {
-    localStorage.setItem(looprail.operator.seenKey(ctl.dataset.run ?? ''), n);
-  } catch {
-    // no storage: the count lasts until the page reloads
-  }
   fresh();
+}
+
+// sheetClosed gives the focus to the control once the sheet closed. The
+// dialog gives it back to the control it opened from, but that control
+// may have been drawn again while the sheet was open: the focus then goes
+// to the one drawn now.
+function sheetClosed(): void {
+  const sheet = document.querySelector<HTMLDialogElement>('[data-op-sheet]');
+  const a = document.activeElement;
+  if (!sheet || sheet.open) return;
+  if (!(a instanceof HTMLElement) || a === document.body || !a.isConnected || sheet.contains(a)) document.querySelector<HTMLElement>('[data-op-open]')?.focus();
 }
 
 // drawAnswer writes the latest question put to the operator, and what came
@@ -589,7 +641,10 @@ function start(): void {
     if (theme) toggleTheme(theme);
     if (t?.closest('[data-open-details]')) openDetails();
     if (t?.closest('[data-op-open]')) openSheet();
-    if (t?.closest('[data-op-close]')) document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.close();
+    if (t?.closest('[data-op-close]')) {
+      document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.close();
+      sheetClosed();
+    }
     const stop = t?.closest<HTMLElement>('[data-op-stop]');
     if (stop) void stopTurn(stop.dataset.opStop ?? '');
     const log = t?.closest<HTMLButtonElement>('button[data-log]');
@@ -602,6 +657,8 @@ function start(): void {
   dialog?.addEventListener('close', () => {
     if (dialog.returnValue === 'kill') void control('kill');
   });
+  // Escape closes the sheet too.
+  document.querySelector<HTMLDialogElement>('[data-op-sheet]')?.addEventListener('close', sheetClosed);
   const theme = document.querySelector<HTMLElement>('[data-theme-toggle]');
   if (theme) labelTheme(theme);
   setInterval(tick, 1000);
