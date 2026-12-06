@@ -291,9 +291,10 @@ namespace looprail.confirm {
     return "'" + s.replace(/'/g, "'\\''") + "'";
   }
 
-  // typed is the JSON value of a field's text, as the run reads it.
-  function typed(f: LooprailConfirmInput, text: string): unknown {
-    return looprail.kit.schema.read(f.schema, text);
+  // typed is the JSON of a field's text, as the run reads it, with a
+  // number's digits as typed.
+  function typed(f: LooprailConfirmInput, text: string): string {
+    return looprail.kit.schema.json(f.schema, text);
   }
 
   // form is the parts' state of c, which fill made before anything reads it.
@@ -308,17 +309,19 @@ namespace looprail.confirm {
     const cf = confOf(c.r);
     const v = s.values;
     const want: string[] = [];
-    const inputs: Record<string, unknown> = {};
+    // Each input is written as JSON by hand, not through JSON.stringify of
+    // the values, which would rewrite a number past 2^53 or a 1.0.
+    const inputs: string[] = [];
     for (const f of s.inputs) {
       const text = v[f.name] || '';
-      if (text.trim() || (looprail.kit.schema.only(f.schema, 'string') && text)) inputs[f.name] = typed(f, text);
+      if (text.trim() || (looprail.kit.schema.only(f.schema, 'string') && text)) inputs.push(JSON.stringify(f.name) + ':' + typed(f, text));
     }
     want.push('looprail', 'run');
     // An inputs request names no file, and a looprail read from stdin has
     // none to name: '-' would read stdin again, which the copied command
     // has nothing on. A placeholder path says what to put there.
     want.push(c.r.kind === 'inputs' || !cf.file || cf.file === '-' ? 'path/to/looprail.toml' : quote(cf.file));
-    if (Object.keys(inputs).length) want.push(quote(JSON.stringify(inputs)));
+    if (inputs.length) want.push(quote('{' + inputs.join(',') + '}'));
     for (const l of cf.limits || []) {
       const now = (v[limitOf(l.key)] || '').trim();
       if (now && (now !== limitWords(l.max) || l.source === 'flag')) want.push('--limit', quote(l.key + '=' + now));

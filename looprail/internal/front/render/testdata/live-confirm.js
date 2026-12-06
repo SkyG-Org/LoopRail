@@ -257,18 +257,20 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // A looprail read from stdin is named by a placeholder path in the command
  // line, and an input of a string or more types carries its text as the run
- // reads it: JSON that fits the schema, and a string when not. The note of
- // Copy shows, and is gone once the modal closes and opens again, or the
- // request is drawn anew.
+ // reads it: JSON that passes the schema, every rule of it, with its digits
+ // as typed, and a string when not. The note of Copy shows, and is gone once
+ // the modal closes and opens again, or the request is drawn anew.
  await send(request('c9', { confirm: { file: '-', inputs: [
   { name: 'n', schema: { type: ['string', 'integer'] }, describe: 'string or integer', required: false, value: '1.5', source: 'given' },
-  { name: 'm', schema: { type: ['string', 'integer'] }, describe: 'string or integer', required: false, value: '7', source: 'given' }] } }));
+  { name: 'm', schema: { type: ['string', 'integer'] }, describe: 'string or integer', required: false, value: '7', source: 'given' },
+  { name: 'b', schema: { type: ['string', 'integer'], minimum: 10 }, describe: 'string or integer', required: false, value: '5', source: 'given' },
+  { name: 'g', schema: { type: ['string', 'integer'] }, describe: 'string or integer', required: false, value: '9007199254740993', source: 'given' }] } }));
  check(shown() && $('#lrc-sub').textContent.includes('the looprail on stdin'), 'the review of a looprail on stdin is titled ' + $('.lrc-mhead').textContent);
  const clipboard = navigator.clipboard, copied = [];
  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: text => { copied.push(text); return Promise.resolve(); } } });
  click(named(sheet(), 'Copy as command line'));
  await until(() => msg() === 'Copied the command line.', 'the note of Copy');
- const stdinCmd = "looprail run path/to/looprail.toml '{\"n\":\"1.5\",\"m\":7}'";
+ const stdinCmd = "looprail run path/to/looprail.toml '{\"n\":\"1.5\",\"m\":7,\"b\":\"5\",\"g\":9007199254740993}'";
  check($('.lrc-cmd', sheet()).textContent === stdinCmd && copied.join() === stdinCmd, 'the command line of the looprail on stdin is ' + $('.lrc-cmd', sheet()).textContent + ', copied ' + copied.join());
  key(document.activeElement, 'Escape');
  click(row('c9'));
