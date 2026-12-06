@@ -228,7 +228,7 @@ func opensForUpdate(opts runOptions) bool {
 	if r == nil {
 		return false
 	}
-	ev := migrateEvent(r)
+	ev := runner.MigrateEvent(r, opts.path)
 	return !opts.migrate || !ev.ByHand()
 }
 

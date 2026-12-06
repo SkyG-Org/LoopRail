@@ -533,7 +533,7 @@ func offerBeforeMode(ctx context.Context, opts runOptions, stdin io.Reader, stdo
 	if r == nil {
 		return 0, true
 	}
-	switch offerUpdate(ctx, stdin, stdout, r, "and start the run") {
+	switch offerUpdate(ctx, stdin, stdout, r, opts.path, "and start the run") {
 	case offerUpdated:
 		opts.planned.forget()
 		return 0, true
