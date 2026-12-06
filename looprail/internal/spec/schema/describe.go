@@ -25,7 +25,7 @@ func (s *Schema) Describe() string {
 		for i, v := range values {
 			texts[i] = plain(v)
 		}
-		if _, isConst := t["const"]; isConst && len(t) > 0 && t["enum"] == nil {
+		if _, isConst := t["const"]; isConst && t["enum"] == nil {
 			return "exactly " + texts[0]
 		}
 		return "one of " + strings.Join(texts, ", ")

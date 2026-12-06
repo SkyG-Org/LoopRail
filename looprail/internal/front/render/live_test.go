@@ -211,13 +211,14 @@ func TestLiveElementsAreFoundByTheirName(t *testing.T) {
 // with its value whole and Copy, and Copy all. The modal opens by itself
 // when the page sees the run end, at most once and only once no other
 // modal is open; a page opened on a run already over, ?phase=over, shows
-// the button only, as testdata/live-outputs.js checks at a phone's size
-// and a desktop's.
+// the button only, and a run that starts and ends with no paint between,
+// ?phase=quick, still opens the modal by itself, as
+// testdata/live-outputs.js checks at a phone's size and a desktop's.
 func TestLiveOutputs(t *testing.T) {
 	browserTest(t)
 	file := liveFile(t, "ship.toml", "live-outputs.js")
 	for _, size := range []string{"390,844", "1440,1000"} {
-		for _, phase := range []string{"", "?phase=over"} {
+		for _, phase := range []string{"", "?phase=over", "?phase=quick"} {
 			t.Run(size+phase, func(t *testing.T) {
 				t.Parallel()
 				browse(t, size, "file://"+file+phase)

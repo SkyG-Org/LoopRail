@@ -21,13 +21,13 @@ A reply: you write it to looprail's stdin.
 | --- | --- | --- |
 | `action` | string | One of the question's choices, or for an agent's question decline, listed or not, which leaves the answer to the agent. Any other gets bad input with field action, and the question still waits. |
 | `answer` | string | The question's id, or for older producers a step name when no waiting question has that id: a step named q2 is answered by name only while no q2 waits. Answer a for_each step's questions by id. |
-| `files` | array of string | The paths of files the answer gives an agent's question. Absent when none. Any other question gets bad input, with field values even for files: it takes no values or files. |
+| `files` | array of string | The paths of files the answer gives an agent's question. Absent when none. Any other question gets bad input with field values for values or files alike: it takes neither. |
 | `from` | object | Who appended the reply to the run folder's replies.jsonl. The writer of replies.jsonl adds it, a sender never sets it, and the run ignores it. |
 | `from.mode` | string | The mode that process runs in, such as web or tui. |
 | `from.pid` | integer | The pid of the process that appended the reply. |
 | `id` | string | Optional, on any reply: the sender's name for it, such as r1. The run repeats it as reply on the error event the reply causes and on the outcome that names it, so its writer knows its own. |
 | `text` | string | The answer as text, required without action, values or files; with action, a note beside the choice; for an agent's question, a text question's answer or a note beside values. |
-| `values` | any | An agent's question's answer in its kind's shape: text a string, confirm a boolean, choice an option id, multi_choice a list of ids, form an object of the schema. Null is no answer and gets bad input with field values, values is null, even beside a text or action. Any other question gets bad input. |
+| `values` | any | An agent's question's answer in its kind's shape: text a string, confirm a boolean, choice an option id, multi_choice a list of ids, form an object of the schema. Null gets bad input: values is null. |
 
 ## Example
 

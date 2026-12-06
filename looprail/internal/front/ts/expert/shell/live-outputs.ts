@@ -38,7 +38,6 @@ namespace looprail.liveOutputs {
   let outputs: Record<string, unknown> = {};
   let names: string[] = [];
   let shown = '';
-  let going = false;
   let queued = false;
 
   function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, words?: string): HTMLElementTagNameMap[K] {
@@ -178,9 +177,6 @@ namespace looprail.liveOutputs {
     const { open, modal } = ui;
     const run = live.run();
     const over = live.over();
-    // The run view is a placeholder in the state starting until the first
-    // snapshot: a page that sees running saw the run go.
-    if (!over && run.state === 'running') going = true;
     const o = over && run.outputs && typeof run.outputs === 'object' ? run.outputs : {};
     const ns = Object.keys(o).sort();
     const key = JSON.stringify([run.exit, live.end(), ns.map((n) => [n, o[n]])]);
@@ -197,7 +193,10 @@ namespace looprail.liveOutputs {
       }
     }
     // The page saw the run end with outputs: the modal opens by itself, once.
-    if (names.length && going && !queued) {
+    // The store latches that it saw the run go as each message arrives, so a
+    // run that starts and ends within one frame, or in a background tab
+    // that paints no frame while it goes, still queues the modal.
+    if (names.length && live.watched() && !queued) {
       queued = true;
       looprail.modal.queue.add(KEY, () => {
         if (names.length) modal.open(null);
@@ -221,6 +220,10 @@ namespace looprail.liveOutputs {
       fallback: () => open,
     });
     if (!modal) return;
+    // rout-close and rout-all have no CSS rule of their own: btn and btn
+    // primary style them. They are hooks, rout-close for the shell's close
+    // selector above, and both for the tests, testdata/live-outputs.js and
+    // live-end.js.
     const close = button('Close', 'btn primary rout-close');
     close.addEventListener('click', () => {
       modal.close();
