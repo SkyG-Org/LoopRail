@@ -1,9 +1,9 @@
-// Tests of assets/js/live-trail-names.js, run by TestPageModulesInNode with
+// Tests of live-trail-names.ts, run by TestPageModulesInNode with
 // node --test: how the trail's jump index says the item of an entry.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { named, tail, cut, WIDE } = require('../assets/js/live-trail-names.js');
+const { named, tail, cut, WIDE } = require('../../load.js').load('expert/trail/live-trail-names').trailNames;
 
 test('a JSON label says its step, else its branch, and keeps the raw value', () => {
   const branch = '{"against":"","base":"origin/main","branch":"bug/410/kill"}';
