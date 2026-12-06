@@ -96,6 +96,55 @@ func TestASessionThatFailsToStartWaitsBeforeTheNext(t *testing.T) {
 	}
 }
 
+// TestThreeLanesThatFailToStartTogetherShareOneWait queues a job on each of
+// the three lanes, the run's start, a question and an investigation, with a
+// backoff of an hour, and finds all three sessions failed to start as one
+// failure in a row, the operator waiting rather than failed.
+func TestThreeLanesThatFailToStartTogetherShareOneWait(t *testing.T) {
+	lanes := map[laneID]bool{laneOf(operator.TurnNote): true, laneOf(operator.TurnAnswer): true, laneOf(operator.TurnInvestigation): true}
+	if len(lanes) != 3 {
+		t.Fatalf("the jobs go to %d lanes", len(lanes))
+	}
+	r := newFakeRun(t)
+	r.agent = []string{filepath.Join(t.TempDir(), "no-such-harness")}
+	o := r.start(Config{StartBackoff: time.Hour})
+	ctx := context.Background()
+	done := make(chan struct{}, 2)
+	go func() {
+		o.Ask(ctx, "Does it answer?")
+		done <- struct{}{}
+	}()
+	go func() {
+		o.Investigate(ctx, engine.Question{Step: "ci", Ask: "ci failed", Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "exit 1"}})
+		done <- struct{}{}
+	}()
+	fails := func() (int, int) {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return o.startFails, o.sessions
+	}
+	// Each worker whose start failed either fails the operator or waits.
+	waitfor.WaitFor(t, "every lane's start to fail", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return o.state == failed || o.startWaits == 3
+	})
+	if n, sessions := fails(); n != 1 || sessions != 3 {
+		t.Errorf("%d starts failed in a row of %d tried", n, sessions)
+	}
+	if failed := r.kinds(engine.OperatorFailed); len(failed) != 0 {
+		t.Errorf("the operator failed: %+v", failed)
+	}
+	if started := r.kinds(engine.OperatorStarted); len(started) != 0 {
+		t.Errorf("the operator started: %+v", started)
+	}
+	killed, cancel := context.WithCancel(context.Background())
+	cancel()
+	o.End(killed, 1)
+	<-done
+	<-done
+}
+
 // TestAnInvestigationThatFailsTwiceLeavesTheQuestion fails an
 // investigation's turn in both its sessions, and finds both turns recorded
 // as failed, each session replaced, no response for the run, and the

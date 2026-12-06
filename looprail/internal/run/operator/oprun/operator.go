@@ -207,9 +207,13 @@ type Operator struct {
 	changes, posted int
 	// seq numbers the jobs, for their ids, and sessions the sessions.
 	seq, sessions int
-	// startFails counts the sessions that failed to start in a row, and
-	// started says one did start.
+	// startFails counts the sessions that failed to start in a row, the
+	// failures while a wait was pending counted as one; startRetry is when
+	// that wait ends, and the workers try again; startWaits counts the
+	// workers that wait for it. started says one did start.
 	startFails int
+	startRetry time.Time
+	startWaits int
 	started    bool
 	// results are the lines on the commands a person ran, or did not, for
 	// the operator's next turn. asks is what the questions of those
