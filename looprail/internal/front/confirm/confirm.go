@@ -100,7 +100,7 @@ func ValueText(v any) string {
 // FieldSchema is the schema of an input as its event shows it. An input with
 // no schema, or one that does not load, takes any value.
 func FieldSchema(table map[string]any) *schema.Schema {
-	s, problems := schema.Parse(plainNumbers(table))
+	s, problems := schema.Parse(schema.Numbers(table))
 	if s == nil || len(problems) > 0 {
 		s, _ = schema.Parse(map[string]any{})
 	}
@@ -432,30 +432,4 @@ func SourceText(source string) string {
 // Same says whether two drafts hold the same text.
 func Same(a, b Text) bool {
 	return maps.Equal(a.Inputs, b.Inputs) && maps.Equal(a.Models, b.Models) && maps.Equal(a.Limits, b.Limits) && maps.Equal(a.Kinds, b.Kinds)
-}
-
-// plainNumbers copies a decoded schema with each json.Number a whole number
-// or a float, the forms the schema package reads.
-func plainNumbers(v any) any {
-	switch t := v.(type) {
-	case json.Number:
-		if n, err := t.Int64(); err == nil {
-			return n
-		}
-		f, _ := t.Float64()
-		return f
-	case []any:
-		out := make([]any, len(t))
-		for i, e := range t {
-			out[i] = plainNumbers(e)
-		}
-		return out
-	case map[string]any:
-		out := make(map[string]any, len(t))
-		for k, e := range t {
-			out[k] = plainNumbers(e)
-		}
-		return out
-	}
-	return v
 }

@@ -2,8 +2,6 @@ package web
 
 import (
 	"net/http"
-	"slices"
-	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
@@ -39,9 +37,9 @@ func (w *Web) confirmOf(v *request, r *model.Request) {
 	for _, in := range ev.Inputs {
 		f := in.Field()
 		view.Inputs = append(view.Inputs, confirmInput{
-			field: field{Name: f.Name, Schema: f.Schema, Describe: schemaOf(f.Schema).Describe(), Description: f.Description, Required: f.Default == nil,
-				Default: textOf(f.Default)},
-			Value: textOf(in.Value), Source: in.Source,
+			field: field{Name: f.Name, Schema: f.Schema, Describe: confirm.FieldSchema(f.Schema).Describe(), Description: f.Description, Required: f.Default == nil,
+				Default: confirm.ValueText(f.Default)},
+			Value: confirm.ValueText(in.Value), Source: in.Source,
 		})
 	}
 	v.Confirm = view
@@ -63,13 +61,15 @@ type confirmPost struct {
 	Kinds  map[string]string `json:"kinds"`
 }
 
-// draft is the confirmation the page posts, as a draft that checks it: its
-// models and limits. The draft reads the inputs by their old keys, so ev is
-// copied without them, and choose reads them by their schemas.
+// draft is the confirmation the page posts, as a draft that checks it, as
+// the terminal UI's does.
 func (p confirmPost) draft(ev *events.Confirm) *confirm.Draft {
-	bare := *ev
-	bare.Inputs = nil
-	d := confirm.New(&bare)
+	d := confirm.New(ev)
+	for name, text := range p.Inputs {
+		if _, ok := d.Text.Inputs[name]; ok {
+			d.Set(confirm.InputField(name), text)
+		}
+	}
 	for agent, row := range p.Models {
 		if _, ok := d.Text.Models[agent]; !ok {
 			continue
@@ -93,39 +93,6 @@ func (p confirmPost) draft(ev *events.Confirm) *confirm.Draft {
 	return d
 }
 
-// choose turns the text the page posts for each input of ev into the value the
-// run takes, by the input's schema: its default for an empty text, and an error
-// for an empty text of an input with none. A string is as typed, spaces and
-// all.
-func (p confirmPost) choose(ev *events.Confirm) (map[string]any, []fieldErr) {
-	values := map[string]any{}
-	var bad []fieldErr
-	for _, in := range ev.Inputs {
-		text, posted := p.Inputs[in.Name]
-		if !posted {
-			text = textOf(in.Value)
-		}
-		s := schemaOf(in.Schema)
-		if t := strings.TrimSpace(text); t == "" {
-			if in.Default == nil {
-				bad = append(bad, fieldErr{Field: in.Name, Msg: "is required"})
-				continue
-			}
-			values[in.Name] = in.Default
-			continue
-		} else if !slices.Equal(s.Types(), []string{"string"}) {
-			text = t
-		}
-		v, err := s.FromText(text)
-		if err != nil {
-			bad = append(bad, fieldErr{Field: in.Name, Msg: err.Error()})
-			continue
-		}
-		values[in.Name] = v
-	}
-	return values, bad
-}
-
 // answerConfirm answers the confirmation with the choice p posts: what is
 // wrong with it is answered at once, by field, as the terminal UI shows it,
 // and what the run finds wrong as its error events say.
@@ -135,19 +102,16 @@ func (w *Web) answerConfirm(rw http.ResponseWriter, r *http.Request, req *reques
 		return
 	}
 	choice := events.ConfirmChoice{}
-	var d *confirm.Draft
 	if p.Confirm.Start {
-		values, bad := p.Confirm.choose(req.confirmed)
-		d = p.Confirm.draft(req.confirmed)
-		ch, errs := d.Choice()
-		for _, e := range errs {
-			bad = append(bad, fieldErr{Field: e.Field, Msg: e.Msg})
-		}
-		if len(bad) > 0 {
+		ch, errs := p.Confirm.draft(req.confirmed).Choice()
+		if len(errs) > 0 {
+			bad := make([]fieldErr, len(errs))
+			for i, e := range errs {
+				bad[i] = fieldErr{Field: e.Field, Msg: e.Msg}
+			}
 			respond(rw, http.StatusUnprocessableEntity, reply{Errors: bad})
 			return
 		}
-		ch.Inputs = values
 		choice = ch
 	}
 	id := attach.NewID()

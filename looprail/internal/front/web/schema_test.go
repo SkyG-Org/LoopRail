@@ -1,11 +1,13 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
 
@@ -88,6 +90,83 @@ func TestTheConfirmationTakesJSONForAnArrayAndAnObject(t *testing.T) {
 	choice := r["confirm"].(map[string]any)["inputs"].(map[string]any)
 	if fmt.Sprint(choice["meta"]) != "map[a:2]" || fmt.Sprint(choice["ids"]) != "[1]" || choice["name"] != " y " {
 		t.Errorf("the choice %v", r)
+	}
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning})
+	if p := answer(t, got); p.code != http.StatusOK {
+		t.Errorf("the answer: %d %v", p.code, p.body)
+	}
+}
+
+// The web page and the terminal UI read the same text of the confirmation
+// alike: the page's post is read by the draft the terminal edits. A value
+// past the schema's maximum is answered beside its field, and the run does
+// not start.
+func TestTheConfirmationReadsTheTextAsTheTerminalDoes(t *testing.T) {
+	ev := events.Confirm{Event: "confirm", File: "x.toml", Inputs: []events.ConfirmInput{
+		{Name: "count", Schema: map[string]any{"type": "integer", "maximum": 5}, Default: 2, Value: 2, Source: events.SourceDefault},
+		{Name: "level", Schema: map[string]any{"type": "integer"}, Default: 1, Value: 1, Source: events.SourceDefault},
+		{Name: "task", Schema: map[string]any{"type": "string"}, Value: "fix", Source: events.SourceGiven},
+		{Name: "word", Schema: map[string]any{"type": "string"}, Value: "x", Source: events.SourceGiven},
+		{Name: "ids", Schema: arraySchema, Value: []any{9}, Source: events.SourceGiven},
+		{Name: "kept", Schema: arraySchema, Value: []any{7}, Source: events.SourceGiven},
+	}}
+	raw, err := json.Marshal(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := events.Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	terminal := func(texts map[string]string) *confirm.Draft {
+		d := confirm.New(line.Value.(*events.Confirm))
+		for name, text := range texts {
+			d.Set(confirm.InputField(name), text)
+		}
+		return d
+	}
+	body := func(texts map[string]string) string {
+		b, err := json.Marshal(map[string]any{"id": "confirm", "confirm": map[string]any{"start": true, "inputs": texts}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	a := attachTo(t, t.TempDir())
+	a.feed(t, events.Run{Event: "run", State: events.RunStarting}, ev)
+
+	bad := map[string]string{"count": "9", "task": "  ", "word": "  a ", "ids": "[1,2]"}
+	p := answer(t, a.post("answer", body(bad), nil))
+	if p.code != http.StatusUnprocessableEntity {
+		t.Fatalf("a wrong entry: %d %v", p.code, p.body)
+	}
+	web := map[string]string{}
+	for _, e := range p.body["errors"].([]any) {
+		e := e.(map[string]any)
+		web[e["field"].(string)] = e["msg"].(string)
+	}
+	tui := map[string]string{}
+	for _, e := range terminal(bad).Check() {
+		tui[e.Field] = e.Msg
+	}
+	if fmt.Sprint(web) != fmt.Sprint(tui) || web["count"] != "9 is above maximum 5" || web["task"] != "is required" {
+		t.Errorf("the page's errors %v, the terminal's %v", web, tui)
+	}
+	if a.replied() != 0 {
+		t.Fatalf("a wrong entry reached the run")
+	}
+
+	good := map[string]string{"count": "3", "level": "", "task": "fix it", "word": "  a ", "ids": "[1,2]"}
+	got := a.post("answer", body(good), nil)
+	r := a.reply(t, 1)
+	ch, errs := terminal(good).Choice()
+	if len(errs) > 0 {
+		t.Fatalf("the terminal's errors %v", errs)
+	}
+	webInputs, _ := json.Marshal(r["confirm"].(map[string]any)["inputs"])
+	tuiInputs, _ := json.Marshal(ch.Inputs)
+	if string(webInputs) != string(tuiInputs) || string(webInputs) != `{"count":3,"ids":[1,2],"kept":[7],"level":1,"task":"fix it","word":"  a "}` {
+		t.Errorf("the page's inputs %s, the terminal's %s", webInputs, tuiInputs)
 	}
 	a.feed(t, events.Run{Event: "run", State: events.RunRunning})
 	if p := answer(t, got); p.code != http.StatusOK {

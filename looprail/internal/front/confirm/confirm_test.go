@@ -3,6 +3,7 @@ package confirm
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -184,5 +185,56 @@ func TestAnArrayAndAnObjectAreShownAndEnteredAsJSON(t *testing.T) {
 	}
 	if got := d.Errors["flag"]; got != "1 is not true or false" {
 		t.Errorf("flag error %q", got)
+	}
+}
+
+// limitCase is a case of testdata/limits.json, which the page's
+// live-confirm.test.js runs through limitProblem too.
+type limitCase struct {
+	Text   string `json:"text"`
+	Capped bool   `json:"capped"`
+	Error  string `json:"error"`
+}
+
+func TestALimitsTextIsCheckedByTheSharedCases(t *testing.T) {
+	b, err := os.ReadFile("testdata/limits.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []limitCase
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		max := 0
+		if c.Capped {
+			max = 4
+		}
+		ev := &events.Confirm{Limits: []events.ConfirmLimit{{Key: "shell", Max: max}}, Kinds: []events.ConfirmLimit{{Key: "agent", Max: max}}}
+		d := New(ev)
+		d.Set(LimitField("shell"), c.Text)
+		d.Set(KindField("agent"), c.Text)
+		d.Check()
+		for _, f := range []string{LimitField("shell"), KindField("agent")} {
+			if got := d.Errors[f]; got != c.Error {
+				t.Errorf("%q, capped %v: %s says %q, want %q", c.Text, c.Capped, f, got, c.Error)
+			}
+		}
+	}
+}
+
+func TestASchemaNumberWrittenAsAFractionOrAnExponentIsRead(t *testing.T) {
+	line, err := events.Decode([]byte(`{"event":"confirm","inputs":[` +
+		`{"name":"n","schema":{"type":"number","minimum":3.0,"maximum":1e2},"value":5,"source":"given"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := New(line.Value.(*events.Confirm))
+	for text, want := range map[string]string{"5": "", "100": "", "2": "2 is below minimum 3", "150": "150 is above maximum 100"} {
+		d.Set("n", text)
+		d.Check()
+		if got := d.Errors["n"]; got != want {
+			t.Errorf("%s: error %q, want %q", text, got, want)
+		}
 	}
 }

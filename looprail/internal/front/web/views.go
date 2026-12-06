@@ -665,7 +665,7 @@ func (w *Web) requestOf(r *model.Request) *request {
 	}
 	for _, f := range r.Fields {
 		v.Fields = append(v.Fields, w.fieldOf(f))
-		v.inputs = append(v.inputs, formInput{name: f.Name, schema: schemaOf(f.Schema)})
+		v.inputs = append(v.inputs, formInput{name: f.Name, schema: confirm.FieldSchema(f.Schema)})
 	}
 	for _, e := range r.Errors {
 		v.Errors = append(v.Errors, fieldErr{Field: e.Field, Msg: e.Message})
@@ -677,66 +677,14 @@ func (w *Web) requestOf(r *model.Request) *request {
 // fieldOf is the inputs form's field for the input f, as the inputs event
 // declares it, with what the invocation gave. w.mu must be held.
 func (w *Web) fieldOf(f events.Field) field {
-	out := field{Name: f.Name, Schema: f.Schema, Describe: schemaOf(f.Schema).Describe(), Description: f.Description, Required: f.Default == nil}
+	out := field{Name: f.Name, Schema: f.Schema, Describe: confirm.FieldSchema(f.Schema).Describe(), Description: f.Description, Required: f.Default == nil}
 	if f.Default != nil {
-		out.Default = textOf(f.Default)
+		out.Default = confirm.ValueText(f.Default)
 	}
 	if v, ok := w.given[f.Name]; ok && v != nil {
-		out.Given = textOf(v)
+		out.Given = confirm.ValueText(v)
 	}
 	return out
-}
-
-// schemaOf is the schema an event carries for an input. An event that
-// carries none, or one the load rules refuse, gives the schema that takes any
-// value.
-func schemaOf(table map[string]any) *schema.Schema {
-	if table != nil {
-		if s, problems := schema.Parse(plain(table)); len(problems) == 0 {
-			return s
-		}
-	}
-	s, _ := schema.Parse(map[string]any{})
-	return s
-}
-
-// plain is a decoded event value with its numbers as the schema package reads
-// them: a whole number as int64 and any other as float64, where the events'
-// decoder gives json.Number.
-func plain(v any) any {
-	switch t := v.(type) {
-	case json.Number:
-		if i, err := t.Int64(); err == nil {
-			return i
-		}
-		f, _ := t.Float64()
-		return f
-	case map[string]any:
-		out := make(map[string]any, len(t))
-		for k, e := range t {
-			out[k] = plain(e)
-		}
-		return out
-	case []any:
-		out := make([]any, len(t))
-		for i, e := range t {
-			out[i] = plain(e)
-		}
-		return out
-	}
-	return v
-}
-
-// textOf is a value as the text a person edits: a string as it is, an array
-// or an object as JSON.
-func textOf(v any) string {
-	switch v.(type) {
-	case []any, map[string]any:
-		if b, err := json.Marshal(v); err == nil {
-			return string(b)
-		}
-	}
-	return confirm.ValueText(v)
 }
 
 func limitsOf(limits map[string]events.Limit) map[string]limitView {
