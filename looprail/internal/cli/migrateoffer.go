@@ -429,11 +429,16 @@ func (m *migrateAsk) offer(target string, paths ...string) (updated bool, hint s
 // is rewritten. A path that cannot be planned is a failed file of the plan,
 // which is never written, so the others are still offered.
 func planAll(paths []string) *migrate.Result {
+	return planWith(migrate.Plan, paths)
+}
+
+// planWith is planAll, which plans each file with plan.
+func planWith(plan func(string, migrate.Options) (*migrate.Result, error), paths []string) *migrate.Result {
 	all := &migrate.Result{To: spec.Version}
 	seen := map[string]bool{}
 	rewrite := false
 	for _, p := range paths {
-		r, err := migrate.Plan(p, migrate.Options{})
+		r, err := plan(p, migrate.Options{})
 		if err != nil {
 			r = &migrate.Result{Files: []migrate.File{{Path: p, Status: migrate.Failed, Error: err.Error()}}}
 		}

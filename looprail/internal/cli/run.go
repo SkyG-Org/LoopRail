@@ -18,6 +18,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
@@ -81,6 +82,9 @@ type runOptions struct {
 	// if it has not stopped this long after. 0, without the flag, leaves it
 	// off.
 	stopWithParent time.Duration
+	// planned is the plan that updates the looprail, made at most once in
+	// the process: every copy of the options shares it.
+	planned *runPlan
 }
 
 // run is the options the runner takes.
@@ -391,6 +395,7 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
+	opts.planned = &runPlan{}
 	if code, ok := offerBeforeMode(ctx, opts, stdin, stdout); !ok {
 		return code
 	}
@@ -524,12 +529,13 @@ func offerBeforeMode(ctx context.Context, opts runOptions, stdin io.Reader, stdo
 	if os.Getenv("CI") != "" || !promptTerminals(stdin, stdout) || loadErr(opts.path) == nil {
 		return 0, true
 	}
-	r := planAll([]string{opts.path})
+	r := opts.updatePlan()
 	if r == nil {
 		return 0, true
 	}
 	switch offerUpdate(ctx, stdin, stdout, r, "and start the run") {
 	case offerUpdated:
+		opts.planned.forget()
 		return 0, true
 	case offerCancelled:
 		return runner.CancelledExit, false
@@ -542,12 +548,62 @@ func offerBeforeMode(ctx context.Context, opts runOptions, stdin io.Reader, stdo
 // loads it with the looprails it runs, or nil.
 func loadErr(path string) error {
 	data, src, err := runner.ReadLooprail(path, nil)
-	if err != nil {
-		return err
+	_, err = loadRuns(&runner.Loaded{Data: data, Src: src, Err: err})
+	return err
+}
+
+// loadRuns parses the looprail l, as it was read, and loads the looprails
+// it runs, as the runner loads them.
+func loadRuns(l *runner.Loaded) (*spec.File, error) {
+	if l.Err != nil {
+		return nil, l.Err
 	}
-	f, err := spec.Parse(data, src)
+	f, err := spec.Parse(l.Data, l.Src)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return f.LoadRuns(".")
+	return f, f.LoadRuns(".")
+}
+
+// runPlan holds the plan that updates the run's looprail once it is made.
+// plan is migrate.Plan when nil.
+type runPlan struct {
+	plan func(path string, o migrate.Options) (*migrate.Result, error)
+	made bool
+	r    *migrate.Result
+}
+
+// forget drops the plan, as the files it was made from were written.
+func (p *runPlan) forget() {
+	if p != nil {
+		p.made, p.r = false, nil
+	}
+}
+
+// updatePlan is the plan that updates the run's looprail, and the
+// looprails it runs, from an older spec major, or nil when there is none
+// or the looprail is on stdin. It is made once, and kept in planned when
+// the options have one.
+func (o runOptions) updatePlan() *migrate.Result {
+	if runner.FromStdin(o.path) {
+		return nil
+	}
+	p := o.planned
+	if p == nil {
+		p = &runPlan{}
+	}
+	if !p.made {
+		plan := p.plan
+		if plan == nil {
+			plan = migrate.Plan
+		}
+		p.r, p.made = planWith(plan, []string{o.path}), true
+	}
+	return p.r
+}
+
+// hasUpdate says whether the run's looprail, or a looprail it runs, has an
+// update to offer: one the plan rewrites.
+func (o runOptions) hasUpdate() bool {
+	return o.updatePlan() != nil
 }

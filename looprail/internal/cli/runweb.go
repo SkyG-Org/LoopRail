@@ -20,7 +20,6 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
 
@@ -176,15 +175,8 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 // runner loads it only to say what is wrong with it before a page opens;
 // the page draws the looprail from the run's design event.
 func webPage(opts runOptions) (web.Page, error) {
-	l := opts.loaded
-	if l.Err != nil {
-		return web.Page{}, l.Err
-	}
-	f, err := spec.Parse(l.Data, l.Src)
+	f, err := loadRuns(opts.loaded)
 	if err != nil {
-		return web.Page{}, err
-	}
-	if err := f.LoadRuns("."); err != nil {
 		return web.Page{}, err
 	}
 	if err := f.ApplySets(opts.sets); err != nil {
@@ -226,29 +218,13 @@ func flagPage(opts runOptions) web.Page {
 	return page
 }
 
-// olderMajor says whether the looprail file at path, or a looprail it runs,
-// is of an older spec major the runner can offer to update: one it plans to
-// rewrite. A looprail on stdin never is.
-func olderMajor(path string) bool {
-	return olderPlan(path) != nil
-}
-
-// olderPlan is the plan that updates the looprail file at path, and the
-// looprails it runs, when olderMajor says so, and nil otherwise.
-func olderPlan(path string) *migrate.Result {
-	if runner.FromStdin(path) {
-		return nil
-	}
-	return planAll([]string{path})
-}
-
 // opensForUpdate says whether run --web opens its page on a looprail that
 // does not load, for the runner to update it first: when it, or a looprail
 // it runs, is of an older major. With --migrate, a step left by hand keeps
 // the run from starting, so the page does not open, and the runner says
 // which places to change.
 func opensForUpdate(opts runOptions) bool {
-	r := olderPlan(opts.path)
+	r := opts.updatePlan()
 	if r == nil {
 		return false
 	}
