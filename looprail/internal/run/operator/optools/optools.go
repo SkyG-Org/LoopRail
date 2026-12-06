@@ -9,8 +9,12 @@
 // No tool runs a shell, changes the working folder or writes outside the
 // operator folder. The git tools run git with fixed arguments, and only
 // commands that change nothing; os.which runs only a few well-known tools,
-// for their version. Every result has the run's secrets, and text that
-// looks like a secret, hidden.
+// for their version. A git tool that compares a work tree's files with the
+// index runs the clean filters that repository's own config names, so it
+// reads only the working folder's repository: see Server.checkedOut. Every
+// result has the run's secrets hidden, and the result of a tool that reads
+// files, git or the machine has text that looks like a secret hidden too:
+// see lookTools.
 package optools
 
 import (
@@ -173,9 +177,30 @@ var wrapUpTools = []string{"respond", "give_up", "propose.value", "propose.answe
 // token budget.
 const wrapUpText = "the turn is nearly out of its token budget, so this tool is closed for the rest of the turn: call respond now with what you found (propose_value in a proposal turn), or give_up"
 
+// lookTools are the prefixes of the tools whose results also hide text that
+// looks like a secret: those that read files, git and the machine, which
+// may hold any secret. The run, log, notes and session tools read what the
+// run wrote, whose limits, names and errors the operator needs as they are,
+// so they hide only the run's own secrets.
+var lookTools = []string{"fs.", "git.", "os."}
+
+// hider is what hides the secrets in a result of the tool name, served so:
+// the run's own secrets always, and text that looks like a secret for the
+// lookTools.
+func (s *Server) hider(name string) func(string) string {
+	exact := s.hide
+	if exact == nil {
+		exact = func(t string) string { return t }
+	}
+	if slices.ContainsFunc(lookTools, func(p string) bool { return strings.HasPrefix(name, Name(p)) }) {
+		return func(t string) string { return redact.Text(t, exact) }
+	}
+	return exact
+}
+
 // finish runs one call of the tool name, served so: it refuses a tool that
 // reads once the session's turn is marked wrap_up, hides the secrets in the
-// result, cuts a result whose JSON passes maxResultBytes, and records the call's size in the turn's
+// result through hider, cuts a result whose JSON passes maxResultBytes, and records the call's size in the turn's
 // tools.jsonl when a turn is marked.
 func (s *Server) finish(name string, run func() (any, error)) (*mcp.CallToolResult, any, error) {
 	turn, err := s.folder.Current(s.session)
@@ -189,9 +214,10 @@ func (s *Server) finish(name string, run func() (any, error)) (*mcp.CallToolResu
 		record(len(wrapUpText), len(wrapUpText), true)
 		return nil, nil, errors.New(wrapUpText)
 	}
+	hide := s.hider(name)
 	out, err := run()
 	if err != nil {
-		msg := redact.Text(err.Error(), s.hide)
+		msg := hide(err.Error())
 		record(len(msg), len(msg), true)
 		return nil, nil, errors.New(msg)
 	}
@@ -200,7 +226,7 @@ func (s *Server) finish(name string, run func() (any, error)) (*mcp.CallToolResu
 		record(0, 0, true)
 		return nil, nil, err
 	}
-	b = hideJSON(b, s.hide)
+	b = hideJSON(b, hide)
 	if len(b) <= maxResultBytes {
 		record(len(b), len(b), false)
 		return nil, json.RawMessage(b), nil
@@ -211,7 +237,7 @@ func (s *Server) finish(name string, run func() (any, error)) (*mcp.CallToolResu
 }
 
 // hideJSON is the JSON text b with the secrets in each string value hidden
-// by redact.Text, through hide. Object keys are left as they are. Each
+// by hide. Object keys are left as they are. Each
 // string is hidden whole, before the result is cut, so no cut splits a
 // secret.
 func hideJSON(b []byte, hide func(string) string) []byte {
@@ -230,7 +256,7 @@ func hideJSON(b []byte, hide func(string) string) []byte {
 		if json.Unmarshal(b[start:end], &s) != nil {
 			continue
 		}
-		hidden := redact.Text(s, hide)
+		hidden := hide(s)
 		if hidden == s {
 			continue
 		}

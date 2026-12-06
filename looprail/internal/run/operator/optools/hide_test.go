@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/redact"
 	"github.com/SkyG-Org/Looprail/looprail/internal/redact/redacttest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 )
@@ -73,13 +74,33 @@ func (c *client) text(lrpName string, args any) string {
 	return text
 }
 
+// TestOnlyTheFileGitAndOSToolsHideLookAlikes finds the run, log, notes and
+// session tools hide only the run's own secret, so a limit or a name that
+// merely looks like a secret reaches the operator as it is, and the fs, git
+// and os tools hide both.
+func TestOnlyTheFileGitAndOSToolsHideLookAlikes(t *testing.T) {
+	s := &Server{hide: func(t string) string { return strings.ReplaceAll(t, "own-s3cret-value", "[env.OWN]") }}
+	text := "token_budget = 1000000000\nKeys: abcdefghij\nown-s3cret-value"
+	for _, name := range []string{"run.file", "run.status", "run.question", "log.read", "log.search", "notes.read", "session.transcript"} {
+		if got, want := s.hider(Name(name))(text), "token_budget = 1000000000\nKeys: abcdefghij\n[env.OWN]"; got != want {
+			t.Errorf("%s hides %q as %q, want %q", name, text, got, want)
+		}
+	}
+	for _, name := range []string{"fs.read", "fs.grep", "git.show", "git.grep", "os.processes"} {
+		got := s.hider(Name(name))(text)
+		if strings.Contains(got, "1000000000") || strings.Contains(got, "abcdefghij") || !strings.Contains(got, "[env.OWN]") {
+			t.Errorf("%s hides %q as %q", name, text, got)
+		}
+	}
+}
+
 func TestHideJSONHidesValuesAndKeepsKeys(t *testing.T) {
 	in := map[string]any{"api_token": `say "hi" API_TOKEN: tokvalue-0987654321`, "n": 1, "list": []string{"sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789", "<&>"}}
 	b, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := hideJSON(b, nil)
+	got := hideJSON(b, redact.Looks)
 	var out map[string]any
 	if err := json.Unmarshal(got, &out); err != nil {
 		t.Fatalf("hideJSON made %s: %v", got, err)
@@ -87,7 +108,7 @@ func TestHideJSONHidesValuesAndKeepsKeys(t *testing.T) {
 	if out["api_token"] != `say "hi" API_TOKEN: [redacted]` || out["list"].([]any)[0] != "[redacted]" || out["list"].([]any)[1] != "<&>" || out["n"] != 1.0 {
 		t.Errorf("hideJSON = %s", got)
 	}
-	if plain := []byte(`{"a":"b"}`); string(hideJSON(plain, nil)) != string(plain) {
+	if plain := []byte(`{"a":"b"}`); string(hideJSON(plain, redact.Looks)) != string(plain) {
 		t.Errorf("hideJSON changed %s", plain)
 	}
 }

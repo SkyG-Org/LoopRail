@@ -258,11 +258,11 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 | `operator.command_result` | read | What came of a command it asked for, and its output by range. |
 
 - It has no shell, and nothing it can call changes the repo. A command it needs, it asks you to run.
-- The `git` tools are there only when the working folder is a git repo, and the brief says so. Each runs only a git command that changes nothing.
+- The `git` tools are there only when the working folder is a git repo, and the brief says so. Each runs only a git command that changes nothing. To compare files with the index, as `git.status`, `git.diff` of the working files, `git.ls_files` with `modified` and `git.blame` with no `rev` do, git runs the clean filters the repository's own config names, such as `git-lfs`.
 - The `fs` tools take a relative path from the working folder and an absolute path as it is, so they reach every file the user running looprail can read. Each read is bounded: at most 16 MB of a file, and a search stops after 100,000 entries or 30 seconds and says so.
-- The `fs` and `git` tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder, so a step that ran in one is read there. `worktree` may also name any other git work tree.
-- `os.which` runs only the version command of a tool on its fixed list. Other than that, the tools run only `git`, and `ps` for `os.processes` on a machine with no `/proc`.
-- Every result has the run's secrets hidden as `[env.<NAME>]`, and text that looks like a key, a token or a password hidden as `[redacted]`.
+- The `fs` and `git` tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder, so a step that ran in one is read there. `worktree` may also name any other git work tree. There the `git` tools refuse the calls that compare files with the index, so no filter that repository names runs, and say what to call instead.
+- `os.which` runs only the version command of a tool on its fixed list. Other than that, the tools run only `git`, with the clean filters of the working folder's repository as above, and `ps` for `os.processes` on a machine with no `/proc`.
+- Every result has the run's secrets hidden as `[env.<NAME>]`. The `fs`, `git` and `os` tools also hide text that looks like a key, a token or a password as `[redacted]`. The `run`, `log`, `notes` and `session` tools do not, so a limit such as `token_budget` or an error reads as the run wrote it.
 - It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers and reflection.
 - `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers, reflection, scripts and their runs, and the harness's `harness.log`, which is hidden line by line.
 

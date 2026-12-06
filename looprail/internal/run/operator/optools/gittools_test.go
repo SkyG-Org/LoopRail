@@ -1,11 +1,14 @@
 package optools
 
 import (
+	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // gitFixture is the fixture's working folder as a git repository with two
@@ -111,6 +114,61 @@ func TestGitLineTools(t *testing.T) {
 	} {
 		c.fails(tc.tool, tc.args)
 	}
+}
+
+// TestGitToolsRunNoFilterOfAnotherRepo names a git work tree outside the
+// working folder's repository whose config has a clean filter that writes a
+// marker, edits its file so git must read it to compare it with the index,
+// and finds every call that would compare refused, the others answered, and
+// the filter never run. The working folder's own folder src is not refused.
+func TestGitToolsRunNoFilterOfAnotherRepo(t *testing.T) {
+	f := gitFixture(t)
+	base := t.TempDir()
+	other, marker := filepath.Join(base, "other"), filepath.Join(base, "filter-ran")
+	writeFile(t, filepath.Join(other, ".gitattributes"), "*.txt filter=mark\n")
+	writeFile(t, filepath.Join(other, "a.txt"), "hi\n")
+	gitRun(t, other, "init", "-q", "-b", "main")
+	gitRun(t, other, "add", "-A")
+	gitRun(t, other, "commit", "-q", "-m", "one")
+	gitRun(t, other, "config", "filter.mark.clean", "sh -c 'echo ran >> "+marker+"; cat'")
+	writeFile(t, filepath.Join(other, "a.txt"), "ho\n")
+	later := time.Now().Add(5 * time.Second)
+	if err := os.Chtimes(filepath.Join(other, "a.txt"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	c := connect(t, f.runDir)
+
+	for _, args := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"git.status", nil}, {"git.diff", nil}, {"git.diff", map[string]any{"stat": true}},
+		{"git.ls_files", map[string]any{"modified": true}}, {"git.blame", map[string]any{"path": "a.txt"}},
+	} {
+		in := map[string]any{"worktree": other}
+		maps.Copy(in, args.args)
+		if msg := c.fails(args.tool, in); !strings.Contains(msg, "filter commands") {
+			t.Errorf("%s %v fails with %q, not the filter's reason", args.tool, in, msg)
+		}
+	}
+	for _, args := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"git.diff", map[string]any{"staged": true}}, {"git.diff", map[string]any{"from": "HEAD", "to": "HEAD"}},
+		{"git.ls_files", nil}, {"git.ls_files", map[string]any{"others": true}},
+		{"git.blame", map[string]any{"path": "a.txt", "rev": "HEAD"}}, {"git.grep", map[string]any{"pattern": "h"}},
+		{"git.log", map[string]any{"stat": true}}, {"git.show", map[string]any{"rev": "HEAD"}},
+		{"git.show", map[string]any{"rev": "HEAD", "path": "a.txt"}}, {"git.branches", nil}, {"git.worktrees", nil}, {"git.state", nil},
+	} {
+		in := map[string]any{"worktree": other}
+		maps.Copy(in, args.args)
+		c.text(args.tool, in)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("a git tool ran the other repository's clean filter")
+	}
+	c.text("git.status", map[string]any{"worktree": "src"})
 }
 
 func TestGitRepoTools(t *testing.T) {

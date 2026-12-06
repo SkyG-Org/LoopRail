@@ -17,13 +17,13 @@ import (
 )
 
 type gitLinesIn struct {
-	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 	From     int    `json:"from,omitempty" jsonschema:"The first line, counted from 1; 1 by default."`
 	Max      int    `json:"max,omitempty" jsonschema:"The most lines to return: 200 by default, at most 500."`
 }
 
 type gitLogIn struct {
-	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 	Rev      string `json:"rev,omitempty" jsonschema:"A commit, branch or tag to start from, or a range a..b or a...b; HEAD by default."`
 	Path     string `json:"path,omitempty" jsonschema:"Only the commits that changed this path, relative to the working folder, or to the worktree when one is named."`
 	Author   string `json:"author,omitempty" jsonschema:"Only the commits whose author matches this regular expression."`
@@ -38,7 +38,7 @@ type gitLogIn struct {
 }
 
 type gitDiffIn struct {
-	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 	From     string `json:"from,omitempty" jsonschema:"A commit, branch or tag to diff from; HEAD by default, against the working folder."`
 	To       string `json:"to,omitempty" jsonschema:"A commit, branch or tag to diff to; the working folder by default."`
 	Path     string `json:"path,omitempty" jsonschema:"Only the changes under this path, relative to the working folder, or to the worktree when one is named."`
@@ -50,7 +50,7 @@ type gitDiffIn struct {
 }
 
 type gitShowIn struct {
-	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 	Rev      string `json:"rev" jsonschema:"A commit, branch or tag."`
 	Path     string `json:"path,omitempty" jsonschema:"A file or folder as it was at rev, relative to the working folder, or to the worktree when one is named; the commit itself by default."`
 	Stat     bool   `json:"stat,omitempty" jsonschema:"For a commit, only the files it changed, with how many lines, not its diff."`
@@ -59,7 +59,7 @@ type gitShowIn struct {
 }
 
 type gitBlameIn struct {
-	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 	Path     string `json:"path" jsonschema:"A file, relative to the working folder, or to the worktree when one is named."`
 	Rev      string `json:"rev,omitempty" jsonschema:"A commit, branch or tag to blame the file as it was at; the working folder's file by default."`
 	From     int    `json:"from,omitempty" jsonschema:"The first line of the file, counted from 1; 1 by default."`
@@ -67,7 +67,7 @@ type gitBlameIn struct {
 }
 
 type gitGrepIn struct {
-	Worktree   string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree   string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 	Pattern    string `json:"pattern" jsonschema:"An extended regular expression, as git grep -E reads it."`
 	Rev        string `json:"rev,omitempty" jsonschema:"A commit, branch or tag to search the files of; the tracked files of the working folder by default."`
 	Path       string `json:"path,omitempty" jsonschema:"Only the files under this path, relative to the working folder, or to the worktree when one is named."`
@@ -77,7 +77,7 @@ type gitGrepIn struct {
 }
 
 type gitLsFilesIn struct {
-	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 	Path     string `json:"path,omitempty" jsonschema:"Only the files under this path, relative to the working folder, or to the worktree when one is named."`
 	Others   bool   `json:"others,omitempty" jsonschema:"The untracked files git does not ignore, instead of the tracked ones."`
 	Ignored  bool   `json:"ignored,omitempty" jsonschema:"The untracked files git ignores, instead of the tracked ones."`
@@ -87,7 +87,7 @@ type gitLsFilesIn struct {
 }
 
 type gitBranchesIn struct {
-	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 	Remote   bool   `json:"remote,omitempty" jsonschema:"List the remote-tracking branches too."`
 	Contains string `json:"contains,omitempty" jsonschema:"Only the branches that hold this commit, branch or tag."`
 	Offset   int    `json:"offset,omitempty" jsonschema:"How many branches to pass over, 0 by default."`
@@ -95,25 +95,25 @@ type gitBranchesIn struct {
 }
 
 type gitRepoIn struct {
-	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 }
 
 func (s *Server) gitTools() []tool {
 	return []tool{
 		{"git.status", typed(s.gitStatus),
-			"The changed and untracked files of the working folder, a worktree or another git work tree, from git status, by lines. Runs only git status, which changes nothing."},
+			"The changed and untracked files of the working folder, a worktree or another git work tree, from git status, by lines. Runs only git status, which changes nothing; to compare files with the index git runs the clean filters the repository's config names, so it reads only the working folder and its worktrees."},
 		{"git.log", typed(s.gitLog),
 			"Commits, one a line: hash, date, author and subject, with the files each changed if asked, filtered by path, author, date or message. Runs only git log, which changes nothing."},
 		{"git.diff", typed(s.gitDiff),
-			"The diff between two commits, or from one (HEAD by default) to the working folder or the index, by lines, or only the files changed. Runs only git diff, with no external diff tool, which changes nothing."},
+			"The diff between two commits, or from one (HEAD by default) to the working folder or the index, by lines, or only the files changed. Runs only git diff, with no external diff tool, which changes nothing; to diff the working files git runs the clean filters the repository's config names, so it does that only in the working folder and its worktrees."},
 		{"git.show", typed(s.gitShow),
 			"A commit with its message and diff, or a file or folder as it was at a commit, by lines. Runs only git show, which changes nothing."},
 		{"git.blame", typed(s.gitBlame),
-			"Who last changed each line of a file, in which commit and when, a range of lines at a time. Runs only git blame, which changes nothing."},
+			"Who last changed each line of a file, in which commit and when, a range of lines at a time. Runs only git blame, which changes nothing; with no rev it reads the working file through the clean filters the repository's config names, so it needs rev outside the working folder and its worktrees."},
 		{"git.grep", typed(s.gitGrep),
 			"The lines of tracked files, or of the files at a commit, that match a regular expression, each with its file and line number. Runs only git grep, which changes nothing."},
 		{"git.ls_files", typed(s.gitLsFiles),
-			"The tracked files, or the untracked, ignored or changed ones, by lines. Runs only git ls-files, which changes nothing."},
+			"The tracked files, or the untracked, ignored or changed ones, by lines. Runs only git ls-files, which changes nothing; to find the changed files git runs the clean filters the repository's config names, so modified reads only the working folder and its worktrees."},
 		{"git.branches", typed(s.gitBranches),
 			"The branches, with each one's commit, its upstream and how far ahead and behind it is, the current one marked. Runs only git for-each-ref, which changes nothing."},
 		{"git.worktrees", typed(s.gitWorktrees),
@@ -141,32 +141,81 @@ const maxWorktrees = 20
 // the result names it: relative to the working folder when inside it, ""
 // for the working folder.
 func (s *Server) worktree(ctx context.Context, name string) (dir, shown string, err error) {
+	dir, shown, _, err = s.findWorktree(ctx, name)
+	return dir, shown, err
+}
+
+// checkedOut is worktree for a call that compares a work tree's files with
+// its index, which runs the clean filters (filter.<name>.clean) the
+// repository's own config and .gitattributes name. It refuses a work tree
+// of any repository but the working folder's, whose config the run already
+// trusts, and says what to call instead.
+func (s *Server) checkedOut(ctx context.Context, name, call, instead string) (dir, shown string, err error) {
+	dir, shown, own, err := s.findWorktree(ctx, name)
+	if err != nil {
+		return "", "", err
+	}
+	if !own {
+		return "", "", foreignTree(name, call, instead)
+	}
+	return dir, shown, nil
+}
+
+// foreignTree is the error of a call that compares the files of the work
+// tree name, of another repository than the working folder's, with its
+// index.
+func foreignTree(name, call, instead string) error {
+	return fmt.Errorf("%s compares the files of %q with its index, which runs the filter commands that repository's own config names, so it reads only the working folder and its worktrees there; %s", call, name, instead)
+}
+
+// findWorktree is worktree, and own says the work tree is of the working
+// folder's repository: the working folder, a worktree git lists for it, or
+// a folder inside one of them.
+func (s *Server) findWorktree(ctx context.Context, name string) (dir, shown string, own bool, err error) {
 	if name == "" {
-		return s.project, "", nil
+		return s.project, "", true, nil
 	}
 	want := name
 	if !filepath.IsAbs(want) {
 		if s.project == "" {
-			return "", "", errNoProject
+			return "", "", false, errNoProject
 		}
 		want = filepath.Join(s.project, want)
 	}
 	var listed []string
 	if s.git {
 		if dir, listed, err = s.listedWorktree(ctx, want); err != nil || dir != "" {
-			return dir, s.relative(dir), err
+			return dir, s.relative(dir), err == nil, err
 		}
 	}
 	if isGitRepo(ctx, want) {
-		return want, s.relative(want), nil
+		return want, s.relative(want), s.git && sameRepo(ctx, s.project, want), nil
 	}
 	if len(listed) == 0 {
-		return "", "", fmt.Errorf("%q is no git work tree", name)
+		return "", "", false, fmt.Errorf("%q is no git work tree", name)
 	}
 	if len(listed) > maxWorktrees {
 		listed = append(listed[:maxWorktrees], "…")
 	}
-	return "", "", fmt.Errorf("%q is no git work tree; the working folder's worktrees are %s", name, strings.Join(listed, ", "))
+	return "", "", false, fmt.Errorf("%q is no git work tree; the working folder's worktrees are %s", name, strings.Join(listed, ", "))
+}
+
+// sameRepo says the work trees a and b share one repository, and so its
+// config: git names the same common git folder for both.
+func sameRepo(ctx context.Context, a, b string) bool {
+	common := func(dir string) string {
+		out, err := runGit(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		if err != nil {
+			return ""
+		}
+		real, err := filepath.EvalSymlinks(strings.TrimSpace(out))
+		if err != nil {
+			return ""
+		}
+		return real
+	}
+	ca := common(a)
+	return ca != "" && ca == common(b)
 }
 
 // listedWorktree is the worktree of the working folder's repository at
@@ -289,7 +338,9 @@ func gitLines(ctx context.Context, dir, shown, call string, from, max int, args 
 }
 
 func (s *Server) gitStatus(ctx context.Context, in gitLinesIn) (any, error) {
-	dir, shown, err := s.worktree(ctx, in.Worktree)
+	dir, shown, err := s.checkedOut(ctx, in.Worktree, Name("git.status"),
+		fmt.Sprintf("call %s for its branch and what is in progress, %s with others for its untracked files, %s with staged for what is staged, or %s and %s for its files",
+			Name("git.state"), Name("git.ls_files"), Name("git.diff"), Name("fs.stat"), Name("fs.read")))
 	if err != nil {
 		return nil, err
 	}
@@ -403,9 +454,12 @@ func (s *Server) gitDiff(ctx context.Context, in gitDiffIn) (any, error) {
 	if _, _, err := window(in.FromLine, in.Max); err != nil {
 		return nil, err
 	}
-	dir, shown, err := s.worktree(ctx, in.Worktree)
+	dir, shown, own, err := s.findWorktree(ctx, in.Worktree)
 	if err != nil {
 		return nil, err
+	}
+	if !own && in.To == "" && !in.Staged {
+		return nil, foreignTree(in.Worktree, Name("git.diff"), fmt.Sprintf("give to, or staged, to diff commits or the index, or call %s for its files", Name("fs.read")))
 	}
 	args := []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv"}
 	switch {
@@ -511,9 +565,12 @@ func (s *Server) gitBlame(ctx context.Context, in gitBlameIn) (any, error) {
 		return nil, err
 	}
 	n = cmp.Or(n, defaultLines)
-	dir, shown, err := s.worktree(ctx, in.Worktree)
+	dir, shown, own, err := s.findWorktree(ctx, in.Worktree)
 	if err != nil {
 		return nil, err
+	}
+	if !own && in.Rev == "" {
+		return nil, foreignTree(in.Worktree, Name("git.blame"), "give rev, such as HEAD, to blame the file as it was at a commit")
 	}
 	args := []string{"blame", "--no-textconv", "--date=short", "-L", strconv.Itoa(from) + ","}
 	if in.Rev != "" {
@@ -631,9 +688,12 @@ func gitGrepMatches(out, hash string) []grepMatch {
 }
 
 func (s *Server) gitLsFiles(ctx context.Context, in gitLsFilesIn) (any, error) {
-	dir, shown, err := s.worktree(ctx, in.Worktree)
+	dir, shown, own, err := s.findWorktree(ctx, in.Worktree)
 	if err != nil {
 		return nil, err
+	}
+	if !own && in.Modified {
+		return nil, foreignTree(in.Worktree, Name("git.ls_files")+" with modified", fmt.Sprintf("leave modified out, or call %s with staged", Name("git.diff")))
 	}
 	args := []string{"ls-files"}
 	switch {
@@ -773,7 +833,7 @@ type worktreesOut struct {
 }
 
 type gitWorktreesIn struct {
-	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree; the working folder by default."`
+	Worktree string `json:"worktree,omitempty" jsonschema:"A worktree of the working folder's git repository, by its path as git worktree list gives it or relative to the working folder, or any other git work tree, where a call that compares its files with its index is refused; the working folder by default."`
 	Offset   int    `json:"offset,omitempty" jsonschema:"How many worktrees to pass over, 0 by default."`
 	Max      int    `json:"max,omitempty" jsonschema:"The most worktrees to return: 50 by default, at most 200."`
 }

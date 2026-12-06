@@ -140,7 +140,7 @@ run = ["make test"]
 
 - It reads everything the user running looprail can read: the run, the working folder, any worktree and any other file or folder, a page at a time. It can read the state of a git repository and of the machine, such as its processes, its disks and the tools on the run's `PATH`, but never the values of the run's environment.
 - Nothing it can call changes a file outside its own place in the run. It has no shell, and it runs no command of its own: a person runs one for it, as [Commands a person runs](#commands-a-person-runs) says. A file cannot narrow what it reaches.
-- What it reads hides the `{{ env.<NAME> }}` values, as `[env.<NAME>]`, and text that looks like a secret, such as a known key format or a private key, as far as looprail sees what it reads.
+- What it reads hides the `{{ env.<NAME> }}` values, as `[env.<NAME>]`. What it reads of files, git and the machine also hides text that looks like a secret, such as a known key format or a private key, as far as looprail sees what it reads.
 - What it writes stays in its own place in the run, and what it proposes is attached to the run for a person to see.
 - It may analyse what it collected in a sandbox that reaches no file, network or clock.
 
