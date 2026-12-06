@@ -35,3 +35,11 @@ func TestLiveOperatorWork(t *testing.T) {
 	browserTest(t)
 	liveScenario(t, "ship.toml", "live-opwork.js")
 }
+
+// The Ask Operator view shows the operator's latest status update with
+// its estimate as of now and the earlier ones folded under it, and names a
+// status turn in words, as testdata/live-opupdate.js checks.
+func TestLiveOperatorUpdate(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "ship.toml", "live-opupdate.js")
+}

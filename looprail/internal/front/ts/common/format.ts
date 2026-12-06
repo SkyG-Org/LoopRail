@@ -41,4 +41,34 @@ namespace looprail.format {
     const end = to ? new Date(to) : new Date();
     return duration((end.getTime() - new Date(from).getTime()) / 1000);
   }
+
+  // left is a time left of ms in whole minutes up to two hours, rounded
+  // up, and in hours to the half hour beyond, as a status update's
+  // estimate says it.
+  function left(ms: number): string {
+    if (ms < 2 * 3600e3) return Math.ceil(ms / 60e3) + ' min';
+    return Math.round(ms / 1800e3) / 2 + ' h';
+  }
+
+  // etaWords says the estimate of an operator's status update in words,
+  // relative to now, as model.ETAWords does in Go, so every front says it
+  // the same way: "about 12 to 20 min more", "about 2 to 3.5 h more", "up
+  // to 20 min more" once its earliest time passed, "any time now" once its
+  // latest did, and "unknown" with no estimate.
+  export function etaWords(eta: { from: string; to: string } | null | undefined, now?: number | Date): string {
+    if (!eta) return 'unknown';
+    const at = now === undefined ? Date.now() : new Date(now).getTime();
+    const from = new Date(eta.from).getTime() - at;
+    const to = new Date(eta.to).getTime() - at;
+    if (Number.isNaN(from) || Number.isNaN(to)) return 'unknown';
+    if (to <= 0) return 'any time now';
+    if (from < 60e3) return 'up to ' + left(to) + ' more';
+    let lo = left(from);
+    const hi = left(to);
+    if (lo === hi) return 'about ' + hi + ' more';
+    // One unit is said once: 12 to 20 min, not 12 min to 20 min.
+    const [n, unit] = lo.split(' ');
+    if (hi.endsWith(' ' + unit)) lo = n;
+    return 'about ' + lo + ' to ' + hi + ' more';
+  }
 }

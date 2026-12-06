@@ -66,6 +66,8 @@ namespace looprail.op {
         return 'answering a question';
       case 'reflection':
         return 'reflecting on the run';
+      case 'status':
+        return 'writing a status update';
     }
     return 'taking a turn';
   }

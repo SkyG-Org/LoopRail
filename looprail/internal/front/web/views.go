@@ -88,6 +88,24 @@ type operatorView struct {
 	Reflecting bool `json:"reflecting,omitempty"`
 	// Stop says the page may stop the operator's turns.
 	Stop bool `json:"stop,omitempty"`
+	// Status is its latest status update, nil before the first, and
+	// Statuses the earlier ones, oldest first.
+	Status   *statusView  `json:"status,omitempty"`
+	Statuses []statusView `json:"statuses,omitempty"`
+}
+
+// statusView is a status update of the operator, as its status event says
+// it. The page says the time left from the estimate's times, as of now.
+type statusView struct {
+	Headline   string      `json:"headline"`
+	Detail     string      `json:"detail,omitempty"`
+	Worries    []string    `json:"worries,omitempty"`
+	ETA        *events.ETA `json:"eta,omitempty"`
+	Confidence string      `json:"confidence,omitempty"`
+}
+
+func statusOf(ev events.Operator) statusView {
+	return statusView{Headline: ev.Headline, Detail: ev.Detail, Worries: ev.Worries, ETA: ev.ETA, Confidence: ev.Confidence}
 }
 
 type attemptView struct {
@@ -359,6 +377,9 @@ func (w *Web) Changed(run *model.Run, c model.Change) {
 	st.operated = st.operated || run.Ask || run.Operator != nil
 	if run.Operator != nil {
 		op := *run.Operator
+		// The model trims its earlier updates in place, so the page
+		// keeps its own.
+		op.Statuses = slices.Clone(op.Statuses)
 		st.op = &op
 	}
 	st.run.Title, st.run.Dir, st.run.Resume, st.run.Changes, st.run.Inputs, st.run.Pause, st.run.Outputs =
@@ -430,6 +451,13 @@ func (w *Web) refreshRun() {
 		o := &operatorView{State: model.OperatorRunning, Reflecting: w.reflecting != nil}
 		if st.op != nil {
 			o.State, o.Error, o.Note = st.op.State, st.op.Error, st.op.Note
+			if st.op.Status != nil {
+				latest := statusOf(*st.op.Status)
+				o.Status = &latest
+			}
+			for _, ev := range st.op.Statuses {
+				o.Statuses = append(o.Statuses, statusOf(ev))
+			}
 		}
 		live := !w.over && st.state != events.RunDone
 		o.Ask = live && st.ask || !live && st.exit != nil && st.operated && (w.after.Reflect != nil || w.after.Ask != nil) && (!w.over || w.exit != nil)

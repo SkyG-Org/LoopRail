@@ -3,9 +3,12 @@
 // #<view>~operator to it). The button shows only for a run with an
 // operator: a dot pulses on it while the operator takes a turn, and it
 // says in a few words what the turn is for. The view (.opview) holds, top
-// to bottom, the operator's state and its note on the run; Now, every
-// turn it takes at once, oldest first, each with its live trail, its Stop
-// and, for a note turn on several steps, those steps, or that it is idle;
+// to bottom, the operator's state and its note on the run; its latest
+// status update, with its headline, detail, worries and estimate, and the
+// earlier updates folded under it, newest first, none before the first;
+// Now, every turn it takes at once, oldest first, each with its live
+// trail, its Stop and, for a note turn on several steps, those steps, or
+// that it is idle;
 // Queued, the turns waiting behind them, each with Stop; the box to ask it
 // a question, with a status line under it for each question it has not
 // answered yet, and once the run ended a Self-reflect, with its status
@@ -37,6 +40,8 @@ namespace looprail.opView {
   let view: HTMLElement | null = null;
   let state!: HTMLElement;
   let runNote!: HTMLElement;
+  let update!: HTMLElement;
+  let updateSig = '';
   let nowBody!: HTMLElement;
   let queueBox!: HTMLElement;
   let queueList!: HTMLElement;
@@ -204,6 +209,10 @@ namespace looprail.opView {
     state = el('span', 'lop-state');
     head.append(looprail.op.mark(), ' ', state);
     runNote = el('p', 'lop-note');
+    update = el('section', 'lop-update');
+    update.dataset.el = 'operator-update';
+    update.setAttribute('aria-label', "The operator's latest status update");
+    update.hidden = true;
     const now = section('lop-nowpart', 'Now');
     nowBody = el('div', 'lop-nowbody');
     now.append(nowBody);
@@ -242,7 +251,7 @@ namespace looprail.opView {
     goneNote = el('p', 'lop-gone');
     goneNote.setAttribute('role', 'status');
     goneNote.hidden = true;
-    v.append(head, runNote, now, queueBox, goneNote, form, reflectBox, pastBox, histBox);
+    v.append(head, runNote, update, now, queueBox, goneNote, form, reflectBox, pastBox, histBox);
     requests.after(v);
     view = v;
     form.addEventListener('submit', (e) => {
@@ -405,6 +414,8 @@ namespace looprail.opView {
         return 'stuck check on ' + (on || 'a step');
       case 'reflection':
         return 'reflection on the run';
+      case 'status':
+        return 'status update';
     }
     return t.kind;
   }
@@ -453,6 +464,75 @@ namespace looprail.opView {
     if (off) goneNote.append('looprail stopped serving this page. Run ', el('code', '', 'looprail reflect ' + folder()), ' (or ', el('code', '', 'looprail ask'), ') instead.');
   }
 
+  // etaLine is the estimate of the status update s, with its confidence and
+  // what it rests on. The latest says the time left as of now, which the
+  // ticker below keeps, and an earlier one the times it gave.
+  function etaLine(s: LooprailOperatorStatus, latest: boolean): HTMLElement {
+    const p = el('p', 'lop-eta');
+    p.append(el('span', 'lop-etal', 'Estimate'), ' ');
+    const words = el('span', 'lop-etaw');
+    if (!s.eta) words.textContent = 'unknown';
+    else if (latest) {
+      words.dataset.from = s.eta.from;
+      words.dataset.to = s.eta.to;
+      words.textContent = looprail.format.etaWords(s.eta);
+    } else words.textContent = 'ends ' + looprail.format.timeOfDay(s.eta.from, false) + ' to ' + looprail.format.timeOfDay(s.eta.to, false);
+    p.append(words);
+    if (s.confidence) p.append(' ', el('span', 'lop-conf is-' + s.confidence.replace(/[^a-z]/g, ''), s.confidence + ' confidence'));
+    if (s.eta && s.eta.basis) p.append(' ', el('span', 'lop-basis', s.eta.basis));
+    return p;
+  }
+
+  // updateBody is the status update s: its headline, its detail as
+  // Markdown, each worry and its estimate, all as text the operator wrote.
+  function updateBody(s: LooprailOperatorStatus, latest: boolean): HTMLElement {
+    const e = el('div', latest ? 'lop-upnow' : 'lop-upold');
+    const h = el('p', 'lop-uphead');
+    if (latest) h.append(looprail.op.mark(), ' ');
+    h.append(el('strong', 'lop-headline', s.headline || 'Status update'));
+    e.append(h);
+    if (s.detail) e.append(looprail.markdown.container(s.detail, { cls: 'lop-detail' }));
+    const worries = (s.worries || []).filter((w) => !!w);
+    if (worries.length) {
+      const box = el('div', 'lop-worries');
+      const ul = el('ul');
+      worries.forEach((w) => ul.append(el('li', '', w)));
+      box.append(el('p', 'lop-upsub', 'What worries it'), ul);
+      e.append(box);
+    }
+    e.append(etaLine(s, latest));
+    return e;
+  }
+
+  // paintUpdate draws the operator's latest status update, and the earlier
+  // ones folded under it, newest first; nothing before its first.
+  function paintUpdate(o: LooprailOperatorView): void {
+    const s = o.status;
+    const earlier = o.statuses || [];
+    const sig = s ? JSON.stringify([s, earlier]) : '';
+    if (sig === updateSig) return;
+    updateSig = sig;
+    const had = update.querySelector<HTMLDetailsElement>('.lop-earlier');
+    const open = !!(had && had.open);
+    update.replaceChildren();
+    update.hidden = !s;
+    if (!s) return;
+    update.append(updateBody(s, true));
+    if (!earlier.length) return;
+    const d = el('details', 'lop-earlier');
+    d.open = open;
+    const sum = el('summary', '', 'Earlier updates');
+    sum.append(' ', el('span', 'lop-upn', String(earlier.length)));
+    d.append(sum);
+    const list = el('div', 'lop-uplist');
+    earlier
+      .slice()
+      .reverse()
+      .forEach((u) => list.append(updateBody(u, false)));
+    d.append(list);
+    update.append(d);
+  }
+
   function paint(): void {
     if (!view) return;
     const run = live.run();
@@ -468,6 +548,7 @@ namespace looprail.opView {
     view.classList.toggle('is-failed', o.state === 'failed');
     runNote.textContent = o.note || '';
     runNote.hidden = !o.note;
+    paintUpdate(o);
     paintNow(o, running);
     let all: PageTurn[] = [...running, ...(w.queue || [])];
     // With the run's events ended, the page's own posts are all it knows
@@ -514,6 +595,13 @@ namespace looprail.opView {
         if (all) paint();
       });
     });
+    // The latest estimate says the time left as of now.
+    setInterval(() => {
+      document.querySelectorAll<HTMLElement>('.lop-etaw[data-to]').forEach((e) => {
+        const words = looprail.format.etaWords({ from: e.dataset.from || '', to: e.dataset.to || '' });
+        if (e.textContent !== words) e.textContent = words;
+      });
+    }, 15000);
   }
 
   start();
