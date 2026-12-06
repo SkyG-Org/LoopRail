@@ -245,10 +245,10 @@ interface LooprailMigrateFile {
   automatic: number;
   by_hand: number;
   diff?: string;
-  tracked: boolean;
-  dirty: boolean;
+  tracked?: boolean;
+  dirty?: boolean;
   backup?: string;
-  writable: boolean;
+  writable?: boolean;
   places?: LooprailMigratePlace[];
   counts: string;
 }

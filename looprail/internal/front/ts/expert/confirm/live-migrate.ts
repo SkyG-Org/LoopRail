@@ -183,7 +183,7 @@ namespace looprail.migrate {
     const sub = el(
       'p',
       'lrq-sub',
-      'It declares spec ' +
+      'It loads files as old as spec ' +
         (m.from_version || '') +
         '. ' +
         (files.length === 1 ? 'One file' : files.length + ' files') +
