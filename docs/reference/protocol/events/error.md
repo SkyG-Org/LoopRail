@@ -28,10 +28,10 @@ An event: looprail writes it to stdout.
 | `migrate.file` | string | The migrate event's file: The looprail the run was started on. |
 | `migrate.files` | array | The migrate event's files: One entry per file the run would load, the looprail first. |
 | `migrate.files.automatic` | integer | The migrate event's files.automatic: The count of the file's automatic steps, which updating it writes. |
-| `migrate.files.backup` | string | The migrate event's files.backup: The path of the copy the file would get before it is written. Absent when it would get none. |
+| `migrate.files.backup` | string | The migrate event's files.backup: The path of the copy the file would get before it is written. Absent when it would get none, or when the run will not write the files. |
 | `migrate.files.by_hand` | integer | The migrate event's files.by_hand: The count of the file's steps left by hand, which updating it leaves untouched. |
 | `migrate.files.diff` | string | The migrate event's files.diff: The unified diff of the automatic steps. Absent when none changes the file. |
-| `migrate.files.dirty` | boolean | The migrate event's files.dirty: True when the file has changes git has not committed. |
+| `migrate.files.dirty` | boolean | The migrate event's files.dirty: True when the file has changes git has not committed. Absent when the run will not write the files. |
 | `migrate.files.path` | string | The migrate event's files.path: The file's path. |
 | `migrate.files.places` | array | The migrate event's files.places: One entry per place of the file left by hand. |
 | `migrate.files.places.field` | string | The migrate event's files.places.field: The field of the place. |
@@ -39,10 +39,10 @@ An event: looprail writes it to stdout.
 | `migrate.files.places.line` | integer | The migrate event's files.places.line: The line of the place in the file. |
 | `migrate.files.places.text` | string | The migrate event's files.places.text: The text of the guide's step. |
 | `migrate.files.step` | string | The migrate event's files.step: The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on. |
-| `migrate.files.tracked` | boolean | The migrate event's files.tracked: True when git tracks the file. |
+| `migrate.files.tracked` | boolean | The migrate event's files.tracked: True when git tracks the file. Absent when the run will not write the files. |
 | `migrate.files.version` | string | The migrate event's files.version: The spec version the file declares. |
-| `migrate.files.writable` | boolean | The migrate event's files.writable: True when the file can be written. |
-| `migrate.from_version` | string | The migrate event's from_version: The spec version the looprail declares. |
+| `migrate.files.writable` | boolean | The migrate event's files.writable: True when the file can be written. Absent when the run will not write the files. |
+| `migrate.from_version` | string | The migrate event's from_version: The oldest spec version among the files to update. |
 | `migrate.to_version` | string | The migrate event's to_version: The spec version the files would be updated to. |
 | `reply` | string | The id of the reply that caused the error. Absent when the reply had none, and for an error of the inputs the command line gave. |
 | `step` | string | The step a not waiting answer named. |
@@ -62,11 +62,8 @@ An event: looprail writes it to stdout.
         "automatic": 14,
         "by_hand": 0,
         "diff": "--- looprail.toml\n+++ looprail.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
-        "dirty": false,
         "path": "looprail.toml",
-        "tracked": true,
-        "version": "0.9.0",
-        "writable": true
+        "version": "0.9.0"
       }
     ],
     "from_version": "0.9.0",

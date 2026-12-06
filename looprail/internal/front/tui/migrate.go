@@ -173,7 +173,7 @@ func (s *scroll) offer(lines []string, height int) []string {
 // offerBody is the whole offer, the choices on its last line, each line
 // wrapped to width so a long path shows whole.
 func offerBody(m *events.Migrate, width int) []string {
-	lines := wrapIndented(fmt.Sprintf("%s is spec %s; this looprail reads %s.", m.File, m.From, majorOf(m.To)), "", width)
+	lines := wrapIndented(fmt.Sprintf("%s loads files as old as spec %s; this looprail reads %s.", m.File, m.From, majorOf(m.To)), "", width)
 	lines = append(lines, wrapIndented(faint.Render("Nothing runs until you answer. Updating writes spec "+m.To+" to each file the run loads:"), "", width)...)
 	lines = append(lines, "")
 	w := 0
@@ -185,7 +185,7 @@ func offerBody(m *events.Migrate, width int) []string {
 		if notes := fileNotes(f); len(notes) > 0 {
 			lines = append(lines, wrapIndented(faint.Render(strings.Join(notes, " · ")), "    ", width)...)
 		}
-		if !f.Writable {
+		if f.Unwritable() {
 			lines = append(lines, wrapIndented(errStyle.Render("! "+f.Path+" cannot be written"), "    ", width)...)
 		}
 		if len(f.Places) > 0 {
@@ -231,7 +231,7 @@ func runBy(f events.MigrateFile) string {
 // and the copy it gets first.
 func fileNotes(f events.MigrateFile) []string {
 	var notes []string
-	if f.Tracked && f.Dirty {
+	if f.Uncommitted() {
 		notes = append(notes, "tracked by git, with uncommitted changes")
 	}
 	if f.Backup != "" {

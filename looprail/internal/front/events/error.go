@@ -57,8 +57,7 @@ func init() {
 			Message: "looprail.toml declares spec 0.9.0, and this looprail reads 1.0.0; update it before it runs. Update the files with looprail migrate --write looprail.toml",
 			Migrate: &Migrate{Event: "migrate", File: "looprail.toml", From: "0.9.0", To: "1.0.0",
 				Files: []MigrateFile{{Path: "looprail.toml", Version: "0.9.0", Automatic: 14,
-					Diff:    "--- looprail.toml\n+++ looprail.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
-					Tracked: true, Writable: true}}}},
+					Diff: "--- looprail.toml\n+++ looprail.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n"}}}},
 		fields: fields,
 	})
 }

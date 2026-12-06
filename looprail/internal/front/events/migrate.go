@@ -12,8 +12,8 @@ type Migrate struct {
 	Event string `json:"event"`
 	// File is the looprail the run was started on.
 	File string `json:"file"`
-	// From is the spec version File declares, To the one it would be
-	// updated to.
+	// From is the oldest spec version among the files to update, To the
+	// one they would be updated to.
 	From  string        `json:"from_version"`
 	To    string        `json:"to_version"`
 	Files []MigrateFile `json:"files"`
@@ -29,11 +29,13 @@ type MigrateFile struct {
 	Automatic int    `json:"automatic"`
 	ByHand    int    `json:"by_hand"`
 	// Diff is the unified diff of the automatic steps.
-	Diff     string `json:"diff,omitempty"`
-	Tracked  bool   `json:"tracked"`
-	Dirty    bool   `json:"dirty"`
+	Diff string `json:"diff,omitempty"`
+	// Tracked, Dirty, Backup and Writable are what writing the file meets.
+	// They are nil and empty when the run will not write the files.
+	Tracked  *bool  `json:"tracked,omitempty"`
+	Dirty    *bool  `json:"dirty,omitempty"`
 	Backup   string `json:"backup,omitempty"`
-	Writable bool   `json:"writable"`
+	Writable *bool  `json:"writable,omitempty"`
 	// Places are the places left by hand.
 	Places []MigratePlace `json:"places,omitempty"`
 }
@@ -79,6 +81,18 @@ func (f MigrateFile) Counts() string {
 	return strconv.Itoa(f.Automatic) + " automatic, " + strconv.Itoa(f.ByHand) + " by hand"
 }
 
+// Uncommitted says git tracks the file and it has changes git has not
+// committed, as far as the event says.
+func (f MigrateFile) Uncommitted() bool {
+	return f.Tracked != nil && *f.Tracked && f.Dirty != nil && *f.Dirty
+}
+
+// Unwritable says the file was found not to be writable. A file the event
+// says nothing of is not.
+func (f MigrateFile) Unwritable() bool {
+	return f.Writable != nil && !*f.Writable
+}
+
 // ByHand says a step of any file is left by hand, so the run cannot start
 // once the files are updated.
 func (m *Migrate) ByHand() bool {
@@ -104,7 +118,7 @@ func (m *Migrate) Actions() []MigrateAction {
 var migrateDocs = map[string]Doc{
 	"event":        {Type: "string", What: "Always migrate."},
 	"file":         {Type: "string", What: "The looprail the run was started on."},
-	"from_version": {Type: "string", What: "The spec version the looprail declares."},
+	"from_version": {Type: "string", What: "The oldest spec version among the files to update."},
 	"to_version":   {Type: "string", What: "The spec version the files would be updated to."},
 
 	"files":           {Type: "array", What: "One entry per file the run would load, the looprail first."},
@@ -114,10 +128,10 @@ var migrateDocs = map[string]Doc{
 	"files.automatic": {Type: "integer", What: "The count of the file's automatic steps, which updating it writes."},
 	"files.by_hand":   {Type: "integer", What: "The count of the file's steps left by hand, which updating it leaves untouched."},
 	"files.diff":      {Type: "string", What: "The unified diff of the automatic steps. Absent when none changes the file."},
-	"files.tracked":   {Type: "boolean", What: "True when git tracks the file."},
-	"files.dirty":     {Type: "boolean", What: "True when the file has changes git has not committed."},
-	"files.backup":    {Type: "string", What: "The path of the copy the file would get before it is written. Absent when it would get none."},
-	"files.writable":  {Type: "boolean", What: "True when the file can be written."},
+	"files.tracked":   {Type: "boolean", What: "True when git tracks the file. Absent when the run will not write the files."},
+	"files.dirty":     {Type: "boolean", What: "True when the file has changes git has not committed. Absent when the run will not write the files."},
+	"files.backup":    {Type: "string", What: "The path of the copy the file would get before it is written. Absent when it would get none, or when the run will not write the files."},
+	"files.writable":  {Type: "boolean", What: "True when the file can be written. Absent when the run will not write the files."},
 
 	"files.places":       {Type: "array", What: "One entry per place of the file left by hand."},
 	"files.places.fix":   {Type: "string", What: "The fix id of the guide's step."},
@@ -142,10 +156,10 @@ func init() {
 			Files: []MigrateFile{
 				{Path: "looprail.toml", Version: "0.9.0", Automatic: 14,
 					Diff:    "--- looprail.toml\n+++ looprail.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
-					Tracked: true, Writable: true},
+					Tracked: new(true), Dirty: new(false), Writable: new(true)},
 				{Path: "review.toml", Version: "0.9.0", Step: "code/review", Automatic: 6, ByHand: 1,
-					Diff:  "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
-					Dirty: true, Backup: "review.toml.bak", Writable: true,
+					Diff:    "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
+					Tracked: new(false), Dirty: new(false), Backup: "review.toml.bak", Writable: new(true),
 					Places: []MigratePlace{{Fix: "llm-removed-provider", Text: "Replace an llm row of a removed provider with a harness and a model.", Field: "agents.reviewer.llm[0].provider", Line: 12}}},
 			},
 		},

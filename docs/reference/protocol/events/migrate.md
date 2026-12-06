@@ -23,10 +23,10 @@ An event: looprail writes it to stdout.
 | `file` | string | The looprail the run was started on. |
 | `files` | array | One entry per file the run would load, the looprail first. |
 | `files.automatic` | integer | The count of the file's automatic steps, which updating it writes. |
-| `files.backup` | string | The path of the copy the file would get before it is written. Absent when it would get none. |
+| `files.backup` | string | The path of the copy the file would get before it is written. Absent when it would get none, or when the run will not write the files. |
 | `files.by_hand` | integer | The count of the file's steps left by hand, which updating it leaves untouched. |
 | `files.diff` | string | The unified diff of the automatic steps. Absent when none changes the file. |
-| `files.dirty` | boolean | True when the file has changes git has not committed. |
+| `files.dirty` | boolean | True when the file has changes git has not committed. Absent when the run will not write the files. |
 | `files.path` | string | The file's path. |
 | `files.places` | array | One entry per place of the file left by hand. |
 | `files.places.field` | string | The field of the place. |
@@ -34,10 +34,10 @@ An event: looprail writes it to stdout.
 | `files.places.line` | integer | The line of the place in the file. |
 | `files.places.text` | string | The text of the guide's step. |
 | `files.step` | string | The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on. |
-| `files.tracked` | boolean | True when git tracks the file. |
+| `files.tracked` | boolean | True when git tracks the file. Absent when the run will not write the files. |
 | `files.version` | string | The spec version the file declares. |
-| `files.writable` | boolean | True when the file can be written. |
-| `from_version` | string | The spec version the looprail declares. |
+| `files.writable` | boolean | True when the file can be written. Absent when the run will not write the files. |
+| `from_version` | string | The oldest spec version among the files to update. |
 | `to_version` | string | The spec version the files would be updated to. |
 
 ## Example
@@ -62,7 +62,7 @@ An event: looprail writes it to stdout.
       "backup": "review.toml.bak",
       "by_hand": 1,
       "diff": "--- review.toml\n+++ review.toml\n@@ -1 +1 @@\n-spec_version = \"0.9.0\"\n+spec_version = \"1.0.0\"\n",
-      "dirty": true,
+      "dirty": false,
       "path": "review.toml",
       "places": [
         {
