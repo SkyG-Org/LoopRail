@@ -243,6 +243,11 @@ func TestStepActivityAndRunLimits(t *testing.T) {
 	if act.Doing != "not_started" || act.ForSlot || act.Waiting != "" || len(act.Calls) != 0 || act.Note != notStarted {
 		t.Errorf("step.activity of an item not started %+v", act)
 	}
+	act = activityOut{}
+	c.call("step.activity", map[string]any{"step": "each"}, &act)
+	if act.Doing != "unknown" || act.Note == "" || act.Last != nil {
+		t.Errorf("step.activity of a running step whose log it cannot read %+v", act)
+	}
 	c.call("step.activity", map[string]any{"step": "lint"}, &act)
 	if act.Doing != "waiting" || act.Waiting != "2 background tasks: looprail-dev test" || act.ForSlot {
 		t.Errorf("step.activity of a step waiting for its tasks %+v", act)
@@ -288,8 +293,8 @@ func TestStepActivityAndRunLimits(t *testing.T) {
 // status.post works once in a status turn: it saves the update with the
 // run's estimate as run.eta gives it at that time, unknown while the run's
 // is, even when the running step's is known, in the operator's folder and
-// the turn's journal, its secrets hidden. A call that fails to save leaves
-// the turn's one post unused.
+// the turn's journal, its secrets hidden. A call that fails to save uses the
+// turn's one post, so a retry never saves a second update.
 func TestStatusPost(t *testing.T) {
 	t.Setenv("OPTOOLS_TOKEN", "s3cret-value")
 	t.Setenv(operator.SecretsEnv, "OPTOOLS_TOKEN")
@@ -306,7 +311,7 @@ func TestStatusPost(t *testing.T) {
 		if msg := c.fails("status.post", args); !strings.Contains(msg, "status") || !strings.Contains(msg, "note turn") {
 			t.Errorf("status.post in a note turn: %s", msg)
 		}
-		turn := startTurn(t, dir, operator.TurnStatus)
+		failed := startTurn(t, dir, operator.TurnStatus)
 		if msg := c.fails("status.post", map[string]any{"headline": "x", "confidence": "sure"}); !strings.Contains(msg, "confidence") {
 			t.Errorf("status.post with a bad confidence: %s", msg)
 		}
@@ -314,12 +319,22 @@ func TestStatusPost(t *testing.T) {
 		if err := os.MkdirAll(statusPath, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if msg := c.fails("status.post", args); strings.Contains(msg, "already posted") {
+		if msg := c.fails("status.post", args); !strings.Contains(msg, "none is saved") {
 			t.Errorf("status.post with status.jsonl unwritable: %s", msg)
 		}
 		if err := os.Remove(statusPath); err != nil {
 			t.Fatal(err)
 		}
+		if msg := c.fails("status.post", args); !strings.Contains(msg, "already used") {
+			t.Errorf("status.post after a failed post in its turn: %s", msg)
+		}
+		if _, err := os.Stat(statusPath); !os.IsNotExist(err) {
+			t.Errorf("a refused retry wrote status.jsonl: %v", err)
+		}
+		if entries := journal(t, dir, failed); len(entries) != 0 {
+			t.Errorf("a failed post journaled %+v", entries)
+		}
+		turn := startTurn(t, dir, operator.TurnStatus)
 		var out statusPostOut
 		c.call("status.post", args, &out)
 		if msg := c.fails("status.post", args); !strings.Contains(msg, "already posted") {

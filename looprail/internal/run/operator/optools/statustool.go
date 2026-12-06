@@ -37,10 +37,11 @@ type statusPostOut struct {
 	ETA    estimateView    `json:"eta"`
 }
 
-// statusPost saves the update, then journals it, then marks the turn as
-// posted, so a call that fails before the journal entry leaves the turn's
-// one post unused. The turn's journal, not the mark, says it posted: s.mu
-// keeps the calls one at a time, so two cannot both find it unposted.
+// statusPost takes the turn's mark before it writes anything, then saves the
+// update, then journals it. A call that finds the mark taken, or the turn's
+// journal holding an update, is refused, so a retry after a failed write
+// never saves a second update: a failure after the mark uses the turn's one
+// post and says what it left saved.
 func (s *Server) statusPost(_ context.Context, in statusPostIn) (any, error) {
 	if strings.Join(strings.Fields(in.Headline), " ") == "" {
 		return nil, errors.New("a status update needs a headline")
@@ -62,19 +63,26 @@ func (s *Server) statusPost(_ context.Context, in statusPostIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.folder.AppendStatus(statusOf(in, eta)); err != nil {
-		return nil, err
-	}
-	all, err := s.folder.Statuses()
+	first, err := s.folder.Once(t.N, statusMark)
 	if err != nil {
 		return nil, err
 	}
+	if !first {
+		return nil, fmt.Errorf("turn %d already used its status update: one a turn, and a failed post uses it too", t.N)
+	}
+	if err := s.folder.AppendStatus(statusOf(in, eta)); err != nil {
+		return nil, fmt.Errorf("turn %d used its status update, but saving it failed, so none is saved: %w", t.N, err)
+	}
+	all, err := s.folder.Statuses()
+	if err == nil && len(all) == 0 {
+		err = errors.New("operator/status.jsonl holds no update")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("turn %d saved its status update to operator/status.jsonl, but reading it back failed, so the journal does not hold it: %w", t.N, err)
+	}
 	saved := all[len(all)-1]
 	if err := j.Append(operator.Entry{Kind: operator.EntryStatus, Status: &saved}); err != nil {
-		return nil, err
-	}
-	if _, err := s.folder.Once(t.N, statusMark); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("turn %d saved its status update to operator/status.jsonl, but journaling it failed: %w", t.N, err)
 	}
 	return statusPostOut{Done: fmt.Sprintf("turn %d posted its status update", t.N), Path: "operator/status.jsonl", Status: saved, ETA: eta.Run}, nil
 }

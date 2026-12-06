@@ -29,7 +29,7 @@ func (s *Server) progressTools() []tool {
 		{"run.eta", typed(s.runETA),
 			"How long the run, and the step that runs now, have left, as looprail computes it from the run's earlier passes or items: a range from the fastest to the slowest sample with its basis, or unknown with the reason, as for a first pass of a step not seen to end. Quote its numbers; never make up your own."},
 		{"step.activity", typed(s.stepActivity),
-			"What a running step, or an item of it, does now: its agent's last tool calls from its log, how long since its last record, whether it is producing output or idle, what it waits for as looprail records it, such as a person's answer or background tasks, and whether an item has not started yet."},
+			"What a running step, or an item of it, does now: its agent's last tool calls from its log, how long since its last record, whether it is producing output or idle, what it waits for as looprail records it, such as a person's answer or background tasks, and whether an item has not started yet. When its log cannot be read, such as a for_each step called without item, or holds no record yet, it answers unknown or no_log, never idle."},
 		{"run.limits", typed(s.runLimits),
 			"Each limit of the run with its slots in use, its cap and how many units wait for one, the running steps that wait for something as looprail records it, the items of running steps not started yet, and for each step a provider's usage limit stopped, when the limit resets as far as its error says."},
 	}
@@ -302,7 +302,8 @@ type activityOut struct {
 	Item   *int   `json:"item,omitempty"`
 	Status string `json:"status"`
 	Loop   int    `json:"loop"`
-	// Doing is producing, idle, waiting, not_started or not_running.
+	// Doing is producing, idle, waiting, not_started, not_running, or, when
+	// its log cannot be read or holds no record, unknown or no_log.
 	Doing   string     `json:"doing"`
 	Calls   []callView `json:"last_tool_calls"`
 	Last    *time.Time `json:"last_record,omitempty"`
@@ -365,7 +366,13 @@ func (s *Server) stepActivity(_ context.Context, in activityIn) (any, error) {
 		}
 	case out.Waiting != "":
 		out.Doing = "waiting"
-	case out.Last != nil && now.Sub(*out.Last) < quietAfter:
+	case err != nil:
+		// A log it cannot read says nothing of what the unit does.
+		out.Doing = "unknown"
+	case out.Last == nil:
+		out.Doing = "no_log"
+		out.Note = "its log holds no record yet, so what it does is unknown; a step that just started has none"
+	case now.Sub(*out.Last) < quietAfter:
 		out.Doing = "producing"
 	default:
 		out.Doing = "idle"
