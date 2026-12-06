@@ -13,7 +13,7 @@
 {{ .Sprite }}
 <a class="skip" href="#main">Skip to the run</a>
 <header class="top">
-<div class="title"><h1>{{ with .Looprail }}{{ . }}{{ else }}looprail{{ end }}</h1>{{ with .Description }}<p class="lead">{{ clip (plain .) 150 }}</p>{{ end }}</div>
+<div class="title" data-part="head">{{ template "head" . }}</div>
 <nav class="hdr-right" aria-label="Views">
 <span class="switch"><a class="on" aria-current="page" href="./">Simple</a><a href="expert">Expert</a></span>
 <span class="preview" title="The simple page is a preview">preview</span>
@@ -45,6 +45,17 @@
 <script>{{ .JS }}</script>
 </body>
 </html>
+{{- define "head" }}
+<div class="vtitle{{ if .Head.Title }} titled{{ end }}">
+<div class="idline">
+<h1>{{ with .Looprail }}{{ . }}{{ else }}looprail{{ end }}</h1>
+{{- with .Head.RunID }}<span class="runid" title="run {{ . }}"><span class="runsep" aria-hidden="true">/</span> <span class="rnum">{{ $.Head.Short }}</span></span>{{ end }}
+{{- with .Head.Title }}<p class="runtitle">{{ . }}</p>{{ end }}
+{{- with .Head.Chips }}<span class="runchips" role="group" aria-label="Where the run is">{{ range . }}<button type="button" class="pathchip" data-chip="{{ .Chip }}" data-what="{{ .What }}" data-path="{{ .Path }}" data-rel="{{ .Rel }}" aria-label="{{ .Chip }}: copy the absolute path of {{ .What }}, {{ .Rel }}">{{ .Chip }}</button>{{ end }}<span class="chiptip" role="tooltip" hidden></span><span class="chipsaid" role="status"></span></span>{{ end }}
+</div>
+{{ with .Description }}{{ $p := plain . }}<p class="lead" title="{{ $p }}">{{ clip $p 150 }}</p>{{ end }}
+</div>
+{{- end }}
 {{- define "now" }}
 <div class="nowbox {{ .Now.Class }}">
 <div class="sline">

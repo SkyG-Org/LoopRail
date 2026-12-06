@@ -294,3 +294,116 @@ func firstDiff(a, b string) string {
 	from := max(i-60, 0)
 	return a[from:min(i+60, len(a))] + "\n---\n" + b[from:min(i+60, len(b))]
 }
+
+// named gives r's run the folder dir, its checkpoint, the title title and
+// the looprail file toml, as a run event and the design would: the replays
+// were trimmed of them.
+func (r *replay) named(dir, checkpoint, title, toml string) *replay {
+	r.run.Apply(&events.Run{Event: "run", State: events.RunRunning, Controls: true, Dir: dir, Checkpoint: checkpoint, Title: title})
+	d := *r.run.Design
+	d.Path = toml
+	r.run.Design = &d
+	return r
+}
+
+// The header shows what the Expert page's does: the looprail's name, the
+// short run id, the run's title and a chip for each path the run has, none
+// for a path it has not yet, and the name alone while it has no title.
+func TestTheHeaderNamesTheRun(t *testing.T) {
+	const root = "/home/a/proj"
+	dir := root + "/.looprail/runs/20261206-0123456789ab"
+	for _, c := range []struct {
+		name, run             string
+		at                    stop
+		dir, checkpoint, toml string
+		title                 string
+		// input is the title the server set once the run ended; nil for
+		// none, "" for one a person cleared.
+		input *string
+		// id is the short run id, title the header's title and tab what the
+		// tab's title ends with; chips are the chips' names and rels.
+		id, wantTitle, tab string
+		chips              []string
+	}{
+		{name: "a replay with no folder", run: "single_ticket", at: atLine(400), tab: "single_ticket"},
+		{name: "a replay with no folder, ended", run: "file_issue", tab: "file_issue"},
+		{name: "a folder before its checkpoint", run: "wave_tickets", at: atLine(2000), dir: dir, toml: root + "/.looprail/wave.toml",
+			id: "0123456", tab: "wave_tickets", chips: []string{"toml .looprail/wave.toml", "run .looprail/runs/20261206-0123456789ab"}},
+		{name: "retitled, with its checkpoint", run: "single_ticket", at: atLine(400), dir: dir, checkpoint: "checkpoint.json", toml: "/srv/lr/single.toml", title: "Home",
+			id: "0123456", wantTitle: "Home", tab: "Home", chips: []string{"toml …/lr/single.toml", "run .looprail/runs/20261206-0123456789ab", "checkpoint .looprail/runs/20261206-0123456789ab/checkpoint.json"}},
+		{name: "retitled once it ended", run: "file_issue", dir: "/r/plain", title: "Old", input: new("New"), id: "plain", wantTitle: "New", tab: "New", chips: []string{"run /r/plain"}},
+		{name: "cleared once it ended", run: "file_issue", dir: "/r/plain", title: "Old", input: new(""), id: "plain", tab: "file_issue", chips: []string{"run /r/plain"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := replayRun(t, c.run, c.at)
+			if c.dir != "" {
+				r.named(c.dir, c.checkpoint, c.title, c.toml)
+			}
+			v := r.view(Input{Root: root, Title: c.input})
+			var chips []string
+			for _, ch := range v.Head.Chips {
+				chips = append(chips, ch.Chip+" "+ch.Rel)
+			}
+			if v.Head.Short != c.id || v.Head.Title != c.wantTitle || !strings.HasSuffix(v.Title, c.tab) || !slices.Equal(chips, c.chips) {
+				t.Errorf("id %q, title %q, tab %q, chips %q; want %q, %q, … %q, %q", v.Head.Short, v.Head.Title, v.Title, chips, c.id, c.wantTitle, c.tab, c.chips)
+			}
+			b, err := Page(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page := string(b)
+			for part, want := range map[string]bool{`class="runid"`: c.id != "", `class="runtitle"`: c.wantTitle != "", `class="runchips"`: len(c.chips) > 0, `data-chip="checkpoint"`: c.checkpoint != ""} {
+				if strings.Contains(page, part) != want {
+					t.Errorf("the page holds %s: %v, want %v", part, !want, want)
+				}
+			}
+			if !strings.Contains(page, ">"+r.run.Design.Looprail+"</h1>") {
+				t.Errorf("the header does not name %s", r.run.Design.Looprail)
+			}
+		})
+	}
+}
+
+// The header escapes the names and paths it shows, in its text and in the
+// attributes the chips copy from.
+func TestTheHeaderEscapesNamesAndPaths(t *testing.T) {
+	r := replayRun(t, "single_ticket", atLine(400)).named(`/r/"><script>x</script>`, "", `<b>Ho&me</b>`, `/l/a"b.toml`)
+	b, err := Page(r.view(Input{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(b)
+	for _, bad := range []string{"<script>x", "<b>Ho", `a"b.toml`} {
+		if strings.Contains(page, bad) {
+			t.Errorf("the page holds %s unescaped", bad)
+		}
+	}
+	for _, want := range []string{`<p class="runtitle">&lt;b&gt;Ho&amp;me&lt;/b&gt;</p>`, `data-path="/l/a&#34;b.toml"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page holds no %s", want)
+		}
+	}
+}
+
+// The header shows a path as looprail.chips.relative in
+// ../ts/common/live-chips.ts does, whose tests hold the same cases, and the run
+// id as the Expert page does.
+func TestTheHeaderShowsPathsAsTheExpertPageDoes(t *testing.T) {
+	for _, c := range []struct{ path, root, want string }{
+		{"/home/a/proj/.looprail/runs/x-0123456789ab", "/home/a/proj", ".looprail/runs/x-0123456789ab"},
+		{"/home/a/proj/ship.toml", "/home/a/proj/", "ship.toml"},
+		{"/home/a/proj", "/home/a/proj", "."},
+		{"/home/a/project2/ship.toml", "/home/a/proj", "…/project2/ship.toml"},
+		{"/srv/looprails/ship.toml", "", "…/looprails/ship.toml"},
+		{"a/b", "", "a/b"},
+	} {
+		if got := relative(c.path, c.root); got != c.want {
+			t.Errorf("relative(%q, %q) = %q, want %q", c.path, c.root, got, c.want)
+		}
+	}
+	for dir, want := range map[string]string{"/r/20261206-0123456789ab/": "0123456789ab", `C:\r\plain`: "plain", "": ""} {
+		if got := runID(dir); got != want {
+			t.Errorf("runID(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}

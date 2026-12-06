@@ -160,24 +160,72 @@ func TestTheScriptAnswersEachRequest(t *testing.T) {
 	}
 }
 
-// The page works at a phone's width and in the dark: it draws with no
-// error, and the strip holds less than a third of the screen.
+// The page works at a phone's width, in the light and the dark, with the
+// whole header: it draws with no error, nothing is wider than the screen,
+// the strip holds less than a third of it and is whole on the first one.
 func TestThePageAtAPhonesWidth(t *testing.T) {
 	browsertest.Chromium(t)
-	page, err := Page(replayRun(t, "wave_tickets", atQuestion("q1")).view(Input{Controls: true}))
+	r := replayRun(t, "wave_tickets", atQuestion("q1")).named("/home/a/proj/.looprail/runs/20261206-0123456789ab", "checkpoint.json",
+		"Ship the header of the simple page with its chips", "/home/a/proj/.looprail/wave_tickets.toml")
+	page, err := Page(r.view(Input{Controls: true, Root: "/home/a/proj"}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	probe := `<script>window.EventSource = class { close() {} };
 document.addEventListener('DOMContentLoaded', function () { setTimeout(function () {
-  var strip = document.querySelector('.strip').getBoundingClientRect().height, wide = document.documentElement.scrollWidth;
+  var box = document.querySelector('.strip').getBoundingClientRect(), strip = box.height, wide = document.documentElement.scrollWidth;
+  var lead = document.querySelector('.top .lead');
   if (strip > innerHeight / 3 + 1) document.body.dataset.failure = 'the strip is ' + strip + 'px of ' + innerHeight;
+  else if (box.bottom > innerHeight) document.body.dataset.failure = 'the strip ends at ' + box.bottom + 'px of ' + innerHeight;
   else if (wide > innerWidth) document.body.dataset.failure = 'the page is ' + wide + 'px wide';
+  else if (lead && lead.getBoundingClientRect().height > 30) document.body.dataset.failure = 'the description is ' + lead.getBoundingClientRect().height + 'px high';
+  else if (document.querySelectorAll('.pathchip').length !== 3) document.body.dataset.failure = 'the header has ' + document.querySelectorAll('.pathchip').length + ' chips';
   else document.body.dataset.test = 'passed';
 }, 0); });</script>`
 	file := filepath.Join(t.TempDir(), "page.html")
 	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+probe, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	browsertest.Browse(t, 2*time.Second, "390,844", "file://"+file, browsertest.Dark)
+	for _, opts := range [][]browsertest.Option{nil, {browsertest.Dark}} {
+		browsertest.Browse(t, 2*time.Second, "390,844", "file://"+file, opts...)
+	}
+}
+
+// A path chip of the header shows its relative path while it has the
+// focus, copies its absolute path on a press, flashes "copied" and tells a
+// screen reader, as the Expert page's chips do.
+func TestTheHeaderChipsCopyTheirPaths(t *testing.T) {
+	browsertest.Chromium(t)
+	r := replayRun(t, "single_ticket", atLine(400)).named("/home/a/proj/.looprail/runs/x-0123456789ab", "checkpoint.json", "Home", "/home/a/proj/ship.toml")
+	page, err := Page(r.view(Input{Root: "/home/a/proj"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := `<script>window.EventSource = class { close() {} };
+window.copied = [];
+Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: function (t) { window.copied.push(t); return Promise.resolve(); } } });
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+document.addEventListener('DOMContentLoaded', function () { setTimeout(async function () {
+  var fail = function (why) { document.body.dataset.failure = why; };
+  var chip = document.querySelector('.pathchip[data-chip="run"]'), tip = document.querySelector('.chiptip'), said = document.querySelector('.chipsaid');
+  if (!(chip instanceof HTMLButtonElement) || chip.type !== 'button') return fail('the run chip is no button');
+  if (!chip.getAttribute('aria-label').startsWith('run: copy the absolute path of the run folder')) return fail('the chip is named ' + chip.getAttribute('aria-label'));
+  chip.focus();
+  if (tip.hidden || tip.textContent !== '.looprail/runs/x-0123456789ab') return fail('the tip shows ' + tip.textContent);
+  chip.click();
+  await wait(50);
+  if (window.copied.join() !== '/home/a/proj/.looprail/runs/x-0123456789ab') return fail('copied ' + window.copied.join());
+  if (chip.textContent !== 'copied' || !chip.classList.contains('copied')) return fail('the chip says ' + chip.textContent);
+  if (said.textContent !== 'Copied the absolute path of the run folder.') return fail('a screen reader hears ' + said.textContent);
+  await wait(1300);
+  if (chip.textContent !== 'run' || said.textContent !== '') return fail('the chip still says ' + chip.textContent);
+  chip.blur();
+  if (!tip.hidden) return fail('the tip stays');
+  document.body.dataset.test = 'passed';
+}, 0); });</script>`
+	file := filepath.Join(t.TempDir(), "page.html")
+	if err := os.WriteFile(file, []byte(strings.Replace(string(page), "<head>", "<head>"+probe, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	browsertest.Browse(t, 4*time.Second, "1000,900", "file://"+file)
 }
