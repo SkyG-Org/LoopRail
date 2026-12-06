@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/systemone"
@@ -681,17 +682,20 @@ func harnessLines(checks []*harnessCheck, again string, verbose bool) []*doctorL
 				for _, m := range h.Models {
 					ids = append(ids, m.ID)
 				}
-				models := "no model option"
-				if len(ids) > 0 {
-					// A harness can offer hundreds: the line names the
-					// first few, and --verbose and --json all of them.
-					more := ""
-					if n := len(ids) - doctorModels; n > 0 && !verbose {
-						ids, more = ids[:doctorModels], fmt.Sprintf(" and %d more", n)
+				models := func(ids []string, more string) string {
+					if len(ids) == 0 {
+						return "no model option"
 					}
-					models = "models " + strings.Join(ids, ", ") + more + ", default " + h.DefaultModel
+					return "models " + strings.Join(ids, ", ") + more + ", default " + h.DefaultModel
 				}
-				r = doctorResult{state: doctorOK, detail: fmt.Sprintf("%s %s, %s", h.Name, h.Version, models)}
+				line := func(models string) string { return fmt.Sprintf("%s %s, %s", h.Name, h.Version, models) }
+				r = doctorResult{state: doctorOK, detail: line(models(ids, ""))}
+				// A harness can offer hundreds: the live view names the
+				// first few, and piped output, --verbose and --json all
+				// of them, so grep finds every model.
+				if n := len(ids) - doctorModels; n > 0 && !verbose {
+					r.brief = line(models(ids[:doctorModels], fmt.Sprintf(" and %d more", n)))
+				}
 			}
 			if verbose && h.Found {
 				r.more = probeDetail(c.probe, h.Path, h.Error, r.detail)
@@ -787,7 +791,9 @@ const (
 type doctorResult struct {
 	state  doctorState
 	detail string
-	fix    string
+	// brief, when set, is a shorter detail the live view shows instead.
+	brief string
+	fix   string
 	// more is what --verbose shows under the line, label and text.
 	more [][2]string
 }
@@ -805,6 +811,10 @@ type doctorLine struct {
 	// waiting is what it shows while its probes run, instead of their
 	// phase: a line that sums up others.
 	waiting string
+	// sums is set on a line whose result follows from others, such as an
+	// agent's or a step's from its rows': the summary does not count it, so
+	// one broken check counts once.
+	sums    bool
 	resolve func() doctorResult
 
 	result  *doctorResult
@@ -860,22 +870,39 @@ type doctorView struct {
 
 const (
 	doctorTick = 80 * time.Millisecond
-	// doctorModels is how many of its models a harness's line names.
+	// doctorModels is how many of its models a harness's line names on a
+	// live terminal.
 	doctorModels  = 8
 	doctorSpinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 )
 
 func newDoctorView(w io.Writer, verbose bool, again, subject string, lines []*doctorLine) *doctorView {
 	v := &doctorView{w: w, verbose: verbose, again: again, subject: subject, lines: lines}
-	if f, ok := w.(*os.File); ok && useColor(w) {
-		ws, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ)
-		// The frame is redrawn by moving up over it, so it must fit the
-		// screen, each line on one row.
-		if err == nil && ws.Col > 20 && len(lines)+3 < int(ws.Row) {
-			v.live, v.width = true, int(ws.Col)
-		}
-	}
+	v.fitScreen(screenSize(w))
 	return v
+}
+
+// screenSize is the size of the terminal w writes to, or 0 by 0 when it
+// writes to none.
+func screenSize(w io.Writer) (cols, rows int) {
+	f, ok := w.(*os.File)
+	if !ok || !term.IsTerminal(f) {
+		return 0, 0
+	}
+	ws, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ)
+	if err != nil {
+		return 0, 0
+	}
+	return int(ws.Col), int(ws.Row)
+}
+
+// fitScreen makes the view live on a screen of cols by rows, unless NO_COLOR
+// is set. The frame is redrawn by moving up over it, so it must fit the
+// screen, each line on one row; otherwise the view stays plain.
+func (v *doctorView) fitScreen(cols, rows int) {
+	if os.Getenv("NO_COLOR") == "" && cols > 20 && len(v.lines)+3 < rows {
+		v.live, v.width = true, cols
+	}
 }
 
 // follow shows the lines until every probe has ended.
@@ -1020,11 +1047,12 @@ func (v *doctorView) failed() bool {
 	return slices.ContainsFunc(v.lines, func(l *doctorLine) bool { return l.result != nil && l.result.state == doctorFailed })
 }
 
-// counts are the summary's: how many lines failed, passed and were skipped.
+// counts are the summary's: how many checks failed, passed and were
+// skipped. A line that sums up others is not one.
 func (v *doctorView) counts() []string {
 	n := map[doctorState]int{}
 	for _, l := range v.lines {
-		if l.result != nil {
+		if l.result != nil && !l.sums {
 			n[l.result.state]++
 		}
 	}
@@ -1057,16 +1085,17 @@ func (v *doctorView) liveLine(l *doctorLine, cut bool) string {
 	r := l.result
 	marks := map[doctorState]seg{doctorOK: {green, "✓"}, doctorFailed: {red, "✗"}, doctorSkipped: {dim, "○"}, doctorNews: {cyan, "↑"}}
 	segs := []seg{{"", strings.Repeat(" ", 2+l.indent)}, marks[r.state], {"", " " + v.pad(l)}}
+	detail := cmp.Or(r.brief, r.detail)
 	switch r.state {
 	case doctorFailed:
-		segs = append(segs, seg{red, r.detail})
+		segs = append(segs, seg{red, detail})
 		if r.fix != "" && (!v.verbose || r.fix != v.again) {
 			segs = append(segs, seg{dim, " → "}, seg{cyan, r.fix})
 		}
 	case doctorSkipped:
-		segs = append(segs, seg{dim, r.detail})
+		segs = append(segs, seg{dim, detail})
 	default:
-		segs = append(segs, seg{"", r.detail})
+		segs = append(segs, seg{"", detail})
 	}
 	right := ""
 	if len(l.probes) > 0 {
