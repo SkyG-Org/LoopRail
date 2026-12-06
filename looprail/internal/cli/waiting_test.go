@@ -81,6 +81,9 @@ func TestPickQuestionRefuses(t *testing.T) {
 		{"a choice not offered", func(rec *rundir.Record) answerRequest {
 			return answerRequest{ID: rec.Question(stepQuestion), Action: "maybe"}
 		}, `does not offer "maybe"`},
+		{"a value of null", func(rec *rundir.Record) answerRequest {
+			return answerRequest{ID: rec.Question(stepQuestion), HasValue: true}
+		}, "--value null gives no answer"},
 		{"a closed question", func(rec *rundir.Record) answerRequest {
 			rec.Question(operatorQuestion)
 			id := rec.Question(stepQuestion)

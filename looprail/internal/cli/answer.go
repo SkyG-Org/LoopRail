@@ -164,8 +164,11 @@ func pickQuestion(dir string, a *answerRequest, stderr io.Writer) (rundir.Questi
 // checkAnswer says what is wrong with a as the answer to q, empty when
 // nothing is, and turns an action a question with no choices cannot take
 // into its text. An agent's question takes decline whatever its choices,
-// and a value or files only it takes.
+// and a value or files only it takes. A value of null is no answer.
 func checkAnswer(q rundir.Question, a *answerRequest) string {
+	if a.HasValue && a.Value == nil {
+		return "--value null gives no answer; give a value, --text or an action"
+	}
 	agent, isAgent := q.Agent()
 	if !isAgent && (a.HasValue || len(a.Files) > 0) {
 		return fmt.Sprintf("question %s is not a step's agent's question and takes no --value or --file: answer it with an action or --text", q.ID)

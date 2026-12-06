@@ -341,6 +341,7 @@ func TestAnswerChecksAnAgentsQuestion(t *testing.T) {
 		{agent(engine.QuestionForm), answerRequest{Action: "x", Text: "y"}, "form question q2 offers no action but decline: answer it with --value and a JSON object of its fields"},
 		{failover, answerRequest{Action: "decline"}, `question q1 does not offer "decline": choose one of retry, stop`},
 		{failover, answerRequest{HasValue: true, Value: "retry"}, "question q1 is not a step's agent's question and takes no --value or --file"},
+		{agent(engine.QuestionForm), answerRequest{HasValue: true}, "--value null gives no answer; give a value, --text or an action"},
 	} {
 		a := tc.a
 		got := checkAnswer(tc.q, &a)
