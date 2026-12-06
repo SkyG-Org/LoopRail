@@ -136,6 +136,11 @@ what = "the theme toggle"
 reason = "The terminal's own colours are the TUI's theme."
 
 [[exempt]]
+web = "simple-switch"
+what = "the switch back to the simple page"
+reason = "It is on the page only when --web2 serves it beside the simple page, which is exempt; the TUI has no simple page to switch to."
+
+[[exempt]]
 web = "chooser"
 what = "the chooser of looprails"
 reason = "It picks a looprail on the page of a folder of looprail files, which shows no run; the TUI shows one run."

@@ -30,6 +30,15 @@ func Live(updateURL string) ([]byte, error) {
 	return execute(d)
 }
 
+// LiveSimple renders the page Live does as --web2 serves it, at expert
+// beside the simple page: its header switches back to the simple page, at
+// ./ from expert.
+func LiveSimple(updateURL string) ([]byte, error) {
+	d := newLiveDoc()
+	d.UpdateURL, d.SimpleURL = updateURL, "./"
+	return execute(d)
+}
+
 // Folder renders the files of the folder at path as one page. A looprail
 // step's path is relative to base, as it was when the files loaded.
 func Folder(path, base string, entries []Entry) ([]byte, error) {

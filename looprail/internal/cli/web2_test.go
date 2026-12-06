@@ -61,7 +61,8 @@ func TestStatusWeb2ServesTheSimplePage(t *testing.T) {
 			if code != http.StatusOK || !strings.Contains(page, tc.sentence) || !strings.Contains(page, `data-part="now"`) || !strings.Contains(page, `href="expert"`) {
 				t.Errorf("the simple page: %d %.600s", code, page)
 			}
-			if code, expert := fetch(t, url+"expert"); code != http.StatusOK || !strings.Contains(expert, `data-el="run-bar"`) {
+			if code, expert := fetch(t, url+"expert"); code != http.StatusOK || !strings.Contains(expert, `data-el="run-bar"`) ||
+				strings.Count(expert, `data-el="simple-switch"`) != 1 {
 				t.Errorf("the expert page: %d", code)
 			}
 			close(hold)
