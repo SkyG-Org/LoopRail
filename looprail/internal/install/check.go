@@ -44,11 +44,17 @@ func Check(o Options) Report {
 	r.Notes = append(r.Notes, leftNotes(p.leftConfigs(m))...)
 	outdated := installed && len(r.Files) > 0
 	r.Installed, r.Outdated = &installed, &outdated
-	r.Update = "looprail install"
-	if o.Global {
-		r.Update += " --global"
-	}
+	r.Update = UpdateCommand(o.Global)
 	return r
+}
+
+// UpdateCommand is the command that brings the install of a scope up to
+// date: the global one, or the project's.
+func UpdateCommand(global bool) string {
+	if global {
+		return "looprail install --global"
+	}
+	return "looprail install"
 }
 
 // check compares one file with what this build writes. registers says it

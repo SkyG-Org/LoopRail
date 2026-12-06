@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -54,24 +53,12 @@ func installScopes(env environ, dir string) (string, []install.Options, error) {
 	g := base
 	g.Global, g.Command = true, global
 	scopes := []install.Options{g}
-	if !samePath(dir, home) {
+	if !install.SamePath(dir, home) {
 		p := base
 		p.Command = project
 		scopes = append(scopes, p)
 	}
 	return home, scopes, nil
-}
-
-func samePath(a, b string) bool {
-	ra, err := filepath.EvalSymlinks(a)
-	if err != nil {
-		ra = filepath.Clean(a)
-	}
-	rb, err := filepath.EvalSymlinks(b)
-	if err != nil {
-		rb = filepath.Clean(b)
-	}
-	return ra == rb
 }
 
 // installSilent says whether a command prints no install notice: one that
@@ -99,10 +86,8 @@ func installSilent(args []string) bool {
 }
 
 // installNotice checks the global and the project install before a
-// command. An outdated one is named on stderr, at most once a day each,
-// at a terminal only; with auto-update on it is updated instead. An update
-// that failed is reported, and tried again, at most once a day. It never
-// changes the command's exit code.
+// command, at a terminal only, as checkScope does. It never changes the
+// command's exit code.
 func installNotice(env environ, args []string, stderr io.Writer) {
 	if !installCheckOn || len(args) == 0 || installSilent(args) || update.SwitchedOff(env.get) || !installTerminal(stderr) {
 		return
@@ -119,29 +104,42 @@ func installNotice(env environ, args []string, stderr io.Writer) {
 	auto := install.LoadSettings(home).AutoUpdate
 	now := time.Now()
 	for _, o := range scopes {
-		key := installKey(o)
-		if auto {
-			key = "failed " + key
-		}
-		if !install.NoticeDue(home, key, now) {
-			continue
-		}
-		r := install.Check(o)
-		if !*r.Outdated {
-			continue
-		}
-		if auto {
-			line, failed := autoUpdate(o)
-			if failed && !install.MarkNotice(home, key, now) {
-				continue
-			}
+		if line := checkScope(home, o, auto, now); line != "" {
 			fmt.Fprintln(stderr, "looprail: "+line)
-			continue
-		}
-		if install.MarkNotice(home, key, now) {
-			fmt.Fprintln(stderr, "looprail: "+installOutdatedText(r))
 		}
 	}
+}
+
+// checkScope checks the install of one scope at most once a day, and is
+// the line to show of it, empty when there is none. An outdated install is
+// named, or with auto it is updated. Every check is recorded, so a current
+// install, an updated one and one whose update failed are checked again a
+// day later. The outdated line and a failed update
+// show only when the check could be recorded, so a home it cannot write to
+// never shows them on every command.
+func checkScope(home string, o install.Options, auto bool, now time.Time) string {
+	key := installKey(o)
+	if auto {
+		key = "auto " + key
+	}
+	if !install.NoticeDue(home, key, now) {
+		return ""
+	}
+	r := install.Check(o)
+	marked := install.MarkNotice(home, key, now)
+	switch {
+	case !*r.Outdated:
+		return ""
+	case auto:
+		line, failed := autoUpdate(o)
+		if failed && !marked {
+			return ""
+		}
+		return line
+	case marked:
+		return installOutdatedText(r)
+	}
+	return ""
 }
 
 // installKey names a scope's install in the notice's record.
@@ -163,8 +161,19 @@ func installWhere(r install.Report) string {
 // installOutdatedText is the notice for an outdated install: where it is,
 // how many files differ, the command that updates it and the auto-update.
 func installOutdatedText(r install.Report) string {
-	return fmt.Sprintf("%s is outdated: %s from what this looprail writes. Run %s to update it, or looprail install --auto-update on to have looprail keep it updated.",
-		installWhere(r), countFiles(len(r.Files), "differs", "differ"), r.Update)
+	return installOutdated(r) + " " + installRun(r)
+}
+
+// installOutdated says where an outdated install is and how many of its
+// files differ.
+func installOutdated(r install.Report) string {
+	return fmt.Sprintf("%s is outdated: %s from what this looprail writes.", installWhere(r), countFiles(len(r.Files), "differs", "differ"))
+}
+
+// installRun names the command that updates an outdated install, and the
+// auto-update.
+func installRun(r install.Report) string {
+	return fmt.Sprintf("Run %s to update it, or looprail install --auto-update on to have looprail keep it updated.", r.Update)
 }
 
 func countFiles(n int, one, many string) string {
@@ -182,7 +191,7 @@ func autoUpdate(o install.Options) (string, bool) {
 	for _, f := range r.Files {
 		switch f.Status {
 		case install.Failed:
-			return fmt.Sprintf("could not update %s: %s: %s. Run %s to see what is wrong.", installWhere(r), f.Path, f.Error, installUpdateCommand(o)), true
+			return fmt.Sprintf("could not update %s: %s: %s. Run %s to see what is wrong.", installWhere(r), f.Path, f.Error, install.UpdateCommand(o.Global)), true
 		case install.Created, install.Updated, install.Removed:
 			changed++
 		}
@@ -194,16 +203,13 @@ func autoUpdate(o install.Options) (string, bool) {
 	return fmt.Sprintf("Updated %s: %s. Restart the harness sessions to load it.", installWhere(r), what), false
 }
 
-func installUpdateCommand(o install.Options) string {
-	if o.Global {
-		return "looprail install --global"
-	}
-	return "looprail install"
-}
-
 // mcpInstallNotice is what the MCP server says of the global install and
 // the one of the project it serves: that one is outdated, or with
-// auto-update on that it was updated. It is computed once a session.
+// auto-update on that it was updated or could not be. With auto-update on
+// each scope is checked as checkScope does, so a failed update is reported
+// and tried again once a day. With it off an outdated install is named
+// every session, as each starts a new conversation, and a current one is
+// checked at most once a day, as mcpCheckScope does.
 func mcpInstallNotice(env environ, project string) string {
 	if !installCheckOn || update.SwitchedOff(env.get) {
 		return ""
@@ -214,19 +220,68 @@ func mcpInstallNotice(env environ, project string) string {
 		return ""
 	}
 	auto := install.LoadSettings(home).AutoUpdate
+	now := time.Now()
 	var lines []string
 	for _, o := range scopes {
-		r := install.Check(o)
-		switch {
-		case !*r.Outdated:
-		case auto:
-			line, _ := autoUpdate(o)
+		if auto {
+			if line := checkScope(home, o, true, now); line != "" {
+				lines = append(lines, line)
+			}
+			continue
+		}
+		if line := mcpCheckScope(home, o, now); line != "" {
 			lines = append(lines, line)
-		default:
-			lines = append(lines, installOutdatedText(r))
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// mcpCheckScope is the line an MCP session shows of the install of one
+// scope with auto-update off. Only a clean check is recorded, under its
+// own key, so a current install is checked at most once a day, and an
+// outdated one is checked and named every session.
+func mcpCheckScope(home string, o install.Options, now time.Time) string {
+	key := "mcp " + installKey(o)
+	if !install.NoticeDue(home, key, now) {
+		return ""
+	}
+	r := install.Check(o)
+	if *r.Outdated {
+		return installOutdatedText(r)
+	}
+	install.MarkNotice(home, key, now)
+	return ""
+}
+
+// mcpNotice is the line of the update field of an MCP session: that a
+// newer release is out, and the install notice. The install check starts
+// with the session and runs off the request path, so no answer waits for
+// it.
+type mcpNotice struct {
+	done    chan struct{}
+	install string
+}
+
+// startMCPNotice starts the install check of an MCP session.
+func startMCPNotice(env environ, project string) *mcpNotice {
+	n := &mcpNotice{done: make(chan struct{})}
+	go func() {
+		defer close(n.done)
+		n.install = mcpInstallNotice(env, project)
+	}()
+	return n
+}
+
+// text is the line to show, empty until the install check has finished,
+// so the first answer after it shows both lines at once.
+func (n *mcpNotice) text() string {
+	release := mcpUpdateNotice()
+	select {
+	case <-n.done:
+	default:
+		return ""
+	}
+	return strings.TrimSpace(release + "\n" + n.install)
 }
 
 // installReports is the check of the global and the project install, for
