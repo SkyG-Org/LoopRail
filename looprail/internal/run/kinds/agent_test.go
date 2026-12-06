@@ -1,6 +1,7 @@
 package kinds
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/acptest"
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -645,6 +647,85 @@ run = ["test -e %[1]s || { touch %[1]s; exit 1; }"]
 	}
 	if len(r.asks) != 1 {
 		t.Errorf("asks %+v", r.asks)
+	}
+}
+
+// failingOver is an Agent runner that runs its step, then fails it over to
+// a new session with a retry, keeping the task it ran.
+type failingOver struct {
+	Agent
+	task *engine.Task
+}
+
+func (f *failingOver) Run(ctx context.Context, t *engine.Task) engine.Result {
+	f.task = t
+	if res := f.Agent.Run(ctx, t); res.Err != nil {
+		return res
+	}
+	retried := *t
+	retried.Retry = &engine.Retry{Error: "exit 1\n"}
+	return f.Failover(ctx, &retried, errors.New("the session crashed"))
+}
+
+// An agent step's prompt.md lists the questions answered in an earlier
+// session of the run between AskPrompt and RetryPrompt, on its first run and
+// on a failover, and a step with none gets the prompt it got before.
+func TestAnAgentStepGetsTheQuestionsAlreadyAnswered(t *testing.T) {
+	f, err := spec.Parse([]byte("[metadata]\nspec_version = \"1.0.0\"\nname = \"t\"\n"+strings.ReplaceAll(codeStep, "%CODE", `["fake-acp"]`)), spec.Source{Dir: briefDir(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// prompts runs the step in runDir and gives the prompts its two
+	// sessions got, and the task it ran.
+	prompts := func(runDir string) ([]string, *engine.Task) {
+		t.Helper()
+		var convs []*replyConv
+		runner := &failingOver{Agent: Agent{self: []string{"/bin/looprail"}, spawn: func(context.Context, harness.Spec) (conversation, error) {
+			c := &replyConv{reply: `{"message":"fixed it"}`}
+			convs = append(convs, c)
+			return c, nil
+		}}}
+		runners := Runners()
+		runners[spec.KindAgent] = runner
+		e := &engine.Engine{File: f, Inputs: map[string]any{"issue": int64(1)}, Runners: runners, Attention: &person{}, Observer: &states{}, RunDir: runDir, Output: &bytes.Buffer{}}
+		if code := e.Run(context.Background()); code != 0 || len(convs) != 2 {
+			t.Fatalf("exit %d, %d sessions", code, len(convs))
+		}
+		b, err := os.ReadFile(filepath.Join(runner.task.Dir, "prompt.md"))
+		if err != nil || string(b) != convs[1].prompt {
+			t.Fatalf("prompt.md %q, %v, the failover got %q", b, err, convs[1].prompt)
+		}
+		return []string{convs[0].prompt, convs[1].prompt}, runner.task
+	}
+
+	answered := t.TempDir()
+	q := agentQ("1-1", "choice", logs.QuestionOption{ID: "main"}, logs.QuestionOption{ID: "dev"})
+	q.Prompt = "Which base?"
+	writeSession(t, answered, askRecord{step: "code", text: "Which base?\n\nAnswer with one option's id.\n\n- `main`\n- `dev`",
+		q: q, answer: &logs.AnswerData{ID: "1-1", Choice: "dev"}, answerText: "dev"})
+	got, tk := prompts(answered)
+	brief, err := tk.Step.BriefT.Plain(tk.Scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := "\nAn earlier run of this step asked a person these questions with ask_human, and they were answered. Do not ask them again: use these answers.\n" +
+		"\n- Question (choice): Which base?\n  Answer: \"dev\"\n"
+	failure := errors.New("the session crashed")
+	retry := RetryPrompt(&engine.Retry{Error: "exit 1\n"})
+	head := Prompt(tk.Step, brief, nil) + StatePrompt(tk) + AskPrompt(tk)
+	if want := head + section; got[0] != want {
+		t.Errorf("the first prompt\n%s\nwant\n%s", got[0], want)
+	}
+	if want := Prompt(tk.Step, brief, failure) + StatePrompt(tk) + AskPrompt(tk) + section + retry; got[1] != want {
+		t.Errorf("the failover's prompt\n%s\nwant\n%s", got[1], want)
+	}
+
+	none, _ := prompts(t.TempDir())
+	if none[0] != head {
+		t.Errorf("with no answered question\n%s\nwant\n%s", none[0], head)
+	}
+	if want := Prompt(tk.Step, brief, failure) + StatePrompt(tk) + AskPrompt(tk) + retry; none[1] != want {
+		t.Errorf("the failover with no answered question\n%s\nwant\n%s", none[1], want)
 	}
 }
 

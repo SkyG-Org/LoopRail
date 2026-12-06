@@ -83,7 +83,7 @@ How long each harness lets one MCP call run is in [A tool call that waits for a 
 A call that blocks does not survive the end of looprail's process, so a run continued after a restart starts each unfinished agent step again from its brief.
 
 - So that nobody is asked twice, that step's prompt gets a section after the note on `ask_human`. It lists each question the step's agent asked in an earlier run of the same step, and of the same `for_each` item, that a person answered, in the order they were asked.
-- Each entry holds the question's text, its kind, and the answer as the tool returned it: the value, the person's note and the stored files, or that the person declined. The section says they need not be asked again.
+- Each entry holds the question's `prompt`, its kind, and the answer as the tool returned it: the value, the person's note and the stored files, or that the person declined. `prompt` is the agent's own question, without the answer instructions and options the record's `text` adds, and falls back to the record's `text` for a log written before the field existed. The section says they need not be asked again.
 - looprail reads them from the `question` and `answer` records of the run's own log, over every session. A question with no answer is left out.
 - The same holds within one session: a retry of the step, or a later loop of it, lists the questions its earlier runs had answered.
 - A step with no answered question gets no section, and neither does a session without `ask_human`, such as the operator's or a failure's summary.

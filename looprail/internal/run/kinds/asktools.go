@@ -224,6 +224,9 @@ type openAsk struct {
 type askEnd struct {
 	answer engine.Answer
 	err    error
+	// ended is whether the ask's context was done when it returned: the run
+	// or the unit's turn was cancelled, or the call withdrawn.
+	ended bool
 }
 
 // ask puts req to a person and waits for the answer, until conn ends, as
@@ -255,7 +258,7 @@ func (a *asker) ask(conn context.Context, u *unit, req askhuman.Request, pending
 	done := make(chan askEnd, 1)
 	go func() {
 		ans, err := u.t.Attention.Ask(ctx, o.q)
-		done <- askEnd{ans, err}
+		done <- askEnd{ans, err, ctx.Err() != nil}
 	}()
 	var pending <-chan time.Time
 	if pendingAfter > 0 {
@@ -338,7 +341,7 @@ func (a *asker) hide(req askhuman.Request) askhuman.Request {
 func (a *asker) question(o *openAsk) engine.Question {
 	t, req := o.u.t, o.req
 	ask, choices := req.Legacy()
-	q := engine.Question{Step: t.Step.Name, Ask: ask, Choices: choices, Source: engine.SourceAgent,
+	q := engine.Question{Step: t.Step.Name, Ask: ask, Prompt: req.Prompt, Choices: choices, Source: engine.SourceAgent,
 		Kind: string(req.EffectiveKind()), Schema: req.Schema, Default: req.Default}
 	if t.HasItem {
 		i := t.Index
@@ -423,10 +426,15 @@ func (a *asker) finish(o *openAsk, d askEnd) (askReply, bool) {
 		o.note(fmt.Sprintf("question %s: %v", id, d.err))
 		a.stop(d.err)
 		return askReply{}, false
-	case d.err != nil:
+	case d.err != nil && d.ended:
 		o.note(fmt.Sprintf("question %s got no answer: %v", id, d.err))
 		r := askhuman.Cancelled()
 		return askReply{Result: &r}, true
+	case d.err != nil:
+		// A failure that is no cancel is not the person's choice: the agent
+		// sees it as an error and decides, rather than guess on.
+		o.note(fmt.Sprintf("question %s failed: %v", id, d.err))
+		return askReply{Error: fmt.Sprintf("asking a person failed: %v", d.err)}, true
 	case d.answer.Declined:
 		o.logAnswer(d.answer, nil)
 		r := askhuman.Declined()
@@ -528,7 +536,7 @@ func (o *openAsk) logQuestion() {
 	}
 	o.logged = true
 	q := o.q
-	data := logs.QuestionData{ID: o.id, Choices: q.Choices, Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
+	data := logs.QuestionData{ID: o.id, Choices: q.Choices, Source: q.Source, Prompt: q.Prompt, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
 	for _, opt := range q.Options {
 		data.Options = append(data.Options, logs.QuestionOption{ID: opt.ID, Label: opt.Label, Description: opt.Description})
 	}

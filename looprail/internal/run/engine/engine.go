@@ -367,7 +367,9 @@ type Question struct {
 	// the Question* kinds, with Options for a choice, Schema for a form,
 	// Default for the answer it suggests and Attachments for the files it
 	// shows. Ask and Choices stay filled, for a front end that reads only
-	// those.
+	// those. Prompt is the agent's own prompt, without the answer
+	// instructions and options Ask adds to it.
+	Prompt      string
 	Kind        string
 	Options     []Option
 	Schema      json.RawMessage

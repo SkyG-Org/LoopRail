@@ -49,7 +49,7 @@ func AnsweredPrompt(t *engine.Task) (string, error) {
 		if kind == "" {
 			kind = string(askhuman.KindText)
 		}
-		fmt.Fprintf(&b, "\n- Question (%s): %s\n", kind, indent(q.text))
+		fmt.Fprintf(&b, "\n- Question (%s): %s\n", kind, indent(q.prompt()))
 		r := q.result(runDir)
 		if r.Status == askhuman.StatusDeclined {
 			b.WriteString("  The person declined to answer, leaving it to you: go on with your best judgment and state the assumption you made.\n")
@@ -117,6 +117,15 @@ func answeredQuestions(t *engine.Task, runDir string) ([]*pastAsk, error) {
 	return out, nil
 }
 
+// prompt is the agent's own prompt for q, or, for a record written before
+// the run's log kept it, the record's text.
+func (q *pastAsk) prompt() string {
+	if q.data.Prompt != "" {
+		return q.data.Prompt
+	}
+	return q.text
+}
+
 // sameItem says whether a record's item is t's: its for_each item, or none.
 func sameItem(item *int, t *engine.Task) bool {
 	if t.HasItem {
@@ -132,7 +141,7 @@ func (q *pastAsk) result(runDir string) askhuman.Result {
 	if a.Declined {
 		return askhuman.Declined()
 	}
-	req := askhuman.Request{Prompt: q.text, Kind: askhuman.Kind(q.data.Kind), Schema: q.data.Schema, Default: q.data.Default}
+	req := askhuman.Request{Prompt: q.prompt(), Kind: askhuman.Kind(q.data.Kind), Schema: q.data.Schema, Default: q.data.Default}
 	for _, o := range q.data.Options {
 		req.Options = append(req.Options, askhuman.Option{ID: o.ID, Label: o.Label, Description: o.Description})
 	}
