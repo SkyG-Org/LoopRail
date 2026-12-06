@@ -253,8 +253,10 @@ func (s *session) spent() string {
 // start opens a session for a worker of the live operator. A session that
 // fails to start is tried again after a wait that grows with the failures in
 // a row; once startTries in a row failed, across every worker, the operator
-// fails for the run. The first session to start records that the operator
-// started.
+// fails for the run. The failures of the workers that fail while a wait is
+// pending count as one with it, and they wait for it too, so workers that
+// fail together still wait before they try again. The first session to
+// start records that the operator started.
 func (o *Operator) start() (*session, error) {
 	for {
 		s, err := o.open(o.ctx)
@@ -264,19 +266,29 @@ func (o *Operator) start() (*session, error) {
 		}
 		o.mu.Lock()
 		if err != nil {
-			o.startFails++
-			fails := o.startFails
-			o.mu.Unlock()
-			if fails >= startTries {
-				o.fail(err)
-				return nil, err
+			now := time.Now()
+			if !now.Before(o.startRetry) {
+				o.startFails++
+				if o.startFails >= startTries {
+					o.mu.Unlock()
+					o.fail(err)
+					return nil, err
+				}
+				o.startRetry = now.Add(o.startWait(o.startFails))
 			}
-			if !o.backoff(fails) {
+			retry := o.startRetry
+			o.startWaits++
+			o.mu.Unlock()
+			waited := o.backoff(time.Until(retry))
+			o.mu.Lock()
+			o.startWaits--
+			o.mu.Unlock()
+			if !waited {
 				return nil, errStopped
 			}
 			continue
 		}
-		o.startFails = 0
+		o.startFails, o.startRetry = 0, time.Time{}
 		first := !o.started
 		o.started = true
 		o.mu.Unlock()
@@ -294,10 +306,9 @@ func (o *Operator) startWait(fails int) time.Duration {
 	return o.startBackoff << (fails - 1)
 }
 
-// backoff waits startWait(fails), and is false when the operator stopped
-// first.
-func (o *Operator) backoff(fails int) bool {
-	t := time.NewTimer(o.startWait(fails))
+// backoff waits d, and is false when the operator stopped first.
+func (o *Operator) backoff(d time.Duration) bool {
+	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-t.C:
