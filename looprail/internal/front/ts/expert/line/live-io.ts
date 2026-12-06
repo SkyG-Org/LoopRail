@@ -482,15 +482,16 @@ namespace looprail.io {
         return null;
       }
       m.body.scrollTop = 0;
+      (m.sheet.querySelector('.lio-x') as HTMLElement).focus({ preventScroll: true });
     } else {
       if (looprail.modal.open()) return null;
       shown = key;
+      // A fresh open moves focus to .lio-x, its close button.
       if (!m.open(null)) {
         shown = null;
         return null;
       }
     }
-    (m.sheet.querySelector('.lio-x') as HTMLElement).focus({ preventScroll: true });
     return m.body;
   }
 

@@ -5,11 +5,13 @@
 // go to the top and the bottom, o or Enter open the selected row's node,
 // [ and ] move between episodes, za folds or opens one and t collapses or
 // opens the panel. None acts while the focus is in a field or a dialog is
-// open, a modal of looprail.modal among them. The search box sits in the trail's head; a search asks the
-// server's search for any record of the run, within the trail's scope,
-// counts the matches, selects each hit in its episode, fetched around it
-// when it is not on the page, and marks the matching text of every hit
-// drawn. A line of the keys sits at the panel's foot on a desktop.
+// open, a modal of looprail.modal among them, which it reads at ready
+// time or later, never as this script loads. The search box sits in the
+// trail's head; a search asks the server's search for any record of the
+// run, within the trail's scope, counts the matches, selects each hit in
+// its episode, fetched around it when it is not on the page, and marks
+// the matching text of every hit drawn. A line of the keys sits at the
+// panel's foot on a desktop.
 namespace looprail.trailKeys {
   // Search is the search the box asked: its text, the scope and view it
   // asked them in, its filter, the matches held, newest first, the cursor
@@ -344,8 +346,9 @@ namespace looprail.trailKeys {
     // ---- the keys ----
 
     // field is whether a key belongs where it was pressed: in a field, or in
-    // an open dialog, a modal of looprail.modal among them, which it reads
-    // as each key comes, never as the script loads.
+    // an open dialog, a modal of looprail.modal among them. It reads
+    // looprail.modal as each key comes, at ready time or later, never as
+    // this script loads.
     function field(t: EventTarget | null): boolean {
       if (looprail.modal && looprail.modal.openName()) return true;
       if (document.querySelector('.rl-ov:not([hidden]), #lrpick:not([hidden])')) return true;
