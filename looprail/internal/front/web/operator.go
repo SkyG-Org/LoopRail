@@ -456,7 +456,6 @@ func (w *Web) Linger(ctx context.Context) {
 	for {
 		w.mu.Lock()
 		busy := w.keptUp()
-		w.held = busy
 		stirred := w.stirred
 		w.mu.Unlock()
 		var grace <-chan time.Time
@@ -496,7 +495,7 @@ func (w *Web) stopLingering(now bool) bool {
 	if !now && w.keptUp() {
 		return false
 	}
-	w.lingered, w.held = true, false
+	w.lingered = true
 	return true
 }
 
