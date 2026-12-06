@@ -1354,9 +1354,11 @@ def "test the launcher runs the scripts of the main checkout, the store or LOOPR
     let r = do $run $cwd $src
     assert equal $r.exit_code 0 $r.stderr
     let printed = $r.stdout | lines
-    assert equal ($printed | skip 2) $args "the arguments are passed through unchanged"
-    assert equal ($printed | first) "--no-config-file"
-    $printed | get 1 | path dirname
+    assert equal ($printed | first 2) ["--no-config-file" "-c"]
+    let line = $printed | get 2 | parse --regex "^source '(?<main>.*)'; main (?<args>.*)$"
+    assert equal ($line | length) 1 ($printed | get 2)
+    assert equal $line.0.args "check 'a b' ''" "each argument is one word of the command line"
+    $line.0.main | path dirname
   }
 
   let main = repo
@@ -1383,6 +1385,47 @@ def "test the launcher runs the scripts of the main checkout, the store or LOOPR
   assert equal $missing.stdout ""
   assert str contains $missing.stderr $"LOOPRAIL_DEV_SRC=($bare) holds no main.nu"
   rm --recursive --force $dir $main $other
+}
+
+def "test the launcher hands main each argument whole, also one that starts with a dash" [] {
+  let dir = ^mktemp -d -t looprail-launcher.XXXXXX | str trim | path expand
+  let launcher = $dir | path join looprail-dev
+  open --raw ($looprail_dev | path join .. looprail-dev-launcher.sh)
+    | str replace --all "@store@" $dir | str replace --all "@nu@" $nu.current-exe | save $launcher
+  let launch = {|src: path, args: list<string>|
+    with-env { LOOPRAIL_DEV_SRC: $src } { ^sh $launcher ...$args | complete }
+  }
+
+  # A main that prints what it was given.
+  let echo = $dir | path join echo
+  mkdir $echo
+  "def \"main echo\" [first: string, ...rest: string, --title: string, --issue: int, --force, --base: string] {
+  { first: $first, rest: $rest, title: $title, issue: $issue, force: $force, base: $base } | to json --raw
+}
+def main [] {}
+" | save ($echo | path join main.nu)
+  let odd = ["it's" "r#'x'#" "" "a\nb" "$x" "(echo hi)" "a;b"]
+  let r = do $launch $echo [echo "--web2: a b" ...$odd --title "--a;b c" --issue "7" --force "--base=--x=1 2"]
+  assert equal $r.exit_code 0 $r.stderr
+  assert equal ($r.stdout | from json) { first: "--web2: a b", rest: $odd, title: "--a;b c", issue: 7, force: true, base: "--x=1 2" }
+  # A plain value after = keeps its type: an int, a bool, or a string.
+  let typed = do $launch $echo [echo x "--issue=7" "--force=false" "--base=a/b.c" "--title=-x"]
+  assert equal $typed.exit_code 0 $typed.stderr
+  assert equal ($typed.stdout | from json) { first: "x", rest: [], title: "-x", issue: 7, force: false, base: "a/b.c" }
+
+  # worktree add records the whole title.
+  let top = repo
+  let origin = ^mktemp -d -t looprail-origin.XXXXXX | str trim
+  ^git clone -q --bare $top $origin
+  ^git -C $top remote add origin $origin
+  for t in [{ n: 1, title: "--web2: render markdown" } { n: 2, title: "-x" }] {
+    let branch = $"bug/($t.n)/x"
+    let added = do { cd $top; do $launch $looprail_dev [worktree add $branch .worktrees --issue ($t.n | into string) --title $t.title] }
+    assert equal $added.exit_code 0 $added.stderr
+    let path = $top | path join ($added.stdout | from json | get worktree)
+    assert equal (branch-ticket $path) { number: $t.n, title: $t.title }
+  }
+  rm --recursive --force $dir $top $origin
 }
 
 # Every command main.nu defines, as it is typed after `looprail-dev`.
@@ -1499,6 +1542,7 @@ def main [] {
     { name: "pr merge closes the issue of --close unless --close-if is false", run: { test pr merge closes the issue of --close unless --close-if is false } }
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
     { name: "the launcher runs the scripts of the main checkout, the store or LOOPRAIL_DEV_SRC", run: { test the launcher runs the scripts of the main checkout, the store or LOOPRAIL_DEV_SRC } }
+    { name: "the launcher hands main each argument whole, also one that starts with a dash", run: { test the launcher hands main each argument whole, also one that starts with a dash } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

@@ -158,8 +158,12 @@ type Summary struct {
 	Outputs []Output
 }
 
-// Output is one output of the run.
-type Output struct{ Name, Value string }
+// Output is one output of the run. A Prose value is Markdown, which the
+// page renders; any other is data, shown clipped as it is.
+type Output struct {
+	Name, Value string
+	Prose       bool
+}
 
 // Controls are the buttons that pause, resume and stop the run.
 type Controls struct {
@@ -292,7 +296,7 @@ func (b *builder) now1(v *View) Now {
 	case b.loose() != nil && (b.focus == nil || b.focus.leaf == nil || !live(b.focus.leaf.st)):
 		v.Icon, n.Class = icons.Waiting, "blocked"
 		n.Name, n.Verb = "The run", "is asking you"
-		n.Sub = clip(firstLine(b.loose().Ask), 110)
+		n.Sub = clip(firstPlain(b.loose().Ask), 110)
 	case b.focus == nil || b.focus.leaf == nil:
 		v.Icon = icons.Running
 		n.Name = "Starting"
@@ -779,7 +783,11 @@ func (b *builder) summary() *Summary {
 		s.Lines = append(s.Lines, fmt.Sprintf("Exit %d.", *exit))
 	}
 	for _, name := range sortedKeys(b.run.Outputs) {
-		s.Outputs = append(s.Outputs, Output{Name: name, Value: clip(textOf(b.run.Outputs[name]), 160)})
+		out := Output{Name: name, Value: textOf(b.run.Outputs[name])}
+		if out.Prose = prose(out.Value); !out.Prose {
+			out.Value = clip(out.Value, 160)
+		}
+		s.Outputs = append(s.Outputs, out)
 	}
 	return s
 }
@@ -801,9 +809,10 @@ func (b *builder) title(v View) string {
 	return name
 }
 
-// firstClause is the first clause of a description, which a line holds.
+// firstClause is the first clause of a description, which a line holds,
+// as plain text.
 func firstClause(s string) string {
-	s = strings.TrimSpace(strings.SplitN(s, "\n", 2)[0])
+	s = firstPlain(s)
 	if i := strings.Index(s, ". "); i >= 0 {
 		s = s[:i+1]
 	}
