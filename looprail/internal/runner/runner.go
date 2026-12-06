@@ -182,25 +182,15 @@ func (f Folder) Stopped(ctx context.Context) bool {
 }
 
 // ResumeCommand is the command that continues the run: runs resume when its
-// folder is under the runs folder LOOPRAIL_RUN_DIR names or, with that unset,
-// under a project's .looprail/runs, else run --continue with the folder, the
-// looprail file and the inputs.
+// folder is in the runs folder, rundir.SharedRunsDir, else run --continue with
+// the folder, the looprail file and the inputs.
 func ResumeCommand(r Folder) string {
 	dir, err := filepath.Abs(r.Dir)
 	if err != nil {
 		dir = r.Dir
 	}
-	runs := filepath.Dir(dir)
-	if shared := rundir.SharedRunsDir(); shared != "" {
-		if runs == shared {
-			return "looprail runs resume " + filepath.Base(dir)
-		}
-	} else if filepath.Base(runs) == "runs" && rundir.IsBase(filepath.Base(filepath.Dir(runs))) {
-		project := filepath.Dir(filepath.Dir(runs))
-		if wd, err := os.Getwd(); err == nil && wd == project {
-			return "looprail runs resume " + filepath.Base(dir)
-		}
-		return "looprail runs resume --dir " + ShellQuote(project) + " " + filepath.Base(dir)
+	if filepath.Dir(dir) == rundir.SharedRunsDir() {
+		return "looprail runs resume " + filepath.Base(dir)
 	}
 	inputs, _ := json.Marshal(r.Static)
 	return "looprail run --continue --dir " + ShellQuote(dir) + " " + ShellQuote(r.Path) + " " + ShellQuote(string(inputs))

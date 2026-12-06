@@ -166,7 +166,7 @@ agent = {
 [agents.coder]
 lifetime = "step"
 [[agents.coder.llm]]
-provider = "pi"
+provider = "goose"
 auth_env = "OPENROUTER_API_KEY"
 ```
 
@@ -201,7 +201,7 @@ model = "opus"
 Do it.
 ```
 
-<a id="llm-provider"></a>**`llm-provider`**: An llm row's `provider` is not an ACP harness (`claude`, `codex`, `grok`, `pi` or `goose`) or an extra harness of the file, and the row has no `command`. This file, with the files below, fails with `agents.coder.llm[0].provider: "acme" is not a provider; use one of claude, codex, grok, goose, pi, a [harnesses.<name>] of the file, or set command`:
+<a id="llm-provider"></a>**`llm-provider`**: An llm row's `provider` is not a built-in ACP harness, such as `claude`, `codex`, `grok` or `goose`, or an extra harness of the file, and the row has no `command`. This file, with the files below, fails with `agents.coder.llm[0].provider: "acme" is not a provider; use one of claude, codex, grok, goose, a [harnesses.<name>] of the file, or set command`:
 
 ```toml
 [metadata]
@@ -226,7 +226,7 @@ provider = "acme"
 Do it.
 ```
 
-<a id="llm-provider-removed"></a>**`llm-provider-removed`**: An llm row names `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` or `goinfer`, which are no longer providers, with no `command` and no `[harnesses]` table of that name. This file, with the files below, fails with `agents.coder.llm[0].provider: "ollama" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use pi or goose, a [harnesses.<name>] of the file, or set command`:
+<a id="llm-provider-removed"></a>**`llm-provider-removed`**: An llm row names `ollama`, `openai`, `openrouter`, `openai-compatible`, `commandcode` or `goinfer`, which are no longer providers, with no `command` and no `[harnesses]` table of that name. This file, with the files below, fails with `agents.coder.llm[0].provider: "ollama" is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use goose, a [harnesses.<name>] of the file, or set command`:
 
 ```toml
 [metadata]

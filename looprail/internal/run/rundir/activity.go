@@ -168,15 +168,12 @@ func failureOf(dir string, d logs.QuestionData) *engine.Failure {
 	return &f
 }
 
-// dirName is the folder under a project or home that holds looprail's runs
-// and slots.
+// dirName is the folder under a home that holds looprail's slots. The runs
+// are in SharedRunsDir.
 const dirName = ".looprail"
 
 // Base is project's looprail folder.
 func Base(project string) string { return filepath.Join(project, dirName) }
-
-// IsBase says whether name is the name of the folder Base returns.
-func IsBase(name string) bool { return name == dirName }
 
 // SlotsDir is where every run of one home shares the kind limits: see
 // engine.KindSlots.
@@ -192,14 +189,9 @@ const RunDirEnv = "LOOPRAIL_RUN_DIR"
 // to the working directory like any RunDirEnv value.
 const DefaultRunDir = ".tmp/agents/looprail/runs"
 
-// RunsDir is the folder that holds a project's run folders: the one
-// RunDirEnv names, else the runs folder under the project.
-func RunsDir(project string) string {
-	if shared := SharedRunsDir(); shared != "" {
-		return shared
-	}
-	return filepath.Join(Base(project), "runs")
-}
+// RunsDir is the folder that holds a project's run folders. It is
+// SharedRunsDir for every project, so the project picks none.
+func RunsDir(_ string) string { return SharedRunsDir() }
 
 // SharedRunsDir is the absolute folder RunDirEnv names, else the config
 // file's run.dir, resolved against the working directory, or DefaultRunDir

@@ -87,7 +87,7 @@ An event: looprail writes it to stdout.
   "event": "question",
   "failure": {
     "error": "run[0] (sh ci.sh) exited 1",
-    "log": "/w/.looprail/runs/x/logs/0001/ci~1",
+    "log": "/w/.tmp/agents/looprail/runs/x/logs/0001/ci~1",
     "output": "FAIL TestLogin",
     "reply": "The login fixture is missing from testdata.",
     "summary": "TestLogin fails"

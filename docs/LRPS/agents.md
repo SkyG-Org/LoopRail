@@ -78,7 +78,7 @@ Written as `[[agents.<name>.llm]]`.
 
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
-| `provider` | string |  | [0.1.0](proposals/0016.md) | Who runs the model: a built-in ACP harness (`claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`)) or a `[harnesses.<name>]` of the file. With `command`, any name is a label. See [Removed providers](providers.md#removed-providers). |
+| `provider` | string |  | [0.1.0](proposals/0016.md) | Who runs the model: a built-in ACP harness (such as `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`)) or a `[harnesses.<name>]` of the file. With `command`, any name is a label. See [Removed providers](providers.md#removed-providers). |
 | `model` | string |  | [0.1.0](proposals/0016.md) | The model, as the harness names it. A claude-agent-acp row takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id of the family `opus`, `sonnet` or `haiku`, such as `claude-opus-5-5`, which pins it. See [LLM rows](#llm-rows). |
 | `command` | list of strings |  | [0.1.0](proposals/0016.md) | The ACP harness and its arguments, in place of the provider's own. Must not be empty. Each entry: must not be empty. |
 | `config` | table of `<option>` to any value |  | [0.1.0](proposals/0016.md) | Options of the session, such as `effort = "high"`, applied when it starts. A harness that does not offer one fails the session, naming it. Each value is a string, a number, or true or false. |

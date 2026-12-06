@@ -35,7 +35,7 @@ An event: looprail writes it to stdout.
 {
   "checkpoint": "checkpoint.json",
   "controls": true,
-  "dir": "/work/.looprail/runs/change-ab12cd34",
+  "dir": "/work/.tmp/agents/looprail/runs/change-ab12cd34",
   "event": "run",
   "inputs": {
     "": {

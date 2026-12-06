@@ -32,7 +32,7 @@ type runInfo struct {
 	Checkpoint string         `json:"checkpoint_saved,omitempty"`
 }
 
-// listRuns reads the run folders under project/.looprail/runs, newest first.
+// listRuns reads the run folders under rundir.RunsDir, newest first.
 func listRuns(project string) ([]runInfo, error) {
 	root := rundir.RunsDir(project)
 	entries, err := os.ReadDir(root)
@@ -79,7 +79,7 @@ func runsCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		return resumeCmd(ctx, args[1:], stdin, stdout, stderr)
 	}
 	fs := newFlags("runs", stderr)
-	dir := fs.String("dir", ".", "`path` the project, whose .looprail/runs holds the runs")
+	dir := fs.String("dir", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	asJSON := fs.Bool("json", false, "print the runs as JSON")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
@@ -227,7 +227,7 @@ func resumeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 // resumeWith is resumeCmd, which hands the run command it builds to start.
 func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, start func(context.Context, []string, io.Reader, io.Writer, io.Writer) int) int {
 	fs := newFlags("runs resume", stderr)
-	dir := fs.String("dir", ".", "`path` the project, whose .looprail/runs holds the runs")
+	dir := fs.String("dir", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
 	web := fs.Bool("web", false, "follow and answer the run in the browser, as run --web does")
 	web2 := fs.Bool("web2", false, "follow and answer the run in the browser on the new, simpler page (a preview), as run --web2 does")
 	addr := fs.String("addr", "", "with --web or --web2, the loopback `address` or port to serve on, as run --addr says")
