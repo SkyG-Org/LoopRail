@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 const (
@@ -264,7 +266,7 @@ func TestAHangingServerNeverBlocksStart(t *testing.T) {
 		t.Fatalf("start and notice took %s, wrote %q", took, out.String())
 	}
 	c.wg.Wait()
-	if e := readCache(dir); e.OK || e.Checked.IsZero() {
+	if e := readCache(dir); e.OK || e.Asking || e.Checked.IsZero() {
 		t.Errorf("a timeout is not cached as a failure: %+v", e)
 	}
 	if _, err := c.check(context.Background()); err == nil {
@@ -272,14 +274,18 @@ func TestAHangingServerNeverBlocksStart(t *testing.T) {
 	}
 }
 
-// A quick command such as install can exit while its check still waits;
-// the next run within the hour must not ask again.
-func TestACheckCutShortCountsAsAFailure(t *testing.T) {
+// A quick command such as install can exit while its check still waits.
+// The runs within the next minute leave that check alone, and a run after
+// it asks again, so someone who only runs quick commands gets an answer.
+func TestACheckCutShortIsAskedAgainAMinuteLater(t *testing.T) {
 	release := make(chan struct{})
+	var answer atomic.Bool
 	gh := newFakeGitHub(t, func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-release:
-		case <-r.Context().Done():
+		if !answer.Load() {
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
 		}
 		redirectTo(latestTag)(w, r)
 	})
@@ -290,18 +296,31 @@ func TestACheckCutShortCountsAsAFailure(t *testing.T) {
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	first.now = func() time.Time { return now }
 	first.start()
-	if e := readCache(dir); e.OK || !e.Checked.Equal(now) {
-		t.Fatalf("no failure recorded before the answer: %+v", e)
+	if e := readCache(dir); !e.Asking || e.OK || !e.Checked.Equal(now) {
+		t.Fatalf("the check is not recorded as asking: %+v", e)
 	}
 
-	// The next process, with the first one's request still unanswered.
-	next := newClient(http.DefaultTransport)
-	next.home, next.version = first.home, oldBuild
-	next.now = func() time.Time { return now.Add(30 * time.Minute) }
-	next.start()
-	next.wg.Wait()
-	if n := gh.requests.Load(); n > 1 {
-		t.Fatalf("the next run asked again within the hour: %d requests", n)
+	// The next processes, with the first one's request still unanswered as
+	// if its process had exited.
+	next := func(after time.Duration) {
+		c := newClient(http.DefaultTransport)
+		c.home, c.version = first.home, oldBuild
+		c.now = func() time.Time { return now.Add(after) }
+		c.start()
+		c.wg.Wait()
+	}
+	waitfor.WaitFor(t, "the first check's request", func() bool { return gh.requests.Load() == 1 })
+	next(30 * time.Second)
+	if n := gh.requests.Load(); n != 1 {
+		t.Fatalf("a run within the minute asked again: %d requests", n)
+	}
+	answer.Store(true)
+	next(2 * time.Minute)
+	if n := gh.requests.Load(); n != 2 {
+		t.Fatalf("a run after the minute did not ask again: %d requests", n)
+	}
+	if e := readCache(dir); e.Asking || !e.OK || e.Latest != "2026.12.3" {
+		t.Fatalf("the second check's answer is not cached: %+v", e)
 	}
 }
 

@@ -2,9 +2,10 @@ package telemetry
 
 import (
 	"io"
-	"os"
 	"testing"
 	"time"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 )
 
 // NoticeText is the first-run notice. install prints it every time.
@@ -35,20 +36,6 @@ func (c *client) notice(w io.Writer) {
 	_, _ = io.WriteString(w, NoticeText())
 }
 
-func isTerminal(w io.Writer) bool {
-	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	fi, err := f.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	// /dev/null is a character device too, and the notice must reach a person.
-	null, err := os.Stat(os.DevNull)
-	return err != nil || !os.SameFile(fi, null)
-}
-
 // WaitForTest waits for the background sends started so far. Only tests
 // call it: the process itself never waits for the sender.
 func WaitForTest() {
@@ -63,7 +50,7 @@ func WaitForTest() {
 func ResetForTest() {
 	if testing.Testing() {
 		std.reset()
-		std.setTerminal(isTerminal)
+		std.setTerminal(feature.Terminal)
 		std.setTimeout(sendTimeout)
 	}
 }

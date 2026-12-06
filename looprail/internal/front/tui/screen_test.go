@@ -314,3 +314,20 @@ func TestATailOfALogThatIsGoneSaysSo(t *testing.T) {
 		t.Errorf("a tail of nothing: %v, %q", tail.Err, tail.View(80, 2))
 	}
 }
+
+// "update available" makes the version long; a narrow screen drops it and
+// keeps the title and the looprail's name whole.
+func TestANarrowHeaderKeepsItsLeftSide(t *testing.T) {
+	st := &State{Run: runmodel.New(), Version: "2026.12.2+e67c989 · update available"}
+	st.Run.Title = "Fix the flaky test"
+	st.Run.Design = &events.Design{Looprail: "code"}
+	const left = "Fix the flaky test · code"
+	if got := escapes.ReplaceAllString(header(st, 120), ""); !strings.HasPrefix(got, left) || !strings.HasSuffix(got, "update available") {
+		t.Errorf("a wide header: %q", got)
+	}
+	for _, width := range []int{10, 40, 60} {
+		if got := escapes.ReplaceAllString(header(st, width), ""); got != left {
+			t.Errorf("at width %d the header is %q, want %q", width, got, left)
+		}
+	}
+}

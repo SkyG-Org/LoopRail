@@ -85,14 +85,14 @@ type Options struct {
 	// TelemetryEvery is how often a session records its counts for
 	// telemetry while it runs; ten minutes when zero.
 	TelemetryEvery time.Duration
-	// onTelemetryTick, when set, is called after each interval's record,
-	// so a test can wait for intervals to pass instead of sleeping.
 	// UpdateNotice is the line that says a newer looprail is out, or that
 	// the install is outdated or was updated, empty when there is nothing
-	// to say; refresh asks it to check again in the background when
-	// its cache is stale. The first start or status answer of a session that
-	// gets a line shows it to the user. Nil shows none.
-	UpdateNotice    func(refresh bool) string
+	// to say. Every start and status answer calls it, and it checks again
+	// in the background when its cache is stale. The first answer of a
+	// session that gets a line shows it to the user. Nil shows none.
+	UpdateNotice func() string
+	// onTelemetryTick, when set, is called after each interval's record,
+	// so a test can wait for intervals to pass instead of sleeping.
 	onTelemetryTick func()
 }
 
@@ -274,7 +274,7 @@ func (h *handlers) start(ctx context.Context, req *mcp.CallToolRequest, in start
 		}
 	}
 	out := runStatus(st, view{detail: detail})
-	h.showUpdate(out, true)
+	h.showUpdate(out)
 	// The hint goes before the trailer, which stays the answer's last block.
 	return out.result(startHint), out, nil
 }
@@ -352,7 +352,7 @@ func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in stat
 	}
 	if in.RunID != "" && len(all) == 1 {
 		out := runStatus(all[0], view{detail: detail, step: in.Step})
-		h.showUpdate(out, false)
+		h.showUpdate(out)
 		return out.result(""), out, nil
 	}
 	if len(all) == 0 {
@@ -371,7 +371,7 @@ func (h *handlers) status(ctx context.Context, req *mcp.CallToolRequest, in stat
 		detail = DetailBrief
 	}
 	out := listStatus(kept, detail, more)
-	h.showUpdate(out, false)
+	h.showUpdate(out)
 	return out.result(""), out, nil
 }
 
@@ -397,7 +397,7 @@ func (h *handlers) since(ctx context.Context, req *mcp.CallToolRequest, in statu
 		v = view{expired: &cursor, step: in.Step}
 	}
 	out := runStatus(st, v)
-	h.showUpdate(out, false)
+	h.showUpdate(out)
 	return out.result(""), out, nil
 }
 

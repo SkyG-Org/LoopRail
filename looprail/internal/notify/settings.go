@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/feature"
 )
 
 // EnvNotify is the environment variable that sets the events a run
@@ -141,7 +143,7 @@ func resolve(f Flags, env []string, file File) (Resolved, error) {
 	}
 	if v, ok := lookupIn(env, EnvNotify); ok && strings.TrimSpace(v) != "" {
 		r.Switch = SwitchEnv
-		if envOff(v) {
+		if feature.EnvOff(v) {
 			return r, nil
 		}
 		events, err := ParseList(v)
@@ -186,14 +188,6 @@ func resolveCommand(f Flags, env []string, file File) (string, Switch) {
 		return file.Command, SwitchConfig
 	}
 	return "", ""
-}
-
-func envOff(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "off", "0", "false":
-		return true
-	}
-	return false
 }
 
 // lookupIn is key's value in env, as os.LookupEnv gives it; a key given

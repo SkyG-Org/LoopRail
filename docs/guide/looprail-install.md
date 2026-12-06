@@ -53,11 +53,11 @@ The other commands only read what an earlier check found, so the first run after
 
 How the check asks:
 
-- `run` at a terminal or with `--web`, `doctor`, `install` and `mcp` start it, and `start_looprail` again once the answer is stale. `hook`, `statusline`, `run --std`, the tool servers and the runner never do.
+- `run` at a terminal or with `--web`, `doctor`, `install` and `mcp` start it, and every `start_looprail` and `get_looprail_status` answer again once the answer is stale. `hook`, `statusline`, `run --std`, the tool servers and the runner never do.
 - It sends one GET to `https://github.com/SkyG-Org/LoopRail/releases/latest` and reads the tag the redirect names. It sends a generic User-Agent and nothing else: no install ID, version or path.
 - It waits 2 seconds at most and in the background. It never slows a command, changes its exit code or prints its failures.
-- The answer is kept in `~/.looprail/update/latest.json` for a day, or an hour after a failure. A file it cannot read counts as no answer, and with a home it cannot write to it asks nothing.
-- A quick command such as `install` can end before the answer comes. That counts as a failure, so it asks at most once an hour; a longer command, such as `run`, `mcp` or `version --check`, brings the answer.
+- The answer is kept in `~/.looprail/update/latest.json` for a day, or an hour after a failure or a timeout. A file it cannot read counts as no answer, and with a home it cannot write to it asks nothing.
+- A quick command such as `install` can end before the answer comes. That is no failure: the next command a minute or more later asks again, so the answer still comes to someone who runs only quick commands.
 - `LOOPRAIL_UPDATE_CHECK=off` (or `0` or `false`), `DO_NOT_TRACK=1` (or `true`) or `update.check = false` in your [config file](configuration.md) turns the background check off, and so do a build that is not a release and no home folder. `LOOPRAIL_UPDATE_CHECK=on` outranks the file, and `DO_NOT_TRACK` outranks both. `version --check` still asks.
 - `LOOPRAIL_UPDATE_URL` replaces the address it asks.
 
