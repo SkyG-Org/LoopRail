@@ -154,6 +154,36 @@ func TestPassingValues(t *testing.T) {
 	}
 }
 
+// A pattern is compiled once and kept, so each check after the first reads
+// the kept one: the results must not change.
+func TestPatternsCheckedAgain(t *testing.T) {
+	tests := []struct {
+		name   string
+		schema M
+		value  string
+		want   string
+	}{
+		{"pattern over strings passes", M{"items": M{"pattern": "^[a-z]+$"}}, `["a","bc","def"]`, ""},
+		{"pattern over strings fails", M{"items": M{"pattern": "^[a-z]+$"}}, `["a","bc","D1"]`, `[2]: "D1" does not match pattern "^[a-z]+$"`},
+		{"patternProperties passes", M{"patternProperties": M{"^n_": M{"type": "integer"}}}, `{"n_a":1,"n_b":2,"s":"x"}`, ""},
+		{"patternProperties fails", M{"patternProperties": M{"^n_": M{"type": "integer"}}}, `{"n_a":1,"n_b":"x"}`, `n_b: "x" is not a whole number`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := parse(t, tt.schema)
+			for range 2 {
+				got := ""
+				if _, err := s.Check(decode(t, tt.value)); err != nil {
+					got = err.Error()
+				}
+				if got != tt.want {
+					t.Fatalf("got %q, want %q", got, tt.want)
+				}
+			}
+		})
+	}
+}
+
 func TestUnevaluatedFails(t *testing.T) {
 	_, err := parse(t, M{"prefixItems": L{M{}}, "unevaluatedItems": false}).Check(L{int64(1), int64(2)})
 	if want := "has item 1, which the schema does not allow"; err == nil || err.Error() != want {
