@@ -152,6 +152,7 @@ func pageFiles(tools []mcpserver.Tool, proto []events.Message, cmds []cli.Comman
 		"cli/README.md":       {Home: "cli", Prefix: "cli-"},
 		"nix-shell.md":        {Home: "nix-shell", Prefix: "nix-shell-"},
 		"looprail-page.md":    {Home: "looprail-page", Prefix: "looprail-page-"},
+		"state-view.md":       {Home: "state-view", Prefix: "state-view-"},
 		"operator.md":         {Home: "what-the-operator-is"},
 		"run-folder.md":       {Home: "the-runs-folder"},
 		"looprail-install.md": {Home: "install", Prefix: "install-"},
@@ -202,6 +203,7 @@ var wholeFiles = []struct{ path, id, title string }{
 	{"../docs/guide/examples.md", "examples", "Worked examples"},
 	{"../docs/guide/nix-shell.md", "nix-shell", "The Nix dev shell"},
 	{"../docs/guide/looprail-page.md", "looprail-page", "The looprail page"},
+	{"../docs/guide/state-view.md", "state-view", "The State view"},
 }
 
 // usageGroups places the sections of usageFiles and wholeFiles in the page's
@@ -211,7 +213,7 @@ var wholeFiles = []struct{ path, id, title string }{
 var usageGroups = []lrinfo.Nav{
 	{Label: "Overview", Sub: []lrinfo.Nav{{ID: "summary"}, {ID: "quickstart"}, {ID: "how-a-looprail-runs"}, {ID: "glossary"}, {ID: "install"}, {ID: "agent-setup"}}},
 	{Label: "Running a looprail", Sub: []lrinfo.Nav{
-		{ID: "ways-to-run-one"}, {ID: "updating-an-older-file"}, {ID: "confirming-a-new-run"}, {ID: "run-from-list"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "looprail-page"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"}, {ID: "desktop-notifications"},
+		{ID: "ways-to-run-one"}, {ID: "updating-an-older-file"}, {ID: "confirming-a-new-run"}, {ID: "run-from-list"}, {ID: "in-a-terminal"}, {ID: "in-a-browser"}, {ID: "looprail-page"}, {ID: "state-view"}, {ID: "leaving-a-run"}, {ID: "from-an-agent"}, {ID: "desktop-notifications"},
 		{ID: "nix-shell"}, {ID: "running-unattended"}, {ID: "answering-from-another-terminal"}, {ID: "limits-across-runs"}, {ID: "agent-steps-during-a-run"}, {ID: "agent-questions"}, {ID: "notifications"},
 	}},
 	{Label: "The --web server", Sub: []lrinfo.Nav{{ID: "routes"}, {ID: "before-the-file-loads"}, {ID: "the-operators-replies-and-content"}}},
