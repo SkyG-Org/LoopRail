@@ -199,11 +199,13 @@ type QuestionData struct {
 	// operator_queue or operator_command.
 	About string `json:"about,omitempty"`
 
-	// Source is agent for a question a step's agent asked, and Kind,
-	// Options, Schema, Default and Attachments the shape of the answer it
-	// wants and the files it shows. Proposal is the answer the run's
-	// operator proposed.
+	// Source is agent for a question a step's agent asked, Prompt the
+	// agent's own prompt, without the answer instructions and options the
+	// record's text adds, and Kind, Options, Schema, Default and
+	// Attachments the shape of the answer it wants and the files it shows.
+	// Proposal is the answer the run's operator proposed.
 	Source      string               `json:"source,omitempty"`
+	Prompt      string               `json:"prompt,omitempty"`
 	Kind        string               `json:"kind,omitempty"`
 	Options     []QuestionOption     `json:"options,omitempty"`
 	Schema      json.RawMessage      `json:"schema,omitempty"`
