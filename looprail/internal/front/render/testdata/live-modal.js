@@ -5,10 +5,11 @@
 // once Esc or the scrim closes it; one modal is open at a time; its size,
 // its foot in view and its body that scrolls; busy; the toast; the queue,
 // in arrival order, once a modal of the shell or a dialog that is not the
-// shell's closes; the free callback, never in the middle of an open, and
-// unsubscribed; and, while a modal of the shell is open, the trail's keys
-// and Esc on a trace of the state stand down and a failure that arrives
-// does not open over it.
+// shell's closes; the free callback, once such a dialog closes, never in
+// the middle of an open, and unsubscribed; an onOpen that throws, which
+// leaves nothing open; and, while a modal of the shell is open, the
+// trail's keys and Esc on a trace of the state stand down and a failure
+// that arrives does not open over it.
 document.addEventListener('DOMContentLoaded', async function () {
  const M = looprail.modal, S = looprail.state, P = looprail.panel, run = window.testStateRun;
  const visible = e => !!e && e.getClientRects().length > 0;
@@ -137,15 +138,27 @@ document.addEventListener('DOMContentLoaded', async function () {
  b.close();
  check(M.openName() === '' && order.join() === 'first,second', 'the queue ran what was taken out: ' + order);
 
- // A dialog that is not the shell's: the brief sheet.
- const brief = $('.rl-ov');
+ // A dialog that is not the shell's: the brief sheet. Once it closes, the
+ // queue opens what waits; with nothing waiting, the free callback runs
+ // once.
+ const brief = $('.rl-ov'), freed = [];
+ const offFreed = M.onFree(() => freed.push(M.openName()));
  brief.hidden = false;
  check(visible($('[aria-modal="true"]', brief)) && M.other() && M.busy() && M.openName() === '', 'the brief sheet does not count as a dialog');
  M.queue.add('after-brief', () => a.open(opener));
  check(!a.isOpen(), 'the queue opened over the brief sheet');
  brief.hidden = true;
  await until(() => a.isOpen(), 'the queued modal once the brief sheet closed');
+ check(freed.length === 0, 'the free callback ran though the queue opened a modal: ' + freed.length);
  a.close();
+ check(freed.length === 1, 'the free callback did not run once the queued modal closed: ' + freed.length);
+ brief.hidden = false;
+ // The shell's observer hears it open in a microtask.
+ await null;
+ brief.hidden = true;
+ await until(() => freed.length > 1, 'the free callback once the brief sheet closed');
+ check(freed.length === 2 && freed[1] === '', 'the free callback ran ' + (freed.length - 1) + ' times once the brief sheet closed');
+ offFreed();
 
  // The free callback runs once an open or a close finished, never in its
  // middle, even when an onOpen closes the modal; and it unsubscribes.
@@ -163,6 +176,32 @@ document.addEventListener('DOMContentLoaded', async function () {
  a.open(opener);
  a.close();
  check(heard.join() === 'free,free', 'the free callback ran once unsubscribed');
+
+ // An onOpen that throws, with the modal open or after it closed it,
+ // leaves nothing open: open answers false, onClose hears nothing it did
+ // not call, the page is free and focus back, another modal opens, and
+ // the error is thrown once open returned. What open puts off is kept,
+ // and run here, so the page hears no uncaught error.
+ const thrown = [], deferred = [], timeout = window.setTimeout;
+ const opens = from => {
+  window.setTimeout = /** @type {any} */ (fn => { deferred.push(fn); return 0; });
+  try { return boom.open(from); } finally { window.setTimeout = timeout; }
+ };
+ const boomClosed = [];
+ let closeFirst = false;
+ const boom = M.make({ el: 'demo-boom', close: '.x', onClose: why => boomClosed.push(why), onOpen: () => { if (closeFirst) boom.close(); throw Error('demo-throw'); } });
+ boom.head.innerHTML = '<button type="button" class="x">Close</button>';
+ for (const [how, closes] of [['open', ''], ['closed', 'call']]) {
+  closeFirst = how === 'closed';
+  opener.focus();
+  check(opens(opener) === false,'open answered true when onOpen threw with the modal ' + how);
+  check(M.open() === null && !boom.isOpen() && boom.ov.hidden && behind.every(e => !e.inert) && !document.body.classList.contains('lm-open'), 'an onOpen that threw with the modal ' + how + ' left it open, or the page inert');
+  check(boomClosed.join() === closes && document.activeElement === opener, 'an onOpen that threw with the modal ' + how + ' called onClose ' + boomClosed + ', or left focus off the opener');
+  check(a.open(opener) && M.openName() === 'demo-a', 'no modal opened after an onOpen threw with the modal ' + how);
+  a.close();
+ }
+ deferred.splice(0).forEach(fn => { try { fn(); } catch (e) { thrown.push(e.message); } });
+ check(thrown.join() === 'demo-throw,demo-throw', 'open did not throw the errors of onOpen later: ' + thrown);
 
  // With a modal of the shell open, the trail's keys stand down.
  // The trail takes its keys once it drew its search box.

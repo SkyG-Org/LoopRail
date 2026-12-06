@@ -30,8 +30,8 @@
 // shows none of it. A page looprail render wrote shows the same for a
 // looprail that keeps state, as for a run that changed none of it: no
 // write chip and no pip. live-state.js is carried after this script, so
-// looprail.state is read inside the functions, never as the script loads,
-// and so is looprail.modal.
+// looprail.state and looprail.modal are read at ready time or later,
+// never as this script loads.
 namespace looprail.stateLine {
   looprail.kit.ready(() => {
     const L = looprail.state.source();
