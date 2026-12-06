@@ -266,6 +266,20 @@ namespace looprail.stateView {
     return t;
   }
 
+  // looprailIcon is the looprail kind's line icon, the same markup as the
+  // kit's icon('looprail'), built with DOM calls.
+  function looprailIcon(): SVGSVGElement {
+    const svg = document.createElementNS(NS, 'svg');
+    const use = document.createElementNS(NS, 'use');
+    svg.setAttribute('class', 'ic');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    use.setAttribute('href', '#icon-looprail');
+    svg.append(use);
+    return svg;
+  }
+
   // spark is the step line of a number's values, oldest first.
   function spark(nums: number[]): SVGSVGElement | null {
     if (nums.length < 2) return null;
@@ -637,7 +651,7 @@ namespace looprail.stateView {
         if (on) b.setAttribute('aria-current', 'true');
         const nm = el('span', 'stv-line-n');
         const ic = el('span', 'stv-ic k-looprail');
-        ic.innerHTML = K.icon('looprail');
+        ic.append(looprailIcon());
         ic.setAttribute('aria-hidden', 'true');
         nm.append(ic, el('span', '', n.name));
         const says = [base(n.file), plural(g.changes, 'change')];
