@@ -15,7 +15,8 @@
 // part again when sig changed. What a run saw and the records of its
 // changes are read once and kept, the changes again when the run's state
 // view changed. A change a truncated history does not know a value of
-// says unknown, but for what the run saw at its start. It reads
+// says unknown, but for what the run saw at its start and the value after
+// the run's own change of the entry just before it, when known. It reads
 // looprail.state, and the helpers it shares, only when it draws, as
 // live-state.js comes after it.
 namespace looprail.stateIO {
@@ -69,7 +70,7 @@ namespace looprail.stateIO {
     return looprail.state;
   }
   function time(t: string | null | undefined): number {
-    return t ? new Date(t).getTime() : NaN;
+    return H().time(t);
   }
   function file(path: string | null | undefined): string {
     return String(path || '').split('/').pop() || '';
@@ -211,15 +212,21 @@ namespace looprail.stateIO {
     return out.sort((a, b) => time(a.c.at) - time(b.c.at));
   }
 
+  // ended is the value after the change c from before, which is unknown
+  // unless knew: known when the history knows it, or when an append adds
+  // to a known before.
+  function ended(c: looprail.state.Change, before: unknown, knew: boolean): { known: boolean; end: unknown } {
+    const known = c.known || (knew && c.op === 'append');
+    return { known, end: c.known ? c.after : known ? (Array.isArray(before) ? before : []).concat(c.value || []) : null };
+  }
+
   // diff is the change c from before, which is unknown unless knew, to its
-  // value after: known when the history knows it, or when an append adds
-  // to a known before. An append whose after is unknown shows the items it
-  // added.
+  // value after, as ended says. An append whose after is unknown shows the
+  // items it added.
   function diff(S: State, c: looprail.state.Change, before: unknown, knew: boolean, decl: LooprailDesignState | null): HTMLElement {
     const d = H().el('span', 'lio-st-diff');
     const arrow = H().el('span', 'lio-st-arrow');
-    const known = c.known || (knew && c.op === 'append');
-    const end: unknown = c.known ? c.after : known ? (Array.isArray(before) ? before : []).concat(c.value || []) : null;
+    const { known, end } = ended(c, before, knew);
     arrow.append(H().el('span', 'lio-st-was', knew ? S.words(before, decl) : 'unknown'), ' → ', H().el('span', 'lio-st-now', known ? S.words(end, decl) : 'unknown'));
     d.append(arrow);
     if (!knew || !known) {
@@ -240,6 +247,14 @@ namespace looprail.stateIO {
       });
     }
     return d;
+  }
+
+  // prior is the id of the change of the entry just before c in its
+  // history in hs, '' for none.
+  function prior(hs: Told[], entry: string, c: looprail.state.Change): string {
+    const h = hs.filter((t) => t.entry === entry)[0];
+    const i = h ? h.changes.indexOf(c) : -1;
+    return i > 0 ? h.changes[i - 1].id : '';
   }
 
   // histories read the history of each of entries of the run key, each
@@ -279,17 +294,29 @@ namespace looprail.stateIO {
       }
       const ul = H().el('ul', 'lio-st-chg');
       const first: Record<string, boolean> = {};
+      // last is the latest change of each entry drawn, with its value after
+      // when it is known.
+      const last: Record<string, { id: string; end: unknown }> = {};
       did.forEach((x) => {
         const n = x.entry;
         const c = x.c;
         let before = c.before;
         let knew = c.knew;
-        // The first change of an entry starts from what the run saw.
+        const had = last[n];
+        // The first change of an entry starts from what the run saw, and
+        // one the history knows no value before from the value after the
+        // change drawn last, when that is the one just before it.
         if (!first[n] && state && Object.prototype.hasOwnProperty.call(state, n)) {
           before = state[n];
           knew = true;
+        } else if (!knew && had && prior(hs, n, c) === had.id) {
+          before = had.end;
+          knew = true;
         }
         first[n] = true;
+        const after = ended(c, before, knew);
+        if (after.known) last[n] = { id: c.id, end: after.end };
+        else delete last[n];
         const li = H().el('li');
         li.dataset.entry = n;
         li.append(H().el('span', 'lio-st-op lio-st-op-' + (c.op === 'append' ? 'append' : 'set'), c.op), H().code(n), diff(S, c, before, knew, S.entry(at, n)));

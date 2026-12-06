@@ -7,7 +7,10 @@
 // there, and the step line of merged skips what it does not know. An entry
 // the view does not count is cut off too, by a count it cannot say. A change
 // that comes while the history is open reads only the records newer than
-// those it holds, with after, never all of them again.
+// those it holds, with after, never all of them again. In and out of plan
+// carries what it knows of open_tickets from one change to the next. The
+// count of missing changes holds when the records run ahead of the view or
+// catch up with it, and is unknown while they lag it.
 // json is a value of the run's state as these checks read it, which
 // live-state.js holds as unknown: JSON of any shape, so it stays any.
 /** @type {(v: unknown) => any} */
@@ -40,15 +43,20 @@ document.addEventListener('DOMContentLoaded', async function () {
  window.searchRecords = records;
 
  // view is the run's state view after merged changed m times and
- // open_tickets four times.
- const last = { step: 'merge', loop: 1, op: 'set', at: at(records.length) };
- const view = m => ({
+ // open_tickets four times, each entry's last change its newest record, or
+ // for merged the change last.
+ const lastOf = name => { const r = records.filter(x => !x.loop_path && x.data.name === name).pop(); return { step: r.step, loop: 1, op: r.data.op, at: r.at }; };
+ const view = (m, last = lastOf('merged')) => ({
   key: '', prefix: '', changes: m + 4,
   values: { phase: 'merge', merged: m, open_tickets: [T('415'), T('419'), T('412')], blocked: false, summary: '' },
-  entries: { merged: { changes: m, writers: ['merge'], last }, open_tickets: { changes: 4, writers: ['plan'], last: Object.assign({}, last, { step: 'plan', op: 'append' }) } },
-  units: []
+  entries: { merged: { changes: m, writers: ['merge'], last }, open_tickets: { changes: 4, writers: ['plan'], last: lastOf('open_tickets') } },
+  units: [{ step: 'plan', loop: 1, changes: { open_tickets: 4 } }, { step: 'merge', loop: 1, changes: { merged: m } }]
  });
- await send({ type: 'snapshot', run: { state: 'running', loop: 'ship-tickets' }, requests: [], steps: [], states: [view(5)] });
+ // plan, which made every change of open_tickets, saw it hold 412 at its
+ // start.
+ const plan = { name: 'plan', path: 'plan', kind: 'shell', status: 'passed', loops: 1, started: at(0), finished: at(records.length), start_state: 'steps/plan/1/state.json' };
+ window.testStates['steps/plan/1/state.json'] = { phase: 'plan', merged: 3, open_tickets: [T('412')], blocked: false, summary: '' };
+ await send({ type: 'snapshot', run: { state: 'running', loop: 'ship-tickets' }, requests: [], steps: [plan], states: [view(5)] });
 
  // The history knows how many changes it lacks, and no value before the
  // first set it read.
@@ -101,5 +109,36 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(made.length >= N && made.length <= 2 * N && made.every(p => p.has('after')), 'the ' + N + ' changes made ' + made.length + ' searches: ' + made.map(p => p.toString()).join(' | '));
  rows = $$('.stv-story tbody tr', row('merged').nextElementSibling);
  check(rows[0].textContent === '3 older changes not shown' && rows[rows.length - 1].cells[3].textContent === '9 → 10', 'after the changes merged shows ' + rows[0].textContent + ' and ' + rows[rows.length - 1].cells[3].textContent);
+
+ // In and out of plan starts open_tickets from what plan saw, and each
+ // later change from the value after the one before it, which its
+ // history does not know.
+ location.hash = '#overview~line';
+ await until(() => document.body.dataset.mode === 'line' && $('.railhost .line [data-io="io|plan"]'), 'the In and out button of plan');
+ click($('.railhost .line [data-io="io|plan"]'));
+ const did = () => $$('.lio-ov:not([hidden]) .lio-body .lio-st-chg > li');
+ await until(() => did().length === 3, 'the changes of plan');
+ const went = did().map(li => $('.lio-st-op', li).textContent + ' ' + $('.lio-st-was', li).textContent + '>' + $('.lio-st-now', li).textContent).join();
+ check(went === 'append 1 item>2 items,set 2 items>2 items,append 2 items>3 items', 'plan changed open_tickets ' + went);
+ looprail.io.close(false);
+
+ // The view and the records are read apart. The records of changes newer
+ // than the view's last change of an entry are not in its count.
+ record('', 'merge', 'set', 'merged', 11);
+ let m = await S.history('', 'merged');
+ check(m.missing === 3 && m.changes.length === 8 && m.changes[7].after === 11, 'with a record the view lacks merged says ' + JSON.stringify({ missing: m.missing, changes: m.changes.length }));
+ // A view ahead of the records reads the newer records again until they
+ // hold its last change.
+ await send({ type: 'state', state: view(12, { step: 'merge', loop: 1, op: 'set', at: at(records.length + 1) }) });
+ const n0 = searches.length;
+ const p = S.history('', 'merged');
+ await until(() => searches.length > n0, 'a read of merged');
+ record('', 'merge', 'set', 'merged', 12);
+ m = await p;
+ check(m.missing === 3 && m.changes.length === 9 && m.changes[8].after === 12, 'with the view ahead merged says ' + JSON.stringify({ missing: m.missing, changes: m.changes.length }));
+ // Records that never catch up leave the count unknown, not wrong.
+ await send({ type: 'state', state: view(13, { step: 'merge', loop: 1, op: 'set', at: at(records.length + 1) }) });
+ m = await S.history('', 'merged');
+ check(m.truncated && m.missing === null && m.start === null, 'with the records behind merged says ' + JSON.stringify({ truncated: m.truncated, missing: m.missing }));
  pass();
 });

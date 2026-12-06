@@ -88,10 +88,15 @@
 //                         stopped at PAGES and the run's view counts more
 //                         changes of the entry than were read, the
 //                         history is truncated, missing says how many
-//                         changes it lacks, and start is unknown. A first
-//                         read that stopped at PAGES is truncated too when
-//                         the view has no count of the entry's changes,
-//                         with missing null, as it may lack some. Each
+//                         changes it lacks, and start is unknown. The
+//                         count leaves out the records newer than the
+//                         view's last change of the entry, and while no
+//                         record read is of that change it reads the
+//                         newer records again, RETRIES times at most. A
+//                         first read that stopped at PAGES is truncated
+//                         too when the view has no count of the entry's
+//                         changes, or the records still lag it, with
+//                         missing null, as it may lack some. Each
 //                         change's before (knew) and after (known) are
 //                         unknown up to its first set, which carries the
 //                         whole value. It never throws.
@@ -149,6 +154,7 @@
 //                         is in.
 //   local(name)           The last segment of a name, as it is: a page
 //                         path's own step name.
+//   time(t)               The milliseconds of a timestamp, NaN for none.
 namespace looprail.state {
   // DesignStep is a step of the design as the State scripts read it: the
   // fields of the design event's step that a page looprail render wrote
@@ -324,6 +330,11 @@ namespace looprail.state {
   // most pages a history reads.
   const PAGE = 1000;
   const PAGES = 50;
+  // RETRIES is how many more times a history of a cut read reads the newer
+  // records while they lag the run's view, first after WAIT ms and twice as
+  // long each time after.
+  const RETRIES = 3;
+  const WAIT = 100;
   let trail: Trace | null = null;
   let wanted: Target | null = null;
   const hearers: ((view: LooprailStateView, fresh: boolean) => void)[] = [];
@@ -365,6 +376,9 @@ namespace looprail.state {
   export function local(name: string | null | undefined): string {
     const s = String(name || '');
     return s.slice(s.lastIndexOf('/') + 1);
+  }
+  export function time(t: string | null | undefined): number {
+    return t ? new Date(t).getTime() : NaN;
   }
 
   function design(): Design {
@@ -774,18 +788,61 @@ namespace looprail.state {
     return p.then((res) => ({ c: k, res: res }));
   }
 
+  // own are the records c holds of the entry name of the run key, oldest
+  // first.
+  function own(c: Kept, key: string, name: string): LooprailRecord[] {
+    return c.records.filter((r) => r.kind === 'state' && !!r.data && (r.data as StateRecord).name === name && recordKey(r) === (key || ''));
+  }
+
+  // counted is how many of mine, the records of an entry oldest first, the
+  // view counts, as last, the view's last change of the entry, says: those
+  // up to the record of last. A change's record is written after the
+  // change is told, so it is the first record of the entry no older than
+  // last, and the records after it are of changes the view has not counted
+  // yet. With none of mine that new, the records lag the view, and it is
+  // null, unless last is older than oldest, the oldest record read, and the
+  // view counts none of mine.
+  function counted(last: { at: string } | null | undefined, mine: LooprailRecord[], oldest: LooprailRecord | undefined): number | null {
+    const at = time(last && last.at);
+    if (isNaN(at)) return null;
+    let i = mine.length;
+    while (i > 0 && time(mine[i - 1].at) >= at) i--;
+    if (i < mine.length) return i + 1;
+    return !mine.length && oldest && at < time(oldest.at) ? 0 : null;
+  }
+
+  // entryView is the run key's view of the entry name, null when it counts
+  // no change of it.
+  function entryView(key: string, name: string): LooprailStateView['entries'][string] | null {
+    const v = view(key);
+    const e = v && v.entries ? v.entries[name] : null;
+    return e && typeof e.changes === 'number' ? e : null;
+  }
+
+  // settled is caught, again while a cut read's records lag the run's view
+  // of the entry name, at most RETRIES more times: the view's count says
+  // how many changes the read lacks only once the records hold the view's
+  // last change.
+  function settled(key: string, name: string, tries: number): Promise<{ c: Kept; res: LooprailReply }> {
+    return caught(key).then((got) => {
+      const e = entryView(key, name);
+      if (got.res.status !== 200 || !got.c.cut || !e || tries >= RETRIES || counted(e.last, own(got.c, key, name), got.c.records[0]) !== null) return got;
+      return new Promise<void>((ok) => setTimeout(ok, WAIT * Math.pow(2, tries))).then(() => settled(key, name, tries + 1));
+    });
+  }
+
   export function history(key: string, name: string): Promise<History> {
     const decl = entry(key, name);
     const start = initial(decl);
-    return caught(key).then(({ c, res }): History => {
+    return settled(key, name, 0).then(({ c, res }): History => {
       if (res.status !== 200) return { status: res.status, error: (res.body && res.body.error) || 'Could not read the history', start: start, changes: [], truncated: false, missing: 0 };
-      const mine = c.records.filter((r) => r.kind === 'state' && !!r.data && (r.data as StateRecord).name === name && recordKey(r) === (key || ''));
-      const v = view(key);
-      const e = v && v.entries ? v.entries[name] : null;
-      // A cut read with no count of the entry's changes may lack some, and
-      // how many is unknown (null).
-      const count = e && typeof e.changes === 'number' ? e.changes : null;
-      const missing = !c.cut ? 0 : count !== null ? Math.max(0, count - mine.length) : null;
+      const mine = own(c, key, name);
+      // A cut read lacks the changes the view counts that it did not read.
+      // How many is unknown (null) when the view counts none of the entry,
+      // or when the records still lag the view.
+      const e = entryView(key, name);
+      const n = e ? counted(e.last, mine, c.records[0]) : null;
+      const missing = !c.cut ? 0 : e && n !== null && e.changes >= n ? e.changes - n : null;
       const truncated = missing !== 0;
       // A truncated history knows no value until its first set.
       let sure = !truncated;
