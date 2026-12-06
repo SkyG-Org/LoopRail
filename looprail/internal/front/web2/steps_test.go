@@ -284,7 +284,7 @@ func TestTheItemsOfAForEach(t *testing.T) {
 		t.Fatalf("the for_each step: %+v", v.Steps)
 	}
 	ghost := r.view(Input{Pin: checks + "@1[17]"})
-	if s := ghost.Steps; s == nil || s.State != progress.Open || !s.Pending || !strings.Contains(s.Ran, `"web"`) || ghost.Now.Sub != "Not finished" {
+	if s := ghost.Steps; s == nil || s.State != progress.Open || !s.Pending || !strings.Contains(string(s.Ran), `&quot;web&quot;`) || ghost.Now.Sub != "Not finished" {
 		t.Errorf("the ghost item: %+v %q", s, ghost.Now.Sub)
 	}
 	shell := r.view(Input{Pin: checks + "@1[0]"})

@@ -247,14 +247,17 @@ function swap(name: PartName, html: string): void {
   // The Steps panel of another pin keeps nothing of the last one's place.
   const samePanel = name !== 'detail' || drawnFor === pinOf();
   if (name === 'detail') drawnFor = pinOf();
+  const tree = looprail.json.held(el);
   el.innerHTML = html;
   keepOpen(el);
+  looprail.json.restore(el);
   restoreQuestion(el, question);
   if (name === 'detail') {
     showLogs(el);
     stamps(el);
   }
   if (name !== 'ask' && samePanel) restorePlace(el, kept);
+  tree(el);
   if (name === 'sheet') {
     drawAnswer();
     if (inSheet && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[data-op-close]')?.focus();

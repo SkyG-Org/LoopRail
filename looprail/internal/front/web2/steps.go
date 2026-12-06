@@ -1,7 +1,6 @@
 package web2
 
 import (
-	"encoding/json"
 	"fmt"
 	"html/template"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -43,8 +43,8 @@ type StepDetail struct {
 	Description                     string
 	// Close is the address that unpins it and closes the panel.
 	Close string
-	// Ran is the value an item ran with, as JSON.
-	Ran string
+	// Ran is the value an item ran with, as render.JSON draws it.
+	Ran template.HTML
 	// Config is what the design says of the step.
 	Config []Fact
 	// Pending says it has not run: the panel shows the design alone.
@@ -90,6 +90,8 @@ type Line struct {
 type Fact struct {
 	Name, Value, At string
 	Block           bool
+	// Tree is the value as render.JSON draws it, in place of Value.
+	Tree template.HTML
 }
 
 // LogRef names the output.log of a step, or of its item, as the content
@@ -180,7 +182,7 @@ func (b *builder) steps() *StepDetail {
 	if at.Item != nil {
 		d.Name = n.Name + " · " + at.Item.Label
 		if at.Item.Raw != "" {
-			d.Ran = clip(pretty(at.Item.Raw), fullWidth)
+			d.Ran = render.JSON(render.ParseJSON(at.Item.Raw), render.JSONOpts{ID: "ran:" + d.Where})
 		}
 		q = at.Item.Q
 	}
@@ -212,15 +214,6 @@ func (b *builder) steps() *StepDetail {
 		d.Items = b.itemList(n)
 	}
 	return d
-}
-
-// pretty is a value given as JSON, indented.
-func pretty(raw string) string {
-	var v any
-	if err := json.Unmarshal([]byte(raw), &v); err != nil {
-		return raw
-	}
-	return fullText(v)
 }
 
 // config is what the design says of the step n, under the names the
@@ -283,7 +276,7 @@ func (b *builder) ran(d *StepDetail, at *progress.Spot, r record, log bool) {
 	d.Error = r.err
 	d.Output = clip(r.output, outputWidth)
 	d.Prose = strings.HasPrefix(n.D.Kind, "agent") && prose(d.Output)
-	d.Outputs = facts(r.outputs)
+	d.Outputs = facts(d.Where, r.outputs)
 	if log {
 		if r.outputLog != "" {
 			d.Log = &LogRef{Step: n.Key}
@@ -355,13 +348,18 @@ func stamp(name string, t time.Time) Fact {
 }
 
 // facts are the named values of m, in the order of their names: a long or
-// many-line value, or one that is not text, shows whole in a block.
-func facts(m map[string]any) []Fact {
+// many-line text shows whole in a block, and a value that is not text, or
+// whose name is a secret's, as render.JSON draws it, by the tree id at
+// and its name.
+func facts(at string, m map[string]any) []Fact {
 	var out []Fact
 	for _, k := range sortedKeys(m) {
-		text := clip(fullText(m[k]), fullWidth)
-		_, str := m[k].(string)
-		out = append(out, Fact{Name: k, Value: text, Block: !str || len(text) > lineWidth || strings.Contains(text, "\n")})
+		if s, ok := m[k].(string); ok && !secretName.MatchString(k) {
+			text := clip(s, fullWidth)
+			out = append(out, Fact{Name: k, Value: text, Block: len(text) > lineWidth || strings.Contains(text, "\n")})
+			continue
+		}
+		out = append(out, Fact{Name: k, Tree: render.JSON(m[k], render.JSONOpts{ID: "out:" + at + ":" + k, Name: k})})
 	}
 	return out
 }

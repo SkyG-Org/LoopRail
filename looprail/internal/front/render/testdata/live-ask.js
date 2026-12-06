@@ -10,7 +10,8 @@
 // modal that still waits and again after a close and a reopen, that what
 // was picked or typed is kept across a close, that the prompt's HTML and
 // images add no element, the files the question shows, a file sent with
-// the answer, the operator's proposal answered with one click, and Let the
+// the answer, the operator's proposal answered with one click, a form's
+// proposal shown as a JSON value with its secret field masked, and Let the
 // agent decide. None opens the failure modal.
 document.addEventListener('DOMContentLoaded', async function () {
  const visible = e => !!e && e.getClientRects().length > 0;
@@ -158,6 +159,15 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(control(0).value === 'v2' && control(1).value === '3' && control(3).value === 'true' && $('input[value="x"]', fields()[4]).checked && $('.lrq-ferr', fields()[1]).textContent === '3 is too many', 'the reopened form lost what was entered or its error');
  key(document.activeElement, 'Escape');
  await closed('a4');
+
+ // A form's proposal shows its value as looprail.json draws it: a nested
+ // value whole, never [object Object], and a secret field masked.
+ await send(ask('a7', { question_kind: 'form', prompt: 'Configure it.', form: [{ name: 'name', type: 'string' }],
+  proposal: { value: { db: { host: 'db.internal', ports: [5432, 5433] }, api_key: 'sk-1' } } }));
+ const formProp = $('.lra-proposal', body());
+ check(visible(formProp) && $('.lra-pvalue .jt', formProp) && !formProp.textContent.includes('[object Object]') && formProp.textContent.includes('"host"') && !formProp.innerText.includes('sk-1'), 'the form\'s proposal shows ' + (formProp && formProp.innerText));
+ key(document.activeElement, 'Escape');
+ await closed('a7');
 
  // text: the prompt's HTML shows as text and its images as their alt
  // text, a link opens in a new tab, the files show, a file goes with the

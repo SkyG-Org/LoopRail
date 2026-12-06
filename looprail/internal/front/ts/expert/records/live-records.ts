@@ -560,8 +560,9 @@ namespace looprail.records {
     return Object.keys(obj)
       .sort()
       .map((k) => {
-        // JSON.stringify answers undefined for a value it cannot say.
-        const v: string | undefined = JSON.stringify(obj[k]);
+        // JSON.stringify answers undefined for a value it cannot say. A
+        // secret's value, or one under a secret key, says the mask.
+        const v: string | undefined = JSON.stringify(looprail.json.hide(obj[k], k));
         return k + '=' + (v && v.length > 40 ? v.slice(0, 39) + '…' : v);
       })
       .join(', ');

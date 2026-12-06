@@ -4,26 +4,29 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"regexp"
+	"html/template"
 	"slices"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 )
 
 // The rules of a value in words and of a secret are looprail.values's, in
 // ../ts/common/values.ts, which the Expert page's State view says values
 // by: TestDetailsFollowTheSharedRules holds the two to the same pattern
-// and cases.
+// and cases. A value whole is drawn by render.JSON, as looprail.json
+// draws it.
 
 // secretName is what a secret's name holds, in any case: such an input or
-// entry shows mask until a person reveals it. It goes by the name alone.
-var secretName = regexp.MustCompile(`(?i)token|secret|password|key`)
+// entry shows mask until a person reveals it. It goes by the name alone,
+// and is render's, which draws a value's secret keys by it.
+var secretName = render.SecretName
 
 // mask is what a hidden value shows.
-const mask = "••••"
+const mask = render.Mask
 
 const (
 	// chipCount is how many inputs the header shows as chips, and chipWidth
@@ -73,8 +76,11 @@ type Row struct {
 	// Keep names the row's Show all and reveal, which the page's script
 	// keeps open as it swaps the card.
 	Keep, Name, Value, Full string
-	Secret                  bool
-	Source, Note            string
+	// Tree is the whole value as a tree, in place of Full, when it is not
+	// text.
+	Tree         template.HTML
+	Secret       bool
+	Source, Note string
 }
 
 // details is the Run details card, nil when there is nothing to show.
@@ -184,23 +190,43 @@ func chipOf(name string, v any) InputChip {
 	if secretName.MatchString(name) {
 		return InputChip{Name: name, Value: mask, Title: name + ": hidden"}
 	}
-	return InputChip{Name: name, Value: clip(words(v, nil), chipWidth), Title: name + " = " + clip(valueText(v), 300)}
+	shown := render.HideJSON(v)
+	return InputChip{Name: name, Value: clip(words(shown, nil), chipWidth), Title: name + " = " + clip(valueText(shown), 300)}
 }
 
-// valueRow is the row of the input or entry name, its value v.
+// valueRow is the row of the input or entry name, its value v. Its line
+// masks the value of each secret key in v, and its whole value is a tree
+// when v is not text, as looprail.json draws one.
 func valueRow(group, name string, v any, schema map[string]any) Row {
-	r := Row{Keep: group + ":" + name, Name: name, Value: summary(v, lineWidth, schema)}
+	r := Row{Keep: group + ":" + name, Name: name, Value: summary(render.HideJSON(v), lineWidth, schema)}
 	empty := v == nil || v == ""
 	if !empty && !holds(r.Value, v) {
-		r.Full = clip(fullText(v), fullWidth)
+		r.Full, r.Tree = whole(r.Keep, name, v)
 	}
 	if secretName.MatchString(name) {
-		r.Secret, r.Full, r.Value = true, clip(words(v, schema), fullWidth), mask
+		r.Secret, r.Full, r.Tree, r.Value = true, clip(words(v, schema), fullWidth), "", mask
 		if !empty {
-			r.Full = clip(fullText(v), fullWidth)
+			r.Full, r.Tree = whole(r.Keep, "", v)
 		}
 	}
 	return r
+}
+
+// treeMost is how long, as compact JSON, a value may be to show as a
+// tree: a longer one shows as text, cut, with its secrets masked, so no
+// update of the page carries it whole.
+const treeMost = 64000
+
+// whole is the value v whole, as Show all and reveal show it: text as
+// it is, cut, and anything else as a tree named name, with the id keep.
+func whole(keep, name string, v any) (string, template.HTML) {
+	if _, ok := v.(string); ok {
+		return clip(fullText(v), fullWidth), ""
+	}
+	if len(jsonText(v)) > treeMost {
+		return clip(fullText(render.HideJSON(v)), fullWidth), ""
+	}
+	return "", render.JSON(v, render.JSONOpts{ID: "dv:" + keep, Name: name})
 }
 
 // holds says the line summary drew of v shows all of it: a list with

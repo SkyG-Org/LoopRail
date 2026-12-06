@@ -6,7 +6,7 @@ This folder holds the TypeScript of the two web pages: the Simple page of `--web
 
 | Folder | Holds |
 | ------ | ----- |
-| `common/` | The modules both pages share, such as `format.ts` (times and durations), `escape.ts` (the one `esc`), `values.ts` (a value in words, and secret names) and `events.d.ts`, the `--std` events the Simple page reads, which `TestEventTypesMatchTheProtocol` in `web2` holds to `front/events`. |
+| `common/` | The modules both pages share, such as `escape.ts` (the one `esc`), `values.ts` (a value in words, secret names), `json.ts` (a value whole, as a tree) and `events.d.ts`, the `--std` events the Simple page reads, which `TestEventTypesMatchTheProtocol` in `web2` holds to `front/events`. |
 | `simple/` | The Simple page, with its `tsconfig.json`. |
 | `expert/<area>/` | The Expert page, one folder per area, such as `page/` and `shell/`, with one `tsconfig.json` for the page in `expert/`. |
 | `stamp/` | The Go command `go generate` runs after `tsc`, below. |
@@ -37,8 +37,9 @@ Each file is a script, not a module, and puts what it exports in a namespace und
 `tsc` writes each page's files under its Go package, in `assets/gen/`, which Git ignores, with the paths they have under `ts/`. Each package embeds the whole of its `assets/`.
 
 - The Expert page: `loadAssets` in `render/design.go` names its scripts by base name, in `pageScripts`, `stateScripts` and `theme-head.js`, and joins them in that order. It reads each from `assets/gen/`, and from nowhere else. The live set is `live.js` first, then every other `live*.js` by base name. Two compiled scripts of one base name panic.
-- The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order: `common/escape.js`, `common/format.js`, `common/kit.js`, `common/content.js`, `common/live-chips.js`, then `simple/operator.js` and `simple/page.js`.
-- A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them, and `values.js` and `content.js` after `kit.js`.
+- The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order: `common/escape.js`, `common/format.js`, `common/kit.js`, `common/values.js`, `common/json.js`, `common/content.js`, `common/live-chips.js`, then `simple/operator.js` and `simple/page.js`.
+- A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them, and `values.js`, `json.js` and `content.js` after `kit.js`.
+- The MCP app, `mcpserver/app.html`, carries `escape.js`, `values.js` and `json.js`, and `json.css`, inlined as it is served, through `render.JSONScript` and `render.JSONStyle`.
 - `content.ts` names the addresses of the server's content route, which the Expert page reads through `looprail.live` and the Simple page's Steps panel on Show log.
 - The Steps panel is drawn on the server, in `web2/steps.go` and `web2/assets/page.html.tmpl`, with the headings, section order and `lv-` class names of `expert/detail/live-detail.ts` and `expert/line/live-io.ts`, copied, not shared. `TestTheStepsPanelReadsAsTheExpertPage` in `web2` fails when one of those headings or classes is no longer in the Expert page. [What the Simple page does on the server](#what-the-simple-page-does-on-the-server) lists the rest.
 - The Simple page draws its values on the server, in `web2/details.go`, by the rules of `values.ts`, which `TestDetailsFollowTheSharedRules` in `web2` holds the two to. A shared module whose name starts with `live`, as `common/live-chips.ts`, the header's path chips, is in the Expert page's live set, so its static page leaves it out.
@@ -51,6 +52,7 @@ The Simple page's script only swaps in the HTML the server draws, so the helpers
 | ------------------------ | --------------------------- | ------------------------ |
 | `key`, `parent` and `inside` of `expert/records/live-records.ts`, the loop paths | The `progress` package, which builds the tree of loop paths, and `crumb` in `web2/view.go` | The replay tests of `web2` |
 | `values.ts`: `text`, `clip`, `words`, `summary`, `secret`, the mask | `valueText`, `clip`, `words`, `summary` and `secretName` in `web2/details.go` and `web2/view.go` | `TestDetailsFollowTheSharedRules` |
+| `json.ts`: `html`, `hide`, `parse`, a value whole as a tree | `JSON`, `HideJSON` and `ParseJSON` in `render/json.go`, the same markup, for the Run details card, the Steps panel and `render/rows.go`. `json.js` wires the trees, and `restore` keeps them as a person left them | `json.test.js` and `TestJSONFollowsTheSharedCases`, over `common/json.cases.json` |
 | `markdown.prose`, the rule `expert/detail/live-detail.ts` renders an agent's output by | `prose` in `web2/md.go`, which an agent step's Output in the Steps panel uses | Nothing |
 | `kit.short` and `kit.count` | None: the Simple page shows no short path and no token count | Nothing |
 | The labels, sections and classes of `expert/detail/live-detail.ts` and `expert/line/live-io.ts` | `web2/steps.go` and the `detail` template of `web2/assets/page.html.tmpl` | `TestTheStepsPanelReadsAsTheExpertPage` |

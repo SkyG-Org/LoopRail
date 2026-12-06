@@ -48,7 +48,7 @@ Pressing a stop pins it: a step that runs, passed, failed, was skipped or has no
 - The panel's Close and the card's `auto` unpin it, close the panel, and the page follows the run again. An open question still shows, with the count in the header, while a stop is pinned.
 - A pin that names no stop shows the page unpinned.
 - A step that has not started shows only what its looprail file says: its kind, description, `needs`, `takes`, `for_each` and `on_fail`.
-- A step that ran also shows In this run: its state, when it started and finished, how long it took or, while it runs, how long it has run, its loops and attempts, its error, its outcome, its output cut and its outputs. A running step adds the last lines it wrote. A failed step that asks shows its Retry, Skip and Stop, and the action area points to them.
+- A step that ran also shows In this run: its state, when it started and finished, how long it took or, while it runs, how long it has run, its loops and attempts, its error, its outcome, its output cut and its outputs. An output that is not text, or whose name is a secret's, shows as a [JSON value](looprail-page.md#json-values), as does the value an item ran with. A running step adds the last lines it wrote. A failed step that asks shows its Retry, Skip and Stop, and the action area points to them.
 - A shell or shell-gate step, the only kinds that write an `output.log`, has Show log, which reads the whole of it; one whose run names none, as one of a session before a resume, says `no log for this step`, and an empty one says it is empty.
 - A looprail step shows its steps as a rail, each with how it went, or what it does and what it needs when it has not started. Pressing one moves the pin to it. A looprail step that has not run shows its steps as its file has them, not pressable yet.
 - A `for_each` step lists its items, each pressable, with the first 100 shown and Show more for the rest. A list not known yet says the step that sets it.
@@ -65,9 +65,9 @@ Under the cards, a Run details card, closed until you open it, shows the run's i
 - Each state entry shows its value and how often it changed, with the step that changed it last, or `never changed` for an entry no step has written yet, or `at start` before the run's first state event.
 - A pinned item's run shows its own inputs and state there too.
 - The header shows the first three inputs as `name=value` chips, and `+n` for the rest, which opens the card.
-- A value is plain text, cut to a line, with Show all for the whole of it. A list shows its count and its first items.
-- The value of an input or entry whose name holds `token`, `secret`, `password` or `key`, in any case, shows as `••••` until you open its reveal.
-- The card, its Show all and its reveals stay open or closed as the page swaps in each change.
+- A value is plain text, cut to a line, with Show all for the whole of it. A list shows its count and its first items. Show all shows a list or an object as a tree, as the live page draws a [JSON value](looprail-page.md#json-values).
+- The value of an input or entry whose name holds `token`, `secret`, `password` or `key`, in any case, shows as `••••` until you open its reveal. So does the value under such a key, at any depth, in a line and in a tree.
+- The card, its Show all and its reveals, and the folds and reveals of a tree, stay open or closed as the page swaps in each change.
 
 ## The time line
 

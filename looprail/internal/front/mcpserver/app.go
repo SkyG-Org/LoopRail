@@ -45,7 +45,8 @@ func Apps() []App {
 func AppHTML(uri string) string {
 	for _, a := range Apps() {
 		if a.URI == uri {
-			return strings.NewReplacer("__VIEW__", a.view, "__EVENTS_TOOL__", EventsTool, "__FAVICON__", render.Favicon).Replace(appHTML)
+			return strings.NewReplacer("__VIEW__", a.view, "__EVENTS_TOOL__", EventsTool, "__FAVICON__", render.Favicon,
+				"__JSON_CSS__", string(render.JSONStyle()), "__JSON_JS__", render.JSONScript()).Replace(appHTML)
 		}
 	}
 	return ""

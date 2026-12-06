@@ -7,9 +7,10 @@
 // long as the page is open, also once looprail stopped serving it. The
 // button opens the Outputs modal: a row per output, its name, a Copy
 // button and its value whole, which scrolls, prose that is mostly text
-// agent steps gave as Markdown, any other string as it is and anything else as pretty
-// JSON; Copy all, which copies every output as
-// one pretty JSON object keyed by name; and Close, where focus lands.
+// agent steps gave as Markdown, any other string as it is and anything else,
+// or a secret's, as looprail.json draws it, masked until revealed, with
+// its folds as a reader left them across a redraw; Copy all, which copies
+// every output as one pretty JSON object keyed by name; and Close, where focus lands.
 // Focus goes back to the button once it closes. When the page sees the run
 // end with outputs, the modal goes into the shell's queue, and opens by
 // itself at most once per page: at once when no modal or dialog is open,
@@ -146,6 +147,18 @@ namespace looprail.liveOutputs {
     return said * 2 >= whole;
   }
 
+  // value is the element that shows the output name whole: an agent's
+  // prose as Markdown, other text as it is, and anything else, or a
+  // secret's, as looprail.json draws it, which the row's Copy copies.
+  function value(name: string, whole: string, texts: string[]): HTMLElement {
+    const v = outputs[name];
+    if (agentSaid(v, texts)) return looprail.markdown.container(whole, { cls: 'rout-value' });
+    if (typeof v === 'string' && !looprail.values.secret(name)) return el('pre', 'rout-value', whole);
+    const box = el('div', 'rout-json');
+    box.append(looprail.json.view(v, { id: 'out:' + name, name, copy: false }));
+    return box;
+  }
+
   function row(name: string, texts: string[]): HTMLElement {
     const whole = text(outputs[name]);
     const r = el('div', 'rout');
@@ -153,10 +166,10 @@ namespace looprail.liveOutputs {
     const copy = copier(button('Copy', 'btn rout-copy'), () => whole);
     copy.title = 'Copy the value of ' + name;
     copy.setAttribute('aria-label', copy.title);
-    const value: HTMLElement = agentSaid(outputs[name], texts) ? looprail.markdown.container(whole, { cls: 'rout-value' }) : el('pre', 'rout-value', whole);
-    value.tabIndex = 0;
-    value.setAttribute('aria-label', 'The value of ' + name);
-    r.append(el('code', 'rout-name', name), copy, value);
+    const shown = value(name, whole, texts);
+    shown.tabIndex = 0;
+    shown.setAttribute('aria-label', 'The value of ' + name);
+    r.append(el('code', 'rout-name', name), copy, shown);
     return r;
   }
 

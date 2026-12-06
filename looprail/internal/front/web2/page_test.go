@@ -235,7 +235,8 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
 
 // The Run details card is closed until a person opens it, here through
 // the header's +N chip; it and a Show all opened in it stay open as the
-// card is swapped for a new one, a reveal left closed stays closed, a card
+// card is swapped for a new one, as do the folds and reveals of a value's
+// tree in it, a reveal left closed stays closed, a card
 // closed again stays closed, and the open card fits a phone's width.
 func TestTheRunDetailsCardStaysOpenAcrossUpdates(t *testing.T) {
 	browsertest.Chromium(t)
@@ -243,6 +244,7 @@ func TestTheRunDetailsCardStaysOpenAcrossUpdates(t *testing.T) {
 	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{{Step: "build", Kind: "shell"}}})
 	run.Apply(&events.Run{Event: "run", State: events.RunRunning, Inputs: map[string]map[string]any{"": {
 		"a": "1", "b": "2", "body": strings.Repeat("a long body of text ", 30), "db_password": "hunter2", "labels": []any{"ui", "web"},
+		"config": map[string]any{"db": map[string]any{"host": "db.internal", "token": "s3cret"}, "note": strings.Repeat("x", 60)},
 	}}})
 	run.Apply(&events.State{Event: "state", Values: map[string]any{"n": 0.0}})
 	v := Build(Input{Run: run, Now: time.Now()})
@@ -270,12 +272,21 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
   var card = function () { return document.querySelector('details#run-details'); };
   var keep = function (k) { return document.querySelector('details[data-keep="' + k + '"]'); };
   if (!card() || card().open) return fail('the card is not drawn closed');
-  if (!document.querySelector('.inchip.more') || document.querySelector('.inchip.more').textContent !== '+2') return fail('no +2 chip');
+  if (!document.querySelector('.inchip.more') || document.querySelector('.inchip.more').textContent !== '+3') return fail('no +3 chip');
   if (document.querySelector('.inchips').textContent.includes('hunter2')) return fail('a chip shows the secret');
   document.querySelector('.inchip.more').click();
   await wait(50);
-  if (!card().open) return fail('+2 did not open the card');
+  if (!card().open) return fail('+3 did not open the card');
   keep('in:body').open = true;
+  keep('in:config').open = true;
+  await wait(50);
+  var tree = function () { return keep('in:config').querySelector('.jt-tree'); };
+  var jk = function (k) { return Array.from(tree().querySelectorAll('[data-jk]')).filter(function (d) { return d.dataset.jk === k; })[0]; };
+  if (!tree() || tree().innerText.includes('s3cret')) return fail('the value is no tree, or shows its secret');
+  jk('s/db/token').querySelector('summary').click();
+  await wait(50);
+  if (!tree().innerText.includes('s3cret')) return fail('Reveal shows nothing');
+  jk('f/db').querySelector('summary').click();
   await wait(50);
   var before = card();
   send(` + string(changed) + `);
@@ -284,6 +295,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(async fun
   if (!card().open) return fail('the card closed as it was swapped');
   if (!keep('in:body').open) return fail('Show all closed as the card was swapped');
   if (keep('in:db_password').open) return fail('a reveal opened');
+  if (!keep('in:config').open || jk('f/db').open || !jk('s/db/token').open) return fail('the tree lost a fold a person closed, or a secret they revealed');
   if (document.documentElement.scrollWidth > innerWidth) return fail('the page is ' + document.documentElement.scrollWidth + 'px wide');
   card().open = false;
   await wait(50);

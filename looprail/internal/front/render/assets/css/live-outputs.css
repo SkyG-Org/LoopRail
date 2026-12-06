@@ -16,3 +16,4 @@
   color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 3px }
 .rout-value.md { font: .9rem/1.5 var(--sans); white-space: normal }
 .rout-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: .65rem 1.1rem calc(.65rem + env(safe-area-inset-bottom, 0px)) }
+.rout-json { grid-column: 1 / -1; min-width: 0 }

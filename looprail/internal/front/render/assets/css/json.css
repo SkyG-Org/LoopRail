@@ -1,0 +1,59 @@
+/* json.css draws the values of looprail.json (ts/common/json.ts) and of
+   render.JSON, on the Expert page, the Simple page and the MCP app: a
+   line coloured by type, or a tree of folds with Copy. Its colours are
+   plain values, light by default and dark by prefers-color-scheme or
+   data-theme, never light-dark(), which Safari before 17.5 does not know.
+   The MCP app has no theme.css, so every other variable has a fallback. */
+:root {
+  --jt-bg: #fbeed6; --jt-fg: #2a1a10; --jt-edge: #f0dcb8; --jt-mute: #7a5c44;
+  --jt-key: #8f2d56; --jt-str: #3b6d22; --jt-num: #9a5200; --jt-lit: #6d3fa3;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --jt-bg: #35271d; --jt-fg: #f3e6d2; --jt-edge: #3d2c20; --jt-mute: #b89f86;
+    --jt-key: #f2a0b8; --jt-str: #a5d98c; --jt-num: #f5c34a; --jt-lit: #cfa8ea;
+  }
+}
+:root[data-theme="dark"] {
+  --jt-bg: #35271d; --jt-fg: #f3e6d2; --jt-edge: #3d2c20; --jt-mute: #b89f86;
+  --jt-key: #f2a0b8; --jt-str: #a5d98c; --jt-num: #f5c34a; --jt-lit: #cfa8ea;
+}
+
+.jt { font: .8rem/1.5 var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); color: var(--jt-fg); overflow-wrap: anywhere }
+.jt-text { white-space: pre-wrap; font-family: inherit }
+.jt-text, .jt-line { display: inline-block; max-width: 100%; padding: .05rem .35rem; background: var(--jt-bg); border-radius: 3px }
+.jt-text { display: block; max-height: 18rem; overflow: auto; padding: .4rem .55rem }
+.jt-tree { position: relative; max-height: 24rem; overflow: auto; margin: .2rem 0; padding: .3rem .5rem; background: var(--jt-bg); border-radius: 3px }
+.jt-key { color: var(--jt-key) }
+.jt-str { color: var(--jt-str); white-space: pre-wrap }
+.jt-num { color: var(--jt-num) }
+.jt-bool, .jt-null { color: var(--jt-lit); font-weight: 600 }
+.jt-p, .jt-idx, .jt-c { color: var(--jt-mute) }
+.jt-c { margin: 0 .3rem; font: italic .75rem var(--sans, system-ui, sans-serif) }
+.jt-kids { padding-left: 1.1rem; border-left: 1px dotted var(--jt-edge); margin-left: .25rem }
+.jt-r { padding: .05rem 0 }
+
+/* A fold's head keeps the 44px a summary has on every page, and the
+   caret, a fold closed and open, says what a click does. */
+.jt summary { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; cursor: pointer; list-style: none }
+.jt summary::-webkit-details-marker { display: none }
+.jt summary > .jt-p { white-space: pre }
+.jt-n > summary::before { content: "▸"; flex: none; width: 1rem; color: var(--jt-mute) }
+.jt-n[open] > summary::before { content: "▾" }
+.jt-n[open] > summary > .jt-shut, .jt-n:not([open]) > .jt-end { display: none }
+.jt summary:focus-visible, .jt-tree button:focus-visible { outline: 2px solid var(--jt-key); outline-offset: 1px }
+.jt-n > .jt-end { display: block }
+
+/* A secret shows the mask and Reveal until it is open, then its value and Hide. */
+.jt-sec { display: inline-block; vertical-align: middle; max-width: 100% }
+.jt-sec > summary { display: inline-flex; gap: .45rem }
+.jt-sec[open] { vertical-align: top }
+.jt-mask { letter-spacing: .1em; color: var(--jt-mute) }
+.jt-rv, .jt-hd { font: 600 .75rem var(--sans, system-ui, sans-serif); color: var(--jt-key); text-decoration: underline; text-underline-offset: 2px }
+.jt-sec:not([open]) > summary > .jt-hd, .jt-sec[open] > summary > .jt-rv, .jt-sec[open] > summary > .jt-mask { display: none }
+
+/* Copy sits in the tree's corner and shows always, so a touch reaches it. */
+.jt-copy, .jt-more { min-height: 44px; padding: 0 .8rem; font: 600 .75rem var(--sans, system-ui, sans-serif); color: var(--jt-fg); background: transparent; border: 1px solid var(--jt-edge); border-radius: 3px; cursor: pointer }
+.jt-copy { position: sticky; top: 0; float: right; z-index: 1; margin: 0 0 .2rem .4rem; background: var(--jt-bg) }
+.jt-more { margin: .2rem 0 }
+.jt-copy:hover, .jt-more:hover { border-color: var(--jt-mute) }

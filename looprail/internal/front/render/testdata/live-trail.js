@@ -349,7 +349,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  const rawBtn = $('.lp .tr-jraw'), full = 'bug/410/kill-a-step-s-process-group-at-once-when-the-timeout r2', jw = rawBtn && $('.tr-jw', rawBtn.previousElementSibling);
  check(jw && jw.textContent === looprail.trailNames.cut(full) && jw.textContent.includes('…') && jw.title === full && !$('.lp .tr-jrv'), 'the JSON item says ' + (jw && jw.textContent));
  await tap(rawBtn);
- check($('.lp .tr-jrv') && $('.lp .tr-jrv').textContent === json, 'the JSON item shows ' + ($('.lp .tr-jrv') || {}).textContent);
+ // JSON cut short is no value: it shows as the text it is.
+ check($('.lp .tr-jrv .jt-text') && $('.lp .tr-jrv').textContent === json, 'the JSON item shows ' + ($('.lp .tr-jrv') || {}).textContent);
  check(document.body.dataset.failure === undefined, document.body.dataset.failure || '');
  pass();
 });

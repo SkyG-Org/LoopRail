@@ -874,15 +874,20 @@ namespace looprail.state {
   // ---- drawing ----
 
   // words is a value in words, as looprail.values says it, which the
-  // Simple page's Run details card says it by too.
+  // Simple page's Run details card says it by too. A secret's value, and
+  // the value under each secret key in it, say the mask.
   export function words(v: unknown, decl?: LooprailDesignState | null): string {
-    return looprail.values.words(v, decl ? decl.schema : undefined);
+    return looprail.values.words(looprail.json.hide(v, decl ? decl.name : undefined), decl ? decl.schema : undefined);
   }
 
   // value draws a value as its entry's schema says: the values of an enum with
   // the one it holds on, a boolean as a switch, a number, a list by its size,
-  // and anything else as text. Without a schema it goes by what the value is.
+  // and anything else as text, or an object as looprail.json draws it.
+  // Without a schema it goes by what the value is. The value of an entry
+  // whose name is a secret's shows masked until a person reveals it.
   export function value(v: unknown, decl?: LooprailDesignState | null): HTMLElement {
+    const name = decl ? decl.name : '';
+    if (looprail.values.secret(name) && given(v) && v !== '') return looprail.json.view(v, { id: 'st|' + name, name });
     const K = looprail.kit.schema;
     const sch = decl ? decl.schema : null;
     const choices = K.choices(sch);
@@ -917,7 +922,8 @@ namespace looprail.state {
       out.target = '_blank';
       return out;
     }
-    return el('span', 'lst-val lst-str', typeof v === 'string' ? v : JSON.stringify(v));
+    if (typeof v === 'string') return el('span', 'lst-val lst-str', v);
+    return looprail.json.view(v, { id: 'st|' + name, name });
   }
 
   function icon(kind: string): SVGSVGElement {
