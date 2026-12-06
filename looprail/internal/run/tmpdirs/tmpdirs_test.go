@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -232,6 +233,147 @@ func TestEvictThatCannotReachTheLimitDoesNotFail(t *testing.T) {
 	// nothing. Evict never fails a step: only on_full = "fail" does.
 	if err := s.Check(); err != nil {
 		t.Errorf("an eviction that cannot reach the limit must not fail: %v", err)
+	}
+}
+
+func TestChecksOfASharedFolderMeasureAtOnce(t *testing.T) {
+	cache(t)
+	s, err := Open(nil, map[string]spec.Tmpdir{"A": {MaxSize: "1KB"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	entered, release := make(chan struct{}, 2), make(chan struct{})
+	orig := measure
+	measure = func(dir string) (int64, []file) {
+		entered <- struct{}{}
+		<-release
+		return orig(dir)
+	}
+	defer func() { measure = orig }()
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() { s.Check() })
+	}
+	defer wg.Wait()
+	defer close(release)
+	for i := range 2 {
+		select {
+		case <-entered:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("only %d of 2 parallel checks of one folder measure at once", i)
+		}
+	}
+}
+
+func TestEvictKeepsAnEmptyFolderItDidNotEmpty(t *testing.T) {
+	cache(t)
+	s, err := Open(nil, map[string]spec.Tmpdir{"A": {MaxSize: "50B"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	dir := s.Env()["A"]
+	fresh := filepath.Join(dir, "fresh", "sub")
+	if err := os.MkdirAll(fresh, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(dir, "old")
+	write(t, old, 100, time.Hour)
+	if err := s.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if exists(old) || !exists(fresh) {
+		t.Errorf("the old file goes and a step's new empty folder stays: old %v, fresh %v", exists(old), exists(fresh))
+	}
+}
+
+func TestEvictDoesNotReachThroughASwappedSymlink(t *testing.T) {
+	cache(t)
+	outside := t.TempDir()
+	keep := filepath.Join(outside, "f")
+	write(t, keep, 1, 0)
+	if err := os.Chmod(outside, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(outside, 0o700)
+	s, err := Open(nil, map[string]spec.Tmpdir{"A": {MaxSize: "50B"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	dir := s.Env()["A"]
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(sub, "f"), 100, time.Hour)
+	// A step swaps sub for a symlink out of the folder once eviction has
+	// listed sub/f, under the folder's lock, and before it removes it.
+	f := s.visible["A"]
+	orig := measure
+	measure = func(d string) (int64, []file) {
+		total, files := orig(d)
+		if f.mu.TryLock() {
+			f.mu.Unlock()
+			return total, files
+		}
+		if err := os.RemoveAll(sub); err != nil {
+			t.Error(err)
+		}
+		if err := os.Symlink(outside, sub); err != nil {
+			t.Error(err)
+		}
+		return total, files
+	}
+	defer func() { measure = orig }()
+	if err := s.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(outside); err != nil || info.Mode().Perm() != 0o500 {
+		t.Errorf("the folder outside must keep its mode: %v, %v", info, err)
+	}
+	if !exists(keep) {
+		t.Errorf("the file outside the folder must stay")
+	}
+}
+
+func TestFilesWithNoBlocksCountTheirSize(t *testing.T) {
+	cache(t)
+	s, err := Open(nil, map[string]spec.Tmpdir{
+		"ZERO_EVICT": {MaxSize: "1KB"},
+		"ZERO_FAIL":  {MaxSize: "1KB", OnFull: spec.OnFullFail},
+		"SPARSE":     {MaxSize: "100KB", OnFull: spec.OnFullFail},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	env := s.Env()
+	evicted, kept := filepath.Join(env["ZERO_EVICT"], "f"), filepath.Join(env["ZERO_FAIL"], "f")
+	for _, path := range []string{evicted, kept} {
+		write(t, path, 0, time.Hour)
+		if err := os.Truncate(path, 1500); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := os.Lstat(path); err != nil || st.Sys().(*syscall.Stat_t).Blocks != 0 {
+			t.Skipf("this filesystem gives blocks to a file of holes: %v", err)
+		}
+	}
+	sparse := filepath.Join(env["SPARSE"], "f")
+	write(t, sparse, 4096, time.Hour)
+	if err := os.Truncate(sparse, 1e6); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(sparse); err != nil || st.Sys().(*syscall.Stat_t).Blocks*512 >= st.Size() {
+		t.Skipf("this filesystem makes no sparse files: %v", err)
+	}
+	err = s.Check()
+	if err == nil || !strings.Contains(err.Error(), "ZERO_FAIL") || strings.Contains(err.Error(), "SPARSE") {
+		t.Errorf("got %v, want only the file with no blocks over its limit", err)
+	}
+	if exists(evicted) || !exists(kept) || !exists(sparse) {
+		t.Errorf("the evicting file with no blocks goes, and the failing and sparse files stay: %v, %v, %v", exists(evicted), exists(kept), exists(sparse))
 	}
 }
 
