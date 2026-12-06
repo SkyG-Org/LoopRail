@@ -10,7 +10,7 @@ looprail status [flags] [--watch | --web | --web2] [run folder | run id]
 
 ## Details
 
-- A run id is one looprail runs lists, under `--project`. Under each step it prints the operator's note on it.
+- A run id is one looprail runs lists, under `--project`. It prints the operator's note under each step, and its latest status update: headline, estimate in words and confidence, or unknown.
 - Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question its kind, options or form fields, attachments and the operator's proposal.
 - A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal.
 - Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. `--watch` and the web pages get them at the end, and a `--detach` run keeps them.

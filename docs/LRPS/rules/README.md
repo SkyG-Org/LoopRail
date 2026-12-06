@@ -210,6 +210,7 @@ A load error with no rule fails the tests. A rule with no example fails the gene
 | [`brief-read`](briefs.md#brief-read) | [briefs](briefs.md) | A brief cannot be read. | no |
 | [`operator-agent-required`](operator.md#operator-agent-required) | [the operator](operator.md) | `[operator]` has no `agent`. | yes |
 | [`operator-budget-low`](operator.md#operator-budget-low) | [the operator](operator.md) | A field of `[operator.budget]` is below 1. | yes |
+| [`operator-status-every`](operator.md#operator-status-every) | [the operator](operator.md) | The operator's `status_every` is neither `"off"` nor a duration above zero, such as `10m` or `1h`. | no |
 | [`operator-stuck-after`](operator.md#operator-stuck-after) | [the operator](operator.md) | The operator's `stuck_after` is not a duration above zero, such as `30m` or `2h`. | no |
 | [`state-default-required`](state.md#state-default-required) | [run state](state.md) | A `[state]` entry has no `default`, and its `schema` has no empty value for the run to start from: its `type` is not exactly one type, or the empty value of its type fails the schema, as with an `enum` or a `minLength` of 1. | no |
 | [`state-name-taken`](state.md#state-name-taken) | [run state](state.md) | A `[state]` entry is named like an input or a step. | no |

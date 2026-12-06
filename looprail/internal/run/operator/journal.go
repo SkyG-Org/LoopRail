@@ -30,6 +30,9 @@ const (
 	// EntryCommandRequest asks a person to run the command the tool call
 	// wrote to commands/<n>.json.
 	EntryCommandRequest EntryKind = "command_request"
+	// EntryStatus posts a status update on the run, which status.jsonl
+	// also holds.
+	EntryStatus EntryKind = "status"
 )
 
 // Title is the run's title the operator set, as title.txt holds it.
@@ -115,6 +118,7 @@ type Entry struct {
 	Response   *Response       `json:"response,omitempty"`
 	Proposed   *ProposedAnswer `json:"proposed,omitempty"`
 	Command    *CommandRequest `json:"command,omitempty"`
+	Status     *Status         `json:"status,omitempty"`
 }
 
 func (e Entry) check() error {
@@ -131,6 +135,7 @@ func (e Entry) check() error {
 		EntryResponse:       e.Response != nil,
 		EntryProposedAnswer: e.Proposed != nil,
 		EntryCommandRequest: e.Command != nil,
+		EntryStatus:         e.Status != nil,
 	}
 	has, known := set[e.Kind]
 	if !known {
@@ -138,6 +143,9 @@ func (e Entry) check() error {
 	}
 	if !has {
 		return fmt.Errorf("a %s entry is missing its %s", e.Kind, e.Kind)
+	}
+	if e.Kind == EntryStatus {
+		return e.Status.check()
 	}
 	return nil
 }
@@ -147,6 +155,10 @@ func (e Entry) Hidden(hide func(string) string) Entry {
 	if e.Note != nil {
 		n := e.Note.Hidden(hide)
 		e.Note = &n
+	}
+	if e.Status != nil {
+		s := e.Status.Hidden(hide)
+		e.Status = &s
 	}
 	if e.Title != nil {
 		e.Title = &Title{Text: hide(e.Title.Text)}

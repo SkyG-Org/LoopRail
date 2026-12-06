@@ -1857,6 +1857,18 @@
           "description": "`false` turns the operator off for this file, with the rest of the table still checked. On when the table is present and the field is left out.",
           "type": "boolean"
         },
+        "status_every": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "pattern": "^(off|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$"
+            }
+          ],
+          "description": "How often the operator posts a status update without being asked. `\"off\"` turns these updates off. Unset, it is `10m`. See [Status updates](#status-updates).",
+          "type": "string"
+        },
         "stuck_after": {
           "anyOf": [
             {

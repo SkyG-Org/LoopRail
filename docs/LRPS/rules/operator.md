@@ -2,7 +2,7 @@
 
 # Rules for the operator
 
-The `[operator]` table: its agent, its `stuck_after` and its budget. Every rule is in the [index of load rules](README.md).
+The `[operator]` table: its agent, its `stuck_after`, its `status_every` and its budget. Every rule is in the [index of load rules](README.md).
 
 <a id="operator-agent-required"></a>**`operator-agent-required`**: `[operator]` has no `agent`. Adding this to the end of the [base file](README.md#base-file) fails with `operator.agent: is required; the operator runs on a named agent, { name = "<agent>" }`:
 
@@ -35,6 +35,48 @@ agent = {
 }
 [operator.budget]
 max_tokens_per_investigation = -5
+[agents.watcher]
+lifetime = "step"
+[[agents.watcher.llm]]
+provider = "claude"
+```
+
+<a id="operator-status-every"></a>**`operator-status-every`**: The operator's `status_every` is neither `"off"` nor a duration above zero, such as `10m` or `1h`. This file fails with `operator.status_every: "0s" is neither "off" nor a duration above zero, such as 10m or 1h`:
+
+```toml
+[metadata]
+spec_version = "1.1.2"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[operator]
+agent = {
+  name = "watcher"
+}
+status_every = "0s"
+[agents.watcher]
+lifetime = "step"
+[[agents.watcher.llm]]
+provider = "claude"
+```
+
+This file fails with `operator.status_every: "soon" is neither "off" nor a duration above zero, such as 10m or 1h`:
+
+```toml
+[metadata]
+spec_version = "1.1.2"
+name = "x"
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+[operator]
+agent = {
+  name = "watcher"
+}
+status_every = "soon"
 [agents.watcher]
 lifetime = "step"
 [[agents.watcher.llm]]

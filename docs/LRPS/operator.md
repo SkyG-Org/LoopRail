@@ -16,6 +16,7 @@ Written as `[operator]`. The run's operator: the agent it runs on, a brief added
 | `agent` | [agent](agents.md#agent-fields) | yes | [0.3.0](proposals/0025.md) | The harness and model the operator runs on, in the shape of a step's `agent`: `{ name = "<name>" }`, a named agent, which then counts as used. One agent runs every turn. |
 | `brief` | string |  | [0.3.0](proposals/0025.md) | The path of a brief, relative to the looprail file. It is read at load, and its text, taken as written with no references, is added to the default brief that ships with looprail; it does not replace it. Its hash is part of the checkpoint, as a step's brief is. |
 | `stuck_after` | string |  | [0.3.0](proposals/0025.md) | How long a running step may go without an event before the operator checks on it: a duration such as `30m` or `2h`, more than zero. Unset, it is `30m`. A duration is more than zero, as `30s` or `1h30m`, in `ns`, `us`, `ms`, `s`, `m` or `h`. Empty means unset. |
+| `status_every` | string |  | [1.1.2](proposals/0038.md) | How often the operator posts a status update without being asked. `"off"` turns these updates off. Unset, it is `10m`. See [Status updates](#status-updates). `"off"`, or a duration more than zero, as `30s` or `1h30m`, in `ns`, `us`, `ms`, `s`, `m` or `h`. Empty means unset. |
 | `budget` | [operator budget](#operator-budget-fields) |  | [0.3.0](proposals/0025.md) | Caps on one turn of the operator. See [Operator budget fields](#operator-budget-fields). |
 
 ### Operator budget fields
@@ -27,17 +28,18 @@ Written as `[operator.budget]`. Caps on one turn of the operator.
 | `max_turn_seconds` | whole number |  | [0.3.0](proposals/0025.md) | The wall time, in seconds, of one investigation, answer, proposal or reflection. Unset, it is 300. At least 1. |
 | `max_tokens_per_investigation` | whole number |  | [0.3.0](proposals/0025.md) | The tokens one investigation or proposal may spend. Unset, it is 200000. At least 1. |
 
-<a id="example-operator"></a>**An operator on a named agent, with a brief of its own, a shorter wait before it checks on a quiet step, and a budget.** (`operator`) Loads.
+<a id="example-operator"></a>**An operator on a named agent, with a brief of its own, a shorter wait before it checks on a quiet step, a status update every 5 minutes, and a budget.** (`operator`) Loads.
 
 ```toml
 [metadata]
-spec_version = "1.0.0"
+spec_version = "1.1.2"
 name = "tests"
 
 [operator]
 agent = { name = "claude-sonnet" }
 brief = "briefs/operator.md"
 stuck_after = "15m"
+status_every = "5m"
 
 [operator.budget]
 max_turn_seconds = 600
@@ -86,12 +88,37 @@ description = "Runs the tests."
 run = ["make test"]
 ```
 
+<a id="example-operator-status-off"></a>**An operator that posts no routine status update. It still writes its notes, investigates failures and answers questions.** (`operator-status-off`) Loads.
+
+```toml
+[metadata]
+spec_version = "1.1.2"
+name = "tests"
+
+[agents.watcher]
+lifetime = "run"
+
+[[agents.watcher.llm]]
+provider = "claude"
+model = "haiku"
+
+[operator]
+agent = { name = "watcher" }
+status_every = "off"
+
+[[step.test]]
+kind = "shell"
+description = "Runs the tests."
+run = ["make test"]
+```
+
 ## How the operator runs
 
 - It is declared like a step's agent and runs like one: in the run's working folder, with the run's environment. It is not in the step order, it has its own slot, and it writes only to a place of its own in the run, never to the working folder.
 - Its turns take slots of its own limit key, `operator`. They take none of the agent slots the steps share (see [Limits](limits.md)), and its tokens are not added to the run's totals or limits.
 - Beyond the budget, it makes one investigation per failure, proposes at most one fix step per failure, or two when the first failed, and proposes at most one answer to each question a step's agent asks. When a turn runs out of budget, it gives up with what it has so far.
 - It starts when the run starts and stops when the run ends, or after a reflection. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.
+- A routine status update is bounded on its own, apart from `[operator.budget]`, and one that runs out of its bound posts nothing. At most one is in progress at a time.
 - Several failures at once are investigated two at a time, newest first. A failure gets one response with an earlier failure when their causes match, only if the earlier investigation ended before its own started: two failures investigated at the same time each get a response of their own, also when the causes match.
 - It is not a step and has no `on_fail`. When it fails, the run says so, and the failure question stands as it would without an operator (see [Failure](failure.md)).
 - One operator covers a run and every looprail step in it, however deep: the one the `[operator]` table of the top run's file declares.
@@ -109,12 +136,20 @@ run = ["make test"]
 | a step's agent asks a person | Proposes an answer in the shape the question asks for, with a note and its evidence, which the question then carries. A person accepts or overrides it, and the run goes on only once they answer. |
 | step outcome `limited` | Writes a note with the reset time and recommends resume once it has passed. |
 | no event for `stuck_after` | Checks the step, and writes a note if it is stuck. It never cancels. |
+| every `status_every` | Posts a status update of the run, unless nothing changed since the last one and the estimate has not moved a tenth of the time left that update gave, the run waits only for a person, or the run ended. See [Status updates](#status-updates). |
 | a fix step it proposed fails | Investigates the failure again, with the fix step's log, and may propose a second fix step. After a second fix step fails, it proposes none. |
 | a person answers its request to run a command | Gets the exit code and the output once the command ran, or that a person declined it. |
 | a person asks a question | Answers from the run's state, its notes and the logs. |
 | run ended | Writes a final note. A reflection becomes available. |
 
 "Stuck" is judged from the live run only. No history is kept across runs.
+
+## Status updates
+
+- Every `status_every`, for as long as the run goes, the operator posts a status update without being asked. It holds a headline of one line, a paragraph of detail, what worries it, and an estimate of the time left: a range with a confidence, `high`, `medium` or `low`, or that the estimate is unknown.
+- looprail computes the estimate's numbers from the run's own timings. The operator adds its judgement and the confidence, and never gives a number looprail did not compute.
+- An update is skipped when nothing changed since the last one and the estimate has not moved a tenth of the time left that update gave. None is posted while the run waits only for a person, nor after the run ended.
+- `status_every = "off"` turns the routine updates off, and changes nothing else of the operator.
 
 ## Fix steps
 
@@ -148,4 +183,4 @@ The user docs, under The operator, describe how the current looprail implements 
 
 The load rules are in [Rules for the operator](rules/operator.md).
 
-What this page sets out was brought in by [LRP-0025](proposals/0025.md) and [LRP-0037](proposals/0037.md).
+What this page sets out was brought in by [LRP-0025](proposals/0025.md), [LRP-0037](proposals/0037.md) and [LRP-0038](proposals/0038.md).

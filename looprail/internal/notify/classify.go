@@ -340,9 +340,14 @@ func (st *State) operator(v *events.Operator) []Notification {
 	return nil
 }
 
+// operatorTurn raises operator.failed for a turn that failed or ran out,
+// except a routine status turn that ran out: the next one follows.
 func (st *State) operatorTurn(v *events.OperatorTurn) []Notification {
 	t := v.Turn
 	if t.Outcome != "failed" && t.Outcome != "ran_out" || st.old(t.Ended) {
+		return nil
+	}
+	if t.Kind == "status" && t.Outcome == "ran_out" {
 		return nil
 	}
 	return st.operatorFailed(Notification{Step: t.Step, Item: t.Item, Detail: firstLine(t.Error)})

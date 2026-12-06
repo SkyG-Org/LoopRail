@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,11 +12,9 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/icons"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/progress"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
-
-// loopMark is the loop of a looprail step in a loop path, as @2.
-var loopMark = regexp.MustCompile(`@\d+`)
 
 // Input is what the page is drawn from: the model of the run, and what the
 // server knows beside it.
@@ -92,6 +89,9 @@ type Now struct {
 	// cancelled or interrupted, or empty while the run goes.
 	Class string
 	Pause string
+	// Status is the operator's latest status update, nil when there is
+	// none to show.
+	Status *Status
 }
 
 // Bar is the progress bar: a segment per step of the run, in rail order,
@@ -184,13 +184,15 @@ type Controls struct {
 // Most tiles the items card draws; more are a strip of cells.
 const mostTiles = 12
 
-// builder builds the view from an Input.
+// builder builds the view from an Input, with the snapshot of the run
+// progress reads.
 type builder struct {
 	Input
 	run     *model.Run
-	tree    *tree
-	root    *frame
-	focus   *focus
+	snap    *progress.Snapshot
+	tree    *progress.Tree
+	root    *progress.Frame
+	focus   *progress.Focus
 	waits   *Waits
 	now     time.Time
 	start   time.Time
@@ -204,22 +206,9 @@ func Build(in Input) View {
 	if b.waits == nil {
 		b.waits = NewWaits(in.Now)
 	}
-	b.tree = newTree(b.run, in.Caps)
-	b.root = b.tree.root()
-	b.focus = b.tree.focusOf(b.root, in.Pin)
-	b.ended = b.run.Exit != nil || in.Over && in.Exit != nil
-	first, last := runBounds(b.run)
-	b.start = first
-	end := b.now
-	if b.ended {
-		end = last
-		if at, seen := b.waits.end(); seen {
-			end = at
-		}
-	}
-	if !first.IsZero() {
-		b.elapsed = max(end.Sub(first), 0)
-	}
+	b.snap = progress.New(b.run, b.waits.Waits, b.now, progress.Options{Caps: in.Caps, Pin: in.Pin, Ended: in.Over && in.Exit != nil})
+	b.tree, b.root, b.focus = b.snap.Tree, b.snap.Root, b.snap.Focus
+	b.start, b.elapsed, b.ended = b.snap.Start, b.snap.Elapsed, b.snap.Ended
 	v := View{Version: in.Version, UpdateURL: in.UpdateURL}
 	if d := b.run.Design; d != nil {
 		v.Looprail, v.Description = d.Looprail, d.Description
@@ -234,7 +223,7 @@ func Build(in Input) View {
 	v.Bar = b.bar()
 	v.Layers = b.layers()
 	v.Details = b.details()
-	if in.Pin != "" && b.focus != nil && b.focus.pinned {
+	if in.Pin != "" && b.focus != nil && b.focus.Pinned {
 		v.Auto = b.href("", in.Ask)
 	}
 	if !in.Over {
@@ -270,19 +259,10 @@ func (b *builder) endOf() string {
 }
 
 // late says the page began following the run after the run started.
-func (b *builder) late() bool { return !b.start.IsZero() && b.waits.unseen(b.start) }
+func (b *builder) late() bool { return b.snap.Late() }
 
 // waited is how long the run waited for a person, as the page saw it.
-func (b *builder) waited() time.Duration {
-	if b.start.IsZero() {
-		return b.waits.waited(b.waits.Since(), b.now, b.now, "")
-	}
-	end := b.now
-	if b.ended {
-		end = b.start.Add(b.elapsed)
-	}
-	return b.waits.waited(b.start, end, b.now, "")
-}
+func (b *builder) waited() time.Duration { return b.snap.Waited() }
 
 // now1 is the Now strip.
 func (b *builder) now1(v *View) Now {
@@ -306,27 +286,28 @@ func (b *builder) now1(v *View) Now {
 	case b.blocker() != nil:
 		v.Icon, n.Class = icons.Waiting, "blocked"
 		n.Name, n.Sub = startWords(b.blocker()), "The run starts once you answer."
-	case b.loose() != nil && (b.focus == nil || b.focus.leaf == nil || !live(b.focus.leaf.st)):
+	case b.loose() != nil && (b.focus == nil || b.focus.Leaf == nil || !progress.Live(b.focus.Leaf.St)):
 		v.Icon, n.Class = icons.Waiting, "blocked"
 		n.Name, n.Verb = "The run", "is asking you"
 		n.Sub = clip(firstPlain(b.loose().Ask), 110)
-	case b.focus == nil || b.focus.leaf == nil:
+	case b.focus == nil || b.focus.Leaf == nil:
 		v.Icon = icons.Running
 		n.Name = "Starting"
-		if b.run.State == events.RunRunning && len(b.tree.leaves) > 0 {
+		if b.run.State == events.RunRunning && len(b.tree.Leaves) > 0 {
 			n.Name = "Between steps"
 			if b.focus != nil {
-				n.Where = crumb(b.focus.chain)
+				n.Where = crumb(b.focus.Chain)
 			}
 		}
-		if b.focus != nil && b.focus.pinned {
-			n.Name, n.Where = "Nothing runs in this item now", crumb(b.focus.chain)
+		if b.focus != nil && b.focus.Pinned {
+			n.Name, n.Where = "Nothing runs in this item now", crumb(b.focus.Chain)
 		}
 		n.Sub = clip(firstClause(v.Description), 120)
 	default:
 		b.stepNow(v, &n)
 	}
 	n.Icon = inlineIcon(v.Icon)
+	n.Status = b.status(v)
 	return n
 }
 
@@ -376,44 +357,44 @@ func startWords(r *model.Request) string {
 
 // stepNow is the Now strip of a run at a step.
 func (b *builder) stepNow(v *View, n *Now) {
-	f, l := b.focus, b.focus.leaf
+	f, l := b.focus, b.focus.Leaf
 	v.Icon = icons.Running
-	n.Name, n.Shape = l.name, mini(l.d.Kind, 30)
+	n.Name, n.Shape = l.Name, mini(l.D.Kind, 30)
 	var counts []string
-	if f.tiles != nil && f.tiles.it != nil {
-		counts = append(counts, fmt.Sprintf("item %d of %d", f.tiles.it.i+1, len(f.tiles.n.items)))
+	if f.Tiles != nil && f.Tiles.Item != nil {
+		counts = append(counts, fmt.Sprintf("item %d of %d", f.Tiles.Item.Index+1, len(f.Tiles.Node.Items)))
 	}
-	if len(l.items) > 1 {
-		counts = append(counts, fmt.Sprintf("%d of %d items finished", itemsPassed(l.items), len(l.items)))
+	if len(l.Items) > 1 {
+		counts = append(counts, fmt.Sprintf("%d of %d items finished", progress.ItemsPassed(l.Items), len(l.Items)))
 	}
-	for _, k := range f.chain {
-		if k.n.s != nil && k.n.s.Loops > 1 {
-			counts = append(counts, fmt.Sprintf("%s round %d", k.n.name, k.n.s.Loops))
+	for _, k := range f.Chain {
+		if k.Node.S != nil && k.Node.S.Loops > 1 {
+			counts = append(counts, fmt.Sprintf("%s round %d", k.Node.Name, k.Node.S.Loops))
 		}
 	}
-	if l.s != nil && l.s.Loops > 1 && !gate(l.d.Kind, l.s) {
-		counts = append(counts, fmt.Sprintf("round %d", l.s.Loops))
+	if l.S != nil && l.S.Loops > 1 && !progress.Gate(l.D.Kind, l.S) {
+		counts = append(counts, fmt.Sprintf("round %d", l.S.Loops))
 	}
-	if r, more := sentBack(f.frame.nodes); r > 0 {
+	if r, more := progress.SentBack(f.Frame.Nodes); r > 0 {
 		counts = append(counts, "sent back "+atLeast(more)+times(r))
 	}
-	counts = append(counts, b.stepOf(l, f.chain)...)
+	counts = append(counts, b.stepOf(l, f.Chain)...)
 	n.Counts = strings.Join(counts, " · ")
-	n.Sub = clip(firstClause(l.d.Description), 110)
-	n.Where = crumb(f.chain)
-	if f.others > 0 && !f.pinned {
-		n.Others = fmt.Sprintf("and %d more running", f.others)
+	n.Sub = clip(firstClause(l.D.Description), 110)
+	n.Where = crumb(f.Chain)
+	if f.Others > 0 && !f.Pinned {
+		n.Others = fmt.Sprintf("and %d more running", f.Others)
 	}
-	switch l.st {
-	case stAsking:
+	switch l.St {
+	case progress.Asking:
 		n.Verb = "is asking you"
-	case stFailed:
+	case progress.Failed:
 		n.Verb = "failed and asks what to do"
 	}
-	if l.st != stAsking && l.st != stFailed {
+	if l.St != progress.Asking && l.St != progress.Failed {
 		return
 	}
-	if slices.ContainsFunc(b.tree.leaves, func(x leaf) bool { return x.n.st == stRunning }) {
+	if slices.ContainsFunc(b.tree.Leaves, func(x progress.Leaf) bool { return x.Node.St == progress.Running }) {
 		n.Class, n.Note = "partly", "Other steps still run; this one waits for you."
 		return
 	}
@@ -423,26 +404,26 @@ func (b *builder) stepNow(v *View, n *Now) {
 // stepOf is where the run is among its own steps: step n of m, or how
 // many are done when several run at once, or the step that holds nearly
 // all of the run's time so far.
-func (b *builder) stepOf(l *node, chain []link) []string {
+func (b *builder) stepOf(l *progress.Node, chain []progress.Link) []string {
 	top := l
 	if len(chain) > 0 {
-		top = chain[0].n
+		top = chain[0].Node
 	}
-	nodes := b.root.nodes
+	nodes := b.root.Nodes
 	running := 0
 	for _, n := range nodes {
-		if live(n.st) {
+		if progress.Live(n.St) {
 			running++
 		}
 	}
-	if since := started(top); !since.IsZero() && b.elapsed >= time.Minute && float64(b.now.Sub(since)) > 0.9*float64(b.elapsed) {
+	if since := progress.Started(top); !since.IsZero() && b.elapsed >= time.Minute && float64(b.now.Sub(since)) > 0.9*float64(b.elapsed) {
 		if top == l {
 			return []string{"for " + inWords(b.now.Sub(since))}
 		}
-		return []string{"in " + top.name + " for " + inWords(b.now.Sub(since))}
+		return []string{"in " + top.Name + " for " + inWords(b.now.Sub(since))}
 	}
 	if running > 1 {
-		return []string{fmt.Sprintf("%d of %d steps done", passedCount(nodes), len(nodes))}
+		return []string{fmt.Sprintf("%d of %d steps done", progress.PassedCount(nodes), len(nodes))}
 	}
 	i := slices.Index(nodes, top)
 	if i < 0 {
@@ -462,36 +443,36 @@ func atLeast(more bool) string {
 func (b *builder) bar() Bar {
 	var bar Bar
 	var cols []string
-	for _, n := range b.root.nodes {
-		seg := Seg{Class: segClass(n.st), Title: n.name + " · " + stateWords[n.st]}
+	for _, n := range b.root.Nodes {
+		seg := Seg{Class: segClass(n.St), Title: n.Name + " · " + stateWords[n.St]}
 		cols = append(cols, width(n))
 		switch {
-		case n.hatch:
+		case n.Hatch:
 			seg.Class += " hatch"
-			seg.Title = n.name + " · list not known yet · set by " + n.src
-			bar.Notes = append(bar.Notes, n.name+": list not known yet · set by "+n.src)
-		case len(n.items) > 1:
-			for _, it := range n.items {
-				seg.Cells = append(seg.Cells, Cell{Class: segClass(it.st), Title: it.label + " · " + stateWords[it.st]})
+			seg.Title = n.Name + " · list not known yet · set by " + n.Src
+			bar.Notes = append(bar.Notes, n.Name+": list not known yet · set by "+n.Src)
+		case len(n.Items) > 1:
+			for _, it := range n.Items {
+				seg.Cells = append(seg.Cells, Cell{Class: segClass(it.St), Title: it.Label + " · " + stateWords[it.St]})
 			}
 		}
 		bar.Segs = append(bar.Segs, seg)
 	}
 	bar.Cols = template.CSS("grid-template-columns:" + strings.Join(cols, " "))
-	bar.Arcs = b.arcs(b.root.nodes)
+	bar.Arcs = b.arcs(b.root.Nodes)
 	return bar
 }
 
 // width is how wide a step is on a rail or the bar: a looprail step twice
 // a step's.
-func width(n *node) string {
-	if n.d.Kind == spec.KindLooprail || len(n.items) > 1 {
+func width(n *progress.Node) string {
+	if n.D.Kind == spec.KindLooprail || len(n.Items) > 1 {
 		return "2fr"
 	}
 	return "1fr"
 }
 
-func weight(n *node) float64 {
+func weight(n *progress.Node) float64 {
 	if width(n) == "2fr" {
 		return 2
 	}
@@ -502,22 +483,22 @@ func weight(n *node) float64 {
 // an open question, a failure that asks, or ahead.
 func segClass(st string) string {
 	switch st {
-	case stPassed, stSkipped, stSent:
+	case progress.Passed, progress.Skipped, progress.Sent:
 		return "done"
-	case stRunning, stOpen:
+	case progress.Running, progress.Open:
 		return "cur"
-	case stAsking:
+	case progress.Asking:
 		return "cur ask"
-	case stFailed:
+	case progress.Failed:
 		return "bad"
-	case stStopped:
+	case progress.Stopped:
 		return "stopped"
 	}
 	return "ahead"
 }
 
 // arcs are the ways back of the gates of nodes that sent the run back.
-func (b *builder) arcs(nodes []*node) []Arc {
+func (b *builder) arcs(nodes []*progress.Node) []Arc {
 	var total float64
 	centre := make([]float64, len(nodes))
 	for i, n := range nodes {
@@ -526,17 +507,17 @@ func (b *builder) arcs(nodes []*node) []Arc {
 	}
 	var arcs []Arc
 	for gi, g := range nodes {
-		if g.d.OnFail == "" || g.rej == 0 {
+		if g.D.OnFail == "" || g.Rej == 0 {
 			continue
 		}
-		ti := slices.IndexFunc(nodes, func(n *node) bool { return n.d.Step == g.d.OnFail })
+		ti := slices.IndexFunc(nodes, func(n *progress.Node) bool { return n.D.Step == g.D.OnFail })
 		if ti < 0 || ti >= gi {
 			continue
 		}
 		left, right := centre[ti]/total*100, centre[gi]/total*100
-		label := "sent back " + atLeast(g.more) + times(g.rej)
-		if g.max > 0 {
-			label += fmt.Sprintf(" (max %d)", g.max)
+		label := "sent back " + atLeast(g.More) + times(g.Rej)
+		if g.Max > 0 {
+			label += fmt.Sprintf(" (max %d)", g.Max)
 		}
 		arcs = append(arcs, Arc{Style: template.CSS(fmt.Sprintf("left:%.2f%%;width:%.2f%%", left, max(right-left, 2))), Label: label})
 	}
@@ -550,47 +531,47 @@ func (b *builder) layers() []Layer {
 		return nil
 	}
 	f := b.focus
-	var sel *node
+	var sel *progress.Node
 	if f != nil {
-		sel = f.leaf
-		if len(f.chain) > 0 {
-			sel = f.chain[0].n
+		sel = f.Leaf
+		if len(f.Chain) > 0 {
+			sel = f.Chain[0].Node
 		}
 	}
 	out := []Layer{{Level: 1, Head: "Run", Title: b.run.Design.Looprail,
-		Counts: fmt.Sprintf("%d of %d steps passed", passedCount(b.root.nodes), len(b.root.nodes)), Rail: b.rail(b.root, sel)}}
+		Counts: fmt.Sprintf("%d of %d steps passed", progress.PassedCount(b.root.Nodes), len(b.root.Nodes)), Rail: b.rail(b.root, sel)}}
 	if f == nil {
 		return out
 	}
-	each := b.eachStep()
+	each := b.snap.EachStep()
 	if each != nil {
-		var on *item
-		if f.tiles != nil {
-			on = f.tiles.it
+		var on *progress.Item
+		if f.Tiles != nil {
+			on = f.Tiles.Item
 		}
-		l := Layer{Level: 2, Head: "Items", Title: each.name, Tiles: b.tiles(each, on),
-			Counts: fmt.Sprintf("%d of %d passed", itemsPassed(each.items), len(each.items))}
-		if each.s != nil && each.s.Loops > 1 {
-			l.Counts += fmt.Sprintf(" · round %d", each.s.Loops)
+		l := Layer{Level: 2, Head: "Items", Title: each.Name, Tiles: b.tiles(each, on),
+			Counts: fmt.Sprintf("%d of %d passed", progress.ItemsPassed(each.Items), len(each.Items))}
+		if each.S != nil && each.S.Loops > 1 {
+			l.Counts += fmt.Sprintf(" · round %d", each.S.Loops)
 		}
-		if f.pinned {
+		if f.Pinned {
 			l.Auto = b.href("", b.Ask)
 		}
-		if slices.ContainsFunc(each.items, func(it *item) bool { return it.st == stAsking || it.st == stFailed }) {
+		if slices.ContainsFunc(each.Items, func(it *progress.Item) bool { return it.St == progress.Asking || it.St == progress.Failed }) {
 			l.Class = "amber"
 		}
 		out = append(out, l)
 	}
-	if len(f.chain) > 0 {
-		l := Layer{Level: 3, Head: "Now in", Title: crumb(f.chain), Rail: b.rail(f.frame, f.leaf),
-			Counts: fmt.Sprintf("%d of %d steps passed", passedCount(f.frame.nodes), len(f.frame.nodes))}
-		if f.leaf == nil && !f.pinned {
+	if len(f.Chain) > 0 {
+		l := Layer{Level: 3, Head: "Now in", Title: crumb(f.Chain), Rail: b.rail(f.Frame, f.Leaf),
+			Counts: fmt.Sprintf("%d of %d steps passed", progress.PassedCount(f.Frame.Nodes), len(f.Frame.Nodes))}
+		if f.Leaf == nil && !f.Pinned {
 			l.Note = "Nothing runs here now"
 		}
-		if f.leaf != nil {
-			l.Class = "st-" + f.leaf.st
-			l.Note = f.leaf.name + " " + stateWords[f.leaf.st]
-			if since := started(f.leaf); !since.IsZero() && live(f.leaf.st) {
+		if f.Leaf != nil {
+			l.Class = "st-" + f.Leaf.St
+			l.Note = f.Leaf.Name + " " + stateWords[f.Leaf.St]
+			if since := progress.Started(f.Leaf); !since.IsZero() && progress.Live(f.Leaf.St) {
 				l.Note += " for " + inWords(b.now.Sub(since))
 			}
 		}
@@ -601,38 +582,38 @@ func (b *builder) layers() []Layer {
 
 // rail draws a frame's steps as stops, sel marked as the one the focus is
 // on or goes through.
-func (b *builder) rail(f *frame, sel *node) *Rail {
-	r := &Rail{Arcs: b.arcs(f.nodes)}
+func (b *builder) rail(f *progress.Frame, sel *progress.Node) *Rail {
+	r := &Rail{Arcs: b.arcs(f.Nodes)}
 	var cols []string
-	for i, n := range f.nodes {
+	for i, n := range f.Nodes {
 		cols = append(cols, width(n))
-		s := Stop{Class: "st-" + n.st, Label: n.name, Shape: mini(n.d.Kind, 18), In: edge(n), Out: "ahead"}
-		if i+1 < len(f.nodes) {
-			s.Out = edge(f.nodes[i+1])
+		s := Stop{Class: "st-" + n.St, Label: n.Name, Shape: mini(n.D.Kind, 18), In: edge(n), Out: "ahead"}
+		if i+1 < len(f.Nodes) {
+			s.Out = edge(f.Nodes[i+1])
 		}
-		if live(n.st) {
+		if progress.Live(n.St) {
 			s.Class += " is-active"
 		}
 		if n == sel {
 			s.Class += " sel"
 		}
-		s.Title = n.name + " · " + stateWords[n.st]
-		if d := firstClause(n.d.Description); d != "" {
+		s.Title = n.Name + " · " + stateWords[n.St]
+		if d := firstClause(n.D.Description); d != "" {
 			s.Title += " · " + clip(d, 90)
 		}
 		switch {
-		case n.hatch:
+		case n.Hatch:
 			s.Hatch = true
-			r.Notes = append(r.Notes, n.name+": list not known yet · set by "+n.src)
-		case len(n.items) > 1:
-			for _, it := range n.items[:min(len(n.items), 10)] {
-				s.Cells = append(s.Cells, Cell{Class: segClass(it.st)})
+			r.Notes = append(r.Notes, n.Name+": list not known yet · set by "+n.Src)
+		case len(n.Items) > 1:
+			for _, it := range n.Items[:min(len(n.Items), 10)] {
+				s.Cells = append(s.Cells, Cell{Class: segClass(it.St)})
 			}
-			s.Extra = fmt.Sprintf("%d/%d", itemsPassed(n.items), len(n.items))
-		case n.frame != nil:
-			s.Extra = fmt.Sprintf("%d of %d steps", passedCount(n.frame.nodes), len(n.frame.nodes))
-		case n.s != nil && n.s.Loops > 1 && !gate(n.d.Kind, n.s):
-			s.Extra = fmt.Sprintf("round %d", n.s.Loops)
+			s.Extra = fmt.Sprintf("%d/%d", progress.ItemsPassed(n.Items), len(n.Items))
+		case n.Frame != nil:
+			s.Extra = fmt.Sprintf("%d of %d steps", progress.PassedCount(n.Frame.Nodes), len(n.Frame.Nodes))
+		case n.S != nil && n.S.Loops > 1 && !progress.Gate(n.D.Kind, n.S):
+			s.Extra = fmt.Sprintf("round %d", n.S.Loops)
 		}
 		r.Stops = append(r.Stops, s)
 	}
@@ -642,42 +623,42 @@ func (b *builder) rail(f *frame, sel *node) *Rail {
 
 // edge is how the track into a step draws: travelled, hot into a step
 // that goes now, or ahead.
-func edge(n *node) string {
-	switch n.st {
-	case stPending, stAgain:
+func edge(n *progress.Node) string {
+	switch n.St {
+	case progress.Pending, progress.Again:
 		return "ahead"
-	case stPassed, stSkipped, stSent, stStopped:
+	case progress.Passed, progress.Skipped, progress.Sent, progress.Stopped:
 		return "done"
 	}
 	return "hot"
 }
 
 // tiles draws the items of n, on the one the focus goes into.
-func (b *builder) tiles(n *node, on *item) *Tiles {
+func (b *builder) tiles(n *progress.Node, on *progress.Item) *Tiles {
 	t := &Tiles{}
-	if len(n.items) > mostTiles {
-		for _, it := range n.items {
-			c := Cell{Class: segClass(it.st), Title: it.label + " · " + stateWords[it.st]}
-			if it.frame != nil {
-				c.Href = b.href(it.loop, "")
+	if len(n.Items) > mostTiles {
+		for _, it := range n.Items {
+			c := Cell{Class: segClass(it.St), Title: it.Label + " · " + stateWords[it.St]}
+			if it.Frame != nil {
+				c.Href = b.href(it.Loop, "")
 			}
 			t.Cells = append(t.Cells, c)
 		}
 		return t
 	}
-	for _, it := range n.items {
-		tile := Tile{Label: tileLabel(it.label), Class: "st-" + it.st, Title: it.label + " · " + stateWords[it.st], Selected: it == on}
-		tile.Sub = stateWords[it.st]
-		if it.frame != nil {
-			tile.Href = b.href(it.loop, "")
-			for _, x := range it.frame.nodes {
-				tile.Dots = append(tile.Dots, Cell{Class: segClass(x.st), Title: x.name + " · " + stateWords[x.st]})
-				if live(x.st) {
-					tile.Sub = x.name + " · " + stateWords[x.st]
+	for _, it := range n.Items {
+		tile := Tile{Label: tileLabel(it.Label), Class: "st-" + it.St, Title: it.Label + " · " + stateWords[it.St], Selected: it == on}
+		tile.Sub = stateWords[it.St]
+		if it.Frame != nil {
+			tile.Href = b.href(it.Loop, "")
+			for _, x := range it.Frame.Nodes {
+				tile.Dots = append(tile.Dots, Cell{Class: segClass(x.St), Title: x.Name + " · " + stateWords[x.St]})
+				if progress.Live(x.St) {
+					tile.Sub = x.Name + " · " + stateWords[x.St]
 				}
 			}
 			back := 0
-			each(it.frame, func(x *node) { back += x.rej })
+			progress.Each(it.Frame, func(x *progress.Node) { back += x.Rej })
 			if back > 0 {
 				tile.Back = fmt.Sprintf("↺%d", back)
 			}
@@ -715,8 +696,8 @@ func (b *builder) href(pin, ask string) string {
 func (b *builder) timeLine() TimeLine {
 	var tl TimeLine
 	tl.Elapsed = b.clockOf(b.elapsed, !b.ended && !b.Over && !b.start.IsZero())
-	if w := b.waited(); w > 0 || b.waits.anyOpen() && !b.Over {
-		c := b.clockOf(w, b.waits.anyOpen() && !b.ended && !b.Over)
+	if w := b.waited(); w > 0 || b.waits.AnyOpen() && !b.Over {
+		c := b.clockOf(w, b.waits.AnyOpen() && !b.ended && !b.Over)
 		tl.Waited = &c
 		tl.WaitedNote = "measured while this page was open"
 		if b.late() {
@@ -735,7 +716,7 @@ func (b *builder) timeLine() TimeLine {
 		tl.Head, tl.Kind = "No longer following the run", ""
 		return tl
 	}
-	if b.focus != nil && b.focus.leaf != nil && b.focus.leaf.st != stRunning && !slices.ContainsFunc(b.tree.leaves, func(x leaf) bool { return x.n.st == stRunning }) {
+	if b.focus != nil && b.focus.Leaf != nil && b.focus.Leaf.St != progress.Running && !slices.ContainsFunc(b.tree.Leaves, func(x progress.Leaf) bool { return x.Node.St == progress.Running }) {
 		tl.Stopped = true
 	}
 	b.estimate(&tl)
@@ -777,15 +758,15 @@ func (b *builder) summary() *Summary {
 		line += ", of which you were waited on for " + spanWords(w)
 	}
 	s.Lines = append(s.Lines, line+".")
-	for _, n := range b.root.nodes {
+	for _, n := range b.root.Nodes {
 		switch {
-		case len(n.items) > 1:
-			s.Lines = append(s.Lines, fmt.Sprintf("%s: %d of %d items passed.", n.name, itemsPassed(n.items), len(n.items)))
-		case n.s != nil && n.s.Loops > 1 && !gate(n.d.Kind, n.s):
-			s.Lines = append(s.Lines, fmt.Sprintf("%s ran %d rounds.", n.name, n.s.Loops))
+		case len(n.Items) > 1:
+			s.Lines = append(s.Lines, fmt.Sprintf("%s: %d of %d items passed.", n.Name, progress.ItemsPassed(n.Items), len(n.Items)))
+		case n.S != nil && n.S.Loops > 1 && !progress.Gate(n.D.Kind, n.S):
+			s.Lines = append(s.Lines, fmt.Sprintf("%s ran %d rounds.", n.Name, n.S.Loops))
 		}
-		if n.rej > 0 {
-			s.Lines = append(s.Lines, fmt.Sprintf("%s sent the run back %s%s.", n.name, atLeast(n.more), times(n.rej)))
+		if n.Rej > 0 {
+			s.Lines = append(s.Lines, fmt.Sprintf("%s sent the run back %s%s.", n.Name, atLeast(n.More), times(n.Rej)))
 		}
 	}
 	exit := b.run.Exit
@@ -820,8 +801,8 @@ func (b *builder) title(v View) string {
 		return map[string]string{"passed": "Passed", "failed": "Failed", "cancelled": "Cancelled", "interrupted": "Interrupted"}[v.End] + " · " + name
 	case v.Needs > 0:
 		return "Needs you · " + name
-	case b.focus != nil && b.focus.leaf != nil:
-		return b.focus.leaf.name + " · " + name
+	case b.focus != nil && b.focus.Leaf != nil:
+		return b.focus.Leaf.Name + " · " + name
 	}
 	return name
 }
@@ -847,4 +828,25 @@ func clip(s string, n int) string {
 		cut = cut[:i]
 	}
 	return strings.TrimRight(cut, " ,;:.") + "…"
+}
+
+// stateWords are the words of each state.
+var stateWords = map[string]string{
+	progress.Pending: "not started", progress.Running: "running", progress.Asking: "asks you", progress.Failed: "failed, asks you",
+	progress.Sent: "sent back", progress.Stopped: "failed", progress.Passed: "passed", progress.Skipped: "skipped",
+	progress.Again: "will run again", progress.Open: "not finished",
+}
+
+// crumb is the way down chain, as outer 900 › inner, each item named by its
+// label when its step has two items or more.
+func crumb(chain []progress.Link) string {
+	parts := make([]string, 0, len(chain))
+	for _, k := range chain {
+		p := k.Node.Name
+		if k.Item != nil && len(k.Node.Items) > 1 {
+			p += " " + k.Item.Label
+		}
+		parts = append(parts, p)
+	}
+	return strings.Join(parts, " › ")
 }

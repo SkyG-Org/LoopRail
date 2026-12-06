@@ -48,7 +48,7 @@ var commandGroups = []commandGroup{
 			"With no mode flag, asks how to follow it as run does. --web, --web2, --tui, --std and --detach go to run as they are, and so do --stop-with-parent and --unattended, for this resume only.",
 		}},
 		{name: "status", args: "[--watch | --web | --web2] [run folder | run id]", summary: "Show a run's state, or follow it live", example: "looprail status --watch a-028aac4ddb2f", details: []string{
-			"A run id is one looprail runs lists, under --project. Under each step it prints the operator's note on it.",
+			"A run id is one looprail runs lists, under --project. It prints the operator's note under each step, and its latest status update: headline, estimate in words and confidence, or unknown.",
 			"Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question its kind, options or form fields, attachments and the operator's proposal.",
 			"A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal.",
 			"Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. --watch and the web pages get them at the end, and a --detach run keeps them.",
@@ -91,7 +91,7 @@ var commandGroups = []commandGroup{
 			"Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.",
 			"--set and --set-file take run's settings, for steps, @<agent> and [operator], and their errors are listed too.",
 			"At a terminal, without --json, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and checked again once updated.",
-			"A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.1.1. run prints the warnings on stderr as it starts, and goes on.",
+			"A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.1.2. run prints the warnings on stderr as it starts, and goes on.",
 			"A warning for a file a looprail step runs starts with that file's path. With --json the warnings go to stderr.",
 		}},
 		{name: "render", args: "[looprail|folder]", summary: "Draw a looprail, or a folder's looprails, as one HTML page", example: "looprail render --out checks.html .agents/looprails/checks.toml", details: []string{
@@ -148,6 +148,7 @@ var commandGroups = []commandGroup{
 		{name: "hook post-tool-use", summary: "Show a run's progress after a looprail tool call in Claude Code", example: "looprail hook post-tool-use", details: []string{
 			"A Claude Code PostToolUse hook for start_looprail, get_looprail_status and provide_looprail_input.",
 			"Reads the hook's JSON on stdin and prints a systemMessage with the run's state and a short line per step (status, name, elapsed time, model), or a line per active run when the call named none.",
+			"For a run the call named, the message also carries the operator's latest status update, marked as its own, with its estimate in words and its confidence.",
 			"On any error it prints nothing and exits 0.",
 			"looprail install adds it to Claude Code's settings.",
 		}},
@@ -178,7 +179,7 @@ var commandGroups = []commandGroup{
 			"run --notify, --no-notify and --notify-command, LOOPRAIL_NOTIFY and LOOPRAIL_NOTIFY_COMMAND win over the file.",
 		}},
 		{name: "version", summary: "Print the version", example: "looprail version", details: []string{
-			"Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.1).",
+			"Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.2).",
 			"A release's version is YYYY.M.D+<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+<short commit>.",
 			"An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.",
 			"--check asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask.",

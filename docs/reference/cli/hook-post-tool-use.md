@@ -12,6 +12,7 @@ looprail hook post-tool-use
 
 - A Claude Code PostToolUse hook for start_looprail, get_looprail_status and provide_looprail_input.
 - Reads the hook's JSON on stdin and prints a systemMessage with the run's state and a short line per step (status, name, elapsed time, model), or a line per active run when the call named none.
+- For a run the call named, the message also carries the operator's latest status update, marked as its own, with its estimate in words and its confidence.
 - On any error it prints nothing and exits 0.
 - looprail install adds it to Claude Code's settings.
 

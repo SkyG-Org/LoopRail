@@ -11,6 +11,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 )
 
 // Print follows the run in dir with nothing to draw on: it writes one
@@ -69,6 +70,12 @@ func (p *printer) Changed(run *runmodel.Run, change runmodel.Change) {
 			text += "  " + elapsed(*s.Started, *s.Finished)
 		}
 		line("%s", text)
+	}
+	if op := run.Operator; change.Operator && op != nil && op.Status != nil {
+		s := op.Status
+		if p.differs("\x00status", fmt.Sprint(s.Headline, "\x00", s.Detail, "\x00", s.ETA, "\x00", s.Confidence)) {
+			line("%s", term.StatusLine(*s, p.now(), 0, term.Painter(false)))
+		}
 	}
 	if change.Requests {
 		for _, r := range run.Requests {

@@ -80,12 +80,15 @@ type turnResult struct {
 }
 
 // setCurrent marks t as j's turn, current in its session, for the hooks
-// and the watcher.
+// and the watcher. A status turn notes what changed in the run by then.
 func (o *Operator) setCurrent(s *session, j *job, t *turnState) {
 	s.setCurrent(t)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	j.turn = t
+	if j.kind == operator.TurnStatus {
+		j.seen = o.changes
+	}
 	o.publish()
 }
 
@@ -114,6 +117,9 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	}
 	if j.stopped() {
 		return turnResult{stopped: true}
+	}
+	if j.runEnded() {
+		return turnResult{cancelled: true}
 	}
 	if j.prompt == "" && len(j.ends) > 0 {
 		j.prompt = o.stepsEndedPrompt(j.ends)
@@ -172,6 +178,11 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	tctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	t := &turnState{o: o, j: j, rec: rec, journal: journal, tr: tr, cancel: cancel, tokens: j.tokens, hide: s.out.Hide, session: s.id, turn: turn}
+	if j.kind == operator.TurnStatus {
+		// A status turn's cap is what it spends, apart from the context its
+		// session, kept by the notes lane, already holds.
+		t.base = s.contextUsed()
+	}
 	o.setCurrent(s, j, t)
 	defer s.setCurrent(nil)
 	limit := time.AfterFunc(j.limit, func() { cancel(errTurnTime) })
@@ -207,7 +218,7 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	case refusedOut(err):
 	case err != nil:
 		res.err = fmt.Errorf("turn %d: %w", turn.N, err)
-	case j.tokens > 0 && res.tokens.Context > budgetLimit(j.tokens, s.window()) && !concluded(res.entries):
+	case j.tokens > 0 && t.over(res.tokens.Context, s.window()) && !concluded(res.entries):
 		res.ranOut = errTurnTokens
 	}
 	return res
@@ -240,10 +251,15 @@ func refusedText(calls []harness.Refusal) string {
 	return fmt.Sprintf("the turn asked for %d calls it may not make: %s", len(calls), strings.Join(tools, ", "))
 }
 
-// concluded says the entries hold a respond, a proposed answer or a give_up.
+// concluded says the entries hold a respond, a proposed answer, a give_up
+// or a status update.
 func concluded(entries []operator.Entry) bool {
 	return slices.ContainsFunc(entries, func(e operator.Entry) bool {
-		return e.Kind == operator.EntryResponse || e.Kind == operator.EntryGiveUp || e.Kind == operator.EntryProposedAnswer
+		switch e.Kind {
+		case operator.EntryResponse, operator.EntryGiveUp, operator.EntryProposedAnswer, operator.EntryStatus:
+			return true
+		}
+		return false
 	})
 }
 
@@ -259,6 +275,12 @@ func (o *Operator) settle(j *job, res turnResult) turnResult {
 		if lines, err := o.folder.Lines(res.turn.N); err == nil {
 			res.lastWords = lastWords(lines)
 		}
+	}
+	if j.kind == operator.TurnStatus {
+		// A status turn is routine: one that ran out posts nothing and gives
+		// nothing up, and the next one follows.
+		res.result = statusResult(res)
+		return res
 	}
 	if res.ranOut != nil && !gaveUp {
 		text := "no answer: " + res.ranOut.Error() + journalSoFar(res.entries)
@@ -495,7 +517,12 @@ type turnState struct {
 	tr      *transcript
 	cancel  context.CancelCauseFunc
 	tokens  int
-	hide    func(string) string
+	// base is, for a status turn, the session's context as the turn
+	// started: what it spends of tokens is what its context grew past
+	// base. It is 0 for every other turn, whose budget is the session's
+	// whole context.
+	base int
+	hide func(string) string
 	// session is the id of the session that takes the turn, whose marker
 	// names turn.
 	session string
@@ -511,19 +538,34 @@ type turnState struct {
 
 // context hears the size of the session's context, used, in a window of
 // size, while the turn runs. A turn with a token budget that has not
-// concluded is asked to respond once used reaches 3/4 of its limit, and is
-// cancelled once used passes it.
+// concluded is asked to respond once what it spent reaches 3/4 of its
+// limit, and is cancelled once it passes it.
 func (t *turnState) context(used, size int) {
 	if t.tokens <= 0 || concluded(t.all()) {
 		return
 	}
-	limit := budgetLimit(t.tokens, size)
+	spent, limit := t.spent(used, size)
 	switch {
-	case used > limit:
+	case spent > limit:
 		t.cancel(errTurnTokens)
-	case used >= limit*3/4:
-		t.windUp(used, limit)
+	case spent >= limit*3/4:
+		t.windUp(spent, limit)
 	}
+}
+
+// spent is what the turn spent of its token budget at a context of used,
+// in a window of size, and limit what it may spend: its budget, or less
+// when the session's context would pass 3/4 of its window first. A turn
+// other than a status turn, or one of a fresh session, has a base of 0.
+func (t *turnState) spent(used, size int) (spent, limit int) {
+	return used - t.base, budgetLimit(t.tokens+t.base, size) - t.base
+}
+
+// over says the turn passed its token budget at a context of used, in a
+// window of size.
+func (t *turnState) over(used, size int) bool {
+	spent, limit := t.spent(used, size)
+	return spent > limit
 }
 
 // windUp marks the turn wrap_up in its session's marker, once, so its tools
@@ -560,6 +602,13 @@ func (t *turnState) read() {
 		if e.Kind == operator.EntryCommandRequest {
 			t.o.askCommand(t.j.step, t.j.item, e.Command.N)
 		}
+		if e.Kind == operator.EntryStatus && t.j.kind == operator.TurnStatus {
+			if t.j.runEnded() {
+				// The run ended: its status turn posts nothing more.
+				continue
+			}
+			t.o.postedBy(t.j)
+		}
 		if ev, ok := t.event(e); ok {
 			t.o.emit(ev)
 		}
@@ -585,6 +634,10 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 		return engine.OperatorEvent{Kind: engine.OperatorNote, Step: e.Note.Step, Text: hide(text)}, true
 	case operator.EntryTitle:
 		return engine.OperatorEvent{Kind: engine.OperatorTitle, Text: operator.CleanTitle(hide(e.Title.Text))}, true
+	case operator.EntryStatus:
+		// read hid the entry's secrets already.
+		u := statusUpdate(*e.Status)
+		return engine.OperatorEvent{Kind: engine.OperatorStatus, Text: u.Headline, Status: u}, true
 	case operator.EntryScriptWritten:
 		return engine.OperatorEvent{Kind: engine.OperatorScript, Step: t.j.step, Item: t.j.item, Text: "wrote script " + e.Script.Name}, true
 	case operator.EntryScriptRun:
@@ -602,6 +655,9 @@ func (t *turnState) event(e operator.Entry) (engine.OperatorEvent, bool) {
 		}
 		return engine.OperatorEvent{Kind: engine.OperatorProposal, Step: t.j.step, Item: t.j.item, Text: hide(text)}, true
 	case operator.EntryGiveUp:
+		if t.j.kind == operator.TurnStatus {
+			return engine.OperatorEvent{}, false
+		}
 		text := "no answer"
 		if len(e.GiveUp.WouldHelp) > 0 {
 			text += ": would help: " + strings.Join(e.GiveUp.WouldHelp, "; ")

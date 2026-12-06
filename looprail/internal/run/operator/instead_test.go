@@ -59,7 +59,7 @@ func TestInsteadOfAnythingElse(t *testing.T) {
 			t.Errorf("the tool families name no %s", want)
 		}
 	}
-	if got := Instead(harness.RefusedCall{Kind: "edit", Tool: "writing /w/x"}); !strings.Contains(got, "notes_write") {
+	if got := Instead(harness.RefusedCall{Kind: "edit", Tool: "writing /w/x"}); !strings.Contains(got, "notes_write") || !strings.Contains(got, "status_post") {
 		t.Errorf("a write: %q", got)
 	}
 	for _, kind := range []string{"other", "none", "switch_mode"} {

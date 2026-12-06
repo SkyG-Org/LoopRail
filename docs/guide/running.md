@@ -19,6 +19,7 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 - `run` starts a runner and attaches to it. `looprail status <run-id>`, `status --watch`, `status --web` and `status --web2` attach to one that exists, however it started. [Watching a run](run-folder.md#watching-a-run) says which front end each is.
 - Any number of front ends attach to one run. Each shows the same run, and a question one answers closes on the others.
+- With an [operator](glossary.md#operator), every mode shows its latest [status update](glossary.md#status-update), its estimate and confidence: the terminal UI's run bar and Operator view, the Ask Operator view of `--web`, the Now strip of `--web2`, `looprail status` and `status --watch`, the `operator` events of `--std`, and `get_looprail_status`. [Where each run mode shows it](operator.md#where-each-run-mode-shows-it) says how.
 - With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. The [protocol reference](../reference/protocol/README.md) lists them, and the stream is the run's `events.jsonl`, byte for byte. `looprail spec --std` prints the JSON Schema of every line, to generate a client's types from.
 - With `looprail mcp`, the agent calls the [MCP tools](../reference/mcp/README.md). A run it started stops on its own soon after the server dies.
 - At a terminal, `looprail list` shows the project's and your home's looprails as a table and starts a run from a row's run form. See [Starting a run from the list](list.md).
@@ -227,6 +228,7 @@ The step detail:
 The Ask Operator view shows, top to bottom:
 
 - the operator's state and its note on the run;
+- its latest [status update](glossary.md#status-update), between the note and Now: its headline, its detail as Markdown, what worries it, and its estimate, the time left in words as of now, "about 12 to 20 min more", or "unknown" with none, with its confidence and what the estimate rests on. The earlier updates fold under "Earlier updates" with their count, newest first, each whole with its estimate as the times it gave, as "ends 14:05 to 14:20". Nothing shows before the first update;
 - Now, every turn it takes at once, since it takes questions, investigations and notes side by side, each with its live trail of thoughts, messages and tool calls and its own Stop. A note turn on several steps shows those steps, and with no turn Now says the operator is idle;
 - Queued, the turns waiting behind them;
 - the box to ask it a question and, once the run ended, Self-reflect, each with a one-line status until the answer comes. The ask box shows nowhere else;
@@ -275,7 +277,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - `looprail status <run-id>` attaches to it, and [`looprail answer`](run-control.md#answering-from-another-terminal) answers its questions. They include the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued), which closes after 30 seconds with no answer.
 - A run that needs inputs it was not given cannot get them, so `--detach` ends it, and is exit 2. Pass the inputs as the argument after the looprail.
 - A file that does not load is exit 2, with the errors on stderr.
-- No field is deprecated in spec 1.1.1, as [`validate`](../reference/cli/validate.md) says.
+- No field is deprecated in spec 1.1.2, as [`validate`](../reference/cli/validate.md) says.
 
 ## From an agent
 

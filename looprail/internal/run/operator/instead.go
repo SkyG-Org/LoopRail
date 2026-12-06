@@ -35,7 +35,7 @@ const generalInstead = "it has no shell; use the tools of " + ToolsServerName + 
 	"git_status, git_log, git_diff, git_show, git_blame, git_grep, git_ls_files, git_branches, git_worktrees and git_state for the repo, " +
 	"os_processes, os_resources, os_which and os_env_names for the machine, and operator_request_command to have a person run a command it must have run"
 
-const writeInstead = "it writes only through notes_write, notes_title, script_write and the propose tools of " + ToolsServerName
+const writeInstead = "it writes only through notes_write, notes_title, script_write, status_post and the propose tools of " + ToolsServerName
 
 var commandSplit = regexp.MustCompile(`&&|\|\||[;|\n]`)
 
