@@ -52,6 +52,13 @@ const noteTurn = 2 * time.Minute
 // batchSteps is the most ended steps one note turn writes the notes of.
 const batchSteps = 10
 
+// A status turn's cap, its own and apart from [operator.budget]: the time
+// it may take and the tokens it may spend.
+const (
+	statusTurn   = 60 * time.Second
+	statusTokens = 50000
+)
+
 // Config is what an operator runs with.
 type Config struct {
 	// Dir is the run folder, and File the looprail, whose operator table
@@ -74,6 +81,11 @@ type Config struct {
 	StuckAfter time.Duration
 	TurnLimit  time.Duration
 	TokenCap   int
+	// StatusEvery replaces the file's status_every when set, and
+	// StatusLimit a status turn's statusTurn. A status_every of "off"
+	// still posts no status update.
+	StatusEvery time.Duration
+	StatusLimit time.Duration
 	// Ask asks a person whether to finish the turns still queued once the
 	// run ended, or close the run. Nil asks no one, and closes.
 	Ask engine.Attention
@@ -129,7 +141,7 @@ func laneOf(kind operator.TurnKind) laneID {
 	switch kind {
 	case operator.TurnInvestigation, operator.TurnProposal:
 		return laneInvestigations
-	case operator.TurnNote, operator.TurnStuckCheck:
+	case operator.TurnNote, operator.TurnStuckCheck, operator.TurnStatus:
 		return laneNotes
 	}
 	return laneQuestions
@@ -149,6 +161,10 @@ type Operator struct {
 	noteLimit    time.Duration
 	tokenCap     int
 	startBackoff time.Duration
+	// statusEvery is how often a status turn is queued, zero for never,
+	// and statusLimit the time one may take.
+	statusEvery time.Duration
+	statusLimit time.Duration
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -182,6 +198,12 @@ type Operator struct {
 	// asking counts the questions of each unit, by stepKey, that wait for a
 	// person: no stuck check is queued for it while one waits.
 	asking map[string]int
+	// statusTimer queues the next status turn, nil once stopped. changes
+	// counts the steps that started or ended and the questions that opened,
+	// and posted is what changes was as the status turn that posted the
+	// last update started.
+	statusTimer     *time.Timer
+	changes, posted int
 	// seq numbers the jobs, for their ids, and sessions the sessions.
 	seq, sessions int
 	// startFails counts the sessions that failed to start in a row, and
@@ -229,6 +251,11 @@ func New(cfg Config) (*Operator, error) {
 	o.lanes[laneNotes].hold = true
 	person, _ := rundir.PersonTitle(o.dir)
 	o.enqueue(&job{kind: operator.TurnNote, prompt: runStartedPrompt(person != ""), limit: o.noteLimit, first: true})
+	if o.statusEvery > 0 {
+		o.mu.Lock()
+		o.statusTimer = time.AfterFunc(o.statusEvery, o.statusTick)
+		o.mu.Unlock()
+	}
 	o.wg.Add(1)
 	go o.plainNotes()
 	return o, nil
@@ -288,6 +315,10 @@ func newOperator(cfg Config) (*Operator, error) {
 		o.tokenCap = op.TokensPerInvestigation()
 	}
 	o.noteLimit = min(o.turnLimit, noteTurn)
+	if every, on := op.StatusWait(); on {
+		o.statusEvery = cmp.Or(cfg.StatusEvery, every)
+	}
+	o.statusLimit = cmp.Or(cfg.StatusLimit, statusTurn)
 	return o, nil
 }
 
@@ -319,17 +350,28 @@ type job struct {
 	request *askhuman.Request
 	// stuck names the running unit a stuck check is for.
 	stuck string
-	done  chan turnResult
-	// halt ends the job once it left the queue, as halted says, until its
-	// turn is current and the turn's own cancel takes over.
-	halt   context.CancelFunc
+	// seen is what o.changes was as a status turn started.
+	seen int
+	done chan turnResult
+	// halt ends the job once it left the queue, as halted says: a person's
+	// stop, until its turn is current and the turn's own cancel takes over,
+	// or errRunEnded, which ends a status turn, running or not, as the run
+	// ends.
+	halt   context.CancelCauseFunc
 	halted context.Context
 	// turn is the job's turn once it is current. o.mu holds it.
 	turn *turnState
 }
 
 // stopped says a person stopped j before its turn was current.
-func (j *job) stopped() bool { return j.halted != nil && j.halted.Err() != nil }
+func (j *job) stopped() bool {
+	return j.halted != nil && j.halted.Err() != nil && !j.runEnded()
+}
+
+// runEnded says End ended j, a status turn, as the run ended.
+func (j *job) runEnded() bool {
+	return j.halted != nil && errors.Is(context.Cause(j.halted), errRunEnded)
+}
 
 func (j *job) finish(r turnResult) {
 	if j.done != nil {
@@ -360,6 +402,8 @@ var (
 	errStopped = errors.New("the operator stopped")
 	// errStoppedByYou ends a turn a person stopped.
 	errStoppedByYou = errors.New("stopped by you")
+	// errRunEnded ends a status turn as the run ends.
+	errRunEnded = errors.New("the run ended")
 )
 
 // next waits for the next job of lane id, which it marks running. It is nil
@@ -421,7 +465,7 @@ func (o *Operator) pop(id laneID) *job {
 	if j.ended != nil {
 		j = o.batch(l, j)
 	}
-	j.halted, j.halt = context.WithCancel(context.Background())
+	j.halted, j.halt = context.WithCancelCause(context.Background())
 	o.running = append(o.running, j)
 	o.publish()
 	return j
@@ -542,7 +586,7 @@ func (o *Operator) Stop(id string) error {
 		if t != nil {
 			t.cancel(errStoppedByYou)
 		} else {
-			j.halt()
+			j.halt(nil)
 		}
 		return nil
 	}
@@ -628,7 +672,9 @@ func (o *Operator) emit(ev engine.OperatorEvent) {
 	}
 }
 
-// End stops the operator as its run ends. Its stuck checks are dropped.
+// End stops the operator as its run ends. Its stuck checks and a status
+// turn queued are dropped, a status turn running is cancelled and posts
+// nothing more, and no more status turn is queued.
 // When the run ended on its own and turns are still queued, every lane is
 // held, the turns running go on, and a person is asked once whether to
 // finish the queued turns or close the run; no answer in EndWait, or no
@@ -650,12 +696,17 @@ func (o *Operator) End(ctx context.Context, code int) {
 	notes := o.lanes[laneNotes]
 	var stuck []*job
 	notes.queue = slices.DeleteFunc(notes.queue, func(j *job) bool {
-		if j.kind == operator.TurnStuckCheck {
+		if j.kind == operator.TurnStuckCheck || j.kind == operator.TurnStatus {
 			stuck = append(stuck, j)
 			return true
 		}
 		return false
 	})
+	for _, j := range o.running {
+		if j.kind == operator.TurnStatus {
+			j.halt(errRunEnded)
+		}
+	}
 	waiting := o.queued()
 	asking := ctx.Err() == nil && o.state == live && len(waiting) > 0
 	o.held = asking
@@ -932,6 +983,7 @@ func (o *Operator) waitsForPerson(ctx context.Context, step string, item *int) {
 	key := stepKey(step, item)
 	o.mu.Lock()
 	o.asking[key]++
+	o.changes++
 	o.mu.Unlock()
 	context.AfterFunc(ctx, func() {
 		o.mu.Lock()
@@ -1006,8 +1058,11 @@ func (o *Operator) Changed(ev engine.Event, _ []engine.StepState) {
 	if o.state != live {
 		return
 	}
-	o.loops[key], o.retries[key] = ev.Loops, ev.Retry
 	prev := o.status[key]
+	if prev != ev.Status || o.loops[key] != ev.Loops || o.retries[key] != ev.Retry {
+		o.changes++
+	}
+	o.loops[key], o.retries[key] = ev.Loops, ev.Retry
 	o.status[key] = ev.Status
 	if ev.Status == engine.Running {
 		o.arm(key, ev.Step)
@@ -1122,11 +1177,16 @@ func (o *Operator) stuck(key, step string) {
 	o.push(&job{kind: operator.TurnStuckCheck, prompt: stuckPrompt(key, o.stuckAfter), step: step, limit: o.noteLimit, stuck: key}, false)
 }
 
-// stopTimers stops every stuck timer. o.mu must be held.
+// stopTimers stops every stuck timer and the status timer. o.mu must be
+// held.
 func (o *Operator) stopTimers() {
 	for k, t := range o.timers {
 		t.Stop()
 		delete(o.timers, k)
+	}
+	if o.statusTimer != nil {
+		o.statusTimer.Stop()
+		o.statusTimer = nil
 	}
 }
 
@@ -1210,7 +1270,7 @@ func (o *Operator) handleTurn(ctx context.Context, j *job) (turnResult, error) {
 	defer s.close()
 	o.mu.Lock()
 	o.name(j)
-	j.halted, j.halt = context.WithCancel(context.Background())
+	j.halted, j.halt = context.WithCancelCause(context.Background())
 	o.running = append(o.running, j)
 	o.publish()
 	o.mu.Unlock()

@@ -559,6 +559,85 @@ run = ["true"]
 	}
 }
 
+// statuses are the status updates the front heard.
+func (f *operatorFront) statuses() []engine.OperatorEvent {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []engine.OperatorEvent
+	for _, ev := range f.ops {
+		if ev.Kind == engine.OperatorStatus {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+// TestARunPostsAStatusUpdateWhileAStepRuns runs two steps, one after the
+// other, under a short status_every, and finds an update posted while each
+// runs: recorded in the run's log and its state, and heard by the front.
+func TestARunPostsAStatusUpdateWhileAStepRuns(t *testing.T) {
+	r := newOpRun(t)
+	s := operator.Status{Time: time.Now().UTC(), Headline: "Coding.", Confidence: operator.ConfidenceMedium}
+	line, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.play(acptest.Play{When: "## Status update", Calls: []acptest.PlayCall{
+		r.journal("status_post", operator.Entry{Kind: operator.EntryStatus, Status: &s}),
+		{Tool: "mcp__" + operator.ToolsServerName + "__status_post", Append: filepath.Join(r.dir, operator.Dir, "status.jsonl"), Line: string(line)},
+	}})
+	f := r.file(`
+[operator]
+agent = { name = "ops" }
+
+[[step.a]]
+kind = "shell"
+description = "Runs a."
+run = ["true"]
+
+[[step.b]]
+kind = "shell"
+description = "Runs b."
+needs = ["a"]
+run = ["true"]
+`)
+	front := newOperatorFront()
+	release := map[string]chan struct{}{"a": make(chan struct{}), "b": make(chan struct{})}
+	runner := runnerFunc(func(ctx context.Context, task *engine.Task) engine.Result {
+		select {
+		case <-release[task.Step.Name]:
+		case <-ctx.Done():
+		}
+		return engine.Result{}
+	})
+	done := make(chan error, 1)
+	go func() {
+		_, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Dir: r.dir, Mode: Fresh, Front: front, Output: io.Discard,
+			runners: map[string]engine.Runner{spec.KindShell: runner}, operator: seatOperator(oprun.Config{StatusEvery: 20 * time.Millisecond}, make(chan *oprun.Operator, 1))})
+		done <- err
+	}()
+	waitfor.WaitFor(t, "a status update while a runs", func() bool { return len(front.statuses()) > 0 })
+	posted := len(front.statuses())
+	close(release["a"])
+	waitfor.WaitFor(t, "a status update while b runs", func() bool { return len(front.statuses()) > posted })
+	close(release["b"])
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range front.statuses() {
+		if ev.Status == nil || ev.Status.Headline != "Coding." || ev.Status.Confidence != operator.ConfidenceMedium {
+			t.Errorf("status event %+v", ev)
+		}
+	}
+	if recs := events(operatorRecords(t, r.dir), engine.OperatorStatus); len(recs) < 2 || recs[0].Text != "Coding." {
+		t.Errorf("status records %+v", recs)
+	}
+	st, err := rundir.Read(r.dir)
+	if err != nil || st.Operator == nil || st.Operator.Status == nil || st.Operator.Status.Headline != "Coding." || st.Operator.State == rundir.OperatorFailed {
+		t.Errorf("state %+v %v", st.Operator, err)
+	}
+}
+
 func TestAskAndReflect(t *testing.T) {
 	r := newOpRun(t)
 	r.play(

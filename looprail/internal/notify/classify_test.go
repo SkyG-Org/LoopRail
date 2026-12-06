@@ -94,6 +94,7 @@ func TestClassify(t *testing.T) {
 			`{"event":"operator_turn","turn":{"kind":"investigation","queued":"2026-11-09T10:00:00Z","outcome":"failed"}}`},
 			[]string{"operator.failed", "revise:operator.failed"}},
 		{"operator ran out", nil, []string{running, `{"event":"operator_turn","turn":{"kind":"answer","queued":"2026-11-09T10:00:00Z","outcome":"ran_out"}}`}, []string{"operator.failed"}},
+		{"status turn ran out", nil, []string{running, `{"event":"operator_turn","turn":{"kind":"status","queued":"2026-11-09T10:00:00Z","outcome":"ran_out"}}`}, nil},
 		{"operator gave up", []string{"operator.gave-up"}, []string{running, `{"event":"operator","kind":"investigation","verdict":"give_up"}`}, []string{"operator.gave-up"}},
 		{"operator proposal", []string{"operator.proposal"}, []string{running, `{"event":"operator","kind":"proposal"}`}, []string{"operator.proposal"}},
 		{"operator note", []string{"operator.note"}, []string{running, `{"event":"operator","kind":"note","text":"n"}`}, []string{"operator.note"}},

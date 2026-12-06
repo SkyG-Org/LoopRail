@@ -4,12 +4,11 @@ This page covers the [operator](glossary.md#operator) as a person works with it:
 
 ## What the operator is
 
-The operator is one more agent in a run. It watches the run, writes a short [note](glossary.md#note) after each [step](glossary.md#step), investigates each failure, and answers questions. When the run ends it can reflect on the [looprail](glossary.md#looprail).
+The operator is one more agent in a run. It watches the run, writes a short [note](glossary.md#note) after each [step](glossary.md#step), posts a status update of the run now and then, investigates each failure, and answers questions. When the run ends it can reflect on the [looprail](glossary.md#looprail).
 
 It proposes, and a person decides. It cannot answer a question, cancel a run or resume one, and it writes only to its own [folder](glossary.md#operator-folder). A run whose file has no `[operator]` table has no operator, and runs as it always did.
 
-- It is not a step: it is outside the step order and has no `on_fail`.
-- The run never waits for it. A note lands when it is ready, and an investigation runs while the failure's question is open, so other steps keep going.
+- It is not a step: it is outside the step order and has no `on_fail`, and the run never waits for it. A note lands when it is ready, and an investigation runs while the failure's question is open, so other steps keep going.
 - One operator covers a run and every looprail step in it, and it is the top file's. An `[operator]` table in a looprail that a looprail step runs only counts when that file is run on its own, so turn the operator on in the file you start the run from, as [the spec](../LRPS/operator.md#how-the-operator-runs) says.
 - It takes a person's questions, investigations and notes in lanes of their own, so a question or a failure never waits behind a queue of notes. Several failures at once are investigated two at a time, newest first. An investigation sees only the investigations that ended before it started, so two that run at once each give a response of their own, also when the cause is the same: see [Its sessions](#its-sessions).
 - It works in short sessions seeded from its folder, so it never fills a context window however long the run: see [Its sessions](#its-sessions).
@@ -47,6 +46,7 @@ The agent is a named agent: `agent = { name = "<name>" }` is all an `[operator]`
 | A step's agent asks a person | Proposes an answer in the question's kind, with a note and its evidence, and the question is sent again under its id carrying it. A person accepts or overrides it: the run goes on only once they answer, and an answer first stops the proposal. A value that does not fit is dropped. |
 | A step's outcome is `limited` | Writes a note with the reset time, and recommends a [resume](glossary.md#resume) once it has passed. |
 | A running step has no event for `stuck_after` | Checks the slots and the end of the log, and writes a note if the step is stuck. It never cancels. |
+| Every `status_every` | Posts a status update of the run, unless nothing changed since the last one, the run waits only for a person, or the run ended. |
 | A person asks a question | Answers from the status, its notes and the logs. |
 | The run ends | Writes a final note. A reflection becomes available. |
 
@@ -176,10 +176,10 @@ Each turn of the operator takes a slot of its own limit key, `operator`, which a
 | One investigation, answer, proposal or reflection | 300 seconds | `operator.budget.max_turn_seconds` |
 | Tokens of one investigation or proposal | 200000 | `operator.budget.max_tokens_per_investigation` |
 
-- Beyond them it makes one investigation per failure, and one more once a fix step for it failed, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per investigation. A step that fails again after a person's retry has a new failure.
-- A turn that runs out of budget is ended with a give-up that holds what it has so far and the last 2000 bytes of its thoughts and messages.
-- A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. See [Its sessions](#its-sessions).
-- The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap.
+- Beyond them it makes one investigation per failure, and one more once a fix step for it failed, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per investigation. It also makes one status turn per `status_every` while the run goes. A step that fails again after a person's retry has a new failure.
+- A turn that runs out of budget is ended with a give-up that holds what it has so far and the last 2000 bytes of its thoughts and messages. A routine status turn has a cap of its own, apart from `[operator.budget]`: 60 seconds and 50,000 tokens, set by neither the file nor the budget. One that runs out posts nothing, gives nothing up and raises no `operator.failed`, and the next one follows.
+- A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. A status turn gets the same exception: it posts nothing and the next one follows. See [Its sessions](#its-sessions).
+- The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap. A status turn is the exception: it runs in the notes lane's session, and its cap counts only what the turn itself spends, past the context that session already held.
 - When the harness reports its window, the cap is at most 3/4 of it, since a harness compacts near the end of its window. A harness that reports no context size, as grok, has only the time cap.
 - Once the context reaches 3/4 of the cap, every tool but `respond`, `give_up`, `propose.answer`, `propose.value`, `propose.fix_step`, `request_access`, `notes.write` and `status.post` answers that the budget is nearly spent and asks for a response, for the rest of the turn.
 - A turn that already responded keeps its response, whatever cap it passes after.
@@ -192,11 +192,11 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 | ---- | ----- | ---------------- | ----- |
 | Questions | A person's questions | 1 | Oldest first |
 | Investigations | Failures' investigations, and proposals for agents' questions | 2 | Newest first |
-| Notes | Stuck checks, then notes | 2 | Stuck checks first, then oldest |
+| Notes | Stuck checks, status turns (at most one in progress), then notes | 2 | Stuck checks first, then oldest |
 
 - The investigations lane's digest lists the investigations that ended before a session started, and asks for one response when the causes match. Two investigations that run at once cannot see each other, so the rule holds only for failures that do not arrive together: failures that arrive together each get a response of their own, also with the same cause.
 - A lane starts its sessions with its first turn, so a run with no failure never starts an investigation's session.
-- The first prompt of a session holds the brief, then a digest looprail writes with no model call, then the turn's own prompt; later prompts hold only the turn's. The digest holds the run's title, the steps and their status, the most recent notes, the result of each earlier investigation for an investigation or an answer, and the open questions, each cut, and says the older notes are in `operator/notes.md`.
+- The first prompt of a session holds the brief, then a digest looprail writes with no model call, then the turn's own prompt; later prompts hold only the turn's. The digest holds the run's title, the steps and their status, the most recent notes, the result of each earlier investigation for an investigation or an answer, and the open questions, each cut, and says the older notes are in `operator/notes.md`. Every session's digest also holds the last status update: when it was posted, its headline, its estimate and confidence, and its worries.
 - An investigation and a person's question each get a new session. A notes session takes up to 8 turns, and is replaced sooner once its context passes half of the model's window, for a harness that reports the window.
 - The "run started" turn, which sets the title unless a person's stands, goes first in the notes lane; other lanes may start before it ends.
 - Its session may always use its harness's own read tools, anywhere the user running looprail can read: claude's Read, Grep, Glob and LS, the commands codex itself classes as a read, a search or a list of files, and grok's read_file, grep and list_dir. Thinking, loading a skill and the agent's to-do list are allowed too. None of them is ever refused or counted. Its claude session is not offered Bash, Write, Edit, MultiEdit or NotebookEdit at all. Codex and grok have no supported way to hide their shell, so a command there is refused.
@@ -207,7 +207,7 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 - A session that fails to start is tried again after a short wait, which grows with each failed try in a row. The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
 - A session whose harness compacts its conversation goes on through it. The compaction shows as a `looprail` line of the turn it happened in, or of the session's next turn when it happened between turns. [When a harness compacts](agent-setup.md#when-a-harness-compacts) has each harness's settings.
 - Each session it replaces is an `operator` event of kind `replaced`, which says why: its turn count, its context size or the error.
-- When the run ends, its stuck checks are dropped. With no other turn queued, the final note is written and the operator stops. With turns queued, a person is asked, as [When the run ends with turns queued](#when-the-run-ends-with-turns-queued) says.
+- When the run ends, its stuck checks are dropped, and a queued status turn with them; a running one is cancelled and posts nothing more. With no other turn queued, the final note is written and the operator stops. With turns queued, a person is asked, as [When the run ends with turns queued](#when-the-run-ends-with-turns-queued) says.
 - Two notes sessions may write notes out of step order. Each note names its step, and the status shows it on its step's line.
 - No session forks, loads or resumes an ACP session, so every harness behaves the same.
 

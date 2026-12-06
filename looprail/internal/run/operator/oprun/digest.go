@@ -30,7 +30,8 @@ const headDigest = "## What you know of this run"
 // digest is what a session knows of the run when it starts, built from the
 // run folder with no model call: the run's title, its steps and their
 // status, the most recent notes, the result of each earlier investigation
-// for an investigation or an answer, and the open questions, cut to
+// for an investigation or an answer, the last status update and the open
+// questions, cut to
 // digestBytes.
 func (o *Operator) digest(j *job) string {
 	var b strings.Builder
@@ -67,6 +68,10 @@ func (o *Operator) digest(j *job) string {
 			b.WriteString(line)
 		}
 	}
+	if statuses, err := o.folder.Statuses(); err == nil && len(statuses) > 0 {
+		b.WriteString("\n### Your last status update\n\n")
+		b.WriteString(statusLines(statuses[len(statuses)-1]))
+	}
 	if j.kind == operator.TurnInvestigation || j.kind == operator.TurnAnswer {
 		if turns, err := o.folder.Turns(); err == nil {
 			var lines strings.Builder
@@ -89,6 +94,22 @@ func (o *Operator) digest(j *job) string {
 		}
 	}
 	return cutText(b.String(), digestBytes)
+}
+
+// statusLines is a status update as lines of the digest: when it was
+// posted, its headline, its estimate and confidence, and its worries.
+func statusLines(s operator.Status) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "- Posted %s: %s\n", s.Time.UTC().Format(time.RFC3339), oneLine(s.Headline, digestLine))
+	if e := s.ETA; e != nil {
+		fmt.Fprintf(&b, "- Estimate: done between %s and %s, %s confidence\n", e.From.UTC().Format(time.RFC3339), e.To.UTC().Format(time.RFC3339), s.Confidence)
+	} else {
+		fmt.Fprintf(&b, "- Estimate: unknown, %s confidence\n", s.Confidence)
+	}
+	for _, w := range s.Worries {
+		fmt.Fprintf(&b, "- Worry: %s\n", oneLine(w, digestLine))
+	}
+	return b.String()
 }
 
 // stepLine is a step as one line of the digest.
