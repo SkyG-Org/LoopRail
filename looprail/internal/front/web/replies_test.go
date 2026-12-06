@@ -438,6 +438,39 @@ func TestEachRunningTurnsLinesAreReadFromItsFolder(t *testing.T) {
 	}
 }
 
+// The run message carries the operator's latest status update, with its
+// estimate's times, and the earlier ones under it, oldest first.
+func TestTheRunMessageCarriesTheOperatorsStatusUpdates(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	page := a.page()
+	from := time.Date(2026, 12, 6, 10, 12, 0, 0, time.UTC)
+	eta := &events.ETA{From: from, To: from.Add(8 * time.Minute), Basis: "two steps left"}
+	a.feed(t, events.Run{Event: "run", State: events.RunRunning, Dir: dir, Operator: true},
+		events.Operator{Event: "operator", Kind: "status", Headline: "Coding the parser.", Worries: []string{"a flaky test"}, Confidence: "medium"})
+	latest := func() *operatorView {
+		var op *operatorView
+		for _, m := range heard(t, page) {
+			if m.Type == "run" && m.Run != nil {
+				op = m.Run.Operator
+			}
+		}
+		return op
+	}
+	if op := latest(); op == nil || op.Status == nil || op.Status.Headline != "Coding the parser." || op.Status.ETA != nil || len(op.Statuses) != 0 {
+		t.Fatalf("the first update: %+v", op)
+	}
+	a.feed(t, events.Operator{Event: "operator", Kind: "status", Headline: "Testing.", Detail: "The tests run.", ETA: eta, Confidence: "high"})
+	op := latest()
+	if op == nil || op.Status == nil || op.Status.Headline != "Testing." || op.Status.Detail != "The tests run." || op.Status.Confidence != "high" ||
+		op.Status.ETA == nil || !op.Status.ETA.To.Equal(eta.To) || op.Status.ETA.Basis != "two steps left" {
+		t.Fatalf("the second update: %+v", op)
+	}
+	if len(op.Statuses) != 1 || op.Statuses[0].Headline != "Coding the parser." || fmt.Sprint(op.Statuses[0].Worries) != "[a flaky test]" {
+		t.Errorf("the earlier updates: %+v", op.Statuses)
+	}
+}
+
 // The whole note is read from operator/notes.md, and the cut one the
 // events carried stands in while it holds none; a turn's transcript is
 // read from its folder.

@@ -1,8 +1,8 @@
-// Tests of format.ts: the times of day and the durations the pages show.
+// Tests of format.ts: the times of day, the durations and the estimates the pages show.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pad, timeOfDay, stopwatch, duration, elapsed } = require('../load.js').load('common/format').format;
+const { pad, timeOfDay, stopwatch, duration, elapsed, etaWords } = require('../load.js').load('common/format').format;
 
 test('pad gives two digits at least', () => {
   assert.deepEqual([0, 7, 10, 59, 123].map(pad), ['00', '07', '10', '59', '123']);
@@ -34,4 +34,20 @@ test('elapsed is the duration between two times, or since one, and nothing witho
   assert.equal(elapsed(''), '');
   assert.equal(elapsed(null), '');
   assert.equal(elapsed(undefined, '2026-01-02T10:00:00Z'), '');
+});
+
+test('an estimate says the time left as of now, as model.ETAWords does', () => {
+  const now = Date.parse('2026-12-06T10:00:00Z');
+  const eta = (from, to) => ({ from: new Date(now + from * 60e3).toISOString(), to: new Date(now + to * 60e3).toISOString() });
+  const cases = [
+    [undefined, 'unknown'],
+    [eta(12, 20), 'about 12 to 20 min more'],
+    [eta(15, 15), 'about 15 min more'],
+    [eta(-1, 20), 'up to 20 min more'],
+    [eta(-60, -1), 'any time now'],
+    [eta(90, 200), 'about 90 min to 3.5 h more'],
+    [eta(120, 180), 'about 2 to 3 h more'],
+  ];
+  for (const [e, want] of cases) assert.equal(etaWords(e, now), want, JSON.stringify(e));
+  assert.equal(etaWords({ from: 'never', to: 'never' }, now), 'unknown');
 });

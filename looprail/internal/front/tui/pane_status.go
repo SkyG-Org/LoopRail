@@ -11,12 +11,14 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 )
 
 // The status pane is the page's header and run bar: the title, run folder,
 // checkpoint and version, then the run's state, step counts, tokens,
 // changes, limits, clock, the answers it waits for, and once it is over
-// its verdict and how to continue it.
+// its verdict and how to continue it; under the bar, the headline and
+// estimate of the operator's latest status update.
 func init() {
 	panes.Register(PaneDef{Name: "status", Place: PlaceHeader, New: func() Pane { return statusPane{} }})
 }
@@ -47,7 +49,20 @@ func (statusPane) View(st *State, width, _ int) string {
 	if c := runClock(st.Run, st.Now); c != "" {
 		bar = spread(bar, faint.Render(c), width)
 	}
-	return strings.Join(append(lines, bar), "\n")
+	lines = append(lines, bar)
+	if op := st.Run.Operator; op != nil && op.Status != nil {
+		line := opMark + " " + term.StatusText(*op.Status, stateNow(st))
+		lines = append(lines, lipgloss.NewStyle().MaxWidth(width).Render(line))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// stateNow is the screen's clock, or the wall clock before its first tick.
+func stateNow(st *State) time.Time {
+	if st.Now.IsZero() {
+		return time.Now()
+	}
+	return st.Now
 }
 
 // header is the run's title, then the looprail's name, with the version at
