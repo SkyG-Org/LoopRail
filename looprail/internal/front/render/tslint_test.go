@@ -56,7 +56,6 @@ func TestPageScriptsLintCatchesEachRule(t *testing.T) {
 		{"outerHTML added to", "ts/common/case.ts", "document.body.outerHTML += location.hash;\n", "HTML sink"},
 		{"insertAdjacentHTML fed with a template", "ts/common/case.ts", "document.body.insertAdjacentHTML('beforeend', `<b>${location.hash}</b>`);\n", "HTML sink"},
 		{"static markup in the sinks", "ts/common/case.ts", "document.body.innerHTML = '<p>x</p>';\ndocument.body.insertAdjacentHTML('beforeend', `<br>`);\n", ""},
-		{"the simple page at its old path", "web2/ts/page.ts", page, ""},
 		{"the simple page at its new path", "ts/simple/page.ts", page, ""},
 		{"the simple page anywhere else", "ts/expert/page/page.ts", page, "HTML sink"},
 	}

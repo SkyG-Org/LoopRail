@@ -43,7 +43,7 @@
 // never opens by itself: its row's Show opens it read-only. Every answer
 // goes through looprail.live.answer, and clicks bind by delegation on
 // document. It is looprail.requests, which live-ask.js and live-failure.js
-// call at ready time or later, and window.looprailRequests its alias:
+// call at ready time or later:
 //
 //   head(r, title, sub)  The head of the request modal for r: the title,
 //                        whose id names the dialog, what it asks, and the
@@ -850,8 +850,4 @@ namespace looprail.requests {
   document.addEventListener('looprail-update', title);
   document.addEventListener('looprail-navigation', title);
   looprail.kit.ready(ready);
-
-  // The scripts still in JavaScript and the tests call it as
-  // window.looprailRequests.
-  window.looprailRequests = looprail.requests;
 }

@@ -116,7 +116,7 @@ func TestAPageWithNoStateIsAsBefore(t *testing.T) {
 				t.Errorf("the %s page has %s", name, gone)
 			}
 		}
-		for _, gone := range []string{pageAssets.StateJS, pageAssets.StateCSS, "looprailStateFile"} {
+		for _, gone := range []string{pageAssets.StateJS, pageAssets.StateCSS, "looprail.stateFile"} {
 			if strings.Contains(page, gone) {
 				t.Errorf("the %s page carries %.80s", name, gone)
 			}

@@ -1,7 +1,7 @@
 // live-core.js feeds the live page of ship.toml a faked run and
 // checks what live.js holds and shows: the run bar, its meters and stat
 // groups, the path chips of the run folder and checkpoint,
-// window.looprailLive, one paint per frame, a dropped
+// looprail.live, one paint per frame, a dropped
 // connection, a run that ended, looprail gone once it ended, and the
 // hooks line.js and page.js fire.
 let linesDrawn = 0;
@@ -10,8 +10,8 @@ document.addEventListener('looprail-line-drawn', () => linesDrawn++);
 document.addEventListener('looprail-card-shown', e => cardsShown.push(e.detail.el));
 
 document.addEventListener('DOMContentLoaded', async function () {
- const live = window.looprailLive;
- check(live, 'live.js does not define window.looprailLive');
+ const live = looprail.live;
+ check(live, 'live.js does not define looprail.live');
  const visible = e => !!e && e.getClientRects().length > 0;
  const pill = () => $('#runbar .runstate'), words = () => $('#runbar .runtext').textContent;
  const has = (text, part) => check(text.includes(part), JSON.stringify(text) + ' does not say ' + part);
@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(!words(), 'the bar says ' + words() + ' beside its meters');
  check($('#runbar .runclock').textContent !== '', 'the bar shows no elapsed time');
  check($('#runbar .freshness').textContent === 'Connected', 'the bar does not say it is connected');
- check(live.run().dir === dir && live.run().loop === 'ship' && live.limits().agents.max === 2, 'looprailLive does not hold the run');
+ check(live.run().dir === dir && live.run().loop === 'ship' && live.limits().agents.max === 2, 'looprail.live does not hold the run');
  check(live.status('code') === 'passed' && live.status('lint') === null, 'status reads ' + live.status('code') + ', ' + live.status('lint'));
  check(live.executions('code').length === 1 && live.step('code').tokens.in === 1200 && live.step('nope') === null, 'the snapshot steps are not kept');
  check(calls.length === 1 && calls[0].all && calls[0].paths.includes('code'), 'the snapshot painted ' + JSON.stringify(calls));

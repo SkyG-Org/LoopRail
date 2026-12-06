@@ -21,7 +21,7 @@
 // Once looprail stopped serving the page, the ask box and Self-reflect are
 // greyed out, with a note that names looprail reflect and looprail ask.
 namespace looprail.opView {
-  const live = window.looprailLive;
+  const live = looprail.live;
 
   // A turn this page asked for itself, marked page, or one the operator
   // runs or has queued.
@@ -78,7 +78,7 @@ namespace looprail.opView {
   }
 
   function markdown(text: string): HTMLElement {
-    return window.looprailMarkdown(text);
+    return looprail.markdown.container(text);
   }
 
   // clockOf is a clock that counts from from, which live-opfeed.js ticks.
@@ -507,7 +507,7 @@ namespace looprail.opView {
 
   function start(): void {
     if (!live) return;
-    window.LooprailKit.ready(() => {
+    looprail.kit.ready(() => {
       build();
       live.onOperator(paint);
       live.onPaint((_paths, all) => {

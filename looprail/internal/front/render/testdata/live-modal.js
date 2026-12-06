@@ -1,5 +1,5 @@
 // live-modal.js checks the shell of the live page's modals,
-// window.looprailModal, on a run of state.toml that live-state-run.js
+// looprail.modal, on a run of state.toml that live-state-run.js
 // sets: make refuses a modal with no data-el; a modal opens with the page
 // behind inert and not scrolling, focus inside, Tab kept in and focus back
 // once Esc or the scrim closes it; one modal is open at a time; its size,
@@ -10,7 +10,7 @@
 // and Esc on a trace of the state stand down and a failure that arrives
 // does not open over it.
 document.addEventListener('DOMContentLoaded', async function () {
- const M = window.looprailModal, S = window.looprailState, P = window.looprailPanel, run = window.testStateRun;
+ const M = looprail.modal, S = looprail.state, P = looprail.panel, run = window.testStateRun;
  const visible = e => !!e && e.getClientRects().length > 0;
  const key = (target, k, shift) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: !!shift, bubbles: true, cancelable: true }));
  const settle = root => root.getAnimations({ subtree: true }).forEach(a => { if (isFinite(a.effect.getComputedTiming().endTime)) a.finish(); });
@@ -193,9 +193,9 @@ document.addEventListener('DOMContentLoaded', async function () {
  a.open(opener);
  await send({ type: 'request', request: { id: 'f1', kind: 'question', step: 'plan', path: 'plan', ask: 'Step plan failed.', choices: ['retry', 'skip'], failure: { error: 'exit 1' } } });
  check(failure.hidden && a.isOpen() && $('.lrq-row[data-lrq-open="f1"]'), 'a failure opened over a modal of the shell');
- check(!window.looprailFailure.open('f1', opener) && failure.hidden && window.looprailFailure.openId() === null, 'the failure modal opened over a modal of the shell');
+ check(!looprail.failure.open('f1', opener) && failure.hidden && looprail.failure.openId() === null, 'the failure modal opened over a modal of the shell');
  a.close();
- check(window.looprailFailure.open('f1', opener) && !failure.hidden && M.openName() === 'failure', 'the failure modal did not open once the shell was free');
+ check(looprail.failure.open('f1', opener) && !failure.hidden && M.openName() === 'failure', 'the failure modal did not open once the shell was free');
  key(document.activeElement, 'Escape');
  check(failure.hidden && M.openName() === '', 'Esc did not close the failure modal');
  await send({ type: 'closed', id: 'f1' });

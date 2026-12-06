@@ -84,4 +84,4 @@ document.addEventListener('DOMContentLoaded', async function () {
  pass();
 });
 
-function liveApi() { return window.looprailLive; }
+function liveApi() { return looprail.live; }

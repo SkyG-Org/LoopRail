@@ -6,8 +6,8 @@
 // the contrast of the text in both themes; on fanout.toml each item of a
 // for_each step.
 document.addEventListener('DOMContentLoaded', async function () {
- const live = window.looprailLive;
- check(live, 'live.js does not define window.looprailLive');
+ const live = looprail.live;
+ check(live, 'live.js does not define looprail.live');
  const visible = e => !!e && e.getClientRects().length > 0;
  const text = e => (e ? e.textContent : '');
  const has = (e, part, what) => check(text(e).includes(part), (what || 'the section') + ' does not say ' + JSON.stringify(part) + ': ' + JSON.stringify(text(e).slice(0, 300)));

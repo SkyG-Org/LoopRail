@@ -236,8 +236,16 @@ namespace looprail.items {
 
   // live is the core of the live page, read when called, so the rules
   // that need no page load without one.
-  function live(): LooprailLive {
-    return window.looprailLive;
+  function live(): typeof looprail.live {
+    return looprail.live;
+  }
+
+  // drawn is the Line view the live page paints the run on, read when
+  // called: line.js sets it once kit is ready, before the run is painted.
+  function drawn(): LooprailLine {
+    const line = looprail.line;
+    if (!line) throw new Error('live-model: the Line view is not drawn yet');
+    return line;
   }
 
   function given<T>(x: T | null | undefined): x is T {
@@ -533,7 +541,7 @@ namespace looprail.items {
   }
 
   export function loops(prefix: string, rec?: Run | null): Gate[] {
-    const line = window.looprailLine;
+    const line = drawn();
     const out: Gate[] = [];
     under(prefix).forEach((v) => {
       const s = given(v.path) ? line.stepAt(v.path) : null;
@@ -593,7 +601,7 @@ namespace looprail.items {
   // started, finished, sent, word, key, loop, now }, each step { name,
   // key, loop, status, started, finished }; key and loop open the run.
   export function timeline(x: Gate, rec?: Run | null): Lap[] {
-    const line = window.looprailLine;
+    const line = drawn();
     const s = x.step;
     const v = x.v;
     const pre = v.name.slice(0, v.name.length - s.name.length);
@@ -733,7 +741,3 @@ namespace looprail.items {
     });
   }
 }
-
-// The live scripts still in JavaScript and the tests call it as
-// window.looprailItems.
-if (typeof window !== 'undefined') window.looprailItems = looprail.items;

@@ -21,8 +21,8 @@ import (
 var _ = run_go_generate_in_looprail_first
 
 // assetFiles are the template, styles and scripts of the page, in assets/:
-// the scripts still in JavaScript in assets/js/, the compiled TypeScript in
-// assets/gen/, and the scripts vendored as released in assets/vendor/.
+// the compiled TypeScript in assets/gen/, and the scripts vendored as
+// released in assets/vendor/.
 //
 //go:embed assets
 var assetFiles embed.FS
@@ -31,7 +31,7 @@ var assetFiles embed.FS
 const builtDir = "assets/gen"
 
 // vendorScripts are the vendored scripts, which the page carries first:
-// markdown.js wraps markdown-it.
+// markdown.js, compiled from ../ts/common/markdown.ts, wraps markdown-it.
 var vendorScripts = []string{"markdown-it.min.js"}
 
 // pageStyles and pageScripts are the order the page carries them in. The
@@ -41,8 +41,8 @@ var vendorScripts = []string{"markdown-it.min.js"}
 // it routes to are ready when it routes the first time. A file whose name
 // starts with live is a live asset instead, carried by the live page,
 // live.css and live.js first, then the rest by name, and by no other but
-// the ones stateStyles and stateScripts name. A script is named by its base
-// name, whether it is compiled TypeScript or still JavaScript.
+// the ones stateStyles and stateScripts name. A script is named by the base
+// name of its compiled TypeScript.
 var (
 	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css"}
 	pageScripts = []string{"escape.js", "format.js", "kit.js", "markdown.js", "theme.js", "design.js", "line-fit.js", "line.js", "chooser.js", "page.js"}
@@ -104,7 +104,7 @@ func loadAssets() assets {
 		for i, name := range names {
 			p, ok := scripts[name]
 			if !ok {
-				panic("render: the page's script " + name + " is in neither " + builtDir + " nor assets/js: run go generate ./... in looprail/")
+				panic("render: the page's script " + name + " is not in " + builtDir + ": run go generate ./... in looprail/")
 			}
 			paths[i] = p
 		}
@@ -130,9 +130,8 @@ func loadAssets() assets {
 	}
 }
 
-// scriptPaths maps the base name of each of the page's scripts to its path:
-// the compiled TypeScript of builtDir, at any depth, then what is still
-// JavaScript in assets/js. Two compiled scripts of one base name panic.
+// scriptPaths maps the base name of each of the page's scripts to its path
+// in builtDir, at any depth. Two compiled scripts of one base name panic.
 func scriptPaths() map[string]string {
 	paths := map[string]string{}
 	err := fs.WalkDir(assetFiles, builtDir, func(p string, d fs.DirEntry, err error) error {
@@ -148,15 +147,6 @@ func scriptPaths() map[string]string {
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		panic(err)
-	}
-	hand, err := fs.Glob(assetFiles, "assets/js/*.js")
-	if err != nil {
-		panic(err)
-	}
-	for _, p := range hand {
-		if name := path.Base(p); paths[name] == "" {
-			paths[name] = p
-		}
 	}
 	return paths
 }

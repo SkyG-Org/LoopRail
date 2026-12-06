@@ -12,7 +12,7 @@
 // peek bar on a phone; and 300 items within the bounds. #phase=<n> stops
 // before phase n, for a screenshot.
 document.addEventListener('DOMContentLoaded', async function () {
- const T = window.looprailTrail, R = window.looprailRecords, M = window.looprailItems, P = window.looprailPanel;
+ const T = looprail.trail, R = looprail.records, M = looprail.items, P = looprail.panel;
  const stop = Number((/phase=(\d+)/.exec(location.hash) || [])[1] || 99);
  const base = Date.UTC(2026, 10, 12, 1, 0, 0), at = s => new Date(base + s * 1000).toISOString();
  const phone = innerWidth < 900;
@@ -340,7 +340,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(counts() === '✗ 6|↩ 2', 'with the failed items the jump bar says ' + counts());
  await tap($('.lp [data-act="jindex"]'));
  const rawBtn = $('.lp .tr-jraw'), full = 'bug/410/kill-a-step-s-process-group-at-once-when-the-timeout r2', jw = rawBtn && $('.tr-jw', rawBtn.previousElementSibling);
- check(jw && jw.textContent === window.looprailTrailNames.cut(full) && jw.textContent.includes('…') && jw.title === full && !$('.lp .tr-jrv'), 'the JSON item says ' + (jw && jw.textContent));
+ check(jw && jw.textContent === looprail.trailNames.cut(full) && jw.textContent.includes('…') && jw.title === full && !$('.lp .tr-jrv'), 'the JSON item says ' + (jw && jw.textContent));
  await tap(rawBtn);
  check($('.lp .tr-jrv') && $('.lp .tr-jrv').textContent === json, 'the JSON item shows ' + ($('.lp .tr-jrv') || {}).textContent);
  check(document.body.dataset.failure === undefined, document.body.dataset.failure || '');

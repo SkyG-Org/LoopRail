@@ -47,7 +47,7 @@
  document.addEventListener('DOMContentLoaded', async function () {
   const link = /** @type {HTMLLinkElement} */ ($('link[rel="icon"]'));
   check(!!link && $$('link[rel="icon"]').length === 1, 'the page has not one icon link');
-  const bot = link.getAttribute('href'), icons = window.looprailIcons, frames = window.looprailFrames;
+  const bot = link.getAttribute('href'), icons = looprail.icons, frames = looprail.frames;
   check(bot.startsWith('data:image/svg+xml;base64,'), 'the served icon is ' + bot.slice(0, 40));
   for (const name of ['running', 'waiting', 'passed', 'failed', 'cancelled', 'interrupted']) {
    check(typeof icons[name] === 'string' && icons[name].startsWith('data:image/svg+xml;base64,') && icons[name] !== bot, 'the page has no ' + name + ' icon');

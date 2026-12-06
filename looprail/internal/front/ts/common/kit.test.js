@@ -177,14 +177,3 @@ test('columns are the properties of the items of an array of objects', () => {
   ]);
   for (const bare of [null, {}, { items: 'x' }, { items: { properties: 'x' } }, { items: null }]) assert.deepEqual(schema.columns(bare), [], JSON.stringify(bare));
 });
-
-test('window.LooprailKit is the kit', () => {
-  globalThis.window = globalThis;
-  try {
-    require('../load.js').load('common/kit');
-    assert.equal(globalThis.LooprailKit, looprail.kit);
-  } finally {
-    delete globalThis.window;
-    delete globalThis.LooprailKit;
-  }
-});

@@ -1,7 +1,7 @@
 // live-control.js puts the run's controls in the run bar of the live
 // page: Pause, which reads Resume while the run is paused, and Kill, which
 // asks first. They show only while the run goes and the server offers them,
-// and post the action through looprailLive.control. A refused action shows
+// and post the action through looprail.live.control. A refused action shows
 // the server's reason beside them, and the server's note shows otherwise.
 //
 // Kill asks in a small modal of the shell looprail.modal, named
@@ -23,7 +23,7 @@ namespace looprail.liveControl {
     note: HTMLElement;
   }
 
-  const live = window.looprailLive;
+  const live = looprail.live;
   let ui: Parts | null = null;
   let modal: LooprailModalPart | null = null;
   let keep: HTMLButtonElement | null = null;
@@ -97,7 +97,7 @@ namespace looprail.liveControl {
     });
   }
 
-  window.LooprailKit.ready(() => {
+  looprail.kit.ready(() => {
     const bar = document.getElementById('runbar');
     if (!live || !bar) return;
     const box = el('span', 'runcontrols');

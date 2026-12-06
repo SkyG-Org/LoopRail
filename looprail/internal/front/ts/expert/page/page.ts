@@ -63,13 +63,6 @@ namespace looprail.page {
   }
 }
 
-// The scripts still in JavaScript call them by their window globals.
-window.looprailHash = looprail.page.hash;
-window.looprailTab = looprail.page.tab;
-window.looprailTabTitle = looprail.page.tabTitle;
-window.looprailTabName = looprail.page.tabName;
-window.looprailTabLead = looprail.page.tabLead;
-
 // page.js routes between the views of a looprail: its Line, the detail of
 // one step beside the list of its steps, its Setup, its State when it
 // keeps state and, on a live page, its Ask Operator.
@@ -94,7 +87,7 @@ namespace looprail.page {
     text: Map<string, string>;
   }
 
-  window.LooprailKit.ready(() => {
+  looprail.kit.ready(() => {
     const $ = (sel: string, root?: ParentNode | null): HTMLElement | null => (root || document).querySelector<HTMLElement>(sel);
     const $$ = (sel: string, root?: ParentNode | null): HTMLElement[] => Array.from((root || document).querySelectorAll<HTMLElement>(sel));
     // must is the element the template always puts there.
@@ -500,7 +493,7 @@ namespace looprail.page {
       copy.removeAttribute('id');
       const brief = $('.brieftext', copy);
       if (brief) {
-        const md = window.looprailMarkdown.brief(brief.textContent ?? '', copy.dataset.path);
+        const md = looprail.markdown.brief(brief.textContent ?? '', copy.dataset.path);
         md.classList.add('brieftext');
         brief.replaceWith(md);
         briefScreen(copy);

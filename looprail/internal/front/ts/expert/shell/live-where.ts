@@ -69,7 +69,7 @@ namespace looprail.liveWhere {
   function copy(c: HTMLElement): void {
     const path = c.dataset.path || '';
     if (path)
-      void window.LooprailKit.copy(path).then((ok) => {
+      void looprail.kit.copy(path).then((ok) => {
         flash(c, ok);
       });
   }

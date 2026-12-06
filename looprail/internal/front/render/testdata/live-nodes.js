@@ -1,6 +1,6 @@
 // live-nodes.js feeds the live page of rows.toml a faked run, a gate
 // sent back after a run of twelve checks and a looprail step's items with
-// nested looprail items, and checks window.looprailNodes: every stop, row,
+// nested looprail items, and checks looprail.nodes: every stop, row,
 // nested stop and mini-stop answers its node key and loop and is found by
 // them; a node behind a fold or a closed line finds the nearest element
 // drawn; open flips the run switch, unfolds, opens each line down to the
@@ -8,7 +8,7 @@
 // nothing for a run the server does not keep; and looprail-nodes fires
 // after a repaint from an event and from a toggle.
 document.addEventListener('DOMContentLoaded', async function () {
- const N = window.looprailNodes, M = window.looprailItems;
+ const N = looprail.nodes, M = looprail.items;
  const at = s => new Date(Date.UTC(2026, 10, 12, 1, 0, s)).toISOString();
  const kinds = { plan: 'shell', check: 'shell-gate', region: 'looprail' };
  const view = (name, status, more) => Object.assign({ name, path: name.replace(/\[\d+\]/g, ''), kind: kinds[name] || 'shell', status, loops: status === 'pending' ? 0 : 1 },
@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // open flips the switch to run 1, unfolds the group, scrolls to the row
  // and opens its stream in the modal; quiet, it opens no modal.
- const IO = window.looprailIO, modal = () => $('.lio-ov:not([hidden]) .lio-body');
+ const IO = looprail.io, modal = () => $('.lio-ov:not([hidden]) .lio-body');
  let el = N.open('check[3]', 1, 'stream', undefined, true);
  check(el && el.matches('.rl-r[data-node="check[3]"][data-loop="1"]') && !modal(), 'a quiet open answers ' + (el && el.outerHTML.slice(0, 120)) + ', or opened the modal');
  el = N.open('check[3]', 1, 'stream');
@@ -133,8 +133,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  await tap($('.rl-r-lab', node('region[1]', '.rl-r')));
  await until(() => drawn > n, 'looprail-nodes after a toggle');
 
- // The folding rules are looprailItems'.
- const fake = Array.from({ length: 10 }, (_, i) => ({ index: i, label: 'x' + i, status: i === 4 ? 'failed' : i < 8 ? 'passed' : 'pending' }));
+ // The folding rules are looprail.items'.
+ const fake = Array.from({ length: 10 }, (_, i) => ({ index: i, label: 'x' + i, status: i === 4 ? 'failed' : i < 8 ? 'passed' : 'pending', notRun: false, stopped: false }));
  const lay = M.layout(fake, false);
  check(lay.first.map(it => it.index).join() === '4' && lay.folds.map(g => g.items.length + ' ' + g.words).join() === '2 waiting,7 passed', 'the folding rules are ' + JSON.stringify(lay));
  check(M.layout(fake.slice(0, 8), true).folds.length === 0 && M.layout(fake, true).folds[0].group === 'passed' && M.filtered(fake) === false, 'the rules of a looprail step\'s rows are wrong');

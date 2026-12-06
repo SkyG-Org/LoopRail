@@ -4,14 +4,14 @@
 // details shows each step's state, in words that read in both themes, and
 // finds a step by it.
 document.addEventListener('DOMContentLoaded', async function () {
- const live = window.looprailLive;
+ const live = looprail.live;
  const entry = p => $('.tree li[data-path="' + p + '"]');
  const stop = p => $('.rl-item[data-path="' + p + '"]');
  const kinds = { code: 'agent', lint: 'shell', join: 'shell-gate', review: 'agent-gate', 'docs/stale': 'decision-model' };
  const step = (path, status) => send({ type: 'step', step: { name: path, path, kind: kinds[path], status, loops: 1 } });
 
  await until(() => window.feed, 'the event source');
- check(!$('svg.flow') && !$('.stage') && !$('button[data-mode]') && !window.looprailGraph, 'the live page still draws the graph');
+ check(!$('svg.flow') && !$('.stage') && !$('button[data-mode]') && !('graph' in looprail), 'the live page still draws the graph');
  await send({ type: 'snapshot', run: { state: 'running', loop: 'ship' }, steps: [], requests: [] });
  check(!$('.tree .entry .st'), 'a step shows a state before the run reached it');
 

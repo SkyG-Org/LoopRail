@@ -14,6 +14,3 @@ namespace looprail.lineFit {
     return !!width && (Math.abs(width - fitted) > THRESHOLD || Math.abs(width - rendered) > THRESHOLD);
   }
 }
-
-// line.js still calls it as window.looprailLineFit.
-if (typeof window !== 'undefined') window.looprailLineFit = looprail.lineFit;

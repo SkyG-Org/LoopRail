@@ -20,7 +20,7 @@
 // trap, Esc and the scrim's click, and this script draws inside its head,
 // body and foot.
 namespace looprail.liveOutputs {
-  const live = window.looprailLive;
+  const live = looprail.live;
   const KEY = 'run-outputs';
 
   // Parts are the button in the run bar and the modal it opens, made at
@@ -81,7 +81,7 @@ namespace looprail.liveOutputs {
   function copier(b: HTMLButtonElement, what: () => string): HTMLButtonElement {
     const words = b.textContent;
     b.addEventListener('click', () => {
-      void window.LooprailKit.copy(what()).then((ok) => {
+      void looprail.kit.copy(what()).then((ok) => {
         b.textContent = ok ? 'Copied' : 'Select and copy';
         setTimeout(() => {
           b.textContent = words;
@@ -97,7 +97,7 @@ namespace looprail.liveOutputs {
   function agentTexts(): string[] {
     const seen = new Set<string>();
     const out: string[] = [];
-    const prose = window.looprailMarkdown.prose;
+    const prose = looprail.markdown.prose;
     function add(s: unknown): void {
       if (typeof s !== 'string' || !prose(s)) return;
       const t = s.trim();
@@ -134,7 +134,7 @@ namespace looprail.liveOutputs {
   // would mangle, show as they are, also when they quote an agent's line.
   // texts are agentTexts(), made once for every output of a draw.
   function agentSaid(value: unknown, texts: string[]): boolean {
-    if (typeof value !== 'string' || !window.looprailMarkdown.prose(value)) return false;
+    if (typeof value !== 'string' || !looprail.markdown.prose(value)) return false;
     let rest = value.trim();
     const whole = rest.length;
     let said = 0;
@@ -154,7 +154,7 @@ namespace looprail.liveOutputs {
     const copy = copier(button('Copy', 'btn rout-copy'), () => whole);
     copy.title = 'Copy the value of ' + name;
     copy.setAttribute('aria-label', copy.title);
-    const value: HTMLElement = agentSaid(outputs[name], texts) ? window.looprailMarkdown(whole, { cls: 'rout-value' }) : el('pre', 'rout-value', whole);
+    const value: HTMLElement = agentSaid(outputs[name], texts) ? looprail.markdown.container(whole, { cls: 'rout-value' }) : el('pre', 'rout-value', whole);
     value.tabIndex = 0;
     value.setAttribute('aria-label', 'The value of ' + name);
     r.append(el('code', 'rout-name', name), copy, value);
@@ -207,7 +207,7 @@ namespace looprail.liveOutputs {
 
   // This script may load before live-modal.js, so it makes its modal at
   // ready time, never as it loads.
-  window.LooprailKit.ready(() => {
+  looprail.kit.ready(() => {
     const bar = document.getElementById('runbar');
     const words = bar && bar.querySelector('.runtext');
     if (!live || !words || !looprail.modal) return;

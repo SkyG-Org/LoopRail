@@ -807,6 +807,3 @@ namespace looprail.records {
     mark(k);
   });
 }
-
-// The scripts still in JavaScript call it as window.looprailRecords.
-window.looprailRecords = looprail.records;

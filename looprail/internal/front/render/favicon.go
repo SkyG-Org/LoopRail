@@ -41,9 +41,9 @@ var runFrameSVGs = map[string][]string{
 	icons.Waiting: waitingFrames(readRunIcon(icons.Waiting)),
 }
 
-// runIconsJS hands the live page its run icons, as window.looprailIcons,
-// and their frames as data URLs, as window.looprailFrames, before live.js
-// reads them.
+// runIconsJS hands the live page its run icons, as looprail.icons, and
+// their frames as data URLs, as looprail.frames, on the root the page's
+// scripts share, before live.js reads them.
 var runIconsJS = func() string {
 	all, err := json.Marshal(runIcons)
 	if err != nil {
@@ -59,7 +59,7 @@ var runIconsJS = func() string {
 	if err != nil {
 		panic(err)
 	}
-	return "window.looprailIcons = " + string(all) + ";\nwindow.looprailFrames = " + string(frames) + ";\n"
+	return "var looprail = looprail || {};\nlooprail.icons = " + string(all) + ";\nlooprail.frames = " + string(frames) + ";\n"
 }()
 
 func loadRunIcons() map[string]string {

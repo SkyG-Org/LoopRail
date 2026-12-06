@@ -2,7 +2,7 @@
 // Under each stop of the Line view whose step the operator wrote a note
 // on, a line (.rl-op) holds the note as the run sent it, cut to 300
 // characters; a tap opens the whole note and the issues it saw, read from
-// the run folder through looprailLive.note. Everything the operator wrote
+// the run folder through looprail.live.note. Everything the operator wrote
 // is marked as its. live-opview.js shows the rest of what it does.
 namespace looprail.liveOperator {
   // Noted is a step view with a note.
@@ -16,7 +16,7 @@ namespace looprail.liveOperator {
     error?: string;
   }
 
-  const live = window.looprailLive;
+  const live = looprail.live;
   const opened = new Map<string, boolean>();
   const full = new Map<string, Whole>();
 
@@ -62,7 +62,7 @@ namespace looprail.liveOperator {
   }
 
   function fillWhole(into: HTMLElement, got: Whole): void {
-    into.replaceChildren(window.looprailMarkdown(got.note, { cls: 'rl-opall' }));
+    into.replaceChildren(looprail.markdown.container(got.note, { cls: 'rl-opall' }));
     if (got.issues.length) {
       const ul = el('ul', 'rl-opissues');
       got.issues.forEach((t) => {
@@ -127,7 +127,7 @@ namespace looprail.liveOperator {
       paintNotes();
     });
 
-    window.LooprailKit.ready(() => {
+    looprail.kit.ready(() => {
       live.onPaint(paintNotes);
       document.addEventListener('looprail-line-drawn', paintNotes);
       document.addEventListener('looprail-rows', paintNotes);

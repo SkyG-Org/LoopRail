@@ -14,9 +14,9 @@
 //     their checks, ticket 415's 13 changes of errors in its History, and
 //     the three runs of its checks.
 document.addEventListener('DOMContentLoaded', async function () {
- const S = window.looprailState, run = window.testStateRun, fed = window.statusFed;
+ const S = looprail.state, run = window.testStateRun, fed = window.statusFed;
  // A reload of the State view's address opens it, not the Line.
- await until(() => window.looprailLive.design() && (document.body.dataset.rail === 'on' || document.body.dataset.mode === 'state'), 'the page');
+ await until(() => looprail.live.design() && (document.body.dataset.rail === 'on' || document.body.dataset.mode === 'state'), 'the page');
  const link = () => $('.modes a[data-to="state"]');
  const view = () => $('.stview');
  const lineNames = () => $$('.stv-line').map(b => b.querySelector('.stv-line-n').textContent);

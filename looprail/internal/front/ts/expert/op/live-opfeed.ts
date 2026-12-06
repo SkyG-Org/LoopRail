@@ -1,6 +1,6 @@
 // live-opfeed.js lends the scripts that show the run's operator at work on
-// the live page what they share, as window.looprailOp, from the turns
-// looprailLive.work() and turns() hold:
+// the live page what they share, as looprail.op, from the turns
+// looprail.live.work() and turns() hold:
 //
 //   purpose(t)        What the turn t is for, in a few words.
 //   doing(t)          What it does now: its latest tool call as plain
@@ -30,7 +30,7 @@
 // A stop button carries data-op-stop with the turn's id, and binds by
 // delegation on document.
 namespace looprail.op {
-  const live = window.looprailLive;
+  const live = looprail.live;
   const LAST = 5;
 
   // A turn as these read it: live-opstatus.js asks what a line of a turn
@@ -267,7 +267,7 @@ namespace looprail.op {
       into.replaceChildren(el('p', 'lv-more', got.error));
       return;
     }
-    into.replaceChildren(window.looprailMarkdown(got.text || 'The transcript is empty.'));
+    into.replaceChildren(looprail.markdown.container(got.text || 'The transcript is empty.'));
   }
 
   export function howFold(n: number): HTMLDetailsElement {
@@ -300,9 +300,6 @@ namespace looprail.op {
         c.textContent = looprail.format.elapsed(c.dataset.since);
       });
     }, 1000);
-
-    // The scripts still in JavaScript call it as window.looprailOp.
-    window.looprailOp = looprail.op;
   }
 
   start();

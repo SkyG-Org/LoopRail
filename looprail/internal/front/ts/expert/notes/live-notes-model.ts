@@ -320,6 +320,3 @@ namespace looprail.notesModel {
     return { said, newest, content, lineHTML, scopeHTML, took };
   }
 }
-
-// The scripts still in JavaScript call it as window.looprailNotesModel.
-if (typeof window !== 'undefined') window.looprailNotesModel = looprail.notesModel;

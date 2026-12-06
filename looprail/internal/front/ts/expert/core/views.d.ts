@@ -1,10 +1,7 @@
-// The globals of live.ts (ts/expert/core/), the core of the live page, whose
-// API its header gives: window.looprailLive is the alias of its namespace,
-// looprail.live, which must stay assignable to LooprailLive. With them are
-// the views it holds as the server sends them: the Go structs of
-// internal/front/web and the design event of internal/front/events. A time
-// is the text of an RFC 3339 time. The tests read every globals*.d.ts with
-// --checkJs, as globals.d.ts says.
+// The views the live page holds as the server sends them: the Go structs of
+// internal/front/web and the design event of internal/front/events, which
+// live.ts (core/) reads and the other live scripts take from it. A time is
+// the text of an RFC 3339 time.
 
 interface LooprailTokens {
   in: number;
@@ -55,9 +52,7 @@ interface LooprailRunView {
   changes?: LooprailChanges;
   outputs?: Record<string, unknown>;
   // inputs are the inputs of each run, by the prefix its steps show under.
-  // A run's are any, not unknown: live-records.js copies them into an object
-  // it then adds each to, which unknown values would not let it.
-  inputs?: Record<string, any>;
+  inputs?: Record<string, Record<string, unknown>>;
   pause?: string;
   controls?: boolean;
   control_note?: string;
@@ -489,58 +484,4 @@ interface LooprailReplyBody {
 interface LooprailReply {
   status: number;
   body: LooprailReplyBody;
-}
-
-interface LooprailLive {
-  design(): LooprailDesignEvent | null;
-  kinds(): Record<string, number>;
-  onDesign(fn: (design: LooprailDesignEvent) => void | Promise<unknown>): void;
-  run(): LooprailRunView;
-  step(name: string): LooprailStepView | null;
-  all(): LooprailStepView[];
-  executions(path: string): LooprailStepView[];
-  // refs gives the values the run has for references at path, as
-  // looprailMarkdown's refs takes them, or null when no run of it is drawn.
-  refs(path: string): ((ref: string) => string | undefined) | null;
-  status(path: string): string | null;
-  requests(): LooprailRequestView[];
-  limits(): Record<string, LooprailLimitView>;
-  over(): boolean;
-  end(): string;
-  gone(): boolean;
-  following(): boolean;
-  onPaint(fn: (paths: Set<string>, all: boolean) => void): void;
-  onBefore(fn: () => void): void;
-  answer(id: string, body: object): Promise<LooprailReply>;
-  upload(id: string, file: File): Promise<LooprailReply>;
-  control(action: string): Promise<LooprailReply>;
-  ask(question: string, signal?: AbortSignal): Promise<LooprailReply>;
-  reflect(signal?: AbortSignal): Promise<LooprailReply>;
-  note(step: string): Promise<LooprailReply>;
-  answerAt(path: string, item?: number | null): boolean;
-  says(status: string): string;
-  again(v: LooprailStepView | LooprailItemView | null | undefined): boolean;
-  elapsed(from: string | null | undefined, to?: string | null): string;
-  records(): LooprailRecord[];
-  onRecord(fn: (record: LooprailRecord) => void): void;
-  work(): LooprailWork | null;
-  turns(): LooprailTurn[];
-  keepTurn(t: LooprailTurn): void;
-  onOperator(fn: () => void): void;
-  stop(id: string): Promise<LooprailReply>;
-  title(text: string): Promise<LooprailReply>;
-  transcript(n: number): Promise<LooprailReply>;
-  output(step: string, item?: number | null): Promise<LooprailReply>;
-  brief(path: string): Promise<LooprailReply>;
-  content(of: string, params: Record<string, unknown>): Promise<LooprailReply>;
-  states(): LooprailStateView[];
-  state(key: string): LooprailStateView | null;
-  onState(fn: (view: LooprailStateView, fresh: boolean) => void): void;
-  since(): number;
-}
-
-interface Window {
-  looprailLive: LooprailLive;
-  looprailIcons: Record<string, string>;
-  looprailFrames: Record<string, string[]>;
 }

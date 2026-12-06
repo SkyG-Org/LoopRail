@@ -1,5 +1,5 @@
 // live-state-line.js shows on the Line view what each step does with the
-// run's [state], from what window.looprailState answers:
+// run's [state], from what looprail.state answers:
 //
 //   chips      A row of chips after the description of each stop, on the
 //              main line and on a line opened with Go inside: a pencil
@@ -22,7 +22,7 @@
 //              hand it back or hold the looprail that keeps it stay lit
 //              and the rest fade, and a bar says so in one sentence, with
 //              Open in State and Clear. The same chip, Clear or Esc ends
-//              it, but not while a modal of window.looprailModal, In and
+//              it, but not while a modal of looprail.modal, In and
 //              out among them, is open. A trace asked for from
 //              another view shows the Line.
 //
@@ -30,8 +30,8 @@
 // shows none of it. A page looprail render wrote shows the same for a
 // looprail that keeps state, as for a run that changed none of it: no
 // write chip and no pip. live-state.js is carried after this script, so
-// looprailState is read inside the functions, never as the script loads,
-// and so is looprailModal.
+// looprail.state is read inside the functions, never as the script loads,
+// and so is looprail.modal.
 namespace looprail.stateLine {
   looprail.kit.ready(() => {
     const L = looprail.state.source();
@@ -83,7 +83,7 @@ namespace looprail.stateLine {
     // ---- what each stop shows ----
 
     // chipsOf are the chips of the stop of the step at a page path, as
-    // looprailState.chip takes them.
+    // looprail.state.chip takes them.
     function chipsOf(path: string): looprail.state.ChipSpec[] {
       const st = S.step(path);
       const out: looprail.state.ChipSpec[] = [];

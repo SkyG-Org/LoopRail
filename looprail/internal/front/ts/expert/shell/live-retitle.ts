@@ -2,7 +2,7 @@
 // live page, while the server offers it, as the run's retitle says: a
 // click on the title, or on the pencil beside the looprail's name while
 // the run has none, opens a one-line field. Enter posts the title through
-// looprailLive.title, an empty one handing the title back to the operator;
+// looprail.live.title, an empty one handing the title back to the operator;
 // Escape cancels; a refusal shows beside the field, which stays open.
 // Once looprail stopped serving the page, the title no longer opens, and
 // the pencil is greyed out with a tooltip that says why.
@@ -15,7 +15,7 @@ namespace looprail.liveRetitle {
     pen: HTMLButtonElement;
   }
 
-  const live = window.looprailLive;
+  const live = looprail.live;
   let editing: Element | null = null;
   let busy = false;
   let refused = '';
@@ -163,7 +163,7 @@ namespace looprail.liveRetitle {
     });
   }
 
-  window.LooprailKit.ready(() => {
+  looprail.kit.ready(() => {
     if (!live) return;
     live.onPaint(paint);
   });

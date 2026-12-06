@@ -217,27 +217,20 @@ func TestPageCarriesEveryAsset(t *testing.T) {
 	}
 }
 
-// TestPageScriptsTypeCheck type-checks the page's scripts with --checkJs, with
-// the TypeScript compiler nix develop provides and the globals the
-// declarations declare. Each test script is checked as the
-// browser loads it: on a page with every page script and, for a live one,
-// the live prelude, but never with another test's script.
+// TestPageScriptsTypeCheck type-checks the scripts the page's browser tests
+// put on it with --checkJs, with the TypeScript compiler nix develop
+// provides, against the declarations of the page's own TypeScript. Each
+// test script is checked as the browser loads it: with the live prelude
+// for a live one, but never with another test's script.
 func TestPageScriptsTypeCheck(t *testing.T) {
 	tsc := lookTSC(t)
-	page, err := filepath.Glob("assets/js/*.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	page = append(declarations(t), page...)
-	if out, err := typeCheck(tsc, page); err != nil {
-		t.Fatalf("tsc on the page's scripts: %v\n%s", err, out)
-	}
+	decls := declarations(t, tsc)
 	for _, test := range pageTestScripts(t) {
 		name := filepath.Base(test)
 		if name == "live-prelude.js" {
 			continue
 		}
-		files := slices.Clone(page)
+		files := slices.Clone(decls)
 		if strings.HasPrefix(name, "live-") {
 			files = append(files, "testdata/live-prelude.js")
 		}
@@ -258,36 +251,55 @@ func pageTestScripts(t *testing.T) []string {
 	return slices.DeleteFunc(all, func(p string) bool { return filepath.Base(p) == "site.js" })
 }
 
-// declarations are the files that declare the page's globals: every
-// testdata/globals*.d.ts, split by the scripts that own them, and
-// testdata/test-globals.d.ts, what only the tests put on window.
-func declarations(t *testing.T) []string {
+// declarations are the files that declare what a test script may call:
+// what the Expert page's TypeScript, in ../ts/expert/ and ../ts/common/,
+// declares, and testdata/test-globals.d.ts, what only the tests put on
+// window.
+func declarations(t *testing.T, tsc string) []string {
 	t.Helper()
-	files, err := filepath.Glob("testdata/globals*.d.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(files) == 0 {
-		t.Fatal("no testdata/globals*.d.ts")
-	}
-	return append(files, "testdata/test-globals.d.ts")
+	return append(emitDeclarations(t, tsc), "testdata/test-globals.d.ts")
 }
 
-// The type check fails a script that calls what a hub does not have, which
-// a check for syntax alone passes: LooprailKit, and looprailLive and the
-// views it returns. The script is the compiled kit.js with the call added.
-func TestPageScriptsTypeCheckCatchesAnUnknownCall(t *testing.T) {
-	tsc := lookTSC(t)
-	kit, err := os.ReadFile(filepath.Join(builtDir, "common", "kit.js"))
-	if err != nil {
-		t.Fatal(err)
+// emitDeclarations has tsc build the Expert page's TypeScript as
+// declarations alone, in a temporary folder, with the paths the files have
+// under ../ts/. It returns those, and the hand-written declarations under
+// ../ts/, which tsc reads but never emits.
+func emitDeclarations(t *testing.T, tsc string) []string {
+	t.Helper()
+	dir := t.TempDir()
+	if out, err := exec.Command(tsc, "-p", filepath.Join("..", "ts", "expert"), "--declaration", "--emitDeclarationOnly", "--outDir", dir).CombinedOutput(); err != nil {
+		t.Fatalf("tsc on the page's TypeScript: %v\n%s", err, out)
 	}
-	for _, call := range []string{"LooprailKit.nope();", "window.looprailLive.nope();", "window.looprailLive.run().nope;"} {
-		bad := filepath.Join(t.TempDir(), "kit.js")
-		if err := os.WriteFile(bad, append(slices.Clone(kit), []byte("\n"+call+"\n")...), 0o600); err != nil {
+	var files []string
+	for _, root := range []string{dir, filepath.Join("..", "ts", "common"), filepath.Join("..", "ts", "expert")} {
+		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(p, ".d.ts") {
+				files = append(files, p)
+			}
+			return err
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := typeCheck(tsc, append(declarations(t), bad))
+	}
+	if len(files) == 0 {
+		t.Fatal("tsc declared nothing")
+	}
+	return files
+}
+
+// The type check fails a script that calls what the root does not have,
+// which a check for syntax alone passes: a namespace it does not hold, and
+// what looprail.kit, looprail.live and the views live returns do not.
+func TestPageScriptsTypeCheckCatchesAnUnknownCall(t *testing.T) {
+	tsc := lookTSC(t)
+	decls := declarations(t, tsc)
+	for _, call := range []string{"looprail.nope();", "looprail.kit.nope();", "looprail.live.nope();", "looprail.live.run().nope;"} {
+		bad := filepath.Join(t.TempDir(), "bad.js")
+		if err := os.WriteFile(bad, []byte(call+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := typeCheck(tsc, append(slices.Clone(decls), bad))
 		if err == nil {
 			t.Errorf("tsc passed a script that calls %s", call)
 			continue
@@ -311,8 +323,8 @@ func lookTSC(t *testing.T) string {
 }
 
 // typeCheck runs tsc on files as one program of browser scripts. Strict
-// mode stays off: the scripts are plain JavaScript, so an implicit any is
-// not an error, but a wrong property, call or argument is.
+// mode stays off: the test scripts are plain JavaScript, so an implicit any
+// is not an error, but a wrong property, call or argument is.
 func typeCheck(tsc string, files []string) ([]byte, error) {
 	args := append([]string{"--allowJs", "--checkJs", "--strict", "false", "--noEmit", "--noResolve", "--skipLibCheck",
 		"--target", "es2020", "--lib", "es2020,dom,dom.iterable", "--types", ""}, files...)

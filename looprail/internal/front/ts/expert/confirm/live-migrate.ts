@@ -1,7 +1,7 @@
 // live-migrate.js draws the offer to update the files on the live page: a
 // run started on a looprail of an older spec major asks, before its file
 // loads, whether to update every file it would load. The offer comes
-// before the design, so the script paints through looprailLive.onBefore,
+// before the design, so the script paints through looprail.live.onBefore,
 // on a page that has no Line yet. It draws in #requests, beside the
 // rows live-requests.js fills, and only while it shows: a modal dialog over the run page that
 // names the version the files go to and lists each file with its counts,
@@ -15,8 +15,8 @@
 // close every diff and Cancel when no text box has focus; Esc or Answer
 // later shuts the dialog and leaves a card in #requests that opens it
 // again. A run that ends at the offer, with no design, leaves a note there
-// that says why. Every answer goes through looprailLive.answer. It is
-// looprail.migrate, and window.looprailMigrate:
+// that says why. Every answer goes through looprail.live.answer. It is
+// looprail.migrate:
 //
 //   shows()   Whether the offer, or the note of a run that ended at it,
 //             shows in #requests, which keeps the panel in view.
@@ -33,7 +33,7 @@ namespace looprail.migrate {
   // Parts are what the script draws in #requests, made once the page has
   // loaded: holder, which holds the card, the dialog and the note.
   interface Parts {
-    live: LooprailLive;
+    live: typeof looprail.live;
     box: HTMLElement;
     holder: HTMLElement;
     card: HTMLElement;
@@ -41,7 +41,8 @@ namespace looprail.migrate {
     note: HTMLElement;
   }
 
-  const live: LooprailLive | undefined = window.looprailLive;
+  const page: { live?: typeof looprail.live } = looprail;
+  const live = page.live;
   let parts: Parts | null = null;
   // r is the offer drawn, seen its id once drawn, shut whether a person
   // shut the dialog on it, busy whether an answer is on its way, opened the
@@ -74,7 +75,7 @@ namespace looprail.migrate {
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
   }
 
-  function offerOf(l: LooprailLive): Offer | null {
+  function offerOf(l: typeof looprail.live): Offer | null {
     return l.requests().find((q): q is Offer => q.kind === 'migrate' && !!q.migrate) || null;
   }
 
@@ -458,7 +459,7 @@ namespace looprail.migrate {
     }
   }
 
-  function loaded(l: LooprailLive): void {
+  function loaded(l: typeof looprail.live): void {
     const box = document.getElementById('requests');
     if (!box) return;
     const holder = el('section', 'lrm');
@@ -494,15 +495,12 @@ namespace looprail.migrate {
   }
 
   // start binds the clicks and draws the offer once the page has loaded,
-  // and gives live-requests.js the script as window.looprailMigrate, when
-  // the page is live.
+  // when the page is live.
   export function start(): void {
     const l = live;
     if (!l) return;
     document.addEventListener('click', clicked);
     document.addEventListener('DOMContentLoaded', () => loaded(l));
-    // live-requests.js still calls it as window.looprailMigrate.
-    window.looprailMigrate = looprail.migrate;
   }
 
   start();

@@ -9,7 +9,7 @@
 // shows two-line rows; and 300 items stay within about 300 rows. With
 // ?phase=reload it checks the view chosen by the first phase.
 document.addEventListener('DOMContentLoaded', async function () {
- const T = window.looprailTrail, M = window.looprailItems, P = window.looprailPanel;
+ const T = looprail.trail, M = looprail.items, P = looprail.panel;
  const reload = new URLSearchParams(location.search).get('phase') === 'reload';
  const base = Date.UTC(2026, 10, 12, 1, 0, 0), at = s => new Date(base + s * 1000).toISOString();
  const phone = innerWidth < 900;
