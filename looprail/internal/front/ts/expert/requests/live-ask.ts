@@ -174,16 +174,18 @@ namespace looprail.ask {
     if (k === 'confirm') return v === true ? 'Yes' : v === false ? 'No' : String(v);
     if (k === 'choice') return label(v);
     if (k === 'multi_choice') return Array.isArray(v) ? (v.length ? v.map(label).join(', ') : 'None of them') : String(v);
-    if (k === 'form' && v && typeof v === 'object') {
-      const o = v as Record<string, unknown>;
-      return Object.keys(o)
-        .map((n) => {
-          const w = o[n];
-          return n + ': ' + (Array.isArray(w) ? w.join(', ') : String(w));
-        })
-        .join('\n');
-    }
     return typeof v === 'string' ? v : JSON.stringify(v);
+  }
+
+  // valueShown is the proposal's value v: in words, or, an object or a
+  // list a choice does not name, a form's answer among them, as
+  // looprail.json draws it, with the value of each secret field masked.
+  function valueShown(r: LooprailRequestView, v: unknown): HTMLElement {
+    const k = kindOf(r);
+    if (v === null || typeof v !== 'object' || (k === 'multi_choice' && Array.isArray(v))) return el('p', 'lra-pvalue', valueWords(r, v));
+    const box = el('div', 'lra-pvalue');
+    box.append(looprail.json.view(v, { id: 'lra|' + r.id }));
+    return box;
   }
 
   // proposalBody is what Use this answer posts: the proposal's value, or
@@ -199,7 +201,7 @@ namespace looprail.ask {
     if (!p || (!given(p.value) && !p.text)) return null;
     const box = el('section', 'lra-proposal');
     box.setAttribute('aria-label', 'The operator proposes an answer');
-    box.append(el('p', 'lra-plead', "The run's operator proposes"), el('p', 'lra-pvalue', valueWords(r, given(p.value) ? p.value : p.text)));
+    box.append(el('p', 'lra-plead', "The run's operator proposes"), valueShown(r, given(p.value) ? p.value : p.text));
     if (given(p.value) && p.text) box.append(looprail.markdown.container(p.text, { cls: 'lra-pnote' }));
     if (p.evidence) box.append(looprail.markdown.container('Why: ' + p.evidence, { cls: 'lra-pwhy' }));
     box.append(button('Use this answer', '', 'proposal'));

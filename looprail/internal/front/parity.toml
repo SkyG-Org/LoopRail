@@ -166,3 +166,7 @@ reason = "The TUI shows no state yet, so its detail of a step says nothing of th
 web = "run-outputs"
 what = "the run's outputs, once the run is over"
 reason = "The TUI's screen closes with the run, and its end summary prints the outputs below it; the page, which stays up, shows them in a modal, opened by itself when the run ends and from a button of the run bar."
+
+[[exempt]]
+what = "JSON values as folding trees"
+reason = "The page draws an object or a list it shows whole as a tree of folds, with Copy and Show more (ts/common/json.ts). The TUI shows such a value as compact JSON on one line, which a terminal pane scrolls, as it has no pointer to fold a tree with and no clipboard to copy one to."

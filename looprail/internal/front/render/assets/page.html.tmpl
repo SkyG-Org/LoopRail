@@ -412,6 +412,7 @@
 {{- end }}
 {{- define "value" }}
 {{- if eq .Style "code" }}<pre>{{ .Text }}</pre>
+{{- else if eq .Style "json" }}{{ .JSON }}
 {{- else if eq .Style "links" }}{{ range $i, $l := .Links }}{{ if $i }}, {{ end }}<a href="#{{ $l.ID }}"><code>{{ $l.Name }}</code></a>{{ end }}
 {{- else if eq .Style "items" }}{{ range $i, $v := .Items }}{{ if $i }}, {{ end }}<code>{{ $v }}</code>{{ end }}
 {{- else }}<code>{{ .Text }}</code>

@@ -1,7 +1,8 @@
 // live-detail.js feeds the live page a faked run and checks what
 // live-detail.js shows of each step: on ship.toml its state, time and
 // lines in its own view and under its open stop of the Line view, its
-// Files, attempts, outputs, tokens, verdict, question and a shell step's
+// Files, attempts, outputs (a value that is not text as a tree, folds and
+// secrets kept over a repaint), tokens, verdict, question and a shell step's
 // whole output, with a repaint keeping what was open and scrolled, and
 // the contrast of the text in both themes; on fanout.toml each item of a
 // for_each step.
@@ -23,7 +24,8 @@ document.addEventListener('DOMContentLoaded', async function () {
   recent: [{ kind: 'thought', text: 'Reading the task' }, { kind: 'tool', text: 'call: Read src/a.go' }, { kind: 'tool', text: 'done: Read src/a.go' },
    { kind: 'message', text: 'Building the button' }, { kind: 'message', text: MARKDOWN }, { kind: 'command', text: 'go test ./...' }, { kind: 'decision', text: 'the change is ready' }] };
  const lint = { name: 'lint', path: 'lint', kind: 'shell', status: 'passed', started: ago(40), finished: ago(30),
-  outputs: { summary: 'clean', report: { warnings: 0, files: ['a.go', 'b.go'] } }, tokens: { in: 1200, out: 300 },
+  outputs: { summary: 'clean', report: { warnings: 0, files: ['a.go', 'b.go'] }, api_token: 'sekret',
+   config: { db: { host: 'db.internal', password: 'hunter2' }, ids: Array.from({ length: 60 }, (_, i) => 'id-' + i), retries: 3 } }, tokens: { in: 1200, out: 300 },
   changes: { added: 3, removed: 1, files_edited: 1, files_read: 2 }, output_log: 'steps/lint/1/output.log', recent: [{ kind: 'log', text: 'no findings' }] };
  const many = Array.from({ length: 250 }, (_, i) => 'src/file' + i + '.go');
  const vet = { name: 'vet', path: 'vet', kind: 'shell', status: 'passed', started: ago(40), finished: ago(35),
@@ -91,7 +93,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // Outputs, tokens, changes and a gate's verdict.
  has(lv('lint'), 'passed', 'lint');
- check(text($('.lv-vals code', lv('lint'))) === 'clean' && $('.lv-vals pre.lv-block', lv('lint')), 'lint does not show its outputs');
+ check(text($('.lv-vals code', lv('lint'))) === 'clean' && $('.lv-vals .jt-line', lv('lint')), 'lint does not show its outputs');
  has(lv('lint'), '1.2k in / 300 out', 'lint');
  // A billion tokens or more read the same in the step and in the run bar.
  await send({ type: 'step', step: Object.assign({}, lint, { tokens: { in: 1.5e9, out: 2.25e9, context: 1e9 } }) });
@@ -116,6 +118,48 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(execs.length === 2 && !execs[0].open && execs[1].open, 'docs/stale does not list its executions');
  has(execs[0], 'docs[0]/stale', 'the first execution');
 
+ // A value that is not text shows as looprail.json draws it: a short one
+ // on a line, a long one as a tree with Copy, a secret's masked until a
+ // person reveals it, and a long list with Show more. What a person
+ // opened, closed, revealed and showed more of holds as the step repaints.
+ location.hash = '#step-lint';
+ const lintView = () => $('.view:not([hidden]) .panel > .card[data-path="lint"] > .lv');
+ await until(() => visible(lintView()), 'the step view of lint');
+ const tree = name => $$('.lv-vals .jt-tree', lintView()).find(t => t.dataset.name === name);
+ const fold = (t, jk) => $$('[data-jk]', t).find(d => d.dataset.jk === jk);
+ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+ check(tree('config') && tree('api_token') && !lintView().innerText.includes('hunter2') && !lintView().innerText.includes('sekret'), 'a secret shows, or a long value is no tree: ' + lintView().innerText.slice(0, 400));
+ check(fold(tree('config'), 'f/db').open && !fold(tree('config'), 's/db/password').open, 'the folds do not start as they should');
+ const copy = $('.jt-copy', tree('config'));
+ check(visible(copy) && copy.getBoundingClientRect().height >= 44, 'Copy is out of a touch\'s reach');
+ check($$(':scope > .jt-kids > .jt-r', fold(tree('config'), 'f/ids')).length === 50 && text($('.jt-more', tree('config'))) === 'Show 10 more', 'the long list shows ' + text(fold(tree('config'), 'f/ids')));
+ click($('.jt-more', tree('config')));
+ check($$(':scope > .jt-kids > .jt-r', fold(tree('config'), 'f/ids')).length === 60 && !$('.jt-more', tree('config')) && document.activeElement === $('summary', fold(tree('config'), 'f/ids')), 'Show more does not show the rest, or loses the focus');
+ // Copy copies a secret masked until a person reveals it, and whole once
+ // they did.
+ const copied = [];
+ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { copied.push(t); return Promise.resolve(); } } });
+ click($('.jt-copy', tree('config')));
+ await until(() => copied.length === 1, 'the copy');
+ check(JSON.parse(copied[0]).db.password === '••••' && !copied[0].includes('hunter2'), 'Copy copied a secret not revealed: ' + copied[0]);
+ // A screen reader hears what a secret's summary does, Reveal or Hide.
+ const sum = $('summary', fold(tree('config'), 's/db/password'));
+ check(!sum.hasAttribute('aria-label') && sum.textContent.includes('Reveal password') && $('.jt-mask', sum).getAttribute('aria-hidden') === 'true', 'a secret\'s summary says ' + sum.textContent);
+ click($('summary', fold(tree('config'), 'f/db')));
+ click($('summary', fold(tree('config'), 's/db/password')));
+ click($('summary', tree('api_token')));
+ await frame();
+ check(!fold(tree('config'), 'f/db').open && lintView().innerText.includes('sekret'), 'a fold does not close, or a secret does not reveal');
+ click($('.jt-copy', tree('config')));
+ await until(() => copied.length === 2, 'the copy');
+ check(JSON.parse(copied[1]).db.password === 'hunter2' && copied[1].includes('\n  "db": {'), 'Copy copied ' + copied[1]);
+ $('summary', fold(tree('config'), 'f/db')).focus();
+ const before = tree('config');
+ await send({ type: 'step', step: Object.assign({}, lint, { finished: ago(29) }) });
+ check(tree('config') !== before && !fold(tree('config'), 'f/db').open && fold(tree('config'), 's/db/password').open && fold(tree('api_token'), 's').open, 'a repaint lost what a person opened or closed');
+ check(document.activeElement === $('summary', fold(tree('config'), 'f/db')), 'a repaint lost the focus on a fold');
+ check($$(':scope > .jt-kids > .jt-r', fold(tree('config'), 'f/ids')).length === 60, 'a repaint lost the entries a person showed');
+
  // Attempts: listed closed, the second opens on its error and feedback,
  // and stays open, with the panel where it was, after the next step.
  location.hash = '#step-review';
@@ -125,7 +169,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(atts.length === 3 && atts.every(d => !d.open), 'review lists ' + atts.length + ' attempts');
  check(atts.map(d => text($('summary .lv-name', d))).join() === 'Attempt 1,Attempt 2,Attempt 3', 'the attempts are numbered ' + atts.map(d => text($('summary .lv-name', d))));
  markdownShows($('.lv-outputs .lv-prose', rev()), "the agent gate's output");
- check($('.lv-vals pre.lv-block', lv('lint')) && !$('.lv-outputs .md', lv('lint')), "a shell step's outputs show as Markdown");
+ check($('.lv-vals .jt-tree', lv('lint')) && !$('.lv-outputs .md', lv('lint')), "a shell step's outputs show as Markdown");
  click($('summary', atts[1]));
  await until(() => atts[1].open, 'the second attempt to open');
  has(atts[1], 'second try failed', 'the second attempt');

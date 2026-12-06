@@ -217,25 +217,37 @@ namespace looprail.stateView {
 
   // ---- a value ----
 
-  function cell(v: unknown): string {
-    return !S().given(v) ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  // said is a value as a line says it, with the value under each secret
+  // key in it masked.
+  function said(v: unknown): string {
+    return !S().given(v) ? '' : typeof v === 'object' ? JSON.stringify(looprail.json.hide(v)) : String(v);
   }
   function oneLine(v: unknown): string {
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       const o = v as Record<string, unknown>;
       return Object.keys(o)
-        .map((k) => cell(o[k]))
+        .map((k) => said(looprail.json.hide(o[k], k)))
         .join(' · ');
     }
-    return cell(v);
+    return said(v);
+  }
+
+  // cell is the value under name in a table's cell: text as it is, and
+  // anything else, or a secret's, as looprail.json draws it, by the tree
+  // id.
+  function cell(v: unknown, name: string, id: string): Node | string {
+    if (!S().given(v)) return '';
+    if (typeof v === 'object' || looprail.values.secret(name)) return looprail.json.view(v, { id, name });
+    return String(v);
   }
 
   // listed is a list's entries: a table of the properties its items' schema
-  // names, as the design carries it, or JSON when it names none.
-  function listed(v: unknown[], decl: LooprailDesignState | null): HTMLElement {
+  // names, as the design carries it, or the list as looprail.json draws it
+  // when it names none. id names the entry.
+  function listed(v: unknown[], decl: LooprailDesignState | null, id: string): HTMLElement {
     const fields = decl ? K.schema.columns(decl.schema) : [];
     const keys = fields.map((f) => f.name);
-    if (!keys.length) return S().el('pre', 'stv-json', JSON.stringify(v, null, 2));
+    if (!keys.length) return looprail.json.view(v, { id: 'stv|' + id, name: decl ? decl.name : undefined });
     const t = S().el('table', 'stv-items');
     const hr = S().el('tr');
     fields.forEach((f) => {
@@ -245,10 +257,12 @@ namespace looprail.stateView {
       hr.append(th);
     });
     const tb = S().el('tbody');
-    v.forEach((it) => {
+    v.forEach((it, i) => {
       const tr = S().el('tr');
       keys.forEach((k) => {
-        tr.append(S().el('td', '', cell(it && typeof it === 'object' ? (it as Record<string, unknown>)[k] : k === keys[0] ? it : '')));
+        const td = S().el('td');
+        td.append(cell(it && typeof it === 'object' ? (it as Record<string, unknown>)[k] : k === keys[0] ? it : '', k, 'stv|' + id + '|' + i + '|' + k));
+        tr.append(td);
       });
       tb.append(tr);
     });
@@ -300,12 +314,12 @@ namespace looprail.stateView {
   function valueOf(id: string, v: unknown, decl: LooprailDesignState, got: Story | null): HTMLElement {
     const s = S();
     const box = S().el('div', 'stv-value');
-    if (K.schema.only(decl.schema, 'array') && Array.isArray(v) && v.length) {
+    if (K.schema.only(decl.schema, 'array') && Array.isArray(v) && v.length && !looprail.values.secret(decl.name)) {
       const d = S().el('details', 'stv-list');
       const sum = S().el('summary', '');
       sum.dataset.focus = 'list|' + id;
       sum.append(s.value(v, decl));
-      d.append(sum, listed(v, decl));
+      d.append(sum, listed(v, decl, id));
       d.open = lists.has(id);
       d.addEventListener('toggle', () => {
         if (d.open) lists.add(id);

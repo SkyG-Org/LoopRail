@@ -1,0 +1,219 @@
+[
+  {
+    "name": "a string at the root is text",
+    "value": "a <b> & \"c\"\nline two",
+    "html": "<span class=\"jt jt-text\">a &lt;b&gt; &amp; &quot;c&quot;\nline two</span>"
+  },
+  {
+    "name": "a number",
+    "value": 3.5,
+    "html": "<span class=\"jt jt-line\"><span class=\"jt-num\">3.5</span></span>"
+  },
+  {
+    "name": "a large and a small number as JSON writes them",
+    "value": [
+      1e+21,
+      1e-7,
+      0.000001,
+      0,
+      123456789012
+    ],
+    "html": "<span class=\"jt jt-line\"><span class=\"jt-p\">[</span><span class=\"jt-num\">1e+21</span><span class=\"jt-p\">, </span><span class=\"jt-num\">1e-7</span><span class=\"jt-p\">, </span><span class=\"jt-num\">0.000001</span><span class=\"jt-p\">, </span><span class=\"jt-num\">0</span><span class=\"jt-p\">, </span><span class=\"jt-num\">123456789012</span><span class=\"jt-p\">]</span></span>"
+  },
+  {
+    "name": "true",
+    "value": true,
+    "html": "<span class=\"jt jt-line\"><span class=\"jt-bool\">true</span></span>"
+  },
+  {
+    "name": "null",
+    "value": null,
+    "html": "<span class=\"jt jt-line\"><span class=\"jt-null\">null</span></span>"
+  },
+  {
+    "name": "an empty object and list",
+    "value": {
+      "a": {},
+      "b": []
+    },
+    "html": "<span class=\"jt jt-line\"><span class=\"jt-p\">{</span><span class=\"jt-key\">&quot;a&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-p\">}</span><span class=\"jt-p\">, </span><span class=\"jt-key\">&quot;b&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">[</span><span class=\"jt-p\">]</span><span class=\"jt-p\">}</span></span>"
+  },
+  {
+    "name": "a short object is inline, its keys sorted",
+    "value": {
+      "b": "x<y",
+      "a": 1,
+      "c": [
+        true,
+        null
+      ]
+    },
+    "html": "<span class=\"jt jt-line\"><span class=\"jt-p\">{</span><span class=\"jt-key\">&quot;a&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-num\">1</span><span class=\"jt-p\">, </span><span class=\"jt-key\">&quot;b&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;x&lt;y&quot;</span><span class=\"jt-p\">, </span><span class=\"jt-key\">&quot;c&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">[</span><span class=\"jt-bool\">true</span><span class=\"jt-p\">, </span><span class=\"jt-null\">null</span><span class=\"jt-p\">]</span><span class=\"jt-p\">}</span></span>"
+  },
+  {
+    "name": "a long object is a tree with Copy",
+    "value": {
+      "title": "The quick brown fox jumps over the lazy dog",
+      "tags": [
+        "a",
+        "b"
+      ],
+      "nested": {
+        "deep": {
+          "deeper": {
+            "deepest": "a value long enough to fold the whole tree past the width"
+          }
+        }
+      }
+    },
+    "opts": {
+      "id": "out:report",
+      "name": "report"
+    },
+    "html": "<div class=\"jt jt-tree\" data-jt=\"out:report\" data-v=\"{&quot;nested&quot;:{&quot;deep&quot;:{&quot;deeper&quot;:{&quot;deepest&quot;:&quot;a value long enough to fold the whole tree past the width&quot;}}},&quot;tags&quot;:[&quot;a&quot;,&quot;b&quot;],&quot;title&quot;:&quot;The quick brown fox jumps over the lazy dog&quot;}\" data-name=\"report\"><button type=\"button\" class=\"jt-copy\" aria-label=\"Copy the value of report as JSON\">Copy</button><details class=\"jt-n\" data-jk=\"f\" open><summary><span class=\"jt-p\">{</span><span class=\"jt-c\">3 keys</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><details class=\"jt-n\" data-jk=\"f/nested\" open><summary><span class=\"jt-key\">&quot;nested&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-c\">1 key</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><details class=\"jt-n\" data-jk=\"f/nested/deep\"><summary><span class=\"jt-key\">&quot;deep&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-c\">1 key</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><details class=\"jt-n\" data-jk=\"f/nested/deep/deeper\"><summary><span class=\"jt-key\">&quot;deeper&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-c\">1 key</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><div class=\"jt-r\"><span class=\"jt-key\">&quot;deepest&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;a value long enough to fold the whole tree past the width&quot;</span></div></div><span class=\"jt-p jt-end\">}</span></details></div><span class=\"jt-p jt-end\">}</span></details></div><span class=\"jt-p jt-end\">}</span></details><div class=\"jt-r\"><span class=\"jt-key\">&quot;tags&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">[</span><span class=\"jt-str\">&quot;a&quot;</span><span class=\"jt-p\">, </span><span class=\"jt-str\">&quot;b&quot;</span><span class=\"jt-p\">]</span></div><div class=\"jt-r\"><span class=\"jt-key\">&quot;title&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;The quick brown fox jumps over the lazy dog&quot;</span></div></div><span class=\"jt-p jt-end\">}</span></details></div>"
+  },
+  {
+    "name": "a secret key at any depth is masked, and keeps its object from showing inline",
+    "value": {
+      "db": {
+        "password": "hunter2",
+        "host": "x"
+      },
+      "list": [
+        {
+          "api_key": {
+            "a": 1
+          }
+        }
+      ]
+    },
+    "opts": {
+      "id": "t"
+    },
+    "html": "<div class=\"jt jt-tree\" data-jt=\"t\" data-v=\"{&quot;db&quot;:{&quot;host&quot;:&quot;x&quot;,&quot;password&quot;:&quot;hunter2&quot;},&quot;list&quot;:[{&quot;api_key&quot;:{&quot;a&quot;:1}}]}\"><button type=\"button\" class=\"jt-copy\" aria-label=\"Copy the value as JSON\">Copy</button><details class=\"jt-n\" data-jk=\"f\" open><summary><span class=\"jt-p\">{</span><span class=\"jt-c\">2 keys</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><details class=\"jt-n\" data-jk=\"f/db\" open><summary><span class=\"jt-key\">&quot;db&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-c\">2 keys</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><div class=\"jt-r\"><span class=\"jt-key\">&quot;host&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;x&quot;</span></div><div class=\"jt-r\"><span class=\"jt-key\">&quot;password&quot;</span><span class=\"jt-p\">: </span><details class=\"jt-sec\" data-jk=\"s/db/password\"><summary><span class=\"jt-mask\" aria-hidden=\"true\">••••</span><span class=\"jt-rv\">Reveal<span class=\"jt-sr\"> password</span></span><span class=\"jt-hd\">Hide<span class=\"jt-sr\"> password</span></span></summary><span class=\"jt-str\">&quot;hunter2&quot;</span></details></div></div><span class=\"jt-p jt-end\">}</span></details><details class=\"jt-n\" data-jk=\"f/list\" open><summary><span class=\"jt-key\">&quot;list&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">[</span><span class=\"jt-c\">1 item</span><span class=\"jt-p jt-shut\">]</span></summary><div class=\"jt-kids\"><details class=\"jt-n\" data-jk=\"f/list/0\"><summary><span class=\"jt-idx\">0</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-c\">1 key</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><div class=\"jt-r\"><span class=\"jt-key\">&quot;api_key&quot;</span><span class=\"jt-p\">: </span><details class=\"jt-sec\" data-jk=\"s/list/0/api_key\"><summary><span class=\"jt-mask\" aria-hidden=\"true\">••••</span><span class=\"jt-rv\">Reveal<span class=\"jt-sr\"> api_key</span></span><span class=\"jt-hd\">Hide<span class=\"jt-sr\"> api_key</span></span></summary><span class=\"jt-p\">{</span><span class=\"jt-key\">&quot;a&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-num\">1</span><span class=\"jt-p\">}</span></details></div></div><span class=\"jt-p jt-end\">}</span></details></div><span class=\"jt-p jt-end\">]</span></details></div><span class=\"jt-p jt-end\">}</span></details></div>"
+  },
+  {
+    "name": "a secret name masks the root",
+    "value": "ghp_0123",
+    "opts": {
+      "id": "in:github_token",
+      "name": "github_token"
+    },
+    "html": "<div class=\"jt jt-tree\" data-jt=\"in:github_token\" data-v=\"&quot;ghp_0123&quot;\" data-name=\"github_token\" data-copy=\"0\"><details class=\"jt-sec\" data-jk=\"s\"><summary><span class=\"jt-mask\" aria-hidden=\"true\">••••</span><span class=\"jt-rv\">Reveal<span class=\"jt-sr\"> github_token</span></span><span class=\"jt-hd\">Hide<span class=\"jt-sr\"> github_token</span></span></summary><span class=\"jt-text\">ghp_0123</span></details></div>"
+  },
+  {
+    "name": "a secret name masks a tree",
+    "value": {
+      "a": "b"
+    },
+    "opts": {
+      "name": "TOKEN"
+    },
+    "html": "<div class=\"jt jt-tree\" data-jt=\"\" data-v=\"{&quot;a&quot;:&quot;b&quot;}\" data-name=\"TOKEN\" data-copy=\"0\"><details class=\"jt-sec\" data-jk=\"s\"><summary><span class=\"jt-mask\" aria-hidden=\"true\">••••</span><span class=\"jt-rv\">Reveal<span class=\"jt-sr\"> TOKEN</span></span><span class=\"jt-hd\">Hide<span class=\"jt-sr\"> TOKEN</span></span></summary><span class=\"jt-p\">{</span><span class=\"jt-key\">&quot;a&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;b&quot;</span><span class=\"jt-p\">}</span></details></div>"
+  },
+  {
+    "name": "a long list shows its first entries and Show more",
+    "value": [
+      {
+        "id": 0,
+        "name": "item 0"
+      },
+      {
+        "id": 1,
+        "name": "item 1"
+      },
+      {
+        "id": 2,
+        "name": "item 2"
+      },
+      {
+        "id": 3,
+        "name": "item 3"
+      },
+      {
+        "id": 4,
+        "name": "item 4"
+      },
+      {
+        "id": 5,
+        "name": "item 5"
+      },
+      {
+        "id": 6,
+        "name": "item 6"
+      }
+    ],
+    "opts": {
+      "id": "l",
+      "more": 3
+    },
+    "html": "<div class=\"jt jt-tree\" data-jt=\"l\" data-v=\"[{&quot;id&quot;:0,&quot;name&quot;:&quot;item 0&quot;},{&quot;id&quot;:1,&quot;name&quot;:&quot;item 1&quot;},{&quot;id&quot;:2,&quot;name&quot;:&quot;item 2&quot;},{&quot;id&quot;:3,&quot;name&quot;:&quot;item 3&quot;},{&quot;id&quot;:4,&quot;name&quot;:&quot;item 4&quot;},{&quot;id&quot;:5,&quot;name&quot;:&quot;item 5&quot;},{&quot;id&quot;:6,&quot;name&quot;:&quot;item 6&quot;}]\" data-more=\"3\"><button type=\"button\" class=\"jt-copy\" aria-label=\"Copy the value as JSON\">Copy</button><details class=\"jt-n\" data-jk=\"f\" open><summary><span class=\"jt-p\">[</span><span class=\"jt-c\">7 items</span><span class=\"jt-p jt-shut\">]</span></summary><div class=\"jt-kids\"><div class=\"jt-r\"><span class=\"jt-idx\">0</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-key\">&quot;id&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-num\">0</span><span class=\"jt-p\">, </span><span class=\"jt-key\">&quot;name&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;item 0&quot;</span><span class=\"jt-p\">}</span></div><div class=\"jt-r\"><span class=\"jt-idx\">1</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-key\">&quot;id&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-num\">1</span><span class=\"jt-p\">, </span><span class=\"jt-key\">&quot;name&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;item 1&quot;</span><span class=\"jt-p\">}</span></div><div class=\"jt-r\"><span class=\"jt-idx\">2</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-key\">&quot;id&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-num\">2</span><span class=\"jt-p\">, </span><span class=\"jt-key\">&quot;name&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;item 2&quot;</span><span class=\"jt-p\">}</span></div><button type=\"button\" class=\"jt-more\" data-jk=\"m\">Show 3 more of 4</button></div><span class=\"jt-p jt-end\">]</span></details></div>"
+  },
+  {
+    "name": "one more than a step",
+    "value": [
+      [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ],
+      "x",
+      "y"
+    ],
+    "opts": {
+      "more": 2,
+      "open": 1,
+      "copy": false
+    },
+    "html": "<div class=\"jt jt-tree\" data-jt=\"\" data-v=\"[[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30],&quot;x&quot;,&quot;y&quot;]\" data-open=\"1\" data-more=\"2\" data-copy=\"0\"><details class=\"jt-n\" data-jk=\"f\" open><summary><span class=\"jt-p\">[</span><span class=\"jt-c\">3 items</span><span class=\"jt-p jt-shut\">]</span></summary><div class=\"jt-kids\"><details class=\"jt-n\" data-jk=\"f/0\"><summary><span class=\"jt-idx\">0</span><span class=\"jt-p\">: </span><span class=\"jt-p\">[</span><span class=\"jt-c\">30 items</span><span class=\"jt-p jt-shut\">]</span></summary><div class=\"jt-kids\"><div class=\"jt-r\"><span class=\"jt-idx\">0</span><span class=\"jt-p\">: </span><span class=\"jt-num\">1</span></div><div class=\"jt-r\"><span class=\"jt-idx\">1</span><span class=\"jt-p\">: </span><span class=\"jt-num\">2</span></div><button type=\"button\" class=\"jt-more\" data-jk=\"m/0\">Show 2 more of 28</button></div><span class=\"jt-p jt-end\">]</span></details><div class=\"jt-r\"><span class=\"jt-idx\">1</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;x&quot;</span></div><button type=\"button\" class=\"jt-more\" data-jk=\"m\">Show 1 more</button></div><span class=\"jt-p jt-end\">]</span></details></div>"
+  },
+  {
+    "name": "a key with a slash and a tilde, and control characters",
+    "value": {
+      "a/b~c": "tab\there\u0001 and a long enough string to need a fold of its own for sure",
+      "é": "ü"
+    },
+    "html": "<div class=\"jt jt-tree\" data-jt=\"\" data-v=\"{&quot;a/b~c&quot;:&quot;tab\\there\\u0001 and a long enough string to need a fold of its own for sure&quot;,&quot;é&quot;:&quot;ü&quot;}\"><button type=\"button\" class=\"jt-copy\" aria-label=\"Copy the value as JSON\">Copy</button><details class=\"jt-n\" data-jk=\"f\" open><summary><span class=\"jt-p\">{</span><span class=\"jt-c\">2 keys</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><div class=\"jt-r\"><span class=\"jt-key\">&quot;a/b~c&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;tab\\there\\u0001 and a long enough string to need a fold of its own for sure&quot;</span></div><div class=\"jt-r\"><span class=\"jt-key\">&quot;é&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;ü&quot;</span></div></div><span class=\"jt-p jt-end\">}</span></details></div>"
+  },
+  {
+    "name": "every level folded",
+    "value": {
+      "a": {
+        "b": {
+          "c": "a string long enough that its object cannot fit on one line at all"
+        }
+      }
+    },
+    "opts": {
+      "open": 0
+    },
+    "html": "<div class=\"jt jt-tree\" data-jt=\"\" data-v=\"{&quot;a&quot;:{&quot;b&quot;:{&quot;c&quot;:&quot;a string long enough that its object cannot fit on one line at all&quot;}}}\" data-open=\"0\"><button type=\"button\" class=\"jt-copy\" aria-label=\"Copy the value as JSON\">Copy</button><details class=\"jt-n\" data-jk=\"f\"><summary><span class=\"jt-p\">{</span><span class=\"jt-c\">1 key</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><details class=\"jt-n\" data-jk=\"f/a\"><summary><span class=\"jt-key\">&quot;a&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-c\">1 key</span><span class=\"jt-p jt-shut\">}</span></summary><div class=\"jt-kids\"><div class=\"jt-r\"><span class=\"jt-key\">&quot;b&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-p\">{</span><span class=\"jt-key\">&quot;c&quot;</span><span class=\"jt-p\">: </span><span class=\"jt-str\">&quot;a string long enough that its object cannot fit on one line at all&quot;</span><span class=\"jt-p\">}</span></div></div><span class=\"jt-p jt-end\">}</span></details></div><span class=\"jt-p jt-end\">}</span></details></div>"
+  }
+]

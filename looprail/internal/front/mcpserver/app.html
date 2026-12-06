@@ -26,9 +26,11 @@
   pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 2px 0; }
   a { color: var(--accent); cursor: pointer; }
 </style>
+<style>__JSON_CSS__</style>
 </head>
 <body>
 <div id="app"><p class="muted">Connecting…</p></div>
+<script>__JSON_JS__</script>
 <script>
 "use strict";
 const firstView = "__VIEW__";
@@ -107,8 +109,16 @@ function show(...kids) {
     again.focus({ preventScroll: true });
     if (start !== null && typeof again.setSelectionRange === "function") try { again.setSelectionRange(start, end); } catch (_) {}
   }
-  send({ method: "ui/notifications/size-changed", params: { height: document.documentElement.scrollHeight } });
+  if (ready) sized();
 }
+
+// sized tells the host the page's height, once the ui/initialize
+// handshake is done: show may draw a failure before it, and a
+// ResizeObserver reports a size as soon as it observes, so the observer
+// starts after it. A JSON value's fold that opens or closes, or shows
+// more, changes the height between two draws, which the observer reports.
+let ready = false;
+function sized() { send({ method: "ui/notifications/size-changed", params: { height: document.documentElement.scrollHeight } }); }
 
 function failure(err) { return el("p", { class: "error" }, String(err && err.message || err)); }
 
@@ -237,7 +247,8 @@ function agentCard(p, d, key, provide, answer) {
   if (p.proposal) {
     const pr = p.proposal, give = pr.value !== undefined ? Object.assign({ values: pr.value }, pr.text ? { text: pr.text } : {}) : (kind === "text" && pr.text ? { text: pr.text } : null);
     proposal = el("div", { class: "card" },
-      said("div", "", "The operator proposes" + (pr.value !== undefined ? ": " + JSON.stringify(pr.value) : "") + ". It proposes; you decide."),
+      said("div", "", pr.value !== undefined ? "The operator proposes:" : "The operator proposes. It proposes; you decide."),
+      pr.value !== undefined ? [looprail.json.view(pr.value, { id: "proposal:" + p.id }), said("div", "", "It proposes; you decide.")] : null,
       pr.text ? said("div", "", pr.text) : null, pr.evidence ? said("div", "muted", "Evidence: " + pr.evidence) : null,
       give ? el("button", { onclick: () => provide(give) }, "Answer with the proposal") : null);
   }
@@ -260,7 +271,7 @@ function agentCard(p, d, key, provide, answer) {
   } else if (kind === "form") {
     if (d.raw.json === undefined) d.raw.json = p.default !== undefined ? JSON.stringify(p.default, null, 2) : "{}";
     const box = el("textarea", { "data-key": key + " json", oninput: (e) => { d.raw.json = e.target.value; } }, d.raw.json);
-    form = [said("pre", "muted", "Fields (JSON Schema): " + JSON.stringify(p.schema)), box,
+    form = [said("div", "muted", "Fields (JSON Schema):"), looprail.json.view(p.schema, { id: "schema:" + p.id }), box,
       el("button", { class: "primary", onclick: () => { let v; try { v = JSON.parse(box.value); } catch (err) { alert("The answer is not JSON: " + err.message); return; } provide({ values: v }); } }, "Answer")];
   } else {
     form = [answer, el("button", { class: "primary", onclick: () => provide({ text: answer.value }) }, "Answer")];
@@ -298,11 +309,19 @@ async function renderRun() {
     el("h2", {}, "Checkpoint"),
     el("p", {}, st.resumable ? "The run folder keeps a checkpoint: resume continues from it." : "Nothing to resume.", " ", el("span", { class: "muted" }, st.dir)),
     (st.errors || []).length ? [el("h2", {}, "Errors"), st.errors.map((e) => el("pre", { class: "error" }, e))] : null,
-    events.length ? [el("h2", {}, "Last events"), events.map((e) => el("pre", {}, JSON.stringify(e)))] : null,
+    events.length ? [el("h2", {}, "Last events"), events.map((e) => looprail.json.view(e, { id: "event:" + eventID(e), open: 1 }))] : null,
     (st.last_output || []).length ? [el("h2", {}, "Last output"), el("pre", {}, st.last_output.join("\n"))] : null,
   ];
 }
 const EVENTS_TOOL = "__EVENTS_TOOL__";
+
+// eventID names an event's tree by what stays with the event as the list
+// shifts, its seq, its id or else its JSON, never its place in the list.
+function eventID(e) {
+  if (e && e.seq != null) return "seq:" + e.seq;
+  if (e && e.id) return "id:" + e.id;
+  return "v:" + looprail.json.compact(e);
+}
 
 async function refresh() {
   clearTimeout(timer);
@@ -325,7 +344,12 @@ async function refresh() {
 }
 
 request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "looprail", version: "1" }, appCapabilities: {} })
-  .then(() => { send({ method: "ui/notifications/initialized", params: {} }); refresh(); })
+  .then(() => {
+    send({ method: "ui/notifications/initialized", params: {} });
+    ready = true;
+    new ResizeObserver(sized).observe(document.documentElement);
+    refresh();
+  })
   .catch((err) => show(failure(err)));
 </script>
 </body>

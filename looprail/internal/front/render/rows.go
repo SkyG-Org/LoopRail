@@ -1,8 +1,8 @@
 package render
 
 import (
-	"encoding/json"
 	"fmt"
+	"html/template"
 	"maps"
 	"slices"
 	"strconv"
@@ -16,6 +16,7 @@ const (
 	styleCode  = "code"
 	styleItems = "items"
 	styleLinks = "links"
+	styleJSON  = "json"
 )
 
 type row struct {
@@ -24,7 +25,9 @@ type row struct {
 	Text  string
 	Items []string
 	Links []link
-	Note  string
+	// JSON is a value of the file as render.JSON draws it, for styleJSON.
+	JSON template.HTML
+	Note string
 }
 
 type link struct{ ID, Name string }
@@ -48,6 +51,23 @@ func (l *rowList) code(label, text string) {
 	if text != "" {
 		l.add(&row{Label: label, Style: styleCode, Text: text})
 	}
+}
+
+// json adds the value v of the file, text as code and anything else as
+// render.JSON draws it, its tree named by the card id and the label.
+func (l *rowList) json(label string, v any, id string) {
+	switch v := v.(type) {
+	case nil:
+		return
+	case string:
+		l.code(label, v)
+		return
+	case map[string]any:
+		if len(v) == 0 {
+			return
+		}
+	}
+	l.add(&row{Label: label, Style: styleJSON, JSON: JSON(v, JSONOpts{ID: "cfg:" + id + ":" + label, Name: label})})
 }
 
 func (l *rowList) items(label string, items []string) {
@@ -77,7 +97,7 @@ func flowRows(s *spec.Step, then []string, ids map[string]string) []*row {
 	return l.rows
 }
 
-func configRows(s *spec.Step) []*row {
+func configRows(s *spec.Step, id string) []*row {
 	l := &rowList{}
 	l.text("cwd", s.Cwd)
 	l.agent(s)
@@ -95,10 +115,10 @@ func configRows(s *spec.Step) []*row {
 	l.text("method", s.Method)
 	l.code("url", s.URL)
 	l.items("headers", headers(s))
-	l.code("body", jsonText(s.Body))
+	l.json("body", s.Body, id)
 	l.code("command", strings.Join(s.Command, " "))
 	l.text("tool", s.Tool)
-	l.code("arguments", jsonText(s.Arguments))
+	l.json("arguments", s.Arguments, id)
 	l.items("override", overrides(s))
 	return l.rows
 }
@@ -181,22 +201,4 @@ func headers(s *spec.Step) []string {
 		out = append(out, name+": "+s.Headers[name])
 	}
 	return out
-}
-
-func jsonText(v any) string {
-	switch v := v.(type) {
-	case nil:
-		return ""
-	case string:
-		return v
-	case map[string]any:
-		if v == nil {
-			return ""
-		}
-	}
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(b)
 }

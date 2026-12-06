@@ -28,3 +28,17 @@ func TestRunAppRefreshesWhileAFieldIsHeld(t *testing.T) {
 		}
 	}
 }
+
+// The run view draws a JSON value with the pages' own looprail.json and
+// json.css, inlined: it may load nothing from elsewhere.
+func TestRunAppCarriesTheJSONView(t *testing.T) {
+	page := AppHTML(RunAppURI)
+	for _, want := range []string{"function view(", "function keep(", ".jt-tree {", "looprail.json.view(e, ", "looprail.json.view(p.schema, "} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page holds no %q", want)
+		}
+	}
+	if strings.Contains(page, "__JSON_") {
+		t.Error("the page holds a placeholder")
+	}
+}

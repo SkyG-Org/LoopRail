@@ -721,7 +721,7 @@ func TestDetailsFollowTheSharedRules(t *testing.T) {
 	}{
 		{[]any{long, "b"}, true}, {[]any{"b", long}, true}, {[]any{"a", "b"}, false}, {[]any{}, false}, {[]any{"x…"}, false},
 	} {
-		if r := valueRow("state", "list", c.v, nil); (r.Full != "") != c.full {
+		if r := valueRow("state", "list", c.v, nil); (r.Full != "" || r.Tree != "") != c.full {
 			t.Errorf("valueRow(%q) has line %q and Full %q, want a Show all: %v", c.v, r.Value, r.Full, c.full)
 		}
 	}

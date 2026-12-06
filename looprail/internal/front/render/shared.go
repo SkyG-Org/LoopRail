@@ -43,3 +43,12 @@ func ThemeHead() template.JS { return template.JS(pageAssets.ThemeJS) }
 
 // RunIcon is the run icon name, as front/icons names them, as a data URL.
 func RunIcon(name string) string { return runIcons[name] }
+
+// JSONStyle is json.css, which draws the values render.JSON and
+// looprail.json draw, for a page that carries no other style of these.
+func JSONStyle() template.CSS { return template.CSS(pageAssets.JSONCSS) }
+
+// JSONScript is the scripts looprail.json needs, which wire the trees
+// render.JSON draws and draw them on a page of its own, such as the MCP
+// app.
+func JSONScript() string { return pageAssets.JSONJS }

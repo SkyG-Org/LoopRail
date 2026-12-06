@@ -463,7 +463,7 @@ func (sc *scope) wire(cards []*card, children []*unit) {
 	}
 	for _, cd := range cards {
 		cd.Flow = flowRows(cd.step, then[cd.Name], ids)
-		cd.Config = configRows(cd.step)
+		cd.Config = configRows(cd.step, cd.ID)
 		cd.Text = strings.ToLower(cd.Name + " " + cd.Description)
 	}
 }

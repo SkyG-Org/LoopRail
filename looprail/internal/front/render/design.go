@@ -44,8 +44,8 @@ var vendorScripts = []string{"markdown-it.min.js"}
 // the ones stateStyles and stateScripts name. A script is named by the base
 // name of its compiled TypeScript.
 var (
-	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css"}
-	pageScripts = []string{"escape.js", "format.js", "kit.js", "values.js", "content.js", "markdown.js", "theme.js", "design.js", "line-fit.js", "line.js", "chooser.js", "page.js"}
+	pageStyles  = []string{"theme.css", "page.css", "shapes.css", "line.css", "chooser.css", "setup.css", "json.css"}
+	pageScripts = []string{"escape.js", "format.js", "kit.js", "values.js", "json.js", "content.js", "markdown.js", "theme.js", "design.js", "line-fit.js", "line.js", "chooser.js", "page.js"}
 )
 
 // stateStyles and stateScripts are what a page looprail render wrote
@@ -72,6 +72,11 @@ type assets struct {
 	// wrote.
 	StateCSS string
 	StateJS  string
+	// JSONCSS and JSONJS draw and wire looprail.json's trees on a page
+	// of its own, as the MCP app: json.css, and the compiled scripts it
+	// needs.
+	JSONCSS string
+	JSONJS  string
 }
 
 var pageAssets = loadAssets()
@@ -127,6 +132,8 @@ func loadAssets() assets {
 		LiveJS:   runIconsJS + join(js(liveNames(slices.Collect(maps.Keys(scripts)), "live.js"))),
 		StateCSS: join(in("css", stateStyles)),
 		StateJS:  join(js(stateScripts)),
+		JSONCSS:  read("assets/css/json.css"),
+		JSONJS:   join(js([]string{"escape.js", "values.js", "json.js"})),
 	}
 }
 

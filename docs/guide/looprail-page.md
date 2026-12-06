@@ -1,6 +1,6 @@
 # The looprail page
 
-This page covers the page [`looprail render`](../reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `status --web` add to it: the Line, Setup and State views, a step's details, the chooser and the theme. The rest of the live page is in [In a browser](running.md#in-a-browser).
+This page covers the page [`looprail render`](../reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser and the theme. The rest of the live page is in [In a browser](running.md#in-a-browser).
 
 ## The views
 
@@ -74,3 +74,13 @@ On `run --web` and `status --web` the Line also shows the run.
 - On a phone the tap opens the node's details and sets the sheet's peek bar to that episode, and leaves the sheet as it was.
 - With a mouse, hovering an episode or a row rings its node on the Line, or the nearest node drawn above it, and lights its note. Hovering a node, a note or a note line lights its episode and row.
 - Each note, even a node's with no records yet, has a `⟩` that scopes the trail to that node.
+
+## JSON values
+
+An object or a list the page shows whole, such as an output, a step's or an item's outputs, the value an item ran with, a state entry, a step's `body` or `arguments` or the operator's proposal, shows the same way everywhere, coloured by type.
+
+- A value whose JSON fits a line, about 80 characters, shows on it. A longer one is a tree of folds: the first two levels start open, and a closed fold says how many keys or items it holds. Keys show sorted.
+- A fold shows its first 50 entries and Show more for the next 50. A tree has Copy, always in view, which copies the value whole as indented JSON.
+- The value of a key whose name holds `token`, `secret`, `password` or `key`, in any case and at any depth, shows as `••••` until you open its Reveal. So does an input, an output or a state entry with such a name. A line that says a value in words, such as a trail row's inputs, shows `••••` for it.
+- A fold you opened or closed, a value you revealed and the entries you showed stay so as the page draws the value again.
+- The folds are native disclosure widgets, so Tab reaches each one and Enter or Space opens it.

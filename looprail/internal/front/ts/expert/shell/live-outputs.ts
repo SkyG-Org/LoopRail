@@ -7,9 +7,12 @@
 // long as the page is open, also once looprail stopped serving it. The
 // button opens the Outputs modal: a row per output, its name, a Copy
 // button and its value whole, which scrolls, prose that is mostly text
-// agent steps gave as Markdown, any other string as it is and anything else as pretty
-// JSON; Copy all, which copies every output as
-// one pretty JSON object keyed by name; and Close, where focus lands.
+// agent steps gave as Markdown, any other string as it is and anything else,
+// or a secret's, as looprail.json draws it, masked until revealed, with
+// its folds as a reader left them across a redraw; Copy all, which copies
+// every output as one pretty JSON object keyed by name; and Close, where
+// focus lands. Copy and Copy all copy a secret, whole or at any depth, as
+// the mask until a reader reveals it in the tree.
 // Focus goes back to the button once it closes. When the page sees the run
 // end with outputs, the modal goes into the shell's queue, and opens by
 // itself at most once per page: at once when no modal or dialog is open,
@@ -63,11 +66,25 @@ namespace looprail.liveOutputs {
     }
   }
 
-  // all is every output as one pretty JSON object keyed by name.
+  // id names the tree of the output name, so its Copy and Copy all see
+  // what a reader revealed of it.
+  function id(name: string): string {
+    return 'out:' + name;
+  }
+
+  // copyOf is the output name as Copy copies it: masked as its tree shows
+  // it, a secret's whole and each secret at any depth, until a reader
+  // reveals it there.
+  function copyOf(name: string): unknown {
+    return looprail.json.copiedAs(id(name), outputs[name], name);
+  }
+
+  // all is every output as one pretty JSON object keyed by name, each
+  // masked as copyOf says.
   function all(): string {
     const o: Record<string, unknown> = {};
     names.forEach((n) => {
-      o[n] = outputs[n];
+      o[n] = copyOf(n);
     });
     try {
       return JSON.stringify(o, null, 2);
@@ -146,17 +163,31 @@ namespace looprail.liveOutputs {
     return said * 2 >= whole;
   }
 
+  // value is the element that shows the output name whole: a secret's,
+  // masked until revealed, and anything else but text as looprail.json
+  // draws it, an agent's prose as Markdown and other text as it is. The
+  // row's Copy copies it as copyOf says.
+  function value(name: string, texts: string[]): HTMLElement {
+    const v = outputs[name];
+    const secret = looprail.values.secret(name);
+    if (!secret && typeof v === 'string') {
+      return agentSaid(v, texts) ? looprail.markdown.container(v, { cls: 'rout-value' }) : el('pre', 'rout-value', v);
+    }
+    const box = el('div', 'rout-json');
+    box.append(looprail.json.view(v, { id: id(name), name, copy: false }));
+    return box;
+  }
+
   function row(name: string, texts: string[]): HTMLElement {
-    const whole = text(outputs[name]);
     const r = el('div', 'rout');
     r.dataset.output = name;
-    const copy = copier(button('Copy', 'btn rout-copy'), () => whole);
+    const copy = copier(button('Copy', 'btn rout-copy'), () => text(copyOf(name)));
     copy.title = 'Copy the value of ' + name;
     copy.setAttribute('aria-label', copy.title);
-    const value: HTMLElement = agentSaid(outputs[name], texts) ? looprail.markdown.container(whole, { cls: 'rout-value' }) : el('pre', 'rout-value', whole);
-    value.tabIndex = 0;
-    value.setAttribute('aria-label', 'The value of ' + name);
-    r.append(el('code', 'rout-name', name), copy, value);
+    const shown = value(name, texts);
+    shown.tabIndex = 0;
+    shown.setAttribute('aria-label', 'The value of ' + name);
+    r.append(el('code', 'rout-name', name), copy, shown);
     return r;
   }
 

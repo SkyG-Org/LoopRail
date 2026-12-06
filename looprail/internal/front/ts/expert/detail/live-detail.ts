@@ -100,19 +100,20 @@ namespace looprail.detail {
     return t;
   }
 
-  // values lists name and value pairs; a long or many-line value, or one
-  // that is not text, shows whole in a block of its own.
-  export function values(obj: Record<string, unknown>): HTMLElement {
+  // values lists name and value pairs, by name: short text inline, long or
+  // many-line text whole in a block, and anything else, or a secret's, as
+  // looprail.json draws it, its tree named by id and the name. live-io.js
+  // lists a node's values with it too.
+  export function values(obj: Record<string, unknown>, id: string): HTMLElement {
     const dl = el('dl', 'lv-vals');
     Object.keys(obj)
       .sort()
       .forEach((k) => {
         const v = obj[k];
-        const text = typeof v === 'string' ? v : JSON.stringify(v, null, 2);
-        dl.append(el('dt', '', k));
         const dd = el('dd');
-        dd.append(text.length > 80 || text.indexOf('\n') >= 0 || (typeof v === 'object' && v !== null) ? el('pre', 'lv-block', text) : el('code', '', text));
-        dl.append(dd);
+        if (typeof v === 'string' && !looprail.values.secret(k)) dd.append(v.length > 80 || v.indexOf('\n') >= 0 ? el('pre', 'lv-block', v) : el('code', '', v));
+        else dd.append(looprail.json.view(v, { id: id + ':' + k, name: k }));
+        dl.append(el('dt', '', k), dd);
       });
     return dl;
   }
@@ -294,7 +295,7 @@ namespace looprail.detail {
       if (a.retry) d.append(el('p', 'lv-feedback', a.feedback ? 'A person retried it, saying: ' + a.feedback : 'A person retried it, with no feedback.'));
       if (a.error) d.append(el('pre', 'lv-err', a.error));
       if (a.output) d.append(output(v, a.output));
-      if (a.outputs && Object.keys(a.outputs).length) d.append(values(a.outputs));
+      if (a.outputs && Object.keys(a.outputs).length) d.append(values(a.outputs, v.name + '|attempt|' + n));
       if (!current && a.recent && a.recent.length) d.append(feed(a.recent, v.name + '|attempt|' + n + '|out', true));
       if (current && d.children.length === 1) d.append(el('p', 'lv-more', 'The attempt shown above.'));
       s.append(d);
@@ -351,7 +352,7 @@ namespace looprail.detail {
       const o = el('div', 'lv-part lv-outputs');
       o.append(el('h4', '', 'Outputs'));
       if (v.output) o.append(output(v, v.output));
-      if (outs) o.append(values(outs));
+      if (outs) o.append(values(outs, v.name + '|out'));
       x.append(o);
     }
     const spent = el('dl', 'lv-meta');
@@ -406,8 +407,10 @@ namespace looprail.detail {
     const a = document.activeElement as HTMLElement | null;
     let focus: string | null = null;
     $$('.lv-feed', old).forEach(saveFeed);
+    const tree = looprail.json.held(old);
     if (a && old.contains(a)) focus = a.tagName === 'SUMMARY' ? 'S' + a.parentElement?.dataset.k : a.dataset && a.dataset.k ? 'E' + a.dataset.k : null;
     old.replaceWith(fresh);
+    tree(fresh);
     restoreFeeds(fresh);
     held.forEach((h) => {
       h[0].scrollTop = h[1];

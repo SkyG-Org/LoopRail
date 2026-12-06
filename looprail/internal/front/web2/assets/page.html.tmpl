@@ -7,6 +7,7 @@
 <link rel="icon" href="{{ .Favicon }}" data-favicon>
 <script>{{ .ThemeHead }}</script>
 <style>{{ .Tokens }}</style>
+<style>{{ .JSONCSS }}</style>
 <style>{{ .CSS }}</style>
 </head>
 <body{{ with .End }} data-end="{{ . }}"{{ end }}>
@@ -133,7 +134,7 @@
 {{ range .Groups }}<section class="dgroup" aria-labelledby="dg-{{ .ID }}">
 <h3 id="dg-{{ .ID }}">{{ .Head }}</h3>
 {{ with .Note }}<p class="dnote">{{ . }}</p>{{ end }}
-{{ if .Rows }}<table class="dtab"><tbody>{{ range .Rows }}<tr><th scope="row"><span class="dname">{{ .Name }}</span></th><td class="dval">{{ if .Secret }}<span class="dmask">••••</span><details class="dmore" data-keep="{{ .Keep }}"><summary>reveal</summary><pre>{{ .Full }}</pre></details>{{ else }}<span class="dv">{{ .Value }}</span>{{ if .Full }}<details class="dmore" data-keep="{{ .Keep }}"><summary>Show all</summary><pre>{{ .Full }}</pre></details>{{ end }}{{ end }}</td><td class="dsrc">{{ with .Source }}<span class="pill">{{ . }}</span>{{ end }}{{ with .Note }}<span class="mut">{{ . }}</span>{{ end }}</td></tr>{{ end }}</tbody></table>{{ end }}
+{{ if .Rows }}<table class="dtab"><tbody>{{ range .Rows }}<tr><th scope="row"><span class="dname">{{ .Name }}</span></th><td class="dval">{{ if .Secret }}<span class="dmask">••••</span><details class="dmore" data-keep="{{ .Keep }}"><summary>reveal</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ else }}<span class="dv">{{ .Value }}</span>{{ if or .Full .Tree }}<details class="dmore" data-keep="{{ .Keep }}"><summary>Show all</summary>{{ if .Tree }}{{ .Tree }}{{ else }}<pre>{{ .Full }}</pre>{{ end }}</details>{{ end }}{{ end }}</td><td class="dsrc">{{ with .Source }}<span class="pill">{{ . }}</span>{{ end }}{{ with .Note }}<span class="mut">{{ . }}</span>{{ end }}</td></tr>{{ end }}</tbody></table>{{ end }}
 {{ with .Cut }}<p class="dnote">and {{ . }} more not shown</p>{{ end }}
 </section>{{ end }}
 </details>
@@ -203,7 +204,7 @@
 <div class="lay-h"><h2 id="steps-h" tabindex="-1">Steps</h2><span class="ttl">{{ .Name }}</span><span class="lv-st st-{{ .State }}">{{ .Words }}</span><span class="sp"></span><a class="quiet" href="{{ .Close }}" data-pin data-unpin>Close</a></div>
 <p class="sthead">{{ .Shape }}<span class="pill">{{ .Kind }}</span>{{ with .Where }}<span class="qpath">{{ . }}</span>{{ end }}</p>
 {{ with .Description }}<div class="md stdesc">{{ md . }}</div>{{ end }}
-{{ with .Ran }}<div class="rl-io"><div class="rl-io-part"><h4>Ran with each</h4><pre class="lv-block">{{ . }}</pre></div></div>{{ end }}
+{{ with .Ran }}<div class="rl-io"><div class="rl-io-part"><h4>Ran with each</h4>{{ . }}</div></div>{{ end }}
 {{ if .Pending }}<p class="lv-more">{{ if eq .State "open" }}Not finished: no event of it has come yet.{{ else }}Not started: it has not run in this run yet.{{ end }}</p>{{ else }}
 <section class="lv st-{{ .State }}" aria-label="What it does in this run">
 <h3 class="lv-title">In this run <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Time }} <span class="lv-time">{{ . }}</span>{{ end }}</h3>
@@ -213,7 +214,7 @@
 {{ if .Lines }}<div class="lv-part lv-output"><h4>Output</h4><div class="lv-feed" role="log" tabindex="0" aria-label="Output">{{ range .Lines }}<div class="lv-l lv-{{ .Kind }}">{{ with tag .Kind }}<span class="lv-tag">{{ . }}</span>{{ end }}<span>{{ .Text }}</span></div>{{ end }}</div></div>{{ end }}
 {{ with .Log }}<div class="lv-part lv-whole"><button type="button" class="lv-readall" data-log data-step="{{ .Step }}" data-item="{{ .Item }}">Show log</button><pre class="lv-block" data-log-text hidden></pre></div>{{ end }}
 {{ if .NoLog }}<div class="lv-part lv-whole"><p class="lv-more">no log for this step</p></div>{{ end }}
-{{ if or .Output .Outputs }}<div class="lv-part lv-outputs"><h4>Outputs</h4>{{ with .Output }}{{ if $d.Prose }}<div class="md lv-prose">{{ md . }}</div>{{ else }}<pre class="lv-block">{{ . }}</pre>{{ end }}{{ end }}{{ if .Outputs }}<dl class="lv-vals">{{ range .Outputs }}<dt>{{ .Name }}</dt><dd>{{ if .Block }}<pre class="lv-block">{{ .Value }}</pre>{{ else }}<samp>{{ .Value }}</samp>{{ end }}</dd>{{ end }}</dl>{{ end }}</div>{{ end }}
+{{ if or .Output .Outputs }}<div class="lv-part lv-outputs"><h4>Outputs</h4>{{ with .Output }}{{ if $d.Prose }}<div class="md lv-prose">{{ md . }}</div>{{ else }}<pre class="lv-block">{{ . }}</pre>{{ end }}{{ end }}{{ if .Outputs }}<dl class="lv-vals">{{ range .Outputs }}<dt>{{ .Name }}</dt><dd>{{ if .Tree }}{{ .Tree }}{{ else if .Block }}<pre class="lv-block">{{ .Value }}</pre>{{ else }}<samp>{{ .Value }}</samp>{{ end }}</dd>{{ end }}</dl>{{ end }}</div>{{ end }}
 {{ if .Facts }}<dl class="lv-meta">{{ range .Facts }}<dt>{{ .Name }}</dt><dd>{{ if .At }}<time datetime="{{ .At }}" data-at>{{ .Value }}</time>{{ else }}{{ .Value }}{{ end }}</dd>{{ end }}</dl>{{ end }}
 {{ if .Rounds }}<div class="lv-part lv-rounds"><h4>Loops · {{ len .Rounds }}</h4><dl class="lv-meta">{{ range .Rounds }}<dt>{{ .Name }}</dt><dd>{{ .Value }}</dd>{{ end }}</dl></div>{{ end }}
 {{ if .Attempts }}<div class="lv-part lv-attempts"><h4>Attempts · {{ len .Attempts }}</h4>{{ range .Attempts }}<details class="lv-att st-{{ .State }}" data-keep="{{ .Keep }}"><summary><span class="lv-name">{{ .Name }}</span> <span class="lv-note">{{ .Kind }}</span> <span class="lv-st st-{{ .State }}">{{ .Words }}</span>{{ with .Time }} <span class="lv-time">{{ . }}</span>{{ end }}</summary>{{ with .Error }}<pre class="lv-err">{{ . }}</pre>{{ end }}{{ with .Output }}<pre class="lv-block">{{ . }}</pre>{{ end }}{{ if and (not .Error) (not .Output) }}<p class="lv-more">{{ if eq .Kind "current" }}The attempt shown above.{{ else }}Nothing kept of it.{{ end }}</p>{{ end }}</details>{{ end }}</div>{{ end }}

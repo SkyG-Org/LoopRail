@@ -3,10 +3,12 @@
 // section in the page's flow; then the run bar's Outputs (n) button and
 // the Outputs modal, a small, green dialog of the shell with a row per
 // output, by name, its value whole, an agent's prose as Markdown, a log
-// or a path as it is, a list or an object as JSON, Copy and
+// or a path as it is, a list or an object as looprail.json draws it, Copy and
 // Copy all, and focus on Close and back on the button; a failed run's
-// partial outputs; the modal that waits while another modal is open and
-// opens by itself once it closes, at most once per page; no button for a
+// partial outputs; a secret output masked, in view and as Copy and Copy
+// all copy it, until a reader reveals it; the modal that waits while
+// another modal is open and opens by itself once it closes, at most once
+// per page; no button for a
 // run with none; and the button that stays once looprail is gone. With
 // ?phase=over the page opens on a run that is already over, and shows the
 // button only. With ?phase=quick the run starts and ends with no paint
@@ -20,7 +22,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const key = (target, k) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
  const ov = () => $('.lm-ov[data-el="run-outputs"]'), sheet = () => $('.lm-sheet', ov());
  const button = () => $('#runbar .runouts-open'), close = () => $('.rout-close', ov()), all = () => $('.rout-all', ov());
- const rows = () => $$('.rout', ov()).map(r => r.dataset.output + '=' + $('.rout-value', r).textContent);
+ const rows = () => $$('.rout', ov()).map(r => r.dataset.output + '=' + $('.rout-value, .rout-json', r).textContent);
  const shown = () => M.openName() === 'run-outputs' && visible(sheet());
  // The agent's report renders as Markdown; the shell step's log, which
  // reads as words, does not. The reviewer's earlier try and its last
@@ -103,9 +105,9 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // A row per output, by name, its value whole, and Copy.
  const got = rows();
- check(got.length === 4 && got[0] === 'artifact=out/app' && got[1] === 'files=[\n  "a",\n  "b"\n]' && got[2] === 'log=' + LOG && got[3].startsWith('report='), 'the outputs are ' + JSON.stringify(got));
+ check(got.length === 4 && got[0] === 'artifact=out/app' && got[1] === 'files=["a", "b"]' && got[2] === 'log=' + LOG && got[3].startsWith('report='), 'the outputs are ' + JSON.stringify(got));
  markdownShows($('.rout[data-output="report"] .rout-value', ov()), 'a prose output');
- check($('.rout[data-output="artifact"] pre.rout-value', ov()) && $('.rout[data-output="files"] pre.rout-value', ov()), 'a path or a list does not show as it is');
+ check($('.rout[data-output="artifact"] pre.rout-value', ov()) && $('.rout[data-output="files"] .rout-json .jt-line .jt-str', ov()), 'a path or a list does not show as it is');
  check($('.rout[data-output="log"] pre.rout-value', ov()), 'a shell step\'s log renders as Markdown');
  const copies = $$('.rout-copy', ov());
  check(copies.length === 4, 'a row has no copy button');
@@ -132,6 +134,32 @@ document.addEventListener('DOMContentLoaded', async function () {
  markdownShows($('.rout[data-output="summary"] .rout-value', ov()), 'a composed output');
  check($$('.rout[data-output="summary"] .rout-value strong', ov()).some(s => s.textContent === 'nits'), 'a composed output lacks the earlier try\'s part');
  check($('.rout[data-output="quoted"] pre.rout-value', ov()), 'a log that quotes an agent renders as Markdown');
+ key(close(), 'Escape');
+
+ // A secret's output shows masked, also when it is an agent's prose, and
+ // Copy and Copy all copy it, whole or nested, as the mask until a reader
+ // reveals it.
+ await send(ended(0, { outputs: { api_token: LAST, config: { db: { password: 'hunter2' }, user: 'me' } } }));
+ click(button());
+ const tok = $('.rout[data-output="api_token"]', ov());
+ check(!$('.rout-value', tok) && $('.rout-json .jt-sec', tok) && !$('.jt-sec', tok).open, 'a secret agent text shows in the clear');
+ const secCopies = $$('.rout-copy', ov()), before = copied.length;
+ click(secCopies[0]);
+ await until(() => copied.length === before + 1, 'the secret copied');
+ check(copied[before] === looprail.values.mask, 'Copy copied a secret in the clear: ' + copied[before]);
+ click(secCopies[1]);
+ await until(() => copied.length === before + 2, 'the nested secret copied');
+ check(copied[before + 1] === JSON.stringify({ db: { password: looprail.values.mask }, user: 'me' }, null, 2), 'Copy copied a nested secret in the clear: ' + copied[before + 1]);
+ click(all());
+ await until(() => copied.length === before + 3, 'every secret output copied');
+ check(copied[before + 2] === JSON.stringify({ api_token: looprail.values.mask, config: { db: { password: looprail.values.mask }, user: 'me' } }, null, 2), 'Copy all copied a secret in the clear: ' + copied[before + 2]);
+ const sec = $('.jt-sec', tok);
+ const toggled = new Promise(r => sec.addEventListener('toggle', r, { once: true }));
+ sec.open = true;
+ await toggled;
+ click(secCopies[0]);
+ await until(() => copied.length === before + 4, 'the revealed secret copied');
+ check(copied[before + 3] === LAST, 'Copy did not copy a revealed secret whole: ' + copied[before + 3]);
  key(close(), 'Escape');
 
  // A run with no outputs has no button; with them again, the modal does

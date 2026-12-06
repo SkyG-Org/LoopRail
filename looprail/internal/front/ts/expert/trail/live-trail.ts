@@ -1061,7 +1061,7 @@ namespace looprail.trail {
           '</span></button>' +
           (r.item.raw ? '<button type="button" class="tr-jraw" data-act="jraw" data-raw="' + esc(r.id) + '" aria-expanded="' + raw + '" title="Show the raw value">{…}</button>' : '') +
           '</div>';
-        if (raw) h += '<pre class="tr-jrv">' + esc(r.item.raw) + '</pre>';
+        if (raw) h += '<div class="tr-jrv">' + looprail.json.html(looprail.json.parse(r.item.raw), { id: 'trail|' + r.id }) + '</div>';
       });
     });
     return h + '</div>';
@@ -1069,8 +1069,10 @@ namespace looprail.trail {
 
   function set(el: HTMLElement, h: string): void {
     if (el.dataset.h !== h) {
+      const back = looprail.json.held(el);
       el.innerHTML = h;
       el.dataset.h = h;
+      back(el);
     }
   }
 

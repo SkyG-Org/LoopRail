@@ -80,24 +80,38 @@ namespace looprail.stateIO {
     return v.name || '';
   }
 
-  // one is an item of a list in a few words: an object by its values.
-  function one(v: unknown): string {
+  // line is an item of a list in a few words: an object by its values,
+  // with the value under each secret key in it masked.
+  function line(v: unknown): string {
+    const said = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       const o = v as Record<string, unknown>;
       return Object.keys(o)
-        .map((k) => (typeof o[k] === 'string' ? (o[k] as string) : JSON.stringify(o[k])))
+        .map((k) => said(looprail.json.hide(o[k], k)))
         .join(' · ');
     }
-    return typeof v === 'string' ? v : JSON.stringify(v);
+    return said(looprail.json.hide(v));
   }
 
-  // value draws a value by its type, and a list's items under it.
+  // one is an item of a list: text as it is, and anything else as
+  // looprail.json draws it, by the tree id.
+  function one(v: unknown, id: string): Node | string {
+    return typeof v === 'string' ? v : looprail.json.view(v, { id });
+  }
+
+  // value draws a value by its type, and a list's items under it, but a
+  // secret's, which shows masked.
   function value(S: State, v: unknown, decl: LooprailDesignState | null): HTMLElement {
     const dd = H().el('dd');
     dd.append(S.value(v, decl));
-    if (Array.isArray(v) && v.length) {
+    const name = decl ? decl.name : '';
+    if (Array.isArray(v) && v.length && !looprail.values.secret(name)) {
       const ul = H().el('ul', 'lio-st-items');
-      v.forEach((x) => ul.append(H().el('li', '', one(x))));
+      v.forEach((x, i) => {
+        const li = H().el('li');
+        li.append(one(x, 'lio-st|' + name + '|' + i));
+        ul.append(li);
+      });
       dd.append(ul);
     }
     return dd;
@@ -230,7 +244,7 @@ namespace looprail.stateIO {
     arrow.append(H().el('span', 'lio-st-was', knew ? S.words(before, decl) : 'unknown'), ' → ', H().el('span', 'lio-st-now', known ? S.words(end, decl) : 'unknown'));
     d.append(arrow);
     if (!knew || !known) {
-      if (c.op === 'append' && Array.isArray(c.value)) c.value.forEach((x) => d.append(H().el('span', 'lio-st-add', '+ ' + one(x))));
+      if (c.op === 'append' && Array.isArray(c.value)) c.value.forEach((x) => d.append(H().el('span', 'lio-st-add', '+ ' + line(x))));
       return d;
     }
     if (Array.isArray(end)) {
@@ -240,10 +254,10 @@ namespace looprail.stateIO {
       const now = after.map(key);
       const then = was.map(key);
       was.forEach((x) => {
-        if (now.indexOf(key(x)) < 0) d.append(H().el('span', 'lio-st-del', '− ' + one(x)));
+        if (now.indexOf(key(x)) < 0) d.append(H().el('span', 'lio-st-del', '− ' + line(x)));
       });
       after.forEach((x) => {
-        if (then.indexOf(key(x)) < 0) d.append(H().el('span', 'lio-st-add', '+ ' + one(x)));
+        if (then.indexOf(key(x)) < 0) d.append(H().el('span', 'lio-st-add', '+ ' + line(x)));
       });
     }
     return d;

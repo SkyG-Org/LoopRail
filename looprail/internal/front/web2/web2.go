@@ -88,7 +88,7 @@ var assets embed.FS
 
 // scripts are the compiled scripts the page carries, in order, under
 // assets/gen/.
-var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/content.js", "common/live-chips.js", "simple/operator.js", "simple/page.js"}
+var scripts = []string{"common/escape.js", "common/format.js", "common/kit.js", "common/values.js", "common/json.js", "common/content.js", "common/live-chips.js", "simple/operator.js", "simple/page.js"}
 
 func read(name string) string {
 	b, err := assets.ReadFile("assets/" + name)
@@ -116,6 +116,7 @@ var (
 type doc struct {
 	View
 	Tokens, CSS   template.CSS
+	JSONCSS       template.CSS
 	JS, ThemeHead template.JS
 	Sprite        template.HTML
 }
@@ -123,7 +124,7 @@ type doc struct {
 // Page renders the whole page of v.
 func Page(v View) ([]byte, error) {
 	var b bytes.Buffer
-	err := tmpl.Execute(&b, doc{View: v, Tokens: render.Tokens(), CSS: pageCSS, JS: pageJS, ThemeHead: render.ThemeHead(), Sprite: render.Sprite()})
+	err := tmpl.Execute(&b, doc{View: v, Tokens: render.Tokens(), JSONCSS: render.JSONStyle(), CSS: pageCSS, JS: pageJS, ThemeHead: render.ThemeHead(), Sprite: render.Sprite()})
 	return b.Bytes(), err
 }
 

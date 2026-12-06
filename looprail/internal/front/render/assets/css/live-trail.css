@@ -49,7 +49,7 @@
 .lp .tr-ji { display: flex; align-items: center; min-width: 0 }
 .lp .tr-ji.is-cur .tr-jump { color: var(--accent); border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)) }
 .lp .tr-jumps .tr-jraw { flex: none; margin: 0 8px; color: var(--accent) }
-.lp .tr-jrv { margin: 0; padding: 2px 8px 2px 28px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); background: var(--card) }
+.lp .tr-jrv { padding: 2px 8px 2px 28px; background: var(--card) }
 /* What a jump reached flashes once. */
 .lp .tr-host .is-flash { animation: tr-flash 1.2s ease-out }
 @keyframes tr-flash { from { background: color-mix(in srgb, var(--accent) 35%, var(--bg)) } }
