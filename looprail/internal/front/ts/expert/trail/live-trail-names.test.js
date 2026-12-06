@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { named, tail, cut, WIDE } = require('../../load.js').load('expert/trail/live-trail-names').trailNames;
+const { named, entry, tail, cut, WIDE } = require('../../load.js').load('expert/model/live-loopback', 'expert/trail/live-trail-names').trailNames;
 
 test('a JSON label says its step, else its branch, and keeps the raw value', () => {
   const branch = '{"against":"","base":"origin/main","branch":"bug/410/kill"}';
@@ -14,8 +14,26 @@ test('a JSON label says its step, else its branch, and keeps the raw value', () 
     { name: 'neither, its first words', label: '{"n":"",  "zone":"b"}', want: { text: 'b', raw: '{"n":"",  "zone":"b"}' } },
     { name: 'a value cut short', label: '{"against":"","base":"origin/main","branch":"bug/410/kill-a-st', want: { text: 'bug/410/kill-a-st', raw: '{"against":"","base":"origin/main","branch":"bug/410/kill-a-st' } },
     { name: 'a value with no words', label: '{"a":{}}', want: { text: '{…}', raw: '{"a":{}}' } },
+    { name: 'a list cut short with no words', label: '[{"a":1},{"b"', want: { text: '{…}', raw: '[{"a":1},{"b"' } },
   ];
   for (const c of cases) assert.deepEqual(named(c.label), c.want, c.name);
+});
+
+test('a plain label in brackets says itself', () => {
+  for (const label of ['[wip] auth', '{{tmpl}}', '[[notes]]', '[1/3] deploy', '[x]', ' {draft} login']) {
+    assert.deepEqual(named(label), { text: label, raw: '' }, label);
+  }
+});
+
+test('an entry is named by its lead, its item and its run, else by its run alone', () => {
+  const cases = [
+    { name: 'an item and a run', args: ['', 'tls', 'r1', 1], want: 'tls r1' },
+    { name: 'a lead and an item', args: ['probe', 'eu/b', '', 1], want: 'probe · eu/b' },
+    { name: 'a lead, an item and a run', args: ['check', 'tls', 'r2', 2], want: 'check · tls r2' },
+    { name: 'a run alone', args: ['', '', 'r1', 1], want: 'run 1' },
+    { name: 'nothing', args: ['', '', '', 3], want: 'run 3' },
+  ];
+  for (const c of cases) assert.equal(entry(...c.args), c.want, c.name);
 });
 
 test('a path every label ends in is left out', () => {

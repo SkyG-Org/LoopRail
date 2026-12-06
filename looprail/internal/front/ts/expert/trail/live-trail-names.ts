@@ -4,10 +4,16 @@
 //
 //   named(label)        { text, raw }: a label that is a JSON value says its
 //                       step, else its branch, else its first words, and
-//                       keeps the value as raw; any other says itself, raw ''.
-//                       A value cut short, which does not parse, is read
+//                       keeps the value as raw; any other says itself, raw '',
+//                       as does a plain name in brackets, such as [wip] auth.
+//                       A value cut short, which does not parse but which
+//                       looprail.loopback.cutShort says is one, is read
 //                       field by field.
-//   tail(labels)        The path that every one of two or more labels ends
+//   entry(lead, item, run, loop)
+//                       The name of an entry of the index: its lead and its
+//                       item joined by ·, then its run, as tls r1; with
+//                       neither lead nor item, run and its loop, as run 2.
+//   tail(labels)       The path that every one of two or more labels ends
 //                       in and none is only, such as /.worktrees, which the
 //                       index leaves out; else ''.
 //   cut(text)           text past WIDE characters, cut in its middle.
@@ -31,7 +37,7 @@ namespace looprail.trailNames {
     try {
       v = JSON.parse(s);
     } catch {
-      v = null;
+      if (!looprail.loopback.cutShort(s)) return { text: s, raw: '' };
     }
     if (v && typeof v === 'object') {
       const o = v as Record<string, unknown>;
@@ -45,6 +51,12 @@ namespace looprail.trailNames {
       text = field('step') || field('branch') || field('[^"]+');
     }
     return { text: text || '{…}', raw: s };
+  }
+
+  export function entry(lead: string, item: string, run: string, loop: number): string {
+    const head = [lead, item].filter(Boolean).join(' · ');
+    if (!head) return 'run ' + loop;
+    return run ? head + ' ' + run : head;
   }
 
   export function tail(labels: string[]): string {

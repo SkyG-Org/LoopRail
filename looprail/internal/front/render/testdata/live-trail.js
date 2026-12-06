@@ -320,9 +320,16 @@ document.addEventListener('DOMContentLoaded', async function () {
  await tap($('[data-act="quiet"]', sec('check', 2)));
  check(!kids('check', 2).includes('check[3]~2'), 'the quiet items did not fold again');
  await send({ type: 'step', step: view('check', 'running', { loops: 2, started: at(20), labels: many, begun: begun2, attempts: [run1], items, lines: lines2 }) });
+ // The step's own drawing is done before the burst is counted.
+ await frame();
+ const beforeBurst = drawn;
  for (const r of burst) window.feed.onmessage({ data: JSON.stringify({ type: 'record', record: r }) });
  await redrawn('the trail after the burst');
  await frame();
+ // The records of a burst, which arrive in one task, draw the trail once,
+ // not once a record: a bound that holds however slow the machine is.
+ const burstDraws = drawn - beforeBurst;
+ check(burstDraws === 1, 'the burst of ' + burst.length + ' records drew the trail ' + burstDraws + ' times');
  const f300 = $$(':scope > .tr-fold', sec('check', 2)).map(e => e.textContent);
  const calls300 = f300.map(t => /^▸ 290 passed \((\d+) calls\) · show$/.exec(t)).filter(Boolean)[0];
  check(calls300 && +calls300[1] >= 290, 'the 300 items fold as ' + JSON.stringify(f300));
