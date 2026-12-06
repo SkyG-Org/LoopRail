@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
@@ -121,8 +123,13 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 		respond(rw, http.StatusUnprocessableEntity, reply{Error: err.Error()})
 		return
 	}
+	// The question takes no upload while its answer is being sent, so none
+	// misses the files the answer gives, and takes them again when the
+	// answer did not close it.
+	var closed bool
 	w.mu.Lock()
 	files := slices.Clone(w.uploads[req.ID])
+	w.answering[req.ID] = id
 	w.mu.Unlock()
 	answer := events.AnswerReply{ReplyMeta: events.ReplyMeta{ID: id}, Answer: req.ID, Values: value, Files: files}
 	if p.Text != nil {
@@ -130,7 +137,14 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 	}
 	var refused error
 	var bad []fieldErr
-	err = w.await(r.Context(), answer, 0, func(line *events.Line) bool {
+	// settle lets the question take uploads again unless the answer closed
+	// it, or another answer is being sent. w.mu must be held.
+	settle := func() {
+		if !closed && w.answering[req.ID] == id {
+			delete(w.answering, req.ID)
+		}
+	}
+	outcomeOf := func(line *events.Line) bool {
 		if line == nil {
 			if w.open(req.ID) != nil {
 				return false
@@ -144,6 +158,7 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 				if e.Reply != id {
 					refused = errNotWaiting
 				}
+				closed = true
 				return true
 			}
 		case *events.Error:
@@ -161,10 +176,35 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 			return true
 		}
 		return false
-	})
-	switch {
-	case err != nil && r.Context().Err() != nil:
+	}
+	check := func(line *events.Line) bool {
+		if !outcomeOf(line) {
+			return false
+		}
+		settle()
+		return true
+	}
+	// The outcome is awaited past the post: a page that leaves once the
+	// answer went out keeps the question from taking uploads until the run
+	// took or refused that answer, or for w.answerWait at most, so a run
+	// that never settles it locks the question out of no more uploads.
+	ctx, stop := context.WithCancel(context.WithoutCancel(r.Context()))
+	outcome := make(chan error, 1)
+	go func() {
+		defer stop()
+		err := w.await(ctx, answer, 0, check)
+		w.mu.Lock()
+		settle()
+		w.mu.Unlock()
+		outcome <- err
+	}()
+	select {
+	case err = <-outcome:
+	case <-r.Context().Done():
+		time.AfterFunc(w.answerWait, stop)
 		return
+	}
+	switch {
 	case err != nil:
 		respond(rw, http.StatusConflict, reply{Error: err.Error()})
 	case refused != nil:
@@ -246,7 +286,9 @@ type uploadReply struct {
 // id, posted to upload?id=<question>&name=<file name> as
 // application/octet-stream, which no form of another site can send. It
 // stores it under the run folder's questions/<id>/, and the answer to the
-// question carries its path in files.
+// question carries its path in files. A question takes askhuman.MaxUploads
+// files of askhuman.MaxUploadTotal bytes in all, and none while its answer
+// is being sent.
 func (w *Web) serveUpload(rw http.ResponseWriter, r *http.Request) {
 	if err := sameOrigin(r); err != nil {
 		respond(rw, http.StatusForbidden, uploadReply{Error: err.Error()})
@@ -267,30 +309,63 @@ func (w *Web) serveUpload(rw http.ResponseWriter, r *http.Request) {
 		respond(rw, http.StatusConflict, uploadReply{Error: "the page has not attached to the run yet"})
 		return
 	}
+	w.mu.Lock()
+	code, refusal := w.uploadRefused(req.ID, 0)
+	w.mu.Unlock()
+	if refusal != "" {
+		respond(rw, code, uploadReply{Error: refusal})
+		return
+	}
 	path, err := askhuman.StoreUpload(reader.Dir(), req.ID, q.Get("name"), r.Body)
 	if err != nil {
 		respond(rw, http.StatusUnprocessableEntity, uploadReply{Error: err.Error()})
 		return
 	}
-	names, ok := w.uploaded(req.ID, path)
-	if !ok {
-		respond(rw, http.StatusConflict, uploadReply{Error: errNotWaiting.Error()})
+	info, err := os.Stat(path)
+	if err != nil {
+		os.Remove(path)
+		respond(rw, http.StatusUnprocessableEntity, uploadReply{Error: "the stored file cannot be read: " + err.Error()})
+		return
+	}
+	names, code, refusal := w.uploaded(req.ID, path, info.Size())
+	if refusal != "" {
+		os.Remove(path)
+		respond(rw, code, uploadReply{Error: refusal})
 		return
 	}
 	respond(rw, http.StatusOK, uploadReply{OK: true, Files: names})
 }
 
-// uploaded adds the file at path to what the answer to the question id
-// gives, and sends the question again with the names of its files. It says
-// false when the question closed meanwhile.
-func (w *Web) uploaded(id, path string) ([]string, bool) {
+// uploadRefused is the status and the error an upload of size bytes to the
+// question id is refused with, or no error when the question takes it.
+// w.mu must be held.
+func (w *Web) uploadRefused(id string, size int64) (int, string) {
+	switch {
+	case !slices.ContainsFunc(w.requests, func(r *request) bool { return r.ID == id }):
+		return http.StatusConflict, errNotWaiting.Error()
+	case w.answering[id] != "":
+		return http.StatusConflict, "the answer is already being sent"
+	case len(w.uploads[id]) >= askhuman.MaxUploads:
+		return http.StatusRequestEntityTooLarge, fmt.Sprintf("a question takes at most %d files", askhuman.MaxUploads)
+	case w.uploadBytes[id]+size > askhuman.MaxUploadTotal:
+		return http.StatusRequestEntityTooLarge, fmt.Sprintf("a question takes at most %d MiB of files in all", askhuman.MaxUploadTotal>>20)
+	}
+	return 0, ""
+}
+
+// uploaded adds the file at path, of size bytes, to what the answer to the
+// question id gives, and sends the question again with the names of its
+// files. When the question no longer takes it, it gives the status and the
+// error it is refused with instead.
+func (w *Web) uploaded(id, path string, size int64) ([]string, int, string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	i := slices.IndexFunc(w.requests, func(r *request) bool { return r.ID == id })
-	if i < 0 {
-		return nil, false
+	if code, refusal := w.uploadRefused(id, size); refusal != "" {
+		return nil, code, refusal
 	}
+	i := slices.IndexFunc(w.requests, func(r *request) bool { return r.ID == id })
 	w.uploads[id] = append(w.uploads[id], path)
+	w.uploadBytes[id] += size
 	names := make([]string, 0, len(w.uploads[id]))
 	for _, p := range w.uploads[id] {
 		names = append(names, filepath.Base(p))
@@ -299,5 +374,5 @@ func (w *Web) uploaded(id, path string) ([]string, bool) {
 	open.Uploads = names
 	w.requests[i] = &open
 	w.sendOnce("request "+id, message{Type: "request", Request: &open})
-	return names, true
+	return names, 0, ""
 }

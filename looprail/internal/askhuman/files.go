@@ -20,6 +20,11 @@ const (
 	MaxAttachmentSize = 20 << 20
 	// MaxUploadSize is the largest file a person may send with an answer.
 	MaxUploadSize = 20 << 20
+	// MaxUploads is how many files a person may send for one question.
+	MaxUploads = 10
+	// MaxUploadTotal is the most bytes a person may send for one question,
+	// all its files together.
+	MaxUploadTotal = 100 << 20
 )
 
 // ResolveAttachments resolves each attachment of a question with

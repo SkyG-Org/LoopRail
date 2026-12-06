@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,9 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // agentQuestion is the question event of an agent's question q, as the run
@@ -153,18 +156,7 @@ func TestAnUploadGoesWithTheAnswer(t *testing.T) {
 	a := attachTo(t, dir)
 	text := askhuman.Request{Prompt: "Send the logo.", Kind: askhuman.KindText}
 	a.feed(t, agentQuestion("q1", text, nil, nil))
-	upload := func(name, body string, edit func(*http.Request)) *httptest.ResponseRecorder {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/test/upload?id=q1&name="+name, strings.NewReader(body))
-		req.Host = "127.0.0.1:1"
-		req.Header.Set("Content-Type", "application/octet-stream")
-		req.Header.Set("Origin", "http://127.0.0.1:1")
-		if edit != nil {
-			edit(req)
-		}
-		a.w.Handler().ServeHTTP(rec, req)
-		return rec
-	}
+	upload := a.upload
 	for name, edit := range map[string]func(*http.Request){
 		"another site":  func(r *http.Request) { r.Header.Set("Origin", "http://evil.example") },
 		"a cross-site":  func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") },
@@ -198,5 +190,127 @@ func TestAnUploadGoesWithTheAnswer(t *testing.T) {
 	answer(t, got)
 	if rec := upload("late.png", "x", nil); rec.Code != http.StatusConflict {
 		t.Errorf("an upload to a closed question: %d", rec.Code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "questions", "q1", "late.png")); !os.IsNotExist(err) {
+		t.Error("an upload to a closed question left its file")
+	}
+}
+
+// upload posts body as the file name for question q1, as the page does,
+// with edit changing the post when it is set.
+func (a *attached) upload(name, body string, edit func(*http.Request)) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/test/upload?id=q1&name="+name, strings.NewReader(body))
+	req.Host = "127.0.0.1:1"
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("Origin", "http://127.0.0.1:1")
+	if edit != nil {
+		edit(req)
+	}
+	a.w.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAQuestionTakesSoManyUploads(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	a.feed(t, agentQuestion("q1", askhuman.Request{Prompt: "Send the logos.", Kind: askhuman.KindText}, nil, nil))
+	for i := range askhuman.MaxUploads {
+		if rec := a.upload(fmt.Sprintf("logo%d.png", i), "PNG", nil); rec.Code != http.StatusOK {
+			t.Fatalf("upload %d: %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+	rec := a.upload("one-more.png", "PNG", nil)
+	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), fmt.Sprint(askhuman.MaxUploads)) {
+		t.Errorf("upload %d: %d %s", askhuman.MaxUploads+1, rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "questions", "q1", "one-more.png")); !os.IsNotExist(err) {
+		t.Error("a refused upload left its file")
+	}
+
+	a.feed(t, agentQuestion("q2", askhuman.Request{Prompt: "Send the video.", Kind: askhuman.KindText}, nil, nil))
+	a.w.mu.Lock()
+	a.w.uploadBytes["q2"] = askhuman.MaxUploadTotal - 2
+	a.w.mu.Unlock()
+	big := func(r *http.Request) { r.URL.RawQuery = "id=q2&name=big.mp4" }
+	rec = a.upload("", "MP4", big)
+	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "100 MiB") {
+		t.Errorf("an upload over the total: %d %s", rec.Code, rec.Body)
+	}
+	if entries, err := os.ReadDir(filepath.Join(dir, "questions", "q2")); err != nil || len(entries) != 0 {
+		t.Errorf("an upload over the total left %v (%v)", entries, err)
+	}
+}
+
+func TestAnUploadWhileTheAnswerIsSentIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	a.feed(t, agentQuestion("q1", askhuman.Request{Prompt: "Send the logo.", Kind: askhuman.KindText}, nil, nil))
+	if rec := a.upload("logo.png", "PNG", nil); rec.Code != http.StatusOK {
+		t.Fatalf("the upload: %d %s", rec.Code, rec.Body)
+	}
+	got := a.post("answer", `{"id":"q1","values":"Here it is."}`, nil)
+	r := a.reply(t, 1)
+	if rec := a.upload("late.png", "x", nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "already being sent") {
+		t.Errorf("an upload while the answer is sent: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "questions", "q1", "late.png")); !os.IsNotExist(err) {
+		t.Error("a refused upload left its file")
+	}
+	logo := filepath.Join(dir, "questions", "q1", "logo.png")
+	up := a.snapshot(t)["requests"].([]any)[0].(map[string]any)["uploads"]
+	if fmt.Sprint(up) != "[logo.png]" || fmt.Sprint(r["files"]) != "["+logo+"]" {
+		t.Errorf("the answer gives %v, the question shows %v", r["files"], up)
+	}
+
+	a.feed(t, events.Error{Event: "error", Error: events.BadInput, ID: "q1", Field: "values", Message: "say more", Reply: r["id"].(string)})
+	if p := answer(t, got); p.code == http.StatusOK {
+		t.Fatalf("a refused answer: %v", p)
+	}
+	if rec := a.upload("late.png", "x", nil); rec.Code != http.StatusOK {
+		t.Errorf("an upload after a refused answer: %d %s", rec.Code, rec.Body)
+	}
+	got = a.post("answer", `{"id":"q1","values":"Here they are."}`, nil)
+	r = a.reply(t, 2)
+	want := "[" + logo + " " + filepath.Join(dir, "questions", "q1", "late.png") + "]"
+	if fmt.Sprint(r["files"]) != want {
+		t.Errorf("the answer gives %v, not %s", r["files"], want)
+	}
+	a.feed(t, events.Closed{Event: "closed", ID: "q1", Reply: r["id"].(string)})
+	answer(t, got)
+}
+
+func TestAPageThatLeavesKeepsTheQuestionFromUploadsUntilTheOutcome(t *testing.T) {
+	dir := t.TempDir()
+	a := attachTo(t, dir)
+	a.feed(t, agentQuestion("q1", askhuman.Request{Prompt: "Send the logo.", Kind: askhuman.KindText}, nil, nil))
+	ctx, cancel := context.WithCancel(t.Context())
+	got := a.post("answer", `{"id":"q1","values":"Here it is."}`, func(r *http.Request) { *r = *r.WithContext(ctx) })
+	r := a.reply(t, 1)
+	cancel()
+	answer(t, got)
+	if rec := a.upload("late.png", "x", nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "already being sent") {
+		t.Errorf("an upload once the page left: %d %s", rec.Code, rec.Body)
+	}
+	a.feed(t, events.Error{Event: "error", Error: events.BadInput, ID: "q1", Field: "values", Message: "say more", Reply: r["id"].(string)})
+	if rec := a.upload("late.png", "x", nil); rec.Code != http.StatusOK {
+		t.Errorf("an upload after the run refused the answer: %d %s", rec.Code, rec.Body)
+	}
+
+	// A run that never settles the answer keeps the question locked for
+	// answerWait at most.
+	a.w.answerWait = time.Millisecond
+	ctx, cancel = context.WithCancel(t.Context())
+	got = a.post("answer", `{"id":"q1","values":"Here they are."}`, func(r *http.Request) { *r = *r.WithContext(ctx) })
+	a.reply(t, 2)
+	cancel()
+	answer(t, got)
+	waitfor.WaitFor(t, "the unsettled answer to let go of the question", func() bool {
+		a.w.mu.Lock()
+		defer a.w.mu.Unlock()
+		return a.w.answering["q1"] == "" && len(a.w.waiters) == 0
+	})
+	if rec := a.upload("later.png", "x", nil); rec.Code != http.StatusOK {
+		t.Errorf("an upload once the unsettled answer was given up: %d %s", rec.Code, rec.Body)
 	}
 }
