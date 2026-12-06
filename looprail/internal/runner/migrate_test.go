@@ -471,6 +471,29 @@ func TestMigrateAutoUpdatesAndRuns(t *testing.T) {
 	fileIs(t, "child.toml", strings.Replace(oldChild, "0.10.0", spec.Version, 1))
 }
 
+// The copy the offer names for a file git does not track is the one
+// writing the plan makes.
+func TestNoteWritesNamesTheBackupWriteMakes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "child.toml")
+	if err := os.WriteFile(path, []byte(oldChild), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := migrate.Plan(path, migrate.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := MigrateEvent(res, path)
+	NoteWrites(&ev)
+	if err := migrate.Write(res); err != nil {
+		t.Fatal(err)
+	}
+	f := res.Files[0]
+	if len(ev.Files) != 1 || ev.Files[0].Backup == "" || ev.Files[0].Backup != f.Backup {
+		t.Fatalf("the offer names %+v, writing made %q", ev.Files, f.Backup)
+	}
+	fileIs(t, f.Backup, oldChild)
+}
+
 // A file that cannot be written is named, and no file changes.
 func TestMigrateUnwritableChangesNothing(t *testing.T) {
 	dir := oldFiles(t, oldChild)
