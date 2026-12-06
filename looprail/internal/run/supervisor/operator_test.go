@@ -3,6 +3,7 @@ package supervisor
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
@@ -45,6 +46,16 @@ func TestTheStatusHoldsTheOperator(t *testing.T) {
 	}
 	if *st.Operator != (Operator{State: rundir.OperatorRunning, Title: "Fix flaky trail test", Note: "The run started."}) {
 		t.Errorf("operator %+v", st.Operator)
+	}
+	feed(t, r, `{"event":"operator","kind":"status","text":"Tests pass","headline":"Tests pass","detail":"The reviewer runs.","worries":["slow CI"],"eta":{"from":"2026-01-02T10:12:00Z","to":"2026-01-02T10:20:00Z","basis":"2 steps left"},"confidence":"medium"}`)
+	u := r.status().Operator.Status
+	if u == nil || u.Headline != "Tests pass" || u.Detail != "The reviewer runs." || !slices.Equal(u.Worries, []string{"slow CI"}) || u.Confidence != "medium" ||
+		u.ETA == nil || u.ETA.Basis != "2 steps left" || u.ETA.To.Sub(u.ETA.From) != 8*time.Minute || u.Posted.IsZero() {
+		t.Errorf("status update %+v", u)
+	}
+	feed(t, r, `{"event":"operator","kind":"status","headline":"Unsure","confidence":"low"}`)
+	if u := r.status().Operator.Status; u.Headline != "Unsure" || u.ETA != nil {
+		t.Errorf("the latest status update %+v", u)
 	}
 	feed(t, r, `{"event":"operator","kind":"failed","text":"the harness exited"}`)
 	if op := r.status().Operator; op.State != rundir.OperatorFailed || op.Error != "the harness exited" {

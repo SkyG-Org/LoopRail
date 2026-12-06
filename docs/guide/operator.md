@@ -143,12 +143,13 @@ Once a run has ended, whatever its outcome, the operator can reflect on it. It t
 
 ## Where each run mode shows it
 
-Every answer and reflection is a file in the run folder first. Each mode only shows it, so nothing needs git or GitHub.
+Every answer and reflection is a file in the run folder first, and each mode only shows it, so nothing needs git or GitHub.
 
 | What | Terminal | Browser (`--web`) | `--std` and MCP |
 | ---- | -------- | ------------------ | --------------- |
 | The run's title, a person's over the operator's | In the title line, before the file. | Above the looprail's name, in large text, with the name kept under it, and in the browser tab in place of the looprail's name. A click on it, or on the pencil beside the name, sets it. | Above the run's name in `looprail status`, and in `get_looprail_status`'s data, as the run's `title` field, a person's over the one its operator set. |
 | A note on a step | A line under the step. | A line under the step's stop; a tap opens the whole note and its issues. | In `looprail status` under the step, and in `get_looprail_status`'s steps. |
+| A status update | The Operator view's Status update section and a line under the run bar. A line under the run's state in `looprail status`. In `status --watch`, a line for each new one and one under the steps table, with its estimate in words and its confidence. | Nothing. | On `--std` the [`operator` event](../reference/protocol/events/operator.md) of kind `status`; in `get_looprail_status`'s `operator.status`, with its `estimate`. |
 | Its work while it investigates a failure | In the failure's box: queued, investigating with its latest lines, or no answer found. `x` stops it. | A chip on the failure's row of the failure bar: what it does now and its time, or queued, or starting. In the failure modal, its column: what it does now, its steps so far, live, its time, Watch it work and Stop investigating. | Nothing until the response. |
 | The response to a failure | Under the question, above the choices. | The modal's column: what happened first, the likely cause and how sure it is, the recommendation in a box, the fix, then What it checked and How the operator got there, folded. One that found no answer shows what would help first, open. The row's chip names the recommended choice. | Under "Waiting on you" in `looprail status`, in the question's `failure.operator`, and in the status call. |
 | The operator's proposed answer on an agent's question | In the box, the proposal with its evidence, and Ctrl-O answers with it, as [In a terminal](running.md#in-a-terminal) says. | On the question, with its evidence and Use this answer, as [In a browser](running.md#in-a-browser) says. | On `--std`, the [`question` event's](../reference/protocol/events/question.md) `proposal` field. In `looprail status`, under the question, with the `looprail answer` commands that take it and decline it; `status --watch` prints a line for it. The list under this table says how MCP shows it. |
@@ -165,8 +166,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 - Every front end reads the operator's turns from the run folder and sends its asks and stops to the runner as replies, so a question asked in one shows in the others.
 - `status --web` shows the title, the notes, the operator's state, its responses and its turns, and offers setting the title, the ask, the Self-reflect and Stop as `run --web` does. On a run that ended, it stays up while its page is open, as [In a browser](running.md#in-a-browser) says. For a run folder an older looprail wrote, with no `events.jsonl`, it offers none of them.
 - A stopped turn ends there and the operator goes on with its others. A stopped investigation leaves its failure question as it is with no operator, records an `operator.investigation` with the verdict `stopped`, and its `resolution` says so.
-- A turn that left the queue and waits for the operator's slot is starting: it is shown with the running turns, with no start time, and `✕ stop` stops it as it would a running turn.
-- Once the run ended, no event names the operator's turns, so the page never learns the id of an ask or a Self-reflect it posts, and its `✕ stop` aborts the page's own request, which ends the turn.
+- A turn that left the queue and waits for the operator's slot is starting: it is shown with the running turns, with no start time, and `✕ stop` stops it as it would a running turn. Once the run ended, no event names the operator's turns, so the page never learns the id of an ask or a Self-reflect it posts, and its `✕ stop` aborts the page's own request, which ends the turn.
 - On `--std` the operator's work is `operator` events, and [the `operator` event](../reference/protocol/events/operator.md) lists them.
 
 ## Its budget and its slot
