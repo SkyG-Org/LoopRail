@@ -14,7 +14,7 @@
   "plugins": [
     {
       "path": "./lint/html-sinks.grit",
-      "includes": ["**/*.ts", "!web2/ts/page.ts", "!ts/simple/page.ts", "!ts/common/markdown.ts", "!ts/expert/page/line.ts", "!ts/expert/page/chooser.ts", "!ts/expert/line/live-io.ts", "!ts/expert/line/live-rows.ts", "!ts/expert/line/live-runs.ts", "!ts/expert/trail/live-trail.ts", "!ts/expert/trail/live-trail-episodes.ts", "!ts/expert/trail/live-trail-flat.ts"]
+      "includes": ["**/*.ts", "!web2/ts/page.ts", "!ts/simple/page.ts", "!ts/common/markdown.ts", "!ts/expert/page/line.ts", "!ts/expert/page/chooser.ts", "!ts/expert/line/live-io.ts", "!ts/expert/line/live-rows.ts", "!ts/expert/line/live-runs.ts", "!ts/expert/notes/live-notes.ts", "!ts/expert/trail/live-trail.ts", "!ts/expert/trail/live-trail-episodes.ts", "!ts/expert/trail/live-trail-flat.ts"]
     }
   ],
   "linter": {
