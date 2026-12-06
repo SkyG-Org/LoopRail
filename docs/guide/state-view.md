@@ -20,7 +20,7 @@ For the run you pick, each entry shows:
 | Schema and value | The entry's type, from its [schema](../LRPS/types.md), and its value now. |
 | Writes, references | The steps that change it and the steps that read it. |
 | Changes | Each change a step made to it: the step, `set` or `append`, and when. |
-| History | How its value changed over the run. |
+| History | How its value changed over the run, which the page reads only from the newest records of the run, at most 50 pages of 1000: a history bigger than those says how many older changes it does not show, and values before the first change it read are unknown. |
 
 Values update as the run goes, with each `state` event.
 
@@ -41,7 +41,7 @@ Values update as the run goes, with each `state` event.
 The State part of a step's In and out, which [Line, live](looprail-page.md#line-live) describes, shows for each run of the step:
 
 - what the run saw at its start, from its `start-state.json`, and
-- what it changed.
+- what it changed: a change whose value the page did not read says unknown, and an append to one shows the items it added.
 
 A looprail step, and each of its items, also shows the child's state when it ended.
 

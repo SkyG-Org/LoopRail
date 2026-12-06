@@ -48,33 +48,6 @@ namespace looprail.stateLine {
     function on(): boolean {
       return S.any();
     }
-    function given<T>(x: T | null | undefined): x is T {
-      return x !== undefined && x !== null;
-    }
-    function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, words?: string | null): HTMLElementTagNameMap[K] {
-      const e = document.createElement(tag);
-      if (cls) e.className = cls;
-      if (given(words)) e.textContent = words;
-      return e;
-    }
-    function local(path: string): string {
-      return path.slice(path.lastIndexOf('/') + 1);
-    }
-    function parentPath(path: string): string {
-      const i = path.lastIndexOf('/');
-      return i < 0 ? '' : path.slice(0, i);
-    }
-    // pathOf is the page path of a node key or prefix, as ticket/checks for
-    // ticket@1[1]/checks.
-    function pathOf(name: string | null | undefined): string {
-      return String(name || '')
-        .replace(/@\d+/g, '')
-        .replace(/\[\d+\]/g, '')
-        .replace(/\/$/, '');
-    }
-    function noLoops(name: string | null | undefined): string {
-      return String(name || '').replace(/@\d+/g, '');
-    }
     function looprailOf(run: string): string {
       const d = S.declared(run);
       return d ? d.looprail || 'the run' : 'the run';
@@ -101,7 +74,7 @@ namespace looprail.stateLine {
         out.push({ kind: 'back', entry: b.entry, key: path, label: b.output, title: 'Hands back outputs.' + b.output + ', from ' + (child ? child.looprail : path) + '’s state entry ' + b.entry + '. Show it on the line' });
       });
       st.takes.forEach((t) => {
-        out.push({ kind: 'back', entry: t.entry, key: t.run, label: local(t.step) + '.' + t.output, title: 'Takes steps.' + local(t.step) + '.outputs.' + t.output + ', from ' + t.looprail + '’s state entry ' + t.entry + '. Show it on the line' });
+        out.push({ kind: 'back', entry: t.entry, key: t.run, label: S.local(t.step) + '.' + t.output, title: 'Takes steps.' + S.local(t.step) + '.outputs.' + t.output + ', from ' + t.looprail + '’s state entry ' + t.entry + '. Show it on the line' });
       });
       return out;
     }
@@ -126,21 +99,21 @@ namespace looprail.stateLine {
     // rowKey is the key of the run an item row of a looprail step stands
     // for, by its node and loop, or null while its run keeps no state.
     function rowKey(node: string, loop: number | null): string | null {
-      const prefix = noLoops(node) + '/';
+      const prefix = S.noLoops(node) + '/';
       let found: { key: string; at: number } | null = null;
       for (const v of S.views()) {
         if (v.key !== node + '/' && v.prefix !== prefix) continue;
         const segs = v.key.split('/').filter(Boolean);
         const m = /@(\d+)/.exec(segs[segs.length - 1] || '');
         const at = m ? +m[1] : 0;
-        if (given(loop) && at !== loop && v.key !== node + '/') continue;
+        if (S.given(loop) && at !== loop && v.key !== node + '/') continue;
         if (!found || at > found.at) found = { key: v.key, at: at };
       }
       return found ? found.key : null;
     }
 
     function openButton(key: string, title: string): HTMLButtonElement {
-      const b = el('button', 'btn lsl-open', 'Its state');
+      const b = S.el('button', 'btn lsl-open', 'Its state');
       b.type = 'button';
       b.dataset.key = key;
       b.title = title;
@@ -162,7 +135,7 @@ namespace looprail.stateLine {
       }
       if (cs.length && (!row || row.dataset.sig !== sig)) {
         if (!row) {
-          row = el('div', 'lsl-chips');
+          row = S.el('div', 'lsl-chips');
           row.setAttribute('role', 'group');
           row.setAttribute('aria-label', 'What it does with the state');
           const after = tx.querySelector(':scope > .rl-ds') || tx.querySelector(':scope > .rl-l1');
@@ -170,7 +143,7 @@ namespace looprail.stateLine {
           else tx.prepend(row);
         }
         row.dataset.sig = sig;
-        row.replaceChildren(el('span', 'lsl-lab', 'state'));
+        row.replaceChildren(S.el('span', 'lsl-lab', 'state'));
         const into = row;
         cs.forEach((c) => {
           into.append(S.chip(c));
@@ -189,7 +162,7 @@ namespace looprail.stateLine {
         return changed;
       }
       if (!acts) {
-        acts = el('div', 'rl-acts');
+        acts = S.el('div', 'rl-acts');
         tx.append(acts);
         changed = true;
       }
@@ -206,12 +179,12 @@ namespace looprail.stateLine {
     // made, by entry: of every item, for a for_each step.
     function changesOf(name: string, loop: number | null): Record<string, number> {
       const key = S.keyOf(name);
-      const v = given(key) ? S.view(key) : null;
-      const me = noLoops(name);
+      const v = S.given(key) ? S.view(key) : null;
+      const me = S.noLoops(name);
       const out: Record<string, number> = {};
-      if (!v || !given(loop)) return out;
+      if (!v || !S.given(loop)) return out;
       (v.units || []).forEach((u) => {
-        if (noLoops(u.step) !== me || (u.loop || 0) !== loop) return;
+        if (S.noLoops(u.step) !== me || (u.loop || 0) !== loop) return;
         const changes = u.changes || {};
         Object.keys(changes).forEach((e) => {
           out[e] = (out[e] || 0) + changes[e];
@@ -226,11 +199,11 @@ namespace looprail.stateLine {
       if (!at) return;
       const name = b.dataset.node || '';
       const loop = b.dataset.loop ? +b.dataset.loop : null;
-      const st = S.step(pathOf(name));
+      const st = S.step(S.pathOf(name));
       const made = changesOf(name, loop);
       const names = Object.keys(made);
       const n = names.reduce((a, e) => a + made[e], 0);
-      const reads = st ? st.refs.concat(st.takes.map((t) => local(t.step) + '.' + t.output)) : [];
+      const reads = st ? st.refs.concat(st.takes.map((t) => S.local(t.step) + '.' + t.output)) : [];
       const title = n
         ? 'Changed the state ' + n + (n === 1 ? ' time: ' : ' times: ') + names.join(', ')
         : st && (reads.length || st.file)
@@ -244,7 +217,7 @@ namespace looprail.stateLine {
         return;
       }
       if (!pip) {
-        pip = el('span', 'lsl-pip');
+        pip = S.el('span', 'lsl-pip');
         pip.setAttribute('aria-hidden', 'true');
         at.append(pip);
       }
@@ -282,26 +255,23 @@ namespace looprail.stateLine {
       [x.wrote, x.refs, x.file, x.takes].forEach((a) => {
         a.forEach((p) => out.add(p));
       });
-      for (let p = t.path; p; p = parentPath(p)) out.add(p);
+      for (let p = t.path; p; p = S.parentPath(p)) out.add(p);
       return out;
     }
 
-    function code(words: string): HTMLElement {
-      return el('code', '', words);
-    }
     // names puts a list of steps, by their own names, in a sentence.
     function names(into: HTMLElement, paths: string[]): void {
       paths.forEach((p, i) => {
         if (i) into.append(i === paths.length - 1 ? ' and ' : ', ');
-        into.append(code(local(p)));
+        into.append(S.code(S.local(p)));
       });
     }
 
     // say is the one sentence of the bar.
     function say(p: HTMLElement, t: looprail.state.Trace): void {
       const x = S.touches(t.key, t.entry);
-      const lead = el('b', '', 'Tracing ');
-      lead.append(code(t.entry));
+      const lead = S.el('b', '', 'Tracing ');
+      lead.append(S.code(t.entry));
       p.replaceChildren(lead);
       p.append(' of ' + looprailOf(t.path) + '’s state: ');
       if (x.wrote.length) {
@@ -317,13 +287,13 @@ namespace looprail.stateLine {
         p.append(', ');
         names(p, x.file);
         p.append((x.file.length === 1 ? ' reads' : ' read') + ' the whole state through ');
-        p.append(code('$LOOPRAIL_STATE'));
+        p.append(S.code('$LOOPRAIL_STATE'));
       }
       if (x.back.length) {
         p.append(', and it is handed back as ');
         x.back.forEach((o, i) => {
           if (i) p.append(i === x.back.length - 1 ? ' and ' : ', ');
-          p.append(code('outputs.' + o));
+          p.append(S.code('outputs.' + o));
         });
         if (x.takes.length) {
           p.append(' to ');
@@ -334,15 +304,15 @@ namespace looprail.stateLine {
     }
 
     function makeBar(): HTMLElement {
-      const b = el('div', 'lsl-bar');
+      const b = S.el('div', 'lsl-bar');
       b.setAttribute('role', 'region');
       b.setAttribute('aria-label', 'The trace of a state entry');
       b.hidden = true;
-      const p = el('p', 'lsl-say');
+      const p = S.el('p', 'lsl-say');
       p.setAttribute('aria-live', 'polite');
-      const acts = el('span', 'lsl-bar-acts');
-      const open = el('button', 'btn lsl-bar-open', 'Open in State');
-      const clear = el('button', 'btn primary lsl-bar-clear', 'Clear');
+      const acts = S.el('span', 'lsl-bar-acts');
+      const open = S.el('button', 'btn lsl-bar-open', 'Open in State');
+      const clear = S.el('button', 'btn primary lsl-bar-clear', 'Clear');
       open.type = clear.type = 'button';
       acts.append(open, clear);
       b.append(p, acts);
@@ -361,7 +331,7 @@ namespace looprail.stateLine {
         it.classList.toggle('lsl-hit', !!keep && keep.has(it.dataset.path || ''));
       });
       root.querySelectorAll<HTMLElement>('.rl-ms[data-node], .rl-ns[data-node]').forEach((n) => {
-        n.classList.toggle('lsl-hit', !!keep && keep.has(pathOf(n.dataset.node)));
+        n.classList.toggle('lsl-hit', !!keep && keep.has(S.pathOf(n.dataset.node)));
       });
       if (!t) return;
       if (!bar) bar = makeBar();

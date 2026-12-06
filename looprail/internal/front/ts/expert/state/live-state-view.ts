@@ -10,10 +10,13 @@
 // entries in file order: each with its type, description, the steps seen
 // writing it and those that reference it, its value now drawn by its type,
 // and its changes, with History, which opens the default and every change
-// under the row, and Show on the line, which asks for its trace. A value
-// updates as its change arrives and its row flashes once. Everything it
-// shows comes from looprail.state, read only once the page started,
-// for live-state.js is carried after this file. A page looprail render
+// under the row, and Show on the line, which asks for its trace. A history
+// the page read only the newest part of says how many older changes it
+// does not show in place of the default, and unknown for each value
+// before its first set. A value updates as its change arrives and its row
+// flashes once. Everything it shows comes from looprail.state, its
+// helpers too, read only once the page started, for live-state.js is
+// carried after this file. A page looprail render
 // wrote carries it too, under its header, for a looprail that keeps state:
 // every run there is one that changed none of it.
 namespace looprail.stateView {
@@ -83,21 +86,8 @@ namespace looprail.stateView {
   function S(): typeof looprail.state {
     return looprail.state;
   }
-  function given<T>(x: T | null | undefined): x is T {
-    return x !== undefined && x !== null;
-  }
-
-  function el<T extends keyof HTMLElementTagNameMap>(tag: T, cls?: string, words?: string | null): HTMLElementTagNameMap[T] {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (given(words)) e.textContent = words;
-    return e;
-  }
-  function code(words: string): HTMLElement {
-    return el('code', '', words);
-  }
   function button(cls: string, words: string, focus: string): HTMLButtonElement {
-    const b = el('button', 'btn ' + cls, words);
+    const b = S().el('button', 'btn ' + cls, words);
     b.type = 'button';
     b.dataset.focus = focus;
     return b;
@@ -105,9 +95,11 @@ namespace looprail.stateView {
   function plural(n: number, one: string, many?: string): string {
     return n + ' ' + (n === 1 ? one : many || one + 's');
   }
-  function local(path: string | null | undefined): string {
-    const s = String(path || '');
-    return s.slice(s.lastIndexOf('/') + 1);
+  // unknown is a value a truncated history does not know.
+  function unknown(): HTMLElement {
+    const u = S().el('span', 'stv-unknown', 'unknown');
+    u.title = 'An older change the page did not read set it';
+    return u;
   }
   function base(file: string | null | undefined): string {
     return String(file || '').replace(/^.*[\\/]/, '');
@@ -116,7 +108,7 @@ namespace looprail.stateView {
   function codes(into: HTMLElement, names: string[]): HTMLElement {
     names.forEach((n, i) => {
       if (i) into.append(i === names.length - 1 ? ' and ' : ', ');
-      into.append(code(n));
+      into.append(S().code(n));
     });
     return into;
   }
@@ -130,7 +122,7 @@ namespace looprail.stateView {
     const byId = new Map<string, Line>();
     const here: Line[] = [];
     nodes.forEach((n) => {
-      const id = (up ? up + '>' : '') + n.path + '|' + (given(n.item) ? n.item : '');
+      const id = (up ? up + '>' : '') + n.path + '|' + (S().given(n.item) ? n.item : '');
       let g = byId.get(id);
       if (!g) {
         g = { id: id, runs: [], depth: depth, changes: 0 };
@@ -180,10 +172,10 @@ namespace looprail.stateView {
     return from === Infinity ? null : from;
   }
   function when(at: string | null | undefined, from: number | null): HTMLElement {
-    const t = el('time', 'stv-when');
+    const t = S().el('time', 'stv-when');
     t.dateTime = at || '';
-    t.append(el('span', 'stv-clock', looprail.format.timeOfDay(at || '')));
-    if (from !== null && given(at) && L) t.append(' ', el('span', 'stv-since', '+' + L.elapsed(from, at)));
+    t.append(S().el('span', 'stv-clock', looprail.format.timeOfDay(at || '')));
+    if (from !== null && S().given(at) && L) t.append(' ', S().el('span', 'stv-since', '+' + L.elapsed(from, at)));
     return t;
   }
 
@@ -195,7 +187,7 @@ namespace looprail.stateView {
       const runs: (LooprailStepView | LooprailAttemptView)[] = (v.attempts || []).filter((a) => a.loop === loop);
       if (!v.loops || v.loops === loop) runs.unshift(v);
       for (const r of runs.concat([v])) {
-        if (r.labels && given(r.labels[i])) raw = r.labels[i];
+        if (r.labels && S().given(r.labels[i])) raw = r.labels[i];
         else
           (r.items || []).forEach((it) => {
             if (it.index === i && it.label) raw = it.label;
@@ -212,11 +204,11 @@ namespace looprail.stateView {
   // who is the step a change names, with its run when it ran more than
   // once and its item.
   function who(c: Who): HTMLElement {
-    const out = el('span', 'stv-who');
-    out.append(code(local(c.step)));
-    if (c.loop > 1) out.append(' ', el('span', 'stv-tag', 'run ' + c.loop));
-    if (given(c.item)) {
-      const t = el('span', 'stv-tag', itemOf(c.step, c.loop || 1, c.item));
+    const out = S().el('span', 'stv-who');
+    out.append(S().code(S().local(c.step)));
+    if (c.loop > 1) out.append(' ', S().el('span', 'stv-tag', 'run ' + c.loop));
+    if (S().given(c.item)) {
+      const t = S().el('span', 'stv-tag', itemOf(c.step, c.loop || 1, c.item));
       t.title = 'item ' + c.item;
       out.append(' ', t);
     }
@@ -226,7 +218,7 @@ namespace looprail.stateView {
   // ---- a value ----
 
   function cell(v: unknown): string {
-    return !given(v) ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return !S().given(v) ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
   }
   function oneLine(v: unknown): string {
     if (v && typeof v === 'object' && !Array.isArray(v)) {
@@ -243,24 +235,24 @@ namespace looprail.stateView {
   function listed(v: unknown[], decl: LooprailDesignState | null): HTMLElement {
     const fields = decl ? K.schema.columns(decl.schema) : [];
     const keys = fields.map((f) => f.name);
-    if (!keys.length) return el('pre', 'stv-json', JSON.stringify(v, null, 2));
-    const t = el('table', 'stv-items');
-    const hr = el('tr');
+    if (!keys.length) return S().el('pre', 'stv-json', JSON.stringify(v, null, 2));
+    const t = S().el('table', 'stv-items');
+    const hr = S().el('tr');
     fields.forEach((f) => {
-      const th = el('th', '', f.name);
+      const th = S().el('th', '', f.name);
       th.scope = 'col';
       th.title = f.words + (f.description ? ': ' + f.description : '');
       hr.append(th);
     });
-    const tb = el('tbody');
+    const tb = S().el('tbody');
     v.forEach((it) => {
-      const tr = el('tr');
+      const tr = S().el('tr');
       keys.forEach((k) => {
-        tr.append(el('td', '', cell(it && typeof it === 'object' ? (it as Record<string, unknown>)[k] : k === keys[0] ? it : '')));
+        tr.append(S().el('td', '', cell(it && typeof it === 'object' ? (it as Record<string, unknown>)[k] : k === keys[0] ? it : '')));
       });
       tb.append(tr);
     });
-    const th = el('thead');
+    const th = S().el('thead');
     th.append(hr);
     t.append(th, tb);
     return t;
@@ -307,10 +299,10 @@ namespace looprail.stateView {
 
   function valueOf(id: string, v: unknown, decl: LooprailDesignState, got: Story | null): HTMLElement {
     const s = S();
-    const box = el('div', 'stv-value');
+    const box = S().el('div', 'stv-value');
     if (K.schema.only(decl.schema, 'array') && Array.isArray(v) && v.length) {
-      const d = el('details', 'stv-list');
-      const sum = el('summary', '');
+      const d = S().el('details', 'stv-list');
+      const sum = S().el('summary', '');
       sum.dataset.focus = 'list|' + id;
       sum.append(s.value(v, decl));
       d.append(sum, listed(v, decl));
@@ -325,7 +317,9 @@ namespace looprail.stateView {
     box.append(s.value(v, decl));
     const res = got && got.res;
     if (K.schema.numeric(decl.schema) && res && res.status === 200) {
-      const nums = [res.start].concat(res.changes.map((c) => c.after)).filter((n): n is number => typeof n === 'number');
+      // A truncated history skips the values it does not know.
+      const known = res.changes.filter((c) => c.known).map((c) => c.after);
+      const nums = (res.truncated ? known : [res.start].concat(known)).filter((n): n is number => typeof n === 'number');
       const line = spark(nums);
       if (line) box.append(line);
     }
@@ -353,18 +347,18 @@ namespace looprail.stateView {
   }
 
   function touchList(t: looprail.state.Touches): looprail.state.Touches {
-    const refs = t.refs.map(local);
-    const file = t.file.map(local).filter((n) => refs.indexOf(n) < 0);
-    return { wrote: t.wrote.map(local), refs: refs, file: file, back: t.back, takes: t.takes.map(local) };
+    const refs = t.refs.map((p) => S().local(p));
+    const file = t.file.map((p) => S().local(p)).filter((n) => refs.indexOf(n) < 0);
+    return { wrote: t.wrote.map((p) => S().local(p)), refs: refs, file: file, back: t.back, takes: t.takes.map((p) => S().local(p)) };
   }
 
   function touchRows(name: string, t: looprail.state.Touches): HTMLElement | null {
-    const dl = el('dl', 'stv-touch');
+    const dl = S().el('dl', 'stv-touch');
     let any = false;
     function row(term: string, fill: (dd: HTMLElement) => void): void {
-      const dd = el('dd');
+      const dd = S().el('dd');
       fill(dd);
-      dl.append(el('dt', '', term), dd);
+      dl.append(S().el('dt', '', term), dd);
       any = true;
     }
     if (t.wrote.length)
@@ -376,9 +370,9 @@ namespace looprail.stateView {
         codes(dd, t.refs);
         t.file.forEach((n, i) => {
           if (t.refs.length || i) dd.append(i === t.file.length - 1 ? ' and ' : ', ');
-          const f = el('span', 'stv-file');
+          const f = S().el('span', 'stv-file');
           f.title = 'Reads the whole state through $LOOPRAIL_STATE, ' + name + ' with it';
-          f.append(code(n), ' (the whole state file)');
+          f.append(S().code(n), ' (the whole state file)');
           dd.append(f);
         });
       });
@@ -398,76 +392,97 @@ namespace looprail.stateView {
     return any ? dl : null;
   }
 
+  // changeWords says what a change did: its value before and after, and a
+  // list's items that came and went. A value a truncated history does not
+  // know says unknown, and an append to one shows the items it added.
   function changeWords(c: looprail.state.Change, decl: LooprailDesignState): HTMLElement {
     const s = S();
-    const out = el('div', 'stv-diff');
+    const out = S().el('div', 'stv-diff');
+    if (!c.knew || !c.known) {
+      const arrow = S().el('span', 'stv-arrow');
+      arrow.append(c.knew ? S().code(s.words(c.before, decl)) : unknown(), ' → ', c.known ? S().code(s.words(c.after, decl)) : unknown());
+      out.append(arrow);
+      if (c.op === 'append' && Array.isArray(c.value)) c.value.forEach((x) => out.append(S().el('span', 'stv-add', '+ ' + oneLine(x))));
+      return out;
+    }
     if (Array.isArray(c.after)) {
       const was: unknown[] = Array.isArray(c.before) ? c.before : [];
       const now: unknown[] = c.after;
       const a = was.map((x) => JSON.stringify(x));
       const b = now.map((x) => JSON.stringify(x));
-      out.append(el('span', 'stv-arrow', s.words(was, decl) + ' → ' + s.words(now, decl)));
+      out.append(S().el('span', 'stv-arrow', s.words(was, decl) + ' → ' + s.words(now, decl)));
       was.forEach((x, i) => {
-        if (b.indexOf(a[i]) < 0) out.append(el('span', 'stv-del', '− ' + oneLine(x)));
+        if (b.indexOf(a[i]) < 0) out.append(S().el('span', 'stv-del', '− ' + oneLine(x)));
       });
       now.forEach((x, i) => {
-        if (a.indexOf(b[i]) < 0) out.append(el('span', 'stv-add', '+ ' + oneLine(x)));
+        if (a.indexOf(b[i]) < 0) out.append(S().el('span', 'stv-add', '+ ' + oneLine(x)));
       });
       return out;
     }
-    const arrow = el('span', 'stv-arrow');
-    arrow.append(code(s.words(c.before, decl)), ' → ', code(s.words(c.after, decl)));
+    const arrow = S().el('span', 'stv-arrow');
+    arrow.append(S().code(s.words(c.before, decl)), ' → ', S().code(s.words(c.after, decl)));
     out.append(arrow);
     return out;
   }
 
   function history(id: string, decl: LooprailDesignState, got: Story, from: number | null): HTMLElement {
-    const tr = el('tr', 'stv-hist');
-    const td = el('td');
+    const tr = S().el('tr', 'stv-hist');
+    const td = S().el('td');
     tr.id = 'stv-h-' + id.replace(/[^A-Za-z0-9_-]/g, '_');
     td.colSpan = 3;
     tr.append(td);
     const res = got.res;
     if (!res) {
-      td.append(el('p', 'stv-wait', 'Reading the history…'));
+      td.append(S().el('p', 'stv-wait', 'Reading the history…'));
       return tr;
     }
     if (res.status !== 200) {
-      td.append(el('p', 'stv-err', res.error || 'Could not read the history.'));
+      td.append(S().el('p', 'stv-err', res.error || 'Could not read the history.'));
       return tr;
     }
-    const t = el('table', 'stv-story');
-    const hr = el('tr');
-    const tb = el('tbody');
+    const t = S().el('table', 'stv-story');
+    const hr = S().el('tr');
+    const tb = S().el('tbody');
     t.setAttribute('aria-label', 'The history of ' + decl.name);
     ['When', 'Step', 'Did', 'Change'].forEach((h) => {
-      const th = el('th', '', h);
+      const th = S().el('th', '', h);
       th.scope = 'col';
       hr.append(th);
     });
-    const start = el('tr', 'stv-start');
-    const sv = el('td');
-    sv.append(code(S().words(res.start, decl)));
-    start.append(el('td', '', 'start'), el('td'), el('td', '', 'default'), sv);
-    tb.append(start);
+    if (res.truncated) {
+      // The changes older than those read stand where the default would.
+      const cut = S().el('tr', 'stv-cut');
+      // With no count of the entry's changes, it cannot say how many.
+      const say = S().el('td', '', res.missing === null ? 'Older changes may not be shown' : plural(res.missing, 'older change') + ' not shown');
+      say.colSpan = 4;
+      cut.title = 'The page reads at most the newest records of the run, so the values before the first set it read are unknown';
+      cut.append(say);
+      tb.append(cut);
+    } else {
+      const start = S().el('tr', 'stv-start');
+      const sv = S().el('td');
+      sv.append(S().code(S().words(res.start, decl)));
+      start.append(S().el('td', '', 'start'), S().el('td'), S().el('td', '', 'default'), sv);
+      tb.append(start);
+    }
     res.changes.forEach((c) => {
-      const r = el('tr', 'stv-change');
-      const w = el('td');
-      const st = el('td');
-      const op = el('td');
-      const ch = el('td');
+      const r = S().el('tr', 'stv-change');
+      const w = S().el('td');
+      const st = S().el('td');
+      const op = S().el('td');
+      const ch = S().el('td');
       w.append(when(c.at, from));
       st.append(who(c));
-      op.append(el('span', 'stv-op stv-op-' + c.op, c.op));
+      op.append(S().el('span', 'stv-op stv-op-' + c.op, c.op));
       ch.append(changeWords(c, decl));
       r.append(w, st, op, ch);
       tb.append(r);
     });
-    const th = el('thead');
+    const th = S().el('thead');
     th.append(hr);
     t.append(th, tb);
     td.append(t);
-    if (!res.changes.length) td.append(el('p', 'stv-never', 'No step changed it.'));
+    if (!res.changes.length) td.append(S().el('p', 'stv-never', 'No step changed it.'));
     return tr;
   }
 
@@ -484,39 +499,39 @@ namespace looprail.stateView {
     const t = touchList(S().touches(key, name));
     const num = K.schema.numeric(decl.schema);
     const got = open || (num && n) ? story(key, name, n) : null;
-    const sig = JSON.stringify([values[name], n, e && e.last, open, lists.has(id), got && got.res ? got.res.changes.length + ':' + got.res.status : got ? 'wait' : '', t]);
+    const sig = JSON.stringify([values[name], n, e && e.last, open, lists.has(id), got && got.res ? got.res.changes.length + ':' + got.res.status + ':' + got.res.missing : got ? 'wait' : '', t]);
     const had = rows.get(name);
     if (had && had.sig === sig) return had.els;
 
-    const tr = el('tr', 'stv-row');
+    const tr = S().el('tr', 'stv-row');
     tr.dataset.entry = name;
     tr.dataset.run = key;
-    const who1 = el('td', 'stv-entry');
-    const nm = el('p', 'stv-nm');
-    nm.append(code(name), el('span', 'pill stv-type', K.schema.typeWord(decl.schema)));
+    const who1 = S().el('td', 'stv-entry');
+    const nm = S().el('p', 'stv-nm');
+    nm.append(S().code(name), S().el('span', 'pill stv-type', K.schema.typeWord(decl.schema)));
     if (!n) {
-      const tag = el('span', 'stv-default', 'default');
+      const tag = S().el('span', 'stv-default', 'default');
       tag.title = 'No step changed it: it holds the value the run started with';
       nm.append(tag);
     }
     who1.append(nm);
-    if (decl.description) who1.append(el('p', 'stv-ds', decl.description));
+    if (decl.description) who1.append(S().el('p', 'stv-ds', decl.description));
     const touch = touchRows(name, t);
     if (touch) who1.append(touch);
 
-    const val = el('td', 'stv-val');
+    const val = S().el('td', 'stv-val');
     val.append(valueOf(id, values[name], decl, got));
 
-    const chg = el('td', 'stv-chg');
+    const chg = S().el('td', 'stv-chg');
     if (n && e) {
-      chg.append(el('p', 'stv-count', plural(n, 'change')));
+      chg.append(S().el('p', 'stv-count', plural(n, 'change')));
       if (e.last) {
-        const last = el('p', 'stv-last');
+        const last = S().el('p', 'stv-last');
         last.append('last by ', who(e.last), ' at ', when(e.last.at, null));
         chg.append(last);
       }
-    } else chg.append(el('p', 'stv-never', 'Never changed'));
-    const acts = el('p', 'stv-acts');
+    } else chg.append(S().el('p', 'stv-never', 'Never changed'));
+    const acts = S().el('p', 'stv-acts');
     const hb = button('stv-histbtn', open ? 'Hide history' : 'History', 'history|' + name);
     hb.dataset.act = 'history';
     hb.setAttribute('aria-expanded', String(open));
@@ -543,30 +558,30 @@ namespace looprail.stateView {
   function build(): Parts | null {
     const at = document.getElementById('requests') || document.querySelector('body > header.top');
     if (!at) return null;
-    const view = el('section', 'stview');
+    const view = S().el('section', 'stview');
     view.dataset.el = 'state-view';
     view.setAttribute('aria-label', 'The state of the run and of each looprail it runs');
     view.hidden = true;
-    const side = el('nav', 'stv-side');
+    const side = S().el('nav', 'stv-side');
     side.setAttribute('aria-label', 'Runs with state');
-    const list = el('ul', 'stv-lines');
+    const list = S().el('ul', 'stv-lines');
     side.append(
-      el('h2', 'stv-sub', 'Runs with state'),
+      S().el('h2', 'stv-sub', 'Runs with state'),
       list,
-      el('p', 'stv-foot', "Every looprail keeps a state of its own. A looprail a step runs reads none of its parent's, and hands values back only through its [outputs]."),
+      S().el('p', 'stv-foot', "Every looprail keeps a state of its own. A looprail a step runs reads none of its parent's, and hands values back only through its [outputs]."),
     );
-    const main = el('div', 'stv-main');
-    const head = el('div', 'stv-head');
-    const t = el('table', 'stv-tab');
-    const th = el('thead');
-    const hr = el('tr');
+    const main = S().el('div', 'stv-main');
+    const head = S().el('div', 'stv-head');
+    const t = S().el('table', 'stv-tab');
+    const th = S().el('thead');
+    const hr = S().el('tr');
     ['Entry', 'Value now', 'Changes'].forEach((h) => {
-      const c = el('th', '', h);
+      const c = S().el('th', '', h);
       c.scope = 'col';
       hr.append(c);
     });
     th.append(hr);
-    const body = el('tbody');
+    const body = S().el('tbody');
     t.append(th, body);
     main.append(head, t);
     view.append(side, main);
@@ -642,21 +657,21 @@ namespace looprail.stateView {
       ...all.map((g) => {
         const on = g === cur;
         const n = on ? node : g.runs[g.runs.length - 1];
-        const li = el('li');
-        const b = el('button', 'stv-line' + (on ? ' is-on' : ''));
+        const li = S().el('li');
+        const b = S().el('button', 'stv-line' + (on ? ' is-on' : ''));
         b.type = 'button';
         b.dataset.key = n.key;
         b.dataset.focus = 'line|' + g.id;
         b.style.setProperty('--depth', String(g.depth));
         if (on) b.setAttribute('aria-current', 'true');
-        const nm = el('span', 'stv-line-n');
-        const ic = el('span', 'stv-ic k-looprail');
+        const nm = S().el('span', 'stv-line-n');
+        const ic = S().el('span', 'stv-ic k-looprail');
         ic.append(looprailIcon());
         ic.setAttribute('aria-hidden', 'true');
-        nm.append(ic, el('span', '', n.name));
+        nm.append(ic, S().el('span', '', n.name));
         const says = [base(n.file), plural(g.changes, 'change')];
         if (g.runs.length > 1) says.push(plural(g.runs.length, 'run'));
-        b.append(nm, el('span', 'stv-line-s', says.join(' · ')));
+        b.append(nm, S().el('span', 'stv-line-s', says.join(' · ')));
         b.title = n.file;
         li.append(b);
         return li;
@@ -684,20 +699,20 @@ namespace looprail.stateView {
     ]);
     if (sig === headSig) return;
     headSig = sig;
-    const crumb = el('p', 'stv-crumb');
+    const crumb = S().el('p', 'stv-crumb');
     crumb.setAttribute('aria-label', 'Where this run is');
     chain(node).forEach((n, i) => {
       if (i) {
-        const sep = el('span', 'stv-sep', '›');
+        const sep = S().el('span', 'stv-sep', '›');
         sep.setAttribute('aria-hidden', 'true');
         crumb.append(' ', sep, ' ');
       }
-      crumb.append(el('span', '', n.name));
+      crumb.append(S().el('span', '', n.name));
     });
-    const h2 = el('h2', 'stv-title');
-    h2.append('State of ', code(node.name));
-    const lead = el('p', 'stv-lead');
-    const file = code(base(node.file || dc.path));
+    const h2 = S().el('h2', 'stv-title');
+    h2.append('State of ', S().code(node.name));
+    const lead = S().el('p', 'stv-lead');
+    const file = S().code(base(node.file || dc.path));
     file.title = node.file || dc.path || '';
     lead.append('Declared by ', file);
     if (!node.key) lead.append(', it is kept for the whole run.');
@@ -711,11 +726,11 @@ namespace looprail.stateView {
     }
     const parts: HTMLElement[] = [crumb, h2, lead];
     if (runs.length > 1) {
-      const pick = el('div', 'stv-pick');
+      const pick = S().el('div', 'stv-pick');
       pick.setAttribute('role', 'group');
       pick.setAttribute('aria-label', 'The runs of ' + node.step);
-      const say = el('p', 'stv-pick-s');
-      say.append('The step ', code(node.step), ' ran ' + runs.length + ' times, and each run started from the defaults:');
+      const say = S().el('p', 'stv-pick-s');
+      say.append('The step ', S().code(node.step), ' ran ' + runs.length + ' times, and each run started from the defaults:');
       pick.append(say);
       runs.forEach((n, i) => {
         const b = button('stv-run' + (n === node ? ' primary' : ''), 'run ' + (i + 1), 'run|' + i);
@@ -788,7 +803,7 @@ namespace looprail.stateView {
       shown = null;
       lineSig = headSig = '';
       list.replaceChildren();
-      head.replaceChildren(el('p', 'stv-lead', 'No run that keeps a state has started yet.'));
+      head.replaceChildren(S().el('p', 'stv-lead', 'No run that keeps a state has started yet.'));
       body.replaceChildren();
       rows.clear();
       return;
