@@ -30,6 +30,9 @@ const (
 	// KeptTurns how many of the operator's ended turns.
 	KeptOperatorEvents = 100
 	KeptTurns          = 500
+	// KeptStatuses is how many of the operator's earlier status updates
+	// the model keeps beside its latest.
+	KeptStatuses = 100
 )
 
 // Run is the view of one run, as its events tell it. Its fields are plain
@@ -425,6 +428,7 @@ func (m *Run) Clone() *Run {
 		op.Running = slices.Clone(op.Running)
 		op.Queue = slices.Clone(op.Queue)
 		op.Turns = slices.Clone(op.Turns)
+		op.Statuses = slices.Clone(op.Statuses)
 		out.Operator = &op
 	}
 	out.reindex()
