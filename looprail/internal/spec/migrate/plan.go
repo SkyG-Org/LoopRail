@@ -320,6 +320,54 @@ func (r *Result) OlderMajor() bool {
 	})
 }
 
+// StepPaths names, for each file a looprail step runs, the step that runs it
+// as a path from the first file that runs it, such as code/review, through
+// the first step that runs each file. A file no step runs has an empty path,
+// and a file the looprail on stdin runs, which RunBy names -, has the step's
+// name alone. When files run each other, the one the plan reached first
+// started them, and has an empty path.
+func (r *Result) StepPaths() map[string]string {
+	by := map[string]RunBy{}
+	for _, f := range r.Files {
+		if len(f.RunBy) > 0 {
+			by[f.Path] = f.RunBy[0]
+		}
+	}
+	// In plan order, the first file of a cycle found is the one the plan
+	// reached first, so the cycle is cut there.
+	for _, f := range r.Files {
+		seen := map[string]bool{}
+		for p := f.Path; !seen[p]; {
+			seen[p] = true
+			b, ok := by[p]
+			if !ok {
+				break
+			}
+			if b.File == f.Path {
+				delete(by, f.Path)
+				break
+			}
+			p = b.File
+		}
+	}
+	out := map[string]string{}
+	for _, f := range r.Files {
+		var parts []string
+		seen := map[string]bool{}
+		for p := f.Path; !seen[p]; {
+			seen[p] = true
+			b, ok := by[p]
+			if !ok {
+				break
+			}
+			parts = append([]string{b.Step}, parts...)
+			p = b.File
+		}
+		out[f.Path] = strings.Join(parts, "/")
+	}
+	return out
+}
+
 // Mends tells whether the plan is worth offering for files that do not
 // load: it moves a file of an older major, or every file it rewrites loads
 // once rewritten. A file of the current major that fails for another reason
