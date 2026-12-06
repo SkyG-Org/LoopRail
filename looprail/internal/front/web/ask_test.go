@@ -10,9 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
 // agentQuestion is the question event of an agent's question q, as the run
@@ -293,5 +295,22 @@ func TestAPageThatLeavesKeepsTheQuestionFromUploadsUntilTheOutcome(t *testing.T)
 	a.feed(t, events.Error{Event: "error", Error: events.BadInput, ID: "q1", Field: "values", Message: "say more", Reply: r["id"].(string)})
 	if rec := a.upload("late.png", "x", nil); rec.Code != http.StatusOK {
 		t.Errorf("an upload after the run refused the answer: %d %s", rec.Code, rec.Body)
+	}
+
+	// A run that never settles the answer keeps the question locked for
+	// answerWait at most.
+	a.w.answerWait = time.Millisecond
+	ctx, cancel = context.WithCancel(t.Context())
+	got = a.post("answer", `{"id":"q1","values":"Here they are."}`, func(r *http.Request) { *r = *r.WithContext(ctx) })
+	a.reply(t, 2)
+	cancel()
+	answer(t, got)
+	waitfor.WaitFor(t, "the unsettled answer to let go of the question", func() bool {
+		a.w.mu.Lock()
+		defer a.w.mu.Unlock()
+		return a.w.answering["q1"] == "" && len(a.w.waiters) == 0
+	})
+	if rec := a.upload("later.png", "x", nil); rec.Code != http.StatusOK {
+		t.Errorf("an upload once the unsettled answer was given up: %d %s", rec.Code, rec.Body)
 	}
 }

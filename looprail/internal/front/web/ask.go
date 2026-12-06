@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
@@ -185,10 +186,13 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 	}
 	// The outcome is awaited past the post: a page that leaves once the
 	// answer went out keeps the question from taking uploads until the run
-	// took or refused that answer.
+	// took or refused that answer, or for w.answerWait at most, so a run
+	// that never settles it locks the question out of no more uploads.
+	ctx, stop := context.WithCancel(context.WithoutCancel(r.Context()))
 	outcome := make(chan error, 1)
 	go func() {
-		err := w.await(context.WithoutCancel(r.Context()), answer, 0, check)
+		defer stop()
+		err := w.await(ctx, answer, 0, check)
 		w.mu.Lock()
 		settle()
 		w.mu.Unlock()
@@ -197,6 +201,7 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 	select {
 	case err = <-outcome:
 	case <-r.Context().Done():
+		time.AfterFunc(w.answerWait, stop)
 		return
 	}
 	switch {
