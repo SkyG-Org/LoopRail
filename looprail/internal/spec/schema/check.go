@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"math/big"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -232,10 +233,6 @@ func indexPath(path string, i int) string {
 	return path + "[" + strconv.Itoa(i) + "]"
 }
 
-func propPath(path, name string) string {
-	return join(path, name)
-}
-
 // evalSchema evaluates a table or a boolean schema.
 func evalSchema(sch, v any, path string) (*evaluated, *ValueError) {
 	switch t := sch.(type) {
@@ -330,7 +327,7 @@ func stringKeywords(t map[string]any, s, path string) *ValueError {
 		return fail(path, "%s is %d characters, above maxLength %s", jsonText(s), n, jsonText(normalize(b)))
 	}
 	if re, ok := t["pattern"].(string); ok {
-		if c, err := regexp.Compile(re); err == nil && !c.MatchString(s) {
+		if c, ok := compiled(re); ok && !c.MatchString(s) {
 			return fail(path, "%s does not match pattern %q", jsonText(s), re)
 		}
 	}
@@ -373,7 +370,7 @@ func objectKeywords(t map[string]any, o map[string]any, path string) *ValueError
 		return fail(path, "has %d properties, above maxProperties %s", n, jsonText(normalize(b)))
 	}
 	deps, _ := t["dependentRequired"].(map[string]any)
-	for _, name := range sortedKeys(deps) {
+	for _, name := range slices.Sorted(maps.Keys(deps)) {
 		if !has(o, name) {
 			continue
 		}
@@ -392,13 +389,21 @@ func has(o map[string]any, name string) bool {
 	return ok
 }
 
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
+// compiledPatterns holds every regular expression a check has compiled, by
+// its text, and nil for one that does not compile. Patterns come only from
+// spec files, so it stays small.
+var compiledPatterns sync.Map
+
+// compiled is the regular expression of a pattern, compiled once. ok is false
+// for one that does not compile, which Parse has reported already.
+func compiled(re string) (c *regexp.Regexp, ok bool) {
+	if v, ok := compiledPatterns.Load(re); ok {
+		c = v.(*regexp.Regexp)
+		return c, c != nil
 	}
-	sort.Strings(keys)
-	return keys
+	c, _ = regexp.Compile(re)
+	compiledPatterns.Store(re, c)
+	return c, c != nil
 }
 
 func applyItems(t map[string]any, v any, path string, ev *evaluated) *ValueError {
@@ -462,31 +467,31 @@ func applyProperties(t map[string]any, v any, path string, ev *evaluated) *Value
 	}
 	props, _ := t["properties"].(map[string]any)
 	patterns, _ := t["patternProperties"].(map[string]any)
-	for _, name := range sortedKeys(props) {
+	for _, name := range slices.Sorted(maps.Keys(props)) {
 		if e, ok := o[name]; ok {
-			if _, err := evalSchema(props[name], e, propPath(path, name)); err != nil {
+			if _, err := evalSchema(props[name], e, join(path, name)); err != nil {
 				return err
 			}
 			ev.prop(name)
 		}
 	}
-	for _, re := range sortedKeys(patterns) {
-		c, err := regexp.Compile(re)
-		if err != nil {
+	for _, re := range slices.Sorted(maps.Keys(patterns)) {
+		c, ok := compiled(re)
+		if !ok {
 			continue
 		}
-		for _, name := range sortedKeys(o) {
+		for _, name := range slices.Sorted(maps.Keys(o)) {
 			if !c.MatchString(name) {
 				continue
 			}
-			if _, err := evalSchema(patterns[re], o[name], propPath(path, name)); err != nil {
+			if _, err := evalSchema(patterns[re], o[name], join(path, name)); err != nil {
 				return err
 			}
 			ev.prop(name)
 		}
 	}
 	if extra, ok := t["additionalProperties"]; ok {
-		for _, name := range sortedKeys(o) {
+		for _, name := range slices.Sorted(maps.Keys(o)) {
 			if ev.props[name] {
 				continue
 			}
@@ -497,7 +502,7 @@ func applyProperties(t map[string]any, v any, path string, ev *evaluated) *Value
 		}
 	}
 	if names, ok := t["propertyNames"]; ok {
-		for _, name := range sortedKeys(o) {
+		for _, name := range slices.Sorted(maps.Keys(o)) {
 			if _, err := evalSchema(names, name, path); err != nil {
 				return err
 			}
@@ -512,7 +517,7 @@ func applyToProperty(sch, v any, path, name string) *ValueError {
 	if allowed, ok := sch.(bool); ok && !allowed {
 		return fail(path, "has %s, which the schema does not allow", name)
 	}
-	_, err := evalSchema(sch, v, propPath(path, name))
+	_, err := evalSchema(sch, v, join(path, name))
 	return err
 }
 
@@ -522,7 +527,7 @@ func applyDependentSchemas(t map[string]any, v any, path string, ev *evaluated) 
 		return nil
 	}
 	deps, _ := t["dependentSchemas"].(map[string]any)
-	for _, name := range sortedKeys(deps) {
+	for _, name := range slices.Sorted(maps.Keys(deps)) {
 		if !has(o, name) {
 			continue
 		}
@@ -623,7 +628,7 @@ func applyUnevaluatedProperties(t map[string]any, v any, path string, ev *evalua
 	if !ok || !set {
 		return nil
 	}
-	for _, name := range sortedKeys(o) {
+	for _, name := range slices.Sorted(maps.Keys(o)) {
 		if ev.props[name] {
 			continue
 		}

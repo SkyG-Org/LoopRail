@@ -8,8 +8,8 @@
 package schema
 
 import (
+	"maps"
 	"slices"
-	"sort"
 )
 
 // Schema is a JSON Schema as written: a table, or a boolean where a keyword
@@ -64,7 +64,9 @@ func wrap(v any) (*Schema, bool) {
 	return nil, false
 }
 
-// Table is the schema as written, or nil for a boolean schema.
+// Table is the schema as written, or nil for a boolean schema. It is the
+// caller's decoded table, shared with the Schema and its sub-schemas, so it
+// must not be modified: clone it first, as askhuman's form does.
 func (s *Schema) Table() map[string]any {
 	if s == nil {
 		return nil
@@ -202,13 +204,8 @@ func (s *Schema) Items() *Schema {
 // Properties lists the names and schemas of `properties`, sorted by name.
 func (s *Schema) Properties() []Property {
 	props, _ := s.Table()["properties"].(map[string]any)
-	names := make([]string, 0, len(props))
-	for name := range props {
-		names = append(names, name)
-	}
-	sort.Strings(names)
 	var out []Property
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(props)) {
 		if p, ok := wrap(props[name]); ok {
 			out = append(out, Property{Name: name, Schema: p})
 		}
