@@ -220,7 +220,7 @@ var usageGroups = []lrinfo.Nav{
 	}},
 	{Label: "The operator", Sub: []lrinfo.Nav{
 		{ID: "what-the-operator-is"}, {ID: "turning-it-on"}, {ID: "what-it-does-on-each-event"}, {ID: "the-runs-title"},
-		{ID: "a-failure-from-question-to-fix-to-retry"}, {ID: "asking-you-to-run-a-command"}, {ID: "notes-and-stuck-checks"}, {ID: "asking-it-a-question"},
+		{ID: "a-failure-from-question-to-fix-to-retry"}, {ID: "asking-you-to-run-a-command"}, {ID: "notes-and-stuck-checks"}, {ID: "status-updates-and-estimates"}, {ID: "asking-it-a-question"},
 		{ID: "self-reflect"}, {ID: "where-each-run-mode-shows-it"}, {ID: "its-budget-and-its-slot"}, {ID: "its-sessions"},
 		{ID: "what-it-can-read-and-write"}, {ID: "measuring-time-to-resolution"},
 	}},
