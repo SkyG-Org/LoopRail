@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -768,5 +769,32 @@ func TestPoolClosesTheSessionsOfAnItem(t *testing.T) {
 		if !s.closed.Load() {
 			t.Errorf("the session of %s outlived the pool", scope)
 		}
+	}
+}
+
+func TestASessionServesAStepThatKeepsEveryTmpdirPath(t *testing.T) {
+	live := SessionSpec{Tmpdirs: map[string]string{"TMPDIR": "/l/0", "GOCACHE": "/l/1"}}
+	for _, tc := range []struct {
+		name    string
+		step    map[string]string
+		differs string
+		unseen  []string
+	}{
+		{"the same folders", map[string]string{"TMPDIR": "/l/0", "GOCACHE": "/l/1"}, "", nil},
+		{"an extra folder", map[string]string{"TMPDIR": "/l/0", "GOCACHE": "/l/1", "EXTRA": "/c/0"}, "", []string{"EXTRA"}},
+		{"a folder moved", map[string]string{"TMPDIR": "/c/0", "GOCACHE": "/l/1"}, "tmpdirs", nil},
+		{"a folder missing", map[string]string{"TMPDIR": "/l/0", "EXTRA": "/c/0"}, "tmpdirs", []string{"EXTRA"}},
+		{"no folders", nil, "tmpdirs", nil},
+	} {
+		step := SessionSpec{Tmpdirs: tc.step}
+		if got := live.differs(step); got != tc.differs {
+			t.Errorf("%s: differs %q, want %q", tc.name, got, tc.differs)
+		}
+		if got := live.unseen(step); !slices.Equal(got, tc.unseen) {
+			t.Errorf("%s: unseen %q, want %q", tc.name, got, tc.unseen)
+		}
+	}
+	if got := (SessionSpec{}).differs(SessionSpec{Tmpdirs: map[string]string{"TMPDIR": "/c/0"}}); got != "" {
+		t.Errorf("a session with no folders serves a step with some: differs %q", got)
 	}
 }

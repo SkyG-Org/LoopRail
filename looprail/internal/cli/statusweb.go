@@ -37,16 +37,14 @@ func statusWeb(ctx context.Context, dir, addr string, simple bool, stderr io.Wri
 	// A run folder with no events.jsonl is only replayed: once it ended,
 	// the page offers no Self-reflect or question on it, so the server
 	// does not stay up for one.
-	replayed := func() bool {
-		_, err := os.Stat(filepath.Join(dir, rundir.EventsFile))
-		return err != nil
-	}
+	_, err = os.Stat(filepath.Join(dir, rundir.EventsFile))
+	replayed := err != nil
 	command := followStatusWeb
 	if simple {
 		command = followStatusWeb2
 	}
 	return serveWeb(ctx, addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
-		if !replayed() || rundir.Running(dir) {
+		if !replayed || rundir.Running(dir) {
 			w.SetAfterEnd(afterEnd)
 		}
 		follow, stop := context.WithCancel(ctx)
@@ -92,7 +90,7 @@ func statusWeb(ctx context.Context, dir, addr string, simple bool, stderr io.Wri
 			fmt.Fprintf(stderr, "looprail: %s\n", why)
 			return 1
 		}
-		if replayed() {
+		if replayed {
 			w.SetAfterEnd(web.AfterEnd{})
 		}
 		w.Done(exit)

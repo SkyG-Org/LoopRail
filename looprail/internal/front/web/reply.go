@@ -45,11 +45,12 @@ type replyPost struct {
 
 // serveReply takes what a person does on the page, posted as a JSON object
 // whose reply names it: answer (a question, the inputs form or a
-// checkpoint, as post holds them, and {"id": "inputs", "cancel": true} to
-// decline the inputs form, which ends the run before any step), control ({"action": "pause"}) or
-// operator ({"operator": "ask", "question": "..."}, {"operator":
-// "reflect"} or {"operator": "stop", "id": "<turn>"}) or title ({"title":
-// "..."}, empty to clear it). It is refused from anywhere but the page.
+// checkpoint, as post holds them, and {"id": "inputs", "cancel": true}
+// to decline the inputs form, which ends the run before any step),
+// control ({"action": "pause"}) or operator ({"operator": "ask",
+// "question": "..."}, {"operator": "reflect"} or {"operator": "stop",
+// "id": "<turn>"}) or title ({"title": "..."}, empty to clear it). It is
+// refused from anywhere but the page.
 func (w *Web) serveReply(rw http.ResponseWriter, r *http.Request) {
 	if err := w.sameSite(r); err != nil {
 		respond(rw, http.StatusForbidden, reply{Error: err.Error()})
