@@ -79,7 +79,7 @@ A `run --web` on a looprail of an older spec major, or one that runs such a loop
 - The run has no design yet, so the page shows no Line, only the offer, as a modal over the run page. It names the version the files go to, and lists each file with its counts and the step that runs it. A file shows a note when git tracks it with changes not committed, when it gets a copy first, or when it cannot be written. Each file also lists every place left by hand, with its guide's step, and its diff, which opens and closes.
 - Its buttons are those of the terminal UI, in its words: the update, then Cancel, which ends the run with nothing written. U, D and C press the update, open or close every diff and Cancel when no text box has focus. Esc or Answer later closes the modal and leaves a card in the panel of questions that opens it again.
 - The page posts the answer as [Routes](#routes) says. After an update the run refuses, such as a file that cannot be written, the offer waits again.
-- Once the files are updated the run loads them, and the page draws the Line and shows the confirmation. A run that ends at the offer leaves a note in the panel that says why.
+- Once the files are updated the run loads them, and the page draws the Line and shows the confirmation. A run that ends at the offer leaves a note in the panel that says why, and a page opened after the run ended, as a reload or `status --web` on the run, shows the same note.
 
 ## The operator's replies and content
 
