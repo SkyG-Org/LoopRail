@@ -11,20 +11,32 @@ import (
 	"testing"
 )
 
-const module = "github.com/SkyG-Org/Looprail/looprail/internal/"
+const (
+	// root is the module's import path, and module the path of its
+	// internal packages.
+	root   = "github.com/SkyG-Org/Looprail/looprail/"
+	module = root + "internal/"
+)
 
 // forbidden are the packages a front end reads through the --std events
-// instead of importing.
+// instead of reaching.
 var forbidden = []string{"run/engine", "run/flow", "run/operator"}
 
 // fronts are the front ends held to forbidden.
-var fronts = []string{"front/web", "front/web2", "front/tui"}
+var fronts = []string{"front/web", "front/web2", "front/tui", "front/term"}
 
-// exempt are the imports of a forbidden package a front end still has, each
-// with its reason, by front end and package. None is left: every front end
-// reads the events. One no longer needed fails the test, so none outlives
-// its import.
-var exempt = map[string]map[string]string{}
+// exempt are the packages a front end reaches that still reach a forbidden
+// package, each with its reason. A front end reaches a forbidden package
+// only through one of them, and the walk does not go into them. One that no
+// front end reaches, or that reaches no forbidden package, fails the test,
+// so none outlives its need.
+var exempt = map[string]string{
+	"front/attach": "attach is the runner adapter: it replays the record of a run folder with no events.jsonl, " +
+		"from run/engine's steps and run/operator's folder, and turns the engine's options into events, so the model does not",
+	"front/content": "content reads what an event points to, the operator's notes and turns through run/operator, so a front end does not",
+	"lrinfo": "lrinfo renders agent text for the simple page, and holds the spec pages and run/kinds' environment names; " +
+		"docgen/specdoc and run/kinds import run/engine",
+}
 
 // imports is every package the non-test Go files of dir import.
 func imports(t *testing.T, dir string) []string {
@@ -59,45 +71,87 @@ func imports(t *testing.T, dir string) []string {
 	return out
 }
 
-// violations is each forbidden import of the front ends no exemption names,
-// and each exemption whose import is gone.
-func violations(imported map[string][]string, exempt map[string]map[string]string) []string {
+// importsOf gives the imports of a package of the module, read from its
+// folder.
+func importsOf(t *testing.T) func(pkg string) []string {
+	return func(pkg string) []string {
+		return imports(t, filepath.Join("..", "..", "..", strings.TrimPrefix(pkg, root)))
+	}
+}
+
+// shortName is a package of the module without the module's path, as
+// front/web, run/engine or lrinfo.
+func shortName(pkg string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(pkg, module), root)
+}
+
+// chain is how a walk reached p: each package it went through, then p.
+func chain(p path) string {
+	var names []string
+	for _, pkg := range append(slices.Clip(p.via), p.pkg) {
+		names = append(names, shortName(pkg))
+	}
+	return strings.Join(names, " -> ")
+}
+
+// violations is each forbidden package a front end reaches other than
+// through an exempt package, with the chain it reaches it by, and each
+// exemption no longer needed. importsOf gives a package's imports.
+func violations(fronts []string, importsOf func(pkg string) []string, exempt map[string]string) []string {
+	isForbidden := func(pkg string) bool { return slices.Contains(forbidden, shortName(pkg)) }
+	isExempt := func(pkg string) bool { _, ok := exempt[shortName(pkg)]; return ok }
 	var out []string
-	for front, paths := range imported {
-		for _, pkg := range forbidden {
-			has := slices.Contains(paths, module+pkg)
-			_, ok := exempt[front][pkg]
+	used := map[string]string{}
+	for _, front := range fronts {
+		for _, p := range walk(module+front, importsOf, func(pkg string) bool { return isExempt(pkg) || isForbidden(pkg) }) {
 			switch {
-			case has && !ok:
-				out = append(out, front+" imports "+module+pkg+"; read the --std events of front/events instead")
-			case !has && ok:
-				out = append(out, front+" no longer imports "+pkg+"; delete its exemption from layering_test.go")
+			case isExempt(p.pkg):
+				used[shortName(p.pkg)] = p.pkg
+			case isForbidden(p.pkg):
+				out = append(out, front+" reaches "+shortName(p.pkg)+": "+chain(p)+"; read the --std events of front/events instead")
 			}
+		}
+	}
+	for name := range exempt {
+		pkg, ok := used[name]
+		switch {
+		case !ok:
+			out = append(out, "no front end reaches "+name+"; delete its exemption from layering_test.go")
+		case !slices.ContainsFunc(walk(pkg, importsOf, isForbidden), func(p path) bool { return isForbidden(p.pkg) }):
+			out = append(out, name+" no longer reaches a forbidden package; delete its exemption from layering_test.go")
 		}
 	}
 	slices.Sort(out)
 	return out
 }
 
+// Every front end, and every package it reaches but those exempt, reaches
+// no forbidden package.
 func TestFrontEndsImportNoRunPackage(t *testing.T) {
-	imported := map[string][]string{}
-	for _, front := range fronts {
-		imported[front] = imports(t, filepath.Join("..", strings.TrimPrefix(front, "front/")))
-	}
-	for _, v := range violations(imported, exempt) {
+	for _, v := range violations(fronts, importsOf(t), exempt) {
 		t.Error(v)
 	}
 }
 
-func TestALayeringViolationNamesTheImport(t *testing.T) {
-	imported := map[string][]string{"front/web": {module + "run/engine", module + "run/flow", "fmt"}}
-	got := violations(imported, map[string]map[string]string{"front/web": {"run/flow": "why", "run/operator": "why"}})
+func TestALayeringViolationNamesItsChain(t *testing.T) {
+	graph := map[string][]string{
+		module + "front/a":     {"fmt", module + "front/b", module + "front/x"},
+		module + "front/b":     {module + "run/engine"},
+		module + "front/x":     {module + "run/operator", module + "run/flow"},
+		module + "front/c":     {module + "run/flow", module + "front/idle"},
+		module + "front/idle":  {module + "run/logs"},
+		module + "front/never": {module + "run/engine"},
+	}
+	got := violations([]string{"front/a", "front/c"}, func(pkg string) []string { return graph[pkg] },
+		map[string]string{"front/x": "why", "front/idle": "why", "front/never": "why"})
 	want := []string{
-		"front/web imports " + module + "run/engine; read the --std events of front/events instead",
-		"front/web no longer imports run/operator; delete its exemption from layering_test.go",
+		"front/a reaches run/engine: front/a -> front/b -> run/engine; read the --std events of front/events instead",
+		"front/c reaches run/flow: front/c -> run/flow; read the --std events of front/events instead",
+		"front/idle no longer reaches a forbidden package; delete its exemption from layering_test.go",
+		"no front end reaches front/never; delete its exemption from layering_test.go",
 	}
 	if !slices.Equal(got, want) {
-		t.Errorf("violations %q, want %q", got, want)
+		t.Errorf("violations:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -129,7 +183,13 @@ type path struct {
 // walked into.
 func reached(t *testing.T, from string) []path {
 	t.Helper()
-	const root = "github.com/SkyG-Org/Looprail/looprail/"
+	return walk(from, importsOf(t), func(pkg string) bool { return strings.HasPrefix(pkg, module+"run/") })
+}
+
+// walk is every package of the module that from imports, directly or
+// through others, from included, as importsOf gives each package's
+// imports. A package stop names is reached but not walked into.
+func walk(from string, importsOf func(pkg string) []string, stop func(pkg string) bool) []path {
 	var out []path
 	seen := map[string]bool{}
 	var visit func(pkg string, via []string)
@@ -139,10 +199,10 @@ func reached(t *testing.T, from string) []path {
 		}
 		seen[pkg] = true
 		out = append(out, path{pkg: pkg, via: via})
-		if strings.HasPrefix(pkg, module+"run/") {
+		if stop(pkg) {
 			return
 		}
-		for _, imp := range imports(t, filepath.Join("..", "..", "..", strings.TrimPrefix(pkg, root))) {
+		for _, imp := range importsOf(pkg) {
 			if strings.HasPrefix(imp, root) {
 				visit(imp, append(slices.Clip(via), pkg))
 			}

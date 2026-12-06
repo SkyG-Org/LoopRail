@@ -182,7 +182,7 @@ func (t *Tree) frame(key, prefix, loop string) *Frame {
 func (t *Tree) fill(f *Frame, n *Node) {
 	if n.S != nil && Gate(n.D.Kind, n.S) {
 		n.Rej, n.More = n.S.Backs()
-		if n.S.Status == model.Failed && (n.S.Outcome == "rejected" || n.D.OnFail != "") {
+		if n.S.Status == model.Failed && (n.S.Outcome == model.OutcomeRejected || n.D.OnFail != "") {
 			n.Rej++
 		}
 	}
@@ -302,7 +302,7 @@ func (t *Tree) own(n *Node, under *Frame) string {
 	case model.Skipped:
 		return Skipped
 	case model.Failed:
-		if n.S.Outcome == "rejected" || n.D.OnFail != "" {
+		if n.S.Outcome == model.OutcomeRejected || n.D.OnFail != "" {
 			return Sent
 		}
 		return Stopped

@@ -4,17 +4,17 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
 
-// operatorLines are the operator's response to a failure question, in its
-// sections and marked as the operator's: what happened, the likely cause
-// and how sure it is, the recommended answer with its text, the fix step
-// with its full command or brief, the access it did not have and what would
-// help. A response that found no answer says what it looked at and ruled
+// ResponseLines are the operator's response to a failure question, as a
+// question event carries it, in its sections and marked as the operator's:
+// what happened, the likely cause and how sure it is, the recommended
+// answer with its text, the fix step with its full command or brief, the
+// access it did not have and what would help. A response that found no answer says what it looked at and ruled
 // out instead, and an investigation a person stopped says only that. A nil
 // response has no lines.
-func operatorLines(r *engine.OperatorResponse) []string {
+func ResponseLines(r *events.OperatorResponse) []string {
 	if r == nil {
 		return nil
 	}
@@ -24,10 +24,10 @@ func operatorLines(r *engine.OperatorResponse) []string {
 			out = append(out, "  "+label+": "+strings.Join(strings.Fields(clean(text)), " "))
 		}
 	}
-	if r.Verdict == engine.VerdictStopped {
+	if r.Verdict == events.VerdictStopped {
 		return []string{"The operator was stopped before it answered."}
 	}
-	if r.Verdict == engine.VerdictGiveUp {
+	if r.Verdict == events.VerdictGiveUp {
 		out = append(out, "The operator found no answer.")
 		add("What happened", r.WhatHappened)
 		add("What it looked at", strings.Join(r.LookedAt, "; "))

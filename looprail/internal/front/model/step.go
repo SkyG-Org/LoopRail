@@ -21,6 +21,13 @@ const (
 	Skipped = "skipped"
 )
 
+// The outcomes of a failed step the step list names: it hit a usage limit,
+// or its gate rejected it.
+const (
+	OutcomeLimited  = "limited"
+	OutcomeRejected = "rejected"
+)
+
 // The kinds of attempt.
 const (
 	// KindRetry is a run that failed before the step ran again.
@@ -67,6 +74,9 @@ type Step struct {
 	Waiting  string
 	Retry    int
 	Feedback string
+	// Failover says how a failure was handled when on_fail did not apply.
+	// No event carries it: only a step read from the run's record has it.
+	Failover string
 	// SessionWhy is why the step's agent got a new session.
 	SessionWhy string
 	// Log, OutputLog and StartState point to the step run's log folder,
@@ -429,7 +439,7 @@ func (s *Step) Backs() (n int, more bool) {
 		if i+1 < len(s.Attempts) {
 			next = s.Attempts[i+1].Retry
 		}
-		if (a.Status == Failed || a.Outcome == "rejected") && next <= a.Retry {
+		if (a.Status == Failed || a.Outcome == OutcomeRejected) && next <= a.Retry {
 			n++
 		}
 	}
