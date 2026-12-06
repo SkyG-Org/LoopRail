@@ -1,0 +1,14 @@
+[
+  { "text": "", "capped": true, "error": "needs a whole number of at least 1" },
+  { "text": "", "capped": false, "error": "" },
+  { "text": "   ", "capped": true, "error": "needs a whole number of at least 1" },
+  { "text": "   ", "capped": false, "error": "" },
+  { "text": "0", "capped": true, "error": "\"0\" is not a whole number of at least 1" },
+  { "text": "1", "capped": true, "error": "" },
+  { "text": "1", "capped": false, "error": "" },
+  { "text": " 12 ", "capped": true, "error": "" },
+  { "text": "-1", "capped": true, "error": "\"-1\" is not a whole number of at least 1" },
+  { "text": "1.5", "capped": false, "error": "\"1.5\" is not a whole number of at least 1" },
+  { "text": "abc", "capped": true, "error": "\"abc\" is not a whole number of at least 1" },
+  { "text": " abc ", "capped": false, "error": "\"abc\" is not a whole number of at least 1" }
+]

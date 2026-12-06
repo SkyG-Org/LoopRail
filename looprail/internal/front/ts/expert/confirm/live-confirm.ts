@@ -49,6 +49,8 @@
 //                  such as Copy's, which is never kept.
 //   submit(c)      Presses Start.
 //   command(c)     The command line of the choices.
+//   limitProblem(text, capped)
+//                  What is wrong with a limit's text, or ''.
 //   first(c)       Where focus goes when the modal opens: Start, when it
 //                  answers, else null.
 //   key(c, e)      Hears a key pressed in the modal while it shows c, before
@@ -252,17 +254,21 @@ namespace looprail.confirm {
   }
 
   // problem is what is wrong with a field's text, or ''. Only an empty text of
-  // a required input is the page's to say: what the schema makes of the rest
-  // is the run's, which answers it beside the field.
+  // a required input is the page's to say: what the schema makes of the rest,
+  // minimum, maximum, minLength, maxLength and every other rule, is the
+  // server's, which answers it beside the field before the run starts.
   function problem(f: LooprailConfirmInput, text: string): string {
     const t = looprail.kit.schema.only(f.schema, 'string') ? text : text.trim();
     return !t.trim() && f.required ? 'is required' : '';
   }
 
-  function limitProblem(text: string, isCapped: boolean): string {
+  // limitProblem is what is wrong with a limit's text, or '', as the
+  // confirmation's Draft.Check says it: front/confirm/testdata/limits.json
+  // holds both to the same cases.
+  export function limitProblem(text: string, isCapped: boolean): string {
     const t = text.trim();
     if (!t) return isCapped ? 'needs a whole number of at least 1' : '';
-    if (!/^\d+$/.test(t) || Number(t) < 1) return t + ' is not a whole number of at least 1';
+    if (!/^\d+$/.test(t) || Number(t) < 1) return JSON.stringify(t) + ' is not a whole number of at least 1';
     return '';
   }
 

@@ -8,6 +8,7 @@
 package schema
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
 )
@@ -51,6 +52,33 @@ func Parse(v any) (*Schema, []Problem) {
 		return &Schema{table: t}, w.problems
 	}
 	return nil, w.problems
+}
+
+// Numbers copies a decoded value, such as a schema table an event carries,
+// with each json.Number in the form Parse reads: an int64 when it is whole as
+// written, else a float64. 3.0 and 1e2 are float64.
+func Numbers(v any) any {
+	switch t := v.(type) {
+	case json.Number:
+		if n, err := t.Int64(); err == nil {
+			return n
+		}
+		f, _ := t.Float64()
+		return f
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = Numbers(e)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			out[k] = Numbers(e)
+		}
+		return out
+	}
+	return v
 }
 
 // wrap makes a Schema of a table or a boolean.

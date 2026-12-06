@@ -123,6 +123,9 @@ web = [
   "looprail/internal/front/render",
   "looprail/internal/front/web2"
 ]
+"looprail/internal/front/confirm/testdata/limits.json" = [
+  "looprail/internal/front/render"
+]
 "looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
 "looprail/internal/front/parity/testdata/" = ["looprail/internal/notify"]
 "looprail/internal/front/web2/testdata/" = [
