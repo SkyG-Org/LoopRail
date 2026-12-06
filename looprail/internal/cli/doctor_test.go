@@ -9,10 +9,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
@@ -104,7 +106,7 @@ model = "jev-latest"
 		"(its default model)",
 		"FAIL  agent missing llm[0] looprail-no-such-harness: not installed\n",
 		"FAIL  step file: no llm row has its key: TYPESAFE_API_KEY not set\n",
-		"\n7 failed, ",
+		"\n3 failed, ",
 		"Raw errors and harness logs: looprail doctor --verbose " + wf + "\n",
 	} {
 		if !strings.Contains(out, want) {
@@ -404,5 +406,131 @@ name = "d"
 	code, verbose, errOut := run("--json", "--verbose")
 	if code != 1 || plain != verbose || !strings.Contains(errOut, "agent code llm[0]:\n  fake agent: started\n") {
 		t.Errorf("--json --verbose: exit %d\n%s\n%s\nwant stdout\n%s", code, verbose, errOut, plain)
+	}
+}
+
+// doctorTestLines are an agent's line, which sums up its row's, the row,
+// whose probe waits for release, and a harness offering ten models.
+func doctorTestLines(release chan struct{}) ([]*doctorLine, *doctorProbe) {
+	p := newProbe("row", func(context.Context, *doctorProbe) { <-release })
+	failed := func() doctorResult {
+		return doctorResult{state: doctorFailed, detail: "model huge is not offered; the harness offers small, big, bigger and the biggest", fix: "looprail doctor --verbose"}
+	}
+	var models []modelReport
+	for i := range 10 {
+		models = append(models, modelReport{ID: fmt.Sprintf("m%d", i)})
+	}
+	h := harnessLines([]*harnessCheck{{report: harnessReport{Command: []string{"x-acp"}, Found: true, OK: true, Name: "x", Version: "1", Models: models, DefaultModel: "m0"}}}, "looprail doctor --verbose", false)
+	return append([]*doctorLine{
+		{name: "agent a", probes: []*doctorProbe{p}, waiting: "waiting for its rows", sums: true, resolve: failed},
+		{indent: 2, name: "llm[0] x", flat: "agent a llm[0] x", probes: []*doctorProbe{p}, resolve: failed},
+	}, h...), p
+}
+
+var ansiCode = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+
+// TestDoctorLiveView feeds the live view a fake screen 40 columns wide: each
+// frame moves up over the last and redraws each line cut to the width, and
+// finish redraws the whole checklist uncut, its summary counting the broken
+// row once and the harness's line naming its first 8 models.
+func TestDoctorLiveView(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	release := make(chan struct{})
+	lines, _ := doctorTestLines(release)
+	var out bytes.Buffer
+	v := &doctorView{w: &out, again: "looprail doctor --verbose", subject: "wf.toml", lines: lines}
+	if v.fitScreen(40, 24); !v.live || v.width != 40 {
+		t.Fatalf("not live on 40x24")
+	}
+	v.run = startProbes(context.Background(), lines[0].probes)
+	rows := 2 + len(lines)
+	frame := func(up string) string {
+		t.Helper()
+		out.Reset()
+		v.frame()
+		got, ok := strings.CutPrefix(out.String(), up)
+		if !ok || strings.HasPrefix(got, "\x1b[") && !strings.HasPrefix(got, "\x1b[2K") || v.drawn != rows {
+			t.Fatalf("frame does not start with %q, or drew %d rows, not %d: %q", up, v.drawn, rows, out.String())
+		}
+		drawn := strings.Split(strings.TrimSuffix(got, "\n"), "\n")
+		if len(drawn) != rows {
+			t.Fatalf("frame has %d rows, want %d: %q", len(drawn), rows, got)
+		}
+		for _, row := range drawn {
+			if !strings.HasPrefix(row, "\x1b[2K") {
+				t.Errorf("row does not clear the line: %q", row)
+			}
+			if n := utf8.RuneCountInString(ansiCode.ReplaceAllString(row, "")); n > 39 {
+				t.Errorf("row is %d wide on a screen of 40: %q", n, row)
+			}
+		}
+		return ansiCode.ReplaceAllString(got, "")
+	}
+
+	got := frame("")
+	for _, want := range []string{"waiting for its rows…", "starting…", "✓ x-acp"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("first frame has no %q:\n%s", want, got)
+		}
+	}
+	frame(fmt.Sprintf("\x1b[%dF", rows))
+	close(release)
+	<-v.run.all
+	if got := frame(fmt.Sprintf("\x1b[%dF", rows)); !strings.Contains(got, "✗ llm[0] x") || strings.Contains(got, "the biggest") {
+		t.Errorf("a resolved line is not cut to the width:\n%s", got)
+	}
+
+	out.Reset()
+	v.finish(nil)
+	got, ok := strings.CutPrefix(out.String(), fmt.Sprintf("\x1b[%dF\x1b[J", rows))
+	got = ansiCode.ReplaceAllString(got, "")
+	for _, want := range []string{"✗ agent a", "the biggest → looprail doctor --verbose", "models m0, m1, m2, m3, m4, m5, m6, m7 and 2 more, default m0", "✗ 1 failed · 1 ok", "Raw errors and harness logs: looprail doctor --verbose\n"} {
+		if !ok || !strings.Contains(got, want) {
+			t.Errorf("finish has no %q after moving up %d rows:\n%q", want, rows, out.String())
+		}
+	}
+}
+
+// TestDoctorViewFallback checks the view stays plain on a screen too short
+// for the frame, too narrow or under NO_COLOR, and that the plain view
+// lists every model of a harness.
+func TestDoctorViewFallback(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	release := make(chan struct{})
+	close(release)
+	lines, p := doctorTestLines(release)
+	for _, tt := range []struct {
+		name       string
+		noColor    string
+		cols, rows int
+		live       bool
+	}{
+		{"fits", "", 80, len(lines) + 4, true},
+		{"too short", "", 80, len(lines) + 3, false},
+		{"too narrow", "", 20, 100, false},
+		{"no terminal", "", 0, 0, false},
+		{"NO_COLOR", "1", 80, 100, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("NO_COLOR", tt.noColor)
+			v := &doctorView{lines: lines}
+			if v.fitScreen(tt.cols, tt.rows); v.live != tt.live {
+				t.Errorf("live %v, want %v", v.live, tt.live)
+			}
+		})
+	}
+
+	var out bytes.Buffer
+	v := &doctorView{w: &out, again: "looprail doctor --verbose", subject: "wf.toml", lines: lines}
+	run := startProbes(context.Background(), []*doctorProbe{p})
+	v.follow(run)
+	v.finish(nil)
+	for _, want := range []string{"FAIL  agent a llm[0] x: model huge", "ok    x-acp: x 1, models m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, default m0\n", "\n1 failed, 1 ok; "} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("plain view has no %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "more") {
+		t.Errorf("plain view cuts the models:\n%s", out.String())
 	}
 }
