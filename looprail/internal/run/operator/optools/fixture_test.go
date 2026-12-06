@@ -97,6 +97,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	writeFile(t, filepath.Join(f.runDir, rundir.StateFile), string(b)+"\n")
 	writeFile(t, filepath.Join(f.runDir, "steps", "code", "0", engine.FailureSummaryFile), "The tests were never run.\n")
+	writeFile(t, filepath.Join(f.runDir, rundir.EventsFile), fixtureEvents(t, started, finished))
 
 	l, err := logs.Open(f.runDir, nil)
 	if err != nil {
@@ -128,6 +129,29 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// fixtureEvents are the events of the fixture's run, one JSON line each:
+// code ran from started and failed at finished, and test never ran.
+func fixtureEvents(t *testing.T, started, finished time.Time) string {
+	t.Helper()
+	var b strings.Builder
+	for _, ev := range []map[string]any{
+		{"event": "design", "looprail": "loop", "steps": []map[string]any{{"step": "code", "kind": spec.KindAgent}, {"step": "test", "kind": spec.KindShellGate}}},
+		{"event": "run", "state": "running"},
+		{"event": "limits", "limits": map[string]any{"agent": map[string]any{"max": 2, "in_use": 1, "waiting": 0}}},
+		{"event": "step", "step": "code", "status": engine.Running, "loops": 1, "started_at": started},
+		{"event": "step", "step": "test", "status": engine.Pending, "loops": 0},
+		{"event": "step", "step": "code", "status": engine.Failed, "loops": 1, "started_at": started, "finished_at": finished, "error": "the agent stopped"},
+	} {
+		line, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(line)
+		b.WriteByte('\n')
+	}
+	return b.String()
 }
 
 // gitInit makes the working folder a git repository with one commit.

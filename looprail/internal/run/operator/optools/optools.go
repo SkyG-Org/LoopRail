@@ -57,6 +57,9 @@ type Server struct {
 	// mu keeps the own and propose tools one at a time, so a check on what
 	// the turn did and the write after it are not split by another call.
 	mu sync.Mutex
+	// now is the clock the progress tools and status.post read the run
+	// at, time.Now when nil; tests set it.
+	now func() time.Time
 	// scriptOpts change the engine's limits on script.run, for tests.
 	scriptOpts []scripting.Option
 }
@@ -97,6 +100,7 @@ func (s *Server) Git() bool { return s.git }
 var (
 	readTools = []string{
 		"run.status", "run.events", "run.question", "run.capacity", "run.inputs", "run.outputs", "run.file", "run.brief",
+		"run.progress", "run.timing", "run.eta", "step.activity", "run.limits",
 		"log.read", "log.search", "log.summary", "log.fix",
 		"fs.glob", "fs.grep", "fs.tree", "fs.stat", "fs.read",
 		"os.processes", "os.resources", "os.which", "os.env_names",
@@ -106,7 +110,7 @@ var (
 	}
 	afterTools = []string{
 		"session.transcript",
-		"notes.read", "notes.write", "notes.title",
+		"notes.read", "notes.write", "notes.title", "status.post",
 		"script.write", "script.run", "script.list",
 		"propose.answer", "propose.value", "propose.fix_step", "propose.loop_change",
 		"request_access", "give_up", "respond",
@@ -169,9 +173,9 @@ const maxResultBytes = 64 << 10
 const cutResult = "\n(the result passed 64 KB and was cut: ask for a smaller page)"
 
 // wrapUpTools are the tools that stay open once the turn passed 3/4 of its
-// token budget: those that end it, propose or note. Every other tool
-// answers wrapUpText.
-var wrapUpTools = []string{"respond", "give_up", "propose.value", "propose.answer", "propose.fix_step", "request_access", "notes.write"}
+// token budget: those that end it, propose, note or post a status update.
+// Every other tool answers wrapUpText.
+var wrapUpTools = []string{"respond", "give_up", "propose.value", "propose.answer", "propose.fix_step", "request_access", "notes.write", "status.post"}
 
 // wrapUpText is the error of a closed tool once the turn passed 3/4 of its
 // token budget.
@@ -304,12 +308,13 @@ func isKey(b []byte, end int) bool {
 
 // Register adds the server's tools to m.
 func (s *Server) Register(m *mcp.Server) {
-	all := slices.Concat(s.runTools(), s.logTools(), s.fsTools(), s.osTools())
+	all := slices.Concat(s.runTools(), s.progressTools(), s.logTools(), s.fsTools(), s.osTools())
 	if s.git {
 		all = append(all, s.gitTools()...)
 	}
 	all = append(all, s.sessionTools()...)
 	all = append(all, s.ownTools()...)
+	all = append(all, s.statusTools()...)
 	all = append(all, s.proposeTools()...)
 	all = append(all, s.commandTools()...)
 	for _, t := range all {
