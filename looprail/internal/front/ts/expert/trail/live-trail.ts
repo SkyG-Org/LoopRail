@@ -1654,11 +1654,13 @@ namespace looprail.trail {
 
   // ---- what it gives other scripts ----
 
-  export function view(name: string, def: Omit<View, 'name'>): void {
+  // It answers the trail, so a caller can chain on it.
+  export function view(name: string, def: Omit<View, 'name'>): typeof looprail.trail {
     const v: View = Object.assign({ name }, def);
     registry = registry.filter((x) => x.name !== name).concat([v]);
     if (!active || active.name === name) active = v;
     queue();
+    return looprail.trail;
   }
   export function views(): string[] {
     return registry.map((v) => v.name);
