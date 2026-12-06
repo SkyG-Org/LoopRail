@@ -52,6 +52,10 @@ func TestTheNowStripOfRealRuns(t *testing.T) {
 // looprailWords are the words of the repo's own looprails.
 var looprailWords = regexp.MustCompile(`\b(waves?|tickets?|plans?|reviews?|code|land(ed)?)\b`)
 
+// codeElement is the HTML element code in a CSS selector, which rendered
+// Markdown holds: a tag, not a word the page shows.
+var codeElement = regexp.MustCompile(`(^|[\s,>(])code([\s,.:>)\[{])`)
+
 // Nothing on the page names a looprail's own words: it says round, item
 // and step, and the names it shows are the design's.
 func TestThePageHoldsNoLooprailsWords(t *testing.T) {
@@ -75,7 +79,11 @@ func TestThePageHoldsNoLooprailsWords(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if w := looprailWords.FindString(strings.ToLower(string(b))); w != "" {
+		text := strings.ToLower(string(b))
+		if strings.HasSuffix(name, ".css") {
+			text = codeElement.ReplaceAllString(text, "$1$2")
+		}
+		if w := looprailWords.FindString(text); w != "" {
 			t.Errorf("%s says %q", name, w)
 		}
 	}

@@ -50,6 +50,21 @@ type MD struct {
 	// <img> of an .svg file named here, between blank lines, becomes that
 	// SVG, drawn in the page, with the image's alt text as its label.
 	Pictures map[string]string
+	// Breaks draws each line break inside a paragraph as one, a <br>.
+	Breaks bool
+	// NewTab opens every link in a new tab, with no opener and no referrer.
+	NewTab bool
+	// ShowHTML shows a block of raw HTML as the text it is, in a paragraph,
+	// rather than dropping it. Slots and Pictures are then not drawn.
+	ShowHTML bool
+}
+
+// a is the tag that opens a link to href.
+func (m MD) a(href string) string {
+	if m.NewTab {
+		return "<a href=\"" + Esc(href) + "\" rel=\"noopener noreferrer\" target=\"_blank\">"
+	}
+	return "<a href=\"" + Esc(href) + "\">"
 }
 
 func (m MD) rewrite(s string) string {
@@ -192,6 +207,8 @@ func (r pageRenderer) text(w util.BufWriter, src []byte, node ast.Node, entering
 	switch {
 	case n.HardLineBreak():
 		_, _ = w.WriteString("<br>\n")
+	case n.SoftLineBreak() && r.m.Breaks:
+		_, _ = w.WriteString("<br>\n")
 	case n.SoftLineBreak():
 		_ = w.WriteByte('\n')
 	}
@@ -205,7 +222,7 @@ func (r pageRenderer) link(w util.BufWriter, _ []byte, node ast.Node, entering b
 	switch {
 	case !safeHref(href):
 	case entering:
-		_, _ = w.WriteString("<a href=\"" + Esc(href) + "\">")
+		_, _ = w.WriteString(r.m.a(href))
 	default:
 		_, _ = w.WriteString("</a>")
 	}
@@ -222,7 +239,7 @@ func (r pageRenderer) autoLink(w util.BufWriter, src []byte, node ast.Node, ente
 		href = "mailto:" + href
 	}
 	if safeHref(href) {
-		label = "<a href=\"" + Esc(href) + "\">" + label + "</a>"
+		label = r.m.a(href) + label + "</a>"
 	}
 	_, _ = w.WriteString(label)
 	return ast.WalkContinue, nil
@@ -257,6 +274,14 @@ func (r pageRenderer) htmlBlock(w util.BufWriter, src []byte, node ast.Node, ent
 	lines := n.Lines().Sliced(0, n.Lines().Len())
 	if n.HasClosure() {
 		lines = append(lines, n.ClosureLine)
+	}
+	if r.m.ShowHTML {
+		text := make([]string, len(lines))
+		for i, seg := range lines {
+			text[i] = html.EscapeString(strings.TrimRight(string(seg.Value(src)), "\r\n"))
+		}
+		_, _ = w.WriteString("<p>" + strings.Join(text, "<br>\n") + "</p>\n")
+		return ast.WalkSkipChildren, nil
 	}
 	for _, seg := range lines {
 		line := string(seg.Value(src))
