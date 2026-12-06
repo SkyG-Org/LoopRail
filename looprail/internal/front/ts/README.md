@@ -37,8 +37,8 @@ Each file is a script, not a module, and puts what it exports in a namespace und
 `tsc` writes each page's files under its Go package, in `assets/gen/`, which Git ignores, with the paths they have under `ts/`. Each package embeds the whole of its `assets/`.
 
 - The Expert page: `loadAssets` in `render/design.go` names its scripts by base name, in `pageScripts`, `stateScripts` and `theme-head.js`, and joins them in that order. It reads each from `assets/gen/`, and from nowhere else. The live set is `live.js` first, then every other `live*.js` by base name. Two compiled scripts of one base name panic.
-- The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order, `common/format.js` then `simple/page.js`.
-- A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them.
+- The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order: `common/escape.js`, `common/format.js`, `common/kit.js`, `common/live-chips.js`, then `simple/page.js`.
+- A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them. A shared module whose name starts with `live`, as `common/live-chips.ts`, the header's path chips, is in the Expert page's live set, so its static page leaves it out.
 
 ## Building
 

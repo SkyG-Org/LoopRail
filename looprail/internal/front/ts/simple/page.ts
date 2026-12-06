@@ -1,10 +1,11 @@
 // The simple page's script. The server renders the page, and each change
 // of the run as the HTML of the parts it changed: this swaps those parts
 // in, counts the clocks on, posts what a person answers and does through
-// the reply route, and keeps the theme. It never builds the page from the
-// run's events.
+// the reply route, and keeps the theme. The header's path chips copy their
+// paths as looprail.chips says. It never builds the page from the run's
+// events.
 
-type PartName = 'now' | 'ask' | 'time' | 'stack' | 'end';
+type PartName = 'head' | 'now' | 'ask' | 'time' | 'stack' | 'end';
 
 // Update is one change of the page, as web2.Update sends it.
 interface Update {
@@ -66,7 +67,10 @@ function swap(name: PartName, html: string): void {
   }
   delete held[name];
   shown[name] = html;
+  // A chip with the focus keeps it as the header is drawn again.
+  const chip = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement.dataset.chip : undefined;
   el.innerHTML = html;
+  if (chip) el.querySelector<HTMLElement>('.pathchip[data-chip="' + CSS.escape(chip) + '"]')?.focus();
   // The server leaves a running clock's time out of a part: write it now.
   tick();
 }
@@ -228,6 +232,7 @@ function toggleTheme(button: HTMLElement): void {
 }
 
 function start(): void {
+  looprail.chips.wire();
   document.addEventListener('submit', (e: SubmitEvent) => {
     const form = e.target;
     if (!(form instanceof HTMLFormElement) || !form.matches('[data-reply-form]')) return;
