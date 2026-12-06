@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -262,7 +263,23 @@ func hookMessage(in claudeInput, home string, now time.Time) string {
 	if len(st.Steps) == 0 {
 		return head
 	}
-	return head + "\n" + term.Compact(st.Steps, now)
+	return head + "\n" + term.Compact(modelSteps(st.Steps), now)
+}
+
+// modelSteps are the run record's steps as the front ends' model has them,
+// with what the compact list shows of each.
+func modelSteps(steps []engine.StepState) []*model.Step {
+	out := make([]*model.Step, len(steps))
+	for i, s := range steps {
+		accepted := s.Accepted
+		m := &model.Step{Name: s.Name, Kind: s.Kind, Status: s.Status, Loops: s.Loops, Accepted: &accepted, Error: s.Error,
+			Outcome: s.Outcome, Failover: s.Failover, Started: s.Started, Finished: s.Finished, Model: s.Model, Waiting: s.Waiting}
+		for _, it := range s.Items {
+			m.Items = append(m.Items, &model.Item{Index: it.Index, Status: it.Status, Error: it.Error, Outcome: it.Outcome})
+		}
+		out[i] = m
+	}
+	return out
 }
 
 // runsRoot is the nearest folder from dir up that holds a runs folder,

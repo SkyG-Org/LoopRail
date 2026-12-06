@@ -12,6 +12,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/schema"
 )
@@ -501,7 +502,7 @@ func (w *Web) changedStep(s *model.Step, run *model.Run) {
 		key := strconv.Itoa(len(s.Attempts)+s.Dropped) + "|" + d
 		if ls.decided != key {
 			ls.decided = key
-			w.line(ls, s.Name, nil, liveDecision, d, decidedAt(s))
+			w.line(ls, s.Name, nil, live.Decision, d, decidedAt(s))
 		}
 	}
 	w.outputLogs[outputKey(s.Name, nil)] = s.OutputLog

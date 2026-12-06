@@ -48,6 +48,9 @@ type Server struct {
 	folder  *operator.Folder
 	// hide hides the run's secrets, exactly, from every result.
 	hide func(string) string
+	// secrets are the names of the run's secrets, each the server's
+	// environment variable that holds its value.
+	secrets []string
 	// session is the operator session the server serves, as SessionEnv
 	// names it, whose turn marker its tools read.
 	session string
@@ -74,13 +77,14 @@ func New(ctx context.Context, runDir string) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	hide := kinds.HideEnv(operator.SecretNames(os.Getenv(operator.SecretsEnv)))
+	secrets := operator.SecretNames(os.Getenv(operator.SecretsEnv))
+	hide := kinds.HideEnv(secrets)
 	folder.HideWith(hide)
 	st, err := rundir.Read(abs)
 	if err != nil {
 		return nil, fmt.Errorf("run record: %w", err)
 	}
-	s := &Server{runDir: abs, folder: folder, hide: hide, session: os.Getenv(operator.SessionEnv)}
+	s := &Server{runDir: abs, folder: folder, hide: hide, secrets: secrets, session: os.Getenv(operator.SessionEnv)}
 	if st.Project != "" {
 		if s.project, err = filepath.Abs(st.Project); err != nil {
 			return nil, err

@@ -10,47 +10,10 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
-
-// The kinds of a live line, as the page draws them.
-const (
-	liveThought = "thought"
-	liveMessage = "message"
-	liveLog     = "log"
-	liveCommand = "command"
-	liveTool    = "tool"
-	liveFile    = "file"
-	// liveDecision is a line for what the run decided about a step: a
-	// gate's verdict, a skip, a failure or a loop going round again.
-	liveDecision = "decision"
-)
-
-// liveOf is the live line a log record stands for, as the page shows a
-// unit's thinking, messages, commands, tool calls and output.
-func liveOf(r logs.Record) (kind, text string, ok bool) {
-	switch r.Kind {
-	case logs.KindThought:
-		return liveThought, r.Text, true
-	case logs.KindMessage:
-		return liveMessage, r.Text, true
-	case logs.KindCall:
-		if r.Source == logs.SourceAgent {
-			return liveTool, "call: " + r.Text, true
-		}
-		return liveCommand, r.Text, true
-	case logs.KindResult:
-		if r.Source == logs.SourceAgent {
-			return liveTool, r.Text, true
-		}
-	case logs.KindOutput, logs.KindStderr:
-		return liveLog, r.Text, true
-	case logs.KindFile:
-		return liveFile, r.Text, true
-	}
-	return "", "", false
-}
 
 // timedLine is a live line and when it was written.
 type timedLine struct {
@@ -89,10 +52,10 @@ func add(lines []timedLine, l timedLine, chunk bool, most int) []timedLine {
 		i--
 	}
 	if chunk && i == len(lines) && i > 0 && lines[i-1].Kind == l.Kind && sameItem(lines[i-1].Item, l.Item) {
-		lines[i-1].Text = tail(lines[i-1].Text + l.Text)
+		lines[i-1].Text = live.Tail(lines[i-1].Text + l.Text)
 		return lines
 	}
-	l.Text = tail(l.Text)
+	l.Text = live.Tail(l.Text)
 	lines = slices.Insert(lines, i, l)
 	if len(lines) > most {
 		lines = slices.Delete(lines, 0, len(lines)-most)
@@ -211,7 +174,7 @@ func (ls *liveStep) runOf(rt runTimes) *runLines {
 		try := window{from: it.from, to: rt.win.to}
 		var begun *time.Time
 		for _, l := range ls.byItem[it.index] {
-			if l.Kind != liveDecision && try.holds(l.at) {
+			if l.Kind != live.Decision && try.holds(l.at) {
 				begun = &l.at
 				break
 			}
@@ -335,7 +298,7 @@ func (w *Web) line(ls *liveStep, step string, item *int, kind, text string, at t
 // w.mu must be held.
 func (w *Web) keepLine(ls *liveStep, step string, l timedLine) {
 	item, kind, text := l.Item, l.Kind, l.Text
-	chunk := kind == liveThought || kind == liveMessage
+	chunk := kind == live.Thought || kind == live.Message
 	ls.lines = add(ls.lines, l, chunk, keptLines)
 	if item != nil {
 		if ls.byItem == nil {
@@ -360,11 +323,11 @@ func (w *Web) keepTrail(step string, l timedLine, chunk bool) {
 	if chunk && i == len(w.trail) && i > 0 {
 		last := &w.trail[i-1]
 		if last.Step == step && last.Kind == l.Kind && sameItem(last.Item, l.Item) {
-			last.Text = tail(last.Text + l.Text)
+			last.Text = live.Tail(last.Text + l.Text)
 			return
 		}
 	}
-	l.Text = tail(l.Text)
+	l.Text = live.Tail(l.Text)
 	w.trail = slices.Insert(w.trail, i, trailLine{Step: step, liveLine: l.liveLine, at: l.at, output: l.output, recorded: l.recorded})
 	if len(w.trail) > trailLines {
 		w.trail = slices.Delete(w.trail, 0, len(w.trail)-trailLines)
@@ -373,13 +336,6 @@ func (w *Web) keepTrail(step string, l timedLine, chunk bool) {
 
 func sameItem(a, b *int) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
-}
-
-func tail(s string) string {
-	if len(s) <= recentText {
-		return s
-	}
-	return s[len(s)-recentText:]
 }
 
 // hearRecord takes a record the run's logs hold: it keeps it among the last
@@ -397,7 +353,7 @@ func (w *Web) hearRecord(rec logs.Record) {
 	if rec.Step == "" || rec.Kind == logs.KindOperator {
 		return
 	}
-	kind, text, ok := liveOf(rec)
+	kind, text, ok := live.Of(rec)
 	if !ok {
 		return
 	}
@@ -563,7 +519,7 @@ func (t *tailer) turnLinesOf(cur *opTurnView, sent map[int]string) {
 		}
 	}
 	for _, l := range lines {
-		text := tail(l.Text)
+		text := live.Tail(l.Text)
 		if had, ok := sent[l.N]; ok && had == l.Kind+"\x00"+text {
 			continue
 		}
@@ -879,7 +835,7 @@ func (t *tailer) emit(o *output, ls *liveStep, n int, next *command) {
 		at = next.at.Add(-time.Nanosecond)
 	}
 	for line := range strings.Lines(string(o.held[:n])) {
-		w.keepLine(ls, o.step, timedLine{at: at, liveLine: liveLine{Item: o.item, Kind: liveLog, Text: strings.TrimRight(line, "\r\n")}, output: true})
+		w.keepLine(ls, o.step, timedLine{at: at, liveLine: liveLine{Item: o.item, Kind: live.Log, Text: strings.TrimRight(line, "\r\n")}, output: true})
 	}
 	o.held = append(o.held[:0], o.held[n:]...)
 	o.sure = max(0, o.sure-n)

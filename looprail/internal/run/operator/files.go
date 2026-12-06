@@ -125,10 +125,80 @@ var hiddenSecret = regexp.MustCompile(`\[env\.([A-Za-z_][A-Za-z0-9_]*)\]`)
 // have used the value. A fix step's text is taken as written, with no
 // {{ }} references.
 func (p Proposal) referenced() Proposal {
-	ref := func(s string) string { return hiddenSecret.ReplaceAllString(s, "$${$1}") }
-	p.Brief, p.Script = ref(p.Brief), ref(p.Script)
-	p.Commands, p.Verify = hideAll(ref, p.Commands), hideAll(ref, p.Verify)
+	p.Brief, p.Script = plainReferenced(p.Brief), shellReferenced(p.Script)
+	p.Commands, p.Verify = hideAll(shellReferenced, p.Commands), hideAll(shellReferenced, p.Verify)
 	return p
+}
+
+func plainReferenced(s string) string { return hiddenSecret.ReplaceAllString(s, "$${$1}") }
+
+// shellReferenced is plainReferenced for sh text, except that an
+// [env.<NAME>] inside single quotes becomes '"${<NAME>}"', which closes the
+// quote, expands the variable in double quotes and reopens it. Text whose
+// quotes do not balance gets the plain rewrite. Quoted heredocs and $'…'
+// strings are not told apart, so they get the plain rewrite too.
+func shellReferenced(s string) string {
+	ms := hiddenSecret.FindAllStringSubmatchIndex(s, -1)
+	if len(ms) == 0 {
+		return s
+	}
+	quoted, ok := singleQuoted(s)
+	if !ok {
+		return plainReferenced(s)
+	}
+	var b strings.Builder
+	last := 0
+	for _, m := range ms {
+		b.WriteString(s[last:m[0]])
+		ref := "${" + s[m[2]:m[3]] + "}"
+		if quoted[m[0]] {
+			ref = `'"` + ref + `"'`
+		}
+		b.WriteString(ref)
+		last = m[1]
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// singleQuoted says, for each byte of the sh text s, whether it is inside
+// single quotes, and whether s closes every quote it opens.
+func singleQuoted(s string) ([]bool, bool) {
+	const (
+		bare = iota
+		single
+		double
+	)
+	quoted := make([]bool, len(s))
+	state := bare
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch state {
+		case single:
+			if c == '\'' {
+				state = bare
+			} else {
+				quoted[i] = true
+			}
+		case double:
+			switch {
+			case c == '\\' && i+1 < len(s) && strings.IndexByte("\"\\$`", s[i+1]) >= 0:
+				i++
+			case c == '"':
+				state = bare
+			}
+		default:
+			switch c {
+			case '\\':
+				i++
+			case '\'':
+				state = single
+			case '"':
+				state = double
+			}
+		}
+	}
+	return quoted, state == bare
 }
 
 // hideAll is lines with hide applied to each, nil for none.

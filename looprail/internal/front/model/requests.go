@@ -166,9 +166,10 @@ func (m *Run) closeAsked(c *Change) {
 
 // question opens a question, or revises the open one of its id. A step
 // asks one question at a time, so a new question of a step, or item,
-// replaces one of another id the step left open: a question answered with
-// no id is followed by no closed event. A question about no step replaces
-// none: several of the operator's may be open at once.
+// replaces one of another id the step left open: a step's own question,
+// not its agent's, answered with no id is followed by no closed event. A
+// question about no step replaces none: several of the operator's may be
+// open at once.
 func (m *Run) question(ev *events.Question, c *Change) {
 	if r := m.Request(ev.ID); r != nil && r.Kind == KindQuestion {
 		r.Ask, r.Choices, r.Failure = ev.Ask, ev.Choices, ev.Failure
@@ -204,7 +205,8 @@ func (r *Request) asked(ev *events.Question) {
 
 // settleQuestions closes each question of ev's step, or item, that the
 // step left the status it was asked in: it was answered, though by a
-// reply with no id, which gets no closed event.
+// reply with no id, which gets no closed event when it answers the step's
+// own question rather than its agent's.
 func (m *Run) settleQuestions(ev *events.Step, c *Change) {
 	m.drop(c, func(r *Request) bool {
 		return r.Kind == KindQuestion && r.Step == ev.Step && sameItem(r.Item, ev.Item) && r.at != ev.Status

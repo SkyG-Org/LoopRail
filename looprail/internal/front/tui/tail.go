@@ -10,7 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 )
 
 // Tail follows what the content reader reads into a viewport: the last
@@ -62,13 +62,13 @@ func TailStep(ctx context.Context, reader *content.Reader, log string, keep int)
 	}
 	var first []string
 	for _, rec := range last {
-		first = append(first, recordLines(rec)...)
+		first = append(first, live.Lines(rec)...)
 	}
 	lines := make(chan string)
 	go func() {
 		defer close(lines)
 		for rec := range more {
-			for _, l := range recordLines(rec) {
+			for _, l := range live.Lines(rec) {
 				select {
 				case lines <- l:
 				case <-ctx.Done():
@@ -118,11 +118,6 @@ func TailOutput(ctx context.Context, reader *content.Reader, rel string, keep in
 	return newTail(nil, lines, stop, keep)
 }
 
-// recordLines are the lines of a log record's text.
-func recordLines(rec logs.Record) []string {
-	return strings.Split(strings.TrimRight(rec.Text, "\n"), "\n")
-}
-
 // wait reads the next lines: one, and those ready after it.
 func (t *Tail) wait() tea.Cmd {
 	if t.done || t.more == nil {
@@ -151,10 +146,7 @@ func (t *Tail) wait() tea.Cmd {
 }
 
 func (t *Tail) add(lines []string) {
-	t.lines = append(t.lines, lines...)
-	if over := len(t.lines) - t.keep; t.keep > 0 && over > 0 {
-		t.lines = append([]string(nil), t.lines[over:]...)
-	}
+	t.lines = live.Last(append(t.lines, lines...), t.keep)
 	t.bottom = t.bottom || t.view.AtBottom()
 	t.view.SetContent(strings.Join(t.lines, "\n"))
 	if t.bottom {

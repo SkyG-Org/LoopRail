@@ -161,7 +161,11 @@ func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 	}
 	err := json.Unmarshal(line, &a)
 	hasValues := len(a.Values) > 0 && string(a.Values) != "null"
-	if err != nil || a.Answer == nil || a.Text == nil && a.Action == nil && !hasValues {
+	if err == nil && a.Answer != nil && string(a.Values) == "null" {
+		s.refuseReply(line, badInput("values", "values is null; give a value, or answer with text or action"))
+		return
+	}
+	if err != nil || a.Answer == nil || a.Text == nil && a.Action == nil && !hasValues && len(a.Files) == 0 {
 		s.refuseReply(line, badInput("", `an answer is {"answer":"<question id or step>","text":"..."}, {"answer":"<question id or step>","action":"<choice>"} or {"answer":"<question id or step>","values":<value>}`))
 		return
 	}
@@ -203,9 +207,9 @@ func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 // waiting has that id, the oldest question waiting for the step named key.
 // wasID says no question is taken and key is the id of one asked before.
 // An answer the question refuses takes nothing, and bad says why: an
-// action it does not offer, values for a question that is not an agent's,
-// or what its check finds wrong. An agent's question always takes decline,
-// which its check does not see.
+// action it does not offer, values or files for a question that is not an
+// agent's, or what its check finds wrong. An agent's question always takes
+// decline, which its check does not see.
 func (s *Std) take(key string, ans engine.Answer) (w *waiter, wasID bool, bad *events.Error) {
 	s.ask.mu.Lock()
 	defer s.ask.mu.Unlock()
@@ -229,8 +233,8 @@ func (s *Std) take(key string, ans engine.Answer) (w *waiter, wasID bool, bad *e
 		}
 		return nil, false, &e
 	}
-	if !w.agent && ans.Values != nil {
-		e := badInput("values", fmt.Sprintf("question %s takes no values; answer it with text or action", w.id))
+	if !w.agent && (ans.Values != nil || len(ans.Files) > 0) {
+		e := badInput("values", fmt.Sprintf("question %s takes no values or files; answer it with text or action", w.id))
 		return nil, false, &e
 	}
 	if w.check != nil && !declined {

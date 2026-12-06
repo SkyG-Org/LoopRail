@@ -1,61 +1,98 @@
 package term
 
 import (
-	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/live"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 )
-
-// recordText caps the text of a record's line.
-const recordText = 160
 
 // StepsOf are the run's own steps in the model, as the step list draws
 // them, in the order the events first named them. The steps of its
 // looprail steps' runs, whose names hold a slash, are left out, as the
 // run's record leaves them out.
-func StepsOf(run *model.Run) []engine.StepState {
-	var out []engine.StepState
+func StepsOf(run *model.Run) []*model.Step {
+	var out []*model.Step
 	for _, s := range run.Steps {
 		if !strings.Contains(s.Name, "/") {
-			out = append(out, stepState(s))
+			out = append(out, s)
 		}
 	}
 	return out
 }
 
-// stepState is the model's step as the step list draws it.
-func stepState(s *model.Step) engine.StepState {
-	st := engine.StepState{Name: s.Name, Kind: s.Kind, Status: s.Status, Loops: s.Loops, Accepted: s.Accepted != nil && *s.Accepted,
-		Outputs: s.Outputs, Error: s.Error, Outcome: s.Outcome, Retry: s.Retry, Feedback: s.Feedback,
-		Started: s.Started, Finished: s.Finished, Model: s.Model, Brief: s.Brief, Input: s.Input, Output: s.Output,
-		Waiting: s.Waiting}
-	for _, it := range s.Items {
-		st.Items = append(st.Items, engine.ItemState{Index: it.Index, Status: it.Status, Outputs: it.Outputs, Error: it.Error, Outcome: it.Outcome})
-	}
-	if t := s.Tokens; t != nil {
-		st.Tokens = &engine.Tokens{In: t.In, Out: t.Out, Context: t.Context}
-	}
-	return st
-}
-
-// Elapsed is how long a step ran, from start to end, or to now while it
-// runs, as the step list shows it: "-" before it started.
+// Elapsed says how long a step ran as 1h02m, 3m07s or 12s: until end, or
+// until now while it has not ended. It is "-" for a step that has not
+// started.
 func Elapsed(start, end *time.Time, now time.Time) string {
-	return engine.Elapsed(start, end, now)
+	if start == nil {
+		return "-"
+	}
+	to := now
+	if end != nil {
+		to = *end
+	}
+	d := max(to.Sub(*start), 0).Round(time.Second)
+	switch {
+	case d >= time.Hour:
+		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+	case d >= time.Minute:
+		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
+	}
+	return fmt.Sprintf("%ds", int(d.Seconds()))
 }
 
 // Changes is what the run's agents changed and read, as an event carries
-// it, on one line: "-" for nothing.
+// it, on one line: "+12 -3, 2 files edited, 4 files read", or "-" for
+// nothing.
 func Changes(c *events.Changes) string {
-	if c == nil {
-		return (*engine.Changes)(nil).String()
+	if c == nil || *c == (events.Changes{}) {
+		return "-"
 	}
-	return (&engine.Changes{Added: c.Added, Removed: c.Removed, FilesEdited: c.FilesEdited, FilesRead: c.FilesRead}).String()
+	edited := ""
+	if c.FilesEdited > 0 {
+		edited = count(c.FilesEdited, "file edited", "files edited") + ", "
+	}
+	return "+" + strconv.Itoa(c.Added) + " -" + strconv.Itoa(c.Removed) + ", " + edited + count(c.FilesRead, "file read", "files read")
+}
+
+func count(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+// tokensText is what agents spent as the table shows it: "120.4k in / 6.1k
+// out", with ", 45.2k context" while a turn runs, or "-" for none.
+func tokensText(t *events.Tokens) string {
+	if t == nil || *t == (events.Tokens{}) {
+		return "-"
+	}
+	var parts []string
+	if t.In > 0 || t.Out > 0 {
+		parts = append(parts, countTokens(t.In)+" in / "+countTokens(t.Out)+" out")
+	}
+	if t.Context > 0 {
+		parts = append(parts, countTokens(t.Context)+" context")
+	}
+	return strings.Join(parts, ", ")
+}
+
+// countTokens writes a token count short: 850, 12.3k, 1.24M.
+func countTokens(n int) string {
+	switch {
+	case n < 1000:
+		return strconv.Itoa(n)
+	case n < 1_000_000:
+		return strconv.FormatFloat(float64(n)/1000, 'f', 1, 64) + "k"
+	}
+	return strconv.FormatFloat(float64(n)/1_000_000, 'f', 2, 64) + "M"
 }
 
 // RecordLine is a log record on one line: its time, step, source and kind,
@@ -65,24 +102,14 @@ func RecordLine(r logs.Record) string {
 	if step == "" {
 		step = "-"
 	}
-	text, _, _ := strings.Cut(strings.TrimSpace(r.Text), "\n")
-	if runes := []rune(text); len(runes) > recordText {
-		text = string(runes[:recordText]) + "…"
-	}
-	return r.At.Local().Format(time.TimeOnly) + "  " + step + "  " + r.Source + " " + r.Kind + "  " + text
-}
-
-// ResponseLines are operatorLines of the operator's response as a question
-// event carries it. A nil response has no lines.
-func ResponseLines(r *events.OperatorResponse) []string {
-	return operatorLines(operatorResponse(r))
+	return r.At.Local().Format(time.TimeOnly) + "  " + step + "  " + r.Source + " " + r.Kind + "  " + live.Summary(r)
 }
 
 // ResponseLine is the operator's response on one line: what happened and
 // the answer it recommends, or that it found none, or that a person
 // stopped it.
 func ResponseLine(r *events.OperatorResponse) string {
-	if r.Verdict == engine.VerdictStopped {
+	if r.Verdict == events.VerdictStopped {
 		return "the operator was stopped before it answered"
 	}
 	var parts []string
@@ -90,27 +117,10 @@ func ResponseLine(r *events.OperatorResponse) string {
 		parts = append(parts, what)
 	}
 	switch {
-	case r.Verdict == engine.VerdictGiveUp:
+	case r.Verdict == events.VerdictGiveUp:
 		parts = append(parts, "it found no answer")
 	case r.Recommended != nil && r.Recommended.Choice != "":
 		parts = append(parts, "it recommends "+r.Recommended.Choice)
 	}
 	return strings.Join(parts, "; ")
-}
-
-// operatorResponse is r as the engine has it: the question event carries
-// the engine's response field for field, under the same names.
-func operatorResponse(r *events.OperatorResponse) *engine.OperatorResponse {
-	if r == nil {
-		return nil
-	}
-	b, err := json.Marshal(r)
-	if err != nil {
-		return nil
-	}
-	var out engine.OperatorResponse
-	if json.Unmarshal(b, &out) != nil {
-		return nil
-	}
-	return &out
 }

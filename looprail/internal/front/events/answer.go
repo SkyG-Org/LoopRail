@@ -27,9 +27,9 @@ func init() {
 		fields: map[string]Doc{
 			"answer": {Type: "string", What: "The question's id, or for older producers a step name when no waiting question has that id: a step named q2 is answered by name only while no q2 waits. Answer a for_each step's questions by id."},
 			"action": {Type: "string", What: "One of the question's choices, or for an agent's question decline, listed or not, which leaves the answer to the agent. Any other gets bad input with field action, and the question still waits."},
-			"text":   {Type: "string", What: "The answer as text, required without action and values; with action, a note beside the choice; for an agent's question, a text question's answer or a note beside values."},
-			"values": {Type: "any", What: "An agent's question's answer in its kind's shape: text a string, confirm a boolean, choice an option id, multi_choice a list of ids, form an object of the schema. Any other question gets bad input."},
-			"files":  {Type: "array of string", What: "The paths of files the answer gives an agent's question. Absent when none."},
+			"text":   {Type: "string", What: "The answer as text, required without action, values or files; with action, a note beside the choice; for an agent's question, a text question's answer or a note beside values."},
+			"values": {Type: "any", What: "An agent's question's answer in its kind's shape: text a string, confirm a boolean, choice an option id, multi_choice a list of ids, form an object of the schema. Null gets bad input: values is null."},
+			"files":  {Type: "array of string", What: "The paths of files the answer gives an agent's question. Absent when none. Any other question gets bad input with field values for values or files alike: it takes neither."},
 		},
 	})
 }

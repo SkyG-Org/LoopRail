@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
-	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 )
 
 // TestIsTerminalTellsATerminal checks IsTerminal on /dev/null, both ends of
@@ -39,14 +39,15 @@ func TestIsTerminalTellsATerminal(t *testing.T) {
 }
 
 func TestStepLabels(t *testing.T) {
+	accepted := true
 	for _, c := range []struct {
-		s    engine.StepState
+		s    *model.Step
 		want string
 	}{
-		{engine.StepState{Name: "code", Status: engine.Passed}, "code"},
-		{engine.StepState{Name: "review", Status: engine.Passed, Loops: 2, Accepted: true}, "review  loop 2  accepted"},
-		{engine.StepState{Name: "fix", Status: engine.Failed, Outcome: engine.Limited, Error: "usage limit"}, "fix  limited"},
-		{engine.StepState{Name: "file", Status: engine.Running, Items: []engine.ItemState{{Status: engine.Passed}, {Status: engine.Running}}}, "file  1/2 items"},
+		{&model.Step{Name: "code", Status: model.Passed}, "code"},
+		{&model.Step{Name: "review", Status: model.Passed, Loops: 2, Accepted: &accepted}, "review  loop 2  accepted"},
+		{&model.Step{Name: "fix", Status: model.Failed, Outcome: model.OutcomeLimited, Error: "usage limit"}, "fix  limited"},
+		{&model.Step{Name: "file", Status: model.Running, Items: []*model.Item{{Status: model.Passed}, {Status: model.Running}}}, "file  1/2 items"},
 	} {
 		if got := stepLabel(c.s); got != c.want {
 			t.Errorf("got  %q\nwant %q", got, c.want)
@@ -57,10 +58,10 @@ func TestStepLabels(t *testing.T) {
 func TestTableShowsElapsedModelBriefInputOutput(t *testing.T) {
 	start := time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
 	end := start.Add(3*time.Minute + 7*time.Second)
-	got := Table([]engine.StepState{
-		{Name: "code", Status: engine.Passed, Started: &start, Finished: &end, Model: "claude-agent-acp opus", Brief: "/w/briefs/code.md", Input: "brief code.md", Output: "branch=x", Tokens: &engine.Tokens{In: 120400, Out: 6100}},
-		{Name: "build", Status: engine.Running, Started: &start, Input: "make", Tokens: &engine.Tokens{Context: 38200}},
-		{Name: "ship", Status: engine.Pending},
+	got := Table([]*model.Step{
+		{Name: "code", Status: model.Passed, Started: &start, Finished: &end, Model: "claude-agent-acp opus", Brief: "/w/briefs/code.md", Input: "brief code.md", Output: "branch=x", Tokens: &events.Tokens{In: 120400, Out: 6100}},
+		{Name: "build", Status: model.Running, Started: &start, Input: "make", Tokens: &events.Tokens{Context: 38200}},
+		{Name: "ship", Status: model.Pending},
 	}, start.Add(12*time.Second))
 	for _, want := range []string{"ELAPSED", "TOKENS", "120.4k in / 6.1k out", "38.2k context", "3m07s", "claude-agent-acp opus", "file:///w/briefs/code.md", "brief code.md", "branch=x", "12s"} {
 		if !strings.Contains(got, want) {
@@ -77,17 +78,17 @@ func TestCutDropsTabsAndControlCharacters(t *testing.T) {
 }
 
 func TestAResponseThatFoundNoAnswerSaysWhatItLookedAt(t *testing.T) {
-	lines := operatorLines(&engine.OperatorResponse{Verdict: engine.VerdictGiveUp, WhatHappened: "exit 1",
+	lines := ResponseLines(&events.OperatorResponse{Verdict: events.VerdictGiveUp, WhatHappened: "exit 1",
 		LookedAt: []string{"the log", "the brief"}, RuledOut: []string{"the network"}, WouldHelp: []string{"the CI logs"}})
 	want := []string{"The operator found no answer.", "  What happened: exit 1", "  What it looked at: the log; the brief",
 		"  What it ruled out: the network", "  What would help: the CI logs"}
 	if !slices.Equal(lines, want) {
 		t.Errorf("lines:\n%s", strings.Join(lines, "\n"))
 	}
-	if operatorLines(nil) != nil {
+	if ResponseLines(nil) != nil {
 		t.Error("no response has lines")
 	}
-	if got := operatorLines(&engine.OperatorResponse{Verdict: engine.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}); !slices.Equal(got, []string{"The operator was stopped before it answered."}) {
+	if got := ResponseLines(&events.OperatorResponse{Verdict: events.VerdictStopped, WhatHappened: "A person stopped the operator before it answered."}); !slices.Equal(got, []string{"The operator was stopped before it answered."}) {
 		t.Errorf("a stopped investigation shows as %q", got)
 	}
 }
@@ -95,8 +96,8 @@ func TestAResponseThatFoundNoAnswerSaysWhatItLookedAt(t *testing.T) {
 // A fix step shows whole: its script as one, the verify commands it runs
 // after it, how to revert it and what the operator checked.
 func TestAFixStepShowsItsScriptVerifyRevertAndChecks(t *testing.T) {
-	lines := operatorLines(&engine.OperatorResponse{Verdict: engine.VerdictAnswer, WhatHappened: "The cache is stale.",
-		Fix: &engine.FixProposal{Number: 2, Kind: "shell", Description: "Clear the cache.", Commands: []string{"set -e\nrm -rf .cache"}, Script: true,
+	lines := ResponseLines(&events.OperatorResponse{Verdict: events.VerdictAnswer, WhatHappened: "The cache is stale.",
+		Fix: &events.FixProposal{Number: 2, Kind: "shell", Description: "Clear the cache.", Commands: []string{"set -e\nrm -rf .cache"}, Script: true,
 			Verify: []string{"test -d .cache"}, Reverts: "Nothing: it is rebuilt.", Checked: []string{".cache is untracked", "no step reads it"}}})
 	got := strings.Join(lines, "\n")
 	want := "  Fix step fix-2 (shell): Clear the cache.\n    one script, run as one command:\n    set -e\n    rm -rf .cache\n" +
