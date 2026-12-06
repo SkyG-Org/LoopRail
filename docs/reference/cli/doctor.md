@@ -11,7 +11,7 @@ looprail doctor [flags] [looprail]
 ## Details
 
 - Validates the looprail, applies any `--set`, then starts every harness and model it names at once and checks the model is offered. It runs no step, and exits 1 when a line fails.
-- With no looprail, checks the five built-in providers: claude-agent-acp, codex-acp, grok agent stdio, goose acp and pi-acp. A harness not installed is no failure; one that does not start is.
+- With no looprail, checks the built-in providers, such as claude-agent-acp, codex-acp, grok agent stdio and goose acp. A harness not installed is no failure; one that does not start is.
 - A line per check with its fix; `--verbose` adds raw errors and logs. Says if nix and nix-shell are on PATH, never failing. Fails on a ~/.looprail/config.toml that does not parse or is not private.
 - Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.
 - At a terminal, without `--json`, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate `--write`'s update, and checked once updated.

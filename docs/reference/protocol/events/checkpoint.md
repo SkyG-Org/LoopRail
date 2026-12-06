@@ -23,7 +23,7 @@ An event: looprail writes it to stdout.
 
 ```json
 {
-  "dir": "/work/.looprail/runs/change-ab12cd34",
+  "dir": "/work/.tmp/agents/looprail/runs/change-ab12cd34",
   "event": "checkpoint",
   "finished": [
     "branch"

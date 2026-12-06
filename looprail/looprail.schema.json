@@ -222,7 +222,7 @@
           "type": "string"
         },
         "provider": {
-          "description": "Who runs the model: a built-in ACP harness (`claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`), `pi` (`pi-acp`)) or a `[harnesses.<name>]` of the file. With `command`, any name is a label. See [Removed providers](#removed-providers).",
+          "description": "Who runs the model: a built-in ACP harness (such as `claude` (`claude-agent-acp`), `codex` (`codex-acp`), `grok` (`grok agent stdio`), `goose` (`goose acp`)) or a `[harnesses.<name>]` of the file. With `command`, any name is a label. See [Removed providers](#removed-providers).",
           "type": "string"
         }
       },

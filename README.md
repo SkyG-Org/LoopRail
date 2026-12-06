@@ -86,8 +86,8 @@ accept = "clean"
 | [Your first looprail](docs/guide/quickstart.md)       | Checking and running one small looprail, in a terminal and with `--std`                                               |
 | [Glossary](docs/guide/glossary.md)                    | Every term the docs use, defined once, with where the spec sets it out                                                |
 | [Worked examples](docs/guide/examples.md)             | The looprails in `docs/examples/`, what they print, and how they fail                                                 |
-| [Installing looprail](docs/guide/looprail-install.md) | Getting the binary, and wiring it into Claude Code, Codex, Grok, goose and pi                                         |
-| [Setting up agents](docs/guide/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, pi, goose and others                        |
+| [Installing looprail](docs/guide/looprail-install.md) | Getting the binary, and wiring it into Claude Code, Codex, Grok and goose                                             |
+| [Setting up agents](docs/guide/agent-setup.md)        | Installing, naming and checking each agent backend: claude, codex, grok, goose and others                            |
 | [Agent questions](docs/guide/agent-questions.md)      | The `ask_human` tool an agent step asks a person with, what it returns, and what its wait means for the run           |
 | [Running a looprail](docs/guide/running.md)           | The ways to run one, in a terminal, in a browser or from an agent, and leaving and confirming a run                   |
 | [Starting a run from the list](docs/guide/list.md)    | `looprail list` at a terminal: the table of looprails, the run form in a row, and the overrides of one run            |

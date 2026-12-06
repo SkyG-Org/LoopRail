@@ -282,7 +282,7 @@ looprail-dev check tidy --staged
 **The Nix build.**
 
 - **What.** `nix-build` builds the packages `nix_build` names in `nix/dev/go-packages.toml`: `looprail`, `looprail-release` and `looprail-site`.
-- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/`, `site/`, `docs/`, `assets/` and `README.md`, what the flake and the packages' filesets read.
+- **When.** It runs when a file under `nix_build_sources` there changes, deletions included: `flake.nix`, `flake.lock`, `nix/`, `looprail/` and `site/`, what the flake and the packages' filesets read.
 - **Compared to.** `--staged` compares what is staged to HEAD. Without it, as at pre-push, checks compare to the merge-base with origin/main plus local and untracked changes, falling back to HEAD.
 - **Staged.** The build uses a path flake of the export, with HEAD's commit timestamp as `lastModified` and the revision `dirty`.
 - **Standalone.** The check refuses an untracked file under those sources, because a Git-flake build would leave them out. Stage the inputs you have reviewed. Checks never stage for you.

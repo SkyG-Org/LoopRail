@@ -246,6 +246,10 @@ type Harness struct {
 // row may name, besides a harness of the file.
 var ACPProviders = harness.Providers()
 
+// OfferedProviders are the ACPProviders the docs and the load errors name.
+// pi still loads, but they no longer offer it.
+var OfferedProviders = slices.DeleteFunc(slices.Clone(ACPProviders), func(p string) bool { return p == "pi" })
+
 // RemovedProviders are the backends looprail used to call itself, which
 // spec 1.0.0 no longer runs: a row that names one fails unless the file has a
 // harness of that name or the row sets command.

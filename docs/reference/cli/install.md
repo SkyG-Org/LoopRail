@@ -10,7 +10,7 @@ looprail install [flags]
 
 ## Details
 
-- Registers looprail mcp for Claude Code, Codex, Grok, goose and pi, in the project or, with `--global`, in your home.
+- Registers looprail mcp for Claude Code, Codex, Grok and goose, in the project or, with `--global`, in your home.
 - For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.
 - Each file carries a looprail-install marker with its checksum, or for JSON an entry in ~/.looprail/install/manifest.json. A marked file this build no longer writes is removed.
 - `--check` writes nothing: it lists the files that differ and exits 1 when the install is outdated. Every other command says so on stderr, once a day, at a terminal.

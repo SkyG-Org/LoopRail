@@ -14,7 +14,7 @@ func init() {
 		order: 35, name: "proceed", direction: DirEvent,
 		summary: "Before any step, when a continued run's checkpoint no longer matches the looprail, a brief or the inputs, and --force was not passed.",
 		details: []string{"Nothing runs until the continue reply comes: true continues anyway, false ends the run as a refused continue."},
-		example: Proceed{Event: "proceed", Dir: "/work/.looprail/runs/change-ab12cd34", Why: "the looprail file changed since the checkpoint"},
+		example: Proceed{Event: "proceed", Dir: "/work/.tmp/agents/looprail/runs/change-ab12cd34", Why: "the looprail file changed since the checkpoint"},
 		fields: map[string]Doc{
 			"event": {Type: "string", What: "Always proceed."},
 			"dir":   {Type: "string", What: "The run folder."},

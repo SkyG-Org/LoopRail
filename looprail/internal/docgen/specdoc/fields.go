@@ -431,7 +431,7 @@ var fields = map[string]field{
 		Schema: map[string]any{"minItems": 1},
 	},
 	"llm.provider": {
-		Desc: "Who runs the model: a built-in ACP harness (" + harnessList() + ") or a `[harnesses.<name>]` of the file. With `command`, any name is a label. See [Removed providers](#removed-providers).",
+		Desc: "Who runs the model: a built-in ACP harness (such as " + harnessList() + ") or a `[harnesses.<name>]` of the file. With `command`, any name is a label. See [Removed providers](#removed-providers).",
 	},
 	"llm.model": {Desc: "The model, as the harness names it. A claude-agent-acp row takes an alias it offers (`default`, `opus`, `fable`, `sonnet` or `haiku`) or a versioned id of the family " + codeList(harness.ClaudeFamilies, "or") + ", such as `claude-opus-5-5`, which pins it. See [LLM rows](#llm-rows)."},
 	"llm.command": {
@@ -630,9 +630,14 @@ func reservedEnvText() string {
 	return codeList(append(slices.Clone(spec.ReservedEnv), spec.ReservedEnvPrefix+"*"), "and")
 }
 
+// harnessList names the built-in harnesses the docs offer, each with its
+// command.
 func harnessList() string {
 	var out []string
 	for _, r := range harness.Recipes() {
+		if !slices.Contains(spec.OfferedProviders, r.Provider) {
+			continue
+		}
 		out = append(out, fmt.Sprintf("`%s` (`%s`)", r.Provider, strings.Join(r.Command, " ")))
 	}
 	return strings.Join(out, ", ")

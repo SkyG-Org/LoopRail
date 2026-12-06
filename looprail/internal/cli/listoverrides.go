@@ -198,7 +198,7 @@ func (o *overrides) rows(f *runForm, tab int) []ovRow {
 			hint: "Update a looprail of an older spec major, and the looprails it runs, without asking, then start. --migrate"})
 		v := o.dir
 		if v == "" {
-			v = ".looprail/runs/<run id>"
+			v = ".tmp/agents/looprail/runs/<run id>, or under LOOPRAIL_RUN_DIR"
 		}
 		out = append(out, ovRow{kind: ovText, id: "dir", label: "run folder", value: v, source: "built in", edited: o.dir != "", hint: "Where the run's events and checkpoint go. --dir <path>"})
 	}

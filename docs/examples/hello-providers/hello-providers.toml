@@ -55,22 +55,10 @@ outputs = {
   reason = { description = "Why.", schema = { type = "string" } }
 }
 
-[[step.pi]]
-kind = "shell"
-description = "Checks pi."
-run = ["sh {{ inputs.dir }}/hello.sh pi 3"]
-outputs = {
-  status = {
-    description = "passed, failed or skipped.",
-    schema = { enum = ["passed", "failed", "skipped"] }
-  },
-  reason = { description = "Why.", schema = { type = "string" } }
-}
-
 [[step.goose]]
 kind = "shell"
 description = "Checks goose."
-run = ["sh {{ inputs.dir }}/hello.sh goose 4"]
+run = ["sh {{ inputs.dir }}/hello.sh goose 3"]
 outputs = {
   status = {
     description = "passed, failed or skipped.",
@@ -82,7 +70,7 @@ outputs = {
 [[step.cmd]]
 kind = "shell"
 description = "Checks Command Code's own harness, cmd acp."
-run = ["sh {{ inputs.dir }}/hello.sh cmd 5"]
+run = ["sh {{ inputs.dir }}/hello.sh cmd 4"]
 outputs = {
   status = {
     description = "passed, failed or skipped.",
@@ -94,7 +82,7 @@ outputs = {
 [[step.report]]
 kind = "shell"
 description = "Prints each backend's status and reason, and fails when any backend failed."
-needs = ["claude", "codex", "grok", "pi", "goose", "cmd"]
+needs = ["claude", "codex", "grok", "goose", "cmd"]
 run = [
-  "sh {{ inputs.dir }}/report.sh claude {{ steps.claude.outputs.status }} {{ steps.claude.outputs.reason }} codex {{ steps.codex.outputs.status }} {{ steps.codex.outputs.reason }} grok {{ steps.grok.outputs.status }} {{ steps.grok.outputs.reason }} pi {{ steps.pi.outputs.status }} {{ steps.pi.outputs.reason }} goose {{ steps.goose.outputs.status }} {{ steps.goose.outputs.reason }} cmd {{ steps.cmd.outputs.status }} {{ steps.cmd.outputs.reason }}"
+  "sh {{ inputs.dir }}/report.sh claude {{ steps.claude.outputs.status }} {{ steps.claude.outputs.reason }} codex {{ steps.codex.outputs.status }} {{ steps.codex.outputs.reason }} grok {{ steps.grok.outputs.status }} {{ steps.grok.outputs.reason }} goose {{ steps.goose.outputs.status }} {{ steps.goose.outputs.reason }} cmd {{ steps.cmd.outputs.status }} {{ steps.cmd.outputs.reason }}"
 ]
