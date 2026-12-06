@@ -33,6 +33,21 @@ interface LooprailOperatorView {
   ask?: boolean;
   reflecting?: boolean;
   stop?: boolean;
+  // status is its latest status update, and statuses the earlier ones,
+  // oldest first.
+  status?: LooprailOperatorStatus;
+  statuses?: LooprailOperatorStatus[];
+}
+
+// LooprailOperatorStatus is a status update the operator posted: eta says
+// when the work ends, no earlier than from and no later than to, both
+// times, and what that rests on; with none the estimate is unknown.
+interface LooprailOperatorStatus {
+  headline: string;
+  detail?: string;
+  worries?: string[];
+  eta?: { from: string; to: string; basis?: string };
+  confidence?: string;
 }
 
 // LooprailRunView is the run view, run(). Before the first run event it is

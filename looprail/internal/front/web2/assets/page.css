@@ -94,6 +94,17 @@ body[data-end="interrupted"] .top::before { background: repeating-linear-gradien
 .skind { line-height: 0 }
 .ssub { margin-top: .1rem; font-size: .88rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .ssub.note { color: var(--st-asking); font-weight: 600; white-space: normal }
+/* The operator's latest status update, under what runs now. */
+.opstat { margin-top: .4rem; padding: .35rem 0 0 .6rem; border-left: 2px solid var(--line); font-size: .88rem; line-height: 1.4 }
+.opstat .ophead { overflow-wrap: anywhere }
+.opby { display: inline-block; margin-right: .2rem; font: 700 .64rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); vertical-align: 1px }
+.opdetail, .opworries, .opstat .opeta { margin-top: .2rem }
+.opdetail { color: var(--muted) }
+.opworries { margin-bottom: 0; padding-left: 1.2rem; color: var(--st-asking) }
+.opworries li { overflow-wrap: anywhere }
+.opearlier { margin-top: .2rem; color: var(--muted) }
+.opearlier ol { margin: .2rem 0 0; padding-left: 1.2rem }
+.opearlier li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .seta { flex: 0 1 24rem; min-width: 0; text-align: right; font-size: .88rem }
 .seta p { margin: 0 }
 .eta1 { font-size: 1rem; font-weight: 650 }
