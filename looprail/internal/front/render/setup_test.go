@@ -69,6 +69,20 @@ func TestSetupListsTheNamedAgents(t *testing.T) {
 	)
 }
 
+// A looprail that defines no named agent says so in its Setup view, in
+// place of the list.
+func TestSetupOfALooprailWithNoNamedAgent(t *testing.T) {
+	page, err := HTML(loadFixture(t, "docs.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup := setupOf(t, string(page))
+	wantAll(t, "docs's Setup", setup, `<p class="empty">Defines no named agent.</p>`)
+	if strings.Contains(setup, "data-agent=") {
+		t.Error("docs's Setup lists a named agent")
+	}
+}
+
 // A --set @<name> pins show on the agent's card, the pinned row marked,
 // and an env value it sets never shows.
 func TestSetupShowsWhatSetPins(t *testing.T) {
