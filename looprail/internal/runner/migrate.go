@@ -74,19 +74,26 @@ func planMigration(data []byte, src spec.Source, parsed *spec.File) *migrate.Res
 		}
 	}
 	if parsed != nil {
+		seen := map[string]int{}
 		for _, s := range parsed.Steps {
 			if s.Kind != spec.KindLooprail {
 				continue
 			}
-			child, err := migrate.Plan(filepath.Join(".", s.Looprail), migrate.Options{Base: "."})
+			path := s.Looprail
+			if !filepath.IsAbs(path) {
+				path = filepath.Join(".", path)
+			}
+			by := []migrate.RunBy{{File: "-", Step: s.Name}}
+			child, err := migrate.Plan(path, migrate.Options{Base: "."})
 			if err != nil {
+				addPlanned(res, seen, migrate.File{Path: path, Status: migrate.Failed, Error: err.Error(), RunBy: by})
 				continue
 			}
 			for _, f := range child.Files {
 				if len(f.RunBy) == 0 {
-					f.RunBy = []migrate.RunBy{{File: "-", Step: s.Name}}
+					f.RunBy = by
 				}
-				res.Files = append(res.Files, f)
+				addPlanned(res, seen, f)
 			}
 		}
 	}
@@ -94,6 +101,27 @@ func planMigration(data []byte, src spec.Source, parsed *spec.File) *migrate.Res
 		return nil
 	}
 	return res
+}
+
+// addPlanned adds f to the plan res, or, when a step before already runs
+// the same file, which seen holds by its absolute path, adds the steps that
+// run f to that file's.
+func addPlanned(res *migrate.Result, seen map[string]int, f migrate.File) {
+	abs, err := filepath.Abs(f.Path)
+	if err != nil {
+		abs = f.Path
+	}
+	i, ok := seen[abs]
+	if !ok {
+		seen[abs] = len(res.Files)
+		res.Files = append(res.Files, f)
+		return
+	}
+	for _, by := range f.RunBy {
+		if !slices.Contains(res.Files[i].RunBy, by) {
+			res.Files[i].RunBy = append(res.Files[i].RunBy, by)
+		}
+	}
 }
 
 // planStdin plans the looprail on stdin, in memory, when it declares an
@@ -124,17 +152,14 @@ func olderMajor(version string) bool {
 }
 
 // MigrateEvent is the offer to update the files of the plan res, as opts
-// started the run: each file the migrators rewrite, with the step that runs
-// it, its counts, its diff, what git knows of it, the copy it would get and
-// whether it can be written, and each place left by hand with its guide's
-// step.
+// started the run: the oldest spec version among the files the migrators
+// rewrite, and each such file, with the step that runs it, its counts, its
+// diff and each place left by hand with its guide's step. It runs nothing
+// and touches no file: noteWrites adds what writing each file meets.
 func MigrateEvent(res *migrate.Result, opts Options) events.Migrate {
 	ev := events.Migrate{Event: "migrate", File: opts.Path, To: res.To}
 	if FromStdin(opts.Path) {
 		ev.File = "-"
-	}
-	if len(res.Files) > 0 {
-		ev.From = res.Files[0].From
 	}
 	steps := map[string]string{}
 	for _, f := range res.Files {
@@ -145,17 +170,13 @@ func MigrateEvent(res *migrate.Result, opts Options) events.Migrate {
 		if !rewrites(f) {
 			continue
 		}
+		if ev.From == "" || olderVersion(f.From, ev.From) {
+			ev.From = f.From
+		}
 		mf := events.MigrateFile{Path: f.Path, Version: f.From, Step: steps[f.Path],
 			Automatic: len(f.Changes), ByHand: len(f.ByHand)}
 		if f.After != f.Before {
 			mf.Diff = f.Diff
-		}
-		if f.Path != "-" {
-			mf.Tracked, mf.Dirty = gitState(f.Path)
-			if !mf.Tracked {
-				mf.Backup = f.Path + "." + f.From + ".bak"
-			}
-			mf.Writable = writable(f.Path) == nil
 		}
 		texts := guideSteps(f.From, res.To)
 		for _, c := range f.ByHand {
@@ -164,6 +185,37 @@ func MigrateEvent(res *migrate.Result, opts Options) events.Migrate {
 		ev.Files = append(ev.Files, mf)
 	}
 	return ev
+}
+
+// olderVersion says the spec version a is lower than b. A version that does
+// not parse is older than none, and every one that parses is older than it.
+func olderVersion(a, b string) bool {
+	v, err := spec.ParseVersion(a)
+	if err != nil {
+		return false
+	}
+	w, err := spec.ParseVersion(b)
+	return err != nil || v.Compare(w) < 0
+}
+
+// noteWrites adds to each file of ev, but the looprail on stdin, what
+// writing it meets: whether git tracks it and it has changes not yet
+// committed, the copy it would get and whether it can be written. It runs
+// git and makes a file beside each, so only an offer that can write calls
+// it.
+func noteWrites(ev *events.Migrate) {
+	for i := range ev.Files {
+		f := &ev.Files[i]
+		if f.Path == "-" {
+			continue
+		}
+		tracked, dirty := gitState(f.Path)
+		f.Tracked, f.Dirty = new(tracked), new(dirty)
+		if !tracked {
+			f.Backup = f.Path + "." + f.Version + ".bak"
+		}
+		f.Writable = new(writable(f.Path) == nil)
+	}
 }
 
 // guideSteps is the text of each step of the guides from one version to
@@ -224,6 +276,7 @@ func offerMigration(ctx context.Context, opts Options, res *migrate.Result, fron
 		wrote()
 		return true, 0
 	case opts.Migrate == MigrateAsk && asks && !opts.Unattended:
+		noteWrites(&ev)
 		err := m.Migrate(ctx, ev, func(events.MigrateChoice) []events.Error {
 			if err := writePlan(res); err != nil {
 				return []events.Error{{Event: "error", Error: events.Refused, Field: "migrate", Message: err.Error()}}
@@ -271,7 +324,7 @@ func older(ev events.Migrate) string {
 		name = "the looprail on stdin"
 	}
 	if len(ev.Files) > 0 && ev.Files[0].Step == "" {
-		return fmt.Sprintf("%s declares spec %s, and this looprail reads %s", name, ev.From, ev.To)
+		return fmt.Sprintf("%s declares spec %s, and this looprail reads %s", name, ev.Files[0].Version, ev.To)
 	}
 	return fmt.Sprintf("%s runs a looprail of an older spec major, and this looprail reads %s", name, ev.To)
 }

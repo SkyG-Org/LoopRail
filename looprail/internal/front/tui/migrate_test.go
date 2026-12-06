@@ -32,7 +32,7 @@ func TestTheOfferIsAScreenOfItsOwnUntilTheDesignComes(t *testing.T) {
 		t.Fatalf("the box has the keys %v, the focus is on %q", d.a.boxed, d.a.st.Focus)
 	}
 	screen := d.screen()
-	for _, want := range []string{"Update the looprail before it runs", "ship.toml is spec 0.10.0; this looprail reads 1.x.",
+	for _, want := range []string{"Update the looprail before it runs", "ship.toml loads files as old as spec 0.10.0; this looprail reads 1.x.",
 		"ship.toml    14 automatic, 0 by hand  the looprail", "review.toml  6 automatic, 0 by hand  run by step code/review",
 		"tracked by git, with uncommitted changes · backed up to review.toml.bak first", "review.toml cannot be written",
 		"[u] update the files and start the run", "[d] show the diff", "[c] cancel", "u update the files and start the run"} {
@@ -187,7 +187,7 @@ func TestAnOfferWithNoFilesMovesToNoDiff(t *testing.T) {
 // line of the offer and in its file's line, instead of being cut.
 func TestALongPathInTheOfferWraps(t *testing.T) {
 	long := "looprails/a/rather/deeply/nested/folder/of/the/repository/ship.toml"
-	m := &events.Migrate{File: long, From: "0.10.0", To: "1.0.0", Files: []events.MigrateFile{{Path: long, Automatic: 3, Writable: true}}}
+	m := &events.Migrate{File: long, From: "0.10.0", To: "1.0.0", Files: []events.MigrateFile{{Path: long, Automatic: 3, Writable: new(true)}}}
 	body := offerBody(m, 40)
 	var lines []string
 	for _, l := range body[:len(body)-1] { // the last line is the choices
@@ -199,7 +199,7 @@ func TestALongPathInTheOfferWraps(t *testing.T) {
 	}
 	// Where a line breaks drops its space, so the lines are read without any.
 	joined := strings.ReplaceAll(strings.Join(lines, ""), " ", "")
-	for _, want := range []string{long + "isspec0.10.0", long + "3automatic"} {
+	for _, want := range []string{long + "loadsfilesasoldasspec0.10.0", long + "3automatic"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the offer shows no whole %q:\n%s", want, strings.Join(lines, "\n"))
 		}

@@ -3,15 +3,21 @@ package runner
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
+	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
 const oldParent = `[metadata]
@@ -161,7 +167,7 @@ func TestMigrateAskUpdatesAndRuns(t *testing.T) {
 	}
 	ev := front.migrate
 	if ev.File != "parent.toml" || ev.From != "0.10.0" || ev.To != spec.Version || len(ev.Files) != 2 ||
-		ev.Files[1].Path != "child.toml" || ev.Files[1].Step != "child" || ev.Files[0].Automatic != 1 || !ev.Files[0].Writable || ev.Files[0].Diff == "" {
+		ev.Files[1].Path != "child.toml" || ev.Files[1].Step != "child" || ev.Files[0].Automatic != 1 || ev.Files[0].Writable == nil || !*ev.Files[0].Writable || ev.Files[0].Diff == "" {
 		t.Errorf("event %+v", ev)
 	}
 	fileIs(t, "parent.toml", strings.Replace(oldParent, "0.10.0", spec.Version, 1))
@@ -188,15 +194,226 @@ func TestMigrateAskWithAStepByHandStops(t *testing.T) {
 	fileIs(t, "child.toml", strings.Replace(oldOllama, "0.10.0", spec.Version, 1))
 }
 
+// runOldTel runs as runOld does, in ctx, and gives the run's telemetry and
+// how it ended.
+func runOldTel(ctx context.Context, t *testing.T, opts Options, front Front) (int, string, *runTelemetry, string) {
+	t.Helper()
+	opts.Path = cmp.Or(opts.Path, "parent.toml")
+	opts.Dir = filepath.Join(t.TempDir(), "run")
+	opts.Inputs = "{}"
+	var stderr strings.Builder
+	tel := newRunTelemetry(opts.Via)
+	code := runFile(ctx, opts, strings.NewReader(oldParent), front, &stderr, &stderr, nil, tel)
+	return code, stderr.String(), tel, endOf(ctx, tel.report, code)
+}
+
+// invalidFile says tel holds an invalid_file error.
+func invalidFile(tel *runTelemetry) bool {
+	return slices.ContainsFunc(tel.errors, func(e telemetry.ErrorEvent) bool { return e.Class == telemetry.ClassInvalidFile })
+}
+
+// A cancelled offer ends the run cancelled, changes no file, and records
+// no invalid_file error.
 func TestMigrateCancelChangesNothing(t *testing.T) {
 	oldFiles(t, oldChild)
 	front := &askingFront{}
-	code, stderr, _ := runOld(t, Options{Migrate: MigrateAsk}, front)
+	code, stderr, tel, end := runOldTel(t.Context(), t, Options{Migrate: MigrateAsk}, front)
 	if code != CancelledExit || front.migrate == nil {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
+	if end != rundir.EndCancelled || invalidFile(tel) {
+		t.Errorf("the run ended %q, with errors %+v", end, tel.errors)
+	}
 	fileIs(t, "parent.toml", oldParent)
 	fileIs(t, "child.toml", oldChild)
+}
+
+// interruptFront is a front end interrupted while it offers the update.
+type interruptFront struct {
+	plainFront
+	cancel context.CancelFunc
+}
+
+func (i *interruptFront) Migrate(ctx context.Context, _ events.Migrate, _ func(events.MigrateChoice) []events.Error) error {
+	i.cancel()
+	return ctx.Err()
+}
+
+// An interrupt while the offer waits says nothing of the file, so it
+// records no invalid_file error.
+func TestMigrateInterruptedRecordsNoInvalidFile(t *testing.T) {
+	oldFiles(t, oldChild)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	code, stderr, tel, _ := runOldTel(ctx, t, Options{Migrate: MigrateAsk}, &interruptFront{cancel: cancel})
+	if code != 2 || invalidFile(tel) {
+		t.Errorf("exit %d, errors %+v, stderr:\n%s", code, tel.errors, stderr)
+	}
+	fileIs(t, "parent.toml", oldParent)
+}
+
+// An offer that fails, as nobody was asked or the update could not be
+// written, records an invalid_file error.
+func TestMigrateFailedOfferRecordsInvalidFile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		opts       Options
+		unwritable bool
+	}{
+		"nobody asked":  {Options{}, false},
+		"write refused": {Options{Migrate: MigrateAsk}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := oldFiles(t, oldChild)
+			if tc.unwritable {
+				if err := os.Chmod(filepath.Join(dir, "child.toml"), 0o444); err != nil {
+					t.Fatal(err)
+				}
+				if f, err := os.OpenFile("child.toml", os.O_WRONLY, 0); err == nil {
+					f.Close()
+					t.Skip("the files can be written all the same, as root")
+				}
+			}
+			front := &askingFront{update: true}
+			code, stderr, tel, _ := runOldTel(t.Context(), t, tc.opts, front)
+			if code != 2 || !invalidFile(tel) {
+				t.Errorf("exit %d, errors %+v, stderr:\n%s", code, tel.errors, stderr)
+			}
+			if tc.unwritable && front.migrate == nil {
+				t.Error("the update was not offered")
+			}
+			fileIs(t, "parent.toml", oldParent)
+		})
+	}
+}
+
+// When the top looprail is current and only a looprail it runs is older,
+// the offer's from_version is the older one's.
+func TestMigrateFromIsTheOldestFileToUpdate(t *testing.T) {
+	oldFiles(t, oldChild)
+	current := strings.Replace(oldParent, "0.10.0", spec.Version, 1)
+	if err := os.WriteFile("parent.toml", []byte(current), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	front := &askingFront{}
+	runOld(t, Options{Migrate: MigrateAsk}, front)
+	ev := front.migrate
+	if ev == nil || ev.From != "0.10.0" || ev.To != spec.Version || len(ev.Files) != 1 || ev.Files[0].Path != "child.toml" {
+		t.Errorf("event %+v", ev)
+	}
+}
+
+// fakeGit puts first on PATH a git that writes each call to a file and
+// fails, and returns that file.
+func fakeGit(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	log := filepath.Join(bin, "calls")
+	script := "#!/bin/sh\necho \"$@\" >> '" + log + "'\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return log
+}
+
+// An offer that cannot write runs no git, makes no file beside the
+// looprails, and says nothing of git or of writing the files.
+func TestMigrateRefusedOfferTouchesNothing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		opts  Options
+		front Front
+		asks  bool
+	}{
+		"never":       {Options{}, &askingFront{}, false},
+		"no migrater": {Options{Migrate: MigrateAsk}, &olderFront{}, false},
+		"asked":       {Options{Migrate: MigrateAsk}, &askingFront{}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := oldFiles(t, oldChild)
+			log := fakeGit(t)
+			runOld(t, tc.opts, tc.front)
+			_, err := os.Stat(log)
+			if ran := err == nil; ran != tc.asks {
+				t.Errorf("git ran %v, want %v", ran, tc.asks)
+			}
+			if tmp, _ := filepath.Glob(filepath.Join(dir, ".*.tmp")); len(tmp) > 0 {
+				t.Errorf("left %v", tmp)
+			}
+			if tc.asks {
+				return
+			}
+			var ev *events.Migrate
+			switch f := tc.front.(type) {
+			case *askingFront:
+				ev = f.older
+			case *olderFront:
+				ev = f.older
+			}
+			if ev == nil || len(ev.Files) != 2 {
+				t.Fatalf("no error of an older spec: %+v", ev)
+			}
+			data, err := json.Marshal(ev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, field := range []string{`"tracked"`, `"dirty"`, `"writable"`, `"backup"`} {
+				if strings.Contains(string(data), field) {
+					t.Errorf("the event holds %s: %s", field, data)
+				}
+			}
+		})
+	}
+}
+
+// olderFront is a front end that cannot offer the update, and shows why
+// the run did not start.
+type olderFront struct {
+	plainFront
+	older *events.Migrate
+}
+
+func (o *olderFront) OlderSpec(_ string, ev events.Migrate) { o.older = &ev }
+
+// For a looprail on stdin, a looprail step's child keeps an absolute path,
+// is listed once however many steps run it, and stays in the plan as
+// failed when it cannot be planned.
+func TestPlanMigrationOfStdin(t *testing.T) {
+	dir := oldFiles(t, oldChild)
+	abs := filepath.Join(dir, "child.toml")
+	step := func(name, path string) string {
+		return "\n[[step." + name + "]]\nkind = \"looprail\"\ndescription = \"Runs a child.\"\nlooprail = " + strconv.Quote(path) + "\n"
+	}
+	for name, tc := range map[string]struct {
+		steps string
+		want  func(t *testing.T, files []migrate.File)
+	}{
+		"an absolute path": {step("a", abs), func(t *testing.T, files []migrate.File) {
+			if len(files) != 2 || files[1].Path != abs {
+				t.Errorf("files %+v, want the child at %s", files, abs)
+			}
+		}},
+		"two steps": {step("a", "child.toml") + step("b", "./child.toml"), func(t *testing.T, files []migrate.File) {
+			want := []migrate.RunBy{{File: "-", Step: "a"}, {File: "-", Step: "b"}}
+			if len(files) != 2 || !slices.Equal(files[1].RunBy, want) {
+				t.Errorf("files %+v, want the child once, run by %v", files, want)
+			}
+		}},
+		"a missing child": {step("a", "missing.toml"), func(t *testing.T, files []migrate.File) {
+			if len(files) != 2 || files[1].Path != "missing.toml" || files[1].Status != migrate.Failed || files[1].Error == "" ||
+				!slices.Equal(files[1].RunBy, []migrate.RunBy{{File: "-", Step: "a"}}) {
+				t.Errorf("files %+v, want the missing child failed", files)
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := []byte(strings.SplitN(oldParent, "\n[[step.child]]", 2)[0] + tc.steps)
+			res := planMigration(data, spec.Source{}, nil)
+			if res == nil {
+				t.Fatal("no plan")
+			}
+			tc.want(t, res.Files)
+		})
+	}
 }
 
 // With nobody to ask, nothing is written, and stderr says what would be,
