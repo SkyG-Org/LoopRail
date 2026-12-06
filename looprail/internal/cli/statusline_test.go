@@ -291,3 +291,47 @@ func TestHookBadInput(t *testing.T) {
 		t.Error("the hook made a run folder")
 	}
 }
+
+// updateRun is ticketRun whose operator posted a status update with an
+// estimate from at, or none when at is nil.
+func updateRun(at *time.Time) rundir.State {
+	st := ticketRun()
+	u := &engine.StatusUpdate{Posted: *ago(time.Minute), Headline: "The review runs; the code passed", Confidence: "medium"}
+	if at != nil {
+		u.ETA = &engine.ETA{From: at.Add(12 * time.Minute), To: at.Add(20 * time.Minute), Basis: "2 steps left"}
+	}
+	st.Operator = &rundir.OperatorState{State: rundir.OperatorRunning, Status: u}
+	return st
+}
+
+// The hook and looprail status show the operator's latest status update,
+// with its estimate and confidence, marked as its own, and unknown with no
+// estimate; a run whose operator posted none shows nothing of it.
+func TestStatusShowsTheOperatorsUpdate(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	writeLiveRun(t, project, "single-ticket-1", updateRun(&lineNow), true)
+	got := hookFor(t, map[string]any{"tool_name": "mcp__looprail__get_looprail_status", "tool_input": map[string]any{"run_id": "single-ticket-1"}, "cwd": project}, home)
+	want := "operator's update: The review runs; the code passed; about 12 to 20 min more (medium confidence)\n"
+	if !strings.Contains(got, "tok\n"+want) {
+		t.Errorf("the hook's message lacks %q:\n%s", want, got)
+	}
+
+	now := time.Now()
+	for id, c := range map[string]struct {
+		st   rundir.State
+		want string
+	}{
+		"with-eta":    {updateRun(&now), "\n" + want},
+		"without-eta": {updateRun(nil), "\noperator's update: The review runs; the code passed; unknown\n"},
+		"no-update":   {ticketRun(), ""},
+	} {
+		writeLiveRun(t, project, id, c.st, false)
+		var out, errOut strings.Builder
+		if code := Run(t.Context(), []string{"status", "--project", project, id}, nil, &out, &errOut); code != 0 {
+			t.Fatalf("%s: exit %d: %s", id, code, errOut.String())
+		}
+		if c.want == "" && strings.Contains(out.String(), "operator's update") || !strings.Contains(out.String(), c.want) {
+			t.Errorf("%s: status lacks %q:\n%s", id, c.want, out.String())
+		}
+	}
+}

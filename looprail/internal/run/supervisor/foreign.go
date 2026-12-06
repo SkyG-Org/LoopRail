@@ -293,7 +293,7 @@ func (r *run) fromRecord(lk look) {
 	r.title, r.titleBy = st.ShownTitle()
 	r.operator = nil
 	if op := st.Operator; op != nil {
-		r.operator = &Operator{State: op.State, Error: op.Error, Title: op.Title, Note: op.Note}
+		r.operator = &Operator{State: op.State, Error: op.Error, Title: op.Title, Note: op.Note, Status: op.Status}
 	}
 	r.steps = nil
 	for _, s := range st.Steps {

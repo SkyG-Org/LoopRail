@@ -11,6 +11,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -81,6 +83,9 @@ func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	}
 	var b bytes.Buffer
 	rundir.Format(&b, st)
+	if u, ok := recordedUpdate(st); ok {
+		fmt.Fprintf(&b, "\n%s\n", updateLine(u, time.Now()))
+	}
 	rundir.Waiting(&b, found, waiting)
 	stdout.Write(b.Bytes())
 	return 0
@@ -154,4 +159,29 @@ func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout, 
 	}
 	stdout.Write(append(b, '\n'))
 	return 0
+}
+
+// updateLine is the operator's status update u in one line, marked as its
+// own: its headline, then its estimate in words from now with its
+// confidence, or unknown.
+func updateLine(u events.Operator, now time.Time) string {
+	words := model.ETAWords(u, now)
+	if u.ETA != nil && u.Confidence != "" {
+		words += " (" + u.Confidence + " confidence)"
+	}
+	return "operator's update: " + u.Headline + "; " + words
+}
+
+// recordedUpdate is the operator's latest status update in the record st,
+// as the status event carries it, and false when it posted none.
+func recordedUpdate(st rundir.State) (events.Operator, bool) {
+	if st.Operator == nil || st.Operator.Status == nil {
+		return events.Operator{}, false
+	}
+	u := st.Operator.Status
+	ev := events.Operator{Kind: engine.OperatorStatus, Headline: u.Headline, Detail: u.Detail, Worries: u.Worries, Confidence: u.Confidence}
+	if u.ETA != nil {
+		ev.ETA = &events.ETA{From: u.ETA.From, To: u.ETA.To, Basis: u.ETA.Basis}
+	}
+	return ev, true
 }

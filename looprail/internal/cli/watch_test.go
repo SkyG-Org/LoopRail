@@ -423,6 +423,7 @@ func operatorRun(t *testing.T) (string, *eventRun) {
 	run.step("test", engine.Running)
 	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorStarted})
 	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorNote, Step: "build", Text: "Built in 3s; no warnings."})
+	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorStatus, Text: "The test fails on a fixture", Headline: "The test fails on a fixture", Confidence: "low"})
 	q := events.Question{Event: "question", ID: "q1", Step: "test", Ask: "Step test failed: exit 1. Continue, or stop?",
 		Choices: engine.FailureChoices, Failure: &events.Failure{Error: "exit 1"}}
 	run.emit(q)
@@ -446,6 +447,7 @@ func TestWatchShowsTheOperatorsNotesAndResponse(t *testing.T) {
 		build, rest, ok := strings.Cut(last, "  build")
 		return ok && strings.Contains(build, "STATUS") &&
 			strings.Contains(rest, "\n       operator: Built in 3s; no warnings.\n") &&
+			strings.Contains(rest, "\n  operator's update: The test fails on a fixture; unknown\n") &&
 			strings.Contains(rest, "  test: Step test failed: exit 1. Continue, or stop?\n    The operator's response:\n"+
 				"      What happened: The test could not open testdata/x.\n      Recommended answer: retry\n")
 	})
@@ -459,17 +461,26 @@ func TestWatchPrintsALineForANoteAndAResponse(t *testing.T) {
 	waitfor.WaitFor(t, "the note and the response", func() bool {
 		out := w.out.String()
 		return strings.Contains(out, "  build  operator: Built in 3s; no warnings.\n") &&
+			strings.Contains(out, "  run  operator's update: The test fails on a fixture; unknown\n") &&
 			strings.Contains(out, "  test  operator: The test could not open testdata/x.; it recommends retry\n")
 	})
 	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorNote, Step: "build", Text: "Built in 3s; no warnings."})
 	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorNote, Text: "The run goes on."})
 	run.emit(events.Operator{Event: "operator", Kind: engine.OperatorTitle, Text: "Fix flaky trail test"})
+	now := time.Now()
+	update := events.Operator{Event: "operator", Kind: engine.OperatorStatus, Text: "Retrying", Headline: "Retrying", Confidence: "medium",
+		ETA: &events.ETA{From: now.Add(12 * time.Minute), To: now.Add(20 * time.Minute)}}
+	run.emit(update)
+	run.emit(update)
+	waitfor.WaitFor(t, "the new update", func() bool {
+		return strings.Contains(w.out.String(), "  run  operator's update: Retrying; about 12 to 20 min more (medium confidence)\n")
+	})
 	waitfor.WaitFor(t, "the run's note", func() bool { return strings.Contains(w.out.String(), "  run  operator: The run goes on.\n") })
 	waitfor.WaitFor(t, "the run's title", func() bool { return strings.Contains(w.out.String(), "  run  title: Fix flaky trail test\n") })
 	run.done(1, rundir.EndFailed)
 	w.exit(t)
 	out := w.out.String()
-	for _, line := range []string{"build  operator:", "test  operator:", "run  title:"} {
+	for _, line := range []string{"build  operator:", "test  operator:", "run  title:", "operator's update: The test fails", "operator's update: Retrying"} {
 		if n := strings.Count(out, line); n != 1 {
 			t.Errorf("%q printed %d times, want once:\n%s", line, n, out)
 		}

@@ -269,3 +269,24 @@ func TestTheOperatorsCommandQuestionSaysRunEditedTakesTheCommand(t *testing.T) {
 		t.Errorf("terminal %s", got)
 	}
 }
+
+// The operator's latest status update carries its estimate in words, and
+// unknown with no estimate.
+func TestStatusCarriesTheOperatorsStatusUpdate(t *testing.T) {
+	now := time.Now()
+	st := operatorStatus()
+	st.Operator.Status = &engine.StatusUpdate{Posted: now, Headline: "Fixing the fixture", Confidence: "medium",
+		ETA: &engine.ETA{From: now.Add(12 * time.Minute), To: now.Add(20 * time.Minute), Basis: "2 steps left"}}
+	op := runOutput(st, view{}, now).Operator
+	if u := op.Status; u == nil || u.Headline != "Fixing the fixture" || u.Estimate != "about 12 to 20 min more" || u.Confidence != "medium" || u.ETA.Basis != "2 steps left" {
+		t.Errorf("status update %+v", op.Status)
+	}
+	st.Operator.Status = &engine.StatusUpdate{Posted: now, Headline: "Unsure", Confidence: "low"}
+	if u := runOutput(st, view{}, now).Operator.Status; u.Estimate != "unknown" || u.ETA != nil {
+		t.Errorf("an update with no estimate %+v", u)
+	}
+	st.Operator.Status = nil
+	if runOutput(st, view{}, now).Operator.Status != nil {
+		t.Error("a run with no update shows one")
+	}
+}
