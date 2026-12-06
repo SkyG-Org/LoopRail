@@ -232,24 +232,7 @@ func (tc *toolCall) commands() []string {
 	if tc.kind != acp.ToolKindExecute {
 		return nil
 	}
-	cmd := ""
-	if in, ok := tc.rawInput.(map[string]any); ok {
-		switch v := in["command"].(type) {
-		case string:
-			cmd = v
-		case []any:
-			parts := make([]string, 0, len(v))
-			for _, p := range v {
-				if s, ok := p.(string); ok {
-					parts = append(parts, s)
-				}
-			}
-			cmd = strings.Join(parts, " ")
-		}
-	}
-	if cmd = strings.TrimSpace(cmd); cmd == "" {
-		cmd = strings.TrimSpace(strings.Trim(tc.title, "`"))
-	}
+	cmd := commandText(tc.rawInput, tc.title, true)
 	if cmd == "" {
 		return nil
 	}

@@ -41,6 +41,7 @@ var keys = []keyInfo{
 	{"question.agent", GroupNeedsInput, true},
 	{"question.revised", GroupNeedsInput, false},
 	{"question.operator-queue", GroupNeedsInput, false},
+	{"question.operator-command", GroupNeedsInput, true},
 	{"migrate", GroupNeedsInput, false},
 	{"confirm", GroupNeedsInput, false},
 	{"inputs", GroupNeedsInput, false},

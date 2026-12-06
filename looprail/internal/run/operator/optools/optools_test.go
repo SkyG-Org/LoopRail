@@ -25,19 +25,22 @@ func TestNamesAreTheTicketsTools(t *testing.T) {
 	want := []string{
 		"run.status", "run.events", "run.question", "run.capacity", "run.inputs", "run.outputs", "run.file", "run.brief",
 		"log.read", "log.search", "log.summary", "log.fix",
-		"repo.list", "repo.read", "repo.git_status", "repo.git_log", "repo.git_diff",
+		"fs.glob", "fs.grep", "fs.tree", "fs.stat", "fs.read",
+		"os.processes", "os.resources", "os.which", "os.env_names",
+		"git.status", "git.log", "git.diff", "git.show", "git.blame", "git.grep", "git.ls_files", "git.branches", "git.worktrees", "git.state",
 		"session.transcript", "notes.read", "notes.write", "notes.title", "script.write", "script.run", "script.list",
 		"propose.answer", "propose.value", "propose.fix_step", "propose.loop_change", "request_access", "give_up", "respond",
+		"operator.request_command", "operator.command_result",
 	}
 	if got := Names(true); !slices.Equal(got, want) {
 		t.Errorf("Names(true) = %v\nwant %v", got, want)
 	}
-	noGit := slices.DeleteFunc(slices.Clone(want), func(n string) bool { return strings.HasPrefix(n, "repo.git_") })
+	noGit := slices.DeleteFunc(slices.Clone(want), func(n string) bool { return strings.HasPrefix(n, "git.") })
 	if got := Names(false); !slices.Equal(got, noGit) {
 		t.Errorf("Names(false) = %v\nwant %v", got, noGit)
 	}
-	if got := Name("repo.git_status"); got != "repo_git_status" {
-		t.Errorf("Name(repo.git_status) = %q", got)
+	if got := Name("git.ls_files"); got != "git_ls_files" {
+		t.Errorf("Name(git.ls_files) = %q", got)
 	}
 }
 
@@ -215,67 +218,6 @@ func TestLogTools(t *testing.T) {
 		if !strings.Contains(l.Text, " agent ") {
 			t.Fatalf("session.transcript holds %q", l.Text)
 		}
-	}
-}
-
-func TestRepoTools(t *testing.T) {
-	f := newFixture(t)
-	c := connect(t, f.runDir)
-
-	var list listOut
-	c.call("repo.list", nil, &list)
-	var names []string
-	for _, e := range list.Entries {
-		names = append(names, e.Name)
-	}
-	if want := []string{".looprail/", "briefs/", "escape", "inside", fixtureFile, "src/"}; !slices.Equal(names, want) {
-		t.Errorf("repo.list = %v, want %v", names, want)
-	}
-
-	var read readOut
-	c.call("repo.read", map[string]any{"path": "src/main.go", "from": 3, "to": 3}, &read)
-	if len(read.Lines.Lines) != 1 || read.Lines.Lines[0] != (Line{N: 3, Text: "func main() {}"}) {
-		t.Errorf("repo.read = %+v", read)
-	}
-	c.call("repo.read", map[string]any{"path": "inside"}, &read)
-	if read.Total != 3 {
-		t.Errorf("repo.read of a symlink inside = %+v", read)
-	}
-	for _, p := range []string{"../secret.txt", "src/../../secret.txt", "escape", f.outside} {
-		if msg := c.fails("repo.read", map[string]any{"path": p}); strings.Contains(msg, "outside") {
-			t.Errorf("repo.read %s read the file outside: %s", p, msg)
-		}
-	}
-	c.fails("repo.list", map[string]any{"path": ".."})
-	c.fails("repo.read", map[string]any{"path": "src/main.go", "from": 1, "to": 501})
-}
-
-func TestGitTools(t *testing.T) {
-	f := newFixture(t)
-	gitInit(t, f.project)
-	writeFile(t, filepath.Join(f.project, "src", "main.go"), "package main\n\nfunc main() { panic(1) }\n")
-	c := connect(t, f.runDir)
-
-	var lines Lines
-	c.call("repo.git_status", nil, &lines)
-	text := joinText(lines)
-	if !strings.Contains(text, " M src/main.go") {
-		t.Errorf("repo.git_status:\n%s", text)
-	}
-	c.call("repo.git_log", nil, &lines)
-	if len(lines.Lines) != 1 || !strings.HasSuffix(lines.Lines[0].Text, "\tfirst") {
-		t.Errorf("repo.git_log = %+v", lines)
-	}
-	c.call("repo.git_diff", map[string]any{"path": "src"}, &lines)
-	if text := joinText(lines); !strings.Contains(text, "+func main() { panic(1) }") {
-		t.Errorf("repo.git_diff:\n%s", text)
-	}
-	c.call("repo.git_diff", map[string]any{"from": "HEAD", "to": "main"}, &lines)
-	if lines.Total != 0 {
-		t.Errorf("repo.git_diff HEAD main = %+v", lines)
-	}
-	for _, rev := range []string{"--output=/tmp/x", "HEAD --stat", "a..b", "nope"} {
-		c.fails("repo.git_diff", map[string]any{"from": rev})
 	}
 }
 
@@ -591,9 +533,13 @@ func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {
 		{"run.outputs", map[string]any{"step": "code"}}, {"run.file", nil}, {"run.brief", map[string]any{"step": "code"}},
 		{"log.read", map[string]any{"step": "code"}}, {"log.search", map[string]any{"pattern": "line"}},
 		{"log.summary", map[string]any{"step": "code"}}, {"log.fix", map[string]any{"n": 1}},
-		{"repo.list", map[string]any{"path": "src"}}, {"repo.read", map[string]any{"path": "src/main.go"}},
-		{"repo.read", map[string]any{"path": "escape"}},
-		{"repo.git_status", nil}, {"repo.git_log", nil}, {"repo.git_diff", nil},
+		{"fs.tree", map[string]any{"path": "src"}}, {"fs.read", map[string]any{"path": "src/main.go"}},
+		{"fs.read", map[string]any{"path": "escape"}}, {"fs.glob", map[string]any{"pattern": "**/*.go"}},
+		{"fs.grep", map[string]any{"pattern": "main"}}, {"fs.stat", map[string]any{"path": "escape"}},
+		{"os.processes", nil}, {"os.resources", nil}, {"os.which", map[string]any{"name": "git"}}, {"os.env_names", nil},
+		{"git.status", nil}, {"git.log", nil}, {"git.diff", nil}, {"git.show", map[string]any{"rev": "HEAD"}},
+		{"git.blame", map[string]any{"path": "src/main.go"}}, {"git.grep", map[string]any{"pattern": "main"}},
+		{"git.ls_files", nil}, {"git.branches", nil}, {"git.worktrees", nil}, {"git.state", nil},
 		{"session.transcript", map[string]any{"step": "code"}},
 		{"notes.write", map[string]any{"step": "code", "text": "x"}}, {"notes.read", nil},
 		{"notes.title", map[string]any{"title": "x"}},
@@ -611,9 +557,11 @@ func TestToolsChangeNothingOutsideTheOperatorFolder(t *testing.T) {
 			name string
 			args any
 		}{
-			{"repo.list", map[string]any{"worktree": wt}}, {"repo.read", map[string]any{"worktree": wt, "path": "src/main.go"}},
-			{"repo.git_status", map[string]any{"worktree": wt}}, {"repo.git_log", map[string]any{"worktree": wt}},
-			{"repo.git_diff", map[string]any{"worktree": wt}}, {"repo.git_diff", map[string]any{"worktree": wt, "from": "main", "to": "HEAD"}},
+			{"fs.tree", map[string]any{"worktree": wt}}, {"fs.read", map[string]any{"worktree": wt, "path": "src/main.go"}},
+			{"fs.grep", map[string]any{"worktree": wt, "pattern": "main"}},
+			{"git.status", map[string]any{"worktree": wt}}, {"git.log", map[string]any{"worktree": wt}},
+			{"git.diff", map[string]any{"worktree": wt}}, {"git.diff", map[string]any{"worktree": wt, "from": "main", "to": "HEAD"}},
+			{"git.state", map[string]any{"worktree": wt}},
 		}...)
 	}
 	for _, call := range calls {
@@ -690,11 +638,25 @@ var toolCalls = map[string]struct {
 	"log.search":          {defaults: []map[string]any{{"pattern": "noise"}}, most: []map[string]any{{"pattern": "noise", "max": 200}}, reads: true},
 	"log.summary":         {defaults: []map[string]any{{"step": "code"}}, reads: true},
 	"log.fix":             {defaults: []map[string]any{{"n": 1}}, most: []map[string]any{{"n": 1, "max": 500}}, reads: true},
-	"repo.list":           {defaults: []map[string]any{nil, {"path": manyDir}}, most: []map[string]any{{"path": manyDir, "limit": 200}}, reads: true},
-	"repo.read":           {defaults: []map[string]any{{"path": bigFile}}, most: []map[string]any{{"path": bigFile, "to": 500}}, reads: true},
-	"repo.git_status":     {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 500}}, reads: true},
-	"repo.git_log":        {defaults: []map[string]any{nil}, most: []map[string]any{{"n": 200}}, reads: true},
-	"repo.git_diff":       {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 500}}, reads: true},
+	"fs.glob":             {defaults: []map[string]any{{"pattern": "**"}}, most: []map[string]any{{"pattern": "**", "max": 200}}, reads: true},
+	"fs.grep":             {defaults: []map[string]any{{"pattern": "b"}}, most: []map[string]any{{"pattern": "b", "max": 200, "context": 10}}, reads: true},
+	"fs.tree":             {defaults: []map[string]any{nil, {"path": manyDir}}, most: []map[string]any{{"path": manyDir, "max": 200}, {"depth": 20, "max": 200}}, reads: true},
+	"fs.stat":             {defaults: []map[string]any{{"path": bigFile}}, reads: true},
+	"fs.read":             {defaults: []map[string]any{{"path": bigFile}}, most: []map[string]any{{"path": bigFile, "to": 500}, {"path": bigFile, "tail": 500}}, reads: true},
+	"os.processes":        {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 200}}, reads: true},
+	"os.resources":        {defaults: []map[string]any{nil}, reads: true},
+	"os.which":            {defaults: []map[string]any{{"name": "git"}}, reads: true},
+	"os.env_names":        {defaults: []map[string]any{nil}, reads: true},
+	"git.status":          {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 500}}, reads: true},
+	"git.log":             {defaults: []map[string]any{nil}, most: []map[string]any{{"n": 200, "stat": true, "max": 500}}, reads: true},
+	"git.diff":            {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 500}}, reads: true},
+	"git.show":            {defaults: []map[string]any{{"rev": "HEAD"}, {"rev": "HEAD", "path": bigFile}}, most: []map[string]any{{"rev": "HEAD", "max": 500}}, reads: true},
+	"git.blame":           {defaults: []map[string]any{{"path": bigFile}}, most: []map[string]any{{"path": bigFile, "to": 500}}, reads: true},
+	"git.grep":            {defaults: []map[string]any{{"pattern": "b"}}, most: []map[string]any{{"pattern": "b", "max": 200}}, reads: true},
+	"git.ls_files":        {defaults: []map[string]any{nil}, most: []map[string]any{{"others": true, "max": 500}}, reads: true},
+	"git.branches":        {defaults: []map[string]any{nil}, most: []map[string]any{{"remote": true, "max": 200}}, reads: true},
+	"git.worktrees":       {defaults: []map[string]any{nil}, most: []map[string]any{{"max": 200}}, reads: true},
+	"git.state":           {defaults: []map[string]any{nil}, reads: true},
 	"session.transcript":  {defaults: []map[string]any{{"step": noisyStep}}, most: []map[string]any{{"step": noisyStep, "max": 500}}, reads: true},
 	"notes.read":          {defaults: []map[string]any{nil}, most: []map[string]any{{"limit": 200}}, reads: true},
 	"notes.write":         {defaults: []map[string]any{{"text": "x"}}},
@@ -784,7 +746,7 @@ func TestAListStopsAtThePageCapAndSaysHowToGetTheRest(t *testing.T) {
 		{"inputs", "run.inputs", map[string]any{}, true},
 		{"status", "run.status", map[string]any{}, false},
 		{"notes", "notes.read", map[string]any{}, false},
-		{"files", "repo.list", map[string]any{"path": manyDir}, false},
+		{"files", "fs.tree", map[string]any{"path": manyDir}, false},
 	} {
 		t.Run(tc.test, func(t *testing.T) {
 			t.Parallel()
@@ -991,38 +953,38 @@ func TestGitToolsReadAListedWorktree(t *testing.T) {
 	c := connect(t, f.runDir)
 
 	var out gitOut
-	c.call("repo.git_status", nil, &out)
+	c.call("git.status", nil, &out)
 	if text := joinText(out.Lines); strings.Contains(text, "src/main.go") || !strings.HasPrefix(text, "## main") || out.Worktree != "" {
-		t.Errorf("repo.git_status of the working folder %q:\n%s", out.Worktree, text)
+		t.Errorf("git.status of the working folder %q:\n%s", out.Worktree, text)
 	}
-	c.call("repo.git_status", map[string]any{"worktree": ".worktrees/t"}, &out)
+	c.call("git.status", map[string]any{"worktree": ".worktrees/t"}, &out)
 	if text := joinText(out.Lines); !strings.Contains(text, " M src/main.go") || !strings.HasPrefix(text, "## t") || out.Worktree != ".worktrees/t" {
-		t.Errorf("repo.git_status of .worktrees/t %q:\n%s", out.Worktree, text)
+		t.Errorf("git.status of .worktrees/t %q:\n%s", out.Worktree, text)
 	}
-	c.call("repo.git_diff", map[string]any{"worktree": ".worktrees/t"}, &out)
+	c.call("git.diff", map[string]any{"worktree": ".worktrees/t"}, &out)
 	if text := joinText(out.Lines); !strings.Contains(text, "+func main() { panic(2) }") {
-		t.Errorf("repo.git_diff of .worktrees/t:\n%s", text)
+		t.Errorf("git.diff of .worktrees/t:\n%s", text)
 	}
-	c.call("repo.git_diff", nil, &out)
+	c.call("git.diff", nil, &out)
 	if out.Total != 0 {
-		t.Errorf("repo.git_diff of the working folder: %+v", out)
+		t.Errorf("git.diff of the working folder: %+v", out)
 	}
 
-	c.call("repo.git_log", map[string]any{"worktree": "../wt"}, &out)
+	c.call("git.log", map[string]any{"worktree": "../wt"}, &out)
 	if len(out.Lines.Lines) != 2 || !strings.HasSuffix(out.Lines.Lines[0].Text, "\tin wt") || out.Worktree == "" || !strings.HasSuffix(out.Worktree, "wt") {
-		t.Errorf("repo.git_log of ../wt = %+v", out)
+		t.Errorf("git.log of ../wt = %+v", out)
 	}
-	c.call("repo.git_status", map[string]any{"worktree": outside}, &out)
+	c.call("git.status", map[string]any{"worktree": outside}, &out)
 	if text := joinText(out.Lines); !strings.HasPrefix(text, "## wt") {
-		t.Errorf("repo.git_status of %s:\n%s", outside, text)
+		t.Errorf("git.status of %s:\n%s", outside, text)
 	}
-	c.call("repo.git_log", nil, &out)
+	c.call("git.log", nil, &out)
 	if len(out.Lines.Lines) != 1 {
-		t.Errorf("repo.git_log of the working folder = %+v", out)
+		t.Errorf("git.log of the working folder = %+v", out)
 	}
 }
 
-func TestRepoToolsReadAWorktreeOutsideTheWorkingFolder(t *testing.T) {
+func TestFsToolsReadAWorktreeOutsideTheWorkingFolder(t *testing.T) {
 	f := newFixture(t)
 	outside := worktrees(t, f)
 	if err := os.Symlink(f.outside, filepath.Join(outside, "escape")); err != nil {
@@ -1030,30 +992,26 @@ func TestRepoToolsReadAWorktreeOutsideTheWorkingFolder(t *testing.T) {
 	}
 	c := connect(t, f.runDir)
 	for _, name := range []string{"../wt", outside} {
-		var list listOut
-		c.call("repo.list", map[string]any{"worktree": name}, &list)
+		var tree treeOut
+		c.call("fs.tree", map[string]any{"worktree": name, "depth": 1}, &tree)
 		var names []string
-		for _, e := range list.Entries {
+		for _, e := range tree.Entries {
 			names = append(names, e.Name)
 		}
-		if want := []string{".git", "escape", fixtureFile, "src/", "wt.txt"}; !slices.Equal(names, want) || list.Worktree == "" {
-			t.Errorf("repo.list of %s = %v in %q, want %v", name, names, list.Worktree, want)
+		if want := []string{".git", "escape", fixtureFile, "src/", "wt.txt"}; !slices.Equal(names, want) || tree.Worktree == "" {
+			t.Errorf("fs.tree of %s = %v in %q, want %v", name, names, tree.Worktree, want)
 		}
-		var read readOut
-		c.call("repo.read", map[string]any{"worktree": name, "path": "wt.txt"}, &read)
-		if len(read.Lines.Lines) != 1 || read.Lines.Lines[0].Text != "made in wt" {
-			t.Errorf("repo.read of %s/wt.txt = %+v", name, read)
-		}
-		for _, p := range []string{"../x", "../project/src/main.go", "escape", f.outside, filepath.Join(outside, "wt.txt")} {
-			if msg := c.fails("repo.read", map[string]any{"worktree": name, "path": p}); strings.Contains(msg, "outside\n") {
-				t.Errorf("repo.read %s in %s read the file outside: %s", p, name, msg)
+		for p, want := range map[string]string{"wt.txt": "made in wt", "escape": "outside", f.outside: "outside", "../project/src/main.go": "package main"} {
+			var read readOut
+			c.call("fs.read", map[string]any{"worktree": name, "path": p, "to": 1}, &read)
+			if len(read.Lines.Lines) != 1 || read.Lines.Lines[0].Text != want {
+				t.Errorf("fs.read of %s in %s = %+v, want %q", p, name, read, want)
 			}
 		}
-		c.fails("repo.list", map[string]any{"worktree": name, "path": ".."})
 	}
 }
 
-func TestAWorktreeGitDoesNotListIsRefused(t *testing.T) {
+func TestAWorktreeIsAGitWorkTree(t *testing.T) {
 	f := newFixture(t)
 	worktrees(t, f)
 	base := filepath.Dir(f.project)
@@ -1071,19 +1029,35 @@ func TestAWorktreeGitDoesNotListIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "is no worktree of the working folder's repository; its worktrees are ., .worktrees/t, " + filepath.Join(real, "wt")
+	want := "is no git work tree; the working folder's worktrees are ., .worktrees/t, " + filepath.Join(real, "wt")
 	c := connect(t, f.runDir)
-	for _, name := range []string{"src", "..", f.runDir, ".looprail/runs/loop-1", "parent", "../gone", gone, "nope"} {
-		for _, tool := range []string{"repo.list", "repo.git_status"} {
+	for _, name := range []string{"..", "parent", "../gone", gone, "nope"} {
+		for _, tool := range []string{"fs.tree", "git.status"} {
 			if msg := c.fails(tool, map[string]any{"worktree": name}); !strings.HasSuffix(msg, want) {
 				t.Errorf("%s in %s: %s", tool, name, msg)
 			}
 		}
 	}
+	for _, name := range []string{"src", f.runDir, ".looprail/runs/loop-1"} {
+		var out gitOut
+		c.call("git.status", map[string]any{"worktree": name}, &out)
+		if !strings.HasPrefix(joinText(out.Lines), "## main") {
+			t.Errorf("git.status in %s = %+v", name, out)
+		}
+	}
 
 	f = newFixture(t)
+	other := filepath.Join(t.TempDir(), "other")
+	writeFile(t, filepath.Join(other, fixtureFile), fixtureLoop)
+	writeFile(t, filepath.Join(other, "src", "main.go"), "package other\n")
+	gitInit(t, other)
 	c = connect(t, f.runDir)
-	if msg := c.fails("repo.list", map[string]any{"worktree": ".worktrees/t"}); !strings.Contains(msg, "no git repository") {
+	if msg := c.fails("fs.tree", map[string]any{"worktree": ".worktrees/t"}); !strings.HasSuffix(msg, `".worktrees/t" is no git work tree`) {
 		t.Errorf("a worktree with no git repository: %s", msg)
+	}
+	var read readOut
+	c.call("fs.read", map[string]any{"worktree": other, "path": "src/main.go"}, &read)
+	if read.Total != 1 || read.Worktree != other {
+		t.Errorf("fs.read in a git work tree that is no worktree of the working folder = %+v", read)
 	}
 }

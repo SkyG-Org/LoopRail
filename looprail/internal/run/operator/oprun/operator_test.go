@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -167,8 +168,9 @@ func TestALimitedStepsPromptGivesTheResetTime(t *testing.T) {
 }
 
 // TestARetrysFailureIsInvestigatedAgain asks about one failure twice, then
-// about the failure of a person's retry of the same loop, and counts the
-// investigations queued.
+// about the failure of a person's retry of the same loop, then twice about
+// it with the fix step that failed for it, and counts the investigations
+// queued.
 func TestARetrysFailureIsInvestigatedAgain(t *testing.T) {
 	o := blank(Config{})
 	gone, cancel := context.WithCancel(context.Background())
@@ -193,6 +195,42 @@ func TestARetrysFailureIsInvestigatedAgain(t *testing.T) {
 	o.Investigate(gone, q)
 	if n := queued(); n != 2 {
 		t.Errorf("%d investigations after the retry failed, want 2", n)
+	}
+	fixed := engine.Question{Step: "ci", Failure: &engine.Failure{Error: "exit 1", FixFailed: &engine.FailedFix{Number: 1, Step: "fix-1", Error: "exit 2", Tried: 1}}}
+	o.Investigate(gone, fixed)
+	o.Investigate(gone, fixed)
+	if n := queued(); n != 3 {
+		t.Errorf("%d investigations after a fix step failed, want 3", n)
+	}
+	if p := o.lanes[laneInvestigations].queue[2].prompt; !strings.Contains(p, "Fix step 1, which you proposed for this failure, ran as fix-1 and failed: exit 2") ||
+		!strings.Contains(p, "the last fix step you may propose") {
+		t.Errorf("the prompt after a fix step failed:\n%s", p)
+	}
+}
+
+func TestTheInvestigationPromptSaysWhatAFailedFixStepLeaves(t *testing.T) {
+	q := engine.Question{Step: "ci", Ask: "ci failed", Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "exit 1"}}
+	if p := investigationPrompt(q, 1000); strings.Contains(p, "Fix step") || !strings.Contains(p, "a shell step\nwith exact commands, else an agent step") {
+		t.Errorf("the first prompt:\n%s", p)
+	}
+	q.Failure.FixFailed = &engine.FailedFix{Number: 2, Step: "fix-2", Error: "exit 3", Log: "/runs/x/logs/0001/fix-2~1", Tried: 2}
+	p := investigationPrompt(q, 1000)
+	if !strings.Contains(p, "Its log folder: /runs/x/logs/0001/fix-2~1") || !strings.Contains(p, "already ran its last fix step: propose none") {
+		t.Errorf("the prompt after the last fix step:\n%s", p)
+	}
+	q.Failure.FixFailed = &engine.FailedFix{Number: 1, Error: "the run already has a step named fix-1", Tried: 1}
+	if p := investigationPrompt(q, 1000); !strings.Contains(p, "could not start: the run already has a step named fix-1") {
+		t.Errorf("the prompt after a fix step that could not start:\n%s", p)
+	}
+}
+
+func TestAProposalsScriptIsTheFixStepsOneCommand(t *testing.T) {
+	got := fixProposal(4, operator.Proposal{Kind: operator.ProposalShell, Description: "d", Script: "set -e\ncp a b", Verify: []string{"test -f b"},
+		Reverts: "rm b", Checked: []string{"a exists"}})
+	want := &engine.FixProposal{Number: 4, Kind: "shell", Description: "d", Commands: []string{"set -e\ncp a b"}, Script: true, Verify: []string{"test -f b"},
+		Reverts: "rm b", Checked: []string{"a exists"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("fix proposal %+v, want %+v", got, want)
 	}
 }
 

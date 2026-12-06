@@ -1,17 +1,20 @@
 // Package optools is the operator's tools, as docs/guide/operator.md lists them, which the hidden
 // command looprail operator-tools serves over MCP for one run folder. The
 // server runs in a process of its own and knows the run only through its
-// folder: read tools read the run folder and the run's working folder, own
-// tools write only inside the operator folder, and propose tools record
+// folder: read tools read everything the user running looprail can read,
+// own tools write only inside the operator folder, and propose tools record
 // something for a person to see. Every effect of an own or propose tool is
 // a journal entry of the turn in progress, which the run's process reads.
 //
 // No tool runs a shell, changes the working folder or writes outside the
 // operator folder. The git tools run git with fixed arguments, and only
-// those that change nothing.
+// commands that change nothing; os.which runs only a few well-known tools,
+// for their version. Every result has the run's secrets, and text that
+// looks like a secret, hidden.
 package optools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +28,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/redact"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -38,6 +42,8 @@ type Server struct {
 	// it names none.
 	project string
 	folder  *operator.Folder
+	// hide hides the run's secrets, exactly, from every result.
+	hide func(string) string
 	// session is the operator session the server serves, as SessionEnv
 	// names it, whose turn marker its tools read.
 	session string
@@ -61,12 +67,13 @@ func New(ctx context.Context, runDir string) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	folder.HideWith(kinds.HideEnv(operator.SecretNames(os.Getenv(operator.SecretsEnv))))
+	hide := kinds.HideEnv(operator.SecretNames(os.Getenv(operator.SecretsEnv)))
+	folder.HideWith(hide)
 	st, err := rundir.Read(abs)
 	if err != nil {
 		return nil, fmt.Errorf("run record: %w", err)
 	}
-	s := &Server{runDir: abs, folder: folder, session: os.Getenv(operator.SessionEnv)}
+	s := &Server{runDir: abs, folder: folder, hide: hide, session: os.Getenv(operator.SessionEnv)}
 	if st.Project != "" {
 		if s.project, err = filepath.Abs(st.Project); err != nil {
 			return nil, err
@@ -87,15 +94,19 @@ var (
 	readTools = []string{
 		"run.status", "run.events", "run.question", "run.capacity", "run.inputs", "run.outputs", "run.file", "run.brief",
 		"log.read", "log.search", "log.summary", "log.fix",
-		"repo.list", "repo.read",
+		"fs.glob", "fs.grep", "fs.tree", "fs.stat", "fs.read",
+		"os.processes", "os.resources", "os.which", "os.env_names",
 	}
-	gitTools   = []string{"repo.git_status", "repo.git_log", "repo.git_diff"}
+	gitTools = []string{
+		"git.status", "git.log", "git.diff", "git.show", "git.blame", "git.grep", "git.ls_files", "git.branches", "git.worktrees", "git.state",
+	}
 	afterTools = []string{
 		"session.transcript",
 		"notes.read", "notes.write", "notes.title",
 		"script.write", "script.run", "script.list",
 		"propose.answer", "propose.value", "propose.fix_step", "propose.loop_change",
 		"request_access", "give_up", "respond",
+		"operator.request_command", "operator.command_result",
 	}
 )
 
@@ -163,8 +174,8 @@ var wrapUpTools = []string{"respond", "give_up", "propose.value", "propose.answe
 const wrapUpText = "the turn is nearly out of its token budget, so this tool is closed for the rest of the turn: call respond now with what you found (propose_value in a proposal turn), or give_up"
 
 // finish runs one call of the tool name, served so: it refuses a tool that
-// reads once the session's turn is marked wrap_up, cuts a result whose JSON
-// passes maxResultBytes, and records the call's size in the turn's
+// reads once the session's turn is marked wrap_up, hides the secrets in the
+// result, cuts a result whose JSON passes maxResultBytes, and records the call's size in the turn's
 // tools.jsonl when a turn is marked.
 func (s *Server) finish(name string, run func() (any, error)) (*mcp.CallToolResult, any, error) {
 	turn, err := s.folder.Current(s.session)
@@ -180,14 +191,16 @@ func (s *Server) finish(name string, run func() (any, error)) (*mcp.CallToolResu
 	}
 	out, err := run()
 	if err != nil {
-		record(len(err.Error()), len(err.Error()), true)
-		return nil, nil, err
+		msg := redact.Text(err.Error(), s.hide)
+		record(len(msg), len(msg), true)
+		return nil, nil, errors.New(msg)
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
 		record(0, 0, true)
 		return nil, nil, err
 	}
+	b = hideJSON(b, s.hide)
 	if len(b) <= maxResultBytes {
 		record(len(b), len(b), false)
 		return nil, json.RawMessage(b), nil
@@ -197,15 +210,82 @@ func (s *Server) finish(name string, run func() (any, error)) (*mcp.CallToolResu
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
 }
 
+// hideJSON is the JSON text b with the secrets in each string value hidden
+// by redact.Text, through hide. Object keys are left as they are. Each
+// string is hidden whole, before the result is cut, so no cut splits a
+// secret.
+func hideJSON(b []byte, hide func(string) string) []byte {
+	var out bytes.Buffer
+	last := 0
+	for i := 0; i < len(b); i++ {
+		if b[i] != '"' {
+			continue
+		}
+		start, end := i, stringEnd(b, i)
+		i = end - 1
+		if isKey(b, end) {
+			continue
+		}
+		var s string
+		if json.Unmarshal(b[start:end], &s) != nil {
+			continue
+		}
+		hidden := redact.Text(s, hide)
+		if hidden == s {
+			continue
+		}
+		enc, err := json.Marshal(hidden)
+		if err != nil {
+			continue
+		}
+		out.Write(b[last:start])
+		out.Write(enc)
+		last = end
+	}
+	if last == 0 {
+		return b
+	}
+	out.Write(b[last:])
+	return out.Bytes()
+}
+
+// stringEnd is the index just past the JSON string that starts at b[start].
+func stringEnd(b []byte, start int) int {
+	for j := start + 1; j < len(b); j++ {
+		switch b[j] {
+		case '\\':
+			j++
+		case '"':
+			return j + 1
+		}
+	}
+	return len(b)
+}
+
+// isKey says the JSON string that ends before b[end] is an object's key.
+func isKey(b []byte, end int) bool {
+	for ; end < len(b); end++ {
+		switch b[end] {
+		case ' ', '\t', '\n', '\r':
+		case ':':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // Register adds the server's tools to m.
 func (s *Server) Register(m *mcp.Server) {
-	all := slices.Concat(s.runTools(), s.logTools(), s.repoTools())
+	all := slices.Concat(s.runTools(), s.logTools(), s.fsTools(), s.osTools())
 	if s.git {
 		all = append(all, s.gitTools()...)
 	}
 	all = append(all, s.sessionTools()...)
 	all = append(all, s.ownTools()...)
 	all = append(all, s.proposeTools()...)
+	all = append(all, s.commandTools()...)
 	for _, t := range all {
 		t.add(s, m, Name(t.name), describe(t.name, t.desc))
 	}

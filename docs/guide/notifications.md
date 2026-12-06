@@ -102,12 +102,12 @@ The first of these that says anything decides:
 
 | Group | On by default | Off by default |
 | ----- | ------------- | -------------- |
-| `needs-input` | `question.human`, `question.failure`, `question.agent` | `question.revised`, `question.operator-queue`, `migrate`, `confirm`, `inputs`, `checkpoint`, `proceed` |
+| `needs-input` | `question.human`, `question.failure`, `question.agent`, `question.operator-command` | `question.revised`, `question.operator-queue`, `migrate`, `confirm`, `inputs`, `checkpoint`, `proceed` |
 | `error` | `step.failed`, `step.limited`, `error.older-spec`, `operator.failed` | `step.rejected`, `step.item-failed`, `error.reply`, `done.invalid`, `operator.gave-up`, `operator.proposal`, `step.session-replaced` |
 | `done` | `done.passed`, `done.failed`, `done.cancelled`, `done.interrupted` | `step.passed`, `step.retry` |
 | none | | `run.paused`, `run.started`, `migrated`, and `operator.note`, `operator.title`, `operator.investigation`, `operator.script`, `operator.reflect`, `operator.fix`, `operator.started`, `operator.replaced` |
 
-- `question.revised` updates a question's notification in place when the operator sends it again. `question.operator-queue`, `migrate`, `confirm`, `inputs`, `checkpoint` and `proceed` are the questions and forms a person usually answers at the screen, and close once the run starts or the question closes.
+- `question.operator-command` is a command the operator asks you to run. `question.revised` updates a question's notification in place when the operator sends it again. `question.operator-queue`, `migrate`, `confirm`, `inputs`, `checkpoint` and `proceed` are the questions and forms a person usually answers at the screen, and close once the run starts or the question closes.
 - `step.item-failed` is one `for_each` item that failed, `step.rejected` a gate that did not accept, `done.invalid` a file or an invocation that was wrong, and `error.reply` a reply the run refused.
 - Nothing notifies for the design, the state, the limits or the operator's work.
 

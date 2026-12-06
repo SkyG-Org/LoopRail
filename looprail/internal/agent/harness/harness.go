@@ -46,8 +46,11 @@ type Spec struct {
 	Env []string
 	// Stderr receives the harness's own output.
 	Stderr io.Writer
-	// ReadOnly allows only tool calls of kind read, search and fetch, and
-	// refuses file writes through the client.
+	// ReadOnly allows only tool calls of kind read, search, fetch and think,
+	// the harness's own read tools and the tools that change nothing outside
+	// the session, as callShape.may says, and refuses file writes through the
+	// client. Without Commands, claude-agent-acp is not offered the tools
+	// that run commands or edit files at all.
 	ReadOnly bool
 	// Commands lets a ReadOnly session run commands too.
 	Commands bool
@@ -57,6 +60,12 @@ type Spec struct {
 	// Override asks a person whether a ReadOnly session may make a call it
 	// would refuse. Nil refuses it.
 	Override func(context.Context, RefusedCall) (Allowance, error)
+	// Instead says what a ReadOnly session may use instead of a call it is
+	// refused, added to the refusal's Why. "" or nil adds nothing.
+	Instead func(RefusedCall) string
+	// Redact rewrites the text of each file the harness reads through the
+	// client. Nil returns it as it is.
+	Redact func(string) string
 	// OnContext hears each size of the running turn's context the harness
 	// reports, in tokens: used, and size, the whole window, 0 when the
 	// harness does not say.
@@ -148,11 +157,14 @@ func (s *Session) mcpServers() []acp.McpServer {
 	return out
 }
 
-// RefusedCall is a tool call a gate may not make: its title and its kind,
-// "none" when the harness gave none.
+// RefusedCall is a tool call a gate may not make: its title, its kind,
+// "none" when the harness gave none, the tool's own name when the harness
+// sent one, and the command a call of kind execute runs.
 type RefusedCall struct {
-	Tool string
-	Kind string
+	Tool    string
+	Kind    string
+	Name    string
+	Command string
 }
 
 // Allowance is what a person decided about a refused call.
@@ -303,7 +315,8 @@ func Start(ctx context.Context, spec Spec) (*Session, error) {
 		group.Release()
 		return nil, fmt.Errorf("starting %s: %w", spec.Command[0], err)
 	}
-	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, serverTools: spec.ServerTools, override: spec.Override, onContext: spec.OnContext, onCompaction: spec.OnCompaction, onThought: spec.OnThought, onMessage: spec.OnMessage, onTool: spec.OnTool, onFile: spec.OnFile, onChange: spec.OnChange, calls: map[acp.ToolCallId]*toolCall{},
+	c := &client{readOnly: spec.ReadOnly, commands: spec.Commands, serverTools: spec.ServerTools, override: spec.Override, instead: spec.Instead, redact: spec.Redact,
+		explains: IsClaude("", spec.Command), heard: make(chan struct{}), onContext: spec.OnContext, onCompaction: spec.OnCompaction, onThought: spec.OnThought, onMessage: spec.OnMessage, onTool: spec.OnTool, onFile: spec.OnFile, onChange: spec.OnChange, calls: map[acp.ToolCallId]*toolCall{},
 		onWaiting: spec.OnWaiting, onTask: spec.OnTask, allowed: map[string]bool{}, permitted: map[acp.ToolCallId]bool{}, log: stderr, banned: map[acp.ToolCallId]bool{},
 		applied: make(chan struct{}, 1)}
 	s := &Session{spec: spec, cmd: cmd, group: group, stdin: stdin, stderr: stderr, client: c, exited: make(chan struct{})}
@@ -392,7 +405,7 @@ func (s *Session) open(ctx context.Context, cwd string) (string, error) {
 	s.Protocol = int(init.ProtocolVersion)
 	s.async = bgtask.Advertised(init.Meta)
 	sess, err := call(ctx, s, "session/new", func(ctx context.Context) (acp.NewSessionResponse, error) {
-		return s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: s.mcpServers()})
+		return s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: s.mcpServers(), Meta: claudeSessionMeta(s.spec)})
 	})
 	if err != nil {
 		return "session/new", err
@@ -715,7 +728,14 @@ type client struct {
 	commands    bool
 	serverTools []string
 	override    func(context.Context, RefusedCall) (Allowance, error)
-	onContext   func(used, size int)
+	instead     func(RefusedCall) string
+	redact      func(string) string
+	// explains is set for a harness that gives its model the message of an
+	// error answering a permission request, as claude-agent-acp does: a
+	// refusal is answered so, and the agent reads why. Any other harness
+	// gets the reject option, as an error can end its turn.
+	explains  bool
+	onContext func(used, size int)
 	// onCompaction hears each compaction, which log hears too.
 	onCompaction func(Compaction)
 	onChange     func(Change)
@@ -753,6 +773,11 @@ type client struct {
 	// after its permission was answered, so a permitted call is never banned.
 	allowed   map[string]bool
 	permitted map[acp.ToolCallId]bool
+	// shapes holds what the turn's calls were announced and updated with,
+	// for a gate to decide a permission request that says less. heard is
+	// closed, and replaced, at each new call.
+	shapes map[acp.ToolCallId]*callShape
+	heard  chan struct{}
 	// waiting is set while the turn waits for its background tasks, and
 	// waitingFor is what onWaiting last heard.
 	waiting    bool
@@ -786,6 +811,7 @@ func (c *client) begin(id acp.SessionId, refuse func(error)) {
 	c.text.reset()
 	c.fresh = false
 	c.refused, c.counted, c.banned = nil, map[acp.ToolCallId]int{}, map[acp.ToolCallId]bool{}
+	c.shapes = map[acp.ToolCallId]*callShape{}
 }
 
 func (c *client) end() Turn {
@@ -868,38 +894,12 @@ func kindName(kind *acp.ToolKind) string {
 	return string(*kind)
 }
 
-// gateMay reports whether a gate may make the tool call. c.mu must be held.
+// gateMay reports whether a gate may make a tool call announced with these
+// fields alone. c.mu must be held.
 func (c *client) gateMay(kind *acp.ToolKind, title string, meta map[string]any) bool {
-	if readOnlyKind(kind) || c.commands && kind != nil && *kind == acp.ToolKindExecute || c.allowed[kindName(kind)] || c.serverTool(title, meta) || isCompaction(kind, title, meta) {
-		return true
-	}
-	return title == toolSearch && (kind == nil || *kind == acp.ToolKindOther)
-}
-
-// serverTool reports whether the call is of a tool of one of ServerTools'
-// servers. Claude Code names an MCP tool mcp__<server>__<tool>, and its
-// adapter names the server of a permission it asks for in the metadata.
-func (c *client) serverTool(title string, meta map[string]any) bool {
-	if len(c.serverTools) == 0 {
-		return false
-	}
-	cc, _ := meta["claudeCode"].(map[string]any)
-	server, _ := cc["mcpServer"].(map[string]any)
-	named, _ := server["name"].(string)
-	name := cmp.Or(toolName(meta), title)
-	for _, s := range c.serverTools {
-		if named == s || strings.HasPrefix(name, "mcp__"+s+"__") {
-			return true
-		}
-	}
-	return false
-}
-
-func derefString(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
+	var s callShape
+	s.merge(kind, &title, meta, nil)
+	return c.may(s)
 }
 
 func title(tc acp.ToolCallUpdate) string {
@@ -910,15 +910,20 @@ func title(tc acp.ToolCallUpdate) string {
 }
 
 func (c *client) RequestPermission(ctx context.Context, p acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
-	c.mu.Lock()
-	refused := c.readOnly && !c.gateMay(p.ToolCall.Kind, derefString(p.ToolCall.Title), p.ToolCall.Meta)
-	c.mu.Unlock()
-	if refused && c.personAllows(ctx, p.ToolCall) {
+	refused, call := false, RefusedCall{}
+	if c.readOnly {
+		s := c.permissionShape(ctx, p.ToolCall)
+		c.mu.Lock()
+		refused = !c.may(s)
+		c.mu.Unlock()
+		call = refusedCall(s, title(p.ToolCall))
+	}
+	if refused && c.personAllows(ctx, call) {
 		refused = false
 	}
 	why := "the harness offered no option that allows it"
 	if refused {
-		why = c.gateOnly()
+		why = c.refusedWhy(call, "")
 	} else {
 		for _, kind := range []acp.PermissionOptionKind{acp.PermissionOptionKindAllowOnce, acp.PermissionOptionKindAllowAlways} {
 			for _, o := range p.Options {
@@ -949,6 +954,11 @@ func (c *client) RequestPermission(ctx context.Context, p acp.RequestPermissionR
 	if err != nil {
 		c.fail(err)
 	}
+	if refused && c.explains {
+		// Claude Code gives its model "Tool permission request failed: Error:
+		// <message>" and goes on, where the reject option gives it no reason.
+		return acp.RequestPermissionResponse{}, &acp.RequestError{Code: -32603, Message: why}
+	}
 	return selected(reject), nil
 }
 
@@ -963,21 +973,20 @@ func (c *client) permit(id acp.ToolCallId) {
 
 // personAllows asks the person, when there is one, whether the gate may make
 // a call it would refuse.
-func (c *client) personAllows(ctx context.Context, tc acp.ToolCallUpdate) bool {
+func (c *client) personAllows(ctx context.Context, call RefusedCall) bool {
 	if c.override == nil {
 		return false
 	}
-	kind := kindName(tc.Kind)
-	a, err := c.override(ctx, RefusedCall{Tool: title(tc), Kind: kind})
+	a, err := c.override(ctx, call)
 	if err != nil || a == Refuse {
 		return false
 	}
 	if a == AllowKind {
 		c.mu.Lock()
-		c.allowed[kind] = true
+		c.allowed[call.Kind] = true
 		c.mu.Unlock()
 	}
-	fmt.Fprintf(c.log, "looprail: a person allowed %s (kind %s)\n", title(tc), kind)
+	fmt.Fprintf(c.log, "looprail: a person allowed %s (kind %s)\n", call.Tool, call.Kind)
 	return true
 }
 
@@ -1090,10 +1099,14 @@ func (c *client) update(n acp.SessionNotification) heard {
 		}
 		// A call is announced before its permission is asked. It counts as
 		// refused once it runs: a refused one is rejected and never does.
-		if c.readOnly && !c.permitted[tc.ToolCallId] && !c.gateMay(&tc.Kind, tc.Title, tc.Meta) {
+		if !c.readOnly {
+			break
+		}
+		s := c.announced(tc.ToolCallId, &tc.Kind, &tc.Title, tc.Meta, tc.RawInput)
+		if !c.permitted[tc.ToolCallId] && !c.may(*s) {
 			c.banned[tc.ToolCallId] = true
 			if running(tc.Status) {
-				c.refusedRan(tc.ToolCallId, fmt.Sprintf("%q", tc.Title))
+				c.refusedRan(tc.ToolCallId, *s)
 			}
 		}
 	case u.ToolCallUpdate != nil:
@@ -1105,8 +1118,17 @@ func (c *client) update(n acp.SessionNotification) heard {
 		} else if ended, ok := c.unfigured[up.ToolCallId]; ok {
 			h.compactions = c.lateFigures(up.ToolCallId, cmp.Or(derefStatus(up.Status), ended), figures)
 		}
-		if c.readOnly && c.banned[up.ToolCallId] && up.Status != nil && running(*up.Status) {
-			c.refusedRan(up.ToolCallId, "tool call "+string(up.ToolCallId))
+		if !c.readOnly {
+			break
+		}
+		// An update can name what the announcement did not: grok gives a
+		// call's kind only in its first update.
+		s := c.announced(up.ToolCallId, up.Kind, up.Title, up.Meta, up.RawInput)
+		if c.banned[up.ToolCallId] && c.may(*s) {
+			delete(c.banned, up.ToolCallId)
+		}
+		if c.banned[up.ToolCallId] && up.Status != nil && running(*up.Status) {
+			c.refusedRan(up.ToolCallId, *s)
 		}
 	case u.UsageUpdate != nil:
 		used := u.UsageUpdate.Used
@@ -1124,8 +1146,12 @@ func (c *client) update(n acp.SessionNotification) heard {
 // refusedRan records a call a gate may not make that ran, which cannot be
 // taken back, as refused: the turn goes on until it has too many. c.mu must be
 // held.
-func (c *client) refusedRan(id acp.ToolCallId, tool string) {
-	if err := c.refusal(id, tool, c.gateOnly()+", and it ran without being allowed", true); err != nil && c.refuse != nil {
+func (c *client) refusedRan(id acp.ToolCallId, s callShape) {
+	tool := "tool call " + string(id)
+	if s.title != "" {
+		tool = fmt.Sprintf("%q", s.title)
+	}
+	if err := c.refusal(id, tool, c.refusedWhy(refusedCall(s, tool), ", and it ran without being allowed"), true); err != nil && c.refuse != nil {
 		c.refuse(err)
 	}
 }
@@ -1187,6 +1213,11 @@ func (c *client) ReadTextFile(_ context.Context, p acp.ReadTextFileRequest) (acp
 		return acp.ReadTextFileResponse{}, err
 	}
 	content := string(b)
+	if c.redact != nil {
+		// The whole file, before its lines are cut: a secret that spans
+		// lines, such as a private key, is found whole.
+		content = c.redact(content)
+	}
 	if p.Line != nil || p.Limit != nil {
 		lines := strings.SplitAfter(content, "\n")
 		start := 0
@@ -1206,7 +1237,7 @@ func (c *client) WriteTextFile(_ context.Context, p acp.WriteTextFileRequest) (a
 	if c.readOnly {
 		// The agent gets an error for the write and goes on, as it does
 		// for a rejected call.
-		why := c.gateOnly()
+		why := c.refusedWhy(RefusedCall{Tool: "writing " + p.Path, Kind: string(acp.ToolKindEdit)}, "")
 		c.mu.Lock()
 		err := c.refusal("", "writing "+p.Path, why, false)
 		c.mu.Unlock()

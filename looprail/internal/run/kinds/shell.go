@@ -301,7 +301,7 @@ func (r *shellRun) command(ctx context.Context, a attempt, i int, line string) r
 	file := r.logWriter()
 	end := &tail{}
 	out := io.MultiWriter(file, t.Output, end)
-	cmd := exec.CommandContext(ctx, "sh", "-c", line)
+	cmd := shellCommand(ctx, line)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = t.Cwd, r.env, out, out
 	group.Join(cmd)
 	var grace time.Duration

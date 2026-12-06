@@ -77,29 +77,44 @@ When the operator cannot find the cause, or runs out of its budget, it gives up 
 
 ### Running a fix
 
-A [fix step](glossary.md#fix-step) is a `shell` step with commands, or an `agent` step with a brief. It adds the choice `fix` to the question, and the question shows the whole command or brief.
+A [fix step](glossary.md#fix-step) is a `shell` step with commands, one per line, or with one multi-line script, or an `agent` step with a brief. It adds the choice `fix` to the question, and the question shows the whole command, script or brief. A `shell` fix step may have verify commands, which run after its commands in the same step, so a fix that did not work fails. The question also shows how to revert the fix and what the operator checked before proposing it.
 
 | Answer | What happens |
 | ------ | ------------ |
 | `fix` | The run adds a step `fix-<n>` to this run only and runs it in the same working folder and environment. |
-| `fix` with text | The text replaces the command or brief, and the run records the fix as edited by a person. |
+| `fix` with text | The text replaces the commands, the script or the brief, and the run records the fix as edited by a person. Edited commands are one per line, an edited script stays one command, and the verify commands still run. |
 | Anything else | As without an operator. The fix is left unrun. |
 
-- The file does not change, so the [checkpoint](glossary.md#checkpoint) stays valid.
-- If the fix passes, the failure's question is asked again with `retry` recommended, and a person answers it. Nothing retries on its own.
-- If the fix fails, the person gets its log, and the operator does not investigate it.
-- The operator proposes one fix step per failure. A fix is proposed for the file only in a reflection.
-- A fix step's text runs as written, so `{{ env.<NAME> }}` in it is not filled in. It reads a secret from its environment as `${<NAME>}`. A secret the operator wrote in a command or a brief, hidden as `[env.<NAME>]`, is saved as `${<NAME>}`, so the fix still runs; a shell does not expand it inside single quotes.
+- The file does not change, so the [checkpoint](glossary.md#checkpoint) stays valid. If the fix passes, the failure's question is asked again with `retry` recommended, and a person answers it. Nothing retries on its own.
+- If the fix fails, the person gets its log. The operator investigates the failure again, with the fix step's error and log, and may propose a second fix step, which adds `fix` again. It never investigates the fix step as a failure of its own.
+- A failure runs at most two fix steps, and a person decides on each. After a second fix step fails, the question offers no `fix`. A fix is proposed for the file only in a reflection.
+- When the operator names a cause, it proposes a `shell` fix step with exact commands, else an `agent` fix step, else says in its response why no step can fix it. Its first `respond` with a cause and no fix step is refused once, to ask.
+- `propose.fix_step` checks a fix step before it saves it, and its error says what to change. A script must parse as `sh`, which runs a shell step's commands.
+- A fix step's text runs as written, so `{{ env.<NAME> }}` in it is refused. It reads a secret from its environment as `${<NAME>}`. A secret the operator wrote in a command or a brief, hidden as `[env.<NAME>]`, is saved as `${<NAME>}`, so the fix still runs; a shell does not expand it inside single quotes.
+
+## Asking you to run a command
+
+The operator never runs a command. When one would help, it calls `operator.request_command` with the command, the folder to run it in and why, and the run asks you. The question is about no step, shows the whole command, and offers three answers.
+
+| Answer | What happens |
+| ------ | ------------ |
+| `run` | The run runs the command as a fix step's shell runs one: through `sh -c`, with the run's environment, in the folder given. |
+| `run_edited` with text | The text runs in place of the command. |
+| `decline` | Nothing runs. |
+
+- Nothing runs before you answer `run` or `run_edited`. Neither the operator's turn nor the run waits for the answer, and several questions may be open at once. The question closes when the run ends, and then nothing runs.
+- A turn asks at most 3 commands. A note turn or a reflection asks none.
+- A command runs for at most 10 minutes. It is killed when the operator stops, once the run ended, and dies with looprail. Its first 1 MiB of output is kept.
+- The operator gets the exit code in its next turn's prompt, and reads the output with `operator.command_result`. The output has the run's secrets hidden as `[env.<NAME>]`, and text that looks like a secret as `[redacted]`.
+- The record is `operator/commands/<n>.json`, and the output `operator/commands/<n>.log`. Each question, and what came of it, is an `operator` event of kind `command`.
 
 ## Notes and stuck checks
 
 A note is a short paragraph and a list of the issues the operator saw. The status shows it on the step's line, cut to 300 characters, and the whole note is in `operator/notes.md`.
 
-- A step that passed on its first loop, with no retry and no error, and a step skipped by its `when`, get a plain note looprail writes with no operator turn.
-- A text the operator wrote is marked as the operator's in every front end.
+- A step that passed on its first loop, with no retry and no error, and a step skipped by its `when`, get a plain note looprail writes with no operator turn. A text the operator wrote is marked as the operator's in every front end.
 - "Stuck" is judged from the live run alone: the time since the step's last event, whether it waits for a [slot](glossary.md#slot), whether its agent session is idle or still producing output, and the end of its log.
-- One threshold, `stuck_after`, sets how long a step may be quiet. It is 30 minutes when unset.
-- A step whose question waits for a person, an agent's or a `human` step's, is not stuck: no stuck check is queued while it waits.
+- One threshold, `stuck_after`, sets how long a step may be quiet. It is 30 minutes when unset. A step whose question waits for a person, an agent's or a `human` step's, is not stuck: no stuck check is queued while it waits.
 - No history is kept across runs. Run folders are pruned as they are today, and the operator's files go with them.
 
 ## Asking it a question
@@ -142,6 +157,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | Self-reflect | `r` in the Operator view once the run ended. | An action in the Ask Operator view once the run ended, with a status line and `✕ stop` until the reflection. Greyed out, with the ask box, once looprail stopped serving the page. | `looprail reflect`, MCP `reflect`. |
 | What it does now | The Operator view: Now, each turn it takes with its live lines, Queued, Past questions and History. | The Ask Operator view: each turn it takes now with its live trail and its own `✕ stop`, its queue, and its past turns. A note turn on several steps names them. | Nothing: the live trail is not on `--std` or MCP. |
 | The question of the turns queued at the end | In the box, titled "The run ended: finish the operator's queued turns?", with `finish` and `close` as a list. | A row under "The run asks", which opens the request modal (titled "The operator asks"), with Finish the turns and Close the run in its foot. | `question` with `about` `operator_queue` and no step on `--std`, answered `finish` or `close` by `looprail answer` or `provide_looprail_input`; `get_looprail_status` says it is the run's operator's. |
+| A command it asks you to run | In the box, titled "The operator asks you to run a command", with the command in full. Run it, Run an edited command…, whose line starts with the command, and Decline. | A row under "The run asks", which opens the request modal, with the command in full, a box that holds it to edit, and Run it, Run edited and Decline. | `question` with `about` `operator_command`, no step and the command in `command` on `--std`, answered `run`, `run_edited` with text, or `decline` by `looprail answer` or `provide_looprail_input`. `looprail status` lists it under "Waiting on you". |
 | Stopping a turn | `x` on the selected turn, or in a failure's box. | `✕ stop` on the turn, running, starting or queued, and Stop investigating in the failure modal. | Nothing. |
 | A stopped investigation | "The operator was stopped before it answered." | "You stopped it" in the modal's column, and "operator stopped" on the row's chip. | A line saying it was stopped, in `looprail status`. In the status call, `failure.operator.verdict` is `stopped`, as on `--std`. |
 
@@ -162,7 +178,7 @@ Each turn of the operator takes a slot of its own limit key, `operator`, which a
 | One investigation, answer, proposal or reflection | 300 seconds | `operator.budget.max_turn_seconds` |
 | Tokens of one investigation or proposal | 200000 | `operator.budget.max_tokens_per_investigation` |
 
-- Beyond them it makes one investigation per failure, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per failure. A step that fails again after a person's retry has a new failure.
+- Beyond them it makes one investigation per failure, and one more once a fix step for it failed, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per investigation. A step that fails again after a person's retry has a new failure.
 - A turn that runs out of budget is ended with a give-up that holds what it has so far and the last 2000 bytes of its thoughts and messages.
 - A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. See [Its sessions](#its-sessions).
 - The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap.
@@ -185,10 +201,12 @@ The operator keeps no long session. Each of its sessions is short and read-only,
 - The first prompt of a session holds the brief, then a digest looprail writes with no model call, then the turn's own prompt; later prompts hold only the turn's. The digest holds the run's title, the steps and their status, the most recent notes, the result of each earlier investigation for an investigation or an answer, and the open questions, each cut, and says the older notes are in `operator/notes.md`.
 - An investigation and a person's question each get a new session. A notes session takes up to 8 turns, and is replaced sooner once its context passes half of the model's window, for a harness that reports the window.
 - The "run started" turn, which sets the title unless a person's stands, goes first in the notes lane; other lanes may start before it ends.
+- Its session may always use its harness's own read tools, anywhere the user running looprail can read: claude's Read, Grep, Glob and LS, the commands codex itself classes as a read, a search or a list of files, and grok's read_file, grep and list_dir. Thinking, loading a skill and the agent's to-do list are allowed too. None of them is ever refused or counted. Its claude session is not offered Bash, Write, Edit, MultiEdit or NotebookEdit at all. Codex and grok have no supported way to hide their shell, so a command there is refused.
+- A refused command says which tool of its tool server to use instead, such as `git_log` for `git log`, `fs_grep` for `rg` or `fs_tree` for `ls`, and `operator_request_command` for a command it must have run. A command no tool covers gets the list of the tool families. The reason reaches claude's agent as the call's error. Codex and grok give their agent only that the call was refused, so the reason is in the turn's transcript and `harness.log` alone.
+- A file its harness reads through looprail has the run's secrets and text that looks like a secret hidden. Claude reads with its own tools, and codex and grok with their commands, which looprail cannot change, so what they read reaches the agent as it is. Issue #722 lists this and the other gaps in hiding secrets.
 - A call the operator's session may not make, a write, a command or a tool outside its tool server, costs the agent that call only. The agent sees it fail and goes on, and a turn that asks for up to 5 of them still finishes its note, answer or investigation, and is not recorded as failed. Each refused call is a line of the turn's transcript, and an investigation lists them in "the access it did not have". A turn that asks for a sixth ends at once, as a give-up that holds what it has so far and lists the refused calls, with no session close and no second try.
 - A turn that ends on a harness error closes its session, and a new session takes it once more. A turn that fails twice is recorded as failed in its `turn.json`, and the operator goes on; an investigation's failure question then stands as it does with no operator.
-- A session that fails to start is tried again after a short wait, which grows with each failed try in a row.
-- The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
+- A session that fails to start is tried again after a short wait, which grows with each failed try in a row. The operator fails for the run, with `operator.failed`, only when a new session fails to start three times in a row.
 - A session whose harness compacts its conversation goes on through it. The compaction shows as a `looprail` line of the turn it happened in, or of the session's next turn when it happened between turns. [When a harness compacts](agent-setup.md#when-a-harness-compacts) has each harness's settings.
 - Each session it replaces is an `operator` event of kind `replaced`, which says why: its turn count, its context size or the error.
 - When the run ends, its stuck checks are dropped. With no other turn queued, the final note is written and the operator stops. With turns queued, a person is asked, as [When the run ends with turns queued](#when-the-run-ends-with-turns-queued) says.
@@ -211,27 +229,40 @@ A run that ends on its own while the operator still has turns queued asks a pers
 
 ## What it can read and write
 
-It gets every tool below, and a file cannot narrow the list. Every result is at most 64 KB of JSON; a list stops early and says how to get the rest. `read` tools read the run or the working folder, `own` tools write only inside `operator/`, and `propose` tools attach something to the run for a person to see.
+It gets every tool below, and a file cannot narrow the list. Every result is at most 64 KB of JSON; a list stops early and says how to get the rest. `read` tools read anything the user running looprail can read and change nothing, `own` tools write only inside `operator/`, and `propose` tools attach something to the run for a person to see.
 
 | Tool | Kind | Returns |
 | ---- | ---- | ------- |
 | `run.status`, `run.events`, `run.question`, `run.capacity`, `run.inputs`, `run.outputs`, `run.file`, `run.brief` | read | The run's state and steps, its events, the open question, slots in use, inputs as recorded, a step's outputs, the file as loaded, a step's brief. |
 | `log.read`, `log.search`, `log.summary`, `log.fix` | read | Log lines by range (at most 500 a call), matching lines, the failure summary, a fix step's log. |
-| `repo.list`, `repo.read` | read | Files under a path; a file's lines by range. Of the working folder, or of a worktree given as `worktree`. |
-| `repo.git_status`, `repo.git_log`, `repo.git_diff` | read | Only when the working folder is a git repo; absent otherwise, and the brief says so. Of the working folder, or of a worktree given as `worktree`. Nothing that changes the repo. |
+| `fs.glob` | read | Files that match a glob, with `**` for any folders, newest first. |
+| `fs.grep` | read | Lines that match a regular expression, with lines around them. It passes over binary files, `.git` and, in a git repo, the files git ignores. |
+| `fs.tree`, `fs.stat` | read | Files under a folder with their sizes; a file's size, mode, time, owner and symlink target. |
+| `fs.read` | read | A file's lines by range or its last lines, or a hex dump of a binary file's start. |
+| `os.processes` | read | The processes running, with their command lines, but never their environment. |
+| `os.resources` | read | The disk free where the working, run and temp folders are, the memory and the load. |
+| `os.which`, `os.env_names` | read | Where a program is on the `PATH`, with its version for a few well-known tools such as `git` and `go`; the names of the environment variables, never their values. |
+| `git.status`, `git.log`, `git.diff`, `git.show`, `git.blame` | read | Changed files; commits, filtered by path, author, date or message; a diff, staged or not; a commit, or a file at a commit; who changed each line. |
+| `git.grep`, `git.ls_files`, `git.branches`, `git.worktrees`, `git.state` | read | Matching lines of a commit; tracked, untracked or ignored files; branches with their upstream, ahead and behind; worktrees; a merge, rebase, cherry-pick, revert or bisect in progress, and the stash count. |
 | `session.transcript` | read | What a step's agent said and did, from the harness's transcript. |
 | `notes.read`, `notes.write`, `notes.title` | own | The notes so far; append a note for a step; set the [run's title](#the-runs-title), unless a person's stands. |
 | `script.write`, `script.run`, `script.list` | own | Validate and save a script to `operator/scripts/<name>.star`; run it with a JSON input; list scripts and their past runs. |
 | `propose.answer` | propose | Marks one of the question's choices as recommended, with feedback text and evidence. |
 | `propose.value` | propose | In a proposal turn: the answer to an agent's question, a value in its kind, with a note and evidence. A value that does not fit the question is the tool's error. Ends the turn. |
-| `propose.fix_step` | propose | Writes `operator/proposals/<n>.toml` and adds the `fix` choice. |
+| `propose.fix_step` | propose | Checks a fix step, with its commands or script, verify, revert and what was checked, writes `operator/proposals/<n>.toml` and adds the `fix` choice. |
 | `propose.loop_change` | propose | In a reflection only: a diff and its reason. |
 | `request_access` | propose | One line in the response's "access I did not have". The section always appears, "none" when empty. |
 | `give_up` | propose | Ends an investigation, or a proposal turn, as "no answer": what it looked at, ruled out, and what would help. Not counted as resolved. |
-| `respond` | propose | Ends an investigation or answer with the fixed sections. |
+| `respond` | propose | Ends an investigation or answer with the fixed sections. Refused once in an investigation that names a cause with no fix step. |
+| `operator.request_command` | propose | Asks you to run a command, as [Asking you to run a command](#asking-you-to-run-a-command) says. It returns at once. |
+| `operator.command_result` | read | What came of a command it asked for, and its output by range. |
 
-- It has no shell, and nothing it can call changes the repo.
-- The repo and git tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder. Only a worktree git lists is read, so a step that ran in one is read there. A path that leaves it is refused, as in the working folder.
+- It has no shell, and nothing it can call changes the repo. A command it needs, it asks you to run.
+- The `git` tools are there only when the working folder is a git repo, and the brief says so. Each runs only a git command that changes nothing.
+- The `fs` tools take a relative path from the working folder and an absolute path as it is, so they reach every file the user running looprail can read. Each read is bounded: at most 16 MB of a file, and a search stops after 100,000 entries or 30 seconds and says so.
+- The `fs` and `git` tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder, so a step that ran in one is read there. `worktree` may also name any other git work tree.
+- `os.which` runs only the version command of a tool on its fixed list. Other than that, the tools run only `git`, and `ps` for `os.processes` on a machine with no `/proc`.
+- Every result has the run's secrets hidden as `[env.<NAME>]`, and text that looks like a key, a token or a password hidden as `[redacted]`.
 - It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers and reflection.
 - `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers, reflection, scripts and their runs, and the harness's `harness.log`, which is hidden line by line.
 

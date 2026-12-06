@@ -24,13 +24,15 @@ type askState struct {
 }
 
 // waiter is a question waiting for its answer. agent marks an agent's
-// question, and check is the question's check of an answer.
+// question, about a question about no step, and check is the question's
+// check of an answer.
 type waiter struct {
 	id      string
 	step    string
 	item    *int
 	choices []string
 	agent   bool
+	about   bool
 	check   func(engine.Answer) error
 	ch      chan engine.Answer
 }
@@ -40,7 +42,7 @@ type waiter struct {
 // so the ids go out in the order the questions wait. A question the run
 // stops waiting for, as when ctx is cancelled, is sent as closed.
 func (s *Std) Ask(ctx context.Context, q engine.Question) (engine.Answer, error) {
-	w := &waiter{step: q.Step, item: q.Item, choices: q.Choices, agent: q.Source == engine.SourceAgent, check: q.Check, ch: make(chan engine.Answer, 1)}
+	w := &waiter{step: q.Step, item: q.Item, choices: q.Choices, agent: q.Source == engine.SourceAgent, about: q.About != "", check: q.Check, ch: make(chan engine.Answer, 1)}
 	s.ask.mu.Lock()
 	s.ask.asked++
 	w.id = questionID(s.ask.asked)
@@ -105,8 +107,15 @@ func questionID(n int) string {
 
 func questionEvent(id string, q engine.Question) events.Question {
 	return events.Question{Event: "question", ID: id, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: failure(q.Failure), About: q.About,
-		Source: q.Source, Kind: q.Kind, Options: attach.OptionsOf(q.Options), Schema: q.Schema, Default: q.Default,
+		Command: commandAsk(q.Command), Source: q.Source, Kind: q.Kind, Options: attach.OptionsOf(q.Options), Schema: q.Schema, Default: q.Default,
 		Attachments: attach.AttachmentsOf(q.Attachments), Proposal: attach.ProposalOf(q.Proposal)}
+}
+
+func commandAsk(c *engine.CommandAsk) *events.CommandAsk {
+	if c == nil {
+		return nil
+	}
+	return &events.CommandAsk{Run: c.Run, Cwd: c.Cwd, Why: c.Why}
 }
 
 func failure(f *engine.Failure) *events.Failure {
@@ -127,7 +136,8 @@ func operatorResponse(o *engine.OperatorResponse) *events.OperatorResponse {
 		out.Recommended = &events.Recommendation{Choice: r.Choice, Text: r.Text, Evidence: r.Evidence}
 	}
 	if f := o.Fix; f != nil {
-		out.Fix = &events.FixProposal{Number: f.Number, Kind: f.Kind, Description: f.Description, Commands: f.Commands, Brief: f.Brief}
+		out.Fix = &events.FixProposal{Number: f.Number, Kind: f.Kind, Description: f.Description, Commands: f.Commands, Script: f.Script,
+			Verify: f.Verify, Brief: f.Brief, Reverts: f.Reverts, Checked: f.Checked}
 	}
 	for _, a := range o.AccessMissing {
 		out.AccessMissing = append(out.AccessMissing, events.AccessRequest{What: a.What, Why: a.Why})
@@ -137,8 +147,9 @@ func operatorResponse(o *engine.OperatorResponse) *events.OperatorResponse {
 
 // answerReply hands an answer to the question it names. An answer that
 // carries an id closes the question with a closed event naming it, and so
-// does any answer to an agent's question: its step's status does not change
-// when it is answered, so nothing else would close it.
+// does any answer to an agent's question or to a question about no step:
+// its step's status does not change when it is answered, or it has no
+// step, so nothing else would close it.
 func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 	var a struct {
 		Answer *string         `json:"answer"`
@@ -177,7 +188,7 @@ func (s *Std) answerReply(_ json.RawMessage, line []byte) {
 		switch {
 		case a.ID != nil:
 			s.emit(events.Closed{Event: "closed", ID: w.id, Reply: *a.ID})
-		case w.agent:
+		case w.agent || w.about:
 			s.emit(events.Closed{Event: "closed", ID: w.id})
 		}
 		w.ch <- ans

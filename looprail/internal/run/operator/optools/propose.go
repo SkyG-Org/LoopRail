@@ -27,8 +27,12 @@ type proposeValueIn struct {
 type fixStepIn struct {
 	Kind        string   `json:"kind" jsonschema:"shell, for a step that runs commands, or agent, for a step an agent runs with a brief."`
 	Description string   `json:"description" jsonschema:"What the fix step does, in a sentence."`
-	Run         []string `json:"run,omitempty" jsonschema:"A shell step's commands, run in the working folder one after another."`
-	Brief       string   `json:"brief,omitempty" jsonschema:"An agent step's brief."`
+	Run         []string `json:"run,omitempty" jsonschema:"A shell step's commands, one per entry, each a line of its own, run in the failed step's folder one after another; the step stops at the first that fails. Give run or script, not both."`
+	Script      string   `json:"script,omitempty" jsonschema:"A shell step's multi-line sh script, run as one command in the failed step's folder; start it with set -e to stop at the first command that fails. Give run or script, not both."`
+	Verify      []string `json:"verify,omitempty" jsonschema:"A shell step's commands that check the fix worked, one per entry, run after run or script in the same step, so a fix that did not work fails the step."`
+	Brief       string   `json:"brief,omitempty" jsonschema:"An agent step's brief. Put the checks the agent runs before it ends in the brief."`
+	Reverts     string   `json:"reverts,omitempty" jsonschema:"How to undo the fix, shown to the person who decides."`
+	Checked     []string `json:"checked,omitempty" jsonschema:"What you checked before proposing, one line each, such as that a path exists or a command is on PATH, shown to the person who decides."`
 }
 
 type loopChangeIn struct {
@@ -64,7 +68,7 @@ func (s *Server) proposeTools() []tool {
 		{"propose.value", typed(s.proposeValue),
 			"In a proposal turn, once: propose the answer to the question a step's agent asks a person, a value in the shape of its kind, with a note and the evidence. It ends the turn. A value that does not fit the question is refused; call again with one that does. A person accepts or overrides it; nothing is answered."},
 		{"propose.fix_step", typed(s.proposeFix),
-			"In an investigation, once: propose a fix step, a shell step with its commands or an agent step with its brief, written to operator/proposals/<n>.toml. The open question gains the choice fix, and a person decides whether to run it. Its text runs as written, with the run's environment: reference a secret as ${NAME}, not {{ env.NAME }} or its value; a value or an [env.NAME] is saved as ${NAME}."},
+			"In an investigation, once: propose a fix step, a shell step with its exact commands (run) or a script, else an agent step with its brief, written to operator/proposals/<n>.toml, with the commands that verify it worked, how to revert it and what you checked. It is checked before it is saved, and an error says what to change. The open question gains the choice fix, and a person decides whether to run it. Its text runs as written, with the run's environment: reference a secret as ${NAME}, not {{ env.NAME }} or its value; a value or an [env.NAME] is saved as ${NAME}. Once a fix step failed, the failure is investigated again and may get one more fix step, never a third."},
 		{"propose.loop_change", typed(s.proposeLoopChange),
 			"In a reflection only: propose a change to the looprail file or its briefs, as a diff and its reason. Nothing is changed; a loop change means a new run."},
 		{"request_access", typed(s.requestAccess),
@@ -180,16 +184,22 @@ type fixOut struct {
 	Done string `json:"done"`
 }
 
-func (s *Server) proposeFix(_ context.Context, in fixStepIn) (any, error) {
-	p := operator.Proposal{Kind: operator.ProposalKind(in.Kind), Description: in.Description, Commands: in.Run, Brief: in.Brief}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, j, entries, err := s.turnOf(Name("propose.fix_step"), operator.TurnInvestigation)
+func (s *Server) proposeFix(ctx context.Context, in fixStepIn) (any, error) {
+	p, err := fixProposal(ctx, in)
 	if err != nil {
 		return nil, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, j, entries, err := s.turnOf(Name("propose.fix_step"), operator.TurnInvestigation)
+	if err != nil {
+		return nil, err
+	}
+	if t.FixesTried >= engine.MaxFixSteps {
+		return nil, fmt.Errorf("this failure already ran %d fix steps, the most it may: propose none, and say in %s what a person could do", t.FixesTried, Name("respond"))
+	}
 	if i := slices.IndexFunc(entries, func(e operator.Entry) bool { return e.Kind == operator.EntryFixProposal }); i >= 0 {
-		return nil, fmt.Errorf("this turn already proposed fix step %d: one fix step per failure", entries[i].Proposal.N)
+		return nil, fmt.Errorf("this turn already proposed fix step %d: one fix step per turn", entries[i].Proposal.N)
 	}
 	n, err := s.folder.WriteProposal(p)
 	if err != nil {
@@ -280,10 +290,33 @@ func (s *Server) respond(_ context.Context, in respondIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.nudge(t, r); err != nil {
+		return nil, err
+	}
 	if err := j.Append(operator.Entry{Kind: operator.EntryResponse, Response: &r}); err != nil {
 		return nil, err
 	}
 	return endOut{Done: fmt.Sprintf("turn %d ended with this response", t.N), Sections: sections(r, entries)}, nil
+}
+
+// nudgeMark marks, in a turn's folder, the investigation whose respond was
+// nudged once.
+const nudgeMark = "respond-nudged"
+
+// nudge refuses, once a turn, the response of an investigation that named a
+// cause and proposed no fix step, asking for one or for why none can fix
+// it; the call after it is taken as it is. A turn whose failure may run no
+// more fix steps, or that is wrapping up, is not nudged.
+func (s *Server) nudge(t operator.Turn, r operator.Response) error {
+	if t.Kind != operator.TurnInvestigation || r.LikelyCause == "" || r.Fix != 0 || t.WrapUp || t.FixesTried >= engine.MaxFixSteps {
+		return nil
+	}
+	first, err := s.folder.Once(t.N, nudgeMark)
+	if err != nil || !first {
+		return err
+	}
+	return fmt.Errorf("you named a cause and proposed no fix step: propose one with %s (a shell step with exact commands, else an agent step with a brief), or call %s again and say in would_help why no step can fix it",
+		Name("propose.fix_step"), Name("respond"))
 }
 
 // confidences are how sure a response may be of its cause.

@@ -39,7 +39,7 @@ func (o *Operator) brief() string {
 	}
 	fmt.Fprintf(&b, "\n## Where you work\n\n- The run folder is %s.\n- The working folder is %s.\n", o.dir, o.cwd)
 	if !isGitRepo(o.cwd) {
-		b.WriteString("- The working folder is no git repository, so the repo.git_* tools are absent.\n")
+		b.WriteString("- The working folder is no git repository, so the git.* tools are absent.\n")
 	}
 	return b.String()
 }
@@ -153,15 +153,46 @@ func investigationPrompt(q engine.Question, tokens int) string {
 		if f.Summary != "" {
 			fmt.Fprintf(&b, "\nWhat the step's agent said of it: %s\n", f.Summary)
 		}
+		b.WriteString(fixFailedText(f.FixFailed))
 	}
 	fmt.Fprintf(&b, `
 Investigate while the question stays open. Find what happened and its
 likely cause, and how sure you are. Mark the answer you recommend with
-propose.answer, and propose a fix step with propose.fix_step when one
-helps. End with respond, in its sections, or with give_up when you find no
-answer. You have %d tokens of context for this. When a tool says the budget
-is nearly spent, stop reading and call respond with what you found.
+propose.answer, and propose a fix step with propose.fix_step: a shell step
+with exact commands, else an agent step with a brief, else say in respond
+why no step can fix it. End with respond, in its sections, or with give_up
+when you find no answer. You have %d tokens of context for this. When a
+tool says the budget is nearly spent, stop reading and call respond with
+what you found.
 `, tokens)
+	return b.String()
+}
+
+// fixFailedText says which fix step for the failure failed, and whether
+// the operator may propose another.
+func fixFailedText(ff *engine.FailedFix) string {
+	if ff == nil {
+		return ""
+	}
+	var b strings.Builder
+	if ff.Step == "" {
+		fmt.Fprintf(&b, "\nFix step %d, which you proposed for this failure, could not start: %s\n", ff.Number, ff.Error)
+	} else {
+		fmt.Fprintf(&b, "\nFix step %d, which you proposed for this failure, ran as %s and failed: %s\n", ff.Number, ff.Step, ff.Error)
+	}
+	if ff.Log != "" {
+		fmt.Fprintf(&b, "Its log folder: %s\n", ff.Log)
+	}
+	if ff.Tried >= engine.MaxFixSteps {
+		b.WriteString("\nThis failure already ran its last fix step: propose none.\n")
+		return b.String()
+	}
+	b.WriteString(`
+Investigate the failure again with what the fix step did: read its log,
+find why it did not fix the failure, and propose one more fix step when one
+helps. It is the last fix step you may propose for this failure: a person
+is offered no third.
+`)
 	return b.String()
 }
 
@@ -205,7 +236,7 @@ Propose the answer the person should give, for them to accept or override:
 you never answer it, and the run goes on only once they do. Read what you
 need to decide: the step's brief with run.brief, its log with log.read and
 log.search, the run with run.status, run.inputs and run.outputs, your notes
-with notes.read and the working folder with the repo tools. End with
+with notes.read and the working folder with the fs and git tools. End with
 propose.value: the value, %s, a note to answer with when one helps, and the
 evidence. A value that does not fit the question is the tool's error: fix it
 and call again. End with give_up when you cannot tell. You have %d tokens

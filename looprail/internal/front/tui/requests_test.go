@@ -445,6 +445,24 @@ func TestATypedAnswerIsAChoiceWhoseLineEnterSends(t *testing.T) {
 	}
 }
 
+// The operator's command question shows the command, and its edit line
+// starts with it, so run_edited sends the person's edit of it.
+func TestTheOperatorsCommandIsRunEditedFromItsOwnText(t *testing.T) {
+	replies, r := answering(t, []string{
+		`{"event":"run","state":"running"}`,
+		`{"event":"question","id":"q2","step":"","about":"operator_command","ask":"Run this:\n\n` + "```sh\\nmake test\\n```" + `","choices":["run","run_edited","decline"],"command":{"run":"make test","cwd":"/w"}}`,
+	}, 1, press("2"), typing(" -v"), press("enter"))
+	if len(replies) != 1 || replies[0]["answer"] != "q2" || replies[0]["action"] != "run_edited" || replies[0]["text"] != "make test -v" {
+		t.Errorf("replies %v, want run_edited with make test -v", replies)
+	}
+	box := r.screenText()
+	for _, want := range []string{"The operator asks you to run a command", "make test", "1  Run it", "3  Decline"} {
+		if !strings.Contains(box, want) {
+			t.Errorf("the box shows no %q:\n%s", want, box)
+		}
+	}
+}
+
 func TestEscLeavesTheLineAndKeepsTheQuestion(t *testing.T) {
 	d := drive(t, 120, `{"event":"run","state":"running"}`,
 		`{"event":"question","id":"q4","step":"approve","ask":"Ship it?","choices":["yes","no"]}`)

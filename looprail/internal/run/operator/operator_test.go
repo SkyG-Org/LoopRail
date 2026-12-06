@@ -205,6 +205,8 @@ func TestProposalsRoundTrip(t *testing.T) {
 	want := []Proposal{
 		{Kind: ProposalShell, Description: "Copy the fixture.", Commands: []string{"cp testdata/fixture.json .tmp/"}},
 		{Kind: ProposalAgent, Description: "Fix the import.", Brief: "Add the missing import to main.go.\n"},
+		{Kind: ProposalShell, Description: "Make and fill the folder.", Script: "set -e\nmkdir -p .tmp\ncp a .tmp/\n", Verify: []string{"test -f .tmp/a"},
+			Reverts: "rm -r .tmp", Checked: []string{"a exists", "cp is on PATH"}},
 	}
 	for i, p := range want {
 		n, err := f.WriteProposal(p)
@@ -219,7 +221,7 @@ func TestProposalsRoundTrip(t *testing.T) {
 			t.Errorf("proposal %d = %+v, %v, want %+v", n, got, err, p)
 		}
 	}
-	if ns, err := f.Proposals(); err != nil || !slices.Equal(ns, []int{1, 2}) {
+	if ns, err := f.Proposals(); err != nil || !slices.Equal(ns, []int{1, 2, 3}) {
 		t.Errorf("proposals %v, %v", ns, err)
 	}
 }
@@ -232,6 +234,9 @@ func TestProposalIsChecked(t *testing.T) {
 		{Kind: ProposalShell, Description: "d", Commands: []string{"true"}, Brief: "b"},
 		{Kind: ProposalAgent, Description: "d"},
 		{Kind: ProposalAgent, Description: "d", Brief: "b", Commands: []string{"true"}},
+		{Kind: ProposalShell, Description: "d", Commands: []string{"true"}, Script: "true"},
+		{Kind: ProposalAgent, Description: "d", Brief: "b", Script: "true"},
+		{Kind: ProposalAgent, Description: "d", Brief: "b", Verify: []string{"true"}},
 		{Kind: "api", Description: "d", Brief: "b"},
 	} {
 		if _, err := f.WriteProposal(p); err == nil {
@@ -656,6 +661,12 @@ func TestAProposalThatQuotesASecretRunsAsSaved(t *testing.T) {
 		{
 			in:   Proposal{Kind: ProposalShell, Description: "Log in with s3cret.", Commands: []string{"login --token s3cret", `curl -H "X: [env.API_KEY]" x`, "echo [env.]"}},
 			want: Proposal{Kind: ProposalShell, Description: "Log in with [env.TOKEN].", Commands: []string{"login --token ${TOKEN}", `curl -H "X: ${API_KEY}" x`, "echo [env.]"}},
+		},
+		{
+			in: Proposal{Kind: ProposalShell, Description: "d", Script: "login s3cret\necho [env.API_KEY]", Verify: []string{"check s3cret"},
+				Reverts: "logout s3cret", Checked: []string{"s3cret works"}},
+			want: Proposal{Kind: ProposalShell, Description: "d", Script: "login ${TOKEN}\necho ${API_KEY}", Verify: []string{"check ${TOKEN}"},
+				Reverts: "logout [env.TOKEN]", Checked: []string{"[env.TOKEN] works"}},
 		},
 		{
 			in:   Proposal{Kind: ProposalAgent, Description: "Use s3cret.", Brief: "Log in with s3cret."},

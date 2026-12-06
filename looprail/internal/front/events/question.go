@@ -14,8 +14,11 @@ type Question struct {
 	// Failure is set when the question is about a failed step.
 	Failure *Failure `json:"failure,omitempty"`
 	// About is set on a question about no step: operator_queue for the
-	// question of the turns the operator has queued when the run ended.
-	About string `json:"about,omitempty"`
+	// question of the turns the operator has queued when the run ended,
+	// operator_command for a command it asks a person to run, which
+	// Command holds.
+	About   string      `json:"about,omitempty"`
+	Command *CommandAsk `json:"command,omitempty"`
 
 	Source      string          `json:"source,omitempty"`
 	Kind        string          `json:"kind,omitempty"`
@@ -56,6 +59,19 @@ type Proposal struct {
 // once the run ended while it still had turns queued.
 const AboutOperatorQueue = "operator_queue"
 
+// AboutOperatorCommand is the About of the question the run's operator asks
+// when it asks a person to run a command, answered run, run_edited with the
+// command to run as its text, or decline.
+const AboutOperatorCommand = "operator_command"
+
+// CommandAsk is the command an operator_command question asks a person to
+// run: its text, the folder it runs in, and why the operator asks.
+type CommandAsk struct {
+	Run string `json:"run"`
+	Cwd string `json:"cwd"`
+	Why string `json:"why,omitempty"`
+}
+
 // Failure is what a failed step left, for the person who decides what
 // happens next.
 type Failure struct {
@@ -91,13 +107,18 @@ type Recommendation struct {
 }
 
 // FixProposal is a fix step the operator proposes: a shell step with
-// Commands or an agent step with Brief.
+// Commands, or one script in them, then Verify, or an agent step with
+// Brief.
 type FixProposal struct {
 	Number      int      `json:"number"`
 	Kind        string   `json:"kind"`
 	Description string   `json:"description"`
 	Commands    []string `json:"commands,omitempty"`
+	Script      bool     `json:"script,omitempty"`
+	Verify      []string `json:"verify,omitempty"`
 	Brief       string   `json:"brief,omitempty"`
+	Reverts     string   `json:"reverts,omitempty"`
+	Checked     []string `json:"checked,omitempty"`
 }
 
 // AccessRequest is one thing the operator could not reach, and why it would
@@ -123,14 +144,18 @@ func init() {
 			Choices: []string{"retry", "skip", "stop", "feedback", "ask"},
 			Failure: &Failure{Error: "run[0] (sh ci.sh) exited 1", Output: "FAIL TestLogin", Log: "/w/.looprail/runs/x/logs/0001/ci~1", Summary: "TestLogin fails", Reply: "The login fixture is missing from testdata."}},
 		fields: map[string]Doc{
-			"event": {Type: "string", What: "Always question."},
-			"id":    {Type: "string", What: "The question's id, q1, q2, ... in the order the run asks, unique within the run."},
-			"step":  {Type: "string", What: "The step that asks, named as in a step event. Empty when about is set."},
-			"about": {Type: "string", What: "What a question about no step is about: operator_queue when the run ended with its operator's turns queued, asking whether to finish them (finish) or close the run (close). Absent for a step's."},
-			"item":  {Type: "integer", What: "The for_each item, when the step runs per item."},
-			"ask":   {Type: "string", What: "The question as the step asked it, which a client that reads neither failure nor choices answers with text: a failover's ends in Continue, or stop? An agent's question fills ask and choices as well."},
+			"event":       {Type: "string", What: "Always question."},
+			"id":          {Type: "string", What: "The question's id, q1, q2, ... in the order the run asks, unique within the run."},
+			"step":        {Type: "string", What: "The step that asks, named as in a step event. Empty when about is set."},
+			"about":       {Type: "string", What: "What a question about no step is about: operator_queue, whether to finish the operator's queued turns as the run ended (finish or close); operator_command, a command it asks you to run. Else absent."},
+			"command":     {Type: "object", What: "The command an operator_command question asks a person to run: run runs it, run_edited the answer's text in its place, decline nothing. The run never waits for it. Absent otherwise."},
+			"command.run": {Type: "string", What: "The command, in full, as sh -c runs it."},
+			"command.cwd": {Type: "string", What: "The absolute folder it runs in."},
+			"command.why": {Type: "string", What: "Why the operator asks."},
+			"item":        {Type: "integer", What: "The for_each item, when the step runs per item."},
+			"ask":         {Type: "string", What: "The question as the step asked it, which a client that reads neither failure nor choices answers with text: a failover's ends in Continue, or stop? An agent's question fills ask and choices as well."},
 
-			"choices":                               {Type: "array of string", What: "The actions an answer may name: a failure's, a human step's declared choices, or finish and close for operator_queue. Absent when the question offers none."},
+			"choices":                               {Type: "array of string", What: "The actions an answer may name: a failure's, a human step's, finish and close for operator_queue, or run, run_edited and decline for operator_command. Absent when it offers none."},
 			"failure":                               {Type: "object", What: "Set when a step failed and asks whether to go on."},
 			"failure.error":                         {Type: "string", What: "The step's error, without the output tail."},
 			"failure.output":                        {Type: "string", What: "The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's."},
@@ -151,8 +176,12 @@ func init() {
 			"failure.operator.fix.number":           {Type: "integer", What: "The proposal's number, as in operator/proposals/<number>.toml."},
 			"failure.operator.fix.kind":             {Type: "string", What: "shell for a step that runs commands, agent for one that runs a brief."},
 			"failure.operator.fix.description":      {Type: "string", What: "What the fix step does."},
-			"failure.operator.fix.commands":         {Type: "array of string", What: "The commands a shell fix step runs. Absent for an agent fix step."},
+			"failure.operator.fix.commands":         {Type: "array of string", What: "The commands a shell fix step runs, one after another, before verify; with script, one multi-line script. An answer fix with text replaces them. Absent for an agent fix step."},
+			"failure.operator.fix.script":           {Type: "boolean", What: "true when commands holds one multi-line script, run as one command, as the text of an answer fix that replaces it is. Absent otherwise."},
+			"failure.operator.fix.verify":           {Type: "array of string", What: "The commands that check a shell fix step worked, run after its commands in the same step, so a fix that did not work fails it. An answer fix with text keeps them. Absent when none."},
 			"failure.operator.fix.brief":            {Type: "string", What: "The brief an agent fix step runs. Absent for a shell fix step."},
+			"failure.operator.fix.reverts":          {Type: "string", What: "How to undo the fix step, in the operator's words. Absent when it gave none."},
+			"failure.operator.fix.checked":          {Type: "array of string", What: "What the operator checked before proposing the fix step, such as that a path exists. Absent when it gave none."},
 			"failure.operator.access_missing":       {Type: "array", What: "The access the operator did not have, one entry per request. Absent when it had all it needed, which shows as none."},
 			"failure.operator.access_missing.what":  {Type: "string", What: "What the operator could not reach."},
 			"failure.operator.access_missing.why":   {Type: "string", What: "Why it would have helped."},

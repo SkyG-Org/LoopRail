@@ -217,7 +217,11 @@ type unit struct {
 
 	readOnly    bool
 	serverTools []string
-	onTool      func(harness.ToolEvent)
+	// instead and redact are the read-only session's harness.Spec Instead
+	// and Redact.
+	instead func(harness.RefusedCall) string
+	redact  func(string) string
+	onTool  func(harness.ToolEvent)
 	// onCompaction hears each compaction, whose line the harness writes to
 	// the unit's log on its own. A step's unit sets none.
 	onCompaction func(harness.Compaction)
@@ -635,7 +639,7 @@ func (a Agent) startHarness(ctx context.Context, u unit, command []string, model
 		spawn = startSession
 	}
 	s, err := spawn(ctx, harness.Spec{
-		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, ReadOnly: u.readOnly, ServerTools: u.serverTools,
+		Command: command, Model: model, Config: config, Cwd: t.Cwd, MCPServers: servers, ReadOnly: u.readOnly, ServerTools: u.serverTools, Instead: u.instead, Redact: u.redact,
 		Env:       append(harness.MergeEnv(harness.MergeEnv(harness.MergeEnv(os.Environ(), t.Tmpdirs.Env()), env), t.Step.Env), CurrentRunDirEnv+"="+u.runDir),
 		Stderr:    b,
 		IdleLimit: t.Step.IdleWait(),

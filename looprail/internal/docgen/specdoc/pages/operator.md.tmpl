@@ -10,13 +10,13 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 
 - It is declared like a step's agent and runs like one: in the run's working folder, with the run's environment. It is not in the step order, it has its own slot, and it writes only to a place of its own in the run, never to the working folder.
 - Its turns take slots of its own limit key, `operator`. They take none of the agent slots the steps share (see [Limits](#limits)), and its tokens are not added to the run's totals or limits.
-- Beyond the budget, it makes one investigation per failure, proposes at most one fix step per failure, and proposes at most one answer to each question a step's agent asks. When a turn runs out of budget, it gives up with what it has so far.
+- Beyond the budget, it makes one investigation per failure, proposes at most one fix step per failure, or two when the first failed, and proposes at most one answer to each question a step's agent asks. When a turn runs out of budget, it gives up with what it has so far.
 - It starts when the run starts and stops when the run ends, or after a reflection. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.
 - Several failures at once are investigated two at a time, newest first. A failure gets one response with an earlier failure when their causes match, only if the earlier investigation ended before its own started: two failures investigated at the same time each get a response of their own, also when the causes match.
 - It is not a step and has no `on_fail`. When it fails, the run says so, and the failure question stands as it would without an operator (see [Failure](#failure)).
 - One operator covers a run and every looprail step in it, however deep: the one the `[operator]` table of the top run's file declares.
 - A looprail a looprail step runs may have an `[operator]` table, and loads with it, but that table never runs, even when the top file has none, and then the run has no operator. It takes effect only when that file is the top run.
-- It never investigates the failure of a fix step it proposed.
+- It never investigates the failure of a fix step it proposed as a failure of its own. When such a fix step fails, it may investigate the step that first failed again, with the fix step's log, and propose a second fix step.
 - `{{ env.<NAME> }}` values are hidden from everything the run records, so from everything the operator reads and writes.
 
 ## What it does on each event
@@ -29,6 +29,8 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 | a step's agent asks a person | Proposes an answer in the shape the question asks for, with a note and its evidence, which the question then carries. A person accepts or overrides it, and the run goes on only once they answer. |
 | step outcome `limited` | Writes a note with the reset time and recommends resume once it has passed. |
 | no event for `stuck_after` | Checks the step, and writes a note if it is stuck. It never cancels. |
+| a fix step it proposed fails | Investigates the failure again, with the fix step's log, and may propose a second fix step. After a second fix step fails, it proposes none. |
+| a person answers its request to run a command | Gets the exit code and the output once the command ran, or that a person declined it. |
 | a person asks a question | Answers from the run's state, its notes and the logs. |
 | run ended | Writes a final note. A reflection becomes available. |
 
@@ -39,7 +41,7 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 - A fix step is a `shell` step with its commands, or an `agent` step with its brief, and a description. Proposing one adds the choice `fix` to the open question, and the full command or brief is part of the question.
 - Answering `fix` adds a step `fix-<n>` to this run only. The file is unchanged, so the run can still be resumed.
 - Answering `fix` with text runs an edited version: the text replaces the command or brief, and the run records it as edited by a person.
-- The fix step runs like any step, in the same working folder and environment. If it passes, the failure question is asked again with `retry` recommended, and a person answers it; nothing retries on its own. If it fails, the person gets its log.
+- The fix step runs like any step, in the same working folder and environment. If it passes, the failure question is asked again with `retry` recommended, and a person answers it; nothing retries on its own. If it fails, the person gets its log, and the operator may investigate the failure again and propose one more fix step, and no third. A person answers each.
 
 ## Reflection and questions
 
@@ -47,9 +49,18 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 - A loop change always means a new run, since a run whose file changed cannot be resumed, and the reflection says so.
 - A person can put a question to the operator of a running or ended run, and gets its answer.
 
+## Commands a person runs
+
+- The operator may ask a person to run a command: it gives the command, the folder to run it in, and why. The run asks a person, in every front end, with the command in full and three choices: `run`, `run edited` and `decline`.
+- Nothing runs before a person answers. `run` runs the command as the operator wrote it, `run edited` runs it as the person edited it, and `decline` runs nothing.
+- The command runs with the run's environment, in the folder given. The operator gets its exit code and its output, with secrets hidden.
+- Neither the run nor the operator waits for the answer. A question still open when the run ends is dropped, and nothing runs.
+
 ## What it can reach
 
-- It reads the run, the working folder and a worktree of its git repository that git lists, a page at a time, and nothing it can call changes the repo. A worktree's path may lie outside the working folder. It has no shell. A file cannot narrow what it reaches.
+- It reads everything the user running looprail can read: the run, the working folder, any worktree and any other file or folder, a page at a time. It can read the state of a git repository and of the machine, such as its processes, its disks and the tools on the run's `PATH`, but never the values of the run's environment.
+- Nothing it can call changes a file outside its own place in the run. It has no shell, and it runs no command of its own: a person runs one for it, as [Commands a person runs](#commands-a-person-runs) says. A file cannot narrow what it reaches.
+- What it reads hides the `{{ env.<NAME> }}` values, as `[env.<NAME>]`, and text that looks like a secret, such as a known key format or a private key, as far as looprail sees what it reads.
 - What it writes stays in its own place in the run, and what it proposes is attached to the run for a person to see.
 - It may analyse what it collected in a sandbox that reaches no file, network or clock.
 
@@ -57,4 +68,4 @@ The user docs, under The operator, describe how the current looprail implements 
 
 {% rulesOf "operator" %}
 
-{% lrps 25 %}
+{% lrps 25 37 %}

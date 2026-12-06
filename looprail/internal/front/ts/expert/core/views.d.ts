@@ -315,6 +315,9 @@ interface LooprailRequestView {
   choices?: string[];
   failure?: LooprailFailure;
   about?: string;
+  // command is the command an operator_command question asks a person to
+  // run.
+  command?: { run: string; cwd: string; why?: string };
   source?: string;
   prompt?: string;
   question_kind?: string;

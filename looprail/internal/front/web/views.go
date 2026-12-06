@@ -252,8 +252,10 @@ type request struct {
 	// Choices and Failure are a question's.
 	Choices []string        `json:"choices,omitempty"`
 	Failure *events.Failure `json:"failure,omitempty"`
-	// About is a question's about no step, as operator_queue.
-	About string `json:"about,omitempty"`
+	// About is a question's about no step, as operator_queue, and Command
+	// the command an operator_command question asks a person to run.
+	About   string             `json:"about,omitempty"`
+	Command *events.CommandAsk `json:"command,omitempty"`
 	// Source is agent for a question a step's agent asks, which the rest
 	// of these describe: Prompt is its ask without the text that tells a
 	// client that reads only ask how to answer, QuestionKind the shape of
@@ -599,7 +601,7 @@ func (w *Web) changedRequests(run *model.Run) {
 // requestOf is the page's view of the model's request r. w.mu must be
 // held.
 func (w *Web) requestOf(r *model.Request) *request {
-	v := &request{ID: r.ID, Kind: r.Kind, Step: r.Step, Path: r.Path, Item: r.Item, Ask: r.Ask, Choices: r.Choices, Failure: r.Failure, About: r.About,
+	v := &request{ID: r.ID, Kind: r.Kind, Step: r.Step, Path: r.Path, Item: r.Item, Ask: r.Ask, Choices: r.Choices, Failure: r.Failure, About: r.About, Command: r.Command,
 		Dir: r.Dir, Saved: r.Saved, Finished: r.Finished, Why: r.Why}
 	if r.Kind == model.KindMigrate && r.Migrate != nil {
 		migrateOf(v, r)

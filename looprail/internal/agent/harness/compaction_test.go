@@ -375,12 +375,12 @@ func TestGateMayCompact(t *testing.T) {
 		{"AIR's compaction under another title", &think, "Compacting", air, true},
 		{"AIR's compaction of another kind", &execute, "Compact conversation", air, false},
 		{"a think call named Agent", &think, "Explore the code", named("Agent"), false},
-		{"a task tool", &think, "Compact conversation", named("TaskCreate"), false},
+		{"a task tool, which only thinks", &think, "Compact conversation", named("TaskCreate"), true},
 		{"another kind", &execute, "Compact conversation", nil, false},
 		{"another kind named compact", &execute, "Compact conversation", named("compact"), false},
 		{"titled so but named Agent", &think, "Compact conversation", named("Agent"), false},
-		{"a title in another case", &think, "compact conversation", nil, false},
-		{"another title with no name", &think, "Compact the conversation", nil, false},
+		{"a think call in another case", &think, "compact conversation", nil, true},
+		{"a think call of another title with no name", &think, "Compact the conversation", nil, true},
 		{"no kind", nil, "Compact conversation", nil, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {

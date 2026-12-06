@@ -40,11 +40,13 @@ func (k TurnKind) check() error {
 
 // Turn is one turn of the operator: its number, which names turns/<n>/, and
 // its kind. WrapUp says the turn passed 3/4 of its token budget, so the
-// tools that read close and ask it to respond.
+// tools that read close and ask it to respond. FixesTried is how many fix
+// steps the failure an investigation is about already ran.
 type Turn struct {
-	N      int      `json:"n"`
-	Kind   TurnKind `json:"kind"`
-	WrapUp bool     `json:"wrap_up,omitempty"`
+	N          int      `json:"n"`
+	Kind       TurnKind `json:"kind"`
+	WrapUp     bool     `json:"wrap_up,omitempty"`
+	FixesTried int      `json:"fixes_tried,omitempty"`
 }
 
 // currentFile marks the turn in progress of a session that names none, and
@@ -246,6 +248,23 @@ func ParseLines(b []byte) []TurnLine {
 	}
 	slices.SortFunc(out, func(a, b TurnLine) int { return cmp.Compare(a.N, b.N) })
 	return out
+}
+
+// Once says whether turn n does what for the first time, and marks it done
+// in the turn's folder, so the tool server, which outlives turns, does it
+// once a turn.
+func (f *Folder) Once(n int, what string) (bool, error) {
+	if !sessionName.MatchString(what) {
+		return false, fmt.Errorf("%q names no mark", what)
+	}
+	fh, err := os.OpenFile(filepath.Join(f.TurnDir(n), what+".done"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, fh.Close()
 }
 
 // questionFile is the file of a proposal turn's folder that holds the

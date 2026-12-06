@@ -213,8 +213,9 @@ func TestAFailureIsWrittenAsTheEngineWritesIt(t *testing.T) {
 		{Error: "exit 1"},
 		{Error: "e", Output: "o", Log: "l", Summary: "s", Reply: "r", SessionError: "se", Operator: &engine.OperatorResponse{
 			Verdict: engine.VerdictAnswer, WhatHappened: "w", LikelyCause: "c", Confidence: "high",
-			Recommended:   &engine.Recommendation{Choice: "retry", Text: "t", Evidence: "e"},
-			Fix:           &engine.FixProposal{Number: 1, Kind: "shell", Description: "d", Commands: []string{"cp a b"}, Brief: "b"},
+			Recommended: &engine.Recommendation{Choice: "retry", Text: "t", Evidence: "e"},
+			Fix: &engine.FixProposal{Number: 1, Kind: "shell", Description: "d", Commands: []string{"cp a b"}, Script: true, Verify: []string{"test -f b"},
+				Brief: "b", Reverts: "rm b", Checked: []string{"a exists"}},
 			AccessMissing: []engine.AccessRequest{{What: "w", Why: "y"}, {What: "x"}}, WouldHelp: []string{"h"}, LookedAt: []string{"l"}, RuledOut: []string{"r"}}},
 		{Error: "e", Operator: &engine.OperatorResponse{Verdict: engine.VerdictGiveUp}},
 	} {
@@ -263,7 +264,43 @@ func TestTheOperatorsQuestionIsAboutNoStep(t *testing.T) {
 		t.Fatalf("event %v", ev)
 	}
 	go io.WriteString(inW, `{"answer":"`+ev["id"].(string)+`","action":"finish"}`+"\n")
+	if !lines.Scan() || !strings.Contains(lines.Text(), `"event":"closed"`) {
+		t.Errorf("the answered question did not close: %s", lines.Text())
+	}
 	if a := <-got; a.Action != engine.OperatorFinish {
+		t.Errorf("answer %+v", a)
+	}
+	inW.Close()
+}
+
+// The operator's question of a command it asks a person to run carries the
+// command, and takes run_edited with the command to run as its text.
+func TestTheOperatorsCommandQuestion(t *testing.T) {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	s := New(inR, outW)
+	lines := bufio.NewScanner(outR)
+	got := make(chan engine.Answer, 1)
+	go func() {
+		a, _ := s.Ask(context.Background(), engine.Question{About: engine.AboutOperatorCommand, Ask: "Run make test?",
+			Choices: []string{engine.CommandRun, engine.CommandRunEdited, engine.CommandDecline}, Command: &engine.CommandAsk{Run: "make test", Cwd: "/w", Why: "w"}})
+		got <- a
+	}()
+	if !lines.Scan() {
+		t.Fatal("stdout closed")
+	}
+	var ev events.Question
+	if err := json.Unmarshal(lines.Bytes(), &ev); err != nil {
+		t.Fatal(err)
+	}
+	if ev.About != events.AboutOperatorCommand || ev.Command == nil || ev.Command.Run != "make test" || ev.Command.Cwd != "/w" {
+		t.Fatalf("event %s", lines.Bytes())
+	}
+	go io.WriteString(inW, `{"answer":"`+ev.ID+`","action":"run_edited","text":"make test -v"}`+"\n")
+	if !lines.Scan() || !strings.Contains(lines.Text(), `"event":"closed"`) {
+		t.Errorf("the answered question did not close: %s", lines.Text())
+	}
+	if a := <-got; a.Action != engine.CommandRunEdited || a.Text != "make test -v" {
 		t.Errorf("answer %+v", a)
 	}
 	inW.Close()
