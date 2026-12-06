@@ -759,7 +759,7 @@
             },
             "from_version": {
               "type": "string",
-              "description": "The migrate event's from_version: The spec version the looprail declares."
+              "description": "The migrate event's from_version: The oldest spec version among the files to update."
             },
             "to_version": {
               "type": "string",
@@ -799,19 +799,19 @@
                   },
                   "tracked": {
                     "type": "boolean",
-                    "description": "The migrate event's files.tracked: True when git tracks the file."
+                    "description": "The migrate event's files.tracked: True when git tracks the file. Absent when the run will not write the files."
                   },
                   "dirty": {
                     "type": "boolean",
-                    "description": "The migrate event's files.dirty: True when the file has changes git has not committed."
+                    "description": "The migrate event's files.dirty: True when the file has changes git has not committed. Absent when the run will not write the files."
                   },
                   "backup": {
                     "type": "string",
-                    "description": "The migrate event's files.backup: The path of the copy the file would get before it is written. Absent when it would get none."
+                    "description": "The migrate event's files.backup: The path of the copy the file would get before it is written. Absent when it would get none, or when the run will not write the files."
                   },
                   "writable": {
                     "type": "boolean",
-                    "description": "The migrate event's files.writable: True when the file can be written."
+                    "description": "The migrate event's files.writable: True when the file can be written. Absent when the run will not write the files."
                   },
                   "places": {
                     "type": "array",
@@ -847,10 +847,7 @@
                   "path",
                   "version",
                   "automatic",
-                  "by_hand",
-                  "tracked",
-                  "dirty",
-                  "writable"
+                  "by_hand"
                 ]
               },
               "description": "The migrate event's files: One entry per file the run would load, the looprail first."
@@ -1070,7 +1067,7 @@
         },
         "from_version": {
           "type": "string",
-          "description": "The spec version the looprail declares."
+          "description": "The oldest spec version among the files to update."
         },
         "to_version": {
           "type": "string",
@@ -1110,19 +1107,19 @@
               },
               "tracked": {
                 "type": "boolean",
-                "description": "True when git tracks the file."
+                "description": "True when git tracks the file. Absent when the run will not write the files."
               },
               "dirty": {
                 "type": "boolean",
-                "description": "True when the file has changes git has not committed."
+                "description": "True when the file has changes git has not committed. Absent when the run will not write the files."
               },
               "backup": {
                 "type": "string",
-                "description": "The path of the copy the file would get before it is written. Absent when it would get none."
+                "description": "The path of the copy the file would get before it is written. Absent when it would get none, or when the run will not write the files."
               },
               "writable": {
                 "type": "boolean",
-                "description": "True when the file can be written."
+                "description": "True when the file can be written. Absent when the run will not write the files."
               },
               "places": {
                 "type": "array",
@@ -1158,10 +1155,7 @@
               "path",
               "version",
               "automatic",
-              "by_hand",
-              "tracked",
-              "dirty",
-              "writable"
+              "by_hand"
             ]
           },
           "description": "One entry per file the run would load, the looprail first."

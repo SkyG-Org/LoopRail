@@ -97,8 +97,9 @@ func guideSteps(hops []string) map[string]string {
 func noteFiles(ev *events.Migrate) {
 	for i := range ev.Files {
 		f := &ev.Files[i]
-		f.Tracked, f.Dirty = gitState(f.Path)
-		f.Writable = writable(f.Path)
+		tracked, dirty := gitState(f.Path)
+		f.Tracked, f.Dirty = new(tracked), new(dirty)
+		f.Writable = new(writable(f.Path))
 	}
 }
 
@@ -206,10 +207,10 @@ func writeOffer(w io.Writer, ev events.Migrate) {
 	writeMigratePlaces(w, ev)
 	var notes []string
 	for _, f := range ev.Files {
-		if f.Tracked && f.Dirty {
+		if f.Uncommitted() {
 			notes = append(notes, fmt.Sprintf("%s has changes git has not committed.", shownPath(f.Path)))
 		}
-		if !f.Writable {
+		if f.Unwritable() {
 			notes = append(notes, fmt.Sprintf("%s cannot be written.", shownPath(f.Path)))
 		}
 	}
