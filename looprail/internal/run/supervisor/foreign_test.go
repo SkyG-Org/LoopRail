@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -491,5 +493,118 @@ func TestStartContinueResumesARunAnotherProcessStoppedAfterTheFirstScan(t *testi
 	}
 	if st.ID != "x-1" {
 		t.Errorf("continue started %s, not the run another process stopped", st.ID)
+	}
+}
+
+func TestARunFoundAtStartIsReportedAsARefreshReadsIt(t *testing.T) {
+	project, runs := t.TempDir(), t.TempDir()
+	t.Setenv(rundir.RunDirEnv, runs)
+	started := time.Now().UTC().Add(-time.Hour)
+	ended, exit := started.Add(time.Minute), 1
+	dir := stoppedRun(t, runs, "code-1", rundir.State{
+		Looprail: "code", File: "code.toml", Project: project, Started: started, Finished: &ended, Exit: &exit, End: rundir.EndFailed,
+		Title: "Ship it", TitleBy: rundir.TitleByPerson,
+		Steps: []engine.StepState{
+			{Name: "each", Kind: "agent", Status: engine.Passed, Loops: 1, Accepted: true, Items: []engine.ItemState{{Status: engine.Passed}, {Index: 1, Status: engine.Failed}}},
+			{Name: "code", Kind: "agent", Status: engine.Failed, Loops: 2, Model: "claude", Tokens: &engine.Tokens{In: 100, Out: 20},
+				Outcome: engine.Limited, Error: "rate limit", Retry: 1, Feedback: "try again"},
+		},
+		Operator: &rundir.OperatorState{State: rundir.OperatorStopped, Note: "Stuck.", Notes: map[string]string{"code": "Slow step."}},
+	}, `{}`)
+	age(t, dir)
+	ctx := context.Background()
+
+	// One server finds it at start; another, whose start found nothing, reads
+	// it in a refresh.
+	atStart := New(Config{Scope: project, Cwd: project})
+	t.Cleanup(atStart.Shutdown)
+	later := New(Config{Scope: project, Cwd: project})
+	t.Cleanup(later.Shutdown)
+	later.discover.Do(func() {})
+	found, err := atStart.Status(ctx, "", 0)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("at start: %+v, %v", found, err)
+	}
+	read, err := later.Status(ctx, "", 0)
+	if err != nil || len(read) != 1 {
+		t.Fatalf("in a refresh: %+v, %v", read, err)
+	}
+	a, b := found[0], read[0]
+	if !strings.Contains(a.Note, "when the server started") || !strings.Contains(b.Note, "started outside this server") {
+		t.Errorf("notes %q and %q", a.Note, b.Note)
+	}
+	a.Note, b.Note, a.Version, b.Version = "", "", 0, 0
+	if !reflect.DeepEqual(a, b) {
+		t.Errorf("found at start:\n%+v\nread in a refresh:\n%+v", a, b)
+	}
+	code := a.Steps[1]
+	if a.State != Failed || a.Title != "Ship it" || a.Operator == nil || a.Operator.Note != "Stuck." || len(a.Errors) != 1 ||
+		!slices.Equal(a.Limited, []string{"code"}) || a.Steps[0].Items[engine.Failed] != 1 ||
+		code.Model != "claude" || code.Tokens == nil || code.Tokens.In != 100 || code.OperatorNote != "Slow step." || !slices.Equal(code.Retries, []string{"try again"}) {
+		t.Errorf("found at start: %+v, steps %+v", a, a.Steps)
+	}
+}
+
+func TestARunAnotherProcessEndedFailedShowsAnError(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	ctx := context.Background()
+	st := rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: time.Now().UTC().Add(-time.Minute)}
+	_, claim := foreignRun(t, runs, "code-1", st)
+	if all, err := s.Status(ctx, "code-1", 0); err != nil || all[0].State != Running || len(all[0].Errors) != 0 {
+		t.Fatalf("while it runs: %+v, %v", all, err)
+	}
+	now, exit := time.Now().UTC(), 1
+	st.Finished, st.Exit, st.End = &now, &exit, rundir.EndFailed
+	stoppedRun(t, runs, "code-1", st, "")
+	for _, owned := range []bool{true, false} {
+		if !owned {
+			claim.Release()
+		}
+		all, err := s.Status(ctx, "code-1", 0)
+		if err != nil || all[0].State != Failed || all[0].Foreign != owned || len(all[0].Errors) != 1 || !strings.Contains(all[0].Errors[0], "exited 1") {
+			t.Errorf("owned %v: %+v, %v", owned, all, err)
+		}
+	}
+}
+
+func TestARunKnownHereThatAnotherProcessResumesDropsWhatItsLastAttemptSaid(t *testing.T) {
+	s, project, runs := foreignSupervisor(t)
+	ctx := context.Background()
+	ended, exit := time.Now().UTC().Add(-time.Hour), 1
+	st := rundir.State{Looprail: "code", File: "code.toml", Project: project, Started: ended.Add(-time.Minute), Finished: &ended, Exit: &exit, End: rundir.EndFailed,
+		Steps: []engine.StepState{{Name: "code", Kind: "agent", Status: engine.Failed, Outcome: engine.Limited}}}
+	dir := stoppedRun(t, runs, "code-1", st, `{}`)
+	age(t, dir)
+	all, err := s.Status(ctx, "", 0)
+	if err != nil || len(all) != 1 || all[0].State != Failed || len(all[0].Errors) != 1 || len(all[0].Limited) != 1 {
+		t.Fatalf("found at start: %+v, %v", all, err)
+	}
+	// What this server's own child said of the attempt, had it run it.
+	s.mu.Lock()
+	r := s.runs["code-1"]
+	r.addError("the step failed")
+	feed(t, r, `{"event":"step","step":"code","status":"failed","outcome":"limited"}`)
+	r.addOutput("stderr")
+	s.mu.Unlock()
+
+	// Another process resumes it.
+	claim, err := rundir.ClaimRun(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { claim.Release() })
+	st.Finished, st.Exit, st.End = nil, nil, ""
+	st.Steps = []engine.StepState{{Name: "code", Kind: "agent", Status: engine.Running}}
+	stoppedRun(t, runs, "code-1", st, "")
+	all, err = s.Status(ctx, "code-1", 0)
+	if err != nil || len(all) != 1 {
+		t.Fatalf("after another process resumed it: %+v, %v", all, err)
+	}
+	if got := all[0]; got.State != Running || !got.Foreign || len(got.Errors) != 0 || len(got.Limited) != 0 || got.Events != 0 || len(got.Output) != 0 {
+		t.Errorf("after another process resumed it: state %s, foreign %v, errors %q, limited %q, events %d, output %q",
+			got.State, got.Foreign, got.Errors, got.Limited, got.Events, got.Output)
+	}
+	if d, err := s.Detail("code-1", 10); err != nil || len(d.Events) != 0 {
+		t.Errorf("detail after another process resumed it: %d events, %v", len(d.Events), err)
 	}
 }

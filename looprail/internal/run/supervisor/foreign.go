@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -220,7 +221,7 @@ func (s *Supervisor) apply(name, dir string, lk look, byID bool) {
 		project, ok := s.projectOf(lk.st)
 		switch {
 		case !ok && byID:
-			project = cmpProject(lk.st.Project, s.cfg.Cwd)
+			project = cmp.Or(lk.st.Project, s.cfg.Cwd)
 		case !ok:
 			return
 		case lk.owned || byID:
@@ -260,13 +261,6 @@ func (s *Supervisor) apply(name, dir string, lk look, byID bool) {
 	}
 }
 
-func cmpProject(project, cwd string) string {
-	if project == "" {
-		return cwd
-	}
-	return project
-}
-
 func ownerText(pid int) string {
 	if pid > 0 {
 		return fmt.Sprintf("process %d", pid)
@@ -281,7 +275,10 @@ func (r *run) foreignError(action string) error {
 }
 
 // fromRecord sets what the run's record and open questions say: its steps,
-// state, changes, outputs, operator and title.
+// state, errors, limited steps, changes, outputs, operator and title. It is
+// the one way a run is read from its folder, whether the server found it at
+// start or later. What the server's own child said of an earlier attempt, its
+// events, output and errors, goes, as the record is now all there is to say.
 func (r *run) fromRecord(lk look) {
 	st := lk.st
 	r.looprail, r.started, r.finished, r.exit, r.end = st.Looprail, st.Started, st.Finished, st.Exit, st.End
@@ -295,14 +292,18 @@ func (r *run) fromRecord(lk look) {
 	if op := st.Operator; op != nil {
 		r.operator = &Operator{State: op.State, Error: op.Error, Title: op.Title, Note: op.Note, Status: op.Status}
 	}
-	r.steps = nil
+	r.steps, r.limited = nil, nil
 	for _, s := range st.Steps {
 		step := recordStep(s)
 		if op := st.Operator; op != nil {
 			step.OperatorNote = op.Notes[s.Name]
 		}
 		r.steps = append(r.steps, step)
+		if s.Outcome == engine.Limited {
+			r.limited = append(r.limited, s.Name)
+		}
 	}
+	r.events, r.nEvents, r.output = nil, 0, nil
 	r.pending = nil
 	for _, q := range lk.open {
 		r.pending = append(r.pending, Request{ID: q.ID, Kind: KindQuestion, Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure})
@@ -314,6 +315,10 @@ func (r *run) fromRecord(lk look) {
 		r.state = Running
 	default:
 		r.state = recordState(r.dir, st)
+	}
+	r.errors = nil
+	if r.state == Failed && st.Exit != nil {
+		r.errors = []string{fmt.Sprintf("looprail run exited %d", *st.Exit)}
 	}
 }
 
