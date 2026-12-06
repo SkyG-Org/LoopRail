@@ -124,6 +124,9 @@ web = [
 ]
 "looprail/internal/front/parity.toml" = ["looprail/internal/front/parity"]
 "looprail/internal/front/parity/testdata/" = ["looprail/internal/notify"]
+"looprail/internal/front/web2/testdata/" = [
+  "looprail/internal/run/operator/optools"
+]
 "docs/guide/" = [
   "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render"
