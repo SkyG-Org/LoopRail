@@ -245,7 +245,7 @@ The generator writes each LRP and guide into the spec's pages, with an index of 
 - a guide whose `from` is not below its `to`;
 - a guide with no `## Steps` section, or whose `## Steps` lists no step;
 - a step with no fix id, or a fix id that is not lowercase words and digits joined by `-`;
-- a step with no mark, or a mark that is neither `automatic` nor `by hand`;
+- a step with no mark, no colon after its mark, or a mark that is neither `automatic` nor `by hand`;
 - two steps of one guide with the same fix id.
 
 The pull request of a breaking LRP, a MAJOR version, holds, beside the LRP and the `spec.Version` bump:
