@@ -29,7 +29,6 @@
 //                shell is open.
 //   close(back)  Closes it; back gives focus back to the node's button.
 //   isOpen()     Whether it is open.
-// The scripts still in JavaScript call it as window.looprailIO, its alias.
 namespace looprail.io {
   const L = looprail.live;
   const E = looprail.escape.esc;
@@ -561,7 +560,3 @@ namespace looprail.io {
     document.addEventListener('looprail-rows', paint);
   });
 }
-
-// The scripts still in JavaScript and the tests call it as
-// window.looprailIO.
-window.looprailIO = looprail.io;

@@ -1,5 +1,5 @@
 // live-opstatus.js says where the run's operator is with a failure on the
-// live page, as window.looprailOpStatus, for the failure bar and the
+// live page, as looprail.opStatus, for the failure bar and the
 // failure modal:
 //
 //   state(r)            Where the operator is with the failure r: working,
@@ -29,7 +29,7 @@
 //                       unless how.had says a column was drawn for r,
 //                       when it says the operator's turn ended.
 namespace looprail.opStatus {
-  const live = window.looprailLive;
+  const live = looprail.live;
 
   // Working is the investigation of a failure the operator takes, starts or
   // has queued, with the running turn a queued one waits behind.
@@ -53,7 +53,7 @@ namespace looprail.opStatus {
 
   // md is what the operator wrote, as Markdown in a box of the class cls.
   function md(text: string, cls: string): HTMLElement {
-    return window.looprailMarkdown(text, { cls: cls });
+    return looprail.markdown.container(text, { cls: cls });
   }
 
   function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, words?: string | null): HTMLElementTagNameMap[K] {
@@ -438,9 +438,6 @@ namespace looprail.opStatus {
         k.textContent = looprail.format.elapsed(k.dataset.since);
       });
     }, 1000);
-
-    // The scripts still in JavaScript call it as window.looprailOpStatus.
-    window.looprailOpStatus = looprail.opStatus;
   }
 
   start();

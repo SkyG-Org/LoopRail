@@ -20,8 +20,8 @@ const agent = new URLSearchParams(location.search).has('agent');
 })();
 
 document.addEventListener('DOMContentLoaded', async function () {
- const L = window.looprailLive, IO = window.looprailIO, run = window.testStateRun, fed = window.statusFed;
- check(L && IO && window.looprailState, 'live.js, live-io.js or live-state.js is missing');
+ const L = looprail.live, IO = looprail.io, run = window.testStateRun, fed = window.statusFed;
+ check(L && IO && looprail.state, 'live.js, live-io.js or live-state.js is missing');
  await until(() => L.design() && document.body.dataset.rail === 'on', 'the Line view');
 
  const shown = () => $('.lio-ov:not([hidden]) .lio-body');
@@ -187,7 +187,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(/^It runs state-ticket\.toml, which keeps its own state, and hands back errors from state\.errors, passes from state\.passes and pr_url from state\.pr_url\.$/.test(lead()), 'ticket says ' + lead());
   let cs = children();
   check(cs.map(c => c.title).join() === labels.join() && cs.every(c => c.open && /Its state (when it ended|now)/.test(c.head)), 'ticket shows the runs ' + JSON.stringify(cs.map(c => c.title + ': ' + c.head)));
-  const at = cs.filter(c => c.key === key)[0], want = window.looprailState.values(key);
+  const at = cs.filter(c => c.key === key)[0], want = looprail.state.values(key);
   check(at && at.vals.mode === want.mode && at.vals.passes === String(want.passes) && Object.keys(at.vals).join() === 'mode,passes,errors,ci_green,pr_url', 'ticket shows ' + JSON.stringify(at));
   const i = +/\[(\d+)\]\/$/.exec(key)[1];
   await open('o|ticket|' + i);

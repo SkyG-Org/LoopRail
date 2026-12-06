@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
  // tap clicks and waits until ok holds, which says what it waits for.
  const tap = async (e, ok, what) => { click(e); await frame(); await until(ok, what); };
- const live = window.looprailLive;
+ const live = looprail.live;
 
  await until(() => document.body.dataset.rail === 'on' && stop('docs'), 'the Line view');
  await send({

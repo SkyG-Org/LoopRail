@@ -1,4 +1,4 @@
-// state-file.js stands in for the run, as window.looprailStateFile, on a
+// state-file.js stands in for the run, as looprail.stateFile, on a
 // page looprail render wrote whose looprails keep state, so the scripts
 // that draw a run's [state] on the live page, live-state.js,
 // live-state-line.js and live-state-view.js, draw a file's the same way. A
@@ -89,6 +89,3 @@ namespace looprail.stateFile {
   export function onState(): void {}
   export function onPaint(): void {}
 }
-
-// The scripts still in JavaScript call it as window.looprailStateFile.
-window.looprailStateFile = looprail.stateFile;

@@ -561,9 +561,13 @@ var looprail;
             }
         }
         kit.start = start;
+        // On the live page, live.js puts looprail.live on the root before the
+        // document loads, and starts the scripts itself. No other page carries
+        // live.js, so which page this is is a check at run time.
         if (typeof document !== 'undefined') {
             document.addEventListener('DOMContentLoaded', () => {
-                if (!window.looprailLive)
+                const page = looprail;
+                if (!page.live)
                     start();
             });
         }
@@ -767,9 +771,6 @@ var looprail;
             });
         }
         kit.schema = { types, only, numeric, word, choices, typeWord, control, read, empty, columns };
-        // The scripts still in JavaScript call it as window.LooprailKit.
-        if (typeof window !== 'undefined')
-            window.LooprailKit = looprail.kit;
     })(kit = looprail.kit || (looprail.kit = {}));
 })(looprail || (looprail = {}));
 </script>
@@ -804,7 +805,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <script>
 (function () {
   'use strict';
-  var K = window.LooprailKit, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var K = looprail.kit, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** @returns {any} */
   function $(id) { return document.getElementById(id); }
 

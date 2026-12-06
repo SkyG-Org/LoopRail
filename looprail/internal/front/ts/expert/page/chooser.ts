@@ -14,11 +14,11 @@ namespace looprail.chooser {
     text: string | null;
   }
 
-  window.LooprailKit.ready(() => {
+  looprail.kit.ready(() => {
     const found = document.getElementById('lrpick');
-    if (!found || !window.LooprailKit) return;
+    if (!found || !looprail.kit) return;
     const sheet: HTMLElement = found;
-    const E = window.LooprailKit.esc;
+    const E = looprail.kit.esc;
     const list = sheet.querySelector('.lrpick-list') as HTMLElement;
     const q = sheet.querySelector('.lrpick-q') as HTMLInputElement;
     let opener: HTMLElement | null = null;

@@ -12,7 +12,7 @@ import (
 )
 
 // mini is the small picture of a step kind, as the current page's
-// LooprailKit.mini draws it, in the kind's fill from theme.css.
+// looprail.kit.mini draws it, in the kind's fill from theme.css.
 func mini(kind string, px int) template.HTML {
 	k := template.HTMLEscapeString(kind)
 	f := "var(--f-" + k + ")"

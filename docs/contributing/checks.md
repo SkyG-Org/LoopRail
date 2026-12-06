@@ -94,12 +94,14 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 
 ### The web check
 
-- The browser tests' scripts type-check with `tsc --checkJs` against the page's globals, declared in `testdata/globals*.d.ts` and the tests' own in `testdata/test-globals.d.ts`. The page's own scripts are TypeScript, compiled in strict mode by the page's tsconfig when `go generate` runs.
+- The page's own scripts are TypeScript, compiled in strict mode by the page's tsconfig when `go generate` runs.
+- `TestPageScriptsTypeCheck` type-checks the browser tests' scripts with `tsc --checkJs`. It checks them against the declarations `tsc` emits from the Expert page's TypeScript, and the tests' own globals in `testdata/test-globals.d.ts`. A script that calls what the root `looprail` does not have fails it, as `TestPageScriptsTypeCheckCatchesAnUnknownCall` shows. A missing `tsc` skips them, or fails them when `CI` is set.
+- `TestPagesDefineNoGlobalButTheRoot`: the pages `looprail render` writes and the live page define no global of their own but `looprail`, the root [ts/README.md](../../looprail/internal/front/ts/README.md#the-root) gives the reasons for.
 - `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and
   `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`, and the
   `html-sinks.grit` plugin holds every HTML sink to a static string. The tests hold the same files to the rules biome has no rule for: no
   `@ts-nocheck`, no source suppression but an `any` with its reason, and `///` references only by path. The rules live in
-  `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set.
+  `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set. Like every test of the `web` check, CI runs them with the tests.
 - The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for.
 - In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the theme.
 - The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the run bar's Pause, Resume and Kill.
@@ -199,13 +201,13 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 ## Page module tests
 
-`TestPageModulesInNode` in `looprail/internal/front/render` runs `node --test` on every `*.test.js` under `looprail/internal/front/ts/`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them.
+`TestPageModulesInNode` in `looprail/internal/front/render` runs `node --test` on every `*.test.js` under `looprail/internal/front/ts/`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them. The test is part of the `web` check, and CI runs it with the tests.
 The TypeScript modules are namespaces under the one `looprail` global, and the tests run each from its compiled script through `ts/load.js`.
 `live-notes-model` (what a note says, where the notes go for a width, the stored toggle) is `ts/expert/notes/live-notes-model.ts`. `live-trail-names` (how the trail's jump index names an item) is `ts/expert/trail/live-trail-names.ts`, `line-fit` (when the Line draws its rows anew) is `ts/expert/page/line-fit.ts`, and `markdown` (how agent text and briefs render as Markdown) is `ts/common/markdown.ts`.
 `live-loopback` (how the Line names an item and words a loop back) and `live-model` (what the rows read of a step's runs and items, and the folding rules) are `ts/expert/model/live-loopback.ts` and `ts/expert/model/live-model.ts`, and `live` (how the run's messages make its run, step and request views) is `ts/expert/core/live.ts`. Each is tested beside it.
 
 - A missing `node` skips the test, or fails it when `CI` is set.
-- A new pure TypeScript module's test needs no change to the test, and the page carries a script by its base name in `pageScripts` (or `stateScripts`, or `theme-head.js`), compiled or not. When its name starts with `live`, the live page carries it on its own.
+- A new pure TypeScript module's test needs no change to the test, and the page carries a compiled script by its base name in `pageScripts` (or `stateScripts`, or `theme-head.js`). When its name starts with `live`, the live page carries it on its own.
 
 ## System One live tests
 

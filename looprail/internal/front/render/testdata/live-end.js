@@ -18,7 +18,7 @@ const copied = [];
 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: text => { copied.push(text); return Promise.resolve(); } } });
 
 document.addEventListener('DOMContentLoaded', async function () {
- const live = window.looprailLive;
+ const live = looprail.live;
  const visible = e => !!e && e.getClientRects().length > 0;
  const style = (e, pseudo) => getComputedStyle(e, pseudo);
  const pill = () => $('#runbar .runstate'), words = () => $('#runbar .runtext').textContent, top = () => $('header.top');
@@ -158,7 +158,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   has(words(), said);
   check(end === 'passed' ? !$('#runbar .runcopy') : !!$('#runbar .runcopy'), 'the ' + end + ' run shows the wrong Copy');
   check(document.title.startsWith(mark + ' ' + end + ' · '), 'the tab of the ' + end + ' run reads ' + document.title);
-  check($('link[rel="icon"]').getAttribute('href') === window.looprailIcons[end], 'the ' + end + ' run has not its own tab icon');
+  check($('link[rel="icon"]').getAttribute('href') === looprail.icons[end], 'the ' + end + ' run has not its own tab icon');
   if (end !== 'passed') check(stat('steps') === 'steps 1 passed · 1 skipped · 1 stopped · 2 not run' && word('lint') === 'stopped', 'the ' + end + ' run counts ' + stat('steps') + ', lint says ' + word('lint'));
   if (end === 'cancelled') {
    const dialog = () => $('[data-el="run-outputs"]');

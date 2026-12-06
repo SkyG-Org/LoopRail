@@ -1,5 +1,5 @@
-// live-io.js checks In and out, window.looprailIO, as a modal of the shell
-// window.looprailModal on a run of ship.toml: a pink bottom modal named
+// live-io.js checks In and out, looprail.io, as a modal of the shell
+// looprail.modal on a run of ship.toml: a pink bottom modal named
 // detail, a labelled dialog, the page behind inert and not scrolling,
 // focus moved in, kept in and given back, its foot with Close in view, a
 // sheet up from the bottom on a phone and centred on a desktop; Esc, the
@@ -8,7 +8,7 @@
 // Answer in it closes it before the looprail-answer it sends is heard,
 // which then opens the question's modal.
 document.addEventListener('DOMContentLoaded', async function () {
- const M = window.looprailModal, IO = window.looprailIO;
+ const M = looprail.modal, IO = looprail.io;
  const visible = e => !!e && e.getClientRects().length > 0;
  const key = (target, k, shift) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: !!shift, bubbles: true, cancelable: true }));
  const settle = root => root.getAnimations({ subtree: true }).forEach(a => { if (isFinite(a.effect.getComputedTiming().endTime)) a.finish(); });
@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
  // A brief shows the values its run has in place of its references, and
  // marks the rest.
- const refs = window.looprailLive.refs('review');
+ const refs = looprail.live.refs('review');
  check(refs('inputs.task') === 'Add a button' && refs('steps.code.outputs.notes') === 'two **bugs**' && refs('steps.code.outputs.n') === '2' &&
   refs('steps.code.outputs.none') === undefined && refs('steps.notify.outputs.x') === undefined && refs('each.x') === undefined, 'the run gives the wrong values of references');
  const codeIO = iob('code');

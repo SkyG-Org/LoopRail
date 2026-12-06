@@ -12,7 +12,7 @@
 // and its changes, with History, which opens the default and every change
 // under the row, and Show on the line, which asks for its trace. A value
 // updates as its change arrives and its row flashes once. Everything it
-// shows comes from window.looprailState, read only once the page started,
+// shows comes from looprail.state, read only once the page started,
 // for live-state.js is carried after this file. A page looprail render
 // wrote carries it too, under its header, for a looprail that keeps state:
 // every run there is one that changed none of it.

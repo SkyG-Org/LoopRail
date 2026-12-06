@@ -206,7 +206,3 @@ namespace looprail.loopback {
     });
   }
 }
-
-// live-rows.js and live-model's callers still in JavaScript call it as
-// window.looprailLoopback.
-if (typeof window !== 'undefined') window.looprailLoopback = looprail.loopback;

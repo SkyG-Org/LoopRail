@@ -14,7 +14,7 @@
 // takes what it checks of the page when that event fires, never later, for
 // a Line drawn anew by a resize replaces the elements it holds.
 document.addEventListener('DOMContentLoaded', async function () {
- const R = window.looprailRecords, N = window.looprailNodes, P = window.looprailPanel;
+ const R = looprail.records, N = looprail.nodes, P = looprail.panel;
  const line = $('.railhost > .line'), wide = innerWidth >= 900;
  const reload = new URLSearchParams(location.search).get('phase') === 'reload';
  const at = s => new Date(Date.UTC(2026, 10, 12, 1, 0, 0) + s * 1000).toISOString();
@@ -111,7 +111,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(opened.pop() === 'check[1],1,stream' && noted.pop() === 'check[1]', 'the note line did not open its node');
  await until(() => $('.lio-ov:not([hidden])'), 'the node\'s modal');
  N.open = open;
- window.looprailIO.close(false);
+ looprail.io.close(false);
 
  // A node pulses once per record, with the notes on.
  pinged.length = 0;

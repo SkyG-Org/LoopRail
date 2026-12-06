@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  // before it closes, and the queue opens the failure, else its row does.
  const showFailure = () => {
   if (!$('[data-el="failure"]').hidden && $$('[data-el="failure"] .lrq-acts .lrq-btn').length > 0) return true;
-  const open = window.looprailModal.open(), row = $('#requests .lrq-row[data-lrq-open]');
+  const open = looprail.modal.open(), row = $('#requests .lrq-row[data-lrq-open]');
   if (open) open.close(true); else if (row) click(row);
   return false;
  };
@@ -42,7 +42,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   const ov = $('.lm-ov[data-el="requests"]'), sheet = $('.lm-sheet', ov);
   for (let i = 0; i < 50; i++) {
    if (!ov.hidden && sheet.dataset.lrqId === row.dataset.lrqReq) return sheet;
-   const open = window.looprailModal.open();
+   const open = looprail.modal.open();
    if (open) open.close(true); else click(row);
   }
   return null;

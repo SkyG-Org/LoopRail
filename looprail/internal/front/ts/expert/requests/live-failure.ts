@@ -26,8 +26,7 @@
 // with the data-el failure: the shell
 // gives the overlay, the scrim, the dialog, the inert page, the focus trap,
 // Esc, the scrim's click and the toast, and this script draws inside its
-// head, body and foot. It is looprail.failure, and window.looprailFailure
-// its alias:
+// head, body and foot. It is looprail.failure:
 //
 //   isFailure(r)      Whether the request r is a failure.
 //   label(c, r)       The words of the choice c of failure r, as its button
@@ -712,8 +711,4 @@ namespace looprail.failure {
   document.addEventListener('input', typed);
   document.addEventListener('keydown', arrowed, true);
   looprail.kit.ready(ready);
-
-  // The scripts still in JavaScript and the tests call it as
-  // window.looprailFailure.
-  window.looprailFailure = looprail.failure;
 }

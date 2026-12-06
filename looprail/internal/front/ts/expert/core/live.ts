@@ -10,8 +10,7 @@
 // registered with onDesign, then starts the page's other scripts, so no
 // script waits on the looprail file. It paints no node, row, request or
 // card: the other live scripts do, through looprail.live, which is
-// defined as this file is read, so they can register at once. The scripts
-// still in JavaScript call it as window.looprailLive, its alias.
+// defined as this file is read, so they can register at once.
 //
 // Store is the part that turns the run's messages into its views, with no
 // page under it, so Node tests it (live.test.js): it tells the page what
@@ -492,7 +491,8 @@ namespace looprail.live {
     // server's whole record of them: a view with none has none, as after a
     // reset cut a loop short, so the page never keeps an earlier loop's.
     // A view of an earlier loop of a looprail step above it is named by
-    // its loop path and drawn at no page path: looprailLoops draws it.
+    // its loop path and drawn at no page path: live-rows.js draws it, with
+    // looprail.items.loops.
     private keep(v: LooprailStepView): void {
       const name = v.name ?? '',
         path = v.path ?? '';
@@ -785,7 +785,7 @@ namespace looprail.live {
   function begin(): void {
     if (started) return;
     started = true;
-    window.LooprailKit.start();
+    looprail.kit.start();
     repaint();
     opTouch();
   }
@@ -803,7 +803,7 @@ namespace looprail.live {
     if (end) document.body.dataset.end = end;
     else delete document.body.dataset.end;
     if (end && store.watched) document.body.classList.add('ending');
-    if (window.looprailTabLead) window.looprailTabLead(end ? ENDS[end].mark + ' ' + end : '');
+    if (looprail.page) looprail.page.tabLead(end ? ENDS[end].mark + ' ' + end : '');
   }
 
   // Bar is the run bar and the parts of it the page paints.
@@ -952,7 +952,7 @@ namespace looprail.live {
   }
 
   // relative is a path as the header shows it: relative to root, the
-  // folder the run started in, or short, as LooprailKit.short says, when it
+  // folder the run started in, or short, as looprail.kit.short says, when it
   // lies outside root or the page was not told it.
   function relative(path: string, root: string | undefined): string {
     if (root) {
@@ -960,7 +960,7 @@ namespace looprail.live {
       if (path === r) return '.';
       if (path.indexOf(r) === 0 && /[\\/]/.test(path.charAt(r.length))) return path.slice(r.length + 1);
     }
-    return window.LooprailKit.short(path);
+    return looprail.kit.short(path);
   }
 
   // paintWhere paints the header's identity line: the short run id beside
@@ -971,7 +971,7 @@ namespace looprail.live {
   // the run started in and the absolute one it copies.
   function paintWhere(): void {
     const run = store.run;
-    if (window.looprailTabTitle) window.looprailTabTitle(run.title || '');
+    if (looprail.page) looprail.page.tabTitle(run.title || '');
     const id = runId(run.dir);
     const paths: Record<string, string | undefined> = { toml: store.drawn ? store.drawn.path : '', run: run.dir, checkpoint: run.checkpoint };
     document.querySelectorAll('.vtitle').forEach((head) => {
@@ -1050,7 +1050,7 @@ namespace looprail.live {
 
   function tokens(t: LooprailTokens | null): Piece[][] {
     if (!t) return [];
-    const count = window.LooprailKit.count;
+    const count = looprail.kit.count;
     const parts: Piece[][] = [];
     if (t.in || t.out) parts.push(part(count(t.in), 'in'), part(count(t.out), 'out'));
     if (t.context) parts.push(part(count(t.context), 'ctx'));
@@ -1225,7 +1225,7 @@ namespace looprail.live {
     b.title = 'Copy the command that continues the run';
     b.setAttribute('aria-label', b.title);
     b.addEventListener('click', () => {
-      void window.LooprailKit.copy(words).then((ok) => {
+      void looprail.kit.copy(words).then((ok) => {
         b.textContent = ok ? 'Copied' : 'Select and copy';
         setTimeout(() => {
           b.textContent = 'Copy';
@@ -1338,7 +1338,7 @@ namespace looprail.live {
   // 16 px and moves at most 4 times a second. A hidden tab steps through
   // its own frames at 1 a second.
   function play(name: string): { key: string; frames: string[]; seq: number[]; fps: number } | null {
-    const frames = (window.looprailFrames || {})[name],
+    const frames = (looprail.frames || {})[name],
       p = PLAYS[name];
     if (!p || !frames || !frames.length || (name === 'waiting' && !store.open.size)) return null;
     if (document.hidden) return { key: name + ' hidden', frames, seq: p.hidden, fps: 1 };
@@ -1354,7 +1354,7 @@ namespace looprail.live {
   // holds still.
   function paintIcon(): void {
     if (!favicon) return;
-    const icons = window.looprailIcons || {},
+    const icons = looprail.icons || {},
       name = runIcon();
     const p = play(name),
       now = performance.now();
@@ -1629,6 +1629,3 @@ namespace looprail.live {
 
   if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', setup);
 }
-
-// The scripts still in JavaScript call it as window.looprailLive.
-if (typeof window !== 'undefined') window.looprailLive = looprail.live;

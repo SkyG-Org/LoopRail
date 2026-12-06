@@ -68,12 +68,9 @@ namespace looprail.markdown {
   }
 
   // Host is the global scope as the wrapper reads it: the vendored
-  // markdownit, and looprailLive, the live page's hub. It is globalThis, so
-  // Node, which the tests run in, has one too.
-  type Host = typeof globalThis & {
-    markdownit?: MarkdownItFactory;
-    looprailLive?: { refs?(path: string): Refs | null } | null;
-  };
+  // markdownit. It is globalThis, so Node, which the tests run in, has one
+  // too.
+  type Host = typeof globalThis & { markdownit?: MarkdownItFactory };
 
   const host = globalThis as Host;
   const esc = looprail.escape.esc;
@@ -187,9 +184,11 @@ namespace looprail.markdown {
   }
 
   // briefRefs are the values the live run has for the step at path, or
-  // true on a page with no run.
+  // true on a page with no run: looprail.live, which only the live page
+  // carries, so it is a check at run time.
   function briefRefs(path?: string): Refs | true {
-    const live = host.looprailLive;
+    const page = looprail as { live?: { refs?(path: string): Refs | null } };
+    const live = page.live;
     return (live && live.refs && path && live.refs(path)) || true;
   }
 
@@ -221,14 +220,5 @@ namespace looprail.markdown {
       const v = typeof refs === 'function' ? refs(ref.slice(2, -2).trim()) : undefined;
       return v === undefined || v === null;
     });
-  }
-
-  // The scripts still in JavaScript call it as window.looprailMarkdown: the
-  // container, with the rest as its properties.
-  if (typeof window !== 'undefined') {
-    (window as Window & { looprailMarkdown?: unknown }).looprailMarkdown = Object.assign(
-      (source: unknown, opts?: Options) => container(source, opts),
-      { html, prose, allowed, brief, hasPlaceholder },
-    );
   }
 }

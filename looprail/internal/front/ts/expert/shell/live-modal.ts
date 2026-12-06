@@ -3,9 +3,8 @@
 // body that scrolls and a foot that stays in view, the focus trap, the
 // scroll lock, one modal open at a time, one queue of what waits to open
 // by itself, and the page's one toast. live-modal.css draws it. Some
-// scripts load before this one, so a script reads window.looprailModal at
-// ready time or later, never as it loads. It is looprail.modal, and
-// window.looprailModal is its alias:
+// scripts load before this one, so a script reads looprail.modal at
+// ready time or later, never as it loads. It is looprail.modal:
 //
 //   make(opts)     Makes a modal, once; it opens and closes many times.
 //                  Answers null, and makes nothing, without opts.el. opts:
@@ -78,7 +77,7 @@
 // Esc and a click on the scrim close the open modal; Tab and focus stay
 // inside it.
 namespace looprail.modal {
-  type Options = Parameters<LooprailModal['make']>[0];
+  type Options = LooprailModalOptions;
 
   let current: LooprailModalPart | null = null;
   let depth = 0;
@@ -407,7 +406,3 @@ namespace looprail.modal {
     },
   };
 }
-
-// The scripts still in JavaScript, and the tests, call it as
-// window.looprailModal.
-window.looprailModal = looprail.modal;

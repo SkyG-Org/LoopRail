@@ -110,6 +110,3 @@ namespace looprail.design {
     given.set(id, looprail);
   }
 }
-
-// The scripts still in JavaScript call it as window.looprailDesign.
-window.looprailDesign = looprail.design;

@@ -1,6 +1,6 @@
 // live-state.js holds what the live page knows of the run's [state] and
 // answers the State view, the state chips of the Line and the State part
-// of In and out the same way, as window.looprailState. It reads the
+// of In and out the same way, as looprail.state. It reads the
 // design event and the state views live.js keeps, and draws nothing on
 // the page itself: it hands the others the pieces they draw. On a page
 // looprail render wrote, state-file.js answers in place of live.js, with
@@ -841,6 +841,3 @@ namespace looprail.state {
       });
     });
 }
-
-// The scripts still in JavaScript call it as window.looprailState.
-window.looprailState = looprail.state;

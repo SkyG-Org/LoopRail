@@ -10,7 +10,7 @@
 // step's details. With ?phase=reload it checks the width and the collapse saved
 // by the first phase.
 document.addEventListener('DOMContentLoaded', async function () {
- const P = window.looprailPanel;
+ const P = looprail.panel;
  const host = $('.railhost'), line = $('.railhost > .line'), lp = () => $('.lp');
  const box = el => el.getBoundingClientRect();
  const near = (a, b, what) => check(Math.abs(a - b) <= 2, what + ' is ' + a + ', not ' + b);
@@ -195,7 +195,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  handle.focus();
  key(handle, 'Enter');
  await settle('half', room() * 0.55);
- P.sheet('nowhere');
+ P.sheet(/** @type {looprail.panel.Sheet} */ (/** @type {string} */ ('nowhere')));
  check(P.sheet() === 'half', 'sheet() took a state that is none');
  P.sheet('peek');
  await settle('peek', 52);

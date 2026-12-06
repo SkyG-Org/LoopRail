@@ -17,7 +17,7 @@
 namespace looprail {
   // line is how page.js shows the line of a looprail, or hides it in the
   // other views, and how the live page paints the run on it. It is
-  // undefined on a page with no Line, and until LooprailKit is ready.
+  // undefined on a page with no Line, and until looprail.kit is ready.
   export let line: LooprailLine | undefined;
 
   // A Level is one looprail level drawn: its HTML, the width of its gutter,
@@ -61,11 +61,15 @@ namespace looprail {
     cy: number;
   }
 
-  window.LooprailKit.ready(() => {
+  looprail.kit.ready(() => {
     const found = document.querySelector<HTMLElement>('.railhost .line');
-    const Kit = window.LooprailKit;
-    if (!found || !Kit) return;
+    const Kit = looprail.kit;
+    if (!found) return;
     const root: HTMLElement = found;
+    // page is the root as the Line reads it: only the live page carries
+    // looprail.live, and looprail.io, In and out, so both are checks at run
+    // time.
+    const page: { live?: unknown; io?: typeof looprail.io } = looprail;
     const E = Kit.esc;
     // $ is the element the Line's template always puts there.
     const $ = (sel: string, el?: ParentNode | null): HTMLElement => (el || root).querySelector(sel) as HTMLElement;
@@ -215,7 +219,7 @@ namespace looprail {
       let h = '<div class="rl-item" data-id="' + E(s.id) + '"' + (s.path ? ' data-path="' + E(s.path) + '"' : '') + (s.onFail ? ' data-fail="' + E(s.onFail.to) + '"' : '') + (s.forEach ? ' data-foreach' : '') + '>';
       // On the live page a stop opens nothing under it: its In and out
       // button (live-io.js) opens its details in a modal.
-      h += '<div class="rl-row k-' + E(s.kind) + '"' + (window.looprailLive ? '' : ' role="button" tabindex="0" aria-expanded="false"') + '>' + Kit.mini(s.kind, o.lane ? 30 : 36);
+      h += '<div class="rl-row k-' + E(s.kind) + '"' + (page.live ? '' : ' role="button" tabindex="0" aria-expanded="false"') + '>' + Kit.mini(s.kind, o.lane ? 30 : 36);
       h += '<div class="rl-tx"><div class="rl-l1"><span class="rl-name">' + E(s.name) + '</span>' + pill(s.kind) + '</div>';
       if (!o.compact && s.desc) h += '<p class="rl-ds">' + E(first(s.desc)) + '</p>';
       const tags = (s.when ? '<span class="rl-tag">may be skipped</span>' : '') + (s.forEach && !o.each ? '<span class="rl-tag">repeats per item</span>' : '');
@@ -227,11 +231,11 @@ namespace looprail {
       if (n) {
         const here = !o.lane && W - (o.ll + 12) - TEXT_W - 6 * (o.d + 1) - PAD >= MIN_TEXT_W;
         // The live page shows a run's steps by going inside, never in place.
-        if (here && !window.looprailLive) acts += '<button type="button" class="btn rl-act" data-act="here" aria-expanded="false">Show ' + count(n, 'step') + ' here</button>';
+        if (here && !page.live) acts += '<button type="button" class="btn rl-act" data-act="here" aria-expanded="false">Show ' + count(n, 'step') + ' here</button>';
         acts += '<button type="button" class="btn rl-act" data-act="in">Go inside ›</button>';
       }
       // On the live page the brief is in the modal of In and out.
-      if (s.brief && !window.looprailLive) acts += '<button type="button" class="btn rl-act rl-brief" data-act="brief">Show brief</button>';
+      if (s.brief && !page.live) acts += '<button type="button" class="btn rl-act rl-brief" data-act="brief">Show brief</button>';
       if (acts) h += '<div class="rl-acts">' + acts + '</div>';
       h += '</div></div>';
       if (n && !o.lane) h += '<div class="rl-sub" hidden></div>';
@@ -504,7 +508,7 @@ namespace looprail {
         const r = 8;
         const ty = p.t.cy - dir * (((into.get(p.to) ?? 0) - 1) / 2 - j) * 7;
         const lx = p.g.x - 10 - lane * LANE_W;
-        const cls = 'e fail' + (p.hot ? ' hot' : '') + (p.taken ? ' taken' : window.looprailLive ? ' unused' : '');
+        const cls = 'e fail' + (p.hot ? ' hot' : '') + (p.taken ? ' taken' : page.live ? ' unused' : '');
         out.push(
           '<path class="' +
             cls +
@@ -638,8 +642,8 @@ namespace looprail {
       opener = btn;
       $('.rl-bt .t').innerHTML = 'Brief for <b>' + E(s.name) + '</b>';
       $('.rl-bt .p').textContent = brief.path;
-      $('.rl-bnote').hidden = !window.looprailMarkdown.hasPlaceholder(brief.text, s.path);
-      sheetBody.replaceChildren(window.looprailMarkdown.brief(brief.text, s.path));
+      $('.rl-bnote').hidden = !looprail.markdown.hasPlaceholder(brief.text, s.path);
+      sheetBody.replaceChildren(looprail.markdown.brief(brief.text, s.path));
       sheetBody.scrollTop = 0;
       sheet.classList.toggle('is-wide', root.clientWidth >= 900);
       sheet.hidden = false;
@@ -683,11 +687,11 @@ namespace looprail {
         return;
       }
       // A chip or button of the stop's state does its own thing.
-      if (row && !t.closest('a, button') && !window.looprailLive) toggleDetail(row.parentNode as HTMLElement);
+      if (row && !t.closest('a, button') && !page.live) toggleDetail(row.parentNode as HTMLElement);
     });
     root.addEventListener('keydown', (e) => {
       const t = e.target as HTMLElement;
-      if ((e.key === 'Enter' || e.key === ' ') && t.classList && t.classList.contains('rl-row') && !window.looprailLive) {
+      if ((e.key === 'Enter' || e.key === ' ') && t.classList && t.classList.contains('rl-row') && !page.live) {
         e.preventDefault();
         toggleDetail(t.parentNode as HTMLElement);
       }
@@ -761,7 +765,7 @@ namespace looprail {
       },
       // busy is whether the person has a stop's detail, an item's own
       // line, a brief or the modal of In and out open.
-      busy: () => !!root.querySelector('.rl-row.is-open, .rl-fe .is-open') || !sheet.hidden || !!(window.looprailIO && window.looprailIO.isOpen()),
+      busy: () => !!root.querySelector('.rl-row.is-open, .rl-fe .is-open') || !sheet.hidden || !!(page.io && page.io.isOpen()),
       // step is the step of the looprail shown with the id, and kids the
       // steps directly inside the looprail step with the id, its inputs
       // left out, as the live page draws the rows of their items.
@@ -775,7 +779,5 @@ namespace looprail {
       reveal,
     };
     line = api;
-    // The scripts still in JavaScript call it as window.looprailLine.
-    window.looprailLine = api;
   });
 }

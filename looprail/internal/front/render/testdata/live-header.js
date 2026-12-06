@@ -15,7 +15,7 @@ const copied = [];
 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: text => { copied.push(text); return Promise.resolve(); } } });
 
 document.addEventListener('DOMContentLoaded', async function () {
- const live = window.looprailLive;
+ const live = looprail.live;
  const visible = e => !!e && e.getClientRects().length > 0;
  const style = e => getComputedStyle(e);
  const words = () => $('#runbar .runtext').textContent, pill = () => $('#runbar .runstate');
@@ -96,7 +96,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(chip('run').dataset.rel === '.tmp/agents/looprail/runs/planned-next-74d1034453af' && chip('checkpoint').dataset.rel === '.tmp/agents/looprail/runs/planned-next-74d1034453af/checkpoint.json', 'the chips are relative as ' + chip('run').dataset.rel);
  check(chip('toml').dataset.rel === '…/looprails/ship.toml', 'a looprail file outside the root shows as ' + chip('toml').dataset.rel);
  // A path outside the root is short as every short path of the page is.
- const K = window.LooprailKit;
+ const K = looprail.kit;
  check(chip('toml').dataset.rel === K.short(live.design().path) && K.short('/tmp/x') === '/tmp/x' && K.short(['a', 'b', 'c']) === '…/b/c', 'the header shortens a path its own way: ' + K.short('/tmp/x'));
  check(chip('run').getAttribute('aria-label') === 'run: copy the absolute path of the run folder, .tmp/agents/looprail/runs/planned-next-74d1034453af', 'the run chip is labelled ' + chip('run').getAttribute('aria-label'));
  const tip = $('.chiptip', head());

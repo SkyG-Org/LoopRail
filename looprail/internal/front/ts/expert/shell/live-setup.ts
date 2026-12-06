@@ -4,7 +4,7 @@
 // run's --limit, as a page that follows a run it did not start finds out.
 // It also shows the home's kind limits, when the server names them.
 namespace looprail.liveSetup {
-  const L = window.looprailLive;
+  const L = looprail.live;
 
   function cell(tr: HTMLElement, cls: string, words: string): void {
     const td = tr.querySelector('td.' + cls);

@@ -4,7 +4,7 @@
 // it shows no TypeError, greys out Self-reflect, the ask box and the
 // title's pencil, each with a tooltip, and the run bar says so.
 document.addEventListener('DOMContentLoaded', async function () {
- const live = window.looprailLive;
+ const live = looprail.live;
  const visible = e => !!e && e.getClientRects().length > 0;
  const named = (root, words) => $$('button', root).find(b => b.textContent === words);
  let posts = 0;

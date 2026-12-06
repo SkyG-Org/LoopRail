@@ -10,7 +10,7 @@ namespace looprail.liveOutline {
     return '[data-path="' + CSS.escape(path) + '"]';
   }
 
-  function paintEntry(live: LooprailLive, li: HTMLElement, path: string): void {
+  function paintEntry(live: typeof looprail.live, li: HTMLElement, path: string): void {
     const st = live.status(path);
     const a = li.querySelector<HTMLElement>(':scope > a.entry, :scope > details > summary > a.entry');
     if (!a) return;
@@ -32,7 +32,7 @@ namespace looprail.liveOutline {
   }
 
   export function start(): void {
-    const live = window.looprailLive;
+    const live = looprail.live;
     if (!live) return;
     live.onPaint((paths: Set<string>, whole: boolean) => {
       const entries = whole ? all('.tree li[data-path]') : Array.from(paths).flatMap((p) => all('.tree li' + byPath(p)));

@@ -17,7 +17,7 @@
 // the steps a stop shows in place, opens no stop's details from a chip, and
 // on a folder offers State only on a looprail that keeps state.
 document.addEventListener('DOMContentLoaded', async function () {
- const S = window.looprailState, live = !!window.looprailLive, folder = new URLSearchParams(location.search).get('page') === 'folder';
+ const S = looprail.state, live = !!looprail.live, folder = new URLSearchParams(location.search).get('page') === 'folder';
  const id = folder ? 'state' : 'overview';
  const stop = path => $(`.railhost .rl-item[data-path="${path}"]`);
  const chips = path => $$(':scope > .rl-row .lsl-chips .lst-chip', stop(path)).map(b => b.dataset.kind + ':' + b.textContent);

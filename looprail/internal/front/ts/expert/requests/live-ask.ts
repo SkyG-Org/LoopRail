@@ -27,7 +27,7 @@
 // request id while the page is open: across a close, a reopen and a redraw.
 // Every answer goes through looprail.live.answer, every file through
 // looprail.live.upload, and clicks bind by delegation on document. It is
-// looprail.ask, and window.looprailAsk its alias:
+// looprail.ask:
 //
 //   is(r)          Whether r is a question a step's agent asks, to answer
 //                  on this page.
@@ -690,8 +690,4 @@ namespace looprail.ask {
   document.addEventListener('click', clicked);
   document.addEventListener('input', edited);
   document.addEventListener('change', edited);
-
-  // The scripts still in JavaScript and the tests call it as
-  // window.looprailAsk.
-  window.looprailAsk = looprail.ask;
 }

@@ -66,6 +66,3 @@ namespace looprail.trailNames {
     return text.slice(0, WIDE - 1 - back) + '…' + text.slice(text.length - back);
   }
 }
-
-// The tests still call it as window.looprailTrailNames.
-if (typeof window !== 'undefined') window.looprailTrailNames = looprail.trailNames;

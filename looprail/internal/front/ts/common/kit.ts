@@ -4,12 +4,6 @@
 // render wrote is as the document loads, and on the live page once live.js
 // drew the run's design and called start().
 namespace looprail.kit {
-  // Host is the window as kit reads it: looprailLive is the live page's
-  // hub, which live.js sets before the document loads, and LooprailKit the
-  // alias the scripts still in JavaScript call. Where the Expert page's
-  // declarations type them, they keep those types.
-  type Host = Window & { looprailLive?: unknown; LooprailKit?: unknown };
-
   const waiting: (() => void)[] = [];
   let started = false;
 
@@ -35,9 +29,13 @@ namespace looprail.kit {
     }
   }
 
+  // On the live page, live.js puts looprail.live on the root before the
+  // document loads, and starts the scripts itself. No other page carries
+  // live.js, so which page this is is a check at run time.
   if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', () => {
-      if (!(window as Host).looprailLive) start();
+      const page = looprail as { live?: unknown };
+      if (!page.live) start();
     });
   }
 
@@ -246,7 +244,4 @@ namespace looprail.kit {
   }
 
   export const schema = { types, only, numeric, word, choices, typeWord, control, read, empty, columns };
-
-  // The scripts still in JavaScript call it as window.LooprailKit.
-  if (typeof window !== 'undefined') (window as Host).LooprailKit = looprail.kit;
 }

@@ -385,8 +385,8 @@ func TestSiteMarkupIsBalanced(t *testing.T) {
 	}
 }
 
-// The page's own script and its browser test type-check, beside the
-// compiled escape.js and kit.js it carries.
+// The page's own script and its browser test type-check against the
+// declarations of escape.ts and kit.ts, whose compiled scripts it carries.
 func TestSiteScriptsTypeCheck(t *testing.T) {
 	tsc := lookTSC(t)
 	scripts := inlineScripts.FindAllStringSubmatch(sitePage(t), -1)
@@ -397,9 +397,17 @@ func TestSiteScriptsTypeCheck(t *testing.T) {
 	if err := os.WriteFile(own, []byte(scripts[len(scripts)-1][1]), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	files := declarations(t)
-	for _, name := range siteKit {
-		files = append(files, "assets/"+name)
+	var files []string
+	for _, d := range emitDeclarations(t, tsc) {
+		for _, name := range siteKit {
+			// gen/common/kit.js is declared in common/kit.d.ts.
+			if strings.HasSuffix(filepath.ToSlash(d), strings.TrimSuffix(strings.TrimPrefix(name, "gen"), ".js")+".d.ts") {
+				files = append(files, d)
+			}
+		}
+	}
+	if len(files) != len(siteKit) {
+		t.Fatalf("tsc declared %d of the site's %d scripts", len(files), len(siteKit))
 	}
 	files = append(files, own, "testdata/site.js")
 	if out, err := typeCheck(tsc, files); err != nil {

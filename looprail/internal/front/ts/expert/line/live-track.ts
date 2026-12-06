@@ -6,8 +6,7 @@
 // a step a loop back happened inside. Each stop is a button that opens the
 // modal of the step in the item's run (live-io), and carries the
 // step's node key and loop (data-node, data-loop) for live-nodes.
-// looprail.track.track(kids, prefix, rec) is the track's HTML. The scripts
-// still in JavaScript call it as window.looprailTrack, its alias.
+// looprail.track.track(kids, prefix, rec) is the track's HTML.
 namespace looprail.track {
   const SLOT = 64;
   const TOP = 20;
@@ -149,6 +148,3 @@ namespace looprail.track {
     };
   }
 }
-
-// The scripts still in JavaScript call it as window.looprailTrack.
-window.looprailTrack = looprail.track;

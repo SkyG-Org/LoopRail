@@ -9,8 +9,7 @@
 // and draws the head: the scope, the jump bar that counts the failures and
 // send-backs and opens their index, grouped by step, which jumps to one and
 // flashes it, the follow button and the view toggle. A click on a row or a
-// header opens its node on the Line with looprail.nodes. As looprail.trail,
-// and window.looprailTrail, its alias:
+// header opens its node on the Line with looprail.nodes. As looprail.trail:
 //
 //   view(name, { label, steps, draw(host, model, trail) })  Registers a view; the
 //                          first registered draws until another is shown.
@@ -1788,7 +1787,3 @@ namespace looprail.trail {
     });
   }, 1000);
 }
-
-// The scripts still in JavaScript and the tests call it as
-// window.looprailTrail.
-window.looprailTrail = looprail.trail;

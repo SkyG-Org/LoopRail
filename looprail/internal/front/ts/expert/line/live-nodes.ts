@@ -33,8 +33,7 @@
 //
 // It dispatches looprail-nodes on document each time nodes were drawn
 // again, by any repaint, so a script that hangs something on a node can
-// hang it again. It is looprail.nodes, and the scripts still in JavaScript
-// call it as window.looprailNodes, its alias.
+// hang it again. It is looprail.nodes.
 namespace looprail.nodes {
   const MARKED = '[data-node], [data-nodes]';
 
@@ -407,7 +406,3 @@ namespace looprail.nodes {
     });
   }
 }
-
-// The scripts still in JavaScript and the tests call it as
-// window.looprailNodes.
-window.looprailNodes = looprail.nodes;

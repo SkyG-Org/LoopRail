@@ -72,12 +72,12 @@ test('a reference is a placeholder only where refs says so', () => {
   assert.equal(md.html('[a]({{inputs.u}})', { refs: true }), '<p><a href="%7B%7Binputs.u%7D%7D" target="_blank" rel="noopener noreferrer">a</a></p>', 'in a link');
   assert.equal(md.hasPlaceholder(src), true);
   assert.equal(md.hasPlaceholder('none'), false);
-  globalThis.looprailLive = { refs: () => refs };
+  globalThis.looprail.live = { refs: () => refs };
   try {
     assert.equal(md.hasPlaceholder(src, 'code'), true, 'a reference the run has no value for yet');
     assert.equal(md.hasPlaceholder('Fix {{ steps.review.outputs.notes }}.', 'code'), false, 'every reference has its value');
   } finally {
-    delete globalThis.looprailLive;
+    delete globalThis.looprail.live;
   }
 });
 
@@ -117,17 +117,4 @@ test('a mark the text spells as entities stands for no reference', () => {
   assert.equal(md.html('a ' + mark + ' b', { refs: true }), '<p>a  b</p>', 'in text, with refs');
   assert.equal(md.html('[a](' + mark + ')', { refs: true }), '<p><a href="" target="_blank" rel="noopener noreferrer">a</a></p>', 'in a link');
   assert.equal(md.html('[a](x "' + mark + '")', { refs: true }), '<p><a href="x" title="" target="_blank" rel="noopener noreferrer">a</a></p>', 'in a title');
-});
-
-test('window.looprailMarkdown is the container, with the rest as its properties', () => {
-  globalThis.window = globalThis;
-  try {
-    loaded(false);
-    const alias = globalThis.looprailMarkdown;
-    assert.equal(typeof alias, 'function');
-    for (const name of ['html', 'prose', 'allowed', 'brief', 'hasPlaceholder']) assert.equal(alias[name], md[name], name);
-  } finally {
-    delete globalThis.window;
-    delete globalThis.looprailMarkdown;
-  }
 });

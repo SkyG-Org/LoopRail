@@ -1,10 +1,8 @@
-// The globals of the page's own views: design, line, line-fit and page,
-// which a page looprail render wrote and the live page both carry. Their
-// TypeScript in ts/expert/page/ keeps each as an alias of its namespace
-// under looprail, for the scripts still in JavaScript. The tests read every
-// globals*.d.ts with --checkJs, as globals.d.ts says.
+// The views of the page's own scripts, which a page looprail render wrote
+// and the live page both carry: the steps design.ts holds and the Line view
+// draws, and the shapes page.ts and line.ts give the other scripts.
 
-// LooprailDesignStep is a step as design.js holds it, in the shape the Line
+// LooprailDesignStep is a step as design.ts holds it, in the shape the Line
 // view draws it: on a page looprail render wrote, from its step data and
 // cards, and on the live page from the run's design event. Its ids are
 // those of the page's cards, and what a looprail does not say is left out.
@@ -31,7 +29,7 @@ interface LooprailDesignStep {
   inputs?: { name: string; type: string; required: boolean; desc: string }[];
 }
 
-// LooprailDesignLooprail is one looprail as design.js holds it.
+// LooprailDesignLooprail is one looprail as design.ts holds it.
 interface LooprailDesignLooprail {
   id: string;
   name: string;
@@ -40,12 +38,7 @@ interface LooprailDesignLooprail {
   byId?: Map<string, LooprailDesignStep>;
 }
 
-interface LooprailDesignHub {
-  of(id: string): LooprailDesignLooprail | null;
-  put(id: string, looprail: LooprailDesignLooprail): void;
-}
-
-// LooprailLine is how page.js shows the line of a looprail, or hides it in
+// LooprailLine is how page.ts shows the line of a looprail, or hides it in
 // the other views, and how the live page paints the run on it.
 interface LooprailLine {
   sync(id: string | null, key?: string): void;
@@ -59,7 +52,7 @@ interface LooprailLine {
   reveal(it: Element, instant: boolean): void;
 }
 
-// LooprailHash is the address as page.js reads it: id~mode~target.
+// LooprailHash is the address as page.ts reads it: id~mode~target.
 interface LooprailHash {
   id: string;
   mode: string;
@@ -74,15 +67,4 @@ interface LooprailTab {
   whole(text: string): string;
   base(): string;
   paint(): void;
-}
-
-interface Window {
-  looprailDesign: LooprailDesignHub;
-  looprailHash: () => LooprailHash;
-  looprailLine: LooprailLine;
-  looprailLineFit: { redraws(width: number, fitted: number, rendered: number): boolean; THRESHOLD: number };
-  looprailTab: LooprailTab;
-  looprailTabName: (name: string) => void;
-  looprailTabTitle: (title: string) => void;
-  looprailTabLead: (lead: string) => void;
 }

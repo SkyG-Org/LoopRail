@@ -3,12 +3,12 @@
 // it touched, its attempts and its items. A section of class lv goes under
 // the head of every card with a data-path and the copies page.js puts in a
 // panel among them; the modal of the Line view (live-io.js) borrows the
-// section and its parts through looprailDetail.
+// section and its parts through looprail.detail.
 // A repaint keeps the details a reader opened, the scroll of the
 // panel and of each output box, and the focus; a running step's time ticks
 // once a second without one.
 namespace looprail.detail {
-  const live = window.looprailLive;
+  const live = looprail.live;
 
   // CAP is how many entries a list of files shows, as the server keeps.
   const CAP = 200;
@@ -37,7 +37,7 @@ namespace looprail.detail {
   }
 
   function count(n: number): string {
-    return window.LooprailKit.count(n);
+    return looprail.kit.count(n);
   }
 
   function tokens(t: LooprailTokens | undefined): string {
@@ -126,8 +126,8 @@ namespace looprail.detail {
   // output is what a step gave back: an agent's text as Markdown, and
   // data, a log or a shell step's output as it is.
   function output(v: LooprailStepView, text: string): HTMLElement {
-    const md = window.looprailMarkdown;
-    if (/^agent/.test(v.kind || '') && md.prose(text)) return md(text, { cls: 'lv-prose' });
+    const md = looprail.markdown;
+    if (/^agent/.test(v.kind || '') && md.prose(text)) return md.container(text, { cls: 'lv-prose' });
     return el('pre', 'lv-block', text);
   }
 
@@ -182,7 +182,7 @@ namespace looprail.detail {
       if (tag) p.append(el('span', 'lv-tag', tag));
       if ((l.kind === 'message' || l.kind === 'thought') && (done || i < lines.length - 1)) {
         if (who) p.append(el('span', 'lv-who', who));
-        p.append(window.looprailMarkdown(text));
+        p.append(looprail.markdown.container(text));
       } else p.append(el('span', '', who + (asks ? text.slice(6) : text)));
       if (m && m[1] === 'call') calls.set(who + text, p);
       box.append(p);
@@ -549,9 +549,6 @@ namespace looprail.detail {
         t.textContent = looprail.format.elapsed(t.dataset.started);
       });
     }, 1000);
-
-    // The scripts still in JavaScript call it as window.looprailDetail.
-    window.looprailDetail = looprail.detail;
   }
 
   start();

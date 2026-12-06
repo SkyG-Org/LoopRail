@@ -5,7 +5,7 @@
 // resolved them; and the inputs a run asks for when the review was skipped
 // and an input is missing or not valid, a request of the inputs kind, drawn
 // by the same code with only its Inputs section. live-requests.js makes the
-// modal, one of the shell window.looprailModal, and mounts in its head, body
+// modal, one of the shell looprail.modal, and mounts in its head, body
 // and foot the parts this script draws for a request, c.view, which live as
 // long as the request: what was typed and the errors stay when the modal
 // closes and opens again. Each section, Inputs, Models and Limits, is a
@@ -23,7 +23,7 @@
 // elsewhere, as status --web shows one, is drawn read-only, with no button
 // that answers it. What was typed and the errors kept for a request also
 // outlive a redraw of its parts, by request id, while the page is open.
-// Every answer goes through looprailLive.answer, and clicks bind by
+// Every answer goes through looprail.live.answer, and clicks bind by
 // delegation on document. live-requests.js gives each request c:
 //
 //   c.r            The request.
@@ -37,7 +37,7 @@
 //                  that closes meanwhile moves the modal on.
 //   c.close()      Closes the modal without an answer.
 //
-// It is looprail.confirm, and window.looprailConfirm:
+// It is looprail.confirm:
 //
 //   use(find)      find(id) gives the request c by its id.
 //   fill(c)        Draws c.view, { head, body, foot }, for the request c.r.
@@ -138,7 +138,8 @@ namespace looprail.confirm {
 
   type SectionKey = 'inputs' | 'models' | 'limits';
 
-  const live: LooprailLive | undefined = window.looprailLive;
+  const page: { live?: typeof looprail.live } = looprail;
+  const live = page.live;
   let seq = 0;
   let finder: ((id: string) => Asked | null | undefined) | null = null;
   // kept holds, by request id, the text of each edited field and the
@@ -268,7 +269,7 @@ namespace looprail.confirm {
   // a required input is the page's to say: what the schema makes of the rest
   // is the run's, which answers it beside the field.
   function problem(f: LooprailConfirmInput, text: string): string {
-    const t = window.LooprailKit.schema.only(f.schema, 'string') ? text : text.trim();
+    const t = looprail.kit.schema.only(f.schema, 'string') ? text : text.trim();
     return !t.trim() && f.required ? 'is required' : '';
   }
 
@@ -287,7 +288,7 @@ namespace looprail.confirm {
 
   // typed is the JSON value of a field's text, as the run reads it.
   function typed(f: LooprailConfirmInput, text: string): unknown {
-    return window.LooprailKit.schema.read(f.schema, text);
+    return looprail.kit.schema.read(f.schema, text);
   }
 
   // form is the parts' state of c, which fill made before anything reads it.
@@ -305,7 +306,7 @@ namespace looprail.confirm {
     const inputs: Record<string, unknown> = {};
     for (const f of s.inputs) {
       const text = v[f.name] || '';
-      if (text.trim() || (window.LooprailKit.schema.only(f.schema, 'string') && text)) inputs[f.name] = typed(f, text);
+      if (text.trim() || (looprail.kit.schema.only(f.schema, 'string') && text)) inputs[f.name] = typed(f, text);
     }
     want.push('looprail', 'run');
     // An inputs request names no file, and '-' would read a looprail from
@@ -333,7 +334,7 @@ namespace looprail.confirm {
   function inputEditor(s: Form, f: LooprailConfirmInput, wrap: HTMLElement): Control {
     const id = 'lrc-in-' + ++seq;
     const text = s.values[f.name] || '';
-    const ctl = window.LooprailKit.schema.control(f.schema);
+    const ctl = looprail.kit.schema.control(f.schema);
     const values = ctl.kind === 'select' ? ctl.values : null;
     let input: Control;
     if (values) {
@@ -847,7 +848,7 @@ namespace looprail.confirm {
     const text = command(c);
     s.cmd.hidden = false;
     s.cmd.textContent = text;
-    void window.LooprailKit.copy(text).then((ok) => {
+    void looprail.kit.copy(text).then((ok) => {
       say(c, ok ? 'Copied the command line.' : 'Select the command line to copy it.');
       if (from.isConnected) from.focus();
     });
@@ -967,15 +968,12 @@ namespace looprail.confirm {
     if (t && c?.cf) edit(c, t);
   }
 
-  // start binds the clicks and the edits, and gives live-requests.js the
-  // script as window.looprailConfirm, when the page is live.
+  // start binds the clicks and the edits, when the page is live.
   export function start(): void {
     if (!live) return;
     document.addEventListener('click', clicked);
     document.addEventListener('input', edited);
     document.addEventListener('change', edited);
-    // live-requests.js still calls it as window.looprailConfirm.
-    window.looprailConfirm = looprail.confirm;
   }
 
   start();

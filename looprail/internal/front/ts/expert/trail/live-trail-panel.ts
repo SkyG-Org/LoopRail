@@ -353,6 +353,3 @@ namespace looprail.panel {
     else f.peekText.textContent = what == null ? '' : String(what);
   }
 }
-
-// The scripts still in JavaScript call it as window.looprailPanel.
-window.looprailPanel = looprail.panel;

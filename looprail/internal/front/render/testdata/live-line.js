@@ -10,7 +10,7 @@ let linesDrawn = 0;
 document.addEventListener('looprail-line-drawn', () => linesDrawn++);
 
 document.addEventListener('DOMContentLoaded', async function () {
- const live = window.looprailLive;
+ const live = looprail.live;
  const kinds = { code: 'agent', lint: 'shell', vet: 'shell', join: 'shell-gate', review: 'agent-gate', approve: 'human', notify: 'api', docs: 'looprail', 'docs/stale': 'decision-model', 'docs/post': 'mcp' };
  const at = s => new Date(Date.UTC(2026, 10, 12, 1, 0, s)).toISOString();
  const step = (path, status, more) => ({ type: 'step', step: Object.assign({ name: path, path, kind: kinds[path], status, loops: status === 'pending' ? 0 : 1 },
