@@ -29,9 +29,9 @@ func (s *Server) progressTools() []tool {
 		{"run.eta", typed(s.runETA),
 			"How long the run, and the step that runs now, have left, as looprail computes it from the run's earlier passes or items: a range from the fastest to the slowest sample with its basis, or unknown with the reason, as for a first pass of a step not seen to end. Quote its numbers; never make up your own."},
 		{"step.activity", typed(s.stepActivity),
-			"What a running step, or an item of it, does now: its agent's last tool calls from its log, how long since its last record, whether it is producing output or idle, and what it waits for, such as a slot or a person."},
+			"What a running step, or an item of it, does now: its agent's last tool calls from its log, how long since its last record, whether it is producing output or idle, what it waits for as looprail records it, such as a person's answer or background tasks, and whether an item has not started yet."},
 		{"run.limits", typed(s.runLimits),
-			"Each limit of the run with its slots in use, its cap and how many units wait for one, the steps and items that wait, and for each step a provider's usage limit stopped, when the limit resets as far as its error says."},
+			"Each limit of the run with its slots in use, its cap and how many units wait for one, the running steps that wait for something as looprail records it, the items of running steps not started yet, and for each step a provider's usage limit stopped, when the limit resets as far as its error says."},
 	}
 }
 
@@ -302,7 +302,7 @@ type activityOut struct {
 	Item   *int   `json:"item,omitempty"`
 	Status string `json:"status"`
 	Loop   int    `json:"loop"`
-	// Doing is producing, idle, waiting or not_running.
+	// Doing is producing, idle, waiting, not_started or not_running.
 	Doing   string     `json:"doing"`
 	Calls   []callView `json:"last_tool_calls"`
 	Last    *time.Time `json:"last_record,omitempty"`
@@ -317,6 +317,10 @@ type activityOut struct {
 // is a slot.
 func waitsForSlot(waiting string) bool { return strings.Contains(strings.ToLower(waiting), "slot") }
 
+// notStarted says what an item of a running step that has not started may
+// wait for. Looprail does not record which, so neither tool claims one.
+const notStarted = "an item not started waits for a slot of its step's limit or of the home's limit on its kind, in item order, or for a paused run to go on; looprail does not record which, and run_limits gives each limit's waiting count"
+
 func (s *Server) stepActivity(_ context.Context, in activityIn) (any, error) {
 	step, _, err := s.findStep(in.Step)
 	if err != nil {
@@ -329,9 +333,6 @@ func (s *Server) stepActivity(_ context.Context, in activityIn) (any, error) {
 			return nil, fmt.Errorf("step %q has %d items, so no item %d", in.Step, len(step.Items), *in.Item)
 		}
 		out.Status = step.Items[*in.Item].Status
-		// An item of a running step that has not started waits for its
-		// slot: items take theirs in order.
-		out.ForSlot = out.ForSlot || step.Status == engine.Running && out.Status == engine.Pending
 	}
 	if step.Started != nil && step.Status == engine.Running {
 		out.Elapsed = seconds(now.Sub(*step.Started))
@@ -354,12 +355,15 @@ func (s *Server) stepActivity(_ context.Context, in activityIn) (any, error) {
 		out.Last, out.Quiet = &last, seconds(max(now.Sub(last), 0))
 	}
 	switch {
-	case step.Status != engine.Running || out.Status != engine.Running && !out.ForSlot:
+	case step.Status == engine.Running && out.Status == engine.Pending:
+		// The step's Waiting is its running units', not this item's.
+		out.Doing, out.Waiting, out.ForSlot, out.Note = "not_started", "", false, notStarted
+	case step.Status != engine.Running || out.Status != engine.Running:
 		out.Doing = "not_running"
 		if out.Note == "" {
 			out.Note = fmt.Sprintf("it is %s, not running: its log is as it left it", out.Status)
 		}
-	case out.ForSlot || out.Waiting != "":
+	case out.Waiting != "":
 		out.Doing = "waiting"
 	case out.Last != nil && now.Sub(*out.Last) < quietAfter:
 		out.Doing = "producing"
@@ -397,12 +401,21 @@ type limitedView struct {
 	Resets string `json:"resets"`
 }
 
+// notStartedView is the items of a running step that have not started.
+type notStartedView struct {
+	Step  string `json:"step"`
+	Items []int  `json:"items"`
+}
+
 type limitsOut struct {
-	Limits  []limitView   `json:"limits"`
-	Waiting []waitView    `json:"waiting"`
-	Pending []string      `json:"pending,omitempty"`
-	Limited []limitedView `json:"provider_limited"`
-	Note    string        `json:"note,omitempty"`
+	Limits  []limitView `json:"limits"`
+	Waiting []waitView  `json:"waiting"`
+	// NotStarted are the items of running steps not started yet, which
+	// may wait for a slot: see notStarted.
+	NotStarted []notStartedView `json:"items_not_started,omitempty"`
+	Pending    []string         `json:"pending,omitempty"`
+	Limited    []limitedView    `json:"provider_limited"`
+	Note       string           `json:"note,omitempty"`
 }
 
 // maxLimitErrorBytes is the most of a limited step's error run.limits
@@ -415,16 +428,14 @@ func (s *Server) runLimits(context.Context, struct{}) (any, error) {
 		return nil, err
 	}
 	out := limitsOut{Limits: []limitView{}, Waiting: []waitView{}, Limited: []limitedView{}}
-	slotWaits := false
 	for _, k := range slices.Sorted(maps.Keys(st.Limits)) {
 		u := st.Limits[k]
 		out.Limits = append(out.Limits, limitView{Key: k, InUse: u.InUse, Max: u.Max, Waiting: u.Waiting})
-		slotWaits = slotWaits || u.Waiting > 0
 	}
 	runs := append([]rundir.ChildRun{{State: st}}, rundir.ChildRuns(s.runDir)...)
 	full := false
 	add := func(fn func()) {
-		if len(out.Waiting)+len(out.Pending)+len(out.Limited) >= maxItems {
+		if len(out.Waiting)+len(out.NotStarted)+len(out.Pending)+len(out.Limited) >= maxItems {
 			full = true
 			return
 		}
@@ -444,13 +455,14 @@ func (s *Server) runLimits(context.Context, struct{}) (any, error) {
 						out.Waiting = append(out.Waiting, waitView{Step: name, Waiting: step.Waiting, ForSlot: waitsForSlot(step.Waiting)})
 					})
 				}
+				var items []int
 				for _, it := range step.Items {
-					if it.Status == engine.Pending && slotWaits {
-						i := it.Index
-						add(func() {
-							out.Waiting = append(out.Waiting, waitView{Step: name, Item: &i, Waiting: "a slot", ForSlot: true})
-						})
+					if it.Status == engine.Pending {
+						items = append(items, it.Index)
 					}
+				}
+				if len(items) > 0 {
+					add(func() { out.NotStarted = append(out.NotStarted, notStartedView{Step: name, Items: items}) })
 				}
 			case step.Status == engine.Pending:
 				add(func() { out.Pending = append(out.Pending, name) })
@@ -469,8 +481,8 @@ func (s *Server) runLimits(context.Context, struct{}) (any, error) {
 	switch {
 	case full:
 		out.Note = fmt.Sprintf("the lists stop at %d entries", maxItems)
-	case len(out.Pending) > 0 && slotWaits:
-		out.Note = "a pending step waits for the steps before it, or for a slot of a limit whose waiting is above 0"
+	case len(out.NotStarted) > 0:
+		out.Note = notStarted
 	}
 	return out, nil
 }

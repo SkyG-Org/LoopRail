@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -239,8 +240,8 @@ func TestStepActivityAndRunLimits(t *testing.T) {
 		t.Errorf("step.activity of a quiet item %+v", act)
 	}
 	c.call("step.activity", map[string]any{"step": "each", "item": 1}, &act)
-	if act.Doing != "waiting" || !act.ForSlot || len(act.Calls) != 0 || act.Note == "" {
-		t.Errorf("step.activity of an item waiting for its slot %+v", act)
+	if act.Doing != "not_started" || act.ForSlot || act.Waiting != "" || len(act.Calls) != 0 || act.Note != notStarted {
+		t.Errorf("step.activity of an item not started %+v", act)
 	}
 	c.call("step.activity", map[string]any{"step": "lint"}, &act)
 	if act.Doing != "waiting" || act.Waiting != "2 background tasks: looprail-dev test" || act.ForSlot {
@@ -263,12 +264,14 @@ func TestStepActivityAndRunLimits(t *testing.T) {
 	if len(limits.Limits) != 2 || limits.Limits[0] != (limitView{Key: "agent", InUse: 1, Max: 1, Waiting: 2}) {
 		t.Errorf("run.limits limits %+v", limits.Limits)
 	}
-	if len(limits.Waiting) != 2 || limits.Waiting[0].Step != "lint" || limits.Waiting[0].ForSlot ||
-		limits.Waiting[1].Step != "each" || *limits.Waiting[1].Item != 1 || !limits.Waiting[1].ForSlot {
+	if len(limits.Waiting) != 1 || limits.Waiting[0].Step != "lint" || limits.Waiting[0].ForSlot {
 		t.Errorf("run.limits waiting %+v", limits.Waiting)
 	}
-	if len(limits.Pending) != 1 || limits.Pending[0] != "test" || limits.Note == "" {
-		t.Errorf("run.limits pending %+v %q", limits.Pending, limits.Note)
+	if len(limits.NotStarted) != 1 || limits.NotStarted[0].Step != "each" || !slices.Equal(limits.NotStarted[0].Items, []int{1}) || limits.Note != notStarted {
+		t.Errorf("run.limits items not started %+v %q", limits.NotStarted, limits.Note)
+	}
+	if len(limits.Pending) != 1 || limits.Pending[0] != "test" {
+		t.Errorf("run.limits pending %+v", limits.Pending)
 	}
 	if len(limits.Limited) != 1 || limits.Limited[0].Step != "docs" || limits.Limited[0].Resets != "resets at 3pm (UTC)" {
 		t.Errorf("run.limits limited %+v", limits.Limited)
@@ -283,16 +286,17 @@ func TestStepActivityAndRunLimits(t *testing.T) {
 }
 
 // status.post works once in a status turn: it saves the update with the
-// estimate run.eta gives at that time, the running step's while the run's is
-// unknown, or none when both are, in the
-// operator's folder and the turn's journal, its secrets hidden.
+// run's estimate as run.eta gives it at that time, unknown while the run's
+// is, even when the running step's is known, in the operator's folder and
+// the turn's journal, its secrets hidden. A call that fails to save leaves
+// the turn's one post unused.
 func TestStatusPost(t *testing.T) {
 	t.Setenv("OPTOOLS_TOKEN", "s3cret-value")
 	t.Setenv(operator.SecretsEnv, "OPTOOLS_TOKEN")
 	args := map[string]any{"headline": "Coding with s3cret-value", "detail": "The code step runs.", "worries": []string{"slow"}, "confidence": "medium"}
 	for _, tc := range []struct {
-		lines int
-		known bool
+		lines     int
+		stepKnown bool
 	}{{1500, true}, {300, false}} {
 		c, dir, now, page := replayRun(t, "single_ticket", tc.lines)
 		if msg := c.fails("status.post", args); !strings.Contains(msg, "no operator turn") {
@@ -306,20 +310,29 @@ func TestStatusPost(t *testing.T) {
 		if msg := c.fails("status.post", map[string]any{"headline": "x", "confidence": "sure"}); !strings.Contains(msg, "confidence") {
 			t.Errorf("status.post with a bad confidence: %s", msg)
 		}
+		statusPath := filepath.Join(dir, operator.Dir, "status.jsonl")
+		if err := os.MkdirAll(statusPath, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if msg := c.fails("status.post", args); strings.Contains(msg, "already posted") {
+			t.Errorf("status.post with status.jsonl unwritable: %s", msg)
+		}
+		if err := os.Remove(statusPath); err != nil {
+			t.Fatal(err)
+		}
 		var out statusPostOut
 		c.call("status.post", args, &out)
 		if msg := c.fails("status.post", args); !strings.Contains(msg, "already posted") {
 			t.Errorf("a second status.post: %s", msg)
 		}
-		want := page.Estimate()
 		saved := out.Status
 		if !saved.Time.Equal(now) || saved.Headline != "Coding with [env.OPTOOLS_TOKEN]" || saved.Confidence != "medium" || len(saved.Worries) != 1 {
 			t.Errorf("line %d: status.post saved %+v", tc.lines, saved)
 		}
-		switch {
-		case tc.known && (saved.ETA == nil || !saved.ETA.From.Equal(now.Add(want.Lo)) || !saved.ETA.To.Equal(now.Add(want.Hi)) || !strings.Contains(saved.ETA.Basis, "not the run")):
-			t.Errorf("line %d: saved estimate %+v, want %v to %v from %v", tc.lines, saved.ETA, want.Lo, want.Hi, now)
-		case !tc.known && (saved.ETA != nil || out.ETA.Kind != "unknown"):
+		if page.RunEstimate().Kind != progress.Unknown || (page.Estimate().Kind != progress.Unknown) != tc.stepKnown {
+			t.Fatalf("line %d: the page's estimates are run %+v, step %+v", tc.lines, page.RunEstimate(), page.Estimate())
+		}
+		if saved.ETA != nil || out.ETA.Kind != "unknown" || out.ETA.Why != string(page.RunEstimate().Why) {
 			t.Errorf("line %d: an unknown estimate saved as %+v, %+v", tc.lines, saved.ETA, out.ETA)
 		}
 		folder, err := operator.Open(dir)
@@ -340,5 +353,23 @@ func TestStatusPost(t *testing.T) {
 				t.Errorf("%s = %q, %v", rel, b, err)
 			}
 		}
+	}
+}
+
+// A status update saves the run's estimate as run.eta views it, and never
+// the running step's in its place.
+func TestStatusOfSavesOnlyTheRunsEstimate(t *testing.T) {
+	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	in := statusPostIn{Headline: "Testing", Confidence: operator.ConfidenceHigh}
+	step := progress.Estimate{Kind: progress.Range, Key: "test", Lo: 10 * time.Minute, Hi: 20 * time.Minute,
+		Basis: progress.Basis{From: progress.Passes, Samples: []time.Duration{15 * time.Minute, 25 * time.Minute}, Fastest: 15 * time.Minute, Slowest: 25 * time.Minute, In: 5 * time.Minute}}
+	known := etaOut{Now: now, Run: viewEstimate(step, now), Step: viewEstimate(step, now)}
+	st := statusOf(in, known)
+	if st.ETA == nil || !st.ETA.From.Equal(now.Add(10*time.Minute)) || !st.ETA.To.Equal(now.Add(20*time.Minute)) || st.ETA.Basis != known.Run.Says || st.ETA.Basis == "" {
+		t.Errorf("a known run estimate saved as %+v", st.ETA)
+	}
+	unknown := etaOut{Now: now, Run: viewEstimate(progress.Estimate{Kind: progress.Unknown, Why: progress.MoreLeft}, now), Step: viewEstimate(step, now)}
+	if st := statusOf(in, unknown); st.ETA != nil || !st.Time.Equal(now) {
+		t.Errorf("an unknown run estimate, the step's known, saved as %+v", st)
 	}
 }

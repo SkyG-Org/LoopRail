@@ -20,7 +20,7 @@ type statusPostIn struct {
 func (s *Server) statusTools() []tool {
 	return []tool{
 		{"status.post", typed(s.statusPost),
-			"In a status turn, once: post one status update on the run to operator/status.jsonl, with a headline, a detail, the worries and your confidence. It takes no number: looprail adds the estimate itself, as run_eta computes it at the time of the call: the run's, else the running step's when only that one is known, else unknown. It answers with the update as saved."},
+			"In a status turn, once: post one status update on the run to operator/status.jsonl, with a headline, a detail, the worries and your confidence. It takes no number: looprail adds the run's estimate itself, as run_eta computes it at the time of the call, or saves it as unknown when run_eta says the run's is unknown. It answers with the update as saved."},
 	}
 }
 
@@ -37,8 +37,12 @@ type statusPostOut struct {
 	ETA    estimateView    `json:"eta"`
 }
 
+// statusPost saves the update, then journals it, then marks the turn as
+// posted, so a call that fails before the journal entry leaves the turn's
+// one post unused. The turn's journal, not the mark, says it posted: s.mu
+// keeps the calls one at a time, so two cannot both find it unposted.
 func (s *Server) statusPost(_ context.Context, in statusPostIn) (any, error) {
-	if strings.TrimSpace(in.Headline) == "" {
+	if strings.Join(strings.Fields(in.Headline), " ") == "" {
 		return nil, errors.New("a status update needs a headline")
 	}
 	if !slices.Contains(statusConfidences, in.Confidence) {
@@ -46,28 +50,19 @@ func (s *Server) statusPost(_ context.Context, in statusPostIn) (any, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t, j, _, err := s.turnOf(Name("status.post"), operator.TurnStatus)
+	t, j, entries, err := s.turnOf(Name("status.post"), operator.TurnStatus)
 	if err != nil {
 		return nil, err
+	}
+	if slices.ContainsFunc(entries, func(e operator.Entry) bool { return e.Kind == operator.EntryStatus }) {
+		return nil, fmt.Errorf("turn %d already posted its status update: one a turn", t.N)
 	}
 	now := s.clock().UTC()
 	eta, err := s.eta(now)
 	if err != nil {
 		return nil, err
 	}
-	first, err := s.folder.Once(t.N, statusMark)
-	if err != nil {
-		return nil, err
-	}
-	if !first {
-		return nil, fmt.Errorf("turn %d already posted its status update: one a turn", t.N)
-	}
-	st := operator.Status{Time: now, Headline: in.Headline, Detail: in.Detail, Worries: in.Worries, Confidence: in.Confidence}
-	e := postedEstimate(eta)
-	if e.From != nil {
-		st.ETA = &operator.Estimate{From: *e.From, To: *e.To, Basis: e.Says}
-	}
-	if err := s.folder.AppendStatus(st); err != nil {
+	if err := s.folder.AppendStatus(statusOf(in, eta)); err != nil {
 		return nil, err
 	}
 	all, err := s.folder.Statuses()
@@ -78,17 +73,20 @@ func (s *Server) statusPost(_ context.Context, in statusPostIn) (any, error) {
 	if err := j.Append(operator.Entry{Kind: operator.EntryStatus, Status: &saved}); err != nil {
 		return nil, err
 	}
-	return statusPostOut{Done: fmt.Sprintf("turn %d posted its status update", t.N), Path: "operator/status.jsonl", Status: saved, ETA: e}, nil
+	if _, err := s.folder.Once(t.N, statusMark); err != nil {
+		return nil, err
+	}
+	return statusPostOut{Done: fmt.Sprintf("turn %d posted its status update", t.N), Path: "operator/status.jsonl", Status: saved, ETA: eta.Run}, nil
 }
 
-// postedEstimate is the estimate a status update saves: the run's when it
-// is known, else the running step's, its basis saying it is the step's and
-// why the run's is unknown, else the run's, unknown.
-func postedEstimate(eta etaOut) estimateView {
-	if eta.Run.From != nil || eta.Step.From == nil {
-		return eta.Run
+// statusOf is the update in posts at eta's time: with the run's estimate
+// when it is known, and with none, which says unknown, when it is not. The
+// running step's estimate is never the update's: it says when that step
+// ends, not the work.
+func statusOf(in statusPostIn, eta etaOut) operator.Status {
+	st := operator.Status{Time: eta.Now, Headline: in.Headline, Detail: in.Detail, Worries: in.Worries, Confidence: in.Confidence}
+	if e := eta.Run; e.From != nil && e.To != nil {
+		st.ETA = &operator.Estimate{From: *e.From, To: *e.To, Basis: e.Says}
 	}
-	e := eta.Step
-	e.Says = fmt.Sprintf("when step %s ends, not the run: %s; %s", e.Step, eta.Run.Reason, e.Says)
-	return e
+	return st
 }
