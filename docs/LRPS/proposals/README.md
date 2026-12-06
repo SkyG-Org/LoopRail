@@ -42,6 +42,7 @@ Every change to the format is a proposal, an LRP, numbered from 0000 up. [LRP-00
 | [LRP-0035](0035.md) | Deprecate the non-ACP providers | superseded | change | 0.10.0 | `proposals/0035` |
 | [LRP-0036](0036.md) | Named decision models across providers | implemented | breaking | 1.1.0 | `proposals/0036` |
 | [LRP-0037](0037.md) | Operator reach, commands and a second fix step | implemented | feature | 1.1.1 | `proposals/0037` |
+| [LRP-0038](0038.md) | Operator status updates | implemented | feature | 1.1.2 | `proposals/0038` |
 
 ## Migration guides
 

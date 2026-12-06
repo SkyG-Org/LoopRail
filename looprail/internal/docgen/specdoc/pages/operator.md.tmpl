@@ -12,6 +12,7 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 - Its turns take slots of its own limit key, `operator`. They take none of the agent slots the steps share (see [Limits](#limits)), and its tokens are not added to the run's totals or limits.
 - Beyond the budget, it makes one investigation per failure, proposes at most one fix step per failure, or two when the first failed, and proposes at most one answer to each question a step's agent asks. When a turn runs out of budget, it gives up with what it has so far.
 - It starts when the run starts and stops when the run ends, or after a reflection. The run never waits for it: a note lands when it is ready, and an investigation runs while the failure question is open, so other steps keep going.
+- A routine status update is bounded on its own, apart from `[operator.budget]`, and one that runs out of its bound posts nothing. At most one is in progress at a time.
 - Several failures at once are investigated two at a time, newest first. A failure gets one response with an earlier failure when their causes match, only if the earlier investigation ended before its own started: two failures investigated at the same time each get a response of their own, also when the causes match.
 - It is not a step and has no `on_fail`. When it fails, the run says so, and the failure question stands as it would without an operator (see [Failure](#failure)).
 - One operator covers a run and every looprail step in it, however deep: the one the `[operator]` table of the top run's file declares.
@@ -29,12 +30,20 @@ A file opts in with a top-level `[operator]` table, and a file without it has no
 | a step's agent asks a person | Proposes an answer in the shape the question asks for, with a note and its evidence, which the question then carries. A person accepts or overrides it, and the run goes on only once they answer. |
 | step outcome `limited` | Writes a note with the reset time and recommends resume once it has passed. |
 | no event for `stuck_after` | Checks the step, and writes a note if it is stuck. It never cancels. |
+| every `status_every` | Posts a status update of the run, unless nothing changed since the last one, the run waits only for a person, or the run ended. See [Status updates](#status-updates). |
 | a fix step it proposed fails | Investigates the failure again, with the fix step's log, and may propose a second fix step. After a second fix step fails, it proposes none. |
 | a person answers its request to run a command | Gets the exit code and the output once the command ran, or that a person declined it. |
 | a person asks a question | Answers from the run's state, its notes and the logs. |
 | run ended | Writes a final note. A reflection becomes available. |
 
 "Stuck" is judged from the live run only. No history is kept across runs.
+
+## Status updates
+
+- Every `status_every`, for as long as the run goes, the operator posts a status update without being asked. It holds a headline of one line, a paragraph of detail, what worries it, and an estimate of the time left: a range with a confidence, `high`, `medium` or `low`, or that the estimate is unknown.
+- looprail computes the estimate's numbers from the run's own timings. The operator adds its judgement and the confidence, and never gives a number looprail did not compute.
+- An update is skipped when nothing changed since the last one. None is posted while the run waits only for a person, nor after the run ended.
+- `status_every = "off"` turns the routine updates off, and changes nothing else of the operator.
 
 ## Fix steps
 
@@ -68,4 +77,4 @@ The user docs, under The operator, describe how the current looprail implements 
 
 {% rulesOf "operator" %}
 
-{% lrps 25 37 %}
+{% lrps 25 37 38 %}
