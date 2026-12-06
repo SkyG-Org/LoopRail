@@ -160,9 +160,9 @@ export def "main decide review-diff" [
 #
 # Review.toml runs this once per finding. Its title and body come in
 # FINDING_TITLE and FINDING_BODY, and the task and the decisions the audit's
-# state holds in AUDIT_TASK and AUDIT_DECISIONS, since text that starts with
-# a dash is read as a flag. Prints {"audit_diff": <the diff>}: the sections of
-# the FILES the finding lists, without generated files, when the audit's whole
+# state holds in AUDIT_TASK and AUDIT_DECISIONS. Prints {"audit_diff": <the
+# diff>}: the sections of the FILES the finding lists, without generated files,
+# when the audit's whole
 # state then fits the size limit; failing that, or when it lists no file the
 # diff changes, the whole diff without generated files, when the state then
 # fits; else a line saying the diff is left out. The generated files are those
@@ -193,9 +193,8 @@ export def "main decide audit-slice" [
 #
 # A looprail cannot hand a shell step a list of objects, so review.toml runs
 # this once per entry of the audit, with its fields. The finding's title and
-# body come in FINDING_TITLE and FINDING_BODY, since text that starts with a
-# dash is read as a flag. With no --answer, as for a finding whose audit a
-# person skipped, it is must_fix. Prints {"must_fix", "optional_fix"}, each a
+# body come in FINDING_TITLE and FINDING_BODY. With no --answer, as for a
+# finding whose audit a person skipped, it is must_fix. Prints {"must_fix", "optional_fix"}, each a
 # list of {"title", "body"} holding the finding or nothing, and prints an
 # ignored or unanswered finding to stderr, for the step's log.
 export def "main decide audit" [
