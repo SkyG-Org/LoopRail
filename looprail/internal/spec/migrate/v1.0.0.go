@@ -3,6 +3,7 @@ package migrate
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -284,8 +285,8 @@ func shellBooleans(d *Doc) []Place {
 }
 
 // shellWrites lists the state entries the shell step s writes: those its
-// state_update names, and those its run names when it writes
-// $LOOPRAIL_STATE_UPDATES.
+// state_update names, and, when its run writes $LOOPRAIL_STATE_UPDATES,
+// those its run writes a line for.
 func shellWrites(d *Doc, s Key) []string {
 	run := ""
 	for i := range d.Len(s.Add("run")) {
@@ -295,11 +296,19 @@ func shellWrites(d *Doc, s Key) []string {
 	updates := strings.Contains(run, "LOOPRAIL_STATE_UPDATES")
 	var out []string
 	for _, name := range d.Keys(Key{"state"}) {
-		if d.Has(s.Add("state_update", "set", name)) || appends(d, s, name) || updates && strings.Contains(run, name) {
+		if d.Has(s.Add("state_update", "set", name)) || appends(d, s, name) || updates && writesLine(run, name) {
 			out = append(out, name)
 		}
 	}
 	return out
+}
+
+// writesLine says whether run holds a name=value or name+=value line for
+// the state entry name: name starts no longer name or flag, and = is not
+// ==. A run that only reads name, or writes an entry whose name holds it,
+// holds none.
+func writesLine(run, name string) bool {
+	return regexp.MustCompile(`(^|[^\w.-])` + regexp.QuoteMeta(name) + `\+?=([^=]|$)`).MatchString(run)
 }
 
 func appends(d *Doc, s Key, name string) bool {

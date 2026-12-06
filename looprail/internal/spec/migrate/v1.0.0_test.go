@@ -30,8 +30,11 @@ func TestMigrateCorpus(t *testing.T) {
 		}
 		return err
 	})
-	if err != nil || len(files) != 43 {
-		t.Fatalf("found %d corpus files: %v", len(files), err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != corpusFiles {
+		t.Fatalf("found %d files under %s, not corpusFiles, %d: %s", len(files), corpus, corpusFiles, corpusHint)
 	}
 	for _, rel := range files {
 		t.Run(rel, func(t *testing.T) {
@@ -74,6 +77,13 @@ func TestMigrateCorpus(t *testing.T) {
 		})
 	}
 }
+
+// corpusFiles is how many files testdata/1.0.0/corpus holds, so that a
+// file lost from it fails the corpus tests rather than going untested.
+const corpusFiles = 43
+
+// corpusHint says what to do when the corpus count is wrong.
+const corpusHint = "a released migrator's test data is frozen, so restore a corpus file that went; when you add one, with its hand-moved copy under testdata/1.0.0/moved, raise corpusFiles"
 
 // pinned are the files whose hand-moved copy chose a model for an inline
 // agent that left it to the harness, which the migrator does not choose.
@@ -399,6 +409,46 @@ func TestByHandKept(t *testing.T) {
 	}
 	if d.Has(Key{"state", "phase", "default"}) {
 		t.Error("state.phase got a default the author must choose")
+	}
+}
+
+// TestShellWrites checks that a shell step writes only the state entries
+// its run writes a line for, not those it reads or that a longer name, a
+// flag or a comparison holds.
+func TestShellWrites(t *testing.T) {
+	const file = `[metadata]
+spec_version = "1.0.0"
+name = "writes"
+description = "Writes state."
+
+[state.done]
+schema = { type = "boolean" }
+[state.ok]
+schema = { type = "boolean" }
+[state.mode]
+schema = { type = "boolean" }
+[state.count]
+schema = { type = "integer" }
+[state.list]
+schema = { type = "array" }
+[state.set]
+schema = { type = "boolean" }
+
+[[step.s]]
+kind = "shell"
+description = "Writes."
+state_update = { set = { set = "outputs.x" } }
+run = [
+  'if [ "$(jq .done $LOOPRAIL_STATE)" == true ]; then echo ok=true >> $LOOPRAIL_STATE_UPDATES; fi',
+  './build --mode=fast',
+  'echo "modes=1" >> $LOOPRAIL_STATE_UPDATES',
+  "echo 'list+=[1]' >> $LOOPRAIL_STATE_UPDATES",
+  'printf "count=%d\n" 3 >> $LOOPRAIL_STATE_UPDATES',
+]
+`
+	d := parse(t, "writes.toml", []byte(file))
+	if got, want := shellWrites(d, Key{"step", "s", 0}), []string{"ok", "count", "list", "set"}; !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
+		t.Errorf("shellWrites = %v, want %v", got, want)
 	}
 }
 

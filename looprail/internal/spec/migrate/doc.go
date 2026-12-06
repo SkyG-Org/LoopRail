@@ -748,12 +748,7 @@ func (f *jsonLayout) value(indent string, multi bool) {
 		f.list(indent, multi)
 	case '"':
 		start := f.i
-		for f.i++; f.src[f.i] != '"'; f.i++ {
-			if f.src[f.i] == '\\' {
-				f.i++
-			}
-		}
-		f.i++
+		f.i = f.stringEnd(f.i) + 1
 		f.out.Write(f.src[start:f.i])
 	default:
 		start := f.i
@@ -814,11 +809,7 @@ func (f *jsonLayout) nested() bool {
 	for i := f.i; i < len(f.src); i++ {
 		switch f.src[i] {
 		case '"':
-			for i++; f.src[i] != '"'; i++ {
-				if f.src[i] == '\\' {
-					i++
-				}
-			}
+			i = f.stringEnd(i)
 		case '{', '[':
 			return true
 		case ']':
@@ -826,6 +817,17 @@ func (f *jsonLayout) nested() bool {
 		}
 	}
 	return false
+}
+
+// stringEnd gives the index of the quote that closes the string opened at
+// i, past each escaped character.
+func (f *jsonLayout) stringEnd(i int) int {
+	for i++; f.src[i] != '"'; i++ {
+		if f.src[i] == '\\' {
+			i++
+		}
+	}
+	return i
 }
 
 func marshalJSON(v any) ([]byte, error) {
