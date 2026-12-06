@@ -1,11 +1,13 @@
 # Fixing a red main for .agents/looprails/ci-fix.toml: main's last commit and
 # its main-checks run, the checkout the fixer works in, the push of the fix to
-# main and the run's report.
+# main and the run's report; and the check, before a heavy looprail starts,
+# that the commit it starts on has a green main-checks run.
 use shared.nu [git-locked commit-message]
 use looprail_state_handlers.nu [lr-get-state lr-set-state]
 use worktree.nu [add-detached-worktree worktrees-at]
 
-# Commands for checking main's last commit and fixing a red main-checks on it.
+# Commands for checking main's last commit, gating a heavy looprail on its
+# main-checks run, and fixing a red main-checks on it.
 export def "main fix-main" [] { help main fix-main }
 
 # The workflow whose run on main's last commit is its CI.
@@ -20,26 +22,108 @@ export const log_lines = 150
 # The conclusions of a finished run that a change to the code can fix.
 const red_conclusions = [failure timed_out startup_failure]
 
-# The state of main-checks on COMMIT, from RUNS, gh's runs of it there, newest
-# first: {ci, url, run, message}. ci is green, pending (no run yet, or one
-# queued or running), red (failure, timed_out or startup_failure) or cancelled
-# (any other end, such as cancelled or skipped, which no code change fixes).
-export def ci-state [runs: list, commit: string] {
+# The state of main-checks from RUNS, gh's runs of it on one commit, newest
+# first: {ci, url, run, end}. ci is green, pending (no run yet, or one queued
+# or running), red (failure, timed_out or startup_failure) or cancelled (any
+# other end, such as cancelled or skipped, which no code change fixes). end is
+# the run's status while it goes and its conclusion once it ended, empty with
+# no run. fix-main status and fix-main check both read main-checks through it.
+export def checks-state [runs: list] {
   let run = $runs | get --optional 0
-  if $run == null {
-    return { ci: pending, url: "", run: 0, message: $"($checks_workflow) has not run on ($commit) yet: skipped without waiting; the next run checks it." }
-  }
+  if $run == null { return { ci: pending, url: "", run: 0, end: "" } }
   let found = { url: $run.url, run: $run.databaseId }
-  if $run.status != "completed" {
-    return ($found | merge { ci: pending, message: $"($checks_workflow) on ($commit) is ($run.status): skipped without waiting; the next run checks it." })
+  if $run.status != "completed" { return ($found | merge { ci: pending, end: $run.status }) }
+  let ci = if $run.conclusion == "success" { "green" } else if $run.conclusion in $red_conclusions { "red" } else { "cancelled" }
+  $found | merge { ci: $ci, end: $run.conclusion }
+}
+
+# The state of main-checks on COMMIT, from RUNS, as checks-state reads it, with
+# what fix-main status does about it: {ci, url, run, message}.
+export def ci-state [runs: list, commit: string] {
+  let state = checks-state $runs
+  let message = match $state.ci {
+    green => $"($checks_workflow) passed on ($commit): nothing to fix."
+    red => $"($checks_workflow) on ($commit) ended ($state.end): fixing it."
+    cancelled => $"($checks_workflow) on ($commit) ended ($state.end), which no code change fixes: skipped. Rerun it, and the next run checks it."
+    _ => (if $state.run == 0 { $"($checks_workflow) has not run on ($commit) yet: skipped without waiting; the next run checks it." } else { $"($checks_workflow) on ($commit) is ($state.end): skipped without waiting; the next run checks it." })
   }
-  if $run.conclusion == "success" {
-    return ($found | merge { ci: green, message: $"($checks_workflow) passed on ($commit): nothing to fix." })
+  $state | select ci url run | merge { message: $message }
+}
+
+# Fetches BRANCH from origin and returns the commit it is at there. A failed
+# fetch, or a branch origin does not have, fails with a message that says so,
+# rather than judging a stale or local commit.
+export def fetch-commit [branch: string] {
+  try { git-locked fetch --quiet origin $branch | ignore } catch {|err|
+    error make --unspanned { msg: $"could not fetch ($branch) from origin, so the commit it is at there is not known: ($err.msg)" }
   }
-  if $run.conclusion in $red_conclusions {
-    return ($found | merge { ci: red, message: $"($checks_workflow) on ($commit) ended ($run.conclusion): fixing it." })
+  let parsed = ^git rev-parse --verify --quiet $"refs/remotes/origin/($branch)^{commit}" | complete
+  if $parsed.exit_code != 0 {
+    error make --unspanned { msg: $"fetched ($branch) from origin, but origin/($branch) names no commit: is the remote's fetch refspec set?" }
   }
-  $found | merge { ci: cancelled, message: $"($checks_workflow) on ($commit) ended ($run.conclusion), which no code change fixes: skipped. Rerun it, and the next run checks it." }
+  $parsed.stdout | str trim
+}
+
+# COMMIT's subject line.
+def subject [commit: string] { ^git log -1 --format=%s $commit | str trim }
+
+# gh's latest main-checks run on COMMIT, as a list, empty with no run.
+def runs-on [commit: string] {
+  ^gh run list --workflow $checks_workflow --commit $commit --limit 1 --json databaseId,status,conclusion,url | from json
+}
+
+# Fetches BRANCH from origin and reads gh's latest main-checks run on the commit
+# it is at: {commit, subject, runs}, runs newest first, empty with no run.
+def read-checks [branch: string] {
+  let commit = fetch-commit $branch
+  { commit: $commit, subject: (subject $commit), runs: (runs-on $commit) }
+}
+
+# Whether a heavy looprail may start on BRANCH, from STATE, what checks-state
+# read of main-checks on COMMIT, the commit BRANCH is at: {pass, message}. Only
+# green passes. The message names the commit, the state and the run's URL, and
+# what to do: run ci-fix on a red run, wait for a pending one, rerun a
+# cancelled one, start a missing one.
+export def start-check [state: record, commit: string, subject: string, branch: string] {
+  let url = if ($state.url | is-empty) { "" } else { $" ($state.url)" }
+  let answer = "Answer retry to check again, skip to start the run anyway, or stop to end it."
+  let fix = if $branch == "main" {
+    $"run the ci-fix looprail to fix main first, and retry once ($checks_workflow) passes on the fix."
+  } else {
+    $"fix it on ($branch), or, when main is red too, run the ci-fix looprail and merge main into ($branch); retry once ($checks_workflow) passes on the fix."
+  }
+  let says = match $state.ci {
+    green => $"($checks_workflow) passed on it:($url). The run can start."
+    red => $"($checks_workflow) failed on it, ending ($state.end), so ($branch) is red:($url). Every coder would hit the same failure: ($fix) ($answer)"
+    cancelled => $"($checks_workflow) on it ended ($state.end), which no code change fixes:($url). Rerun it with `gh run rerun ($state.run)`, and retry once it passes. ($answer)"
+    _ => (if $state.run == 0 {
+      $"($checks_workflow) has not run on it, so it is not known to be green. It runs on every push to main; on another branch, start it with `gh workflow run ($checks_workflow) --ref ($branch)`. Retry once it passes. ($answer)"
+    } else {
+      $"($checks_workflow) on it is ($state.end): the run hasn't finished yet:($url). Wait for it to finish, and retry once it passes. ($answer)"
+    })
+  }
+  { pass: ($state.ci == "green"), message: $"($branch) is at ($commit) \"($subject)\". ($says)" }
+}
+
+# Check that a branch's commit has a green main-checks run, before a heavy
+# looprail starts any agent on it.
+#
+# Fetches BRANCH from origin and reads gh's latest main-checks run on the
+# commit it is at, as fix-main status does. Prints the commit, its state and
+# the run's URL, and exits 0 only when the run passed. A failed, pending
+# (queued or running), cancelled or missing run exits 1, with a message that
+# says which and what to do: run ci-fix on a failed run, wait for a pending
+# one. main-checks runs on pushes to main, so a branch other than main has a
+# run only once someone starts one on it, as the message says. A failed fetch,
+# or a branch origin does not have, exits non-zero too, saying so. The first
+# step of single-ticket-wave, wave-tickets and planned-next-simple.
+export def "main fix-main check" [
+  branch: string = "main" # the branch on origin whose commit is checked
+] {
+  let read = read-checks $branch
+  let result = start-check (checks-state $read.runs) $read.commit $read.subject $branch
+  print --stderr $result.message
+  if not $result.pass { exit 1 }
 }
 
 # The failed jobs of JOBS, gh's jobs of a run, as [{name, steps}]: steps names
@@ -132,11 +216,10 @@ export def fix-checkout [path: string, commit: string] {
 export def "main fix-main status" [
   root: string = ".worktrees" # the folder the checkout to fix in is made in
 ] {
-  git-locked fetch --quiet origin main | ignore
-  let commit = ^git rev-parse origin/main | str trim
-  let subject = ^git log -1 --format=%s $commit | str trim
-  let runs = ^gh run list --workflow $checks_workflow --commit $commit --limit 1 --json databaseId,status,conclusion,url | from json
-  let state = ci-state $runs $commit
+  let read = read-checks main
+  let commit = $read.commit
+  let subject = $read.subject
+  let state = ci-state $read.runs $commit
   print --stderr $state.message
   let found = { commit: $commit, subject: $subject, ci: $state.ci, url: $state.url, message: $state.message }
   if $state.ci != "red" { return ($found | merge { worktree: "", items: [] } | to json --raw) }

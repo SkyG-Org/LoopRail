@@ -39,6 +39,11 @@ wave_issues = {
   schema = { type = "string" },
   default = ""
 }
+check_main = {
+  description = "Whether the run first checks that main-checks passed on the commit base is at on origin, before any ticket starts. The looprail that runs this one sets it false when it checked already.",
+  schema = { type = "boolean" },
+  default = true
+}
 
 [limits.agent.claude-agent-acp]
 max_parallel = 8
@@ -78,9 +83,17 @@ schema = { type = "array" }
 # Actual Loop
 # ===============
 #
+[[step.main-green]]
+kind = "shell-gate"
+description = "Passes when main-checks passed on the commit base is at on origin, so no ticket starts on a red commit; on a failed, pending or missing run it fails and asks a person, naming the run and ci-fix, to retry once it is green, skip to start anyway, or stop. Skipped when check_main is false."
+when = "{{ inputs.check_main }}"
+run = ["looprail-dev fix-main check {{ inputs.base }}"]
+accept_exit = [0]
+
 [[step.plan]]
 kind = "shell"
 description = "Parses the waves into the state's parsed, finds the first wave with an open ticket and turns its open tickets into single-ticket runs."
+needs = ["main-green"]
 run = [
   '''looprail-dev wave open {{ inputs.waves }} --base {{ inputs.base }} | jq --arg waves {{ inputs.waves }} --arg root {{ inputs.worktrees_root }} --arg base {{ inputs.base }} --argjson close {{ inputs.close }} '
     map(.number) as $open

@@ -82,9 +82,16 @@ schema = { type = "array" }
 # Actual Loop
 # ===============
 #
+[[step.main-green]]
+kind = "shell-gate"
+description = "Passes when main-checks passed on origin/main's commit, which the ticket branch starts from, before any agent starts; on a failed, pending or missing run it fails and asks a person, naming the run and ci-fix, to retry once it is green, skip to start anyway, or stop."
+run = ["looprail-dev fix-main check main"]
+accept_exit = [0]
+
 [[step.scope-item]]
 kind = "shell"
 description = "Makes the one item plan-waves takes: the issue to scope, filed as sub-issues of itself instead of under a new parent."
+needs = ["main-green"]
 run = [
   '''jq -n --argjson issue {{ inputs.issue }} '{items: [{issue: $issue, create_issue: true, parent: $issue}]}' > "$LOOPRAIL_OUTPUTS"''',
 ]
@@ -196,24 +203,31 @@ outputs = {
 
 [[step.waves-item]]
 kind = "shell"
-description = "Makes the one item wave-tickets takes: the task issues of the waves, the wave issues, the worktrees folder and the ticket branch as the base the tasks merge into."
+description = "Makes the one item wave-tickets takes: the task issues of the waves, the wave issues, the worktrees folder, the ticket branch as the base the tasks merge into, and check_main false, as main-green checked already."
 needs = ["draft"]
 run = [
-  '''jq --arg root {{ inputs.worktrees_root }} --arg base {{ steps.ticket.outputs.branch }} '{items: [{waves: .waves[0], wave_issues: .wave_issues[0], worktrees_root: $root, base: $base}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
+  '''jq --arg root {{ inputs.worktrees_root }} --arg base {{ steps.ticket.outputs.branch }} '{items: [{waves: .waves[0], wave_issues: .wave_issues[0], worktrees_root: $root, base: $base, check_main: false}]}' "$LOOPRAIL_STATE" > "$LOOPRAIL_OUTPUTS"''',
 ]
 outputs = {
   items = {
-    description = "One item with the waves, the wave issues, the worktrees folder and the base, which wave-tickets takes as inputs.",
+    description = "One item with the waves, the wave issues, the worktrees folder, the base and check_main, which wave-tickets takes as inputs.",
     schema = {
       type = "array",
       items = {
         type = "object",
-        required = ["waves", "wave_issues", "worktrees_root", "base"],
+        required = [
+          "waves",
+          "wave_issues",
+          "worktrees_root",
+          "base",
+          "check_main"
+        ],
         properties = {
           waves = { type = "string" },
           wave_issues = { type = "string" },
           worktrees_root = { type = "string" },
-          base = { type = "string" }
+          base = { type = "string" },
+          check_main = { type = "boolean" }
         }
       }
     }

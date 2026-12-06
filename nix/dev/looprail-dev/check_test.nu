@@ -1395,7 +1395,7 @@ const nested_commands = [
   "followup" "followup list" "followup check" "followup items" "followup close" "followup report"
   "planned" "planned list" "planned triage" "planned check" "planned done"
   "release" "release check" "release docs" "release build" "release publish"
-  "fix-main" "fix-main status" "fix-main push" "fix-main report" "scratch"
+  "fix-main" "fix-main status" "fix-main check" "fix-main push" "fix-main report" "scratch"
   "decide" "decide diff" "decide review-diff" "decide audit-slice" "decide audit" "decide docs"
 ]
 

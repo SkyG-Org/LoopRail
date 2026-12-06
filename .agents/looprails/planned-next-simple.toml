@@ -98,9 +98,16 @@ schema = { type = "array", items = { type = "string" } }
 # Actual Loop
 # ===============
 #
+[[step.main-green]]
+kind = "shell-gate"
+description = "Passes when main-checks passed on origin/main's commit, which the tickets start from, before any agent starts; on a failed, pending or missing run it fails and asks a person, naming the run and ci-fix, to retry once it is green, skip to start anyway, or stop."
+run = ["looprail-dev fix-main check main"]
+accept_exit = [0]
+
 [[step.list]]
 kind = "shell"
 description = "Lists the open issues whose project Status is Planned Next (Simple) and whose title does not start with [Needs Scoping], keeps them in the state's tickets, and checks out origin/main, freshly fetched, on a detached HEAD under the worktrees folder for the agents to read."
+needs = ["main-green"]
 run = [
   "looprail-dev planned list {{ inputs.worktrees_root }} > $LOOPRAIL_OUTPUTS"
 ]
@@ -166,18 +173,25 @@ run = [
 ]
 outputs = {
   items = {
-    description = "One item with the ready tickets, the triage as Markdown, the worktrees folder and the checkout, which ticket-batch takes as inputs; empty when no ticket is ready.",
+    description = "One item with the ready tickets, the triage as Markdown, the worktrees folder, the checkout and check_main false, as main-green checked already, which ticket-batch takes as inputs; empty when no ticket is ready.",
     schema = {
       type = "array",
       maxItems = 1,
       items = {
         type = "object",
-        required = ["tickets", "triage", "worktrees_root", "checkout"],
+        required = [
+          "tickets",
+          "triage",
+          "worktrees_root",
+          "checkout",
+          "check_main"
+        ],
         properties = {
           tickets = { type = "array", items = { type = "integer" } },
           triage = { type = "string" },
           worktrees_root = { type = "string" },
-          checkout = { type = "string" }
+          checkout = { type = "string" },
+          check_main = { type = "boolean" }
         }
       }
     }

@@ -21,7 +21,7 @@ _looprail_dev() {
       followup) opts="list check items close report" ;;
       planned) opts="list triage check done" ;;
       release) opts="check docs build publish" ;;
-      fix-main) opts="status push report" ;;
+      fix-main) opts="status check push report" ;;
       decide) opts="diff review-diff audit-slice audit docs" ;;
       diff) opts=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes) ;;
     esac

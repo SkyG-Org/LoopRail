@@ -115,10 +115,11 @@ export def triage-summary [outcome: record, sha: string] {
 
 # The items the batch step runs ticket-batch.toml on: one with the READY
 # tickets' numbers, the triage SUMMARY, the worktrees folder ROOT and the
-# CHECKOUT the planner reads, or none when no ticket is ready.
+# CHECKOUT the planner reads, with check_main false, as planned-next-simple
+# checked main-checks before its first agent, or none when no ticket is ready.
 export def batch-items [ready: list, summary: string, root: string, checkout: string] {
   if ($ready | is-empty) { return [] }
-  [{ tickets: ($ready | each {|r| $r.issue }), triage: $summary, worktrees_root: $root, checkout: $checkout }]
+  [{ tickets: ($ready | each {|r| $r.issue }), triage: $summary, worktrees_root: $root, checkout: $checkout, check_main: false }]
 }
 
 # The id of issue URL's item on the Looprails: Roadmap project, which adds it

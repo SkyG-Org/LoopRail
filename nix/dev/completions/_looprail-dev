@@ -26,7 +26,7 @@ _looprail_dev() {
     'followup:merge the open follow-ups into grouped issues for merge-followups'
     'planned:triage, plan and land the Planned Next (Simple) tickets for planned-next-simple'
     'release:check, build and publish a release from main for release'
-    'fix-main:check the last commit on main and push a fix of its red main-checks for ci-fix'
+    'fix-main:check the last commit on main, gate a looprail on its main-checks, and push a fix of a red one for ci-fix'
     'decide:apply the cutoffs to the Jev decision model answers for review and docs-sync'
     'scratch:print the checkout scratch folder for TMPDIR and GOTMPDIR'
   )
@@ -86,7 +86,7 @@ _looprail_dev() {
         scope) _arguments '1:action:(read print issues link)' ;;
         wave) _arguments '1:action:(report open close)' ;;
         release) _arguments '1:action:(check docs build publish)' ;;
-        fix-main) _arguments '1:action:(status push report)' ;;
+        fix-main) _arguments '1:action:(status check push report)' ;;
         decide) _arguments '1:action:(diff review-diff audit-slice audit docs)' ;;
         followup)
           if [[ $words[2] == (check|items|close|report) ]]; then

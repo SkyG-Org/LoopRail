@@ -136,6 +136,17 @@ The release does not sync the docs. `looprail-dev release docs` commits and push
 
 The run hands back the release's link and its tag. `publish` creates the release with your `gh`, so it starts `.github/workflows/pages.yml`, which deploys the site from that tag to GitHub Pages, as [The website](site.md#deploying-it) says.
 
+### The start check of the heavy looprails
+
+`single-ticket-wave`, `wave-tickets` and `planned-next-simple` run for hours and start many coders at once. A red start commit would fail every one of them on the same check. Their first step, the shell-gate `main-green`, runs `looprail-dev fix-main check` before any agent starts.
+
+- It fetches the branch, `main` or wave-tickets' `base`, and reads gh's latest `main-checks` run on its commit, as `fix-main status` does. It prints the commit, the run's state and its URL, and passes only when the run passed.
+- `main-checks` runs on pushes to main, so a `base` other than main has a run only once you start one with `gh workflow run main-checks --ref <base>`. Until then the gate fails and says so.
+- A failed fetch, or a branch origin does not have, fails the gate with a message that says so, rather than judging a stale commit.
+- A failed run tells you to run the `ci-fix` looprail first. A run still queued or going says it hasn't finished yet. A cancelled run, or none, says how to start one.
+- On a failure the run asks you, as [Run control](../guide/run-control.md) says: `retry` once main is green, `skip` to start anyway, or `stop`.
+- A looprail these run checks nothing again. single-ticket-wave runs wave-tickets with `check_main` false, and planned-next-simple runs ticket-batch with it false, which ticket-batch passes on to wave-tickets.
+
 ## Tests
 
 Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc`, `biome`, `node`, `chromium` or `dbus-daemon` skip themselves, so the run proves less. The tests that call outside tools are in [Repository checks](checks.md#harness-contract-tests).
