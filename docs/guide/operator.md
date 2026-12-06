@@ -181,7 +181,7 @@ Each turn of the operator takes a slot of its own limit key, `operator`, which a
 - A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a `ran_out` turn, with a give-up that holds what it has so far and lists the refused calls. See [Its sessions](#its-sessions).
 - The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap.
 - When the harness reports its window, the cap is at most 3/4 of it, since a harness compacts near the end of its window. A harness that reports no context size, as grok, has only the time cap.
-- Once the context reaches 3/4 of the cap, every tool but `respond`, `give_up`, `propose.answer`, `propose.value`, `propose.fix_step`, `request_access` and `notes.write` answers that the budget is nearly spent and asks for a response, for the rest of the turn.
+- Once the context reaches 3/4 of the cap, every tool but `respond`, `give_up`, `propose.answer`, `propose.value`, `propose.fix_step`, `request_access`, `notes.write` and `status.post` answers that the budget is nearly spent and asks for a response, for the rest of the turn.
 - A turn that already responded keeps its response, whatever cap it passes after.
 
 ## Its sessions
@@ -263,7 +263,7 @@ It gets every tool below, and a file cannot narrow the list. Every result is at 
 - The `fs` and `git` tools read a worktree of the working folder's git repository when given `worktree`, by its path as `git worktree list` gives it or by one relative to the working folder, so a step that ran in one is read there. `worktree` may also name any other git work tree. There the `git` tools refuse the calls that compare files with the index, so no filter that repository names runs, and say what to call instead.
 - `os.which` runs only the version command of a tool on its fixed list. Other than that, the tools run only `git`, with the clean filters of the working folder's repository as above, and `ps` for `os.processes` on a machine with no `/proc`.
 - Every result has the run's secrets hidden as `[env.<NAME>]`. The `fs`, `git` and `os` tools also hide text that looks like a key, a token or a password as `[redacted]`. The `run`, `log`, `notes` and `session` tools do not, so a limit such as `token_budget` or an error reads as the run wrote it.
-- It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers and reflection.
+- It writes only inside `operator/`: its notes, the run's title, scripts, proposals, answers, status updates and reflection.
 - `{{ env.<NAME> }}` values are hidden from everything a run writes, so from everything the operator reads, and from its responses, notes, title, proposals, answers, reflection, scripts and their runs, and the harness's `harness.log`, which is hidden line by line.
 
 ### Its sandbox
