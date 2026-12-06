@@ -131,11 +131,12 @@ var commandGroups = []commandGroup{
 			"For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.",
 			"Each file carries a looprail-install marker with its checksum, or for JSON an entry in ~/.looprail/install/manifest.json. A marked file this build no longer writes is removed.",
 			"--check writes nothing: it lists the files that differ and exits 1 when the install is outdated. Every other command says so on stderr, once a day, at a terminal.",
+			"--check also names a config an older build wrote that this one no longer writes, whether the install is current or not.",
 			"--auto-update on has those commands update an outdated global or project install instead, and updates it now; off, the default, stops that. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops the check.",
 		}},
 		{name: "mcp", summary: "Serve the MCP tools on stdin and stdout", example: "looprail mcp --kind-limit agent=4", details: []string{
 			"Each run is a child looprail run --std.",
-			"When a newer looprail release is out, or the install is outdated, the first start_looprail or get_looprail_status answer of a session says so in its update field.",
+			"When a newer looprail release is out, or the install is outdated, the update field of the first start_looprail or get_looprail_status answer after the session's install check finishes says so. No answer waits for the check.",
 		}},
 		{name: "statusline", summary: "Print the active runs for Claude Code's status line", example: "looprail statusline", details: []string{
 			"Reads the JSON Claude Code passes a status line on stdin and prints one line for the project's active runs.",

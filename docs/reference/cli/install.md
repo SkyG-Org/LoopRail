@@ -14,6 +14,7 @@ looprail install [flags]
 - For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.
 - Each file carries a looprail-install marker with its checksum, or for JSON an entry in ~/.looprail/install/manifest.json. A marked file this build no longer writes is removed.
 - `--check` writes nothing: it lists the files that differ and exits 1 when the install is outdated. Every other command says so on stderr, once a day, at a terminal.
+- `--check` also names a config an older build wrote that this one no longer writes, whether the install is current or not.
 - `--auto-update` on has those commands update an outdated global or project install instead, and updates it now; off, the default, stops that. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops the check.
 
 ## Arguments
@@ -25,7 +26,7 @@ It takes no arguments.
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
 | `--auto-update` | `on\|off` | Have any command that finds the global or the project install outdated update it, instead of saying so; not with `--check` or `--json`. |  |
-| `--check` | none | Write nothing: list the files that differ from what this looprail writes, and exit 1 when the install is outdated. |  |
+| `--check` | none | Write nothing: list the files that differ from what this looprail writes, name a config an older build wrote that this one no longer writes, and exit 1 when the install is outdated. |  |
 | `--dir` | `path`, default `.` | The project to install into. |  |
 | `--global` | none | Install into your home instead. |  |
 | `--json` | none | Print what was written as JSON. |  |

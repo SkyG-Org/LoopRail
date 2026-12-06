@@ -32,7 +32,7 @@ func runInstall(args []string, stdout, stderr io.Writer, global, project []strin
 	asJSON := fs.Bool("json", false, "print what was written as JSON")
 	dir := fs.String("dir", ".", "`path` the project to install into")
 	asGlobal := fs.Bool("global", false, "install into your home instead")
-	check := fs.Bool("check", false, "write nothing: list the files that differ from what this looprail writes, and exit 1 when the install is outdated")
+	check := fs.Bool("check", false, "write nothing: list the files that differ from what this looprail writes, name a config an older build wrote that this one no longer writes, and exit 1 when the install is outdated")
 	auto := fs.String("auto-update", "", "`on|off` have any command that finds the global or the project install outdated update it, instead of saying so; not with --check or --json")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
