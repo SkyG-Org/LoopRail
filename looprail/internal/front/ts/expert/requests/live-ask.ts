@@ -25,7 +25,7 @@
 // live-requests.js moves on, and a refusal shows in the modal, which stays
 // open. What was picked or typed, and the errors that show, stay by
 // request id while the page is open: across a close, a reopen and a redraw.
-// Every answer goes through looprail.live.answer, every file through
+// Every answer goes through looprail.requests.send, every file through
 // looprail.live.upload, and clicks bind by delegation on document. It is
 // looprail.ask:
 //
@@ -90,21 +90,16 @@ namespace looprail.ask {
   // message that show.
   const kept: Record<string, Kept> = {};
 
-  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, words?: string | null): HTMLElementTagNameMap[K] {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (words !== undefined && words !== null) e.textContent = words;
-    return e;
-  }
+  const req = looprail.requests;
+  const el = req.el;
+  const nameOf = req.nameOf;
+  const make = req.buttons('lra', 'btn');
 
   // button makes a button of the parts; one that answers carries
   // data-answer, which the shell disables while the answer is in flight.
   function button(words: string, cls: string, how: string, value?: boolean): HTMLButtonElement {
-    const b = el('button', 'btn' + (cls ? ' ' + cls : ''), words);
-    b.type = 'button';
-    if (how) b.dataset.lra = how;
+    const b = make(words, cls, how, value);
     b.dataset.answer = '';
-    if (value !== undefined) b.dataset.value = String(value);
     return b;
   }
 
@@ -119,9 +114,6 @@ namespace looprail.ask {
   }
   function optionWords(o: { id: string; label?: string }): string {
     return o.label || o.id;
-  }
-  function nameOf(r: LooprailRequestView): string {
-    return (r.step || '') + (r.item !== undefined && r.item !== null ? '[' + r.item + ']' : '');
   }
   function keptOf(id: string): Kept {
     if (!kept[id]) kept[id] = { entered: null, errors: null, msg: '' };
@@ -469,12 +461,6 @@ namespace looprail.ask {
     keptOf(c.r.id).msg = words;
   }
 
-  function busy(c: Asked, on: boolean): void {
-    c.busy = on;
-    if (c.shows() && c.modal) c.modal.busy(on);
-    c.busyChanged();
-  }
-
   // showErrors puts each error under its form field, and what names no
   // field in the foot's message, and keeps them for the request. With focus
   // it moves to the first field in error.
@@ -500,32 +486,18 @@ namespace looprail.ask {
     if (focus && first) (isChecks(first) ? first.querySelector('input') : first)?.focus();
   }
 
-  // post sends an answer, what as the toast says it. The modal is busy
-  // until the run takes it; a refusal gives the buttons back and shows its
-  // reason, which stays for the request.
+  // post sends an answer, what as the toast says it, through
+  // looprail.requests.send. A refusal's reason, under its field or in the
+  // foot, stays for the request.
   function post(c: Asked, body: Answer, what: string): void {
-    if (c.busy) return;
-    busy(c, true);
-    c.posting = true;
-    say(c, '');
-    void live.answer(c.r.id, body).then((res) => {
-      if (res.status >= 200 && res.status < 300) {
-        delete kept[c.r.id];
-        c.sent(what);
-        return;
-      }
-      c.posting = false;
-      if (!c.alive()) return;
-      busy(c, false);
-      const b = res.body || {};
-      if (Array.isArray(b.errors) && b.errors.length) showErrors(c, b.errors, c.shows());
-      else say(c, b.error || 'The run refused the answer (' + res.status + ').');
-      if (!c.shows() || !c.modal) return;
-      const a = document.activeElement;
-      if (!a || !c.modal.sheet.contains(a) || a.closest('.lrc-x')) {
-        const f = first(c);
-        if (f) f.focus({ preventScroll: true });
-      }
+    req.send(c, body, what, {
+      start: () => say(c, ''),
+      done: () => delete kept[c.r.id],
+      refused: (b, words) => {
+        if (Array.isArray(b.errors) && b.errors.length) showErrors(c, b.errors, c.shows());
+        else say(c, words);
+      },
+      first: () => first(c),
     });
   }
 
@@ -598,7 +570,7 @@ namespace looprail.ask {
     const picked = Array.from(input.files || []);
     input.value = '';
     if (!picked.length || c.busy) return;
-    busy(c, true);
+    req.setBusy(c, true);
     say(c, 'Sending ' + picked.length + (picked.length === 1 ? ' file…' : ' files…'));
     const errors: string[] = [];
     void picked
@@ -615,7 +587,7 @@ namespace looprail.ask {
       )
       .then(() => {
         if (!c.alive()) return;
-        busy(c, false);
+        req.setBusy(c, false);
         paintUploads(c);
         say(c, errors.join('\n'));
       });
