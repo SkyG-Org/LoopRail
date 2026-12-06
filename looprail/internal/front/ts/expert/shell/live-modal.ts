@@ -35,17 +35,25 @@
 //     onKey(e)     Hears every key pressed in the modal first, and answers
 //                  true when it took the key: Esc and Tab then do nothing.
 //     onOpen()     Called once it shows, before focus moves in: draw it.
+//                  When it throws, the open is undone without onClose,
+//                  open() answers false and the error is thrown again
+//                  once open() returned.
 //     onClose(why) Called once it closed: why is 'esc', 'scrim' or 'call'.
 //   A modal m holds its parts, m.ov, m.scrim, m.sheet, m.head, m.body and
-//   m.foot, and:
+//   m.foot, its name m.name, opts.el, and:
 //     m.open(from)   Opens it, the rest of the page inert and its scroll
 //                    locked, focus inside it; false, and nothing changes,
 //                    while another modal of the shell is open. Opening it
 //                    again while it is open only moves focus in.
-//     m.close(quiet) Closes it and gives focus back to from, else to
+//     m.close(quiet, why)
+//                    Closes it and gives focus back to from, else to
 //                    fallback(); quiet gives it back only when focus was
-//                    inside the modal.
+//                    inside the modal. why, 'esc', 'scrim' or 'call' by
+//                    default, is what onClose hears.
 //     m.isOpen()     Whether it is open.
+//     m.key(e)       Takes a key pressed while it is open, wherever focus
+//                    is: onKey first, then Esc closes it and Tab stays
+//                    inside.
 //     m.focusIn()    Moves focus to first().
 //     m.busy(on)     While an answer is in flight: moves focus to the close
 //                    button when it is on a control it disables or outside
@@ -155,9 +163,18 @@ namespace looprail.modal {
     }
   }
 
+  // dialogIn is whether the record's target is, or holds, a dialog.
+  function dialogIn(r: MutationRecord): boolean {
+    const t = r.target;
+    return t instanceof Element && (t.matches('[aria-modal="true"]') || !!t.querySelector('[aria-modal="true"]'));
+  }
+
   // A dialog that is not the shell's shows and hides through its hidden
-  // attribute: the queue hears when one closes.
-  new MutationObserver(() => {
+  // attribute, on itself or on what holds it: the queue hears when one
+  // closes. With nothing open, nothing busy before and nothing waiting,
+  // only a change on or around a dialog is worth a look at the page.
+  new MutationObserver((records) => {
+    if (!current && !wasBusy && !waiting.length && !records.some(dialogIn)) return;
     if (busy()) wasBusy = true;
     else if (wasBusy || waiting.length) settle();
   }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-modal'] });
@@ -227,7 +244,14 @@ namespace looprail.modal {
         });
         ov.hidden = false;
         document.body.classList.add('lm-open');
-        if (o.onOpen) o.onOpen();
+        try {
+          if (o.onOpen) o.onOpen();
+        } catch (e) {
+          // A failed open changes nothing: it is undone, unless onOpen
+          // closed it already, and the caller hears no onClose.
+          if (current === m) undo(false);
+          later(e);
+        }
         if (current === m && !sheet.contains(document.activeElement)) focusIn();
       } finally {
         depth--;
@@ -241,26 +265,32 @@ namespace looprail.modal {
       if (current !== m) return;
       depth++;
       try {
-        const inside = ov.contains(document.activeElement);
-        current = null;
-        ov.hidden = true;
-        document.body.classList.remove('lm-open');
-        inerted.forEach((e) => {
-          e.inert = false;
-        });
-        inerted = [];
-        enable();
-        // from and fallback may give any element; the callers give one that
-        // takes focus.
-        let back = opener as HTMLElement | null;
-        opener = null;
-        if ((!back || !back.isConnected) && o.fallback) back = o.fallback() as HTMLElement | null;
-        if (back && back.isConnected && (!quiet || inside)) back.focus({ preventScroll: true });
+        undo(quiet);
         if (o.onClose) o.onClose(why || 'call');
       } finally {
         depth--;
       }
       settle();
+    }
+
+    // undo takes down what open put up, and gives focus back as close
+    // says.
+    function undo(quiet?: boolean): void {
+      const inside = ov.contains(document.activeElement);
+      current = null;
+      ov.hidden = true;
+      document.body.classList.remove('lm-open');
+      inerted.forEach((e) => {
+        e.inert = false;
+      });
+      inerted = [];
+      enable();
+      // from and fallback may give any element; the callers give one that
+      // takes focus.
+      let back = opener as HTMLElement | null;
+      opener = null;
+      if ((!back || !back.isConnected) && o.fallback) back = o.fallback() as HTMLElement | null;
+      if (back && back.isConnected && (!quiet || inside)) back.focus({ preventScroll: true });
     }
 
     function enable(): void {
