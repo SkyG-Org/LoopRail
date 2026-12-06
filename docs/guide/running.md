@@ -27,7 +27,8 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 - With none of `--web`, `--web2`, `--tui`, `--std` and `--detach`, at a terminal, `run` asks `Follow the run how [1-4, Enter for web]?` before it starts the runner. `1` or Enter alone runs it as `--web` does, `2` as `--tui`, `3` as `--detach` and `4` as `--web2`, the simple page, a preview. Anything else, the end of stdin or Ctrl-C is exit 2, and no runner starts.
 - A call passes at most one mode flag. The choice is not remembered, so a script at a terminal passes one, such as `--tui`.
 - It asks once, after the pick of a looprail when a name matches two, after the offer to [update an older file](#updating-an-older-file), and before the [Nix shell](nix-shell.md). `run --continue`, `run --fresh` and `runs resume` ask too, and `runs resume` passes its mode flag to `run`.
-- It asks nothing when stdin or stdout is not a terminal, when `CI` is set, or when the looprail comes from stdin, and `run` goes to the terminal UI as before.
+- It asks nothing when `CI` is set or the looprail comes from stdin, and `run` goes to the terminal UI as before.
+- It asks nothing either when stdin or stdout is not a terminal, such as a pipe or `/dev/null`. Then `run` with no mode flag exits 2 and says to pass `--std`.
 
 ## Updating an older file
 

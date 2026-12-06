@@ -29,7 +29,7 @@ var commandGroups = []commandGroup{
 	{"Run", []command{
 		{name: "run", args: "[looprail] [inputs-json]", summary: "Run a looprail", example: `looprail run --tui checks '{"dir": "."}'`, details: []string{
 			"The looprail is a file path, or a bare name such as checks found in the project's or your home's .agents/looprails. When both have it, run asks which, and --std fails.",
-			"--web, --web2, --tui, --std and --detach pick how to follow the run, at most one. With none, at a terminal, run asks which; with CI set, or stdin or stdout not a terminal, it opens the terminal UI.",
+			"--web, --web2, --tui, --std and --detach pick how to follow the run, at most one. With none, run asks which at a terminal, opens the terminal UI with CI set, and exits 2 at no terminal, as /dev/null.",
 			"Every mode runs the looprail in a background process. With --std, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.",
 			"A new run in --web, --web2 or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. --yes skips that; a continued run, --std and --detach never ask.",
 			"With --unattended, inputs it was not given and a checkpoint with neither --continue nor --fresh exit 2. It holds for this call only, and looprail status shows where the run stopped.",

@@ -1,6 +1,7 @@
 package term
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,33 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 )
+
+// TestIsTerminalTellsATerminal checks IsTerminal on /dev/null, both ends of
+// a pipe and a pseudo-terminal.
+func TestIsTerminalTellsATerminal(t *testing.T) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	if IsTerminal(null) || IsTerminal(r) || IsTerminal(w) {
+		t.Errorf("/dev/null %v, a pipe %v %v", IsTerminal(null), IsTerminal(r), IsTerminal(w))
+	}
+	pty, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		t.Skipf("no pseudo-terminal: %v", err)
+	}
+	defer pty.Close()
+	if !IsTerminal(pty) {
+		t.Error("a pseudo-terminal is not a terminal")
+	}
+}
 
 func TestStepLabels(t *testing.T) {
 	for _, c := range []struct {

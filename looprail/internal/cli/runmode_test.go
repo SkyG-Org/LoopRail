@@ -26,13 +26,14 @@ run = ["true"]
 `
 
 // devNullTerminal is /dev/null, which the prompt takes for a terminal for
-// the test, as terminals does: reading it ends at once.
+// the test, as it takes any file: reading it ends at once.
 func devNullTerminal(t *testing.T) *os.File {
 	t.Helper()
 	real := promptTerminals
 	promptTerminals = func(stdin io.Reader, stdout io.Writer) bool {
-		_, _, ok := terminals(stdin, stdout)
-		return ok
+		_, in := stdin.(*os.File)
+		_, out := stdout.(*os.File)
+		return in && out
 	}
 	t.Cleanup(func() { promptTerminals = real })
 	f, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
@@ -166,33 +167,6 @@ func TestPickModeLeavesDevNullAlone(t *testing.T) {
 	opts := runOptions{path: "wf.toml"}
 	if err := pickMode(t.Context(), &opts, null, null); err != nil || opts.chosen != "" {
 		t.Errorf("%v, chose %q", err, opts.chosen)
-	}
-}
-
-// TestIsTTYTellsATerminal checks isTTY on a pseudo-terminal, /dev/null and
-// a pipe.
-func TestIsTTYTellsATerminal(t *testing.T) {
-	null, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer null.Close()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	defer w.Close()
-	if isTTY(null) || isTTY(r) || isTTY(w) {
-		t.Errorf("/dev/null %v, a pipe %v %v", isTTY(null), isTTY(r), isTTY(w))
-	}
-	pty, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
-	if err != nil {
-		t.Skipf("no pseudo-terminal: %v", err)
-	}
-	defer pty.Close()
-	if !isTTY(pty) {
-		t.Error("a pseudo-terminal is not a terminal")
 	}
 }
 
