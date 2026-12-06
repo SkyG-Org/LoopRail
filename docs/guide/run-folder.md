@@ -121,7 +121,7 @@ Every record has these twelve keys. An empty value is `""`, `0` or `null`; no ke
 | `task` | An agent's background task update. |
 | `stderr` | A line of the harness's own output or, from `looprail`, of the [runner](#the-runner)'s stderr. |
 
-- An `operator` record's `data.event` is `started`, `replaced`, `note`, `title`, `investigation`, `script`, `proposal`, `gave_up`, `reflect` or `failed`. It is `replaced` for a session the operator closed to start a new one, with why in its text. It is `fix` for a fix step a person ran, with `edited` when they changed it.
+- An `operator` record's `data.event` is `started`, `replaced`, `note`, `title`, `investigation`, `script`, `proposal`, `gave_up`, `reflect`, `failed`, `command` or `status`. It is `replaced` for a session the operator closed to start a new one, with why in its text. It is `fix` for a fix step a person ran, with `edited` when they changed it. It is `command` for a command it asked a person to run and then for what came of it. It is `status` for a status update, whose record's text is its headline.
 - It is `queued` for the question of the turns still queued once the run ended, and `queue_answer` for its answer, whose text says `finish` or `close` and who gave it. [When the run ends with turns queued](operator.md#when-the-run-ends-with-turns-queued) says more.
 
 - A shell step writes a `call` record before each command and a `result` record after it, and an api or mcp step one of each for its call. A call's `block` is its own `seq`, and its `result` has the same `block`. The output of a call is kept in `logs/` only when the call failed, as `output` records sharing one block. A call that passed leaves its `call` and `result` records there, and its output stays in the step's `output.log`.
@@ -160,6 +160,7 @@ A run with an operator gives it `operator/`, the only place it writes, as [The o
 operator/
   notes.md               a short note after each step, with the issues it saw
   title.txt              the run's title it set, one line, replaced each time it is set
+  status.jsonl           its status updates, one JSON line each, oldest first
   reflection.md          the reflection on the run, once asked for
   answers/<n>.md         its answer to a person's question
   proposals/<n>.toml     a fix step it proposed
@@ -177,9 +178,9 @@ operator/
 
 - The run's secrets are hidden in every file of `operator/`, as `[env.<NAME>]`: the scripts and their runs too, and `harness.log` line by line. In a proposal's commands and brief a hidden secret is `${<NAME>}` instead, so the fix step reads it from its environment.
 - Every thing it does is also an `operator` record in the run's own log. Once the run ended, an answer or a reflection goes to the `operator` producer of the latest session, so the checkpoint, `runs resume` and the open questions stay as they were.
-- `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`) and the `error` it failed with. It also holds the run's `title` it set last, which `state.json`'s own `title` holds unless a person's stands, and its latest `note` on the run and `notes` on each step, cut to 300 characters.
+- `state.json`'s `operator` holds its `state` (`running`, `stopped` once the run ended, `failed`, or `reflected`) and the `error` it failed with. It also holds the run's `title` it set last, which `state.json`'s own `title` holds unless a person's stands, and its latest `note` on the run and `notes` on each step, cut to 300 characters, and its latest `status` update, whose earlier ones are in `status.jsonl`.
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
-- `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `proposal`, `answer` or `reflection`), the `step` and `item` it is about, and the `steps` of a note turn that took several. It holds the `session` that took it, the `ask` of a person's question, and when it was `queued`, `started` and `ended`. It holds its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`.
+- `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `proposal`, `answer`, `reflection` or `status`), the `step` and `item` it is about, and the `steps` of a note turn that took several. It holds the `session` that took it, the `ask` of a person's question, and when it was `queued`, `started` and `ended`. It holds its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`.
 - A turn with no `ended` in its `turn.json` is running, or its process died. Several turns run at once, each in a session of its own.
 - `current-<id>.json` marks the turn in progress of the operator's session `<id>`, as `{"n": <n>, "kind": <kind>}`, with `"wrap_up": true` once the turn passed 3/4 of its token budget, which closes every tool but those [Its budget and its slot](operator.md#its-budget-and-its-slot) leaves open.
 - The `<id>` is the process id of looprail and a count. The session's tool server, given `<id>` in `LOOPRAIL_OPERATOR_SESSION`, reads it to find the turn's journal, so sessions that run at once each journal to their own turn. It is removed when the session closes. One that a process that died left behind is never read again, since each session has an id of its own.
