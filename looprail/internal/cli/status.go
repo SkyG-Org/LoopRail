@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -165,11 +164,7 @@ func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout, 
 // own: its headline, then its estimate in words from now with its
 // confidence, or unknown.
 func updateLine(u events.Operator, now time.Time) string {
-	words := model.ETAWords(u, now)
-	if u.ETA != nil && u.Confidence != "" {
-		words += " (" + u.Confidence + " confidence)"
-	}
-	return "operator's update: " + u.Headline + "; " + words
+	return "operator's update: " + u.Headline + "; " + term.Estimate(u, now)
 }
 
 // recordedUpdate is the operator's latest status update in the record st,

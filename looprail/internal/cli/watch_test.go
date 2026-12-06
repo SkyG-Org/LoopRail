@@ -447,7 +447,7 @@ func TestWatchShowsTheOperatorsNotesAndResponse(t *testing.T) {
 		build, rest, ok := strings.Cut(last, "  build")
 		return ok && strings.Contains(build, "STATUS") &&
 			strings.Contains(rest, "\n       operator: Built in 3s; no warnings.\n") &&
-			strings.Contains(rest, "\n  operator's update: The test fails on a fixture; unknown\n") &&
+			strings.Contains(rest, "\n  operator: The test fails on a fixture · unknown\n") &&
 			strings.Contains(rest, "  test: Step test failed: exit 1. Continue, or stop?\n    The operator's response:\n"+
 				"      What happened: The test could not open testdata/x.\n      Recommended answer: retry\n")
 	})
