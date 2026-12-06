@@ -1,5 +1,5 @@
 /* The tracks the Line view draws between its stops, and the small picture
-   LooprailKit draws of each kind: a solid shape in its kind's fill, with
+   looprail.kit draws of each kind: a solid shape in its kind's fill, with
    dark ink on it. */
 .e { fill: none; stroke: var(--edge); stroke-width: 2.4; stroke-linecap: round; transition: opacity .15s, stroke .15s }
 .e.fail { stroke: var(--fail); stroke-dasharray: 5 4; animation: drift 1.8s linear infinite }
@@ -9,7 +9,7 @@
 @keyframes drift { to { stroke-dashoffset: -18 } }
 .arrow { fill: var(--edge) } .arrow.fail { fill: var(--fail) } .arrow.hot { fill: var(--accent) }
 
-/* LooprailKit.mini, a small picture of a kind for lists and chips. */
+/* looprail.kit.mini, a small picture of a kind for lists and chips. */
 .mini { flex: none; display: block }
 .mini .ic { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
 .mini.k-looprail .ic { stroke: var(--k) }

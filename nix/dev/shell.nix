@@ -60,6 +60,9 @@ pkgs.mkShell {
     # looprail's pi extension is type-checked against this pi's declarations.
     pi-coding-agent
     typescript
+    # Lints the pages' TypeScript (looprail/internal/front/biome.json), in
+    # render's TestPageScriptsLint: one binary, no node_modules, no network.
+    biome
     # The pi extension's log readers run under node in its tests.
     nodejs
   ] ++ lib.optionals stdenv.hostPlatform.isLinux [

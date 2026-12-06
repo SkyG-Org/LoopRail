@@ -3,7 +3,7 @@ use std/assert
 use check.nu *
 use hook.nu *
 use test.nu *
-use shared.nu [go-packages packages_file failure-dir nix-files merging scratch-dir use-scratch-dir commit-message record-ticket branch-ticket]
+use shared.nu [go-generate go-packages packages_file failure-dir nix-files merging scratch-dir use-scratch-dir commit-message record-ticket branch-ticket]
 use scratch.nu *
 use gen.nu [tree-state]
 use branch.nu *
@@ -246,6 +246,7 @@ def "test the looprails check loads every looprail file from the root and names 
   let source = ^git rev-parse --show-toplevel | str trim
   let temp = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
   let bin = $temp | path join looprail
+  go-generate $source
   ^go build -C ($source | path join looprail) -o $bin (go-packages $source binary)
   let top = repo
   mkdir ($top | path join .agents looprails) ($top | path join docs examples hello)
@@ -598,19 +599,19 @@ def "test test affected and race run go test on what the changes of the branch r
     if ($calls | path exists) { open --raw $calls | lines } else { [] }
   }
   "package a\n" | save ($top | path join looprail internal a a.go)
-  assert equal (do $run affected) ["test example.com/lr/internal/a example.com/lr/internal/b"]
-  assert equal (do $run race) ["test -race example.com/lr/internal/a example.com/lr/internal/b"]
+  assert equal (do $run affected) ["generate ./..." "test example.com/lr/internal/a example.com/lr/internal/b"]
+  assert equal (do $run race) ["generate ./..." "test -race example.com/lr/internal/a example.com/lr/internal/b"]
   rm ($top | path join looprail internal a a.go)
   "# CLI\n" | save ($top | path join docs guide usage.md)
-  assert equal (do $run affected) ["test example.com/lr/internal/b"]
+  assert equal (do $run affected) ["generate ./..." "test example.com/lr/internal/b"]
   rm ($top | path join docs guide usage.md)
   "# Other\n" | save ($top | path join docs other.md)
   assert equal (do $run affected) [] "a change that reaches nothing runs no go test"
   "go 1.25\n" | save ($top | path join looprail go.mod)
-  assert equal (do $run affected) ["test ./..."]
+  assert equal (do $run affected) ["generate ./..." "test ./..."]
   rm ($top | path join looprail go.mod)
   ^git -C $top remote remove origin
-  assert equal (do $run affected) ["test ./..."] "with no merge base it tests everything"
+  assert equal (do $run affected) ["generate ./..." "test ./..."] "with no merge base it tests everything"
   rm --recursive --force $top $origin $go
 }
 

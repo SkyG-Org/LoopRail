@@ -28,6 +28,13 @@ def --wrapped logged [c: record, command: string, ...args: string] {
   $result.stdout
 }
 
+# Compiles the pages' TypeScript in C's root, the checkout or its staged
+# copy, before a check builds its Go: Git tracks no compiled script.
+def go-generate-in [c: record] {
+  cd ($c.root | path join looprail)
+  logged $c go generate ./... | ignore
+}
+
 def --wrapped go-test [c: record, ...args: string] {
   cd ($c.root | path join looprail)
   logged $c go test -count=1 -timeout=5m ...$args | ignore
@@ -59,6 +66,7 @@ export def go-test-runs [top: path, name: string] {
 }
 
 def go-tests [c: record, name: string] {
+  go-generate-in $c
   for args in (go-test-runs $c.root $name) { go-test $c ...$args }
 }
 
@@ -182,6 +190,7 @@ def docs [c: record] {
 # govulncheck reads the vulnerability database over the network. gitleaks scans the
 # history of a checkout, and the files of an index snapshot, which has no history.
 def security [c: record] {
+  go-generate-in $c
   cd ($c.root | path join looprail)
   logged $c govulncheck ./... | ignore
   cd $c.root
@@ -229,6 +238,7 @@ export def validate-looprails [c: record, bin: path] {
 # and validates every looprail file with it.
 def looprails [c: record] {
   let bin = $c.log | path dirname | path join looprail
+  go-generate-in $c
   logged $c go build -C ($c.root | path join looprail) -o $bin (go-packages $c.root binary) | ignore
   validate-looprails $c $bin
 }
@@ -496,8 +506,8 @@ export def registry [] {
     }
     toml-format: { tier: commit, run: {|c| cd $c.root; logged $c tombi format --offline --check | ignore } }
     toml-lint: { tier: commit, run: {|c| cd $c.root; logged $c tombi lint --offline --error-on-warnings | ignore } }
-    vet: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c go vet ./... | ignore } }
-    staticcheck: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c staticcheck ./... | ignore } }
+    vet: { tier: commit, run: {|c| go-generate-in $c; cd ($c.root | path join looprail); logged $c go vet ./... | ignore } }
+    staticcheck: { tier: commit, run: {|c| go-generate-in $c; cd ($c.root | path join looprail); logged $c staticcheck ./... | ignore } }
     tidy: { tier: commit, run: {|c| cd ($c.root | path join looprail); logged $c go mod tidy -diff | ignore } }
     parity: { tier: commit, run: {|c| go-tests $c parity } }
     generated: { tier: push, run: {|c| go-tests $c generated } }

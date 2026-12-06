@@ -14,7 +14,7 @@ const copied = [];
 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: text => { copied.push(text); return Promise.resolve(); } } });
 
 document.addEventListener('DOMContentLoaded', async function () {
- const M = window.looprailModal, live = window.looprailLive;
+ const M = looprail.modal, live = looprail.live;
  const visible = e => !!e && e.getClientRects().length > 0;
  const key = (target, k) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
  const ov = () => $('.lm-ov[data-el="run-outputs"]'), sheet = () => $('.lm-sheet', ov());

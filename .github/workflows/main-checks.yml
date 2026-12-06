@@ -81,7 +81,7 @@ jobs:
       - name: List the Go packages
         id: list
         run: |
-          list=$(nix develop --command bash -c 'set -euo pipefail; cd looprail && go list ./... | sed "s#^$(go list -m)#.#" | jq -Rnc "[inputs]"')
+          list=$(nix develop --command bash -c 'set -euo pipefail; cd looprail && go generate ./... && go list ./... | sed "s#^$(go list -m)#.#" | jq -Rnc "[inputs]"')
           echo "list=$list" >> "$GITHUB_OUTPUT"
 
   race:
@@ -101,7 +101,7 @@ jobs:
         env:
           GORACE: atexit_sleep_ms=0
           PACKAGE: ${{ matrix.package }}
-        run: nix develop --command bash -c 'cd looprail && go test -race -count=1 -timeout=30m "$PACKAGE"'
+        run: nix develop --command bash -c 'cd looprail && go generate ./... && go test -race -count=1 -timeout=30m "$PACKAGE"'
 
   # One result for the whole matrix: it fails when any race job failed, or when
   # the packages could not be listed, which skips them all.

@@ -17,7 +17,7 @@
 // a step's details, and the contrast of the rows and of the modals in both
 // themes.
 document.addEventListener('DOMContentLoaded', async function () {
- const live = window.looprailLive;
+ const live = looprail.live;
  const visible = e => !!e && e.getClientRects().length > 0;
  const sorted = o => JSON.stringify(o, Object.keys(o).sort());
  const last = () => posted()[posted().length - 1];

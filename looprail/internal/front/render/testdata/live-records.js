@@ -9,7 +9,7 @@
 // search client's filters, pages and count against the fake server; and
 // what the script holds after a thousand records.
 document.addEventListener('DOMContentLoaded', async function () {
- const L = window.looprailLive, R = window.looprailRecords;
+ const L = looprail.live, R = looprail.records;
  check(L && typeof L.records === 'function' && typeof L.onRecord === 'function' && R, 'live.js offers no records or onRecord, or live-records.js is missing');
  const at = s => new Date(Date.UTC(2026, 10, 12, 1, 0, 0) + s * 1000).toISOString();
  let seq = 0, clock = 0;
@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="check"]'), 'the Line view');
  // The trail stays collapsed, so it neither searches nor sums up a node:
  // every search and count here is this script's.
- window.looprailPanel.collapse();
+ looprail.panel.collapse();
  const kinds = { plan: 'shell', check: 'shell-gate', region: 'looprail' };
  const view = (name, status, more) => Object.assign({ name, path: name.replace(/\[\d+\]/g, ''), kind: kinds[name] || 'shell', status, loops: 1, started: at(0) },
   status === 'running' ? {} : { finished: at(5) }, more);
@@ -100,7 +100,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(R.key(fed[3]) === 'check[0]' && R.key(fed[14]) === 'region[0]/zone[1]/probe' && R.runOf(fed[3]) === 'check[0]~1', 'the keys are wrong');
  check(R.parent('region[0]/zone[1]/probe') === 'region[0]/zone[1]' && R.parent('region[0]/zone[1]') === 'region[0]/zone' && R.parent('region[0]') === 'region' && R.parent('plan') === '', 'the parents are wrong');
  check(R.inside('region[0]/zone', 'region') && R.inside('check[1]', 'check') && !R.inside('checks', 'check') && !R.inside('check', 'check'), 'the subtrees are wrong');
- check(R.id({ step: 'region[0]/zones', seq: 4 }) === 'region[0]/zones#4', 'a record with no id has no identity');
+ check(R.id(/** @type {LooprailRecord} */ ({ step: 'region[0]/zones', seq: 4 })) === 'region[0]/zones#4', 'a record with no id has no identity');
 
  // A reconnect's snapshot hands on only what it did not hand on before.
  const extra = rec('plan', 'harness', 'stderr', 'warming up');
@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(deep.crumbs === '…/zone eu/b/canary' && deep.path === 'region eu/zone eu/b/canary', 'the canary\'s crumbs are ' + deep.crumbs + ' and ' + deep.path);
  check(deep.inputs.zone === 'b' && deep.inputs.region === 'eu' && deep.input === 'region="eu", zone="b"', 'the canary\'s inputs are ' + JSON.stringify(deep.inputs) + ' ' + deep.input);
  const zone = R.join('region[0]/zone[1]', 1);
- check(zone.kind === 'looprail' && zone.label === 'eu/b' && zone.inputs.zone === 'b' && zone.inputs.region === 'eu' && zone.inputs.each.zone === 'b', 'the zone item joins as ' + JSON.stringify(zone));
+ check(zone.kind === 'looprail' && zone.label === 'eu/b' && zone.inputs.zone === 'b' && zone.inputs.region === 'eu' && /** @type {Record<string, unknown>} */ (zone.inputs.each).zone === 'b', 'the zone item joins as ' + JSON.stringify(zone));
 
  // A burst from parallel items: each keeps its newest three, and the
  // parent the newest of all, with its short path.

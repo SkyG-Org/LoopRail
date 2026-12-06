@@ -94,13 +94,20 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 
 ### The web check
 
-- The `render` scripts and the browser tests' scripts type-check with `tsc --checkJs`, with the page's globals declared in `testdata/globals.d.ts`.
+- The page's own scripts are TypeScript, compiled in strict mode by the page's tsconfig when `go generate` runs.
+- `TestPageScriptsTypeCheck` type-checks the browser tests' scripts with `tsc --checkJs`. It checks them against the declarations `tsc` emits from the Expert page's TypeScript, and the tests' own globals in `testdata/test-globals.d.ts`. A script that calls what the root `looprail` does not have fails it, as `TestPageScriptsTypeCheckCatchesAnUnknownCall` shows. A missing `tsc` skips them, or fails them when `CI` is set.
+- `TestPagesDefineNoGlobalButTheRoot`: the pages `looprail render` writes and the live page define no global of their own but `looprail`, the root [ts/README.md](../../looprail/internal/front/ts/README.md#the-root) gives the reasons for.
+- `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and
+  `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`, and the
+  `html-sinks.grit` plugin holds every HTML sink to a static string. The tests hold the same files to the rules biome has no rule for: no
+  `@ts-nocheck`, no source suppression but an `any` with its reason, and `///` references only by path. The rules live in
+  `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set. Like every test of the `web` check, CI runs them with the tests.
 - The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for.
 - In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the theme.
 - The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the run bar's Pause, Resume and Kill.
 - It covers the operator's note lines, trail and live work on a failure, and the failure bar and modal with its decision bar, keys and operator column. It also covers the shared modal shell (`TestLiveModal`), In and out (`TestLiveIO`), an editable fix, and Ask Operator and Self-reflect with their Stop.
 - Setup hides key values. The default live page shows recorded questions and failures, and draws a run whose looprail file was deleted.
-- The simple page of `--web2` replays trimmed real runs and checks the Now strip, counts and time line at chosen points, and the page drawn whole on the server. In headless Chromium, its script posts the reply of each kind of request, shows what the server refuses, and swaps in a change. `TestTheScriptIsBuiltFromItsTypeScript` fails when `assets/page.js` is stale.
+- The simple page of `--web2` replays trimmed real runs and checks the Now strip, counts and time line at chosen points, and the page drawn whole on the server. In headless Chromium, its script posts the reply of each kind of request, shows what the server refuses, and swaps in a change.
 - Each test binary runs its page tests in parallel tabs of one shared headless Chromium, as [Where code goes](development.md#where-code-goes) says.
 - `TestSite*` checks the landing page, as [The website](site.md#how-it-is-checked) says.
 
@@ -115,7 +122,7 @@ The web page and the TUI show the same run. The `parity` check covers element co
 | Same call            | `TestRunAndStatusReachTheirFrontEndsThroughTheSameCall` in `internal/cli/samecall_test.go` | With the tests: `run --web`, `status --web <run-id>` and `status --watch <run-id>` follow one run, and each front end gets the same events from `attachFront`, byte for byte                                                  |
 
 - Element coverage: every `data-el` of the page's assets has an entry in `parity.toml`, with the TUI's pane that shows it or an exemption with a reason. Every entry's pane is registered, and every registered pane is in an entry.
-- Event coverage: every event and field of `--std` is consumed or ignored, with a reason, by a consumer `coverage_test.go` declares, `front/model` the first. The live page's `live-design.js` reads each field of the `design` event the page says it consumes.
+- Event coverage: every event and field of `--std` is consumed or ignored, with a reason, by a consumer `coverage_test.go` declares, `front/model` the first. The live page's `ts/expert/state/live-design.ts` reads each field of the `design` event the page says it consumes.
 - Import rules: `front/web`, `front/web2` and `front/tui` import none of `run/engine`, `run/flow` and `run/operator`. `layering_test.go` has no exemption left, and one whose import is gone fails. `internal/cli` calls no `runner.Run`, and `front/events` and `front/model` reach nothing under `run/`.
 - Element coverage and the same-run replay compare only the live `--web` page and the TUI. The `--web2` simple page (`front/web2`) has no entry in `parity.toml` and is exempt; it has its own replay tests in `front/web2`.
 - The replay stops while the offer to update the files waits, and once it was taken, while each question of the run waits. It stops at the end too, with the logs as they stood then.
@@ -194,11 +201,13 @@ They run the tools on your PATH, so the `acp` check leaves them out. Run them wi
 
 ## Page module tests
 
-`TestPageModulesInNode` in `looprail/internal/front/render` runs `nodetest/*.test.js` with `node --test`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them, which the page loads as `window.looprail*` and Node as a CommonJS module. These are `live-notes-model.js` (what a note says, where the notes go for a width, the stored toggle), `line-fit.js` (when the Line draws its rows anew) and `live-trail-names.js` (how the trail's jump index names an item).
-They are also `live-loopback.js` (how the Line names an item and words a loop back) and `markdown.js` (how agent text and briefs render as Markdown).
+`TestPageModulesInNode` in `looprail/internal/front/render` runs `node --test` on every `*.test.js` under `looprail/internal/front/ts/`, using the `node` that `nix develop` provides. They test the page scripts that decide with no document under them. The test is part of the `web` check, and CI runs it with the tests.
+The TypeScript modules are namespaces under the one `looprail` global, and the tests run each from its compiled script through `ts/load.js`.
+`live-notes-model` (what a note says, where the notes go for a width, the stored toggle) is `ts/expert/notes/live-notes-model.ts`. `live-trail-names` (how the trail's jump index names an item) is `ts/expert/trail/live-trail-names.ts`, `line-fit` (when the Line draws its rows anew) is `ts/expert/page/line-fit.ts`, and `markdown` (how agent text and briefs render as Markdown) is `ts/common/markdown.ts`.
+`live-loopback` (how the Line names an item and words a loop back) and `live-model` (what the rows read of a step's runs and items, and the folding rules) are `ts/expert/model/live-loopback.ts` and `ts/expert/model/live-model.ts`, and `live` (how the run's messages make its run, step and request views) is `ts/expert/core/live.ts`. Each is tested beside it.
 
 - A missing `node` skips the test, or fails it when `CI` is set.
-- A new pure script goes in the list of that test and in `pageScripts` or, when its name starts with `live`, is carried by the live page on its own.
+- A new pure TypeScript module's test needs no change to the test, and the page carries a compiled script by its base name in `pageScripts` (or `stateScripts`, or `theme-head.js`). When its name starts with `live`, the live page carries it on its own.
 
 ## System One live tests
 
@@ -225,7 +234,7 @@ These areas are accepted as untested: no job and no measure covers them. A chang
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Platforms             | linux arm64 and darwin arm64, which `nix/packages/release-targets.json` ships beside linux amd64. Every job of `main-checks.yml` runs on the self-hosted NixOS runner, so the tests run on linux amd64 only. `proc_other.go`, in `internal/run/supervisor`, runs in no test | No runner of another platform                                                         | `nix-build` cross-compiles every target in `looprail-release`, but runs none; `proc_other.go` is a small file    |
 | System One live calls | `TestLive*` run in no CI job, so no CI run calls a real provider                                                                                                                                                                                                              | No API key in CI                                                                      | The fake backend in `systemonetest` and the offline tests; see [System One live tests](#system-one-live-tests) |
-| The page's JavaScript | Which lines the tests reach in `internal/front/render/assets/js/`; nothing measures it                                                                                                                                                                                      | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep | Headless Chromium tests and `tsc --checkJs`, in the `web` check                                                |
+| The page's scripts    | Which lines of the page's scripts the tests reach — the TypeScript under `front/ts/` and its compiled output in `assets/gen/`; nothing measures it                                                                                                                            | The page is not Go, and a coverage tool for headless Chromium is not worth its upkeep   | Headless Chromium tests and the build's strict `tsc`                                                             |
 | Smaller               | `nix/packages/install.sh` is run by no test, and the only fuzz target is `FuzzValidate` in `internal/scripting`; the spec loader and `spec/tmpl` have none                                                                                                                  | A short script, and a loader the format tests already pin                             | `TestSite*` reads the script's base address; the `format` check's tests of the loader and `spec/tmpl`          |
 
 ## Failure files

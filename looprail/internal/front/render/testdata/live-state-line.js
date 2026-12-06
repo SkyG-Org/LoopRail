@@ -20,7 +20,7 @@
 // gives plan and ticket, the same kinds on the inner line, the pips, and
 // the trace of errors of single-ticket.
 document.addEventListener('DOMContentLoaded', async function () {
- const S = window.looprailState, run = window.testStateRun, fed = window.statusFed;
+ const S = looprail.state, run = window.testStateRun, fed = window.statusFed;
  const line = () => $('.railhost .line');
  const stop = path => $(`.railhost .rl-item[data-path="${path}"]`);
  const chips = path => $$(':scope > .rl-row .lsl-chips .lst-chip', stop(path)).map(b => b.dataset.kind + ':' + b.textContent);

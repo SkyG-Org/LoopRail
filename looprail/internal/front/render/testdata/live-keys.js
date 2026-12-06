@@ -7,7 +7,7 @@
 // the scope and works in a second view; and the Line's keys and those of
 // a step's details as before.
 document.addEventListener('DOMContentLoaded', async function () {
- const T = window.looprailTrail, M = window.looprailItems, P = window.looprailPanel;
+ const T = looprail.trail, M = looprail.items, P = looprail.panel;
  const base = Date.UTC(2026, 10, 12, 1, 0, 0), at = s => new Date(base + s * 1000).toISOString();
  const phone = innerWidth < 900;
  const kinds = { plan: 'shell', check: 'shell-gate', region: 'looprail' };
@@ -156,13 +156,13 @@ document.addEventListener('DOMContentLoaded', async function () {
  const tlsRow = () => $('.rl-r[data-node="check[1]"]', line);
  await until(() => M.sel.get('check') === 0 && tlsRow() && $('.lio-ov:not([hidden]) .lio-live .lv-err'), 'o opening the failure of tls in its modal');
  check($('.lio-sub').textContent.startsWith('check[1]'), 'o opened the modal of ' + $('.lio-sub').textContent);
- window.looprailIO.close(false);
+ looprail.io.close(false);
  M.sel.delete('plan');
  T.reveal('plan~1');
  press('Enter');
  await until(() => M.sel.get('plan') === 0, 'Enter flipping plan\'s switch to run 1');
  check($('.lio-ov:not([hidden])') && $('.lio-name').textContent === 'plan', 'Enter did not open the modal of plan');
- window.looprailIO.close(false);
+ looprail.io.close(false);
 
  // ---- t collapses and opens the panel ----
  press('t');

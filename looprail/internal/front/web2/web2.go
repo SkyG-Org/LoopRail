@@ -5,7 +5,7 @@
 // what is happening and how long it will take. The server renders the
 // whole page from the run's model, and each change as the HTML of the
 // parts it changed, which the page's script only swaps in. Its script is
-// TypeScript, in ts/, compiled to assets/page.js.
+// TypeScript, in ../ts/simple/, compiled to assets/gen/.
 //
 // What the page reads, from the --std events through front/model, and
 // nothing else:
@@ -41,12 +41,27 @@ import (
 	"bytes"
 	"embed"
 	"html/template"
+	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/render"
 )
 
-//go:embed assets/page.html.tmpl assets/page.css assets/page.js
+// The page's TypeScript, in ../ts/simple/ and ../ts/common/, compiles to
+// assets/gen/, which Git does not track: run go generate ./... in looprail/
+// first. Until then the build fails with
+// "undefined: run_go_generate_in_looprail_first", so the compiler's own
+// message names the command. ts_gen.go declares it once the scripts are built.
+//
+//go:generate tsc -p ../ts/simple
+//go:generate go run ../ts/stamp ../ts assets/gen
+var _ = run_go_generate_in_looprail_first
+
+//go:embed assets
 var assets embed.FS
+
+// scripts are the compiled scripts the page carries, in order, under
+// assets/gen/.
+var scripts = []string{"common/format.js", "simple/page.js"}
 
 func read(name string) string {
 	b, err := assets.ReadFile("assets/" + name)
@@ -56,9 +71,17 @@ func read(name string) string {
 	return string(b)
 }
 
+func pageScript() string {
+	parts := make([]string, len(scripts))
+	for i, name := range scripts {
+		parts[i] = read("gen/" + name)
+	}
+	return strings.Join(parts, "\n")
+}
+
 var (
 	pageCSS = template.CSS(read("page.css"))
-	pageJS  = template.JS(read("page.js"))
+	pageJS  = template.JS(pageScript())
 	tmpl    = template.Must(template.New("page.html.tmpl").Funcs(template.FuncMap{"clip": clip}).Parse(read("page.html.tmpl")))
 )
 

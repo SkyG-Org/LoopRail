@@ -1,19 +1,20 @@
 package render
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// The page modules that decide with no page under them, live-notes-model.js,
-// line-fit.js, live-trail-names.js, live-loopback.js and markdown.js, run
-// under node --test: what a note says, where the notes go for a width, the
-// toggle's stored choice, when the Line draws its rows anew, how the trail's
-// jump index names an item, how the Line names an item and words a loop
-// back, and how agent text and briefs render as Markdown.
-// The tests are nodetest/*.test.js, and a browser test of the same rules
-// would only be slower and flakier.
+// The page modules that decide with no page under them run under node
+// --test, by their compiled scripts: the shared and pure TypeScript
+// modules of ../ts/, such as format, markdown, live-notes-model and
+// live-trail-names. The tests are every *.test.js under ../ts/, beside the
+// module each tests, and a browser test of the same rules would only be
+// slower and flakier.
 func TestPageModulesInNode(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -22,7 +23,17 @@ func TestPageModulesInNode(t *testing.T) {
 		}
 		t.Skip("node not found; run the test in nix develop")
 	}
-	if out, err := exec.Command(node, "--test", "nodetest/live-notes-model.test.js", "nodetest/line-fit.test.js", "nodetest/live-trail-names.test.js", "nodetest/live-loopback.test.js", "nodetest/markdown.test.js").CombinedOutput(); err != nil {
+	var tests []string
+	err = filepath.WalkDir(filepath.Join("..", "ts"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".test.js") {
+			tests = append(tests, p)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(node, append([]string{"--test"}, tests...)...).CombinedOutput(); err != nil {
 		t.Fatalf("node --test: %v\n%s", err, out)
 	}
 }

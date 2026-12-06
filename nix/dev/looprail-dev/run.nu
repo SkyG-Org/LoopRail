@@ -5,6 +5,7 @@ use shared.nu *
 def lr-bin [] {
   let bin = root | path join ".direnv" "bin" "looprail"
   mkdir ($bin | path dirname)
+  go-generate (root)
   ^go build -C (go-dir) -o $bin (go-packages (root) binary)
   $bin
 }

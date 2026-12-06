@@ -1,0 +1,44 @@
+{
+  "root": true,
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true,
+    "root": "../../.."
+  },
+  "files": {
+    "includes": ["**/*.ts", "!render/testdata/**"]
+  },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "plugins": [
+    {
+      "path": "./lint/html-sinks.grit",
+      "includes": ["**/*.ts", "!ts/simple/page.ts", "!ts/common/markdown.ts", "!ts/expert/page/line.ts", "!ts/expert/page/chooser.ts", "!ts/expert/line/live-io.ts", "!ts/expert/line/live-rows.ts", "!ts/expert/line/live-runs.ts", "!ts/expert/notes/live-notes.ts", "!ts/expert/state/live-design.ts", "!ts/expert/trail/live-trail.ts", "!ts/expert/trail/live-trail-episodes.ts", "!ts/expert/trail/live-trail-flat.ts"]
+    }
+  ],
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noImplicitAnyLet": "error",
+        "noTsIgnore": "error",
+        "useNamespaceKeyword": "error"
+      },
+      "correctness": {
+        "noUnusedVariables": "error",
+        "noUnusedImports": "error",
+        "noUnusedFunctionParameters": "error",
+        "noUnusedPrivateClassMembers": "error",
+        "noUnusedLabels": "error",
+        "noUnreachable": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
+      }
+    }
+  }
+}

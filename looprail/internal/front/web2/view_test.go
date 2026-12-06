@@ -59,9 +59,16 @@ func TestThePageHoldsNoLooprailsWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files = append(files, "assets/page.html.tmpl", "assets/page.css", "assets/page.js", "ts/page.ts", "ts/events.d.ts")
+	files = append(files, "assets/page.html.tmpl", "assets/page.css")
+	for _, dir := range []string{"common", "simple"} {
+		ts, err := filepath.Glob(filepath.Join("..", "ts", dir, "*.ts"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, ts...)
+	}
 	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
+		if strings.HasSuffix(name, "_test.go") || name == "ts_gen.go" {
 			continue
 		}
 		b, err := os.ReadFile(name)

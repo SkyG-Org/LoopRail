@@ -1,9 +1,7 @@
 package web2
 
 import (
-	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -12,37 +10,6 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 )
-
-// The page's script is ts/page.ts compiled, in strict mode, as
-//
-//	tsc -p looprail/internal/front/web2/ts
-//
-// writes it to assets/page.js, which the binary embeds, so a go build needs
-// no node. The test fails when the committed script is not what the
-// TypeScript compiles to.
-func TestTheScriptIsBuiltFromItsTypeScript(t *testing.T) {
-	tsc, err := exec.LookPath("tsc")
-	if err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal("tsc not found; nix develop provides it")
-		}
-		t.Skip("tsc not found; run the test in nix develop")
-	}
-	out := t.TempDir()
-	if b, err := exec.Command(tsc, "-p", "ts", "--outDir", out).CombinedOutput(); err != nil {
-		t.Fatalf("tsc: %v\n%s", err, b)
-	}
-	built, err := os.ReadFile(filepath.Join(out, "page.js"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(built, []byte(read("page.js"))) {
-		t.Error("assets/page.js is not what ts/page.ts compiles to: run tsc -p looprail/internal/front/web2/ts")
-	}
-	if entries, _ := os.ReadDir(out); len(entries) != 1 {
-		t.Errorf("tsc wrote %d files, want page.js alone", len(entries))
-	}
-}
 
 // protocolTypes are the event types events.d.ts declares, by their name
 // there.
@@ -60,7 +27,7 @@ var (
 // Each field of the events events.d.ts declares is a field of front/events,
 // so the page's types say what the protocol does.
 func TestEventTypesMatchTheProtocol(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("ts", "events.d.ts"))
+	src, err := os.ReadFile(filepath.Join("..", "ts", "common", "events.d.ts"))
 	if err != nil {
 		t.Fatal(err)
 	}

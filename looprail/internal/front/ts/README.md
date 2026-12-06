@@ -1,0 +1,70 @@
+# The pages' TypeScript
+
+This folder holds the TypeScript of the two web pages: the Simple page of `--web2` and the Expert page of `--web`. It says how the scripts are laid out, built and tested. Plain `tsc` compiles it in strict mode, with no bundler, and Git tracks no compiled script.
+
+## The tree
+
+| Folder | Holds |
+| ------ | ----- |
+| `common/` | The modules both pages share, such as `format.ts` (times of day and durations) and `escape.ts` (the one `esc`), and `events.d.ts`, the `--std` events the Simple page reads, which `TestEventTypesMatchTheProtocol` in `web2` holds to `front/events`. |
+| `simple/` | The Simple page, with its `tsconfig.json`. |
+| `expert/<area>/` | The Expert page, one folder per area, such as `page/` and `shell/`, with one `tsconfig.json` for the page in `expert/`. |
+| `stamp/` | The Go command `go generate` runs after `tsc`, below. |
+| `load.js` | What the unit tests load the compiled scripts with. |
+
+Each tsconfig takes its files by glob: its own `**/*.ts` and `../common/**/*.ts`. A new file needs no change to a tsconfig.
+
+The types several scripts read are hand-written `.d.ts` files beside them, which `tsc` reads but never emits:
+
+| File | Declares |
+| ---- | -------- |
+| `expert/core/views.d.ts` | The run's views as the server sends them, such as `LooprailRunView`, `LooprailStepView` and `LooprailRecord`. |
+| `expert/core/icons.d.ts` | `looprail.icons` and `looprail.frames`, which `runIconsJS` in `render/favicon.go` puts on the root. |
+| `expert/page/views.d.ts` | The steps the Line draws, `LooprailDesignStep`, and the shapes `line.ts` and `page.ts` give, such as `LooprailLine`. |
+| `expert/shell/modal.d.ts` | The options and the parts of a modal of `live-modal.ts`. |
+| `expert/events.d.ts` | The events the scripts send each other with a detail. |
+
+## The shape
+
+Each file is a script, not a module, and puts what it exports in a namespace under one root, `looprail`: `looprail.format`, `looprail.lineFit`. A page carries its scripts one after another, and each adds its namespace to the one `looprail` global.
+
+- `tsc` 7, which the dev shell pins at 7.0.2, has no `amd` or `system` for `--module`, so the files cannot be modules joined by a loader.
+- It removed `outFile`: a tsconfig that sets it fails with TS5102. So no page is built as one file, and each page joins its compiled files in Go.
+- Every `.ts` compiles to one `.js` of the same base name, which is the name a page carries it by.
+
+## How a page carries its scripts
+
+`tsc` writes each page's files under its Go package, in `assets/gen/`, which Git ignores, with the paths they have under `ts/`. Each package embeds the whole of its `assets/`.
+
+- The Expert page: `loadAssets` in `render/design.go` names its scripts by base name, in `pageScripts`, `stateScripts` and `theme-head.js`, and joins them in that order. It reads each from `assets/gen/`, and from nowhere else. The live set is `live.js` first, then every other `live*.js` by base name. Two compiled scripts of one base name panic.
+- The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order, `common/format.js` then `simple/page.js`.
+- A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them.
+
+## Building
+
+Run this in `looprail/`, once in a fresh clone and again after a change to a `.ts` file:
+
+```sh
+go generate ./...
+```
+
+Each page's package has two `//go:generate` lines: `tsc -p ../ts/<page>`, then `go run ../ts/stamp ../ts assets/gen`. The stamp removes each compiled script whose `.ts` is gone, and writes `ts_gen.go`, which Git ignores and which declares `run_go_generate_in_looprail_first`. The package refers to it, so a `go build` before `go generate` fails with `undefined: run_go_generate_in_looprail_first`: the compiler's own message names the command.
+
+`looprail-dev` runs `go generate ./...` before every command that compiles Go, in the checkout or in the staged copy a check makes. The nix packages run it before they build, with `typescript` from nixpkgs, and CI runs it before `go list` and `go test`. Nothing reaches the network.
+
+## Unit tests
+
+A module that decides with no page under it has its tests beside it, as `<name>.test.js`, such as `common/format.test.js`. They run under `node --test` on the compiled scripts.
+
+- A test loads what it tests with `require('<path to ts>/load.js').load('common/format')`, which runs the compiled scripts named, by their path under `ts/` without `.ts`, in one global scope, and returns `looprail`.
+- `TestPageModulesInNode` in `render` finds every `*.test.js` under `ts/`, so a new test needs no change to it. A test that fails fails it.
+- The tests are JavaScript: the shell has no Node declarations for `tsc`.
+
+## The root
+
+The pages define one global of their own, `looprail`, and every script reads another's namespace from it: `looprail.kit`, `looprail.live`, `looprail.modal`.
+
+- It is one because a script, not a module, can share only through the global scope, and one root keeps the page's names out of `window`, where a name of the browser's or of a test's could clash with them.
+- It is a namespace, so `tsc` types each read: a script that calls what another does not export fails the build, which a `window` global typed by hand would not catch.
+- A page carries some scripts only some of the time: `live*.js` only on the live page, `state-file.js` only on a page `looprail render` wrote. A script that must know which page it is on checks the root at run time, as `kit.ts` checks `looprail.live`.
+- The browser tests read the root too. `TestPageScriptsTypeCheck` checks their calls against the declarations `tsc` emits from this tree, and `TestPagesDefineNoGlobalButTheRoot` fails a page whose scripts define a `window` global of their own.

@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const noGraph = () => {
   check(!$('svg.flow') && !$('.flow .node') && !$('.stage') && !$('.side'), 'the page still draws the graph');
   check(!$('button[data-mode]') && !$('.workspace-nav'), 'the page still offers a switch between views');
-  check(!window.looprailGraph && !('node' in LooprailKit) && !('size' in LooprailKit), 'a script still draws the graph');
+  check(!('graph' in looprail) && !('node' in looprail.kit) && !('size' in looprail.kit), 'a script still draws the graph');
   check($$('.stepdata li[data-id]').length > 0, 'the page has no steps for the line to read');
  };
 

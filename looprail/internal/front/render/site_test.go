@@ -85,12 +85,18 @@ func withoutScripts(page string) string {
 
 func squash(s string) string { return whitespace.ReplaceAllString(strings.TrimSpace(s), " ") }
 
-// The page carries theme.css, theme-head.js, theme.js and kit.js as they
-// are, and every custom property, keyframes and icon it shares with assets/ is
-// the same as there, so its look cannot drift from render's.
+// siteKit are the compiled scripts of ../ts/common/ the site carries, in
+// the order it carries them: kit.js draws its shapes, with the esc of
+// escape.js.
+var siteKit = []string{"gen/common/escape.js", "gen/common/kit.js"}
+
+// The page carries theme.css, the compiled theme-head.js and theme.js of
+// ../ts/expert/theme/, and siteKit, as they are, and every custom property,
+// keyframes and icon it shares with assets/ is the same as there, so its
+// look cannot drift from render's.
 func TestSiteCarriesTheRenderLook(t *testing.T) {
 	page := sitePage(t)
-	for _, name := range []string{"css/theme.css", "js/theme-head.js", "js/theme.js", "js/kit.js"} {
+	for _, name := range append([]string{"css/theme.css", "gen/expert/theme/theme-head.js", "gen/expert/theme/theme.js"}, siteKit...) {
 		if !strings.Contains(page, strings.TrimRight(assetText(t, name), "\n")) {
 			t.Errorf("the page does not carry assets/%s as it is", name)
 		}
@@ -353,10 +359,10 @@ func TestSiteServesTheSchemasID(t *testing.T) {
 
 // The mock's Trail tags its records as the run page's Trail does.
 func TestSiteTrailTagsAreTheRunPages(t *testing.T) {
-	trail := assetText(t, "js/live-trail.js")
-	table := regexp.MustCompile(`var TAGS = \{([^}]*)\}`).FindStringSubmatch(trail)
+	trail := assetText(t, "gen/expert/trail/live-trail.js")
+	table := regexp.MustCompile(`\bTAGS = \{([^}]*)\}`).FindStringSubmatch(trail)
 	if table == nil {
-		t.Fatal("live-trail.js has no TAGS")
+		t.Fatal("the compiled live-trail.js has no TAGS")
 	}
 	tags := map[string]bool{"$": true, "tool": true}
 	for _, m := range regexp.MustCompile(`\w+: '([^']+)'`).FindAllStringSubmatch(table[1], -1) {
@@ -379,7 +385,8 @@ func TestSiteMarkupIsBalanced(t *testing.T) {
 	}
 }
 
-// The page's own script and its browser test type-check, beside kit.js.
+// The page's own script and its browser test type-check against the
+// declarations of escape.ts and kit.ts, whose compiled scripts it carries.
 func TestSiteScriptsTypeCheck(t *testing.T) {
 	tsc := lookTSC(t)
 	scripts := inlineScripts.FindAllStringSubmatch(sitePage(t), -1)
@@ -390,7 +397,19 @@ func TestSiteScriptsTypeCheck(t *testing.T) {
 	if err := os.WriteFile(own, []byte(scripts[len(scripts)-1][1]), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	files := []string{"testdata/globals.d.ts", "assets/js/kit.js", own, "testdata/site.js"}
+	var files []string
+	for _, d := range emitDeclarations(t, tsc) {
+		for _, name := range siteKit {
+			// gen/common/kit.js is declared in common/kit.d.ts.
+			if strings.HasSuffix(filepath.ToSlash(d), strings.TrimSuffix(strings.TrimPrefix(name, "gen"), ".js")+".d.ts") {
+				files = append(files, d)
+			}
+		}
+	}
+	if len(files) != len(siteKit) {
+		t.Fatalf("tsc declared %d of the site's %d scripts", len(files), len(siteKit))
+	}
+	files = append(files, own, "testdata/site.js")
 	if out, err := typeCheck(tsc, files); err != nil {
 		t.Fatalf("tsc on the page's script: %v\n%s", err, out)
 	}

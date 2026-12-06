@@ -1,0 +1,262 @@
+// The simple page's script. The server renders the page, and each change
+// of the run as the HTML of the parts it changed: this swaps those parts
+// in, counts the clocks on, posts what a person answers and does through
+// the reply route, and keeps the theme. It never builds the page from the
+// run's events.
+
+type PartName = 'now' | 'ask' | 'time' | 'stack' | 'end';
+
+// Update is one change of the page, as web2.Update sends it.
+interface Update {
+  parts: Record<PartName, string>;
+  title: string;
+  icon: string;
+  end: Std.End | '';
+  needs: number;
+  asking?: string;
+}
+
+// ReplyResult is what the reply route answers a post with.
+interface ReplyResult {
+  ok?: boolean;
+  error?: string;
+  errors?: { field: string; msg: string }[];
+}
+
+type Answer =
+  | { action: string }
+  | { text: string }
+  | { values: unknown }
+  | { continue: boolean }
+  | { confirm: { start: boolean; inputs?: Record<string, string> } }
+  | { migrate: { update: boolean } }
+  | { cancel: true };
+
+type AnswerPost = { reply: 'answer'; id: Std.Question['id'] } & Answer;
+type ControlPost = { reply: 'control'; action: Std.Control };
+
+const shown: Partial<Record<PartName, string>> = {};
+const held: Partial<Record<PartName, string>> = {};
+let needs = -1;
+
+function part(name: PartName): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-part="' + name + '"]');
+}
+
+// questionOf is the id of the request an ask part's HTML answers.
+function questionOf(html: string): string {
+  const m = /data-id="([^"]*)"/.exec(html);
+  return m ? m[1] : '';
+}
+
+// busy says a person is answering in el: it holds the focus or what they
+// typed, so a change that leaves the same request open waits.
+function busy(el: HTMLElement): boolean {
+  if (el.contains(document.activeElement) && document.activeElement !== document.body) return true;
+  return el.querySelector('form[data-dirty]') !== null;
+}
+
+function swap(name: PartName, html: string): void {
+  const el = part(name);
+  if (!el || shown[name] === html) return;
+  const now = el.querySelector<HTMLFormElement>('form[data-reply-form]');
+  if (name === 'ask' && now && busy(el) && questionOf(html) === (now.dataset.id ?? '')) {
+    held[name] = html;
+    return;
+  }
+  delete held[name];
+  shown[name] = html;
+  el.innerHTML = html;
+  // The server leaves a running clock's time out of a part: write it now.
+  tick();
+}
+
+function apply(u: Update): void {
+  (Object.keys(u.parts) as PartName[]).forEach((name) => swap(name, u.parts[name]));
+  document.title = u.title;
+  const icon = document.querySelector<HTMLLinkElement>('link[data-favicon]');
+  if (icon && icon.href !== u.icon) icon.href = u.icon;
+  if (u.end) document.body.dataset.end = u.end;
+  else delete document.body.dataset.end;
+  if (needs >= 0 && u.needs > needs) announce('Needs you' + (u.asking ? ': ' + u.asking : ''));
+  needs = u.needs;
+}
+
+function announce(text: string): void {
+  const live = document.querySelector<HTMLElement>('[data-live]');
+  if (live) live.textContent = text;
+}
+
+// releaseHeld swaps in a change held back while a person answered.
+function releaseHeld(): void {
+  const html = held.ask;
+  const el = part('ask');
+  if (html !== undefined && el && !busy(el)) swap('ask', html);
+}
+
+// tick counts each running clock on: its base, at the time it counts from,
+// plus the time since.
+function tick(): void {
+  document.querySelectorAll<HTMLElement>('time.tk[data-since]').forEach((t) => {
+    const since = Date.parse(t.dataset.since ?? '');
+    const base = Number(t.dataset.base ?? '0');
+    if (Number.isNaN(since)) return;
+    const text = looprail.format.stopwatch(base + (Date.now() - since) / 1000);
+    if (t.textContent !== text) t.textContent = text;
+  });
+}
+
+function follow(): void {
+  const conn = document.querySelector<HTMLElement>('[data-conn]');
+  const src = new EventSource('view' + location.search);
+  src.onopen = () => {
+    if (conn) conn.hidden = true;
+  };
+  src.onmessage = (e: MessageEvent<string>) => apply(JSON.parse(e.data) as Update);
+  src.onerror = () => {
+    if (conn) conn.hidden = false;
+  };
+}
+
+async function post(body: AnswerPost | ControlPost): Promise<ReplyResult> {
+  try {
+    const res = await fetch('reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return (await res.json()) as ReplyResult;
+  } catch (e) {
+    return { error: 'The page could not reach looprail: ' + String(e) };
+  }
+}
+
+function text(v: FormDataEntryValue | null): string {
+  return typeof v === 'string' ? v : '';
+}
+
+// fields are a form's typed fields, by name, but the answer's own.
+function fields(data: FormData): Record<string, string> {
+  const out: Record<string, string> = {};
+  data.forEach((v, k) => {
+    if (k !== 'text' && k !== 'option' && typeof v === 'string') out[k] = v;
+  });
+  return out;
+}
+
+// answerOf is the reply that answers the request of form with the button
+// pick.
+function answerOf(form: HTMLFormElement, pick: string): Answer {
+  const data = new FormData(form);
+  switch (form.dataset.shape) {
+    case 'agent':
+      if (pick === 'decline') return { action: 'decline' };
+      switch (form.dataset.kind as Std.QuestionKind) {
+        case 'choice':
+          return { values: pick };
+        case 'confirm':
+          return { values: pick === 'yes' };
+        case 'multi_choice':
+          return { values: data.getAll('option').filter((v): v is string => typeof v === 'string') };
+        case 'form':
+          return { values: fields(data) };
+      }
+      return { values: text(data.get('text')) };
+    case 'inputs':
+      return pick === 'cancel' ? { cancel: true } : { values: fields(data) };
+    case 'confirm':
+      return pick === 'start' ? { confirm: { start: true, inputs: fields(data) } } : { confirm: { start: false } };
+    case 'migrate':
+      return { migrate: { update: pick === 'update' } };
+    case 'continue':
+      return { continue: pick === 'yes' };
+  }
+  return pick === 'send' ? { text: text(data.get('text')) } : { action: pick };
+}
+
+function showErrors(form: HTMLFormElement, r: ReplyResult): void {
+  form.querySelectorAll<HTMLElement>('[data-err]').forEach((e) => {
+    e.textContent = '';
+  });
+  const general = form.querySelector<HTMLElement>('[data-err=""]');
+  (r.errors ?? []).forEach((fe) => {
+    const at = form.querySelector<HTMLElement>('[data-err="' + CSS.escape(fe.field) + '"]') ?? general;
+    if (at) at.textContent = (at === general ? fe.field + ': ' : '') + fe.msg;
+  });
+  if (r.error && general) general.textContent = r.error;
+}
+
+async function answer(form: HTMLFormElement, pick: string): Promise<void> {
+  const buttons = form.querySelectorAll<HTMLButtonElement>('button');
+  buttons.forEach((b) => {
+    b.disabled = true;
+  });
+  const r = await post({ reply: 'answer', id: form.dataset.id ?? '', ...answerOf(form, pick) });
+  buttons.forEach((b) => {
+    b.disabled = false;
+  });
+  showErrors(form, r);
+  if (r.ok) {
+    delete form.dataset.dirty;
+    announce('Answer sent');
+    if (document.activeElement instanceof HTMLElement && form.contains(document.activeElement)) document.activeElement.blur();
+    releaseHeld();
+  }
+}
+
+async function control(action: Std.Control): Promise<void> {
+  const r = await post({ reply: 'control', action });
+  if (r.error) announce(r.error);
+}
+
+const themeKey = 'looprail-theme';
+
+function dark(): boolean {
+  const root = document.documentElement;
+  if (root.dataset.theme) return root.dataset.theme === 'dark';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+function labelTheme(button: HTMLElement): void {
+  button.setAttribute('aria-label', dark() ? 'Switch to the light theme' : 'Switch to the dark theme');
+}
+
+function toggleTheme(button: HTMLElement): void {
+  document.documentElement.dataset.theme = dark() ? 'light' : 'dark';
+  try {
+    localStorage.setItem(themeKey, document.documentElement.dataset.theme);
+  } catch {
+    // no storage: the choice lasts until the page reloads
+  }
+  labelTheme(button);
+}
+
+function start(): void {
+  document.addEventListener('submit', (e: SubmitEvent) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('[data-reply-form]')) return;
+    e.preventDefault();
+    const pick = e.submitter instanceof HTMLButtonElement ? e.submitter.value : '';
+    void answer(form, pick);
+  });
+  document.addEventListener('input', (e: Event) => {
+    const form = e.target instanceof Element ? e.target.closest<HTMLFormElement>('form[data-reply-form]') : null;
+    if (form) form.dataset.dirty = '';
+  });
+  document.addEventListener('focusout', () => setTimeout(releaseHeld));
+  document.addEventListener('click', (e: MouseEvent) => {
+    const t = e.target instanceof Element ? e.target : null;
+    const ctl = t?.closest<HTMLElement>('[data-control]');
+    if (ctl) void control(ctl.dataset.control as Std.Control);
+    if (t?.closest('[data-stop]')) document.querySelector<HTMLDialogElement>('[data-stop-dialog]')?.showModal();
+    const theme = t?.closest<HTMLElement>('[data-theme-toggle]');
+    if (theme) toggleTheme(theme);
+  });
+  const dialog = document.querySelector<HTMLDialogElement>('[data-stop-dialog]');
+  dialog?.addEventListener('close', () => {
+    if (dialog.returnValue === 'kill') void control('kill');
+  });
+  const theme = document.querySelector<HTMLElement>('[data-theme-toggle]');
+  if (theme) labelTheme(theme);
+  setInterval(tick, 1000);
+  tick();
+  follow();
+}
+
+start();

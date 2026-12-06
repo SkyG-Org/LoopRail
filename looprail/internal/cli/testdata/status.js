@@ -8,7 +8,7 @@
 // and its stop's button. It posts no answer. It runs after
 // testdata/live-prelude.js of the render package.
 document.addEventListener('DOMContentLoaded', async function () {
- const R = window.looprailRecords, fed = window.statusFed;
+ const R = looprail.records, fed = window.statusFed;
  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
  const node = (k, sel) => $$(`.railhost .line ${sel || ''}[data-node="${k}"]`).filter(e => !e.closest('[hidden]'))[0];
  const noteOf = el => el && (el.matches('.rl-item') ? $(':scope > .rl-row > .rl-tx > .ln-note', el) : $(':scope > .ln-note', el));

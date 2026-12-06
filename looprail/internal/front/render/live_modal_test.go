@@ -2,7 +2,7 @@ package render
 
 import "testing"
 
-// The shell of the live page's modals, window.looprailModal, at a phone's
+// The shell of the live page's modals, looprail.modal, at a phone's
 // size and a desktop's: the page behind inert and still, focus in and back,
 // Tab kept in, Esc and the scrim closing, one modal at a time, busy, the
 // toast, the queue once a modal or another dialog closes, the free
