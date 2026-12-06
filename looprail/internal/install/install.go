@@ -98,6 +98,12 @@ func (o Options) globalDir(h Harness) string {
 	return dir
 }
 
+// SamePath says whether a and b are the same place once the symlinks in
+// the longest existing prefix of each are followed, so a path that does not
+// exist yet compares as it will once it is made. It is how install, and its
+// callers, tell that a project is the home directory.
+func SamePath(a, b string) bool { return resolve(a) == resolve(b) }
+
 // resolve is p with the symlinks in its longest existing prefix followed.
 func resolve(p string) string {
 	if r, err := filepath.EvalSymlinks(p); err == nil {
@@ -412,7 +418,7 @@ func newPlan(o Options) *plan {
 				continue
 			}
 			path = filepath.Join(o.Dir, h.ProjectConfig)
-			if resolve(path) == resolve(global) {
+			if SamePath(path, global) {
 				p.shared = append(p.shared, h.Name+"'s "+global)
 				continue
 			}
@@ -459,7 +465,7 @@ func newPlan(o Options) *plan {
 		path := global
 		if !o.Global {
 			path = filepath.Join(o.Dir, h.Settings)
-			if resolve(path) == resolve(global) {
+			if SamePath(path, global) {
 				p.shared = append(p.shared, h.Name+"'s "+global)
 				continue
 			}

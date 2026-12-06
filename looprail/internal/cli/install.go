@@ -72,7 +72,7 @@ func runInstall(args []string, stdout, stderr io.Writer, global, project []strin
 	}
 	if *auto != "" {
 		scopes := []install.Options{options(true)}
-		if !samePath(abs, home) {
+		if !install.SamePath(abs, home) {
 			scopes = append(scopes, options(false))
 		}
 		return setAutoUpdate(home, *auto == "on", scopes, stdout, stderr)
@@ -110,7 +110,7 @@ func installCheck(o install.Options, asJSON bool, stdout io.Writer) int {
 		case !*r.Outdated:
 			fmt.Fprintf(stdout, "%s is current.\n", capitalize(installWhere(r)))
 		default:
-			fmt.Fprintf(stdout, "%s is outdated: %s from what this looprail writes.\n", capitalize(installWhere(r)), countFiles(len(r.Files), "differs", "differ"))
+			fmt.Fprintln(stdout, capitalize(installOutdated(r)))
 			for _, f := range r.Files {
 				line := f.Status + " " + f.Path + ": " + f.What()
 				if f.Reason != "" {
@@ -118,7 +118,10 @@ func installCheck(o install.Options, asJSON bool, stdout io.Writer) int {
 				}
 				fmt.Fprintln(stdout, line)
 			}
-			fmt.Fprintf(stdout, "Run %s to update it, or looprail install --auto-update on to have looprail keep it updated.\n", r.Update)
+			fmt.Fprintln(stdout, installRun(r))
+		}
+		for _, n := range r.Notes {
+			fmt.Fprintln(stdout, n)
 		}
 	}
 	if *r.Outdated {
