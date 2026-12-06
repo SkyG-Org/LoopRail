@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  // another modal of the shell is open.
  const io = iob('notify').dataset.io;
  check(IO.open('io|nowhere') === null && !IO.isOpen() && ov.hidden, 'open of a node no one drew answered a body');
- const other = M.make({ el: 'demo-' + 'other', close: '.x' });
+ const other = M.make({ el: 'demo-other', close: '.x' });
  other.head.innerHTML = '<button type="button" class="x">Close</button>';
  check(other.open(iob('notify')), 'the other modal did not open');
  check(IO.open(io) === null && !IO.isOpen() && ov.hidden && M.openName() === 'demo-other', 'open answered a body while another modal of the shell is open');
