@@ -49,10 +49,13 @@ func agentQ(id, kind string, options ...logs.QuestionOption) logs.QuestionData {
 func TestAContinuedRunTellsTheStepTheQuestionsAlreadyAnswered(t *testing.T) {
 	dir := t.TempDir()
 	one := 1
+	base := agentQ("1-1", "choice", logs.QuestionOption{ID: "main"}, logs.QuestionOption{ID: "dev"})
+	base.Prompt = "Which base?"
+	// The records but the first have no prompt, as a log written before
+	// the field: they list their text.
 	writeSession(t, dir,
 		askRecord{step: "fix", text: "Which base?\n\nAnswer with one option's id.\n\n- `main`\n- `dev`",
-			q:      agentQ("1-1", "choice", logs.QuestionOption{ID: "main"}, logs.QuestionOption{ID: "dev"}),
-			answer: &logs.AnswerData{ID: "1-1", Choice: "dev"}, answerText: "dev"},
+			q: base, answer: &logs.AnswerData{ID: "1-1", Choice: "dev"}, answerText: "dev"},
 		askRecord{step: "fix", text: "Unanswered?", q: agentQ("1-2", "text")},
 		askRecord{step: "other", text: "Another step's?", q: agentQ("1-3", "text"),
 			answer: &logs.AnswerData{ID: "1-3"}, answerText: "no"},
@@ -82,7 +85,7 @@ func TestAContinuedRunTellsTheStepTheQuestionsAlreadyAnswered(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "\nAn earlier run of this step asked a person these questions with ask_human, and they were answered. Do not ask them again: use these answers.\n" +
-		"\n- Question (choice): Which base?\n\n  Answer with one option's id.\n\n  - `main`\n  - `dev`\n  Answer: \"dev\"\n" +
+		"\n- Question (choice): Which base?\n  Answer: \"dev\"\n" +
 		"\n- Question (text): Send the notes.\n  Answer: \"here they are\"\n  Files: " + stored + "\n" +
 		"\n- Question (confirm): Ship it?\n  The person declined to answer, leaving it to you: go on with your best judgment and state the assumption you made.\n"
 	if got != want {

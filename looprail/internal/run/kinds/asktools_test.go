@@ -388,6 +388,19 @@ func TestAskHumanEndsWhenTheRunIsCancelledOrTheCallWithdrawn(t *testing.T) {
 	}
 }
 
+// A failure to ask that is no cancel is not the person cancelling: the agent
+// gets it as a tool error, not a cancelled result telling it to guess on.
+func TestAskHumanGivesAFailureToAskAsAToolError(t *testing.T) {
+	p := &person{answer: func(context.Context, engine.Question) (engine.Answer, error) {
+		return engine.Answer{}, errors.New("boom")
+	}}
+	bench := newAskBench(t, askStep(), p, 0)
+	r := call(bench.cs, AskHumanTool, map[string]any{"prompt": "Which?"})
+	if !r.isErr || !strings.Contains(r.text, "asking a person failed: boom") || strings.Contains(r.text, string(askhuman.StatusCancelled)) {
+		t.Errorf("the failed question: %+v, want a tool error", r)
+	}
+}
+
 func waitFor(t *testing.T, ok func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
