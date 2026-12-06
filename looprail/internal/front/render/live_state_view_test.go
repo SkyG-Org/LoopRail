@@ -31,6 +31,18 @@ func TestLiveStateView(t *testing.T) {
 	stateViewScenario(t, "state.toml", "live-state-run.js", "live-state-view.js")
 }
 
+// A history the page read only the newest records of says how many older
+// changes it does not show, in place of the default, shows unknown up to
+// each entry's first set it read and the exact values from there, and its
+// step line skips what it does not know; a change that comes while it is
+// open reads only the newer records, as testdata/live-state-history.js
+// checks on a run of state.toml with more state records than the page
+// reads.
+func TestLiveStateViewTruncatedHistory(t *testing.T) {
+	browserTest(t)
+	liveScenario(t, "state.toml", "live-state-history.js", "1440,1000")
+}
+
 // A looprail that declares no state, and runs none that does, has no State
 // link, and an address that names the State view opens the Line.
 func TestLiveStateViewOfALooprailWithNone(t *testing.T) {

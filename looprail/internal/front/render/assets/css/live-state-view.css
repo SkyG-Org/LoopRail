@@ -73,6 +73,8 @@
 .stv-story { width: 100%; border-collapse: collapse; font-size: .82rem }
 .stv-story th { padding-top: .6rem }
 .stv-start td { color: var(--muted) }
+.stv-cut td { color: var(--muted); font-style: italic }
+.stv-unknown { color: var(--muted); font-style: italic }
 .stv-when { white-space: nowrap }
 .stv-clock { font-family: var(--mono) }
 .stv-since { font: .74rem var(--mono); color: var(--muted) }

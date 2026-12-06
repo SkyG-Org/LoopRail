@@ -77,10 +77,21 @@
 //   keyOf(name)           The key of the run a step view's step runs in.
 //   history(key, entry)   Reads the changes of one entry of one run from
 //                         the records search and resolves to { status,
-//                         error, start, changes }: start the value it
-//                         started from, and changes oldest first, each
-//                         { id, at, step, loop, item, op, value, before,
-//                         after }, folded from start. It never throws.
+//                         error, start, changes, truncated, missing }:
+//                         start the value it started from, and changes
+//                         oldest first, each { id, at, step, loop, item,
+//                         op, value, before, after, knew, known }, folded
+//                         from start. The records of each run are read
+//                         once, at most PAGES pages back from the newest,
+//                         and kept: a later call reads only the records
+//                         newer than those kept. When the first read
+//                         stopped at PAGES and the run's view counts more
+//                         changes of the entry than were read, the
+//                         history is truncated, missing says how many
+//                         changes it lacks, and start is unknown: each
+//                         change's before (knew) and after (known) are
+//                         unknown up to its first set, which carries the
+//                         whole value. It never throws.
 //   saw(of)               Reads what a run of a step saw of the state at
 //                         its start, from a step view, attempt or item
 //                         with start_state, or the pointer itself, and
@@ -118,6 +129,23 @@
 //   here()                The id of the view the page shows: the live
 //                         page's one, or the looprail of a folder's page
 //                         looprail render wrote.
+//
+// It holds the small helpers the other State scripts share too, which
+// they look up as they call them, never as they load, for live-state.js
+// is carried after them:
+//
+//   given(x)              Whether x is neither undefined nor null.
+//   el(tag, cls, words)   A new element, with its class and its text when
+//                         given.
+//   code(words)           A code element of words.
+//   pathOf(name)          The page path of a key, prefix or step name, as
+//                         ticket/checks for ticket@1[1]/checks@2/.
+//   noLoops(name)         A name without its loops, as ticket[1]/checks
+//                         for ticket@1[1]/checks@2.
+//   parentPath(path)      The page path of the run a step of the design
+//                         is in.
+//   local(name)           The last segment of a name, as it is: a page
+//                         path's own step name.
 namespace looprail.state {
   // DesignStep is a step of the design as the State scripts read it: the
   // fields of the design event's step that a page looprail render wrote
@@ -214,7 +242,9 @@ namespace looprail.state {
     takes: string[];
   }
 
-  // Change is one change of an entry in its history.
+  // Change is one change of an entry in its history: knew says whether
+  // before is known and known whether after is, which they are not before
+  // the first set of a truncated history.
   export interface Change {
     id: string;
     at: string;
@@ -225,14 +255,19 @@ namespace looprail.state {
     value: unknown;
     before: unknown;
     after: unknown;
+    knew: boolean;
+    known: boolean;
   }
 
-  // History is what history resolves to.
+  // History is what history resolves to: truncated when it lacks the
+  // missing oldest changes of the entry, and then start is unknown.
   export interface History {
     status: number;
     error: string;
     start: unknown;
     changes: Change[];
+    truncated: boolean;
+    missing: number;
   }
 
   // Saw is what saw resolves to.
@@ -297,9 +332,37 @@ namespace looprail.state {
   };
   const SAYS: Record<string, string> = { write: 'Writes', read: 'Reads', file: 'Reads the whole state through $LOOPRAIL_STATE', back: 'Hands back' };
 
-  function given<T>(x: T | null | undefined): x is T {
+  // ---- the helpers the State scripts share ----
+
+  export function given<T>(x: T | null | undefined): x is T {
     return x !== undefined && x !== null;
   }
+  export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, words?: string | null): HTMLElementTagNameMap[K] {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (given(words)) e.textContent = words;
+    return e;
+  }
+  export function code(words: string): HTMLElement {
+    return el('code', '', words);
+  }
+  export function noLoops(name: string | null | undefined): string {
+    return String(name || '').replace(/@\d+/g, '');
+  }
+  export function pathOf(name: string | null | undefined): string {
+    return noLoops(name)
+      .replace(/\[\d+\]/g, '')
+      .replace(/\/$/, '');
+  }
+  export function parentPath(path: string): string {
+    const i = path.lastIndexOf('/');
+    return i < 0 ? '' : path.slice(0, i);
+  }
+  export function local(name: string | null | undefined): string {
+    const s = String(name || '');
+    return s.slice(s.lastIndexOf('/') + 1);
+  }
+
   function design(): Design {
     return (L && L.design()) || { looprail: '', path: '', steps: [] };
   }
@@ -308,23 +371,6 @@ namespace looprail.state {
   }
   function designStep(path: string): DesignStep | null {
     return steps().filter((s) => s.step === path)[0] || null;
-  }
-
-  // pathOf is the page path of a key, prefix or step name, as ticket/checks
-  // for ticket@1[1]/checks@2/.
-  function pathOf(name: string | null | undefined): string {
-    return String(name || '')
-      .replace(/@\d+/g, '')
-      .replace(/\[\d+\]/g, '')
-      .replace(/\/$/, '');
-  }
-  // parentPath is the page path of the run a step of the design is in.
-  function parentPath(path: string): string {
-    const i = path.lastIndexOf('/');
-    return i < 0 ? '' : path.slice(0, i);
-  }
-  function noLoops(name: string | null | undefined): string {
-    return String(name || '').replace(/@\d+/g, '');
   }
 
   // A Segment is a looprail step of a key.
@@ -645,33 +691,109 @@ namespace looprail.state {
     return L.content(of, params);
   }
 
-  export function history(key: string, name: string): Promise<History> {
-    const decl = entry(key, name);
-    const start = initial(decl);
+  // Kept is what the search read of the state records of one run, for
+  // every entry of it: records oldest first, newest the id of the newest
+  // ('' while none was read), cut whether the first read stopped at PAGES
+  // with older records left, busy the read under way and next the one that
+  // waits for it.
+  interface Kept {
+    records: LooprailRecord[];
+    newest: string;
+    cut: boolean;
+    busy: Promise<LooprailReply> | null;
+    next: Promise<LooprailReply> | null;
+  }
+  // kept holds what was read of each run, by key.
+  const kept = new Map<string, Kept>();
+
+  // read reads the state records of the run key that c lacks and keeps
+  // them: at most PAGES pages back from the newest while c holds none,
+  // else each page newer than its newest. It keeps nothing of a read that
+  // failed.
+  function read(key: string, c: Kept): Promise<LooprailReply> {
     const params = { kind: 'state', limit: PAGE, step: key ? key.replace(/\/$/, '') : undefined };
+    // got is what this read found, newest first.
     let got: LooprailRecord[] = [];
-    function page(at: string | undefined, n: number): Promise<LooprailReply> {
+    let cut = false;
+    function older(at: string | undefined, n: number): Promise<LooprailReply> {
       return content('search', Object.assign({}, params, { before: at })).then((res) => {
         if (res.status !== 200) return res;
         const body = res.body || {};
         got = got.concat(body.records || []);
-        return body.before && n + 1 < PAGES ? page(body.before, n + 1) : res;
+        if (body.before && n + 1 >= PAGES) cut = true;
+        return body.before && !cut ? older(body.before, n + 1) : res;
       });
     }
-    return page(undefined, 0).then((res) => {
-      if (res.status !== 200) return { status: res.status, error: (res.body && res.body.error) || 'Could not read the history', start: start, changes: [] };
-      let now = copy(start);
-      const changes = got
-        .slice()
-        .reverse()
-        .filter((r) => r.kind === 'state' && !!r.data && (r.data as StateRecord).name === name && recordKey(r) === (key || ''))
-        .map((r): Change => {
-          const d = r.data as StateRecord;
-          const was = now;
-          now = d.op === 'append' ? (Array.isArray(was) ? was : []).concat(d.value || []) : copy(d.value);
-          return { id: r.id, at: r.at, step: r.step, loop: r.loop, item: given(r.item) ? r.item : null, op: d.op || '', value: d.value, before: was, after: now };
-        });
-      return { status: 200, error: '', start: start, changes: changes };
+    function newer(at: string): Promise<LooprailReply> {
+      return content('search', Object.assign({}, params, { after: at })).then((res) => {
+        if (res.status !== 200) return res;
+        const body = res.body || {};
+        got = (body.records || []).concat(got);
+        return body.after ? newer(body.after) : res;
+      });
+    }
+    const fresh = !c.newest;
+    return (fresh ? older(undefined, 0) : newer(c.newest))
+      .then((res) => {
+        if (res.status !== 200) return res;
+        if (got.length) c.newest = got[0].id;
+        if (fresh) c.cut = cut;
+        c.records = c.records.concat(got.reverse());
+        return res;
+      })
+      .catch((err: unknown): LooprailReply => ({ status: 0, body: { error: err instanceof Error ? err.message : String(err) } }));
+  }
+
+  // caught brings what is kept of the run key up to date: a call while a
+  // read is under way waits for it and reads once more after it, and the
+  // calls that come meanwhile share that one read.
+  function caught(key: string): Promise<{ c: Kept; res: LooprailReply }> {
+    let c = kept.get(key);
+    if (!c) {
+      c = { records: [], newest: '', cut: false, busy: null, next: null };
+      kept.set(key, c);
+    }
+    const k: Kept = c;
+    function start(): Promise<LooprailReply> {
+      k.next = null;
+      const p: Promise<LooprailReply> = read(key, k).then((res) => {
+        if (k.busy === p) k.busy = null;
+        return res;
+      });
+      k.busy = p;
+      return p;
+    }
+    let p: Promise<LooprailReply>;
+    if (k.next !== null) p = k.next;
+    else if (k.busy !== null) p = k.next = k.busy.then(start);
+    else p = start();
+    return p.then((res) => ({ c: k, res: res }));
+  }
+
+  export function history(key: string, name: string): Promise<History> {
+    const decl = entry(key, name);
+    const start = initial(decl);
+    return caught(key).then(({ c, res }): History => {
+      if (res.status !== 200) return { status: res.status, error: (res.body && res.body.error) || 'Could not read the history', start: start, changes: [], truncated: false, missing: 0 };
+      const mine = c.records.filter((r) => r.kind === 'state' && !!r.data && (r.data as StateRecord).name === name && recordKey(r) === (key || ''));
+      const v = view(key);
+      const e = v && v.entries ? v.entries[name] : null;
+      const missing = c.cut && e ? Math.max(0, (e.changes || 0) - mine.length) : 0;
+      // A truncated history knows no value until its first set.
+      let sure = !missing;
+      let now = sure ? copy(start) : null;
+      const changes = mine.map((r): Change => {
+        const d = r.data as StateRecord;
+        const was = now;
+        const knew = sure;
+        if (d.op === 'append') now = sure ? (Array.isArray(was) ? was : []).concat(d.value || []) : null;
+        else {
+          now = copy(d.value);
+          sure = true;
+        }
+        return { id: r.id, at: r.at, step: r.step, loop: r.loop, item: given(r.item) ? r.item : null, op: d.op || '', value: d.value, before: was, after: now, knew: knew, known: sure };
+      });
+      return { status: 200, error: '', start: missing ? null : start, changes: changes, truncated: !!missing, missing: missing };
     });
   }
 
@@ -685,13 +807,6 @@ namespace looprail.state {
   }
 
   // ---- drawing ----
-
-  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, words?: string | null): HTMLElementTagNameMap[K] {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (given(words)) e.textContent = words;
-    return e;
-  }
 
   // words is a value in words, as looprail.values says it, which the
   // Simple page's Run details card says it by too.

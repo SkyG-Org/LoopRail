@@ -1,0 +1,98 @@
+// live-state-history.js checks the history of a state entry on a run with
+// more state records than the page reads, 50 pages of 1000, on state.toml.
+// The oldest changes of merged and open_tickets fall before the newest
+// 50000 records, which a nested run's changes fill: the history says how
+// many older changes it does not show in place of the default, shows
+// unknown up to each entry's first set it read and the exact values from
+// there, and the step line of merged skips what it does not know. A change
+// that comes while the history is open reads only the records newer than
+// those it holds, with after, never all of them again.
+// json is a value of the run's state as these checks read it, which
+// live-state.js holds as unknown: JSON of any shape, so it stays any.
+/** @type {(v: unknown) => any} */
+const json = v => v;
+document.addEventListener('DOMContentLoaded', async function () {
+ const S = looprail.state;
+ await until(() => looprail.live.design() && document.body.dataset.rail === 'on', 'the Line view');
+ const at = n => new Date(Date.UTC(2026, 10, 25, 10, 0, 0) + n * 10).toISOString();
+ const records = [];
+ const record = (key, step, op, name, value) => {
+  const i = records.length + 1;
+  records.push(Object.assign({ v: 1, id: 's' + i, seq: i, at: at(i), session: 1, source: 'looprail', kind: 'state', step: key.replace(/@\d+/g, '') + step, loop: 1, item: null, block: '', text: '', data: { op, name, value } },
+   key ? { loop_path: key + step } : {}));
+ };
+ const T = id => ({ id, title: 'Ticket ' + id });
+ // Older than the page reads: three sets of merged and one of open_tickets.
+ record('', 'merge', 'set', 'merged', 1);
+ record('', 'merge', 'set', 'merged', 2);
+ record('', 'merge', 'set', 'merged', 3);
+ record('', 'plan', 'set', 'open_tickets', [T('412')]);
+ // A busy nested run fills the pages the run's history reads, with the
+ // changes it reads after them.
+ const cap = 50 * 1000, inside = 5;
+ for (let i = 0; i < cap - inside; i++) record('ticket@1[0]/', 'pass', 'set', 'passes', i);
+ record('', 'plan', 'append', 'open_tickets', [T('415')]);
+ record('', 'merge', 'set', 'merged', 4);
+ record('', 'plan', 'set', 'open_tickets', [T('415'), T('419')]);
+ record('', 'merge', 'set', 'merged', 5);
+ record('', 'plan', 'append', 'open_tickets', [T('412')]);
+ window.searchRecords = records;
+
+ // view is the run's state view after merged changed m times and
+ // open_tickets four times.
+ const last = { step: 'merge', loop: 1, op: 'set', at: at(records.length) };
+ const view = m => ({
+  key: '', prefix: '', changes: m + 4,
+  values: { phase: 'merge', merged: m, open_tickets: [T('415'), T('419'), T('412')], blocked: false, summary: '' },
+  entries: { merged: { changes: m, writers: ['merge'], last }, open_tickets: { changes: 4, writers: ['plan'], last: Object.assign({}, last, { step: 'plan', op: 'append' }) } },
+  units: []
+ });
+ await send({ type: 'snapshot', run: { state: 'running', loop: 'ship-tickets' }, requests: [], steps: [], states: [view(5)] });
+
+ // The history knows how many changes it lacks, and no value before the
+ // first set it read.
+ const h = await S.history('', 'merged');
+ check(h.status === 200 && h.truncated && h.missing === 3 && h.start === null, 'the history of merged says ' + JSON.stringify({ truncated: h.truncated, missing: h.missing, start: h.start }));
+ check(h.changes.map(c => (c.knew ? c.before : '?') + '>' + (c.known ? c.after : '?')).join() === '?>4,4>5', 'merged went ' + h.changes.map(c => c.before + '>' + c.after).join());
+ const first = searches.length;
+ check(first === 50 && searches.every(p => !p.has('after')), 'the first read made ' + first + ' searches');
+ const t = await S.history('', 'open_tickets');
+ check(t.truncated && t.missing === 1, 'the history of open_tickets lacks ' + t.missing);
+ check(t.changes.map(c => c.op + ':' + (c.knew ? json(c.before).length : '?') + '>' + (c.known ? json(c.after).length : '?')).join() === 'append:?>?,set:?>2,append:2>3', 'open_tickets went ' + t.changes.map(c => c.op + ':' + JSON.stringify(c.after)).join());
+ check(searches.length === first + 1 && searches[first].get('after') === records[records.length - 1].id, 'the second history read ' + (searches.length - first) + ' pages, not one after the newest');
+
+ // The State view says so, in place of the default.
+ location.hash = '#overview~state';
+ const row = name => $('.stv-row[data-entry="' + name + '"]');
+ await until(() => document.body.dataset.mode === 'state' && row('merged'), 'the State view on the run');
+ const story = async name => {
+  click($('[data-act="history"]', row(name)));
+  await until(() => { const n = row(name).nextElementSibling; return n && $('.stv-story', n); }, 'the History of ' + name);
+  return $$('.stv-story tbody tr', row(name).nextElementSibling);
+ };
+ let rows = await story('merged');
+ check(rows.length === 3 && rows[0].matches('.stv-cut') && rows[0].textContent === '3 older changes not shown' && !$('.stv-start', row('merged').nextElementSibling), 'the History of merged starts with ' + rows[0].outerHTML);
+ check(rows[1].cells[3].textContent === 'unknown → 4' && $('.stv-unknown', rows[1]) && rows[2].cells[3].textContent === '4 → 5', 'merged changed ' + rows.slice(1).map(r => r.cells[3].textContent).join(' | '));
+ // The step line holds the two values it knows, not the default.
+ await until(() => $('.stv-spark path', row('merged')), 'the step line of merged');
+ const steps = () => ($('.stv-spark path', row('merged')).getAttribute('d').match(/H/g) || []).length;
+ check(steps() === 1, 'the step line of merged has ' + (steps() + 1) + ' values');
+ rows = await story('open_tickets');
+ check(rows.length === 4 && rows[0].textContent === '1 older change not shown', 'the History of open_tickets starts with ' + rows[0].textContent);
+ check(rows[1].cells[3].textContent === 'unknown → unknown+ 415 · Ticket 415' && rows[2].cells[3].textContent === 'unknown → 2 items' && /^2 items → 3 items\+ 412/.test(rows[3].cells[3].textContent),
+  'open_tickets changed ' + rows.slice(1).map(r => r.cells[3].textContent).join(' | '));
+
+ // Each change that comes while the histories are open reads only what is
+ // newer, with after.
+ const before = searches.length, N = 5;
+ for (let k = 1; k <= N; k++) {
+  record('', 'merge', 'set', 'merged', 5 + k);
+  await send({ type: 'state', state: view(5 + k) });
+  await until(() => { const n = row('merged').nextElementSibling; return n && $$('.stv-story tbody tr', n).length === 3 + k; }, 'change ' + k + ' in the History of merged');
+ }
+ const made = searches.slice(before);
+ check(made.length >= N && made.length <= 2 * N && made.every(p => p.has('after')), 'the ' + N + ' changes made ' + made.length + ' searches: ' + made.map(p => p.toString()).join(' | '));
+ rows = $$('.stv-story tbody tr', row('merged').nextElementSibling);
+ check(rows[0].textContent === '3 older changes not shown' && rows[rows.length - 1].cells[3].textContent === '9 → 10', 'after the changes merged shows ' + rows[0].textContent + ' and ' + rows[rows.length - 1].cells[3].textContent);
+ pass();
+});

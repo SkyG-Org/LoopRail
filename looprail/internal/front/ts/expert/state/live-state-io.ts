@@ -14,7 +14,9 @@
 // makes, each answering null for no part, or { sig, make }: make gives the
 // part again when sig changed. What a run saw and the records of its
 // changes are read once and kept, the changes again when the run's state
-// view changed. It reads looprail.state only when it draws, as
+// view changed. A change a truncated history does not know a value of
+// says unknown, but for what the run saw at its start. It reads
+// looprail.state, and the helpers it shares, only when it draws, as
 // live-state.js comes after it.
 namespace looprail.stateIO {
   type State = typeof looprail.state;
@@ -62,31 +64,9 @@ namespace looprail.stateIO {
     const S = looprail.state;
     return S.any() ? S : null;
   }
-  function given<T>(x: T | null | undefined): x is T {
-    return x !== undefined && x !== null;
-  }
-  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, words?: string | null): HTMLElementTagNameMap[K] {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (given(words)) e.textContent = words;
-    return e;
-  }
-  function code(words: string): HTMLElement {
-    return el('code', '', words);
-  }
-  function noLoops(name: string | null | undefined): string {
-    return String(name || '').replace(/@\d+/g, '');
-  }
-  function pathOf(name: string | null | undefined): string {
-    return noLoops(name).replace(/\[\d+\]/g, '').replace(/\/$/, '');
-  }
-  function parentPath(path: string): string {
-    const i = path.lastIndexOf('/');
-    return i < 0 ? '' : path.slice(0, i);
-  }
-  function local(name: string | null | undefined): string {
-    const p = pathOf(name);
-    return p.slice(p.lastIndexOf('/') + 1);
+  // H is looprail.state, for its helpers, read as they are called.
+  function H(): State {
+    return looprail.state;
   }
   function time(t: string | null | undefined): number {
     return t ? new Date(t).getTime() : NaN;
@@ -112,11 +92,11 @@ namespace looprail.stateIO {
 
   // value draws a value by its type, and a list's items under it.
   function value(S: State, v: unknown, decl: LooprailDesignState | null): HTMLElement {
-    const dd = el('dd');
+    const dd = H().el('dd');
     dd.append(S.value(v, decl));
     if (Array.isArray(v) && v.length) {
-      const ul = el('ul', 'lio-st-items');
-      v.forEach((x) => ul.append(el('li', '', one(x))));
+      const ul = H().el('ul', 'lio-st-items');
+      v.forEach((x) => ul.append(H().el('li', '', one(x))));
       dd.append(ul);
     }
     return dd;
@@ -125,9 +105,9 @@ namespace looprail.stateIO {
   // values lists entries of the run of a key, prefix or page path, in file
   // order, with their values in vals.
   function values(S: State, run: string, names: string[], vals: Record<string, unknown>): HTMLElement {
-    const dl = el('dl', 'lv-vals lio-st-vals');
+    const dl = H().el('dl', 'lv-vals lio-st-vals');
     names.forEach((n) => {
-      const dt = el('dt', '', n);
+      const dt = H().el('dt', '', n);
       const dd = value(S, vals[n], S.entry(run, n));
       dt.dataset.entry = n;
       dd.dataset.entry = n;
@@ -187,7 +167,7 @@ namespace looprail.stateIO {
     if (v.started || v.status !== 'pending') all.push(v);
     if (rec && !rec.cur && rec.src) all = all.filter((a) => a === rec.src);
     // An item's row is of one run of its step.
-    else if (given(only) && rec) all = all.filter((a) => a === v);
+    else if (H().given(only) && rec) all = all.filter((a) => a === v);
     all.forEach((a) => {
       const loop = a === v ? v.loops : a.loop;
       const retry = a.retry || 0;
@@ -197,7 +177,7 @@ namespace looprail.stateIO {
       }
       const begun: Record<number, string> = a.begun || {};
       (a.items || []).forEach((it) => {
-        if (given(only) && it.index !== only) return;
+        if (H().given(only) && it.index !== only) return;
         out.push({ src: it, loop, item: it.index, retry, from: it.started || begun[it.index] || a.started, to: it.ended || null, label: labelOf(a, it) });
       });
     });
@@ -205,7 +185,7 @@ namespace looprail.stateIO {
   }
 
   function labelOf(a: LooprailAttemptView, it: LooprailItemView): string {
-    const raw = a.labels && given(a.labels[it.index]) ? a.labels[it.index] : it.label;
+    const raw = a.labels && H().given(a.labels[it.index]) ? a.labels[it.index] : it.label;
     return looprail.items.label(raw, it.index);
   }
 
@@ -217,13 +197,13 @@ namespace looprail.stateIO {
   // from the histories of its entries; by its time too when another run
   // shares its loop.
   function mine(hs: Told[], name: string, r: RunOf, shared: boolean): { entry: string; c: looprail.state.Change }[] {
-    const me = local(name);
+    const me = H().local(H().pathOf(name));
     const from = time(r.from) - 1000;
     const to = r.to ? time(r.to) + 1000 : Infinity;
     const out: { entry: string; c: looprail.state.Change }[] = [];
     hs.forEach((h) => {
       (h.changes || []).forEach((c) => {
-        if (local(c.step) !== me || (c.loop || 0) !== (r.loop || 0) || (given(c.item) ? c.item : null) !== r.item) return;
+        if (H().local(H().pathOf(c.step)) !== me || (c.loop || 0) !== (r.loop || 0) || (H().given(c.item) ? c.item : null) !== r.item) return;
         if (shared && !(time(c.at) >= from && time(c.at) <= to)) return;
         out.push({ entry: h.entry, c });
       });
@@ -231,22 +211,32 @@ namespace looprail.stateIO {
     return out.sort((a, b) => time(a.c.at) - time(b.c.at));
   }
 
-  function diff(S: State, c: looprail.state.Change, before: unknown, decl: LooprailDesignState | null): HTMLElement {
-    const d = el('span', 'lio-st-diff');
-    const arrow = el('span', 'lio-st-arrow');
-    arrow.append(el('span', 'lio-st-was', S.words(before, decl)), ' → ', el('span', 'lio-st-now', S.words(c.after, decl)));
+  // diff is the change c from before, which is unknown unless knew, to its
+  // value after: known when the history knows it, or when an append adds
+  // to a known before. An append whose after is unknown shows the items it
+  // added.
+  function diff(S: State, c: looprail.state.Change, before: unknown, knew: boolean, decl: LooprailDesignState | null): HTMLElement {
+    const d = H().el('span', 'lio-st-diff');
+    const arrow = H().el('span', 'lio-st-arrow');
+    const known = c.known || (knew && c.op === 'append');
+    const end: unknown = c.known ? c.after : known ? (Array.isArray(before) ? before : []).concat(c.value || []) : null;
+    arrow.append(H().el('span', 'lio-st-was', knew ? S.words(before, decl) : 'unknown'), ' → ', H().el('span', 'lio-st-now', known ? S.words(end, decl) : 'unknown'));
     d.append(arrow);
-    if (Array.isArray(c.after)) {
-      const after: unknown[] = c.after;
+    if (!knew || !known) {
+      if (c.op === 'append' && Array.isArray(c.value)) c.value.forEach((x) => d.append(H().el('span', 'lio-st-add', '+ ' + one(x))));
+      return d;
+    }
+    if (Array.isArray(end)) {
+      const after: unknown[] = end;
       const was: unknown[] = Array.isArray(before) ? before : [];
       const key = (x: unknown): string => JSON.stringify(x);
       const now = after.map(key);
       const then = was.map(key);
       was.forEach((x) => {
-        if (now.indexOf(key(x)) < 0) d.append(el('span', 'lio-st-del', '− ' + one(x)));
+        if (now.indexOf(key(x)) < 0) d.append(H().el('span', 'lio-st-del', '− ' + one(x)));
       });
       after.forEach((x) => {
-        if (then.indexOf(key(x)) < 0) d.append(el('span', 'lio-st-add', '+ ' + one(x)));
+        if (then.indexOf(key(x)) < 0) d.append(H().el('span', 'lio-st-add', '+ ' + one(x)));
       });
     }
     return d;
@@ -261,16 +251,16 @@ namespace looprail.stateIO {
   // run fills box with what the run r of the step view v, in the run key,
   // saw at its start and changed; info is what the step does with state.
   function run(S: State, box: HTMLElement, v: LooprailStepView, key: string, r: RunOf, info: Info, shared: boolean): void {
-    const at = pathOf(key);
+    const at = H().pathOf(key);
     const made = S.made(nameOf(v), r.loop, r.item, key) || {};
     const entries = order(S, at, Object.keys(made));
-    const sawBox = el('div', 'lio-st-saw');
-    const chgBox = el('div', 'lio-st-did');
-    const head = el('p', 'lio-st-h', 'Saw at its start');
-    if (info.file) head.append(' (the whole state, through ', code('$LOOPRAIL_STATE'), ')');
-    sawBox.append(el('p', 'lv-more', 'Reading what it saw…'));
-    chgBox.append(el('p', 'lv-more', entries.length ? 'Reading its changes…' : 'Nothing.'));
-    box.append(head, sawBox, el('p', 'lio-st-h', 'Changed'), chgBox);
+    const sawBox = H().el('div', 'lio-st-saw');
+    const chgBox = H().el('div', 'lio-st-did');
+    const head = H().el('p', 'lio-st-h', 'Saw at its start');
+    if (info.file) head.append(' (the whole state, through ', H().code('$LOOPRAIL_STATE'), ')');
+    sawBox.append(H().el('p', 'lv-more', 'Reading what it saw…'));
+    chgBox.append(H().el('p', 'lv-more', entries.length ? 'Reading its changes…' : 'Nothing.'));
+    box.append(head, sawBox, H().el('p', 'lio-st-h', 'Changed'), chgBox);
     void Promise.all([sawOf(S, r.src), histories(S, key, entries)]).then(([saw, hs]) => {
       const bad = hs.filter((h) => h.status !== 200)[0];
       const did = mine(hs, nameOf(v), r, shared);
@@ -278,27 +268,31 @@ namespace looprail.stateIO {
       const names = info.file ? all : order(S, at, info.refs.concat(entries));
       const state = saw.status === 200 ? saw.state || {} : null;
       sawBox.replaceChildren();
-      if (!state) sawBox.append(el('p', 'lv-more lio-st-gone', saw.status === 0 ? 'The page has no state of its start.' : 'The state it saw at its start is gone: ' + saw.error + '.'));
+      if (!state) sawBox.append(H().el('p', 'lv-more lio-st-gone', saw.status === 0 ? 'The page has no state of its start.' : 'The state it saw at its start is gone: ' + saw.error + '.'));
       else if (names.length) sawBox.append(values(S, at, names, state));
-      else sawBox.append(el('p', 'lv-more', 'It reads none of the state.'));
+      else sawBox.append(H().el('p', 'lv-more', 'It reads none of the state.'));
       chgBox.replaceChildren();
-      if (bad) chgBox.append(el('p', 'lv-more lio-st-gone', 'Could not read its changes: ' + bad.error + '.'));
+      if (bad) chgBox.append(H().el('p', 'lv-more lio-st-gone', 'Could not read its changes: ' + bad.error + '.'));
       if (!did.length) {
-        if (!bad) chgBox.append(el('p', 'lv-more', 'Nothing.'));
+        if (!bad) chgBox.append(H().el('p', 'lv-more', 'Nothing.'));
         return;
       }
-      const ul = el('ul', 'lio-st-chg');
+      const ul = H().el('ul', 'lio-st-chg');
       const first: Record<string, boolean> = {};
       did.forEach((x) => {
         const n = x.entry;
         const c = x.c;
         let before = c.before;
+        let knew = c.knew;
         // The first change of an entry starts from what the run saw.
-        if (!first[n] && state && Object.prototype.hasOwnProperty.call(state, n)) before = state[n];
+        if (!first[n] && state && Object.prototype.hasOwnProperty.call(state, n)) {
+          before = state[n];
+          knew = true;
+        }
         first[n] = true;
-        const li = el('li');
+        const li = H().el('li');
         li.dataset.entry = n;
-        li.append(el('span', 'lio-st-op lio-st-op-' + (c.op === 'append' ? 'append' : 'set'), c.op), code(n), diff(S, c, before, S.entry(at, n)));
+        li.append(H().el('span', 'lio-st-op lio-st-op-' + (c.op === 'append' ? 'append' : 'set'), c.op), H().code(n), diff(S, c, before, knew, S.entry(at, n)));
         ul.append(li);
       });
       chgBox.append(ul);
@@ -308,15 +302,15 @@ namespace looprail.stateIO {
   // ---- the parts
 
   function section(): HTMLElement {
-    const s = el('section', 'lio-sec lio-state');
-    s.append(el('h3', '', 'State'));
+    const s = H().el('section', 'lio-sec lio-state');
+    s.append(H().el('h3', '', 'State'));
     return s;
   }
 
   // stepInfo is what the step at the page path does with the state of its
   // run, or null when its run keeps none.
   function stepInfo(S: State, path: string): Info | null {
-    if (!S.declared(parentPath(path))) return null;
+    if (!S.declared(H().parentPath(path))) return null;
     const st = S.step(path);
     return st ? { refs: st.refs, file: st.file, wrote: st.wrote } : { refs: [], file: false, wrote: [] };
   }
@@ -326,19 +320,19 @@ namespace looprail.stateIO {
     vs.forEach((v) => {
       const key = S.keyOf(nameOf(v));
       const rs = runsOf(v, rec, each, only);
-      if (vs.length > 1) box.append(el('p', 'lio-st-inst', v.name));
+      if (vs.length > 1) box.append(H().el('p', 'lio-st-inst', v.name));
       if (!rs.length) {
-        box.append(el('p', 'lv-more', 'It has not run yet.'));
+        box.append(H().el('p', 'lv-more', 'It has not run yet.'));
         return;
       }
       if (key === null) {
-        box.append(el('p', 'lv-more', 'The page holds no state of its run yet.'));
+        box.append(H().el('p', 'lv-more', 'The page holds no state of its run yet.'));
         return;
       }
       rs.forEach((r) => {
         const shared = rs.some((o) => o !== r && o.loop === r.loop && o.item === r.item);
-        const div = el('div', 'lio-st-run');
-        if (rs.length > 1 || r.label) div.append(el('p', 'lv-sub', runName(r)));
+        const div = H().el('div', 'lio-st-run');
+        if (rs.length > 1 || r.label) div.append(H().el('p', 'lv-sub', runName(r)));
         run(S, div, v, key, r, info, shared);
         box.append(div);
       });
@@ -371,7 +365,7 @@ namespace looprail.stateIO {
     const info = stepInfo(S, path);
     if (!info) return null;
     const found: Info = info;
-    const sig = 'p|' + stepSig(S, vs) + '|' + String(rec && !rec.cur ? rec.sel : '') + '|' + String(given(only) ? only : '');
+    const sig = 'p|' + stepSig(S, vs) + '|' + String(rec && !rec.cur ? rec.sel : '') + '|' + String(H().given(only) ? only : '');
     return {
       sig,
       make() {
@@ -379,11 +373,11 @@ namespace looprail.stateIO {
         // A step that runs may change the state yet.
         const running = vs.some((v) => v.status === 'running');
         if (!found.refs.length && !found.file && !found.wrote.length && !running) {
-          s.append(el('p', 'lv-more', 'It neither reads nor changes the state.'));
+          s.append(H().el('p', 'lv-more', 'It neither reads nor changes the state.'));
           return s;
         }
         if (!vs.length) {
-          s.append(el('p', 'lv-more', 'It has not run yet.'));
+          s.append(H().el('p', 'lv-more', 'It has not run yet.'));
           return s;
         }
         stepRuns(S, s, vs, rec, found, each, only);
@@ -395,12 +389,12 @@ namespace looprail.stateIO {
   // child is the state of the run of a looprail step at key: its values as
   // it ended, or now while it runs, and Open in State.
   function child(S: State, box: HTMLElement, key: string, title: string, ended: boolean): void {
-    const div = el('div', 'lio-st-run lio-st-child');
+    const div = H().el('div', 'lio-st-run lio-st-child');
     const dc = S.declared(key);
     const v = S.view(key);
     div.dataset.key = key;
-    if (title) div.append(el('p', 'lv-sub', title));
-    div.append(el('p', 'lio-st-h', v ? (ended ? 'Its state when it ended' : 'Its state now') : 'It has not started'));
+    if (title) div.append(H().el('p', 'lv-sub', title));
+    div.append(H().el('p', 'lio-st-h', v ? (ended ? 'Its state when it ended' : 'Its state now') : 'It has not started'));
     if (v && dc)
       div.append(
         values(
@@ -411,7 +405,7 @@ namespace looprail.stateIO {
         ),
       );
     if (v) {
-      const b = el('button', 'btn lio-st-open', 'Open in State');
+      const b = H().el('button', 'btn lio-st-open', 'Open in State');
       b.type = 'button';
       b.dataset.key = key;
       b.title = 'Open the State view at this run';
@@ -419,7 +413,7 @@ namespace looprail.stateIO {
         looprail.io.close(false);
         S.open(key, '');
       });
-      const p = el('p', 'lio-st-acts');
+      const p = H().el('p', 'lio-st-acts');
       p.append(b);
       div.append(p);
     }
@@ -429,14 +423,14 @@ namespace looprail.stateIO {
   // hands says which outputs of the looprail at the page path come from
   // its state.
   function hands(dc: looprail.state.Declared): HTMLElement {
-    const p = el('p', 'lio-st-lead');
+    const p = H().el('p', 'lio-st-lead');
     const outs = Object.keys(dc.outputs || {}).sort();
-    p.append('It runs ', code(file(dc.path) || dc.looprail), ', which keeps its own state');
+    p.append('It runs ', H().code(file(dc.path) || dc.looprail), ', which keeps its own state');
     if (outs.length) {
       p.append(', and hands back ');
       outs.forEach((o, i) => {
         if (i) p.append(i === outs.length - 1 ? ' and ' : ', ');
-        p.append(code(o), ' from ', code('state.' + dc.outputs[o]));
+        p.append(H().code(o), ' from ', H().code('state.' + dc.outputs[o]));
       });
     } else p.append(', and hands back none of it');
     p.append('.');
@@ -506,9 +500,9 @@ namespace looprail.stateIO {
       make() {
         const s = section();
         s.append(hands(decl));
-        if (!sets.length) s.append(el('p', 'lv-more', 'It has not run yet.'));
+        if (!sets.length) s.append(H().el('p', 'lv-more', 'It has not run yet.'));
         sets.forEach((x) => {
-          if (sets.length > 1) s.append(el('p', 'lio-st-inst', x.v.name));
+          if (sets.length > 1) s.append(H().el('p', 'lio-st-inst', x.v.name));
           x.keys.forEach((k) => child(S, s, k.key, x.keys.length > 1 || k.title ? k.title : '', k.ended));
         });
         return s;
@@ -531,7 +525,7 @@ namespace looprail.stateIO {
   function step(s: LooprailDesignStep, name: string, rec: Rec | null): Part | null {
     const S = St();
     if (!S) return null;
-    const path = pathOf(name);
+    const path = H().pathOf(name);
     const v = rec ? rec.v : looprail.live.step(name);
     return s.kind === 'looprail' ? rail(S, path, v ? [v] : [], rec) : plain(S, path, v ? [v] : [], rec, !!s.forEach);
   }
@@ -543,7 +537,7 @@ namespace looprail.stateIO {
     const S = St();
     if (!S || !rec) return null;
     const v = rec.v;
-    const path = pathOf(v.name);
+    const path = H().pathOf(v.name);
     if (!isRail) return plain(S, path, [v], rec, true, it.index);
     const dc = S.declared(path);
     if (!dc) return null;
