@@ -89,6 +89,9 @@ type Now struct {
 	// cancelled or interrupted, or empty while the run goes.
 	Class string
 	Pause string
+	// Status is the operator's latest status update, nil when there is
+	// none to show.
+	Status *Status
 }
 
 // Bar is the progress bar: a segment per step of the run, in rail order,
@@ -304,6 +307,7 @@ func (b *builder) now1(v *View) Now {
 		b.stepNow(v, &n)
 	}
 	n.Icon = inlineIcon(v.Icon)
+	n.Status = b.status(v)
 	return n
 }
 
