@@ -199,9 +199,14 @@ func TestPageCarriesEveryAsset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	scripts := scriptPaths()
 	for dir, names := range map[string][]string{"css": stateStyles, "js": stateScripts} {
 		for _, name := range names {
-			b, err := assetFiles.ReadFile("assets/" + dir + "/" + name)
+			p := "assets/" + dir + "/" + name
+			if dir == "js" {
+				p = scripts[name]
+			}
+			b, err := assetFiles.ReadFile(p)
 			if err != nil {
 				t.Fatal(err)
 			}
