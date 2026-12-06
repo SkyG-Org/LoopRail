@@ -207,3 +207,34 @@ func TestTheRecordKeepsOnlyTheAgentSets(t *testing.T) {
 		t.Errorf("the record's sets %+v", st.Sets)
 	}
 }
+
+// A continue keeps the @<agent> sets the record has, so one given no --set,
+// as the resume command often is, does not lose them, and a continue's own
+// sets win over them setting by setting.
+func TestAContinueKeepsTheRecordsAgentSets(t *testing.T) {
+	r := newOpRun(t)
+	f := r.file("\n[[step.ci]]\nkind = \"shell\"\ndescription = \"Fails, so the checkpoint stays.\"\nrun = [\"false\"]\n")
+	model := "big"
+	start := func(sets spec.Sets, mode Mode) {
+		t.Helper()
+		if code, err := Run(context.Background(), Config{File: f, Static: map[string]any{}, Sets: sets, Dir: r.dir, Mode: mode, Front: newPersonFront(), Output: io.Discard}); err != nil || code == 0 {
+			t.Fatalf("exit %d, %v", code, err)
+		}
+	}
+	start(spec.Sets{"@ops": {Model: &model}}, Fresh)
+	start(nil, Continue)
+	if st, err := rundir.Read(r.dir); err != nil || len(st.Sets) != 1 || st.Sets["@ops"].Model == nil || *st.Sets["@ops"].Model != model {
+		t.Errorf("after a continue with no sets, the record's sets %+v, %v", st.Sets, err)
+	}
+	other := "small"
+	start(spec.Sets{"@ops": {Command: []string{"ops-acp"}}, "@review": {Model: &other}}, Continue)
+	st, err := rundir.Read(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := st.Sets["@ops"]
+	if len(st.Sets) != 2 || ops.Model == nil || *ops.Model != model || !slices.Equal(ops.Command, []string{"ops-acp"}) ||
+		st.Sets["@review"].Model == nil || *st.Sets["@review"].Model != other {
+		t.Errorf("after a continue with sets, the record's sets %+v", st.Sets)
+	}
+}
