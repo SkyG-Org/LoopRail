@@ -9,7 +9,8 @@
 // opens by itself once it closes, at most once per page; no button for a
 // run with none; and the button that stays once looprail is gone. With
 // ?phase=over the page opens on a run that is already over, and shows the
-// button only.
+// button only. With ?phase=quick the run starts and ends with no paint
+// between, and the modal still opens by itself.
 const copied = [];
 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: text => { copied.push(text); return Promise.resolve(); } } });
 
@@ -42,6 +43,18 @@ document.addEventListener('DOMContentLoaded', async function () {
   check(!M.open() && !M.queue.has('run-outputs'), 'the modal opened by itself on a run that was already over');
   click(button());
   check(shown() && rows().length === 4, 'the button does not open the modal');
+  pass();
+  return;
+ }
+
+ // A run that starts and ends with no paint between, as within one frame
+ // or in a background tab, still opens the modal by itself.
+ if (new URLSearchParams(location.search).get('phase') === 'quick') {
+  await until(() => window.feed, 'the event source');
+  window.feed.onmessage({ data: JSON.stringify({ type: 'snapshot', run: { state: 'running', loop: 'ship', dir: '/tmp/runs/ship-1' }, steps, requests: [], limits: {} }) });
+  window.feed.onmessage({ data: JSON.stringify(ended(0, { outputs })) });
+  await until(shown, 'the Outputs modal of a run that ended within a frame');
+  check(button().textContent === 'Outputs (4)' && rows().length === 4, 'the button reads ' + button().textContent);
   pass();
   return;
  }
