@@ -75,6 +75,8 @@ var SinceTable = sinceByLRP(map[string]map[int][]string{"0.1.0": {
 	31: {"input.schema", "output.schema", "state-value.schema"},
 }, "1.1.0": {
 	36: {"decision-providers", "decision-provider.format", "decision-provider.endpoint", "decision-provider.auth_env", "decision-llm.endpoint"},
+}, "1.1.2": {
+	38: {"operator.status_every"},
 }})
 
 // sinceByLRP turns the places each LRP brought in, by the spec version

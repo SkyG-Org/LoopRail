@@ -59,6 +59,10 @@ const namePattern = `^[^"{}]+$`
 const (
 	durationPattern = `^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$`
 	durationRule    = "A duration is more than zero, as `30s` or `1h30m`, in `ns`, `us`, `ms`, `s`, `m` or `h`."
+	// statusEveryPattern is durationPattern or "off", and statusEveryRule
+	// says it in words.
+	statusEveryPattern = `^(off|([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$`
+	statusEveryRule    = "`\"off\"`, or a duration more than zero, as `30s` or `1h30m`, in `ns`, `us`, `ms`, `s`, `m` or `h`."
 )
 
 // urlPattern is an http or https URL as the schema checks it, and urlRule
@@ -203,6 +207,11 @@ var fields = map[string]field{
 		Desc:   "How long a running step may go without an event before the operator checks on it: a duration such as `30m` or `2h`, more than zero. Unset, it is `30m`.",
 		Schema: map[string]any{"pattern": durationPattern}, Blank: true,
 		Rules: []string{durationRule},
+	},
+	"operator.status_every": {
+		Desc:   "How often the operator posts a status update without being asked. `\"off\"` turns these updates off. Unset, it is `10m`. See [Status updates](#status-updates).",
+		Schema: map[string]any{"pattern": statusEveryPattern}, Blank: true,
+		Rules: []string{statusEveryRule},
 	},
 	"operator.budget": {Def: "operator-budget", Desc: "Caps on one turn of the operator. See [Operator budget fields](#operator-budget-fields)."},
 	"operator-budget.max_turn_seconds": {
@@ -611,7 +620,7 @@ var groupDescs = map[string]string{
 	"overrides":         "The `overrides` of a looprail step: what each matches and the agent it puts in.",
 	"limits":            "The `[limits]` table.",
 	"briefs":            "Reading a step's brief.",
-	"operator":          "The `[operator]` table: its agent, its `stuck_after` and its budget.",
+	"operator":          "The `[operator]` table: its agent, its `stuck_after`, its `status_every` and its budget.",
 	"state":             "The `[state]` table: its entries' names and defaults, and the keys of a step's `state_update`.",
 	"state-update":      "What a step's `state_update` names: the state, the one reference it puts, `for_each` and `append`.",
 	"state-types":       "Whether what a `state_update` puts fits the state: its type, the fields of its items and its enum values.",
