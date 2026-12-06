@@ -359,10 +359,10 @@ func TestSiteServesTheSchemasID(t *testing.T) {
 
 // The mock's Trail tags its records as the run page's Trail does.
 func TestSiteTrailTagsAreTheRunPages(t *testing.T) {
-	trail := assetText(t, "js/live-trail.js")
-	table := regexp.MustCompile(`var TAGS = \{([^}]*)\}`).FindStringSubmatch(trail)
+	trail := assetText(t, "gen/expert/trail/live-trail.js")
+	table := regexp.MustCompile(`\bTAGS = \{([^}]*)\}`).FindStringSubmatch(trail)
 	if table == nil {
-		t.Fatal("live-trail.js has no TAGS")
+		t.Fatal("the compiled live-trail.js has no TAGS")
 	}
 	tags := map[string]bool{"$": true, "tool": true}
 	for _, m := range regexp.MustCompile(`\w+: '([^']+)'`).FindAllStringSubmatch(table[1], -1) {

@@ -1,6 +1,6 @@
 # The pages' TypeScript
 
-This folder holds the TypeScript of the two web pages: the Simple page of `--web2` and the Expert page of `--web`. It says how the scripts are laid out, built and tested, and how a script still in JavaScript is ported. Plain `tsc` compiles it in strict mode, with no bundler, and Git tracks no compiled script.
+This folder holds the TypeScript of the two web pages: the Simple page of `--web2` and the Expert page of `--web`. It says how the scripts are laid out, built and tested. Plain `tsc` compiles it in strict mode, with no bundler, and Git tracks no compiled script.
 
 ## The tree
 
@@ -12,7 +12,7 @@ This folder holds the TypeScript of the two web pages: the Simple page of `--web
 | `stamp/` | The Go command `go generate` runs after `tsc`, below. |
 | `load.js` | What the unit tests load the compiled scripts with. |
 
-Each tsconfig takes its files by glob: its own `**/*.ts` and `../common/**/*.ts`. The Expert one also takes `../../render/testdata/globals*.d.ts`, the declarations of the scripts still in JavaScript. A new file needs no change to a tsconfig.
+Each tsconfig takes its files by glob: its own `**/*.ts` and `../common/**/*.ts`. The Expert one also takes `../../render/testdata/globals*.d.ts`, which declare the globals the scripts share: the `window` aliases, and the types the TypeScript itself reads, such as `LooprailLine`, `LooprailDesignStep` and `LooprailRecord` in `expert/trail/live-trail.ts`. A new file needs no change to a tsconfig.
 
 ## The shape
 
@@ -26,7 +26,7 @@ Each file is a script, not a module, and puts what it exports in a namespace und
 
 `tsc` writes each page's files under its Go package, in `assets/gen/`, which Git ignores, with the paths they have under `ts/`. Each package embeds the whole of its `assets/`.
 
-- The Expert page: `loadAssets` in `render/design.go` names its scripts by base name, in `pageScripts`, `stateScripts` and `theme-head.js`, and joins them in that order. It reads each from `assets/gen/` first, and from `assets/js/` while the script is still JavaScript there. The live set is `live.js` first, then every other `live*.js` of both folders by base name. Two compiled scripts of one base name panic.
+- The Expert page: `loadAssets` in `render/design.go` names its scripts by base name, in `pageScripts`, `stateScripts` and `theme-head.js`, and joins them in that order. It reads each from `assets/gen/` (its `assets/js` fallback holds no script any more). The live set is `live.js` first, then every other `live*.js` by base name. Two compiled scripts of one base name panic.
 - The Simple page: `scripts` in `web2/web2.go` lists its compiled files in order, `common/format.js` then `simple/page.js`.
 - A shared module is carried by each page that lists it. The Expert page carries `escape.js` and `format.js` first, so every script after them can use them.
 
@@ -50,13 +50,6 @@ A module that decides with no page under it has its tests beside it, as `<name>.
 - `TestPageModulesInNode` in `render` finds every `*.test.js` under `ts/` and `render/nodetest/`, so a new test needs no change to it. A test that fails fails it.
 - The tests are JavaScript: the shell has no Node declarations for `tsc`.
 
-## Porting a script
+## The window aliases
 
-`line-fit.ts` and `live-outline.ts` show the pattern each later port follows:
-
-- Write `expert/<area>/<name>.ts` with the base name of `render/assets/js/<name>.js`, and delete the `.js`. The page carries it in the same place, with no change to `design.go`.
-- Put what it exports in a namespace under `looprail`, such as `looprail.lineFit`.
-- Keep the `window` global the scripts still in JavaScript call, as an alias of the namespace: `window.looprailLineFit = looprail.lineFit`. The last task of #930 removes them all.
-- A shared module in `common/` compiles for the Simple page too, whose tsconfig reads no `globals*.d.ts`. It assigns its alias through `window as Window & { LooprailKit?: unknown }`, as `kit.ts` does: the Expert build checks the value against the type its globals file declares, and the Simple build takes any value.
-- Move its Node test beside it, loading it with `load.js`.
-- What still calls it is declared in `render/testdata/globals*.d.ts`, which the Expert tsconfig reads.
+Each script also sets its namespace on `window`, as an alias such as `window.looprailTrail` for `looprail.trail`; scripts and tests still read some. The last task of #930 removes the aliases.
