@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
@@ -294,12 +295,8 @@ func newOperator(cfg Config) (*Operator, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(cfg.Self) == 0 {
-		self, err := os.Executable()
-		if err != nil {
-			return nil, err
-		}
-		cfg.Self = []string{self}
+	if cfg.Self, err = harness.Self(cfg.Self); err != nil {
+		return nil, err
 	}
 	hide := kinds.HideEnv(slices.Collect(maps.Keys(kinds.SecretEnv(cfg.File))))
 	folder.HideWith(hide)

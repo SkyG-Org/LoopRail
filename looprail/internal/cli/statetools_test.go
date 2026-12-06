@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,9 +34,22 @@ func fakeRunSocket(t *testing.T) string {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
+	var mu sync.Mutex
+	var held net.Conn
+	closed := false
 	t.Cleanup(func() {
 		ln.Close()
-		<-done
+		mu.Lock()
+		closed = true
+		if held != nil {
+			held.Close()
+		}
+		mu.Unlock()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Error("the fake run socket did not stop within 10s")
+		}
 	})
 	go func() {
 		defer close(done)
@@ -44,6 +58,13 @@ func fakeRunSocket(t *testing.T) string {
 			return
 		}
 		defer conn.Close()
+		mu.Lock()
+		held = conn
+		stop := closed
+		mu.Unlock()
+		if stop {
+			return
+		}
 		sc := bufio.NewScanner(conn)
 		for sc.Scan() {
 			var req struct {

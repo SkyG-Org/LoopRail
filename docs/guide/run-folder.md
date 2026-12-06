@@ -61,7 +61,7 @@ Each run of a shell or shell-gate step writes `outputs`, the file `$LOOPRAIL_OUT
 
 Each run of a step of a looprail with a `[state]` table, and each item's run of a `for_each` step, also writes `start-state.json`. It holds the [run state](glossary.md#run-state) as that run saw it at its start, as a JSON object. A looprail with no `[state]` writes none.
 
-- looprail writes it once, before the step starts, and never again. The `state.json` beside it follows the step's own changes, so the two can differ.
+- looprail writes it before the step starts, and not again while it runs. The `state.json` beside it follows the step's own changes, so the two can differ. A step that `--continue` runs again from where it stopped writes it again, with the state as it starts then, its own earlier changes included.
 - The step's event names it in `start_state`, and a front end reads a step's start state by that pointer, as [The runner](#the-runner) says of every pointer.
 - The [`state` event](../reference/protocol/events/state.md) carries the run's whole state at its start and after each change. It is how a front end learns each run's state, so [the page's State view](state-view.md) is drawn from events and these files.
 
@@ -197,7 +197,7 @@ A checkpoint is the run's record of what finished. An interrupted run continues 
 - the hashes of the [briefs](glossary.md#brief) it reads,
 - the [static inputs](glossary.md#static-input),
 - what finished in each step,
-- the run's [state](glossary.md#run-state), as its last change left it.
+- the run's [state](glossary.md#run-state), as its last change left it. A shell command's changes are saved in the same write as the record that it exited 0, so `--continue` never runs it again on the state it changed.
 
 A brief is hashed by its absolute path with its symlinks resolved, so a project opened through a symlink continues from either path. A checkpoint an older looprail saved through the symlink still loads. A changed hash refuses `--continue`, naming each: `the brief <path> changed since the checkpoint`. A checkpoint from before briefs were hashed is refused: `the checkpoint was saved by an older looprail that did not record briefs, so use --fresh`.
 

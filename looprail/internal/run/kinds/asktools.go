@@ -86,8 +86,7 @@ func startAskBridge(b *binding, limit time.Duration) (*askBridge, error) {
 // server is the MCP server the harness starts for the session: looprail
 // itself, by self, serving AskToolsCommand on the bridge's socket.
 func (ab *askBridge) server(self []string) harness.MCPServer {
-	args := append(append([]string{}, self[1:]...), AskToolsCommand, ab.socket())
-	return harness.MCPServer{Name: AskToolsServerName, Command: self[0], Args: args}
+	return harness.SelfServer(AskToolsServerName, self, AskToolsCommand, ab.socket())
 }
 
 // serve reads the one call of conn, asks it, and writes the reply. The

@@ -126,6 +126,26 @@ type MCPServer struct {
 	Env     map[string]string `json:"env,omitempty"`
 }
 
+// SelfServer is the MCP server name that looprail itself serves, started by
+// self, the command that starts looprail, with args after any arguments
+// self holds.
+func SelfServer(name string, self []string, args ...string) MCPServer {
+	return MCPServer{Name: name, Command: self[0], Args: append(slices.Clone(self[1:]), args...)}
+}
+
+// Self is self, the command that starts looprail, or the path of the
+// running binary when self is empty.
+func Self(self []string) ([]string, error) {
+	if len(self) > 0 {
+		return self, nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return []string{exe}, nil
+}
+
 // harnessEnv is the environment Start gives the harness: spec.Env, or the
 // process's own when it is nil, with what claudeEnv adds, and for codex-acp
 // the MCP servers, as codexEnv says.

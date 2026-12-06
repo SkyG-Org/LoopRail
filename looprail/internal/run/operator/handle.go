@@ -44,8 +44,7 @@ const SessionEnv = "LOOPRAIL_OPERATOR_SESSION"
 // session is the id of the session the server serves, given as SessionEnv
 // when set.
 func ToolServer(self []string, runDir string, secrets map[string]string, session string) harness.MCPServer {
-	args := append(append([]string{}, self[1:]...), ToolsCommand, runDir)
-	m := harness.MCPServer{Name: ToolsServerName, Command: self[0], Args: args}
+	m := harness.SelfServer(ToolsServerName, self, ToolsCommand, runDir)
 	if len(secrets) > 0 {
 		m.Env = maps.Clone(secrets)
 		m.Env[SecretsEnv] = strings.Join(slices.Sorted(maps.Keys(secrets)), ",")

@@ -30,6 +30,33 @@ type nopWriteCloser struct{ io.Writer }
 
 func (nopWriteCloser) Close() error { return nil }
 
+// toolServerArg is the one argument of the hidden tool server command cmd,
+// named what in its usage. It writes the usage to stderr, and says false,
+// for anything else.
+func toolServerArg(cmd, what string, args []string, stderr io.Writer) (string, bool) {
+	if len(args) != 1 || args[0] == "" || args[0][0] == '-' {
+		fmt.Fprintf(stderr, "looprail: usage: looprail %s <%s>\n", cmd, what)
+		return "", false
+	}
+	return args[0], true
+}
+
+// serveTools serves the tools register adds, as the MCP server name, on
+// stdin and stdout until stdin ends, for the hidden command cmd. It exits 1
+// on any other end, which it writes to stderr.
+func serveTools(ctx context.Context, cmd, name string, register func(*mcp.Server), stdin io.Reader, stdout, stderr io.Writer) int {
+	server := mcp.NewServer(&mcp.Implementation{Name: name, Version: version}, &mcp.ServerOptions{
+		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
+	})
+	register(server)
+	err := server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
+	if err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) {
+		fmt.Fprintf(stderr, "looprail: %s: %v\n", cmd, err)
+		return 1
+	}
+	return 0
+}
+
 // serveMCP serves the MCP server on stdin and stdout until stdin ends, then
 // starts sending the session's telemetry and cancels every run it owns.
 // self is the command that starts looprail, for the runs' children. env is

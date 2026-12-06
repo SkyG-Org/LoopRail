@@ -190,7 +190,7 @@ func (e *Engine) Run(ctx context.Context) int {
 	resume := e.Resume.of(e.File)
 	r.state = initialState(e.File, resume)
 	r.ck = newCheckpoints(resume, e.Checkpoints, func(err error) { fmt.Fprintf(r.output, "looprail: %v\n", err) })
-	r.ck.setState(maps.Clone(r.state))
+	r.ck.setState(maps.Clone(r.state), nil)
 	r.stateChanged(nil)
 	for _, n := range r.nodes {
 		if n.st.Status != Pending {
@@ -386,7 +386,7 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	}
 	key, name := unitKey(sc.index, sc.hasEach), n.step.Name
 	log := r.log.Step(name, loop, itemOf(sc), nil)
-	state := r.stateFor(n, sc, loop, itemOf(sc), log)
+	state := r.stateFor(n, sc, loop, log)
 	if err := r.writeStartState(dir, state); err != nil {
 		log.Close()
 		return nil, fmt.Errorf("writing %s: %w", StartStateFile, err)
@@ -401,7 +401,9 @@ func (r *run) task(n *node, sc *scope, loop int, dir string) (*Task, error) {
 	if u := r.ck.unit(name, loop, key); u != nil {
 		t.Done, t.Prefill = u.Commands, u.Outputs
 	}
-	t.CommandDone = func(i int, outputs string) { r.ck.command(name, loop, key, i, outputs) }
+	t.CommandDone = func(i int, outputs string) {
+		r.ck.command(commandRecord{name: name, loop: loop, key: key, i: i, outputs: outputs})
+	}
 	t.CommandsReset = func() { r.ck.resetUnit(name, loop, key) }
 	t.Slot = r.slots.Acquire
 	r.liveHooks(t, name, itemOf(sc))
