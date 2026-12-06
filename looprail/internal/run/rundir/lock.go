@@ -127,6 +127,16 @@ func Owned(dir string) bool {
 	return held(dir, RunLock) || held(dir, ServerLock)
 }
 
+// ShownPause is the pause in the record of the run in dir while a process
+// owns the folder, and none once nothing does: a run whose process died
+// while paused never resumes.
+func ShownPause(dir string, st State) string {
+	if st.Exit != nil || st.Pause == "" || !Owned(dir) {
+		return ""
+	}
+	return st.Pause
+}
+
 // Dead says the record never finished and no process holds it any more, so
 // it never will.
 func Dead(dir string, st State) bool {

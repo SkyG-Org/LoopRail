@@ -240,7 +240,7 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 | Call | Does |
 | ---- | ---- |
 | `status` | At a terminal, attaches the terminal UI. Away from one, prints the step list from `state.json` once, then its operator's latest status update when it posted one, then the question an unattended run stopped at with the command that continues it, then the run's outputs. A set title heads it. |
-| `status --json` | Prints the record, `state.json`, and the checkpoint. |
+| `status --json` | Prints the record, `state.json`, and the checkpoint. The record's `pause` counts only while a process owns the folder: a run whose process died paused keeps it, and never resumes. |
 | `status --watch` | Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too. |
 | `status --web` | Attaches [the browser page](running.md#in-a-browser), for a run started by any front end, such as `looprail mcp`. |
 | `status --web2` | Attaches [the simple page](simple-page.md), a preview, with the browser page beside it, as `status --web` does. |
@@ -269,7 +269,7 @@ Any number of these attach to one run, and a question one answers closes on the 
 - At a terminal `--watch` redraws the steps on each change, with the operator's latest status update on a line under them. Under that it shows the run's last 10 log records, as they are written, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change, a new status update's headline, estimate and confidence included, and no log records.
 - `--watch` exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. `--web` exits the same way.
 - Ctrl-C stops watching, with exit 130, and never stops the run.
-- `--watch`, `status` and `runs` show a paused run as `pausing` or `paused`.
+- `--watch`, `status` and `runs` show a paused run as `pausing` or `paused` while a process owns its folder. A run whose process died paused shows as any other unfinished run nobody owns: `status` says it is not finished, and `--watch` says it was interrupted.
 - `--web` attaches to the run as `run --web` does, through the same code: it reads `events.jsonl` from the start and follows it while the runner holds `run.lock`, and reads the records, a shell step's `output.log` and the operator's turns from the run folder. So it shows what `run --web` shows, for a run that goes on or one that finished, and any number of pages may follow one run.
 - While a [runner](#the-runner) runs the run, the `--web` page answers its questions and offers [the controls](running.md#in-a-browser) of `run --web`, for a run of `run --std`, `run --web` or `looprail mcp` alike, each as a reply. A question one page answers closes on every other. Ctrl-C stops following, and the run goes on.
 - A run that ended is shown read-only, with the Self-reflect of a run with an operator. So is a run folder an older looprail wrote, with no `events.jsonl`, and a run an older looprail ran in its own process.

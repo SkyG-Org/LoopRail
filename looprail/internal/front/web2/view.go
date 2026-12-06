@@ -258,7 +258,7 @@ func Build(in Input) View {
 	if b.ended {
 		v.Summary = b.summary()
 	}
-	v.Controls = Controls{Live: in.Controls && !in.Over, Paused: b.run.Pause != ""}
+	v.Controls = Controls{Live: in.Controls && !in.Over, Paused: b.run.Pause != "" && !in.Over}
 	v.Title = b.title(v)
 	v.Favicon = template.URL(runIcon(v.Icon))
 	return v
@@ -292,7 +292,7 @@ func (b *builder) waited() time.Duration { return b.snap.Waited() }
 // now1 is the Now strip.
 func (b *builder) now1(v *View) Now {
 	var n Now
-	if b.run.Pause != "" {
+	if !b.Over {
 		n.Pause = b.run.Pause
 	}
 	switch end := v.End; {
