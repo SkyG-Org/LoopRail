@@ -64,6 +64,11 @@
 //   requests()            The open requests, in the order they arrived.
 //   limits()              The limits in use.
 //   over()                Whether the run ended or looprail left.
+//   watched()             Whether a snapshot or run event that carried the
+//                         run said it was not done yet, so the page sees
+//                         it end. It is set as each message arrives, not
+//                         as the page paints, and stays false on a page
+//                         opened on a run that was already over.
 //   end()                 How the run ended once it is over with an exit:
 //                         passed, failed, cancelled or interrupted, else ''.
 //   gone()                Whether looprail stopped serving the page: its
@@ -1506,6 +1511,9 @@ namespace looprail.live {
   }
   export function over(): boolean {
     return store.over;
+  }
+  export function watched(): boolean {
+    return store.watched;
   }
   export function end(): string {
     return store.end();
