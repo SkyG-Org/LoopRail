@@ -10,7 +10,7 @@ This page covers the website: the landing page, the docs and the frozen guide it
 | ---- | ----- |
 | `index.html` | The landing page, `site/index.html`, as it is. |
 | `docs/index.html` | The docs, `site/docs.html`: the task-based cookbook and its cheat sheet, as it is but for the version. |
-| `guide/index.html` | The guide, `site/guide.html`, as it is but for the version. It is the output of `looprail-gen -pages`, frozen. |
+| `guide/index.html` | The guide, `site/guide.html`, as it is but for the version. It is the output of `looprail-gen -pages`, frozen, with pi taken out of its history pages. |
 | `install.sh` | `nix/packages/install.sh`, which downloads from the latest GitHub release. |
 | `looprail-<major>.schema.json` | `looprail/looprail.schema.json`, named after the last part of its `$id`. |
 
@@ -24,7 +24,9 @@ This page covers the website: the landing page, the docs and the frozen guide it
 ## The docs and the guide
 
 - `site/docs.html` is one self-contained page: the cookbook, one task per recipe, and the cheat sheet at `#sheet`. It carries render's CSS, icons and robot inline, and loads nothing from another site. Its source is the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`, with its header note removed and the version marker added in a footer. Edit it in place.
-- `site/guide.html` is the guide `looprail-gen -pages` wrote, frozen so the landing page's `guide/#<anchor>` links keep landing. The markdown under `docs/` stays the source of the reference pages and of `docs/looprail.html`, which `looprail-dev gen pages` still writes and Git ignores, but a change to it no longer reaches the site. To refresh the frozen guide, run `looprail-dev gen pages`, copy `docs/looprail.html` to `site/guide.html`, and put the version marker back in its footer, the `<p class="foot">` at the end of `<main>`.
+- `site/guide.html` is the guide `looprail-gen -pages` wrote, frozen so the landing page's `guide/#<anchor>` links keep landing. The markdown under `docs/` stays the source of the reference pages and of `docs/looprail.html`, which `looprail-dev gen pages` still writes and Git ignores, but a change to it no longer reaches the site.
+- To refresh the frozen guide, run `looprail-dev gen pages`, copy `docs/looprail.html` to `site/guide.html`, and put the version marker back in its footer, the `<p class="foot">` at the end of `<main>`.
+- The guide embeds the LRP proposals, migrations and changelog, which keep pi as history, so name `goose` in place of pi there too: `git grep -n -w -E 'pi|pi-acp' -- site/` must find nothing.
 
 ## Where the version is set
 

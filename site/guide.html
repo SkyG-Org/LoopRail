@@ -13090,7 +13090,7 @@ run = [&#34;make test&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>An llm row of <code>provider = &quot;ollama&quot;</code>, <code>&quot;openai&quot;</code>, <code>&quot;openrouter&quot;</code>, <code>&quot;openai-compatible&quot;</code> or <code>&quot;commandcode&quot;</code></td>
-<td><code>provider = &quot;pi&quot;</code> or <code>&quot;goose&quot;</code>, with <code>model</code> as that harness names it, or a <code>[harnesses.&lt;name&gt;]</code> table</td>
+<td><code>provider = &quot;goose&quot;</code>, with <code>model</code> as that harness names it, or a <code>[harnesses.&lt;name&gt;]</code> table</td>
 </tr>
 <tr>
 <td>An llm row of <code>provider = &quot;goinfer&quot;</code>, with <code>model</code> the path to a <code>.gguf</code> file</td>
@@ -18745,7 +18745,7 @@ agent = {
 <p>Agent and agent-gate steps need to say which agent they prompt and with what. One step may want a fresh harness of its own; several may want to share one session, so the reviewer remembers the code it read, and fall back to another model when the first will not start or a live row hits a usage limit. The prompt itself is long text that belongs in a file of its own, checked like any template.</p>
 <h3 id="format-specification-lrp-0016">Specification (LRP-0016)</h3>
 <ul>
-<li>A step's <code>agent</code> is a table that sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both, with an optional <code>model</code>. An inline harness is started afresh for every prompt and spoken to over ACP. A provider resolves to an argv from the file's <code>[harnesses.&lt;provider&gt;]</code> or a built-in harness (<code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code>, <code>pi</code>), and <code>command</code> wins. <code>model</code> is a name the harness offers through the session's model option, not an API model id.</li>
+<li>A step's <code>agent</code> is a table that sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both, with an optional <code>model</code>. An inline harness is started afresh for every prompt and spoken to over ACP. A provider resolves to an argv from the file's <code>[harnesses.&lt;provider&gt;]</code> or a built-in harness (<code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code>), and <code>command</code> wins. <code>model</code> is a name the harness offers through the session's model option, not an API model id.</li>
 <li><code>[harnesses.&lt;name&gt;]</code> holds <code>command</code>, a non-empty argv, and adds a harness a provider may name, or replaces a built-in one in this file.</li>
 <li><code>[agents.&lt;name&gt;]</code> is a named agent with two required fields: <code>lifetime</code>, <code>step</code>, <code>item</code> or <code>run</code>, how long its session lives; and <code>llm</code>, a non-empty list of <code>[[agents.&lt;name&gt;.llm]]</code> rows, the models it may run on, in order.
 <ul>
@@ -20040,7 +20040,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 <h3 id="format-motivation-lrp-0031">Motivation (LRP-0031)</h3>
 <p>Inputs, outputs and state declare their values in a vocabulary of looprail's own: six types (<code>string</code>, <code>enum</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>list</code>) and seven fields beside them (<code>values</code>, <code>min</code>, <code>max</code>, <code>min_length</code>, <code>max_length</code>, <code>items</code>, <code>default</code>) (<a href="#format-lrp-0005-types">LRP-0005</a>). It cannot say a string matches a pattern, a list holds strings, a list has at most three items, or an item field is optional. Every author, and every agent that writes a looprail, has to learn it, when nearly all of them already know JSON Schema, the language agents' tools, structured outputs and editors already speak.</p>
 <p>This LRP replaces that vocabulary with JSON Schema. A declaration keeps its <code>description</code> and <code>default</code>, and states its value as a <code>schema</code>. <code>type</code> and the six types, and the bound fields, are removed.</p>
-<p>It also removes what <a href="#format-lrp-0030-deprecate-inline-agents">LRP-0030</a> and <a href="#format-lrp-0035-deprecate-the-non-acp-providers">LRP-0035</a> deprecated: the inline agent, and the backends looprail calls itself. An inline agent has no llm rows to fall back on and no session for a failure to ask. The backends have no tools, no <code>config</code>, no state tools and no limit slot, and <code>pi</code> and <code>goose</code> reach the same models. An agent is then always a named agent on an ACP harness.</p>
+<p>It also removes what <a href="#format-lrp-0030-deprecate-inline-agents">LRP-0030</a> and <a href="#format-lrp-0035-deprecate-the-non-acp-providers">LRP-0035</a> deprecated: the inline agent, and the backends looprail calls itself. An inline agent has no llm rows to fall back on and no session for a failure to ask. The backends have no tools, no <code>config</code>, no state tools and no limit slot, and <code>goose</code> reaches the same models. An agent is then always a named agent on an ACP harness.</p>
 <p>Both are breaking, and they land as one version so that an author moves a file once: no 0.x file loads under this version without moving, and the spec's major goes to 1.</p>
 <h3 id="format-specification-lrp-0031">Specification (LRP-0031)</h3>
 <h4 id="format-where-a-schema-goes-lrp-0031">Where a schema goes (LRP-0031)</h4>
@@ -20146,7 +20146,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 <li><code>[agents.&lt;name&gt;]</code>, <code>lifetime</code>, the llm rows and <code>[harnesses]</code> hold as LRP-0016 wrote them, apart from the rows below.</li>
 </ul>
 <h4 id="format-acp-harnesses-only-lrp-0031">ACP harnesses only (LRP-0031)</h4>
-<p>An llm row runs an ACP harness: its <code>provider</code> is <code>claude</code>, <code>codex</code>, <code>grok</code>, <code>pi</code> or <code>goose</code>, or a <code>[harnesses.&lt;name&gt;]</code> of the file, or the row sets <code>command</code>.</p>
+<p>An llm row runs an ACP harness: its <code>provider</code> is <code>claude</code>, <code>codex</code>, <code>grok</code> or <code>goose</code>, or a <code>[harnesses.&lt;name&gt;]</code> of the file, or the row sets <code>command</code>.</p>
 <ul>
 <li><code>ollama</code>, <code>openai</code>, <code>openrouter</code>, <code>openai-compatible</code>, <code>commandcode</code> and <code>goinfer</code> are no longer providers. A row that names one fails, unless the file has a <code>[harnesses]</code> table of that name or the row sets <code>command</code>, where <code>provider</code> is only a label.</li>
 <li><code>endpoint</code> and <code>auth_env</code> are no longer fields of an llm row, whatever the row runs. An ACP harness says in its own configuration where it calls and where its key is.</li>
@@ -20280,7 +20280,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 <tr>
 <td><code>llm-provider-removed</code></td>
 <td>new</td>
-<td><code>&quot;&lt;provider&gt;&quot; is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use pi or goose, a [harnesses.&lt;name&gt;] of the file, or set command</code></td>
+<td><code>&quot;&lt;provider&gt;&quot; is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use goose, a [harnesses.&lt;name&gt;] of the file, or set command</code></td>
 </tr>
 <tr>
 <td><code>llm-field-removed</code></td>
@@ -20397,13 +20397,13 @@ kind = &#34;agent&#34;
 description = &#34;An agent fixes the issue.&#34;
 agent = { provider = &#34;claude&#34;, model = &#34;opus&#34; }
 brief = &#34;briefs/code.md&#34;</code></pre></figure>
-<p>After, at 1.0.0, with the inline agent named and the model reached through <code>pi</code>:</p>
+<p>After, at 1.0.0, with the inline agent named and the model reached through <code>goose</code>:</p>
 <figure class="code" aria-label="TOML code"><pre><code class="language-toml">[agents.local]
 lifetime = &#34;step&#34;
 
 [[agents.local.llm]]
-provider = &#34;pi&#34;
-model = &#34;ollama/gemma4&#34;
+provider = &#34;goose&#34;
+model = &#34;gemma4&#34;
 
 [agents.coder]
 lifetime = &#34;step&#34;
@@ -20439,7 +20439,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 </ul>
 <h3 id="format-migration-lrp-0031">Migration (LRP-0031)</h3>
 <p>Move each declaration's type and bounds into <code>schema</code>, by the guide's table. <code>int</code> is <code>integer</code>, <code>float</code> is <code>number</code>, <code>bool</code> is <code>boolean</code>, <code>list</code> is <code>array</code>, and an <code>enum</code> is a <code>string</code> with <code>enum</code>. <code>min_length</code> is <code>minLength</code>, <code>min</code> and <code>max</code> are <code>minimum</code> and <code>maximum</code>, and <code>items</code> becomes an <code>object</code> schema whose fields are <code>properties</code> and <code>required</code>.</p>
-<p>Give each inline agent a name: an <code>[agents.&lt;name&gt;]</code> table with <code>lifetime = &quot;step&quot;</code> and one <code>llm</code> row holding its <code>provider</code>, <code>command</code> and <code>model</code>, and <code>agent = { name = &quot;&lt;name&gt;&quot; }</code> where it stood. Move each llm row of a removed provider to <code>pi</code>, <code>goose</code> or a <code>[harnesses]</code> table, and drop <code>endpoint</code> and <code>auth_env</code>. Set <code>spec_version</code> to 1.0.0. The full steps are in the <a href="#format-migrating-to-100">migration guide to 1.0.0</a>.</p>
+<p>Give each inline agent a name: an <code>[agents.&lt;name&gt;]</code> table with <code>lifetime = &quot;step&quot;</code> and one <code>llm</code> row holding its <code>provider</code>, <code>command</code> and <code>model</code>, and <code>agent = { name = &quot;&lt;name&gt;&quot; }</code> where it stood. Move each llm row of a removed provider to <code>goose</code> or a <code>[harnesses]</code> table, and drop <code>endpoint</code> and <code>auth_env</code>. Set <code>spec_version</code> to 1.0.0. The full steps are in the <a href="#format-migrating-to-100">migration guide to 1.0.0</a>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0030-deprecate-inline-agents"><span>Previous</span>LRP-0030: Deprecate inline agents</a><a class="next" href="#format-lrp-0032-state-from-outputs"><span>Next</span>LRP-0032: State from outputs</a></nav>
 </section>
@@ -20975,7 +20975,7 @@ TMPDIR = { on_full = &#34;fail&#34; }           # on_full needs max_size</code><
 </tbody>
 </table></div>
 <h3 id="format-motivation-lrp-0035">Motivation (LRP-0035)</h3>
-<p>An llm row's <code>provider</code> names who runs the model: an ACP harness, or a backend looprail calls itself. The backends have no tools, take no <code>config</code>, cannot run the operator, give an agent step no state tools and take no limit slot, and <code>goinfer</code> also loads weights into looprail's own process. An ACP harness has all of that, and <code>pi</code> and <code>goose</code> reach the same models. The format is moving to ACP harnesses only.</p>
+<p>An llm row's <code>provider</code> names who runs the model: an ACP harness, or a backend looprail calls itself. The backends have no tools, take no <code>config</code>, cannot run the operator, give an agent step no state tools and take no limit slot, and <code>goinfer</code> also loads weights into looprail's own process. An ACP harness has all of that, and <code>goose</code> reaches the same models. The format is moving to ACP harnesses only.</p>
 <p>That takes two LRPs, so that a file author is warned before a file stops loading. This LRP is the first: it marks the non-ACP providers deprecated. Files still load and mean the same; a warning is the only difference. The second LRP removes them, as a <code>breaking</code> change in the next major, tracked in #486. <a href="#format-lrp-0030-deprecate-inline-agents">LRP-0030</a> does the same for inline agents, and this LRP reads like it.</p>
 <h3 id="format-specification-lrp-0035">Specification (LRP-0035)</h3>
 <h4 id="format-what-is-deprecated-lrp-0035">What is deprecated (LRP-0035)</h4>
@@ -20990,7 +20990,7 @@ TMPDIR = { on_full = &#34;fail&#34; }           # on_full needs max_size</code><
 <tbody>
 <tr>
 <td><code>provider = &quot;ollama&quot;</code></td>
-<td>an ACP harness: <code>pi</code> or <code>goose</code>, or a <code>[harnesses.&lt;name&gt;]</code> table</td>
+<td>an ACP harness: <code>goose</code>, or a <code>[harnesses.&lt;name&gt;]</code> table</td>
 </tr>
 <tr>
 <td><code>provider = &quot;openai&quot;</code></td>
@@ -21030,7 +21030,7 @@ TMPDIR = { on_full = &#34;fail&#34; }           # on_full needs max_size</code><
 <p>An llm row that sets <code>command</code> runs that harness, and its <code>provider</code> is only a label (<a href="#format-lrp-0016-agents">LRP-0016</a>). Such a row is not deprecated by this LRP, whatever the label says.</p>
 <h4 id="format-what-stays-lrp-0035">What stays (LRP-0035)</h4>
 <ul>
-<li>The ACP harnesses <code>claude</code>, <code>codex</code>, <code>grok</code>, <code>pi</code> and <code>goose</code>, and <code>provider</code> set to one of them.</li>
+<li>The ACP harnesses <code>claude</code>, <code>codex</code>, <code>grok</code> and <code>goose</code>, and <code>provider</code> set to one of them.</li>
 <li><code>[harnesses.&lt;name&gt;]</code>, and <code>provider</code> set to a name it adds.</li>
 <li><code>command</code> on an llm row, and on an inline agent.</li>
 <li>The <code>api</code> step kind. It calls an HTTP API a step names, and is no LLM provider.</li>
@@ -21046,15 +21046,15 @@ TMPDIR = { on_full = &#34;fail&#34; }           # on_full needs max_size</code><
 <li><code>&lt;version&gt;</code> is the spec version that implemented this LRP.</li>
 <li><code>&lt;what&gt;</code> is the replacement of the table above.</li>
 </ul>
-<p>A provider's warning names the provider, and points to an ACP harness, <code>pi</code> or <code>goose</code>, or a <code>[harnesses]</code> table:</p>
-<figure class="code" aria-label="text code"><pre><code class="language-text">warning: agents.local.llm[0].provider &#34;ollama&#34; is deprecated since 0.10.0 (LRP-0035); use an ACP harness: pi or goose, or a [harnesses.&lt;name&gt;] table</code></pre></figure>
+<p>A provider's warning names the provider, and points to an ACP harness, <code>goose</code>, or a <code>[harnesses]</code> table:</p>
+<figure class="code" aria-label="text code"><pre><code class="language-text">warning: agents.local.llm[0].provider &#34;ollama&#34; is deprecated since 0.10.0 (LRP-0035); use an ACP harness: goose, or a [harnesses.&lt;name&gt;] table</code></pre></figure>
 <p><code>endpoint</code> and <code>auth_env</code> each get a line of their own, which says an ACP harness takes none. A <code>model</code> that is a <code>.gguf</code> path on a <code>goinfer</code> row gets one too; a <code>model</code> on any other row gets none.</p>
 <ul>
 <li>It shows wherever the warning of LRP-0030 does: the checks that say whether a file loads, the check of a project's looprails and the one of a single file, and when a run starts. A warning for a file a <code>looprail</code> step runs names that file.</li>
 <li>A run that starts shows the warnings and goes on: it is never refused or delayed because of them.</li>
 <li>A warning never fails a file and cannot be silenced. No field or setting turns it off; moving the row to an ACP harness is what removes it.</li>
 </ul>
-<p>The field tables of the generated pages mark each <strong>Deprecated</strong>, removed in the next major, as <a href="#format-versions">Versions</a> already sets out. The pages of providers and agents, and the setup page, say the providers are deprecated and point at <code>pi</code>, <code>goose</code> and <code>[harnesses]</code>. They keep saying what each does.</p>
+<p>The field tables of the generated pages mark each <strong>Deprecated</strong>, removed in the next major, as <a href="#format-versions">Versions</a> already sets out. The pages of providers and agents, and the setup page, say the providers are deprecated and point at <code>goose</code> and <code>[harnesses]</code>. They keep saying what each does.</p>
 <p>No field's version changes: they entered the format in 0.1.0. This LRP removes nothing. Removing the providers, <code>endpoint</code>, <code>auth_env</code> and the <code>.gguf</code> meaning of <code>model</code> is the next LRP, a <code>breaking</code> one, tracked in #486.</p>
 <h4 id="format-version-lrp-0035">Version (LRP-0035)</h4>
 <p>Nothing is added. No field, kind or load rule changes, and a file declares no new version to keep loading. The type is <code>change</code>, since it deprecates a part the format already has and keeps it working, so under <a href="#format-lrp-0033-version-bump-by-type">LRP-0033</a> it bumps the MINOR.</p>
@@ -21075,15 +21075,15 @@ description = &#34;Says hello.&#34;
 agent = { name = &#34;local&#34; }
 brief = &#34;briefs/hello.md&#34;</code></pre></figure>
 <p>The file loads and runs as before. Checking it warns:</p>
-<figure class="code" aria-label="text code"><pre><code class="language-text">warning: agents.local.llm[0].provider &#34;ollama&#34; is deprecated since 0.10.0 (LRP-0035); use an ACP harness: pi or goose, or a [harnesses.&lt;name&gt;] table
+<figure class="code" aria-label="text code"><pre><code class="language-text">warning: agents.local.llm[0].provider &#34;ollama&#34; is deprecated since 0.10.0 (LRP-0035); use an ACP harness: goose, or a [harnesses.&lt;name&gt;] table
 warning: agents.local.llm[0].endpoint is deprecated since 0.10.0 (LRP-0035); use an ACP harness, which takes no endpoint</code></pre></figure>
-<p>The same agent on <code>pi</code>, warning of nothing:</p>
+<p>The same agent on <code>goose</code>, warning of nothing:</p>
 <figure class="code" aria-label="TOML code"><pre><code class="language-toml">[agents.local]
 lifetime = &#34;step&#34;
 
 [[agents.local.llm]]
-provider = &#34;pi&#34;
-model = &#34;ollama/gemma4&#34;
+provider = &#34;goose&#34;
+model = &#34;gemma4&#34;
 
 [[step.hello]]
 kind = &#34;agent&#34;
