@@ -4,7 +4,8 @@
 // 50000 records, which a nested run's changes fill: the history says how
 // many older changes it does not show in place of the default, shows
 // unknown up to each entry's first set it read and the exact values from
-// there, and the step line of merged skips what it does not know. A change
+// there, and the step line of merged skips what it does not know. An entry
+// the view does not count is cut off too, by a count it cannot say. A change
 // that comes while the history is open reads only the records newer than
 // those it holds, with after, never all of them again.
 // json is a value of the run's state as these checks read it, which
@@ -60,6 +61,10 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(t.truncated && t.missing === 1, 'the history of open_tickets lacks ' + t.missing);
  check(t.changes.map(c => c.op + ':' + (c.knew ? json(c.before).length : '?') + '>' + (c.known ? json(c.after).length : '?')).join() === 'append:?>?,set:?>2,append:2>3', 'open_tickets went ' + t.changes.map(c => c.op + ':' + JSON.stringify(c.after)).join());
  check(searches.length === first + 1 && searches[first].get('after') === records[records.length - 1].id, 'the second history read ' + (searches.length - first) + ' pages, not one after the newest');
+ // An entry the view does not count may lack changes the read cut off, so
+ // its history is truncated too, by an unknown count, never complete.
+ const b = await S.history('', 'blocked');
+ check(b.truncated && b.missing === null && b.start === null, 'the history of blocked says ' + JSON.stringify({ truncated: b.truncated, missing: b.missing, start: b.start }));
 
  // The State view says so, in place of the default.
  location.hash = '#overview~state';
@@ -81,6 +86,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(rows.length === 4 && rows[0].textContent === '1 older change not shown', 'the History of open_tickets starts with ' + rows[0].textContent);
  check(rows[1].cells[3].textContent === 'unknown → unknown+ 415 · Ticket 415' && rows[2].cells[3].textContent === 'unknown → 2 items' && /^2 items → 3 items\+ 412/.test(rows[3].cells[3].textContent),
   'open_tickets changed ' + rows.slice(1).map(r => r.cells[3].textContent).join(' | '));
+ rows = await story('blocked');
+ check(rows.length === 1 && rows[0].textContent === 'Older changes may not be shown', 'the History of blocked starts with ' + rows[0].textContent);
 
  // Each change that comes while the histories are open reads only what is
  // newer, with after.

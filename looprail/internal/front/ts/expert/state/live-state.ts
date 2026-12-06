@@ -88,7 +88,10 @@
 //                         stopped at PAGES and the run's view counts more
 //                         changes of the entry than were read, the
 //                         history is truncated, missing says how many
-//                         changes it lacks, and start is unknown: each
+//                         changes it lacks, and start is unknown. A first
+//                         read that stopped at PAGES is truncated too when
+//                         the view has no count of the entry's changes,
+//                         with missing null, as it may lack some. Each
 //                         change's before (knew) and after (known) are
 //                         unknown up to its first set, which carries the
 //                         whole value. It never throws.
@@ -260,14 +263,15 @@ namespace looprail.state {
   }
 
   // History is what history resolves to: truncated when it lacks the
-  // missing oldest changes of the entry, and then start is unknown.
+  // missing oldest changes of the entry, or may lack some it cannot count
+  // (missing null), and then start is unknown.
   export interface History {
     status: number;
     error: string;
     start: unknown;
     changes: Change[];
     truncated: boolean;
-    missing: number;
+    missing: number | null;
   }
 
   // Saw is what saw resolves to.
@@ -778,9 +782,13 @@ namespace looprail.state {
       const mine = c.records.filter((r) => r.kind === 'state' && !!r.data && (r.data as StateRecord).name === name && recordKey(r) === (key || ''));
       const v = view(key);
       const e = v && v.entries ? v.entries[name] : null;
-      const missing = c.cut && e ? Math.max(0, (e.changes || 0) - mine.length) : 0;
+      // A cut read with no count of the entry's changes may lack some, and
+      // how many is unknown (null).
+      const count = e && typeof e.changes === 'number' ? e.changes : null;
+      const missing = !c.cut ? 0 : count !== null ? Math.max(0, count - mine.length) : null;
+      const truncated = missing !== 0;
       // A truncated history knows no value until its first set.
-      let sure = !missing;
+      let sure = !truncated;
       let now = sure ? copy(start) : null;
       const changes = mine.map((r): Change => {
         const d = r.data as StateRecord;
@@ -793,7 +801,7 @@ namespace looprail.state {
         }
         return { id: r.id, at: r.at, step: r.step, loop: r.loop, item: given(r.item) ? r.item : null, op: d.op || '', value: d.value, before: was, after: now, knew: knew, known: sure };
       });
-      return { status: 200, error: '', start: missing ? null : start, changes: changes, truncated: !!missing, missing: missing };
+      return { status: 200, error: '', start: truncated ? null : start, changes: changes, truncated: truncated, missing: missing };
     });
   }
 
