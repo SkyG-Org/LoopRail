@@ -56,20 +56,9 @@ namespace looprail.migrate {
   let offered: Offer | null = null;
   let seq = 0;
 
-  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, words?: string | null): HTMLElementTagNameMap[K] {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (words !== undefined && words !== null) e.textContent = words;
-    return e;
-  }
-
-  function button(words: string, cls: string, what: string, value?: string): HTMLButtonElement {
-    const b = el('button', cls, words);
-    b.type = 'button';
-    if (what) b.dataset.lrm = what;
-    if (value !== undefined) b.dataset.value = value;
-    return b;
-  }
+  const req = looprail.requests;
+  const el = req.el;
+  const button = req.buttons('lrm');
 
   function capital(s: string): string {
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
@@ -369,15 +358,14 @@ namespace looprail.migrate {
     focusFirst(p);
     const post: { migrate: MigratePost } = { migrate: { update } };
     void p.live.answer(id, post).then((res) => {
-      if ((res.status >= 200 && res.status < 300) || seen !== id) return;
+      if (req.taken(res) || seen !== id) return;
       chose = null;
       busy = false;
       // seen is still id, so r is the offer it names, maybe taken again.
       const again = r || o;
       fill(p, again);
       fillCard(p, again);
-      const b = res.body || {};
-      say(p, b.error || 'The run refused the answer (' + res.status + ').');
+      say(p, req.refusal(res));
       const back = p.dialog.querySelector<HTMLElement>('[data-lrm="' + from + '"]');
       if (p.dialog.open && back) back.focus({ preventScroll: true });
     });

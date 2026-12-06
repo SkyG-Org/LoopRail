@@ -84,24 +84,11 @@ namespace looprail.failure {
   const had: Record<string, boolean> = {};
   let sig = { head: '', ev: '', foot: '' };
 
-  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, words?: string | null): HTMLElementTagNameMap[K] {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (words !== undefined && words !== null) e.textContent = words;
-    return e;
-  }
+  const req = looprail.requests;
+  const el = req.el;
+  const nameOf = req.nameOf;
+  const button = req.buttons('lrf');
 
-  function button(words: string, cls: string, what?: string, value?: string): HTMLButtonElement {
-    const b = el('button', cls, words);
-    b.type = 'button';
-    if (what) b.dataset.lrf = what;
-    if (value !== undefined) b.dataset.value = value;
-    return b;
-  }
-
-  function nameOf(r: LooprailRequestView): string {
-    return (r.step || '') + (r.item !== undefined && r.item !== null ? '[' + r.item + ']' : '');
-  }
   export function isFailure(r: LooprailRequestView): boolean {
     return r.kind === 'question' && !r.about && !!r.failure;
   }
@@ -188,10 +175,12 @@ namespace looprail.failure {
     if (v && v.started && v.finished) sub.push('ran ' + looprail.format.elapsed(v.started, v.finished));
     sub.push(r.elsewhere ? 'answered where the run was started' : 'the run waits for your answer');
     tt.append(title, el('p', 'lrq-sub', sub.join(' · ')));
-    const shut = button('', 'lrq-x', 'dismiss');
-    shut.title = r.elsewhere ? 'Close' : 'Close without answering: the run keeps waiting, and the failure stays in the bar';
-    shut.append(el('span', 'lrq-xt', r.elsewhere ? 'Close' : 'Answer later'));
-    shut.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg>');
+    const shut = req.closer(
+      'lrq-x',
+      'lrf',
+      r.elsewhere ? 'Close' : 'Answer later',
+      r.elsewhere ? 'Close' : 'Close without answering: the run keeps waiting, and the failure stays in the bar',
+    );
     row.append(el('span', 'lrq-badge', 'Failed'), tt, shut);
     h.append(row);
   }
@@ -485,22 +474,20 @@ namespace looprail.failure {
     if (shown === r.id && parts) parts.modal.busy(true);
     paint();
     void live.answer(r.id, body).then((res) => {
-      if (res.status >= 200 && res.status < 300) {
+      if (req.taken(res)) {
         looprail.modal.toast('Sent: ' + what + '.');
         delete drafts[r.id];
         delete composer[r.id];
         delete fixes[r.id];
-        if (shown === r.id) looprail.requests.moveOn(r.id);
+        if (shown === r.id) req.moveOn(r.id);
         return;
       }
       sent.delete(r.id);
       tell();
       if (shown !== r.id) return;
       paint();
-      const b = res.body || {};
-      say(b.error || 'The run refused the answer (' + res.status + ').');
-      const a = document.activeElement;
-      if (!a || !parts || !parts.sheet.contains(a) || a.closest('.lrq-x')) focusFirst();
+      say(req.refusal(res));
+      if (parts) req.refocus(parts.sheet, first());
     });
   }
 

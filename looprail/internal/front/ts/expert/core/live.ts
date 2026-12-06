@@ -1384,10 +1384,10 @@ namespace looprail.live {
     );
   }
 
-  // post sends body to url as JSON and resolves to { status, body }. With
-  // signal aborted it resolves to status 0 with body.aborted set.
-  function post(url: string, body: object, what: string, signal?: AbortSignal): Promise<LooprailReply> {
-    const init: RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  // send fetches url with init and resolves to { status, body }. With
+  // signal aborted it resolves to status 0 with body.aborted set; when it
+  // reaches no server, its error starts with failed.
+  function send(url: string, init: RequestInit, failed: string, signal?: AbortSignal): Promise<LooprailReply> {
     if (signal) init.signal = signal;
     return Promise.resolve()
       .then(() => fetch(url, init))
@@ -1400,8 +1400,14 @@ namespace looprail.live {
           unserved();
           return { status: 0, body: { error: GONE, gone: true } };
         }
-        return { status: 0, body: { error: 'Could not post the ' + what + ': ' + String(e) } };
+        return { status: 0, body: { error: failed + ': ' + String(e) } };
       });
+  }
+
+  // post sends body to url as JSON, as send does.
+  function post(url: string, body: object, what: string, signal?: AbortSignal): Promise<LooprailReply> {
+    const init: RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    return send(url, init, 'Could not post the ' + what, signal);
   }
 
   export function answer(id: string, body: object): Promise<LooprailReply> {
@@ -1412,16 +1418,8 @@ namespace looprail.live {
   // the page's own origin may post.
   export function upload(id: string, file: File): Promise<LooprailReply> {
     const q = new URLSearchParams({ id, name: file.name || 'upload' });
-    return Promise.resolve()
-      .then(() => fetch('upload?' + q.toString(), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }))
-      .then(replied)
-      .catch((e: unknown) => {
-        if (store.over) {
-          unserved();
-          return { status: 0, body: { error: GONE, gone: true } };
-        }
-        return { status: 0, body: { error: 'Could not send ' + (file.name || 'the file') + ': ' + String(e) } };
-      });
+    const init: RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file };
+    return send('upload?' + q.toString(), init, 'Could not send ' + (file.name || 'the file'));
   }
 
   export function control(action: string): Promise<LooprailReply> {

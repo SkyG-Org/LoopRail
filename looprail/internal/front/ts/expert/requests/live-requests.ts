@@ -43,9 +43,11 @@
 // puts it in the queue to wait as its row: it never replaces the modal
 // that is open. A request marked elsewhere, as status --web shows one,
 // never opens by itself: its row's Show opens it read-only. Every answer
-// goes through looprail.live.answer, and clicks bind by delegation on
-// document. It is looprail.requests, which live-ask.js and live-failure.js
-// call at ready time or later:
+// goes through looprail.requests.send, of live-answer.js, which shares the
+// helpers, the close button and the posting with the other request
+// scripts, and clicks bind by delegation on document. It is the rest of
+// looprail.requests, which live-ask.js and live-failure.js call at ready
+// time or later:
 //
 //   head(r, title, sub)  The head of the request modal for r: the title,
 //                        whose id names the dialog, what it asks, and the
@@ -99,18 +101,12 @@ namespace looprail.requests {
 
   // Asked is the request c the three scripts share: what this script gives
   // every drawer, as the header says, and what each drawer keeps on it.
-  export interface Asked {
-    r: LooprailRequestView;
+  export interface Asked extends Answering {
     view?: View;
     busy: boolean;
-    posting?: boolean;
-    modal: LooprailModalPart | null;
     row: HTMLButtonElement;
     drawer: Drawer;
-    alive(): boolean;
-    shows(): boolean;
     busyChanged(): void;
-    sent(what: string): void;
     close(): void;
     // msg is the foot's message, of this script's parts or live-ask.js's.
     msg?: HTMLElement | null;
@@ -160,24 +156,7 @@ namespace looprail.requests {
   const TITLED = /^\(\d+\) failed · /;
   const WHERE = 'Answer it where the run was started: this page only follows the run.';
 
-  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, words?: string | null): HTMLElementTagNameMap[K] {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (words !== undefined && words !== null) e.textContent = words;
-    return e;
-  }
-
-  function button(words: string, cls: string, how: string, value?: string | boolean): HTMLButtonElement {
-    const b = el('button', 'btn' + (cls ? ' ' + cls : ''), words);
-    b.type = 'button';
-    if (how) b.dataset.lrq = how;
-    if (value !== undefined) b.dataset.value = String(value);
-    return b;
-  }
-
-  function nameOf(r: LooprailRequestView): string {
-    return (r.step || '') + (r.item !== undefined && r.item !== null ? '[' + r.item + ']' : '');
-  }
+  const button = buttons('lrq', 'btn');
 
   // A failure is a question that carries its failure, as the TUI has it;
   // its choices and the wording of ask never decide it. A question about no
@@ -354,12 +333,7 @@ namespace looprail.requests {
     h.append(...title);
     p.append(...sub);
     tt.append(h, p);
-    const x = button('', 'lrq-x lrc-x', 'dismiss');
-    x.title = ro ? 'Close' : 'Close without answering: the run keeps waiting for you';
-    x.setAttribute('aria-label', ro ? 'Close' : 'Close without answering');
-    x.append(el('span', 'lrq-xt', ro ? 'Close' : 'Later'));
-    x.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg>');
-    row.append(tt, x);
+    row.append(tt, later('lrq', ro));
     return row;
   }
 
@@ -493,38 +467,18 @@ namespace looprail.requests {
     kept[c.r.id] = words;
   }
 
-  function setBusy(c: Asked, on: boolean): void {
-    c.busy = on;
-    if (c.shows() && modal) modal.busy(on);
-    drawReq(c);
-  }
-
   // post sends an answer to a request this script draws, what as the toast
-  // says it. The modal is busy until the run takes it; a refusal gives the
-  // buttons back and shows its error, which stays for the request.
+  // says it, through send. A refusal's error stays for the request.
   function post(c: Asked, body: Answer, what: string): void {
-    if (c.busy || !answerable(c.r)) return;
-    setBusy(c, true);
-    c.posting = true;
-    say(c, '');
-    void live.answer(c.r.id, body).then((res) => {
-      if (res.status >= 200 && res.status < 300) {
+    if (!answerable(c.r)) return;
+    send(c, body, what, {
+      start: () => say(c, ''),
+      done: () => {
         delete drafts[c.r.id];
         delete kept[c.r.id];
-        c.sent(what);
-        return;
-      }
-      c.posting = false;
-      if (!c.alive()) return;
-      setBusy(c, false);
-      const b = res.body || {};
-      say(c, b.error || 'The run refused the answer (' + res.status + ').');
-      if (!c.shows() || !modal) return;
-      const a = document.activeElement;
-      if (!a || !modal.sheet.contains(a) || a.closest('.lrc-x')) {
-        const f = first(c);
-        if (f) f.focus({ preventScroll: true });
-      }
+      },
+      refused: (_b, words) => say(c, words),
+      first: () => first(c),
     });
   }
 

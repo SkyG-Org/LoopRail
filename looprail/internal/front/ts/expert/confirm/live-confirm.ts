@@ -25,7 +25,7 @@
 // elsewhere, as status --web shows one, is drawn read-only, with no button
 // that answers it. What was typed and the errors kept for a request also
 // outlive a redraw of its parts, by request id, while the page is open.
-// Every answer goes through looprail.live.answer, and clicks bind by
+// Every answer goes through looprail.requests.send, and clicks bind by
 // delegation on document. live-requests.js gives each request c:
 //
 //   c.r            The request.
@@ -57,17 +57,9 @@
 namespace looprail.confirm {
   // Asked is the request c live-requests.js gives, with what this script
   // keeps on it: view, the parts it draws, and cf, what they hold.
-  export interface Asked {
-    r: LooprailRequestView;
+  export interface Asked extends looprail.requests.Answering {
     view?: { head: HTMLElement; body: HTMLElement; foot: HTMLElement };
     cf?: Form;
-    busy?: boolean;
-    posting?: boolean;
-    modal: LooprailModalPart | null;
-    alive(): boolean;
-    shows(): boolean;
-    busyChanged?: () => void;
-    sent(what: string): void;
     close(): void;
   }
 
@@ -156,20 +148,9 @@ namespace looprail.confirm {
     { key: 'limits', title: 'Limits' },
   ];
 
-  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, words?: string | null): HTMLElementTagNameMap[K] {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (words !== undefined && words !== null) e.textContent = words;
-    return e;
-  }
-
-  function button(words: string, cls: string, how: string, value?: string): HTMLButtonElement {
-    const b = el('button', 'btn' + (cls ? ' ' + cls : ''), words);
-    b.type = 'button';
-    if (how) b.dataset.lrc = how;
-    if (value !== undefined) b.dataset.value = String(value);
-    return b;
-  }
+  const req = looprail.requests;
+  const el = req.el;
+  const button = req.buttons('lrc', 'btn');
 
   function keptOf(id: string): Kept {
     if (!kept[id]) kept[id] = { values: {}, errors: null };
@@ -553,12 +534,7 @@ namespace looprail.confirm {
     else if (r.kind === 'inputs') sub.append('An input is missing or not valid. Give it to start the run, or cancel it.');
     else sub.append('Nothing runs until you start. Start takes what is shown; Change opens a section to edit it.');
     tt.append(title, sub);
-    const shut = button('', 'lrq-x lrc-x', 'dismiss');
-    shut.title = s.answers ? 'Close without answering: the run keeps waiting for you' : 'Close';
-    shut.setAttribute('aria-label', s.answers ? 'Close without answering' : 'Close');
-    shut.append(el('span', 'lrq-xt', s.answers ? 'Later' : 'Close'));
-    shut.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg>');
-    row.append(tt, shut);
+    row.append(tt, req.later('lrc', !s.answers));
     h.append(row);
   }
 
@@ -800,39 +776,24 @@ namespace looprail.confirm {
     return list.length === 0;
   }
 
-  function busy(c: Asked, on: boolean): void {
-    c.busy = on;
-    if (c.shows() && c.modal) c.modal.busy(on);
-    if (c.busyChanged) c.busyChanged();
-  }
-
-  // send posts the answer, what as the toast says it. The modal is busy
-  // until the run takes it, and then closes; Start and Cancel stay disabled
-  // until the request closes. A refusal gives them back and shows its
-  // errors, which stay for the request.
+  // send posts the answer, what as the toast says it, through
+  // looprail.requests.send. Start and Cancel stay disabled until the
+  // request closes. A refusal's errors stay for the request.
   function send(c: Asked, body: Answer, what: string): void {
-    if (!live || c.busy || !c.cf?.answers) return;
-    busy(c, true);
-    c.posting = true;
+    if (!live || !c.cf?.answers) return;
     const s = form(c);
-    s.general = [];
-    keep(c, s);
-    say(c, '');
-    void live.answer(c.r.id, body).then((res) => {
-      if (res.status >= 200 && res.status < 300) {
-        delete kept[c.r.id];
-        c.sent(what);
-        return;
-      }
-      c.posting = false;
-      if (!c.alive()) return;
-      busy(c, false);
-      const b = res.body || {};
-      if (Array.isArray(b.errors) && b.errors.length) errors(c, b.errors, c.shows());
-      else errors(c, errorList(s).concat([{ field: '', msg: b.error || 'The run refused the answer (' + res.status + ').' }]), false);
-      if (!c.shows() || !c.modal) return;
-      const a = document.activeElement;
-      if (!a || !c.modal.sheet.contains(a) || a.closest('.lrc-x')) first(c)?.focus({ preventScroll: true });
+    req.send(c, body, what, {
+      start: () => {
+        s.general = [];
+        keep(c, s);
+        say(c, '');
+      },
+      done: () => delete kept[c.r.id],
+      refused: (b, words) => {
+        if (Array.isArray(b.errors) && b.errors.length) errors(c, b.errors, c.shows());
+        else errors(c, errorList(s).concat([{ field: '', msg: words }]), false);
+      },
+      first: () => first(c),
     });
   }
 
