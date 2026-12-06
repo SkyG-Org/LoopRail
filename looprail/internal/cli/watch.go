@@ -268,6 +268,14 @@ func stepNotes(run *model.Run) map[string]string {
 	return notes
 }
 
+// operatorStatus is the operator's latest status update, nil for none.
+func operatorStatus(run *model.Run) *events.Operator {
+	if run.Operator == nil {
+		return nil
+	}
+	return run.Operator.Status
+}
+
 // keep adds the lines of records written since to the last watchRecords.
 func (w *watcher) keep(lines []string) {
 	w.recent = append(w.recent, lines...)
@@ -282,7 +290,7 @@ func (w *watcher) draw(run *model.Run) {
 	b.WriteString("\x1b[H\x1b[J")
 	b.WriteString(watchHeader(w.dir, run, now))
 	b.WriteString("\n\n")
-	b.WriteString(term.TableNotes(term.StepsOf(run), stepNotes(run), now))
+	b.WriteString(term.TableWith(term.StepsOf(run), now, term.TableOpts{Notes: stepNotes(run), Status: operatorStatus(run)}))
 	if op := run.Operator; op != nil && op.Note != "" {
 		fmt.Fprintf(&b, "  operator: %s\n", op.Note)
 	}
