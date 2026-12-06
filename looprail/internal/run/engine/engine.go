@@ -355,8 +355,10 @@ type Question struct {
 	// Failure is set when the question is about a failed step.
 	Failure *Failure
 	// About says what a question about no step is about, such as
-	// AboutOperatorQueue, and is empty for a step's question.
-	About string
+	// AboutOperatorQueue, and is empty for a step's question. Command is
+	// the command an AboutOperatorCommand question asks a person to run.
+	About   string
+	Command *CommandAsk
 
 	// Source is SourceAgent for a question a step's agent asks, and empty
 	// for a failure's, a human step's or the operator's.
@@ -459,6 +461,27 @@ const (
 	OperatorClose  = "close"
 )
 
+// AboutOperatorCommand is the About of the question a run's operator asks
+// when it asks a person to run a command, which it cannot run itself:
+// run it, CommandRun, run the answer's text in its place, CommandRunEdited,
+// or run nothing, CommandDecline.
+const AboutOperatorCommand = "operator_command"
+
+// The choices of the AboutOperatorCommand question.
+const (
+	CommandRun       = "run"
+	CommandRunEdited = "run_edited"
+	CommandDecline   = "decline"
+)
+
+// CommandAsk is the command an AboutOperatorCommand question asks a person
+// to run: its text, the folder it runs in, and why the operator asks.
+type CommandAsk struct {
+	Run string
+	Cwd string
+	Why string
+}
+
 // Failure is what a failed step left, for the person who decides what
 // happens next.
 type Failure struct {
@@ -484,6 +507,9 @@ type Failure struct {
 	// Operator is the operator's response once it investigated, nil before
 	// and with no operator.
 	Operator *OperatorResponse `json:"operator,omitempty"`
+	// FixFailed is the fix step that last failed for this failure, which
+	// the operator investigates the failure again with. It is nil before.
+	FixFailed *FailedFix `json:"-"`
 }
 
 // Answer is a person's answer: one of the question's choices, or text, or

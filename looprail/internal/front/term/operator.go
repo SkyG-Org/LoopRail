@@ -52,14 +52,30 @@ func operatorLines(r *engine.OperatorResponse) []string {
 	}
 	if f := r.Fix; f != nil {
 		add(fmt.Sprintf("Fix step fix-%d (%s)", f.Number, f.Kind), f.Description)
-		for _, c := range f.Commands {
-			out = append(out, "    $ "+c)
-		}
-		if brief := strings.TrimRight(f.Brief, "\n"); brief != "" {
-			for _, l := range strings.Split(brief, "\n") {
-				out = append(out, "    "+l)
+		block := func(prefix, text string) {
+			for _, l := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+				out = append(out, prefix+l)
 			}
 		}
+		if f.Script {
+			out = append(out, "    one script, run as one command:")
+			block("    ", strings.Join(f.Commands, "\n"))
+		} else {
+			for _, c := range f.Commands {
+				out = append(out, "    $ "+c)
+			}
+		}
+		if brief := strings.TrimRight(f.Brief, "\n"); brief != "" {
+			block("    ", brief)
+		}
+		if len(f.Verify) > 0 {
+			out = append(out, "    then verifies, in the same step:")
+			for _, c := range f.Verify {
+				out = append(out, "    $ "+c)
+			}
+		}
+		add("To revert it", f.Reverts)
+		add("What it checked", strings.Join(f.Checked, "; "))
 	}
 	add("Access it did not have", strings.Join(r.MissingAccess(), "; "))
 	add("What would help", strings.Join(r.WouldHelp, "; "))

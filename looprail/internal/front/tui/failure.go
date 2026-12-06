@@ -843,8 +843,21 @@ func (p *failurePane) operator(st *State, r *runmodel.Request, width int) []stri
 			if len(fix.Commands) == 0 {
 				body = fix.Brief
 			}
-			for l := range strings.SplitSeq(body, "\n") {
+			if fix.Script {
+				out = append(out, faint.Render("One script, run as one command:"))
+			}
+			for l := range strings.SplitSeq(strings.TrimRight(body, "\n"), "\n") {
 				out = append(out, lipgloss.NewStyle().MaxWidth(width).Render("  "+l))
+			}
+			// The verify commands run after the others, in the same step.
+			for _, v := range fix.Verify {
+				out = append(out, lipgloss.NewStyle().MaxWidth(width).Render("  "+v+" "+faint.Render("(verify)")))
+			}
+			if fix.Reverts != "" {
+				add(faint.Render("To revert it: ") + fix.Reverts)
+			}
+			if len(fix.Checked) > 0 {
+				add(faint.Render("It checked first: ") + strings.Join(fix.Checked, "; "))
 			}
 		}
 		if checked := checkedText(o); checked != "" {

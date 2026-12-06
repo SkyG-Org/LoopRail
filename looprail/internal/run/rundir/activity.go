@@ -16,8 +16,9 @@ import (
 
 // Question is a question a run asked and nobody has answered yet: its id
 // in the run's log, the choices an answer may name, and the failure it asks
-// about, with the operator's response once it investigated. An agent's
-// question also holds its source, the shape of the answer it wants, the
+// about, with the operator's response once it investigated, or what a
+// question about no step, the operator's, is about. An agent's question
+// also holds its source, the shape of the answer it wants, the
 // files it shows and the operator's proposal.
 type Question struct {
 	ID          string              `json:"id"`
@@ -26,6 +27,7 @@ type Question struct {
 	Ask         string              `json:"ask"`
 	Choices     []string            `json:"choices,omitempty"`
 	Failure     *engine.Failure     `json:"failure,omitempty"`
+	About       string              `json:"about,omitempty"`
 	Source      string              `json:"source,omitempty"`
 	Kind        string              `json:"kind,omitempty"`
 	Options     []engine.Option     `json:"options,omitempty"`
@@ -143,7 +145,7 @@ func questionOf(dir string, r logs.Record, d logs.QuestionData) Question {
 
 // QuestionOf is the question q, with no id.
 func QuestionOf(q engine.Question) Question {
-	return Question{Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure,
+	return Question{Step: q.Step, Item: q.Item, Ask: q.Ask, Choices: q.Choices, Failure: q.Failure, About: q.About,
 		Source: q.Source, Kind: q.Kind, Options: q.Options, Schema: q.Schema, Default: q.Default,
 		Attachments: q.Attachments, Proposal: q.Proposal}
 }

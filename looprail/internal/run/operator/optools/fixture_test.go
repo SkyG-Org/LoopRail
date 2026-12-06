@@ -31,8 +31,8 @@ import (
 type fixture struct {
 	project string
 	runDir  string
-	// outside is a file next to the working folder, which no repo tool may
-	// read.
+	// outside is a file next to the working folder, which the fs tools
+	// read as any other file.
 	outside string
 }
 
@@ -252,7 +252,7 @@ func newLargeFixture(t *testing.T) fixture {
 	t.Helper()
 	f := newFixture(t)
 
-	// A 2 MB file, committed and then changed, for repo.read and a large
+	// A 2 MB file, committed and then changed, for fs.read and a large
 	// diff.
 	var file strings.Builder
 	for i := range 500 {

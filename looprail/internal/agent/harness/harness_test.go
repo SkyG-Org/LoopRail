@@ -466,7 +466,7 @@ func TestGateMay(t *testing.T) {
 	for k, want := range map[*acp.ToolKind]bool{
 		kind(acp.ToolKindRead): true, kind(acp.ToolKindSearch): true, kind(acp.ToolKindFetch): true,
 		kind(acp.ToolKindExecute): false, kind(acp.ToolKindEdit): false, kind(acp.ToolKindDelete): false, kind(acp.ToolKindMove): false,
-		kind(acp.ToolKindOther): false, kind(acp.ToolKindThink): false, kind(acp.ToolKindSwitchMode): false, kind(""): false, nil: false,
+		kind(acp.ToolKindOther): false, kind(acp.ToolKindSwitchMode): false, kind(""): false, nil: false,
 	} {
 		if readOnlyKind(k) != want || (&client{}).gateMay(k, "Use "+kindName(k), nil) != want {
 			t.Errorf("kind %s: want %v", kindName(k), want)
@@ -488,6 +488,7 @@ func TestGateMay(t *testing.T) {
 		{"gate", gate, kind(acp.ToolKindOther), "toolsearch", false},
 		{"gate", gate, kind(acp.ToolKindOther), "mcp__x__ToolSearch", false},
 		{"gate", gate, kind(acp.ToolKindOther), "Skill", false},
+		{"gate", gate, kind(acp.ToolKindThink), "Use think", true},
 		{"commands", commands, kind(acp.ToolKindExecute), "Bash", true},
 		{"commands", commands, kind(acp.ToolKindEdit), "Edit main.go", false},
 		{"commands", commands, kind(acp.ToolKindOther), "Use other", false},

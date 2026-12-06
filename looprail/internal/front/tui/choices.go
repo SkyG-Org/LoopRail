@@ -19,6 +19,8 @@ type choice struct {
 	text   bool
 	prompt string
 	star   bool
+	// fill is the text a text choice's line starts with.
+	fill string
 }
 
 // choiceList is the one widget of every answer that is not a form: a
@@ -140,6 +142,7 @@ func (l *choiceList) confirm() (listMove, tea.Cmd) {
 	if l.choices[l.at].text {
 		l.typing, l.said = true, ""
 		l.input.Reset()
+		l.input.SetValue(l.choices[l.at].fill)
 		return nothing, l.input.Focus()
 	}
 	return listMove{pick: l.at}, nil

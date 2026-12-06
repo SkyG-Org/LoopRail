@@ -15,11 +15,13 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
-// fakeOperator responds to each investigation with resp, once release is
-// closed when it is set. It keeps the questions it investigated, how many
-// investigations were cancelled first, and the events it records.
+// fakeOperator responds to the first investigation with resp, and to each
+// after it with again when that is set, once release is closed when it is
+// set. It keeps the questions it investigated, how many investigations
+// were cancelled first, and the events it records.
 type fakeOperator struct {
 	resp    *OperatorResponse
+	again   *OperatorResponse
 	release chan struct{}
 
 	mu        sync.Mutex
@@ -31,6 +33,10 @@ type fakeOperator struct {
 func (o *fakeOperator) Investigate(ctx context.Context, q Question) (*OperatorResponse, error) {
 	o.mu.Lock()
 	o.asked = append(o.asked, q)
+	resp := o.resp
+	if len(o.asked) > 1 && o.again != nil {
+		resp = o.again
+	}
 	o.mu.Unlock()
 	if o.release != nil {
 		select {
@@ -42,7 +48,7 @@ func (o *fakeOperator) Investigate(ctx context.Context, q Question) (*OperatorRe
 			return nil, ctx.Err()
 		}
 	}
-	return o.resp, nil
+	return resp, nil
 }
 
 func (o *fakeOperator) Record(ev OperatorEvent) {
@@ -133,7 +139,8 @@ func exit(t *testing.T, done chan int) int {
 func shellFix() *OperatorResponse {
 	return &OperatorResponse{Verdict: VerdictAnswer, WhatHappened: "the fixture was never copied", LikelyCause: "a setup step", Confidence: "high",
 		Recommended: &Recommendation{Choice: ActionFix, Text: "copy it"},
-		Fix:         &FixProposal{Number: 1, Kind: spec.KindShell, Description: "Copies the fixture.", Commands: []string{"cp testdata/fixture.json .tmp/"}}}
+		Fix: &FixProposal{Number: 1, Kind: spec.KindShell, Description: "Copies the fixture.", Commands: []string{"cp testdata/fixture.json .tmp/"},
+			Verify: []string{"test -f .tmp/fixture.json"}, Reverts: "rm .tmp/fixture.json"}}
 }
 
 func TestTheOperatorsResponseRevisesTheOpenQuestion(t *testing.T) {
@@ -286,7 +293,7 @@ func TestAFixRunsItsStepThenAsksAgainWithRetryRecommended(t *testing.T) {
 	if code := exit(t, done); code != 0 || h.fake.calls["ci"] != 2 || h.fake.calls["fix-1"] != 1 || h.fake.calls["after"] != 1 {
 		t.Fatalf("exit %d, calls %v", code, h.fake.calls)
 	}
-	if want := []string{"cp testdata/fixture.json .tmp/"}; !reflect.DeepEqual(fixTask.Step.Run, want) || fixTask.Step.Kind != spec.KindShell {
+	if want := []string{"cp testdata/fixture.json .tmp/", "test -f .tmp/fixture.json"}; !reflect.DeepEqual(fixTask.Step.Run, want) || fixTask.Step.Kind != spec.KindShell {
 		t.Errorf("fix-1 ran %+v", fixTask.Step)
 	}
 	if fixTask.Cwd != "sub" {
@@ -316,52 +323,100 @@ func TestAFixRunsItsStepThenAsksAgainWithRetryRecommended(t *testing.T) {
 	}
 }
 
+// A person's text replaces a shell fix's commands, one per line, or its
+// script as one command, and its verify commands still run after it.
 func TestAFixWithTextRunsTheEditedCommands(t *testing.T) {
-	op := &fakeOperator{resp: shellFix(), release: make(chan struct{})}
-	att := newRevising()
-	h, _ := operated(t, op, att)
-	var ran []string
-	h.fake.fn["fix-1"] = func(_ context.Context, task *Task, _ int) Result {
-		ran = task.Step.Run
-		return Result{}
-	}
-	done, _ := fixed(t, h, op, att, Answer{Action: ActionFix, Text: "mkdir -p .tmp\n\n  cp other.json .tmp/  \n"})
-	att.answers <- Answer{Action: ActionSkip}
-	if code := exit(t, done); code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-	if want := []string{"mkdir -p .tmp", "cp other.json .tmp/"}; !reflect.DeepEqual(ran, want) {
-		t.Errorf("fix-1 ran %q, want %q", ran, want)
-	}
-	if len(op.recorded) != 1 || !op.recorded[0].Edited || !strings.Contains(op.recorded[0].Text, "cp other.json") {
-		t.Errorf("recorded %+v", op.recorded)
+	for _, tc := range []struct {
+		name   string
+		script bool
+		want   []string
+	}{
+		{"commands", false, []string{"mkdir -p .tmp", "cp other.json .tmp/", "test -f .tmp/fixture.json"}},
+		{"script", true, []string{"mkdir -p .tmp\n\n  cp other.json .tmp/", "test -f .tmp/fixture.json"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := shellFix()
+			resp.Fix.Script = tc.script
+			op := &fakeOperator{resp: resp, release: make(chan struct{})}
+			att := newRevising()
+			h, _ := operated(t, op, att)
+			var ran []string
+			h.fake.fn["fix-1"] = func(_ context.Context, task *Task, _ int) Result {
+				ran = task.Step.Run
+				return Result{}
+			}
+			done, _ := fixed(t, h, op, att, Answer{Action: ActionFix, Text: "mkdir -p .tmp\n\n  cp other.json .tmp/  \n"})
+			att.answers <- Answer{Action: ActionSkip}
+			if code := exit(t, done); code != 0 {
+				t.Fatalf("exit %d", code)
+			}
+			if !reflect.DeepEqual(ran, tc.want) {
+				t.Errorf("fix-1 ran %q, want %q", ran, tc.want)
+			}
+			if len(op.recorded) != 1 || !op.recorded[0].Edited || !strings.Contains(op.recorded[0].Text, "cp other.json") {
+				t.Errorf("recorded %+v", op.recorded)
+			}
+		})
 	}
 }
 
-func TestAFailedFixReturnsTheQuestionWithItsErrorAndLog(t *testing.T) {
-	op := &fakeOperator{resp: shellFix(), release: make(chan struct{})}
+// A failed fix step returns the question with its error and log, and the
+// operator investigates the failure once more with that result: its second
+// fix step is offered, and once that fails too, no third is.
+func TestAFailedFixLeadsToOneMoreInvestigationAndFixStep(t *testing.T) {
+	second := shellFix()
+	second.Fix = &FixProposal{Number: 2, Kind: spec.KindShell, Description: "Makes the folder first.", Commands: []string{"mkdir -p .tmp", "cp testdata/fixture.json .tmp/"}}
+	third := shellFix()
+	third.Fix.Number = 3
+	op := &fakeOperator{resp: shellFix(), again: second, release: make(chan struct{})}
 	att := newRevising()
 	h, resolutions := operated(t, op, att)
-	h.fake.fn["fix-1"] = func(_ context.Context, task *Task, _ int) Result {
-		return Result{Err: &CommandError{Msg: "run[0] (cp) exited 1", Output: "no such file", Log: task.Log.Dir()}}
+	for _, name := range []string{"fix-1", "fix-2"} {
+		h.fake.fn[name] = func(_ context.Context, task *Task, _ int) Result {
+			return Result{Err: &CommandError{Msg: "run[0] (cp) exited 1", Output: "no such file", Log: task.Log.Dir()}}
+		}
 	}
 	done, q := fixed(t, h, op, att, Answer{Action: ActionFix})
-	if slices.Contains(q.Choices, ActionFix) || q.Failure.Operator.Recommended != nil {
-		t.Errorf("asked again with %v, %+v", q.Choices, q.Failure.Operator)
+	if slices.Contains(q.Choices, ActionFix) || q.Failure.Operator == nil || q.Failure.Operator.Fix != nil || q.Failure.Operator.Recommended != nil {
+		t.Errorf("asked again before the second response with %v, %+v", q.Choices, q.Failure.Operator)
 	}
 	log := filepath.Join(h.runDir, "logs", "0001", "fix-1~1")
 	if !strings.Contains(q.Failure.SessionError, "fix-1 failed: run[0] (cp) exited 1") || !strings.Contains(q.Failure.SessionError, log) {
 		t.Errorf("session error %q, want the fix's error and %s", q.Failure.SessionError, log)
 	}
+	rq := next(t, att.revised, "revision with the second fix step")
+	if !slices.Contains(rq.Choices, ActionFix) || rq.Failure.Operator.Fix == nil || rq.Failure.Operator.Fix.Number != 2 {
+		t.Errorf("the second response offers %v, %+v", rq.Choices, rq.Failure.Operator)
+	}
+	op.mu.Lock()
+	if len(op.asked) != 2 || op.asked[0].Failure.FixFailed != nil || op.asked[1].Step != "ci" ||
+		!reflect.DeepEqual(op.asked[1].Failure.FixFailed, &FailedFix{Number: 1, Step: "fix-1", Error: "run[0] (cp) exited 1", Log: log, Tried: 1}) {
+		t.Errorf("investigated %+v", op.asked)
+	}
+	op.again = third
+	op.mu.Unlock()
+
+	att.answers <- Answer{Action: ActionFix}
+	q = next(t, att.asked, "question after the second fix")
+	if slices.Contains(q.Choices, ActionFix) || !strings.Contains(q.Failure.SessionError, "fix-2 failed") {
+		t.Errorf("asked after the second fix with %v, %q", q.Choices, q.Failure.SessionError)
+	}
+	att.answers <- Answer{Action: ActionFix}
+	q = next(t, att.asked, "question after fix was refused")
+	if slices.Contains(q.Choices, ActionFix) {
+		t.Errorf("a third fix step is offered: %v", q.Choices)
+	}
 	att.answers <- Answer{Action: ActionSkip}
 	if code := exit(t, done); code != 0 {
 		t.Fatalf("exit %d: a failed fix step fails the run", code)
 	}
-	if s := h.state("fix-1"); s.Status != Failed {
-		t.Errorf("fix-1 %+v", s)
+	for _, name := range []string{"fix-1", "fix-2"} {
+		if s := h.state(name); s.Status != Failed {
+			t.Errorf("%s %+v", name, s)
+		}
 	}
-	if op.investigations() != 1 {
-		t.Errorf("investigated %d times: %+v", op.investigations(), op.asked)
+	if h.fake.calls["fix-3"] != 0 || op.investigations() != 2 || len(att.revised) != 0 {
+		t.Errorf("calls %v, %d investigations, %d revisions left", h.fake.calls, op.investigations(), len(att.revised))
 	}
 	if len(*resolutions) != 1 {
 		t.Fatalf("resolutions %+v", *resolutions)

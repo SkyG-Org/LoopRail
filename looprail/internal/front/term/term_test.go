@@ -62,3 +62,17 @@ func TestAResponseThatFoundNoAnswerSaysWhatItLookedAt(t *testing.T) {
 		t.Errorf("a stopped investigation shows as %q", got)
 	}
 }
+
+// A fix step shows whole: its script as one, the verify commands it runs
+// after it, how to revert it and what the operator checked.
+func TestAFixStepShowsItsScriptVerifyRevertAndChecks(t *testing.T) {
+	lines := operatorLines(&engine.OperatorResponse{Verdict: engine.VerdictAnswer, WhatHappened: "The cache is stale.",
+		Fix: &engine.FixProposal{Number: 2, Kind: "shell", Description: "Clear the cache.", Commands: []string{"set -e\nrm -rf .cache"}, Script: true,
+			Verify: []string{"test -d .cache"}, Reverts: "Nothing: it is rebuilt.", Checked: []string{".cache is untracked", "no step reads it"}}})
+	got := strings.Join(lines, "\n")
+	want := "  Fix step fix-2 (shell): Clear the cache.\n    one script, run as one command:\n    set -e\n    rm -rf .cache\n" +
+		"    then verifies, in the same step:\n    $ test -d .cache\n  To revert it: Nothing: it is rebuilt.\n  What it checked: .cache is untracked; no step reads it"
+	if !strings.Contains(got, want) {
+		t.Errorf("lines:\n%s\nwant:\n%s", got, want)
+	}
+}

@@ -274,8 +274,10 @@ func (f *requestForm) typing() bool { return f.at < len(f.fields) && !f.fields[f
 // continue or start over, a proceed's proceed or stop.
 func (p *requestsPane) list(r *runmodel.Request) *choiceList {
 	var choices []choice
-	switch r.Kind {
-	case runmodel.KindQuestion:
+	switch {
+	case isCommand(r):
+		choices = commandChoices(r)
+	case r.Kind == runmodel.KindQuestion:
 		for _, c := range r.Choices {
 			choices = append(choices, choice{label: c})
 		}
@@ -284,9 +286,9 @@ func (p *requestsPane) list(r *runmodel.Request) *choiceList {
 			typed = "Type another answer…"
 		}
 		choices = append(choices, choice{label: typed, text: true})
-	case runmodel.KindCheckpoint:
+	case r.Kind == runmodel.KindCheckpoint:
 		choices = []choice{{label: "Continue from the checkpoint"}, {label: "Start over"}}
-	case runmodel.KindProceed:
+	case r.Kind == runmodel.KindProceed:
 		choices = []choice{{label: "Proceed"}, {label: "Stop"}}
 	}
 	l := p.lists[r.ID]
@@ -296,6 +298,30 @@ func (p *requestsPane) list(r *runmodel.Request) *choiceList {
 	}
 	l.revise(choices)
 	return l
+}
+
+// isCommand says r is the operator's question of a command it asks a
+// person to run.
+func isCommand(r *runmodel.Request) bool {
+	return r.Kind == runmodel.KindQuestion && r.About == events.AboutOperatorCommand
+}
+
+// commandActions are the answers to a command's question, in the order of
+// commandChoices.
+var commandActions = []string{"run", "run_edited", "decline"}
+
+// commandChoices are the choices of r, a command's question: run it, edit
+// it on a line that starts with the command, or decline.
+func commandChoices(r *runmodel.Request) []choice {
+	command := ""
+	if r.Command != nil {
+		command = r.Command.Run
+	}
+	return []choice{
+		{label: "Run it"},
+		{label: "Run an edited command…", text: true, fill: command, prompt: "Edit the command, then Enter runs yours in its place."},
+		{label: "Decline"},
+	}
 }
 
 // isFailure says r is a failed step's question, the failure pane's.
@@ -368,6 +394,12 @@ func (p *requestsPane) boxKey(k tea.KeyMsg, st *State) (tea.Cmd, bool) {
 	}
 	switch r.Kind {
 	case runmodel.KindQuestion:
+		if isCommand(r) {
+			action, text := commandActions[move.pick], move.text
+			return p.send(st, r, func(m events.ReplyMeta) any {
+				return events.AnswerReply{ReplyMeta: m, Answer: r.ID, Action: action, Text: text}
+			}), false
+		}
 		if move.pick < len(r.Choices) {
 			action := r.Choices[move.pick]
 			return p.send(st, r, func(m events.ReplyMeta) any { return events.AnswerReply{ReplyMeta: m, Answer: r.ID, Action: action} }), false
@@ -640,6 +672,8 @@ func requestTitle(r *runmodel.Request) string {
 		return "Step " + requestStep(r) + " failed"
 	case r.About == events.AboutOperatorQueue:
 		return "The run ended: finish the operator's queued turns?"
+	case isCommand(r):
+		return "The operator asks you to run a command"
 	}
 	return "Step " + requestStep(r) + " asks"
 }

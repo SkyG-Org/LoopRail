@@ -83,7 +83,7 @@ func TestOperatorToolsServesTheOperatorsTools(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("git %v: tools %v\nwant %v", git, got, want)
 		}
-		if hasGit := slices.Contains(got, "repo_git_status"); hasGit != git {
+		if hasGit := slices.Contains(got, "git_status"); hasGit != git {
 			t.Errorf("git %v: the git tools are served: %v", git, hasGit)
 		}
 		sess.Close()

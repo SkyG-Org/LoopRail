@@ -19,6 +19,7 @@ const (
 	shapeConfirm  = "confirm"
 	shapeMigrate  = "migrate"
 	shapeContinue = "continue"
+	shapeCommand  = "command"
 )
 
 // Ask is the action area: the open request the page shows, and the pager
@@ -45,6 +46,9 @@ type Card struct {
 	Fields   []Field
 	Errors   []string
 	Proposal string
+	// TextLabel is the label over the free text, and TextValue the text it
+	// starts with.
+	TextLabel, TextValue string
 	// Node is the loop path of the step, which "See … on the Line" opens,
 	// and NodeName its name.
 	Node, NodeName string
@@ -214,12 +218,27 @@ func (b *builder) questionCard(c *Card, r *model.Request) {
 		b.agentCard(c, r)
 		return
 	}
+	if r.About == events.AboutOperatorCommand {
+		commandCard(c, r)
+		return
+	}
 	for i, ch := range r.Choices {
 		c.Buttons = append(c.Buttons, Button{Value: ch, Label: ch, Primary: i == 0 && ch != "stop", Danger: ch == "stop"})
 	}
 	if len(r.Choices) == 0 {
 		c.Text, c.Buttons = true, []Button{{Value: "send", Label: "Send", Primary: true}}
 	}
+}
+
+// commandCard is the form of a command the operator asks a person to run:
+// a box that holds the command, which Run edited sends.
+func commandCard(c *Card, r *model.Request) {
+	c.Shape, c.Where = shapeCommand, "The run's operator"
+	c.Text, c.TextLabel = true, "The command Run edited runs"
+	if r.Command != nil {
+		c.TextValue = r.Command.Run
+	}
+	c.Buttons = []Button{{Value: "run", Label: "Run it", Primary: true}, {Value: "run_edited", Label: "Run edited"}, {Value: "decline", Label: "Decline"}}
 }
 
 // agentCard is the form of an agent's question, in its kind's shape.

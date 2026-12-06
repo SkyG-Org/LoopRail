@@ -332,7 +332,7 @@ func TestEnterOnAPastQuestionShowsItsAnswerAndTranscript(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	s := opLive(t)
 	s.keys("j", "j", "j", "j", "enter")
-	s.waitScreen("the answer and transcript", "How the operator got there:", "repo_read login_test.go")
+	s.waitScreen("the answer and transcript", "How the operator got there:", "fs_read login_test.go")
 	shows := flat(s.leave().shows("operator"))
 	if !strings.Contains(shows, "The login test reads **testdata/login.json**, which only the fixture holds.") {
 		t.Errorf("the opened question shows:\n%s", shows)

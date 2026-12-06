@@ -195,6 +195,9 @@ type QuestionData struct {
 	Operator json.RawMessage `json:"operator,omitempty"`
 	// Revised marks a question that replaces the open one of the same id.
 	Revised bool `json:"revised,omitempty"`
+	// About says what a question about no step, the operator's, is about:
+	// operator_queue or operator_command.
+	About string `json:"about,omitempty"`
 
 	// Source is agent for a question a step's agent asked, and Kind,
 	// Options, Schema, Default and Attachments the shape of the answer it

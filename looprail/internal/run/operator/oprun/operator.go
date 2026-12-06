@@ -188,6 +188,12 @@ type Operator struct {
 	// started says one did start.
 	startFails int
 	started    bool
+	// results are the lines on the commands a person ran, or did not, for
+	// the operator's next turn. asks is what the questions of those
+	// commands wait under, which endAsks ends as the run ends.
+	results []string
+	asks    context.Context
+	endAsks context.CancelFunc
 }
 
 // New makes the operator of a live run and starts it: its first turn, in
@@ -205,6 +211,7 @@ func New(cfg Config) (*Operator, error) {
 		o.emit(engine.OperatorEvent{Kind: engine.OperatorTitle, Text: title})
 	}
 	o.ctx, o.cancel = context.WithCancel(context.Background())
+	o.asks, o.endAsks = context.WithCancel(o.ctx)
 	context.AfterFunc(o.ctx, func() {
 		o.mu.Lock()
 		defer o.mu.Unlock()
@@ -631,11 +638,13 @@ func (o *Operator) emit(ev engine.OperatorEvent) {
 // once they are written, or one note turn later, whichever comes first:
 // the notes beyond that one turn are dropped, and the final note's prompt
 // names their steps. A run killed or cancelled is asked nothing and gets no
-// final note.
+// final note. The questions of the commands the operator asked a person to
+// run close first.
 func (o *Operator) End(ctx context.Context, code int) {
 	if o.ctx == nil {
 		return
 	}
+	o.endAsks()
 	o.mu.Lock()
 	o.stopTimers()
 	notes := o.lanes[laneNotes]
@@ -859,10 +868,10 @@ func (o *Operator) awaitNotes(final *job) {
 }
 
 // Investigate runs one investigation of the failure q asks about, at most
-// one per failure of a step's loop or of a person's retry of it, and none
-// for a fix step's, and returns
-// the response built from what its tools journalled. It returns nothing
-// when it did not investigate or the operator failed.
+// one per failure of a step's loop or of a person's retry of it, and one
+// more once a fix step for it failed, and none for a fix step's own
+// failure, and returns the response built from what its tools journalled.
+// It returns nothing when it did not investigate or the operator failed.
 func (o *Operator) Investigate(ctx context.Context, q engine.Question) (*engine.OperatorResponse, error) {
 	if q.Failure == nil || isFixStep(q.Step) {
 		return nil, nil
@@ -870,6 +879,9 @@ func (o *Operator) Investigate(ctx context.Context, q engine.Question) (*engine.
 	o.mu.Lock()
 	unit := stepKey(q.Step, q.Item)
 	key := unit + "~" + strconv.Itoa(o.loops[unit]) + "~" + strconv.Itoa(o.retries[unit])
+	if ff := q.Failure.FixFailed; ff != nil {
+		key += "~fix" + strconv.Itoa(ff.Tried)
+	}
 	again := o.investigated[key]
 	o.investigated[key] = true
 	o.mu.Unlock()

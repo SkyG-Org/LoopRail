@@ -37,6 +37,21 @@ func claudeEnv(command, env []string) []string {
 	return append(slices.Clip(env), claudeToolIdle+"=0")
 }
 
+// claudeUnusable are the Claude Code tools that run commands or edit files,
+// which a read-only session with no Commands is refused every call of.
+var claudeUnusable = []string{"Bash", "BashOutput", "KillShell", "KillBash", "PowerShell", "Edit", "MultiEdit", "Write", "NotebookEdit"}
+
+// claudeSessionMeta is the _meta of session/new: for a claude-agent-acp
+// session that is ReadOnly with no Commands, the tools of claudeUnusable as
+// claudeCode.options.disallowedTools, so the model is not offered them, and
+// nil otherwise.
+func claudeSessionMeta(spec Spec) map[string]any {
+	if !spec.ReadOnly || spec.Commands || !IsClaude("", spec.Command) {
+		return nil
+	}
+	return map[string]any{"claudeCode": map[string]any{"options": map[string]any{"disallowedTools": slices.Clone(claudeUnusable)}}}
+}
+
 // ClaudeFamilies are the model families claude-agent-acp offers an alias for
 // whose version Claude Code reads from ANTHROPIC_DEFAULT_<FAMILY>_MODEL.
 var ClaudeFamilies = []string{"opus", "sonnet", "haiku"}

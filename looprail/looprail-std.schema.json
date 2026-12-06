@@ -1288,7 +1288,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued or queue_answer."
+          "description": "What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer or command."
         },
         "step": {
           "type": "string",
@@ -1762,7 +1762,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The actions an answer may name: a failure's, a human step's declared choices, or finish and close for operator_queue. Absent when the question offers none."
+          "description": "The actions an answer may name: a failure's, a human step's, finish and close for operator_queue, or run, run_edited and decline for operator_command. Absent when it offers none."
         },
         "failure": {
           "type": "object",
@@ -1851,11 +1851,33 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "The commands a shell fix step runs. Absent for an agent fix step."
+                      "description": "The commands a shell fix step runs, one after another, before verify; with script, one multi-line script. An answer fix with text replaces them. Absent for an agent fix step."
+                    },
+                    "script": {
+                      "type": "boolean",
+                      "description": "true when commands holds one multi-line script, run as one command, as the text of an answer fix that replaces it is. Absent otherwise."
+                    },
+                    "verify": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The commands that check a shell fix step worked, run after its commands in the same step, so a fix that did not work fails it. An answer fix with text keeps them. Absent when none."
                     },
                     "brief": {
                       "type": "string",
                       "description": "The brief an agent fix step runs. Absent for a shell fix step."
+                    },
+                    "reverts": {
+                      "type": "string",
+                      "description": "How to undo the fix step, in the operator's words. Absent when it gave none."
+                    },
+                    "checked": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What the operator checked before proposing the fix step, such as that a path exists. Absent when it gave none."
                     }
                   },
                   "description": "A fix step the operator proposes, which the choice fix runs as the step fix-<number> of this run only. Absent when it proposes none.",
@@ -1921,7 +1943,29 @@
         },
         "about": {
           "type": "string",
-          "description": "What a question about no step is about: operator_queue when the run ended with its operator's turns queued, asking whether to finish them (finish) or close the run (close). Absent for a step's."
+          "description": "What a question about no step is about: operator_queue, whether to finish the operator's queued turns as the run ended (finish or close); operator_command, a command it asks you to run. Else absent."
+        },
+        "command": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string",
+              "description": "The command, in full, as sh -c runs it."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "The absolute folder it runs in."
+            },
+            "why": {
+              "type": "string",
+              "description": "Why the operator asks."
+            }
+          },
+          "description": "The command an operator_command question asks a person to run: run runs it, run_edited the answer's text in its place, decline nothing. The run never waits for it. Absent otherwise.",
+          "required": [
+            "run",
+            "cwd"
+          ]
         },
         "source": {
           "type": "string",

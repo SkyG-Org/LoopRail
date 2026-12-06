@@ -18,7 +18,9 @@
 // question a step's agent asks, and this script the rest: a step's question
 // (the ask, a text box, a button per choice or Send the answer, focus on
 // the box, Ctrl or Cmd with Enter sends), the operator queue at the end of
-// a run (Finish the turns, with focus, or Close the run), a checkpoint
+// a run (Finish the turns, with focus, or Close the run), a command the
+// operator asks a person to run (the command in full, a box that holds it
+// to edit, Run it, Run edited, which sends the box, and Decline), a checkpoint
 // (Continue, with focus, or Start over), a mismatch (Proceed, or Stop, with
 // focus), and any request marked elsewhere, read-only, with no button.
 //
@@ -185,6 +187,9 @@ namespace looprail.requests {
   function isOperatorQueue(r: LooprailRequestView): boolean {
     return r.kind === 'question' && r.about === 'operator_queue';
   }
+  function isOperatorCommand(r: LooprailRequestView): boolean {
+    return r.kind === 'question' && r.about === 'operator_command';
+  }
   // The offer to update the files is live-migrate.js's to draw.
   function isMigrate(r: LooprailRequestView): boolean {
     return r.kind === 'migrate';
@@ -302,6 +307,7 @@ namespace looprail.requests {
   function asking(r: LooprailRequestView): { who: Part[]; ask: string | undefined } {
     const ro = !answerable(r);
     if (isOperatorQueue(r)) return { who: ['The operator asks'], ask: r.ask };
+    if (isOperatorCommand(r)) return { who: ['The operator asks you to run'], ask: r.command ? r.command.run : r.ask };
     if (r.kind === 'question') return { who: [el('code', 'lrq-rowstep', nameOf(r)), ' asks'], ask: r.prompt || r.ask };
     if (r.kind === 'confirm') return { who: [ro ? 'The run waits to be started' : 'The run waits for you to start it'], ask: r.confirm?.file };
     if (r.kind === 'inputs') return { who: ['The run needs its inputs'], ask: (r.fields || []).map((f) => f.name).join(', ') };
@@ -320,7 +326,7 @@ namespace looprail.requests {
     const key = JSON.stringify([r.id, r.kind, r.about || '', nameOf(r), line, c.busy, ro, w.who.map((n) => (typeof n === 'string' ? n : n.textContent))]);
     if (row.dataset.sig === key) return;
     row.dataset.sig = key;
-    row.dataset.kind = isOperatorQueue(r) ? 'operator' : r.kind;
+    row.dataset.kind = isOperatorQueue(r) || isOperatorCommand(r) ? 'operator' : r.kind;
     if (r.source) row.dataset.source = r.source;
     else delete row.dataset.source;
     row.classList.toggle('is-sending', c.busy);
@@ -368,7 +374,7 @@ namespace looprail.requests {
 
   // sigOf is what the parts of a request this script draws show.
   function sigOf(r: LooprailRequestView): string {
-    return JSON.stringify([r.kind, r.about, nameOf(r), r.ask, r.prompt, r.choices, r.dir, r.saved, r.finished, r.why, !!r.elsewhere]);
+    return JSON.stringify([r.kind, r.about, r.command, nameOf(r), r.ask, r.prompt, r.choices, r.dir, r.saved, r.finished, r.why, !!r.elsewhere]);
   }
 
   // fill draws the parts of a request this script answers, in c.view: a
@@ -397,6 +403,18 @@ namespace looprail.requests {
         if (i === 0) c.lead = b;
         acts.append(b);
       });
+    } else if (isOperatorCommand(r)) {
+      const cmd = r.command;
+      title = ['The operator asks you to run a command'];
+      sub = ['It cannot run commands itself. Nothing runs unless you choose to.'];
+      v.body.append(el('pre', 'lrq-ask', cmd ? cmd.run : r.ask || ''));
+      if (cmd) v.body.append(el('p', 'lrq-text', 'In ' + cmd.cwd + '.' + (cmd.why ? ' Why: ' + cmd.why : '')));
+      if (!ro) {
+        c.box = textBox('The command Run edited runs', v.body);
+        c.box.value = drafts[r.id] ?? (cmd ? cmd.run : '');
+        c.lead = button('Run it', 'primary', 'action', 'run');
+        acts.append(c.lead, button('Run edited', '', 'action', 'run_edited'), button('Decline', '', 'action', 'decline'));
+      }
     } else if (r.kind === 'question') {
       title = [el('code', '', nameOf(r)), ' asks'];
       sub = ['The run waits for your answer.'];
@@ -740,7 +758,7 @@ namespace looprail.requests {
     else if (how === 'continue') post(c, { continue: v === 'true' }, b.textContent || '');
     else if (how === 'send') post(c, { text: c.box ? c.box.value : '' }, 'your answer');
     else if (how === 'action') {
-      const note = c.box ? c.box.value.trim() : '';
+      const note = c.box && (!isOperatorCommand(c.r) || v === 'run_edited') ? c.box.value.trim() : '';
       post(c, note ? { action: v ?? '', text: note } : { action: v ?? '' }, b.textContent || '');
     }
   }

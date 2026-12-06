@@ -11,7 +11,7 @@ An event: looprail writes it to stdout.
 - Only a run with an operator sends it, and the run never waits for it. When the operator failed, its failure question stands and is answered as before.
 - A note is on a step or on the run, and the whole note is in the run folder's operator/notes.md; title is for the run's title the operator set.
 - replaced is for a session it closed and starts anew, with why in text: its turn count, its context size or an error.
-- proposal is for a fix step or for an answer to a step agent's question, and fix for a fix step a person ran.
+- proposal is for a fix step or for an answer to a step agent's question, fix for a fix step a person ran, and command for a command it asked a person to run and then for what came of it.
 - queued is the question it asks once the run ended with turns still queued, whether to finish them; queue_answer is the answer it heard, with text finish or close and who gave it.
 - queue_answer's text reads as finish: a person answered, or close: no answer in 30s.
 
@@ -22,7 +22,7 @@ An event: looprail writes it to stdout.
 | `edited` | boolean | Set on a fix event when a person replaced the proposed command or brief with an answer's text. |
 | `event` | string | Always operator. |
 | `item` | integer | The for_each item it is about. Absent for any other step. |
-| `kind` | string | What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued or queue_answer. |
+| `kind` | string | What the operator did: started, replaced, note, title, investigation once one ended, script it ran, proposal, gave_up, reflect, failed, fix, queued, queue_answer or command. |
 | `seconds` | number | How long the turn took. Absent for an event that is not a turn's. |
 | `step` | string | The step it is about, named as in step events. Absent when it is about the run itself. |
 | `text` | string | The note for note, the title for title, why for failed, the question for queued, the answer and who gave it for queue_answer, else a line on what it did; at most 300 characters. Absent when none. |

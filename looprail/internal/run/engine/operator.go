@@ -14,6 +14,23 @@ import (
 // question offers it only once the operator's response holds a Fix.
 const ActionFix = "fix"
 
+// MaxFixSteps is how many fix steps one failure may run: the one the
+// operator's investigation proposed and, once that failed, the one its
+// second investigation, of the failure with that fix step's result,
+// proposed.
+const MaxFixSteps = 2
+
+// FailedFix is a fix step that failed, or could not start, for a failure:
+// its number and step, its error and log folder, and Tried, how many fix
+// steps the failure ran.
+type FailedFix struct {
+	Number int
+	Step   string
+	Error  string
+	Log    string
+	Tried  int
+}
+
 // The verdicts of an investigation: VerdictAnswer when the operator responded
 // with its sections, VerdictGiveUp when it found no answer, and
 // VerdictStopped when a person stopped it, neither of which counts as
@@ -110,13 +127,19 @@ type Recommendation struct {
 // FixProposal is a fix step the operator proposes, written to
 // operator/proposals/<Number>.toml: a shell step with Commands or an agent
 // step with Brief. Answering fix runs it as the step fix-<Number> of this run
-// only.
+// only. Script says Commands is one multi-line script, run as one command,
+// as a person's edit of it is. A shell step runs Verify after Commands, in
+// the same step. Reverts and Checked are only shown.
 type FixProposal struct {
 	Number      int      `json:"number"`
 	Kind        string   `json:"kind"`
 	Description string   `json:"description"`
 	Commands    []string `json:"commands,omitempty"`
+	Script      bool     `json:"script,omitempty"`
+	Verify      []string `json:"verify,omitempty"`
 	Brief       string   `json:"brief,omitempty"`
+	Reverts     string   `json:"reverts,omitempty"`
+	Checked     []string `json:"checked,omitempty"`
 }
 
 // AccessRequest is one thing the operator could not reach, and why it
@@ -133,8 +156,10 @@ type AccessRequest struct {
 // is a session of the operator it closed to start a new one, with why in
 // Text. OperatorQueued is the question the operator asks once its run
 // ended with turns queued, in Text, and OperatorQueueAnswer its answer,
-// finish or close, and who or what gave it, in Text.
+// finish or close, and who or what gave it, in Text. OperatorCommand is a
+// command the operator asked a person to run, and then what came of it.
 const (
+	OperatorCommand       = "command"
 	OperatorQueued        = "queued"
 	OperatorQueueAnswer   = "queue_answer"
 	OperatorStarted       = "started"

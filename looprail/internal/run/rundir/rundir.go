@@ -337,7 +337,7 @@ func (r *Record) writeQuestion(id string, q engine.Question, revised bool) {
 // questionData is the data of the question record of q under id, but its
 // failure. engineQuestion reads it back.
 func questionData(id string, q engine.Question) logs.QuestionData {
-	d := logs.QuestionData{ID: id, Choices: q.Choices, Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
+	d := logs.QuestionData{ID: id, Choices: q.Choices, About: q.About, Source: q.Source, Kind: q.Kind, Schema: q.Schema, Default: q.Default}
 	for _, o := range q.Options {
 		d.Options = append(d.Options, logs.QuestionOption(o))
 	}
@@ -354,7 +354,7 @@ func questionData(id string, q engine.Question) logs.QuestionData {
 // engineQuestion is the question the record r with its data d asked, but
 // its failure: questionData the other way.
 func engineQuestion(r logs.Record, d logs.QuestionData) engine.Question {
-	q := engine.Question{Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, Source: d.Source, Kind: d.Kind,
+	q := engine.Question{Step: r.Step, Item: r.Item, Ask: r.Text, Choices: d.Choices, About: d.About, Source: d.Source, Kind: d.Kind,
 		Schema: d.Schema, Default: d.Default}
 	for _, o := range d.Options {
 		q.Options = append(q.Options, engine.Option(o))

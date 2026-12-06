@@ -94,7 +94,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const response = {
   verdict: 'answer', what_happened: 'The tests read a fixture that is not there.', likely_cause: 'testdata/fixture.json was never copied\n\n' + MARKDOWN, confidence: 'high',
   recommended: { choice: 'retry', text: 'after the fix\n\n' + MARKDOWN, evidence: 'test.log line 12' }, access_missing: [], looked_at: [],
-  fix: { number: 1, kind: 'shell', description: 'copy the fixture', commands: ['cp testdata/fixture.json .tmp/'] }, would_help: ['the CI log']
+  fix: { number: 1, kind: 'shell', description: 'copy the fixture', commands: ['cp testdata/fixture.json .tmp/'], verify: ['test -f .tmp/fixture.json'], reverts: 'rm .tmp/fixture.json', checked: ['the fixture is in testdata'] }, would_help: ['the CI log']
  };
  await send(failure(response, all.concat('fix')));
  check(visible(col) && $('.op-mark', col).textContent === 'operator' && $('.lrq-diag', col).textContent === 'The tests read a fixture that is not there.', 'the response does not show: ' + col.textContent);
@@ -112,6 +112,8 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(/^★ ?operator recommends Retry review$/.test($('.lrq-row .lrq-chip').textContent), 'the chip says ' + $('.lrq-row .lrq-chip').textContent);
  const fix = () => /** @type {HTMLTextAreaElement} */ ($('#lrq-fix', col)), undo = () => $('[data-lrq-undo]', col);
  check(fix() && fix().value === 'cp testdata/fixture.json .tmp/' && !visible(undo()), 'the fix field holds ' + (fix() && fix().value));
+ check($('.lrq-fixbox', col).textContent.includes('Then it verifies, in the same step:test -f .tmp/fixture.json') && $('.lrq-fixbox', col).textContent.includes('To revert it:rm .tmp/fixture.json') &&
+  $('.lrq-fixbox', col).textContent.includes('What it checked before proposing it:the fixture is in testdata'), 'the fix box shows ' + $('.lrq-fixbox', col).textContent);
 
  // An edit to the fix survives another revision and can be undone, and
  // Run fix posts it.

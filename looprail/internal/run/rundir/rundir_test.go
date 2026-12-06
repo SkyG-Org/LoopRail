@@ -651,3 +651,60 @@ func TestWaitingSaysAStoppedInvestigationWasStopped(t *testing.T) {
 		t.Errorf("the stopped investigation shows as:\n%s", got)
 	}
 }
+
+// A fix step shows whole wherever looprail status shows it: its script as
+// one, the verify commands it runs after it, how to revert it and what the
+// operator checked.
+func TestWaitingShowsAllOfAFixStep(t *testing.T) {
+	var b bytes.Buffer
+	Waiting(&b, "run", []Question{{ID: "1-1", Step: "ci", Ask: "ci failed.", Choices: []string{"retry", "stop", "fix"}, Failure: &engine.Failure{Error: "exited 1",
+		Operator: &engine.OperatorResponse{Verdict: engine.VerdictAnswer, WhatHappened: "The cache is stale.",
+			Fix: &engine.FixProposal{Number: 2, Kind: "shell", Description: "Clear the cache.", Commands: []string{"set -e\nrm -rf .cache\nmkdir .cache"}, Script: true,
+				Verify: []string{"test -d .cache"}, Reverts: "Nothing to revert: the cache is rebuilt.", Checked: []string{".cache is not tracked"}}}}}})
+	want := "      fix (step fix-2, shell): Clear the cache.\n" +
+		"        one script, run as one command:\n          set -e\n          rm -rf .cache\n          mkdir .cache\n" +
+		"        then verifies, in the same step:\n        $ test -d .cache\n" +
+		"        to revert it: Nothing to revert: the cache is rebuilt.\n" +
+		"        what it checked:\n          - .cache is not tracked\n"
+	if got := b.String(); !strings.Contains(got, want) {
+		t.Errorf("no %q in:\n%s", want, got)
+	}
+}
+
+// The operator's operator_command question keeps what it is about in the
+// run's log, and looprail status shows the command in full with an answer
+// command for each choice, run_edited with the command it needs as text.
+func TestWaitingShowsTheOperatorsCommandAndHowToAnswerIt(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := Open(dir, State{Looprail: "w", Started: time.Now().UTC()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rec.Finish(0, EndPassed)
+	id := rec.Question(engine.Question{About: engine.AboutOperatorCommand, Ask: "The operator asks you to run a command, which it cannot run itself, in /w:\n\n```sh\ngo test ./...\n```\n\nWhy: to see the failure.",
+		Choices: []string{engine.CommandRun, engine.CommandRunEdited, engine.CommandDecline}, Command: &engine.CommandAsk{Run: "go test ./...", Cwd: "/w", Why: "to see the failure."}})
+	act, err := ReadActivity(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(act.Open) != 1 || act.Open[0].About != engine.AboutOperatorCommand {
+		t.Fatalf("open %+v", act.Open)
+	}
+	var b bytes.Buffer
+	Waiting(&b, "run", act.Open)
+	for _, want := range []string{
+		"  question " + id + ", from the run's operator\n",
+		"in /w:\n", "         go test ./...\n", "Why: to see the failure.\n",
+		"    choices: run, run_edited, decline\n",
+		"    run it as written: looprail answer run --id " + id + " run\n",
+		"    or run your own command in its place, given as the text: looprail answer run --id " + id + " run_edited --text '<your command>'\n",
+		"    or run nothing: looprail answer run --id " + id + " decline\n",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("no %q in:\n%s", want, b.String())
+		}
+	}
+	if strings.Contains(b.String(), "    answer: ") {
+		t.Errorf("the command's question has the generic answer hint:\n%s", b.String())
+	}
+}

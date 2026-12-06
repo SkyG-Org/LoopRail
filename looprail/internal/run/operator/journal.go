@@ -27,6 +27,9 @@ const (
 	EntryResponse      EntryKind = "response"
 	// EntryProposedAnswer ends a proposal turn with the answer it proposes.
 	EntryProposedAnswer EntryKind = "proposed_answer"
+	// EntryCommandRequest asks a person to run the command the tool call
+	// wrote to commands/<n>.json.
+	EntryCommandRequest EntryKind = "command_request"
 )
 
 // Title is the run's title the operator set, as title.txt holds it.
@@ -50,6 +53,11 @@ type Recommendation struct {
 
 // FixProposal points to the proposal a tool call wrote.
 type FixProposal struct {
+	N int `json:"n"`
+}
+
+// CommandRequest points to the command a tool call asked a person to run.
+type CommandRequest struct {
 	N int `json:"n"`
 }
 
@@ -106,6 +114,7 @@ type Entry struct {
 	LoopChange *LoopChange     `json:"loop_change,omitempty"`
 	Response   *Response       `json:"response,omitempty"`
 	Proposed   *ProposedAnswer `json:"proposed,omitempty"`
+	Command    *CommandRequest `json:"command,omitempty"`
 }
 
 func (e Entry) check() error {
@@ -121,6 +130,7 @@ func (e Entry) check() error {
 		EntryLoopChange:     e.LoopChange != nil,
 		EntryResponse:       e.Response != nil,
 		EntryProposedAnswer: e.Proposed != nil,
+		EntryCommandRequest: e.Command != nil,
 	}
 	has, known := set[e.Kind]
 	if !known {

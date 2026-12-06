@@ -66,12 +66,19 @@ const (
 )
 
 // Proposal is a fix step the operator proposes: a shell step with its
-// commands, or an agent step with its brief.
+// commands, one per line, or with one multi-line script, or an agent step
+// with its brief. A shell step's Verify commands run after them, in the
+// same step. Reverts says how to undo it and Checked what the operator
+// checked before proposing it, both only shown to a person.
 type Proposal struct {
 	Kind        ProposalKind `toml:"kind" json:"kind"`
 	Description string       `toml:"description" json:"description"`
 	Commands    []string     `toml:"commands,omitempty" json:"commands,omitempty"`
+	Script      string       `toml:"script,omitempty" json:"script,omitempty"`
+	Verify      []string     `toml:"verify,omitempty" json:"verify,omitempty"`
 	Brief       string       `toml:"brief,omitempty" json:"brief,omitempty"`
+	Reverts     string       `toml:"reverts,omitempty" json:"reverts,omitempty"`
+	Checked     []string     `toml:"checked,omitempty" json:"checked,omitempty"`
 }
 
 func (p Proposal) check() error {
@@ -80,8 +87,11 @@ func (p Proposal) check() error {
 	}
 	switch p.Kind {
 	case ProposalShell:
-		if len(p.Commands) == 0 {
-			return errors.New("a shell proposal needs commands")
+		if len(p.Commands) == 0 && strings.TrimSpace(p.Script) == "" {
+			return errors.New("a shell proposal needs commands or a script")
+		}
+		if len(p.Commands) > 0 && p.Script != "" {
+			return errors.New("a shell proposal has commands or a script, not both")
 		}
 		if p.Brief != "" {
 			return errors.New("a shell proposal has no brief")
@@ -90,8 +100,8 @@ func (p Proposal) check() error {
 		if strings.TrimSpace(p.Brief) == "" {
 			return errors.New("an agent proposal needs a brief")
 		}
-		if len(p.Commands) > 0 {
-			return errors.New("an agent proposal has no commands")
+		if len(p.Commands) > 0 || p.Script != "" || len(p.Verify) > 0 {
+			return errors.New("an agent proposal has no commands, script or verify")
 		}
 	default:
 		return fmt.Errorf("a proposal's kind is %q or %q, not %q", ProposalShell, ProposalAgent, p.Kind)
@@ -101,22 +111,23 @@ func (p Proposal) check() error {
 
 // Hidden is p with hide applied to its text.
 func (p Proposal) Hidden(hide func(string) string) Proposal {
-	p.Description, p.Brief = hide(p.Description), hide(p.Brief)
-	p.Commands = hideAll(hide, p.Commands)
+	p.Description, p.Brief, p.Script, p.Reverts = hide(p.Description), hide(p.Brief), hide(p.Script), hide(p.Reverts)
+	p.Commands, p.Verify, p.Checked = hideAll(hide, p.Commands), hideAll(hide, p.Verify), hideAll(hide, p.Checked)
 	return p
 }
 
 // hiddenSecret is the placeholder a hidden secret leaves, [env.<NAME>].
 var hiddenSecret = regexp.MustCompile(`\[env\.([A-Za-z_][A-Za-z0-9_]*)\]`)
 
-// referenced is p with each [env.<NAME>] in its commands and brief
-// replaced by ${<NAME>}, so a fix step that quoted a secret reads it from
-// the environment it runs in, as it would have used the value. A fix
-// step's text is taken as written, with no {{ }} references.
+// referenced is p with each [env.<NAME>] in what it runs, its commands,
+// script, verify and brief, replaced by ${<NAME>}, so a fix step that
+// quoted a secret reads it from the environment it runs in, as it would
+// have used the value. A fix step's text is taken as written, with no
+// {{ }} references.
 func (p Proposal) referenced() Proposal {
 	ref := func(s string) string { return hiddenSecret.ReplaceAllString(s, "$${$1}") }
-	p.Brief = ref(p.Brief)
-	p.Commands = hideAll(ref, p.Commands)
+	p.Brief, p.Script = ref(p.Brief), ref(p.Script)
+	p.Commands, p.Verify = hideAll(ref, p.Commands), hideAll(ref, p.Verify)
 	return p
 }
 
