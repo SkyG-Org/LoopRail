@@ -511,9 +511,12 @@ func (o runOptions) migrates() bool {
 
 // offerBeforeMode is the text offer of run with no mode flag at a terminal:
 // when the looprail, or a looprail it runs, is of an older spec major, it
-// offers to update the files before the mode prompt. It says whether the
-// command goes on, and otherwise the exit code: 130 when the person
-// cancelled, 2 when a step is left by hand or a file could not be written.
+// offers to update the files before the mode prompt. Like the mode prompt,
+// which nobody asked for either, it asks nothing with CI set; --tui, --web
+// and --std --offer-migrate ask for an offer, and make it with CI set. It
+// says whether the command goes on, and otherwise the exit code: 130 when
+// the person cancelled, 2 when a step is left by hand or a file could not
+// be written.
 func offerBeforeMode(ctx context.Context, opts runOptions, stdin io.Reader, stdout io.Writer) (int, bool) {
 	if opts.std || opts.web || opts.tui || opts.detach || !opts.migrates() || runner.FromStdin(opts.path) {
 		return 0, true

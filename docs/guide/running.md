@@ -45,10 +45,10 @@ A file of the current major that does not load gets the same offer when moving i
 | How the run starts | The offer |
 | ------------------ | --------- |
 | `--web`, `--tui`, with stdin a terminal | In the front end: a modal on the page, the box of the terminal UI. |
-| No mode flag, at a terminal | As text, before the mode prompt. |
+| No mode flag, at a terminal | As text, before the mode prompt. With `CI` set, the text offer is skipped, as the mode prompt is, and the run goes on to the terminal UI, which offers in its box as `--tui` does. `--web`, `--tui` and `--std --offer-migrate` ask for the offer, so `CI` does not stop it. |
 | `--std` with [`--offer-migrate`](../reference/cli/run.md#flags) | As a [`migrate` event](../reference/protocol/events/migrate.md), before any step and any `inputs` event, for the program driving the run to show a person. The run waits for the [`migrate` reply](../reference/protocol/replies/migrate.md). |
-| [`--migrate`](../reference/cli/run.md#flags) | Never asked: the files are updated in any mode, and the run starts. With a step left by hand nothing is written, exit 2. |
-| `--std` without `--offer-migrate`, `--detach`, `--yes`, [`--unattended`](run-control.md#running-unattended), no terminal, `CI` set, a run of an MCP server | Never, and nothing is written: the run fails, exit 2, naming the files, their counts and `looprail migrate --write <file>`. A looprail on stdin is never rewritten either. |
+| [`--migrate`](../reference/cli/run.md#flags) | Never asked: the files are updated in any mode, and the run starts. With a step left by hand nothing is written, exit 2, and `--web` opens no page. |
+| `--std` without `--offer-migrate`, `--detach`, `--yes`, [`--unattended`](run-control.md#running-unattended), no terminal, a run of an MCP server | Never, and nothing is written: the run fails, exit 2, naming the files, their counts and `looprail migrate --write <file>`. A looprail on stdin is never rewritten either. |
 | `--continue`, `runs resume` | Never: a run does not continue across a major, so the error names `looprail run --fresh`. |
 
 - On `--std`, the reply `{"migrate": {"update": true}}` writes the files, and the same run goes on. With a step left by hand it writes the automatic steps and ends, exit 2, naming each place.
@@ -60,6 +60,7 @@ A file of the current major that does not load gets the same offer when moving i
 
 - `u` writes the files as `migrate --write` does, and the command goes on with them. `d` prints the diff and asks again. `c`, the end of stdin or Ctrl-C changes nothing, and the command ends as it did before, exit 2.
 - With a step left by hand, the offer lists each place, and `u` is `update what is automatic and stop`: it writes the automatic steps, and the command ends, exit 2.
+- This text offer, and the one of `run` with no mode flag, also names each file it leaves as it is: one above the spec, or one that could not be read or planned, with why. It lists what still fails to load in a file once it is updated. With no terminal, the files it leaves are named before the line naming `looprail migrate`.
 - The offer says when a file git tracks has changes not yet committed, and names a file that cannot be written. On a folder, `render` makes one offer for the files that do not load.
 - With no terminal, the command asks nothing and writes nothing, and in text adds a line that names `looprail migrate <file>`. A file is never rewritten without a `u`, `--write` or `run --migrate`.
 

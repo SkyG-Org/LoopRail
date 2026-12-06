@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -38,6 +39,95 @@ func TestRunTextOfferComesBeforeTheModePrompt(t *testing.T) {
 	}
 	if !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\"") {
 		t.Error("the file was not updated")
+	}
+}
+
+// The text offer of run, which nobody asked for, is not made with CI set,
+// as the mode prompt is not; with a step left by hand, u writes what is
+// automatic, names each place and is exit 2.
+func TestRunTextOfferSkipsCIAndStopsOnAStepByHand(t *testing.T) {
+	atTerminal(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hello.toml")
+	writeFile(t, path, oldHello)
+	t.Setenv("CI", "1")
+	code, out, errOut := typed(t, "u\n", "run", path)
+	if code != 2 || strings.Contains(out, "[u] update") || readText(t, path) != oldHello {
+		t.Errorf("CI: exit %d, stderr %q\n%s", code, errOut, out)
+	}
+
+	noCI(t)
+	child, main := filepath.Join(dir, "local.toml"), filepath.Join(dir, "main.toml")
+	writeFile(t, child, oldOllama)
+	writeFile(t, main, oldRunner(child))
+	code, out, errOut = typed(t, "u\n", "run", main)
+	for _, want := range []string{"[u] update what is automatic and stop", child + ":10  agents.local.llm[1]", "Change the places left by hand"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if code != 2 || strings.Contains(out, "Follow the run how") {
+		t.Errorf("by hand: exit %d, stderr %q\n%s", code, errOut, out)
+	}
+	if !strings.Contains(readText(t, main), "spec_version = \""+spec.Version+"\"") || !strings.Contains(readText(t, child), `provider = "ollama"`) {
+		t.Errorf("the automatic steps were not written, or a step by hand was:\n%s", readText(t, child))
+	}
+}
+
+// --tui asks for the offer, so it is made with CI set: c changes nothing
+// and is exit 130. --tui --migrate updates the file unasked and runs it.
+func TestTUIOfferCancelsAndMigrateRuns(t *testing.T) {
+	t.Setenv("CI", "1")
+	path := filepath.Join(t.TempDir(), "hello.toml")
+	writeFile(t, path, oldHello)
+	term := newTerminal(t)
+	var stderr lockedBuffer
+	code := make(chan int, 1)
+	go func() {
+		code <- runFront(context.Background(), runOptions{path: path, inputs: "{}"}, term.in, term, &stderr, false)
+	}()
+	// The offer takes keys once its footer names them.
+	term.press("c cancel · ? keys", "c")
+	if c := exitOf(t, code, term, &stderr); c != 130 {
+		t.Errorf("c: exit %d\nterminal: %s\nstderr: %s", c, term.shown(), stderr.String())
+	}
+	if readText(t, path) != oldHello {
+		t.Fatal("the file changed after c")
+	}
+
+	term = newTerminal(t)
+	var migrateErr lockedBuffer
+	code = runAtTerminal(t, context.Background(), runOptions{path: path, inputs: "{}", migrate: true}, term, &migrateErr)
+	term.wait("looprail: exit 0")
+	if c := exitOf(t, code, term, &migrateErr); c != 0 {
+		t.Errorf("--migrate: exit %d\nterminal: %s\nstderr: %s", c, term.shown(), migrateErr.String())
+	}
+	if !strings.Contains(readText(t, path), "spec_version = \""+spec.Version+"\"") {
+		t.Errorf("--migrate did not update the file:\n%s", readText(t, path))
+	}
+}
+
+// runs resume of a run whose looprail is now of an older major does not
+// continue it: it names run --fresh and changes no file. So does run
+// --migrate --continue, whose flags do not go together.
+func TestContinueAcrossAMajorChangesNothing(t *testing.T) {
+	project := t.TempDir()
+	t.Setenv(rundir.RunDirEnv, t.TempDir())
+	path := filepath.Join(project, "x.toml")
+	writeFile(t, path, "[metadata]\nspec_version = \"1.0.0\"\nname = \"x\"\n\n[[step.check]]\nkind = \"shell\"\ndescription = \"Checks.\"\nrun = [\"test -f ok\"]\n")
+	t.Chdir(project)
+	if code, _, errOut := typed(t, "", "run", "--std", "x.toml"); code == 0 {
+		t.Fatalf("the first run passed: %s", errOut)
+	}
+	writeFile(t, path, oldHello)
+	code, _, errOut := typed(t, "", "runs", "resume", "--std", "--force", "x")
+	if code != 2 || !strings.Contains(errOut, "looprail run --fresh") || readText(t, path) != oldHello {
+		t.Errorf("runs resume: exit %d, stderr %q", code, errOut)
+	}
+
+	code, _, errOut = typed(t, "", "run", "--std", "--migrate", "--continue", "x.toml")
+	if code != 2 || !strings.Contains(errOut, "--migrate does not go with --continue") || readText(t, path) != oldHello {
+		t.Errorf("run --migrate --continue: exit %d, stderr %q", code, errOut)
 	}
 }
 
@@ -118,6 +208,50 @@ func TestWebOfferUpdatesAndStarts(t *testing.T) {
 		if !strings.Contains(readText(t, p), "spec_version = \""+spec.Version+"\"") {
 			t.Errorf("%s was not updated:\n%s", p, readText(t, p))
 		}
+	}
+}
+
+// run --web asks for the offer, so it is made with CI set; with a step left
+// by hand, update writes what is automatic, and the run ends with exit 2,
+// naming each place.
+func TestWebOfferStopsOnAStepByHand(t *testing.T) {
+	t.Setenv("CI", "1")
+	atTerminal(t)
+	dir := t.TempDir()
+	child, main := filepath.Join(dir, "local.toml"), filepath.Join(dir, "main.toml")
+	writeFile(t, child, oldOllama)
+	writeFile(t, main, oldRunner(child))
+	r := startWebAsking(t, context.Background(), webHooks{}, false, "--dir", filepath.Join(dir, "run"), main, "{}")
+	follow(t, r.url).findRequest(t, "migrate")
+	r.post(map[string]any{"id": "migrate", "migrate": map[string]any{"update": true}})
+	if res := r.exit(); res.code != 2 || !strings.Contains(res.stderr, "left by hand") || !strings.Contains(res.stderr, "agents.local.llm[1]") {
+		t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+	}
+	if !strings.Contains(readText(t, main), "spec_version = \""+spec.Version+"\"") || !strings.Contains(readText(t, child), `provider = "ollama"`) {
+		t.Errorf("the automatic steps were not written, or a step by hand was:\n%s", readText(t, child))
+	}
+}
+
+// run --web --migrate with a step left by hand opens no page: it writes
+// nothing and is exit 2, naming each place, as run --migrate is.
+func TestWebMigrateByHandOpensNoPage(t *testing.T) {
+	dir := t.TempDir()
+	child, main := filepath.Join(dir, "local.toml"), filepath.Join(dir, "main.toml")
+	writeFile(t, child, oldOllama)
+	writeFile(t, main, oldRunner(child))
+	opts, err := parseRunArgs([]string{"--web", "--migrate", "--dir", filepath.Join(dir, "run"), main, "{}"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened := false
+	h := webHooks{open: func(string) error { opened = true; return nil }, serving: func(string) { opened = true }}
+	var stderr lockedBuffer
+	code := runWeb(context.Background(), opts, strings.NewReader(""), &stderr, h)
+	if code != 2 || opened || !strings.Contains(stderr.String(), "left by hand") || !strings.Contains(stderr.String(), "agents.local.llm[1]") {
+		t.Errorf("exit %d, page opened %v, stderr %q", code, opened, stderr.String())
+	}
+	if readText(t, child) != oldOllama || readText(t, main) != oldRunner(child) {
+		t.Error("a file was written with a step left by hand")
 	}
 }
 

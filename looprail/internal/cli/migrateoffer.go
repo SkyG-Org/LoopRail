@@ -196,15 +196,21 @@ func offerActions(ev events.Migrate, then string) []events.MigrateAction {
 	return actions
 }
 
-// writeOffer prints the offer of ev: the file of an older spec, each file
-// with its counts, the places left by hand and what keeps a file from being
-// written safely.
-func writeOffer(w io.Writer, ev events.Migrate) {
+// writeOffer prints the offer of ev, the event of the plan r: the file of
+// an older spec, each file with its counts, the places left by hand, the
+// files of r it does not update and why, what still keeps a file from
+// loading once updated, and what keeps a file from being written safely.
+func writeOffer(w io.Writer, ev events.Migrate, r *migrate.Result) {
 	first := ev.Files[0]
 	fmt.Fprintf(w, "%s is spec %s; this looprail reads %d.x.\n", shownPath(first.Path), first.Version, spec.Current().Major)
 	fmt.Fprintf(w, "It can be updated to %s:\n", ev.To)
 	writeMigrateFiles(w, ev)
 	writeMigratePlaces(w, ev)
+	if notUpdated(r) {
+		fmt.Fprintln(w)
+		writeNotUpdated(w, r)
+	}
+	writeLoadErrors(w, r)
 	var notes []string
 	for _, f := range ev.Files {
 		if f.Uncommitted() {
@@ -218,6 +224,62 @@ func writeOffer(w io.Writer, ev events.Migrate) {
 		fmt.Fprintln(w)
 		for _, n := range notes {
 			fmt.Fprintln(w, n)
+		}
+	}
+}
+
+// planLine is the line of a file of the plan r that no update rewrites:
+// one already of the target, one above it, or one that could not be
+// planned. by names the step that runs it, or is empty.
+func planLine(f migrate.File, to, by string) string {
+	path := shownPath(f.Path)
+	switch f.Status {
+	case migrate.Current:
+		return fmt.Sprintf("%s is spec %s%s: nothing to do", path, f.From, by)
+	case migrate.Newer:
+		return fmt.Sprintf("%s is spec %s%s, above %s: no migrator takes a file back", path, f.From, by, to)
+	}
+	return fmt.Sprintf("%s%s cannot be updated: %s", path, by, f.Error)
+}
+
+// notUpdated says whether the plan r holds a file that the update leaves
+// as it is, and that still does not load: one above the target, or one
+// that could not be planned.
+func notUpdated(r *migrate.Result) bool {
+	for _, f := range r.Files {
+		if f.Status == migrate.Newer || f.Status == migrate.Failed {
+			return true
+		}
+	}
+	return false
+}
+
+// writeNotUpdated prints a line for each file of the plan r above the
+// target or that could not be planned, with why it is not updated.
+func writeNotUpdated(w io.Writer, r *migrate.Result) {
+	steps := stepPaths(r)
+	for _, f := range r.Files {
+		if f.Status != migrate.Newer && f.Status != migrate.Failed {
+			continue
+		}
+		by := ""
+		if s := steps[f.Path]; s != "" {
+			by = " (run by step " + s + ")"
+		}
+		fmt.Fprintln(w, planLine(f, r.To, by))
+	}
+}
+
+// writeLoadErrors prints, for each file of the plan r that does not load
+// once updated, what fails when it is loaded.
+func writeLoadErrors(w io.Writer, r *migrate.Result) {
+	for _, f := range r.Files {
+		if len(f.Loads) == 0 {
+			continue
+		}
+		fmt.Fprintf(w, "\n%s does not load once updated:\n", shownPath(f.Path))
+		for _, e := range f.Loads {
+			fmt.Fprintf(w, "  %s\n", e)
 		}
 	}
 }
@@ -261,7 +323,7 @@ func offerUpdate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migr
 	}
 	noteFiles(&ev)
 	actions := offerActions(ev, then)
-	writeOffer(stdout, ev)
+	writeOffer(stdout, ev, r)
 	for {
 		fmt.Fprintf(stdout, "\n%s ", askLine(actions))
 		line, err := readLineCtx(ctx, stdin)
@@ -357,11 +419,15 @@ func (m *migrateAsk) offer(target string, paths ...string) (updated bool, hint s
 	case m.ask:
 		return offerMigrate(m.ctx, m.stdin, m.stdout, r, ""), ""
 	}
-	return false, fmt.Sprintf("Run looprail migrate %s to update it to spec %s.\n", target, r.To)
+	var b strings.Builder
+	writeNotUpdated(&b, r)
+	fmt.Fprintf(&b, "Run looprail migrate %s to update it to spec %s.\n", target, r.To)
+	return false, b.String()
 }
 
 // planAll plans each of paths, each file once, and is nil when none of them
-// is rewritten or a plan fails.
+// is rewritten. A path that cannot be planned is a failed file of the plan,
+// which is never written, so the others are still offered.
 func planAll(paths []string) *migrate.Result {
 	all := &migrate.Result{To: spec.Version}
 	seen := map[string]bool{}
@@ -369,7 +435,7 @@ func planAll(paths []string) *migrate.Result {
 	for _, p := range paths {
 		r, err := migrate.Plan(p, migrate.Options{})
 		if err != nil {
-			return nil
+			r = &migrate.Result{Files: []migrate.File{{Path: p, Status: migrate.Failed, Error: err.Error()}}}
 		}
 		for _, f := range r.Files {
 			abs, err := filepath.Abs(f.Path)

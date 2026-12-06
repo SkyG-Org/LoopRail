@@ -74,7 +74,7 @@ The simple page posts to `reply` as the `--web` page does, and its server is the
 
 ## Before the file loads
 
-A `run --web` on a looprail of an older spec major, or one that runs such a looprail, opens the page before the file loads, so it can show the offer to [update the files](running.md#updating-an-older-file). With `--migrate` it opens before the file loads too, and the runner updates the files unasked. A file that is wrong in any other way fails as before, with no page.
+A `run --web` on a looprail of an older spec major, or one that runs such a looprail, opens the page before the file loads, so it can show the offer to [update the files](running.md#updating-an-older-file). With `--migrate` it opens before the file loads only when the update starts the run: a step left by hand keeps the page closed, nothing is written, and the command ends exit 2, naming each place, as `run --migrate` does. A file that is wrong in any other way fails as before, with no page.
 
 - The run has no design yet, so the page shows no Line, only the offer, as a modal over the run page. It names the version the files go to, and lists each file with its counts and the step that runs it. A file shows a note when git tracks it with changes not committed, when it gets a copy first, or when it cannot be written. Each file also lists every place left by hand, with its guide's step, and its diff, which opens and closes.
 - Its buttons are those of the terminal UI, in its words: the update, then Cancel, which ends the run with nothing written. U, D and C press the update, open or close every diff and Cancel when no text box has focus. Esc or Answer later closes the modal and leaves a card in the panel of questions that opens it again.
