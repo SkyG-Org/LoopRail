@@ -147,6 +147,14 @@ func AnswerCommand(run, id, kind string, choices []string) string {
 	return cmd + " <" + strings.Join(choices, " | ") + "> [text]"
 }
 
+// CommandAnswers are the looprail answer commands that answer the
+// operator_command question id of the run named run: run, run_edited with
+// the command to run in its place as its text, which it needs, and decline.
+func CommandAnswers(run, id string) (asked, edited, decline string) {
+	cmd := "looprail answer " + shellWord(run) + " --id " + id
+	return cmd + " " + engine.CommandRun, cmd + " " + engine.CommandRunEdited + " --text '<your command>'", cmd + " " + engine.CommandDecline
+}
+
 // DeclineCommand is the looprail answer command that declines the agent's
 // question id, which leaves the answer to the agent.
 func DeclineCommand(run, id string) string {

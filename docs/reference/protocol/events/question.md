@@ -19,14 +19,18 @@ An event: looprail writes it to stdout.
 
 | Field | Type | What |
 | --- | --- | --- |
-| `about` | string | What a question about no step is about: operator_queue when the run ended with its operator's turns queued, asking whether to finish them (finish) or close the run (close). Absent for a step's. |
+| `about` | string | What a question about no step is about: operator_queue, whether to finish the operator's queued turns as the run ended (finish or close); operator_command, a command it asks you to run. Else absent. |
 | `ask` | string | The question as the step asked it, which a client that reads neither failure nor choices answers with text: a failover's ends in Continue, or stop? An agent's question fills ask and choices as well. |
 | `attachments` | array | The files the question shows, which looprail carries by path, not by content. Absent when none. |
 | `attachments.label` | string | What the file is. Absent when none. |
 | `attachments.path` | string | The file's absolute path. |
 | `attachments.size` | integer | The file's size in bytes. |
 | `attachments.type` | string | The file's media type, such as text/plain. |
-| `choices` | array of string | The actions an answer may name: a failure's, a human step's declared choices, or finish and close for operator_queue. Absent when the question offers none. |
+| `choices` | array of string | The actions an answer may name: a failure's, a human step's, finish and close for operator_queue, or run, run_edited and decline for operator_command. Absent when it offers none. |
+| `command` | object | The command an operator_command question asks a person to run: run runs it, run_edited the answer's text in its place, decline nothing. The run never waits for it. Absent otherwise. |
+| `command.cwd` | string | The absolute folder it runs in. |
+| `command.run` | string | The command, in full, as sh -c runs it. |
+| `command.why` | string | Why the operator asks. |
 | `default` | any | The answer the agent suggests, in the shape of values. Absent when none. |
 | `event` | string | Always question. |
 | `failure` | object | Set when a step failed and asks whether to go on. |
@@ -39,10 +43,14 @@ An event: looprail writes it to stdout.
 | `failure.operator.confidence` | string | How sure the operator is of the likely cause: high, medium or low. |
 | `failure.operator.fix` | object | A fix step the operator proposes, which the choice fix runs as the step fix-<number> of this run only. Absent when it proposes none. |
 | `failure.operator.fix.brief` | string | The brief an agent fix step runs. Absent for a shell fix step. |
-| `failure.operator.fix.commands` | array of string | The commands a shell fix step runs. Absent for an agent fix step. |
+| `failure.operator.fix.checked` | array of string | What the operator checked before proposing the fix step, such as that a path exists. Absent when it gave none. |
+| `failure.operator.fix.commands` | array of string | The commands a shell fix step runs, one after another, before verify; with script, one multi-line script. An answer fix with text replaces them. Absent for an agent fix step. |
 | `failure.operator.fix.description` | string | What the fix step does. |
 | `failure.operator.fix.kind` | string | shell for a step that runs commands, agent for one that runs a brief. |
 | `failure.operator.fix.number` | integer | The proposal's number, as in operator/proposals/<number>.toml. |
+| `failure.operator.fix.reverts` | string | How to undo the fix step, in the operator's words. Absent when it gave none. |
+| `failure.operator.fix.script` | boolean | true when commands holds one multi-line script, run as one command, as the text of an answer fix that replaces it is. Absent otherwise. |
+| `failure.operator.fix.verify` | array of string | The commands that check a shell fix step worked, run after its commands in the same step, so a fix that did not work fails it. An answer fix with text keeps them. Absent when none. |
 | `failure.operator.likely_cause` | string | The likely cause. Absent when the operator gave up. |
 | `failure.operator.looked_at` | array of string | What the operator looked at, when it gave up. |
 | `failure.operator.recommended` | object | The answer the operator recommends. Absent when it recommends none. |

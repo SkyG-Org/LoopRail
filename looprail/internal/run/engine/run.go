@@ -886,7 +886,9 @@ func FailedAsk(step, kind string, failure error) string {
 // With an operator, the first ask of fc starts its investigation, which
 // goes on while the person is asked, and over the asks that follow, until
 // they answer in a way that moves the run. Once its response proposes a fix
-// step the question offers fix, which returns the fix to run.
+// step the question offers fix, which returns the fix to run. The first ask
+// after a fix step failed starts one more investigation, while fewer than
+// MaxFixSteps were tried.
 func (r *run) takeOver(ctx context.Context, n *node, fc *failureCase, sc *scope, loop int, failure error, canRetry bool, summarise func(context.Context, error) string, h *helper, talk []talkKey) (Result, string, *Retry, *fixRequest) {
 	if n.step.Failover == "agent" {
 		res, note := r.handOver(ctx, n, sc, loop, failure)

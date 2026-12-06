@@ -10,13 +10,16 @@ import (
 	"slices"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/agent/harness"
+	"github.com/SkyG-Org/Looprail/looprail/internal/redact"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 // OutsideSpec is a session of an agent that is no step's, such as the run's
 // operator: the named agent, started as a step's would be, with Servers as its only
-// MCP servers. It is read-only but for the tools of those servers.
+// MCP servers. It is read-only but for the tools of those servers, and each
+// file its harness reads through looprail has the run's secrets and text
+// that looks like a secret hidden.
 type OutsideSpec struct {
 	File  *spec.File
 	Agent *spec.Agent
@@ -38,6 +41,9 @@ type OutsideSpec struct {
 	OnTool       func(harness.ToolEvent)
 	OnContext    func(used, size int)
 	OnCompaction func(harness.Compaction)
+	// Instead says what the session may use instead of a call it is
+	// refused, as harness.Spec's Instead does. Nil says nothing more.
+	Instead func(harness.RefusedCall) string
 	// Stderr receives the harness's own output. Nil drops it.
 	Stderr io.Writer
 }
@@ -72,7 +78,9 @@ func StartOutside(ctx context.Context, o OutsideSpec) (*Outside, error) {
 	for i, m := range o.Servers {
 		names[i] = m.Name
 	}
-	u := unit{t: t, log: newAgentLog(nil), runDir: runDir, servers: o.Servers, readOnly: true, serverTools: names, onTool: o.OnTool, onCompaction: o.OnCompaction}
+	hide, span := fileSecrets(o.File, o.Servers)
+	u := unit{t: t, log: newAgentLog(nil), runDir: runDir, servers: o.Servers, readOnly: true, serverTools: names, onTool: o.OnTool, onCompaction: o.OnCompaction,
+		instead: o.Instead, redact: func(s string) string { return redact.Text(s, hide) }}
 	var a Agent
 	var s *live
 	if named := o.File.NamedAgent(o.Agent.Name); named == nil {
@@ -83,7 +91,6 @@ func StartOutside(ctx context.Context, o OutsideSpec) (*Outside, error) {
 	if err != nil {
 		return nil, err
 	}
-	hide, span := fileSecrets(o.File, o.Servers)
 	return &Outside{s: s, hide: hide, span: span}, nil
 }
 

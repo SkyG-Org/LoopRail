@@ -249,3 +249,23 @@ func TestAFailedRunGivesItsLastOutputAndWhenToResume(t *testing.T) {
 		}
 	}
 }
+
+// The operator's operator_command question tells the caller that
+// run_edited takes the command to run as its text, both from this server
+// and from a terminal when another process runs the run.
+func TestTheOperatorsCommandQuestionSaysRunEditedTakesTheCommand(t *testing.T) {
+	q := supervisor.Request{ID: "1-3", Kind: supervisor.KindQuestion, About: engine.AboutOperatorCommand, Ask: "The operator asks you to run a command.",
+		Choices: []string{engine.CommandRun, engine.CommandRunEdited, engine.CommandDecline}}
+	out := runStatus(supervisor.Status{ID: "code-1", State: supervisor.NeedsInput, Dir: "/r", Pending: []supervisor.Request{q}}, view{})
+	want := `{"run_id":"code-1","id":"1-3","action":"<run|run_edited|decline>","text":"<with run_edited only: the command to run in its place>"}`
+	if got := out.Runs[0].Pending[0]; got.Answer != want || got.About != engine.AboutOperatorCommand {
+		t.Errorf("pending %+v, want answer %s", got, want)
+	}
+	if !strings.Contains(out.Next, want) {
+		t.Errorf("next %s", out.Next)
+	}
+	foreign := runStatus(supervisor.Status{ID: "code-1", State: supervisor.NeedsInput, Dir: "/runs/code-1", Foreign: true, Pending: []supervisor.Request{q}}, view{})
+	if got := foreign.Runs[0].Pending[0].Terminal; got != "looprail answer /runs/code-1 --id 1-3 run. Or, to run your own command in its place: looprail answer /runs/code-1 --id 1-3 run_edited --text '<your command>'. Or, to run nothing: looprail answer /runs/code-1 --id 1-3 decline" {
+		t.Errorf("terminal %s", got)
+	}
+}

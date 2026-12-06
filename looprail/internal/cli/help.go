@@ -91,7 +91,7 @@ var commandGroups = []commandGroup{
 			"Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.",
 			"--set and --set-file take run's settings, for steps, @<agent> and [operator], and their errors are listed too.",
 			"At a terminal, without --json, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and checked again once updated.",
-			"A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.1.0. run prints the warnings on stderr as it starts, and goes on.",
+			"A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.1.1. run prints the warnings on stderr as it starts, and goes on.",
 			"A warning for a file a looprail step runs starts with that file's path. With --json the warnings go to stderr.",
 		}},
 		{name: "render", args: "[looprail|folder]", summary: "Draw a looprail, or a folder's looprails, as one HTML page", example: "looprail render --out checks.html .agents/looprails/checks.toml", details: []string{
@@ -178,7 +178,7 @@ var commandGroups = []commandGroup{
 			"run --notify, --no-notify and --notify-command, LOOPRAIL_NOTIFY and LOOPRAIL_NOTIFY_COMMAND win over the file.",
 		}},
 		{name: "version", summary: "Print the version", example: "looprail version", details: []string{
-			"Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.0).",
+			"Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.1).",
 			"A release's version is YYYY.M.D+<short commit>, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+<short commit>.",
 			"An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.",
 			"--check asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask.",

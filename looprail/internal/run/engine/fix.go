@@ -15,22 +15,30 @@ import (
 
 // failureCase is one failure that went to a person, from the step failing
 // until the run moves again: what the person is shown, the operator's
-// investigation, the fix step it led to, and what its Resolution reports.
-// The engine's loop owns it, except while a takeOver of it runs, which
-// alone uses it then.
+// investigations, the fix steps they led to, and what its Resolution
+// reports. The engine's loop owns it, except while a takeOver of it runs,
+// which alone uses it then.
 type failureCase struct {
 	failed Result
 	at     time.Time
 	// failure is what the person is shown, kept over every ask.
 	failure *Failure
 	asked   time.Time
-	inv     *investigation
-	// fixed says a fix step was tried, fix is the one that ran, and fixErr
-	// why it failed or could not start.
-	fixed   bool
-	fix     *node
-	fixName string
-	fixErr  error
+	// inv is the current investigation, made once fixes fix steps had
+	// run, invFixes, and prior the response of the one before it, with no
+	// fix, which dresses the question until inv's lands.
+	inv      *investigation
+	invFixes int
+	prior    *OperatorResponse
+	// fixes counts the fix steps a person chose and ran says one ran. fix
+	// is the last one that ran, fixNumber its proposal, and fixErr why the
+	// last failed or could not start.
+	fixes     int
+	ran       bool
+	fix       *node
+	fixName   string
+	fixNumber int
+	fixErr    error
 	// answer is the answer that moved the run, when it came, and the
 	// answer the question it answered recommended.
 	answer, recommended string
@@ -45,33 +53,47 @@ func (fc *failureCase) moved(action string, shown Question) {
 	}
 }
 
-// fixFailed shows the person why the fix step did not pass.
+// fixFailed shows the person why the fix step did not pass, and keeps it
+// for the operator to investigate the failure again with.
 func (fc *failureCase) fixFailed(err error) {
 	fc.fixErr = err
+	ff := &FailedFix{Number: fc.fixNumber, Error: err.Error(), Tried: fc.fixes}
+	fc.failure.FixFailed = ff
 	if fc.fix == nil {
 		fc.failure.SessionError = fmt.Sprintf("the fix step could not run: %v", err)
 		return
 	}
 	f := FailureOf(err)
+	ff.Step, ff.Error, ff.Log = fc.fixName, f.Error, f.Log
 	fc.failure.SessionError = fmt.Sprintf("the fix step %s failed: %s", fc.fixName, f.Error)
 	if f.Log != "" {
 		fc.failure.SessionError += "; its log: " + f.Log
 	}
 }
 
+// again says the last fix step of fc failed and fc may run another, which
+// the current investigation, made before it ran, cannot propose.
+func (fc *failureCase) again() bool {
+	return fc.fixErr != nil && fc.fixes < MaxFixSteps && fc.invFixes < fc.fixes
+}
+
 // dress is q with what the operator brought to its failure: its response,
-// the fix choice until a fix step was tried, and once one passed, retry
-// recommended.
+// else the earlier investigation's, the fix choice while the failure may
+// run a fix step the response proposes and that did not run yet, and once
+// one passed, retry recommended.
 func (fc *failureCase) dress(q Question, resp *OperatorResponse) Question {
+	if resp == nil {
+		resp = fc.prior
+	}
 	if resp == nil {
 		return q
 	}
 	op := *resp
+	offer := op.Fix != nil && op.Fix.Number != fc.fixNumber && fc.fixes < MaxFixSteps && (fc.fixes == 0 || fc.fixErr != nil)
 	switch {
-	case !fc.fixed:
-		if op.Fix != nil {
-			q.Choices = append(slices.Clone(q.Choices), ActionFix)
-		}
+	case offer:
+		q.Choices = append(slices.Clone(q.Choices), ActionFix)
+	case fc.fixes == 0:
 	case fc.fixErr == nil && slices.Contains(q.Choices, ActionRetry):
 		op.Fix = nil
 		op.Recommended = &Recommendation{Choice: ActionRetry, Evidence: fmt.Sprintf("the fix step %s passed", fc.fixName)}
@@ -106,11 +128,21 @@ type investigation struct {
 	base, shown *Question
 }
 
-// investigation is fc's, made on its first ask. It investigates nothing
-// with no operator, and never a fix step's failure.
+// investigation is fc's current one, made on its first ask, and made again
+// on the first ask after a fix step failed while fc may run another: the
+// operator investigates the failure again, with that fix step's result in
+// the question, never the fix step as a failure of its own. It
+// investigates nothing with no operator.
 func (r *run) investigation(n *node, fc *failureCase) *investigation {
-	if fc.inv != nil {
+	if fc.inv != nil && !fc.again() {
 		return fc.inv
+	}
+	if fc.inv != nil {
+		if resp := fc.inv.response(); resp != nil {
+			prior := *resp
+			prior.Fix = nil
+			fc.prior = &prior
+		}
 	}
 	v := &investigation{dress: fc.dress, failed: func(err error) {
 		fmt.Fprintf(r.output, "looprail: step %s: the operator's investigation failed: %v\n", n.step.Name, err)
@@ -119,7 +151,7 @@ func (r *run) investigation(n *node, fc *failureCase) *investigation {
 		v.op = r.e.Operator
 	}
 	v.reviser, _ = r.e.Attention.(Reviser)
-	fc.inv = v
+	fc.inv, fc.invFixes = v, fc.fixes
 	return v
 }
 
@@ -200,7 +232,8 @@ type fixRequest struct {
 // starts it. A fix step that cannot start sends the question back.
 func (r *run) runFix(n *node, req *fixRequest) {
 	fc := n.fc
-	fc.fixed = true
+	fc.fixes++
+	fc.fix, fc.fixName, fc.fixNumber, fc.fixErr = nil, "", req.proposal.Number, nil
 	if r.stopping {
 		return
 	}
@@ -211,7 +244,7 @@ func (r *run) runFix(n *node, req *fixRequest) {
 		r.failover(n)
 		return
 	}
-	fc.fix, fc.fixName = fx, fx.st.Name
+	fc.fix, fc.fixName, fc.ran = fx, fx.st.Name, true
 	r.nodes = append(r.nodes, fx)
 	r.byName[fx.st.Name] = fx
 	if rec, ok := r.e.Operator.(OperatorRecorder); ok {
@@ -222,7 +255,8 @@ func (r *run) runFix(n *node, req *fixRequest) {
 }
 
 // fixNode is the fix step of req for n, and what it runs: its commands, one
-// per line, or its brief.
+// per line, or its script as one command, then its verify commands, or its
+// brief.
 func (r *run) fixNode(n *node, req *fixRequest) (*node, string, error) {
 	p := req.proposal
 	name := "fix-" + strconv.Itoa(p.Number)
@@ -230,11 +264,17 @@ func (r *run) fixNode(n *node, req *fixRequest) (*node, string, error) {
 		return nil, "", fmt.Errorf("the run already has a step named %s", name)
 	}
 	commands, brief := p.Commands, p.Brief
-	if req.text != "" {
+	switch {
+	case req.text == "":
+	case p.Kind != spec.KindShell:
 		commands, brief = nil, req.text
-		if p.Kind == spec.KindShell {
-			commands, brief = lines(req.text), ""
-		}
+	case p.Script:
+		commands = []string{strings.TrimSpace(req.text)}
+	default:
+		commands = lines(req.text)
+	}
+	if p.Kind == spec.KindShell {
+		commands = append(slices.Clone(commands), p.Verify...)
 	}
 	var agent *spec.Agent
 	if p.Kind == spec.KindAgent {
@@ -308,11 +348,13 @@ func (r *run) resolved(n *node) {
 		return
 	}
 	res := Resolution{Step: n.step.Name, Failed: fc.at, Asked: fc.asked, Answered: fc.answered, Moving: time.Now(),
-		Answer: fc.answer, Recommended: fc.recommended, Fixed: fc.fix != nil}
-	if fc.inv != nil {
-		if resp := fc.inv.response(); resp != nil {
-			res.Verdict = resp.Verdict
-		}
+		Answer: fc.answer, Recommended: fc.recommended, Fixed: fc.ran}
+	resp := fc.prior
+	if fc.inv != nil && fc.inv.response() != nil {
+		resp = fc.inv.response()
+	}
+	if resp != nil {
+		res.Verdict = resp.Verdict
 	}
 	r.e.Resolved(res)
 }

@@ -194,6 +194,13 @@ func Waiting(w io.Writer, run string, open []Question) {
 			fmt.Fprintf(w, "\n  question %s, step %s\n", q.ID, step)
 		}
 		questionBody(w, q)
+		if q.About == engine.AboutOperatorCommand {
+			asked, edited, decline := CommandAnswers(run, q.ID)
+			fmt.Fprintf(w, "    run it as written: %s\n", asked)
+			fmt.Fprintf(w, "    or run your own command in its place, given as the text: %s\n", edited)
+			fmt.Fprintf(w, "    or run nothing: %s\n", decline)
+			continue
+		}
 		fmt.Fprintf(w, "    answer: %s\n", answerCommand(run, q))
 		if agent, isAgent := q.Agent(); isAgent {
 			fmt.Fprintf(w, "    or decline: %s\n", DeclineCommand(run, q.ID))
@@ -295,11 +302,31 @@ func operatorResponse(w io.Writer, op *engine.OperatorResponse) {
 	}
 	if fix := op.Fix; fix != nil {
 		fmt.Fprintf(w, "      fix (step fix-%d, %s): %s\n", fix.Number, fix.Kind, fix.Description)
-		for _, c := range fix.Commands {
-			indent(w, "        $ ", c)
+		if fix.Script {
+			fmt.Fprintf(w, "        one script, run as one command:\n")
+			indent(w, "          ", strings.Join(fix.Commands, "\n"))
+		} else {
+			for _, c := range fix.Commands {
+				indent(w, "        $ ", c)
+			}
 		}
 		if fix.Brief != "" {
 			indent(w, "        brief: ", fix.Brief)
+		}
+		if len(fix.Verify) > 0 {
+			fmt.Fprintf(w, "        then verifies, in the same step:\n")
+			for _, c := range fix.Verify {
+				indent(w, "        $ ", c)
+			}
+		}
+		if fix.Reverts != "" {
+			indent(w, "        to revert it: ", fix.Reverts)
+		}
+		if len(fix.Checked) > 0 {
+			fmt.Fprintf(w, "        what it checked:\n")
+			for _, c := range fix.Checked {
+				indent(w, "          - ", c)
+			}
 		}
 	}
 	list("looked at", op.LookedAt)

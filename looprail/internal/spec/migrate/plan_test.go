@@ -277,6 +277,14 @@ func TestPath(t *testing.T) {
 	if chain, err := Path("1.0.0", "1.0.0"); err != nil || len(chain) != 0 {
 		t.Errorf("Path(1.0.0, 1.0.0) = %v, %v", chain, err)
 	}
+	// Past the last guide, one more hop only sets spec_version, and a file
+	// no guide moves stays.
+	if chain, err := Path("0.10.0", "1.0.5"); err != nil || len(chain) != 2 || chain[1].From != "1.0.0" || chain[1].To != "1.0.5" || len(chain[1].Fixes) != 1 {
+		t.Errorf("Path(0.10.0, 1.0.5) = %v, %v", chain, err)
+	}
+	if chain, err := Path("1.0.0", "1.0.5"); err != nil || len(chain) != 0 {
+		t.Errorf("Path(1.0.0, 1.0.5) = %v, %v", chain, err)
+	}
 
 	// The repo's looprails name their looprails from the top of the repo,
 	// the test fixtures from their own folder.

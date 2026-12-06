@@ -588,3 +588,22 @@ func TestAnAgentsQuestionHoldsItsShapeAndItsErrors(t *testing.T) {
 		t.Errorf("a bad input naming no open question %+v", m.Errors)
 	}
 }
+
+// The operator's questions about no step stand side by side: a command it
+// asks a person to run replaces none, and each closes by its own id.
+func TestTheOperatorsCommandsStandSideBySide(t *testing.T) {
+	m, _ := replay(t, design,
+		`{"event":"question","id":"q1","step":"","about":"operator_command","ask":"Run make?","choices":["run","run_edited","decline"],"command":{"run":"make","cwd":"/w"}}`,
+		`{"event":"question","id":"q2","step":"","about":"operator_command","ask":"Run ls?","choices":["run","run_edited","decline"],"command":{"run":"ls","cwd":"/w"}}`,
+	)
+	if got := ids(m.Requests); !slices.Equal(got, []string{"q1", "q2"}) {
+		t.Fatalf("open %v", got)
+	}
+	if r := m.Request("q2"); r.Command == nil || r.Command.Run != "ls" || r.About != events.AboutOperatorCommand {
+		t.Errorf("q2 %+v", r)
+	}
+	m.Apply(&events.Closed{Event: "closed", ID: "q1"})
+	if got := ids(m.Requests); !slices.Equal(got, []string{"q2"}) {
+		t.Errorf("open %v", got)
+	}
+}

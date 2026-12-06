@@ -25,7 +25,7 @@ import (
 const (
 	lintFailed   = `{"event":"step","step":"lint","status":"failed","loops":1,"started_at":"2026-11-24T10:01:06Z","finished_at":"2026-11-24T10:01:10Z","error":"exit status 1","log":"logs/1/lint~1","output_log":"steps/lint/1/output.log"}`
 	lintAsks     = `{"event":"question","id":"q2","step":"lint","ask":"Step lint failed: exit status 1. Continue, or stop?","choices":["retry","skip","stop","feedback","ask"],"failure":{"error":"run[0] (golangci-lint run) exited 1","output":"ok   pkg/a\nlogin.go:12: error: unused variable\nFAIL lint","log":"/w/.looprail/runs/change-ab12cd34/logs/1/lint~1","summary":"The linter found an unused variable in login.go.","reply":"I left x in login.go by mistake."}}`
-	lintRevised  = `{"event":"question","id":"q2","step":"lint","ask":"Step lint failed: exit status 1. Continue, or stop?","choices":["retry","skip","stop","feedback","ask","fix"],"failure":{"error":"run[0] (golangci-lint run) exited 1","output":"FAIL lint","operator":{"verdict":"answer","what_happened":"golangci-lint flagged x in login.go as unused.","likely_cause":"The plan step left a debug variable behind.","confidence":"high","recommended":{"choice":"fix","evidence":"login.go:12: error: unused variable"},"fix":{"number":1,"kind":"shell","description":"Delete the unused variable.","commands":["sed -i '12d' login.go"]},"looked_at":["login.go"]}}}`
+	lintRevised  = `{"event":"question","id":"q2","step":"lint","ask":"Step lint failed: exit status 1. Continue, or stop?","choices":["retry","skip","stop","feedback","ask","fix"],"failure":{"error":"run[0] (golangci-lint run) exited 1","output":"FAIL lint","operator":{"verdict":"answer","what_happened":"golangci-lint flagged x in login.go as unused.","likely_cause":"The plan step left a debug variable behind.","confidence":"high","recommended":{"choice":"fix","evidence":"login.go:12: error: unused variable"},"fix":{"number":1,"kind":"shell","description":"Delete the unused variable.","commands":["sed -i '12d' login.go"],"verify":["go vet ./..."],"reverts":"git checkout login.go","checked":["x is used nowhere"]},"looked_at":["login.go"]}}}`
 	lintWork     = `{"event":"operator_work","current":{"id":"t1","kind":"investigation","step":"lint","queued":"2026-11-24T10:01:11Z","started":"2026-11-24T10:01:12Z","dir":"operator/turns/1"}}`
 	withOperator = `{"event":"run","state":"running","operator":true}`
 )
@@ -240,6 +240,8 @@ func TestARevisedQuestionShowsFixAndTheOperatorsSections(t *testing.T) {
 		"Likely cause high confidence", "The plan step left a debug variable behind.",
 		"★ Recommends Run fix-1", "Evidence: login.go:12: error: unused variable",
 		"Proposed fix: fix-1 shell step", "Delete the unused variable.", "sed -i '12d' login.go",
+		"go vet ./... (verify)", "To revert it: git checkout login.go",
+		"It checked first: x is used nowhere",
 		"What it checked: 1 looked at", "▸ 1  ★ Run fix-1",
 	} {
 		if !strings.Contains(shows, want) {

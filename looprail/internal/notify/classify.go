@@ -184,6 +184,8 @@ func questionKey(q *events.Question) string {
 	switch {
 	case q.About == events.AboutOperatorQueue:
 		return "question.operator-queue"
+	case q.About == events.AboutOperatorCommand:
+		return "question.operator-command"
 	case q.Failure != nil:
 		return "question.failure"
 	case q.Source == events.SourceAgent:

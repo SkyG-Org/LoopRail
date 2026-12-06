@@ -109,13 +109,16 @@ var modelConsumer = Consumer{
 		"question.failure.operator.recommended.text", "question.failure.operator.recommended.evidence",
 		"question.failure.operator.fix", "question.failure.operator.fix.number", "question.failure.operator.fix.kind",
 		"question.failure.operator.fix.description", "question.failure.operator.fix.commands",
-		"question.failure.operator.fix.brief", "question.failure.operator.access_missing",
+		"question.failure.operator.fix.script", "question.failure.operator.fix.verify",
+		"question.failure.operator.fix.brief", "question.failure.operator.fix.reverts", "question.failure.operator.fix.checked",
+		"question.failure.operator.access_missing",
 		"question.failure.operator.access_missing.what", "question.failure.operator.access_missing.why",
 		"question.failure.operator.would_help", "question.failure.operator.looked_at", "question.failure.operator.ruled_out",
 		"question.source", "question.kind", "question.options", "question.options.id", "question.options.label",
 		"question.options.description", "question.schema", "question.default", "question.attachments",
 		"question.attachments.path", "question.attachments.label", "question.attachments.size", "question.attachments.type",
 		"question.proposal", "question.proposal.value", "question.proposal.text", "question.proposal.evidence",
+		"question.command", "question.command.run", "question.command.cwd", "question.command.why",
 
 		"closed", "closed.event", "closed.id",
 

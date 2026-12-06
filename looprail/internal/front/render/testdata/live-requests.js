@@ -2,9 +2,10 @@
 // makes and answers them as a person would. #requests holds rows only, and
 // each request opens by itself in a modal, once, in arrival order: a step's
 // question with focus in its box, a refused answer that shows again after a
-// close and a reopen, Ctrl+Enter, a checkpoint, a mismatch and the operator
-// queue, each with focus where it lands; failed steps through the failure
-// bar and the failure modal, with its keys, its Feedback and Ask box, a
+// close and a reopen, Ctrl+Enter, a checkpoint, a mismatch, the operator
+// queue, each with focus where it lands, and the operator's command,
+// edited; failed steps through the failure bar and the failure modal, with
+// its keys, its Feedback and Ask box, a
 // refused answer and two failures at once. With two open requests answering
 // the first shows the second, whatever its kind; a request the person
 // closed does not open again by itself; Esc closes a modal whose answer is
@@ -137,6 +138,16 @@ document.addEventListener('DOMContentLoaded', async function () {
  click(named(rsheet(), 'Finish the turns'));
  await answered({ id: 'o1', action: 'finish' }, 'Finish the turns');
  await send({ type: 'closed', id: 'o1' });
+ // A command the operator asks a person to run shows in full, its box
+ // holds the command to edit, and Run edited sends the edit as its text.
+ const cmd = 'go test ./internal/... -run TestLogin -count=1';
+ await send({ type: 'request', request: { id: 'o2', kind: 'question', about: 'operator_command', ask: 'Run it?', choices: ['run', 'run_edited', 'decline'], command: { run: cmd, cwd: '/w', why: 'to see the failure' } } });
+ check(rshown() && rtitle() === 'The operator asks you to run a command' && $('.lrq-ask', rsheet()).textContent === cmd && qrow('o2').dataset.kind === 'operator', 'the operator command shows ' + rsheet().textContent);
+ check(rbox() && rbox().value === cmd && named(rsheet(), 'Run it') && named(rsheet(), 'Decline'), 'the box does not hold the command');
+ type(rbox(), cmd + ' -v');
+ click(named(rsheet(), 'Run edited'));
+ await answered({ id: 'o2', action: 'run_edited', text: cmd + ' -v' }, 'Run edited');
+ await send({ type: 'closed', id: 'o2' });
 
  // With the body full the foot stays in view, on a phone too.
  await send(question('q0', { ask: Array.from({ length: 60 }, (_, i) => 'line ' + i).join('\n') }));

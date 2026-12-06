@@ -192,6 +192,7 @@ func (o *Operator) open(ctx context.Context) (*session, error) {
 			}
 		},
 		OnCompaction: s.compacted,
+		Instead:      operator.Instead,
 		Stderr:       s.stderr,
 	})
 	if err != nil {

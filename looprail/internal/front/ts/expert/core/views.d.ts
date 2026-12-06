@@ -257,7 +257,17 @@ interface LooprailOperatorResponse {
   likely_cause?: string;
   confidence?: string;
   recommended?: { choice: string; text?: string; evidence?: string };
-  fix?: { number: number; kind: string; description: string; commands?: string[]; brief?: string };
+  fix?: {
+    number: number;
+    kind: string;
+    description: string;
+    commands?: string[];
+    script?: boolean;
+    verify?: string[];
+    brief?: string;
+    reverts?: string;
+    checked?: string[];
+  };
   access_missing?: { what: string; why?: string }[];
   would_help?: string[];
   looked_at?: string[];
@@ -315,6 +325,9 @@ interface LooprailRequestView {
   choices?: string[];
   failure?: LooprailFailure;
   about?: string;
+  // command is the command an operator_command question asks a person to
+  // run.
+  command?: { run: string; cwd: string; why?: string };
   source?: string;
   prompt?: string;
   question_kind?: string;

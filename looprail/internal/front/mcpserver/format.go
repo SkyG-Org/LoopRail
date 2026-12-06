@@ -119,6 +119,12 @@ func answerCall(runID string, req supervisor.Request) string {
 			return fmt.Sprintf(`{"run_id":%q,"id":%q,"values":%s}`, runID, req.ID, values)
 		}
 	}
+	if req.About == engine.AboutOperatorCommand {
+		// run_edited runs the answer's text, which it needs, in place of
+		// the command asked.
+		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s|%s|%s>","text":"<with run_edited only: the command to run in its place>"}`,
+			runID, req.ID, engine.CommandRun, engine.CommandRunEdited, engine.CommandDecline)
+	}
 	if len(req.Choices) > 0 {
 		return fmt.Sprintf(`{"run_id":%q,"id":%q,"action":"<%s>"}`, runID, req.ID, strings.Join(req.Choices, "|"))
 	}
@@ -185,6 +191,10 @@ func call(args map[string]any) string {
 func foreignAnswer(dir string, req supervisor.Request) string {
 	if req.Kind != supervisor.KindQuestion {
 		return "looprail answer '" + strings.ReplaceAll(dir, "'", `'\''`) + "' <action> [text]"
+	}
+	if req.About == engine.AboutOperatorCommand {
+		asked, edited, decline := rundir.CommandAnswers(dir, req.ID)
+		return asked + ". Or, to run your own command in its place: " + edited + ". Or, to run nothing: " + decline
 	}
 	kind := ""
 	if req.Agent() {

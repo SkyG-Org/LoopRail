@@ -25,7 +25,7 @@ interface ReplyResult {
 }
 
 type Answer =
-  | { action: string }
+  | { action: string; text?: string }
   | { text: string }
   | { values: unknown }
   | { continue: boolean }
@@ -170,6 +170,8 @@ function answerOf(form: HTMLFormElement, pick: string): Answer {
       return { migrate: { update: pick === 'update' } };
     case 'continue':
       return { continue: pick === 'yes' };
+    case 'command':
+      return pick === 'run_edited' ? { action: pick, text: text(data.get('text')) } : { action: pick };
   }
   return pick === 'send' ? { text: text(data.get('text')) } : { action: pick };
 }

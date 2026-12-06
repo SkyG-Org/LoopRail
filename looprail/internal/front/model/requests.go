@@ -35,12 +35,14 @@ type Request struct {
 	Item *int
 	// Ask, Choices and Failure are a question's latest revision, and
 	// Revision counts the times the run asked it again. About is set on a
-	// question about no step, as events.AboutOperatorQueue.
+	// question about no step, as events.AboutOperatorQueue, and Command
+	// holds the command an events.AboutOperatorCommand one asks to run.
 	Ask      string
 	Choices  []string
 	Failure  *events.Failure
 	Revision int
 	About    string
+	Command  *events.CommandAsk
 	// Source is events.SourceAgent for a question a step's agent asks,
 	// with QuestionKind, the event's kind, Options, Schema, Default and
 	// Attachments the shape of the answer it wants and the files it shows,
@@ -165,7 +167,8 @@ func (m *Run) closeAsked(c *Change) {
 // question opens a question, or revises the open one of its id. A step
 // asks one question at a time, so a new question of a step, or item,
 // replaces one of another id the step left open: a question answered with
-// no id is followed by no closed event.
+// no id is followed by no closed event. A question about no step replaces
+// none: several of the operator's may be open at once.
 func (m *Run) question(ev *events.Question, c *Change) {
 	if r := m.Request(ev.ID); r != nil && r.Kind == KindQuestion {
 		r.Ask, r.Choices, r.Failure = ev.Ask, ev.Choices, ev.Failure
@@ -174,7 +177,9 @@ func (m *Run) question(ev *events.Question, c *Change) {
 		c.Requests = true
 		return
 	}
-	m.drop(c, func(r *Request) bool { return r.Kind == KindQuestion && r.Step == ev.Step && sameItem(r.Item, ev.Item) })
+	if ev.Step != "" {
+		m.drop(c, func(r *Request) bool { return r.Kind == KindQuestion && r.Step == ev.Step && sameItem(r.Item, ev.Item) })
+	}
 	at := Pending
 	if s := m.Step(ev.Step); s != nil {
 		at = s.Status
@@ -186,7 +191,7 @@ func (m *Run) question(ev *events.Question, c *Change) {
 		}
 	}
 	r := &Request{ID: ev.ID, Kind: KindQuestion, Step: ev.Step, Path: PathOf(ev.Step), Item: ev.Item, Ask: ev.Ask,
-		Choices: ev.Choices, Failure: ev.Failure, About: ev.About, at: at}
+		Choices: ev.Choices, Failure: ev.Failure, About: ev.About, Command: ev.Command, at: at}
 	r.asked(ev)
 	m.open(r, c)
 }

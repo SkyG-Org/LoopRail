@@ -122,15 +122,18 @@ func (o *Operator) take(ctx context.Context, s *session, j *job) turnResult {
 	if err != nil {
 		return turnResult{err: err}
 	}
+	if j.q != nil && j.q.Failure != nil && j.q.Failure.FixFailed != nil {
+		turn.FixesTried = j.q.Failure.FixFailed.Tried
+	}
 	dir := o.folder.TurnDir(turn.N)
 	if j.request != nil {
 		if err := o.folder.WriteQuestion(turn.N, *j.request); err != nil {
 			return turnResult{err: err}
 		}
 	}
-	text := j.prompt
+	text := o.takeResults() + j.prompt
 	if !s.briefed {
-		text = o.brief() + "\n" + o.digest(j) + "\n" + j.prompt
+		text = o.brief() + "\n" + o.digest(j) + "\n" + text
 	}
 	prompt := s.out.Hide(text)
 	if err := os.WriteFile(filepath.Join(dir, "prompt.md"), []byte(prompt), 0o644); err != nil {
@@ -419,14 +422,24 @@ func (o *Operator) response(q *engine.Question, res turnResult) *engine.Operator
 	}
 	if fix != 0 {
 		if p, err := o.folder.ReadProposal(fix); err == nil {
-			p = p.Hidden(o.hide)
-			r.Fix = &engine.FixProposal{Number: fix, Kind: string(p.Kind), Description: p.Description, Commands: p.Commands, Brief: p.Brief}
+			r.Fix = fixProposal(fix, p.Hidden(o.hide))
 		}
 	}
 	if rec != nil && (q != nil && slices.Contains(q.Choices, rec.Choice) || rec.Choice == engine.ActionFix && r.Fix != nil) {
 		r.Recommended = &engine.Recommendation{Choice: rec.Choice, Text: rec.Feedback, Evidence: rec.Evidence}
 	}
 	return r
+}
+
+// fixProposal is proposal n as the engine runs it: a script is its one
+// command.
+func fixProposal(n int, p operator.Proposal) *engine.FixProposal {
+	fp := &engine.FixProposal{Number: n, Kind: string(p.Kind), Description: p.Description, Commands: p.Commands, Verify: p.Verify,
+		Brief: p.Brief, Reverts: p.Reverts, Checked: p.Checked}
+	if p.Script != "" {
+		fp.Commands, fp.Script = []string{p.Script}, true
+	}
+	return fp
 }
 
 // answerText is the answer to a person's question: its respond sections,
@@ -544,6 +557,9 @@ func (t *turnState) read() {
 	for _, e := range entries {
 		e = e.Hidden(t.o.hide)
 		t.entries = append(t.entries, e)
+		if e.Kind == operator.EntryCommandRequest {
+			t.o.askCommand(t.j.step, t.j.item, e.Command.N)
+		}
 		if ev, ok := t.event(e); ok {
 			t.o.emit(ev)
 		}

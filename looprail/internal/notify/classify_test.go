@@ -77,6 +77,8 @@ func TestClassify(t *testing.T) {
 		{"operator queue off by default", nil, []string{running, `{"event":"question","id":"q1","step":"","about":"operator_queue","ask":"Finish?"}`, `{"event":"closed","id":"q1"}`}, nil},
 		{"operator queue on", []string{"question.operator-queue"}, []string{running, `{"event":"question","id":"q1","step":"","about":"operator_queue","ask":"Finish?"}`, `{"event":"closed","id":"q1"}`},
 			[]string{"question.operator-queue", "close:q1"}},
+		{"operator command", nil, []string{running, `{"event":"question","id":"q2","step":"","about":"operator_command","ask":"Run make?","command":{"run":"make","cwd":"/w"}}`},
+			[]string{"question.operator-command"}},
 		{"unattended failure", nil, []string{running, `{"event":"step","step":"ci","status":"failed","loops":1,"error":"needs a person"}`}, []string{"hold:step.failed"}},
 		{"failed step repeated once", nil, []string{running,
 			`{"event":"step","step":"ci","status":"failed","loops":1}`, `{"event":"step","step":"ci","status":"failed","loops":1}`}, []string{"hold:step.failed"}},

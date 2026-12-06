@@ -263,7 +263,9 @@ func (p *planner) planFile(path string) (File, *Doc) {
 		return f, d
 	}
 	for _, m := range chain {
-		f.Hops = append(f.Hops, m.To)
+		if _, guided := migrators[m.To]; guided {
+			f.Hops = append(f.Hops, m.To)
+		}
 	}
 	f.Status = Rewrite
 	f.Before, f.After = string(data), work.String()
