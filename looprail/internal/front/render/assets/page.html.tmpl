@@ -46,6 +46,9 @@
 {{- range .Views }}
 <nav class="modes js-only" data-view="{{ .ID }}" aria-label="Views of {{ .Root.Name }}"><a href="#{{ .ID }}~line" data-to="line">Line</a><a href="#{{ .ID }}~setup" data-to="setup">Setup</a>{{ if .State }}<a class="stmode" href="#{{ .ID }}~state" data-to="state" title="The values the run keeps across its steps, for the run and each looprail it runs">State<span class="stcount">0</span></a>{{ end }}</nav>
 {{- end }}
+{{- with .SimpleURL }}
+<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" href="{{ . }}" title="The simple page of this run">Simple</a><span class="on" aria-current="page">Expert</span></nav>
+{{- end }}
 <button class="btn theme-toggle js-only" id="theme-toggle" data-el="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
 <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>

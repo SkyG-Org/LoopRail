@@ -61,6 +61,10 @@ type doc struct {
 	// UpdateURL is the newer release the live page links "update
 	// available" to. A static page never has one, so it stays the same.
 	UpdateURL string
+	// SimpleURL is the simple page the header's switch links back to, when
+	// --web2 serves the live page as Expert beside it. Any other page has
+	// none, and no switch.
+	SimpleURL string
 	CSS       template.CSS
 	JS        template.JS
 	Title     string
