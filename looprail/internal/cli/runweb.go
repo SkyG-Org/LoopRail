@@ -20,6 +20,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
 
@@ -82,7 +83,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 	opts.offer = opts.migrates() && promptTerminals(stdin, stderr)
 	update.Start()
 	page, pageErr := webPage(opts)
-	if pageErr != nil && (opts.offer || opts.migrate) && olderMajor(opts.path) {
+	if pageErr != nil && (opts.offer || opts.migrate) && opensForUpdate(opts) {
 		// The page opens before the file loads, to show the runner's offer
 		// to update it, or with --migrate the run the runner starts once it
 		// has updated it.
@@ -229,7 +230,30 @@ func flagPage(opts runOptions) web.Page {
 // is of an older spec major the runner can offer to update: one it plans to
 // rewrite. A looprail on stdin never is.
 func olderMajor(path string) bool {
-	return !runner.FromStdin(path) && planAll([]string{path}) != nil
+	return olderPlan(path) != nil
+}
+
+// olderPlan is the plan that updates the looprail file at path, and the
+// looprails it runs, when olderMajor says so, and nil otherwise.
+func olderPlan(path string) *migrate.Result {
+	if runner.FromStdin(path) {
+		return nil
+	}
+	return planAll([]string{path})
+}
+
+// opensForUpdate says whether run --web opens its page on a looprail that
+// does not load, for the runner to update it first: when it, or a looprail
+// it runs, is of an older major. With --migrate, a step left by hand keeps
+// the run from starting, so the page does not open, and the runner says
+// which places to change.
+func opensForUpdate(opts runOptions) bool {
+	r := olderPlan(opts.path)
+	if r == nil {
+		return false
+	}
+	ev := migrateEvent(r)
+	return !opts.migrate || !ev.ByHand()
 }
 
 // afterEnd is what the page asks the operator of a run that ended with:

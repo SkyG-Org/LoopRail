@@ -118,6 +118,36 @@ func TestOfferByHandUpdatesWhatIsAutomaticAndStops(t *testing.T) {
 	}
 }
 
+// A path that cannot be planned does not keep the offer, or the hint, from
+// the files that can: the offer names it, a file above the spec and what
+// still fails to load once a file is updated.
+func TestOfferNamesWhatItLeavesAndWhatStillFails(t *testing.T) {
+	dir := t.TempDir()
+	missing, broken, newer := filepath.Join(dir, "missing.toml"), filepath.Join(dir, "broken.toml"), filepath.Join(dir, "newer.toml")
+	brokenText := oldHello + "\n[[step.bad]]\nkind = \"nope\"\ndescription = \"Is no kind.\"\n"
+	writeFile(t, broken, brokenText)
+	writeFile(t, newer, strings.Replace(oldHello, `"0.10.0"`, `"9.0.0"`, 1))
+	cannot := missing + " cannot be updated: "
+	above := newer + " is spec 9.0.0, above " + spec.Version + ": no migrator takes a file back"
+
+	var out bytes.Buffer
+	updated, hint := newMigrateAsk(t.Context(), strings.NewReader("c\n"), &out, false, true).offer(dir, missing, broken, newer)
+	if updated || !strings.Contains(hint, cannot) || !strings.Contains(hint, above) || !strings.HasSuffix(hint, "Run looprail migrate "+dir+" to update it to spec "+spec.Version+".\n") {
+		t.Errorf("hint: updated %v\n%s", updated, hint)
+	}
+
+	atTerminal(t)
+	updated, hint = newMigrateAsk(t.Context(), strings.NewReader("c\n"), &out, true, true).offer(dir, missing, broken, newer)
+	for _, want := range []string{offerChoices, cannot, above, broken + " does not load once updated:", "Nothing was changed."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+	if updated || hint != "" || readText(t, broken) != brokenText {
+		t.Errorf("after c: updated %v, hint %q, or the file changed", updated, hint)
+	}
+}
+
 func TestOfferNamesUncommittedAndUnwritableFiles(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes any file")

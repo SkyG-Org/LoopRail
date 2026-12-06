@@ -79,21 +79,15 @@ func writeMigrateText(w io.Writer, r *migrate.Result, written bool) {
 	steps := stepPaths(r)
 	rewrite := false
 	for _, f := range r.Files {
-		path := shownPath(f.Path)
+		if f.Status == migrate.Rewrite {
+			rewrite = true
+			continue
+		}
 		by := ""
 		if s := steps[f.Path]; s != "" {
 			by = " (run by step " + s + ")"
 		}
-		switch f.Status {
-		case migrate.Rewrite:
-			rewrite = true
-		case migrate.Current:
-			fmt.Fprintf(w, "%s is spec %s%s: nothing to do\n", path, f.From, by)
-		case migrate.Newer:
-			fmt.Fprintf(w, "%s is spec %s%s, above %s: no migrator takes a file back\n", path, f.From, by, r.To)
-		case migrate.Failed:
-			fmt.Fprintf(w, "%s%s cannot be updated: %s\n", path, by, f.Error)
-		}
+		fmt.Fprintln(w, planLine(f, r.To, by))
 	}
 	if !rewrite {
 		return
@@ -116,13 +110,5 @@ func writeMigrateText(w io.Writer, r *migrate.Result, written bool) {
 		writeMigrateDiffs(w, ev)
 	}
 	writeMigratePlaces(w, ev)
-	for _, f := range r.Files {
-		if len(f.Loads) == 0 {
-			continue
-		}
-		fmt.Fprintf(w, "\n%s does not load once updated:\n", shownPath(f.Path))
-		for _, e := range f.Loads {
-			fmt.Fprintf(w, "  %s\n", e)
-		}
-	}
+	writeLoadErrors(w, r)
 }
