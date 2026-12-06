@@ -290,9 +290,11 @@ namespace looprail.opStatus {
     head.append(el('code', 'lrq-fixn', 'fix-' + fix.number), el('span', 'lrq-kind', (fix.kind || 'shell') + ' step'));
     if (fix.description) head.append(el('span', 'lrq-fixd', fix.description));
     box.append(head);
-    const what = fix.kind === 'agent' ? 'brief' : 'commands';
+    const what = fix.kind === 'agent' ? 'brief' : fix.script ? 'script, run as one command' : 'commands';
     if (!how.edit) {
+      if (fix.script) box.append(el('p', 'lrq-fixl', 'One script, run as one command.'));
       box.append(el('pre', 'lrq-pre', orig));
+      fixMore(box, fix);
       into.append(box);
       return;
     }
@@ -310,8 +312,25 @@ namespace looprail.opStatus {
     ta.dataset.orig = orig;
     ta.value = mine && edited ? mine.value : orig;
     ta.rows = Math.min(9, ta.value.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 60)), 0) + 1);
-    box.append(lab, ta, el('p', 'lrq-hint', 'Run fix runs this as one step of this run, in the same folder. The looprail file does not change, and nothing retries on its own.'));
+    box.append(lab, ta);
+    fixMore(box, fix);
+    box.append(el('p', 'lrq-hint', 'Run fix runs this as one step of this run, in the same folder. The looprail file does not change, and nothing retries on its own.'));
     into.append(box);
+  }
+
+  // fixMore draws what a fix step shows beside its commands or brief: the
+  // verify commands it runs after them in the same step, how to revert it,
+  // and what the operator checked before it proposed it.
+  function fixMore(box: HTMLElement, fix: NonNullable<LooprailOperatorResponse['fix']>): void {
+    const verify = nonEmpty(fix.verify);
+    if (verify.length) box.append(el('p', 'lrq-fixl', 'Then it verifies, in the same step:'), el('pre', 'lrq-pre', verify.join('\n')));
+    if (fix.reverts) box.append(el('p', 'lrq-fixl', 'To revert it:'), md(fix.reverts, 'lrq-optext'));
+    const checked = nonEmpty(fix.checked);
+    if (checked.length) {
+      const ul = el('ul', 'lrq-ul');
+      checked.forEach((c) => ul.append(el('li', '', c)));
+      box.append(el('p', 'lrq-fixl', 'What it checked before proposing it:'), ul);
+    }
   }
 
   function drawAnswer(into: HTMLElement, r: LooprailRequestView, o: LooprailOperatorResponse, t: LooprailTurn | null, how: ColumnHow): void {

@@ -77,7 +77,7 @@ When the operator cannot find the cause, or runs out of its budget, it gives up 
 
 ### Running a fix
 
-A [fix step](glossary.md#fix-step) is a `shell` step with commands, one per line, or with one multi-line script, or an `agent` step with a brief. It adds the choice `fix` to the question, and the question shows the whole command, script or brief. A `shell` fix step may have verify commands, which run after its commands in the same step, so a fix that did not work fails. The question also shows how to revert the fix and what the operator checked before proposing it.
+A [fix step](glossary.md#fix-step) is a `shell` step with commands, one per line, or with one multi-line script, or an `agent` step with a brief. It adds the choice `fix` to the question, and the question shows the whole command, script or brief. A `shell` fix step may have verify commands, which run after its commands in the same step, so a fix that did not work fails. The question also shows how to revert the fix and what the operator checked before proposing it. Every front shows all of it, for a second fix step as for the first.
 
 | Answer | What happens |
 | ------ | ------------ |
@@ -99,7 +99,7 @@ The operator never runs a command. When one would help, it calls `operator.reque
 | Answer | What happens |
 | ------ | ------------ |
 | `run` | The run runs the command as a fix step's shell runs one: through `sh -c`, with the run's environment, in the folder given. |
-| `run_edited` with text | The text runs in place of the command. |
+| `run_edited` with text | The text runs in place of the command. `looprail status` gives it as `--text`, and the MCP status as `text`. |
 | `decline` | Nothing runs. |
 
 - Nothing runs before you answer `run` or `run_edited`. Neither the operator's turn nor the run waits for the answer, and several questions may be open at once. The question closes when the run ends, and then nothing runs.
@@ -157,7 +157,7 @@ Every answer and reflection is a file in the run folder first. Each mode only sh
 | Self-reflect | `r` in the Operator view once the run ended. | An action in the Ask Operator view once the run ended, with a status line and `✕ stop` until the reflection. Greyed out, with the ask box, once looprail stopped serving the page. | `looprail reflect`, MCP `reflect`. |
 | What it does now | The Operator view: Now, each turn it takes with its live lines, Queued, Past questions and History. | The Ask Operator view: each turn it takes now with its live trail and its own `✕ stop`, its queue, and its past turns. A note turn on several steps names them. | Nothing: the live trail is not on `--std` or MCP. |
 | The question of the turns queued at the end | In the box, titled "The run ended: finish the operator's queued turns?", with `finish` and `close` as a list. | A row under "The run asks", which opens the request modal (titled "The operator asks"), with Finish the turns and Close the run in its foot. | `question` with `about` `operator_queue` and no step on `--std`, answered `finish` or `close` by `looprail answer` or `provide_looprail_input`; `get_looprail_status` says it is the run's operator's. |
-| A command it asks you to run | In the box, titled "The operator asks you to run a command", with the command in full. Run it, Run an edited command…, whose line starts with the command, and Decline. | A row under "The run asks", which opens the request modal, with the command in full, a box that holds it to edit, and Run it, Run edited and Decline. | `question` with `about` `operator_command`, no step and the command in `command` on `--std`, answered `run`, `run_edited` with text, or `decline` by `looprail answer` or `provide_looprail_input`. `looprail status` lists it under "Waiting on you". |
+| A command it asks you to run | In the box, titled "The operator asks you to run a command", with the command in full. Run it, Run an edited command…, whose line starts with the command, and Decline. | A row under "The run asks", which opens the request modal, with the command in full, a box that holds it to edit, and Run it, Run edited and Decline. | `question` with `about` `operator_command`, no step and the command in `command` on `--std`, answered `run`, `run_edited` with text, or `decline` by `looprail answer` or `provide_looprail_input`. `looprail status` lists it under "Waiting on you", with a `looprail answer` command for each choice. |
 | Stopping a turn | `x` on the selected turn, or in a failure's box. | `✕ stop` on the turn, running, starting or queued, and Stop investigating in the failure modal. | Nothing. |
 | A stopped investigation | "The operator was stopped before it answered." | "You stopped it" in the modal's column, and "operator stopped" on the row's chip. | A line saying it was stopped, in `looprail status`. In the status call, `failure.operator.verdict` is `stopped`, as on `--std`. |
 
