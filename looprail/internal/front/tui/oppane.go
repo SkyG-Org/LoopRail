@@ -507,7 +507,7 @@ func (w *opWriter) markdown(text, indent string) {
 func (w *opWriter) head(title string) { w.add("", titleStyle.Render(title)) }
 
 var (
-	opMark    = lipgloss.NewStyle().Foreground(lipgloss.Color("5")).Render("operator")
+	opMark    = lipgloss.NewStyle().Foreground(operatorColor).Render("operator")
 	failStyle = pillStyles[runmodel.Failed]
 )
 

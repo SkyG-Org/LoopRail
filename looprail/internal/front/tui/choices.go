@@ -150,7 +150,7 @@ func (l *choiceList) confirm() (listMove, tea.Cmd) {
 
 var (
 	choiceOn   = lipgloss.NewStyle().Reverse(true).Bold(true)
-	choiceMark = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Bold(true)
+	choiceMark = lipgloss.NewStyle().Foreground(commandColor).Bold(true)
 )
 
 // view draws the list in width, the selected choice marked while focused

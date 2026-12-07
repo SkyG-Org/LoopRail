@@ -691,7 +691,7 @@ func (p *trailPane) body(st *State, width, room int) []string {
 	return append(lines, below...)
 }
 
-var hitStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+var hitStyle = lipgloss.NewStyle().Foreground(warnColor)
 
 // rowLine is a row as a line: an episode's header, a record under it, or
 // in flat a record with its step, source and kind.
