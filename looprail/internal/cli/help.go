@@ -19,7 +19,7 @@ func init() {
 		example: "looprail help runs resume",
 		details: []string{
 			"With no command, prints the overview: every command by group, with what it does. With one, such as runs resume, prints its help, as looprail <command> --help does.",
-			"A command's help says what it does, its usage, an example and its flags.",
+			"A command's help says what it does, its usage, an example, its commands, its arguments, its flags and its exit codes.",
 			"--json prints every command, or the one named, as JSON: its arguments, its flags with the flags each conflicts with or needs, its exit codes and the schema of its own --json output.",
 		},
 		arguments: []argument{{name: "command", variadic: true, complete: completeNone, about: "The command whose help to print, its words as typed, such as runs resume. The overview when left out."}},
