@@ -30,48 +30,57 @@ These rules the check does not enforce:
 
 ## The layout
 
-| Folder | Holds | Written |
-| ------ | ----- | ------- |
-| `site/mds/` | The guides: installing, running and watching looprails, the glossary and the examples page | By hand |
-| `docs/contributing/` | Working on this repo: development, checks, the website and this page | By hand |
-| `docs/examples/` | Example looprails, which `site/mds/examples.md` shows with a `<div data-file="path"></div>` line | By hand |
+| Where | Holds | Published |
+| ----- | ----- | --------- |
+| `site/mds/` | The guides: running and watching looprails, the glossary, configuration, the examples page, and Docs' Quick start and Install | On the site |
+| `site/templates/`, `site/static/` | The pages' markup, styles and scripts: Home, Docs' recipes, the cheat sheet, and the layout they share | On the site |
+| `looprail/internal/docgen/specdoc/` | The spec's page templates, its field descriptions and its examples | On the site, and by `looprail spec` |
+| `looprail/lrp/` | The proposals, LRPs, in `proposals/`, and the migration guides in `migrations/` | On the site, and by `looprail spec` |
+| `looprail/sitegen/guide/pages/` | The reference's templates: the command line, the MCP server, the stdio protocol and telemetry | On the site |
+| `docs/examples/` | Example looprails, which the guides and Docs show | On the site |
+| `docs/contributing/` | Working on this repo: development, checks, the website and this page | No |
+| `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.agents/skills/` | The pitch, the way in for human contributors, and the rules for agents | No |
 
-- `site/mds/` is the source of the spec page `looprail-dev gen site` builds; its `examples.md`'s `data-file` lines are filled with the files of `docs/examples/` at build time.
-- The spec and reference pages are no files in `docs/`: `looprail spec` serves the spec pages and the site builds both from the code, with the templates of `looprail/sitegen/guide/pages/` and `looprail/internal/docgen/specdoc/` their prose's source.
+- The site's pages are built from these sources into `site/out/`, which Git ignores. [The website](site.md) says how.
+- The spec and the reference are committed nowhere as pages. `looprail spec` serves the spec's pages from the code, and the site builds both into its Spec page.
+- `docs/contributing/` is for maintainers and agents. The site does not publish it and `README.md` does not link it: a human contributor starts at `CONTRIBUTING.md`.
 
 ## 1. Find the file to edit
 
-A doc is either hand-written, and you edit it, or generated, and you edit its source instead. [`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) is the list to read: each `[[generated]]` entry is a file the generator writes, with the source to edit in its place.
+| To change | Edit |
+| --------- | ---- |
+| A guide page | `site/mds/<page>.md`. A new page needs an entry in `splitGuides` or `wholeGuides` of `looprail/sitegen/guide/guide.go`, or the build fails |
+| A term | Its one definition in `site/mds/glossary.md` |
+| A spec page: the file format, a kind or a load rule | Its template in `looprail/internal/docgen/specdoc/pages/`, or a field's description in `fields.go` there, as [Generated files](development.md#generated-files) lays out |
+| A proposal or a migration guide | `looprail/lrp/proposals/<NNNN>-<slug>.md` or `looprail/lrp/migrations/<version>.md` |
+| A reference page: the command line, the MCP server, the stdio protocol or telemetry | Its template in `looprail/sitegen/guide/pages/` for its prose, and the code for its facts, as [Generated files](development.md#generated-files) lists |
+| Home, Docs' recipes or the cheat sheet | `site/templates/<page>/body.html`, and its `site/static/<page>/` |
+| An example a page shows | The file of `docs/examples/` that a `<div data-file="path"></div>` line or an `{{example}}` names |
+| A JSON Schema | Never the file: the source its entry of [`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) names. The two schemas are the only generated files |
+| Anything else | The file itself |
 
-| The file | Is | Edit |
-| -------- | -- | ---- |
-| Under a `[[generated]]` path, such as `looprail/looprail.schema.json` | Generated | The `source` that entry names. `looprail-dev gen` overwrites the file, and `looprail-dev gen --check` fails on a hand edit |
-| Any other file | Hand-written | The file itself |
-
-- `site/mds/examples.md` shows each file of `docs/examples/` with a `<div data-file="path"></div>` line, which the site's build fills. Edit the file of `docs/examples/` the line names.
-- The guides of `site/mds/` are laid out into one page, the site's spec page, so a change to one of them can change that page too.
+- `site/mds/quickstart.md` and `site/mds/install.md` are on Docs. Every other guide is a section of Spec.
 - [Which doc to update](development.md#which-doc-to-update) says which doc a change to the code or the format belongs in.
-- A new page of `site/mds/` needs an entry in `splitGuides` or `wholeGuides` of `looprail/sitegen/guide/guide.go`, so the spec page holds it.
 
 ## 2. Preview it
 
-Inside `nix develop`, run `looprail-dev gen site --watch`. It builds the site into `site/out/`, which Git ignores, and rebuilds it each time you save a source listed in `site_sources` of [`nix/dev/go-packages.toml`](../../nix/dev/go-packages.toml). Open the page you are editing in `site/out/` in a browser and reload it as you edit.
+Run `looprail-dev gen site --watch` inside `nix develop`. It builds the site into `site/out/` and builds it again each time you save one of its sources, until Ctrl-C. Open the page you are editing under `site/out/`, `guide/index.html` for a guide, the spec or the reference, and reload it after each build.
 
-- Press Ctrl-C to stop the watcher.
+- A build that fails writes nothing and names each broken link or missing page. [Building and previewing it](site.md#building-and-previewing-it) has the other ways to build.
 
 ## 3. Check it
 
-Run these in order, inside `nix develop`:
+Run these inside `nix develop`:
 
 1. `looprail-dev check docs`, which checks every Markdown file against the four rules.
-2. `looprail-dev gen`, which rewrites every generated file from its source.
-3. `looprail-dev gen --check`, which fails when a generated file is still out of date.
+2. `looprail-dev gen site`, which fails on a link of the site's pages that lands nowhere.
+3. `looprail-dev check generated`, whose `sitegen/guide` tests hold every relative link of `docs/`, `README.md` and `.agents/skills/` to a file, and every glossary term to a link.
+4. When you changed the source of a schema, `looprail-dev gen`, then `looprail-dev gen --check`, which fails while a schema is still out of date.
 
-[Repository checks](checks.md) says what each check covers, and what the `generated` check adds.
+[Repository checks](checks.md) says what each check covers.
 
 ## 4. Commit it
 
-Commit the source you edited and every file `looprail-dev gen` rewrote, together in one change. A source committed without its output, or output without its source, fails `looprail-dev gen --check` for the next person.
+Commit the sources you edited. The site's pages, the spec and the reference are built, not committed. A schema `looprail-dev gen` rewrote goes in the same change as its source, or `looprail-dev gen --check` fails for the next person.
 
-- `git status` after `looprail-dev gen` lists what it rewrote.
 - "Git" in the [`direct-persona` skill](../../.agents/skills/direct-persona/SKILL.md) says where to commit and how to push.
