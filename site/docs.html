@@ -161,7 +161,7 @@ th { font: 650 .72rem/1.4 var(--sans); letter-spacing: .06em; text-transform: up
 .tk-h { color: var(--k-decision-model); font-weight: 700 } .tk-k { color: var(--k-inputs) } .tk-s { color: var(--k-api) }
 .tk-t { color: var(--accent); font-weight: 700 } .tk-n { color: var(--k-human) } .tk-b { color: var(--k-mcp) } .tk-c { color: var(--muted) }
 /* A step-through player: its caption keeps its height as the text changes. */
-.player { display: grid; gap: .6rem; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: .8rem; margin: .8rem 0 }
+.player { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: .8rem; margin: .8rem 0 }
 .pl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
 .pl-bar .btn { padding: .25rem .7rem; font-size: .82rem; justify-content: center } .pl-bar [data-act="play"] { width: 4.6rem }
 .pl-count { margin-left: auto; font: 650 .78rem/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums }
@@ -318,6 +318,28 @@ details.sup { margin-top: .5rem } details.sup > ul { columns: 2 19rem; column-ga
 /* A picked cause sits on the hover tint, where the muted colour is too faint. */
 .lg > div.hi span { color: var(--fg) }
 @media (max-width: 700px) { .facts { grid-template-columns: minmax(0, 1fr); gap: 0 } .facts dd { margin-bottom: .35rem } }
+/* A phone or a tablet: the list of recipes folds behind a button, what is tapped is 44px tall, and nothing is cut at the page's edge. */
+.navtog { display: none }
+@media (max-width: 860px) {
+  html { scroll-padding-top: .5rem }
+  .side { padding: .9rem 1rem 1rem } .side h1 + p { display: none } .side h1 { margin-bottom: .5rem }
+  .navtog:not([hidden]) { display: flex; justify-content: space-between; width: 100%; margin-top: .3rem; font-weight: 650 }
+  .navtog::after { content: ""; width: .5rem; height: .5rem; margin: 0 .2rem .2rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) }
+  .navtog[aria-expanded="true"]::after { transform: rotate(-135deg); margin-bottom: -.2rem }
+  .navtog:hover { transform: none }
+  .navtog[aria-expanded="false"] ~ nav, .navtog[aria-expanded="false"] ~ #openall { display: none }
+  .top .brand, .top .btn, .navtog, .side .chips .btn, .side #openall, .side nav a, .tools .chips .btn, .pl-bar .btn, .parbar .btn, .check { min-height: 44px }
+  .side .chips .btn, .tools .chips .btn { padding-left: .8rem; padding-right: .8rem; font-size: .84rem }
+  .side input, .tools input { min-height: 44px; font-size: 16px }
+  .parbar input { height: 44px }
+  details.know > summary { padding-top: .85rem; padding-bottom: .85rem }
+  .copy { padding: .35rem 0 } .copy::after, .cmd::before { content: ""; position: absolute; inset: -7px -4px }
+  .cmd { padding-top: .5rem; padding-bottom: .5rem } .cmd::before { inset: -4px 0 } .cmd::after { top: .5rem }
+  td code, th code { overflow-wrap: break-word } .check code { white-space: nowrap }
+  .queue { flex-wrap: wrap } .qlabel { width: auto }
+  .figbox > svg { min-width: 860px }
+}
+@media (max-width: 700px) { .side { padding-left: .8rem; padding-right: .8rem } pre { font-size: 12px } .sec { scroll-margin-top: 0 } td, th { max-width: 8rem; padding-left: .4rem; padding-right: .4rem } }
 </style>
 </head>
 <body class="demo-docs">
@@ -360,6 +382,7 @@ details.sup { margin-top: .5rem } details.sup > ul { columns: 2 19rem; column-ga
     <button class="btn" type="button" data-g="" aria-pressed="true">All</button><button class="btn" type="button" data-g="setup" aria-pressed="false">Set up</button><button class="btn" type="button" data-g="run" aria-pressed="false">Run</button><button class="btn" type="button" data-g="tune" aria-pressed="false">Tune</button>
   </div>
   <p class="shown" id="shown" aria-live="polite"></p>
+  <button class="btn navtog" type="button" id="navtog" aria-controls="toc" aria-expanded="true" hidden>Recipes</button>
   <nav id="toc" aria-label="Recipes">
 <div class="grp" data-g="setup">Set up</div><a href="#harness" data-g="setup">Use Claude, Codex, Grok…</a><a href="#decision" data-g="setup">Use a decision model</a><a href="#script" data-g="setup">Run my own script</a>
 <div class="grp" data-g="run">Run</div><a href="#list" data-g="run">See which looprails exist</a><a href="#see" data-g="run">See the looprail</a><a href="#modes" data-g="run">Pick how to run it</a><a href="#watch" data-g="run">Watch, get notified, answer</a><a href="#mcp" data-g="run">Ask my agent for status</a><a href="#stop" data-g="run">Stop now, resume later</a><a href="#runs" data-g="run">Find a run and continue it</a>
@@ -1499,6 +1522,13 @@ LooprailKit.ready(function () {
   var pend = 0;
   addEventListener('scroll', function () { if (!pend) pend = requestAnimationFrame(function () { pend = 0; current(); }); }, { passive: true });
   current();
+
+  // On a phone the list folds behind a button, shut at first; picking a recipe shuts it again. Without script it stays open.
+  var tog = $('#navtog');
+  function fold(open) { tog.setAttribute('aria-expanded', String(open)); }
+  tog.hidden = false; fold(false);
+  tog.addEventListener('click', function () { fold(tog.getAttribute('aria-expanded') !== 'true'); });
+  $('#toc').addEventListener('click', function (e) { if (e.target.closest('a')) fold(false); });
 
   var all = $('#openall');
   all.addEventListener('click', function () {
