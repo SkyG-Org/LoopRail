@@ -42,7 +42,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | ---- | ----- |
 | `looprail/` | The Go code, and where `go` commands run. It is the repo's only Go module. |
 | `looprail/cmd/looprail` | Only `main`, which calls `internal/cli`. |
-| `looprail/cmd/looprail-gen` | The generator of the docs. With no flag it writes every generated file, and with `--pages` only `docs/looprail.html`. `looprail-dev gen` runs it. |
+| `looprail/cmd/looprail-gen` | The generator of the two JSON Schemas, `looprail.schema.json` and `looprail-std.schema.json`, and nothing else. `looprail-dev gen` runs it. |
 | `looprail/internal/cli` | The commands: the registry, `registry.go`, and a file per command, as [Commands](#commands) says. |
 | `looprail/internal/spec` | The looprail file format. |
 | `looprail/internal/spec/schema` | The JSON Schema that an input, an output or a state entry declares: reading it, its load rules, and what the reference checks and the front ends ask of it. It imports nothing of `internal/spec`, which imports it. [Types](https://looprails.skyg.ca/guide/#format-types) says what an author writes. |
@@ -53,7 +53,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `looprail/internal/runner` | The engine side of a run: reading the looprail, checking its harnesses, the inputs, the controls and telemetry. It offers to update the files of an older spec major before the run loads them. It is also the [runner](../../site/mds/glossary.md#runner) process that `run` and the MCP server start. |
 | `looprail/internal/procgroup` | The process group each shell command, MCP server and harness runs in, which dies with looprail. |
 | `looprail/internal/front/` | The front ends. |
-| `looprail/internal/docgen/` | The doc generators: `specdoc` writes the JSON Schema, and its pages are served by `looprail spec`; `guidedoc` builds the reference pages in memory and writes the guide page and the marked copies. |
+| `looprail/internal/docgen/` | The doc generators: `specdoc` writes the JSON Schema, and its pages are served by `looprail spec`; the reference pages and the spec page are built by `looprail/sitegen/guide/`. |
 | `looprail/internal/systemone` | The client for the decision-model providers: their presets and the three wire formats. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
 | `looprail/internal/update` | The update check: whether a newer release is out, its switches, its cache and the notice. [Installing looprail](https://looprails.skyg.ca/docs/) says what a person sees. |
@@ -213,22 +213,22 @@ Tests stay small and few. What costs time is what a test starts: each fake agent
 
 Run `looprail-dev gen` after a change to the source of a generated file, and commit what it rewrites. Never edit an output by hand.
 
-[`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) lists every file and folder the generator writes, each with the source it is generated from. It lists apart the hand-written files that hold a marked copy of a generated part, which a change may still edit outside the markers.
+[`nix/dev/generated-files.toml`](../../nix/dev/generated-files.toml) lists every file and folder the generator writes, each with the source it is generated from.
 
 `looprail-dev scope` reads the manifest to refuse a plan that names a generated file, and `looprail-dev gen --help` points to it. A test in `looprail/cmd/looprail-gen/` fails when the manifest and what the generator writes differ, so a change that makes the generator write a new file or folder adds its entry there.
 
-- Each reference page is built from its template in `internal/docgen/guidedoc/pages/`, in memory and never written. A template holds a page's prose, such as each README's and the telemetry page's, so edit the template to change it.
+- Each reference page is built from its template in `looprail/sitegen/guide/pages/`, in memory and never written. A template holds a page's prose, such as each README's and the telemetry page's, so edit the template to change it.
 - The MCP pages take each tool's summary and details from `internal/front/mcpserver/catalog.go`, its arguments from the `jsonschema` tags of the handler inputs, and the run states from `States()`. The protocol pages take one file per event and per reply of `internal/front/events`, with its summary, details, field descriptions and example. The telemetry page takes the event structs and their `desc` tags, `Envelope` and `ErrorClasses` from `internal/telemetry/events.go`.
 - `looprail/looprail-std.schema.json`, which `looprail spec --std` prints, is the JSON Schema of the protocol's lines, from the same files of `internal/front/events` through its `schema.go`. Each line's type is reflected, and each field's doc becomes its description. A field with no doc, or a doc of no field, fails the generator. Run `nix/dev/std-schema-models.sh` by hand after a change to a line's shape. It needs `uv`, and fails when `datamodel-codegen` cannot make pydantic models from the schema, or types as `Any` a field the schema gives a shape. CI does not run it.
-- The command line's index and the page per command take each command's summary, details, arguments, flags and exit codes from its node of the registry in `internal/cli`, as `looprail help --json` prints it, from the templates `internal/docgen/guidedoc/pages/cli.md.tmpl` and `command.md.tmpl`.
-- The marked copies show the files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load.
-- `looprail-dev gen pages` writes only `docs/looprail.html`, from the user docs, the diagrams in `assets/diagrams/` and the reference pages built in memory, shown beside the user docs, laid out by `internal/docgen/guidedoc`. Git ignores it.
-- `lrinfo` renders the guide page's Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. The site's guide page is built by the site generator, which renders the page from the code (`guide.Body`), as [The website](site.md) says.
+- The command line's index and the page per command take each command's summary, details, arguments, flags and exit codes from its node of the registry in `internal/cli`, as `looprail help --json` prints it, from the templates `looprail/sitegen/guide/pages/cli.md.tmpl` and `command.md.tmpl`.
+- The site's build loads each looprail of `docs/examples/`, and fills the data-file lines of `site/mds/examples.md` with the file each names as a code block. It fails on one that does not load.
+- `looprail-dev gen pages` and `docs/looprail.html` are retired; the spec page is built by `looprail-dev gen site`.
+- `lrinfo` keeps the Markdown renderer `sitegen/guide` builds on, goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. Its page shell (`html.go`, `page.css`, `page.js`), which rendered the guide page, is deleted; the site's guide page is built by the site generator from the code (`guide.Body`), as [The website](site.md) says.
 - The page keeps a link only to a section of the page or a web address, and shows any other link as its text. Of raw HTML it draws only an `<a id>` anchor, a slot, and an `<img>` of a diagram on a line of its own between blank lines, and drops or escapes the rest.
-- Run `looprail-dev gen pages --watch` to build `docs/looprail.html` locally and rebuild it as you edit its sources. If generation fails, fix the source and the watcher retries on save. Press Ctrl-C to stop.
+- Run `looprail-dev gen site --watch` to build the site locally and rebuild it as you edit its sources. If generation fails, fix the source and the watcher retries on save. Press Ctrl-C to stop.
 - `looprail-dev gen --check` fails when generating would change a tracked file, or add, remove or rewrite an untracked one.
-- The pages of `docs/LRPS/` and `docs/reference/` are not committed: `looprail spec` serves the spec, and the guide page and the site build both from the code. The generator writes the two schemas and the marked copies, and adds and removes nothing from Git. A link of the docs into either folder resolves to the page's anchor on the guide, as `TestRelativeLinksLeadToFiles` holds.
-- `TestSpecMatchesTheCommittedFiles` and `TestGeneratedGuideIsCurrent` fail when the two schemas or the marked copies are stale, missing or extra. They never read `docs/looprail.html`: the tests of the page build it in memory. `TestTheManifestListsWhatTheGeneratorWrites` fails on a manifest entry that writes into `docs/LRPS/` or `docs/reference/`.
+- The pages of `docs/LRPS/` and `docs/reference/` are not committed: `looprail spec` serves the spec, and the site builds both from the code. The generator writes the two schemas and nothing else, and adds and removes nothing from Git. A link of the docs into either folder resolves to the page's anchor on the guide, as `TestRelativeLinksLeadToFiles` holds.
+- `TestSpecMatchesTheCommittedFiles` fails when a schema is stale, missing or extra. `TestTheManifestListsWhatTheGeneratorWrites` fails on a manifest entry that writes into `docs/LRPS/` or `docs/reference/`.
 
 The spec's pages are what `looprail spec` serves, keyed by the paths below and never written as files:
 
