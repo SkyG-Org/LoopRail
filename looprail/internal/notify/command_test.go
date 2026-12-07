@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -226,5 +227,52 @@ func TestCloseWaitsForTheCommandOnlyWhenThereIsOne(t *testing.T) {
 	c.defaults()
 	if c.wait != closeWait+commandTimeout {
 		t.Errorf("wait %s with a command", c.wait)
+	}
+}
+
+// TestTheJSONAlwaysHoldsSixFields pins the fields docs/guide/notifications.md
+// says are always there, as an empty notification has them.
+func TestTheJSONAlwaysHoldsSixFields(t *testing.T) {
+	raw, err := json.Marshal(hookEvent(Notification{}, time.Time{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	if got := fmt.Sprint(keys); got != "[body event group summary time version]" {
+		t.Errorf("an empty notification's JSON holds %s", got)
+	}
+}
+
+func TestAFullCommandQueueKeepsRoomForTheRunsEnd(t *testing.T) {
+	var logs logLines
+	// No worker reads the queue, as with a command that is behind.
+	s := &commandSink{log: logs.log, queue: make(chan []byte, commandQueue+endRoom)}
+	for i := range commandQueue + 3 {
+		s.Send(Notification{Key: "step.failed", Group: GroupError, Step: fmt.Sprint(i)})
+	}
+	s.Send(Notification{Key: "done.passed", Group: GroupDone})
+	s.Send(Notification{Key: "step.failed", Group: GroupError, Step: "after"})
+	close(s.queue)
+	var got []string
+	for payload := range s.queue {
+		var e HookEvent
+		if err := json.Unmarshal(payload, &e); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, e.Event+":"+e.Step)
+	}
+	if len(got) != commandQueue+1 || got[commandQueue-1] != fmt.Sprintf("step.failed:%d", commandQueue-1) || got[commandQueue] != "done.passed:" {
+		t.Errorf("queued %v, want the first %d and then the run's end", got, commandQueue)
+	}
+	if l := logs.get(); len(l) != 1 || !strings.Contains(l[0], "dropped") {
+		t.Errorf("logged %v, want one line for the drops", l)
 	}
 }

@@ -155,7 +155,7 @@ func newDispatcher(c *clock, logged *[]string, sinks ...Sink) syncDispatcher {
 	cfg.defaults()
 	d := &dispatcher{cfg: cfg}
 	for _, s := range sinks {
-		d.sinks = append(d.sinks, &sinkState{sink: s, ids: map[string]uint32{}, queue: make(chan op, sendQueue)})
+		d.sinks = append(d.sinks, &sinkState{sink: s, ids: map[string]uint32{}, queue: make(chan op, sendQueue+endRoom)})
 	}
 	return syncDispatcher{d}
 }
@@ -164,17 +164,44 @@ func TestASinkThatIsBehindIsLoggedOnce(t *testing.T) {
 	c := &clock{t: time.Unix(1000, 0)}
 	var logged []string
 	d := newDispatcher(c, &logged, &fakeSink{})
+	// A close is never rate limited, so each one is queued.
+	closing := Notification{ref: "q", close: true}
 	for range sendQueue + 3 {
-		d.dispatcher.take(Notification{Key: "done.passed", Group: GroupDone})
+		d.dispatcher.take(closing)
 	}
 	if len(logged) != 1 || !strings.Contains(logged[0], "dropped") {
 		t.Errorf("logged %v, want one line for the drops", logged)
 	}
 	<-d.sinks[0].queue
-	d.dispatcher.take(Notification{Key: "done.passed", Group: GroupDone})
-	d.dispatcher.take(Notification{Key: "done.passed", Group: GroupDone})
+	d.dispatcher.take(closing)
+	d.dispatcher.take(closing)
 	if len(logged) != 2 {
 		t.Errorf("logged %v, want a second line once it fell behind again", logged)
+	}
+}
+
+func TestASinkThatIsBehindStillGetsTheRunsEnd(t *testing.T) {
+	c := &clock{t: time.Unix(1000, 0)}
+	var logged []string
+	sink := &fakeSink{}
+	d := newDispatcher(c, &logged, sink)
+	d.cfg.limit = 1000
+	// No worker reads the queue until the run ends, as with a sink that is
+	// behind.
+	for i := range sendQueue + 3 {
+		d.dispatcher.take(Notification{Key: "step.failed", Group: GroupError, Step: fmt.Sprint(i)})
+	}
+	d.dispatcher.take(Notification{Key: "done.failed", Group: GroupDone})
+	d.dispatcher.take(Notification{Key: "step.failed", Group: GroupError, Step: "after"})
+	s := d.sinks[0]
+	close(s.queue)
+	d.serve(s, func() (Sink, error) { return sink, nil })
+	got := sink.keys()
+	if len(got) != sendQueue+1 || got[sendQueue] != "done.failed" || sink.sent[sendQueue-1].Step != fmt.Sprint(sendQueue-1) {
+		t.Errorf("sent %v, want the first %d and then the run's end", got, sendQueue)
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], "dropped") {
+		t.Errorf("logged %v, want one line for the drops", logged)
 	}
 }
 

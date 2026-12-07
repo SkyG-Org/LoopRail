@@ -4,6 +4,10 @@
 
 The LRPs each version of the spec implemented, the newest version first. [Proposals](proposals/README.md) lists every LRP, whatever its status.
 
+## Version 1.2.0
+
+- [LRP-0039: API errors switch llm rows](proposals/0039.md), change.
+
 ## Version 1.1.2
 
 - [LRP-0038: Operator status updates](proposals/0038.md), feature.

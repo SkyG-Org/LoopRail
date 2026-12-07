@@ -58,6 +58,10 @@ type Notification struct {
 	replaces uint32
 }
 
+// runEnd says whether the notification says how the run ended, a `done.`
+// key: a full queue keeps room for it, and the rate limit lets it through.
+func (n Notification) runEnd() bool { return strings.HasPrefix(n.Key, "done.") }
+
 // RunName is how the notification names the run: its title, else the
 // looprail's file name.
 func (n Notification) RunName() string {
@@ -107,7 +111,7 @@ func whatText(key string) string {
 	case "step.failed":
 		return "has a failed step"
 	case "step.limited":
-		return "hit a usage limit"
+		return "hit a usage limit or an API error"
 	case "step.rejected":
 		return "has a gate that did not accept"
 	case "step.item-failed":
