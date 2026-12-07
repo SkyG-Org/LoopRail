@@ -39,7 +39,7 @@ section { position: relative; z-index: 1 } section.alt { background: var(--panel
 .e.fail { stroke: var(--fail); stroke-dasharray: 5 4; animation: drift 1.8s linear infinite }
 @keyframes drift { to { stroke-dashoffset: -18 } }
 .mini .ic { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
-.mini.k-looprail .ic { stroke: var(--k) }
+.mini.k-looprail .ic { stroke: var(--k-looprail) }
 .stop .ring { fill: none; stroke: var(--st); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center }
 .stop.st-running .ring { opacity: 1; animation: ride-ring 1.6s ease-in-out infinite }
 .stop.st-passed .ring, .stop.st-failed .ring { opacity: .9 }

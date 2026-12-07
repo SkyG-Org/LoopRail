@@ -56,13 +56,13 @@ func TestThePagesRequestNothingFromAnotherSiteButTheLatestRelease(t *testing.T) 
 	for _, name := range Pages {
 		site.Pages[name] = []byte(Page(t, out, name))
 	}
-	// Only a link that leaves the site counts here: Home keeps the guide
-	// anchors of site/index.html until a later task repoints them and turns
-	// on the whole link check.
+	// Home keeps the guide anchors of site/index.html, which the built guide
+	// lacks, until a later task repoints them.
 	for _, p := range linkcheck.Check(site, []string{latest}) {
-		if strings.Contains(p.Link, "://") || strings.HasPrefix(p.Link, "//") {
-			t.Error(p)
+		if p.Page == "index.html" && strings.HasPrefix(p.Link, "guide/#") {
+			continue
 		}
+		t.Error(p)
 	}
 }
 
