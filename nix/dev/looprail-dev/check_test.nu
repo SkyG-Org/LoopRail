@@ -1470,7 +1470,7 @@ def main [] {}
 
 # Every command main.nu defines, as it is typed after `looprail-dev`.
 const nested_commands = [
-  "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "gen pages" "run" "demo"
+  "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "gen pages" "gen site" "run" "demo"
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
   "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close"

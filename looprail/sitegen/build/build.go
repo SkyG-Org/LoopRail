@@ -1,0 +1,257 @@
+// Package build builds the website from the site folder into an output
+// folder: index.html (Home), docs/index.html, cheatsheet/index.html and
+// guide/index.html. Each page is self-contained, its CSS and JS inlined, and
+// links between pages are relative, so the site works from disk, under / and
+// under a sub-path.
+//
+// The site folder holds:
+//
+//	templates/layout.html          the head, the theme script, the header and the footer of every page
+//	templates/<page>/body.html     a page's body, run as an html/template inside the layout
+//	static/site.css, static/site.js the shared look and the theme toggle, on every page
+//	static/<page>/*.css, *.js      a page's own styles and scripts
+//	mds/                           Markdown the bodies render
+//
+// where <page> is landing, docs, cheatsheet or guide.
+//
+// # Adding to a page
+//
+// A page's body is templates/<page>/body.html. It gets a [Data], so it can
+// link to another page as {{.Root}}docs/index.html and show {{.Version}}. The
+// spec page's body comes from Go: guide.Body returns it, and
+// templates/guide/body.html places it with {{.Guide}}.
+//
+// Every .css and .js file in static/<page>/ is inlined on that page only,
+// after site.css and site.js, in name order. Neither may hold </style or
+// </script.
+//
+// {{markdown "name.md"}} renders site/mds/name.md with lrinfo.MD.
+// {{example "tidy/tidy.toml"}} shows docs/examples/tidy/tidy.toml as a
+// highlighted block, its language from its extension.
+//
+// Code is highlighted at build time, so no page needs a tokeniser script:
+// every <pre><code class="language-x"> of a body whose content is text,
+// fenced blocks of Markdown included, gets the .tk-* spans of
+// highlight.HTML. A block that already holds markup is left as it is.
+package build
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"html"
+	"html/template"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
+	"github.com/SkyG-Org/Looprail/looprail/sitegen/guide"
+	"github.com/SkyG-Org/Looprail/looprail/sitegen/highlight"
+)
+
+// Options say where the site's sources are, where it goes and its version.
+type Options struct {
+	// Site is the site folder, which holds templates/, static/ and mds/.
+	Site string
+	// Out is the folder the pages are written to.
+	Out string
+	// Examples is the folder {{example}} reads, docs/examples.
+	Examples string
+	// Version is a release's YYYY.M.D, or "" for a dev build.
+	Version string
+}
+
+// Data is what the layout and every body get.
+type Data struct {
+	// Page is landing, docs, cheatsheet or guide.
+	Page  string
+	Title string
+	// Root is the relative path from the page to the site's root: "" on
+	// Home, "../" on the others.
+	Root string
+	// Version is the release's YYYY.M.D, or "dev".
+	Version string
+	Release bool
+	// Nav is the header's and the footer's links, the current one marked.
+	Nav []Link
+	// Guide is the spec page's body, from guide.Body; empty on the others.
+	Guide template.HTML
+	CSS   template.CSS
+	JS    template.JS
+	// Body is the page's body, for the layout.
+	Body template.HTML
+}
+
+// Link is an entry of the nav.
+type Link struct {
+	Label   string
+	Href    string
+	Current bool
+}
+
+type page struct {
+	name, file, title, label string
+}
+
+var pages = []page{
+	{"landing", "index.html", "Looprails", "Home"},
+	{"docs", "docs/index.html", "Looprails docs", "Docs"},
+	{"cheatsheet", "cheatsheet/index.html", "Looprails cheatsheet", "Cheatsheet"},
+	{"guide", "guide/index.html", "Looprails spec", "Spec"},
+}
+
+var release = regexp.MustCompile(`^\d{4}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])$`)
+
+// Build writes the four pages to o.Out.
+func Build(o Options) error {
+	if o.Version != "" && !release.MatchString(o.Version) {
+		return fmt.Errorf("version %q is not a release's YYYY.M.D", o.Version)
+	}
+	funcs := template.FuncMap{
+		"markdown": func(name string) (template.HTML, error) { return markdown(o.Site, name) },
+		"example":  func(name string) (template.HTML, error) { return example(o.Examples, name) },
+	}
+	layoutFile := filepath.Join(o.Site, "templates", "layout.html")
+	layout, err := template.New("layout.html").Funcs(funcs).ParseFiles(layoutFile)
+	if err != nil {
+		return err
+	}
+	shared, err := static(filepath.Join(o.Site, "static"))
+	if err != nil {
+		return err
+	}
+	for _, p := range pages {
+		out, err := render(o, p, layout, funcs, shared)
+		if err != nil {
+			return fmt.Errorf("page %s: %w", p.name, err)
+		}
+		file := filepath.Join(o.Out, filepath.FromSlash(p.file))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(file, out, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func render(o Options, p page, layout *template.Template, funcs template.FuncMap, shared assets) ([]byte, error) {
+	own, err := static(filepath.Join(o.Site, "static", p.name))
+	if err != nil {
+		return nil, err
+	}
+	d := Data{
+		Page:    p.name,
+		Title:   p.title,
+		Version: o.Version,
+		Release: o.Version != "",
+		CSS:     template.CSS(shared.css + own.css),
+		JS:      template.JS(shared.js + own.js),
+	}
+	if !d.Release {
+		d.Version = "dev"
+	}
+	d.Root = strings.Repeat("../", strings.Count(p.file, "/"))
+	for _, q := range pages {
+		d.Nav = append(d.Nav, Link{Label: q.label, Href: d.Root + q.file, Current: q.name == p.name})
+	}
+	if p.name == "guide" {
+		if d.Guide, err = guide.Body(); err != nil {
+			return nil, err
+		}
+	}
+	bodyFile := filepath.Join(o.Site, "templates", p.name, "body.html")
+	body, err := template.New("body.html").Funcs(funcs).ParseFiles(bodyFile)
+	if err != nil {
+		return nil, err
+	}
+	var b bytes.Buffer
+	if err := body.Execute(&b, d); err != nil {
+		return nil, err
+	}
+	d.Body = template.HTML(Highlight(b.String()))
+	b.Reset()
+	if err := layout.Execute(&b, d); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
+// assets are a folder's CSS and JS, each file's joined in name order.
+type assets struct{ css, js string }
+
+func static(dir string) (assets, error) {
+	var a assets
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return a, nil
+	}
+	if err != nil {
+		return a, err
+	}
+	for _, e := range entries {
+		ext := filepath.Ext(e.Name())
+		if e.IsDir() || (ext != ".css" && ext != ".js") {
+			continue
+		}
+		src, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return a, err
+		}
+		text := strings.TrimRight(string(src), "\n") + "\n"
+		lower := strings.ToLower(text)
+		if ext == ".css" {
+			if strings.Contains(lower, "</style") {
+				return a, fmt.Errorf("%s holds </style", e.Name())
+			}
+			a.css += text
+		} else {
+			if strings.Contains(lower, "</script") {
+				return a, fmt.Errorf("%s holds </script", e.Name())
+			}
+			a.js += text
+		}
+	}
+	return a, nil
+}
+
+func read(dir, name string) (string, error) {
+	if !filepath.IsLocal(filepath.FromSlash(name)) {
+		return "", fmt.Errorf("%q is not a path inside %s", name, dir)
+	}
+	src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	return string(src), err
+}
+
+func markdown(site, name string) (template.HTML, error) {
+	src, err := read(filepath.Join(site, "mds"), name)
+	if err != nil {
+		return "", err
+	}
+	out, _ := lrinfo.MD{}.HTML(src)
+	return template.HTML(out), nil
+}
+
+func example(examples, name string) (template.HTML, error) {
+	src, err := read(examples, name)
+	if err != nil {
+		return "", err
+	}
+	lang := highlight.Lang(name)
+	code := highlight.HTML(lang, strings.TrimSuffix(src, "\n"))
+	return template.HTML(lrinfo.CodeOpen(lang) + code + lrinfo.CodeClose(lang)), nil
+}
+
+var codeBlock = regexp.MustCompile(`(<pre\b[^>]*>\s*<code\b[^>]*?\bclass="language-([A-Za-z0-9_+-]+)"[^>]*>)([^<]*)(</code>)`)
+
+// Highlight gives every <pre><code class="language-x"> of page whose content
+// is text the .tk-* spans of its language.
+func Highlight(page string) string {
+	return codeBlock.ReplaceAllStringFunc(page, func(block string) string {
+		m := codeBlock.FindStringSubmatch(block)
+		return m[1] + highlight.HTML(m[2], html.UnescapeString(m[3])) + m[4]
+	})
+}
