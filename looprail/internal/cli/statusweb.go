@@ -2,13 +2,12 @@ package cli
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
@@ -22,16 +21,16 @@ import (
 // for a Self-reflect or a question to the operator. Leaving
 // detaches, and the run goes on. The page draws the looprail from the
 // run's design event, so a looprail file changed or gone since the run
-// started changes nothing it shows. With simple, as status --web2, the
+// started changes nothing it shows. With simple, as runs status --web2, the
 // page's address serves the simple page, and the page beside it.
-func statusWeb(ctx context.Context, dir, addr string, simple bool, stderr io.Writer, poll time.Duration, h webHooks) int {
+func statusWeb(ctx context.Context, dir, addr string, simple bool, errs *ui.Out, poll time.Duration, h webHooks) int {
 	if _, err := webAddr(addr); err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	st, err := rundir.Read(dir)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	// A run folder with no events.jsonl is only replayed: once it ended,
@@ -43,7 +42,7 @@ func statusWeb(ctx context.Context, dir, addr string, simple bool, stderr io.Wri
 	if simple {
 		command = followStatusWeb2
 	}
-	return serveWeb(ctx, addr, "follow the run and answer it", stderr, h, func(w *web.Web) int {
+	return serveWeb(ctx, addr, "follow the run and answer it", errs.W, h, func(w *web.Web) int {
 		if !replayed || rundir.Running(dir) {
 			w.SetAfterEnd(afterEnd)
 		}
@@ -53,7 +52,7 @@ func statusWeb(ctx context.Context, dir, addr string, simple bool, stderr io.Wri
 		go func() {
 			defer close(attached)
 			if err := attachFront(follow, command, dir, w, h.front, attach.ReplayPoll(poll)); err != nil && follow.Err() == nil {
-				fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
+				errs.Error("reading the run's events: " + err.Error())
 			}
 		}()
 		// What a run that is over wrote goes in before the page is up, so
@@ -66,7 +65,7 @@ func statusWeb(ctx context.Context, dir, addr string, simple bool, stderr io.Wri
 			w.Sync()
 		}
 		if err := w.Begin(web.Page{UpdateURL: updateURL(), Simple: simple}); err != nil {
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			errs.Error(err.Error())
 			return 2
 		}
 		select {
@@ -77,7 +76,7 @@ func statusWeb(ctx context.Context, dir, addr string, simple bool, stderr io.Wri
 			stop()
 			<-attached
 			w.Left("looprail stopped following the run; the run goes on")
-			fmt.Fprintln(stderr, "looprail: stopped watching; the run goes on")
+			errs.Line("looprail: stopped watching; the run goes on")
 			return 130
 		}
 		exit, ok := w.Exit()
@@ -87,7 +86,7 @@ func statusWeb(ctx context.Context, dir, addr string, simple bool, stderr io.Wri
 				w.Stopped(runner.ResumeCommand(runner.Folder{Dir: dir, Path: st.File, Static: cp.Inputs}))
 			}
 			w.Left(why)
-			fmt.Fprintf(stderr, "looprail: %s\n", why)
+			errs.Error(why)
 			return 1
 		}
 		if replayed {

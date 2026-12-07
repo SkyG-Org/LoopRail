@@ -201,7 +201,7 @@ func TestCompleteCases(t *testing.T) {
 	}{
 		{[]string{""}, top, offerNothing},
 		{[]string{"help", ""}, top, offerNothing},
-		{[]string{"help", "runs", ""}, []string{"resume"}, offerNothing},
+		{[]string{"help", "runs", ""}, []string{"resume", "status", "answer", "ask", "reflect"}, offerNothing},
 		{[]string{"run", ""}, fixtureLooprails, offerFiles},
 		{[]string{"run", "co"}, []string{"code"}, offerFiles},
 		{[]string{"run", "x/"}, nil, offerFiles},
@@ -253,7 +253,7 @@ func TestCompleteRunIDs(t *testing.T) {
 	writeRun(t, p, "x-old", `{"loop":"x","started":"2026-11-09T09:00:00Z","exit":0,"steps":[]}`, false)
 	writeRun(t, p, "x-new", `{"loop":"x","started":"2026-11-09T10:00:00Z","exit":1,"steps":[]}`, false)
 	env := environ{vars: []string{"HOME=" + t.TempDir()}, wd: p}
-	for _, words := range [][]string{{"status", ""}, {"status", "--dir", "x-"}, {"runs", "resume", ""}, {"answer", "--project", p, ""}} {
+	for _, words := range [][]string{{"status", ""}, {"status", "--dir", "x-"}, {"runs", "status", ""}, {"runs", "resume", ""}, {"answer", "--project", p, ""}, {"runs", "answer", "--project", p, ""}} {
 		got := completeIn(t, env, true, words...)
 		if !slices.Equal(got.values, []string{"x-new", "x-old"}) || !slices.Equal(got.abouts, []string{"failed (exit 1)", "passed"}) || got.offer != string(offerNothing) {
 			t.Errorf("%q: %+v", words, got)
