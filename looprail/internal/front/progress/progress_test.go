@@ -129,4 +129,76 @@ func TestWaitsLiveAndRecorded(t *testing.T) {
 	}
 }
 
+// Work in further than the fastest sample took leaves a Lo of zero, never
+// below it.
+func TestLoIsNeverBelowZero(t *testing.T) {
+	run := runOf([]string{"plan", "code"},
+		&events.Step{Step: "plan", Status: model.Passed, Loops: 1, Started: at(0), Finished: at(1)},
+		&events.Step{Step: "code", Status: model.Running, Loops: 1, Started: at(0)},
+		&events.Step{Step: "code", Status: model.Failed, Loops: 1, Started: at(0), Finished: at(10)},
+		&events.Step{Step: "code", Status: model.Running, Loops: 2, Started: at(11)},
+		&events.Step{Step: "code", Status: model.Failed, Loops: 2, Started: at(11), Finished: at(31)},
+		&events.Step{Step: "code", Status: model.Running, Loops: 3, Started: at(32)},
+	)
+	e := New(run, Recorded(nil, nil, time.Time{}), *at(44), Options{}).Estimate()
+	if e.Kind != Range || e.Lo != 0 || e.Hi != 8*time.Minute || e.Basis.In != 12*time.Minute {
+		t.Errorf("estimate %+v, want a range from 0 to 8m", e)
+	}
+}
+
+// A for_each step in the second loop of the looprail step above it times
+// its items from that loop's settles, not the first loop's, which share
+// its name in the events: live and recorded waits alike.
+func TestASecondLoopsItemsAreTimedFromTheirOwnSettles(t *testing.T) {
+	run := model.New()
+	run.Apply(&events.Design{Event: "design", Looprail: "demo", Steps: []events.DesignStep{
+		{Step: "w", Kind: "looprail"},
+		{Step: "w/fan", Kind: "agent", ForEach: "{{ inputs.items }}"},
+	}})
+	run.Apply(&events.Run{Event: "run", State: events.RunRunning})
+	live := NewWaits(*at(0))
+	var settles []Settle
+	step := func(min int, ev *events.Step) {
+		ev.Event = "step"
+		run.Apply(ev)
+		live.Observe(run, *at(min))
+		if ev.Item != nil && ev.Status == model.Passed {
+			settles = append(settles, Settle{Loop: ev.LoopPath, Item: *ev.Item, At: *at(min)})
+		}
+	}
+	item := func(i int) *int { return &i }
+	step(0, &events.Step{Step: "w", Status: model.Running, Loops: 1, Started: at(0)})
+	step(1, &events.Step{Step: "w/fan", LoopPath: "w@1/fan", Status: model.Running, Loops: 1, Started: at(1)})
+	for i := range 3 {
+		step(3+i, &events.Step{Step: "w/fan", LoopPath: "w@1/fan", Item: item(i), Status: model.Passed, Loops: 1})
+	}
+	step(5, &events.Step{Step: "w/fan", LoopPath: "w@1/fan", Status: model.Passed, Loops: 1, Started: at(1), Finished: at(5)})
+	step(6, &events.Step{Step: "w", Status: model.Passed, Loops: 1, Started: at(0), Finished: at(6)})
+	step(6, &events.Step{Step: "w", Status: model.Pending, Loops: 1})
+	step(10, &events.Step{Step: "w", Status: model.Running, Loops: 2, Started: at(10)})
+	step(11, &events.Step{Step: "w/fan", LoopPath: "w@2/fan", Status: model.Running, Loops: 1, Started: at(11)})
+	step(13, &events.Step{Step: "w/fan", LoopPath: "w@2/fan", Item: item(0), Status: model.Passed, Loops: 1})
+	step(15, &events.Step{Step: "w/fan", LoopPath: "w@2/fan", Item: item(1), Status: model.Passed, Loops: 1})
+	step(16, &events.Step{Step: "w/fan", LoopPath: "w@2/fan", Item: item(2), Status: model.Running, Loops: 1})
+	want := Estimate{Kind: Unknown, Why: Overran, Step: "fan", Key: "w/fan", Basis: Basis{From: Items,
+		Samples: []time.Duration{2 * time.Minute, 4 * time.Minute}, Fastest: 2 * time.Minute, Slowest: 4 * time.Minute, Of: 3, In: 6 * time.Minute}}
+	for name, w := range map[string]*Waits{"live": live, "recorded": Recorded(nil, settles, time.Time{})} {
+		s := New(run, w, *at(17), Options{})
+		if e := s.Estimate(); !same(e, want) {
+			t.Errorf("%s: estimate\n%+v\nwant\n%+v", name, e, want)
+		}
+		var took []time.Duration
+		for _, st := range s.Timing().Steps {
+			if st.Key == "w/fan" {
+				for _, it := range st.Items {
+					took = append(took, it.Took)
+				}
+			}
+		}
+		if !slices.Equal(took, want.Basis.Samples) {
+			t.Errorf("%s: the items took %v, want %v", name, took, want.Basis.Samples)
+		}
+	}
+}
+
 func same(a, b Estimate) bool { return reflect.DeepEqual(a, b) }

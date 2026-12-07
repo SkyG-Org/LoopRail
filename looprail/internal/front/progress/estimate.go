@@ -68,7 +68,9 @@ type Estimate struct {
 	// the events; empty when there are no samples.
 	Step, Key string
 	// Lo and Hi are the time left, the fastest and the slowest sample less
-	// how far in the work is; zero when Kind is Unknown.
+	// how far in the work is; zero when Kind is Unknown. Lo is never below
+	// zero, though the work may be in further than the fastest sample took,
+	// and a Lo of Soon or less reads as up to Hi.
 	Lo, Hi time.Duration
 	Basis  Basis
 }
@@ -216,7 +218,7 @@ func ranged(n *Node, b Basis) Estimate {
 	case b.Slowest-b.In <= overrun:
 		e.Why = Overran
 	default:
-		e.Lo, e.Hi = b.Fastest-b.In, b.Slowest-b.In
+		e.Lo, e.Hi = max(b.Fastest-b.In, 0), b.Slowest-b.In
 		e.Kind = Range
 		if e.Lo > Soon && Rounded(e.Lo) == Rounded(e.Hi) {
 			e.Kind = Floor

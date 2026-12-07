@@ -22,9 +22,11 @@ type Span struct {
 }
 
 // Settle is when an item of a for_each step that runs no looprail
-// settled: its step's name in the events, and its index from 0.
+// settled: its step's loop path, as LoopOf names it, and its index from 0.
+// The loop path tells apart the runs of a step in two loops of a looprail
+// step above it, which share the step's name in the events.
 type Settle struct {
-	Step string
+	Loop string
 	Item int
 	At   time.Time
 }
@@ -39,7 +41,7 @@ type Waits struct {
 	spans []Span
 	open  map[string]int
 	// items are when each item was first seen settled, by its key, as
-	// step#item.
+	// loop#item, loop as LoopOf names its step.
 	items map[string]time.Time
 	ended time.Time
 }
@@ -60,12 +62,22 @@ func Recorded(spans []Span, settles []Settle, ended time.Time) *Waits {
 		}
 	}
 	for _, s := range settles {
-		w.items[itemKey(s.Step, s.Item)] = s.At
+		w.items[itemKey(s.Loop, s.Item)] = s.At
 	}
 	return w
 }
 
-func itemKey(step string, item int) string { return step + "#" + strconv.Itoa(item) }
+func itemKey(loop string, item int) string { return loop + "#" + strconv.Itoa(item) }
+
+// LoopOf is the loop path Settle and ItemEnd name step by: its LoopPath, as
+// w@2/fan, or its name in the events when it has none, as a step of the
+// run itself does.
+func LoopOf(step *model.Step) string {
+	if step.LoopPath != "" {
+		return step.LoopPath
+	}
+	return step.Name
+}
 
 // Observe takes the model as it stands at now.
 func (w *Waits) Observe(run *model.Run, now time.Time) {
@@ -94,7 +106,7 @@ func (w *Waits) Observe(run *model.Run, now time.Time) {
 	}
 	for _, s := range run.Steps {
 		for _, it := range s.Items {
-			key := itemKey(s.Name, it.Index)
+			key := itemKey(LoopOf(s), it.Index)
 			if _, ok := w.items[key]; !ok && model.Settled(it.Status) {
 				w.items[key] = now
 			}
@@ -176,10 +188,11 @@ func (w *Waits) OpenSince(id, step string) time.Time {
 // AnyOpen says a question waits now.
 func (w *Waits) AnyOpen() bool { return len(w.open) > 0 }
 
-// ItemEnd is when an item settled, and whether that was seen happen rather
-// than replayed.
-func (w *Waits) ItemEnd(step string, item int) (time.Time, bool) {
-	at, ok := w.items[itemKey(step, item)]
+// ItemEnd is when item of the step whose loop path is loop settled, loop
+// as LoopOf names it, and whether that was seen happen rather than
+// replayed.
+func (w *Waits) ItemEnd(loop string, item int) (time.Time, bool) {
+	at, ok := w.items[itemKey(loop, item)]
 	return at, ok && w.seen(at)
 }
 

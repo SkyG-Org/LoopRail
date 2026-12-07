@@ -155,11 +155,12 @@ func TestALayeringViolationNamesItsChain(t *testing.T) {
 	}
 }
 
-// front/events and front/model are what every front end reads, so they
-// reach nothing under run/, directly or through the module's packages
-// they import.
+// front/events and front/model are what every front end reads, and
+// front/progress is what the simple page and the operator both read a run
+// with, so they reach nothing under run/, directly or through the module's
+// packages they import.
 func TestEventsAndModelImportNoRunPackage(t *testing.T) {
-	for _, pkg := range []string{"front/events", "front/model"} {
+	for _, pkg := range []string{"front/events", "front/model", "front/progress"} {
 		seen := reached(t, module+pkg)
 		for _, p := range seen {
 			if strings.HasPrefix(p.pkg, module+"run/") {

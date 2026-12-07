@@ -43,7 +43,8 @@ type Snapshot struct {
 	Ended   bool
 }
 
-// New reads run at now, with the waits w; nil when nothing was seen.
+// New reads run at now, with the waits w. It never returns nil, and a nil w
+// is waits that begin at now, NewWaits(now).
 func New(run *model.Run, w *Waits, now time.Time, o Options) *Snapshot {
 	if w == nil {
 		w = NewWaits(now)
@@ -274,7 +275,7 @@ func (s *Snapshot) itemEnd(n *Node, it *Item) (time.Time, bool) {
 		})
 		return end, !end.IsZero()
 	}
-	return s.Waits.ItemEnd(n.Key, it.Index)
+	return s.Waits.ItemEnd(LoopOf(n.S), it.Index)
 }
 
 // EachStep is the for_each step with two items or more the focus is in,
