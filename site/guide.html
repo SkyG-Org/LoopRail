@@ -1218,7 +1218,7 @@ details.fields > summary:focus-visible {
 <li><a href="#limits-across-runs">Limits across runs</a></li>
 <li><a href="#agent-steps-during-a-run">Agent steps during a run</a>
 <ol class="sub">
-<li><a href="#usage-limits">Usage limits</a></li>
+<li><a href="#usage-limits-and-api-errors">Usage limits and API errors</a></li>
 <li><a href="#background-tasks">Background tasks</a></li>
 <li><a href="#limiting-agents-from-outside">Limiting agents from outside</a></li>
 </ol>
@@ -1868,8 +1868,17 @@ details.fields > summary:focus-visible {
 <li><a href="#format-compatibility-lrp-0038">Compatibility (LRP-0038)</a></li>
 </ol>
 </li>
+<li><a href="#format-lrp-0039-api-errors-switch-llm-rows">LRP-0039: API errors switch llm rows</a>
+<ol class="sub">
+<li><a href="#format-motivation-lrp-0039">Motivation (LRP-0039)</a></li>
+<li><a href="#format-specification-lrp-0039">Specification (LRP-0039)</a></li>
+<li><a href="#format-examples-lrp-0039">Examples (LRP-0039)</a></li>
+<li><a href="#format-compatibility-lrp-0039">Compatibility (LRP-0039)</a></li>
+</ol>
+</li>
 <li><a href="#format-changelog">Changelog</a>
 <ol class="sub">
+<li><a href="#format-version-120">Version 1.2.0</a></li>
 <li><a href="#format-version-112">Version 1.1.2</a></li>
 <li><a href="#format-version-111">Version 1.1.1</a></li>
 <li><a href="#format-version-110">Version 1.1.0</a></li>
@@ -2187,7 +2196,7 @@ accept = &#34;clean&#34;</code></pre></figure>
 <li>Each step has a kind. <a href="#glossary-needs"><code>needs</code></a> names the steps it waits for, and that sets the order, not the position in the file.</li>
 <li>A step can declare outputs. Later steps read them in templates, in <a href="#glossary-when"><code>when</code></a>, and in <a href="#glossary-for_each"><code>for_each</code></a>, which runs a step once per list item.</li>
 <li>A <a href="#glossary-gate">gate</a> passes or rejects. A rejected gate can send the run back to an earlier step with <a href="#glossary-on_fail"><code>on_fail</code></a>, up to <code>max_loops</code> times.</li>
-<li>An agent step runs on a <a href="#glossary-named-agent">named agent</a>, an <code>[agents.&lt;name&gt;]</code> table. Its <a href="#glossary-lifetime">lifetime</a> can keep one session across steps, and its <code>llm</code> rows are models in order: when one hits a usage limit, the next takes over.</li>
+<li>An agent step runs on a <a href="#glossary-named-agent">named agent</a>, an <code>[agents.&lt;name&gt;]</code> table. Its <a href="#glossary-lifetime">lifetime</a> can keep one session across steps, and its <code>llm</code> rows are models in order: when one hits a usage limit or a 4xx or 5xx API error, the next takes over.</li>
 <li>A shell or API step can cap each <a href="#glossary-attempt">attempt</a> with <code>timeout</code>, and run again by itself with <code>retries</code>, before <code>on_fail</code> or a person hears of it.</li>
 <li>A file's <code>[state]</code> holds <a href="#glossary-run-state">run state</a>: typed values every step reads, agents and shell steps change, and any step's <code>state_update</code> sets from its outputs, for the whole run.</li>
 <li>A file's <code>[operator]</code> adds the <a href="#glossary-operator">operator</a>, an agent that watches the run, investigates each failure and proposes a fix. It proposes; a person decides.</li>
@@ -2291,7 +2300,7 @@ accept = &#34;clean&#34;</code></pre></figure>
 </tr>
 <tr>
 <td><a id="glossary-named-agent"></a>Named agent</td>
-<td>An agent declared once, as <code>[agents.&lt;name&gt;]</code>, that steps and the operator name with <code>agent = { name = &quot;&lt;name&gt;&quot; }</code>. Its <a href="#glossary-lifetime">lifetime</a> says how long its session lasts, and its <code>llm</code> rows are the models it runs on, in order: a usage limit on one moves the session to the next.</td>
+<td>An agent declared once, as <code>[agents.&lt;name&gt;]</code>, that steps and the operator name with <code>agent = { name = &quot;&lt;name&gt;&quot; }</code>. Its <a href="#glossary-lifetime">lifetime</a> says how long its session lasts, and its <code>llm</code> rows are the models it runs on, in order: a usage limit or an API error on one moves the session to the next.</td>
 <td><a href="#format-named-agents">Named agents</a></td>
 </tr>
 <tr>
@@ -2458,7 +2467,7 @@ accept = &#34;clean&#34;</code></pre></figure>
 </tr>
 <tr>
 <td><code>looprail mcp</code></td>
-<td>One line in the <code>update</code> field of the first <code>start_looprail</code> or <code>get_looprail_status</code> answer after the session's install check finishes.</td>
+<td>One line in the <code>update</code> field of the first <code>start_looprail</code> or <code>get_looprail_status</code> answer that knows of the release. It does not wait for the session's install check.</td>
 </tr>
 </tbody>
 </table></div>
@@ -2547,7 +2556,7 @@ looprail install --global   # your home directory</code></pre>
 <li><strong>The manifest.</strong> When <code>install</code> cannot write <code>~/.looprail/install/manifest.json</code>, it reports that file failed, as the JSON files then still count as outdated.</li>
 <li><strong>Your edits.</strong> The checksum covers only looprail's part of a config: the command and its arguments, goose's fixed keys, and the hook and status line in <code>settings.json</code>. Your other keys, and goose's <code>enabled</code> and <code>timeout</code>, are yours.</li>
 </ul>
-<p>Every looprail command checks the project it runs in and your home, at most once a day for each, whether the install is current or not. An outdated install gets one warning on stderr, <code>looprail: warning: &lt;sentence&gt;</code>, one sentence naming every outdated install, with the update commands as hints under it:</p>
+<p>Every looprail command checks the project it runs in and your home, at most once a day for each, whether the install is current or not. Another looprail build, or the same version at another path, checks again at once, so an upgrade does not wait a day. An outdated install gets one warning on stderr, <code>looprail: warning: &lt;sentence&gt;</code>, one sentence naming every outdated install, with the update commands as hints under it:</p>
 <pre><code>looprail: warning: the looprail install in /work/app is outdated: 3 files differ from what this looprail writes.
 -&gt; looprail install                   updates it
 -&gt; looprail install --auto-update on  has looprail keep it updated</code></pre>
@@ -2555,7 +2564,7 @@ looprail install --global   # your home directory</code></pre>
 <li>One scope keeps the sentence above. Both scopes say <code>the global looprail install in &lt;home&gt; (n files) and the looprail install in &lt;project&gt; (m files) are outdated: they differ from what this looprail writes.</code> Their hints are <code>updates the project install</code>, then <code>updates the global install</code>, then <code>has looprail keep them updated</code>.</li>
 <li>The hints are one command per line, the project's before the global one's, and <code>looprail install --auto-update on</code> has looprail keep it, or them, updated.</li>
 <li>The warning and its hints show only at a terminal, never with <code>--json</code> or <code>--std</code>, and never change an exit code. <code>statusline</code>, <code>hook</code>, <code>install</code> and the tool servers never print them.</li>
-<li><code>doctor</code> shows an <code>install</code> line, which never fails it. Under <code>mcp</code> the check starts with the session and names an outdated install every session, while a current install is checked at most once a day. Its line goes in the <code>update</code> field of the first <code>start_looprail</code> or <code>get_looprail_status</code> answer after it finishes, and no answer waits for it.</li>
+<li><code>doctor</code> shows an <code>install</code> line, which never fails it. Under <code>mcp</code> the check starts with the session and names an outdated install every session, while a current install is checked at most once a day. Its line goes in the <code>update</code> field of the first <code>start_looprail</code> or <code>get_looprail_status</code> answer after it finishes, even when the release line showed in an earlier answer, and no answer waits for it. When the session ends, <code>mcp</code> waits up to 5 seconds for an update the check started, so a file is never left half written, and starts no other.</li>
 <li><code>looprail install --check [--global] [--json]</code> lists the outdated files and the files to remove, names a config an older build wrote that this one no longer writes, and exits 1 when the install is outdated.</li>
 <li><code>looprail install --auto-update on</code> updates every outdated install at once. From then on a command that would print the line updates the install instead, and says <code>Updated the looprail install in ...</code>. A file it cannot write is reported once a day, under <code>mcp</code> too, and the update is tried again a day later.</li>
 <li><code>--auto-update off</code>, the default, writes nothing outside <code>install</code>. The setting is in <code>~/.looprail/install/config.json</code>.</li>
@@ -2599,6 +2608,13 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre></figure>
 <li>Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.</li>
 <li><code>looprail doctor &lt;looprail&gt;</code> starts each harness and model the file names, as <a href="#agent-setup-checking-with-doctor">Checking with doctor</a> says. It opens a session and sets the model and <code>config</code>, but sends no prompt, so an account with no usage left still passes.</li>
 <li>To check every backend below at once, run the <a href="#examples-hello-providers"><code>hello-providers</code></a> example. It has each one write a file and read it back, and reports which passed, failed or were skipped. A backend added to this page needs a row and a step in it, or its test fails.</li>
+<li><strong>When a provider fails.</strong> A usage limit, or an API error with a 4xx or 5xx status, moves a named agent to its next llm row in the same step, and no one is asked. That covers a paused model or a server error, whatever the message says, as <a href="#format-sessions">Sessions</a> says.
+<ul>
+<li>The step's output and session say <code>llm[0] (&lt;model&gt;) hit a usage limit or an API error, so it runs on llm[1] (&lt;model&gt;)</code>. The next row gets the brief, the error and a note that another model stopped.</li>
+<li>The failed row is skipped for the rest of the run. After the last row, the step fails as <code>limited</code>.</li>
+<li>An error with no API status, such as a harness that exits, fails the step as before.</li>
+</ul>
+</li>
 <li>Check every file with <code>looprail validate</code> first, as in <a href="#command-validate">validate</a>. Each file below loads with any <code>brief.md</code> beside it, such as one that says <code>Say hello.</code></li>
 </ul>
 <h3 id="agent-setup-claude">claude</h3>
@@ -2606,6 +2622,7 @@ echo &#34;$mine${runs:+  $runs}&#34;</code></pre></figure>
 <li><strong>Install.</strong> The <a href="https://github.com/agentclientprotocol/claude-agent-acp">Claude ACP adapter</a>, so that <code>claude-agent-acp</code> is on <code>PATH</code>. Its README says each release attaches archives that hold it and the Claude CLI. Log in with Claude itself.</li>
 <li><strong>Picked up as.</strong> Provider <code>claude</code>, which resolves to <code>claude-agent-acp</code>. Write it on an llm row.</li>
 <li><strong>Model.</strong> An alias the adapter offers: <code>default</code>, <code>opus</code>, <code>fable</code>, <code>sonnet</code> or <code>haiku</code>. A versioned id, such as <code>claude-opus-5-5</code>, which pins that version, as <a href="#format-llm-rows">LLM rows</a> says.</li>
+<li><strong>Mode.</strong> looprail starts the session in the adapter's <code>default</code> mode, in which Claude Code asks looprail before a tool call its rules do not allow. With no mode set, claude-agent-acp 0.112.0 starts in <code>auto</code>, which settles those calls itself, so a read-only step's refusals do not reach the model. A row's <code>config</code> that sets <code>mode</code> wins.</li>
 </ul>
 <figure class="code" aria-label="TOML code"><pre><code class="language-toml">[metadata]
 spec_version = &#34;1.0.0&#34;
@@ -2628,7 +2645,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <li><strong>Limits.</strong>
 <ul>
 <li>Its steps count against the <code>agent.claude-agent-acp</code> <a href="#format-limits">limit</a>.</li>
-<li>A usage limit on a named agent moves it to its next row, as <a href="#format-sessions">Sessions</a> says.</li>
+<li>A usage limit or an API error on a named agent moves it to its next row, as <a href="#agent-setup-before-any-backend">When a provider fails</a> says.</li>
 </ul>
 </li>
 </ul>
@@ -3651,9 +3668,9 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <ul>
 <li>It takes every other flag of <code>run</code> but the other mode flags, and shows nothing but the run id.</li>
 <li><code>looprail runs status &lt;run-id&gt;</code> attaches to it, and <a href="#answering-from-another-terminal"><code>looprail runs answer</code></a> answers its questions. They include the operator's <a href="#when-the-run-ends-with-turns-queued">question of its queued turns</a>, which closes after 30 seconds with no answer.</li>
-<li>A run that needs inputs it was not given cannot get them, so <code>--detach</code> ends it, and is exit 2. Pass the inputs as the argument after the looprail.</li>
+<li>Nothing can answer the run, so <code>--detach</code> ends it before any step, with exit 2, where it would ask. Inputs it was not given: pass them as the argument after the looprail. A <a href="#glossary-checkpoint">checkpoint</a> with neither <code>--continue</code> nor <code>--fresh</code>: add <code>--fresh</code> to start over, or <code>--continue</code> to pick up from it. A checkpoint <code>--continue</code> <a href="#checkpoints">no longer matches</a>: add <code>--fresh</code>, or <code>--force</code> to continue anyway.</li>
 <li>A file that does not load is exit 2, with the errors on stderr.</li>
-<li>No field is deprecated in spec 1.1.2, as <a href="#command-validate"><code>validate</code></a> says.</li>
+<li>No field is deprecated in spec 1.2.0, as <a href="#command-validate"><code>validate</code></a> says.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#state-view"><span>Previous</span>The State view</a><a class="next" href="#from-an-agent"><span>Next</span>From an agent</a></nav>
@@ -3664,7 +3681,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <ul>
 <li>How an agent finds, starts, watches, answers and resumes runs is the MCP guide, which the tool <code>get_looprail_guide</code> returns.</li>
 <li>Every tool, with its arguments and its answer, is in the <a href="#mcp">MCP reference</a>.</li>
-<li>When a newer looprail release is out, the <code>update</code> field of the first <code>start_looprail</code> or <code>get_looprail_status</code> answer after the session's install check finishes says so, as <a href="#install-knowing-a-newer-release-is-out">Knowing a newer release is out</a> says. It also carries the install notice, that the install is outdated or, with auto-update on, that it was updated or the update failed, as <a href="#install-keeping-the-install-current">Keeping the install current</a> says. No answer waits for the check.</li>
+<li>When a newer looprail release is out, the <code>update</code> field of the first <code>start_looprail</code> or <code>get_looprail_status</code> answer that knows of it says so, as <a href="#install-knowing-a-newer-release-is-out">Knowing a newer release is out</a> says. The first answer after the session's install check finishes carries the install notice, that the install is outdated or, with auto-update on, that it was updated or the update failed, as <a href="#install-keeping-the-install-current">Keeping the install current</a> says. Each line shows once a session, and no answer waits for the check.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#leaving-a-run"><span>Previous</span>Leaving a run</a><a class="next" href="#desktop-notifications"><span>Next</span>Desktop notifications</a></nav>
@@ -3830,19 +3847,19 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <li>Shell steps' output goes to the run's <a href="#what-a-run-folder-holds"><code>output.log</code></a> and, with <code>--std</code> or <code>--web</code>, to stderr. It never goes to stdout.</li>
 <li>A looprail step's steps are named <code>&lt;looprail step&gt;[&lt;item&gt;]/&lt;step&gt;</code> on stdout. Answer such a question by that name or by its id.</li>
 </ul>
-<h3 id="usage-limits">Usage limits</h3>
-<p>A usage or rate limit is a <code>limited</code> turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as <a href="#format-sessions">Agents</a> says.</p>
+<h3 id="usage-limits-and-api-errors">Usage limits and API errors</h3>
+<p>A usage or rate limit, or a 4xx or 5xx API error from the provider, is a <code>limited</code> turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as <a href="#format-sessions">Agents</a> says.</p>
 <ul>
 <li><code>on_fail</code> does not loop, and failover waits until no row remains. A pinned row (<code>--set @&lt;name&gt; llm=&lt;index&gt;</code>) and a step with no remaining row go to failover.</li>
 <li>A switch, or a held session moved off a row an earlier step exhausted, sets the step event's <code>session</code> and writes a <code>looprail:</code> line to the output and the step's log. The step's <code>model</code> shows the row the session runs on.</li>
 </ul>
 <p>A turn is <code>limited</code> when:</p>
 <ul>
-<li>the harness's error has the <code>errorKind</code> <code>rate_limit</code>, <code>overloaded</code>, <code>billing_error</code> or <code>account_on_hold</code>,</li>
-<li>its message starts with <code>API Error: 429</code> or <code>API Error: 529</code>, or</li>
+<li>the harness's error carries an API status from 400 to 599, whatever its message and <code>errorKind</code> say: the <code>status</code> in its data, as <code>{&quot;status&quot;:500}</code>, or the status at the start of its message, as <code>API Error: 500</code>,</li>
+<li>the error has no such status and has the <code>errorKind</code> <code>rate_limit</code>, <code>overloaded</code>, <code>billing_error</code> or <code>account_on_hold</code>, or</li>
 <li>its last line starts like a limit notice, such as <code>You've hit your limit</code>.</li>
 </ul>
-<p>The last case applies to an error with no <code>errorKind</code>, and to a turn with any stop reason except <code>refusal</code>, <code>end_turn</code> included. claude-agent-acp sends a 529 with the kind <code>server_error</code>. An error that only mentions a 429, a quota or a rate limit further in is still a crash.</p>
+<p>The last case applies to an error with no status and no <code>errorKind</code>, and to a turn with any stop reason except <code>refusal</code>, <code>end_turn</code> included. claude-agent-acp sends a 529 or a 500 with the kind <code>server_error</code>, so the status in its message is what counts. An error with no API status, such as a harness crash, a broken pipe or one that only mentions a 429, a quota or a rate limit further in its message, is still a crash.</p>
 <h3 id="background-tasks">Background tasks</h3>
 <p>What a step does while a background task runs is in <a href="#format-background-tasks"><code>agent</code> steps</a>. On the wire:</p>
 <ul>
@@ -4046,7 +4063,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <ul>
 <li>The <a href="#glossary-runner">runner</a> sends them, the one process that runs the run. So a run sends each notification once, however many front ends attach, and attaching later, with <code>runs status</code>, <code>runs status --watch</code> or <code>runs status --web</code>, <code>runs status --web2</code>, or to a run that ended, sends none. A run goes on notifying after looprail stopped following it.</li>
 <li>By default a run notifies when a person is asked: a <code>human</code> step's question, a failed step's question and a step agent's question.</li>
-<li>It notifies when something fails with nobody asked: a step that failed under <code>--unattended</code> or with a failure policy that asks nobody, a step a usage limit stopped, a run that could not start on a looprail of an older spec major, and the <a href="#glossary-operator">operator</a> failing or running out. A routine status turn that runs out is no failure and notifies nothing: it posts no update, and the next one follows on schedule. One that fails raises <code>operator.failed</code>, as any operator turn that fails does.</li>
+<li>It notifies when something fails with nobody asked: a step that failed under <code>--unattended</code> or with a failure policy that asks nobody, a step its provider refused, a run that could not start on a looprail of an older spec major, and the <a href="#glossary-operator">operator</a> failing or running out. A routine status turn that runs out is no failure and notifies nothing: it posts no update, and the next one follows on schedule. One that fails raises <code>operator.failed</code>, as any operator turn that fails does.</li>
 <li>It notifies when the run ends: passed, failed, cancelled (by a signal, a kill or its client, in the foreground or detached alike) or interrupted.</li>
 <li>A failed step whose failure question follows shows only as the question. A step's notification waits up to 12 seconds for that question, the time the failed agent's summary may take, and goes out at once under <code>--unattended</code>.</li>
 <li>Answering a question closes its notification, and so does the end of the run. A question the operator sends again with its response replaces nothing unless <code>question.revised</code> is on, and never raises a second notification.</li>
@@ -4088,13 +4105,13 @@ looprail config set notify.command &#39;jq -e &#34;.group == \&#34;needs-input\&
 <li>It gets the same notifications as the desktop, with the same events, rate limit and detail rule, and runs with no session bus too. One command takes every event; it picks its own by <code>event</code> or <code>group</code>.</li>
 <li>It runs in the runner, one at a time and in order, with the runner's environment and nothing added. Its stdout and stderr are dropped.</li>
 <li>It has 10 seconds. Then it is killed with its process group, and whatever it started in that group is killed once it exits too.</li>
-<li>Up to 32 notifications wait for it, and more are dropped with one line in the run's log. A failure, its exit status and the end of its stderr are logged once, and again only after it worked. It is never switched off for the run, and the run's events and exit code are those of any run.</li>
+<li>Up to 32 notifications wait for it, and more are dropped with one line in the run's log, but for the notification that the run ended, which always has room. A failure, its exit status and the end of its stderr are logged once, and again only after it worked. It is never switched off for the run, and the run's events and exit code are those of any run.</li>
 <li>It replaces and closes nothing: an answered question, a revised one and a summary's update send it nothing more.</li>
 <li>When the run ends, the runner waits up to 10 seconds for what is queued, <code>done</code> included, then kills it.</li>
 <li><code>--no-notify</code>, <code>LOOPRAIL_NOTIFY=off</code> and <code>looprail notify off</code> stop it as they stop the desktop.</li>
 </ul>
 <h4 id="notifications-the-json-on-stdin">The JSON on stdin</h4>
-<p>The object's <code>version</code> is 1, and later versions only add fields. A field with no value is left out, but for the four always there.</p>
+<p>The object's <code>version</code> is 1, and later versions only add fields. A field with no value is left out, but for the six always there.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -4145,7 +4162,7 @@ looprail config set notify.command &#39;jq -e &#34;.group == \&#34;needs-input\&
 </tr>
 <tr>
 <td><code>summary</code>, <code>body</code></td>
-<td>The title and the body a desktop notification shows; <code>summary</code> is always there.</td>
+<td>Always: the title and the body a desktop notification shows; <code>body</code> may be empty.</td>
 </tr>
 <tr>
 <td><code>time</code></td>
@@ -4215,6 +4232,7 @@ looprail config set notify.command &#39;jq -e &#34;.group == \&#34;needs-input\&
 <li>With no session bus: no <code>DBUS_SESSION_BUS_ADDRESS</code> and no <code>$XDG_RUNTIME_DIR/bus</code>, as over SSH, in a container, in CI or from cron. <code>DBUS_SESSION_BUS_ADDRESS=disabled:</code> counts as none, and so do Flatpak and snap, whose notification portal looprail does not use. looprail never starts a bus.</li>
 <li>With a bus and no notification server, or a server that goes away while the run goes: the notification that failed or timed out is logged once, and a later one is tried again at most once a minute. A server that fails from the first notification is never switched off for the run.</li>
 <li>Every call to the server gives up after 2 seconds, and none holds up the run or its events.</li>
+<li>Up to 32 notifications wait for a server that is behind, and more are dropped with one line in the run's log, but for the notification that the run ended, which always has room.</li>
 <li>On any OS but Linux, nothing is sent: <code>--notify</code> is taken, and <code>looprail notify status</code> says it is not supported on this platform.</li>
 <li>Only a <code>--notify &lt;events&gt;</code> given to <code>run</code> warns, once, on stderr, when there is no session bus, and says the run notifies through the notify command only when one is set. The default, the file and <code>LOOPRAIL_NOTIFY</code> stay silent.</li>
 <li>A run inside the <a href="#nix-shell">Nix dev shell</a> keeps <code>DBUS_SESSION_BUS_ADDRESS</code>, and notifies as any other.</li>
@@ -4329,10 +4347,10 @@ looprail config set notify.command &#39;jq -e &#34;.group == \&#34;needs-input\&
 <li>A reply's <code>values</code> names the inputs request's texts or, for an agent's question, its answer in the question kind's shape. The server checks it first: one that does not fit is status 422 with <code>errors</code> per field, and never reaches the run. <code>{&quot;action&quot;: &quot;decline&quot;}</code> leaves the answer to the agent.</li>
 <li><code>{&quot;reply&quot;: &quot;answer&quot;, &quot;id&quot;: &quot;inputs&quot;, &quot;cancel&quot;: true}</code>, <code>inputs</code> being the request's id, declines the inputs request instead. The run ends before any step with exit 130, any <code>values</code> are ignored, and the post is answered with status 200 once the run has taken it.</li>
 <li><code>cancel</code> on a request of any other kind is status 400, with the error <code>only the inputs form takes cancel: …</code> followed by what that request takes.</li>
-<li>An upload is stored under the run folder's <code>questions/&lt;question&gt;/</code>, its name made safe, and numbered when taken. A file over 20 MiB is refused. A question takes at most 10 files, 100 MiB in all, and an upload past either is status 413, with an error that names the limit.</li>
+<li>An upload is stored under the run folder's <code>questions/&lt;question&gt;/</code>, its name made safe, and numbered when taken. A file over 20 MiB is refused. A question takes at most 10 files, 100 MiB in all, uploads still being sent among them, and an upload past either is status 413, with an error that names the limit.</li>
 <li>An upload is answered with <code>{&quot;ok&quot;: true, &quot;files&quot;: [...]}</code>, the names of every file uploaded for the question so far. The question's answer then carries the stored paths in <code>files</code>.</li>
 <li>An upload is refused from another site as a reply is. Any other content type is status 403, a question that is not an open agent's question is 409, and a file the store refuses is 422.</li>
-<li>Once an answer to a question is sent, an upload to it is status 409, <code>the answer is already being sent</code>, so no file misses that answer. The question takes uploads again when the run refuses the answer, or a minute after the page that sent it left while the run had not taken or refused it. A refused upload leaves no file in the run folder.</li>
+<li>Once an answer to a question is sent, an upload to it is status 409, <code>the answer is already being sent</code>, so no file misses that answer. The question takes uploads again only when the run refuses the answer, even if the page that sent it left first. A refused upload leaves no file in the run folder.</li>
 <li>A reloaded page gets the whole state, then live changes. That holds the run's design, its last 10 log records, and each new one comes as a <code>record</code> event. The page follows a search by the records it hears.</li>
 <li>Every record the server sends, in the state, a <code>record</code> event or a search page, is the log record's keys plus <code>id</code>, a string. One record has the same <code>id</code> on every route, and no two records of a run share one, those of nested run folders included. The log files hold no <code>id</code>.</li>
 <li>A record of a looprail step's run also has <code>loop_path</code>, its step with the loop of each looprail step above it, as the <a href="#event-step">step event</a>'s <code>loop_path</code>. A record of a loop before the latest one has that loop path as its <code>step</code>, which names the step of that loop on the page.</li>
@@ -4793,7 +4811,7 @@ run = [
 <li><code>env.NAME</code> comes last in its <code>--set</code>, because the value may contain a comma. Each variable takes its own flag.</li>
 <li><code>PATH</code>, <code>PWD</code> and names starting with <code>LOOPRAIL_</code> are refused.</li>
 <li><code>model=</code> and <code>command=</code> on a step, on <code>*</code> or on <code>[operator]</code> fail: the named agent holds them, so set them with <code>--set @&lt;agent&gt;</code>.</li>
-<li><code>llm=&lt;index&gt;</code> starts only that row of a named agent, which never switches: a usage-limit failure on it goes to failover.</li>
+<li><code>llm=&lt;index&gt;</code> starts only that row of a named agent, which never switches: a usage limit or a 4xx or 5xx API error on it goes to failover.</li>
 <li><code>--set @&lt;name&gt; llm=&lt;index&gt;</code> also takes a decision model's name, and then nothing else: each call goes only to that <code>llm</code> row, with no failover to the others. A decision model and a named agent never share a name.</li>
 <li>The operator runs on a named agent, so <code>--set '[operator]'</code> takes nothing: pin its agent with <code>--set @&lt;agent&gt;</code>.</li>
 <li><code>--set @&lt;agent&gt; model=</code> takes a versioned Claude id, <code>claude-opus-5-5</code> or <code>opus-5-5</code>, on a claude-agent-acp row. See <a href="#format-agents">named agents</a>.</li>
@@ -5011,9 +5029,9 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>looprail computes the estimate from the run's own timings, with the code of the simple page's time line. It is a range from the fastest to the slowest earlier pass of the running step, or item of its <code>for_each</code> step that passed, with the time the run waited for a person left out.</li>
 <li><code>status.post</code> takes no number: it adds that range as <code>run.eta</code> gives it then. The operator adds its judgement, in its words, and the confidence, and never a number of its own.</li>
 <li>The estimate is unknown before 5 minutes of work, without two earlier passes or two items that passed, once the work ran about as long as the slowest, and while steps are left that those do not cover. Rounds a gate's send-back may bring are not counted.</li>
-<li>A timer ticks every <code>status_every</code> from the operator's start. A tick queues no turn while the run waits only for a person, or while a status turn is queued or running. It queues none either when no step changed its state, loops or retries, and no question opened, since the last update, and the estimate moved by less than a tenth of the time left that update gave.</li>
+<li>A timer ticks every <code>status_every</code> from the operator's start. A tick queues no turn while the run waits only for a person, or while a status turn is queued or running. The first update needs no change. After it, a tick queues none either when no step changed its state, loops or retries, and no question opened, since the last update, and the estimate moved by less than a tenth of the time left that update gave. When that update gave no time left, or its time was past, a move under a minute counts as none, so a stale estimate does not bring a turn every tick.</li>
 <li>A status turn goes in the notes lane, after its stuck checks, and posts at most once. It has a cap of its own, 60 seconds and 50,000 tokens, apart from <code>[operator.budget]</code>. One that runs out posts nothing, and the next tick goes on as before.</li>
-<li>Once the run ended no update is posted: a queued status turn is dropped, and a running one is cancelled. A status turn, as any turn, cannot answer a question, cancel a run or resume one.</li>
+<li>Once the run ended no update is posted: a queued status turn is dropped, and a running one is cancelled. An update a turn saved just before the end is in <code>operator/status.jsonl</code>, and the front ends hear it too. A status turn, as any turn, cannot answer a question, cancel a run or resume one.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#notes-and-stuck-checks"><span>Previous</span>Notes and stuck checks</a><a class="next" href="#asking-it-a-question"><span>Next</span>Asking it a question</a></nav>
@@ -5580,7 +5598,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tr>
 <tr>
 <td><code>prompt-limited-&lt;n&gt;.md</code>, <code>reply-limited-&lt;n&gt;.md</code></td>
-<td>The prompt and reply of a turn that hit a usage limit, kept when the agent switched to its next llm row. <code>&lt;n&gt;</code> counts the switches of the step's run.</td>
+<td>The prompt and reply of a turn that hit a usage limit or a 4xx or 5xx API error, kept when the agent switched to its next llm row. <code>&lt;n&gt;</code> counts the switches of the step's run.</td>
 </tr>
 <tr>
 <td><code>usage.json</code></td>
@@ -5815,7 +5833,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
   turns/&lt;n&gt;/tools.jsonl  the size of each tool result the turn was sent
   turns/&lt;n&gt;/             the transcript of each of its turns
   turns/current-&lt;id&gt;.json  the turn in progress of its session &lt;id&gt;, while it runs
-  harness.log            what its sessions&#39; harnesses wrote, and their compactions</code></pre></figure>
+  harness.log            what its sessions&#39; harnesses wrote, their compactions, and a line when a turn&#39;s transcript.md is no longer written</code></pre></figure>
 <ul>
 <li>The run's secrets are hidden in every file of <code>operator/</code>, as <code>[env.&lt;NAME&gt;]</code>: the scripts and their runs too, and <code>harness.log</code> line by line. In a proposal's commands and brief a hidden secret is <code>${&lt;NAME&gt;}</code> instead, so the fix step reads it from its environment.</li>
 <li>Every thing it does is also an <code>operator</code> record in the run's own log. Once the run ended, an answer or a reflection goes to the <code>operator</code> producer of the latest session, so the checkpoint, <code>runs resume</code> and the open questions stay as they were.</li>
@@ -5854,7 +5872,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tbody>
 <tr>
 <td><code>--continue</code></td>
-<td>Skips what the checkpoint marks finished, and picks up the state. A step that was still running runs again from where it stopped. An agent step starts a new session, and the logs a new session folder.</td>
+<td>Skips what the checkpoint marks finished, and picks up the state. A step that was still running runs again from where it stopped. An agent step starts a new session, and the logs a new session folder. With no checkpoint, it is exit 2 before any step, in every mode.</td>
 </tr>
 <tr>
 <td><code>--force</code>, with <code>--continue</code></td>
@@ -5871,7 +5889,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tbody>
 </table></div>
 <ul>
-<li>Without <code>--force</code>, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and <code>--std</code> sends the <code>proceed</code> event and waits for the <code>continue</code> reply. An <a href="#running-unattended">unattended</a> run asks nobody, and is exit 2 here too.</li>
+<li>Without <code>--force</code>, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and <code>--std</code> sends the <code>proceed</code> event and waits for the <code>continue</code> reply. An <a href="#running-unattended">unattended</a> run and <code>--detach</code> ask nobody, and are exit 2 here too.</li>
 <li>When a file moved to another spec version, <code>--continue</code> names both: <code>the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint</code>.</li>
 <li>A looprail step that failed runs again in the loop it failed in, in the folder of its latest retry. The looprail it runs continues from its own checkpoint, so what that looprail finished does not run again. With <code>--redo</code> on the step, that looprail starts afresh.</li>
 <li>A run that continues from a checkpoint whose looprail, or a looprail it runs, declares an older spec major stops before any step with exit 2, and <code>--force</code> does not lift it: a run does not continue across a major, so start it over with <code>looprail run --fresh</code>.</li>
@@ -5978,7 +5996,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>The Setup view shows the looprail's agents, with the harness and model of each llm row, and its limits, with each cap and the units that use and wait for it. It never shows a key's value or a command's arguments. While the run takes controls, <code>p</code> pauses it, or resumes it once it is paused, and <code>K</code> kills it after a confirm that says the run keeps its checkpoint, with Cancel selected first. A refusal, such as a pause of a paused run, shows on the controls line. An ended run, one no runner holds and one replayed from its record offer no controls, and the keys do nothing.</li>
 <li><code>looprail run --tui</code> shows the same terminal UI on the run it starts, which closes once the run is over, as <a href="#in-a-terminal">In a terminal</a> says. With no mode flag, <code>run</code> prompts for one, as <a href="#ways-to-run-one">Ways to run one</a> says.</li>
 <li><code>--watch</code> attaches to the run as <code>run --std</code> does: it follows the run's <code>events.jsonl</code>, never <code>state.json</code>, and shows each change as its event comes. A run folder with no <code>events.jsonl</code> is followed from its record, as <a href="#the-runner">the runner</a> says.</li>
-<li>At a terminal <code>--watch</code> redraws the steps on each change, with the operator's latest status update on a line under them. Under that it shows the run's last 10 log records, as they are written, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change, a new status update's headline, estimate and confidence included, and no log records.</li>
+<li>At a terminal <code>--watch</code> redraws the steps on each change, with the operator's latest status update on a line under them. Under that it shows the run's last 10 log records, as they are written, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change, a new status update's headline, estimate and confidence included, and no log records. A small screen drops the log records, then the last steps, to keep the questions waiting and their answer commands whole. With less room, it shows the answer commands, or the first's start.</li>
 <li><code>--watch</code> exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. <code>--web</code> exits the same way.</li>
 <li>Ctrl-C stops watching, with exit 130, and never stops the run.</li>
 <li><code>--watch</code>, <code>runs status</code> and <code>runs</code> show a paused run as <code>pausing</code> or <code>paused</code> while a process owns its folder. A run whose process died paused shows as any other unfinished run nobody owns: <code>runs status</code> says it is not finished, and <code>--watch</code> says it was interrupted.</li>
@@ -6227,7 +6245,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li><code>--web</code>, <code>--web2</code>, <code>--tui</code>, <code>--std</code> and <code>--detach</code> pick how to follow the run, at most one. With none, run asks which at a terminal, opens the terminal UI with CI set, and exits 2 at no terminal, as /dev/null.</li>
 <li>Every mode runs the looprail in a background process. With <code>--std</code>, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.</li>
 <li>A new run in <code>--web</code>, <code>--web2</code> or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. <code>--yes</code> skips that; a continued run, <code>--std</code> and <code>--detach</code> never ask.</li>
-<li>With <code>--unattended</code>, inputs it was not given and a checkpoint with neither <code>--continue</code> nor <code>--fresh</code> exit 2. It holds for this call only, and looprail runs status shows where the run stopped.</li>
+<li>With <code>--unattended</code> or <code>--detach</code>, inputs it was not given and a checkpoint with neither <code>--continue</code> nor <code>--fresh</code> exit 2. <code>--unattended</code> holds for this call only, and runs status shows where it stopped.</li>
 <li>A looprail, or one it runs, of an older spec major, or that loads only once updated, gets the offer to update it before any step. <code>--migrate</code> updates unasked; <code>--std</code> offers only with <code>--offer-migrate</code>.</li>
 </ul>
 <h3 id="command-run-arguments">Arguments</h3>
@@ -6272,13 +6290,13 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--continue</code></td>
 <td>none</td>
-<td>Continue from the run folder's checkpoint.</td>
+<td>Continue from the run folder's checkpoint; with no checkpoint, exit 2 before any step.</td>
 <td>Not with <code>--fresh</code>, <code>--migrate</code> or <code>--offer-migrate</code>.</td>
 </tr>
 <tr>
 <td><code>--detach</code></td>
 <td>none</td>
-<td>Start the run in the background, print its run id once the run has its folder and return; it goes on until it ends.</td>
+<td>Start the run in the background, print its run id once the run has its folder and return; it goes on until it ends. Nothing can answer it, so a checkpoint <code>--continue</code> no longer matches is exit 2 without <code>--force</code>.</td>
 <td>Not with <code>--web</code>, <code>--web2</code>, <code>--tui</code> or <code>--std</code>.</td>
 </tr>
 <tr>
@@ -7173,7 +7191,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.</li>
 <li><code>--set</code> and <code>--set-file</code> take run's settings, for steps, @&lt;agent&gt; and [operator], and their errors are listed too.</li>
 <li>At a terminal, without <code>--json</code>, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate <code>--write</code>'s update, and checked again once updated.</li>
-<li>Its errors go to stderr, and stdout stays empty. A deprecated field gets a looprail: warning: line on stderr and still exits 0; none is in spec 1.1.2. run prints the same warnings as it starts.</li>
+<li>Its errors go to stderr, and stdout stays empty. A deprecated field gets a looprail: warning: line on stderr and still exits 0; none is in spec 1.2.0. run prints the same warnings as it starts.</li>
 <li>A warning for a file a looprail step runs starts with that file's path. With <code>--json</code> a wrong invocation is still a looprail: line on stderr, and exits 2.</li>
 </ul>
 <h3 id="command-validate-arguments">Arguments</h3>
@@ -7492,7 +7510,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tr>
 <tr>
 <td><code>--to</code></td>
-<td><code>version</code>, default <code>1.1.2</code></td>
+<td><code>version</code>, default <code>1.2.0</code></td>
 <td>The spec version to update the files to.</td>
 <td></td>
 </tr>
@@ -7640,8 +7658,8 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>Registers looprail mcp for Claude Code, Codex, Grok and goose, in the project or, with <code>--global</code>, in your home.</li>
 <li>For Claude Code it also adds the progress hook and, when none is set, the status line to .claude/settings.json.</li>
 <li>Each file carries a looprail-install marker with its checksum, or for JSON an entry in ~/.looprail/install/manifest.json. A marked file this build no longer writes is removed.</li>
-<li><code>--check</code> writes nothing: it lists the files that differ and exits 1 when the install is outdated. Every other command says so on stderr, once a day, at a terminal.</li>
-<li><code>--check</code> also names a config an older build wrote that this one no longer writes, whether the install is current or not.</li>
+<li><code>--check</code> writes nothing: it lists the files that differ, exits 1 when the install is outdated, and names a config an older build wrote that this one no longer writes, whether current or not.</li>
+<li>Every other command says so on stderr at a terminal, at most once a day per build: a newer build, or the same version at another path, checks again at once.</li>
 <li><code>--auto-update</code> on has those commands update an outdated global or project install instead, and updates it now; off, the default, stops that. LOOPRAIL_UPDATE_CHECK=off or DO_NOT_TRACK=1 stops the check.</li>
 </ul>
 <h3 id="command-install-arguments">Arguments</h3>
@@ -7735,8 +7753,9 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <h3 id="command-mcp-details">Details</h3>
 <ul>
 <li>Each run is a child looprail run <code>--std</code>.</li>
-<li>When a newer looprail release is out, or the install is outdated, the update field of the first start_looprail or get_looprail_status answer after the session's install check finishes says so.</li>
-<li>No answer waits for the check.</li>
+<li>When a newer looprail release is out, the update field of the first start_looprail or get_looprail_status answer says so.</li>
+<li>When the install is outdated, or was updated, the update field of the first answer after the session's install check finishes says so. No answer waits for the check.</li>
+<li>When stdin ends, the server waits up to 5 seconds for an install update the check started to finish.</li>
 </ul>
 <h3 id="command-mcp-arguments">Arguments</h3>
 <p>It takes no arguments.</p>
@@ -8113,6 +8132,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <ul>
 <li>Checks the value as the setting's flag checks it, refuses an empty notify.events or notify.command, and changes only that key's line of the file, keeping its comments.</li>
 <li>The value is taken as it is, so one that starts with -, such as -done.passed, is no flag. It says so when a variable or a switch outranks the file.</li>
+<li>Only -h, -help and <code>--help</code> still ask for its help, as for every command. To store one of them, put -- before it: looprail config set &lt;key&gt; -- <code>--help</code>.</li>
 </ul>
 <h3 id="command-config-set-arguments">Arguments</h3>
 <div class="tablewrap"><table>
@@ -8823,7 +8843,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <pre><code>looprail version [flags]</code></pre>
 <h3 id="command-version-details">Details</h3>
 <ul>
-<li>Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.2).</li>
+<li>Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.2.0).</li>
 <li>A release's version is YYYY.M.D+&lt;short commit&gt;, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+&lt;short commit&gt;.</li>
 <li>An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.</li>
 <li><code>--check</code> asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask. <code>--json</code> prints the same as JSON.</li>
@@ -8976,7 +8996,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>It holds named steps: a shell command, a gate, an agent, a decision model, a question for a person, an HTTP request, an MCP tool call or another looprail.</li>
 <li>Steps run in the order their <code>needs</code> give, and each passes typed outputs to later steps.</li>
 </ul>
-<p>This is spec 1.1.2, which <code>looprail version</code> prints. A binary loads files of its own major with a <code>spec_version</code> no higher than its own: see <a href="#format-versions">Versions</a>.</p>
+<p>This is spec 1.2.0, which <code>looprail version</code> prints. A binary loads files of its own major with a <code>spec_version</code> no higher than its own: see <a href="#format-versions">Versions</a>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-help"><span>Previous</span>help</a><a class="next" href="#format-about-these-pages"><span>Next</span>About these pages</a></nav>
 </section>
@@ -8984,8 +9004,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <h2>About these pages</h2>
 <p>These pages are generated from the code:</p>
 <ul>
-<li>Field tables come from the structs a file decodes into.</li>
-<li>Kinds and types come from the code's own lists.</li>
+<li>Field tables come from the structs a file decodes into, and kinds and types from the code's own lists.</li>
 <li>Every example was loaded by the real loader.</li>
 <li>Every loader check is a <a href="#format-load-rules">load rule</a>, with an example that breaks it.</li>
 </ul>
@@ -9740,6 +9759,12 @@ model = &#34;sonnet&#34;</code></pre></figure>
 <td>An implemented feature proposal, since 1.1.2.</td>
 </tr>
 <tr>
+<td><a href="#format-lrp-0039-api-errors-switch-llm-rows">LRP-0039: API errors switch llm rows</a></td>
+<td><code>proposals/0039</code></td>
+<td><code>looprail://spec/proposals/0039</code></td>
+<td>An implemented change proposal, since 1.2.0.</td>
+</tr>
+<tr>
 <td><a href="#format-migrating-to-100">Migrating to 1.0.0</a></td>
 <td><code>migrations/1.0.0</code></td>
 <td><code>looprail://spec/migrations/1.0.0</code></td>
@@ -9893,7 +9918,7 @@ model = &#34;sonnet&#34;</code></pre></figure>
 <td>string</td>
 <td>yes</td>
 <td><a href="#format-lrp-0001-spec-versioning">0.1.0</a></td>
-<td>The version of the spec the file is written to, as <code>MAJOR.MINOR.PATCH</code>. A looprail loads a file of its own major whose version is no higher than its own. See <a href="#format-versions">Versions</a>. <code>MAJOR.MINOR.PATCH</code> with major 1, no higher than 1.1.2: no leading <code>v</code>, no pre-release and no part left out.</td>
+<td>The version of the spec the file is written to, as <code>MAJOR.MINOR.PATCH</code>. A looprail loads a file of its own major whose version is no higher than its own. See <a href="#format-versions">Versions</a>. <code>MAJOR.MINOR.PATCH</code> with major 1, no higher than 1.2.0: no leading <code>v</code>, no pre-release and no part left out.</td>
 </tr>
 <tr>
 <td><code>name</code></td>
@@ -9929,7 +9954,7 @@ run = [&#34;echo hello&#34;]</code></pre></figure>
 <li><strong>Major.</strong> A break: a change that makes some valid file fail, or mean something else.</li>
 </ul>
 <p>The type of an LRP picks the part it bumps, as <a href="#format-lrp-0000-spec-proposals">LRP-0000</a> sets out. Versions up to 0.7.0 bumped the minor for a feature and a change alike, and keep their numbers.</p>
-<p><strong>What loads.</strong> This looprail reads spec 1.1.2.</p>
+<p><strong>What loads.</strong> This looprail reads spec 1.2.0.</p>
 <ul>
 <li>It loads files of the same major, no higher than its own version. A looprail at 1.2.3 loads 1.0.1 and 1.2.0, and fails on 1.2.4, 0.3.5 and 2.0.1.</li>
 <li>A higher version or a newer major needs a newer looprail.</li>
@@ -11985,11 +12010,11 @@ run = [&#34;true&#34;]</code></pre></figure>
 <li><strong>Start.</strong> The first llm row that starts, in order.</li>
 <li><strong>Config.</strong> The row's <code>config</code> options are set on the session as soon as it starts.</li>
 <li><strong>Next row.</strong> A model or option the harness does not offer moves on to the next row.</li>
-<li><strong>Usage limit.</strong> A usage-limit failure closes the session and marks that row exhausted for the rest of the run. Files on disk remain.
+<li><strong>Usage limit or API error.</strong> A usage limit, or an API error with a 4xx or 5xx status from the provider whatever its message, is a limited failure. It closes the session and marks that row exhausted for the rest of the run. Files on disk remain.
 <ul>
-<li>The next row that <code>LOOPRAIL_MODELS</code> allows starts, with the original brief plus the failure and a note that another model stopped at a usage limit.</li>
+<li>The next row that <code>LOOPRAIL_MODELS</code> allows starts, with the original brief plus the failure and a note that another model stopped at a usage limit or an API error.</li>
 <li>Every named agent skips a row whose <code>provider</code>, <code>model</code>, and <code>command</code> (when set) match an exhausted row.</li>
-<li>A step that finds its live session on an exhausted row closes it and starts the next row, with no usage limit of its own.</li>
+<li>A step that finds its live session on an exhausted row closes it and starts the next row, with no limited failure of its own.</li>
 <li>Switching counts toward neither loops nor <code>max_retries</code>. A person's <code>retry</code> after a limited failure runs the last limited row again.</li>
 <li>After the last row, the step fails as <code>limited</code> and failover applies.</li>
 </ul>
@@ -12024,7 +12049,7 @@ run = [&#34;true&#34;]</code></pre></figure>
 <td>list of <a href="#format-llm-fields">llm</a></td>
 <td>yes</td>
 <td><a href="#format-lrp-0016-agents">0.1.0</a></td>
-<td>The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. A row pinned for a run never switches. Must not be empty.</td>
+<td>The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a limited failure, a usage limit or a 4xx or 5xx API error, then the next row. A row pinned for a run never switches. Must not be empty.</td>
 </tr>
 </tbody>
 </table></div>
@@ -13422,7 +13447,7 @@ run = [&#34;gh issue create \\\n  --title {{ inputs.title }}&#34;]</code></pre><
 <li>The run goes back to the <code>on_fail</code> step while <code>max_loops</code> allows. Unset, there is no cap.</li>
 <li>That step and everything downstream go back to pending. Any still running is cancelled.</li>
 <li><code>steps.&lt;name&gt;.loops</code> counts the runs.</li>
-<li>A usage-limit failure does not loop. A named agent walks remaining llm rows first, as <a href="#format-sessions">Sessions</a> says. After the last row, it goes to failover.</li>
+<li>A limited failure, a usage limit or a 4xx or 5xx API error, does not loop. A named agent walks remaining llm rows first, as <a href="#format-sessions">Sessions</a> says. After the last row, it goes to failover.</li>
 </ul>
 <h3 id="format-handing-over-with-failover">Handing over with failover</h3>
 <ul>
@@ -13441,7 +13466,7 @@ run = [&#34;gh issue create \\\n  --title {{ inputs.title }}&#34;]</code></pre><
 <li><strong><code>retry</code></strong> runs the step again in the same loop, with the answer's text as feedback.
 <ul>
 <li>An agent or agent-gate step is prompted again with the error, the summary if there is one (the failure's, or the step's <code>summary</code> output) and <code>A person reviewed the failure and says: &lt;feedback&gt;</code>.</li>
-<li>After a usage-limit failure, retry runs the last limited row again; if it is limited again, remaining rows are walked, then failover.</li>
+<li>After a limited failure, retry runs the last limited row again; if it is limited again, remaining rows are walked, then failover.</li>
 <li>Any other step runs again as it is, after a <a href="#format-fixing-a-step-that-is-not-an-agent">fix</a> if there is feedback.</li>
 <li>A second failure asks again, with the new error.</li>
 </ul>
@@ -13471,7 +13496,7 @@ run = [&#34;gh issue create \\\n  --title {{ inputs.title }}&#34;]</code></pre><
 <ul>
 <li><strong>Who writes it.</strong>
 <ul>
-<li>Usage limit: a fixed sentence, no prompt.</li>
+<li>Limited failure: a fixed sentence, no prompt.</li>
 <li>Agent or agent-gate step: its own session, before it closes.</li>
 <li>Any other step: the live session of its nearest upstream agent step, in place.</li>
 </ul>
@@ -14110,7 +14135,7 @@ run = [&#34;make test&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>every <code>status_every</code></td>
-<td>Posts a status update of the run, unless nothing changed since the last one and the estimate has not moved a tenth of the time left that update gave, the run waits only for a person, or the run ended. See <a href="#format-status-updates">Status updates</a>.</td>
+<td>Posts a status update of the run, unless nothing changed since the last one and the estimate has not moved a tenth of the time left that update gave, or a minute when it gave none, the run waits only for a person, or the run ended. See <a href="#format-status-updates">Status updates</a>.</td>
 </tr>
 <tr>
 <td>a fix step it proposed fails</td>
@@ -14135,7 +14160,7 @@ run = [&#34;make test&#34;]</code></pre></figure>
 <ul>
 <li>Every <code>status_every</code>, for as long as the run goes, the operator posts a status update without being asked. It holds a headline of one line, a paragraph of detail, what worries it, and an estimate of the time left: a range with a confidence, <code>high</code>, <code>medium</code> or <code>low</code>, or that the estimate is unknown.</li>
 <li>looprail computes the estimate's numbers from the run's own timings. The operator adds its judgement and the confidence, and never gives a number looprail did not compute.</li>
-<li>An update is skipped when nothing changed since the last one and the estimate has not moved a tenth of the time left that update gave. None is posted while the run waits only for a person, nor after the run ended.</li>
+<li>An update is skipped when nothing changed since the last one and the estimate has not moved a tenth of the time left that update gave. When that update gave no time left, or its time was past, a move under a minute counts as none, so a stale estimate does not bring a turn every tick. None is posted while the run waits only for a person, nor after the run ended.</li>
 <li><code>status_every = &quot;off&quot;</code> turns the routine updates off, and changes nothing else of the operator.</li>
 </ul>
 <h3 id="format-fix-steps">Fix steps</h3>
@@ -14188,7 +14213,7 @@ run = [&#34;make test&#34;]</code></pre></figure>
 <td>0.10.0</td>
 <td>1.0.0</td>
 <td><a href="#format-lrp-0031-json-schema-declarations-and-named-acp-agents-only">LRP-0031</a></td>
-<td><code>looprail/internal/spec/lrp/migrations/1.0.0.md</code></td>
+<td><code>looprail/lrp/migrations/1.0.0.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -14379,7 +14404,7 @@ findings = {
 <td>1.0.0</td>
 <td>1.1.0</td>
 <td><a href="#format-lrp-0036-named-decision-models-across-providers">LRP-0036</a></td>
-<td><code>looprail/internal/spec/lrp/migrations/1.1.0.md</code></td>
+<td><code>looprail/lrp/migrations/1.1.0.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -15879,15 +15904,15 @@ kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre></figure>
 <p><a id="format-spec-since"></a><strong><code>spec-since</code></strong>: A file sets a field, or uses a kind, that entered the format in a spec version higher than its <code>spec_version</code>. No example: every field and kind entered the format in 1.0.0 or before, so no file that declares a spec version looprail reads can use one that is newer.</p>
-<p><a id="format-spec-too-new"></a><strong><code>spec-too-new</code></strong>: <code>spec_version</code> has the major this looprail reads, but is higher than the version it supports. This file fails with <code>metadata.spec_version: this file needs spec 1.2.0; this looprail supports up to 1.1.2, so upgrade looprail</code>:</p>
+<p><a id="format-spec-too-new"></a><strong><code>spec-too-new</code></strong>: <code>spec_version</code> has the major this looprail reads, but is higher than the version it supports. This file fails with <code>metadata.spec_version: this file needs spec 1.3.0; this looprail supports up to 1.2.0, so upgrade looprail</code>:</p>
 <figure class="code" aria-label="TOML code"><pre><code class="language-toml">[metadata]
 name = &#34;x&#34;
-spec_version = &#34;1.2.0&#34;
+spec_version = &#34;1.3.0&#34;
 [[step.a]]
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre></figure>
-<p><a id="format-spec-version-format"></a><strong><code>spec-version-format</code></strong>: <code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>. This file fails with <code>metadata.spec_version: &quot;v0.1&quot; is not MAJOR.MINOR.PATCH, such as &quot;1.1.2&quot;</code>:</p>
+<p><a id="format-spec-version-format"></a><strong><code>spec-version-format</code></strong>: <code>spec_version</code> is not a plain <code>MAJOR.MINOR.PATCH</code>, such as <code>v0.1</code>, <code>0.1</code> or <code>0.1.0-rc1</code>. This file fails with <code>metadata.spec_version: &quot;v0.1&quot; is not MAJOR.MINOR.PATCH, such as &quot;1.2.0&quot;</code>:</p>
 <figure class="code" aria-label="TOML code"><pre><code class="language-toml">[metadata]
 name = &#34;x&#34;
 spec_version = &#34;v0.1&#34;
@@ -15895,7 +15920,7 @@ spec_version = &#34;v0.1&#34;
 kind = &#34;shell&#34;
 description = &#34;Runs a.&#34;
 run = [&#34;true&#34;]</code></pre></figure>
-<p><a id="format-spec-version-required"></a><strong><code>spec-version-required</code></strong>: <code>[metadata]</code> has no <code>spec_version</code>, or a blank one. This file fails with <code>metadata.spec_version: is required; add spec_version = &quot;1.1.2&quot;</code>:</p>
+<p><a id="format-spec-version-required"></a><strong><code>spec-version-required</code></strong>: <code>[metadata]</code> has no <code>spec_version</code>, or a blank one. This file fails with <code>metadata.spec_version: is required; add spec_version = &quot;1.2.0&quot;</code>:</p>
 <figure class="code" aria-label="TOML code"><pre><code class="language-toml">[metadata]
 name = &#34;x&#34;
 [[step.a]]
@@ -18683,6 +18708,14 @@ summary = { description = &#34;One line on it.&#34;, schema = { type = &#34;stri
 <td>1.1.2</td>
 <td><code>proposals/0038</code></td>
 </tr>
+<tr>
+<td><a href="#format-lrp-0039-api-errors-switch-llm-rows">LRP-0039</a></td>
+<td>API errors switch llm rows</td>
+<td>implemented</td>
+<td>change</td>
+<td>1.2.0</td>
+<td><code>proposals/0039</code></td>
+</tr>
 </tbody>
 </table></div>
 <h3 id="format-migration-guides">Migration guides</h3>
@@ -18749,7 +18782,7 @@ summary = { description = &#34;One line on it.&#34;, schema = { type = &#34;stri
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0000-spec-proposals.md</code></td>
+<td><code>looprail/lrp/proposals/0000-spec-proposals.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -18926,7 +18959,7 @@ migration:
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0001-spec-versioning.md</code></td>
+<td><code>looprail/lrp/proposals/0001-spec-versioning.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19013,7 +19046,7 @@ run = [&#34;echo&#34;, &#34;hello&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0002-file-format.md</code></td>
+<td><code>looprail/lrp/proposals/0002-file-format.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19086,7 +19119,7 @@ run = [&#34;echo hello&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0003-config.md</code></td>
+<td><code>looprail/lrp/proposals/0003-config.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19147,7 +19180,7 @@ run = [&#34;true&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0004-inputs.md</code></td>
+<td><code>looprail/lrp/proposals/0004-inputs.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19223,7 +19256,7 @@ run = [&#34;echo {{ inputs.branch }}&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0005-types.md</code></td>
+<td><code>looprail/lrp/proposals/0005-types.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19300,7 +19333,7 @@ findings = {
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0006-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0006-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19366,7 +19399,7 @@ run = [&#34;go test ./...&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0007-agent-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0007-agent-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19434,7 +19467,7 @@ summary = {
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0008-shell-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0008-shell-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19498,7 +19531,7 @@ name = {
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0009-agent-gate-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0009-agent-gate-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19561,7 +19594,7 @@ max_loops = 3</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0010-shell-gate-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0010-shell-gate-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19617,7 +19650,7 @@ accept_exit = [0]</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0011-decision-model-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0011-decision-model-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19685,7 +19718,7 @@ levels = [&#34;low&#34;, &#34;medium&#34;, &#34;high&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0012-human-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0012-human-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19742,7 +19775,7 @@ choices = [&#34;merge&#34;, &#34;wait&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0013-api-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0013-api-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19807,7 +19840,7 @@ body = {
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0014-mcp-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0014-mcp-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19873,7 +19906,7 @@ arguments = {
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0015-looprail-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0015-looprail-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -19940,7 +19973,7 @@ agent = {
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0016-agents.md</code></td>
+<td><code>looprail/lrp/proposals/0016-agents.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20022,7 +20055,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0017-outputs.md</code></td>
+<td><code>looprail/lrp/proposals/0017-outputs.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20086,7 +20119,7 @@ open = {
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0018-templates-and-references.md</code></td>
+<td><code>looprail/lrp/proposals/0018-templates-and-references.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20144,7 +20177,7 @@ ask = &#34;Merge {{ inputs.branch }} after {{ steps.review.loops }} reviews? {{ 
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0019-conditional-steps.md</code></td>
+<td><code>looprail/lrp/proposals/0019-conditional-steps.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20203,7 +20236,7 @@ run = [&#34;gh pr merge --merge&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0020-for-each.md</code></td>
+<td><code>looprail/lrp/proposals/0020-for-each.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20265,7 +20298,7 @@ brief = &#34;briefs/fix.md&#34;</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0021-shell-quoting.md</code></td>
+<td><code>looprail/lrp/proposals/0021-shell-quoting.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20321,7 +20354,7 @@ run = [&#34;X={{ inputs.title }}; gh pr create --title \&#34;$X\&#34; --label {{
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0022-failure.md</code></td>
+<td><code>looprail/lrp/proposals/0022-failure.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20384,7 +20417,7 @@ max_retries = 1</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0023-limits.md</code></td>
+<td><code>looprail/lrp/proposals/0023-limits.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20459,7 +20492,7 @@ max_parallel = 4</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0024-looprail-outputs.md</code></td>
+<td><code>looprail/lrp/proposals/0024-looprail-outputs.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20563,7 +20596,7 @@ run = [&#34;./publish.sh {{ steps.child.outputs.archive }}&#34;]</code></pre></f
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0025-operator.md</code></td>
+<td><code>looprail/lrp/proposals/0025-operator.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20785,7 +20818,7 @@ is a setup problem, not a code problem.</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0026-step-timeouts-and-retries.md</code></td>
+<td><code>looprail/lrp/proposals/0026-step-timeouts-and-retries.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -20978,7 +21011,7 @@ retry_delay = &#34;1s&#34;    # retry_delay needs retries of 1 or more</code></p
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0029-run-state.md</code></td>
+<td><code>looprail/lrp/proposals/0029-run-state.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -21123,7 +21156,7 @@ run = [&#34;F={{ each.file }} M={{ each.message }}; jq -cn --arg file \&#34;$F\&
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0030-deprecate-inline-agents.md</code></td>
+<td><code>looprail/lrp/proposals/0030-deprecate-inline-agents.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -21236,7 +21269,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0031-json-schema-and-named-acp-agents.md</code></td>
+<td><code>looprail/lrp/proposals/0031-json-schema-and-named-acp-agents.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -21678,7 +21711,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0032-state-from-outputs.md</code></td>
+<td><code>looprail/lrp/proposals/0032-state-from-outputs.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -21885,7 +21918,7 @@ warnings = {
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0033-version-bump-by-type.md</code></td>
+<td><code>looprail/lrp/proposals/0033-version-bump-by-type.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -21993,7 +22026,7 @@ migration:
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0034-run-temp-folders.md</code></td>
+<td><code>looprail/lrp/proposals/0034-run-temp-folders.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -22173,7 +22206,7 @@ TMPDIR = { on_full = &#34;fail&#34; }           # on_full needs max_size</code><
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0035-deprecate-non-acp-providers.md</code></td>
+<td><code>looprail/lrp/proposals/0035-deprecate-non-acp-providers.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -22348,7 +22381,7 @@ model = &#34;models/qwen3-0.6b-q8_0.gguf&#34;</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0036-named-decision-models-across-providers.md</code></td>
+<td><code>looprail/lrp/proposals/0036-named-decision-models-across-providers.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -22679,7 +22712,7 @@ max_parallel = 4</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0037-operator-reach-commands-second-fix.md</code></td>
+<td><code>looprail/lrp/proposals/0037-operator-reach-commands-second-fix.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -22767,7 +22800,7 @@ max_parallel = 4</code></pre></figure>
 </tr>
 <tr>
 <td>Source</td>
-<td><code>looprail/internal/spec/lrp/proposals/0038-operator-status-updates.md</code></td>
+<td><code>looprail/lrp/proposals/0038-operator-status-updates.md</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -22870,11 +22903,126 @@ status_every = &#34;off&#34;</code></pre></figure>
 <h3 id="format-compatibility-lrp-0038">Compatibility (LRP-0038)</h3>
 <p>Adds one optional field, and every file that loads today still loads. A file with an <code>[operator]</code> table gets a status update every ten minutes with no edit, and sets <code>status_every = &quot;off&quot;</code> to keep its operator as it was. A file without <code>[operator]</code> runs exactly as before. A file that sets <code>status_every</code> needs <code>spec_version</code> 1.1.2, and fails to load on an older looprail, as any newer field does.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0037-operator-reach-commands-and-a-second-fix-step"><span>Previous</span>LRP-0037: Operator reach, commands and a second fix step</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0037-operator-reach-commands-and-a-second-fix-step"><span>Previous</span>LRP-0037: Operator reach, commands and a second fix step</a><a class="next" href="#format-lrp-0039-api-errors-switch-llm-rows"><span>Next</span>LRP-0039: API errors switch llm rows</a></nav>
+</section>
+<section id="format-lrp-0039-api-errors-switch-llm-rows" data-title="LRP-0039: API errors switch llm rows">
+<h2>LRP-0039: API errors switch llm rows</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LRP</td>
+<td>0039</td>
+</tr>
+<tr>
+<td>Author</td>
+<td>Ariel Sosnovsky</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>implemented</td>
+</tr>
+<tr>
+<td>Type</td>
+<td>change</td>
+</tr>
+<tr>
+<td>Since</td>
+<td>1.2.0</td>
+</tr>
+<tr>
+<td>Source</td>
+<td><code>looprail/lrp/proposals/0039-api-errors-switch-llm-rows.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="format-motivation-lrp-0039">Motivation (LRP-0039)</h3>
+<p><a href="#format-lrp-0016-agents">LRP-0016</a> moves a named agent to its next llm row when a row fails at a usage limit. Any other failure of the provider, such as a model that is paused or an API that answers with a server error, fails the step and asks a person. A <code>retry</code> runs the same row again, which fails again until the provider recovers, and the rows after it are never tried.</p>
+<p>A list of rows is there to keep a run going when one provider fails. Every provider words its errors its own way, but each one gives the HTTP status of its API. This LRP has a 4xx or 5xx API error switch rows the same way a usage limit does.</p>
+<h3 id="format-specification-lrp-0039">Specification (LRP-0039)</h3>
+<h4 id="format-what-switches-rows-lrp-0039">What switches rows (LRP-0039)</h4>
+<p>A prompt fails as <code>limited</code> when its row's harness reports either of these:</p>
+<ul>
+<li>a usage limit, as before;</li>
+<li>an API error: the provider's API answered with an HTTP status from 400 to 599, whatever the error's message says.</li>
+</ul>
+<p>A failure with no API status, such as a harness that exits, an error that names no status, or a status below 400, is an ordinary failure, as before.</p>
+<h4 id="format-what-a-limited-failure-does-lrp-0039">What a limited failure does (LRP-0039)</h4>
+<p>Nothing else changes. An API error does everything a usage limit does under <a href="#format-lrp-0016-agents">LRP-0016</a> and <a href="#format-lrp-0022-failure">LRP-0022</a>:</p>
+<ul>
+<li>The session closes, and its row is exhausted for the rest of the run.</li>
+<li>The next row that <code>LOOPRAIL_MODELS</code> allows starts, with the original brief, the failure and a note that another model stopped at a usage limit or an API error.</li>
+<li>Switching counts toward neither loops nor <code>max_retries</code>, and a limited failure does not loop.</li>
+<li>After the last row, the step fails as <code>limited</code> and failover applies.</li>
+<li>A person's <code>retry</code> runs the last limited row again.</li>
+</ul>
+<h4 id="format-text-it-changes-lrp-0039">Text it changes (LRP-0039)</h4>
+<p>Implementing this LRP edits these pages, and no field or load rule:</p>
+<ul>
+<li>Agents: the Sessions rule for a usage limit, and the description of <code>llm</code>.</li>
+<li>Failure: the rules that name a usage-limit failure.</li>
+</ul>
+<h3 id="format-examples-lrp-0039">Examples (LRP-0039)</h3>
+<p>An agent whose first row is a model behind <code>cmd acp</code>, with Claude after it:</p>
+<figure class="code" aria-label="TOML code"><pre><code class="language-toml">[metadata]
+spec_version = &#34;1.2.0&#34;
+name = &#34;docs&#34;
+
+[agents.investigator]
+
+[[agents.investigator.llm]]
+command = [&#34;cmd&#34;, &#34;acp&#34;]
+model = &#34;z-ai/glm-5.3-flash&#34;
+
+[[agents.investigator.llm]]
+provider = &#34;claude&#34;
+model = &#34;sonnet&#34;
+
+[[step.investigate]]
+kind = &#34;agent&#34;
+description = &#34;Finds the docs to change.&#34;
+agent = { name = &#34;investigator&#34; }
+brief = &#34;briefs/investigate.md&#34;</code></pre></figure>
+<p>The same in JSON:</p>
+<figure class="code" aria-label="JSON code"><pre><code class="language-json">{
+  &#34;metadata&#34;: { &#34;spec_version&#34;: &#34;1.2.0&#34;, &#34;name&#34;: &#34;docs&#34; },
+  &#34;agents&#34;: {
+    &#34;investigator&#34;: {
+      &#34;llm&#34;: [
+        { &#34;command&#34;: [&#34;cmd&#34;, &#34;acp&#34;], &#34;model&#34;: &#34;z-ai/glm-5.3-flash&#34; },
+        { &#34;provider&#34;: &#34;claude&#34;, &#34;model&#34;: &#34;sonnet&#34; }
+      ]
+    }
+  },
+  &#34;step&#34;: {
+    &#34;investigate&#34;: [
+      {
+        &#34;kind&#34;: &#34;agent&#34;,
+        &#34;description&#34;: &#34;Finds the docs to change.&#34;,
+        &#34;agent&#34;: { &#34;name&#34;: &#34;investigator&#34; },
+        &#34;brief&#34;: &#34;briefs/investigate.md&#34;
+      }
+    ]
+  }
+}</code></pre></figure>
+<p>When the GLM model is paused and its API answers with a 500, <code>investigate</code> starts the Sonnet row in the same step, told of the failure, and asks no one. Before this LRP, the step failed and asked a person, and <code>retry</code> ran the GLM row again.</p>
+<h3 id="format-compatibility-lrp-0039">Compatibility (LRP-0039)</h3>
+<p>Every file that loads today still loads, and its fields are unchanged. A file with one llm row per agent sees a step that failed with an API error now fail as <code>limited</code>, not as an ordinary failure: it does not loop, and failover applies. A file with more rows moves on to the next row where it used to stop. Nothing in a file has to change.</p>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0038-operator-status-updates"><span>Previous</span>LRP-0038: Operator status updates</a><a class="next" href="#format-changelog"><span>Next</span>Changelog</a></nav>
 </section>
 <section id="format-changelog" data-title="Changelog">
 <h2>Changelog</h2>
 <p>The LRPs each version of the spec implemented, the newest version first. <a href="#format-proposals">Proposals</a> lists every LRP, whatever its status.</p>
+<h3 id="format-version-120">Version 1.2.0</h3>
+<ul>
+<li><a href="#format-lrp-0039-api-errors-switch-llm-rows">LRP-0039: API errors switch llm rows</a>, change.</li>
+</ul>
 <h3 id="format-version-112">Version 1.1.2</h3>
 <ul>
 <li><a href="#format-lrp-0038-operator-status-updates">LRP-0038: Operator status updates</a>, feature.</li>
@@ -22946,7 +23094,7 @@ status_every = &#34;off&#34;</code></pre></figure>
 <li><a href="#format-lrp-0023-limits">LRP-0023: Limits</a>, feature.</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0038-operator-status-updates"><span>Previous</span>LRP-0038: Operator status updates</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0039-api-errors-switch-llm-rows"><span>Previous</span>LRP-0039: API errors switch llm rows</a><a class="next" href="#mcp"><span>Next</span>The MCP server</a></nav>
 </section>
 <section id="mcp" data-title="The MCP server">
 <h2>The MCP server</h2>
@@ -22958,11 +23106,11 @@ status_every = &#34;off&#34;</code></pre></figure>
 <li><code>--kind-limit kind=N</code> (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them. <a href="#limits-across-runs">Limits across runs</a> says how. It merges over <code>[global_limits]</code> in your config file, which the server loads as it starts, and it passes them on to each run it starts. A config file that cannot be used stops the server with exit 2.</li>
 <li>The old <code>--max-concurrent-runs</code> is still accepted, and ignored with a warning.</li>
 </ul>
-<p>The server runs until stdin ends, then cancels every run it owns and exits 0. A wrong invocation exits 2. <code>looprail install</code> registers it with Claude Code, Codex, Grok and goose: restart the session of the harness (the agent program) afterwards.</p>
+<p>The server runs until stdin ends, then waits up to 5 seconds for the install update the session's install check started, so no file is left half written, and starts no other, then cancels every run it owns and exits 0. A wrong invocation exits 2. <code>looprail install</code> registers it with Claude Code, Codex, Grok and goose: restart the session of the harness (the agent program) afterwards.</p>
 <p>Each run is a child process, <code>looprail run --std</code>, in its own run folder, <code>&lt;LOOPRAIL_RUN_DIR&gt;/&lt;file name&gt;-&lt;8 hex digits&gt;</code>. With <code>LOOPRAIL_RUN_DIR</code> unset, the folder is <code>.tmp/agents/looprail/runs</code>.</p>
 <ul>
 <li><code>cancel_looprail</code> sends SIGINT to the run's process group, so its checkpoint (its record of what finished) is kept, and SIGKILL after 10 seconds if it has not stopped.</li>
-<li>A run found at startup is listed as its record says it ended: <code>interrupted</code> when it stopped before it finished, <code>cancelled</code> when a signal or the client stopped it, or else <code>failed</code>, with its exit code and an error naming it. Its note says where it was found. It is never started again on its own.</li>
+<li>A run found at startup is listed as its record says it ended: <code>passed</code>, <code>failed</code>, <code>cancelled</code> or <code>interrupted</code>. Its note says where it was found. It is never started again on its own.</li>
 <li>If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM.</li>
 <li>The server marks its runs with <code>LOOPRAIL_KILL_AFTER</code> and <code>LOOPRAIL_VIA=mcp</code>, which the run unsets so its steps never inherit them.</li>
 </ul>
@@ -22971,6 +23119,7 @@ status_every = &#34;off&#34;</code></pre></figure>
 <li>The server finds it in the runs folder on each <code>get_looprail_status</code>, however late it started. It reads it from its run folder as <code>looprail runs status</code> does: its state, steps, tokens, changes, operator notes and open questions, and its outputs once it ended.</li>
 <li><code>run_id</code> is its id or the path of its run folder, which must be a folder of the project's runs folder. The answer marks it with <code>foreign</code> and the process id in its note, and <code>wait_seconds</code> returns when the record changes.</li>
 <li>Once a call has seen it, the server reads its run folder again about once a second while its process holds it, with no call needed, so <code>tasks/result</code> and <code>notifications/tasks/status</code> follow it. A foreign run started after the last call is found by the next one.</li>
+<li>When that run's folder is deleted, the server drops it: it stops being foreign and followed, is reported as <code>interrupted</code> with the note &quot;started outside this server; its folder &lt;dir&gt; is gone&quot;, and its folder's stamp is forgotten, so a folder that reappears there is read again.</li>
 <li>While its record does not yet say it ended, it is <code>running</code> or <code>needs_input</code>, never <code>interrupted</code> or <code>failed</code>. Once its record says how it ended, it shows that end, even while its process still holds <code>run.lock</code>.</li>
 <li>The server only reports it. <code>cancel_looprail</code>, <code>resume_looprail</code> and <code>provide_looprail_input</code> refuse it, naming the process. A person cancels or answers it with <code>looprail runs answer</code> or in the terminal that runs it.</li>
 <li><code>ask_operator</code> and <code>reflect</code> work as for any run.</li>
@@ -24346,7 +24495,7 @@ status_every = &#34;off&#34;</code></pre></figure>
 <tr><td><code>loops</code></td><td>integer</td><td>How many times the step has run, counting the one in flight.</td></tr>
 <tr><td><code>model</code></td><td>string</td><td>The harness and model of an agent step. A named agent shows its live llm row, a Claude row with its pinned version, such as <code>claude-agent-acp claude-opus-5-5</code>.</td></tr>
 <tr><td><code>note</code></td><td>string</td><td>The run's operator's latest note on the step, cut to 300 characters as its operator event's text is. Absent before it wrote one.</td></tr>
-<tr><td><code>outcome</code></td><td>string</td><td>limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise.</td></tr>
+<tr><td><code>outcome</code></td><td>string</td><td>limited for a usage limit or a 4xx or 5xx API error, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise.</td></tr>
 <tr><td><code>output</code></td><td>string</td><td>One line on what the step produced.</td></tr>
 <tr><td><code>output_log</code></td><td>string</td><td>The output.log, relative to the run folder, of a shell or shell-gate step's latest run, or the item's: its commands' whole output, appended as they write. Absent for other steps and wherever log is.</td></tr>
 <tr><td><code>outputs</code></td><td>object</td><td>What the step or item wrote once it ended, a looprail step's steps too: its outputs, or a for_each step's entries, each an item's fields and outputs added for it. Absent while running or if none.</td></tr>
@@ -24356,7 +24505,7 @@ status_every = &#34;off&#34;</code></pre></figure>
 <tr><td><code>run_changes.added</code></td><td>integer</td><td>Lines the run's edits added so far.</td></tr>
 <tr><td><code>run_changes.files_read</code></td><td>integer</td><td>Distinct files the run's agents read so far, each counted once whichever step read it.</td></tr>
 <tr><td><code>run_changes.removed</code></td><td>integer</td><td>Lines the run's edits removed so far.</td></tr>
-<tr><td><code>session</code></td><td>string</td><td>Why the named agent got a new session: the harness exited, the row hit a usage limit, or the cwd, env, MCP servers or a temp folder the session has differ. Absent on reuse or a first session.</td></tr>
+<tr><td><code>session</code></td><td>string</td><td>Why the named agent got a new session: the harness exited, the row hit a usage limit or an API error, or its cwd, env, MCP servers or temp folder differ. Absent on reuse or a first session.</td></tr>
 <tr><td><code>start_state</code></td><td>string</td><td>The start-state.json, relative to the run folder, holding as a JSON object the run's [state] as the step's latest run, or the item's, saw it at its start. Absent with no [state] and wherever log is.</td></tr>
 <tr><td><code>started_at</code></td><td>string</td><td>When the step started, RFC 3339.</td></tr>
 <tr><td><code>status</code></td><td>string</td><td>The step's status: pending, running, passed, failed or skipped.</td></tr>
@@ -24506,7 +24655,7 @@ status_every = &#34;off&#34;</code></pre></figure>
 <tr><td><code>failure.output</code></td><td>string</td><td>The end of the failed command's output: its last 80 lines, at most about 8 KB. Absent when the failure was not a command's.</td></tr>
 <tr><td><code>failure.reply</code></td><td>string</td><td>What the agent's live session answered the last ask. The question is asked again with it after each ask. Absent before any.</td></tr>
 <tr><td><code>failure.session_error</code></td><td>string</td><td>Why the last ask or feedback to the agent's live session, or the fix before a non-agent step's feedback retry, failed or timed out; asked again with it, the step not rerun. Absent if the last worked.</td></tr>
-<tr><td><code>failure.summary</code></td><td>string</td><td>Up to four sentences on what failed and its likely cause, by a live session of an agent that saw the work; a fixed one for a usage limit; could not generate summary after 10s. Absent if none saw it.</td></tr>
+<tr><td><code>failure.summary</code></td><td>string</td><td>Up to four sentences on what failed and its likely cause, by a live session of an agent that saw the work; a fixed one if limited; could not generate summary after 10s. Absent if none saw it.</td></tr>
 <tr><td><code>id</code></td><td>string</td><td>The question's id, q1, q2, ... in the order the run asks, unique within the run.</td></tr>
 <tr><td><code>item</code></td><td>integer</td><td>The for_each item, when the step runs per item.</td></tr>
 <tr><td><code>kind</code></td><td>string</td><td>The shape of the answer an agent's question wants: text, confirm, choice, multi_choice or form. Absent for any other question.</td></tr>
