@@ -89,7 +89,7 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 | ------- | ---- |
 | `looprail config`, `config list [--json]` | Prints every setting by table, with its value and its source: `file`, `default`, `env NAME`, `flag`, `legacy <path>` for an older file not yet moved, or `forced <switch>`. When something outranks the file, the file's own value shows below. On a pipe, it prints one plain line per setting. |
 | `looprail config get <key> [--verbose] [--json]` | Prints the value alone, for scripts. `--verbose` adds its source, the file's value, its default and the order of its sources. |
-| `looprail config set <key> <value>` | Checks the value as its flag does, changes only that key's line so comments and order stay, and prints the old and the new value. It says when an environment variable set in your shell outranks the file. |
+| `looprail config set <key> <value>` | Checks the value as its flag does, and refuses an empty `notify.events` or `notify.command`: unset it for the default events or to take the command away. Changes only that key's line so comments and order stay, and prints the old and new value. Says when an environment variable outranks the file. |
 | `looprail config unset <key>` | Removes the key, and prints the default now in force. |
 | `looprail config path [--resolved]` | Prints the file, with the file a link leads to, and whether it is managed and read-only. |
 | `looprail config edit [key]` | At a terminal, opens the settings at `key`: ↑/↓ move, Enter changes a value in place with its description and default shown, `u` unsets it, `/` filters, `e` opens the file in `$EDITOR`, `q` quits. On a managed file it only reads. |
