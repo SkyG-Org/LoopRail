@@ -95,7 +95,8 @@ type exitCode struct {
 }
 
 // alias is an old command path that still calls a node until a date, or
-// that is removed and only says what replaced it.
+// that is removed and only says what replaced it. Nothing expires by the
+// clock: until is only the date the hint prints.
 type alias struct {
 	path    string
 	until   string
