@@ -296,6 +296,7 @@ func TestTelemetryOffWritesNothing(t *testing.T) {
 
 func TestTelemetryCommandSwitches(t *testing.T) {
 	telemetryOn(t)
+	t.Setenv("COLUMNS", "200")
 	want := func(args []string, out string) {
 		t.Helper()
 		code, got, errOut := runCLI(t, args...)
@@ -304,9 +305,9 @@ func TestTelemetryCommandSwitches(t *testing.T) {
 		}
 	}
 	status := []string{"telemetry", "status"}
-	want(status, "Telemetry is on.\nSwitch: default (nothing turns it off)\nID: none yet\nFile: ~/.looprail/config.toml\n")
+	want(status, "Telemetry is on.\n  Switch  default (nothing turns it off)\n  ID      none yet\n  File    ~/.looprail/config.toml\n")
 	want([]string{"telemetry", "off"}, "Telemetry is off.\n")
-	want(status, "Telemetry is off.\nSwitch: config (telemetry.enabled = false in ~/.looprail/config.toml turns it off, as looprail telemetry off writes it)\nID: none yet\nFile: ~/.looprail/config.toml\n")
+	want(status, "Telemetry is off.\n  Switch  config (telemetry.enabled = false in ~/.looprail/config.toml turns it off, as looprail telemetry off writes it)\n  ID      none yet\n  File    ~/.looprail/config.toml\n")
 	want([]string{"telemetry", "on"}, "Telemetry is on.\n")
 
 	runCLI(t, "version")
@@ -315,20 +316,25 @@ func TestTelemetryCommandSwitches(t *testing.T) {
 	if id == "" {
 		t.Fatal("recording made no ID")
 	}
-	want(status, "Telemetry is on.\nSwitch: default (nothing turns it off)\nID: "+id+"\nFile: ~/.looprail/config.toml\n")
+	want(status, "Telemetry is on.\n  Switch  default (nothing turns it off)\n  ID      "+id+"\n  File    ~/.looprail/config.toml\n")
 
 	t.Setenv(telemetry.EnvTelemetry, "off")
-	want(status, "Telemetry is off.\nSwitch: LOOPRAIL_TELEMETRY (LOOPRAIL_TELEMETRY turns it off)\nID: "+id+"\nFile: ~/.looprail/config.toml\n")
+	want(status, "Telemetry is off.\n  Switch  LOOPRAIL_TELEMETRY (LOOPRAIL_TELEMETRY turns it off)\n  ID      "+id+"\n  File    ~/.looprail/config.toml\n")
 	want([]string{"telemetry", "on"}, "Telemetry is still off: LOOPRAIL_TELEMETRY turns it off.\n")
 	t.Setenv(telemetry.EnvTelemetry, "")
 	t.Setenv(telemetry.EnvDoNotTrack, "1")
-	want(status, "Telemetry is off.\nSwitch: DO_NOT_TRACK (DO_NOT_TRACK turns it off)\nID: "+id+"\nFile: ~/.looprail/config.toml\n")
+	want(status, "Telemetry is off.\n  Switch  DO_NOT_TRACK (DO_NOT_TRACK turns it off)\n  ID      "+id+"\n  File    ~/.looprail/config.toml\n")
 }
 
 func TestTelemetryCommandUsage(t *testing.T) {
-	for _, args := range [][]string{{"telemetry"}, {"telemetry", "nope"}, {"telemetry", "on", "off"}} {
-		code, out, errOut := runCLI(t, args...)
-		if code != 2 || out != "" || errOut != "looprail: usage: looprail telemetry <off|on|status|show>\n" {
+	for args, usage := range map[string]string{
+		"telemetry":          "looprail telemetry off | on | status | show",
+		"telemetry nope":     "looprail telemetry off | on | status | show",
+		"telemetry on off":   "looprail telemetry on",
+		"telemetry status x": "looprail telemetry status [flags]",
+	} {
+		code, out, errOut := runCLI(t, strings.Fields(args)...)
+		if code != 2 || out != "" || errOut != "looprail: usage: "+usage+"\n" {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out, errOut)
 		}
 	}
@@ -360,5 +366,23 @@ func TestTelemetryShowPrintsTheBatch(t *testing.T) {
 	}
 	if events := queued(t); len(events) != 1 {
 		t.Errorf("show changed the queue: %v", events)
+	}
+}
+
+// telemetry status --json fits the schema help --json gives it.
+func init() {
+	outputCases["telemetry status"] = []outputCase{{"on", func(t *testing.T) []string {
+		telemetryOn(t)
+		return []string{"telemetry", "status", "--json"}
+	}, nil}}
+}
+
+func TestTelemetryStatusJSON(t *testing.T) {
+	telemetryOn(t)
+	runCLI(t, "telemetry", "off")
+	code, out, errOut := runCLI(t, "telemetry", "status", "--json")
+	var st telemetryStatus
+	if err := json.Unmarshal([]byte(out), &st); code != 0 || err != nil || st.On || st.Switch != string(telemetry.SwitchConfig) || st.File != "~/.looprail/config.toml" {
+		t.Errorf("exit %d, %v, %+v\n%s", code, err, st, errOut)
 	}
 }

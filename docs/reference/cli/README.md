@@ -45,8 +45,14 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`config path`](config-path.md) | Print where the config file is. |
 | [`config edit`](config-edit.md) | Open the settings at a terminal, to change them in place. |
 | [`completion`](completion.md) | Print a shell completion script for looprail. |
-| [`telemetry`](telemetry.md) | Turn anonymous usage data off or on, or see what it sends. |
-| [`notify`](notify.md) | Turn notifications off or on, set the notify command, or see where they go. |
+| [`telemetry off`](telemetry-off.md) | Turn anonymous usage data off. |
+| [`telemetry on`](telemetry-on.md) | Turn anonymous usage data back on. |
+| [`telemetry status`](telemetry-status.md) | Say whether anonymous usage data is on, and why. |
+| [`telemetry show`](telemetry-show.md) | Print the queued events as they would be sent. |
+| [`notify on`](notify-on.md) | Turn notifications on, for the default events or the ones named. |
+| [`notify off`](notify-off.md) | Turn notifications off. |
+| [`notify status`](notify-status.md) | Say whether notifications are on, and where they go. |
+| [`notify test`](notify-test.md) | Send a sample notification, and run the notify command once. |
 | [`version`](version.md) | Print the version. |
 | [`help`](help.md) | Print the overview, or a command's help. |
 
