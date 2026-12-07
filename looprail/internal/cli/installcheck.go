@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -107,7 +108,7 @@ func installNotice(env environ, args []string, stderr io.Writer) {
 	o := ui.New(stderr, env.get)
 	var outdated []install.Report
 	for _, s := range scopes {
-		n := checkScope(home, s, auto, now)
+		n := checkScope(context.Background(), home, s, auto, now)
 		switch {
 		case n.outdated != nil:
 			outdated = append(outdated, *n.outdated)
@@ -137,16 +138,21 @@ type scopeNotice struct {
 // install, an updated one and one whose update failed are checked again a
 // day later. The outdated install and a failed update show only when the
 // check could be recorded, so a home it cannot write to never shows them
-// on every command.
-func checkScope(home string, o install.Options, auto bool, now time.Time) scopeNotice {
-	key := installKey(o)
+// on every command. Once ctx is done it stops before it records or writes
+// anything, and an update it started runs to its end.
+func checkScope(ctx context.Context, home string, o install.Options, auto bool, now time.Time) scopeNotice {
+	prefix := ""
 	if auto {
-		key = "auto " + key
+		prefix = "auto "
 	}
-	if !install.NoticeDue(home, key, now) {
+	key, ok := noticeKey(prefix, o)
+	if !ok || !install.NoticeDue(home, key, now) {
 		return scopeNotice{}
 	}
 	r := install.Check(o)
+	if ctx.Err() != nil {
+		return scopeNotice{}
+	}
 	marked := install.MarkNotice(home, key, now)
 	switch {
 	case !*r.Outdated:
@@ -170,6 +176,23 @@ func installKey(o install.Options) string {
 	}
 	return "project " + o.Dir
 }
+
+// noticeKey is the record of a scope's install check: prefix, the scope,
+// and the version and the path of the looprail that checks it, so a newer
+// build, or another binary, checks it again the same day. With no path to
+// key it by it reports false, and the scope is not checked, as
+// installScopes checks none when it cannot name the binary.
+func noticeKey(prefix string, o install.Options) (string, bool) {
+	self, err := installExecutable()
+	if err != nil || self == "" {
+		return "", false
+	}
+	return prefix + installKey(o) + " " + version + " " + self, true
+}
+
+// installExecutable is the path of the running looprail that keys the
+// install check's record; a test replaces it.
+var installExecutable = os.Executable
 
 // installWhere names the install a report is of.
 func installWhere(r install.Report) string {
@@ -245,10 +268,14 @@ func countFiles(n int, one, many string) string {
 	return strings.TrimSpace(what)
 }
 
+// installWrite writes the install that auto-update updates; a test
+// replaces it.
+var installWrite = install.Install
+
 // autoUpdate updates an outdated install, and says what it did, or which
 // file it could not write.
 func autoUpdate(o install.Options) (string, bool) {
-	r := install.Install(o)
+	r := installWrite(o)
 	changed := 0
 	for _, f := range r.Files {
 		switch f.Status {
@@ -271,8 +298,10 @@ func autoUpdate(o install.Options) (string, bool) {
 // auto-update on each scope is checked as checkScope does, so a failed
 // update is reported and tried again once a day. With it off an outdated
 // install is named every session, as each starts a new conversation, and a
-// current one is checked at most once a day, as mcpCheckScope does.
-func mcpInstallNotice(env environ, project string) string {
+// current one is checked at most once a day, as mcpCheckScope does. Once
+// ctx is done it checks no further scope, and an update it started runs to
+// its end.
+func mcpInstallNotice(ctx context.Context, env environ, project string) string {
 	if !installCheckOn || update.SwitchedOff(env.get) {
 		return ""
 	}
@@ -286,13 +315,16 @@ func mcpInstallNotice(env environ, project string) string {
 	var said []string
 	var outdated []install.Report
 	for _, o := range scopes {
+		if ctx.Err() != nil {
+			return ""
+		}
 		if auto {
-			if n := checkScope(home, o, true, now); n.text != "" {
+			if n := checkScope(ctx, home, o, true, now); n.text != "" {
 				said = append(said, n.text)
 			}
 			continue
 		}
-		if r := mcpCheckScope(home, o, now); r != nil {
+		if r := mcpCheckScope(ctx, home, o, now); r != nil {
 			outdated = append(outdated, *r)
 		}
 	}
@@ -305,13 +337,17 @@ func mcpInstallNotice(env environ, project string) string {
 // mcpCheckScope is the install of one scope an MCP session names as
 // outdated with auto-update off, or nil. Only a clean check is recorded,
 // under its own key, so a current install is checked at most once a day,
-// and an outdated one is checked and named every session.
-func mcpCheckScope(home string, o install.Options, now time.Time) *install.Report {
-	key := "mcp " + installKey(o)
-	if !install.NoticeDue(home, key, now) {
+// and an outdated one is checked and named every session. Once ctx is done
+// it records nothing.
+func mcpCheckScope(ctx context.Context, home string, o install.Options, now time.Time) *install.Report {
+	key, ok := noticeKey("mcp ", o)
+	if !ok || !install.NoticeDue(home, key, now) {
 		return nil
 	}
 	r := install.Check(o)
+	if ctx.Err() != nil {
+		return nil
+	}
 	if *r.Outdated {
 		return &r
 	}
@@ -319,35 +355,60 @@ func mcpCheckScope(home string, o install.Options, now time.Time) *install.Repor
 	return nil
 }
 
-// mcpNotice is the line of the update field of an MCP session: that a
+// mcpNotice is the lines of the update field of an MCP session: that a
 // newer release is out, and the install notice. The install check starts
-// with the session and runs off the request path, so no answer waits for
-// it.
+// with the session and runs off the request path, so neither an answer nor
+// the release line waits for it.
 type mcpNotice struct {
 	done    chan struct{}
+	cancel  context.CancelFunc
+	release func() string
 	install string
 }
 
-// startMCPNotice starts the install check of an MCP session.
-func startMCPNotice(env environ, project string) *mcpNotice {
-	n := &mcpNotice{done: make(chan struct{})}
+// mcpNoticeWait is how long an MCP session that ends waits for its install
+// check, so the process does not exit while auto-update writes a file.
+const mcpNoticeWait = 5 * time.Second
+
+// startMCPNotice starts the install check of an MCP session, which starts
+// nothing more once ctx is done or stop is called.
+func startMCPNotice(ctx context.Context, env environ, project string) *mcpNotice {
+	ctx, cancel := context.WithCancel(ctx)
+	n := &mcpNotice{done: make(chan struct{}), cancel: cancel, release: mcpUpdateNotice}
 	go func() {
 		defer close(n.done)
-		n.install = mcpInstallNotice(env, project)
+		n.install = mcpInstallNotice(ctx, env, project)
 	}()
 	return n
 }
 
-// text is the line to show, empty until the install check has finished,
-// so the first answer after it shows both lines at once.
+// text is the lines to show: the release line at once, and the install
+// line under it once the install check has finished. The session shows
+// each line once, so the install line shows in the first answer after the
+// check even when the release line showed before.
 func (n *mcpNotice) text() string {
-	release := mcpUpdateNotice()
+	release := n.release()
 	select {
 	case <-n.done:
 	default:
-		return ""
+		return release
 	}
 	return strings.TrimSpace(release + "\n" + n.install)
+}
+
+// stop has the install check start nothing more, and waits up to timeout
+// for it to end, so an update it is writing gets finished. It reports
+// whether the check ended in time.
+func (n *mcpNotice) stop(timeout time.Duration) bool {
+	n.cancel()
+	t := time.NewTimer(timeout)
+	defer t.Stop()
+	select {
+	case <-n.done:
+		return true
+	case <-t.C:
+		return false
+	}
 }
 
 // installReports is the check of the global and the project install, for

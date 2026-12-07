@@ -239,7 +239,7 @@ type StatusOutput struct {
 	Changes []ChangeOutput `json:"changes,omitempty" jsonschema:"what changed since the cursor since, left out when nothing did"`
 	Expired *uint64        `json:"expired,omitempty" jsonschema:"the since cursor the run no longer knows, so the answer is its full status"`
 	More    int            `json:"more,omitempty" jsonschema:"how many older runs the listing left out; a larger limit lists them"`
-	Update  string         `json:"update,omitempty" jsonschema:"once a session, that a newer looprail release is out and how to install it, or that the looprail install is outdated and how to update it, or was updated: show it to the user as it is"`
+	Update  string         `json:"update,omitempty" jsonschema:"each line once a session, maybe in a later answer: a newer looprail release is out and how to install it, or the install is outdated and how to update it, or was updated: show it to the user as it is"`
 	Next    string         `json:"next" jsonschema:"the one thing to do next, with the call to make"`
 }
 

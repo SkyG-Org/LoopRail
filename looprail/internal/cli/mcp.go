@@ -25,8 +25,9 @@ func init() {
 		summary: "Serve the MCP tools on stdin and stdout", example: "looprail mcp --kind-limit agent=4",
 		details: []string{
 			"Each run is a child looprail run --std.",
-			"When a newer looprail release is out, or the install is outdated, the update field of the first start_looprail or get_looprail_status answer after the session's install check finishes says so.",
-			"No answer waits for the check.",
+			"When a newer looprail release is out, the update field of the first start_looprail or get_looprail_status answer says so.",
+			"When the install is outdated, or was updated, the update field of the first answer after the session's install check finishes says so. No answer waits for the check.",
+			"When stdin ends, the server waits up to 5 seconds for an install update the check started to finish.",
 		},
 		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}, "kind-limit": {complete: completeNone}, "max-concurrent-runs": {complete: completeNone}},
 		deprecated: []string{"dir", "max-concurrent-runs"},
@@ -103,7 +104,9 @@ func serveTools(ctx context.Context, cmd, name string, register func(*mcp.Server
 }
 
 // serveMCP serves the MCP server on stdin and stdout until stdin ends, then
-// starts sending the session's telemetry and cancels every run it owns.
+// waits up to mcpNoticeWait for the install check, so no update it writes
+// is cut off, starts sending the session's telemetry and cancels every run
+// it owns.
 // self is the command that starts looprail, for the runs' children. env is
 // the environment and working directory the server and its runs read.
 func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, self []string) int {
@@ -142,9 +145,10 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 	}
 	update.Start()
 	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), o.kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
-	notice := startMCPNotice(env, project)
+	notice := startMCPNotice(ctx, env, project)
 	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: o.global, Supervisor: sup, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
+	notice.stop(mcpNoticeWait)
 	telemetry.Flush()
 	sup.Shutdown()
 	if err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) {

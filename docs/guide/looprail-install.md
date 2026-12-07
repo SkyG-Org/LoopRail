@@ -49,7 +49,7 @@ The other commands only read what an earlier check found, so the first run after
 | `run` in the terminal UI, `doctor` and `install` | One line on stderr, at most once a day, only when stderr is a terminal. Never with `--std`, `--json` or under `mcp`. |
 | [`doctor`](../reference/cli/doctor.md) | A line in its report for an older build, and none for a current one. `--json` adds `latest` and `outdated`, left out when no check has answered. |
 | The terminal UI and the [live page](running.md#in-a-browser) | "update available" beside the version. A page `render` writes never has it. |
-| `looprail mcp` | One line in the `update` field of the first `start_looprail` or `get_looprail_status` answer after the session's install check finishes. |
+| `looprail mcp` | One line in the `update` field of the first `start_looprail` or `get_looprail_status` answer that knows of the release. It does not wait for the session's install check. |
 
 How the check asks:
 
@@ -116,7 +116,7 @@ A newer looprail can write a different skill, extension, hook or registration. E
 - **The manifest.** When `install` cannot write `~/.looprail/install/manifest.json`, it reports that file failed, as the JSON files then still count as outdated.
 - **Your edits.** The checksum covers only looprail's part of a config: the command and its arguments, goose's fixed keys, and the hook and status line in `settings.json`. Your other keys, and goose's `enabled` and `timeout`, are yours.
 
-Every looprail command checks the project it runs in and your home, at most once a day for each, whether the install is current or not. An outdated install gets one warning on stderr, `looprail: warning: <sentence>`, one sentence naming every outdated install, with the update commands as hints under it:
+Every looprail command checks the project it runs in and your home, at most once a day for each, whether the install is current or not. Another looprail build, or the same version at another path, checks again at once, so an upgrade does not wait a day. An outdated install gets one warning on stderr, `looprail: warning: <sentence>`, one sentence naming every outdated install, with the update commands as hints under it:
 
 ```
 looprail: warning: the looprail install in /work/app is outdated: 3 files differ from what this looprail writes.
@@ -127,7 +127,7 @@ looprail: warning: the looprail install in /work/app is outdated: 3 files differ
 - One scope keeps the sentence above. Both scopes say `the global looprail install in <home> (n files) and the looprail install in <project> (m files) are outdated: they differ from what this looprail writes.` Their hints are `updates the project install`, then `updates the global install`, then `has looprail keep them updated`.
 - The hints are one command per line, the project's before the global one's, and `looprail install --auto-update on` has looprail keep it, or them, updated.
 - The warning and its hints show only at a terminal, never with `--json` or `--std`, and never change an exit code. `statusline`, `hook`, `install` and the tool servers never print them.
-- `doctor` shows an `install` line, which never fails it. Under `mcp` the check starts with the session and names an outdated install every session, while a current install is checked at most once a day. Its line goes in the `update` field of the first `start_looprail` or `get_looprail_status` answer after it finishes, and no answer waits for it.
+- `doctor` shows an `install` line, which never fails it. Under `mcp` the check starts with the session and names an outdated install every session, while a current install is checked at most once a day. Its line goes in the `update` field of the first `start_looprail` or `get_looprail_status` answer after it finishes, even when the release line showed in an earlier answer, and no answer waits for it. When the session ends, `mcp` waits up to 5 seconds for an update the check started, so a file is never left half written, and starts no other.
 - `looprail install --check [--global] [--json]` lists the outdated files and the files to remove, names a config an older build wrote that this one no longer writes, and exits 1 when the install is outdated.
 - `looprail install --auto-update on` updates every outdated install at once. From then on a command that would print the line updates the install instead, and says `Updated the looprail install in ...`. A file it cannot write is reported once a day, under `mcp` too, and the update is tried again a day later.
 - `--auto-update off`, the default, writes nothing outside `install`. The setting is in `~/.looprail/install/config.json`.

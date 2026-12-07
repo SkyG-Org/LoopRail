@@ -100,7 +100,7 @@ Each run in `runs` has:
 - `operator`: its `state`, its `error`, its latest `note` on the run, and its latest `status` update, posted every few minutes. The update has a `headline`, a `detail` paragraph, its `worries`, an `estimate` in words, such as "about 12 to 20 min more" or "unknown", with its `eta` times, and a `confidence`. The estimate's times are looprail's, from the run's timings; the judgement of them, and the confidence, are the operator's. Tell the user so when you give them the estimate.
 - `limited`, `errors`, `resumable`, `foreign` and `dir`. A full status adds `last_event`, `exit`, `last_output` and `follow`, the commands that follow the run in a terminal and in a browser. A failed run gives its `last_output` in every view.
 
-Once a session, when a newer looprail release is out, `update` says so, with the release and how to install it. Show it to the user as it is: you cannot update looprail yourself.
+Once a session, when a newer looprail release is out, `update` says so, with the release and how to install it. A later answer's `update` can say that the looprail install is outdated and how to update it, or that it was updated. Show it to the user as it is: you cannot update looprail yourself.
 
 `detail` says how much of that an answer gives. `brief` and a `since` answer give, while the run goes, only the steps that run or failed, with no tokens, changes or operator; once it ended they give every step. `normal` gives every step, and `full` adds what is listed above.
 

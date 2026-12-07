@@ -242,19 +242,33 @@ func sortedKeys[V any](m map[string]V) []string {
 	return slices.Sorted(maps.Keys(m))
 }
 
-// showUpdate puts the line that says a newer looprail is out in the update
-// field of out, once a session. It asks for the line on every answer, so a
-// stale cache is checked again in the background however long the session
-// lasts.
+// showUpdate puts the lines that say a newer looprail is out, or what the
+// install check found, in the update field of out, each once a session. It
+// asks for them on every answer, so a stale cache is checked again in the
+// background however long the session lasts, and a line that comes later,
+// such as the install check's, still shows.
 func (h *handlers) showUpdate(out *StatusOutput) {
 	if h.o.UpdateNotice == nil {
 		return
 	}
-	line := h.o.UpdateNotice()
-	if line == "" || !h.updateShown.CompareAndSwap(false, true) {
+	text := h.o.UpdateNotice()
+	if text == "" {
 		return
 	}
-	out.Update = line
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	var lines []string
+	for _, line := range strings.Split(text, "\n") {
+		if line == "" || h.updateShown[line] {
+			continue
+		}
+		if h.updateShown == nil {
+			h.updateShown = map[string]bool{}
+		}
+		h.updateShown[line] = true
+		lines = append(lines, line)
+	}
+	out.Update = strings.Join(lines, "\n")
 }
 
 // statusUpdateOutput is the operator's status update u as an answer gives it,

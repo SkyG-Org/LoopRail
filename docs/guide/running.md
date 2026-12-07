@@ -292,7 +292,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 
 - How an agent finds, starts, watches, answers and resumes runs is the MCP guide, which the tool `get_looprail_guide` returns.
 - Every tool, with its arguments and its answer, is in the [MCP reference](../reference/mcp/README.md).
-- When a newer looprail release is out, the `update` field of the first `start_looprail` or `get_looprail_status` answer after the session's install check finishes says so, as [Knowing a newer release is out](looprail-install.md#knowing-a-newer-release-is-out) says. It also carries the install notice, that the install is outdated or, with auto-update on, that it was updated or the update failed, as [Keeping the install current](looprail-install.md#keeping-the-install-current) says. No answer waits for the check.
+- When a newer looprail release is out, the `update` field of the first `start_looprail` or `get_looprail_status` answer that knows of it says so, as [Knowing a newer release is out](looprail-install.md#knowing-a-newer-release-is-out) says. The first answer after the session's install check finishes carries the install notice, that the install is outdated or, with auto-update on, that it was updated or the update failed, as [Keeping the install current](looprail-install.md#keeping-the-install-current) says. Each line shows once a session, and no answer waits for the check.
 
 ## Desktop notifications
 

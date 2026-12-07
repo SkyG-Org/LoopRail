@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// The line shows once a session, but every answer asks for it, so a stale
-// cache is checked again after the line was shown.
+// Each line shows once a session, but every answer asks for them, so a
+// stale cache is checked again after a line was shown.
 func TestTheUpdateLineShowsOnceASession(t *testing.T) {
 	line := ""
 	asked := 0
@@ -38,6 +38,20 @@ func TestTheUpdateLineShowsOnceASession(t *testing.T) {
 	}
 	if asked != 4 {
 		t.Errorf("asked for the line %d times in 4 answers", asked)
+	}
+	// A line that comes later, as the install check's does, shows alone in
+	// the next answer, and once.
+	install := "The looprail install in /work/app is outdated."
+	line += "\n" + install
+	later := answer()
+	h.showUpdate(later)
+	if later.Update != install {
+		t.Errorf("a later line: got %q, want %q", later.Update, install)
+	}
+	again := answer()
+	h.showUpdate(again)
+	if again.Update != "" {
+		t.Errorf("the later line showed twice in a session: %q", again.Update)
 	}
 	(&handlers{}).showUpdate(answer())
 }

@@ -13,7 +13,7 @@ import (
 	"io"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -87,9 +87,10 @@ type Options struct {
 	TelemetryEvery time.Duration
 	// UpdateNotice is the line that says a newer looprail is out, or that
 	// the install is outdated or was updated, empty when there is nothing
-	// to say. Every start and status answer calls it, and it checks again
-	// in the background when its cache is stale. The first answer of a
-	// session that gets a line shows it to the user. Nil shows none.
+	// to say, one or more lines. Every start and status answer calls it,
+	// and it checks again in the background when its cache is stale. Each
+	// line shows once a session, in the first answer that gets it, so a
+	// line that comes later shows alone. Nil shows none.
 	UpdateNotice func() string
 	// onTelemetryTick, when set, is called after each interval's record,
 	// so a test can wait for intervals to pass instead of sleeping.
@@ -153,8 +154,9 @@ func New(o Options) *Server {
 
 type handlers struct {
 	o Options
-	// updateShown says the session has shown the update line.
-	updateShown atomic.Bool
+	// updateMu guards updateShown, the update lines the session has shown.
+	updateMu    sync.Mutex
+	updateShown map[string]bool
 }
 
 func (h *handlers) logf(format string, args ...any) {
