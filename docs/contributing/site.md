@@ -42,7 +42,7 @@ This page covers the website: the landing page, the docs and the guide page the 
 ## The docs and the guide
 
 - `site/docs.html` is one self-contained page: the cookbook, one task per recipe, and the cheat sheet at `#sheet`. It carries render's CSS, icons and robot inline, and loads nothing from another site. Its source is the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`, with its header note removed and the version marker added in a footer. Edit it in place.
-- The guide page the site serves is generated from the code by sitegen (`guide.Body`): [The generator](#the-generator) covers it. `site/guide.html` stays as the static source the guide templates were cut from and the `TestSite*` tests read.
+- The guide page the site serves is generated from the code by sitegen (`guide.Body`): [The generator](#the-generator) covers it. `site/guide.html` stays as the static source the guide templates were cut from.
 - The markdown under `docs/` stays the source of the hand-written sections of `docs/looprail.html`, which `looprail-dev gen pages` still writes and Git ignores. A change to `docs/guide/` reaches the spec page `looprail-dev gen site` builds.
 - The guide embeds the LRP proposals, migrations and changelog, which keep pi as history, so name `goose` in place of pi there too: `git grep -n -w -E 'pi|pi-acp' -- site/` must find nothing.
 
@@ -108,37 +108,32 @@ The page carries render's look rather than a copy that could drift:
 
 The `nix-build` check in [Repository checks](checks.md) builds `looprail-site` and `looprail-release` when what they are built from changes.
 
-`TestSite*` in `internal/front/render`, part of the `web` check:
+The tests in `looprail/sitegen/sitetest` build the four pages and test the built site:
 
-- The page carries the five files of render's look as they are, and every custom property, keyframes and icon it shares with render matches.
-- The `change` looprail loads with its highlight tags stripped, the mock's Trail tags are the run page's, and the markup is balanced.
-- Every link lands: on the page, on the docs or an anchor of them, on the guide or an anchor of `site/guide.html`, on `install.sh`, or on GitHub at this repository's releases page or a file of its latest release. The downloads match the release targets.
-- `site/docs.html` and `site/guide.html` each hold `@@LOOPRAIL_VERSION@@` once, and `site/index.html` holds none.
-- Neither static page holds a `src` or an `href` to another site, but the releases page and the files of the latest release, as the landing page links them. The guide may also link the nine harness setup pages it names, which `guideLinksOut` lists. Any other one fails.
-- Headless Chromium opens `site/docs.html`, served over HTTP with nothing beside it, at 1280 and 375 px, light, dark and with reduced motion. It opens the cheat sheet, and fails on an error the page throws or logs, or on a file it fetches from another site.
-- `install.sh` and the docs page's [Install](../../site/mds/install.md) download from the address the page's downloads use.
-- The install command names the site's address, and the schema's `$id` is a file at the root of an `https` site, named for the spec's major version.
-- Its script type-checks, and headless Chromium drives it, served over HTTP. It runs at 1200 and 375 px, light and dark, with reduced motion, and in a window 2057 px tall that shows several sections at the top. `testdata/site.js` checks:
+- Every page shares render's look: every custom property it sets that render sets too has render's value, the keyframes it shares with render are render's, each icon it draws is render's and its favicon is render's (`look_test.go`).
+- Every page's header shows the built version's label under the wordmark, linking the release's page, and a GitHub link after the theme toggle.
+- A page asks another site for nothing but the latest release's address, which linkcheck holds to the built pages. What a page may link on another site, `mayLink` limits to this repository, its `CONTRIBUTING.md`, its releases page and the files and tags of its releases, on every page but the spec, whose guides link the agents' and tools' own docs.
+- Home holds each section (hero, start, watch, read, why, spec), each with its chip.
+- Home's markup is balanced, and its `change` looprail loads, its highlight tags stripped.
+- Home's mock tags its Trail's records as the run page's Trail does (`look_test.go`).
+- Home loads nothing from another site.
+- Home and the docs page link every file of the latest release and no other download. `install.sh` and the docs page's [Install](../../site/mds/install.md) download from the same address. Home's install command names the site's address, and the schema's `$id` is a plain `https` address at `/looprail-<major>.schema.json` (`release_test.go`).
+- Linkcheck still leaves Home's `guide/#<anchor>` links out, but `TestTheSpecPageHoldsItsSections` in `looprail/sitegen/sitetest/guide_test.go` holds that every one lands on an anchor of the built spec page.
+- The docs page opens on Quick start, then Install, then the recipes, each with its section and a link in the list, holds no tokeniser script, cheat sheet or version marker, loads nothing from another site, and highlights its TOML and shell blocks at build time.
+- With GitHub's answer stubbed, the label swaps to the answer's; on a failure or a 403 it keeps the built version, with nothing logged.
+- The header's height and the label's place and look hold in light and dark, wide and narrow, and a second page of the visit asks GitHub nothing.
+- Headless Chromium drives Home at 1200 and 375 px, light and dark, with reduced motion, and in a window 2057 px tall that shows several sections at the top, served over HTTP. `testdata/guard.js` fails on an error the page throws or logs, a rejection, or a request to another site but the latest release, which it answers. `testdata/home.js`, renamed from render's `testdata/site.js`, then checks:
   - The hero's tour plays, also in the tall window, and with reduced motion it plays in hops, with the robot never seen between stops.
   - The robot goes to each chip and stops clear of the heading's text. Its body stays inside the page's width all along the track.
   - A rebuild during a ride does not make the robot jump, and the ride ends at the chip where it is now.
   - The page keeps its height while the mock plays a whole loop.
   - Each kind of TOML token has its own colour and reads at 4.5:1 or more on the `pre`.
   - These checks take longer than render's, so they get a virtual time budget of 36 s.
-
-The tests in `looprail/sitegen/sitetest` build the four pages and test the built site:
-
-- Every page's header shows the built version's label under the wordmark, linking the release's page, and a GitHub link after the theme toggle.
-- A page asks another site for nothing but the latest release's address, which linkcheck holds to the built pages. What a page may link on another site, `mayLink` limits to this repository, its `CONTRIBUTING.md`, its releases page and the files and tags of its releases, on every page but the spec, whose guides link the agents' and tools' own docs.
-- Home holds each section (hero, start, watch, read, why, spec), each with its chip.
-- Home's markup is balanced, and its `change` looprail loads, its highlight tags stripped.
-- Home loads nothing from another site.
-- Linkcheck still leaves Home's `guide/#<anchor>` links out, but `TestTheSpecPageHoldsItsSections` in `looprail/sitegen/sitetest/guide_test.go` holds that every one lands on an anchor of the built spec page.
-- The docs page opens on Quick start, then Install, then the recipes, each with its section and a link in the list, holds no tokeniser script, cheat sheet or version marker, loads nothing from another site, and highlights its TOML and shell blocks at build time.
-- With GitHub's answer stubbed, the label swaps to the answer's; on a failure or a 403 it keeps the built version, with nothing logged.
-- The header's height and the label's place and look hold in light and dark, wide and narrow, and a second page of the visit asks GitHub nothing.
+- Home's own scripts, `site/static/landing/*.js`, and the scripts the browser tests serve type-check with what the tests put on `window` (`landing_test.go`).
 - The spec page holds its sections (the format, its load rules, each interface's reference and the hand-written guides), holds none of the docs page's sections, names goose and not pi, loads nothing from another site, and its TOML blocks are coloured.
 - In `sitegen/guide/browser_test.go`, headless Chromium draws the spec page in light and dark, and fails on an error, a search that finds nothing, a missing entry of the contents, a background of the wrong theme or uncoloured code.
+- `TestEveryPageInTheBrowser` in `sitetest/browser_test.go` opens every page of the build in headless Chromium, served over HTTP, at 1280 and 375 px, light, dark and with reduced motion. A Content-Security-Policy on each served page blocks every request to another site, and `testdata/guard.js` answers the one request left, GitHub's latest release, and fails on anything the page throws, logs or fetches off it. `testdata/pages.js` checks the nav in header and footer, the brand, the GitHub link, the version label, the rails and the highlighting.
+- `look_test.go` runs Home's copy of render's kit against render's compiled `escape.js` and `kit.js` with node (`testdata/kit.js`).
 
 The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches `site/`, `looprail/sitegen/`, render's `assets/` folder, `docs/`, `assets/`, `flake.nix`, `nix/packages/**` or the workflow, on main, and by hand. It builds `.#looprail-site` and checks the pages the build writes:
 
