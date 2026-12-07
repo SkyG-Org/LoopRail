@@ -25,7 +25,7 @@ import (
 
 // AskToolsCommand is the hidden looprail command that serves an agent
 // step's ask_human tool over MCP on stdio, for its harness. It knows the run
-// only through the socket it is given. looprail ask is a person asking the
+// only through the socket it is given. looprail runs ask is a person asking the
 // operator, so this one is ask-tools.
 const AskToolsCommand = "ask-tools"
 

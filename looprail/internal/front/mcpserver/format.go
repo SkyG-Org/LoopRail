@@ -188,11 +188,11 @@ func call(args map[string]any) string {
 	return string(b)
 }
 
-// foreignAnswer is the looprail answer command that answers req of the run
+// foreignAnswer is the looprail runs answer command that answers req of the run
 // in the folder dir, which another process runs.
 func foreignAnswer(dir string, req supervisor.Request) string {
 	if req.Kind != supervisor.KindQuestion {
-		return "looprail answer '" + strings.ReplaceAll(dir, "'", `'\''`) + "' <action> [text]"
+		return "looprail runs answer '" + strings.ReplaceAll(dir, "'", `'\''`) + "' <action> [text]"
 	}
 	if req.About == engine.AboutOperatorCommand {
 		asked, edited, decline := rundir.CommandAnswers(dir, req.ID)

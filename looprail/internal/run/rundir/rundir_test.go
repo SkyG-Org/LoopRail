@@ -624,18 +624,18 @@ func TestWaitingListsEachOpenQuestion(t *testing.T) {
 		"      what happened: TestLogin failed.\n      likely cause: a missing fixture (confidence high)\n      recommended: fix\n",
 		"      fix (step fix-1, shell): Restore the fixture.\n        $ git checkout testdata/login.json\n",
 		"      access I did not have:\n        - none\n",
-		"    answer: looprail answer '/runs/my run' --id 1-1 <retry | skip | stop | fix> [text]\n",
+		"    answer: looprail runs answer '/runs/my run' --id 1-1 <retry | skip | stop | fix> [text]\n",
 		"  question 1-2, step tag (item 2)\n",
-		"    answer: looprail answer '/runs/my run' --id 1-2 --text <answer>\n",
+		"    answer: looprail runs answer '/runs/my run' --id 1-2 --text <answer>\n",
 		"    kind: multi_choice (answer with a JSON list of option ids, or decline)\n    options:\n      - api: The API (server side)\n      - ui\n",
 		"    attachments:\n      - /w/plan.md (12 bytes, text/markdown): the plan\n",
 		"    the operator proposes: [\"api\"] (it proposes; a person decides)\n      evidence: the plan names it\n",
-		"    answer: looprail answer '/runs/my run' --id q3 --value '[\"<option id>\", ...]'\n    or decline: looprail answer '/runs/my run' --id q3 decline\n",
-		"    the operator's proposal, only if you take it: looprail answer '/runs/my run' --id q3 --value '[\"api\"]'\n",
+		"    answer: looprail runs answer '/runs/my run' --id q3 --value '[\"<option id>\", ...]'\n    or decline: looprail runs answer '/runs/my run' --id q3 decline\n",
+		"    the operator's proposal, only if you take it: looprail runs answer '/runs/my run' --id q3 --value '[\"api\"]'\n",
 		"    kind: confirm (answer yes or no, or decline)\n",
-		"    answer: looprail answer '/runs/my run' --id q4 <yes | no> [text]\n",
+		"    answer: looprail runs answer '/runs/my run' --id q4 <yes | no> [text]\n",
 		"    fields:\n      - n (integer, required): How many\n",
-		"    answer: looprail answer '/runs/my run' --id q5 --value '{\"<field>\": <value>, ...}'\n",
+		"    answer: looprail runs answer '/runs/my run' --id q5 --value '{\"<field>\": <value>, ...}'\n",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("no %q in:\n%s", want, b.String())
@@ -652,7 +652,7 @@ func TestWaitingSaysAStoppedInvestigationWasStopped(t *testing.T) {
 	}
 }
 
-// A fix step shows whole wherever looprail status shows it: its script as
+// A fix step shows whole wherever looprail runs status shows it: its script as
 // one, the verify commands it runs after it, how to revert it and what the
 // operator checked.
 func TestWaitingShowsAllOfAFixStep(t *testing.T) {
@@ -672,7 +672,7 @@ func TestWaitingShowsAllOfAFixStep(t *testing.T) {
 }
 
 // The operator's operator_command question keeps what it is about in the
-// run's log, and looprail status shows the command in full with an answer
+// run's log, and looprail runs status shows the command in full with an answer
 // command for each choice, run_edited with the command it needs as text.
 func TestWaitingShowsTheOperatorsCommandAndHowToAnswerIt(t *testing.T) {
 	dir := t.TempDir()
@@ -696,9 +696,9 @@ func TestWaitingShowsTheOperatorsCommandAndHowToAnswerIt(t *testing.T) {
 		"  question " + id + ", from the run's operator\n",
 		"in /w:\n", "         go test ./...\n", "Why: to see the failure.\n",
 		"    choices: run, run_edited, decline\n",
-		"    run it as written: looprail answer run --id " + id + " run\n",
-		"    or run your own command in its place, given as the text: looprail answer run --id " + id + " run_edited --text '<your command>'\n",
-		"    or run nothing: looprail answer run --id " + id + " decline\n",
+		"    run it as written: looprail runs answer run --id " + id + " run\n",
+		"    or run your own command in its place, given as the text: looprail runs answer run --id " + id + " run_edited --text '<your command>'\n",
+		"    or run nothing: looprail runs answer run --id " + id + " decline\n",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("no %q in:\n%s", want, b.String())

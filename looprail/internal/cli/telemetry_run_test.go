@@ -389,17 +389,17 @@ func TestRunErrorsOfBadArguments(t *testing.T) {
 	if code, _, _ := runCLI(t, "run", "--std", "--force", wf); code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}
-	if code, _, _ := runCLI(t, "status", "--json", "--watch", "x"); code != 2 {
+	if code, _, _ := runCLI(t, "runs", "status", "--json", "--watch", "x"); code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}
-	if code, _, _ := runCLI(t, "status", filepath.Join(t.TempDir(), "nothing")); code != 2 {
+	if code, _, _ := runCLI(t, "runs", "status", filepath.Join(t.TempDir(), "nothing")); code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}
 	var got []string
 	for _, e := range eventsNamed(queued(t), "error") {
 		got = append(got, fmt.Sprint(e["class"], " ", e["where"]))
 	}
-	want := []string{"invalid_invocation run", "invalid_invocation run", "invalid_invocation status", "run_dir_unreadable status"}
+	want := []string{"invalid_invocation run", "invalid_invocation run", "invalid_invocation runs_status", "run_dir_unreadable runs_status"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("errors %q, want %q", got, want)
 	}

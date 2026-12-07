@@ -13,10 +13,10 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`run`](run.md) | Run a looprail. |
 | [`runs`](runs.md) | List the project's runs, and at a terminal act on one. |
 | [`runs resume`](runs-resume.md) | Continue a run from its checkpoint. |
-| [`status`](status.md) | Show a run's state, or follow it live. |
-| [`answer`](answer.md) | Answer a question a running run waits on. |
-| [`ask`](ask.md) | Ask a run's operator a question. |
-| [`reflect`](reflect.md) | Have a run's operator look back at the run. |
+| [`runs status`](runs-status.md) | Show a run's state, or follow it live. |
+| [`runs answer`](runs-answer.md) | Answer a question a running run waits on. |
+| [`runs ask`](runs-ask.md) | Ask a run's operator a question. |
+| [`runs reflect`](runs-reflect.md) | Have a run's operator look back at the run. |
 
 ## Looprails
 

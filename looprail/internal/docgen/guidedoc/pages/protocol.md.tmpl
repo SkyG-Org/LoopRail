@@ -8,7 +8,7 @@ A program that drives the run passes `--stop-with-parent`, so the run never outl
 
 - Once the process that started `looprail run --std` goes away, or stdin ends, the run is interrupted, as Ctrl-C would stop it. A looprail read from stdin uses stdin up, so only the process going away interrupts it.
 - If the run has not stopped after the grace period, whether it was interrupted or cancelled, as by SIGINT, looprail kills it and its steps' processes, such as a harness that ignores the cancel or a request that never gets an answer.
-- Before it kills the run, looprail writes its record and a last `done` event that say how it ended, `interrupted` or `cancelled`, so `looprail status` and `events.jsonl` agree on it. A run that recorded its own end before keeps that end, and its exit code.
+- Before it kills the run, looprail writes its record and a last `done` event that say how it ended, `interrupted` or `cancelled`, so `looprail runs status` and `events.jsonl` agree on it. A run that recorded its own end before keeps that end, and its exit code.
 - Without the flag, the end of stdin only ends the replies, and a run whose parent died goes on until a write to stdout fails.
 
 [`looprail-std.schema.json`](../../../looprail/looprail-std.schema.json) is the JSON Schema, draft 2020-12, of every line, generated from the same code as these pages. `looprail spec --std` prints it, byte for byte, for the binary you run.
