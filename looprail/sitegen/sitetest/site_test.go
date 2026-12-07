@@ -43,6 +43,13 @@ var (
 	resource = regexp.MustCompile(`\b(?:src|href)\s*=\s*"([^"]*)"`)
 )
 
+// The GitHub release Home downloads from, and the page that lists every
+// release: the only other site a page may link, and never load from.
+const (
+	releaseDownloads = "https://github.com/SkyG-Org/LoopRail/releases/latest/download/"
+	releasesPage     = "https://github.com/SkyG-Org/LoopRail/releases"
+)
+
 func TestEveryPageHasTheLayout(t *testing.T) {
 	t.Parallel()
 	out := Build(t, "2026.12.7")
@@ -87,7 +94,11 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 				t.Error("the header does not end with the group of buttons that holds the theme toggle")
 			}
 			for _, m := range resource.FindAllStringSubmatch(page, -1) {
-				if strings.Contains(m[1], "://") || strings.HasPrefix(m[1], "//") {
+				if !strings.Contains(m[1], "://") && !strings.HasPrefix(m[1], "//") {
+					continue
+				}
+				release := m[1] == releasesPage || strings.HasPrefix(m[1], releaseDownloads)
+				if !release || !strings.HasPrefix(m[0], "href") {
 					t.Errorf("the page loads %s from another site", m[1])
 				}
 			}
