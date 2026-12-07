@@ -2,10 +2,7 @@
 
 This page covers the repo's read-only checks, the tests that call outside tools, and the Git hooks. The test modes are in [Development](development.md#tests).
 
-Enter `nix develop`, then run:
-
-- `looprail-dev check <name>` for one check.
-- `looprail-dev check all` for all of them. It reports every failure.
+Enter `nix develop`, then run `looprail-dev check <name>` for one check, or `looprail-dev check all` for all of them, which reports every failure.
 
 With `--json`, a named check prints one object, such as `{"name":"docs","status":"passed","report":""}`. Running all checks prints `{"checks":[...]}` in execution order. Progress and tool output go to stderr.
 
@@ -33,11 +30,9 @@ Checks change nothing. To fix what they find (review the result yourself):
 
   The Go group formats TOML before the generator copies the examples into Markdown.
 
-  `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it.
+  `looprail-dev auto-fix <group>` or `<fixer>` runs only those. A fixer that fails, such as `gofmt` on Go that does not parse, prints its error and the others still run; its check then reports it. A new fixer is one more registry entry, which `auto-fix` completes with no other change. The `tooling` check fails when a fixer names a check that does not exist.
 
-- `looprail-dev lint all` runs the Go and Nix formatters, plus `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it on every change.
-
-A new fixer is one more registry entry and its completion. The `tooling` check fails when a fixer names a check that does not exist.
+- `looprail-dev lint [go|nix|all]`, `all` by default, runs the registry's `go-format` and `nix-format`, which rewrite files, then `go generate`, `go vet` and `staticcheck`, which only report: fix those by hand. `--watch` reruns it when a Go or Nix file changes.
 
 | Name          | What runs                                                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -97,11 +92,8 @@ A new fixer is one more registry entry and its completion. The `tooling` check f
 - The page's own scripts are TypeScript, compiled in strict mode by the page's tsconfig when `go generate` runs.
 - `TestPageScriptsTypeCheck` type-checks the browser tests' scripts with `tsc --checkJs`. It checks them against the declarations `tsc` emits from the Expert page's TypeScript, and the tests' own globals in `testdata/test-globals.d.ts`. A script that calls what the root `looprail` does not have fails it, as `TestPageScriptsTypeCheckCatchesAnUnknownCall` shows. A missing `tsc` skips them, or fails them when `CI` is set.
 - `TestPagesDefineNoGlobalButTheRoot`: the pages `looprail render` writes and the live page define no global of their own but `looprail`, the root [ts/README.md](../../looprail/internal/front/ts/README.md#the-root) gives the reasons for.
-- `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and
-  `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`, and the
-  `html-sinks.grit` plugin holds every HTML sink to a static string. The tests hold the same files to the rules biome has no rule for: no
-  `@ts-nocheck`, no source suppression but an `any` with its reason, and `///` references only by path. The rules live in
-  `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set. Like every test of the `web` check, CI runs them with the tests.
+- `TestPageScriptsLint` and `TestPageScriptsLintCatchesEachRule` lint the pages' TypeScript under `looprail/internal/front/` with `biome` and `front/biome.json`: no `any` without a stated reason, no unused code, no floating promise, no `@ts-ignore`, namespace not `module`, and the `html-sinks.grit` plugin holds every HTML sink to a static string.
+- The tests hold the same files to the rules biome has no rule for: no `@ts-nocheck`, no source suppression but an `any` with its reason, and `///` references only by path. The rules live in `looprail/internal/front/lint/README.md`. A missing `biome` skips the tests, or fails them when `CI` is set. Like every test of the `web` check, CI runs them with the tests.
 - The page draws no graph, its links land, and its markup is balanced and carries every hook the scripts reach for.
 - In headless Chromium the page shows the Line view with its on_fail paths, the Setup view, step details, the filter, the chooser and the theme.
 - The live page draws the looprail from a `design` event and follows a faked run. It finds each element of the web inventory by its `data-el`. It shows a shell step's whole output, a `for_each` step's rows, the Setup limits and the run bar's Pause, Resume and Kill.
@@ -131,6 +123,14 @@ The web page and the TUI show the same run. The `parity` check covers element co
 - A recorded run is the folder of any run: copy its `events.jsonl` and its `logs/` into a folder of its own under `internal/front/parity/testdata/`, and the replay picks it up. Replace the paths of the machine it ran on, such as `/home/<you>/...`, with `/w`.
 - The same-call test fails when a command reaches its front end with another function than `attachFront`, in `internal/cli/follow.go`, or is given another front function.
 - The live prelude fakes the server's search of a run's records for every live page scenario. `TestTheLivePreludeSearchesAsTheServerDoes` in `internal/front/web/fakesearch_test.go` runs that fake under node, and asks it and the server's search the same queries over the same records. So the page tests cannot pass against a search the server does not have.
+
+## Command line tests
+
+The `internal/cli` tests hold every node of the command registry, as [Commands](development.md#commands) says. No check runs them: `looprail-dev test` does, and CI's race job of `internal/cli`.
+
+- The registry tests: `TestEveryNodeIsComplete` fails on a node that lacks what every node declares, or on two top-level commands at one position of a group. `TestDispatchAcceptsOnlyNodes` checks that each node's path calls it, and that any other word exits 2 with `"<word>" is not a command`. `TestCompleteEveryNode` completes each command, flag and argument kind.
+- The behaviour test, `TestEveryNodeHelpBehaves`: `<command> --help` and `-h` print on stdout what `help <command>` prints and exit 0, with no escape code written to a buffer, and an unknown flag exits 2 with a line on stderr.
+- The `generated` check runs the `internal/docgen/guidedoc` tests, which hold each command's page to its node's flags and exit codes.
 
 ## Harness contract tests
 
@@ -185,7 +185,7 @@ A contract test checks that an outside tool still behaves as looprail expects.
 - `TestACPContractClaudeServerTools` runs the session read-only with one MCP server, served by the test binary, whose tools it may call, as the operator's session runs. The model calls that server's tool, then asks to write a file and to run a command: the tool must run, and the file and the command must not be made.
 - The `*ReadOnly` tests run a read-only session with that server, as the operator's runs. The model reads, greps and lists a file in a folder outside the session's, calls the server's tool, and asks to run a command. No read, search, list or server call may be refused, and the command must not run.
 - `TestACPContractClaudeReadOnly` runs against the fake Anthropic API. It also checks that Bash, Write and Edit are not offered, and that a refusal's reason, for another server's tool, reaches the model. The codex and grok ones prompt the real model with your own login, so they skip unless `LOOPRAIL_PAID_TESTS=1` is set. A refusal there must be of a command.
-- `TestACPContractClaudeAskHuman` runs an agent step through the engine on the real `claude-agent-acp`, against the fake Anthropic API, whose model calls [`ask_human`](../guide/agent-questions.md). The tool server is the test binary serving `looprail ask-tools`, and the person's answer must reach the model as the tool's result. It skips or fails as the claude tests above do.
+- `TestACPContractClaudeAskHuman` runs an agent step through the engine on the real `claude-agent-acp`, against the fake Anthropic API, whose model calls [`ask_human`](../guide/agent-questions.md). The tool server is the test binary serving the hidden `ask-tools` command, and the person's answer must reach the model as the tool's result. It skips or fails as the claude tests above do.
 - With the empty `HOME` no harness is logged in. A harness may refuse `session/new` with ACP's auth_required error, or, as goose does, with an internal error saying a configuration value is not found. That passes when initialize agreed on the ACP version.
 - A handshake has 30 seconds. `TestACPContractFailsOnABrokenCommand` checks that a bad command fails at initialize, with no ACP version agreed, rather than hangs.
 
