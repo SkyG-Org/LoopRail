@@ -97,7 +97,7 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 - `--json` on `list` and `get` prints the file, whether it exists and is managed, and each setting with its `value`, `source`, the file's own value under `file`, and its `default`.
 - An unknown key, a wrong value, or a setting only the environment sets, such as `LOOPRAIL_MODELS`, exits 2 and names what to use.
 - `looprail telemetry on` or `off` and `looprail notify on` or `off` write the same file as `config set` does, and their `status` names it.
-- [The command's page](../reference/cli/config.md) lists its flags and exit codes.
+- [The command's page](../../docs/reference/cli/config.md) lists its flags and exit codes.
 
 ## Shell completion
 

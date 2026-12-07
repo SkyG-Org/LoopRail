@@ -36,14 +36,12 @@ def "test a path under the spec or reference pages, which are no files, is allow
 def "test a generated file named by its bare name is refused" [] {
   let generated = generated-files $top
   assert equal (generated-problems ["looprail.schema.json"] "task 1" $generated | length) 1
-  assert equal (generated-problems ["looprail.html"] "task 1" $generated | length) 1
+  assert equal (generated-problems ["looprail-std.schema.json"] "task 1" $generated | length) 1
 }
 
-def "test a hand-written file holding a marked copy is allowed" [] {
+def "test a hand-written file is allowed" [] {
   let generated = generated-files $top
-  let marked = open ($top | path join $manifest_file) | get marked | get path
-  assert ("README.md" in $marked) "README.md is not listed as a marked file"
-  assert equal (generated-problems [...$marked "docs/guide/running.md"] "task 1" $generated) []
+  assert equal (generated-problems ["README.md" "site/mds/running.md" "docs/examples/tidy/tidy.toml"] "task 1" $generated) []
 }
 
 def "test a missing or broken manifest fails, naming the file" [] {
@@ -61,7 +59,7 @@ def main [] {
     { name: "a path in a generated folder is refused", run: { test a path in a generated folder is refused } }
     { name: "a path under the spec or reference pages, which are no files, is allowed", run: { test a path under the spec or reference pages, which are no files, is allowed } }
     { name: "a generated file named by its bare name is refused", run: { test a generated file named by its bare name is refused } }
-    { name: "a hand-written file holding a marked copy is allowed", run: { test a hand-written file holding a marked copy is allowed } }
+    { name: "a hand-written file is allowed", run: { test a hand-written file is allowed } }
     { name: "a missing or broken manifest fails, naming the file", run: { test a missing or broken manifest fails, naming the file } }
   ]
   let failed = $tests | each {|t|

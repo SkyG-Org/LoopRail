@@ -10,9 +10,9 @@ let
   lib = pkgs.lib;
   schema = ../../looprail/looprail.schema.json;
   schemaName = baseNameOf (builtins.fromJSON (builtins.readFile schema))."$id";
-  # The generator reads the site folder and, beside it, the examples and
-  # guides of docs/ and the diagrams of assets/, so the build gets the whole
-  # of each folder.
+  # The generator reads the site folder, whose guides are site/mds/, and,
+  # beside it, the examples of docs/ and the diagrams of assets/, so the
+  # build gets the whole of each folder.
   tree = lib.fileset.toSource {
     root = ../..;
     fileset = lib.fileset.unions [ ../../site ../../docs ../../assets ];

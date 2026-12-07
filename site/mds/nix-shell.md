@@ -1,6 +1,6 @@
 # The Nix dev shell
 
-This page covers how `looprail run` enters the Nix shell that [`enable_nix`](../LRPS/file.md#the-nix-dev-shell) asks for: when, which shell, what it costs, and the errors it prints when it cannot.
+This page covers how `looprail run` enters the Nix shell that [`enable_nix`](../../docs/LRPS/file.md#the-nix-dev-shell) asks for: when, which shell, what it costs, and the errors it prints when it cannot.
 
 ## When it enters
 
@@ -21,7 +21,7 @@ This page covers how `looprail run` enters the Nix shell that [`enable_nix`](../
 - A directory with a `flake.nix` needs `nix`, even with `nix-shell` installed and a `shell.nix` beside it.
 - `run` replaces itself with the same command inside the shell. Its process, streams and exit code stay the run's.
 - Nix evaluates the shell once before the first step, building it if needed.
-- [`looprail doctor`](../reference/cli/doctor.md) shows whether `nix` and `nix-shell` are on `PATH`, and never fails over it.
+- [`looprail doctor`](../../docs/reference/cli/doctor.md) shows whether `nix` and `nix-shell` are on `PATH`, and never fails over it.
 
 ## When it cannot enter
 

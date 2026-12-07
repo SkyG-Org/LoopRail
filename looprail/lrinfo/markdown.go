@@ -20,6 +20,24 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// Nav is one heading of a section, as HTML and Sections list them under it.
+type Nav struct {
+	ID    string
+	Label string
+}
+
+// Block is one section of a page, from Sections. HTML is already rendered,
+// and Sub lists the headings inside it.
+type Block struct {
+	ID    string
+	Title string
+	HTML  string
+	Sub   []Nav
+}
+
+// Esc escapes s for HTML text or an attribute value.
+func Esc(s string) string { return html.EscapeString(s) }
+
 // File says where a Markdown file sits on the page, so a link to it becomes
 // an anchor: Home when the link names no heading, Prefix before one it names.
 type File struct {

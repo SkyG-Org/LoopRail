@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"html"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -64,10 +66,10 @@ func (l *links) check(ids map[string]bool) error {
 // Any other raw HTML is dropped, or shown as text when it sits inside a line.
 // It is lrinfo.MD, made to record each link that goes nowhere.
 type md struct {
-	// source names the Markdown in an error, as docs/guide/running.md.
+	// source names the Markdown in an error, as site/mds/running.md.
 	source string
 	// dir is the folder of the checkout the Markdown is written from, as
-	// docs/guide, which its relative links start at.
+	// site/mds, which its relative links start at.
 	dir string
 	// prefix goes before every heading id and in-page link, so two files on
 	// one page cannot share an anchor.
@@ -86,6 +88,10 @@ type md struct {
 	pictures map[string]string
 	// links records the links; nil records none.
 	links *links
+	// root is the checkout's top folder, or "". With one, a relative link
+	// or picture that is no page of files and leads to no file under it is
+	// recorded as dead.
+	root string
 }
 
 // inline renders one line of text as inline HTML, with no paragraph around
@@ -292,6 +298,8 @@ func (r pageRenderer) htmlBlock(w util.BufWriter, src []byte, node ast.Node, ent
 			_, _ = w.WriteString(r.m.slots[name] + "\n")
 		} else if figure := r.m.picture(line); figure != "" {
 			_, _ = w.WriteString(figure + "\n")
+		} else if src := htmlSrc.FindStringSubmatch(line); src != nil && !outside(src[1]) && !r.m.exists(src[1]) && r.m.links != nil {
+			r.m.links.dead = append(r.m.links.dead, fmt.Sprintf("%s: %s: leads to no file", r.m.source, src[1]))
 		}
 	}
 	return ast.WalkSkipChildren, nil
@@ -336,6 +344,9 @@ func (r pageRenderer) table(w util.BufWriter, _ []byte, _ ast.Node, entering boo
 	}
 	return ast.WalkContinue, nil
 }
+
+// htmlSrc is the src of an <img> in a line of raw HTML.
+var htmlSrc = regexp.MustCompile(`<img\b[^>]*\bsrc="([^"]+)"`)
 
 var imgRE = regexp.MustCompile(`^<img src="([^"]+\.svg)" alt="([^"]*)"[^>]*>$`)
 
@@ -395,7 +406,7 @@ func slotName(line string) string {
 
 // sourceDirs are the folders of the checkout whose Markdown the page holds.
 // A link into one of them that names no file of the page is dead.
-var sourceDirs = []string{"docs/guide/", "docs/LRPS/", "docs/reference/"}
+var sourceDirs = []string{"site/mds/", "docs/LRPS/", "docs/reference/"}
 
 // href is where a link goes on the page, and false when the page draws only
 // its text. A link to a heading of this file, or to a Markdown file of
@@ -417,8 +428,12 @@ func (m md) href(href string, record bool) (string, bool) {
 	}
 	f, ok := m.file(p)
 	if !ok {
-		if record && m.links != nil && path.Ext(p) == ".md" && m.inSources(p) {
+		switch {
+		case !record || m.links == nil:
+		case path.Ext(p) == ".md" && m.inSources(p):
 			m.links.dead = append(m.links.dead, fmt.Sprintf("%s: %s: the page holds no such Markdown file", m.source, href))
+		case !m.exists(p):
+			m.links.dead = append(m.links.dead, fmt.Sprintf("%s: %s: leads to no file", m.source, href))
 		}
 		return "", false
 	}
@@ -444,6 +459,21 @@ func (m md) inSources(p string) bool {
 		}
 	}
 	return false
+}
+
+// exists says whether a link's path, from dir, leads to a file or folder
+// under root, and is true with no root. A path out of the checkout leads to
+// none.
+func (m md) exists(p string) bool {
+	if m.root == "" {
+		return true
+	}
+	to := path.Join(m.dir, p)
+	if !filepath.IsLocal(filepath.FromSlash(to)) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(m.root, filepath.FromSlash(to)))
+	return err == nil
 }
 
 // file finds the Markdown file a link's path names: the key the path ends

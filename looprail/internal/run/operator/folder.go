@@ -1,5 +1,5 @@
 // Package operator owns the operator folder, <run folder>/operator/: the
-// layout docs/guide/run-folder.md gives it, its typed files, the journal through which the
+// layout site/mds/run-folder.md gives it, its typed files, the journal through which the
 // operator's tool server tells the run's process what a tool call did, and
 // the handle a front end holds on the run's operator.
 package operator

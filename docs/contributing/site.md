@@ -34,16 +34,16 @@ This page covers the website: the landing page, the docs and the guide page the 
 - The docs body is the cookbook, a partial cut from `site/docs.html`: `templates/docs/body.html` holds its markup, with its CSS and JS in `site/static/docs/`, and `{{markdown}}` renders its Quick start and Install sections from `site/mds/quickstart.md` and `site/mds/install.md`. `{{markdown}}` keeps the Markdown's relative links, such as `../guide/`, which the docs page's links into the guide rely on.
 - The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`.
 - The spec body comes from `sitegen/guide.Body(root)`, which `build.Options.Guide` passes and `templates/guide/body.html` shows; `root` is the checkout the site folder is in. `guide.Body` renders the whole page from the code and from that checkout.
-- Its parts come from the code, each through its template in `sitegen/guide/pages/`: the file format from `specdoc.All`, the commands from `cli.HelpDocument`, the MCP server from `mcpserver.Catalog`, the stdio protocol from `events.Protocol` and telemetry from `internal/telemetry`. The guides of `docs/guide/` and the diagrams of `assets/diagrams/` of that checkout come beside them.
+- Its parts come from the code, each through its template in `sitegen/guide/pages/`: the file format from `specdoc.All`, the commands from `cli.HelpDocument`, the MCP server from `mcpserver.Catalog`, the stdio protocol from `events.Protocol` and telemetry from `internal/telemetry`. The guides of `site/mds/` and the diagrams of `assets/diagrams/` of that checkout come beside them.
 - The build checks the pages with `sitegen/linkcheck` before it writes any, and writes nothing when a check fails; its error names each link with its page. Every internal link and anchor must land, and a page loads nothing from another site but `build.Latest`, the header's version-label fetch. The files the package serves beside the pages, `build.Options.Served` in `sitegen/main.go` — `install.sh` and the schema — are declared too, so a link to one lands.
-- The build fails on a link to a Markdown file the page does not hold, on an in-page link with no anchor, and on a section of a guide in no group of the contents. It also fails on a page of `docs/guide/` the page neither shows nor leaves to the docs page, and on a command's section that does not match its node's flags and exit codes.
+- The build fails on a link to a Markdown file the page does not hold, on an in-page link with no anchor, on a relative link of a guide to a file that is not there, and on a section of a guide in no group of the contents. It also fails on a page of `site/mds/` the page neither shows nor leaves to the docs page, on a looprail of `docs/examples/` that does not load, and on a command's section that does not match its node's flags and exit codes.
 - `nix build .#looprail-site` builds and runs the generator, so it publishes the generator's output, not the static pages ([What is published](#what-is-published)).
 
 ## The docs and the guide
 
 - `site/docs.html` is one self-contained page: the cookbook, one task per recipe, and the cheat sheet at `#sheet`. It carries render's CSS, icons and robot inline, and loads nothing from another site. Its source is the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`, with its header note removed and the version marker added in a footer. Edit it in place.
 - The guide page the site serves is generated from the code by sitegen (`guide.Body`): [The generator](#the-generator) covers it. `site/guide.html` stays as the static source the guide templates were cut from.
-- The markdown under `docs/` stays the source of the hand-written sections of `docs/looprail.html`, which `looprail-dev gen pages` still writes and Git ignores. A change to `docs/guide/` reaches the spec page `looprail-dev gen site` builds.
+- The hand-written guide sources are `site/mds/`. A change to them reaches the spec page `looprail-dev gen site` builds.
 - The guide embeds the LRP proposals, migrations and changelog, which keep pi as history, so name `goose` in place of pi there too: `git grep -n -w -E 'pi|pi-acp' -- site/` must find nothing.
 
 ## Where the version is set
@@ -74,7 +74,7 @@ nix build .#looprail-site
 
 ## The page
 
-One rail runs down the page, and the one-eyed robot rides it. In the hero it rides the `change` [looprail](../guide/glossary.md#looprail), is rejected once at review, goes back to code along the dashed path, and ships. Below the hero it rides to each section's chip as the reader scrolls, and its eye follows the pointer.
+One rail runs down the page, and the one-eyed robot rides it. In the hero it rides the `change` [looprail](../../site/mds/glossary.md#looprail), is rejected once at review, goes back to code along the dashed path, and ships. Below the hero it rides to each section's chip as the reader scrolls, and its eye follows the pointer.
 
 - The reader is in the last section whose top has passed a line 42% down the window, or the top of the hero's rail when that is higher. So the hero's tour plays at the top of the page however tall the window is. At the page's foot the reader is in the last section.
 - At a chip the robot waits on the rail just above it, so its body clears the section's label and title.
@@ -85,9 +85,9 @@ One rail runs down the page, and the one-eyed robot rides it. In the hero it rid
 | Section | Shows |
 | ------- | ----- |
 | Hero | The pitch, and the `change` looprail as a rail. |
-| Start | Installing, an agent starting a run through [MCP](../guide/glossary.md#mcp), and `looprail run --web`. |
-| Watch | The [operator](../guide/glossary.md#operator), in a disclosure open by default, and a mock of the run page that loops: a failed check sends the run back, with the Trail and working Pause, Resume and Kill. Its parts keep their size as their text changes, so the page keeps its height as it plays. |
-| Read | The `change` looprail as the Line, with eleven callouts that highlight the TOML they come from: the steps, then its named agents, a timeout and retry, its [run state](../guide/glossary.md#run-state) and its operator, which sit in a panel below the track. The TOML is coloured by token. |
+| Start | Installing, an agent starting a run through [MCP](../../site/mds/glossary.md#mcp), and `looprail run --web`. |
+| Watch | The [operator](../../site/mds/glossary.md#operator), in a disclosure open by default, and a mock of the run page that loops: a failed check sends the run back, with the Trail and working Pause, Resume and Kill. Its parts keep their size as their text changes, so the page keeps its height. |
+| Read | The `change` looprail as the Line, with eleven callouts that highlight the TOML they come from: the steps, then its named agents, a timeout and retry, its [run state](../../site/mds/glossary.md#run-state) and its operator, which sit in a panel below the track. The TOML is coloured by token. |
 | Why | Why a looprail beats a skill, a card per feature. |
 | Spec | A card per part of the spec, each a link into the guide. |
 

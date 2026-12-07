@@ -1,6 +1,6 @@
 # The State view
 
-This page covers what the live page, `run --web` and `runs status --web`, shows of a run's [run state](glossary.md#run-state): the State view, the chips on the Line and the State part of In and out. [`render`](../reference/cli/render.md)'s page shows the same of a file's state, as a run that has not changed it yet. The state itself is in [State](../LRPS/state.md), the page in [In a browser](running.md#in-a-browser), and the files and events that carry it in [The run folder](run-folder.md) and [the `state` event](../reference/protocol/events/state.md).
+This page covers what the live page, `run --web` and `runs status --web`, shows of a run's [run state](glossary.md#run-state): the State view, the chips on the Line and the State part of In and out. [`render`](../../docs/reference/cli/render.md)'s page shows the same of a file's state, as a run that has not changed it yet. The state itself is in [State](../../docs/LRPS/state.md), the page in [In a browser](running.md#in-a-browser), and the files and events that carry it in [The run folder](run-folder.md) and [the `state` event](../../docs/reference/protocol/events/state.md).
 
 ## Where it shows
 
@@ -23,7 +23,7 @@ Below them, a table has a row per entry, with the columns Entry, Value now and C
 
 | Part | Holds |
 | ---- | ----- |
-| Entry | The entry's name, its type from its [schema](../LRPS/types.md), and its description. A `default` tag marks an entry no step changed. |
+| Entry | The entry's name, its type from its [schema](../../docs/LRPS/types.md), and its description. A `default` tag marks an entry no step changed. |
 | Touches, under Entry | Written by: the steps that change it. Referenced by: the steps that read it, with a step that reads `$LOOPRAIL_STATE` marked (the whole state file). Handed back as: the `outputs.<name>` it is handed back as, taken by the steps that take it. |
 | Value now | Its value, drawn by its type. A list that is not empty folds open to its items. A number that changed draws a line of its values over the run. |
 | Changes | How many times a step changed it, and last by which step and when, or Never changed. Under them are History and Show on the line, which traces the entry on [the Line](#on-the-line). |
@@ -57,4 +57,4 @@ A looprail step, and each of its items, also shows the child's state when it end
 
 ## Try it
 
-`looprail-dev demo state` runs the ship-tickets looprail in a browser, shell steps only and no agent turns. It plans three tickets and runs each through single-ticket and checks, and one goes round fix and clean three times, so every part above has something to show. [`looprail-dev`](../contributing/development.md) says more about its demos.
+`looprail-dev demo state` runs the ship-tickets looprail in a browser, shell steps only and no agent turns. It plans three tickets and runs each through single-ticket and checks, and one goes round fix and clean three times, so every part above has something to show. [`looprail-dev`](../../docs/contributing/development.md) says more about its demos.

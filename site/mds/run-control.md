@@ -4,7 +4,7 @@ This page covers what you do with a run while it goes: answering a failure, answ
 
 ## Answering a failure
 
-When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "agent"` handles it, the run asks a person, the default [failover](glossary.md#failover). The rules are in [Failure](../LRPS/failure.md). This section is how each front end shows the question and takes the answer.
+When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "agent"` handles it, the run asks a person, the default [failover](glossary.md#failover). The rules are in [Failure](../../docs/LRPS/failure.md). This section is how each front end shows the question and takes the answer.
 
 - The question appears as `question` on `--std`, as a row of the page's failure bar and its failure modal, in the terminal UI's box, and in `get_looprail_status`.
 - Every answer, from any front end, is a reply the runner takes. A failure one front end answers closes on every other that is attached.
@@ -35,9 +35,9 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 ## Answering from another terminal
 
-[`looprail runs answer`](../reference/cli/runs-answer.md) answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
+[`looprail runs answer`](../../docs/reference/cli/runs-answer.md) answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
 
-- `looprail runs status <run>` lists the open questions under "Waiting on you", each with the `runs answer` command that answers it, as [`runs status`](../reference/cli/runs-status.md) says.
+- `looprail runs status <run>` lists the open questions under "Waiting on you", each with the `runs answer` command that answers it, as [`runs status`](../../docs/reference/cli/runs-status.md) says.
 - A step's agent's question there also shows its default, its attachments by path, size and type, and the command that gives the operator's proposal, which only a person decides to send.
 - The open questions include those of steps inside the run's looprail steps, at any depth. Such a question's step and id carry the path of the looprail steps it runs under, as the terminal UI shows them: step `code[0]/implement/unblocked`, id `code[0]/implement/1-1`.
 - Each `--file` is copied into `questions/<id>/` in the run folder, and the agent gets its path. A question that is not a step's agent's takes no `--value` or `--file`.
@@ -64,7 +64,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 | Form                                                                                                     | Changes                                                               |
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `--set <step> idle_limit=<limit>`                                                                        | An agent step's [`idle_limit`](../LRPS/kinds/agent.md)                  |
+| `--set <step> idle_limit=<limit>`                                                                        | An agent step's [`idle_limit`](../../docs/LRPS/kinds/agent.md)                  |
 | `--set <step> env.NAME=value`                                                                            | One variable of the step's `env`                                      |
 | `--set @<agent> model=<model>,provider=<provider>,command=<command>,llm=<index>,config.<option>=<value>` | Pins a named agent for the whole run                                  |
 | `--set @<decision-model> llm=<index>`                                                                    | Pins a decision model to one of its `llm` rows for the whole run       |
@@ -78,7 +78,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `llm=<index>` starts only that row of a named agent, which never switches: a usage limit or a 4xx or 5xx API error on it goes to failover.
 - `--set @<name> llm=<index>` also takes a decision model's name, and then nothing else: each call goes only to that `llm` row, with no failover to the others. A decision model and a named agent never share a name.
 - The operator runs on a named agent, so `--set '[operator]'` takes nothing: pin its agent with `--set @<agent>`.
-- `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](../LRPS/agents.md).
+- `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](../../docs/LRPS/agents.md).
 - `looprail validate --set ...` checks the sets without running anything.
 - The checkpoint does not record the `--set`s, so a continue may pass different ones, and looprail writes no `env.*` value into the run folder.
 - The run folder's `state.json` keeps the run's `--set @<agent>` sets as given, so `runs ask` and `runs reflect` on the ended run use the same agents. A continue keeps them, so one given no `--set` loses none, and the continue's own `--set @<agent>` sets win over them, setting by setting. A secret put in a `command=` or `config.*` value is kept there too.
@@ -115,7 +115,7 @@ All runs in your home share a limit per step kind, whoever started them, counted
 
 ## Agent steps during a run
 
-How an agent step is written is in [Agents](../LRPS/agents.md). This section is what looprail does around the harness while it runs.
+How an agent step is written is in [Agents](../../docs/LRPS/agents.md). This section is what looprail does around the harness while it runs.
 
 - A row whose model the harness does not offer fails to start, and the agent walks its remaining llm rows. When none starts, the step fails with `no llm row started`, naming the model and what the harness offers. No other model is asked for or offered in its place, as [confirming a new run](running.md#confirming-a-new-run) says.
 - looprail allows every tool call the harness asks about.
@@ -125,7 +125,7 @@ How an agent step is written is in [Agents](../LRPS/agents.md). This section is 
 
 ### Usage limits and API errors
 
-A usage or rate limit, or a 4xx or 5xx API error from the provider, is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](../LRPS/agents.md#sessions) says.
+A usage or rate limit, or a 4xx or 5xx API error from the provider, is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](../../docs/LRPS/agents.md#sessions) says.
 
 - `on_fail` does not loop, and failover waits until no row remains. A pinned row (`--set @<name> llm=<index>`) and a step with no remaining row go to failover.
 - A switch, or a held session moved off a row an earlier step exhausted, sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on.
@@ -140,7 +140,7 @@ The last case applies to an error with no status and no `errorKind`, and to a tu
 
 ### Background tasks
 
-What a step does while a background task runs is in [`agent` steps](../LRPS/kinds/agent.md#background-tasks). On the wire:
+What a step does while a background task runs is in [`agent` steps](../../docs/LRPS/kinds/agent.md#background-tasks). On the wire:
 
 - looprail declares the AIR `asyncTasks` capability, as `_meta.jetbrains.air` in the client capabilities. A harness that advertises it back, as claude-agent-acp does, reports what it runs in the background.
 - While the step waits, the step event's `waiting` says why.
