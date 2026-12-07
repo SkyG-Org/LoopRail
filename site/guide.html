@@ -1191,6 +1191,7 @@ details.fields > summary:focus-visible {
 <li><a href="#looprail-page-setup-live">Setup, live</a></li>
 <li><a href="#looprail-page-line-live">Line, live</a></li>
 <li><a href="#looprail-page-margin-notes">Margin notes</a></li>
+<li><a href="#looprail-page-json-values">JSON values</a></li>
 </ol>
 </li>
 <li><a href="#state-view">The State view</a>
@@ -1350,10 +1351,17 @@ details.fields > summary:focus-visible {
 <li><a href="#command-statusline">statusline</a></li>
 <li><a href="#command-hook-post-tool-use">hook post-tool-use</a></li>
 <li><a href="#command-config">config</a></li>
+<li><a href="#command-config-list">config list</a></li>
+<li><a href="#command-config-get">config get</a></li>
+<li><a href="#command-config-set">config set</a></li>
+<li><a href="#command-config-unset">config unset</a></li>
+<li><a href="#command-config-path">config path</a></li>
+<li><a href="#command-config-edit">config edit</a></li>
 <li><a href="#command-completion">completion</a></li>
 <li><a href="#command-telemetry">telemetry</a></li>
 <li><a href="#command-notify">notify</a></li>
 <li><a href="#command-version">version</a></li>
+<li><a href="#command-help">help</a></li>
 </ol>
 </details>
 <p class="part">Specification</p>
@@ -3008,6 +3016,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <p>A file of the current major that does not load gets the same offer when moving it to the current spec makes it load, such as a 1.0.0 file whose decision model names <code>jev</code>, which 1.1.0 renamed <code>typesafe</code>. <code>looprail migrate</code> moves any file of an older spec, of either major.</p>
 <ul>
 <li>The offer lists each file with the step that runs it, its counts of automatic steps and steps by hand, and what git knows of it.</li>
+<li>After those files, it names each file the run loads that still will not load once updated, with why: one above the spec, one that could not be read or planned, and one that is rewritten and still fails to load. In the <code>migrate</code> event they are its <code>warnings</code>, apart from its <code>files</code>. A run that does not offer names them on stderr too.</li>
 <li>Its choices are <strong>update the files and start the run</strong> (<code>u</code>), <strong>show the diff</strong> (<code>d</code>) and <strong>cancel</strong> (<code>c</code>). Cancel writes nothing and ends the run, exit 130.</li>
 <li>With a <a href="#glossary-fix">fix</a> left by hand, the first choice is <strong>update what is automatic and stop</strong>: it writes the automatic steps, and the run does not start, exit 2. Each place left by hand is named with its file, line, field and the guide's step; change each, then run the looprail again.</li>
 <li>Each file is written whole or not at all. Undo a file git tracks with git, such as <code>git restore &lt;file&gt;</code>. Any other first gets a copy beside it, <code>&lt;file&gt;.&lt;version&gt;.bak</code>, which stderr names.</li>
@@ -3074,7 +3083,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <li>Cancel, beside Start in both, ends the run before any step, with exit 130 and the end <code>cancelled</code>, as an inputs reply with <code>&quot;cancel&quot;: true</code> does on <code>--std</code>. MCP's <code>provide_looprail_input</code> has no cancel, since <code>cancel_looprail</code> already ends a run that waits for its inputs.</li>
 <li><strong>Inputs.</strong> The confirmation and the inputs request pick each field's control from the input's <a href="#format-types">schema</a>, and show its <code>description</code> as one line under it. A menu serves an <code>enum</code> or a <code>boolean</code>, a text area a <code>string</code>, JSON an <code>array</code> or an <code>object</code>, and a line anything else, with the keyboard a number takes on the page.</li>
 <li>In the terminal UI a string is a text area. On the page it is a line unless its value already has a line break, and only an array or an object is always a text area. A boolean written as text is <code>true</code> or <code>false</code>.</li>
-<li>A value that does not fit its schema is refused beside its field. The page itself refuses only an empty text of a required input, which holds Start. The run reads the rest of the text by the schema and answers beside the field.</li>
+<li>A value that does not fit its schema is refused beside its field. The page itself refuses only an empty text of a required input, which holds Start. The server checks the rest of the text as the terminal's confirmation checks it, and answers beside the field before the run starts.</li>
 <li><strong>Models.</strong> An agent with more than one <code>llm</code> row has a menu with exactly two choices. <strong>Failover</strong> uses its models in the order the file gives. <strong>Pin model</strong> shows a menu of that agent's configured models, by name, and uses only the one you pick, with no failover, as <code>--set @&lt;agent&gt; llm=&lt;index&gt;</code> does.</li>
 <li>An agent with one model is shown, and cannot be changed. There is no way to type a model, replace one or change a row's options here.</li>
 <li>A model the harness then refuses ends the run with an error that names the step, and no other model is offered in its place. Change it in the looprail, or with <code>--set</code> on the command line.</li>
@@ -3096,7 +3105,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 </section>
 <section id="run-from-list" data-title="Starting a run from the list">
 <h2>Starting a run from the list</h2>
-<p><a href="#command-list"><code>looprail list</code></a> at a terminal opens the looprails of the project and of your home as a table, and starts a run from it. Piped, or with <code>--json</code>, it prints the list as before.</p>
+<p><a href="#command-list"><code>looprail list</code></a> at a terminal opens the looprails of the project and of your home as a table, and starts a run from it. Piped, or with <code>--json</code>, it prints the list.</p>
 <ul>
 <li>Each row shows a looprail's name, scope, its inputs and how many are required, its steps as one letter per kind, and its status: <code>ready</code>, <code>not valid</code>, <code>name clash</code> or <code>running</code>.</li>
 <li>Space opens a row in place, with the description, each input with its schema and each step. <code>/</code> filters, <code>f</code> cycles the scope, <code>s</code> the sort, <code>e</code> opens the file in <code>$VISUAL</code> or <code>$EDITOR</code>, and <code>r</code> reads the files again.</li>
@@ -3209,7 +3218,8 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <li>While an answer is on its way, the modal is busy and the row says <code>Sending…</code>. Once the run takes the answer, the modal moves on to the next open request, in arrival order, and the page's toast says what was sent. It closes, with focus back to what had it, only when none waits.</li>
 <li>It opens the page as <a href="#command-render"><code>render</code></a> does. If nothing opens it, it says so and keeps serving.</li>
 <li>While the run goes, and for a looprail with no outputs, the page shows nothing of the run's outputs, those its <code>[outputs]</code> declare and its steps set. Once the run is over, the run bar gets an <code>Outputs (n)</code> button beside the words that say the run is over. It stays for as long as the page is open, also once looprail stopped serving the page.</li>
-<li>The button opens the Outputs modal: a row per output with its name, a Copy button and its value whole. A string that is mostly text agent steps gave, in any try or item, renders as Markdown, such as an output a template makes of several replies. Any other string, such as a log, shows as it is, and anything else as pretty JSON. Copy all copies every output as one JSON object keyed by name. Focus lands on Close, and goes back to the button from there.</li>
+<li>The button opens the Outputs modal: a row per output with its name, a Copy button and its value whole. An output whose name is a secret's, and any value that is not a string, shows as a <a href="#looprail-page-json-values">JSON value</a>. Any other string that is mostly text agent steps gave, in any try or item, renders as Markdown, such as an output a template makes of several replies, and the rest, such as a log, shows as it is.</li>
+<li>Copy all copies every output as one JSON object keyed by name. Copy and Copy all copy each secret, whole or nested, as the mask until you reveal it. Focus lands on Close, and goes back to the button from there.</li>
 <li>When the page sees the run end with outputs, the modal opens by itself, at most once per page: at once when no modal or dialog is open, and otherwise once the page is free and its turn comes. A page opened on a run that was already over shows the button only.</li>
 <li>A run that did not pass, being failed, cancelled or interrupted, shows the outputs of its passed steps. The terminal that ran <code>run --web</code> prints the same table to stderr when the run ends, so they outlive the page. With <code>--std</code>, the <a href="#event-done"><code>done</code> event</a> carries them in <code>outputs</code>.</li>
 <li>The address holds a random token, and the server refuses a post from another site. So only a page on this machine that knows the address can answer.</li>
@@ -3357,7 +3367,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <ul>
 <li>A header chip shows its path relative to the folder the run started in while you point at it or it has the focus. A click copies the absolute path.</li>
 <li>A meter shows its limit's name without <code>agent.</code>, its <a href="#glossary-slot">slots</a> in use out of its cap, and <code>+N</code> while N steps wait. A limit that is full or has steps waiting is amber and comes first, and an idle one is dimmed.</li>
-<li>Under the meters, STEPS counts the steps by state and TOKENS the tokens in, out and in context. CODE counts the lines the agents added and removed and the files they edited and read.</li>
+<li>Under the meters, STEPS counts the steps by state and TOKENS the tokens in, out and in context. A turn that was cut off, by a stop or a time limit, has tokens its harness never reported: they show as <code>unknown (cut off)</code>, or <code>+ unknown</code> after the counts, there and wherever status shows tokens. CODE counts the lines the agents added and removed and the files they edited and read.</li>
 <li>Once the run is over, the header takes the colour of how it ended, the done event's <code>end</code>, with a strip across its top. The pill becomes a badge that names the end with an icon of its own: <code>passed</code> green, <code>failed</code> red, <code>cancelled</code> brown and <code>interrupted</code> amber. A run that recorded no <code>end</code> is passed or failed by its exit.</li>
 <li>The words say how it ended, its exit and why, naming the step that failed or was stopped, and the command that continues it, with a Copy button. The clock says how long it took, and the groups stay.</li>
 <li>STEPS then counts a step still running as <code>stopped</code> and one still waiting as <code>not run</code>, as the steps say too. A run looprail stopped following keeps the quiet <code>not followed</code>.</li>
@@ -3417,7 +3427,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 </section>
 <section id="looprail-page" data-title="The looprail page">
 <h2>The looprail page</h2>
-<p>This page covers the page <a href="#command-render"><code>looprail render</code></a> draws of a looprail, and what the live pages of <code>run --web</code> and <code>status --web</code> add to it: the Line, Setup and State views, a step's details, the chooser and the theme. The rest of the live page is in <a href="#in-a-browser">In a browser</a>.</p>
+<p>This page covers the page <a href="#command-render"><code>looprail render</code></a> draws of a looprail, and what the live pages of <code>run --web</code> and <code>status --web</code> add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser and the theme. The rest of the live page is in <a href="#in-a-browser">In a browser</a>.</p>
 <h3 id="looprail-page-the-views">The views</h3>
 <p>The Line view shows how the steps run. The Setup view shows their configuration.</p>
 <ul>
@@ -3493,6 +3503,15 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <li>On a phone the tap opens the node's details and sets the sheet's peek bar to that episode, and leaves the sheet as it was.</li>
 <li>With a mouse, hovering an episode or a row rings its node on the Line, or the nearest node drawn above it, and lights its note. Hovering a node, a note or a note line lights its episode and row.</li>
 <li>Each note, even a node's with no records yet, has a <code>⟩</code> that scopes the trail to that node.</li>
+</ul>
+<h3 id="looprail-page-json-values">JSON values</h3>
+<p>An object or a list the page shows whole, such as an output, a step's or an item's outputs, the value an item ran with, a state entry, a step's <code>body</code> or <code>arguments</code> or the operator's proposal, shows the same way everywhere, coloured by type.</p>
+<ul>
+<li>A value whose JSON fits a line, about 80 characters, shows on it. A longer one is a tree of folds: the first two levels start open, and a closed fold says how many keys or items it holds. Keys show sorted.</li>
+<li>A fold shows its first 50 entries and Show more for the next 50. A tree has Copy, always in view, which copies the value whole as indented JSON.</li>
+<li>The value of a key whose name holds <code>token</code>, <code>secret</code>, <code>password</code> or <code>key</code>, in any case and at any depth, shows as <code>••••</code> until you open its Reveal. So does an input, an output or a state entry with such a name. A line that says a value in words, such as a trail row's inputs, shows <code>••••</code> for it.</li>
+<li>A fold you opened or closed, a value you revealed and the entries you showed stay so as the page draws the value again.</li>
+<li>The folds are native disclosure widgets, so Tab reaches each one and Enter or Space opens it.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#in-a-browser"><span>Previous</span>In a browser</a><a class="next" href="#state-view"><span>Next</span>The State view</a></nav>
@@ -3693,15 +3712,15 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 </thead>
 <tbody>
 <tr>
-<td><code>Missing Nix installation but enable_nix is on</code></td>
+<td><code>looprail: Missing Nix installation but enable_nix is on</code></td>
 <td>The needed tool is not on <code>PATH</code>: <code>nix</code> for a <code>flake.nix</code>, <code>nix-shell</code> for a <code>shell.nix</code>.</td>
 </tr>
 <tr>
-<td><code>enable_nix is on but &lt;dir&gt; has neither a flake.nix nor a shell.nix</code></td>
+<td><code>looprail: enable_nix is on but &lt;dir&gt; has neither a flake.nix nor a shell.nix</code></td>
 <td>No shell file.</td>
 </tr>
 <tr>
-<td><code>enable_nix is on but &lt;dir&gt; could not be checked for a Nix shell: &lt;reason&gt;</code></td>
+<td><code>looprail: enable_nix is on but &lt;dir&gt; could not be checked for a Nix shell: &lt;reason&gt;</code></td>
 <td>Looking for a shell file failed, as on a symlink loop.</td>
 </tr>
 <tr>
@@ -4409,10 +4428,10 @@ looprail notify command set &#39;jq -e &#34;.group == \&#34;needs-input\&#34;&#3
 <h2>Before the file loads</h2>
 <p>A <code>run --web</code> on a looprail of an older spec major, or one that runs such a looprail, opens the page before the file loads, so it can show the offer to <a href="#updating-an-older-file">update the files</a>. With <code>--migrate</code> it opens before the file loads only when the update starts the run: a step left by hand keeps the page closed, nothing is written, and the command ends exit 2, naming each place, as <code>run --migrate</code> does. A file that is wrong in any other way fails as before, with no page.</p>
 <ul>
-<li>The run has no design yet, so the page shows no Line, only the offer, as a modal over the run page. It names the version the files go to, and lists each file with its counts and the step that runs it. A file shows a note when git tracks it with changes not committed, when it gets a copy first, or when it cannot be written. Each file also lists every place left by hand, with its guide's step, and its diff, which opens and closes.</li>
+<li>The run has no design yet, so the page shows no Line, only the offer, as a modal over the run page. It names the version the files go to, and lists each file with its counts and the step that runs it. A file shows a note when git tracks it with changes not committed, when it gets a copy first, or when it cannot be written. Each file also lists every place left by hand, with its guide's step, and its diff, which opens and closes. Below the files, the offer names each file that will still not load once updated, and why.</li>
 <li>Its buttons are those of the terminal UI, in its words: the update, then Cancel, which ends the run with nothing written. U, D and C press the update, open or close every diff and Cancel when no text box has focus. Esc or Answer later closes the modal and leaves a card in the panel of questions that opens it again.</li>
 <li>The page posts the answer as <a href="#routes">Routes</a> says. After an update the run refuses, such as a file that cannot be written, the offer waits again.</li>
-<li>Once the files are updated the run loads them, and the page draws the Line and shows the confirmation. A run that ends at the offer leaves a note in the panel that says why.</li>
+<li>Once the files are updated the run loads them, and the page draws the Line and shows the confirmation. A run that ends at the offer leaves a note in the panel that says why, and a page opened after the run ended, as a reload or <code>status --web</code> on the run, shows the same note.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#routes"><span>Previous</span>Routes</a><a class="next" href="#the-operators-replies-and-content"><span>Next</span>The operator&#39;s replies and content</a></nav>
@@ -5150,11 +5169,11 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </table></div>
 <ul>
 <li>Beyond them it makes one investigation per failure, and one more once a fix step for it failed, one proposal per question a step's agent asks, one short turn for the notes of up to ten steps, and one fix step per investigation. It also makes at most one status turn per <code>status_every</code> while the run goes. A step that fails again after a person's retry has a new failure.</li>
-<li>A turn that runs out of budget is ended with a give-up that holds what it has so far and the last 2000 bytes of its thoughts and messages. A status turn's cap is its own, 60 seconds and 50,000 tokens, which neither the file nor <code>[operator.budget]</code> sets. One that runs out posts nothing, gives nothing up and raises no <code>operator.failed</code>, and the next one follows.</li>
+<li>A turn that runs out of budget is ended with a give-up that holds what it has so far and the last 2000 bytes of its thoughts and messages. A status turn's cap is its own, 60 seconds and 50,000 tokens, which neither the file nor <code>[operator.budget]</code> sets. One that runs out posts nothing, gives nothing up and raises no <code>operator.failed</code>, and the next one follows. A turn cut off at either cap, or stopped, records its tokens as unknown, because no harness reports what a cancelled turn spent: its events carry <code>&quot;unknown&quot;: true</code>, and it shows <code>unknown (cut off)</code> where tokens show.</li>
 <li>A turn whose agent asks for more than 5 calls its session may not make, such as a write, is ended the same way, as a <code>ran_out</code> turn, with a give-up that holds what it has so far and lists the refused calls. A status turn gets the same exception: it posts nothing and the next one follows. See <a href="#its-sessions">Its sessions</a>.</li>
 <li>The token cap counts the context in use of the turn's own session, as its harness reports it, the brief, the digest and the prompt included. That session starts with the turn, so an investigation late in a long run has the whole cap. A status turn is the exception: it runs in the notes lane's session, and its cap counts only what the turn itself spends, past the context that session already held.</li>
 <li>When the harness reports its window, the cap is at most 3/4 of it, since a harness compacts near the end of its window. A harness that reports no context size, as grok, has only the time cap.</li>
-<li>Once the context reaches 3/4 of the cap, every tool but <code>respond</code>, <code>give_up</code>, <code>propose.answer</code>, <code>propose.value</code>, <code>propose.fix_step</code>, <code>request_access</code>, <code>notes.write</code> and <code>status.post</code> answers that the budget is nearly spent and asks for a response, for the rest of the turn. A turn that already responded keeps its response, whatever cap it passes after.</li>
+<li>Once the context reaches 3/4 of the token cap, or the turn has run for 3/4 of <code>max_turn_seconds</code>, it is warned. For the rest of the turn, every tool but <code>respond</code>, <code>give_up</code>, <code>propose.answer</code>, <code>propose.value</code>, <code>propose.fix_step</code>, <code>request_access</code>, <code>notes.write</code> and <code>status.post</code> answers that the turn is nearly out of its time or token budget, and asks it to respond. Its transcript says which budget. A turn that already responded keeps its response, whatever cap it passes after, and gets no warning. A turn that responds after the warning ends by itself, and its harness reports its tokens.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#where-each-run-mode-shows-it"><span>Previous</span>Where each run mode shows it</a><a class="next" href="#its-sessions"><span>Next</span>Its sessions</a></nav>
@@ -5554,7 +5573,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tr>
 <tr>
 <td><code>usage.json</code></td>
-<td>The tokens it spent.</td>
+<td>The tokens it spent. <code>&quot;unknown&quot;: true</code> says a turn was cut off, such as by a stop of the run, and its harness did not report what it spent, so the counts leave that turn out.</td>
 </tr>
 <tr>
 <td><code>failure-summary.md</code></td>
@@ -5794,7 +5813,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>A run with no operator has no <code>operator/</code>, no <code>operator</code> in <code>state.json</code> and no <code>operator</code> records.</li>
 <li><code>turn.json</code> holds the turn's <code>kind</code> (<code>note</code>, <code>stuck_check</code>, <code>investigation</code>, <code>proposal</code>, <code>answer</code>, <code>reflection</code> or <code>status</code>), the <code>step</code> and <code>item</code> it is about, and the <code>steps</code> of a note turn that took several. It holds the <code>session</code> that took it, the <code>ask</code> of a person's question, and when it was <code>queued</code>, <code>started</code> and <code>ended</code>. It holds its <code>outcome</code> (<code>done</code>, <code>stopped</code>, <code>cancelled</code>, <code>ran_out</code> or <code>failed</code>), an investigation's <code>verdict</code>, the <code>result</code> it gave, such as the answer, and its <code>error</code>.</li>
 <li>A turn with no <code>ended</code> in its <code>turn.json</code> is running, or its process died. Several turns run at once, each in a session of its own.</li>
-<li><code>current-&lt;id&gt;.json</code> marks the turn in progress of the operator's session <code>&lt;id&gt;</code>, as <code>{&quot;n&quot;: &lt;n&gt;, &quot;kind&quot;: &lt;kind&gt;}</code>, with <code>&quot;wrap_up&quot;: true</code> once the turn passed 3/4 of its token budget, which closes every tool but those <a href="#its-budget-and-its-slot">Its budget and its slot</a> leaves open.</li>
+<li><code>current-&lt;id&gt;.json</code> marks the turn in progress of the operator's session <code>&lt;id&gt;</code>, as <code>{&quot;n&quot;: &lt;n&gt;, &quot;kind&quot;: &lt;kind&gt;}</code>, with <code>&quot;wrap_up&quot;: true</code> once the turn passed 3/4 of its time or token budget, which closes every tool but those <a href="#its-budget-and-its-slot">Its budget and its slot</a> leaves open.</li>
 <li>The <code>&lt;id&gt;</code> is the process id of looprail and a count. The session's tool server, given <code>&lt;id&gt;</code> in <code>LOOPRAIL_OPERATOR_SESSION</code>, reads it to find the turn's journal, so sessions that run at once each journal to their own turn. It is removed when the session closes. One that a process that died left behind is never read again, since each session has an id of its own.</li>
 <li><code>lines.jsonl</code> holds one JSON object per line, with the line's number <code>n</code>, its <code>kind</code> (<code>thought</code>, <code>message</code>, <code>tool</code> or <code>looprail</code>, which holds a session's compactions) and its <code>text</code>, the end of the line so far with the secrets hidden. A line written again with the same <code>n</code> replaces the one before, as a thought grows; <code>transcript.md</code> holds each block whole once it ended.</li>
 <li><code>tools.jsonl</code> holds one JSON object per tool call of the turn, as the tool server answered it: when, <code>at</code>, the <code>tool</code>'s name, the <code>bytes</code> it sent, the <code>full_bytes</code> of its result before a result past 64 KB was cut, and <code>error</code>, true when the call failed.</li>
@@ -6099,6 +6118,30 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td>Show and change your own settings in ~/.looprail/config.toml.</td>
 </tr>
 <tr>
+<td><a href="#command-config-list"><code>config list</code></a></td>
+<td>Print every setting with its value and its source.</td>
+</tr>
+<tr>
+<td><a href="#command-config-get"><code>config get</code></a></td>
+<td>Print the value of one setting.</td>
+</tr>
+<tr>
+<td><a href="#command-config-set"><code>config set</code></a></td>
+<td>Write one setting's value to the config file.</td>
+</tr>
+<tr>
+<td><a href="#command-config-unset"><code>config unset</code></a></td>
+<td>Remove one setting from the config file, so the default is in force.</td>
+</tr>
+<tr>
+<td><a href="#command-config-path"><code>config path</code></a></td>
+<td>Print where the config file is.</td>
+</tr>
+<tr>
+<td><a href="#command-config-edit"><code>config edit</code></a></td>
+<td>Open the settings at a terminal, to change them in place.</td>
+</tr>
+<tr>
 <td><a href="#command-completion"><code>completion</code></a></td>
 <td>Print a shell completion script for looprail.</td>
 </tr>
@@ -6114,13 +6157,18 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td><a href="#command-version"><code>version</code></a></td>
 <td>Print the version.</td>
 </tr>
+<tr>
+<td><a href="#command-help"><code>help</code></a></td>
+<td>Print the overview, or a command's help.</td>
+</tr>
 </tbody>
 </table></div>
 <h3 id="cli-help">help</h3>
 <p><code>looprail help</code> lists the commands. <code>looprail help &lt;command&gt;</code>, or <code>&lt;command&gt; --help</code>, prints a command's details, one fact per paragraph, its usage, an example and its flags.</p>
 <p><code>looprail help --json</code> prints every command as one JSON object, for agents and programs. <code>looprail help --json &lt;command&gt;</code>, such as <code>run</code> or <code>runs resume</code>, prints only that command. The MCP server gives the same JSON as the resource <code>looprail://cli</code>, and as the tool <a href="#tool-get_looprail_cli"><code>get_looprail_cli</code></a>, whose <code>command</code> names one command.</p>
 <ul>
-<li>The top level has <code>schema_version</code>, <code>version</code>, <code>spec_version</code> and <code>commands</code>. Each command has <code>name</code>, <code>group</code>, <code>summary</code>, <code>description</code>, <code>details</code>, <code>example</code>, <code>usage</code>, <code>arguments</code>, <code>flags</code>, <code>exit_codes</code> and <code>json_output</code>.</li>
+<li>The top level has <code>schema_version</code>, <code>version</code>, <code>spec_version</code> and <code>commands</code>. Each command has <code>name</code>, <code>group</code>, <code>summary</code>, <code>description</code>, <code>details</code>, <code>example</code>, <code>usage</code>, <code>arguments</code>, <code>flags</code>, <code>exit_codes</code>, <code>json_output</code>, <code>aliases</code> and <code>replaced_by</code>.</li>
+<li>An old name still calls the command and hints at the new one on stderr at most once a day at a terminal; a removed name runs nothing and exits 2.</li>
 <li><code>details</code> lists what <code>looprail help &lt;command&gt;</code> prints, a fact each, <code>description</code> joins them into one paragraph, and <code>example</code> is a call of the command.</li>
 <li>An argument has <code>name</code>, <code>required</code>, <code>variadic</code>, <code>choices</code> and <code>description</code>.</li>
 <li>A flag has <code>name</code>, such as <code>--web</code>, <code>value</code> (<code>bool</code>, <code>string</code> or <code>int</code>), <code>value_name</code>, <code>repeatable</code>, <code>default</code>, <code>description</code>, <code>deprecated</code>, <code>conflicts_with</code> and <code>requires</code>. <code>requires</code> lists the flags it needs one of.</li>
@@ -6389,13 +6437,19 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--dir</code></td>
 <td><code>path</code>, default <code>.</code></td>
-<td>The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs.</td>
-<td></td>
+<td>Deprecated: the same as <code>--project</code>.</td>
+<td>Deprecated.</td>
 </tr>
 <tr>
 <td><code>--json</code></td>
 <td>none</td>
 <td>Print the runs as JSON.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td><code>path</code>, default <code>.</code></td>
+<td>The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs.</td>
 <td></td>
 </tr>
 </tbody>
@@ -6437,6 +6491,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <ul>
 <li>Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.</li>
 <li>With no mode flag, asks how to follow it as run does. <code>--web</code>, <code>--web2</code>, <code>--tui</code>, <code>--std</code> and <code>--detach</code> go to run as they are, and so do <code>--stop-with-parent</code> and <code>--unattended</code>, for this resume only.</li>
+<li>With <code>--detach</code>, <code>--json</code> prints the resumed run as one JSON object, its id and its folder, rather than its id alone.</li>
 </ul>
 <h3 id="command-runs-resume-arguments">Arguments</h3>
 <div class="tablewrap"><table>
@@ -6481,13 +6536,25 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--dir</code></td>
 <td><code>path</code>, default <code>.</code></td>
-<td>The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs.</td>
-<td></td>
+<td>Deprecated: the same as <code>--project</code>.</td>
+<td>Deprecated.</td>
 </tr>
 <tr>
 <td><code>--force</code></td>
 <td>none</td>
 <td>Go on even if the looprail, a brief or the inputs changed.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>none</td>
+<td>With <code>--detach</code>, print the resumed run as JSON, its id and its folder.</td>
+<td>Needs <code>--detach</code>.</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td><code>path</code>, default <code>.</code></td>
+<td>The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs.</td>
 <td></td>
 </tr>
 <tr>
@@ -6984,7 +7051,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <pre><code>looprail list [flags]</code></pre>
 <h3 id="command-list-details">Details</h3>
 <ul>
-<li>Looks in the project's .agents/looprails, under <code>--dir</code>, and in your home's ~/.agents/looprails. <code>--global</code> lists only your home's.</li>
+<li>Looks in the project's .agents/looprails, under <code>--project</code>, and in your home's ~/.agents/looprails. <code>--global</code> lists only your home's.</li>
 <li>At a terminal, opens a table: space opens a row, / filters, f cycles the scope, s the sort, e edits the file and r reads them again. Piped, or with <code>--json</code>, it prints the list.</li>
 <li>Enter opens the run form in the row: the inputs, checked against their schemas, the run mode and <code>--unattended</code>. It shows the looprail run command it starts, and a run started detached comes back.</li>
 <li>Ctrl-O opens the overrides of one run: pin an agent's or a decision model's model, limits, an agent step's idle_limit and env, notify, <code>--migrate</code> and <code>--dir</code>. A secret env goes through a pipe.</li>
@@ -7007,8 +7074,8 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--dir</code></td>
 <td><code>path</code>, default <code>.</code></td>
-<td>The project.</td>
-<td></td>
+<td>Deprecated: the old name of <code>--project</code>.</td>
+<td>Deprecated.</td>
 </tr>
 <tr>
 <td><code>--global</code></td>
@@ -7020,6 +7087,12 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td><code>--json</code></td>
 <td>none</td>
 <td>Print the list as JSON.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td><code>path</code>, default <code>.</code></td>
+<td>The project.</td>
 <td></td>
 </tr>
 </tbody>
@@ -7071,8 +7144,8 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.</li>
 <li><code>--set</code> and <code>--set-file</code> take run's settings, for steps, @&lt;agent&gt; and [operator], and their errors are listed too.</li>
 <li>At a terminal, without <code>--json</code>, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate <code>--write</code>'s update, and checked again once updated.</li>
-<li>A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.1.2. run prints the warnings on stderr as it starts, and goes on.</li>
-<li>A warning for a file a looprail step runs starts with that file's path. With <code>--json</code> the warnings go to stderr.</li>
+<li>Its errors go to stderr, and stdout stays empty. A deprecated field gets a looprail: warning: line on stderr and still exits 0; none is in spec 1.1.2. run prints the same warnings as it starts.</li>
+<li>A warning for a file a looprail step runs starts with that file's path. With <code>--json</code> a wrong invocation is still a looprail: line on stderr, and exits 2.</li>
 </ul>
 <h3 id="command-validate-arguments">Arguments</h3>
 <div class="tablewrap"><table>
@@ -7350,7 +7423,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.</li>
 <li>A file brings the files its looprail steps run, at any depth, each once. A folder brings every .toml and .json file under it with a spec_version, skipping dot folders but .agents.</li>
 <li><code>--write</code> rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, &lt;file&gt;.&lt;version&gt;.bak, which it names.</li>
-<li><code>--to</code> picks the spec version to update to, the one this looprail reads by default. <code>--json</code> prints the plan, and what <code>--write</code> did, as JSON.</li>
+<li><code>--to</code> picks the spec version to update to, the one this looprail reads by default. <code>--json</code> prints the plan, and what <code>--write</code> did, as JSON; a wrong invocation is still a looprail: line on stderr.</li>
 <li>validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major, or because moving it to the current spec makes it load.</li>
 <li>A file already at the target prints nothing to do, so a second <code>--write</code> prints only that, and exits 0.</li>
 </ul>
@@ -7795,43 +7868,16 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <section id="command-config" data-title="config">
 <h2>config</h2>
 <p>Show and change your own settings in ~/.looprail/config.toml.</p>
-<pre><code>looprail config [flags] [list | get &lt;key&gt; | set &lt;key&gt; &lt;value&gt; | unset &lt;key&gt; | path | edit [key]]</code></pre>
+<pre><code>looprail config [flags]</code></pre>
 <h3 id="command-config-details">Details</h3>
 <ul>
-<li>list, the default, prints every setting with its value and its source: file, default, env NAME, flag, legacy &lt;path&gt; or forced &lt;switch&gt;. <code>--json</code> prints them as JSON, and so does get.</li>
-<li>get prints a value alone; <code>--verbose</code> adds its source, the file's value, its default and the order. set checks the value as its flag does and changes only that key's line; unset removes it.</li>
-<li>path [--resolved] prints the file, and the file a link leads to. edit [key] opens the settings at a terminal: enter changes a value, u unsets it, / filters, e opens $EDITOR, q quits.</li>
+<li>With no action, it lists every setting as config list does. Its actions are commands of their own: list, get, set, unset, path and edit.</li>
 <li>The order of every setting is flag, then environment variable, then the file, then the default. Telemetry is off when any source says off, and <code>--kind-limit</code> merges over [global_limits] kind by kind.</li>
 <li>The file must be yours alone (mode 0600), or owned by root and writable by nobody else, which is read and never written. Any other file, or one that does not parse, stops the command with exit 2.</li>
 <li>The first command that loads settings moves ~/.looprail/telemetry/config.json's off and ~/.looprail/notify/config.json into it, once, and says so on stderr.</li>
 </ul>
 <h3 id="command-config-arguments">Arguments</h3>
-<div class="tablewrap"><table>
-<thead>
-<tr>
-<th>Argument</th>
-<th>Required</th>
-<th>What</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>action</code></td>
-<td>no</td>
-<td>list, the default, prints every setting; get one value; set and unset change the file; path prints where it is; edit opens the settings at a terminal. One of <code>list</code>, <code>get</code>, <code>set</code>, <code>unset</code>, <code>path</code> or <code>edit</code>.</td>
-</tr>
-<tr>
-<td><code>key</code></td>
-<td>no</td>
-<td>With get, set, unset and edit, a setting such as notify.events or global_limits.agent, as config list names it.</td>
-</tr>
-<tr>
-<td><code>value</code></td>
-<td>no</td>
-<td>With set, the value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text.</td>
-</tr>
-</tbody>
-</table></div>
+<p>It takes no arguments.</p>
 <h3 id="command-config-flags">Flags</h3>
 <div class="tablewrap"><table>
 <thead>
@@ -7846,19 +7892,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--json</code></td>
 <td>none</td>
-<td>With list or get, print JSON: each setting's value, its source, the file's own value and its default.</td>
-<td></td>
-</tr>
-<tr>
-<td><code>--resolved</code></td>
-<td>none</td>
-<td>With path, print only the file a link leads to.</td>
-<td></td>
-</tr>
-<tr>
-<td><code>--verbose</code></td>
-<td>none</td>
-<td>With get, add the source, the file's own value, the default and the order of the sources.</td>
+<td>Print every setting as JSON: the value, its source, the file's own value and the default, with the file's path.</td>
 <td></td>
 </tr>
 </tbody>
@@ -7877,33 +7911,407 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td>Done.</td>
 </tr>
 <tr>
-<td>1</td>
-<td>It could not write the file.</td>
-</tr>
-<tr>
 <td>2</td>
-<td>The invocation, the key or the value was wrong, or the config file cannot be used: other users can read or write it, it does not parse, or it is managed and the action writes.</td>
+<td>The invocation was wrong, or the config file cannot be used: other users can read or write it, or it does not parse.</td>
 </tr>
 </tbody>
 </table></div>
 <h3 id="command-config-example">Example</h3>
-<pre><code>looprail config set global_limits.agent 2</code></pre>
+<pre><code>looprail config</code></pre>
 <h3 id="command-config-see-also">See also</h3>
 <ul>
 <li><a href="#cli">Command line</a>, every command by group.</li>
 <li>Configuration</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-hook-post-tool-use"><span>Previous</span>hook post-tool-use</a><a class="next" href="#command-completion"><span>Next</span>completion</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-hook-post-tool-use"><span>Previous</span>hook post-tool-use</a><a class="next" href="#command-config-list"><span>Next</span>config list</a></nav>
+</section>
+<section id="command-config-list" data-title="config list">
+<h2>config list</h2>
+<p>Print every setting with its value and its source.</p>
+<pre><code>looprail config list [flags]</code></pre>
+<h3 id="command-config-list-details">Details</h3>
+<ul>
+<li>Prints the settings by section, each with its value and its source: file, default, env NAME, flag, legacy &lt;path&gt; or forced &lt;switch&gt;, and the file's own value when something outranks it.</li>
+<li>It prints the same layout at a terminal and in a pipe, colored only at a terminal. A script reads <code>--json</code>.</li>
+</ul>
+<h3 id="command-config-list-arguments">Arguments</h3>
+<p>It takes no arguments.</p>
+<h3 id="command-config-list-flags">Flags</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Value</th>
+<th>What</th>
+<th>Rules</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>none</td>
+<td>Print every setting as JSON: the value, its source, the file's own value and the default, with the file's path.</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-list-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The invocation was wrong, or the config file cannot be used: other users can read or write it, or it does not parse.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-list-example">Example</h3>
+<pre><code>looprail config list --json</code></pre>
+<h3 id="command-config-list-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config"><span>Previous</span>config</a><a class="next" href="#command-config-get"><span>Next</span>config get</a></nav>
+</section>
+<section id="command-config-get" data-title="config get">
+<h2>config get</h2>
+<p>Print the value of one setting.</p>
+<pre><code>looprail config get [flags] &lt;key&gt;</code></pre>
+<h3 id="command-config-get-details">Details</h3>
+<ul>
+<li>Prints the value in force. <code>--verbose</code> adds its source, the file's own value, the default, the order of the sources and what the setting does.</li>
+</ul>
+<h3 id="command-config-get-arguments">Arguments</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Required</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key</code></td>
+<td>yes</td>
+<td>A setting such as notify.events or global_limits.agent, as config list names it.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-get-flags">Flags</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Value</th>
+<th>What</th>
+<th>Rules</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>none</td>
+<td>Print the setting as JSON: the value, its source, the file's own value and the default, with the file's path.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--verbose</code></td>
+<td>none</td>
+<td>Add the source, the file's own value, the default, the order of the sources and what the setting does.</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-get-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The invocation or the key was wrong, or the config file cannot be used: other users can read or write it, or it does not parse.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-get-example">Example</h3>
+<pre><code>looprail config get --verbose notify.events</code></pre>
+<h3 id="command-config-get-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config-list"><span>Previous</span>config list</a><a class="next" href="#command-config-set"><span>Next</span>config set</a></nav>
+</section>
+<section id="command-config-set" data-title="config set">
+<h2>config set</h2>
+<p>Write one setting's value to the config file.</p>
+<pre><code>looprail config set &lt;key&gt; &lt;value&gt;</code></pre>
+<h3 id="command-config-set-details">Details</h3>
+<ul>
+<li>Checks the value as the setting's flag checks it, refuses an empty notify.events or notify.command, and changes only that key's line of the file, keeping its comments.</li>
+<li>The value is taken as it is, so one that starts with -, such as -done.passed, is no flag. It says so when a variable or a switch outranks the file.</li>
+</ul>
+<h3 id="command-config-set-arguments">Arguments</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Required</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key</code></td>
+<td>yes</td>
+<td>A setting such as notify.events or global_limits.agent, as config list names it.</td>
+</tr>
+<tr>
+<td><code>value</code></td>
+<td>yes</td>
+<td>The value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-set-flags">Flags</h3>
+<p>It takes no flags.</p>
+<h3 id="command-config-set-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>1</td>
+<td>It could not write the file.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The invocation, the key or the value was wrong, or the config file cannot be used: other users can read or write it, or it does not parse, or it is managed and read-only.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-set-example">Example</h3>
+<pre><code>looprail config set global_limits.agent 2</code></pre>
+<h3 id="command-config-set-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config-get"><span>Previous</span>config get</a><a class="next" href="#command-config-unset"><span>Next</span>config unset</a></nav>
+</section>
+<section id="command-config-unset" data-title="config unset">
+<h2>config unset</h2>
+<p>Remove one setting from the config file, so the default is in force.</p>
+<pre><code>looprail config unset &lt;key&gt;</code></pre>
+<h3 id="command-config-unset-details">Details</h3>
+<ul>
+<li>Removes the key's line from the file, and says what is in force after it: the default, or the source that outranks it.</li>
+</ul>
+<h3 id="command-config-unset-arguments">Arguments</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Required</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key</code></td>
+<td>yes</td>
+<td>A setting such as notify.events or global_limits.agent, as config list names it.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-unset-flags">Flags</h3>
+<p>It takes no flags.</p>
+<h3 id="command-config-unset-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>1</td>
+<td>It could not write the file.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The invocation or the key was wrong, or the config file cannot be used: other users can read or write it, or it does not parse, or it is managed and read-only.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-unset-example">Example</h3>
+<pre><code>looprail config unset notify.events</code></pre>
+<h3 id="command-config-unset-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config-set"><span>Previous</span>config set</a><a class="next" href="#command-config-path"><span>Next</span>config path</a></nav>
+</section>
+<section id="command-config-path" data-title="config path">
+<h2>config path</h2>
+<p>Print where the config file is.</p>
+<pre><code>looprail config path [flags]</code></pre>
+<h3 id="command-config-path-details">Details</h3>
+<ul>
+<li>Prints the file, the file a link leads to, and whether it is managed or not written yet. It loads no settings, so it works on a file that does not load.</li>
+</ul>
+<h3 id="command-config-path-arguments">Arguments</h3>
+<p>It takes no arguments.</p>
+<h3 id="command-config-path-flags">Flags</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Value</th>
+<th>What</th>
+<th>Rules</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--resolved</code></td>
+<td>none</td>
+<td>Print only the file a link leads to.</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-path-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The invocation was wrong, there is no home folder, or the config file cannot be used: other users can read or write it, or it does not parse.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-path-example">Example</h3>
+<pre><code>looprail config path --resolved</code></pre>
+<h3 id="command-config-path-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config-unset"><span>Previous</span>config unset</a><a class="next" href="#command-config-edit"><span>Next</span>config edit</a></nav>
+</section>
+<section id="command-config-edit" data-title="config edit">
+<h2>config edit</h2>
+<p>Open the settings at a terminal, to change them in place.</p>
+<pre><code>looprail config edit [key]</code></pre>
+<h3 id="command-config-edit-details">Details</h3>
+<ul>
+<li>Shows the settings, one a row: ↑/↓ move, enter changes a value, u unsets it, / filters, e opens the file in $EDITOR and q quits. A managed file is shown read-only.</li>
+</ul>
+<h3 id="command-config-edit-arguments">Arguments</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Required</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key</code></td>
+<td>no</td>
+<td>The setting to open at, such as notify.events.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-edit-flags">Flags</h3>
+<p>It takes no flags.</p>
+<h3 id="command-config-edit-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The invocation or the key was wrong, there is no terminal, or the config file cannot be used: other users can read or write it, or it does not parse.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-config-edit-example">Example</h3>
+<pre><code>looprail config edit notify.events</code></pre>
+<h3 id="command-config-edit-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config-path"><span>Previous</span>config path</a><a class="next" href="#command-completion"><span>Next</span>completion</a></nav>
 </section>
 <section id="command-completion" data-title="completion">
 <h2>completion</h2>
 <p>Print a shell completion script for looprail.</p>
-<pre><code>looprail completion &lt;bash|zsh|fish&gt;</code></pre>
+<pre><code>looprail completion &lt;bash|zsh|fish|nushell&gt;</code></pre>
 <h3 id="command-completion-details">Details</h3>
 <ul>
-<li>Prints the script that completes looprail's commands, the config actions, the setting keys after config get, set, unset and edit, and true or false after config set of a boolean.</li>
-<li>The script asks looprail for the keys each time, so a new setting completes with no new script. Source it, as source &lt;(looprail completion bash), or install it where your shell reads completions.</li>
+<li>Prints the script that completes looprail's commands, flags and values for bash, zsh, fish or nushell (nu): looprails by name, run ids newest first, settings, spec pages and notify events.</li>
+<li>The script asks looprail at each Tab, so a new command, flag or setting needs no new script. Source it, as source &lt;(looprail completion bash), or install it where your shell reads completions.</li>
 </ul>
 <h3 id="command-completion-arguments">Arguments</h3>
 <div class="tablewrap"><table>
@@ -7918,7 +8326,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>shell</code></td>
 <td>yes</td>
-<td>The shell whose completion script to print. One of <code>bash</code>, <code>zsh</code> or <code>fish</code>.</td>
+<td>The shell whose completion script to print: bash, zsh, fish, or nushell, also named nu. One of <code>bash</code>, <code>zsh</code>, <code>fish</code> or <code>nushell</code>.</td>
 </tr>
 </tbody>
 </table></div>
@@ -7939,7 +8347,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tr>
 <tr>
 <td>2</td>
-<td>The shell was missing or is not one of bash, zsh and fish.</td>
+<td>The shell was missing or is not one of bash, zsh, fish and nushell.</td>
 </tr>
 </tbody>
 </table></div>
@@ -7951,7 +8359,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>Shell completion</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config"><span>Previous</span>config</a><a class="next" href="#command-telemetry"><span>Next</span>telemetry</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config-edit"><span>Previous</span>config edit</a><a class="next" href="#command-telemetry"><span>Next</span>telemetry</a></nav>
 </section>
 <section id="command-telemetry" data-title="telemetry">
 <h2>telemetry</h2>
@@ -8170,7 +8578,86 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li><a href="#install-stable-releases">Stable releases</a></li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-notify"><span>Previous</span>notify</a><a class="next" href="#format"><span>Next</span>The format</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-notify"><span>Previous</span>notify</a><a class="next" href="#command-help"><span>Next</span>help</a></nav>
+</section>
+<section id="command-help" data-title="help">
+<h2>help</h2>
+<p>Print the overview, or a command's help.</p>
+<pre><code>looprail help [flags] [command]</code></pre>
+<h3 id="command-help-details">Details</h3>
+<ul>
+<li>With no command, prints the overview: every command by group, with what it does. With one, such as runs resume, prints its help, as looprail &lt;command&gt; <code>--help</code> does.</li>
+<li>A command's help says what it does, its usage, an example and its flags.</li>
+<li><code>--json</code> prints every command, or the one named, as JSON: its arguments, its flags with the flags each conflicts with or needs, its exit codes and the schema of its own <code>--json</code> output.</li>
+</ul>
+<h3 id="command-help-arguments">Arguments</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Required</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>command...</code></td>
+<td>no</td>
+<td>The command whose help to print, its words as typed, such as runs resume. The overview when left out.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-help-flags">Flags</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Value</th>
+<th>What</th>
+<th>Rules</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>none</td>
+<td>Print every command, or the one named, as JSON.</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-help-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Printed.</td>
+</tr>
+<tr>
+<td>1</td>
+<td>With <code>--json</code>, a command's <code>--json</code> output could not be described.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>No such command.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-help-example">Example</h3>
+<pre><code>looprail help runs resume</code></pre>
+<h3 id="command-help-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li><a href="#mcp">The MCP server</a></li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-version"><span>Previous</span>version</a><a class="next" href="#format"><span>Next</span>The format</a></nav>
 </section>
 <section id="format" data-title="The format">
 <h2>The format</h2>
@@ -8181,7 +8668,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </ul>
 <p>This is spec 1.1.2, which <code>looprail version</code> prints. A binary loads files of its own major with a <code>spec_version</code> no higher than its own: see <a href="#format-versions">Versions</a>.</p>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-version"><span>Previous</span>version</a><a class="next" href="#format-about-these-pages"><span>Next</span>About these pages</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-help"><span>Previous</span>help</a><a class="next" href="#format-about-these-pages"><span>Next</span>About these pages</a></nav>
 </section>
 <section id="format-about-these-pages" data-title="About these pages">
 <h2>About these pages</h2>
@@ -22279,7 +22766,9 @@ status_every = &#34;off&#34;</code></pre></figure>
 <div class="body">
 <p>List the looprails in .agents/looprails of the project and of the home directory, with their inputs.</p>
 <ul>
-<li>The same as looprail list.</li>
+<li>Prints the list as text: each looprail as its name, scope and file, with its description, its inputs and its steps.</li>
+<li>A file that does not load is listed with its errors, and a name more than one file has as a clash.</li>
+<li>The list also comes back as JSON.</li>
 </ul>
 <div class="tablewrap"><table>
 <thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>
@@ -23107,9 +23596,20 @@ status_every = &#34;off&#34;</code></pre></figure>
     }
   ],
   &#34;from_version&#34;: &#34;0.9.0&#34;,
-  &#34;to_version&#34;: &#34;1.0.0&#34;
+  &#34;to_version&#34;: &#34;1.0.0&#34;,
+  &#34;warnings&#34;: [
+    {
+      &#34;kind&#34;: &#34;newer&#34;,
+      &#34;messages&#34;: [
+        &#34;above 1.0.0: no migrator takes a file back&#34;
+      ],
+      &#34;path&#34;: &#34;deploy.toml&#34;,
+      &#34;step&#34;: &#34;ship&#34;,
+      &#34;version&#34;: &#34;2.0.0&#34;
+    }
+  ]
 }</code></pre></figure>
-<details class="fields"><summary>20 fields</summary>
+<details class="fields"><summary>26 fields</summary>
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -23133,6 +23633,12 @@ status_every = &#34;off&#34;</code></pre></figure>
 <tr><td><code>files.writable</code></td><td>boolean</td><td>True when the file can be written. Absent when the run will not write the files.</td></tr>
 <tr><td><code>from_version</code></td><td>string</td><td>The oldest spec version among the files to update.</td></tr>
 <tr><td><code>to_version</code></td><td>string</td><td>The spec version the files would be updated to.</td></tr>
+<tr><td><code>warnings</code></td><td>array</td><td>One entry per file the run loads that will still not load once updated. A file the update leaves as it is is not in files. Absent when there is none.</td></tr>
+<tr><td><code>warnings.kind</code></td><td>string</td><td>newer: above the spec the files go to, which no migrator takes back; failed: could not be read or planned; does_not_load: rewritten, and still fails to load.</td></tr>
+<tr><td><code>warnings.messages</code></td><td>array</td><td>Why: the reason of a newer or failed file, each load error of a file that does not load.</td></tr>
+<tr><td><code>warnings.path</code></td><td>string</td><td>The file's path.</td></tr>
+<tr><td><code>warnings.step</code></td><td>string</td><td>The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on.</td></tr>
+<tr><td><code>warnings.version</code></td><td>string</td><td>The spec version the file declares. Absent when it could not be read.</td></tr>
 </tbody>
 </table></div>
 </details>
@@ -23348,7 +23854,7 @@ status_every = &#34;off&#34;</code></pre></figure>
     &#34;to_version&#34;: &#34;1.0.0&#34;
   }
 }</code></pre></figure>
-<details class="fields"><summary>28 fields</summary>
+<details class="fields"><summary>34 fields</summary>
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -23378,6 +23884,12 @@ status_every = &#34;off&#34;</code></pre></figure>
 <tr><td><code>migrate.files.writable</code></td><td>boolean</td><td>The migrate event's files.writable: True when the file can be written. Absent when the run will not write the files.</td></tr>
 <tr><td><code>migrate.from_version</code></td><td>string</td><td>The migrate event's from_version: The oldest spec version among the files to update.</td></tr>
 <tr><td><code>migrate.to_version</code></td><td>string</td><td>The migrate event's to_version: The spec version the files would be updated to.</td></tr>
+<tr><td><code>migrate.warnings</code></td><td>array</td><td>The migrate event's warnings: One entry per file the run loads that will still not load once updated. A file the update leaves as it is is not in files. Absent when there is none.</td></tr>
+<tr><td><code>migrate.warnings.kind</code></td><td>string</td><td>The migrate event's warnings.kind: newer: above the spec the files go to, which no migrator takes back; failed: could not be read or planned; does_not_load: rewritten, and still fails to load.</td></tr>
+<tr><td><code>migrate.warnings.messages</code></td><td>array</td><td>The migrate event's warnings.messages: Why: the reason of a newer or failed file, each load error of a file that does not load.</td></tr>
+<tr><td><code>migrate.warnings.path</code></td><td>string</td><td>The migrate event's warnings.path: The file's path.</td></tr>
+<tr><td><code>migrate.warnings.step</code></td><td>string</td><td>The migrate event's warnings.step: The step that runs the file, as its path such as code/review. Absent for the looprail the run was started on.</td></tr>
+<tr><td><code>migrate.warnings.version</code></td><td>string</td><td>The migrate event's warnings.version: The spec version the file declares. Absent when it could not be read.</td></tr>
 <tr><td><code>reply</code></td><td>string</td><td>The id of the reply that caused the error. Absent when the reply had none, and for an error of the inputs the command line gave.</td></tr>
 <tr><td><code>step</code></td><td>string</td><td>The step a not waiting answer named.</td></tr>
 </tbody>
@@ -23495,7 +24007,7 @@ status_every = &#34;off&#34;</code></pre></figure>
   },
   &#34;tools&#34;: 14
 }</code></pre></figure>
-<details class="fields"><summary>46 fields</summary>
+<details class="fields"><summary>47 fields</summary>
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -23543,6 +24055,7 @@ status_every = &#34;off&#34;</code></pre></figure>
 <tr><td><code>tokens.context</code></td><td>integer</td><td>The context size of a turn still running.</td></tr>
 <tr><td><code>tokens.in</code></td><td>integer</td><td>Input tokens of the turns that ended, cached tokens included.</td></tr>
 <tr><td><code>tokens.out</code></td><td>integer</td><td>Output tokens of the turns that ended.</td></tr>
+<tr><td><code>tokens.unknown</code></td><td>boolean</td><td>Present and true when a turn was cut off, such as by a stop, and its harness did not report what it spent: in and out then leave that turn out.</td></tr>
 <tr><td><code>tools</code></td><td>integer</td><td>How many tool calls the step's agents started over every loop so far, each sending no event of its own; on an item's event, the item's. Absent before the first.</td></tr>
 <tr><td><code>waiting</code></td><td>string</td><td>What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended.</td></tr>
 </tbody>
@@ -23753,7 +24266,7 @@ status_every = &#34;off&#34;</code></pre></figure>
   },
   &#34;verdict&#34;: &#34;answer&#34;
 }</code></pre></figure>
-<details class="fields"><summary>20 fields</summary>
+<details class="fields"><summary>21 fields</summary>
 <div class="tablewrap"><table>
 <thead><tr><th>Field</th><th>Type</th><th>What</th></tr></thead>
 <tbody>
@@ -23775,6 +24288,7 @@ status_every = &#34;off&#34;</code></pre></figure>
 <tr><td><code>tokens.context</code></td><td>integer</td><td>The context size of the turn.</td></tr>
 <tr><td><code>tokens.in</code></td><td>integer</td><td>Input tokens of the turn, cached tokens included.</td></tr>
 <tr><td><code>tokens.out</code></td><td>integer</td><td>Output tokens of the turn.</td></tr>
+<tr><td><code>tokens.unknown</code></td><td>boolean</td><td>Present and true when the turn was cut off, by its time limit, its token budget or a stop, and its harness did not report what it spent: in and out then leave it out.</td></tr>
 <tr><td><code>verdict</code></td><td>string</td><td>How an investigation ended: answer when the operator responded with its sections, give_up when it found no answer, stopped when a person stopped it from the web page.</td></tr>
 <tr><td><code>worries</code></td><td>array</td><td>For status: what worries the operator, at most 5 lines of at most 300 characters each. Absent when nothing does.</td></tr>
 </tbody>
