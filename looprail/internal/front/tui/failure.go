@@ -19,6 +19,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
 // The failure pane is the page's failure view and the operator's status on
@@ -615,11 +616,11 @@ func investigated(run *runmodel.Run, r *runmodel.Request) *events.Turn {
 }
 
 var (
-	failedTitle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("1"))
+	failedTitle = lipgloss.NewStyle().Bold(true).Foreground(badColor)
 	sectionHead = lipgloss.NewStyle().Bold(true)
-	starStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	hotStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	noticeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	starStyle   = lipgloss.NewStyle().Foreground(warnColor)
+	hotStyle    = lipgloss.NewStyle().Foreground(badColor)
+	noticeStyle = lipgloss.NewStyle().Foreground(warnColor)
 	tabOn       = lipgloss.NewStyle().Reverse(true)
 	// hot marks a line of output that tells of the failure, as the page's
 	// does.
@@ -914,9 +915,9 @@ func turnMark(l content.TurnLine, last bool) string {
 	case l.Kind != "tool":
 		return "“"
 	case strings.HasPrefix(l.Text, "failed: "):
-		return "✕"
+		return ui.Fail.Glyph
 	case strings.HasPrefix(l.Text, "done: ") || !last:
-		return "✓"
+		return ui.Pass.Glyph
 	}
 	return "…"
 }

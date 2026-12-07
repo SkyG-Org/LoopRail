@@ -9,6 +9,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
 // TestIsTerminalTellsATerminal checks IsTerminal on /dev/null, both ends of
@@ -66,6 +67,23 @@ func TestTableShowsElapsedModelBriefInputOutput(t *testing.T) {
 	for _, want := range []string{"ELAPSED", "TOKENS", "120.4k in / 6.1k out", "38.2k context", "3m07s", "claude-agent-acp opus", "file:///w/briefs/code.md", "brief code.md", "branch=x", "12s"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("table lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+// The table paints in the output package's palette only when it colours.
+func TestTheTablePaintsOnlyWhenItColours(t *testing.T) {
+	now := time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
+	steps := []*model.Step{{Name: "code", Status: model.Passed}, {Name: "lint", Status: model.Failed}}
+	plain := TableWith(steps, now, TableOpts{})
+	if strings.Contains(plain, "\x1b") {
+		t.Errorf("the plain table holds an escape: %q", plain)
+	}
+	painted := TableWith(steps, now, TableOpts{Color: true})
+	on := &ui.Out{Color: true}
+	for _, want := range []string{on.Paint(ui.Good, "ok passed"), on.Bold(on.Paint(ui.Bad, "!! failed")), on.Faint("-")} {
+		if !strings.Contains(painted, want) {
+			t.Errorf("the painted table lacks %q:\n%q", want, painted)
 		}
 	}
 }

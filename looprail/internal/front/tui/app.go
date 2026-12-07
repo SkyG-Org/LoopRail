@@ -600,9 +600,9 @@ func (a *app) stack(place Place, width, height int) []string {
 
 var (
 	tabOnStyle = lipgloss.NewStyle().Reverse(true).Bold(true)
-	needStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
-	boxOn      = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("6")).Padding(0, 1)
-	boxOff     = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("8")).Padding(0, 1)
+	needStyle  = lipgloss.NewStyle().Foreground(warnColor).Bold(true)
+	boxOn      = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(commandColor).Padding(0, 1)
+	boxOff     = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(borderColor).Padding(0, 1)
 )
 
 func (a *app) View() string {

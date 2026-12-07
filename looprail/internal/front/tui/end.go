@@ -111,8 +111,8 @@ func End(out io.Writer, run *runmodel.Run, exit int, color bool) {
 
 // endSteps is a line per step, as the steps pane lists them, and under
 // each that failed the errors its runs ended with.
-func endSteps(run *runmodel.Run, paint func(code, text string) string) []string {
-	codes := map[string]string{runmodel.Passed: term.Green, runmodel.Failed: term.Red, runmodel.Skipped: term.Dim, runmodel.Running: term.Yellow, runmodel.Asking: term.Yellow}
+func endSteps(run *runmodel.Run, paint func(term.Style, string) string) []string {
+	codes := map[string]term.Style{runmodel.Passed: term.Green, runmodel.Failed: term.Red, runmodel.Skipped: term.Dim, runmodel.Running: term.Yellow, runmodel.Asking: term.Yellow}
 	var out []string
 	for _, r := range stepRows(run) {
 		status := run.Status(r.path)
@@ -139,7 +139,7 @@ const cancelledExit = 130
 // with its step of the guide, or ended another way before the update was
 // confirmed. The event keeps no reply, so only a cancel's exit says that
 // nothing was written. exit is the runner's exit code.
-func endOffer(m *events.Migrate, exit int, paint func(code, text string) string) string {
+func endOffer(m *events.Migrate, exit int, paint func(term.Style, string) string) string {
 	if !m.ByHand() {
 		if exit == cancelledExit {
 			return "\n" + paint(term.Yellow, "looprail: the offer to update "+offerFiles(m)+" was cancelled: nothing was written and no step ran") + "\n"
@@ -170,7 +170,7 @@ func runError(e events.Error) string {
 
 // banner is the robot with the message boxed beside it, the message in bold
 // and all of it green.
-func banner(paint func(code, text string) string) []string {
+func banner(paint func(term.Style, string) string) []string {
 	wide := 0
 	for _, m := range message {
 		wide = max(wide, len([]rune(m)))
@@ -178,7 +178,7 @@ func banner(paint func(code, text string) string) []string {
 	bar := paint(term.Green, "+"+strings.Repeat("-", wide+4)+"+")
 	box := []string{bar}
 	for _, m := range message {
-		box = append(box, paint(term.Green, "|  ")+paint(term.Green+term.Bold, m)+paint(term.Green, strings.Repeat(" ", wide-len([]rune(m)))+"  |"))
+		box = append(box, paint(term.Green, "|  ")+paint(term.Green.Bolded(), m)+paint(term.Green, strings.Repeat(" ", wide-len([]rune(m)))+"  |"))
 	}
 	box = append(box, bar)
 	out := make([]string, 0, len(robot))

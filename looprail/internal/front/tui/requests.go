@@ -564,8 +564,8 @@ func (p *requestsPane) send(st *State, r *runmodel.Request, reply func(events.Re
 }
 
 var (
-	askStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("3"))
-	errStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
+	askStyle   = lipgloss.NewStyle().Bold(true).Foreground(warnColor)
+	errStyle   = lipgloss.NewStyle().Foreground(badColor)
 	labelStyle = lipgloss.NewStyle().Bold(true)
 )
 

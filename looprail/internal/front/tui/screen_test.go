@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
+
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -219,16 +221,39 @@ func TestThePrinterWritesALinePerChange(t *testing.T) {
 	}
 }
 
+// decideColourUnder has the output package decide the screen's colour under
+// env, as Run and Follow do, and puts the decision back once the test ends.
+func decideColourUnder(t *testing.T, env map[string]string) {
+	t.Helper()
+	kept, profile := colour, lipgloss.ColorProfile()
+	t.Cleanup(func() { colour = kept; lipgloss.SetColorProfile(profile) })
+	for _, k := range []string{"NO_COLOR", "FORCE_COLOR"} {
+		t.Setenv(k, env[k])
+	}
+	decideColour(io.Discard)
+}
+
 func TestMarkdownDrawsWithoutItsMarks(t *testing.T) {
-	t.Setenv("NO_COLOR", "")
 	got := plain(Markdown("# Plan\n\nSome **bold** words, and more words than one line of twenty holds.", 20))
 	if !strings.Contains(got, "bold") || strings.Contains(got, "**") || !strings.Contains(got, "\n") {
 		t.Errorf("Markdown drew %q", got)
 	}
 }
 
-func TestMarkdownWithoutColourKeepsItsMarks(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
+// The output package decides whether the screen and its Markdown are in
+// colour: FORCE_COLOR colours them off a terminal, and NO_COLOR leaves
+// them plain, the Markdown with its marks.
+func TestTheOutputPackageDecidesTheScreensColour(t *testing.T) {
+	r := replay(t, panes, liveEvents)
+	const sgr = "\x1b["
+	decideColourUnder(t, map[string]string{"FORCE_COLOR": "1"})
+	if screen := r.a.View(); !strings.Contains(screen, sgr) {
+		t.Errorf("under FORCE_COLOR the screen holds no colour:\n%s", screen)
+	}
+	decideColourUnder(t, map[string]string{"NO_COLOR": "1", "FORCE_COLOR": "1"})
+	if screen := r.a.View(); strings.Contains(screen, sgr) {
+		t.Errorf("under NO_COLOR the screen holds an escape:\n%q", screen)
+	}
 	got := Markdown("Some **bold** words.", 40)
 	if strings.Contains(got, "\x1b") || !strings.Contains(got, "Some **bold** words.") {
 		t.Errorf("Markdown drew %q", got)
