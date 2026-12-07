@@ -29,7 +29,10 @@ This page covers the website: the landing page, the docs and the frozen guide it
 - The header shows the built version as a label under the wordmark, on a release build linking the release's GitHub page, and a GitHub link after the theme toggle. `site/static/site.js` asks GitHub's API (`api.github.com`) for the latest release once a visit, keeps the answer in `sessionStorage` under `looprail-release`, and swaps it into the label; when GitHub does not answer or refuses, the built version stays. So the pages are no longer wholly self-contained: a visit makes that one request to another site.
 - A body renders Markdown from `site/mds/` with `{{markdown "name.md"}}` and shows a file of `docs/examples/` with `{{example "tidy/tidy.toml"}}`.
 - The build highlights every code block into `tk-*` spans, which `site/static/site.css` colours.
-- The landing body is the landing page itself, cut from `site/index.html`: `templates/landing/body.html` holds its markup, with its own CSS and JS in `site/static/landing/`. The docs body alone is still a placeholder, `site/templates/docs/body.html`. The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`. The spec body comes from `sitegen/guide.Body`, which `templates/guide/body.html` shows.
+- The landing body is the landing page itself, cut from `site/index.html`: `templates/landing/body.html` holds its markup, with its own CSS and JS in `site/static/landing/`.
+- The docs body is the cookbook, a partial cut from `site/docs.html`: `templates/docs/body.html` holds its markup, with its CSS and JS in `site/static/docs/`, and `{{markdown}}` renders its Quick start and Install sections from `site/mds/quickstart.md` and `site/mds/install.md`. `{{markdown}}` keeps the Markdown's relative links, such as `../guide/`, which the docs page's links into the guide rely on.
+- The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`.
+- The spec body comes from `sitegen/guide.Body`, which `templates/guide/body.html` shows.
 - `nix build .#looprail-site` is unchanged: it publishes the static pages until the generator replaces them.
 
 ## The docs and the guide
@@ -110,7 +113,7 @@ The `nix-build` check in [Repository checks](checks.md) builds `looprail-site` a
 - `site/docs.html` and `site/guide.html` each hold `@@LOOPRAIL_VERSION@@` once, and `site/index.html` holds none.
 - Neither static page holds a `src` or an `href` to another site, but the releases page and the files of the latest release, as the landing page links them. The guide may also link the nine harness setup pages it names, which `guideLinksOut` lists. Any other one fails.
 - Headless Chromium opens `site/docs.html`, served over HTTP with nothing beside it, at 1280 and 375 px, light, dark and with reduced motion. It opens the cheat sheet, and fails on an error the page throws or logs, or on a file it fetches from another site.
-- `install.sh` and [Installing looprail](../guide/looprail-install.md) download from the address the page's downloads use.
+- `install.sh` and the docs page's [Install](../../site/mds/install.md) download from the address the page's downloads use.
 - The install command names the site's address, and the schema's `$id` is a file at the root of an `https` site, named for the spec's major version.
 - Its script type-checks, and headless Chromium drives it, served over HTTP. It runs at 1200 and 375 px, light and dark, with reduced motion, and in a window 2057 px tall that shows several sections at the top. `testdata/site.js` checks:
   - The hero's tour plays, also in the tall window, and with reduced motion it plays in hops, with the robot never seen between stops.
@@ -128,6 +131,7 @@ The tests in `looprail/sitegen/sitetest` build the four pages and test the built
 - Home's markup is balanced, and its `change` looprail loads, its highlight tags stripped.
 - Home loads nothing from another site.
 - Home's `guide/#<anchor>` links are left out of linkcheck for now, until a later task repoints them, so the tests do not yet hold that every link of the built site lands.
+- The docs page opens on Quick start, then Install, then the recipes, each with its section and a link in the list, holds no tokeniser script, cheat sheet or version marker, loads nothing from another site, and highlights its TOML and shell blocks at build time.
 - With GitHub's answer stubbed, the label swaps to the answer's; on a failure or a 403 it keeps the built version, with nothing logged.
 - The header's height and the label's place and look hold in light and dark, wide and narrow, and a second page of the visit asks GitHub nothing.
 
