@@ -168,8 +168,8 @@ func runSummary(r activeRun, now time.Time) string {
 	if len(openQuestions(r.st, r.act)) > 0 {
 		parts = append(parts, "waiting for an answer")
 	}
-	if t := engine.TotalTokens(r.st.Steps); t != nil && *t != (engine.Tokens{}) {
-		parts = append(parts, engine.CountTokens(t.In+t.Out+t.Context)+" tok")
+	if t := totalTok(r.st.Steps); t != "" {
+		parts = append(parts, t)
 	}
 	if r.st.Changes != nil {
 		parts = append(parts, r.st.Changes.String())
@@ -251,8 +251,8 @@ func hookMessage(in claudeInput, home string, now time.Time) string {
 	}
 	act, _ := rundir.ReadNestedActivity(dir)
 	head := fmt.Sprintf("⚙ %s %s: %s, %s steps done", st.Looprail, id, runState(dir, st, act), stepsDone(st.Steps))
-	if t := engine.TotalTokens(st.Steps); t != nil && *t != (engine.Tokens{}) {
-		head += ", " + engine.CountTokens(t.In+t.Out+t.Context) + " tok"
+	if t := totalTok(st.Steps); t != "" {
+		head += ", " + t
 	}
 	if st.Changes != nil {
 		head += ", " + st.Changes.String()
@@ -391,4 +391,20 @@ func openQuestions(st rundir.State, act rundir.Activity) []rundir.Question {
 		out = append(out, q)
 	}
 	return out
+}
+
+// totalTok is the steps' tokens short, "126.5k tok", with " + unknown" when
+// a cut-off turn's spend is missing, "tokens unknown (cut off)" when that is
+// all, and empty for none.
+func totalTok(steps []engine.StepState) string {
+	t := engine.TotalTokens(steps)
+	switch {
+	case t == nil || *t == (engine.Tokens{}):
+		return ""
+	case t.In+t.Out+t.Context == 0:
+		return "tokens unknown (cut off)"
+	case t.Unknown:
+		return engine.CountTokens(t.In+t.Out+t.Context) + " tok + unknown"
+	}
+	return engine.CountTokens(t.In+t.Out+t.Context) + " tok"
 }

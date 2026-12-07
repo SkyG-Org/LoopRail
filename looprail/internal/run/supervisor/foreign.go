@@ -339,7 +339,7 @@ func recordStep(s engine.StepState) *Step {
 		Waiting: s.Waiting, Changes: s.Changes, Files: s.Files,
 	}
 	if t := s.Tokens; t != nil {
-		step.Tokens = &Tokens{In: t.In, Out: t.Out, Context: t.Context}
+		step.Tokens = &Tokens{In: t.In, Out: t.Out, Context: t.Context, Unknown: t.Unknown}
 	}
 	if len(s.Items) > 0 {
 		step.Items = map[string]int{}

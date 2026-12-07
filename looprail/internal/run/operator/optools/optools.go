@@ -177,13 +177,13 @@ const maxResultBytes = 64 << 10
 const cutResult = "\n(the result passed 64 KB and was cut: ask for a smaller page)"
 
 // wrapUpTools are the tools that stay open once the turn passed 3/4 of its
-// token budget: those that end it, propose, note or post a status update.
+// time or token budget: those that end it, propose, note or post a status update.
 // Every other tool answers wrapUpText.
 var wrapUpTools = []string{"respond", "give_up", "propose.value", "propose.answer", "propose.fix_step", "request_access", "notes.write", "status.post"}
 
 // wrapUpText is the error of a closed tool once the turn passed 3/4 of its
-// token budget.
-const wrapUpText = "the turn is nearly out of its token budget, so this tool is closed for the rest of the turn: call respond now with what you found (propose_value in a proposal turn), or give_up"
+// time or token budget.
+const wrapUpText = "the turn is nearly out of its time or token budget, so this tool is closed for the rest of the turn: call respond now with what you found (propose_value in a proposal turn), or give_up"
 
 // lookTools are the prefixes of the tools whose results also hide text that
 // looks like a secret: those that read files, git and the machine, which

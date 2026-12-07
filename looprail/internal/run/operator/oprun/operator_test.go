@@ -210,16 +210,16 @@ func TestARetrysFailureIsInvestigatedAgain(t *testing.T) {
 
 func TestTheInvestigationPromptSaysWhatAFailedFixStepLeaves(t *testing.T) {
 	q := engine.Question{Step: "ci", Ask: "ci failed", Choices: engine.FailureChoices, Failure: &engine.Failure{Error: "exit 1"}}
-	if p := investigationPrompt(q, 1000); strings.Contains(p, "Fix step") || !strings.Contains(p, "a shell step\nwith exact commands, else an agent step") {
+	if p := investigationPrompt(q, 300, 1000); strings.Contains(p, "Fix step") || !strings.Contains(p, "a shell step\nwith exact commands, else an agent step") {
 		t.Errorf("the first prompt:\n%s", p)
 	}
 	q.Failure.FixFailed = &engine.FailedFix{Number: 2, Step: "fix-2", Error: "exit 3", Log: "/runs/x/logs/0001/fix-2~1", Tried: 2}
-	p := investigationPrompt(q, 1000)
+	p := investigationPrompt(q, 300, 1000)
 	if !strings.Contains(p, "Its log folder: /runs/x/logs/0001/fix-2~1") || !strings.Contains(p, "already ran its last fix step: propose none") {
 		t.Errorf("the prompt after the last fix step:\n%s", p)
 	}
 	q.Failure.FixFailed = &engine.FailedFix{Number: 1, Error: "the run already has a step named fix-1", Tried: 1}
-	if p := investigationPrompt(q, 1000); !strings.Contains(p, "could not start: the run already has a step named fix-1") {
+	if p := investigationPrompt(q, 300, 1000); !strings.Contains(p, "could not start: the run already has a step named fix-1") {
 		t.Errorf("the prompt after a fix step that could not start:\n%s", p)
 	}
 }

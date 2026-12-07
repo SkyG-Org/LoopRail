@@ -940,7 +940,7 @@ func (o *Operator) Investigate(ctx context.Context, q engine.Question) (*engine.
 	if again {
 		return nil, nil
 	}
-	res, err := o.submit(ctx, &job{kind: operator.TurnInvestigation, prompt: investigationPrompt(q, o.tokenCap),
+	res, err := o.submit(ctx, &job{kind: operator.TurnInvestigation, prompt: investigationPrompt(q, int(o.turnLimit.Seconds()), o.tokenCap),
 		step: q.Step, item: q.Item, limit: o.turnLimit, tokens: o.tokenCap, q: &q})
 	if res.stopped {
 		o.emit(engine.OperatorEvent{Kind: engine.OperatorInvestigation, Step: q.Step, Item: q.Item, Verdict: engine.VerdictStopped,
@@ -964,7 +964,7 @@ func (o *Operator) Propose(ctx context.Context, q engine.Question) (*engine.Prop
 	if req.Check() != nil {
 		return nil, nil
 	}
-	res, err := o.submit(ctx, &job{kind: operator.TurnProposal, prompt: proposalPrompt(q, req, o.tokenCap),
+	res, err := o.submit(ctx, &job{kind: operator.TurnProposal, prompt: proposalPrompt(q, req, int(o.turnLimit.Seconds()), o.tokenCap),
 		step: q.Step, item: q.Item, limit: o.turnLimit, tokens: o.tokenCap, request: &req})
 	if err != nil || res.cancelled || res.stopped {
 		return nil, nil

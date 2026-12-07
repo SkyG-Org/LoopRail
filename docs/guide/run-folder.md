@@ -54,7 +54,7 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 | ---- | ----- |
 | `prompt.md`, `reply.md` | What the agent was sent and what it answered. After a switch to the next llm row, they are that row's. |
 | `prompt-limited-<n>.md`, `reply-limited-<n>.md` | The prompt and reply of a turn that hit a usage limit, kept when the agent switched to its next llm row. `<n>` counts the switches of the step's run. |
-| `usage.json` | The tokens it spent. |
+| `usage.json` | The tokens it spent. `"unknown": true` says a turn was cut off, such as by a stop of the run, and its harness did not report what it spent, so the counts leave that turn out. |
 | `failure-summary.md` | The summary of a failure, when one was written. |
 
 Each run of a shell or shell-gate step writes `outputs`, the file `$LOOPRAIL_OUTPUTS` names, and `state.json`, the run's state as `$LOOPRAIL_STATE` gives it. A shell step also writes `state-updates`, the file `$LOOPRAIL_STATE_UPDATES` names, which looprail empties after each command. [State](../LRPS/state.md) says what they hold.
@@ -183,7 +183,7 @@ operator/
 - A run with no operator has no `operator/`, no `operator` in `state.json` and no `operator` records.
 - `turn.json` holds the turn's `kind` (`note`, `stuck_check`, `investigation`, `proposal`, `answer`, `reflection` or `status`), the `step` and `item` it is about, and the `steps` of a note turn that took several. It holds the `session` that took it, the `ask` of a person's question, and when it was `queued`, `started` and `ended`. It holds its `outcome` (`done`, `stopped`, `cancelled`, `ran_out` or `failed`), an investigation's `verdict`, the `result` it gave, such as the answer, and its `error`.
 - A turn with no `ended` in its `turn.json` is running, or its process died. Several turns run at once, each in a session of its own.
-- `current-<id>.json` marks the turn in progress of the operator's session `<id>`, as `{"n": <n>, "kind": <kind>}`, with `"wrap_up": true` once the turn passed 3/4 of its token budget, which closes every tool but those [Its budget and its slot](operator.md#its-budget-and-its-slot) leaves open.
+- `current-<id>.json` marks the turn in progress of the operator's session `<id>`, as `{"n": <n>, "kind": <kind>}`, with `"wrap_up": true` once the turn passed 3/4 of its time or token budget, which closes every tool but those [Its budget and its slot](operator.md#its-budget-and-its-slot) leaves open.
 - The `<id>` is the process id of looprail and a count. The session's tool server, given `<id>` in `LOOPRAIL_OPERATOR_SESSION`, reads it to find the turn's journal, so sessions that run at once each journal to their own turn. It is removed when the session closes. One that a process that died left behind is never read again, since each session has an id of its own.
 - `lines.jsonl` holds one JSON object per line, with the line's number `n`, its `kind` (`thought`, `message`, `tool` or `looprail`, which holds a session's compactions) and its `text`, the end of the line so far with the secrets hidden. A line written again with the same `n` replaces the one before, as a thought grows; `transcript.md` holds each block whole once it ended.
 - `tools.jsonl` holds one JSON object per tool call of the turn, as the tool server answered it: when, `at`, the `tool`'s name, the `bytes` it sent, the `full_bytes` of its result before a result past 64 KB was cut, and `error`, true when the call failed.

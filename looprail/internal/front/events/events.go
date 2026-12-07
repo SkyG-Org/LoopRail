@@ -68,11 +68,14 @@ type Doc struct {
 
 // Tokens is what agents spent. In and Out count the turns that ended, In
 // with every input token, cached ones included; Context is the size of a
-// turn still running.
+// turn still running. Unknown is set when a turn was cut off, by a time
+// limit, a token budget or a stop, and its harness did not report what it
+// spent: In and Out then leave that turn out.
 type Tokens struct {
-	In      int `json:"in"`
-	Out     int `json:"out"`
-	Context int `json:"context,omitempty"`
+	In      int  `json:"in"`
+	Out     int  `json:"out"`
+	Context int  `json:"context,omitempty"`
+	Unknown bool `json:"unknown,omitempty"`
 }
 
 // Changes is what agents changed and read, counted from their tool calls.

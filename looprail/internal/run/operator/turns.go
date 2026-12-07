@@ -41,7 +41,7 @@ func (k TurnKind) check() error {
 }
 
 // Turn is one turn of the operator: its number, which names turns/<n>/, and
-// its kind. WrapUp says the turn passed 3/4 of its token budget, so the
+// its kind. WrapUp says the turn passed 3/4 of its time or token budget, so the
 // tools that read close and ask it to respond. FixesTried is how many fix
 // steps the failure an investigation is about already ran.
 type Turn struct {

@@ -219,7 +219,9 @@ func (e *PermissionError) Error() string {
 }
 
 // Usage is what the harness reported a turn used. The figures are a lower
-// bound: a harness may leave work out of them.
+// bound: a harness may leave work out of them. Unknown is set for a turn that
+// was cut off, whose spend the harness did not report: the figures leave that
+// turn out.
 type Usage struct {
 	InputTokens  int  `json:"input_tokens"`
 	OutputTokens int  `json:"output_tokens"`
@@ -229,6 +231,7 @@ type Usage struct {
 	Thought      int  `json:"thought_tokens,omitempty"`
 	ContextUsed  int  `json:"context_used,omitempty"`
 	LowerBound   bool `json:"lower_bound"`
+	Unknown      bool `json:"unknown,omitempty"`
 }
 
 // Add is the usage of two turns of one session together.
@@ -236,7 +239,7 @@ func (u Usage) Add(v Usage) Usage {
 	return Usage{
 		InputTokens: u.InputTokens + v.InputTokens, OutputTokens: u.OutputTokens + v.OutputTokens, TotalTokens: u.TotalTokens + v.TotalTokens,
 		CachedRead: u.CachedRead + v.CachedRead, CachedWrite: u.CachedWrite + v.CachedWrite, Thought: u.Thought + v.Thought,
-		ContextUsed: v.ContextUsed, LowerBound: u.LowerBound || v.LowerBound,
+		ContextUsed: v.ContextUsed, LowerBound: u.LowerBound || v.LowerBound, Unknown: u.Unknown || v.Unknown,
 	}
 }
 
@@ -669,6 +672,13 @@ func (s *Session) Prompt(ctx context.Context, text string) (Turn, error) {
 	}
 	turn.Usage.LowerBound = true
 	turn.Stop = resp.StopReason
+	// A cancelled turn's usage is never reported: the SDK drops the response
+	// once the context ends, and the harnesses answer session/cancel with no
+	// usage or with zeros.
+	cutOff := context.Cause(ctx) != nil || resp.StopReason == acp.StopReasonCancelled
+	if cutOff && turn.Usage.InputTokens == 0 && turn.Usage.OutputTokens == 0 {
+		turn.Usage.Unknown = true
+	}
 	if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, context.Canceled) {
 		return turn, cause
 	}

@@ -61,6 +61,7 @@ An event: looprail writes it to stdout.
 | `tokens.context` | integer | The context size of a turn still running. |
 | `tokens.in` | integer | Input tokens of the turns that ended, cached tokens included. |
 | `tokens.out` | integer | Output tokens of the turns that ended. |
+| `tokens.unknown` | boolean | Present and true when a turn was cut off, such as by a stop, and its harness did not report what it spent: in and out then leave that turn out. |
 | `tools` | integer | How many tool calls the step's agents started over every loop so far, each sending no event of its own; on an item's event, the item's. Absent before the first. |
 | `waiting` | string | What a running agent step waits for once its agent's turn ended, such as 2 background tasks: looprail-dev test affected, sleep 60. Absent when it waits for nothing, and on a step that ended. |
 

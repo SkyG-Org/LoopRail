@@ -1048,6 +1048,8 @@ namespace looprail.live {
     const count = looprail.kit.count;
     const parts: Piece[][] = [];
     if (t.in || t.out) parts.push(part(count(t.in), 'in'), part(count(t.out), 'out'));
+    // A cut-off turn's harness reported no spend, which the counts leave out.
+    if (t.unknown) parts.push(t.in || t.out ? part('+', 'unknown') : part('unknown', '(cut off)'));
     if (t.context) parts.push(part(count(t.context), 'ctx'));
     return parts;
   }
@@ -1180,7 +1182,12 @@ namespace looprail.live {
       const st = (end && v.status === 'running' ? 'stopped' : end && v.status === 'pending' ? 'notrun' : v.status) ?? 'undefined';
       n[st] = (n[st] || 0) + 1;
       if (v.tokens)
-        t = { in: (t ? t.in : 0) + (v.tokens.in || 0), out: (t ? t.out : 0) + (v.tokens.out || 0), context: (t ? t.context || 0 : 0) + (v.tokens.context || 0) };
+        t = {
+          in: (t ? t.in : 0) + (v.tokens.in || 0),
+          out: (t ? t.out : 0) + (v.tokens.out || 0),
+          context: (t ? t.context || 0 : 0) + (v.tokens.context || 0),
+          unknown: (t ? !!t.unknown : false) || !!v.tokens.unknown,
+        };
     });
     return { n, t };
   }
