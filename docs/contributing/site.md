@@ -1,16 +1,17 @@
 # The website
 
-This page covers the website: the landing page, the docs and the frozen guide it links into, what the `looprail-site` package publishes, where the version is set, how it is deployed, how the landing page keeps render's look, and how it is checked.
+This page covers the website: the landing page, the docs and the guide page the generator builds from the code, what the `looprail-site` package publishes, where the version is set, how it is deployed, how the landing page keeps render's look, and how it is checked.
 
 ## What is published
 
-`nix build .#looprail-site` (`nix/packages/looprail-site.nix`) builds the site. It copies static files and generates nothing: it runs neither `looprail-gen` nor Go.
+`nix build .#looprail-site` (`nix/packages/looprail-site.nix`) builds the site. It builds `looprail/sitegen` and runs `sitegen --version <day> --site <tree>/site --out`, where the tree holds the whole of `site/`, `docs/` and `assets/`.
 
 | Path | Holds |
 | ---- | ----- |
-| `index.html` | The landing page, `site/index.html`, as it is. |
-| `docs/index.html` | The docs, `site/docs.html`: the task-based cookbook and its cheat sheet, as it is but for the version. |
-| `guide/index.html` | The guide, `site/guide.html`, as it is but for the version. It is the output of `looprail-gen --pages`, frozen, with pi taken out of its history pages. |
+| `index.html` | The landing page, built from `site/templates/landing/body.html`. |
+| `docs/index.html` | The docs: the task-based cookbook and its cheat sheet, built from `site/templates/docs/body.html`. |
+| `cheatsheet/index.html` | The cheat sheet on its own, built from `site/templates/cheatsheet/`. |
+| `guide/index.html` | The guide, built from the code and the checkout by `sitegen/guide.Body` ([The generator](#the-generator)). |
 | `install.sh` | `nix/packages/install.sh`, which downloads from the latest GitHub release. |
 | `looprail-<major>.schema.json` | `looprail/looprail.schema.json`, named after the last part of its `$id`. |
 
@@ -19,7 +20,7 @@ This page covers the website: the landing page, the docs and the frozen guide it
 - The page's other links are relative, `docs/`, `docs/#<anchor>`, `guide/#<anchor>` and `install.sh`, so they work wherever the site is served, under `/` or under `/LoopRail/`. The header's Docs button goes to the docs, and Spec and the section links go into the guide.
 - The page's install command names the host the page was served from. Its text for a page opened from disk is the site's address, and a test holds it to the schema's `$id`.
 - Moving the site changes the schema's `$id` and that text.
-- Open `site/index.html` in a browser to preview it. The links into the docs and the guide work only once the site is served.
+- Run the generator and open its output to preview it: `looprail-dev gen site`, then `site/out/index.html`.
 
 ## The generator
 
@@ -36,31 +37,29 @@ This page covers the website: the landing page, the docs and the frozen guide it
 - Its parts come from the code, each through its template in `sitegen/guide/pages/`: the file format from `specdoc.All`, the commands from `cli.HelpDocument`, the MCP server from `mcpserver.Catalog`, the stdio protocol from `events.Protocol` and telemetry from `internal/telemetry`. The guides of `docs/guide/` and the diagrams of `assets/diagrams/` of that checkout come beside them.
 - The build checks the pages with `sitegen/linkcheck` before it writes any, and writes nothing when a check fails; its error names each link with its page. Every internal link and anchor must land, and a page loads nothing from another site but `build.Latest`, the header's version-label fetch. The files the package serves beside the pages, `build.Options.Served` in `sitegen/main.go` — `install.sh` and the schema — are declared too, so a link to one lands.
 - The build fails on a link to a Markdown file the page does not hold, on an in-page link with no anchor, and on a section of a guide in no group of the contents. It also fails on a page of `docs/guide/` the page neither shows nor leaves to the docs page, and on a command's section that does not match its node's flags and exit codes.
-- `nix build .#looprail-site` is unchanged: it publishes the static pages until the generator replaces them.
+- `nix build .#looprail-site` builds and runs the generator, so it publishes the generator's output, not the static pages ([What is published](#what-is-published)).
 
 ## The docs and the guide
 
 - `site/docs.html` is one self-contained page: the cookbook, one task per recipe, and the cheat sheet at `#sheet`. It carries render's CSS, icons and robot inline, and loads nothing from another site. Its source is the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`, with its header note removed and the version marker added in a footer. Edit it in place.
-- `site/guide.html` is the guide `looprail-gen --pages` wrote, frozen so the landing page's `guide/#<anchor>` links keep landing. The reference pages are built only from the code, and the guide page shows them whole, so a change to a code source reaches the frozen guide once it is refreshed.
-- The markdown under `docs/` stays the source of the hand-written sections of `docs/looprail.html`, which `looprail-dev gen pages` still writes and Git ignores. A change to `docs/guide/` now reaches the spec page `looprail-dev gen site` builds, while the published site still serves the frozen `site/guide.html` until `looprail-site.nix` is repointed to run the generator.
-- To refresh the frozen guide, run `looprail-dev gen pages`, copy `docs/looprail.html` to `site/guide.html`, and put the version marker back in its footer, the `<p class="foot">` at the end of `<main>`.
+- The guide page the site serves is generated from the code by sitegen (`guide.Body`): [The generator](#the-generator) covers it. `site/guide.html` stays as the static source the guide templates were cut from and the `TestSite*` tests read.
+- The markdown under `docs/` stays the source of the hand-written sections of `docs/looprail.html`, which `looprail-dev gen pages` still writes and Git ignores. A change to `docs/guide/` reaches the spec page `looprail-dev gen site` builds.
 - The guide embeds the LRP proposals, migrations and changelog, which keep pi as history, so name `goose` in place of pi there too: `git grep -n -w -E 'pi|pi-acp' -- site/` must find nothing.
 
 ## Where the version is set
 
-The build changes nothing in either static page but the version:
+The build holds no version marker to replace:
 
-- `site/docs.html` and `site/guide.html` each hold the literal `@@LOOPRAIL_VERSION@@` once, in their footer.
-- `flake.nix` passes `version = versions.stable` to `looprail-site.nix`. That is the one place the version is set. `versions.stable`, from `nix/packages/version.nix`, is `YYYY.M.D+<rev>`, the stamp a release gets.
-- The build copies each page with `substitute ... --replace-fail @@LOOPRAIL_VERSION@@ "${version}"`, so a page without the marker fails the build. It then fails if any file of the output still holds the marker.
-- So two builds of one commit give the same output, and another version changes only the text that replaces the marker.
+- `flake.nix` passes `version = versions.day` to `looprail-site.nix`. That is the one place the version is set. `versions.day`, from `nix/packages/version.nix`, is the bare `YYYY.M.D`, which the site shows as the label under the wordmark.
+- The build passes it to the generator: `sitegen --version "${version}"`.
+- So two builds of one commit give the same output, and another version changes only the label.
 
 ## Deploying it
 
 `.github/workflows/pages.yml` deploys the site to GitHub Pages:
 
 - It runs when a release tagged `looprail-*` is published, which the release looprail does ([Releasing](development.md#releasing)). To deploy a release again, run it by hand with the tag, `looprail-<YYYY.M.D>`. It refuses any other tag.
-- It checks the tag out and builds `.#looprail-site` on the self-hosted NixOS runners. It fails when the output holds a symlink or lacks `index.html`, `docs/index.html`, `guide/index.html`, `install.sh` or the schema.
+- It checks the tag out and builds `.#looprail-site` on the self-hosted NixOS runners. It fails when the output holds a symlink or lacks `index.html`, `docs/index.html`, `cheatsheet/index.html`, `guide/index.html`, `install.sh` or the schema.
 - The deploy job alone may write to Pages, in the `github-pages` environment, which must allow the tag pattern `looprail-*`. One deploy runs at a time, and one in progress is never cancelled.
 - The release looprail publishes with a person's `gh`, so the release event starts the workflow. A release a `GITHUB_TOKEN` published would start none.
 
@@ -141,8 +140,8 @@ The tests in `looprail/sitegen/sitetest` build the four pages and test the built
 - The spec page holds its sections (the format, its load rules, each interface's reference and the hand-written guides), holds none of the docs page's sections, names goose and not pi, loads nothing from another site, and its TOML blocks are coloured.
 - In `sitegen/guide/browser_test.go`, headless Chromium draws the spec page in light and dark, and fails on an error, a search that finds nothing, a missing entry of the contents, a background of the wrong theme or uncoloured code.
 
-The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches `site/`, render's `assets/` folder (not `ts/`, where the scripts the page carries are written), the site or release package or `install.sh`, on main, and by hand:
+The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches `site/`, `looprail/sitegen/`, render's `assets/` folder, `docs/`, `assets/`, `flake.nix`, `nix/packages/**` or the workflow, on main, and by hand. It builds `.#looprail-site` and checks the pages the build writes:
 
-- `vnu` validates the landing page's HTML. Its one filter drops a false report on `var()` inside `color-mix()`. The docs and the guide are not validated: they are kept as they are.
-- `site/docs.html` and `site/guide.html` each hold the version marker once and load nothing from another site, and `site/index.html` holds no marker.
-- Headless Chromium takes screenshots at 1200 and 375 px, light and dark, of the landing page's first screen and whole page, and of the docs' first screen. They are the `site-screenshots` artifact of the run.
+- `vnu` validates all four pages. Its two filters drop a false report on `var()` inside `color-mix()`, and on the trailing slash on void elements the templates write.
+- One step checks that no page loads a file from another site.
+- Headless Chromium screenshots every page at 1200 and 375 px, light and dark, beside the landing page's whole-page shots at both widths. They are the `site-screenshots` artifact of the run.
