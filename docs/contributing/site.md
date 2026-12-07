@@ -29,7 +29,6 @@ One Go program, `looprail/sitegen`, builds the four pages of the site from `site
 | `site/static/<page>/` | A page's own CSS and JS |
 | `site/mds/` | The hand-written guides, in Markdown. [Updating the docs](updating-docs.md#1-find-the-file-to-edit) says which page shows each |
 | `site/out/` | The built site. Git ignores it |
-| `site/index.html`, `site/docs.html`, `site/guide.html` | The hand-made pages the templates were cut from. The build reads none of them |
 | `looprail/sitegen/main.go` | The command: its flags, and the files it declares served beside the pages |
 | `looprail/sitegen/build` | Builds the pages from the site folder: the layout, the bodies, the static files and the template functions. Its package doc says how to add to a page |
 | `looprail/sitegen/guide` | Builds the spec page's body from the code and the checkout |
@@ -39,6 +38,8 @@ One Go program, `looprail/sitegen`, builds the four pages of the site from `site
 | `looprail/sitegen/sitetest` | The tests of the built site ([How it is checked](#how-it-is-checked)) |
 
 The build reads, beside `site/`, the examples of `docs/examples/` and the diagrams of `assets/diagrams/`, so the Nix package gets the whole of `site/`, `docs/` and `assets/`.
+
+The bodies of Home, Docs and the cheat sheet are hand-written in `site/templates/` and `site/static/`, and edited in place. The cookbook's first text came from the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`.
 
 ## Building and previewing it
 
