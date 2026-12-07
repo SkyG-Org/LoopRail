@@ -126,6 +126,41 @@ func TestRegionFitsTheScreen(t *testing.T) {
 	}
 }
 
+// ScreenKeep gives keep the screen first: tail goes, then head's last
+// lines, and keep's lines are never cut to the width.
+func TestScreenKeepKeepsItsLinesWhole(t *testing.T) {
+	head := []string{"head 0", "head 1", "head 2", "head 3", "head 4"}
+	long := "keep " + strings.Repeat("x", 30)
+	draw := func(rows int, head, keep, tail []string) string {
+		var buf bytes.Buffer
+		o := &Out{W: &buf, Live: true, Width: 20, Rows: rows}
+		o.Region().ScreenKeep(head, keep, tail)
+		return strings.NewReplacer("\x1b[?25l", "", "\x1b[H", "", "\x1b[J", "", "\x1b[2K", "").Replace(buf.String())
+	}
+	cases := []struct {
+		name             string
+		rows             int
+		head, keep, tail []string
+		want             string
+	}{
+		{"all fit", 12, head, []string{long}, []string{"tail"}, strings.Join(head, "\n") + "\n" + long + "\ntail\n"},
+		{"tail goes first", 8, head, []string{long}, []string{"tail"}, strings.Join(head, "\n") + "\n" + long + "\n"},
+		{"head keeps its first lines", 6, head, []string{long}, []string{"tail"}, "head 0\nhead 1\n... 3 more lines\n" + long + "\n"},
+		{"keep alone is too tall", 3, head, []string{"keep 0", long, "keep 2"}, []string{"tail"}, "keep 0\n... 2 more lines\n"},
+		{"keep's first line before its note", 3, head, []string{long, "keep 1"}, nil, long + "\n"},
+		{"keep's first line keeps its start", 2, head, []string{long}, nil, "keep xxxxxxxxxxxx...\n"},
+		{"keep's newlines are rows", 4, head, []string{"keep 0\nkeep 1\nkeep 2"}, nil, "keep 0\nkeep 1\nkeep 2\n"},
+		{"wide runes take two columns", 4, head, []string{strings.Repeat("界", 12)}, nil, "head 0\n" + strings.Repeat("界", 12) + "\n"},
+		{"head and tail cut to columns", 4, []string{strings.Repeat("界", 12)}, []string{"keep"}, []string{strings.Repeat("界", 12)}, strings.Repeat("界", 8) + "...\nkeep\n" + strings.Repeat("界", 8) + "...\n"},
+		{"rows unknown", 0, []string{"head " + strings.Repeat("y", 30)}, []string{long}, nil, "head yyyyyyyyyyyy...\n" + long + "\n"},
+	}
+	for _, c := range cases {
+		if got := draw(c.rows, c.head, c.keep, c.tail); got != c.want {
+			t.Errorf("%s: drew %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 // scene draws helpers, and lists the words, flags and commands that must
 // stay whole on one line.
 type scene struct {
