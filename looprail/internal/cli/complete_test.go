@@ -217,7 +217,7 @@ func TestCompleteCases(t *testing.T) {
 		{[]string{"run", "--", ""}, fixtureLooprails, offerFiles},
 		{[]string{"run", "--dir", ""}, nil, offerFolders},
 		{[]string{"run", "--notify", "needs-input,-done.pa"}, []string{"needs-input,-done.passed"}, offerNothing},
-		{[]string{"notify", ""}, []string{"on", "off", "detail", "command", "status", "test"}, offerNothing},
+		{[]string{"notify", ""}, []string{"on", "off", "status", "test"}, offerNothing},
 		{[]string{"config", ""}, configSubcommands, offerNothing},
 		{[]string{"config", "set", "notify.events", "error,done.p"}, []string{"error,done.passed"}, offerNothing},
 		{[]string{"completion", ""}, []string{"bash", "zsh", "fish", "nushell"}, offerNothing},

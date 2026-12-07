@@ -296,4 +296,5 @@ The runner is in a session of its own, so leaving a front end does not signal it
 
 ## Desktop notifications
 
-On Linux, a run notifies the desktop when it needs a person, fails or ends, on by default, however it was started. On any machine, over SSH, in a container, in CI or on a Mac, it also runs [a notify command of your own](notifications.md#running-a-command-for-each-notification): `run --notify-command`, `LOOPRAIL_NOTIFY_COMMAND`, or `notify.command` in the [config file](configuration.md), which `looprail notify command set` writes. [Notifications](notifications.md) covers what each shows, how to turn them off and where nothing is sent, and [Configuration](configuration.md) which source wins.
+On Linux, a run notifies the desktop when it needs a person, fails or ends, on by default, however it was started. On any machine, over SSH, in a container, in CI or on a Mac, it also runs [a notify command of your own](notifications.md#running-a-command-for-each-notification): `run --notify-command`, `LOOPRAIL_NOTIFY_COMMAND`, or `notify.command` in the [config file](configuration.md), which `looprail config set notify.command` writes.
+[Notifications](notifications.md) covers what each shows, how to turn them off and where nothing is sent, and [Configuration](configuration.md) which source wins.

@@ -25,7 +25,7 @@ The title names the run and what happened, such as `Looprail: fix-login needs an
 
 A run's end names the failed step when it failed, the changes its agents made when it passed (`+1231 -123, 17 files`), and the command that continues the run in place of `status` when it kept its checkpoint.
 
-- `looprail notify detail on` adds one more line: the first line of the question or the error, cut to 300 characters. That line can hold paths, command output and secrets, and a notification shows on a lock screen and stays in the server's history, so detail is off by default.
+- `looprail config set notify.detail true` adds one more line: the first line of the question or the error, cut to 300 characters. That line can hold paths, command output and secrets, and a notification shows on a lock screen and stays in the server's history, so detail is off by default.
 - The run's title already hides the values of `{{ env.<NAME> }}`, but it, the looprail's name, the step and the folder do show.
 - Each notification carries the app name `Looprail`, the run's waiting, failed or passed icon, and one hint, its category: `im.received` for a question, `transfer.complete` or `transfer.error` for a run's end. Urgency, sound and how long it stays are left to the server's own rules.
 - The body is escaped for a server that reads it as markup.
@@ -45,11 +45,11 @@ A notify command reaches what the desktop does not: a run over SSH, in a contain
 
 1. `looprail run --notify-command <command>`, for one run. `--notify-command ''` runs none.
 2. `LOOPRAIL_NOTIFY_COMMAND`.
-3. `notify.command` in your [config file](configuration.md), `~/.looprail/config.toml`, which `looprail notify command set <command>` writes.
+3. `notify.command` in your [config file](configuration.md), `~/.looprail/config.toml`, which `looprail config set notify.command <command>` writes.
 
 ```sh
-looprail notify command set 'jq -r ".summary + \"\n\" + .body" | curl -s --data-binary @- https://ntfy.sh/my-topic'
-looprail notify command set 'jq -e ".group == \"needs-input\"" >/dev/null && tmux display-message "looprail needs you"'
+looprail config set notify.command 'jq -r ".summary + \"\n\" + .body" | curl -s --data-binary @- https://ntfy.sh/my-topic'
+looprail config set notify.command 'jq -e ".group == \"needs-input\"" >/dev/null && tmux display-message "looprail needs you"'
 ```
 
 - It gets the same notifications as the desktop, with the same events, rate limit and detail rule, and runs with no session bus too. One command takes every event; it picks its own by `event` or `group`.
@@ -75,7 +75,7 @@ The object's `version` is 1, and later versions only add fields. A field with no
 | `step`, `item` | The step, with its path in a looprail step's run, and the `for_each` item. |
 | `failed`, `resume`, `changes` | On a run's end: the failed step, the command that continues the run, and `added`, `removed`, `files_edited` and `files_read` of its agents' changes. |
 | `count` | How many notifications a summary stands for. |
-| `detail` | With `looprail notify detail on`, the first line of the question or the error. |
+| `detail` | With `looprail config set notify.detail true`, the first line of the question or the error. |
 | `summary`, `body` | The title and the body a desktop notification shows; `summary` is always there. |
 | `time` | Always: when it was sent, in RFC 3339, UTC. |
 
@@ -83,7 +83,7 @@ The object's `version` is 1, and later versions only add fields. A field with no
 
 - The command is as trusted as the shell that set it, and runs as you. Only `run`'s flag, the environment and the config file set it: no looprail file, input, event, agent's output or MCP tool argument can. A run the MCP server starts takes the server's.
 - The text of an event is data on stdin, never part of a command line, a variable or a shell string, however it is quoted.
-- With `looprail notify detail on`, the first line of a question or an error goes to the command, and leaves the machine when it posts to a chat or a phone. Detail is off by default.
+- With `looprail config set notify.detail true`, the first line of a question or an error goes to the command, and leaves the machine when it posts to a chat or a phone. Detail is off by default.
 - The run's page and its token are never given to it.
 - The config file has every later run start a program, so it must be yours alone, or managed and read-only, as [Who may read and write it](configuration.md#who-may-read-and-write-it) says. Any other file stops `run`, `mcp` and `notify` with exit 2 and the fix, and never falls back to the defaults.
 - An older `~/.looprail/notify/config.json` that is a symbolic link, another user's or open to others is never moved into the config file. It is ignored with a warning on stderr, and the MCP server says so in its log.
@@ -132,13 +132,13 @@ A run with nowhere to send them sends nothing, and its events, exit code and tim
 | ------- | ---- |
 | `looprail notify on [<events>]` | Turns them on, with the events named, or the default events. |
 | `looprail notify off` | Turns them off: no run sends one, or opens a connection to the bus. |
-| `looprail notify detail on`, `detail off` | Adds the first line of a question or an error, or takes it away again. |
-| `looprail notify command set <command>` | Sets the [notify command](#running-a-command-for-each-notification) every run runs, and says when `LOOPRAIL_NOTIFY_COMMAND` still wins. |
-| `looprail notify command clear` | Takes the command away. |
-| `looprail notify command show [--json]` | Prints the command and its source: `LOOPRAIL_NOTIFY_COMMAND` or `config`. |
+| `looprail config set notify.detail true|false` | Adds the first line of a question or an error, or takes it away again. |
+| `looprail config set notify.command <command>` | Sets the [notify command](#running-a-command-for-each-notification) every run runs, and says when `LOOPRAIL_NOTIFY_COMMAND` still wins. |
+| `looprail config unset notify.command` | Takes the command away. |
+| `looprail config get [--json] notify.command` | Prints the command in force; `--json` adds its source: `LOOPRAIL_NOTIFY_COMMAND` or `config`. |
 | `looprail notify status [--json]` | Prints whether they are on, which switch decided (`default`, `config`, `LOOPRAIL_NOTIFY` or `test_binary`), the events and detail. It prints whether a session bus and a notification server were found, with its name, version and capabilities, and the command with its source. |
 | `looprail notify test` | Sends one sample notification, and says what took it, or why none was sent. It runs the command once with a sample event, whose `event` is `test`, and prints its exit status. |
 
-`on` and `off` print the resulting state, and say when `LOOPRAIL_NOTIFY` still decides. Exit 0 is done, and 2 a wrong action, event or flag. Exit 1 is a switch that could not be written, a command that failed in `test`, or, with no command, a `test` that sent nothing.
+`on` and `off` print the resulting state, and say when `LOOPRAIL_NOTIFY` still decides. Exit 0 is done, and 2 a wrong command, event or flag. Exit 1 is a switch that could not be written, a command that failed in `test`, or, with no command, a `test` that sent nothing.
 
 A Go test binary sends nothing and runs no command: notifications are off there unless a test hands the runner a sink of its own.
