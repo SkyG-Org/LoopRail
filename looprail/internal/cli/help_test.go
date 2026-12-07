@@ -1,8 +1,14 @@
 package cli
 
 import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
 func TestHelpCoversEveryCommand(t *testing.T) {
@@ -15,7 +21,7 @@ func TestHelpCoversEveryCommand(t *testing.T) {
 			t.Errorf("the overview has no %s", c.path)
 		}
 		code, out, _ := runCLI(t, append([]string{"help"}, strings.Fields(c.path)...)...)
-		if code != 0 || !strings.Contains(out, "looprail "+c.path) || !strings.Contains(out, "Usage:") {
+		if code != 0 || !strings.Contains(out, "looprail "+c.path) || !strings.Contains(out, "\nUsage\n") {
 			t.Errorf("help %s: exit %d, %q", c.path, code, out)
 		}
 	}
@@ -72,5 +78,91 @@ func TestUsageErrorIsTheNodesUsage(t *testing.T) {
 		if code != 2 || out != "" || errOut != tc.want {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q, want %q", tc.args, code, out, errOut, tc.want)
 		}
+	}
+}
+
+var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// hasRun says whether want's words come in out's words, one after the
+// other: wrapping broke the text only between words.
+func hasRun(out []string, want string) bool {
+	w := strings.Fields(want)
+	for i := 0; i+len(w) <= len(out); i++ {
+		if slices.Equal(out[i:i+len(w)], w) {
+			return true
+		}
+	}
+	return false
+}
+
+// A command's help fits the width without breaking a word, a --flag
+// included, lists what help --json gives in its sections, and draws the
+// same lines plain as in colour.
+func TestCommandHelpFitsTheWidth(t *testing.T) {
+	doc, err := helpDocument("run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := doc.Commands[0]
+	for _, width := range []int{60, 80, 120} {
+		var plain, color bytes.Buffer
+		drawCommandHelp(&ui.Out{W: &plain, Width: width}, commandNode("run"))
+		drawCommandHelp(&ui.Out{W: &color, Terminal: true, Color: true, Width: width}, commandNode("run"))
+		out := plain.String()
+		if bytes.IndexByte(plain.Bytes(), 0x1b) >= 0 {
+			t.Errorf("width %d: plain help holds an escape", width)
+		}
+		if got := strings.ReplaceAll(sgr.ReplaceAllString(color.String(), ""), ui.Dot.Glyph, ui.Dot.Plain); got != out || got == color.String() {
+			t.Errorf("width %d: coloured help has no colour or other lines than plain:\n%s\nplain:\n%s", width, got, out)
+		}
+		for _, l := range strings.Split(out, "\n") {
+			if ui.Width(l) > width {
+				t.Errorf("width %d: line of %d columns: %q", width, ui.Width(l), l)
+			}
+		}
+		at := -1
+		for _, h := range []string{"Usage", "Example", "Arguments", "Flags", "Exit codes"} {
+			i := strings.Index(out, "\n"+h+"\n")
+			if i <= at {
+				t.Errorf("width %d: section %s is missing or out of order", width, h)
+			}
+			at = i
+		}
+		words := strings.Fields(out)
+		texts := slices.Clone(cmd.Details)
+		for _, a := range cmd.Arguments {
+			texts = append(texts, a.Name+" optional "+a.Description)
+		}
+		for _, f := range cmd.Flags {
+			texts = append(texts, f.Description)
+			if !slices.ContainsFunc(words, func(w string) bool { return strings.HasPrefix(w, f.Name) }) {
+				t.Errorf("width %d: %s is not whole in the help", width, f.Name)
+			}
+		}
+		for _, e := range cmd.ExitCodes {
+			texts = append(texts, fmt.Sprintf("%d %s", e.Code, e.Meaning))
+		}
+		for _, text := range texts {
+			if !hasRun(words, text) {
+				t.Errorf("width %d: the help has no %q:\n%s", width, text, out)
+			}
+		}
+	}
+}
+
+// The colour comes from the environment the command gets: into a buffer,
+// with no FORCE_COLOR or with NO_COLOR, help holds the same lines and no
+// escape.
+func TestHelpColourFollowsTheEnvironment(t *testing.T) {
+	_, piped, _ := runCLI(t, "help", "run")
+	t.Setenv("FORCE_COLOR", "1")
+	_, forced, _ := runCLI(t, "help", "run")
+	if !strings.Contains(forced, "\x1b[") {
+		t.Errorf("FORCE_COLOR: help holds no escape")
+	}
+	t.Setenv("NO_COLOR", "1")
+	_, noColor, _ := runCLI(t, "help", "run")
+	if strings.Contains(piped, "\x1b") || noColor != piped {
+		t.Errorf("piped or NO_COLOR help differs or holds an escape:\n%q\n%q", piped, noColor)
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/google/jsonschema-go/jsonschema"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -176,7 +175,7 @@ func describeCommand(n *node) (CommandDoc, error) {
 		Description: strings.Join(n.details, " "),
 		Details:     nonNil(n.details),
 		Example:     n.example,
-		Usage:       usageLine(n, lipgloss.NewStyle()),
+		Usage:       usageLine(n),
 		Arguments:   []ArgumentDoc{},
 		Flags:       []FlagDoc{},
 		ExitCodes:   []ExitDoc{},

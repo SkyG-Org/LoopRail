@@ -143,7 +143,7 @@ func TestEveryNodeHelpBehaves(t *testing.T) {
 	for _, n := range allNodes() {
 		words := strings.Fields(n.path)
 		code, help, errOut := runCLI(t, append([]string{"help"}, words...)...)
-		if code != 0 || errOut != "" || !strings.HasPrefix(help, "looprail "+n.path+"  ") {
+		if code != 0 || errOut != "" || !strings.HasPrefix(strings.SplitN(help, "\n", 2)[0]+" ", "looprail "+n.path+" ") {
 			t.Errorf("help %s: exit %d, stdout %q, stderr %q", n.path, code, help, errOut)
 		}
 		if strings.Contains(help, "\x1b") {
