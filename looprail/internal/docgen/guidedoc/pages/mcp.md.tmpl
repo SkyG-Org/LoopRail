@@ -3,10 +3,10 @@
 `looprail mcp` is an MCP (Model Context Protocol) server over stdio. It lets an agent validate, list, start, watch, answer, stop and resume looprail runs through tools. Stdout carries MCP messages only, and the server's own lines go to stderr.
 
 ```
-looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
+looprail mcp [--project path] [--global] [--kind-limit kind=N]...
 ```
 
-- `--dir` is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it.
+- `--project` is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it. The old `--dir` is still accepted, and warns `--dir is deprecated: use --project`.
 - `--global` uses the home directory as the scope: `list_looprails` lists only `~/.agents/looprails` unless asked for both. Run folders still go in the runs folder below.
 - `--kind-limit kind=N` (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them. [Limits across runs](../../guide/run-control.md#limits-across-runs) says how. It merges over `[global_limits]` in your [config file](../../guide/configuration.md), which the server loads as it starts, and it passes them on to each run it starts. A config file that cannot be used stops the server with exit 2.
 - The old `--max-concurrent-runs` is still accepted, and ignored with a warning.
