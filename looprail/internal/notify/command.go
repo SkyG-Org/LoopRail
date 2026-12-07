@@ -19,7 +19,8 @@ const (
 	// commandTimeout bounds each run of the notify command.
 	commandTimeout = 10 * time.Second
 	// commandQueue is how many notifications wait for the command; a full
-	// queue drops what comes.
+	// queue drops what comes, but for the run's end, which endRoom more
+	// places are kept for.
 	commandQueue = 32
 	// stderrTail is the most bytes of the command's stderr its failure's
 	// log line keeps.
@@ -82,25 +83,36 @@ type commandSink struct {
 }
 
 func newCommandSink(command string, timeout time.Duration, log func(string)) *commandSink {
-	s := &commandSink{command: command, timeout: timeout, log: log, queue: make(chan []byte, commandQueue),
+	s := &commandSink{command: command, timeout: timeout, log: log, queue: make(chan []byte, commandQueue+endRoom),
 		stop: make(chan struct{}), done: make(chan struct{})}
 	go s.work()
 	return s
 }
 
-// Send queues n for the command, and drops it when the queue is full.
+// Send queues n for the command, and drops it when the queue is full, but
+// for the run's end, which takes the room kept for it. The sink's worker
+// is its only caller, so the queue's length only falls while Send reads
+// it.
 func (s *commandSink) Send(n Notification) (uint32, error) {
 	payload, err := json.Marshal(hookEvent(n, time.Now()))
 	if err != nil {
 		return 0, err
 	}
-	select {
-	case s.queue <- payload:
-		s.setDropping(false)
-	default:
-		if !s.setDropping(true) {
-			s.log("notifications: the notify command is behind; a notification was dropped")
+	// Only a queue with room below the run's end's says the command took
+	// ops again.
+	room := len(s.queue) < commandQueue
+	if room || n.runEnd() {
+		select {
+		case s.queue <- payload:
+			if room {
+				s.setDropping(false)
+			}
+			return 0, nil
+		default:
 		}
+	}
+	if !s.setDropping(true) {
+		s.log("notifications: the notify command is behind; a notification was dropped")
 	}
 	return 0, nil
 }

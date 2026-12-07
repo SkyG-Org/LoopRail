@@ -1,7 +1,7 @@
 \e[1mlooprail version\e[0m\e[2m · Print the version\e[0m
 
 Prints the version and the spec version this binary reads, as 2026.12.2+e67c989
-(spec 1.1.2).
+(spec 1.2.0).
 
 A release's version is YYYY.M.D+<short commit>, from the commit's UTC date with
 no leading zeros, and any other Nix build's YYYY.M.D-dev+<short commit>.

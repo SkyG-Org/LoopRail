@@ -194,6 +194,35 @@ func TestConfigSetAndUnset(t *testing.T) {
 	}
 }
 
+// An empty notify value is refused before the file is touched: config unset
+// is how to take it away.
+func TestConfigSetOfAnEmptyNotifyValueWritesNothing(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ key, want string }{
+		{"notify.events", "use looprail config unset notify.events"},
+		{"notify.command", "use looprail config unset notify.command"},
+	} {
+		for _, value := range []string{"", "  "} {
+			home := t.TempDir()
+			path := writeUserConfig(t, home, exampleConfig)
+			if code, _, errOut := runConfig(t, home, nil, "config", "set", c.key, value); code != 2 || !strings.Contains(errOut, c.want) {
+				t.Errorf("set %s %q: exit %d, %q; want 2 and %q", c.key, value, code, errOut, c.want)
+			}
+			if data, _ := os.ReadFile(path); string(data) != exampleConfig {
+				t.Errorf("set %s %q changed the file to\n%s", c.key, value, data)
+			}
+
+			home = t.TempDir()
+			if code, _, _ := runConfig(t, home, nil, "config", "set", c.key, value); code != 2 {
+				t.Errorf("set %s %q with no file: exit %d, want 2", c.key, value, code)
+			}
+			if _, err := os.Lstat(userconfig.Path(home)); !os.IsNotExist(err) {
+				t.Errorf("set %s %q with no file made one: %v", c.key, value, err)
+			}
+		}
+	}
+}
+
 // squeezedLines are out's lines, each with its runs of spaces made one and
 // no indent.
 func squeezedLines(out string) []string {

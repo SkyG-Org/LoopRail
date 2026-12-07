@@ -3,7 +3,6 @@ package notify
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -12,10 +11,12 @@ import (
 
 const (
 	// lineQueue is how many event lines wait to be classified, and
-	// sendQueue how many notifications wait for the sinks; a full queue
-	// drops what comes.
+	// sendQueue how many notifications wait for each sink; a full queue
+	// drops what comes, but for the run's end, which endRoom more places
+	// are kept for.
 	lineQueue = 1024
 	sendQueue = 32
+	endRoom   = 1
 	// sinkTimeout bounds every call of a sink.
 	sinkTimeout = 2 * time.Second
 	// failureHold is how long a failed step's notification waits for the
@@ -247,8 +248,14 @@ func splitLines(p []byte) [][]byte {
 	return out
 }
 
-// hand gives n to the sinks' queue, or drops it when the queue is full.
+// hand gives n to the sinks' queue, or drops it when the queue is full. The
+// run's end waits for room instead: the dispatcher never blocks, so it
+// waits only for the dispatcher to take what is ahead of it.
 func (n *Notifier) hand(note Notification) {
+	if note.runEnd() {
+		n.out <- note
+		return
+	}
 	select {
 	case n.out <- note:
 	default:
@@ -282,7 +289,8 @@ type sinkState struct {
 	failed  bool
 	retryAt time.Time
 	ids     map[string]uint32
-	// queue feeds the sink's worker.
+	// queue feeds the sink's worker. It holds sendQueue ops and endRoom
+	// more, which only the run's end may take.
 	queue chan op
 	// dropping is set while the queue is full, so a sink that is behind is
 	// logged once.
@@ -322,7 +330,7 @@ func (n *Notifier) dispatch() {
 	d := &dispatcher{cfg: n.cfg}
 	var wg sync.WaitGroup
 	for _, open := range n.opens() {
-		s := &sinkState{ids: map[string]uint32{}, queue: make(chan op, sendQueue)}
+		s := &sinkState{ids: map[string]uint32{}, queue: make(chan op, sendQueue+endRoom)}
 		d.sinks = append(d.sinks, s)
 		wg.Go(func() { d.serve(s, open) })
 	}
@@ -370,7 +378,7 @@ func (d *dispatcher) take(note Notification) {
 	default:
 		// The run's end always says how it ended: it is never folded
 		// into a summary, nor counted against the limit.
-		if !strings.HasPrefix(note.Key, "done.") && !d.allow() {
+		if !note.runEnd() && !d.allow() {
 			d.summarise(note)
 			return
 		}
@@ -379,18 +387,30 @@ func (d *dispatcher) take(note Notification) {
 }
 
 // each hands o to every sink, and drops it for a sink that is behind, with
-// one line in the log until the sink takes ops again.
+// one line in the log until the sink takes ops again. The run's end takes
+// the room kept for it, so a sink that is behind still learns the run
+// ended. The dispatcher is a queue's only sender, so its length only falls
+// while each reads it.
 func (d *dispatcher) each(o op) {
+	end := o.kind == opSend && o.note.runEnd()
 	for _, s := range d.sinks {
-		select {
-		case s.queue <- o:
-			s.dropping = false
-		default:
-			if !s.dropping {
-				d.cfg.Log("notifications: a notifier is behind; a notification was dropped")
+		// Only a queue with room below the run's end's says the sink took
+		// ops again.
+		room := len(s.queue) < sendQueue
+		if room || end {
+			select {
+			case s.queue <- o:
+				if room {
+					s.dropping = false
+				}
+				continue
+			default:
 			}
-			s.dropping = true
 		}
+		if !s.dropping {
+			d.cfg.Log("notifications: a notifier is behind; a notification was dropped")
+		}
+		s.dropping = true
 	}
 }
 
