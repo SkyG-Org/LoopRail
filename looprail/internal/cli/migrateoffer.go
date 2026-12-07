@@ -58,7 +58,7 @@ func writeMigratePlaces(o *ui.Out, ev events.Migrate) {
 		return
 	}
 	o.Line("")
-	o.Heading("Left by hand")
+	o.Heading("Left by hand:")
 	for _, f := range ev.Files {
 		for _, p := range f.Places {
 			where := shownPath(f.Path)
@@ -121,7 +121,7 @@ func offerActions(ev events.Migrate, then string) []events.MigrateAction {
 func writeOffer(o *ui.Out, ev events.Migrate, r *migrate.Result) {
 	first := ev.Files[0]
 	o.Line(fmt.Sprintf("%s is spec %s; this looprail reads %d.x.", shownPath(first.Path), first.Version, spec.Current().Major))
-	o.Heading("It can be updated to " + ev.To)
+	o.Heading("It can be updated to " + ev.To + ":")
 	writeMigrateFiles(o, ev)
 	writeMigratePlaces(o, ev)
 	if notUpdated(r) {
@@ -196,7 +196,7 @@ func writeLoadErrors(o *ui.Out, r *migrate.Result) {
 			continue
 		}
 		o.Line("")
-		o.Heading(shownPath(f.Path) + " does not load once updated")
+		o.Heading(shownPath(f.Path) + " does not load once updated:")
 		for _, e := range f.Loads {
 			o.Line(fmt.Sprintf("  %s", e))
 		}

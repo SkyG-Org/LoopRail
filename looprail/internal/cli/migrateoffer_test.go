@@ -43,7 +43,7 @@ func TestValidateOfferUpdates(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q\n%s", code, errOut, out)
 	}
 	for _, want := range []string{
-		path + " is spec 0.10.0; this looprail reads 1.x.\nIt can be updated to " + spec.Version + "\n",
+		path + " is spec 0.10.0; this looprail reads 1.x.\nIt can be updated to " + spec.Version + ":\n",
 		"1 automatic, 0 by hand",
 		offerChoices,
 		"updated " + path + " to spec " + spec.Version + ", with a copy in " + path + ".0.10.0.bak",
@@ -140,7 +140,7 @@ func TestOfferNamesWhatItLeavesAndWhatStillFails(t *testing.T) {
 
 	atTerminal(t)
 	updated, hint = newMigrateAsk(t.Context(), strings.NewReader("c\n"), &out, true, true).offer(dir, missing, broken, newer)
-	for _, want := range []string{offerChoices, cannot, above, broken + " does not load once updated\n", "Nothing was changed."} {
+	for _, want := range []string{offerChoices, cannot, above, broken + " does not load once updated:\n", "Nothing was changed."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in\n%s", want, out.String())
 		}

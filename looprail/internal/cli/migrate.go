@@ -126,9 +126,9 @@ func writeMigrateText(o *ui.Out, r *migrate.Result, target string, written bool)
 		return
 	}
 	if written {
-		o.Heading("Updated to " + r.To)
+		o.Heading("Updated to " + r.To + ":")
 	} else {
-		o.Heading("Can be updated to " + r.To + ", with " + o.Command("--write"))
+		o.Heading("Can be updated to " + r.To + ", with " + o.Command("--write") + ":")
 	}
 	writeMigrateFiles(o, ev)
 	if written {
