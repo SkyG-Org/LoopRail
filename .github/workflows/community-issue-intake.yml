@@ -1,0 +1,48 @@
+name: Community issue intake
+
+# Issues opened by anyone without write access to the repo are added to the
+# "Looprails: Roadmap" project with Status = Community.
+#
+# Requires a repo secret PROJECT_TOKEN: a PAT or GitHub App token with
+# project write access (GITHUB_TOKEN cannot edit org Projects v2).
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_OWNER: SkyG-Org
+  PROJECT_NUMBER: "15"
+  STATUS_FIELD_ID: PVTSSF_lADOFQMrd84BsrHGzhq4JF8
+  COMMUNITY_OPTION_ID: 22cac139
+
+jobs:
+  community:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check author permission
+        id: perm
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          AUTHOR: ${{ github.event.issue.user.login }}
+        run: |
+          level=$(gh api "repos/${{ github.repository }}/collaborators/${AUTHOR}/permission" --jq .permission 2>/dev/null || echo none)
+          echo "permission=$level"
+          case "$level" in
+            admin|maintain|write) echo "maintainer=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "maintainer=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Add to project as Community
+        if: steps.perm.outputs.maintainer == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          project_id=$(gh project view "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json --jq .id)
+          item_id=$(gh project item-add "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --url "$ISSUE_URL" --format json --jq .id)
+          gh project item-edit --id "$item_id" --project-id "$project_id" \
+            --field-id "$STATUS_FIELD_ID" --single-select-option-id "$COMMUNITY_OPTION_ID"
