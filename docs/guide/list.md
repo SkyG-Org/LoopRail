@@ -1,6 +1,6 @@
 # Starting a run from the list
 
-[`looprail list`](../reference/cli/list.md) at a terminal opens the looprails of the project and of your home as a table, and starts a run from it. Piped, or with `--json`, it prints the list as before.
+[`looprail list`](../reference/cli/list.md) at a terminal opens the looprails of the project and of your home as a table, and starts a run from it. Piped, or with `--json`, it prints the list.
 
 - Each row shows a looprail's name, scope, its inputs and how many are required, its steps as one letter per kind, and its status: `ready`, `not valid`, `name clash` or `running`.
 - Space opens a row in place, with the description, each input with its schema and each step. `/` filters, `f` cycles the scope, `s` the sort, `e` opens the file in `$VISUAL` or `$EDITOR`, and `r` reads the files again.

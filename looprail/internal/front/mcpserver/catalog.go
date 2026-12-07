@@ -63,7 +63,11 @@ func toolSpecs() []toolSpec {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.validate)
 			}},
 		{"List the looprails in .agents/looprails of the project and of the home directory, with their inputs.",
-			[]string{"The same as looprail list."},
+			[]string{
+				"Prints the list as text: each looprail as its name, scope and file, with its description, its inputs and its steps.",
+				"A file that does not load is listed with its errors, and a name more than one file has as a clash.",
+				"The list also comes back as JSON.",
+			},
 			`{"scope":"all"}`, listIn{},
 			func(s *mcp.Server, h *handlers, name, desc string) {
 				mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc}, h.list)

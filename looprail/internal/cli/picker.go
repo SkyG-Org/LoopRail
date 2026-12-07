@@ -7,11 +7,13 @@ import (
 	"os"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
 // terminals returns stdin and stdout as files when both are terminals.
@@ -31,8 +33,8 @@ var errNoPick = errors.New("no run picked")
 
 // pickRunOnScreen shows the runs table and lets the person move through it
 // with the arrow keys and pick a run with enter.
-func pickRunOnScreen(runs []runInfo, project string, in, out *os.File) (runInfo, error) {
-	m := newPicker(runs, project, os.Getenv("NO_COLOR") == "")
+func pickRunOnScreen(runs []runInfo, project string, color bool, in, out *os.File) (runInfo, error) {
+	m := newPicker(runs, project, color)
 	final, err := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out)).Run()
 	if err != nil {
 		return runInfo{}, err
@@ -44,15 +46,51 @@ func pickRunOnScreen(runs []runInfo, project string, in, out *os.File) (runInfo,
 	return runs[p.sel], nil
 }
 
+// span is a piece of a line the picker shows, and how it is drawn: plain
+// when draw is nil.
+type span struct {
+	text string
+	draw func(string) string
+}
+
+// row is a line the picker shows.
+type row []span
+
+// text is the row as plain text.
+func (r row) text() string {
+	var b strings.Builder
+	for _, s := range r {
+		b.WriteString(s.text)
+	}
+	return b.String()
+}
+
+// selMark marks the selected run.
+var selMark = ui.Symbol{Glyph: "▌", Plain: ">"}
+
+// matchStyle draws a search's match in reverse video, which the output
+// package has no helper for. Its colour profile is fixed, as the picker
+// draws it only when the output package says to colour.
+var matchStyle = func() lipgloss.Style {
+	r := lipgloss.NewRenderer(io.Discard)
+	r.SetColorProfile(termenv.ANSI)
+	return r.NewStyle().Reverse(true)
+}()
+
+// keyHelp joins the help of each key with dots.
+func keyHelp(o *ui.Out, keys ...string) string {
+	return strings.Join(keys, " "+o.Sym(ui.Dot)+" ")
+}
+
 type picker struct {
 	title  string
 	help   string
-	header string
-	blocks [][]string
+	header row
+	blocks [][]row
 	// texts is what a search looks in, one per row. A row with none is
 	// searched in the text it shows.
 	texts  []string
-	color  bool
+	out    *ui.Out
 	sel    int
 	top    int
 	height int
@@ -74,13 +112,14 @@ type finder struct {
 }
 
 func newPicker(runs []runInfo, project string, color bool) picker {
-	header, blocks := runsTable(runs, project, color)
+	o := &ui.Out{W: io.Discard, Color: color}
+	header, blocks := runsTable(runs, project, o)
 	texts := make([]string, len(runs))
 	for i, r := range runs {
 		texts[i] = runText(r)
 	}
-	return picker{title: "Continue which run?", help: "↑/↓ move · / search · n/N next · enter continue · q quit",
-		header: header, blocks: blocks, texts: texts, color: color}
+	return picker{title: "Continue which run?", help: keyHelp(o, "↑/↓ move", "/ search", "n/N next", "enter continue", "q quit"),
+		header: header, blocks: blocks, texts: texts, out: o}
 }
 
 func (p picker) Init() tea.Cmd { return nil }
@@ -224,7 +263,11 @@ func (p picker) text(i int) string {
 	if i < len(p.texts) && p.texts[i] != "" {
 		return p.texts[i]
 	}
-	return stripANSI(strings.Join(p.blocks[i], "\n"))
+	lines := make([]string, len(p.blocks[i]))
+	for k, l := range p.blocks[i] {
+		lines[k] = l.text()
+	}
+	return strings.Join(lines, "\n")
 }
 
 // fold lowercases s unless the query has an uppercase letter: smartcase.
@@ -293,20 +336,14 @@ func (p picker) lines(from, to int) int {
 	return n
 }
 
-func (p picker) paint(code, s string) string {
-	if !p.color {
-		return s
-	}
-	return code + s + reset
-}
-
 func (p picker) View() string {
 	if p.done {
 		return ""
 	}
+	o := p.out
 	var b strings.Builder
-	b.WriteString(p.paint(bold, p.title) + "\n")
-	b.WriteString("  " + p.header + "\n")
+	b.WriteString(o.Bold(p.title) + "\n")
+	b.WriteString("  " + p.draw(p.header, "") + "\n")
 	room := p.height - pickerChrome
 	used := 0
 	q := p.pattern()
@@ -317,15 +354,9 @@ func (p picker) View() string {
 		for _, l := range p.blocks[i] {
 			mark := "  "
 			if i == p.sel {
-				mark = p.paint(cyan+bold, "▌ ")
-				if !p.color {
-					mark = "> "
-				}
+				mark = o.Bold(o.Command(o.Sym(selMark))) + " "
 			}
-			if p.color && q != "" {
-				l = highlight(l, q)
-			}
-			b.WriteString(mark + l + "\n")
+			b.WriteString(mark + p.draw(l, q) + "\n")
 		}
 		used += len(p.blocks[i])
 	}
@@ -338,7 +369,7 @@ func (p picker) View() string {
 // position goes before the help, which is wider than 80 columns, so a
 // narrow terminal cuts the help and not the position.
 func (p picker) bottom() string {
-	f := p.find
+	f, o := p.find, p.out
 	pos := p.position()
 	if pos != "" {
 		pos = "  " + pos
@@ -351,116 +382,56 @@ func (p picker) bottom() string {
 		}
 		line := prompt + f.input
 		if f.input != "" && pos == "" {
-			return line + "  " + p.paint(red, "Pattern not found: "+f.input)
+			return line + "  " + o.Paint(ui.Bad, "Pattern not found: "+f.input)
 		}
 		return line + pos
 	case strings.HasPrefix(f.note, "Pattern not found"):
-		return p.paint(red, f.note)
+		return o.Paint(ui.Bad, f.note)
 	case f.note != "":
-		return p.paint(yellow, f.note) + pos
+		return o.Faint(f.note) + pos
 	}
 	if pos != "" {
-		return p.position() + "  " + p.paint(dim, p.help)
+		return p.position() + "  " + o.Faint(p.help)
 	}
-	return p.paint(dim, p.help)
+	return o.Faint(p.help)
 }
 
-const (
-	reverse    = "\x1b[7m"
-	reverseOff = "\x1b[27m"
-)
-
-// highlight shows each match of the query in the line in reverse video. The
-// line may hold color codes: matches are found in the text they color, and a
-// reset inside a match turns the reverse video back on.
-func highlight(line, query string) string {
-	type char struct {
-		r   rune
-		pos int
-	}
-	var chars []char
-	for i := 0; i < len(line); {
-		if line[i] == '\x1b' {
-			i += escapeLen(line[i:])
-			continue
-		}
-		r, size := utf8.DecodeRuneInString(line[i:])
-		chars = append(chars, char{r, i})
-		i += size
-	}
-	text := make([]rune, len(chars))
-	for i, c := range chars {
-		text[i] = c.r
-	}
+// draw draws the row, and when the picker colours, each match of the query
+// in it in reverse video. Matches are found in the row's text, so one may
+// run across its spans.
+func (p picker) draw(r row, query string) string {
+	text := []rune(r.text())
+	match := make([]bool, len(text))
 	hay, needle := []rune(fold(string(text), query)), []rune(fold(query, query))
-	if len(hay) != len(text) || len(needle) == 0 {
-		return line
-	}
-	starts, ends := map[int]bool{}, map[int]bool{}
-	for i := 0; i+len(needle) <= len(hay); {
-		if string(hay[i:i+len(needle)]) != string(needle) {
-			i++
-			continue
-		}
-		starts[chars[i].pos] = true
-		if end := i + len(needle); end < len(chars) {
-			ends[chars[end].pos] = true
-		} else {
-			ends[len(line)] = true
-		}
-		i += len(needle)
-	}
-	var b strings.Builder
-	in := false
-	for i := 0; i <= len(line); {
-		if ends[i] && in {
-			b.WriteString(reverseOff)
-			in = false
-		}
-		if starts[i] {
-			b.WriteString(reverse)
-			in = true
-		}
-		if i == len(line) {
-			break
-		}
-		if line[i] == '\x1b' {
-			n := escapeLen(line[i:])
-			b.WriteString(line[i : i+n])
-			if in && line[i:i+n] == reset {
-				b.WriteString(reverse)
+	if p.out.Color && len(hay) == len(text) && len(needle) > 0 {
+		for i := 0; i+len(needle) <= len(hay); {
+			if string(hay[i:i+len(needle)]) != string(needle) {
+				i++
+				continue
 			}
-			i += n
-			continue
-		}
-		b.WriteByte(line[i])
-		i++
-	}
-	return b.String()
-}
-
-// escapeLen is the length of the escape sequence at the start of s.
-func escapeLen(s string) int {
-	if len(s) < 2 || s[1] != '[' {
-		return 1
-	}
-	for i := 2; i < len(s); i++ {
-		if s[i] >= 0x40 && s[i] <= 0x7e {
-			return i + 1
+			for k := range needle {
+				match[i+k] = true
+			}
+			i += len(needle)
 		}
 	}
-	return len(s)
-}
-
-func stripANSI(s string) string {
 	var b strings.Builder
-	for i := 0; i < len(s); {
-		if s[i] == '\x1b' {
-			i += escapeLen(s[i:])
-			continue
+	at := 0
+	for _, s := range r {
+		rs := []rune(s.text)
+		for from := 0; from < len(rs); {
+			to := from
+			for to < len(rs) && match[at+to] == match[at+from] {
+				to++
+			}
+			part := drawn(s.draw, string(rs[from:to]))
+			if match[at+from] {
+				part = matchStyle.Render(part)
+			}
+			b.WriteString(part)
+			from = to
 		}
-		b.WriteByte(s[i])
-		i++
+		at += len(rs)
 	}
 	return b.String()
 }

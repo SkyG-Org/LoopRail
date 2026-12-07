@@ -9,11 +9,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
 
@@ -22,14 +24,15 @@ func init() {
 		name: "list", group: "Looprails", position: 10,
 		summary: "List the project's and your home's looprails", example: "looprail list --global",
 		details: []string{
-			"Looks in the project's .agents/looprails, under --dir, and in your home's ~/.agents/looprails. --global lists only your home's.",
+			"Looks in the project's .agents/looprails, under --project, and in your home's ~/.agents/looprails. --global lists only your home's.",
 			"At a terminal, opens a table: space opens a row, / filters, f cycles the scope, s the sort, e edits the file and r reads them again. Piped, or with --json, it prints the list.",
 			"Enter opens the run form in the row: the inputs, checked against their schemas, the run mode and --unattended. It shows the looprail run command it starts, and a run started detached comes back.",
 			"Ctrl-O opens the overrides of one run: pin an agent's or a decision model's model, limits, an agent step's idle_limit and env, notify, --migrate and --dir. A secret env goes through a pipe.",
 			"A file that does not load is listed with its errors and cannot start, and list still exits 0. A name more than one file has is marked as a clash, and starts by its path.",
 			"--json gives each input of a looprail in the shape of a --std inputs field.",
 		},
-		values: map[string]value{"dir": {complete: completeFolder}},
+		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}},
+		deprecated: []string{"dir"},
 		exits: []exitCode{
 			{0, "Done, or the run the table started in the terminal UI or on the page passed, or started detached."},
 			{1, "The run the table started failed."},
@@ -42,12 +45,14 @@ func init() {
 	})
 }
 
-// listFlags registers the flags of list on fs.
-func listFlags(fs *flag.FlagSet) (asJSON *bool, dir *string, global *bool) {
+// listFlags registers the flags of list on fs. --dir is the deprecated name
+// of --project, and sets the same path.
+func listFlags(fs *flag.FlagSet) (asJSON *bool, project *string, global *bool) {
 	asJSON = fs.Bool("json", false, "print the list as JSON")
-	dir = fs.String("dir", ".", "`path` the project")
+	project = fs.String("project", ".", "`path` the project")
+	fs.StringVar(project, "dir", ".", "`path` deprecated: the old name of --project")
 	global = fs.Bool("global", false, "list only your home's looprails")
-	return asJSON, dir, global
+	return asJSON, project, global
 }
 
 func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -57,23 +62,25 @@ func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, s
 	if err != nil {
 		return 2
 	}
+	errOut := ui.New(stderr, env.get)
 	if len(pos) > 0 {
-		fmt.Fprintln(stderr, "looprail: list takes no arguments")
-		return usageError(stderr, "list")
+		errOut.Error("list takes no arguments")
+		errOut.Usage(usageLine(commandNode("list")))
+		return 2
 	}
 	project, err := env.abs(*dir)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errOut.Error(err.Error())
 		return 2
 	}
 	home, err := env.home()
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errOut.Error(err.Error())
 		return 2
 	}
 	res, err := catalog.List(project, home, *global)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errOut.Error(err.Error())
 		return 2
 	}
 	if *asJSON {
@@ -82,23 +89,94 @@ func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, s
 	}
 	in, out, ok := terminals(stdin, stdout)
 	if !ok || len(res.Looprails) == 0 {
-		res.WriteText(stdout)
+		writeListing(ui.New(stdout, env.get), res, project, home)
 		return 0
 	}
-	return browseLooprails(ctx, project, home, *global, env.get("NO_COLOR") == "", in, out, stderr)
+	return browseLooprails(ctx, project, home, *global, ui.New(out, env.get), in, out, errOut)
+}
+
+// writeListing prints the list as text: the looprails that load as a table,
+// each file that does not as a failed check with its errors, and the
+// clashing names. A file shows under the project as a relative path, and
+// under home after ~/.
+func writeListing(o *ui.Out, res catalog.Listing, project, home string) {
+	if len(res.Looprails) == 0 {
+		o.Line("no looprails found")
+		return
+	}
+	t := ui.Table{Columns: []ui.Column{
+		{Name: "name"}, {Name: "scope"}, {Name: "inputs"}, {Name: "steps", Right: true},
+		{Name: "description"}, {Name: "file", Drop: 1},
+	}}
+	var broken []ui.Check
+	for _, l := range res.Looprails {
+		file := shortPath(l.File, project, home)
+		if l.Errors != nil {
+			broken = append(broken, ui.Check{State: ui.Failed, Name: file, Detail: strings.Join(listErrorLines(l.Errors), "\n")})
+			continue
+		}
+		t.Rows = append(t.Rows, []string{l.Name, l.Scope, inputsText(l), fmt.Sprint(len(l.Steps)), l.Description, file})
+	}
+	if len(t.Rows) > 0 {
+		o.Table(t)
+	}
+	if len(broken) > 0 {
+		if len(t.Rows) > 0 {
+			o.Line("")
+		}
+		o.Heading("Not valid")
+		o.Checks(broken...)
+	}
+	if len(res.Clashes) > 0 {
+		o.Line("")
+		o.Heading("Name clashes")
+		for _, c := range res.Clashes {
+			files := make([]string, len(c.Files))
+			for i, f := range c.Files {
+				files[i] = shortPath(f, project, home)
+			}
+			o.Text(2, c.Name+" is the name of "+strings.Join(files, " and ")+": run it by its path.")
+		}
+	}
+}
+
+// inputsText is how many inputs a looprail has, and how many are required.
+func inputsText(l catalog.Listed) string {
+	req := 0
+	for _, in := range l.Inputs {
+		if in.Default == nil {
+			req++
+		}
+	}
+	if len(l.Inputs) == 0 {
+		return "none"
+	}
+	return fmt.Sprintf("%d, %d required", len(l.Inputs), req)
+}
+
+// shortPath is file relative to the project when it is under it, else after
+// ~/ when it is under home, else as it is.
+func shortPath(file, project, home string) string {
+	for _, root := range []struct{ dir, lead string }{{project, ""}, {home, "~/"}} {
+		if rel, err := filepath.Rel(root.dir, file); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return root.lead + rel
+		}
+	}
+	return file
 }
 
 // browseLooprails shows the looprails on screen until a person quits, or
 // starts a run that takes the terminal. A run started detached, and a file
 // edited, come back to the list. project is the project's absolute path,
-// and color says whether to color the table.
-func browseLooprails(ctx context.Context, project, home string, global, color bool, in, out *os.File, stderr io.Writer) int {
+// screen draws on the terminal out, and errOut writes errors.
+func browseLooprails(ctx context.Context, project, home string, global bool, screen *ui.Out, in, out *os.File, errOut *ui.Out) int {
+	stderr := errOut.W
 	load := func() ([]listEntry, []catalog.Clash, error) { return loadLooprails(project, home, global) }
-	v := newListView(project, home, global, color, load)
+	v := newListView(project, home, global, screen, load)
 	for {
 		final, err := tea.NewProgram(v, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
 		if err != nil {
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			errOut.Error(err.Error())
 			return 2
 		}
 		v = final.(listView)
@@ -134,7 +212,7 @@ func browseLooprails(ctx context.Context, project, home string, global, color bo
 func startListed(ctx context.Context, l launch, stdin io.Reader, stdout, stderr io.Writer) int {
 	args, done, err := pipeSecrets(l)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		(&ui.Out{W: stderr}).Error(err.Error())
 		return 2
 	}
 	defer done()

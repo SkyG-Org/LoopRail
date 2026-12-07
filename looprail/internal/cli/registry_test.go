@@ -120,7 +120,7 @@ func TestDispatchAcceptsOnlyNodes(t *testing.T) {
 	for _, n := range built() {
 		roots = append(roots, n.name)
 	}
-	for _, w := range commandWords() {
+	for _, w := range completions(processEnviron(), nil).values() {
 		if !slices.Contains(roots, w) {
 			t.Errorf("completion offers %s, which is no top-level node", w)
 		}
