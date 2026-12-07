@@ -140,7 +140,7 @@ looprail install ends.
 
 What each event names:
 
-- **`command`.** The first argument when it is a command, `help` for `-h` and `--help`, `none` with no argument, and `unknown` for a word that is no command, never the word typed. For `spec`, `page` is the page name, `index`, `all`, `json`, `std` for `--std`, or `unknown` for a page that does not exist.
+- **`command`.** The first word of the command's current name; an old name goes in `alias` instead. `help` for `-h` and `--help`, `none` with no argument, and `unknown` for a word that is no command, never the word typed. For `spec`, `page` is the page name, `index`, `all`, `json`, `std` for `--std`, or `unknown` for a page that does not exist.
 - **`run_end`.** Only the top-level run sends it, so a looprail a step runs counts in `nested` and never sends its own. `via` is `mcp` for a run the MCP server started, and otherwise the front end the flags pick. `harnesses` holds each built-in harness's provider name, or `custom` for any other agent command.
 - **`run_end` counts.** On `--continue`, `loops_used` and `gate_rejects` count only what this invocation ran, while `loops_exhausted` measures `max_loops` across every invocation, as the cap does. A gate rejects when its verdict or exit is not accepted, not when it crashes. `loops_exhausted` and `failed_kind` are set only when `outcome` is `failed`, so a passed, cancelled or interrupted run never has them.
 - **`mcp`.** A session records one as it ends, and one every 10 minutes while it runs, each with the counts since the last, and none when there are no counts. `client` is the client's name lower-cased, cut to 40 characters, with every character outside `a`-`z`, `0`-`9`, `.`, `_` and `-` made `_`.
