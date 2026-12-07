@@ -1,0 +1,46 @@
+\e[1mlooprail validate\e[0m\e[2m · Check a looprail and every looprail it runs\e[0m
+
+Loads the looprail and every looprail its looprail steps run, and lists every
+error by field. Nothing runs. It exits 2 when a file is not valid.
+
+--set and --set-file take run's settings, for steps, @<agent> and [operator],
+and their errors are listed too.
+
+At a terminal, without --json, a looprail, or one it runs, of an older spec
+major, or loading only once moved to the current spec, is offered migrate
+--write's update, and checked again once updated.
+
+Its errors go to stderr, and stdout stays empty. A deprecated field gets a
+looprail: warning: line on stderr and still exits 0; none is in spec 1.1.2. run
+prints the same warnings as it starts.
+
+A warning for a file a looprail step runs starts with that file's path. With
+--json a wrong invocation is still a looprail: line on stderr, and exits 2.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mvalidate\e[0m \e[2m[flags]\e[0m \e[2mlooprail\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mvalidate\e[0m \e[36m--json\e[0m \e[36m.agents/looprails/checks.toml\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mlooprail\e[0m  required  The looprail file to check, with every looprail it runs.
+
+\e[1mFlags\e[0m
+  \e[36m--json\e[0m                         print the result as JSON: each error with its
+                                 field, its message and the rule it breaks, as
+                                 the spec's load rules list them
+  \e[36m--set\e[0m \e[2mstep|*|@agent\e[0m \e[2mkey=V,...\e[0m  set an agent step's idle_limit or env.NAME, or
+                                 a named agent's model, provider, command, llm
+                                 or config.OPTION, which the operator and every
+                                 step that names the agent use, or a decision
+                                 model's llm, the row to pin (repeatable)
+  \e[36m--set-file\e[0m \e[2mpath\e[0m                read --sets from a JSON file, {"step":
+                                 ["key=V,...", ...]}, so a secret env value
+                                 stays out of the arguments; a regular file its
+                                 group or other users can read gets a warning
+                                 (repeatable)
+
+\e[1mExit codes\e[0m
+  0  The file and every file it runs are valid.
+  2  The file or a file it runs is not valid, or the invocation was wrong.

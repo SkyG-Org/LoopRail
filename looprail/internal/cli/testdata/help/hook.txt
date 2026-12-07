@@ -1,0 +1,17 @@
+looprail hook - Run a Claude Code hook
+
+Holds the hooks looprail install adds to Claude Code's settings, each a command
+of its own that reads the hook's JSON on stdin.
+
+Usage
+  looprail hook post-tool-use
+
+Example
+  looprail hook post-tool-use
+
+Commands
+  hook post-tool-use  Show a run's progress after a looprail tool call in Claude
+                      Code
+
+Exit codes
+  2  No hook, or one that is not one of them, was named.

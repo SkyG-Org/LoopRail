@@ -1,0 +1,31 @@
+looprail mcp - Serve the MCP tools on stdin and stdout
+
+Each run is a child looprail run --std.
+
+When a newer looprail release is out, or the install is outdated, the update
+field of the first start_looprail or get_looprail_status answer after the
+session's install check finishes says so.
+
+No answer waits for the check.
+
+Usage
+  looprail mcp [flags]
+
+Example
+  looprail mcp --kind-limit agent=4
+
+Flags
+  --dir path               deprecated: the old name of --project (default .)
+  --global                 use your home as the scope instead of the project
+  --kind-limit kind=N      cap the steps of a kind (agent, shell, mcp or api)
+                           running at once across every run in your home; merges
+                           kind by kind over [global_limits] in
+                           ~/.looprail/config.toml (repeatable)
+  --max-concurrent-runs N  ignored: runs are no longer capped by count, see
+                           --kind-limit (default 0)
+  --project path           the project, where runs work (default .)
+
+Exit codes
+  0  Stdin ended.
+  1  The session failed.
+  2  The invocation was wrong.

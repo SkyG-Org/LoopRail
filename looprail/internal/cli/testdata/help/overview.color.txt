@@ -1,0 +1,54 @@
+\e[1mlooprail\e[0m\e[2m · runs looprail files\e[0m
+
+\e[1mUsage\e[0m
+  \e[36mlooprail <command>\e[0m \e[2m[flags] [args]\e[0m
+
+\e[1mRun\e[0m
+  \e[36mrun\e[0m                 Run a looprail
+  \e[36mruns\e[0m                List the project's runs, and at a terminal act on one
+  \e[36mruns resume\e[0m         Continue a run from its checkpoint
+  \e[36mruns status\e[0m         Show a run's state, or follow it live
+  \e[36mruns answer\e[0m         Answer a question a running run waits on
+  \e[36mruns ask\e[0m            Ask a run's operator a question
+  \e[36mruns reflect\e[0m        Have a run's operator look back at the run
+
+\e[1mLooprails\e[0m
+  \e[36mlist\e[0m                List the project's and your home's looprails
+  \e[36mvalidate\e[0m            Check a looprail and every looprail it runs
+  \e[36mrender\e[0m              Draw a looprail, or a folder's looprails, as one HTML page
+  \e[36mdoctor\e[0m              Check the harnesses a looprail uses
+  \e[36mmigrate\e[0m             Update a looprail of an older spec, and the looprails it
+                      runs
+  \e[36mspec\e[0m                Print the looprail file format
+
+\e[1mSetup\e[0m
+  \e[36minstall\e[0m             Add the skill and MCP server to your agents
+  \e[36mmcp\e[0m                 Serve the MCP tools on stdin and stdout
+  \e[36mstatusline\e[0m          Print the active runs for Claude Code's status line
+  \e[36mhook post-tool-use\e[0m  Show a run's progress after a looprail tool call in Claude
+                      Code
+  \e[36mconfig\e[0m              Show and change your own settings in
+                      ~/.looprail/config.toml
+  \e[36mconfig list\e[0m         Print every setting with its value and its source
+  \e[36mconfig get\e[0m          Print the value of one setting
+  \e[36mconfig set\e[0m          Write one setting's value to the config file
+  \e[36mconfig unset\e[0m        Remove one setting from the config file, so the default is
+                      in force
+  \e[36mconfig path\e[0m         Print where the config file is
+  \e[36mconfig edit\e[0m         Open the settings at a terminal, to change them in place
+  \e[36mcompletion\e[0m          Print a shell completion script for looprail
+  \e[36mtelemetry off\e[0m       Turn anonymous usage data off
+  \e[36mtelemetry on\e[0m        Turn anonymous usage data back on
+  \e[36mtelemetry status\e[0m    Say whether anonymous usage data is on, and why
+  \e[36mtelemetry show\e[0m      Print the queued events as they would be sent
+  \e[36mnotify on\e[0m           Turn notifications on, for the default events or the ones
+                      named
+  \e[36mnotify off\e[0m          Turn notifications off
+  \e[36mnotify status\e[0m       Say whether notifications are on, and where they go
+  \e[36mnotify test\e[0m         Send a sample notification, and run the notify command
+                      once
+  \e[36mversion\e[0m             Print the version
+  \e[36mhelp\e[0m                Print the overview, or a command's help
+
+Run \e[36mlooprail help <command>\e[0m for a command's help, and \e[36mlooprail help --json\e[0m for
+every command as JSON.

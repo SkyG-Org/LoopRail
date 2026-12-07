@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
@@ -176,27 +175,6 @@ func runsCmd(ctx context.Context, env environ, args []string, stdin io.Reader, s
 	}
 	writeRuns(o, runs, *project)
 	return 0
-}
-
-// The ANSI codes the screens of other files still paint with, until they
-// draw on the output package.
-const (
-	bold    = "\x1b[1m"
-	dim     = "\x1b[2m"
-	red     = "\x1b[31m"
-	green   = "\x1b[32m"
-	yellow  = "\x1b[33m"
-	blue    = "\x1b[34m"
-	cyan    = "\x1b[36m"
-	reset   = "\x1b[0m"
-	reverse = "\x1b[7m"
-)
-
-// useColor says whether to color the table: on a terminal, unless NO_COLOR
-// is set.
-func useColor(w io.Writer) bool {
-	f, ok := w.(*os.File)
-	return ok && os.Getenv("NO_COLOR") == "" && term.IsTerminal(f)
 }
 
 // stripANSI is s without its escape sequences.

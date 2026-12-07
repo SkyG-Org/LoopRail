@@ -1,0 +1,64 @@
+looprail runs answer - Answer a question a running run waits on
+
+Answers from another terminal a question a run waits on, with no MCP server,
+through the run folder, which the process running the run reads. Any front end
+may have started it, run --std included.
+
+The action is one of the question's choices, such as retry, skip, stop, feedback
+or fix. Text goes with it: a retry's or feedback's text, or the edited command
+or brief of a fix the operator proposed.
+
+--text alone gives a text answer. A step's agent's question also takes decline,
+which leaves the answer to the agent, and an answer of its kind, as looprail
+runs status shows it.
+
+An agent's text question takes --text, a confirm yes or no, a choice an option
+id, and a multi_choice or form --value with a JSON list of option ids or a JSON
+object of its fields.
+
+--value takes any kind's JSON value, with --text beside it as a note, and each
+--file copies a file into the run folder for the agent.
+
+With one open question --id may be left out. It waits until the run records the
+answer, and exits 1, changing nothing, when the run takes none, saying why; the
+question then still waits.
+
+Usage
+  looprail runs answer [flags] <run folder | run id> <action> [text]
+
+Example
+  looprail runs answer --id 1-1 a-028aac4ddb2f retry 'Run the tests first.'
+
+Arguments
+  run     required  A run folder, or the id of a run under --project.
+  action  optional  One of the question's choices, such as retry, skip, stop,
+                    feedback or fix; for a step's agent's question, yes or no
+                    for a confirm, an option id for a choice, or decline, which
+                    leaves the answer to the agent. Needed unless --text or
+                    --value gives the answer. Not with --value.
+  text    optional  The text that goes with the action: a retry's or feedback's
+                    text, or the edited command or brief of a fix. Not with
+                    --text.
+
+Flags
+  --file path     a file to give a step's agent's question with the answer,
+                  copied into the run folder (repeatable)
+  --id question   the id of the open question to answer, as looprail runs status
+                  prints it; needed only when more than one waits
+  --project path  the project, whose runs folder (.tmp/agents/looprail/runs, or
+                  LOOPRAIL_RUN_DIR) holds the runs (default .)
+  --text text     the answer's text: alone, a text answer; with an action, the
+                  note, feedback or edited fix that goes with it; with --value,
+                  a note beside it
+  --value json    the answer to a step's agent's question as a JSON value of its
+                  kind: a string for text, true or false for confirm, an option
+                  id for choice, a list of option ids for multi_choice, an
+                  object of the fields for form
+
+Exit codes
+  0  The run took the answer and recorded it.
+  1  Nothing was answered: no process runs the run, nothing waits, the id is not
+     open, or more than one question waits and --id was left out. Or the
+     question does not offer the action, --value is null or not JSON, or the run
+     refused the answer, such as a value of the wrong kind; it still waits.
+  2  The invocation was wrong, or the run folder could not be found or read.

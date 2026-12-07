@@ -9,8 +9,6 @@ import (
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
@@ -67,15 +65,6 @@ func (r row) text() string {
 
 // selMark marks the selected run.
 var selMark = ui.Symbol{Glyph: "▌", Plain: ">"}
-
-// matchStyle draws a search's match in reverse video, which the output
-// package has no helper for. Its colour profile is fixed, as the picker
-// draws it only when the output package says to colour.
-var matchStyle = func() lipgloss.Style {
-	r := lipgloss.NewRenderer(io.Discard)
-	r.SetColorProfile(termenv.ANSI)
-	return r.NewStyle().Reverse(true)
-}()
 
 // keyHelp joins the help of each key with dots.
 func keyHelp(o *ui.Out, keys ...string) string {
@@ -426,7 +415,7 @@ func (p picker) draw(r row, query string) string {
 			}
 			part := drawn(s.draw, string(rs[from:to]))
 			if match[at+from] {
-				part = matchStyle.Render(part)
+				part = p.out.Reverse(part)
 			}
 			b.WriteString(part)
 			from = to

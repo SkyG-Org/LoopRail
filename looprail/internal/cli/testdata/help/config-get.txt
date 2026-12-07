@@ -1,0 +1,25 @@
+looprail config get - Print the value of one setting
+
+Prints the value in force. --verbose adds its source, the file's own value, the
+default, the order of the sources and what the setting does.
+
+Usage
+  looprail config get [flags] <key>
+
+Example
+  looprail config get --verbose notify.events
+
+Arguments
+  key  required  A setting such as notify.events or global_limits.agent, as
+                 config list names it.
+
+Flags
+  --json     print the setting as JSON: the value, its source, the file's own
+             value and the default, with the file's path
+  --verbose  add the source, the file's own value, the default, the order of the
+             sources and what the setting does
+
+Exit codes
+  0  Done.
+  2  The invocation or the key was wrong, or the config file cannot be used:
+     other users can read or write it, or it does not parse.

@@ -15,6 +15,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/browser"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
@@ -385,7 +386,7 @@ func serveOn(ctx context.Context, ln net.Listener, token, what string, stderr io
 // end of run --tui does, so they outlive the page. It writes nothing when
 // there are none.
 func printOutputs(stderr io.Writer, outputs map[string]any) {
-	if lines := term.Outputs(outputs, useColor(stderr)); len(lines) > 0 {
+	if lines := term.Outputs(outputs, ui.New(stderr, os.Getenv).Color); len(lines) > 0 {
 		fmt.Fprintf(stderr, "\n%s\n", strings.Join(lines, "\n"))
 	}
 }

@@ -97,6 +97,7 @@ const (
 	reset = esc + "0m"
 	bold  = esc + "1m"
 	faint = esc + "2m"
+	rev   = esc + "7m"
 )
 
 func (c Color) sgr() string { return esc + strconv.Itoa(30+int(c)) + "m" }
@@ -119,6 +120,9 @@ func (o *Out) Bold(s string) string { return o.style(bold, s) }
 
 // Faint draws s faint.
 func (o *Out) Faint(s string) string { return o.style(faint, s) }
+
+// Reverse draws s in reverse video, as a search's match is drawn.
+func (o *Out) Reverse(s string) string { return o.style(rev, s) }
 
 // Command draws s as something a person can type.
 func (o *Out) Command(s string) string { return o.Paint(Command, s) }

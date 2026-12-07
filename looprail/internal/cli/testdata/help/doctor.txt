@@ -1,0 +1,59 @@
+looprail doctor - Check the harnesses a looprail uses
+
+Validates the looprail, applies any --set, then starts every harness and model
+it names at once and checks the model is offered. It runs no step, and exits 1
+when a line fails.
+
+With no looprail, checks the built-in providers, such as claude-agent-acp,
+codex-acp, grok agent stdio and goose acp. A harness not installed is no
+failure; one that does not start is.
+
+A line per check, then each fix once as a hint naming its lines; --verbose adds
+raw errors and logs. Notes nix and nix-shell on PATH. Fails if
+~/.looprail/config.toml does not parse or is not private.
+
+Lists each decision-model preset with env, key_set and a note, calls no
+provider, and fails a decision-model step none of whose llm rows has its key
+set.
+
+At a terminal, without --json, a looprail, or one it runs, of an older spec
+major, or loading only once moved to the current spec, is offered migrate
+--write's update, and checked once updated.
+
+Says if a newer release is out, daily on stderr at a terminal; --json adds
+latest and outdated. Shows the global and project installs: current, N files
+outdated or missing, with the fix. Never fails.
+
+Usage
+  looprail doctor [flags] [looprail]
+
+Example
+  looprail doctor --json .agents/looprails/checks.toml
+
+Arguments
+  looprail  optional  The looprail whose harnesses and models to check. The
+                      harnesses on PATH when left out, which --set needs.
+
+Flags
+  --json                         print the report as JSON: the same checks as
+                                 one object, with the harnesses, each named
+                                 agent with its llm rows, the models a step
+                                 could switch to, and nix
+  --set step|*|@agent key=V,...  set an agent step's idle_limit or env.NAME, or
+                                 a named agent's model, provider, command, llm
+                                 or config.OPTION, which the operator and every
+                                 step that names the agent use, or a decision
+                                 model's llm, the row to pin (repeatable)
+  --set-file path                read --sets from a JSON file, {"step":
+                                 ["key=V,...", ...]}, so a secret env value
+                                 stays out of the arguments; a regular file its
+                                 group or other users can read gets a warning
+                                 (repeatable)
+  --verbose                      show under each check the harness's path, how
+                                 long it took, its raw error and its own log
+                                 lines; with --json the log lines go to stderr
+
+Exit codes
+  0  Every harness and model checked out.
+  1  A harness or model failed, or the config file cannot be used.
+  2  The invocation or the file was wrong.

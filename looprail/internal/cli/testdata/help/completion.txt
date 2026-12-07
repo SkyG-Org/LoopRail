@@ -1,0 +1,23 @@
+looprail completion - Print a shell completion script for looprail
+
+Prints the script that completes looprail's commands, flags and values for bash,
+zsh, fish or nushell (nu): looprails by name, run ids newest first, settings,
+spec pages and notify events.
+
+The script asks looprail at each Tab, so a new command, flag or setting needs no
+new script. Source it, as source <(looprail completion bash), or install it
+where your shell reads completions.
+
+Usage
+  looprail completion <bash|zsh|fish|nushell>
+
+Example
+  looprail completion bash
+
+Arguments
+  shell  required  The shell whose completion script to print: bash, zsh, fish,
+                   or nushell, also named nu. One of bash, zsh, fish, nushell.
+
+Exit codes
+  0  Printed the script.
+  2  The shell was missing or is not one of bash, zsh, fish and nushell.

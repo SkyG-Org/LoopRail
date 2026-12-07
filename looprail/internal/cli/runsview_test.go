@@ -244,19 +244,19 @@ func TestPickerPromptTakesEveryKey(t *testing.T) {
 }
 
 func TestPickerHighlightsMatches(t *testing.T) {
-	if got := matchStyle.Render("x"); got != "\x1b[7mx\x1b[0m" {
+	p := typeKeys(newPicker(viewRuns(), ".", true), "/", "lph", "enter")
+	if got := p.out.Reverse("x"); got != "\x1b[7mx\x1b[0m" {
 		t.Fatalf("a match is drawn %q", got)
 	}
-	p := typeKeys(newPicker(viewRuns(), ".", true), "/", "lph", "enter")
-	if n := strings.Count(p.View(), matchStyle.Render("lph")); n != 2 {
+	if n := strings.Count(p.View(), p.out.Reverse("lph")); n != 2 {
 		t.Errorf("%d highlighted matches, view:\n%q", n, p.View())
 	}
 	cyanText := painter(p.out, ui.Cyan)
 	got := p.draw(row{{"ab", cyanText}, {"cd", nil}}, "bc")
-	if want := cyanText("a") + matchStyle.Render(cyanText("b")) + matchStyle.Render("c") + "d"; got != want {
+	if want := cyanText("a") + p.out.Reverse(cyanText("b")) + p.out.Reverse("c") + "d"; got != want {
 		t.Errorf("a match across spans:\n%q\nwant\n%q", got, want)
 	}
-	if got := p.draw(row{{"Ééé", nil}}, "éé"); got != matchStyle.Render("Éé")+"é" {
+	if got := p.draw(row{{"Ééé", nil}}, "éé"); got != p.out.Reverse("Éé")+"é" {
 		t.Errorf("highlight of runes: %q", got)
 	}
 	if strings.Contains(typeKeys(newPicker(viewRuns(), ".", false), "/", "lph", "enter").View(), "\x1b") {
@@ -454,7 +454,7 @@ func TestRunPageKeysAreNotListKeys(t *testing.T) {
 var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
 func TestStripANSI(t *testing.T) {
-	s := cyan + bold + "x-1" + reset + "  " + blue + "k" + reset + "=v"
+	s := "\x1b[36m\x1b[1mx-1\x1b[0m  \x1b[34mk\x1b[0m=v"
 	if got := stripANSI(s); got != ansi.ReplaceAllString(s, "") {
 		t.Errorf("%q", got)
 	}

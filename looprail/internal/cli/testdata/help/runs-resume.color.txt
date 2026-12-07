@@ -1,0 +1,61 @@
+\e[1mlooprail runs resume\e[0m\e[2m · Continue a run from its checkpoint\e[0m
+
+Picks the run by name or prefix or, at a terminal, from the runs table, which /
+and ? search as the runs list does.
+
+With no mode flag, asks how to follow it as run does. --web, --web2, --tui,
+--std and --detach go to run as they are, and so do --stop-with-parent and
+--unattended, for this resume only.
+
+With --detach, --json prints the resumed run as one JSON object, its id and its
+folder, rather than its id alone.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36mresume\e[0m \e[2m[flags]\e[0m \e[36m[--web\e[0m \e[2m|\e[0m \e[36m--web2\e[0m \e[2m|\e[0m \e[36m--tui\e[0m \e[2m|\e[0m \e[36m--std\e[0m \e[2m|\e[0m \e[36m--detach]\e[0m \e[2m[run]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36mresume\e[0m \e[36m--tui\e[0m \e[36ma-028aac4ddb2f\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mrun\e[0m  optional  The run's name or a prefix of it. At a terminal, picked from
+                 the runs table when left out. Needed with --std.
+
+\e[1mFlags\e[0m
+  \e[36m--addr\e[0m \e[2maddress\e[0m              with --web or --web2, the loopback address or port
+                              to serve on, as run --addr says
+  \e[36m--detach\e[0m                    continue the run in the background, print its run
+                              id and return, as run --detach does
+  \e[36m--dir\e[0m \e[2mpath\e[0m                  deprecated: the same as --project \e[2m(default\e[0m \e[2m.)\e[0m
+  \e[36m--force\e[0m                     go on even if the looprail, a brief or the inputs
+                              changed
+  \e[36m--json\e[0m                      with --detach, print the resumed run as JSON, its
+                              id and its folder
+  \e[36m--project\e[0m \e[2mpath\e[0m              the project, whose runs folder
+                              (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR)
+                              holds the runs \e[2m(default\e[0m \e[2m.)\e[0m
+  \e[36m--redo\e[0m \e[2mstep\e[0m                 run step and everything downstream of it again
+                              (repeatable)
+  \e[36m--std\e[0m                       use --std events instead of the terminal UI; needs
+                              the run named
+  \e[36m--stop-with-parent\e[0m\e[2m[=grace]\e[0m  with --std, stop the run when the process that
+                              started looprail goes away or stdin ends, and kill
+                              it if it has not stopped grace after, as run
+                              --stop-with-parent does: 10s for the flag alone,
+                              or a grace above 0 after =, such as =30s
+  \e[36m--tui\e[0m                       follow and answer the run in the terminal UI,
+                              without asking for a mode
+  \e[36m--unattended\e[0m                nobody watches the run, as run --unattended says;
+                              it holds for this resume only
+  \e[36m--web\e[0m                       follow and answer the run in the browser, as run
+                              --web does
+  \e[36m--web2\e[0m                      follow and answer the run in the browser on the
+                              new, simpler page (a preview), as run --web2 does
+
+\e[1mExit codes\e[0m
+  0    Every step passed or was skipped.
+  1    A step failed and the file sent it nowhere else.
+  2    The invocation was wrong, no resumable run matched, no mode was picked at
+       the prompt, or the run could not continue, as when its looprail changed
+       without --force, or the looprail, or one it runs, declares an older spec
+       major, which run --fresh starts over.
+  130  A person declined the run's inputs, before any step.

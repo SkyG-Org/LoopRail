@@ -1,0 +1,17 @@
+looprail telemetry status - Say whether anonymous usage data is on, and why
+
+Prints whether it is on, which switch decided that, the install's ID and the
+config file.
+
+Usage
+  looprail telemetry status [flags]
+
+Example
+  looprail telemetry status --json
+
+Flags
+  --json  print the status as JSON
+
+Exit codes
+  0  Done.
+  2  An argument or a flag was wrong, or the config file cannot be used.

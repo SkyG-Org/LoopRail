@@ -1,0 +1,30 @@
+looprail notify - Turn notifications off or on, or see where they go
+
+A run notifies when it needs a person, fails or ends: the desktop, on Linux over
+the freedesktop notification server, and the notify command when one is set. It
+is on by default.
+
+on and off turn them on or off, status says how they stand, and test sends a
+sample.
+
+looprail config set notify.detail true adds a question's or an error's first
+line, and looprail config set notify.command sets the command every run runs
+with sh -c per notification, the event as JSON on stdin.
+
+run --notify, --no-notify and --notify-command, LOOPRAIL_NOTIFY and
+LOOPRAIL_NOTIFY_COMMAND win over the config file.
+
+Usage
+  looprail notify on [events] | off | status | test
+
+Example
+  looprail notify on needs-input,error
+
+Commands
+  notify on      Turn notifications on, for the default events or the ones named
+  notify off     Turn notifications off
+  notify status  Say whether notifications are on, and where they go
+  notify test    Send a sample notification, and run the notify command once
+
+Exit codes
+  2  No action, or one that is not one of them, was named.
