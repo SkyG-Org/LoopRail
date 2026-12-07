@@ -39,8 +39,14 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`hook post-tool-use`](hook-post-tool-use.md) | Show a run's progress after a looprail tool call in Claude Code. |
 | [`config`](config.md) | Show and change your own settings in ~/.looprail/config.toml. |
 | [`completion`](completion.md) | Print a shell completion script for looprail. |
-| [`telemetry`](telemetry.md) | Turn anonymous usage data off or on, or see what it sends. |
-| [`notify`](notify.md) | Turn notifications off or on, set the notify command, or see where they go. |
+| [`telemetry off`](telemetry-off.md) | Turn anonymous usage data off. |
+| [`telemetry on`](telemetry-on.md) | Turn anonymous usage data back on. |
+| [`telemetry status`](telemetry-status.md) | Say whether anonymous usage data is on, and why. |
+| [`telemetry show`](telemetry-show.md) | Print the queued events as they would be sent. |
+| [`notify on`](notify-on.md) | Turn notifications on, for the default events or the ones named. |
+| [`notify off`](notify-off.md) | Turn notifications off. |
+| [`notify status`](notify-status.md) | Say whether notifications are on, and where they go. |
+| [`notify test`](notify-test.md) | Send a sample notification, and run the notify command once. |
 | [`version`](version.md) | Print the version. |
 | [`help`](help.md) | Print the overview, or a command's help. |
 
