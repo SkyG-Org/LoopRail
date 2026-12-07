@@ -149,8 +149,8 @@ type AccessRequest struct {
 	Why  string `json:"why,omitempty"`
 }
 
-// The kinds of OperatorEvent, the kinds of the operator events
-// docs/reference/protocol/events/operator.md lists.
+// The kinds of OperatorEvent, the kinds of the operator events the operator
+// event's card in the Stdio protocol section of the site's /guide/ page lists.
 // OperatorFix is a fix step a person ran, with whether they edited it, and
 // OperatorTitle the run's title the operator set, in Text. OperatorReplaced
 // is a session of the operator it closed to start a new one, with why in
