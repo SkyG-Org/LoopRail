@@ -156,38 +156,41 @@ func TestASectionInNoGroupFails(t *testing.T) {
 	pageFails(t, s, `the guides' section "A made-up section", #a-made-up-section, is in no group of the contents`)
 }
 
-// A page of docs/guide/ on neither the spec page nor the docs page fails the
+// A page of site/mds/ on neither the spec page nor the docs page fails the
 // build, naming it.
 func TestAGuideOnNeitherPageFails(t *testing.T) {
 	t.Parallel()
 	s := checkoutSources(t)
 	s.guides["made-up.md"] = "# Made up\n\nText.\n"
-	pageFails(t, s, "docs/guide/made-up.md is on neither the spec page nor the docs page")
+	pageFails(t, s, "site/mds/made-up.md is on neither the spec page nor the docs page")
 }
 
 // A link from a guide to a Markdown file of the sources the page does not
-// hold, and an in-page link to no anchor, fail the build with the file and
-// the link. A link to a doc the site does not serve is drawn as text.
+// hold, a relative link or picture that leads to no file, and an in-page
+// link to no anchor, fail the build with the file and the link. A link to a
+// doc the site does not serve, which is there, is drawn as text.
 func TestADeadLinkFails(t *testing.T) {
 	t.Parallel()
 	s := checkoutSources(t)
-	s.guides["operator.md"] += "\nSee [gone](gone.md), [the rules](../LRPS/rules/gone.md), [nowhere](#nowhere) and [a contributor's doc](../contributing/checks.md).\n"
+	s.guides["operator.md"] += "\nSee [gone](gone.md), [the rules](../../docs/LRPS/rules/gone.md), [nowhere](#nowhere), [a contributor's doc](../../docs/contributing/checks.md) and [a gone one](../../docs/contributing/gone.md).\n\n<img src=\"../../assets/diagrams/gone.svg\" alt=\"Gone\">\n"
 	s.guides["glossary.md"] += "\nSee [a heading that is not there](running.md#not-a-heading).\n"
 	_, err := page(s)
 	if err == nil {
 		t.Fatal("the page builds with dead links")
 	}
 	for _, want := range []string{
-		"docs/guide/operator.md: gone.md: the page holds no such Markdown file",
-		"docs/guide/operator.md: ../LRPS/rules/gone.md: the page holds no such Markdown file",
-		"docs/guide/operator.md: #nowhere: the page has no anchor #nowhere",
-		"docs/guide/glossary.md: running.md#not-a-heading: the page has no anchor #not-a-heading",
+		"site/mds/operator.md: gone.md: the page holds no such Markdown file",
+		"site/mds/operator.md: ../../docs/LRPS/rules/gone.md: the page holds no such Markdown file",
+		"site/mds/operator.md: ../../docs/contributing/gone.md: leads to no file",
+		"site/mds/operator.md: ../../assets/diagrams/gone.svg: leads to no file",
+		"site/mds/operator.md: #nowhere: the page has no anchor #nowhere",
+		"site/mds/glossary.md: running.md#not-a-heading: the page has no anchor #not-a-heading",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the error does not hold %q:\n%v", want, err)
 		}
 	}
-	if strings.Contains(err.Error(), "contributing") {
+	if strings.Contains(err.Error(), "checks.md") {
 		t.Errorf("a link to a doc the site does not serve fails the build:\n%v", err)
 	}
 }
@@ -197,9 +200,9 @@ func TestADeadLinkFails(t *testing.T) {
 func TestLinksBecomeAnchors(t *testing.T) {
 	t.Parallel()
 	s := checkoutSources(t)
-	m := md{source: "docs/guide/x.md", dir: "docs/guide", files: files(s), links: &links{}}
-	got, _ := m.html("[a](run-folder.md#checkpoints) [b](../reference/mcp/start_looprail.md) [c](../LRPS/README.md) " +
-		"[d](quickstart.md#before-you-start) [e](looprail-install.md) [f](../reference/cli/runs-resume.md#flags) [g](../contributing/checks.md)")
+	m := md{source: "site/mds/x.md", dir: "site/mds", files: files(s), links: &links{}, root: s.root}
+	got, _ := m.html("[a](run-folder.md#checkpoints) [b](../../docs/reference/mcp/start_looprail.md) [c](../../docs/LRPS/README.md) " +
+		"[d](quickstart.md#before-you-start) [e](install.md) [f](../../docs/reference/cli/runs-resume.md#flags) [g](../../docs/contributing/checks.md)")
 	for _, want := range []string{
 		`<a href="#checkpoints">a</a>`,
 		`<a href="#tool-start_looprail">b</a>`,

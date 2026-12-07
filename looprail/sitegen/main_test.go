@@ -7,11 +7,12 @@ import (
 	"testing"
 )
 
-// The build reads the site, and the guides of the checkout that holds it,
-// and writes into the site's out/.
+// The build reads the site, its guides of site/mds/, and the examples and
+// diagrams of the checkout that holds it, and writes into the site's out/.
 func TestRunBuildsIntoTheSiteFolderByDefault(t *testing.T) {
 	root := t.TempDir()
-	for _, dir := range []string{"site", "docs/guide", "assets/diagrams"} {
+	// The guides show and link to files of docs/ and assets/.
+	for _, dir := range []string{"site", "docs", "assets"} {
 		if err := os.CopyFS(filepath.Join(root, dir), os.DirFS(filepath.Join("..", "..", dir))); err != nil {
 			t.Fatal(err)
 		}
@@ -20,7 +21,7 @@ func TestRunBuildsIntoTheSiteFolderByDefault(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(site, "out")); err != nil {
 		t.Fatal(err)
 	}
-	guide := filepath.Join(root, "docs", "guide", "operator.md")
+	guide := filepath.Join(site, "mds", "operator.md")
 	b, err := os.ReadFile(guide)
 	if err != nil {
 		t.Fatal(err)

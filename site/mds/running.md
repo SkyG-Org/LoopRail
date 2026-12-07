@@ -1,6 +1,6 @@
 # Running a looprail
 
-This page covers a run as you see it: the ways to start one and what each shows. How to answer it, and what you can change for one run, are in [Run control](run-control.md). Each command's arguments and exit codes are in [Command line](../reference/cli/README.md), and what a run leaves on disk is in [The run folder](run-folder.md).
+This page covers a run as you see it: the ways to start one and what each shows. How to answer it, and what you can change for one run, are in [Run control](run-control.md). Each command's arguments and exit codes are in [Command line](../../docs/reference/cli/README.md), and what a run leaves on disk is in [The run folder](run-folder.md).
 
 ## Ways to run one
 
@@ -20,10 +20,10 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 - `run` starts a runner and attaches to it. `looprail runs status <run-id>`, `runs status --watch`, `runs status --web` and `runs status --web2` attach to one that exists, however it started. [Watching a run](run-folder.md#watching-a-run) says which front end each is, and [Old names](configuration.md#old-names) what these commands were called before.
 - Any number of front ends attach to one run. Each shows the same run, and a question one answers closes on the others.
 - With an [operator](glossary.md#operator), every mode shows its latest [status update](glossary.md#status-update), estimate and confidence: the terminal UI's run bar and Operator view, the Ask Operator view of `--web`, the operator's control and briefing sheet on `--web2`, `looprail runs status` and `runs status --watch`, the `operator` events of `--std`, and `get_looprail_status`. [Where each run mode shows it](operator.md#where-each-run-mode-shows-it) says how.
-- With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. The [protocol reference](../reference/protocol/README.md) lists them, and the stream is the run's `events.jsonl`, byte for byte. `looprail spec --std` prints the JSON Schema of every line, to generate a client's types from.
-- With `looprail mcp`, the agent calls the [MCP tools](../reference/mcp/README.md). A run it started stops on its own soon after the server dies.
+- With `--std`, events are JSON lines on stdout and replies are JSON lines on stdin. The [protocol reference](../../docs/reference/protocol/README.md) lists them, and the stream is the run's `events.jsonl`, byte for byte. `looprail spec --std` prints the JSON Schema of every line, to generate a client's types from.
+- With `looprail mcp`, the agent calls the [MCP tools](../../docs/reference/mcp/README.md). A run it started stops on its own soon after the server dies.
 - At a terminal, `looprail list` shows the project's and your home's looprails as a table and starts a run from a row's run form. See [Starting a run from the list](list.md).
-- To find errors before a run, use [`validate`](../reference/cli/validate.md) or [`doctor`](../reference/cli/doctor.md). No step runs.
+- To find errors before a run, use [`validate`](../../docs/reference/cli/validate.md) or [`doctor`](../../docs/reference/cli/doctor.md). No step runs.
 - With none of `--web`, `--web2`, `--tui`, `--std` and `--detach`, at a terminal, `run` asks `Follow the run how [1-4, Enter for web]?` before it starts the runner. `1` or Enter alone runs it as `--web` does, `2` as `--tui`, `3` as `--detach` and `4` as `--web2`, the simple page, a preview. Anything else, the end of stdin or Ctrl-C is exit 2, and no runner starts.
 - A call passes at most one mode flag. The choice is not remembered, so a script at a terminal passes one, such as `--tui`.
 - It asks once, after the pick of a looprail when a name matches two, after the offer to [update an older file](#updating-an-older-file), and before the [Nix shell](nix-shell.md). `run --continue`, `run --fresh` and `runs resume` ask too, and `runs resume` passes its mode flag to `run`.
@@ -32,7 +32,7 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 ## Updating an older file
 
-A looprail of an older spec major does not load. When the file you run, or a file its `looprail` steps run at any depth, declares one, or is of the current major and loads only once moved, `run` offers to update them all, by the automatic steps of each [migrator](glossary.md#migrator). It offers before the [confirmation](#confirming-a-new-run) and before any step, and [`looprail migrate`](../reference/cli/migrate.md) makes the same update with no run.
+A looprail of an older spec major does not load. When the file you run, or a file its `looprail` steps run at any depth, declares one, or is of the current major and loads only once moved, `run` offers to update them all, by the automatic steps of each [migrator](glossary.md#migrator). It offers before the [confirmation](#confirming-a-new-run) and before any step, and [`looprail migrate`](../../docs/reference/cli/migrate.md) makes the same update with no run.
 
 A file of the current major that does not load gets the same offer when moving it to the current spec makes it load, such as a 1.0.0 file whose decision model names `jev`, which 1.1.0 renamed `typesafe`. `looprail migrate` moves any file of an older spec, of either major.
 
@@ -41,14 +41,14 @@ A file of the current major that does not load gets the same offer when moving i
 - Its choices are **update the files and start the run** (`u`), **show the diff** (`d`) and **cancel** (`c`). Cancel writes nothing and ends the run, exit 130.
 - With a [fix](glossary.md#fix) left by hand, the first choice is **update what is automatic and stop**: it writes the automatic steps, and the run does not start, exit 2. Each place left by hand is named with its file, line, field and the guide's step; change each, then run the looprail again.
 - Each file is written whole or not at all. Undo a file git tracks with git, such as `git restore <file>`. Any other first gets a copy beside it, `<file>.<version>.bak`, which stderr names.
-- In [`looprail migrate --json`](../reference/cli/migrate.md), a file's `run_by` holds the `file` and `step` that run it, and each of its `changes` and `by_hand` holds `fix`, `key`, `line` and `note`.
+- In [`looprail migrate --json`](../../docs/reference/cli/migrate.md), a file's `run_by` holds the `file` and `step` that run it, and each of its `changes` and `by_hand` holds `fix`, `key`, `line` and `note`.
 
 | How the run starts | The offer |
 | ------------------ | --------- |
 | `--web`, `--tui`, with stdin a terminal | In the front end: a modal on the page, the box of the terminal UI. |
 | No mode flag, at a terminal | As text, before the mode prompt. With `CI` set, the text offer is skipped, as the mode prompt is, and the run goes on to the terminal UI, which offers in its box as `--tui` does. `--web`, `--tui` and `--std --offer-migrate` ask for the offer, so `CI` does not stop it. |
-| `--std` with [`--offer-migrate`](../reference/cli/run.md#flags) | As a [`migrate` event](../reference/protocol/events/migrate.md), before any step and any `inputs` event, for the program driving the run to show a person. The run waits for the [`migrate` reply](../reference/protocol/replies/migrate.md). |
-| [`--migrate`](../reference/cli/run.md#flags) | Never asked: the files are updated in any mode, and the run starts. With a step left by hand nothing is written, exit 2, and `--web` opens no page. |
+| `--std` with [`--offer-migrate`](../../docs/reference/cli/run.md#flags) | As a [`migrate` event](../../docs/reference/protocol/events/migrate.md), before any step and any `inputs` event, for the program driving the run to show a person. The run waits for the [`migrate` reply](../../docs/reference/protocol/replies/migrate.md). |
+| [`--migrate`](../../docs/reference/cli/run.md#flags) | Never asked: the files are updated in any mode, and the run starts. With a step left by hand nothing is written, exit 2, and `--web` opens no page. |
 | `--std` without `--offer-migrate`, `--detach`, `--yes`, [`--unattended`](run-control.md#running-unattended), no terminal, a run of an MCP server | Never, and nothing is written: the run fails, exit 2, naming the files, their counts and `looprail migrate --write <file>`. A looprail on stdin is never rewritten either. |
 | `--continue`, `runs resume` | Never: a run does not continue across a major, so the error names `looprail run --fresh`. |
 
@@ -74,7 +74,7 @@ A new run in the terminal UI or on the page, unless it is [unattended](run-contr
 - It is the same on the page and in the terminal UI. It asks for a required input that nothing gave, so a run it shows never asks for its inputs after.
 - A run with no confirmation that still needs a [static input](glossary.md#static-input), missing or not valid, asks for its inputs. On the page that is the same modal with only its Inputs section, titled "The run needs its inputs", and the page has no other inputs form. In the terminal UI it is the inputs form.
 - Cancel, beside Start in both, ends the run before any step, with exit 130 and the end `cancelled`, as an inputs reply with `"cancel": true` does on `--std`. MCP's `provide_looprail_input` has no cancel, since `cancel_looprail` already ends a run that waits for its inputs.
-- **Inputs.** The confirmation and the inputs request pick each field's control from the input's [schema](../LRPS/types.md), and show its `description` as one line under it. A menu serves an `enum` or a `boolean`, a text area a `string`, JSON an `array` or an `object`, and a line anything else, with the keyboard a number takes on the page.
+- **Inputs.** The confirmation and the inputs request pick each field's control from the input's [schema](../../docs/LRPS/types.md), and show its `description` as one line under it. A menu serves an `enum` or a `boolean`, a text area a `string`, JSON an `array` or an `object`, and a line anything else, with the keyboard a number takes on the page.
 - In the terminal UI a string is a text area. On the page it is a line unless its value already has a line break, and only an array or an object is always a text area. A boolean written as text is `true` or `false`.
 - A value that does not fit its schema is refused beside its field. The page itself refuses only an empty text of a required input, which holds Start. The server checks the rest of the text as the terminal's confirmation checks it, and answers beside the field before the run starts.
 - **Models.** An agent with more than one `llm` row has a menu with exactly two choices. **Failover** uses its models in the order the file gives. **Pin model** shows a menu of that agent's configured models, by name, and uses only the one you pick, with no failover, as `--set @<agent> llm=<index>` does.
@@ -89,7 +89,7 @@ A new run in the terminal UI or on the page, unless it is [unattended](run-contr
 - For a looprail read from stdin, the command names it `path/to/looprail.toml`: put the file's path there. The note that Copy gives is not kept: it is gone once the modal closes and opens again.
 - In the terminal UI, the summary lists the three sections, Start the run and Cancel, with the keys on Start. ↑ and ↓ move, Enter on a section opens its editor, `i`, `m` and `l` open Inputs, Models and Limits, and Esc goes back.
 - In an editor, Enter and ↓ go to the next field, ←/→ pick, Ctrl-R resets the field, and Reset and Done are at its foot. It fits 80 columns by 24 lines and marks every edit and error in words, so it reads with `NO_COLOR` set.
-- `--yes` skips the confirmation: `run --web --yes` and `run --tui --yes` start at once, as before, for a script. It never answers the offer to [update an older file](#updating-an-older-file): on a looprail that gets the offer the run starts nothing and fails, exit 2, naming `looprail migrate --write`. [`--migrate`](../reference/cli/run.md#flags) updates the files unasked.
+- `--yes` skips the confirmation: `run --web --yes` and `run --tui --yes` start at once, as before, for a script. It never answers the offer to [update an older file](#updating-an-older-file): on a looprail that gets the offer the run starts nothing and fails, exit 2, naming `looprail migrate --write`. [`--migrate`](../../docs/reference/cli/run.md#flags) updates the files unasked.
 - None shows for a run that continues from a checkpoint (`--continue`, `runs resume`), `--std`, `--detach`, an unattended run ([`--unattended`](run-control.md#running-unattended), which needs no `--yes`) or the runs of an MCP server. `--std` sends no `confirm` event, and a program that wants one never sees it.
 - A run started from [`looprail list`](list.md) at a terminal shows none either: the list's run form is its confirmation, with the inputs checked the same way and the models and limits among its overrides, and it passes `--yes`.
 
@@ -97,7 +97,7 @@ A new run in the terminal UI or on the page, unless it is [unattended](run-contr
 
 `run --tui` starts the runner and attaches the terminal UI to it, and so does `run` with no mode flag where it asks for none, as [Ways to run one](#ways-to-run-one) says. It needs a terminal on stdin and stdout, and a looprail file, and exits 2 otherwise. `looprail runs status <run-id>` at a terminal opens the same UI on a run that exists, such as one `run --std`, `run --detach` or `looprail mcp` started.
 
-The checks that come before the run stay in `run` itself, as with `--std`: the pick of a looprail when a name matches two, the [telemetry](../reference/telemetry.md) notice, the [update notice](looprail-install.md#knowing-a-newer-release-is-out), the [install notice](looprail-install.md#keeping-the-install-current), and the refusal away from a terminal. The header shows "update available" beside the version when a newer release is out.
+The checks that come before the run stay in `run` itself, as with `--std`: the pick of a looprail when a name matches two, the [telemetry](../../docs/reference/telemetry.md) notice, the [update notice](install.md#keep-it-current), the [install notice](install.md#keep-it-current), and the refusal away from a terminal. The header shows "update available" beside the version when a newer release is out.
 
 - What the run waits for opens in a box above the footer, and takes the keys by itself. Its border is bright while it has the keys. The tab line counts what waits, as `● 2 need you`, and Ctrl-N shows the next.
 - The box holds the offer to [update an older file](#updating-an-older-file), then the [confirmation](#confirming-a-new-run) of a new run. It also holds the form of each [static input](glossary.md#static-input) that is missing or wrong, a step's question, a failed step's question, and whether to continue from a [checkpoint](glossary.md#checkpoint).
@@ -143,12 +143,12 @@ The run goes in a [runner](glossary.md#runner), as with `--std`, and `run --web`
 - Start, Cancel and Copy as command line sit in the modal's foot, always in view. Start has the keys when the modal opens, and Enter in a line, or Ctrl or Cmd with Enter in a box, presses Start.
 - Esc or the close button closes the modal without answering, leaving the run waiting. The request's row in Questions opens it again as it was left, with what was typed and the errors kept.
 - While an answer is on its way, the modal is busy and the row says `Sending…`. Once the run takes the answer, the modal moves on to the next open request, in arrival order, and the page's toast says what was sent. It closes, with focus back to what had it, only when none waits.
-- It opens the page as [`render`](../reference/cli/render.md) does. If nothing opens it, it says so and keeps serving.
+- It opens the page as [`render`](../../docs/reference/cli/render.md) does. If nothing opens it, it says so and keeps serving.
 - While the run goes, and for a looprail with no outputs, the page shows nothing of the run's outputs, those its `[outputs]` declare and its steps set. Once the run is over, the run bar gets an `Outputs (n)` button beside the words that say the run is over. It stays for as long as the page is open, also once looprail stopped serving the page.
 - The button opens the Outputs modal: a row per output with its name, a Copy button and its value whole. An output whose name is a secret's, and any value that is not a string, shows as a [JSON value](looprail-page.md#json-values). Any other string that is mostly text agent steps gave, in any try or item, renders as Markdown, such as an output a template makes of several replies, and the rest, such as a log, shows as it is.
 - Copy all copies every output as one JSON object keyed by name. Copy and Copy all copy each secret, whole or nested, as the mask until you reveal it. Focus lands on Close, and goes back to the button from there.
 - When the page sees the run end with outputs, the modal opens by itself, at most once per page: at once when no modal or dialog is open, and otherwise once the page is free and its turn comes. A page opened on a run that was already over shows the button only.
-- A run that did not pass, being failed, cancelled or interrupted, shows the outputs of its passed steps. The terminal that ran `run --web` prints the same table to stderr when the run ends, so they outlive the page. With `--std`, the [`done` event](../reference/protocol/events/done.md) carries them in `outputs`.
+- A run that did not pass, being failed, cancelled or interrupted, shows the outputs of its passed steps. The terminal that ran `run --web` prints the same table to stderr when the run ends, so they outlive the page. With `--std`, the [`done` event](../../docs/reference/protocol/events/done.md) carries them in `outputs`.
 - The address holds a random token, and the server refuses a post from another site. So only a page on this machine that knows the address can answer.
 - What an agent or the operator writes shows as Markdown, with tables, lists, line breaks and code: a question, a step's output and messages, a failure's last reply and explanation, and the operator's diagnosis, notes and turns. Raw HTML shows as text and an image as its alt text. A link opens in a new tab, and only to the web, a section or a relative path. A bare address is a link only with its scheme, so a file name such as `README.md` stays text.
 - A brief shows the values the run has for its `{{ }}` references, and marks the rest. JSON, ids, paths and logs show as they are.
@@ -193,7 +193,7 @@ The page's icon in the browser tab shows how the run is doing, so a tab in the b
 | Trail | A panel beside the Line with the run's log records grouped by step run, each group under a header, nested as the Line nests. Drag its edge to resize it on a desktop; on a phone it is a bottom sheet. |
 | State | A view beside Line and Setup, for a looprail that declares [run state](glossary.md#run-state) or runs one that does, with state chips on the Line and a State part in a step's In and out. [The State view](state-view.md) describes them. |
 | Setup | The named agents and [limits](glossary.md#limits) the run's design gives, with each limit's [slots](glossary.md#slot) in use and waiting, as [Setup, live](looprail-page.md#setup-live) says. |
-| Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each step's state. A shell step's whole `output.log` is a button away, while it runs and once it passed or failed. |
+| Step detail | A step's output from its log records, outputs, tokens, files and attempts, beside the step list, which shows each [step's state](glossary.md#step-state). A shell step's whole `output.log` is a button away, while it runs and once it passed or failed. |
 | Failure bar | A row for each open failure, which opens the failure modal, as [Answering a failure](run-control.md#answering-a-failure) says. |
 | Failure modal | Opened by a row of the failure bar: the whole error, tabs for the output, the session error, the agent's last reply and the explanation, the log path, the operator's column and a decision bar. See [Answering a failure](run-control.md#answering-a-failure). |
 | Request modal | Opened by a request row's Open or Show, and by itself once per page when its turn comes and nothing else is open. It shows every request but a failure, read-only as "Answer it where the run was started" when the request is answered elsewhere. |
@@ -228,7 +228,7 @@ The step detail:
 
 - Each line of a shell step's output shows after the command whose `$ <command>` line comes before it in `output.log`, and before the next command. So every page shows the same order, however late it read the file.
 - Of what a step reads and writes, the page shows only the [run state](glossary.md#run-state) entries it references or was seen to change, in its state chips and its State part.
-- The page does not show what else the design does not say, such as the inputs and outputs a step reads and writes or its scripts. [`render`](../reference/cli/render.md) draws those from the file.
+- The page does not show what else the design does not say, such as the inputs and outputs a step reads and writes or its scripts. [`render`](../../docs/reference/cli/render.md) draws those from the file.
 
 The Ask Operator view shows, top to bottom:
 
@@ -242,18 +242,18 @@ The Ask Operator view shows, top to bottom:
 How the controls differ from Ctrl-C:
 
 - [Pause](glossary.md#pause) lets the running steps finish and starts no new step, `for_each` item, retry or nested step. The run stays in its process, its agent sessions live, and Resume goes on from there. Questions can still be answered.
-- Kill ends the run at once: shell and MCP steps get SIGKILL, never the SIGTERM a step's [`timeout`](../LRPS/failure.md#timeouts-and-retries) sends first, and an agent's [harness](glossary.md#harness) is killed with no grace for `session/cancel`.
-- After a kill, looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](../reference/cli/run.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
+- Kill ends the run at once: shell and MCP steps get SIGKILL, never the SIGTERM a step's [`timeout`](../../docs/LRPS/failure.md#timeouts-and-retries) sends first, and an agent's [harness](glossary.md#harness) is killed with no grace for `session/cancel`.
+- After a kill, looprail prints `looprail: a person killed the run` on stderr and exits with the run's exit code, as [`run`](../../docs/reference/cli/run.md#exit-codes) gives it, with no code of its own for a kill. The run keeps its checkpoint, as Ctrl-C does, and the page shows the command that continues it.
 - Ctrl-C is the graceful stop: it cancels the steps, and gives a harness five seconds to end its turn.
 - A SIGKILL of looprail itself, from the OOM killer or another process, also ends its steps. Each shell command, MCP server and harness runs in a process group led by a small `sh` guard, which kills the whole group once looprail is gone.
-- The kill reaches the process group only. A descendant that leaves the group with `setsid` or `setpgid`, such as a tool that daemonizes, is not killed, by a stop, a [timeout](../LRPS/failure.md#timeouts-and-retries) or the guard.
-- A step that runs past its [`timeout`](../LRPS/failure.md#timeouts-and-retries) is stopped by its process group. looprail sends SIGTERM to the group, waits up to 5 seconds for the command to exit, then sends SIGKILL to what of the group is still running.
+- The kill reaches the process group only. A descendant that leaves the group with `setsid` or `setpgid`, such as a tool that daemonizes, is not killed, by a stop, a [timeout](../../docs/LRPS/failure.md#timeouts-and-retries) or the guard.
+- A step that runs past its [`timeout`](../../docs/LRPS/failure.md#timeouts-and-retries) is stopped by its process group. looprail sends SIGTERM to the group, waits up to 5 seconds for the command to exit, then sends SIGKILL to what of the group is still running.
 - The group's guard ignores the SIGTERM. The step's log records the attempt as `timed out after <duration>`, and whether SIGKILL was needed.
 - The controls also work from `runs status --web` (see [watching a run](run-folder.md#watching-a-run)), for any run a runner runs.
 
 The operator on the page once the run ended:
 
-- Once the run ended, its runner is gone: an ask or a Self-reflect opens the operator on the run folder in the page's process, as [`looprail runs ask`](../reference/cli/runs-ask.md) and `looprail runs reflect` do.
+- Once the run ended, its runner is gone: an ask or a Self-reflect opens the operator on the run folder in the page's process, as [`looprail runs ask`](../../docs/reference/cli/runs-ask.md) and `looprail runs reflect` do.
 - Once a run with an operator ended, the server stays up while a page of it is open, whose events stay open after the end, and while an ask or a Self-reflect runs. With no page open, it waits two minutes for one to connect or reconnect, then exits. looprail says so on stderr, and Ctrl-C ends it at once.
 - Once looprail stopped serving it, as when the process exited or was killed, the page says so in the run bar. It greys out Self-reflect, the ask box and the title, with a tooltip and a note to run `looprail runs reflect <run folder>` (or `looprail runs ask`) instead, and does not reconnect.
 - `runs status --web` offers the same ask, Self-reflect and Stop, and on a run that ended stays up the same way once its page connects. For a run folder an older looprail wrote, with no `events.jsonl`, it shows the notes, the operator's state, its responses and its turns read-only, and does not stay up.
@@ -278,21 +278,21 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - Leaving `runs status`, with `q` or Ctrl-C, `runs status --watch` or `runs status --web` never ends the run: it stops following it, and says the run goes on.
 - A run goes on after its terminal only when you keep it, or started it with `run --detach`. Any other way of leaving the terminal that started it ends the run.
 
-`run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](../reference/cli/runs.md) lists it.
+`run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](../../docs/reference/cli/runs.md) lists it.
 
 - It takes every other flag of `run` but the other mode flags, and shows nothing but the run id.
 - `looprail runs status <run-id>` attaches to it, and [`looprail runs answer`](run-control.md#answering-from-another-terminal) answers its questions. They include the operator's [question of its queued turns](operator.md#when-the-run-ends-with-turns-queued), which closes after 30 seconds with no answer.
 - Nothing can answer the run, so `--detach` ends it before any step, with exit 2, where it would ask. Inputs it was not given: pass them as the argument after the looprail. A [checkpoint](glossary.md#checkpoint) with neither `--continue` nor `--fresh`: add `--fresh` to start over, or `--continue` to pick up from it. A checkpoint `--continue` [no longer matches](run-folder.md#checkpoints): add `--fresh`, or `--force` to continue anyway.
 - A file that does not load is exit 2, with the errors on stderr.
-- No field is deprecated in spec 1.2.0, as [`validate`](../reference/cli/validate.md) says.
+- No field is deprecated in spec 1.2.0, as [`validate`](../../docs/reference/cli/validate.md) says.
 
 ## From an agent
 
-`looprail mcp` is the MCP server, and [Installing looprail](looprail-install.md#let-an-agent-run-looprails) registers it with a harness. Each run it starts is a runner the server attaches to as any front end does, so you can attach another, such as `looprail runs status <run-id>` or `runs status --web`, while it goes.
+`looprail mcp` is the MCP server, and [Installing looprail](install.md#let-an-agent-run-looprails) registers it with a harness. Each run it starts is a runner the server attaches to as any front end does, so you can attach another, such as `looprail runs status <run-id>` or `runs status --web`, while it goes.
 
 - How an agent finds, starts, watches, answers and resumes runs is the MCP guide, which the tool `get_looprail_guide` returns.
-- Every tool, with its arguments and its answer, is in the [MCP reference](../reference/mcp/README.md).
-- When a newer looprail release is out, the `update` field of the first `start_looprail` or `get_looprail_status` answer that knows of it says so, as [Knowing a newer release is out](looprail-install.md#knowing-a-newer-release-is-out) says. The first answer after the session's install check finishes carries the install notice, that the install is outdated or, with auto-update on, that it was updated or the update failed, as [Keeping the install current](looprail-install.md#keeping-the-install-current) says. Each line shows once a session, and no answer waits for the check.
+- Every tool, with its arguments and its answer, is in the [MCP reference](../../docs/reference/mcp/README.md).
+- When a newer looprail release is out, the `update` field of the first `start_looprail` or `get_looprail_status` answer that knows of it says so, as [Knowing a newer release is out](install.md#keep-it-current) says. The first answer after the session's install check finishes carries the install notice, that the install is outdated or, with auto-update on, that it was updated or the update failed, as [Keeping the install current](install.md#keep-it-current) says. Each line shows once a session, and no answer waits for the check.
 
 ## Desktop notifications
 

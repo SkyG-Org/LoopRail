@@ -14,7 +14,7 @@ The switches are checked in this order, and the first that holds turns telemetry
 | `LOOPRAIL_TELEMETRY` | It is `off`, `0` or `false`, in any case. | `LOOPRAIL_TELEMETRY` |
 | `DO_NOT_TRACK` | It is `1` or `true`, the [consoledonottrack.com](https://consoledonottrack.com) convention. | `DO_NOT_TRACK` |
 | No home | There is no home folder to keep the [files](#its-files) in. | `home` |
-| `telemetry.enabled = false` | Your [config file](../guide/configuration.md), `~/.looprail/config.toml`, says so, as `looprail telemetry off` writes it, or the file cannot be used. An older `config.json` holding `off` not yet moved into it counts too. | `config` |
+| `telemetry.enabled = false` | Your [config file](../../site/mds/configuration.md), `~/.looprail/config.toml`, says so, as `looprail telemetry off` writes it, or the file cannot be used. An older `config.json` holding `off` not yet moved into it counts too. | `config` |
 | The collector | The collector answered `{"disable":true}` to this version. | `disabled_version` |
 | A test binary | The process is a Go test binary and `LOOPRAIL_TELEMETRY_URL` is unset. | `test_binary` |
 

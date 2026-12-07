@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"github.com/BurntSushi/toml"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/docgen/guidedoc"
 )
 
 // manifestFile lists the files the generator writes, from looprail/.
@@ -67,11 +65,11 @@ func TestTheManifestListsWhatTheGeneratorWrites(t *testing.T) {
 	if _, err := toml.DecodeFile(manifestFile, &m); err != nil {
 		t.Fatal(err)
 	}
-	files, _, err := generate()
+	files, err := generate()
 	if err != nil {
 		t.Fatal(err)
 	}
-	written := []string{filepath.ToSlash(filepath.Join("looprail", guidedoc.PageFile))}
+	var written []string
 	for path := range files {
 		written = append(written, filepath.ToSlash(filepath.Join("looprail", path)))
 	}
@@ -89,29 +87,27 @@ func TestTheManifestListsWhatTheGeneratorWrites(t *testing.T) {
 	}
 }
 
-func TestTheCommandLineTakesOnlyPagesAndHelp(t *testing.T) {
+func TestTheCommandLineTakesOnlyHelp(t *testing.T) {
 	for _, c := range []struct {
-		args  []string
-		pages bool
-		err   string
+		args []string
+		err  string
 	}{
 		{args: nil},
-		{args: []string{"--pages"}, pages: true},
 		{args: []string{"--help"}, err: flag.ErrHelp.Error()},
 		{args: []string{"-h"}, err: flag.ErrHelp.Error()},
-		{args: []string{"--nope"}, err: "flag provided but not defined: -nope"},
-		{args: []string{"spec"}, err: `"spec" is not a flag`},
+		{args: []string{"--pages"}, err: "flag provided but not defined: -pages"},
+		{args: []string{"spec"}, err: `unexpected argument "spec"`},
 	} {
-		pages, err := parseArgs(c.args)
+		err := parseArgs(c.args)
 		got := ""
 		if err != nil {
 			got = err.Error()
 		}
-		if pages != c.pages || !strings.Contains(got, c.err) || (c.err == "") != (err == nil) {
-			t.Errorf("parseArgs(%q) = %v, %q; want %v and an error holding %q", c.args, pages, got, c.pages, c.err)
+		if !strings.Contains(got, c.err) || (c.err == "") != (err == nil) {
+			t.Errorf("parseArgs(%q) = %q; want an error holding %q", c.args, got, c.err)
 		}
 	}
-	for _, want := range []string{"looprail-gen writes", "Usage:\n  looprail-gen [--pages]", "--pages     write only docs/looprail.html"} {
+	for _, want := range []string{"looprail-gen writes", "Usage:\n  looprail-gen\n"} {
 		if !strings.Contains(usage, want) {
 			t.Errorf("the help lacks %q", want)
 		}

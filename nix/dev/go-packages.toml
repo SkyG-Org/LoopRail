@@ -9,17 +9,19 @@ generator = "./cmd/looprail-gen"
 # looprail-dev gen site runs this package, which builds site/ into site/out/.
 site_generator = "./sitegen"
 
-# Inputs of the HTML guide, relative to the checkout. A directory includes its descendants.
-page_sources = [
-  "README.md",
-  "docs/guide",
+# What looprail-dev gen site --watch watches: the inputs of the site,
+# relative to the checkout. A directory includes its descendants. site/out/,
+# which the build writes, is left out.
+site_sources = [
+  "site/mds",
+  "site/templates",
+  "site/static",
   "docs/examples",
-  "looprail/internal/cli",
   "assets/diagrams",
-  "assets/looprails.svg",
   "looprail/go.mod",
   "looprail/go.sum",
-  "looprail/cmd/looprail-gen",
+  "looprail/sitegen",
+  "looprail/internal/cli",
   "looprail/internal/docgen",
   "looprail/internal/spec",
   "looprail/internal/agent/harness/recipes.go",
@@ -30,8 +32,6 @@ page_sources = [
   "looprail/internal/front/events",
   "looprail/internal/front/mcpserver",
   "looprail/internal/telemetry",
-  "looprail/internal/front/render/favicon.go",
-  "looprail/internal/front/render/assets/favicon.svg",
   "looprail/lrinfo",
   "looprail/lrp",
 ]
@@ -61,7 +61,7 @@ generated = [
     run = "^(TestSpecMatchesTheCommittedFiles|TestNoTrackedFileHoldsTheRetiredName|TestNoTrackedFileNamesARenamedCommandByItsOldName|TestSourceDrawsOnTheOutputPackage)$",
     packages = ["./internal/cli"]
   },
-  { packages = ["./internal/docgen/guidedoc"] },
+  { packages = ["./sitegen/guide"] },
 ]
 format = [
   {
@@ -136,31 +136,21 @@ web = [
 "looprail/internal/front/web2/testdata/" = [
   "looprail/internal/run/operator/optools"
 ]
-"docs/guide/" = [
-  "looprail/internal/docgen/guidedoc",
+"site/mds/agent-setup.md" = ["looprail/internal/cli"]
+"site/mds/nix-shell.md" = ["looprail/internal/cli"]
+"docs/" = ["looprail/sitegen/guide"]
+"docs/examples/" = [
+  "looprail/internal/docgen/specdoc",
   "looprail/internal/front/render",
   "looprail/sitegen",
   "looprail/sitegen/guide",
   "looprail/sitegen/sitetest"
 ]
-"docs/guide/agent-setup.md" = ["looprail/internal/cli"]
-"docs/guide/nix-shell.md" = ["looprail/internal/cli"]
-"docs/examples/" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/docgen/specdoc",
-  "looprail/internal/front/render"
-]
+".agents/skills/" = ["looprail/sitegen/guide"]
 "looprail/looprail-std.schema.json" = ["looprail/internal/cli"]
-"README.md" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
-"assets/looprails.svg" = [
-  "looprail/internal/docgen/guidedoc",
-  "looprail/internal/front/render"
-]
+"README.md" = ["looprail/internal/front/render", "looprail/sitegen/guide"]
+"assets/looprails.svg" = ["looprail/internal/front/render"]
 "assets/diagrams/" = [
-  "looprail/internal/docgen/guidedoc",
   "looprail/internal/front/render",
   "looprail/sitegen",
   "looprail/sitegen/guide",
@@ -169,6 +159,7 @@ web = [
 "site/" = [
   "looprail/internal/front/render",
   "looprail/sitegen",
+  "looprail/sitegen/guide",
   "looprail/sitegen/sitetest"
 ]
 "assets/favicon.svg" = ["looprail/internal/front/render"]

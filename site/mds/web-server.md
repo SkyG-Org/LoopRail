@@ -33,14 +33,14 @@ The simple page posts to `reply` as the `--web` page does, and its server is the
 - Once an answer to a question is sent, an upload to it is status 409, `the answer is already being sent`, so no file misses that answer. The question takes uploads again only when the run refuses the answer, even if the page that sent it left first. A refused upload leaves no file in the run folder.
 - A reloaded page gets the whole state, then live changes. That holds the run's design, its last 10 log records, and each new one comes as a `record` event. The page follows a search by the records it hears.
 - Every record the server sends, in the state, a `record` event or a search page, is the log record's keys plus `id`, a string. One record has the same `id` on every route, and no two records of a run share one, those of nested run folders included. The log files hold no `id`.
-- A record of a looprail step's run also has `loop_path`, its step with the loop of each looprail step above it, as the [step event](../reference/protocol/events/step.md)'s `loop_path`. A record of a loop before the latest one has that loop path as its `step`, which names the step of that loop on the page.
+- A record of a looprail step's run also has `loop_path`, its step with the loop of each looprail step above it, as the [step event](../../docs/reference/protocol/events/step.md)'s `loop_path`. A record of a loop before the latest one has that loop path as its `step`, which names the step of that loop on the page.
 - For a looprail that declares [run state](glossary.md#run-state), or runs one that does, the page also gets `states`. That is the state of each run that has one: the run's own, and that of each run of a looprail step and of its items. Every other run sends none.
 - Each state starts or changes as a `state` event, and holds:
 
 | Field | Holds |
 | --- | --- |
 | `key` | The run's key. A looprail step that runs again starts a new run, with a new key, from the defaults. |
-| `loop_path` | The `loop_path` of the run's [`state` events](../reference/protocol/events/state.md). |
+| `loop_path` | The `loop_path` of the run's [`state` events](../../docs/reference/protocol/events/state.md). |
 | `prefix` | The prefix the run's steps show under. |
 | `values` | The whole state now. |
 | `changes` | How many changes it had since the run started. |

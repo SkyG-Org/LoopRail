@@ -1,6 +1,6 @@
 # The looprail page
 
-This page covers the page [`looprail render`](../reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `runs status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser and the theme. The rest of the live page is in [In a browser](running.md#in-a-browser).
+This page covers the page [`looprail render`](../../docs/reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `runs status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser and the theme. The rest of the live page is in [In a browser](running.md#in-a-browser).
 
 ## The views
 
@@ -19,14 +19,14 @@ The Line view shows how the steps run. The Setup view shows their configuration.
   - Named agents: the [`lifetime`](glossary.md#lifetime), each `llm` row in order with its provider, model, command, `config` and the harness it starts, the [limit](glossary.md#limits) key the agent counts against, and what `--set @<name>` pins.
   - Decision models: the `llm` rows, and the limit key `decision-model.<provider>` of each row's provider.
   - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
-- **State.** A looprail that declares [run state](glossary.md#run-state), or runs one that does, shows it as the live pages do, from the same part of the [`design`](../reference/protocol/events/design.md) event: state chips on the Line's stops, Its state on a looprail stop, and a State link beside Setup, `#<looprail>~state`. [The State view](state-view.md) says what each shows. A file with no `[state]` draws none of it.
+- **State.** A looprail that declares [run state](glossary.md#run-state), or runs one that does, shows it as the live pages do, from the same part of the [`design`](../../docs/reference/protocol/events/design.md) event: state chips on the Line's stops, Its state on a looprail stop, and a State link beside Setup, `#<looprail>~state`. [The State view](state-view.md) says what each shows. A file with no `[state]` draws none of it.
 - **Step details.** A stop's link to every detail opens the step's card (`#<step>`) beside a searchable list of the steps. `j` and `k` move between steps, and `Esc` or Back returns to the Line.
 - **Chooser.** On a folder's page, the page is named after the folder, and the looprail's name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.
 - **Theme.** The sun or moon button switches between light and dark. The page starts from the device's theme and remembers the choice in the browser's `localStorage`, as `looprail-theme`.
 
 ## The live pages
 
-`run --web` and `runs status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../reference/protocol/events/design.md) event, not the file, so a file changed or deleted since the run started changes nothing.
+`run --web` and `runs status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../../docs/reference/protocol/events/design.md) event, not the file, so a file changed or deleted since the run started changes nothing.
 
 - The design holds each step's kind, needs, `on_fail`, `for_each`, brief and named agents, the [run state](glossary.md#run-state) entries a step references and the outputs it takes, each looprail's `[state]` and the outputs it hands back from it, the named agents and the limits.
 - So the live pages show which state entries a step reads and writes, and nothing else of it: the inputs and outputs a step reads and writes, its scripts, decision models and a looprail's inputs show on `render`'s page only.

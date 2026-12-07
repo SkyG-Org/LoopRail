@@ -1,6 +1,6 @@
 # Notifications
 
-This page covers the notifications a run sends when it needs a person, fails or ends: to the desktop, and to a command of your own. It says what is on by default, what each one shows, how to turn them off or pick the events, and where nothing is sent. The command that sets them is [`looprail notify`](#setting-them-with-looprail-notify), and `run`'s flags are on [its page](../reference/cli/run.md#flags).
+This page covers the notifications a run sends when it needs a person, fails or ends: to the desktop, and to a command of your own. It says what is on by default, what each one shows, how to turn them off or pick the events, and where nothing is sent. The command that sets them is [`looprail notify`](#setting-them-with-looprail-notify), and `run`'s flags are on [its page](../../docs/reference/cli/run.md#flags).
 
 ## What notifies
 
