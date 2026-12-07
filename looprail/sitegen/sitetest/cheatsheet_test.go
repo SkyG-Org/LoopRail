@@ -74,8 +74,13 @@ func TestTheCheatsheetHasNoTokeniserVersionOrOutsideSource(t *testing.T) {
 			t.Errorf("the page holds a tokeniser: %s", tokeniser)
 		}
 	}
-	if strings.Contains(page, "2026.12.7") {
-		t.Error("the page shows the version")
+	// The shared header shows the version; the sheet itself does not.
+	sheet := regexp.MustCompile(`(?s)<main class="sheet" id="sheet">.*?</main>`).FindString(page)
+	if sheet == "" {
+		t.Error("the page has no sheet")
+	}
+	if strings.Contains(sheet, "2026.12.7") {
+		t.Error("the sheet shows the version")
 	}
 	for _, m := range regexp.MustCompile(`\bsrc\s*=\s*"([^"]*)"`).FindAllStringSubmatch(page, -1) {
 		if strings.Contains(m[1], "://") || strings.HasPrefix(m[1], "//") {
