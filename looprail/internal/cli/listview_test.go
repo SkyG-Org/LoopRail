@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
 
@@ -86,7 +87,7 @@ func listProject(t *testing.T) listFixture {
 
 func newTestListView(t *testing.T, f listFixture) listView {
 	t.Helper()
-	v := newListView(f.project, f.home, false, false, func() ([]listEntry, []catalog.Clash, error) {
+	v := newListView(f.project, f.home, false, &ui.Out{}, func() ([]listEntry, []catalog.Clash, error) {
 		return loadLooprails(f.project, f.home, false)
 	})
 	v.width = 140

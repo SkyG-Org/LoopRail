@@ -5,19 +5,19 @@
 Print a shell completion script for looprail.
 
 ```
-looprail completion <bash|zsh|fish>
+looprail completion <bash|zsh|fish|nushell>
 ```
 
 ## Details
 
-- Prints the script that completes looprail's commands, the config actions, the setting keys after config get, set, unset and edit, and true or false after config set of a boolean.
-- The script asks looprail for the keys each time, so a new setting completes with no new script. Source it, as source \<(looprail completion bash), or install it where your shell reads completions.
+- Prints the script that completes looprail's commands, flags and values for bash, zsh, fish or nushell (nu): looprails by name, run ids newest first, settings, spec pages and notify events.
+- The script asks looprail at each Tab, so a new command, flag or setting needs no new script. Source it, as source \<(looprail completion bash), or install it where your shell reads completions.
 
 ## Arguments
 
 | Argument | Required | What |
 | --- | --- | --- |
-| `shell` | yes | The shell whose completion script to print. One of `bash`, `zsh` or `fish`. |
+| `shell` | yes | The shell whose completion script to print: bash, zsh, fish, or nushell, also named nu. One of `bash`, `zsh`, `fish` or `nushell`. |
 
 ## Flags
 
@@ -28,7 +28,7 @@ It takes no flags.
 | Exit | Meaning |
 | --- | --- |
 | 0 | Printed the script. |
-| 2 | The shell was missing or is not one of bash, zsh and fish. |
+| 2 | The shell was missing or is not one of bash, zsh, fish and nushell. |
 
 ## Example
 

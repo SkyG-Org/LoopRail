@@ -100,7 +100,7 @@ func flagRuleBases(t *testing.T) map[string]flagRuleBase {
 				}
 				return "", ""
 			},
-			messages: map[string]string{"*": "looprail: " + errModeConflict.Error(), "addr": "looprail: --addr goes with --web", "stop-with-parent": "looprail: --stop-with-parent goes with --std"},
+			messages: map[string]string{"*": "looprail: " + errModeConflict.Error(), "addr": "looprail: --addr goes with --web", "stop-with-parent": "looprail: --stop-with-parent goes with --std", "json": "looprail: --json goes with --detach"},
 		},
 		"runs status": {
 			values: map[string]string{"addr": "127.0.0.1:0"},

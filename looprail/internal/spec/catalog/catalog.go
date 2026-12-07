@@ -190,7 +190,7 @@ func scan(dir, scope, base string) ([]Listed, error) {
 		l := Listed{Scope: scope, File: path}
 		f, errs := LoadAll(path, base)
 		if errs != nil {
-			l.Name, l.Errors = nameOf(path), loadErrors(errs)
+			l.Name, l.Errors = NameOf(path), loadErrors(errs)
 		} else {
 			l.Name, l.Description, l.Inputs, l.Steps, l.decls = f.Name, f.Description, std.Fields(f.Static), steps(f), f.Static
 		}
@@ -249,14 +249,10 @@ type Match struct {
 // or whose name field is. Files that do not load still match, so run can
 // report why.
 func Find(name, dir, home string) ([]Match, error) {
-	places := []Match{{Scope: ScopeProject, File: LooprailsDir(dir)}, {Scope: ScopeGlobal, File: LooprailsDir(home)}}
 	var out []Match
 	seen := map[string]bool{}
-	for i, p := range places {
-		if i == 1 && sameDir(p.File, places[0].File) {
-			break
-		}
-		paths, err := Files(p.File)
+	for _, p := range Places(dir, home) {
+		paths, err := Files(p.Dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -265,7 +261,7 @@ func Find(name, dir, home string) ([]Match, error) {
 		}
 		for _, path := range paths {
 			stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-			if stem != name && nameOf(path) != name || seen[path] {
+			if stem != name && NameOf(path) != name || seen[path] {
 				continue
 			}
 			seen[path] = true
@@ -273,6 +269,24 @@ func Find(name, dir, home string) ([]Match, error) {
 		}
 	}
 	return out, nil
+}
+
+// Place is a folder a bare name is looked up in, and its scope.
+type Place struct {
+	Scope string
+	Dir   string
+}
+
+// Places are the folders Find looks a bare name up in, in order: the
+// looprails folder of the project in dir, then the home's, left out when it
+// is the project's.
+func Places(dir, home string) []Place {
+	project := Place{Scope: ScopeProject, Dir: LooprailsDir(dir)}
+	global := Place{Scope: ScopeGlobal, Dir: LooprailsDir(home)}
+	if sameDir(project.Dir, global.Dir) {
+		return []Place{project}
+	}
+	return []Place{project, global}
 }
 
 func sameDir(a, b string) bool {
@@ -344,9 +358,10 @@ func DescribeInput(in spec.Input) string {
 	return fmt.Sprintf("%s, default %v", d, in.Default)
 }
 
-// nameOf is the name of a looprail file that does not load, from [metadata]
-// or the top level, or its file name when neither can be read.
-func nameOf(path string) string {
+// NameOf is the name of a looprail file read cheaply, without loading or
+// checking it: its [metadata] name, or its file name when that cannot be
+// read.
+func NameOf(path string) string {
 	var f struct {
 		Metadata struct {
 			Name string `toml:"name" json:"name"`
