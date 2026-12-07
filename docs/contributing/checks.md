@@ -84,7 +84,7 @@ Checks change nothing. To fix what they find (review the result yourself):
 - The guide is built in memory, since `docs/looprail.html` is not committed. It splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules.
 - `quickstart_test.go`: each line of the quickstart's `--std` sample decodes as an event with no field its type lacks, and names a step of `tidy.toml` with one of the five statuses. The last is a `done` with exit 0.
 - `opener_test.go`: `README.md`'s opener equals the guide's `lead`.
-- `glossary_test.go`: every `docs/guide/glossary.md` anchor is linked from `README.md` or a page of `docs/`, and every such link names an anchor that exists.
+- `glossary_test.go`: every `docs/guide/glossary.md` anchor is linked from `README.md` or a page of `docs/`, and every such link names an anchor that exists. `TestRelativeLinksLeadToFiles` holds every relative link of `docs/`, `README.md` and `.agents/skills/` to a file that exists, links in code blocks and absolute, other-site and pure-anchor targets excepted.
 - `TestNoTrackedFileHoldsTheRetiredName` fails when a tracked file holds the project's former name, in any case.
 
 ### The web check

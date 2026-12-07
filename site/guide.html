@@ -1358,8 +1358,14 @@ details.fields > summary:focus-visible {
 <li><a href="#command-config-path">config path</a></li>
 <li><a href="#command-config-edit">config edit</a></li>
 <li><a href="#command-completion">completion</a></li>
-<li><a href="#command-telemetry">telemetry</a></li>
-<li><a href="#command-notify">notify</a></li>
+<li><a href="#command-telemetry-off">telemetry off</a></li>
+<li><a href="#command-telemetry-on">telemetry on</a></li>
+<li><a href="#command-telemetry-status">telemetry status</a></li>
+<li><a href="#command-telemetry-show">telemetry show</a></li>
+<li><a href="#command-notify-on">notify on</a></li>
+<li><a href="#command-notify-off">notify off</a></li>
+<li><a href="#command-notify-status">notify status</a></li>
+<li><a href="#command-notify-test">notify test</a></li>
 <li><a href="#command-version">version</a></li>
 <li><a href="#command-help">help</a></li>
 </ol>
@@ -2481,7 +2487,7 @@ looprail install --global   # your home directory</code></pre>
 <li>for Claude Code, also adds a progress hook and a status line (<a href="#install-claude-code">below</a>).</li>
 <li>records an anonymous <code>install</code> event, and prints the telemetry notice on stderr every time, unless <code>--json</code> is set.</li>
 </ul>
-<p>Restart the harness session afterwards. <code>--dir path</code> installs into another project, and <code>--json</code> prints what was written.</p>
+<p>Restart the harness session afterwards. <code>--project path</code> installs into another project, and <code>--json</code> prints what was written.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -2541,10 +2547,14 @@ looprail install --global   # your home directory</code></pre>
 <li><strong>The manifest.</strong> When <code>install</code> cannot write <code>~/.looprail/install/manifest.json</code>, it reports that file failed, as the JSON files then still count as outdated.</li>
 <li><strong>Your edits.</strong> The checksum covers only looprail's part of a config: the command and its arguments, goose's fixed keys, and the hook and status line in <code>settings.json</code>. Your other keys, and goose's <code>enabled</code> and <code>timeout</code>, are yours.</li>
 </ul>
-<p>Every looprail command checks the project it runs in and your home, at most once a day for each, whether the install is current or not. An outdated install gets one line on stderr:</p>
-<pre><code>looprail: the looprail install in /work/app is outdated: 3 files differ from what this looprail writes. Run looprail install to update it, or looprail install --auto-update on to have looprail keep it updated.</code></pre>
+<p>Every looprail command checks the project it runs in and your home, at most once a day for each, whether the install is current or not. An outdated install gets one warning on stderr, <code>looprail: warning: &lt;sentence&gt;</code>, one sentence naming every outdated install, with the update commands as hints under it:</p>
+<pre><code>looprail: warning: the looprail install in /work/app is outdated: 3 files differ from what this looprail writes.
+-&gt; looprail install                   updates it
+-&gt; looprail install --auto-update on  has looprail keep it updated</code></pre>
 <ul>
-<li>The line shows only at a terminal, never with <code>--json</code> or <code>--std</code>, and never changes an exit code. <code>statusline</code>, <code>hook</code>, <code>install</code> and the tool servers never print it.</li>
+<li>One scope keeps the sentence above. Both scopes say <code>the global looprail install in &lt;home&gt; (n files) and the looprail install in &lt;project&gt; (m files) are outdated: they differ from what this looprail writes.</code> Their hints are <code>updates the project install</code>, then <code>updates the global install</code>, then <code>has looprail keep them updated</code>.</li>
+<li>The hints are one command per line, the project's before the global one's, and <code>looprail install --auto-update on</code> has looprail keep it, or them, updated.</li>
+<li>The warning and its hints show only at a terminal, never with <code>--json</code> or <code>--std</code>, and never change an exit code. <code>statusline</code>, <code>hook</code>, <code>install</code> and the tool servers never print them.</li>
 <li><code>doctor</code> shows an <code>install</code> line, which never fails it. Under <code>mcp</code> the check starts with the session and names an outdated install every session, while a current install is checked at most once a day. Its line goes in the <code>update</code> field of the first <code>start_looprail</code> or <code>get_looprail_status</code> answer after it finishes, and no answer waits for it.</li>
 <li><code>looprail install --check [--global] [--json]</code> lists the outdated files and the files to remove, names a config an older build wrote that this one no longer writes, and exits 1 when the install is outdated.</li>
 <li><code>looprail install --auto-update on</code> updates every outdated install at once. From then on a command that would print the line updates the install instead, and says <code>Updated the looprail install in ...</code>. A file it cannot write is reported once a day, under <code>mcp</code> too, and the update is tried again a day later.</li>
@@ -2768,12 +2778,12 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <ul>
 <li>It starts every harness at once, each bounded by the same 2 minutes. The exit code is as before.</li>
 <li>A named agent's line has its <code>llm</code> rows under it, then each step that names an agent gets a line. With no looprail, each harness gets a line, and the decision-model keys fold onto one line of those set and one of those not.</li>
-<li>On a terminal, each line shows a spinner, its phase and a clock, then resolves in place with its time: <code>✓</code> ok, <code>✗</code> failed, <code>○</code> skipped. A summary closes it, with the counts and the time the probes took at once against one after another.</li>
+<li>On a terminal, the live frame shows a title naming the version and a <code>N/M probes · elapsed</code> clock, and redraws the checklist in place, grouped under the headings Agents, Steps, Harnesses, Decision-model keys and Setup. Each line shows a spinner and its phase, then resolves in place: <code>✓</code> ok, <code>✗</code> failed, <code>○</code> skipped. A summary closes it, with the counts and the time the probes took at once against one after another.</li>
 <li>The summary counts each check once. An agent's line and a step's line follow from their rows and are not counted, so a broken row that fails them too counts as 1 failure.</li>
-<li>On a terminal, a harness's line names its first 8 models and how many more it offers; <code>--verbose</code> names them all.</li>
-<li>Piped, or with <code>NO_COLOR</code> set, it prints ASCII. Each line prints once when its probe ends, with the <code>ok</code>, <code>FAIL</code> or <code>-</code> prefix <code>grep</code> reads. A harness's line names every model it offers.</li>
+<li>In the live frame, while the probes run, a harness's line names its first 8 models and how many more it offers. The final checklist on a terminal, piped output and <code>--json</code> name every model.</li>
+<li>Piped, it prints nothing until every probe has ended, then the whole checklist once, in the terminal's layout, with the <code>ok</code>, <code>FAIL</code>, <code>-</code> and <code>old</code> prefixes <code>grep</code> reads. <code>NO_COLOR</code> only turns the colour off: a terminal still redraws live.</li>
 <li>A harness's own log never shows. <code>--verbose</code> prints it under the harness's line, with its path, its time and the raw error; with <code>--json</code>, it prints the log on stderr.</li>
-<li>A failed line gives a few words and the one command that fixes it, as the table below says. <code>--json</code> keeps every error as the harness gave it.</li>
+<li>A failed line gives a few words only; the fixes of the failed lines are hints under the checklist, <code>-&gt; command  reason</code>, each command once. A failed check without <code>--verbose</code> adds the hint <code>looprail doctor --verbose &lt;file&gt;</code>, which shows the raw errors and the harnesses' logs. <code>--json</code> keeps every error as the harness gave it.</li>
 </ul>
 <div class="tablewrap"><table>
 <thead>
@@ -2994,9 +3004,9 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 </tbody>
 </table></div>
 <ul>
-<li><code>run</code> starts a runner and attaches to it. <code>looprail runs status &lt;run-id&gt;</code>, <code>runs status --watch</code>, <code>runs status --web</code> and <code>runs status --web2</code> attach to one that exists, however it started. <a href="#watching-a-run">Watching a run</a> says which front end each is.</li>
+<li><code>run</code> starts a runner and attaches to it. <code>looprail runs status &lt;run-id&gt;</code>, <code>runs status --watch</code>, <code>runs status --web</code> and <code>runs status --web2</code> attach to one that exists, however it started. <a href="#watching-a-run">Watching a run</a> says which front end each is, and Old names what these commands were called before.</li>
 <li>Any number of front ends attach to one run. Each shows the same run, and a question one answers closes on the others.</li>
-<li>With an <a href="#glossary-operator">operator</a>, every mode shows its latest <a href="#glossary-status-update">status update</a>, its estimate and confidence: the terminal UI's run bar and Operator view, the Ask Operator view of <code>--web</code>, the operator's control and briefing sheet on <code>--web2</code>, <code>looprail runs status</code> and <code>runs status --watch</code>, the <code>operator</code> events of <code>--std</code>, and <code>get_looprail_status</code>. <a href="#where-each-run-mode-shows-it">Where each run mode shows it</a> says how.</li>
+<li>With an <a href="#glossary-operator">operator</a>, every mode shows its latest <a href="#glossary-status-update">status update</a>, estimate and confidence: the terminal UI's run bar and Operator view, the Ask Operator view of <code>--web</code>, the operator's control and briefing sheet on <code>--web2</code>, <code>looprail runs status</code> and <code>runs status --watch</code>, the <code>operator</code> events of <code>--std</code>, and <code>get_looprail_status</code>. <a href="#where-each-run-mode-shows-it">Where each run mode shows it</a> says how.</li>
 <li>With <code>--std</code>, events are JSON lines on stdout and replies are JSON lines on stdin. The <a href="#protocol">protocol reference</a> lists them, and the stream is the run's <code>events.jsonl</code>, byte for byte. <code>looprail spec --std</code> prints the JSON Schema of every line, to generate a client's types from.</li>
 <li>With <code>looprail mcp</code>, the agent calls the <a href="#mcp">MCP tools</a>. A run it started stops on its own soon after the server dies.</li>
 <li>At a terminal, <code>looprail list</code> shows the project's and your home's looprails as a table and starts a run from a row's run form. See <a href="#run-from-list">Starting a run from the list</a>.</li>
@@ -3661,7 +3671,8 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 </section>
 <section id="desktop-notifications" data-title="Desktop notifications">
 <h2>Desktop notifications</h2>
-<p>On Linux, a run notifies the desktop when it needs a person, fails or ends, on by default, however it was started. On any machine, over SSH, in a container, in CI or on a Mac, it also runs <a href="#notifications-running-a-command-for-each-notification">a notify command of your own</a>: <code>run --notify-command</code>, <code>LOOPRAIL_NOTIFY_COMMAND</code>, or <code>notify.command</code> in the config file, which <code>looprail notify command set</code> writes. <a href="#notifications">Notifications</a> covers what each shows, how to turn them off and where nothing is sent, and Configuration which source wins.</p>
+<p>On Linux, a run notifies the desktop when it needs a person, fails or ends, on by default, however it was started. On any machine, over SSH, in a container, in CI or on a Mac, it also runs <a href="#notifications-running-a-command-for-each-notification">a notify command of your own</a>: <code>run --notify-command</code>, <code>LOOPRAIL_NOTIFY_COMMAND</code>, or <code>notify.command</code> in the config file, which <code>looprail config set notify.command</code> writes.
+<a href="#notifications">Notifications</a> covers what each shows, how to turn them off and where nothing is sent, and Configuration which source wins.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#from-an-agent"><span>Previous</span>From an agent</a><a class="next" href="#nix-shell"><span>Next</span>The Nix dev shell</a></nav>
 </section>
@@ -4047,11 +4058,11 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <li>the step, with its full path in a looprail step's run, such as <code>step ticket[1]/checks/lint</code>;</li>
 <li>how the run was started and its id, such as <code>started with --web, run change-ab12cd34</code>: <code>--detach</code>, <code>--web</code>, <code>--web2</code>, <code>--tui</code> or <code>--std</code>, which a run the MCP server started says too; <code>--web2</code> says <code>--web</code>;</li>
 <li>the run folder, such as <code>/work/.tmp/agents/looprail/runs/change-ab12cd34</code>;</li>
-<li>how to respond: <code>looprail status change-ab12cd34</code>.</li>
+<li>how to respond: <code>looprail runs status change-ab12cd34</code>.</li>
 </ul>
-<p>A run's end names the failed step when it failed, the changes its agents made when it passed (<code>+1231 -123, 17 files</code>), and the command that continues the run in place of <code>status</code> when it kept its checkpoint.</p>
+<p>A run's end names the failed step when it failed, the changes its agents made when it passed (<code>+1231 -123, 17 files</code>), and the command that continues the run in place of <code>runs status</code> when it kept its checkpoint.</p>
 <ul>
-<li><code>looprail notify detail on</code> adds one more line: the first line of the question or the error, cut to 300 characters. That line can hold paths, command output and secrets, and a notification shows on a lock screen and stays in the server's history, so detail is off by default.</li>
+<li><code>looprail config set notify.detail true</code> adds one more line: the first line of the question or the error, cut to 300 characters. That line can hold paths, command output and secrets, and a notification shows on a lock screen and stays in the server's history, so detail is off by default.</li>
 <li>The run's title already hides the values of <code>{{ env.&lt;NAME&gt; }}</code>, but it, the looprail's name, the step and the folder do show.</li>
 <li>Each notification carries the app name <code>Looprail</code>, the run's waiting, failed or passed icon, and one hint, its category: <code>im.received</code> for a question, <code>transfer.complete</code> or <code>transfer.error</code> for a run's end. Urgency, sound and how long it stays are left to the server's own rules.</li>
 <li>The body is escaped for a server that reads it as markup.</li>
@@ -4061,7 +4072,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <ul>
 <li>No other run has a click: <code>--tui</code>, <code>--std</code>, <code>--detach</code>, an MCP server's run, and a run <code>runs status --web</code> or <code>runs status --web2</code> attached to later.</li>
 <li>A run's end has no click, since the runner that would hear it ends with the run.</li>
-<li>After looprail stopped following a run, as <a href="#leaving-a-run">Leaving a run</a> says, its page is gone and a click opens a dead address. Once the run ended, a click on a notification still shown does nothing. The body still names <code>looprail status &lt;run id&gt;</code>.</li>
+<li>After looprail stopped following a run, as <a href="#leaving-a-run">Leaving a run</a> says, its page is gone and a click opens a dead address. Once the run ended, a click on a notification still shown does nothing. The body still names <code>looprail runs status &lt;run id&gt;</code>.</li>
 <li>The page's address holds its token. The runner keeps it in memory and passes it only to the browser: no notification's text, event or log holds it.</li>
 </ul>
 <h3 id="notifications-running-a-command-for-each-notification">Running a command for each notification</h3>
@@ -4069,10 +4080,10 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 <ol>
 <li><code>looprail run --notify-command &lt;command&gt;</code>, for one run. <code>--notify-command ''</code> runs none.</li>
 <li><code>LOOPRAIL_NOTIFY_COMMAND</code>.</li>
-<li><code>notify.command</code> in your config file, <code>~/.looprail/config.toml</code>, which <code>looprail notify command set &lt;command&gt;</code> writes.</li>
+<li><code>notify.command</code> in your config file, <code>~/.looprail/config.toml</code>, which <code>looprail config set notify.command &lt;command&gt;</code> writes.</li>
 </ol>
-<figure class="code" aria-label="Shell code"><pre><code class="language-sh">looprail notify command set &#39;jq -r &#34;.summary + \&#34;\n\&#34; + .body&#34; | curl -s --data-binary @- https://ntfy.sh/my-topic&#39;
-looprail notify command set &#39;jq -e &#34;.group == \&#34;needs-input\&#34;&#34; &gt;/dev/null &amp;&amp; tmux display-message &#34;looprail needs you&#34;&#39;</code></pre></figure>
+<figure class="code" aria-label="Shell code"><pre><code class="language-sh">looprail config set notify.command &#39;jq -r &#34;.summary + \&#34;\n\&#34; + .body&#34; | curl -s --data-binary @- https://ntfy.sh/my-topic&#39;
+looprail config set notify.command &#39;jq -e &#34;.group == \&#34;needs-input\&#34;&#34; &gt;/dev/null &amp;&amp; tmux display-message &#34;looprail needs you&#34;&#39;</code></pre></figure>
 <ul>
 <li>It gets the same notifications as the desktop, with the same events, rate limit and detail rule, and runs with no session bus too. One command takes every event; it picks its own by <code>event</code> or <code>group</code>.</li>
 <li>It runs in the runner, one at a time and in order, with the runner's environment and nothing added. Its stdout and stderr are dropped.</li>
@@ -4130,7 +4141,7 @@ looprail notify command set &#39;jq -e &#34;.group == \&#34;needs-input\&#34;&#3
 </tr>
 <tr>
 <td><code>detail</code></td>
-<td>With <code>looprail notify detail on</code>, the first line of the question or the error.</td>
+<td>With <code>looprail config set notify.detail true</code>, the first line of the question or the error.</td>
 </tr>
 <tr>
 <td><code>summary</code>, <code>body</code></td>
@@ -4146,7 +4157,7 @@ looprail notify command set &#39;jq -e &#34;.group == \&#34;needs-input\&#34;&#3
 <ul>
 <li>The command is as trusted as the shell that set it, and runs as you. Only <code>run</code>'s flag, the environment and the config file set it: no looprail file, input, event, agent's output or MCP tool argument can. A run the MCP server starts takes the server's.</li>
 <li>The text of an event is data on stdin, never part of a command line, a variable or a shell string, however it is quoted.</li>
-<li>With <code>looprail notify detail on</code>, the first line of a question or an error goes to the command, and leaves the machine when it posts to a chat or a phone. Detail is off by default.</li>
+<li>With <code>looprail config set notify.detail true</code>, the first line of a question or an error goes to the command, and leaves the machine when it posts to a chat or a phone. Detail is off by default.</li>
 <li>The run's page and its token are never given to it.</li>
 <li>The config file has every later run start a program, so it must be yours alone, or managed and read-only, as Who may read and write it says. Any other file stops <code>run</code>, <code>mcp</code> and <code>notify</code> with exit 2 and the fix, and never falls back to the defaults.</li>
 <li>An older <code>~/.looprail/notify/config.json</code> that is a symbolic link, another user's or open to others is never moved into the config file. It is ignored with a warning on stderr, and the MCP server says so in its log.</li>
@@ -4227,20 +4238,20 @@ looprail notify command set &#39;jq -e &#34;.group == \&#34;needs-input\&#34;&#3
 <td>Turns them off: no run sends one, or opens a connection to the bus.</td>
 </tr>
 <tr>
-<td><code>looprail notify detail on</code>, <code>detail off</code></td>
+<td><code>looprail config set notify.detail true|false</code></td>
 <td>Adds the first line of a question or an error, or takes it away again.</td>
 </tr>
 <tr>
-<td><code>looprail notify command set &lt;command&gt;</code></td>
+<td><code>looprail config set notify.command &lt;command&gt;</code></td>
 <td>Sets the <a href="#notifications-running-a-command-for-each-notification">notify command</a> every run runs, and says when <code>LOOPRAIL_NOTIFY_COMMAND</code> still wins.</td>
 </tr>
 <tr>
-<td><code>looprail notify command clear</code></td>
+<td><code>looprail config unset notify.command</code></td>
 <td>Takes the command away.</td>
 </tr>
 <tr>
-<td><code>looprail notify command show [--json]</code></td>
-<td>Prints the command and its source: <code>LOOPRAIL_NOTIFY_COMMAND</code> or <code>config</code>.</td>
+<td><code>looprail config get [--json] notify.command</code></td>
+<td>Prints the command in force, or <code>none</code>; <code>--json</code> adds its source, <code>{&quot;kind&quot;: &quot;env&quot;, &quot;name&quot;: &quot;LOOPRAIL_NOTIFY_COMMAND&quot;}</code>, <code>{&quot;kind&quot;: &quot;file&quot;}</code> or <code>{&quot;kind&quot;: &quot;default&quot;}</code>.</td>
 </tr>
 <tr>
 <td><code>looprail notify status [--json]</code></td>
@@ -4252,7 +4263,7 @@ looprail notify command set &#39;jq -e &#34;.group == \&#34;needs-input\&#34;&#3
 </tr>
 </tbody>
 </table></div>
-<p><code>on</code> and <code>off</code> print the resulting state, and say when <code>LOOPRAIL_NOTIFY</code> still decides. Exit 0 is done, and 2 a wrong action, event or flag. Exit 1 is a switch that could not be written, a command that failed in <code>test</code>, or, with no command, a <code>test</code> that sent nothing.</p>
+<p><code>on</code> and <code>off</code> print the resulting state, and say when <code>LOOPRAIL_NOTIFY</code> still decides. Exit 0 is done, and 2 a wrong command, event or flag. Exit 1 is a switch that could not be written, a command that failed in <code>test</code>, or, with no command, a <code>test</code> that sent nothing.</p>
 <p>A Go test binary sends nothing and runs no command: notifications are off there unless a test hands the runner a sink of its own.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#agent-questions"><span>Previous</span>Agent questions</a><a class="next" href="#routes"><span>Next</span>Routes</a></nav>
@@ -4603,7 +4614,7 @@ Review the uncommitted change (`git diff`) and change no file but `.looprail/fin
 <h3 id="examples-hello-providers">hello-providers</h3>
 <p><code>hello-providers</code> asks every backend <a href="#agent-setup">Setting up agents</a> sets up, all at once, to write a file under the run's <code>TMPDIR</code> and read it back. It is the first thing to run on a new machine, after <code>looprail doctor</code>, to see which backends work.</p>
 <ul>
-<li><strong>How it runs.</strong> A shell step per backend, with no <code>needs</code>, runs <code>hello.sh</code>. It checks the backend with <code>looprail doctor</code>, then runs <code>hello-provider.toml</code>, below, as a run of its own, pinned to that backend's row with <code>--set @hello llm=&lt;index&gt;</code>.</li>
+<li><strong>How it runs.</strong> A shell step per backend, with no <code>needs</code>, runs <code>hello.sh</code>. It checks the backend with <code>looprail doctor --json</code>, which it reads with <code>jq</code>, then runs <code>hello-provider.toml</code>, below, as a run of its own, pinned to that backend's row with <code>--set @hello llm=&lt;index&gt;</code>.</li>
 <li><strong>Why a run of its own.</strong> A failed agent step goes to its <a href="#glossary-failover">failover</a>, and a failure failover cannot fix stops the run. So each backend runs apart, and its step always passes, with <code>status</code> and <code>reason</code> as its outputs. <code>report</code> then needs every step.</li>
 <li><strong>The file.</strong> <code>[config.tmpdirs]</code> gives the run a <code>TMPDIR</code> of its own, which each backend's run inherits and which is removed when the run ends, as <a href="#format-temp-folders">Temp folders</a> says.</li>
 </ul>
@@ -4670,9 +4681,9 @@ run = [
 <pre><code>looprail run --unattended docs/examples/hello-providers/hello-providers.toml</code></pre>
 <ul>
 <li><strong>What it prints.</strong> <code>report</code> prints a table of each backend's <code>passed</code>, <code>failed</code> or <code>skipped</code>, and why.</li>
-<li><strong>Skipped.</strong> A backend <code>looprail doctor</code> cannot start, as it is not on <code>PATH</code> or not signed in, is <code>skipped</code>, with doctor's short message, such as <code>not installed</code> or <code>not signed in; fix: ...</code>. It does not fail the run.</li>
+<li><strong>Skipped.</strong> A backend <code>looprail doctor</code> cannot start, as it is not on <code>PATH</code> or not signed in, is <code>skipped</code>, with the error <code>doctor --json</code> gives for its row, such as that its harness is not found on <code>PATH</code>. It does not fail the run.</li>
 <li><strong>Failed.</strong> A backend that starts but whose run fails, such as one with no credits left, or whose agent's file did not match, is <code>failed</code>, with the error and the run folder of its run, which <code>looprail runs status &lt;folder&gt;</code> reads.</li>
-<li><strong>A broken check.</strong> When <code>looprail doctor</code> itself fails, as <code>looprail</code> is not on <code>PATH</code>, <code>hello-provider.toml</code> does not load or <code>--set</code> is rejected, every backend is <code>failed</code>, with doctor's exit code and its error output, never <code>skipped</code>.</li>
+<li><strong>A broken check.</strong> When the check itself breaks, as <code>looprail</code> or <code>jq</code> is not on <code>PATH</code>, <code>hello-provider.toml</code> does not load or <code>--set</code> is rejected, every backend is <code>failed</code>, with doctor's exit code, its error output and the errors of its report, never <code>skipped</code>.</li>
 <li><strong>The exit code.</strong> 0 when every backend passed or was skipped. Otherwise <code>report</code> fails and the run exits 1.</li>
 <li><strong>Checking again.</strong> After you fix a backend, run the command again with <code>--fresh</code>, or check that backend alone with <code>--continue --redo &lt;backend&gt;</code>. Each check of a backend starts its run over in the same folder, so an earlier check's checkpoint never stands in for the new result.</li>
 <li><strong>The models.</strong> Each row names no model, so each harness uses its default.</li>
@@ -4894,12 +4905,12 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <p>A run's title is a few words that say what this run is doing, such as &quot;Fix flaky trail test&quot; or &quot;Issue #123: named agents&quot;. The operator gives it one on the run's start, and a person can give it one at any time, which wins.</p>
 <ul>
 <li>The operator sets the title, drawn from the run's inputs, with the tool <code>notes.title</code>, which writes <code>operator/title.txt</code> and records an <code>operator</code> event of kind <code>title</code>. Setting it again replaces it.</li>
-<li>A person sets it on the page of <code>run --web</code> or <code>status --web</code>: a click on the title, or on the pencil beside the looprail's name while the run has none, opens a one-line field, where Enter saves it, Escape cancels, and a refusal shows beside the field. A front end sets it with the <code>--std</code> reply <a href="#reply-title"><code>title</code></a>, which the runner takes while the run goes. A run whose file has no <code>[operator]</code> takes one too.</li>
+<li>A person sets it on the page of <code>run --web</code> or <code>runs status --web</code>: a click on the title, or on the pencil beside the looprail's name while the run has none, opens a one-line field, where Enter saves it, Escape cancels, and a refusal shows beside the field. A front end sets it with the <code>--std</code> reply <a href="#reply-title"><code>title</code></a>, which the runner takes while the run goes. A run whose file has no <code>[operator]</code> takes one too.</li>
 <li>A person's title is kept in the run folder's <code>title.txt</code>, beside <code>state.json</code>, and wins wherever a title is shown. While it stands, <code>notes.title</code> writes nothing and answers that a person set the title, with it, the &quot;run started&quot; turn sets none, and the digest says who set it.</li>
 <li>An empty title clears a person's: the operator's last title shows again, and <code>notes.title</code> sets one again. With no title, every front shows the run as it does without one.</li>
 <li>Every title is one line of at most 80 characters, with its control characters, such as a terminal's escape codes, dropped, and <code>{{ env.&lt;NAME&gt; }}</code> values hidden before it is cut.</li>
 <li>A <a href="#glossary-resume">resumed</a> run keeps a person's title. Without one, it shows the operator's title its folder holds until the operator sets a new one.</li>
-<li>A run that ended has no runner, so <code>status --web</code> writes a person's title to the run folder itself, as it opens the operator for an ask, and appends a <code>run</code> event with it to <code>events.jsonl</code>, so a front that attaches later shows it too. When the run's looprail no longer loads, its secrets cannot be hidden, so the title is refused with an error and nothing is saved.</li>
+<li>A run that ended has no runner, so <code>runs status --web</code> writes a person's title to the run folder itself, as it opens the operator for an ask, and appends a <code>run</code> event with it to <code>events.jsonl</code>, so a front that attaches later shows it too. When the run's looprail no longer loads, its secrets cannot be hidden, so the title is refused with an error and nothing is saved.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#what-it-does-on-each-event"><span>Previous</span>What it does on each event</a><a class="next" href="#a-failure-from-question-to-fix-to-retry"><span>Next</span>A failure, from question to fix to retry</a></nav>
@@ -4964,7 +4975,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tr>
 <tr>
 <td><code>run_edited</code> with text</td>
-<td>The text runs in place of the command. <code>looprail status</code> gives it as <code>--text</code>, and the MCP status as <code>text</code>.</td>
+<td>The text runs in place of the command. <code>looprail runs status</code> gives it as <code>--text</code>, and the MCP status as <code>text</code>.</td>
 </tr>
 <tr>
 <td><code>decline</code></td>
@@ -5012,10 +5023,10 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <p>A person can put a question to the operator of a running or an ended run, such as &quot;is the review step stuck?&quot; or &quot;why is this slow?&quot;. It answers from the status, its notes and the logs.</p>
 <ul>
 <li>The answer is written to <code>operator/answers/&lt;n&gt;.md</code> and returned. On an ended run it is recorded without changing the checkpoint, so the run can still be continued.</li>
-<li><code>looprail ask</code> and the MCP tool <code>ask_operator</code> ask it. <code>ask</code> works through the run folder, so <code>run --std</code> needs no MCP server, and the answer's path goes to stderr.</li>
-<li>While a runner runs the run, the question goes to it in <code>replies.jsonl</code>, as an <code>operator</code> reply, and its operator answers in a session of its own, in its questions lane, while its notes and investigations go on. <code>ask</code> waits for the end of the turn it made: the <code>operator_turn</code> event that names the reply, or the turn's <code>turn.json</code> in <code>operator/turns/&lt;n&gt;/</code>.</li>
-<li>Once the run ended, <code>ask</code> opens the operator on the folder and starts a session of its own. It loads the looprail with the <code>--set @&lt;agent&gt;</code> sets the run started with, and those of any continue, which <code>state.json</code> keeps, as <code>reflect</code> does. The turns of every process that asks or reflects take turns under <code>operator/.turn.lock</code>, one at a time. A turn that answers keeps the operator's <code>max_turn_seconds</code> and writes only to the operator's folder.</li>
-<li>A live run with no <code>events.jsonl</code>, one an older looprail runs in its own process, takes no question from another process. <code>ask</code> says it has to be asked where it was started, and exits 1.</li>
+<li><a href="#command-runs-ask"><code>looprail runs ask</code></a> and the MCP tool <code>ask_operator</code> ask it. <code>runs ask</code> works through the run folder, so <code>run --std</code> needs no MCP server, and the answer's path goes to stderr.</li>
+<li>While a runner runs the run, the question goes to it in <code>replies.jsonl</code>, as an <code>operator</code> reply, and its operator answers in a session of its own, in its questions lane, while its notes and investigations go on. <code>runs ask</code> waits for the end of the turn it made: the <code>operator_turn</code> event that names the reply, or the turn's <code>turn.json</code> in <code>operator/turns/&lt;n&gt;/</code>.</li>
+<li>Once the run ended, <code>runs ask</code> opens the operator on the folder and starts a session of its own. It loads the looprail with the <code>--set @&lt;agent&gt;</code> sets the run started with, and those of any continue, which <code>state.json</code> keeps, as <code>runs reflect</code> does. The turns of every process that asks or reflects take turns under <code>operator/.turn.lock</code>, one at a time. A turn that answers keeps the operator's <code>max_turn_seconds</code> and writes only to the operator's folder.</li>
+<li>A live run with no <code>events.jsonl</code>, one an older looprail runs in its own process, takes no question from another process. <code>runs ask</code> says it has to be asked where it was started, and exits 1.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#status-updates-and-estimates"><span>Previous</span>Status updates and estimates</a><a class="next" href="#self-reflect"><span>Next</span>Self-reflect</a></nav>
@@ -5026,10 +5037,10 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <ul>
 <li>The reflection holds a table per step (time, loops, retries and tokens), what went well, what was slow or broke, proposed edits to the file and the briefs as a diff, and which of this run's fix steps to promote into the file.</li>
 <li>It needs no git and opens no pull request. A person applies a change. A change to the loop always means a new run, because a resume is refused when the file changed. The reflection says so.</li>
-<li><code>looprail reflect</code> and the MCP tool <code>reflect</code> ask for it, for any ended run whose folder still exists. <code>reflect</code> is refused while the run goes.</li>
-<li>While a runner runs the run, <code>reflect</code> goes to it in <code>replies.jsonl</code>, as an <code>operator</code> reply, and its operator reflects once the run ended. Otherwise <code>reflect</code> opens the operator itself.</li>
-<li><code>reflect</code> prints the reflection and records <code>operator.reflect</code> in the run's log, and the path of <code>operator/reflection.md</code> goes to stderr.</li>
-<li>The page of <code>run --web</code> and <code>status --web</code> offers it while looprail serves the page, which it does for as long as the page is open; <a href="#in-a-browser">In a browser</a> says how long, and how the page greys it out once looprail stopped.</li>
+<li><a href="#command-runs-reflect"><code>looprail runs reflect</code></a> and the MCP tool <code>reflect</code> ask for it, for any ended run whose folder still exists. <code>runs reflect</code> is refused while the run goes.</li>
+<li>While a runner runs the run, <code>runs reflect</code> goes to it in <code>replies.jsonl</code>, as an <code>operator</code> reply, and its operator reflects once the run ended. Otherwise <code>runs reflect</code> opens the operator itself.</li>
+<li><code>runs reflect</code> prints the reflection and records <code>operator.reflect</code> in the run's log, and the path of <code>operator/reflection.md</code> goes to stderr.</li>
+<li>The page of <code>run --web</code> and <code>runs status --web</code> offers it while looprail serves the page, which it does for as long as the page is open; <a href="#in-a-browser">In a browser</a> says how long, and how the page greys it out once looprail stopped.</li>
 </ul>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#asking-it-a-question"><span>Previous</span>Asking it a question</a><a class="next" href="#where-each-run-mode-shows-it"><span>Next</span>Where each run mode shows it</a></nav>
@@ -5051,17 +5062,17 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td>The run's title, a person's over the operator's</td>
 <td>In the title line, before the file.</td>
 <td>Above the looprail's name, in large text, with the name kept under it, and in the browser tab in place of the looprail's name. A click on it, or on the pencil beside the name, sets it.</td>
-<td>Above the run's name in <code>looprail status</code>, and in <code>get_looprail_status</code>'s data, as the run's <code>title</code> field, a person's over the one its operator set.</td>
+<td>Above the run's name in <code>looprail runs status</code>, and in <code>get_looprail_status</code>'s data, as the run's <code>title</code> field, a person's over the one its operator set.</td>
 </tr>
 <tr>
 <td>A note on a step</td>
 <td>A line under the step.</td>
 <td>A line under the step's stop; a tap opens the whole note and its issues.</td>
-<td>In <code>looprail status</code> under the step, and in <code>get_looprail_status</code>'s steps.</td>
+<td>In <code>looprail runs status</code> under the step, and in <code>get_looprail_status</code>'s steps.</td>
 </tr>
 <tr>
 <td>A status update</td>
-<td>The Operator view's Status update section and a line under the run bar. A line under the run's state in <code>looprail status</code>. In <code>status --watch</code>, a line for each new one and one under the steps table, with its estimate in words and its confidence.</td>
+<td>The Operator view's Status update section and a line under the run bar. A line under the run's state in <code>looprail runs status</code>. In <code>runs status --watch</code>, a line for each new one and one under the steps table, with its estimate in words and its confidence.</td>
 <td>On the <code>--web</code> page, the Ask Operator view: the latest update between the note and Now, with the earlier ones folded, as <a href="#in-a-browser">In a browser</a> says. On <code>--web2</code>, the operator's control and sheet.</td>
 <td>On <code>--std</code> the <a href="#event-operator"><code>operator</code> event</a> of kind <code>status</code>; in <code>get_looprail_status</code>'s <code>operator.status</code>, with its <code>estimate</code>.</td>
 </tr>
@@ -5075,31 +5086,31 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td>The response to a failure</td>
 <td>Under the question, above the choices.</td>
 <td>The modal's column: what happened first, the likely cause and how sure it is, the recommendation in a box, the fix, then What it checked and How the operator got there, folded. One that found no answer shows what would help first, open. The row's chip names the recommended choice.</td>
-<td>Under &quot;Waiting on you&quot; in <code>looprail status</code>, in the question's <code>failure.operator</code>, and in the status call.</td>
+<td>Under &quot;Waiting on you&quot; in <code>looprail runs status</code>, in the question's <code>failure.operator</code>, and in the status call.</td>
 </tr>
 <tr>
 <td>The operator's proposed answer on an agent's question</td>
 <td>In the box, the proposal with its evidence, and Ctrl-O answers with it, as <a href="#in-a-terminal">In a terminal</a> says.</td>
 <td>On the question, with its evidence and Use this answer, as <a href="#in-a-browser">In a browser</a> says.</td>
-<td>On <code>--std</code>, the <a href="#event-question"><code>question</code> event's</a> <code>proposal</code> field. In <code>looprail status</code>, under the question, with the <code>looprail answer</code> commands that take it and decline it; <code>status --watch</code> prints a line for it. The list under this table says how MCP shows it.</td>
+<td>On <code>--std</code>, the <a href="#event-question"><code>question</code> event's</a> <code>proposal</code> field. In <code>looprail runs status</code>, under the question, with the <code>looprail runs answer</code> commands that take it and decline it; <code>runs status --watch</code> prints one. The list under this table says how MCP shows it.</td>
 </tr>
 <tr>
 <td>The <code>fix</code> choice</td>
-<td>Run fix-<code>&lt;n&gt;</code> in the failure's choices runs the fix as proposed. To run an edited one, answer <code>fix</code> with text through <code>looprail answer</code>, or on the page.</td>
+<td>Run fix-<code>&lt;n&gt;</code> in the failure's choices runs the fix as proposed. To run an edited one, answer <code>fix</code> with text through <code>looprail runs answer</code>, or on the page.</td>
 <td>Run fix-<code>&lt;n&gt;</code> in the decision bar, with the command or brief in a field you can edit, and Undo my edit.</td>
-<td>Answer <code>fix</code>, with text to edit it, through <code>looprail answer</code> or <code>provide_looprail_input</code>.</td>
+<td>Answer <code>fix</code>, with text to edit it, through <code>looprail runs answer</code> or <code>provide_looprail_input</code>.</td>
 </tr>
 <tr>
 <td>Asking it</td>
 <td>Enter on Ask the operator about the run… in the Operator view, or that action in Ctrl-P, then the question.</td>
 <td>The box in the Ask Operator view, with a status line and <code>✕ stop</code> until the answer, then the answer under Past questions.</td>
-<td><code>looprail ask</code>, MCP <code>ask_operator</code>.</td>
+<td><code>looprail runs ask</code>, MCP <code>ask_operator</code>.</td>
 </tr>
 <tr>
 <td>Self-reflect</td>
 <td><code>r</code> in the Operator view once the run ended.</td>
 <td>An action in the Ask Operator view once the run ended, with a status line and <code>✕ stop</code> until the reflection. Greyed out, with the ask box, once looprail stopped serving the page.</td>
-<td><code>looprail reflect</code>, MCP <code>reflect</code>.</td>
+<td><code>looprail runs reflect</code>, MCP <code>reflect</code>.</td>
 </tr>
 <tr>
 <td>What it does now</td>
@@ -5111,13 +5122,13 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td>The question of the turns queued at the end</td>
 <td>In the box, titled &quot;The run ended: finish the operator's queued turns?&quot;, with <code>finish</code> and <code>close</code> as a list.</td>
 <td>A row under &quot;The run asks&quot;, which opens the request modal (titled &quot;The operator asks&quot;), with Finish the turns and Close the run in its foot.</td>
-<td><code>question</code> with <code>about</code> <code>operator_queue</code> and no step on <code>--std</code>, answered <code>finish</code> or <code>close</code> by <code>looprail answer</code> or <code>provide_looprail_input</code>; <code>get_looprail_status</code> says it is the run's operator's.</td>
+<td><code>question</code> with <code>about</code> <code>operator_queue</code> and no step on <code>--std</code>, answered <code>finish</code> or <code>close</code> by <code>looprail runs answer</code> or <code>provide_looprail_input</code>; <code>get_looprail_status</code> says it is the run's operator's.</td>
 </tr>
 <tr>
 <td>A command it asks you to run</td>
 <td>In the box, titled &quot;The operator asks you to run a command&quot;, with the command in full. Run it, Run an edited command…, whose line starts with the command, and Decline.</td>
 <td>A row under &quot;The run asks&quot;, which opens the request modal, with the command in full, a box that holds it to edit, and Run it, Run edited and Decline.</td>
-<td><code>question</code> with <code>about</code> <code>operator_command</code>, no step and the command in <code>command</code> on <code>--std</code>, answered <code>run</code>, <code>run_edited</code> with text, or <code>decline</code> by <code>looprail answer</code> or <code>provide_looprail_input</code>. <code>looprail status</code> lists it under &quot;Waiting on you&quot;, with a <code>looprail answer</code> command for each choice.</td>
+<td><code>question</code> with <code>about</code> <code>operator_command</code>, no step and the command in <code>command</code> on <code>--std</code>, answered <code>run</code>, <code>run_edited</code> with text, or <code>decline</code> by <code>looprail runs answer</code> or <code>provide_looprail_input</code>. <code>looprail runs status</code> lists it under &quot;Waiting on you&quot;, with an answer command for each choice.</td>
 </tr>
 <tr>
 <td>Stopping a turn</td>
@@ -5129,14 +5140,14 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td>A stopped investigation</td>
 <td>&quot;The operator was stopped before it answered.&quot;</td>
 <td>&quot;You stopped it&quot; in the modal's column, and &quot;operator stopped&quot; on the row's chip.</td>
-<td>A line saying it was stopped, in <code>looprail status</code>. In the status call, <code>failure.operator.verdict</code> is <code>stopped</code>, as on <code>--std</code>.</td>
+<td>A line saying it was stopped, in <code>looprail runs status</code>. In the status call, <code>failure.operator.verdict</code> is <code>stopped</code>, as on <code>--std</code>.</td>
 </tr>
 </tbody>
 </table></div>
 <ul>
 <li>On an agent's question, <code>get_looprail_status</code>'s pending request holds the operator's proposal, with its value, text and evidence, marked as a person's decision. Its Next names the <code>provide_looprail_input</code> calls that give the proposal and that decline it.</li>
 <li>Every front end reads the operator's turns from the run folder and sends its asks and stops to the runner as replies, so a question asked in one shows in the others. On <code>--std</code> the operator's work is <code>operator</code> events, and <a href="#event-operator">the <code>operator</code> event</a> lists them.</li>
-<li><code>status --web</code> shows the title, the notes, the operator's state, its responses and its turns, and offers setting the title, the ask, the Self-reflect and Stop as <code>run --web</code> does. On a run that ended, it stays up while its page is open, as <a href="#in-a-browser">In a browser</a> says. For a run folder an older looprail wrote, with no <code>events.jsonl</code>, it offers none of them.</li>
+<li><code>runs status --web</code> shows the title, the notes, the operator's state, its responses and its turns, and offers setting the title, the ask, the Self-reflect and Stop as <code>run --web</code> does. On a run that ended, it stays up while its page is open, as <a href="#in-a-browser">In a browser</a> says. For a run folder an older looprail wrote, with no <code>events.jsonl</code>, it offers none of them.</li>
 <li>A stopped turn ends there and the operator goes on with its others. A stopped investigation leaves its failure question as it is with no operator, records an <code>operator.investigation</code> with the verdict <code>stopped</code>, and its <code>resolution</code> says so.</li>
 <li>A turn that left the queue and waits for the operator's slot is starting: it is shown with the running turns, with no start time, and <code>✕ stop</code> stops it as it would a running turn. Once the run ended, no event names the operator's turns, so the page never learns the id of an ask or a Self-reflect it posts, and its <code>✕ stop</code> aborts the page's own request, which ends the turn.</li>
 </ul>
@@ -5766,14 +5777,14 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </section>
 <section id="the-runner" data-title="The runner">
 <h2>The runner</h2>
-<p>Every run is run by a second looprail process, the <a href="#glossary-runner">runner</a>. <code>run --tui</code>, <code>run --std</code>, <code>run --web</code> and <code>run --detach</code> start one and attach to it, as <code>status</code> attaches to a run that exists, and <code>looprail mcp</code> starts one for each of its runs and attaches the same way. The runner speaks only <code>--std</code>, through <code>events.jsonl</code> and <code>replies.jsonl</code>. No front end runs a step, and no <code>looprail</code> process runs a looprail in its own process any more.</p>
+<p>Every run is run by a second looprail process, the <a href="#glossary-runner">runner</a>. <code>run --tui</code>, <code>run --std</code>, <code>run --web</code> and <code>run --detach</code> start one and attach to it, as <code>runs status</code> attaches to a run that exists, and <code>looprail mcp</code> starts one for each of its runs and attaches the same way. The runner speaks only <code>--std</code>, through <code>events.jsonl</code> and <code>replies.jsonl</code>. No front end runs a step, and no <code>looprail</code> process runs a looprail in its own process any more.</p>
 <ul>
 <li>The runner holds <code>run.lock</code> with its PID from its start to its last event, past the end of the record, so a reader of <code>events.jsonl</code> that sees the lock free has every line.</li>
 <li>Until the inputs name the run folder, it writes its events in a starting folder, <code>.start-&lt;n&gt;</code> under the runs folder, which holds no <code>state.json</code>, so no listing shows it.</li>
 <li>Once the run's record is open, it appends those events to the run folder's <code>events.jsonl</code>, writes <code>moved.json</code> into the starting folder, naming the run folder and how many of its lines a reader already read, and goes on there. A reader goes on there too.</li>
 <li><code>--continue</code> appends to the run folder's <code>events.jsonl</code> and <code>replies.jsonl</code>, so the events of every session are in one stream, and the runner takes only the replies appended after it started. <code>--fresh</code>, or <code>start over</code> at the checkpoint question, moves the earlier sessions' events, rotated files included, and replies into <code>previous/</code>, and starts both anew.</li>
 <li><code>run --std</code> prints every line the session appends to <code>events.jsonl</code>, byte for byte, the <code>run</code>, <code>operator_work</code> and <code>operator_turn</code> events by which a front end follows the run's state, its controls and its operator included, and appends each line of its stdin to <code>replies.jsonl</code>. It hands the runner a line that is no JSON object, so the runner refuses it as before. <code>events.jsonl</code> is the one source of the stream: a front end shows what the events say, and reads what they point to.</li>
-<li>The runner takes the replies appended by any process: a front end, <code>looprail answer</code>, <code>ask</code>, <code>reflect</code> or the controls of a page or of the terminal UI, <code>run --std</code> and <code>looprail mcp</code>. An answer closes its question on every front end that is attached. A reply appended while no runner holds <code>run.lock</code> is refused, since none would take it.</li>
+<li>The runner takes the replies appended by any process: a front end, <a href="#command-runs-answer"><code>looprail runs answer</code></a>, <code>runs ask</code>, <code>runs reflect</code> or the controls of a page or of the terminal UI, <code>run --std</code> and <code>looprail mcp</code>. An answer closes its question on every front end that is attached. A reply appended while no runner holds <code>run.lock</code> is refused, since none would take it.</li>
 <li><code>looprail mcp</code> reads the events of each run it started from <code>events.jsonl</code>, as every front end does, and appends the inputs, answers and continue its tools are given to <code>replies.jsonl</code>, each with an id. <code>cancel_looprail</code> appends a <code>kill</code> control. A run that takes no control yet, as while it waits for its inputs, refuses it, and gets SIGINT instead. Either way, SIGKILL follows 10 seconds later if the run has not stopped.</li>
 <li>A runner <code>looprail mcp</code> starts is the server's child, in a process group of its own. It stops its run when the server goes away, killed too, and the next server lists the run as <code>interrupted</code>. The server never starts it again on its own. For a looprail that sets <code>enable_nix</code>, the server starts the runner inside the Nix shell, as <code>run</code> enters it. The runner then takes the end of its stdin as the server gone.</li>
 <li>An event points to what it does not hold, such as a step's log folder, a shell step's <code>output.log</code> or an operator turn's folder, by a path relative to the run folder. A front end that attaches reads them there and writes nothing. It refuses a path that leaves the run folder, and reads a step's brief and the files it read or edited only by the names its step event gives. A path whose file is gone, after <code>--fresh</code> or a cleanup, reads as no longer kept.</li>
@@ -5915,7 +5926,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </section>
 <section id="watching-a-run" data-title="Watching a run">
 <h2>Watching a run</h2>
-<p><code>status</code> attaches a front end to a run that exists, whether a runner still runs it or it ended: it reads <code>events.jsonl</code> and what the events point to, and answers and controls the run through <code>replies.jsonl</code>. It needs no process of its own to run. Name the run by its folder, with <code>--dir</code>, or by its id, as <code>looprail runs</code> lists it.</p>
+<p><code>runs status</code> attaches a front end to a run that exists, whether a runner still runs it or it ended: it reads <code>events.jsonl</code> and what the events point to, and answers and controls the run through <code>replies.jsonl</code>. It needs no process of its own to run. Name the run by its folder or by its id, as <code>looprail runs</code> lists it.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -5925,30 +5936,30 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </thead>
 <tbody>
 <tr>
-<td><code>status</code></td>
+<td><code>runs status</code></td>
 <td>At a terminal, attaches the terminal UI. Away from one, prints the step list from <code>state.json</code> once, then its operator's latest status update when it posted one, then the question an unattended run stopped at with the command that continues it, then the run's outputs. A set title heads it.</td>
 </tr>
 <tr>
-<td><code>status --json</code></td>
+<td><code>runs status --json</code></td>
 <td>Prints the record, <code>state.json</code>, and the checkpoint. The record's <code>pause</code> counts only while a process owns the folder: a run whose process died paused keeps it, and never resumes.</td>
 </tr>
 <tr>
-<td><code>status --watch</code></td>
+<td><code>runs status --watch</code></td>
 <td>Attaches a stream to the run from any terminal, for a harness such as Zed that shows no progress. At a terminal it shows the last log records too.</td>
 </tr>
 <tr>
-<td><code>status --web</code></td>
+<td><code>runs status --web</code></td>
 <td>Attaches <a href="#in-a-browser">the browser page</a>, for a run started by any front end, such as <code>looprail mcp</code>.</td>
 </tr>
 <tr>
-<td><code>status --web2</code></td>
-<td>Attaches the simple page, a preview, with the browser page beside it, as <code>status --web</code> does.</td>
+<td><code>runs status --web2</code></td>
+<td>Attaches the simple page, a preview, with the browser page beside it, as <code>runs status --web</code> does.</td>
 </tr>
 </tbody>
 </table></div>
-<p>Any number of these attach to one run, and a question one answers closes on the others. Leaving one never ends the run, except the prompt of <a href="#leaving-a-run"><code>run</code></a>. The commands that still read <code>state.json</code> are those that find or list runs, and <code>status</code> and <code>answer</code> for what the record alone holds: <code>runs</code>, <code>runs resume</code>, <code>status --json</code> and its plain print, <code>answer</code>, <code>statusline</code>, <code>hook post-tool-use</code> and <code>looprail mcp</code>'s list. A front end reads <code>state.json</code> only to replay a run folder with no <code>events.jsonl</code>.</p>
+<p>Any number of these attach to one run, and a question one answers closes on the others. Leaving one never ends the run, except the prompt of <a href="#leaving-a-run"><code>run</code></a>. The commands that still read <code>state.json</code> are those that find or list runs, and <code>runs status</code> and <code>runs answer</code> for what the record alone holds: <code>runs</code>, <code>runs resume</code>, <code>runs status --json</code> and its plain print, <code>runs answer</code>, <code>statusline</code>, <code>hook post-tool-use</code> and <code>looprail mcp</code>'s list. A front end reads <code>state.json</code> only to replay a run folder with no <code>events.jsonl</code>.</p>
 <ul>
-<li><code>status</code> with no flag opens the terminal UI when stdin and stdout are both a terminal. It reads the run's <code>events.jsonl</code> from the start and follows it while a runner holds <code>run.lock</code>. A folder with no <code>events.jsonl</code> is shown from its record.</li>
+<li><code>runs status</code> with no flag opens the terminal UI when stdin and stdout are both a terminal. It reads the run's <code>events.jsonl</code> from the start and follows it while a runner holds <code>run.lock</code>. A folder with no <code>events.jsonl</code> is shown from its record.</li>
 <li>Its top lines are the run's title, run folder, checkpoint and version, then the run bar of <a href="#in-a-browser">the browser page</a>. The bar holds the state, step counts, tokens, changes, limits, clock and the answers the run waits for, and once it is over how it ended and the command that continues it. Under the bar it draws one more line: the headline and estimate of the operator's latest status update, when it posted one.</li>
 <li>Under them are the steps as a tree, each with a mark of its state: <code>ok</code> passed, <code>!!</code> failed, <code>..</code> running, <code>--</code> skipped and <code>??</code> waiting on an answer. A running step or item on screen shows the newest record of its log.</li>
 <li>A <code>for_each</code> step has a row for each item under it, with its label, state and time. A list of more than 8 items shows first what asks, failed, was stopped or runs, and folds the rest by group, as <code>+ 17 passed</code>. A step that settled with nothing amiss folds all its items.</li>
@@ -5970,12 +5981,12 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>At a terminal <code>--watch</code> redraws the steps on each change, with the operator's latest status update on a line under them. Under that it shows the run's last 10 log records, as they are written, one line each: time, step, source and kind, and the first line of the text. Away from a terminal it prints one line per change, a new status update's headline, estimate and confidence included, and no log records.</li>
 <li><code>--watch</code> exits 0 when the run passed, 1 when it failed, and 2 for a wrong invocation or a folder it cannot read. <code>--web</code> exits the same way.</li>
 <li>Ctrl-C stops watching, with exit 130, and never stops the run.</li>
-<li><code>--watch</code>, <code>status</code> and <code>runs</code> show a paused run as <code>pausing</code> or <code>paused</code> while a process owns its folder. A run whose process died paused shows as any other unfinished run nobody owns: <code>status</code> says it is not finished, and <code>--watch</code> says it was interrupted.</li>
+<li><code>--watch</code>, <code>runs status</code> and <code>runs</code> show a paused run as <code>pausing</code> or <code>paused</code> while a process owns its folder. A run whose process died paused shows as any other unfinished run nobody owns: <code>runs status</code> says it is not finished, and <code>--watch</code> says it was interrupted.</li>
 <li><code>--web</code> attaches to the run as <code>run --web</code> does, through the same code: it reads <code>events.jsonl</code> from the start and follows it while the runner holds <code>run.lock</code>, and reads the records, a shell step's <code>output.log</code> and the operator's turns from the run folder. So it shows what <code>run --web</code> shows, for a run that goes on or one that finished, and any number of pages may follow one run.</li>
 <li>While a <a href="#the-runner">runner</a> runs the run, the <code>--web</code> page answers its questions and offers <a href="#in-a-browser">the controls</a> of <code>run --web</code>, for a run of <code>run --std</code>, <code>run --web</code> or <code>looprail mcp</code> alike, each as a reply. A question one page answers closes on every other. Ctrl-C stops following, and the run goes on.</li>
 <li>A run that ended is shown read-only, with the Self-reflect of a run with an operator. So is a run folder an older looprail wrote, with no <code>events.jsonl</code>, and a run an older looprail ran in its own process.</li>
 <li><code>--web</code> takes <code>--addr</code> as <code>run --web</code> does. Combining it with <code>--json</code> or <code>--watch</code> is exit 2.</li>
-<li><code>looprail answer</code> answers a question too, while a <a href="#the-runner">runner</a> holds <code>run.lock</code>.</li>
+<li><a href="#command-runs-answer"><code>looprail runs answer</code></a> answers a question too, while a <a href="#the-runner">runner</a> holds <code>run.lock</code>.</li>
 <li>A control, an answer or a question from another process is a reply appended to <code>replies.jsonl</code>, the only way to ask anything of a run. Each reply is appended under a lock, so the lines of two processes never mix. The runner takes it, does it, and says so in <code>events.jsonl</code>. A kill the run has not taken 10 seconds later becomes a SIGKILL of the runner, and its step processes die with it, except a descendant that left the process group, as <a href="#in-a-browser">the process group's limit</a> says.</li>
 <li>A runner ignores SIGUSR1, which an older looprail sent to ask a run for a control. That signal does not end the run.</li>
 </ul>
@@ -5988,7 +5999,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>The runner holds <code>run.lock</code>, with its PID in it, until its last event. A reply from another process is appended only while it is held, and refused while it is free, so a PID left behind never gets one.</li>
 <li><code>looprail mcp</code> holds <code>mcp.lock</code> while the runner of a run it started lives.</li>
 <li>A record with no exit code and no lock held belongs to a process that died.</li>
-<li><code>status --watch</code> then says so, prints the command that continues the run, and exits 1.</li>
+<li><code>runs status --watch</code> then says so, prints the command that continues the run, and exits 1.</li>
 <li><code>looprail mcp</code> lists the run as <code>interrupted</code>, and never while a process still holds <code>run.lock</code> or <code>mcp.lock</code>: such a run belonging to another process is reported as running.</li>
 </ul>
 
@@ -6146,12 +6157,36 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td>Print a shell completion script for looprail.</td>
 </tr>
 <tr>
-<td><a href="#command-telemetry"><code>telemetry</code></a></td>
-<td>Turn anonymous usage data off or on, or see what it sends.</td>
+<td><a href="#command-telemetry-off"><code>telemetry off</code></a></td>
+<td>Turn anonymous usage data off.</td>
 </tr>
 <tr>
-<td><a href="#command-notify"><code>notify</code></a></td>
-<td>Turn notifications off or on, set the notify command, or see where they go.</td>
+<td><a href="#command-telemetry-on"><code>telemetry on</code></a></td>
+<td>Turn anonymous usage data back on.</td>
+</tr>
+<tr>
+<td><a href="#command-telemetry-status"><code>telemetry status</code></a></td>
+<td>Say whether anonymous usage data is on, and why.</td>
+</tr>
+<tr>
+<td><a href="#command-telemetry-show"><code>telemetry show</code></a></td>
+<td>Print the queued events as they would be sent.</td>
+</tr>
+<tr>
+<td><a href="#command-notify-on"><code>notify on</code></a></td>
+<td>Turn notifications on, for the default events or the ones named.</td>
+</tr>
+<tr>
+<td><a href="#command-notify-off"><code>notify off</code></a></td>
+<td>Turn notifications off.</td>
+</tr>
+<tr>
+<td><a href="#command-notify-status"><code>notify status</code></a></td>
+<td>Say whether notifications are on, and where they go.</td>
+</tr>
+<tr>
+<td><a href="#command-notify-test"><code>notify test</code></a></td>
+<td>Send a sample notification, and run the notify command once.</td>
 </tr>
 <tr>
 <td><a href="#command-version"><code>version</code></a></td>
@@ -6164,7 +6199,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tbody>
 </table></div>
 <h3 id="cli-help">help</h3>
-<p><code>looprail help</code> lists the commands. <code>looprail help &lt;command&gt;</code>, or <code>&lt;command&gt; --help</code>, prints a command's details, one fact per paragraph, its usage, an example and its flags.</p>
+<p><code>looprail help</code> lists the commands. <code>looprail help &lt;command&gt;</code>, or <code>&lt;command&gt; --help</code>, prints a command's details, one fact per paragraph, its usage, an example, its commands, its arguments, its flags and its exit codes.</p>
 <p><code>looprail help --json</code> prints every command as one JSON object, for agents and programs. <code>looprail help --json &lt;command&gt;</code>, such as <code>run</code> or <code>runs resume</code>, prints only that command. The MCP server gives the same JSON as the resource <code>looprail://cli</code>, and as the tool <a href="#tool-get_looprail_cli"><code>get_looprail_cli</code></a>, whose <code>command</code> names one command.</p>
 <ul>
 <li>The top level has <code>schema_version</code>, <code>version</code>, <code>spec_version</code> and <code>commands</code>. Each command has <code>name</code>, <code>group</code>, <code>summary</code>, <code>description</code>, <code>details</code>, <code>example</code>, <code>usage</code>, <code>arguments</code>, <code>flags</code>, <code>exit_codes</code>, <code>json_output</code>, <code>aliases</code> and <code>replaced_by</code>.</li>
@@ -7315,7 +7350,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <ul>
 <li>Validates the looprail, applies any <code>--set</code>, then starts every harness and model it names at once and checks the model is offered. It runs no step, and exits 1 when a line fails.</li>
 <li>With no looprail, checks the built-in providers, such as claude-agent-acp, codex-acp, grok agent stdio and goose acp. A harness not installed is no failure; one that does not start is.</li>
-<li>A line per check with its fix; <code>--verbose</code> adds raw errors and logs. Says if nix and nix-shell are on PATH, never failing. Fails on a ~/.looprail/config.toml that does not parse or is not private.</li>
+<li>A line per check, then each fix once as a hint naming its lines; <code>--verbose</code> adds raw errors and logs. Notes nix and nix-shell on PATH. Fails if ~/.looprail/config.toml does not parse or is not private.</li>
 <li>Lists each decision-model preset with env, key_set and a note, calls no provider, and fails a decision-model step none of whose llm rows has its key set.</li>
 <li>At a terminal, without <code>--json</code>, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate <code>--write</code>'s update, and checked once updated.</li>
 <li>Says if a newer release is out, daily on stderr at a terminal; <code>--json</code> adds latest and outdated. Shows the global and project installs: current, N files outdated or missing, with the fix. Never fails.</li>
@@ -7637,8 +7672,8 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--dir</code></td>
 <td><code>path</code>, default <code>.</code></td>
-<td>The project to install into.</td>
-<td></td>
+<td>Deprecated: the old name of <code>--project</code>.</td>
+<td>Deprecated.</td>
 </tr>
 <tr>
 <td><code>--global</code></td>
@@ -7650,6 +7685,12 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td><code>--json</code></td>
 <td>none</td>
 <td>Print what was written as JSON.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td><code>path</code>, default <code>.</code></td>
+<td>The project to install into.</td>
 <td></td>
 </tr>
 </tbody>
@@ -7713,8 +7754,8 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--dir</code></td>
 <td><code>path</code>, default <code>.</code></td>
-<td>The project, where runs work.</td>
-<td></td>
+<td>Deprecated: the old name of <code>--project</code>.</td>
+<td>Deprecated.</td>
 </tr>
 <tr>
 <td><code>--global</code></td>
@@ -7733,6 +7774,12 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td><code>N</code></td>
 <td>Ignored: runs are no longer capped by count, see <code>--kind-limit</code>.</td>
 <td>Deprecated.</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td><code>path</code>, default <code>.</code></td>
+<td>The project, where runs work.</td>
+<td></td>
 </tr>
 </tbody>
 </table></div>
@@ -8353,39 +8400,21 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>Shell completion</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config-edit"><span>Previous</span>config edit</a><a class="next" href="#command-telemetry"><span>Next</span>telemetry</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-config-edit"><span>Previous</span>config edit</a><a class="next" href="#command-telemetry-off"><span>Next</span>telemetry off</a></nav>
 </section>
-<section id="command-telemetry" data-title="telemetry">
-<h2>telemetry</h2>
-<p>Turn anonymous usage data off or on, or see what it sends.</p>
-<pre><code>looprail telemetry &lt;off|on|status|show&gt;</code></pre>
-<h3 id="command-telemetry-details">Details</h3>
+<section id="command-telemetry-off" data-title="telemetry off">
+<h2>telemetry off</h2>
+<p>Turn anonymous usage data off.</p>
+<pre><code>looprail telemetry off</code></pre>
+<h3 id="command-telemetry-off-details">Details</h3>
 <ul>
-<li>off writes telemetry.enabled = false to ~/.looprail/config.toml until on turns it back on, and each prints the resulting state.</li>
-<li>on says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or DO_NOT_TRACK=1, still keeps it off.</li>
-<li>status prints whether it is on, which switch decided that, the install's ID and the config file.</li>
-<li>show prints the queued events exactly as they would be sent.</li>
+<li>Writes telemetry.enabled = false to ~/.looprail/config.toml, as looprail config set does, until telemetry on turns it back on, and prints the resulting state.</li>
 </ul>
-<h3 id="command-telemetry-arguments">Arguments</h3>
-<div class="tablewrap"><table>
-<thead>
-<tr>
-<th>Argument</th>
-<th>Required</th>
-<th>What</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>action</code></td>
-<td>yes</td>
-<td>off or on turns telemetry off or on, status says whether it is on and why, and show prints the queued events. One of <code>off</code>, <code>on</code>, <code>status</code> or <code>show</code>.</td>
-</tr>
-</tbody>
-</table></div>
-<h3 id="command-telemetry-flags">Flags</h3>
+<h3 id="command-telemetry-off-arguments">Arguments</h3>
+<p>It takes no arguments.</p>
+<h3 id="command-telemetry-off-flags">Flags</h3>
 <p>It takes no flags.</p>
-<h3 id="command-telemetry-exit-codes">Exit codes</h3>
+<h3 id="command-telemetry-off-exit-codes">Exit codes</h3>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -8404,76 +8433,35 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tr>
 <tr>
 <td>2</td>
-<td>The action or a flag was missing or wrong, or the config file cannot be used.</td>
+<td>An argument or a flag was given, or the config file cannot be used.</td>
 </tr>
 </tbody>
 </table></div>
-<h3 id="command-telemetry-example">Example</h3>
-<pre><code>looprail telemetry status</code></pre>
-<h3 id="command-telemetry-see-also">See also</h3>
+<h3 id="command-telemetry-off-example">Example</h3>
+<pre><code>looprail telemetry off</code></pre>
+<h3 id="command-telemetry-off-see-also">See also</h3>
 <ul>
 <li><a href="#cli">Command line</a>, every command by group.</li>
 <li>Telemetry</li>
 <li>Configuration</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-completion"><span>Previous</span>completion</a><a class="next" href="#command-notify"><span>Next</span>notify</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-completion"><span>Previous</span>completion</a><a class="next" href="#command-telemetry-on"><span>Next</span>telemetry on</a></nav>
 </section>
-<section id="command-notify" data-title="notify">
-<h2>notify</h2>
-<p>Turn notifications off or on, set the notify command, or see where they go.</p>
-<pre><code>looprail notify [flags] &lt;on [events] | off | detail on|off | command set &lt;command&gt; | command clear | command show | status | test&gt;</code></pre>
-<h3 id="command-notify-details">Details</h3>
+<section id="command-telemetry-on" data-title="telemetry on">
+<h2>telemetry on</h2>
+<p>Turn anonymous usage data back on.</p>
+<pre><code>looprail telemetry on</code></pre>
+<h3 id="command-telemetry-on-details">Details</h3>
 <ul>
-<li>A run notifies when it needs a person, fails or ends: the desktop, on Linux over the freedesktop notification server, and the notify command when one is set. It is on by default.</li>
-<li>on writes notify.enabled to ~/.looprail/config.toml, with notify.events when a list names them, and off turns them off. detail on or off sets notify.detail, a question's or an error's first line.</li>
-<li>command set writes notify.command, which every run runs with sh -c per notification, the event as JSON on stdin; command clear removes it, and command show [--json] prints it and its source.</li>
-<li>They write the config file as looprail config set does, and stop with exit 2 on a file others can read or write, or a managed one.</li>
-<li>status [--json] prints whether they are on and which switch decided, the events, detail, the notification server and the command's source; test sends a sample, and runs the command once.</li>
-<li>run <code>--notify</code>, <code>--no-notify</code> and <code>--notify-command</code>, LOOPRAIL_NOTIFY and LOOPRAIL_NOTIFY_COMMAND win over the file.</li>
+<li>Writes telemetry.enabled = true to ~/.looprail/config.toml, as looprail config set does, and prints the resulting state.</li>
+<li>It says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or DO_NOT_TRACK=1, still keeps it off.</li>
 </ul>
-<h3 id="command-notify-arguments">Arguments</h3>
-<div class="tablewrap"><table>
-<thead>
-<tr>
-<th>Argument</th>
-<th>Required</th>
-<th>What</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>action</code></td>
-<td>yes</td>
-<td>on or off turns notifications on or off, detail on or off adds or takes away the first line of a question or an error, command sets, clears or shows the notify command, status says how they stand, and test sends a sample. One of <code>on</code>, <code>off</code>, <code>detail</code>, <code>command</code>, <code>status</code> or <code>test</code>.</td>
-</tr>
-<tr>
-<td><code>value</code></td>
-<td>no</td>
-<td>With on, the events: comma-separated event keys and the groups needs-input, error and done, with default, all and -key; the default events when left out. With detail, on or off. With command, set and the command, clear, or show.</td>
-</tr>
-</tbody>
-</table></div>
-<h3 id="command-notify-flags">Flags</h3>
-<div class="tablewrap"><table>
-<thead>
-<tr>
-<th>Flag</th>
-<th>Value</th>
-<th>What</th>
-<th>Rules</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>--json</code></td>
-<td>none</td>
-<td>With status, print the status as JSON.</td>
-<td></td>
-</tr>
-</tbody>
-</table></div>
-<h3 id="command-notify-exit-codes">Exit codes</h3>
+<h3 id="command-telemetry-on-arguments">Arguments</h3>
+<p>It takes no arguments.</p>
+<h3 id="command-telemetry-on-flags">Flags</h3>
+<p>It takes no flags.</p>
+<h3 id="command-telemetry-on-exit-codes">Exit codes</h3>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -8488,24 +8476,346 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tr>
 <tr>
 <td>1</td>
-<td>It could not write its switch, or test sent nothing or the notify command failed.</td>
+<td>It could not write its switch.</td>
 </tr>
 <tr>
 <td>2</td>
-<td>The action, an event or a flag was missing or wrong, or the config file cannot be used.</td>
+<td>An argument or a flag was given, or the config file cannot be used.</td>
 </tr>
 </tbody>
 </table></div>
-<h3 id="command-notify-example">Example</h3>
+<h3 id="command-telemetry-on-example">Example</h3>
+<pre><code>looprail telemetry on</code></pre>
+<h3 id="command-telemetry-on-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li>Telemetry</li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-telemetry-off"><span>Previous</span>telemetry off</a><a class="next" href="#command-telemetry-status"><span>Next</span>telemetry status</a></nav>
+</section>
+<section id="command-telemetry-status" data-title="telemetry status">
+<h2>telemetry status</h2>
+<p>Say whether anonymous usage data is on, and why.</p>
+<pre><code>looprail telemetry status [flags]</code></pre>
+<h3 id="command-telemetry-status-details">Details</h3>
+<ul>
+<li>Prints whether it is on, which switch decided that, the install's ID and the config file.</li>
+</ul>
+<h3 id="command-telemetry-status-arguments">Arguments</h3>
+<p>It takes no arguments.</p>
+<h3 id="command-telemetry-status-flags">Flags</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Value</th>
+<th>What</th>
+<th>Rules</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>none</td>
+<td>Print the status as JSON.</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-telemetry-status-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>An argument or a flag was wrong, or the config file cannot be used.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-telemetry-status-example">Example</h3>
+<pre><code>looprail telemetry status --json</code></pre>
+<h3 id="command-telemetry-status-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li>Telemetry</li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-telemetry-on"><span>Previous</span>telemetry on</a><a class="next" href="#command-telemetry-show"><span>Next</span>telemetry show</a></nav>
+</section>
+<section id="command-telemetry-show" data-title="telemetry show">
+<h2>telemetry show</h2>
+<p>Print the queued events as they would be sent.</p>
+<pre><code>looprail telemetry show</code></pre>
+<h3 id="command-telemetry-show-details">Details</h3>
+<ul>
+<li>Prints the queue exactly as the next send would post it, a JSON array, and changes nothing of it.</li>
+</ul>
+<h3 id="command-telemetry-show-arguments">Arguments</h3>
+<p>It takes no arguments.</p>
+<h3 id="command-telemetry-show-flags">Flags</h3>
+<p>It takes no flags.</p>
+<h3 id="command-telemetry-show-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>An argument or a flag was wrong, or the config file cannot be used.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-telemetry-show-example">Example</h3>
+<pre><code>looprail telemetry show</code></pre>
+<h3 id="command-telemetry-show-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li>Telemetry</li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-telemetry-status"><span>Previous</span>telemetry status</a><a class="next" href="#command-notify-on"><span>Next</span>notify on</a></nav>
+</section>
+<section id="command-notify-on" data-title="notify on">
+<h2>notify on</h2>
+<p>Turn notifications on, for the default events or the ones named.</p>
+<pre><code>looprail notify on [events]</code></pre>
+<h3 id="command-notify-on-details">Details</h3>
+<ul>
+<li>Writes notify.enabled = true, with notify.events when events are named; with none, it takes notify.events away, so the default events notify.</li>
+<li>It writes ~/.looprail/config.toml as looprail config set does, and stops with exit 2 on a file others can read or write, or a managed one.</li>
+<li>It then says whether notifications are on, and names LOOPRAIL_NOTIFY when it keeps them off.</li>
+</ul>
+<h3 id="command-notify-on-arguments">Arguments</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Required</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>events</code></td>
+<td>no</td>
+<td>Comma-separated event keys and the groups needs-input, error and done, with default, all and -key. The default events when left out.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-notify-on-flags">Flags</h3>
+<p>It takes no flags.</p>
+<h3 id="command-notify-on-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>1</td>
+<td>It could not write its switch.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>An event or a flag was wrong, or the config file cannot be used.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-notify-on-example">Example</h3>
 <pre><code>looprail notify on needs-input,error</code></pre>
-<h3 id="command-notify-see-also">See also</h3>
+<h3 id="command-notify-on-see-also">See also</h3>
 <ul>
 <li><a href="#cli">Command line</a>, every command by group.</li>
 <li><a href="#notifications">Notifications</a></li>
 <li>Configuration</li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-telemetry"><span>Previous</span>telemetry</a><a class="next" href="#command-version"><span>Next</span>version</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-telemetry-show"><span>Previous</span>telemetry show</a><a class="next" href="#command-notify-off"><span>Next</span>notify off</a></nav>
+</section>
+<section id="command-notify-off" data-title="notify off">
+<h2>notify off</h2>
+<p>Turn notifications off.</p>
+<pre><code>looprail notify off</code></pre>
+<h3 id="command-notify-off-details">Details</h3>
+<ul>
+<li>Writes notify.enabled = false, so no run notifies the desktop or runs the notify command until notify on, run <code>--notify</code> or LOOPRAIL_NOTIFY turns them on.</li>
+<li>It writes ~/.looprail/config.toml as looprail config set does, and stops with exit 2 on a file others can read or write, or a managed one.</li>
+</ul>
+<h3 id="command-notify-off-arguments">Arguments</h3>
+<p>It takes no arguments.</p>
+<h3 id="command-notify-off-flags">Flags</h3>
+<p>It takes no flags.</p>
+<h3 id="command-notify-off-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>1</td>
+<td>It could not write its switch.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>An argument or a flag was missing or wrong, or the config file cannot be used.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-notify-off-example">Example</h3>
+<pre><code>looprail notify off</code></pre>
+<h3 id="command-notify-off-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li><a href="#notifications">Notifications</a></li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-notify-on"><span>Previous</span>notify on</a><a class="next" href="#command-notify-status"><span>Next</span>notify status</a></nav>
+</section>
+<section id="command-notify-status" data-title="notify status">
+<h2>notify status</h2>
+<p>Say whether notifications are on, and where they go.</p>
+<pre><code>looprail notify status [flags]</code></pre>
+<h3 id="command-notify-status-details">Details</h3>
+<ul>
+<li>Prints whether they are on and which switch decided, the events, detail, the notification server, the notify command and its source, and the config file.</li>
+<li>It asks the notification server its name, which a run never does while notifications are off.</li>
+</ul>
+<h3 id="command-notify-status-arguments">Arguments</h3>
+<p>It takes no arguments.</p>
+<h3 id="command-notify-status-flags">Flags</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Value</th>
+<th>What</th>
+<th>Rules</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>none</td>
+<td>Print the status as JSON.</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-notify-status-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>1</td>
+<td>A setting could not be read.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>An argument or a flag was wrong, or the config file cannot be used.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-notify-status-example">Example</h3>
+<pre><code>looprail notify status --json</code></pre>
+<h3 id="command-notify-status-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li><a href="#notifications">Notifications</a></li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-notify-off"><span>Previous</span>notify off</a><a class="next" href="#command-notify-test"><span>Next</span>notify test</a></nav>
+</section>
+<section id="command-notify-test" data-title="notify test">
+<h2>notify test</h2>
+<p>Send a sample notification, and run the notify command once.</p>
+<pre><code>looprail notify test</code></pre>
+<h3 id="command-notify-test-details">Details</h3>
+<ul>
+<li>Sends a sample notification to the desktop, and runs the notify command once with a sample event on stdin, as a run would.</li>
+<li>It says where the notification went, or why none was sent, and how the command ended.</li>
+</ul>
+<h3 id="command-notify-test-arguments">Arguments</h3>
+<p>It takes no arguments.</p>
+<h3 id="command-notify-test-flags">Flags</h3>
+<p>It takes no flags.</p>
+<h3 id="command-notify-test-exit-codes">Exit codes</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>1</td>
+<td>It sent nothing with no notify command, or the notify command failed.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>An argument or a flag was wrong, or the config file cannot be used.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="command-notify-test-example">Example</h3>
+<pre><code>looprail notify test</code></pre>
+<h3 id="command-notify-test-see-also">See also</h3>
+<ul>
+<li><a href="#cli">Command line</a>, every command by group.</li>
+<li><a href="#notifications">Notifications</a></li>
+<li>Configuration</li>
+</ul>
+
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-notify-status"><span>Previous</span>notify status</a><a class="next" href="#command-version"><span>Next</span>version</a></nav>
 </section>
 <section id="command-version" data-title="version">
 <h2>version</h2>
@@ -8516,7 +8826,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>Prints the version and the spec version this binary reads, as 2026.12.2+e67c989 (spec 1.1.2).</li>
 <li>A release's version is YYYY.M.D+&lt;short commit&gt;, from the commit's UTC date with no leading zeros, and any other Nix build's YYYY.M.D-dev+&lt;short commit&gt;.</li>
 <li>An uncommitted tree's version ends in -dirty, and a plain go build prints dev. The static and live HTML pages show the version at the top right.</li>
-<li><code>--check</code> asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask.</li>
+<li><code>--check</code> asks GitHub at once for the latest release: exit 0 when this build is current or no release build, 1 when a newer release is out, and 2 when it could not ask. <code>--json</code> prints the same as JSON.</li>
 <li>run at a terminal or with <code>--web</code> or <code>--web2</code>, doctor, install and mcp ask GitHub in the background when the cache is stale; LOOPRAIL_UPDATE_CHECK=off, DO_NOT_TRACK=1 or update.check = false stops that.</li>
 <li>The cache is stale a day after an answer, an hour after a failure or timeout, and a minute after a check its process left. <code>--check</code> still asks.</li>
 </ul>
@@ -8537,6 +8847,12 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td><code>--check</code></td>
 <td>none</td>
 <td>Ask GitHub now whether a newer release is out, whatever the cache and LOOPRAIL_UPDATE_CHECK say.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>none</td>
+<td>Print the version, the spec version and, with <code>--check</code>, the latest release and whether this build is outdated as JSON.</td>
 <td></td>
 </tr>
 </tbody>
@@ -8572,7 +8888,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li><a href="#install-stable-releases">Stable releases</a></li>
 </ul>
 
-<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-notify"><span>Previous</span>notify</a><a class="next" href="#command-help"><span>Next</span>help</a></nav>
+<nav class="pager" aria-label="Previous and next section"><a class="prev" href="#command-notify-test"><span>Previous</span>notify test</a><a class="next" href="#command-help"><span>Next</span>help</a></nav>
 </section>
 <section id="command-help" data-title="help">
 <h2>help</h2>
@@ -8581,7 +8897,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <h3 id="command-help-details">Details</h3>
 <ul>
 <li>With no command, prints the overview: every command by group, with what it does. With one, such as runs resume, prints its help, as looprail &lt;command&gt; <code>--help</code> does.</li>
-<li>A command's help says what it does, its usage, an example and its flags.</li>
+<li>A command's help says what it does, its usage, an example, its commands, its arguments, its flags and its exit codes.</li>
 <li><code>--json</code> prints every command, or the one named, as JSON: its arguments, its flags with the flags each conflicts with or needs, its exit codes and the schema of its own <code>--json</code> output.</li>
 </ul>
 <h3 id="command-help-arguments">Arguments</h3>
@@ -13900,7 +14216,7 @@ run = [&#34;make test&#34;]</code></pre></figure>
 </tr>
 <tr>
 <td>An llm row of <code>provider = &quot;ollama&quot;</code>, <code>&quot;openai&quot;</code>, <code>&quot;openrouter&quot;</code>, <code>&quot;openai-compatible&quot;</code> or <code>&quot;commandcode&quot;</code></td>
-<td><code>provider = &quot;goose&quot;</code>, with <code>model</code> as that harness names it, or a <code>[harnesses.&lt;name&gt;]</code> table</td>
+<td><code>provider = &quot;goose&quot;</code> or <code>&quot;goose&quot;</code>, with <code>model</code> as that harness names it, or a <code>[harnesses.&lt;name&gt;]</code> table</td>
 </tr>
 <tr>
 <td>An llm row of <code>provider = &quot;goinfer&quot;</code>, with <code>model</code> the path to a <code>.gguf</code> file</td>
@@ -19632,7 +19948,7 @@ agent = {
 <p>Agent and agent-gate steps need to say which agent they prompt and with what. One step may want a fresh harness of its own; several may want to share one session, so the reviewer remembers the code it read, and fall back to another model when the first will not start or a live row hits a usage limit. The prompt itself is long text that belongs in a file of its own, checked like any template.</p>
 <h3 id="format-specification-lrp-0016">Specification (LRP-0016)</h3>
 <ul>
-<li>A step's <code>agent</code> is a table that sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both, with an optional <code>model</code>. An inline harness is started afresh for every prompt and spoken to over ACP. A provider resolves to an argv from the file's <code>[harnesses.&lt;provider&gt;]</code> or a built-in harness (<code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code>), and <code>command</code> wins. <code>model</code> is a name the harness offers through the session's model option, not an API model id.</li>
+<li>A step's <code>agent</code> is a table that sets <code>name</code>, for a named agent, or an inline harness by <code>provider</code>, <code>command</code> or both, with an optional <code>model</code>. An inline harness is started afresh for every prompt and spoken to over ACP. A provider resolves to an argv from the file's <code>[harnesses.&lt;provider&gt;]</code> or a built-in harness (<code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code>, <code>goose</code>), and <code>command</code> wins. <code>model</code> is a name the harness offers through the session's model option, not an API model id.</li>
 <li><code>[harnesses.&lt;name&gt;]</code> holds <code>command</code>, a non-empty argv, and adds a harness a provider may name, or replaces a built-in one in this file.</li>
 <li><code>[agents.&lt;name&gt;]</code> is a named agent with two required fields: <code>lifetime</code>, <code>step</code>, <code>item</code> or <code>run</code>, how long its session lives; and <code>llm</code>, a non-empty list of <code>[[agents.&lt;name&gt;.llm]]</code> rows, the models it may run on, in order.
 <ul>
@@ -20927,7 +21243,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 <h3 id="format-motivation-lrp-0031">Motivation (LRP-0031)</h3>
 <p>Inputs, outputs and state declare their values in a vocabulary of looprail's own: six types (<code>string</code>, <code>enum</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>list</code>) and seven fields beside them (<code>values</code>, <code>min</code>, <code>max</code>, <code>min_length</code>, <code>max_length</code>, <code>items</code>, <code>default</code>) (<a href="#format-lrp-0005-types">LRP-0005</a>). It cannot say a string matches a pattern, a list holds strings, a list has at most three items, or an item field is optional. Every author, and every agent that writes a looprail, has to learn it, when nearly all of them already know JSON Schema, the language agents' tools, structured outputs and editors already speak.</p>
 <p>This LRP replaces that vocabulary with JSON Schema. A declaration keeps its <code>description</code> and <code>default</code>, and states its value as a <code>schema</code>. <code>type</code> and the six types, and the bound fields, are removed.</p>
-<p>It also removes what <a href="#format-lrp-0030-deprecate-inline-agents">LRP-0030</a> and <a href="#format-lrp-0035-deprecate-the-non-acp-providers">LRP-0035</a> deprecated: the inline agent, and the backends looprail calls itself. An inline agent has no llm rows to fall back on and no session for a failure to ask. The backends have no tools, no <code>config</code>, no state tools and no limit slot, and <code>goose</code> reaches the same models. An agent is then always a named agent on an ACP harness.</p>
+<p>It also removes what <a href="#format-lrp-0030-deprecate-inline-agents">LRP-0030</a> and <a href="#format-lrp-0035-deprecate-the-non-acp-providers">LRP-0035</a> deprecated: the inline agent, and the backends looprail calls itself. An inline agent has no llm rows to fall back on and no session for a failure to ask. The backends have no tools, no <code>config</code>, no state tools and no limit slot, and <code>goose</code> and <code>goose</code> reach the same models. An agent is then always a named agent on an ACP harness.</p>
 <p>Both are breaking, and they land as one version so that an author moves a file once: no 0.x file loads under this version without moving, and the spec's major goes to 1.</p>
 <h3 id="format-specification-lrp-0031">Specification (LRP-0031)</h3>
 <h4 id="format-where-a-schema-goes-lrp-0031">Where a schema goes (LRP-0031)</h4>
@@ -21033,7 +21349,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 <li><code>[agents.&lt;name&gt;]</code>, <code>lifetime</code>, the llm rows and <code>[harnesses]</code> hold as LRP-0016 wrote them, apart from the rows below.</li>
 </ul>
 <h4 id="format-acp-harnesses-only-lrp-0031">ACP harnesses only (LRP-0031)</h4>
-<p>An llm row runs an ACP harness: its <code>provider</code> is <code>claude</code>, <code>codex</code>, <code>grok</code> or <code>goose</code>, or a <code>[harnesses.&lt;name&gt;]</code> of the file, or the row sets <code>command</code>.</p>
+<p>An llm row runs an ACP harness: its <code>provider</code> is <code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code> or <code>goose</code>, or a <code>[harnesses.&lt;name&gt;]</code> of the file, or the row sets <code>command</code>.</p>
 <ul>
 <li><code>ollama</code>, <code>openai</code>, <code>openrouter</code>, <code>openai-compatible</code>, <code>commandcode</code> and <code>goinfer</code> are no longer providers. A row that names one fails, unless the file has a <code>[harnesses]</code> table of that name or the row sets <code>command</code>, where <code>provider</code> is only a label.</li>
 <li><code>endpoint</code> and <code>auth_env</code> are no longer fields of an llm row, whatever the row runs. An ACP harness says in its own configuration where it calls and where its key is.</li>
@@ -21167,7 +21483,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 <tr>
 <td><code>llm-provider-removed</code></td>
 <td>new</td>
-<td><code>&quot;&lt;provider&gt;&quot; is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use goose, a [harnesses.&lt;name&gt;] of the file, or set command</code></td>
+<td><code>&quot;&lt;provider&gt;&quot; is no longer a provider; spec 1.0.0 runs ACP harnesses only (LRP-0031); use goose or goose, a [harnesses.&lt;name&gt;] of the file, or set command</code></td>
 </tr>
 <tr>
 <td><code>llm-field-removed</code></td>
@@ -21326,7 +21642,7 @@ brief = &#34;briefs/code.md&#34;</code></pre></figure>
 </ul>
 <h3 id="format-migration-lrp-0031">Migration (LRP-0031)</h3>
 <p>Move each declaration's type and bounds into <code>schema</code>, by the guide's table. <code>int</code> is <code>integer</code>, <code>float</code> is <code>number</code>, <code>bool</code> is <code>boolean</code>, <code>list</code> is <code>array</code>, and an <code>enum</code> is a <code>string</code> with <code>enum</code>. <code>min_length</code> is <code>minLength</code>, <code>min</code> and <code>max</code> are <code>minimum</code> and <code>maximum</code>, and <code>items</code> becomes an <code>object</code> schema whose fields are <code>properties</code> and <code>required</code>.</p>
-<p>Give each inline agent a name: an <code>[agents.&lt;name&gt;]</code> table with <code>lifetime = &quot;step&quot;</code> and one <code>llm</code> row holding its <code>provider</code>, <code>command</code> and <code>model</code>, and <code>agent = { name = &quot;&lt;name&gt;&quot; }</code> where it stood. Move each llm row of a removed provider that sets no <code>command</code>, and whose provider is no <code>[harnesses.&lt;name&gt;]</code> table of the file, to <code>goose</code> or a <code>[harnesses]</code> table, and drop <code>endpoint</code> and <code>auth_env</code>. Set <code>spec_version</code> to 1.0.0. The full steps are in the <a href="#format-migrating-to-100">migration guide to 1.0.0</a>.</p>
+<p>Give each inline agent a name: an <code>[agents.&lt;name&gt;]</code> table with <code>lifetime = &quot;step&quot;</code> and one <code>llm</code> row holding its <code>provider</code>, <code>command</code> and <code>model</code>, and <code>agent = { name = &quot;&lt;name&gt;&quot; }</code> where it stood. Move each llm row of a removed provider that sets no <code>command</code>, and whose provider is no <code>[harnesses.&lt;name&gt;]</code> table of the file, to <code>goose</code>, <code>goose</code> or a <code>[harnesses]</code> table, and drop <code>endpoint</code> and <code>auth_env</code>. Set <code>spec_version</code> to 1.0.0. The full steps are in the <a href="#format-migrating-to-100">migration guide to 1.0.0</a>.</p>
 
 <nav class="pager" aria-label="Previous and next section"><a class="prev" href="#format-lrp-0030-deprecate-inline-agents"><span>Previous</span>LRP-0030: Deprecate inline agents</a><a class="next" href="#format-lrp-0032-state-from-outputs"><span>Next</span>LRP-0032: State from outputs</a></nav>
 </section>
@@ -21862,7 +22178,7 @@ TMPDIR = { on_full = &#34;fail&#34; }           # on_full needs max_size</code><
 </tbody>
 </table></div>
 <h3 id="format-motivation-lrp-0035">Motivation (LRP-0035)</h3>
-<p>An llm row's <code>provider</code> names who runs the model: an ACP harness, or a backend looprail calls itself. The backends have no tools, take no <code>config</code>, cannot run the operator, give an agent step no state tools and take no limit slot, and <code>goinfer</code> also loads weights into looprail's own process. An ACP harness has all of that, and <code>goose</code> reaches the same models. The format is moving to ACP harnesses only.</p>
+<p>An llm row's <code>provider</code> names who runs the model: an ACP harness, or a backend looprail calls itself. The backends have no tools, take no <code>config</code>, cannot run the operator, give an agent step no state tools and take no limit slot, and <code>goinfer</code> also loads weights into looprail's own process. An ACP harness has all of that, and <code>goose</code> and <code>goose</code> reach the same models. The format is moving to ACP harnesses only.</p>
 <p>That takes two LRPs, so that a file author is warned before a file stops loading. This LRP is the first: it marks the non-ACP providers deprecated. Files still load and mean the same; a warning is the only difference. The second LRP removes them, as a <code>breaking</code> change in the next major, tracked in #486. <a href="#format-lrp-0030-deprecate-inline-agents">LRP-0030</a> does the same for inline agents, and this LRP reads like it.</p>
 <h3 id="format-specification-lrp-0035">Specification (LRP-0035)</h3>
 <h4 id="format-what-is-deprecated-lrp-0035">What is deprecated (LRP-0035)</h4>
@@ -21877,7 +22193,7 @@ TMPDIR = { on_full = &#34;fail&#34; }           # on_full needs max_size</code><
 <tbody>
 <tr>
 <td><code>provider = &quot;ollama&quot;</code></td>
-<td>an ACP harness: <code>goose</code>, or a <code>[harnesses.&lt;name&gt;]</code> table</td>
+<td>an ACP harness: <code>goose</code> or <code>goose</code>, or a <code>[harnesses.&lt;name&gt;]</code> table</td>
 </tr>
 <tr>
 <td><code>provider = &quot;openai&quot;</code></td>
@@ -21917,7 +22233,7 @@ TMPDIR = { on_full = &#34;fail&#34; }           # on_full needs max_size</code><
 <p>An llm row that sets <code>command</code> runs that harness, and its <code>provider</code> is only a label (<a href="#format-lrp-0016-agents">LRP-0016</a>). Such a row is not deprecated by this LRP, whatever the label says.</p>
 <h4 id="format-what-stays-lrp-0035">What stays (LRP-0035)</h4>
 <ul>
-<li>The ACP harnesses <code>claude</code>, <code>codex</code>, <code>grok</code> and <code>goose</code>, and <code>provider</code> set to one of them.</li>
+<li>The ACP harnesses <code>claude</code>, <code>codex</code>, <code>grok</code>, <code>goose</code> and <code>goose</code>, and <code>provider</code> set to one of them.</li>
 <li><code>[harnesses.&lt;name&gt;]</code>, and <code>provider</code> set to a name it adds.</li>
 <li><code>command</code> on an llm row, and on an inline agent.</li>
 <li>The <code>api</code> step kind. It calls an HTTP API a step names, and is no LLM provider.</li>
@@ -21933,15 +22249,15 @@ TMPDIR = { on_full = &#34;fail&#34; }           # on_full needs max_size</code><
 <li><code>&lt;version&gt;</code> is the spec version that implemented this LRP.</li>
 <li><code>&lt;what&gt;</code> is the replacement of the table above.</li>
 </ul>
-<p>A provider's warning names the provider, and points to an ACP harness, <code>goose</code>, or a <code>[harnesses]</code> table:</p>
-<figure class="code" aria-label="text code"><pre><code class="language-text">warning: agents.local.llm[0].provider &#34;ollama&#34; is deprecated since 0.10.0 (LRP-0035); use an ACP harness: goose, or a [harnesses.&lt;name&gt;] table</code></pre></figure>
+<p>A provider's warning names the provider, and points to an ACP harness, <code>goose</code> or <code>goose</code>, or a <code>[harnesses]</code> table:</p>
+<figure class="code" aria-label="text code"><pre><code class="language-text">warning: agents.local.llm[0].provider &#34;ollama&#34; is deprecated since 0.10.0 (LRP-0035); use an ACP harness: goose or goose, or a [harnesses.&lt;name&gt;] table</code></pre></figure>
 <p><code>endpoint</code> and <code>auth_env</code> each get a line of their own, which says an ACP harness takes none. A <code>model</code> that is a <code>.gguf</code> path on a <code>goinfer</code> row gets one too; a <code>model</code> on any other row gets none.</p>
 <ul>
 <li>It shows wherever the warning of LRP-0030 does: the checks that say whether a file loads, the check of a project's looprails and the one of a single file, and when a run starts. A warning for a file a <code>looprail</code> step runs names that file.</li>
 <li>A run that starts shows the warnings and goes on: it is never refused or delayed because of them.</li>
 <li>A warning never fails a file and cannot be silenced. No field or setting turns it off; moving the row to an ACP harness is what removes it.</li>
 </ul>
-<p>The field tables of the generated pages mark each <strong>Deprecated</strong>, removed in the next major, as <a href="#format-versions">Versions</a> already sets out. The pages of providers and agents, and the setup page, say the providers are deprecated and point at <code>goose</code> and <code>[harnesses]</code>. They keep saying what each does.</p>
+<p>The field tables of the generated pages mark each <strong>Deprecated</strong>, removed in the next major, as <a href="#format-versions">Versions</a> already sets out. The pages of providers and agents, and the setup page, say the providers are deprecated and point at <code>goose</code>, <code>goose</code> and <code>[harnesses]</code>. They keep saying what each does.</p>
 <p>No field's version changes: they entered the format in 0.1.0. This LRP removes nothing. Removing the providers, <code>endpoint</code>, <code>auth_env</code> and the <code>.gguf</code> meaning of <code>model</code> is the next LRP, a <code>breaking</code> one, tracked in #486.</p>
 <h4 id="format-version-lrp-0035">Version (LRP-0035)</h4>
 <p>Nothing is added. No field, kind or load rule changes, and a file declares no new version to keep loading. The type is <code>change</code>, since it deprecates a part the format already has and keeps it working, so under <a href="#format-lrp-0033-version-bump-by-type">LRP-0033</a> it bumps the MINOR.</p>
@@ -21962,7 +22278,7 @@ description = &#34;Says hello.&#34;
 agent = { name = &#34;local&#34; }
 brief = &#34;briefs/hello.md&#34;</code></pre></figure>
 <p>The file loads and runs as before. Checking it warns:</p>
-<figure class="code" aria-label="text code"><pre><code class="language-text">warning: agents.local.llm[0].provider &#34;ollama&#34; is deprecated since 0.10.0 (LRP-0035); use an ACP harness: goose, or a [harnesses.&lt;name&gt;] table
+<figure class="code" aria-label="text code"><pre><code class="language-text">warning: agents.local.llm[0].provider &#34;ollama&#34; is deprecated since 0.10.0 (LRP-0035); use an ACP harness: goose or goose, or a [harnesses.&lt;name&gt;] table
 warning: agents.local.llm[0].endpoint is deprecated since 0.10.0 (LRP-0035); use an ACP harness, which takes no endpoint</code></pre></figure>
 <p>The same agent on <code>goose</code>, warning of nothing:</p>
 <figure class="code" aria-label="TOML code"><pre><code class="language-toml">[agents.local]
@@ -22635,9 +22951,9 @@ status_every = &#34;off&#34;</code></pre></figure>
 <section id="mcp" data-title="The MCP server">
 <h2>The MCP server</h2>
 <p><code>looprail mcp</code> is an MCP (Model Context Protocol) server over stdio. It lets an agent validate, list, start, watch, answer, stop and resume looprail runs through tools. Stdout carries MCP messages only, and the server's own lines go to stderr.</p>
-<pre><code>looprail mcp [--dir path] [--global] [--kind-limit kind=N]...</code></pre>
+<pre><code>looprail mcp [--project path] [--global] [--kind-limit kind=N]...</code></pre>
 <ul>
-<li><code>--dir</code> is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it.</li>
+<li><code>--project</code> is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it. The old <code>--dir</code> is still accepted, and warns <code>--dir is deprecated: use --project</code>.</li>
 <li><code>--global</code> uses the home directory as the scope: <code>list_looprails</code> lists only <code>~/.agents/looprails</code> unless asked for both. Run folders still go in the runs folder below.</li>
 <li><code>--kind-limit kind=N</code> (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them. <a href="#limits-across-runs">Limits across runs</a> says how. It merges over <code>[global_limits]</code> in your config file, which the server loads as it starts, and it passes them on to each run it starts. A config file that cannot be used stops the server with exit 2.</li>
 <li>The old <code>--max-concurrent-runs</code> is still accepted, and ignored with a warning.</li>
