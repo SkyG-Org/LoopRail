@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
@@ -66,7 +65,7 @@ func listCmd(ctx context.Context, env environ, args []string, stdin io.Reader, s
 	errOut := ui.New(stderr, env.get)
 	if len(pos) > 0 {
 		errOut.Error("list takes no arguments")
-		errOut.Usage(usageLine(commandNode("list"), lipgloss.NewStyle()))
+		errOut.Usage(usageLine(commandNode("list")))
 		return 2
 	}
 	project, err := env.abs(*dir)

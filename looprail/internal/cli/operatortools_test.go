@@ -123,7 +123,7 @@ func TestOperatorToolsIsHidden(t *testing.T) {
 		t.Errorf("help --json lists %s", operator.ToolsCommand)
 	}
 	// Unlisted, it still has its help, as every command does.
-	if code, out, _ := runCLI(t, "help", operator.ToolsCommand); code != 0 || !strings.HasPrefix(out, "looprail "+operator.ToolsCommand+"  ") {
+	if code, out, _ := runCLI(t, "help", operator.ToolsCommand); code != 0 || !strings.HasPrefix(out, "looprail "+operator.ToolsCommand+" ") {
 		t.Errorf("help %s: exit %d, %q", operator.ToolsCommand, code, out)
 	}
 }

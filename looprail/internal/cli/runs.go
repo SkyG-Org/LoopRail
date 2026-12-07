@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
-
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
@@ -139,7 +137,7 @@ func runsFlags(fs *flag.FlagSet) (project *string, asJSON *bool) {
 // code of a wrong invocation.
 func usageOf(o *ui.Out, path string) int {
 	if n := commandNode(path); n != nil {
-		o.Usage(usageLine(n, lipgloss.NewStyle()))
+		o.Usage(usageLine(n))
 	}
 	return 2
 }

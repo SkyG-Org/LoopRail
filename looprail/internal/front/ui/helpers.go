@@ -51,6 +51,22 @@ func (o *Out) KeyValues(kvs ...KV) {
 	o.write(lines)
 }
 
+// Terms writes "  term  text" for each KV, the terms drawn as given in one
+// aligned column and each text wrapped beside its term, kept literal: a
+// command's flags and their descriptions, or the commands of a group.
+func (o *Out) Terms(terms ...KV) {
+	width := 0
+	for _, t := range terms {
+		width = max(width, Width(t.Key))
+	}
+	col := 2 + width + 2
+	var lines []string
+	for _, t := range terms {
+		lines = append(lines, o.hang("  "+padTo(t.Key, width)+"  ", col, 2, t.Value, Wrap)...)
+	}
+	o.write(lines)
+}
+
 // State is how a check ended.
 type State int
 

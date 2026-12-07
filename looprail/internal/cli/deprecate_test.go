@@ -146,7 +146,7 @@ func TestHelpOfAnAliasShowsTheCurrentCommand(t *testing.T) {
 	_, wantJSON, _, _ := deprecationRun(t, home, false, "help", "--json", "zz-group", "zz-new")
 	for _, old := range []string{"zz-old", "zz-gone"} {
 		code, out, errOut, _ := deprecationRun(t, home, false, "help", old)
-		if code != 0 || out != want || !strings.HasPrefix(out, "looprail zz-group zz-new  ") || errOut != "" {
+		if code != 0 || out != want || !strings.HasPrefix(out, "looprail zz-group zz-new ") || errOut != "" {
 			t.Errorf("help %s: exit %d, stdout %q, stderr %q", old, code, out, errOut)
 		}
 		code, out, _, _ = deprecationRun(t, home, false, "help", "--json", old)

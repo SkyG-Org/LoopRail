@@ -7,8 +7,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
-
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
@@ -212,7 +210,7 @@ func (r *configRun) load() bool {
 
 func (r *configRun) usage() int {
 	if n := commandNode(r.path); n != nil {
-		r.errOut.Usage(usageLine(n, lipgloss.NewStyle()))
+		r.errOut.Usage(usageLine(n))
 	}
 	return 2
 }

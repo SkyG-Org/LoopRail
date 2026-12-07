@@ -2,9 +2,9 @@ package cli
 
 import (
 	"flag"
-	"fmt"
 	"io"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
@@ -18,7 +18,7 @@ func init() {
 			"With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.",
 			"A file brings the files its looprail steps run, at any depth, each once. A folder brings every .toml and .json file under it with a spec_version, skipping dot folders but .agents.",
 			"--write rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, <file>.<version>.bak, which it names.",
-			"--to picks the spec version to update to, the one this looprail reads by default. --json prints the plan, and what --write did, as JSON.",
+			"--to picks the spec version to update to, the one this looprail reads by default. --json prints the plan, and what --write did, as JSON; a wrong invocation is still a looprail: line on stderr.",
 			"validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major, or because moving it to the current spec makes it load.",
 			"A file already at the target prints nothing to do, so a second --write prints only that, and exits 0.",
 		},
@@ -54,12 +54,12 @@ func migrateCmd(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if len(pos) != 1 {
-		fmt.Fprintln(stderr, "looprail: migrate needs one looprail file or folder")
+		drawOn(stderr).Error("migrate needs one looprail file or folder")
 		return usageError(stderr, "migrate")
 	}
 	r, err := migrate.Plan(pos[0], migrate.Options{To: *to})
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	if r.Files == nil {
@@ -75,12 +75,12 @@ func migrateCmd(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if len(r.Files) == 0 {
-		fmt.Fprintf(stderr, "looprail: %s holds no looprail file: migrate looks for the .toml and .json files that declare a spec_version\n", pos[0])
+		drawOn(stderr).Error(pos[0] + " holds no looprail file: migrate looks for the .toml and .json files that declare a spec_version")
 		return 2
 	}
-	writeMigrateText(stdout, r, pos[0], *write)
+	writeMigrateText(drawOn(stdout), r, pos[0], *write)
 	if writeErr != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", writeErr)
+		drawOn(stderr).Error(writeErr.Error())
 	}
 	return code
 }
@@ -105,9 +105,9 @@ func migrateExit(r *migrate.Result, writeErr error) int {
 }
 
 // writeMigrateText prints the plan r of target: each file and what updating
-// it does, the diff of each file it rewrites, or with written what it wrote,
-// and the places left by hand.
-func writeMigrateText(w io.Writer, r *migrate.Result, target string, written bool) {
+// it does, then under a heading the files it rewrites and their diffs, or
+// with written what it wrote, and the places left by hand.
+func writeMigrateText(o *ui.Out, r *migrate.Result, target string, written bool) {
 	ev := runner.MigrateEvent(r, target)
 	steps := r.StepPaths()
 	rewrite := false
@@ -120,28 +120,28 @@ func writeMigrateText(w io.Writer, r *migrate.Result, target string, written boo
 		if s := steps[f.Path]; s != "" {
 			by = " (run by step " + s + ")"
 		}
-		fmt.Fprintln(w, planLine(f, r.To, by))
+		o.Line(planLine(f, r.To, by))
 	}
 	if !rewrite {
 		return
 	}
 	if written {
-		fmt.Fprintf(w, "Updated to %s:\n", r.To)
+		o.Heading("Updated to " + r.To + ":")
 	} else {
-		fmt.Fprintf(w, "Can be updated to %s, with --write:\n", r.To)
+		o.Heading("Can be updated to " + r.To + ", with " + o.Command("--write") + ":")
 	}
-	writeMigrateFiles(w, ev)
+	writeMigrateFiles(o, ev)
 	if written {
-		writeWritten(w, r)
+		writeWritten(o, r)
 		for _, f := range r.Files {
 			if f.WriteError != "" {
-				fmt.Fprintf(w, "%s was not written: %s\n", shownPath(f.Path), f.WriteError)
+				o.Line(o.Paint(ui.Bad, shownPath(f.Path)+" was not written: ") + f.WriteError)
 			}
 		}
 	} else {
-		fmt.Fprintln(w)
-		writeMigrateDiffs(w, ev)
+		o.Line("")
+		writeMigrateDiffs(o, ev)
 	}
-	writeMigratePlaces(w, ev)
-	writeLoadErrors(w, r)
+	writeMigratePlaces(o, ev)
+	writeLoadErrors(o, r)
 }

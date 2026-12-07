@@ -3105,7 +3105,7 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 </section>
 <section id="run-from-list" data-title="Starting a run from the list">
 <h2>Starting a run from the list</h2>
-<p><a href="#command-list"><code>looprail list</code></a> at a terminal opens the looprails of the project and of your home as a table, and starts a run from it. Piped, or with <code>--json</code>, it prints the list as before.</p>
+<p><a href="#command-list"><code>looprail list</code></a> at a terminal opens the looprails of the project and of your home as a table, and starts a run from it. Piped, or with <code>--json</code>, it prints the list.</p>
 <ul>
 <li>Each row shows a looprail's name, scope, its inputs and how many are required, its steps as one letter per kind, and its status: <code>ready</code>, <code>not valid</code>, <code>name clash</code> or <code>running</code>.</li>
 <li>Space opens a row in place, with the description, each input with its schema and each step. <code>/</code> filters, <code>f</code> cycles the scope, <code>s</code> the sort, <code>e</code> opens the file in <code>$VISUAL</code> or <code>$EDITOR</code>, and <code>r</code> reads the files again.</li>
@@ -3712,15 +3712,15 @@ brief = &#34;brief.md&#34;</code></pre></figure>
 </thead>
 <tbody>
 <tr>
-<td><code>Missing Nix installation but enable_nix is on</code></td>
+<td><code>looprail: Missing Nix installation but enable_nix is on</code></td>
 <td>The needed tool is not on <code>PATH</code>: <code>nix</code> for a <code>flake.nix</code>, <code>nix-shell</code> for a <code>shell.nix</code>.</td>
 </tr>
 <tr>
-<td><code>enable_nix is on but &lt;dir&gt; has neither a flake.nix nor a shell.nix</code></td>
+<td><code>looprail: enable_nix is on but &lt;dir&gt; has neither a flake.nix nor a shell.nix</code></td>
 <td>No shell file.</td>
 </tr>
 <tr>
-<td><code>enable_nix is on but &lt;dir&gt; could not be checked for a Nix shell: &lt;reason&gt;</code></td>
+<td><code>looprail: enable_nix is on but &lt;dir&gt; could not be checked for a Nix shell: &lt;reason&gt;</code></td>
 <td>Looking for a shell file failed, as on a symlink loop.</td>
 </tr>
 <tr>
@@ -6168,6 +6168,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <p><code>looprail help --json</code> prints every command as one JSON object, for agents and programs. <code>looprail help --json &lt;command&gt;</code>, such as <code>run</code> or <code>runs resume</code>, prints only that command. The MCP server gives the same JSON as the resource <code>looprail://cli</code>, and as the tool <a href="#tool-get_looprail_cli"><code>get_looprail_cli</code></a>, whose <code>command</code> names one command.</p>
 <ul>
 <li>The top level has <code>schema_version</code>, <code>version</code>, <code>spec_version</code> and <code>commands</code>. Each command has <code>name</code>, <code>group</code>, <code>summary</code>, <code>description</code>, <code>details</code>, <code>example</code>, <code>usage</code>, <code>arguments</code>, <code>flags</code>, <code>exit_codes</code>, <code>json_output</code>, <code>aliases</code> and <code>replaced_by</code>.</li>
+<li>An old name still calls the command and hints at the new one on stderr at most once a day at a terminal; a removed name runs nothing and exits 2.</li>
 <li><code>details</code> lists what <code>looprail help &lt;command&gt;</code> prints, a fact each, <code>description</code> joins them into one paragraph, and <code>example</code> is a call of the command.</li>
 <li>An argument has <code>name</code>, <code>required</code>, <code>variadic</code>, <code>choices</code> and <code>description</code>.</li>
 <li>A flag has <code>name</code>, such as <code>--web</code>, <code>value</code> (<code>bool</code>, <code>string</code> or <code>int</code>), <code>value_name</code>, <code>repeatable</code>, <code>default</code>, <code>description</code>, <code>deprecated</code>, <code>conflicts_with</code> and <code>requires</code>. <code>requires</code> lists the flags it needs one of.</li>
@@ -6436,13 +6437,19 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--dir</code></td>
 <td><code>path</code>, default <code>.</code></td>
-<td>The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs.</td>
-<td></td>
+<td>Deprecated: the same as <code>--project</code>.</td>
+<td>Deprecated.</td>
 </tr>
 <tr>
 <td><code>--json</code></td>
 <td>none</td>
 <td>Print the runs as JSON.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td><code>path</code>, default <code>.</code></td>
+<td>The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs.</td>
 <td></td>
 </tr>
 </tbody>
@@ -6484,6 +6491,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <ul>
 <li>Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.</li>
 <li>With no mode flag, asks how to follow it as run does. <code>--web</code>, <code>--web2</code>, <code>--tui</code>, <code>--std</code> and <code>--detach</code> go to run as they are, and so do <code>--stop-with-parent</code> and <code>--unattended</code>, for this resume only.</li>
+<li>With <code>--detach</code>, <code>--json</code> prints the resumed run as one JSON object, its id and its folder, rather than its id alone.</li>
 </ul>
 <h3 id="command-runs-resume-arguments">Arguments</h3>
 <div class="tablewrap"><table>
@@ -6528,13 +6536,25 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--dir</code></td>
 <td><code>path</code>, default <code>.</code></td>
-<td>The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs.</td>
-<td></td>
+<td>Deprecated: the same as <code>--project</code>.</td>
+<td>Deprecated.</td>
 </tr>
 <tr>
 <td><code>--force</code></td>
 <td>none</td>
 <td>Go on even if the looprail, a brief or the inputs changed.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>none</td>
+<td>With <code>--detach</code>, print the resumed run as JSON, its id and its folder.</td>
+<td>Needs <code>--detach</code>.</td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td><code>path</code>, default <code>.</code></td>
+<td>The project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs.</td>
 <td></td>
 </tr>
 <tr>
@@ -7025,7 +7045,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <pre><code>looprail list [flags]</code></pre>
 <h3 id="command-list-details">Details</h3>
 <ul>
-<li>Looks in the project's .agents/looprails, under <code>--dir</code>, and in your home's ~/.agents/looprails. <code>--global</code> lists only your home's.</li>
+<li>Looks in the project's .agents/looprails, under <code>--project</code>, and in your home's ~/.agents/looprails. <code>--global</code> lists only your home's.</li>
 <li>At a terminal, opens a table: space opens a row, / filters, f cycles the scope, s the sort, e edits the file and r reads them again. Piped, or with <code>--json</code>, it prints the list.</li>
 <li>Enter opens the run form in the row: the inputs, checked against their schemas, the run mode and <code>--unattended</code>. It shows the looprail run command it starts, and a run started detached comes back.</li>
 <li>Ctrl-O opens the overrides of one run: pin an agent's or a decision model's model, limits, an agent step's idle_limit and env, notify, <code>--migrate</code> and <code>--dir</code>. A secret env goes through a pipe.</li>
@@ -7048,8 +7068,8 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>--dir</code></td>
 <td><code>path</code>, default <code>.</code></td>
-<td>The project.</td>
-<td></td>
+<td>Deprecated: the old name of <code>--project</code>.</td>
+<td>Deprecated.</td>
 </tr>
 <tr>
 <td><code>--global</code></td>
@@ -7061,6 +7081,12 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <td><code>--json</code></td>
 <td>none</td>
 <td>Print the list as JSON.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>--project</code></td>
+<td><code>path</code>, default <code>.</code></td>
+<td>The project.</td>
 <td></td>
 </tr>
 </tbody>
@@ -7112,8 +7138,8 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.</li>
 <li><code>--set</code> and <code>--set-file</code> take run's settings, for steps, @&lt;agent&gt; and [operator], and their errors are listed too.</li>
 <li>At a terminal, without <code>--json</code>, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate <code>--write</code>'s update, and checked again once updated.</li>
-<li>A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.1.2. run prints the warnings on stderr as it starts, and goes on.</li>
-<li>A warning for a file a looprail step runs starts with that file's path. With <code>--json</code> the warnings go to stderr.</li>
+<li>Its errors go to stderr, and stdout stays empty. A deprecated field gets a looprail: warning: line on stderr and still exits 0; none is in spec 1.1.2. run prints the same warnings as it starts.</li>
+<li>A warning for a file a looprail step runs starts with that file's path. With <code>--json</code> a wrong invocation is still a looprail: line on stderr, and exits 2.</li>
 </ul>
 <h3 id="command-validate-arguments">Arguments</h3>
 <div class="tablewrap"><table>
@@ -7391,7 +7417,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <li>With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.</li>
 <li>A file brings the files its looprail steps run, at any depth, each once. A folder brings every .toml and .json file under it with a spec_version, skipping dot folders but .agents.</li>
 <li><code>--write</code> rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, &lt;file&gt;.&lt;version&gt;.bak, which it names.</li>
-<li><code>--to</code> picks the spec version to update to, the one this looprail reads by default. <code>--json</code> prints the plan, and what <code>--write</code> did, as JSON.</li>
+<li><code>--to</code> picks the spec version to update to, the one this looprail reads by default. <code>--json</code> prints the plan, and what <code>--write</code> did, as JSON; a wrong invocation is still a looprail: line on stderr.</li>
 <li>validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major, or because moving it to the current spec makes it load.</li>
 <li>A file already at the target prints nothing to do, so a second <code>--write</code> prints only that, and exits 0.</li>
 </ul>
@@ -8275,11 +8301,11 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <section id="command-completion" data-title="completion">
 <h2>completion</h2>
 <p>Print a shell completion script for looprail.</p>
-<pre><code>looprail completion &lt;bash|zsh|fish&gt;</code></pre>
+<pre><code>looprail completion &lt;bash|zsh|fish|nushell&gt;</code></pre>
 <h3 id="command-completion-details">Details</h3>
 <ul>
-<li>Prints the script that completes looprail's commands, the config actions, the setting keys after config get, set, unset and edit, and true or false after config set of a boolean.</li>
-<li>The script asks looprail for the keys each time, so a new setting completes with no new script. Source it, as source &lt;(looprail completion bash), or install it where your shell reads completions.</li>
+<li>Prints the script that completes looprail's commands, flags and values for bash, zsh, fish or nushell (nu): looprails by name, run ids newest first, settings, spec pages and notify events.</li>
+<li>The script asks looprail at each Tab, so a new command, flag or setting needs no new script. Source it, as source &lt;(looprail completion bash), or install it where your shell reads completions.</li>
 </ul>
 <h3 id="command-completion-arguments">Arguments</h3>
 <div class="tablewrap"><table>
@@ -8294,7 +8320,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 <tr>
 <td><code>shell</code></td>
 <td>yes</td>
-<td>The shell whose completion script to print. One of <code>bash</code>, <code>zsh</code> or <code>fish</code>.</td>
+<td>The shell whose completion script to print: bash, zsh, fish, or nushell, also named nu. One of <code>bash</code>, <code>zsh</code>, <code>fish</code> or <code>nushell</code>.</td>
 </tr>
 </tbody>
 </table></div>
@@ -8315,7 +8341,7 @@ agent = { name = &#34;watcher&#34; }</code></pre></figure>
 </tr>
 <tr>
 <td>2</td>
-<td>The shell was missing or is not one of bash, zsh and fish.</td>
+<td>The shell was missing or is not one of bash, zsh, fish and nushell.</td>
 </tr>
 </tbody>
 </table></div>
@@ -22734,7 +22760,9 @@ status_every = &#34;off&#34;</code></pre></figure>
 <div class="body">
 <p>List the looprails in .agents/looprails of the project and of the home directory, with their inputs.</p>
 <ul>
-<li>The same as looprail list.</li>
+<li>Prints the list as text: each looprail as its name, scope and file, with its description, its inputs and its steps.</li>
+<li>A file that does not load is listed with its errors, and a name more than one file has as a clash.</li>
+<li>The list also comes back as JSON.</li>
 </ul>
 <div class="tablewrap"><table>
 <thead><tr><th>Argument</th><th>Type</th><th>What</th></tr></thead>

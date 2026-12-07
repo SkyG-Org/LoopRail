@@ -14,11 +14,11 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
-var errNixStdin = errors.New("looprail: enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell")
+var errNixStdin = errors.New("enable_nix is on and the looprail cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell")
 
 // errNixSetFile is errNixStdin for a --set-file, as a pipe of /dev/fd/<n>.
 func errNixSetFile(file string) error {
-	return fmt.Errorf("looprail: enable_nix is on and --set-file %s cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell", file)
+	return fmt.Errorf("enable_nix is on and --set-file %s cannot be read again inside the Nix shell; pass a regular file, or start the run inside the shell", file)
 }
 
 // enterNixShell replaces this process with the same run inside the Nix dev
@@ -56,14 +56,14 @@ func enterNixShell(opts *runOptions, args []string, stdin io.Reader) error {
 	}
 	self, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("looprail: entering the Nix shell: %w", err)
+		return fmt.Errorf("entering the Nix shell: %w", err)
 	}
 	argv := entry.Wrap(slices.Concat([]string{self, "run"}, withMode(withPicked(args, *opts), *opts)))
 	bin, err := exec.LookPath(argv[0])
 	if err != nil {
-		return fmt.Errorf("looprail: entering the Nix shell: %w", err)
+		return fmt.Errorf("entering the Nix shell: %w", err)
 	}
-	return fmt.Errorf("looprail: entering the Nix shell: %w", syscall.Exec(bin, argv, os.Environ()))
+	return fmt.Errorf("entering the Nix shell: %w", syscall.Exec(bin, argv, os.Environ()))
 }
 
 func rereadable(path string) bool {

@@ -76,10 +76,10 @@ func TestValidateGoodFile(t *testing.T) {
 
 func TestValidateNamesTheBadField(t *testing.T) {
 	wf := writeLooprail(t, strings.Replace(goodLooprail, "{{ inputs.who }}", "{{ inputs.tag }}", 1))
-	code, out, _ := runCLI(t, "validate", wf)
+	code, out, errOut := runCLI(t, "validate", wf)
 	want := `step.hello.run[0]: {{ inputs.tag }}: no input is named "tag"`
-	if code != 2 || !strings.Contains(out, wf+" is not valid:\n"+want+"\n") {
-		t.Errorf("exit %d, out %q", code, out)
+	if code != 2 || out != "" || !strings.Contains(errOut, "looprail: "+wf+" is not valid:\n"+want+"\n") {
+		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
 	}
 	code, v := validateJSON(t, wf)
 	wantErr := catalog.LoadError{Field: "step.hello.run[0]", Message: `{{ inputs.tag }}: no input is named "tag"`, Rule: "no-such-input"}
@@ -90,9 +90,9 @@ func TestValidateNamesTheBadField(t *testing.T) {
 
 func TestValidateNamesAMissingDescription(t *testing.T) {
 	wf := writeLooprail(t, strings.Replace(goodLooprail, `description = "Greets them."`, "", 1))
-	code, out, _ := runCLI(t, "validate", wf)
-	if code != 2 || !strings.Contains(out, wf+" is not valid:\nstep.hello.description: is required\n") {
-		t.Errorf("exit %d, out %q", code, out)
+	code, out, errOut := runCLI(t, "validate", wf)
+	if code != 2 || out != "" || !strings.Contains(errOut, "looprail: "+wf+" is not valid:\nstep.hello.description: is required\n") {
+		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
 	}
 	code, v := validateJSON(t, wf)
 	want := []catalog.LoadError{{Field: "step.hello.description", Message: "is required", Rule: "description-required"}}
@@ -107,7 +107,7 @@ func TestValidateReportsAChildsError(t *testing.T) {
 	writeFile(t, child, "[metadata]\nspec_version = \"1.0.0\"\ndescription = \"no name\"\n[[step.a]]\nkind = \"shell\"\ndescription = \"Runs a.\"\nrun = [\"true\"]\n")
 	wf := filepath.Join(dir, "parent.toml")
 	writeFile(t, wf, "[metadata]\nspec_version = \"1.0.0\"\nname = \"parent\"\n\n[[step.run]]\nkind = \"looprail\"\ndescription = \"Runs run.\"\nlooprail = "+strconv.Quote(relative(t, child))+"\n")
-	code, out, _ := runCLI(t, "validate", wf)
+	code, _, out := runCLI(t, "validate", wf)
 	if code != 2 || !strings.Contains(out, ".looprail: ") || !strings.Contains(out, "\nmetadata.name: is required") {
 		t.Errorf("exit %d, out %q", code, out)
 	}
@@ -130,8 +130,8 @@ func TestValidateUsage(t *testing.T) {
 			t.Errorf("%v: exit %d", args, code)
 		}
 	}
-	code, out, _ := runCLI(t, "validate", filepath.Join(t.TempDir(), "missing.toml"))
-	if code != 2 || !strings.Contains(out, "is not valid:") {
+	code, _, out := runCLI(t, "validate", filepath.Join(t.TempDir(), "missing.toml"))
+	if code != 2 || !strings.HasPrefix(out, "looprail: ") || !strings.Contains(out, "is not valid:") {
 		t.Errorf("a missing file: exit %d, %q", code, out)
 	}
 }
