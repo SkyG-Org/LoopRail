@@ -7,33 +7,15 @@ This page covers your own looprail settings: the one file that keeps them, `~/.l
 The file is `~/.looprail/config.toml`, under the same home every other looprail file uses. `XDG_CONFIG_HOME` is not read, and there is no file per project. Every key is optional, and a file with none behaves as no file.
 
 ```toml
-# ~/.looprail/config.toml
-# Your own LoopRail settings. Must be readable and writable by you alone (mode 0600).
-# Order for every setting: flag > environment variable > this file > built-in default.
-# Change it by hand, or with: looprail config set <key> <value>
-
-[telemetry]
-enabled = false                 # default: true
-
+# ~/.looprail/config.toml, mode 0600
 [notify]
-enabled = true                  # default: true
-events = "needs-input,error,done,-done.passed"   # default: "default"
-detail = true                   # default: false
-command = "~/bin/looprail-notify.sh"   # default: none
-
-[update]
-check = true                    # default: true
-
-[run]
-dir = "~/looprail-runs"         # default: each project's own runs folder
+events = "needs-input,error,done,-done.passed"
 
 [global_limits]
-agent = 2                       # default: 30
-shell = 20                      # default: 10 per CPU
-mcp   = 50                      # default: 50
-api   = 50                      # default: 50
+agent = 2
 ```
 
+- [Every setting](#every-setting) lists the keys with their defaults. [Watch and answer a run](../docs/#watch) sets `notify.command`, and [Control how much runs at once](../docs/#parallel) the kind limits.
 - An unknown table or key, or a value of the wrong type, is an error that names the file, the line and the column, with the nearest key when one is close, such as `did you mean notify.events?`.
 - `notify.events` is one comma-separated string, read as `run --notify` reads it, as [Notifications](notifications.md#turning-them-off-or-picking-the-events) says.
 - `[global_limits]` takes the keys `agent`, `shell`, `mcp` and `api`, each a whole number of at least 1. Each caps the steps of its kind running at once across every run of your home, as [Limits across runs](run-control.md#limits-across-runs) says.
@@ -122,7 +104,6 @@ These hold for every command, `config` and `notify` among them:
 - `looprail <command> --help`, `-h` or `looprail help <command>` prints its help on stdout and exits 0, so it pipes to a pager.
 - A pipe gets the same layout as a terminal from `config list` and `doctor`, with no color. A script reads `--json` instead, whose fields stay put.
 - Under `--json`, an invocation error, such as an unknown flag or a missing argument, is still a line of text on stderr, exit 2, and stdout stays empty.
-- `config set notify.events ''` and `config set notify.command ''` are refused, exit 2: `config unset` gives the default events, or takes the command away.
 - `config set notify.detail` takes the same boolean spellings as every boolean setting: `true`, `on`, `yes` or `1`, and `false`, `off`, `no` or `0`, in any case. The file holds `true` or `false`.
 - No command has a short flag but `-h`.
 

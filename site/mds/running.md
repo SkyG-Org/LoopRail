@@ -8,14 +8,7 @@ A run is a background process, the [runner](glossary.md#runner), in a session of
 
 <img src="../../assets/diagrams/runs.svg" alt="One looprail file goes to the runner, which runs it in a terminal with looprail run, in a browser with looprail run --web, for a program in JSON lines with looprail run --std, or for an agent through MCP tools with looprail mcp.">
 
-| Mode     | Command                        | Who answers                       | Use it for                                                        |
-| -------- | ------------------------------ | --------------------------------- | ----------------------------------------------------------------- |
-| Terminal | `looprail run --tui tidy.toml` | You, in the terminal UI.          | Running a looprail by hand and watching it.                       |
-| Browser  | `looprail run --web tidy.toml` | You, on the page it opens.        | Running by hand with the Line in view, or with no terminal.      |
-| Browser, simple | `looprail run --web2 tidy.toml` | You, on the page it opens. | A preview: what is happening and how long, at a glance, with the `--web` page one click away. |
-| Program  | `looprail run --std tidy.toml` | The program, in JSON lines.       | A program that drives runs.                                       |
-| Agent    | `looprail mcp`                 | The agent, through the [MCP](glossary.md#mcp) tools. | An agent that starts, watches, answers, cancels and [resumes](glossary.md#resume) runs. |
-| Nothing  | `looprail run --detach tidy.toml` | Whoever attaches later.        | A run that goes on with no front end, as [leaving a run](#leaving-a-run) says. |
+[Pick how to run it](../docs/#modes) gives each mode's flag, who answers its questions and what it is for. `--web2` is a sixth, [the simple page](simple-page.md), a preview with the `--web` page one click away. An agent through the [MCP](glossary.md#mcp) tools can also cancel and [resume](glossary.md#resume) runs, and `--detach` is in [leaving a run](#leaving-a-run).
 
 - `run` starts a runner and attaches to it. `looprail runs status <run-id>`, `runs status --watch`, `runs status --web` and `runs status --web2` attach to one that exists, however it started. [Watching a run](run-folder.md#watching-a-run) says which front end each is, and [Old names](configuration.md#old-names) what these commands were called before.
 - Any number of front ends attach to one run. Each shows the same run, and a question one answers closes on the others.
@@ -266,7 +259,7 @@ The operator on the page once the run ended:
 
 ## Leaving a run
 
-The runner is in a session of its own, so leaving a front end does not signal it. What happens to the run depends on how you leave, and a run started by hand still ends with its terminal unless you say otherwise.
+The runner is in a session of its own, so leaving a front end does not signal it. What happens to the run depends on how you leave, and a run started by hand still ends with its terminal unless you keep it or started it with `run --detach`. [Stop now, resume later](../docs/#stop) shows the choices, and how to resume.
 
 - At a terminal, Ctrl-C in `run --std` or `run --web` says the run is still going and asks `Should the run keep going? [y/N]`. Only `y` or `yes` keeps it.
 - In the terminal UI of `run`, `q` or Ctrl-C asks on the screen, with three choices: Stay here, selected first, Leave with the run going in the background, which keeps it, or Leave and kill the run. Esc stays.
@@ -276,7 +269,6 @@ The runner is in a session of its own, so leaving a front end does not signal it
 - A terminal that closes, or a `run` process killed with SIGKILL, cannot ask. That counts as no answer: the runner sees the process that started it gone and stops the run itself, unless the run was kept.
 - Away from a terminal, `run --std` asks nothing: the end of its stdin or a signal stops the run. `run --web` asks nothing either, and a signal stops the run.
 - Leaving `runs status`, with `q` or Ctrl-C, `runs status --watch` or `runs status --web` never ends the run: it stops following it, and says the run goes on.
-- A run goes on after its terminal only when you keep it, or started it with `run --detach`. Any other way of leaving the terminal that started it ends the run.
 
 `run --detach` starts the runner, keeps the run, prints its run id once the run has its folder, and returns at once. The run goes on with nothing attached until it ends, and [`runs`](../../docs/reference/cli/runs.md) lists it.
 
@@ -288,7 +280,7 @@ The runner is in a session of its own, so leaving a front end does not signal it
 
 ## From an agent
 
-`looprail mcp` is the MCP server, and [Installing looprail](install.md#let-an-agent-run-looprails) registers it with a harness. Each run it starts is a runner the server attaches to as any front end does, so you can attach another, such as `looprail runs status <run-id>` or `runs status --web`, while it goes.
+`looprail mcp` is the MCP server. [Ask my agent for status](../docs/#mcp) registers it with a harness and lists the tools an agent calls. Each run it starts is a runner the server attaches to as any front end does, so you can attach another, such as `looprail runs status <run-id>` or `runs status --web`, while it goes.
 
 - How an agent finds, starts, watches, answers and resumes runs is the MCP guide, which the tool `get_looprail_guide` returns.
 - Every tool, with its arguments and its answer, is in the [MCP reference](../../docs/reference/mcp/README.md).
@@ -296,5 +288,4 @@ The runner is in a session of its own, so leaving a front end does not signal it
 
 ## Desktop notifications
 
-On Linux, a run notifies the desktop when it needs a person, fails or ends, on by default, however it was started. On any machine, over SSH, in a container, in CI or on a Mac, it also runs [a notify command of your own](notifications.md#running-a-command-for-each-notification): `run --notify-command`, `LOOPRAIL_NOTIFY_COMMAND`, or `notify.command` in the [config file](configuration.md), which `looprail config set notify.command` writes.
-[Notifications](notifications.md) covers what each shows, how to turn them off and where nothing is sent, and [Configuration](configuration.md) which source wins.
+On Linux, a run notifies the desktop when it needs a person, fails or ends, however it was started. Anywhere, it can also run [a notify command of your own](notifications.md#running-a-command-for-each-notification), which [Watch and answer a run](../docs/#watch) sets up. [Notifications](notifications.md) covers what each shows, how to turn them off and where nothing is sent, and [Configuration](configuration.md) which source wins.

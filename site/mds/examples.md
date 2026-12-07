@@ -4,13 +4,7 @@ This page walks through the looprails in [`docs/examples/`](../../docs/examples/
 
 ## tidy
 
-[`tidy`](../../docs/examples/tidy/tidy.toml) formats a folder, then has an [agent-gate](glossary.md#agent-gate) check the result. [Your first looprail](quickstart.md) runs it. Its file:
-
-<div data-file="../../docs/examples/tidy/tidy.toml"></div>
-
-Its brief asks for a verdict:
-
-<div data-file="../../docs/examples/tidy/briefs/check.md"></div>
+[`tidy`](../../docs/examples/tidy/tidy.toml) formats a folder, then has an [agent-gate](glossary.md#agent-gate) check the result. [Quick start](../docs/#quickstart) shows its file and its brief, then writes, checks and runs it.
 
 - **When it passes.** Both steps pass and the run exits 0. [The stdio protocol](../../docs/reference/protocol/README.md) lists the lines `--std` prints.
 - **When it fails.** Give it a file with an unused import, which `gofmt` leaves alone. The agent answers `dirty`, so `check` fails with `verdict=dirty`. The step names no [`on_fail`](glossary.md#on_fail), so its [failover](glossary.md#failover), a person by default, is asked to retry it, skip it or stop. `stop` exits 1.

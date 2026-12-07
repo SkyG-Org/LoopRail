@@ -1,12 +1,11 @@
 # The looprail page
 
-This page covers the page [`looprail render`](../../docs/reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `runs status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser and the theme. The rest of the live page is in [In a browser](running.md#in-a-browser).
+This page covers the page [`looprail render`](../../docs/reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `runs status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser and the theme. [See the looprail](../docs/#see) opens it and shows the shape of each kind of step, such as a shield for a [gate](glossary.md#gate); the inputs are a door. The rest of the live page is in [In a browser](running.md#in-a-browser).
 
 ## The views
 
 The Line view shows how the steps run. The Setup view shows their configuration.
 
-- **Shapes.** Each kind of step has a look of its own on the Line: an agent has a cap and an eye, a [`shell-gate`](glossary.md#gate) is a shield, and the inputs are a door.
 - **Picking a step.** It shows what the step reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written. The address names the step, so you can link to it.
 - **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. An address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
   - Steps that each need only one step, or that start a looprail and need no step, run at once, the next step joining them again if there is one. A step with an `on_fail` path stays on the main line, so its path has the gutter.
@@ -50,8 +49,7 @@ On `run --web` and `runs status --web` the Line also shows the run.
 - A plain step's row is the item's label, state, time and last line.
 - A looprail step's row is the item's label and a small track of its run's steps, each the small shape of its kind in its state, with the step that runs named. A nested `for_each` shows its count of items passed. The label opens the item's own line in place, to any depth.
 - A list of more than 8 items folds what passed and what waits, and puts what asks, failed or runs first. More than 12 get a filter. A stop that is done with nothing amiss folds its rows.
-- A `for_each` stop in a lane sums its items up on its own line: a strip of one cell per item in its state, once the list is known and while it has at most 40 items, a count such as `7/9`, and Rows. Rows opens its rows under the line, inside the lane's card.
-- Its rows start folded, and open once an item asks or failed. What a person chose holds over a repaint.
+- A `for_each` stop in a lane sums its items up on its own line: a strip of one cell per item in its state, once the list is known and while it has at most 40 items, a count such as `7/9`, and Rows. Rows opens its rows under the line, inside the lane's card. Its rows start folded, and open once an item asks or failed. What a person chose holds over a repaint.
 - In and out is the one way to a node's details: the button on every stop, row and nested stop, and a stop on a track, opens them in a modal with Close at its foot and the page behind it inert. It opens only while no other modal of the shell is open.
 - Pressing a stop or a row opens nothing under it, a looprail step is gone into and never opens in place, and a stop has no Show brief button and no link to a page of its own.
 - The modal shows what the node does in the run: its state, stream, outputs, files, items and attempts, with the values the run gave the inputs of its run. An item's shows its stream, its `each` value and outputs, and a looprail item's its run inputs and what it gave back.
