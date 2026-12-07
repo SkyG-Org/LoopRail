@@ -230,7 +230,7 @@ func TestHelpJSONFlagRulesMatchTheCommands(t *testing.T) {
 			continue
 		}
 		fs := commandNode(name).flagSet()
-		if fs == nil {
+		if !hasFlags(fs) {
 			t.Errorf("%s has conflicts or requires in its node and no flags", name)
 			continue
 		}
@@ -273,11 +273,7 @@ func TestHelpJSONRepeatableFlagsAreTheFuncFlags(t *testing.T) {
 	}
 	funcFlags := map[string][]string{}
 	for _, name := range commandNames() {
-		fs := commandNode(name).flagSet()
-		if fs == nil {
-			continue
-		}
-		fs.VisitAll(func(f *flag.Flag) {
+		commandNode(name).flagSet().VisitAll(func(f *flag.Flag) {
 			_, getter := f.Value.(flag.Getter)
 			isFunc := !getter
 			if isFunc {

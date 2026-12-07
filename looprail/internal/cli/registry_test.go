@@ -9,6 +9,34 @@ import (
 	"testing"
 )
 
+// TestHiddenNodesAgreeAcrossHelpForms checks that help --json names every
+// hidden node as help does, with its own entry, though the listing leaves
+// it out.
+func TestHiddenNodesAgreeAcrossHelpForms(t *testing.T) {
+	listed := commandNames()
+	hidden := 0
+	for _, n := range allNodes() {
+		if !n.hidden {
+			continue
+		}
+		hidden++
+		words := strings.Fields(n.path)
+		if code, _, errOut := runCLI(t, append([]string{"help"}, words...)...); code != 0 || errOut != "" {
+			t.Errorf("help %s: exit %d, stderr %q", n.path, code, errOut)
+		}
+		doc := helpJSONDoc(t, append([]string{"--json"}, words...)...)
+		if len(doc.Commands) != 1 || doc.Commands[0].Name != n.path || doc.Commands[0].Summary != n.summary {
+			t.Errorf("help --json %s: %+v", n.path, doc.Commands)
+		}
+		if slices.Contains(listed, n.path) {
+			t.Errorf("help --json lists the hidden %s", n.path)
+		}
+	}
+	if hidden == 0 {
+		t.Error("no hidden node to check")
+	}
+}
+
 // nodeProblems is what n lacks of what every node declares: a summary,
 // details, an example that calls it, exit codes, a completion kind for
 // each argument and a value kind for each non-bool flag, and flag rules
@@ -40,23 +68,21 @@ func nodeProblems(n *node) []string {
 		}
 	}
 	fs := n.flagSet()
-	has := func(name string) bool { return fs != nil && fs.Lookup(name) != nil }
-	if fs != nil {
-		fs.VisitAll(func(f *flag.Flag) {
-			if typ, _ := flagValue(f); typ == "bool" {
-				return
-			}
-			v, ok := n.values[f.Name]
-			switch {
-			case !ok:
-				add("--%s takes a value and has no value kind", f.Name)
-			case !slices.Contains(completeKinds, v.complete):
-				add("--%s completes as %q, not one of %v", f.Name, v.complete, completeKinds)
-			case (v.complete == completeChoices) != (len(v.choices) > 0):
-				add("--%s completes as %q with the choices %v", f.Name, v.complete, v.choices)
-			}
-		})
-	}
+	has := func(name string) bool { return fs.Lookup(name) != nil }
+	fs.VisitAll(func(f *flag.Flag) {
+		if typ, _ := flagValue(f); typ == "bool" {
+			return
+		}
+		v, ok := n.values[f.Name]
+		switch {
+		case !ok:
+			add("--%s takes a value and has no value kind", f.Name)
+		case !slices.Contains(completeKinds, v.complete):
+			add("--%s completes as %q, not one of %v", f.Name, v.complete, completeKinds)
+		case (v.complete == completeChoices) != (len(v.choices) > 0):
+			add("--%s completes as %q with the choices %v", f.Name, v.complete, v.choices)
+		}
+	})
 	named := slices.Concat(slices.Concat(n.conflicts...), n.deprecated, slices.Collect(maps.Keys(n.requires)), slices.Collect(maps.Keys(n.values)))
 	for _, r := range n.requires {
 		named = append(named, r...)
@@ -163,7 +189,7 @@ func TestEveryNodeHelpBehaves(t *testing.T) {
 		if code != 2 || out != "" || errOut == "" {
 			t.Errorf("%s --no-such-flag: exit %d, stdout %q, stderr %q", n.path, code, out, errOut)
 		}
-		if n.run != nil && n.flagSet() != nil && !strings.Contains(errOut, "flag provided but not defined: -no-such-flag\nRun looprail help "+n.path+" for its flags.\n") {
+		if n.run != nil && n.hasFlags() && !strings.Contains(errOut, "flag provided but not defined: -no-such-flag\nRun looprail help "+n.path+" for its flags.\n") {
 			t.Errorf("%s --no-such-flag: stderr %q", n.path, errOut)
 		}
 	}

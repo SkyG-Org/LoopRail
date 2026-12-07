@@ -7,6 +7,9 @@ comments.
 The value is taken as it is, so one that starts with -, such as -done.passed, is
 no flag. It says so when a variable or a switch outranks the file.
 
+Only -h, -help and --help still ask for its help, as for every command. To store
+one of them, put -- before it: looprail config set <key> -- --help.
+
 \e[1mUsage\e[0m
   \e[36mlooprail\e[0m \e[36mconfig\e[0m \e[36mset\e[0m \e[2m<key>\e[0m \e[2m<value>\e[0m
 

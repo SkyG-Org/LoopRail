@@ -33,19 +33,45 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 }
 
 // scanFlags parses fs with flags allowed before and after the arguments,
-// and returns the arguments, or the flag set's error.
+// and returns the arguments, or the flag set's error. Every argument after
+// a -- that ends the flags is an argument, as completion takes it.
 func scanFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
 	for {
 		if err := fs.Parse(args); err != nil {
 			return nil, err
 		}
-		if fs.NArg() == 0 {
+		rest := fs.Args()
+		if endsFlags(fs, args[:len(args)-len(rest)]) {
+			return append(pos, rest...), nil
+		}
+		if len(rest) == 0 {
 			return pos, nil
 		}
-		pos = append(pos, fs.Arg(0))
-		args = fs.Args()[1:]
+		pos = append(pos, rest[0])
+		args = rest[1:]
 	}
+}
+
+// endsFlags says whether parsed, the flags and values fs.Parse took, ends
+// with the -- that ends the flags, rather than a flag's value that is --.
+func endsFlags(fs *flag.FlagSet, parsed []string) bool {
+	for i := 0; i < len(parsed); i++ {
+		a := parsed[i]
+		if a == "--" {
+			return i == len(parsed)-1
+		}
+		name, _, inline := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if f := fs.Lookup(name); !inline && f != nil && !isBoolFlag(f) {
+			i++ // the next argument is its value
+		}
+	}
+	return false
+}
+
+func isBoolFlag(f *flag.Flag) bool {
+	b, ok := f.Value.(interface{ IsBoolFlag() bool })
+	return ok && b.IsBoolFlag()
 }
 
 func init() {

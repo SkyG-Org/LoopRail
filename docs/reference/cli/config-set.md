@@ -12,6 +12,7 @@ looprail config set <key> <value>
 
 - Checks the value as the setting's flag checks it, refuses an empty notify.events or notify.command, and changes only that key's line of the file, keeping its comments.
 - The value is taken as it is, so one that starts with -, such as -done.passed, is no flag. It says so when a variable or a switch outranks the file.
+- Only -h, -help and `--help` still ask for its help, as for every command. To store one of them, put -- before it: looprail config set \<key> -- `--help`.
 
 ## Arguments
 

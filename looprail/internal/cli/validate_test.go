@@ -4,15 +4,41 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
+
+// scanFlags takes flags before and after the arguments, and every argument
+// after a -- that ends the flags as an argument, but a flag's value that is
+// -- ends nothing.
+func TestScanFlagsEndsAtDashes(t *testing.T) {
+	for _, c := range []struct{ args, want []string }{
+		{[]string{"a", "-b", "c"}, []string{"a", "c"}},
+		{[]string{"a", "--", "-b", "c"}, []string{"a", "-b", "c"}},
+		{[]string{"--", "a", "--help"}, []string{"a", "--help"}},
+		{[]string{"-b", "--", "--help"}, []string{"--help"}},
+		{[]string{"-s", "--", "a", "-b"}, []string{"a"}},
+		{[]string{"-s=x", "--", "a", "-b"}, []string{"a", "-b"}},
+	} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		fs.Bool("b", false, "")
+		fs.String("s", "", "")
+		got, err := scanFlags(fs, c.args)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%q: %q, %v; want %q", c.args, got, err, c.want)
+		}
+	}
+}
 
 const goodLooprail = `
 [metadata]

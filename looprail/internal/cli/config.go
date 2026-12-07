@@ -65,6 +65,7 @@ func init() {
 		details: []string{
 			"Checks the value as the setting's flag checks it, refuses an empty notify.events or notify.command, and changes only that key's line of the file, keeping its comments.",
 			"The value is taken as it is, so one that starts with -, such as -done.passed, is no flag. It says so when a variable or a switch outranks the file.",
+			"Only -h, -help and --help still ask for its help, as for every command. To store one of them, put -- before it: looprail config set <key> -- --help.",
 		},
 		arguments: []argument{keyArgument, {name: "value", required: true, complete: completeSettingValue, about: "The value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text."}},
 		exits: []exitCode{
@@ -193,6 +194,13 @@ func startConfig(c *call, path string, flags func(*flag.FlagSet), least, most in
 	}
 	if len(pos) < least || len(pos) > most {
 		if path == "config" && len(pos) > 0 {
+			// An action after a flag, as in config --json get <key>, is
+			// no action of the bare config: dispatch takes the action
+			// only as the word after config.
+			if action := commandNode("config " + pos[0]); action != nil {
+				r.errOut.Error(fmt.Sprintf("the flags of config %s go after it, as in %s", pos[0], usageLine(action)))
+				return nil, nil, 2
+			}
 			r.errOut.Error(fmt.Sprintf("%q is no action of config, which are %s", pos[0], strings.Join(configSubcommands, ", ")))
 		}
 		return nil, nil, r.usage()
@@ -351,7 +359,9 @@ func configGetCmd(c *call) int {
 
 func configSetCmd(c *call) int {
 	// The value is taken as it is, so a value such as -done.passed is no
-	// flag.
+	// flag. Dispatch has already printed the help for -h, -help or --help,
+	// as for every command, so a value that is one of them comes after --,
+	// which leaves three arguments for parseFlags to take apart.
 	r, pos := newConfigRun(c, "config set"), c.args
 	if len(pos) != 2 {
 		var code int

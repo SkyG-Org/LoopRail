@@ -50,8 +50,9 @@ type node struct {
 	flags func(*flag.FlagSet)
 	// run runs it. A node with none only holds its children.
 	run func(*call) int
-	// hidden leaves it out of the overview, help --json and completion,
-	// though help names it still prints its help. quiet starts no
+	// hidden leaves it out of the overview, help --json's listing and
+	// completion, though help and help --json name it still print its
+	// help. quiet starts no
 	// telemetry sender, records nothing and checks no install or update,
 	// for it and its children: Claude Code runs hook and statusline every
 	// few seconds, telemetry show must not change the queue it prints, the
@@ -227,20 +228,21 @@ func (n *node) isQuiet() bool {
 	return n.quiet || n.up != nil && n.up.isQuiet()
 }
 
-// flagSet is n's flags on a flag set of their own, nil when it has none.
+// flagSet is n's flags on a quiet flag set of their own, which prints
+// nothing on an error or --help: an empty one when n has no flags, as
+// hasFlags tells.
 func (n *node) flagSet() *flag.FlagSet {
-	if n.flags == nil {
-		return nil
-	}
 	fs := flag.NewFlagSet(n.path, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {}
-	n.flags(fs)
-	if !hasFlags(fs) {
-		return nil
+	if n.flags != nil {
+		n.flags(fs)
 	}
 	return fs
 }
+
+// hasFlags says whether n has any flag.
+func (n *node) hasFlags() bool { return hasFlags(n.flagSet()) }
 
 // allNodes is every node of the tree, hidden ones included, a parent before
 // its children, in the overview's order.
