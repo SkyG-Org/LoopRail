@@ -220,7 +220,7 @@ var commandDetails = map[string]commandDetail{
 		arguments: []argument{
 			{name: "action", choices: configSubcommands, about: "list, the default, prints every setting; get one value; set and unset change the file; path prints where it is; edit opens the settings at a terminal."},
 			{name: "key", about: "With get, set, unset and edit, a setting such as notify.events or global_limits.agent, as config list names it."},
-			{name: "value", about: "With set, the value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text."},
+			{name: "value", about: "With set, the value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text; set refuses an empty notify.events or notify.command."},
 		},
 		exits: []exitCode{
 			{0, "Done."},
