@@ -138,10 +138,13 @@ func TestRunFramesTellTheirState(t *testing.T) {
 	}
 }
 
+// repoRoot is the checkout's top folder, from this package's folder.
+const repoRoot = "../../../.."
+
 // TestRepoFaviconIsThePages checks the repo's assets/favicon.svg, which a
 // GitHub release shows beside its name, is the favicon the pages use.
 func TestRepoFaviconIsThePages(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(siteRoot, "assets", "favicon.svg"))
+	b, err := os.ReadFile(filepath.Join(repoRoot, "assets", "favicon.svg"))
 	if err != nil {
 		t.Fatal(err)
 	}

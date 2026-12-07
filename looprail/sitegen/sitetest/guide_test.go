@@ -1,8 +1,6 @@
 package sitetest
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -52,12 +50,8 @@ func TestTheSpecPageHoldsItsSections(t *testing.T) {
 		}
 	}
 
-	// The landing page links into the spec page; the old copy of it, while
-	// it is still there, too.
+	// The landing page links into the spec page.
 	landing := Page(t, out, "index.html")
-	if old, err := os.ReadFile(filepath.Join(Root(t), "site", "index.html")); err == nil {
-		landing += string(old)
-	}
 	var linked []string
 	for _, m := range guideLink.FindAllStringSubmatch(landing, -1) {
 		if !slices.Contains(onDocs, m[1]) && !slices.Contains(linked, m[1]) {

@@ -1,9 +1,10 @@
-// site.js drives the landing page, site/index.html, in a headless browser
-// and marks the body data-test="passed" when every check holds. The query
-// says what the tab emulates: dark (browsertest.Dark), reduced
-// (browsertest.ReducedMotion) and phone (the page sits in a
-// 375 px frame, as a headless window is never narrower than 500 px). A
-// window over 1500 px tall shows several sections at the top of the page.
+// home.js drives the built Home, index.html, in a headless browser, after
+// guard.js, and marks the body data-test="passed" when every check holds and
+// guard.js noted nothing. The query says what the tab emulates: dark
+// (browsertest.Dark), reduced (browsertest.ReducedMotion) and phone (the
+// page sits in a 375 px frame, as a headless window is never narrower than
+// 500 px). A window over 1500 px tall shows several sections at the top of
+// the page.
 window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16);
 window.addEventListener('error', e => { document.body.dataset.failure = e.message + ' at ' + e.lineno; });
 const query = new URLSearchParams(location.search);
@@ -155,6 +156,8 @@ window.addEventListener('load', async function () {
   if (reduced) await steppedChecks(); else await rideChecks();
   check(!outside, 'the robot left the page: its body spans ' + outside + ' in ' + document.documentElement.clientWidth);
   check(heights.size === 1, 'the page changed height while the mock played: ' + [...heights].join(' '));
+  const problems = window.testProblems();
+  check(!problems.length, problems.join('; '));
   document.body.dataset.test = 'passed';
  } catch (e) {
   document.body.dataset.failure = e.message;

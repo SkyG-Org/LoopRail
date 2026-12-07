@@ -5,14 +5,17 @@ import (
 	"html"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	nethtml "golang.org/x/net/html"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/render/browsertest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
@@ -103,5 +106,78 @@ func TestHomeHoldsNoSrcToAnotherSite(t *testing.T) {
 		if strings.Contains(m[1], "://") || strings.HasPrefix(m[1], "//") {
 			t.Errorf("Home loads %s from another site", m[1])
 		}
+	}
+}
+
+// inlineScript is the text of an inline script.
+var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+
+func lookTSC(t *testing.T) string {
+	t.Helper()
+	tsc, err := exec.LookPath("tsc")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("tsc not found; nix develop provides it")
+		}
+		t.Skip("tsc not found; run the test in nix develop")
+	}
+	return tsc
+}
+
+// typeCheck runs tsc on files as one program of browser scripts. Strict
+// mode stays off: the scripts are plain JavaScript, so an implicit any is
+// not an error, but a wrong property, call or argument is.
+func typeCheck(tsc string, files []string) ([]byte, error) {
+	args := append([]string{"--allowJs", "--checkJs", "--strict", "false", "--noEmit", "--noResolve", "--skipLibCheck",
+		"--target", "es2020", "--lib", "es2020,dom,dom.iterable", "--types", ""}, files...)
+	return exec.Command(tsc, args...).CombinedOutput()
+}
+
+// Home's own scripts, site/static/landing/*.js, which the build inlines on
+// Home alone, and the scripts the browser tests put on the pages
+// type-check, with what the tests put on window.
+func TestHomeScriptsTypeCheck(t *testing.T) {
+	t.Parallel()
+	tsc := lookTSC(t)
+	files, err := filepath.Glob(filepath.Join(Root(t), "site", "static", "landing", "*.js"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("Home has no script of its own: %v", err)
+	}
+	for _, f := range []string{"globals.d.ts", "guard.js", "pages.js", "home.js"} {
+		files = append(files, filepath.Join("testdata", f))
+	}
+	if out, err := typeCheck(tsc, files); err != nil {
+		t.Fatalf("tsc on Home's script: %v\n%s", err, out)
+	}
+}
+
+// Home works in headless Chromium at a desktop's and a phone's width, light
+// and dark, with reduced motion, and in a window tall enough to show
+// several sections at once, served over HTTP as the site is: the ride, the
+// eye, the scroll, the rebuilds, the mock with Pause, Resume and Kill, the
+// theme button, the callouts, the TOML's colours and the layout, as
+// testdata/home.js checks, after testdata/guard.js. The checks wait for the
+// hero's tour, a whole loop of the mock and a ride to each chip, so they get
+// a longer budget.
+func TestHomeInTheBrowser(t *testing.T) {
+	browsertest.Chromium(t)
+	t.Parallel()
+	base := serveSite(t, Build(t, testVersion), guarded(t, map[string][]string{"index.html": {"home.js"}}))
+	for _, c := range []struct {
+		name, size, query string
+		phone             bool
+		opts              []browsertest.Option
+	}{
+		{"1200-light", "1200,900", "", false, nil},
+		{"1200-dark", "1200,900", "?dark", false, []browsertest.Option{browsertest.Dark}},
+		{"375-light", "500,800", "?phone", true, nil},
+		{"375-dark", "500,800", "?phone&dark", true, []browsertest.Option{browsertest.Dark}},
+		{"reduced-motion", "1200,900", "?reduced", false, []browsertest.Option{browsertest.ReducedMotion}},
+		{"1200-tall", "1200,2057", "", false, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			browsertest.Browse(t, 36*time.Second, c.size, at(base, "index.html", c.query, c.phone), c.opts...)
+		})
 	}
 }
