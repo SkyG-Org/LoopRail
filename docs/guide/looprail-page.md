@@ -1,6 +1,6 @@
 # The looprail page
 
-This page covers the page [`looprail render`](../reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser and the theme. The rest of the live page is in [In a browser](running.md#in-a-browser).
+This page covers the page [`looprail render`](../reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `runs status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser and the theme. The rest of the live page is in [In a browser](running.md#in-a-browser).
 
 ## The views
 
@@ -26,14 +26,14 @@ The Line view shows how the steps run. The Setup view shows their configuration.
 
 ## The live pages
 
-`run --web` and `status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../reference/protocol/events/design.md) event, not the file, so a file changed or deleted since the run started changes nothing.
+`run --web` and `runs status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../reference/protocol/events/design.md) event, not the file, so a file changed or deleted since the run started changes nothing.
 
 - The design holds each step's kind, needs, `on_fail`, `for_each`, brief and named agents, the [run state](glossary.md#run-state) entries a step references and the outputs it takes, each looprail's `[state]` and the outputs it hands back from it, the named agents and the limits.
 - So the live pages show which state entries a step reads and writes, and nothing else of it: the inputs and outputs a step reads and writes, its scripts, decision models and a looprail's inputs show on `render`'s page only.
 - **Title, live.** While the run goes or once it ended, a click on the header's title, or on the pencil beside the looprail's name, sets the [run's title](operator.md#the-runs-title).
 - **Operator, live.** For a run with an [operator](glossary.md#operator), the Ask Operator view beside Line and Setup shows its latest [status update](glossary.md#status-update), with its estimate and confidence, and the earlier updates folded under it. [In a browser](running.md#in-a-browser) says what the view holds, and [The simple page](simple-page.md#the-strip-and-the-cards) where `--web2` shows the update.
 - **State, live.** The run's values and changes fill in the state chips, the State view and Its state, and the small nodes of a looprail step's item rows get pips. [The State view](state-view.md) says what each shows.
-- **Controls, live.** On `run --web`, and on `status --web` while a runner holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [In a browser](running.md#in-a-browser).
+- **Controls, live.** On `run --web`, and on `runs status --web` while a runner holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [In a browser](running.md#in-a-browser).
 
 ## Setup, live
 
@@ -44,7 +44,7 @@ The Line view shows how the steps run. The Setup view shows their configuration.
 
 ## Line, live
 
-On `run --web` and `status --web` the Line also shows the run.
+On `run --web` and `runs status --web` the Line also shows the run.
 
 - A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
 - A plain step's row is the item's label, state, time and last line.

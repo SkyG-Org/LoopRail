@@ -51,7 +51,7 @@ const Mode = "web"
 
 // AfterEnd is what the page does once the run ended and no runner takes a
 // reply: the command line opens the operator on the run folder dir, as
-// looprail ask and looprail reflect do, and Title writes the title a
+// looprail runs ask and looprail runs reflect do, and Title writes the title a
 // person gives the run there and returns the title in force. Any may be
 // nil.
 type AfterEnd struct {

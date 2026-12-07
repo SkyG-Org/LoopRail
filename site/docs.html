@@ -589,7 +589,7 @@ looprail run --detach --unattended tidy.toml          # cron, CI</code></pre>
 
 <section class="sec" id="watch" data-g="run" data-k="monitor watch notify notification phone slack ntfy answer question status ask human unattended"><div class="in">
 <h2><small>Run</small>Watch a run, get notified, answer its questions</h2>
-<p class="lead"><b><code>looprail status</code></b> shows what a run waits on, with the exact command that answers it.</p>
+<p class="lead"><b><code>looprail runs status</code></b> shows what a run waits on, with the exact command that answers it.</p>
 <p class="lbl" id="who">Who is watching the run?</p>
 <p class="figcap">Same looprail, same run. Pick how you follow it, and see who answers its questions.</p>
 <div class="ways" role="group" aria-label="How the run is followed">
@@ -606,15 +606,15 @@ looprail run --detach --unattended tidy.toml          # cron, CI</code></pre>
 </div>
 <p class="lbl">Watch and answer</p>
 <pre><code>looprail runs                              # list runs; Enter opens one
-looprail status &lt;run-id&gt;                   # steps, and "Waiting on you"
-looprail status --watch &lt;run-id&gt;           # follow until it ends
+looprail runs status &lt;run-id&gt;              # steps, and "Waiting on you"
+looprail runs status --watch &lt;run-id&gt;      # follow until it ends
 
-looprail answer &lt;run-id&gt; retry 'Run the tests first.'
-looprail answer &lt;run-id&gt; skip
-looprail answer &lt;run-id&gt; stop</code></pre>
+looprail runs answer &lt;run-id&gt; retry 'Run the tests first.'
+looprail runs answer &lt;run-id&gt; skip
+looprail runs answer &lt;run-id&gt; stop</code></pre>
 <p class="lbl">Get pinged</p>
 <pre><code># Linux desktop: on by default. Anywhere else, set a command:
-looprail notify command set 'jq -r ".summary + \"\n\" + .body" | curl -s --data-binary @- https://ntfy.sh/my-topic'
+looprail config set notify.command 'jq -r ".summary + \"\n\" + .body" | curl -s --data-binary @- https://ntfy.sh/my-topic'
 looprail notify test                       # send a sample
 looprail notify on needs-input,error       # pick what pings you
 looprail run --no-notify my.toml           # quiet, this run only</code></pre>
@@ -622,7 +622,7 @@ looprail run --no-notify my.toml           # quiet, this run only</code></pre>
 <li>You are asked when a step fails with nowhere to go, at a <code>human</code> step, or when an agent calls <code>ask_human</code>.</li>
 <li>Mac, SSH, containers and CI get no desktop notification. Use the notify command.</li>
 <li>Nobody around? <code>--unattended</code> stops the run instead of waiting.</li>
-<li>With an operator: <code>looprail ask &lt;run-id&gt; 'Why did the review fail?'</code></li>
+<li>With an operator: <code>looprail runs ask &lt;run-id&gt; 'Why did the review fail?'</code></li>
 </ul></details>
 <p class="more">Reference: <span class="ref">status</span> · <span class="ref">answer</span> · <span class="ref">Notifications</span> · <span class="ref">Agent questions</span></p>
 </div></section>
@@ -645,9 +645,9 @@ looprail install --global   # every project
 <tr><td><code>cancel_looprail</code> · <code>resume_looprail</code></td><td>Stop (checkpoint kept) · continue</td></tr>
 </table></div>
 <details class="know"><summary>Good to know <span class="cnt">4</span></summary><ul>
-<li>The agent can report on a run <b>you</b> started (say with <code>--detach</code>). It cannot answer or stop that one; you do, with <code>looprail answer</code>.</li>
+<li>The agent can report on a run <b>you</b> started (say with <code>--detach</code>). It cannot answer or stop that one; you do, with <code>looprail runs answer</code>.</li>
 <li>Claude Code also gets a status line: <code>⚙ change 3/9 · review (claude-agent-acp sonnet) 2m10s</code>.</li>
-<li>You can watch an agent's run yourself: <code>looprail status --web &lt;run-id&gt;</code>.</li>
+<li>You can watch an agent's run yourself: <code>looprail runs status --web &lt;run-id&gt;</code>.</li>
 <li>If the agent's session ends, the runs it started stop. Their checkpoints stay.</li>
 </ul></details>
 <p class="more">Who answers a run's questions, the agent or you? See <a href="#who">Who is watching the run?</a></p>
@@ -745,11 +745,11 @@ looprail run --kind-limit agent=4 my.toml   # every run on this machine</pre>
 </div>
 <div class="lg" id="lg">
 <div class="c-slot" data-c="slot"><i></i><b>Waiting for a slot.</b> <span>A limit is full. Raise <code>max_parallel</code> or <code>--kind-limit</code>.</span></div>
-<div class="c-wait" data-c="wait"><i></i><b>Waiting on you.</b> <span><code>looprail status &lt;run-id&gt;</code> shows the question. Turn on notifications.</span></div>
+<div class="c-wait" data-c="wait"><i></i><b>Waiting on you.</b> <span><code>looprail runs status &lt;run-id&gt;</code> shows the question. Turn on notifications.</span></div>
 <div class="c-retry" data-c="retry"><i></i><b>Retrying or looping.</b> <span><code>retries</code>, then <code>on_fail</code> loops. Cap with <code>max_loops</code>.</span></div>
 <div class="c-run" data-c="run"><i></i><b>Really running.</b> <span>A silent agent is cut off only after <code>idle_limit</code> (default 1h).</span></div>
 </div>
-<pre><code>looprail status &lt;run-id&gt;     # what is it waiting on right now?</code></pre>
+<pre><code>looprail runs status &lt;run-id&gt; # what is it waiting on right now?</code></pre>
 <p class="more">The timeline is an illustration, not measured data. Reference: <span class="ref">status</span> · <span class="ref">Limits</span> · <span class="ref">Failure handling</span></p>
 </div></section>
 
@@ -826,17 +826,17 @@ looprail run --kind-limit agent=4 my.toml   # every run on this machine</pre>
 <dl>
 <dt><button type="button" class="cmd" title="Copy">looprail render my.toml</button></dt><dd>Draw the looprail in the browser. Nothing runs.</dd>
 <dt><button type="button" class="cmd" title="Copy">looprail render --out my.html my.toml</button></dt><dd>Write the page to a file.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail status --web &lt;id&gt;</button></dt><dd>Live page for a run that is already going.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail runs status --web &lt;id&gt;</button></dt><dd>Live page for a run that is already going.</dd>
 </dl></section>
 
 <section class="cs run" data-g="run"><h2>Watch and answer</h2>
 <dl>
 <dt><button type="button" class="cmd" title="Copy">looprail runs</button></dt><dd>List runs. Enter opens one: (r)esume (d)elete (w)atch (s)top.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail status &lt;id&gt;</button></dt><dd>Steps, plus "Waiting on you" with the command to answer.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail status --watch &lt;id&gt;</button></dt><dd>Follow until the end. Ctrl-C stops watching, not the run.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail answer &lt;id&gt; retry 'hint'</button></dt><dd>Also: <code>skip</code>, <code>stop</code>, <code>feedback</code>, <code>ask</code>, <code>fix</code>.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail answer --id 1-1 &lt;id&gt; skip</button></dt><dd>When more than one question is open.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail ask &lt;id&gt; 'Why did review fail?'</button></dt><dd>Ask the operator (needs <code>[operator]</code>).</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail runs status &lt;id&gt;</button></dt><dd>Steps, plus "Waiting on you" with the command to answer.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail runs status --watch &lt;id&gt;</button></dt><dd>Follow until the end. Ctrl-C stops watching, not the run.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail runs answer &lt;id&gt; retry 'hint'</button></dt><dd>Also: <code>skip</code>, <code>stop</code>, <code>feedback</code>, <code>ask</code>, <code>fix</code>.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail runs answer --id 1-1 &lt;id&gt; skip</button></dt><dd>When more than one question is open.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail runs ask &lt;id&gt; 'Why did review fail?'</button></dt><dd>Ask the operator (needs <code>[operator]</code>).</dd>
 </dl></section>
 
 <section class="cs run" data-g="run"><h2>Stop · resume</h2>
@@ -859,8 +859,8 @@ looprail run --kind-limit agent=4 my.toml   # every run on this machine</pre>
 <dt><button type="button" class="cmd" title="Copy">looprail notify status | test</button></dt><dd>Where do they go? Send a sample.</dd>
 <dt><button type="button" class="cmd" title="Copy">looprail notify on needs-input,error</button></dt><dd>Groups: <code>needs-input</code> <code>error</code> <code>done</code>. <code>-key</code> removes.</dd>
 <dt><button type="button" class="cmd" title="Copy">looprail notify off</button></dt><dd>Off for every run.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail notify command set '&lt;cmd&gt;'</button></dt><dd>Run <code>&lt;cmd&gt;</code> per event, JSON on stdin. For Mac, SSH, CI, phone.</dd>
-<dt><button type="button" class="cmd" title="Copy">looprail notify detail on</button></dt><dd>Add the first line of the question or error.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail config set notify.command '&lt;cmd&gt;'</button></dt><dd>Run <code>&lt;cmd&gt;</code> per event, JSON on stdin. For Mac, SSH, CI, phone.</dd>
+<dt><button type="button" class="cmd" title="Copy">looprail config set notify.detail true</button></dt><dd>Add the first line of the question or error.</dd>
 <dt><button type="button" class="cmd" title="Copy">--no-notify · --notify &lt;events&gt; · --notify-command</button></dt><dd>Same, for one run.</dd>
 </dl>
 <p class="note">Desktop notifications: Linux only, on by default.</p></section>
@@ -1511,7 +1511,7 @@ LooprailKit.ready(function () {
   var flow = [
     { cmd: "looprail run --detach fix-and-review '{\"task\":\"Fix the flaky test\"}'", out: ID, run: ['running', 'running'], s: ['running', 'pending', 'pending'], ck: 'Checkpoint: nothing has finished yet.',
       cap: '<b>The run starts in the background</b> and prints its run id. <code>code</code> is running.', next: 'ask how it is doing.' },
-    { cmd: 'looprail status ' + ID, out: 'fix-and-review   running\n  code     passed\n  tests    running\n  review   not started', run: ['running', 'running'], s: ['passed', 'running', 'pending'], ck: 'Checkpoint: <code>code</code> passed.',
+    { cmd: 'looprail runs status ' + ID, out: 'fix-and-review   running\n  code     passed\n  tests    running\n  review   not started', run: ['running', 'running'], s: ['passed', 'running', 'pending'], ck: 'Checkpoint: <code>code</code> passed.',
       cap: '<b><code>code</code> passed, and the checkpoint has it.</b> <code>tests</code> is mid-way.', next: 'stop the run for today.' },
     { cmd: 'looprail runs', out: ID + '   fix-and-review   running\n<span class="cm">Enter</span> opens the run, <span class="cm">s</span> stops it\n<span class="bad">stopped</span>, the checkpoint stays', run: ['asking', 'stopped'], s: ['passed', 'interrupted', 'pending'], ck: 'Checkpoint kept: <code>code</code> passed.',
       cap: '<b>You stopped it.</b> <code>tests</code> was cut off mid-way. What had finished is kept. <code>Ctrl-C</code> then "kill" does the same from the terminal UI.', next: 'come back tomorrow and look for the run.' },
@@ -1519,9 +1519,9 @@ LooprailKit.ready(function () {
       cap: '<b>Nothing was lost overnight.</b> The run is listed as resumable.', next: 'continue it. The start of the id is enough.' },
     { cmd: 'looprail runs resume a-028a', out: '  code     passed, not run again\n  tests    running', run: ['running', 'running'], s: [['passed', 'passed, kept'], ['running', 'running again'], 'pending'], ck: 'Checkpoint: <code>code</code> passed.',
       cap: '<b>It carries on from the checkpoint.</b> <code>code</code> is skipped. <code>tests</code> was mid-way, so it runs again. Same thing from a run folder: <code>looprail run --continue</code>.', next: 'the tests pass and the review starts.' },
-    { cmd: 'looprail status --watch a-028a', out: '  tests    <span class="ok">passed</span>\n  review   running', run: ['running', 'running'], s: [['passed', 'passed, kept'], 'passed', 'running'], ck: 'Checkpoint: <code>code</code> and <code>tests</code> passed.',
+    { cmd: 'looprail runs status --watch a-028a', out: '  tests    <span class="ok">passed</span>\n  review   running', run: ['running', 'running'], s: [['passed', 'passed, kept'], 'passed', 'running'], ck: 'Checkpoint: <code>code</code> and <code>tests</code> passed.',
       cap: '<b><code>tests</code> passed.</b> <code>review</code> is running. Ctrl-C here stops watching, not the run.', next: 'the last step passes.' },
-    { cmd: 'looprail status --watch a-028a', out: '  tests    <span class="ok">passed</span>\n  review   <span class="ok">passed</span>\n<span class="ok">fix-and-review passed</span>', run: ['passed', 'passed'], s: [['passed', 'passed, kept'], 'passed', 'passed'], ck: 'Checkpoint removed: there is nothing left to resume.',
+    { cmd: 'looprail runs status --watch a-028a', out: '  tests    <span class="ok">passed</span>\n  review   <span class="ok">passed</span>\n<span class="ok">fix-and-review passed</span>', run: ['passed', 'passed'], s: [['passed', 'passed, kept'], 'passed', 'passed'], ck: 'Checkpoint removed: there is nothing left to resume.',
       cap: '<b>The run passed.</b> A run that passes removes its checkpoint.', next: '' }
   ];
   D.fit(ck, function () { return flow.map(function (f) { return f.ck; }); });
@@ -1553,7 +1553,7 @@ LooprailKit.ready(function () {
     var out = [K.defs('lf')];
     Object.keys(E).forEach(function (k) { out.push('<path class="e" id="lf-' + k + '" d="' + E[k] + '" marker-end="url(#lf-arrow)"/>'); });
     out.push('<text class="c" x="452" y="106" text-anchor="end">p · Pause button</text><text class="c" x="528" y="106">p again</text>' +
-      '<text class="m" x="298" y="140" text-anchor="middle">a failure · a human step</text><text class="c" x="298" y="192" text-anchor="middle">looprail answer</text>' +
+      '<text class="m" x="298" y="140" text-anchor="middle">a failure · a human step</text><text class="c" x="298" y="192" text-anchor="middle">looprail runs answer</text>' +
       '<text class="c" x="682" y="140" text-anchor="middle">Ctrl-C, then kill</text><text class="c" x="682" y="192" text-anchor="middle">looprail runs resume</text>' +
       '<text class="m" x="500" y="222">every step passed</text><text class="m" x="128" y="228">answer "stop"</text><text class="m" x="978" y="256" text-anchor="end">--unattended: stops here, asks nobody</text>');
     Object.keys(B).forEach(function (k) {
@@ -1572,7 +1572,7 @@ LooprailKit.ready(function () {
       { st: 'running', cap: '<b>A run is going.</b> Steps start and finish, and each finished step goes into the checkpoint.', next: 'hold it a moment: <code>p</code> in the terminal UI, or Pause on the page.' },
       { st: 'paused', edge: 'pause', cap: '<b>Paused.</b> Running steps finish, nothing new starts, and agent sessions stay live.', next: '<code>p</code> again.' },
       { st: 'running', edge: 'unpause', cap: '<b>Running again.</b> A pause loses nothing.', next: 'a gate fails and the file sends it nowhere else.' },
-      { st: 'waiting', edge: 'ask', cap: '<b>Waiting on you.</b> <code>looprail status &lt;run-id&gt;</code> shows the question, with the exact command that answers it.', next: '<code>looprail answer &lt;run-id&gt; retry \'Run the tests first.\'</code>' },
+      { st: 'waiting', edge: 'ask', cap: '<b>Waiting on you.</b> <code>looprail runs status &lt;run-id&gt;</code> shows the question, with the exact command that answers it.', next: '<code>looprail runs answer &lt;run-id&gt; retry \'Run the tests first.\'</code>' },
       { st: 'running', edge: 'answer', cap: '<b>Your answer retried the step.</b> <code>skip</code> would have gone on without it, and <code>stop</code> would have stopped the run.', next: 'stop for today: <code>Ctrl-C</code> or <code>q</code>, then choose to kill.' },
       { st: 'stopped', edge: 'stop', cap: '<b>Stopped, checkpoint kept.</b> An <code>--unattended</code> run lands here by itself instead of asking.', next: 'tomorrow: <code>looprail runs resume &lt;run-id&gt;</code>.' },
       { st: 'running', edge: 'resume', cap: '<b>Resumed from the checkpoint.</b> Finished steps are skipped. A step that was mid-way runs again. <code>looprail run --continue</code> does the same from a run folder.', next: 'every step passes.' },
@@ -1598,7 +1598,7 @@ LooprailKit.ready(function () {
   // ---- Who is watching ----
   (function () {
     var W = { web: ['looprail run --web', 'my.toml', '<b>You answer</b>, on the live page in the browser.'], tui: ['looprail run --tui', 'my.toml', '<b>You answer</b>, in the terminal UI.'],
-      detach: ['looprail run --detach', 'my.toml', '<b>Nobody yet.</b> The run waits for whoever attaches: <code>looprail status &lt;run-id&gt;</code> shows the question and <code>looprail answer</code> answers it.'],
+      detach: ['looprail run --detach', 'my.toml', '<b>Nobody yet.</b> The run waits for whoever attaches: <code>looprail runs status &lt;run-id&gt;</code> shows the question and <code>looprail runs answer</code> answers it.'],
       mcp: ['looprail install', '', '<b>Your agent answers</b> through <code>provide_looprail_input</code>, usually after asking you. It runs <code>looprail mcp</code> for you.'],
       std: ['looprail run --std', 'my.toml', '<b>A program answers</b>, in JSON lines on stdin. Events come out on stdout.'] };
     var way = 'web', box = $('#unatt');

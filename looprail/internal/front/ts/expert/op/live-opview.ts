@@ -22,7 +22,7 @@
 // comes, and keeps the turn the reply names; its Stop aborts the page's
 // post, which ends the turn on the server, and the turn shows as stopped.
 // Once looprail stopped serving the page, the ask box and Self-reflect are
-// greyed out, with a note that names looprail reflect and looprail ask.
+// greyed out, with a note that names looprail runs reflect and looprail runs ask.
 namespace looprail.opView {
   const live = looprail.live;
 
@@ -163,7 +163,7 @@ namespace looprail.opView {
   }
 
   function goneTip(cmd: string): string {
-    return 'looprail stopped serving this page: run looprail ' + cmd + ' ' + folder() + ' instead';
+    return 'looprail stopped serving this page: run looprail runs ' + cmd + ' ' + folder() + ' instead';
   }
 
   function ask(): void {
@@ -461,7 +461,7 @@ namespace looprail.opView {
     if (sig === goneSig) return;
     goneSig = sig;
     goneNote.replaceChildren();
-    if (off) goneNote.append('looprail stopped serving this page. Run ', el('code', '', 'looprail reflect ' + folder()), ' (or ', el('code', '', 'looprail ask'), ') instead.');
+    if (off) goneNote.append('looprail stopped serving this page. Run ', el('code', '', 'looprail runs reflect ' + folder()), ' (or ', el('code', '', 'looprail runs ask'), ') instead.');
   }
 
   // etaLine is the estimate of the status update s, with its confidence and

@@ -24,7 +24,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 )
 
-// TestAskToolsServe is ask_human's tool server, as looprail ask-tools
+// TestAskToolsServe is ask_human's tool server, as the looprail command ask-tools
 // serves it, when TestACPContractClaudeAskHuman runs this test binary as
 // the server: its arguments, after --, are the command and the socket.
 func TestAskToolsServe(t *testing.T) {

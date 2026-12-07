@@ -29,7 +29,7 @@ func statusTUI(ctx context.Context, dir string, in, out *os.File, stderr io.Writ
 		return 2
 	}
 	if followed.Left {
-		fmt.Fprintf(out, "looprail: left the run; it goes on. To follow it again, run:\n  looprail status %s\n", dir)
+		fmt.Fprintf(out, "looprail: left the run; it goes on. To follow it again, run:\n  looprail runs status %s\n", dir)
 	}
 	return 0
 }

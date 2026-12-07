@@ -324,7 +324,7 @@ type RequestOutput struct {
 	Decline      string                  `json:"decline,omitempty" jsonschema:"the provide_looprail_input arguments that leave an agent's question to the agent"`
 	Recommended  string                  `json:"recommended,omitempty" jsonschema:"the provide_looprail_input arguments that give the operator's recommended answer, only if the user takes it"`
 	Proposed     string                  `json:"proposed,omitempty" jsonschema:"the provide_looprail_input arguments that give the operator's proposal, only if the user takes it"`
-	Terminal     string                  `json:"terminal,omitempty" jsonschema:"for a run another process runs, the looprail answer command the user answers it with from a terminal"`
+	Terminal     string                  `json:"terminal,omitempty" jsonschema:"for a run another process runs, the looprail runs answer command the user answers it with from a terminal"`
 }
 
 // OperatorOutput is the run's operator.
@@ -397,7 +397,7 @@ func runOutput(st supervisor.Status, v view, now time.Time) RunOutput {
 	if v.full() {
 		out.LastEvent, out.Exit, out.Limits = st.LastEvent, st.Exit, st.Limits
 		q := "'" + strings.ReplaceAll(st.Dir, "'", `'\''`) + "'"
-		out.Follow = &FollowOutput{Terminal: "looprail status --watch " + q, Browser: "looprail status --web " + q}
+		out.Follow = &FollowOutput{Terminal: "looprail runs status --watch " + q, Browser: "looprail runs status --web " + q}
 	}
 	if v.full() || st.State == supervisor.Failed && !v.listed {
 		out.LastOutput = readableOutput(st.Output)

@@ -165,7 +165,7 @@ func TestWebPausesResumesAndKillsTheRun(t *testing.T) {
 
 // A run another looprail process runs in its own, as an older looprail's
 // TUI did, writes no events.jsonl: status --web shows it read-only, with
-// no controls, and takes no answer, and looprail answer says to answer it
+// no controls, and takes no answer, and looprail runs answer says to answer it
 // where it started.
 func TestStatusWebShowsARunInItsOwnProcessReadOnly(t *testing.T) {
 	wf, work := controlled(t)

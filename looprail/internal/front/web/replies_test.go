@@ -791,7 +791,7 @@ func TestLingerEndsAfterTheGraceWithNoPage(t *testing.T) {
 	if a.w.Offers() {
 		t.Error("the page offers a Self-reflect once Linger returned")
 	}
-	if p := answer(t, a.post("reflect", `{}`, nil)); p.code != http.StatusConflict || !strings.Contains(fmt.Sprint(p.body["error"]), "looprail reflect") {
+	if p := answer(t, a.post("reflect", `{}`, nil)); p.code != http.StatusConflict || !strings.Contains(fmt.Sprint(p.body["error"]), "looprail runs reflect") {
 		t.Errorf("a reflection after the grace period: %d %v", p.code, p.body)
 	}
 }
