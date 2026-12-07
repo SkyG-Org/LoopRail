@@ -1,4 +1,254 @@
-        <main class="stub">
-            <h1>Looprails</h1>
-            <p>The landing page goes here.</p>
-        </main>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+<symbol id="icon-inputs" viewBox="0 0 16 16"><path d="M1.5 8h8M6.5 4.5 10 8l-3.5 3.5M10 2.5h4v11h-4"/></symbol>
+<symbol id="icon-shell" viewBox="0 0 16 16"><path d="M2.5 4.5 6.5 8l-4 3.5M8 12h5.5"/></symbol>
+<symbol id="icon-agent-gate" viewBox="0 0 16 16"><path d="M8 1.5 14.5 8 8 14.5 1.5 8zM8 5.6 8.8 7.2 10.4 8 8.8 8.8 8 10.4 7.2 8.8 5.6 8 7.2 7.2z"/></symbol>
+<symbol id="icon-human" viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.5"/><path d="M3 14c0-3 2.2-4.8 5-4.8s5 1.8 5 4.8"/></symbol>
+<symbol id="icon-mcp" viewBox="0 0 16 16"><path d="M5.5 2v3M10.5 2v3M4 5h8v2.5a4 4 0 0 1-8 0zM8 11.5v3"/></symbol>
+<symbol id="icon-looprail" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 9-3M12.5 2v3h-3M13 8a5 5 0 0 1-9 3M3.5 14v-3h3"/></symbol>
+</svg>
+
+<main class="page" id="page">
+<svg class="rail" id="rail" aria-hidden="true"></svg>
+
+<section class="hero" data-chip="hero" id="hero" aria-labelledby="hero-title"><div class="in">
+  <p class="kicker">Skills, the way they should have been</p>
+  <h1 id="hero-title">Put your agents <em>on rails.</em></h1>
+  <p class="lead">A looprail is one TOML file of steps. Your agent does the work; the runner keeps the order, checks the result, sends a failure back to be fixed, and asks you when it matters.</p>
+  <p class="cta"><a class="btn primary" href="#start">Start from your agent</a><a class="btn" href="#read">Read a looprail</a></p>
+  <div class="stage" id="stage"></div>
+</div></section>
+
+<section class="s" id="start" data-chip="mcp" aria-labelledby="start-title"><div class="in">
+  <h2 id="start-title"><small>1 · Start</small>Start from your agent</h2>
+  <p class="lead">Install looprail, let your agent call it, and ask for a run with the inputs it needs.</p>
+  <div class="two">
+    <div class="card" id="install"><h3><span class="n">1</span>Install</h3>
+      <p>For Linux and Apple silicon macOS, into <code>~/.local/bin</code>. The installer checks the download against its checksum.</p>
+<pre><code id="install-cmd">curl -fsSL https://looprails.skyg.ca/install.sh | sh
+looprail install</code></pre>
+      <p><code>looprail install</code> registers the MCP server and writes the <code>looprail</code> skill for Claude Code, Codex, Grok and goose. <a href="guide/#install">Installing looprail</a></p>
+      <p>Or download the latest release yourself: <a href="https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-linux-amd64">Linux x86_64</a>, <a href="https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-linux-arm64">Linux arm64</a>, <a href="https://github.com/SkyG-Org/LoopRail/releases/latest/download/looprail-darwin-arm64">macOS arm64</a>, with <a href="https://github.com/SkyG-Org/LoopRail/releases/latest/download/SHA256SUMS">SHA256SUMS</a>. Every release is on <a href="https://github.com/SkyG-Org/LoopRail/releases">GitHub</a>.</p>
+    </div>
+    <div class="card chat"><h3><span class="n">2</span>Ask your agent</h3>
+      <p>With <code>looprail mcp</code> as its MCP server, your agent calls <code>start_looprail</code> with the file and the inputs, and shows you the steps table it answers with.</p>
+<pre><code><span class="me">&gt; run the change looprail for issue 222, slug spec-versioning</span>
+
+<span class="tool">⚙ start_looprail</span> {"file": ".agents/looprails/change.toml",
+  "inputs": {"issue": 222, "slug": "spec-versioning"}}
+
+<span class="ok">Run change-3f9a01c2 (change) is running.</span>
+| Step   | Status  | Elapsed | Model                 |
+| branch | passed  | 0s      | -                     |
+| code   | running | 12s     | claude-agent-acp opus |
+| checks | pending | -       | -                     |
+| lint   | pending | -       | -                     |
+| review | pending | -       | -                     |
+| ship   | pending | -       | -                     |</code></pre>
+      <p>The table is cut to four of its columns here. <a href="guide/#from-an-agent">From an agent</a></p>
+    </div>
+    <div class="card"><h3><span class="n">3</span>Or run it yourself, in the browser</h3>
+      <p>The same file runs from a terminal, a browser or a program.</p>
+<pre><code>looprail run --web .agents/looprails/change.toml</code></pre>
+      <p>The run page opens and asks for any input that is missing or wrong before the first step starts. <a href="guide/#in-a-browser">In a browser</a></p>
+    </div>
+  </div>
+</div></section>
+
+<section class="s alt" id="watch" data-chip="shell-gate" aria-labelledby="watch-title"><div class="in">
+  <h2 id="watch-title"><small>2 · Watch</small>Watch it</h2>
+  <p class="lead">A simulated run, drawn as the run page draws it. A check fails, the run goes back to <code>code</code> along the dashed path, and the Trail records each step. Try Pause and Kill.</p>
+  <details class="card op" open><summary>The operator watches the run with you</summary><p>Give a looprail an <code>[operator]</code> table and one more agent watches the run: it notes each step, investigates a failure, recommends an answer and can propose a fix step. Ask it <code>looprail runs ask &lt;run-id&gt; "Which check failed?"</code>; it reads the logs to answer, and <code>looprail runs reflect</code> has it look back on the loop once the run ends. It proposes; a person decides. <a href="guide/#what-the-operator-is">The operator</a></p></details>
+  <div class="mon" id="mon" role="region" aria-label="A mock of the run page">
+    <div class="bar"><b>change</b><span>Run <code>change-3f9a01c2</code> · inputs <code>issue=222 slug=spec-versioning</code></span><span class="sp"></span>
+      <span class="runstate st-running" id="runstate" role="status">running</span><span class="clock" id="clock">0:00</span><span class="meter" id="tokens">0 tokens</span><span class="meter" id="changes">changes: +0 -0, 0 files read</span>
+      <button class="btn" id="pause" type="button">Pause</button><button class="btn kill" id="kill" type="button">Kill</button></div>
+    <div class="main">
+    <div class="cont">looprail: a person killed the run. It kept its checkpoint: <code>looprail run --continue .agents/looprails/change.toml</code></div>
+      <div class="line">
+        <div class="rl-head"><svg viewBox="2 2 28 28" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="4" fill="var(--f-agent)"/><path d="M5 3H27Q29 3 29 5V10L3 7V5Q3 3 5 3z" fill="var(--f-cap)"/><circle cx="20" cy="20" r="5" fill="var(--f-eye)"/><circle id="mpupil" cx="19.2" cy="20.8" r="2.1" fill="var(--f-pupil)"/></svg>
+          <div><div class="rl-hint">Line · follow live</div><div class="rl-sum" id="sum">6 steps · all pending</div></div></div>
+        <div class="rl-body" id="mbody"><svg class="rl-svg" id="msvg" aria-hidden="true"></svg><div id="mlist"></div></div>
+      </div>
+      <aside class="trail" aria-label="Trail"><div class="tr-head">Trail <span class="pill" id="newpill">0 new</span></div><div class="tr-body" id="trail"></div></aside>
+    </div>
+  </div>
+</div></section>
+
+<section class="s read" id="read" data-chip="looprail" aria-labelledby="read-title"><div class="in">
+  <h2 id="read-title"><small>3 · Read</small>Read a looprail</h2>
+  <p class="lead"><code>looprail render change.toml</code> draws a looprail as one HTML page that needs no network, so you can read it before you run it. Its Line view is drawn top to bottom, as below. Hover or focus a number to see the TOML it comes from. <a href="guide/#command-render">render</a></p>
+  <div class="grid">
+  <div class="fig" id="fig">
+  <p class="hint">Swipe sideways to see the whole figure.</p>
+  <svg viewBox="0 0 440 660" role="img" aria-label="The change looprail: inputs, branch, code, then checks and lint side by side, then review, then ship; checks and review send the run back to code. code runs on the named agent coder and review on reviewer. checks has a timeout and a retry. Below the track, the run's state and its operator.">
+    <defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="arrow" d="M0 0L8 4L0 8z"/></marker></defs>
+    <g data-n="2"><path class="e" d="M110 40V450"/></g>
+    <g data-n="4"><rect class="rl-prect" x="84" y="226" width="330" height="100" rx="6"/><path class="e" d="M110 226C110 250 280 236 280 258"/><path class="e" d="M280 294C280 320 110 306 110 330"/></g>
+    <g data-n="6"><path class="e fail" d="M92 276H70V174H90" marker-end="url(#arr)"/><path class="e fail" d="M92 380H44V188H90" marker-end="url(#arr)"/>
+      <text class="fl" x="92" y="492">⟲ checks rejects → on_fail = "code", max_loops = 5</text><text class="fl" x="92" y="510">⟲ review rejects → on_fail = "code", max_loops = 1</text></g>
+    <g data-n="9"><text class="tm" x="192" y="273">⏱ 10m · ×2</text><text class="tm" x="92" y="528">⏱ checks → timeout = "10m", retries = 1</text></g>
+    <g data-n="1"><g transform="translate(92 22)" data-mini="inputs" data-px="36"></g><text class="lbl" x="142" y="37">inputs</text><text class="sub" x="142" y="52">issue: integer, minimum 1 · slug: string · branch derived</text></g>
+    <g data-n="3"><g transform="translate(92 92)" data-mini="shell" data-px="36"></g><text class="lbl" x="142" y="107">branch</text><text class="sub" x="142" y="122">shell · git switch -c {{"{{ inputs.branch }}"}}</text></g>
+    <g data-n="3"><g transform="translate(92 162)" data-mini="agent" data-px="36"></g><text class="lbl" x="142" y="177">code</text></g>
+    <g data-n="8"><text class="sub" x="142" y="192">agent · coder · opus, then codex</text></g>
+    <g data-n="5"><g transform="translate(92 258)" data-mini="shell-gate" data-px="36"></g><text class="lbl" x="142" y="273">checks</text><text class="sub" x="142" y="288">shell-gate · go test</text>
+      <g transform="translate(262 258)" data-mini="shell-gate" data-px="36"></g><text class="lbl" x="312" y="273">lint</text><text class="sub" x="312" y="288">shell-gate · go vet</text></g>
+    <g data-n="5"><g transform="translate(92 362)" data-mini="agent-gate" data-px="36"></g><text class="lbl" x="142" y="377">review</text></g>
+    <g data-n="8"><text class="sub" x="142" y="392">agent-gate · reviewer · sonnet</text></g>
+    <g data-n="7"><g transform="translate(92 432)" data-mini="human" data-px="36"></g><text class="lbl" x="142" y="447">ship</text><text class="sub" x="142" y="462">human · choices merge, hold</text></g>
+    <rect class="rl-prect" x="84" y="548" width="330" height="104" rx="6"/>
+    <g data-n="10"><text class="lbl" x="142" y="572">state.notes</text><text class="sub" x="142" y="587">string · code sets it, ship asks with it</text></g>
+    <g data-n="11"><g transform="translate(92 604)" data-mini="agent" data-px="36"></g><text class="lbl" x="142" y="619">operator</text><text class="sub" x="142" y="634">watcher · a note per step, a look at each failure</text></g>
+    <g class="badge" data-n="1"><circle cx="134" cy="20" r="9"/><text x="134" y="20">1</text></g>
+    <g class="badge" data-n="2"><circle cx="110" cy="145" r="9"/><text x="110" y="145">2</text></g>
+    <g class="badge" data-n="3"><circle cx="134" cy="160" r="9"/><text x="134" y="160">3</text></g>
+    <g class="badge" data-n="4"><circle cx="404" cy="236" r="9"/><text x="404" y="236">4</text></g>
+    <g class="badge" data-n="5"><circle cx="134" cy="256" r="9"/><text x="134" y="256">5</text></g>
+    <g class="badge" data-n="6"><circle cx="76" cy="500" r="9"/><text x="76" y="500">6</text></g>
+    <g class="badge" data-n="7"><circle cx="134" cy="430" r="9"/><text x="134" y="430">7</text></g>
+    <g class="badge" data-n="8"><circle cx="134" cy="360" r="9"/><text x="134" y="360">8</text></g>
+    <g class="badge" data-n="9"><circle cx="76" cy="528" r="9"/><text x="76" y="528">9</text></g>
+    <g class="badge" data-n="10"><circle cx="110" cy="576" r="9"/><text x="110" y="576">10</text></g>
+    <g class="badge" data-n="11"><circle cx="134" cy="602" r="9"/><text x="134" y="602">11</text></g>
+  </svg>
+  </div>
+  <div>
+    <div class="notes">
+      <div class="note" data-n="1" tabindex="0"><b class="n">1</b><div><h3>Inputs come first</h3><p>Static inputs are checked, and a missing one asked for, before any step runs. A derived input such as <code>branch</code> is built from them.</p></div></div>
+      <div class="note" data-n="2" tabindex="0"><b class="n">2</b><div><h3>The track is <code>needs</code></h3><p>A stop waits for every step its <code>needs</code> names.</p></div></div>
+      <div class="note" data-n="3" tabindex="0"><b class="n">3</b><div><h3>The shape is the kind</h3><p>A yellow pill with a prompt runs a command. The robot, with its cap and one eye, is an agent working from a brief.</p></div></div>
+      <div class="note" data-n="4" tabindex="0"><b class="n">4</b><div><h3>Lanes run at once</h3><p><code>checks</code> and <code>lint</code> each need only <code>code</code>, so they run side by side. <code>[limits.shell]</code> caps how many shell steps run at once.</p></div></div>
+      <div class="note" data-n="5" tabindex="0"><b class="n">5</b><div><h3>A shield is a gate</h3><p>The shield is a <code>shell-gate</code>, which passes by exit code. The pink pill is an <code>agent-gate</code>, which passes by its verdict.</p></div></div>
+      <div class="note" data-n="6" tabindex="0"><b class="n">6</b><div><h3>A dashed red path is <code>on_fail</code></h3><p>A gate that rejects sends the run back to its <code>on_fail</code> step, at most <code>max_loops</code> times. Past that, its failover asks a person.</p></div></div>
+      <div class="note" data-n="7" tabindex="0"><b class="n">7</b><div><h3>A person at the end</h3><p>A human step asks and offers its choices as buttons. Answering <code>stop</code> ends the run.</p></div></div>
+      <div class="note" data-n="8" tabindex="0"><b class="n">8</b><div><h3>Named agents</h3><p>A step names an <code>[agents.&lt;name&gt;]</code> table. <code>lifetime = "run"</code> keeps one coder session, so a check that sends the run back finds a coder who remembers. When a model runs out of quota, the session moves on to the next <code>llm</code> row.</p></div></div>
+      <div class="note" data-n="9" tabindex="0"><b class="n">9</b><div><h3>Timeouts and retries</h3><p><code>timeout</code> stops a command that hangs, children and all. <code>retries</code> runs the step again by itself, before <code>on_fail</code> or a person hears of it, and counts as no loop.</p></div></div>
+      <div class="note" data-n="10" tabindex="0"><b class="n">10</b><div><h3>The run keeps state</h3><p><code>[state]</code> holds typed values for the whole run. An agent sets them with its <code>state_set</code> tool and a shell step through <code>$LOOPRAIL_STATE_UPDATES</code>. Any step reads them as <code>{{"{{ state.notes }}"}}</code>, and <code>--continue</code> keeps them.</p></div></div>
+      <div class="note" data-n="11" tabindex="0"><b class="n">11</b><div><h3>An operator watches</h3><p>With <code>[operator]</code>, one more agent writes a note after each step, investigates a failure, recommends an answer and can propose a fix step. It proposes; a person decides. <code>looprail runs reflect</code> has it look back on the loop.</p></div></div>
+    </div>
+    <p class="said">This <code>change</code> looprail was written for this page, and loads with <code>looprail validate</code>. The <a href="guide/#examples">worked examples</a> are real ones, and <a href="guide/#format-a-first-looprail">a first looprail</a> starts from nothing.</p>
+<pre><span data-n="1"><span class="tk-h">[metadata]</span>
+<span class="tk-k">spec_version</span> = <span class="tk-s">"1.0.0"</span>
+<span class="tk-k">name</span> = <span class="tk-s">"change"</span>
+
+<span class="tk-h">[inputs.static]</span>
+<span class="tk-k">issue</span> = { <span class="tk-k">description</span> = <span class="tk-s">"The issue."</span>, <span class="tk-k">schema</span> = { <span class="tk-k">type</span> = <span class="tk-s">"integer"</span>, <span class="tk-k">minimum</span> = <span class="tk-n">1</span> } }
+<span class="tk-k">slug</span>  = { <span class="tk-k">description</span> = <span class="tk-s">"The slug."</span>, <span class="tk-k">schema</span> = { <span class="tk-k">type</span> = <span class="tk-s">"string"</span>, <span class="tk-k">minLength</span> = <span class="tk-n">1</span> } }
+
+<span class="tk-h">[inputs.derived]</span>
+<span class="tk-k">branch</span> = <span class="tk-s">"feature/<span class="tk-t">{{"{{ inputs.issue }}"}}</span>/<span class="tk-t">{{"{{ inputs.slug }}"}}</span>"</span>
+</span><span data-n="4">
+<span class="tk-h">[limits.shell]</span>
+<span class="tk-k">max_parallel</span> = <span class="tk-n">2</span>
+</span><span data-n="8">
+<span class="tk-h">[agents.coder]</span>
+<span class="tk-k">lifetime</span> = <span class="tk-s">"run"</span>
+<span class="tk-k">llm</span> = [{ <span class="tk-k">provider</span> = <span class="tk-s">"claude"</span>, <span class="tk-k">model</span> = <span class="tk-s">"opus"</span> }, { <span class="tk-k">provider</span> = <span class="tk-s">"codex"</span> }]
+
+<span class="tk-h">[agents.reviewer]</span>
+<span class="tk-k">lifetime</span> = <span class="tk-s">"step"</span>
+<span class="tk-k">llm</span> = [{ <span class="tk-k">provider</span> = <span class="tk-s">"claude"</span>, <span class="tk-k">model</span> = <span class="tk-s">"sonnet"</span> }]
+</span><span data-n="11">
+<span class="tk-h">[agents.watcher]</span>
+<span class="tk-k">lifetime</span> = <span class="tk-s">"run"</span>
+<span class="tk-k">llm</span> = [{ <span class="tk-k">provider</span> = <span class="tk-s">"claude"</span>, <span class="tk-k">model</span> = <span class="tk-s">"haiku"</span> }]
+
+<span class="tk-h">[operator]</span>
+<span class="tk-k">agent</span> = { <span class="tk-k">name</span> = <span class="tk-s">"watcher"</span> }
+</span><span data-n="10">
+<span class="tk-h">[state.notes]</span>
+<span class="tk-k">description</span> = <span class="tk-s">"What the coder wants the person who merges to know."</span>
+<span class="tk-k">schema</span> = { <span class="tk-k">type</span> = <span class="tk-s">"string"</span> }
+</span><span data-n="3">
+<span class="tk-h">[[step.branch]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"shell"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"Makes the branch for the change."</span>
+<span class="tk-k">run</span> = [<span class="tk-s">"git switch -c <span class="tk-t">{{"{{ inputs.branch }}"}}</span>"</span>]
+
+<span class="tk-h">[[step.code]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"agent"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"An agent fixes the issue on the branch."</span>
+</span><span data-n="2"><span class="tk-k">needs</span> = [<span class="tk-s">"branch"</span>]
+</span><span data-n="8"><span class="tk-k">agent</span> = { <span class="tk-k">name</span> = <span class="tk-s">"coder"</span> }
+</span><span data-n="3"><span class="tk-k">brief</span> = <span class="tk-s">"briefs/code.md"</span>
+<span class="tk-k">failover</span> = <span class="tk-s">"agent"</span>
+</span><span data-n="5">
+<span class="tk-h">[[step.checks]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"shell-gate"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"The tests must pass."</span>
+</span><span data-n="2"><span class="tk-k">needs</span> = [<span class="tk-s">"code"</span>]
+</span><span data-n="5"><span class="tk-k">run</span> = [<span class="tk-s">"go test ./..."</span>]
+<span class="tk-k">accept_exit</span> = [<span class="tk-n">0</span>]
+</span><span data-n="9"><span class="tk-k">timeout</span> = <span class="tk-s">"10m"</span>
+<span class="tk-k">retries</span> = <span class="tk-n">1</span>
+</span><span data-n="6"><span class="tk-k">on_fail</span> = <span class="tk-s">"code"</span>
+<span class="tk-k">max_loops</span> = <span class="tk-n">5</span>
+</span><span data-n="4">
+<span class="tk-h">[[step.lint]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"shell-gate"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"go vet must pass."</span>
+<span class="tk-k">needs</span> = [<span class="tk-s">"code"</span>]
+<span class="tk-k">run</span> = [<span class="tk-s">"go vet ./..."</span>]
+<span class="tk-k">accept_exit</span> = [<span class="tk-n">0</span>]
+</span><span data-n="5">
+<span class="tk-h">[[step.review]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"agent-gate"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"A reviewer reads the diff and gives a verdict."</span>
+</span><span data-n="2"><span class="tk-k">needs</span> = [<span class="tk-s">"checks"</span>, <span class="tk-s">"lint"</span>]
+</span><span data-n="8"><span class="tk-k">agent</span> = { <span class="tk-k">name</span> = <span class="tk-s">"reviewer"</span> }
+</span><span data-n="5"><span class="tk-k">brief</span> = <span class="tk-s">"briefs/review.md"</span>
+<span class="tk-k">accept</span> = <span class="tk-s">"approve"</span>
+</span><span data-n="6"><span class="tk-k">on_fail</span> = <span class="tk-s">"code"</span>
+<span class="tk-k">max_loops</span> = <span class="tk-n">1</span>
+</span><span data-n="7">
+<span class="tk-h">[[step.ship]]</span>
+<span class="tk-k">kind</span> = <span class="tk-s">"human"</span>
+<span class="tk-k">description</span> = <span class="tk-s">"Asks a person whether to merge."</span>
+<span class="tk-k">needs</span> = [<span class="tk-s">"review"</span>]
+</span><span data-n="10"><span class="tk-k">ask</span> = <span class="tk-s">"Merge <span class="tk-t">{{"{{ inputs.branch }}"}}</span> into main? <span class="tk-t">{{"{{ state.notes }}"}}</span>"</span>
+</span><span data-n="7"><span class="tk-k">choices</span> = [<span class="tk-s">"merge"</span>, <span class="tk-s">"hold"</span>]</span></pre>
+  </div>
+  </div>
+</div></section>
+
+<section class="s alt" id="why" data-chip="agent-gate" aria-labelledby="why-title"><div class="in">
+  <h2 id="why-title"><small>4 · Why</small>Why looprails beat skills</h2>
+  <p class="lead">A skill tells an agent what to do and hopes it does it. A looprail hands the order, the checks and the retries to a runner that does not forget.</p>
+  <div class="why">
+    <div class="card"><h3>The file decides the order</h3><p><code>needs</code> sets the order, not the agent's memory of a skill. Steps that do not need each other run at once.</p><p>A later step reads an earlier step's typed outputs.</p></div>
+    <div class="card"><h3>Gates that cannot be talked past</h3><p>A <code>shell-gate</code> passes by exit code and an <code>agent-gate</code> by its verdict, never on an agent's word.</p><p>A rejection goes back along <code>on_fail</code> at most <code>max_loops</code> times, then to a person with the error and the log.</p></div>
+    <div class="card"><h3>Stops where it stopped, resumes there</h3><p>A run keeps a checkpoint, and its <code>[state]</code> with it. <code>looprail run --continue</code> goes on from where it stopped, and an agent calls <code>resume_looprail</code>.</p><p>The same file runs from your agent, a terminal, a browser or a program.</p></div>
+    <div class="card"><h3>An operator watches with you</h3><p>One more agent reads every step's log, writes a note, and investigates each failure before you answer it.</p><p>It recommends an answer and can propose a fix step, but never answers, cancels or resumes on its own.</p></div>
+    <div class="card"><h3>Agents with a memory and a fallback</h3><p>A named agent's session can last the whole run, so the coder a check sends back still knows what it did.</p><p>Its <code>llm</code> rows are tried in order: out of quota on one model, it carries on with the next.</p></div>
+    <div class="card"><h3>A hung command is stopped, a flaky one retried</h3><p><code>timeout</code> stops a shell or API step that runs too long, with every process it started.</p><p><code>retries</code> runs it again by itself, and those attempts count toward no loop.</p></div>
+  </div>
+</div></section>
+
+<section class="s" id="spec" data-chip="human" aria-labelledby="spec-title"><div class="in">
+  <h2 id="spec-title"><small>5 · Spec</small>The spec, by part</h2>
+  <p class="lead">Look up a field, a step kind or a load rule. Each card opens its part of the guide.</p>
+  <div class="spec">
+    <a href="guide/#format"><i>the format</i><b>The file format</b><span>What a looprail is, a first file, the JSON Schema.</span></a>
+    <a href="guide/#format-the-file"><i>file</i><b>The file</b><span>Metadata, <code>spec_version</code> and which looprail loads what.</span></a>
+    <a href="guide/#format-inputs"><i>inputs</i><b>Inputs</b><span>Static inputs with types and bounds; derived inputs.</span></a>
+    <a href="guide/#format-steps"><i>steps</i><b>Steps</b><span>The fields every step has: <code>needs</code>, <code>when</code>, <code>for_each</code>.</span></a>
+    <a href="guide/#format-agent-steps"><i>kind</i><b>agent</b><span>An agent step: its agent, its brief, typed outputs.</span></a>
+    <a href="guide/#format-agent-gate-steps"><i>kind</i><b>agent-gate</b><span>A verdict that accepts or rejects.</span></a>
+    <a href="guide/#format-shell-steps"><i>kind</i><b>shell</b><span>A command, its environment and its outputs.</span></a>
+    <a href="guide/#format-shell-gate-steps"><i>kind</i><b>shell-gate</b><span>Passes by exit code.</span></a>
+    <a href="guide/#format-human-steps"><i>kind</i><b>human</b><span>A question for a person, with choices.</span></a>
+    <a href="guide/#format-looprail-steps"><i>kind</i><b>looprail</b><span>A step that runs another looprail.</span></a>
+    <a href="guide/#format-api-steps"><i>kind</i><b>api</b><span>One HTTP request, with a timeout and retries.</span></a>
+    <a href="guide/#format-mcp-steps"><i>kind</i><b>mcp</b><span>A call to one tool of an MCP server.</span></a>
+    <a href="guide/#format-agents"><i>agents</i><b>Agents</b><span>Named agents: their lifetimes, and <code>llm</code> rows that take over on a usage limit or an API error.</span></a>
+    <a href="guide/#format-briefs"><i>briefs</i><b>Briefs</b><span>What an agent step is told.</span></a>
+    <a href="guide/#format-failure"><i>failure</i><b>Failure</b><span><code>timeout</code> and <code>retries</code>, <code>on_fail</code>, <code>max_loops</code>, failover, what a person sees.</span></a>
+    <a href="guide/#format-state"><i>state</i><b>State</b><span>Typed values a run keeps across its steps, which agents and shell steps change.</span></a>
+    <a href="guide/#format-looprail-outputs"><i>outputs</i><b>Looprail outputs</b><span>What a looprail hands back to the looprail that runs it.</span></a>
+    <a href="guide/#format-references"><i>references</i><b>References</b><span>Templates, <code>when</code> and <code>for_each</code> over outputs.</span></a>
+    <a href="guide/#format-limits"><i>limits</i><b>Limits</b><span>How many of a kind run at once.</span></a>
+    <a href="guide/#format-load-rules"><i>rules</i><b>Load rules</b><span>Every load rule, each with an example that breaks it.</span></a>
+    <a href="guide/#format-operator"><i>operator</i><b>Operator</b><span>The agent that watches a run: notes, investigations, fix steps and reflection.</span></a>
+  </div>
+</div></section>
+</main>
