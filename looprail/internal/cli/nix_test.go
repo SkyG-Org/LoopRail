@@ -590,9 +590,10 @@ func TestDocsQuoteTheNixErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, message := range messages {
-		// The run prints each with its looprail: prefix, which the doc may quote.
-		if !strings.Contains(string(data), "`"+message+"`") && !strings.Contains(string(data), "`looprail: "+message+"`") {
-			t.Errorf("%s does not quote %q", doc, message)
+		// The run prints each with its looprail: prefix, so the doc quotes that line.
+		line := "looprail: " + message
+		if !strings.Contains(string(data), "`"+line+"`") {
+			t.Errorf("%s does not quote %q", doc, line)
 		}
 	}
 }
