@@ -49,7 +49,7 @@ looprail install --global   # your home folder
 - The server goes in `.mcp.json`, or `~/.claude.json` with `--global`, and the skill in `.claude/skills/`.
 - `.claude/settings.json`, or `~/.claude/settings.json`, gets a hook that shows a run's steps after each looprail tool call.
 - It also gets a status line, `looprail statusline`, that shows the active runs under the prompt, unless you already set one.
-- [Claude](../guide/) in the spec sets up the harness.
+- [Claude](../guide/) in the spec says what the `claude` provider starts, and [Pick a harness](#harness) how to install it.
 
 #### Codex
 

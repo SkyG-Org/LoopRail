@@ -29,7 +29,7 @@ This page covers what looprail needs of each agent backend it can prompt: the pr
 
 ## grok
 
-- **Picked up as.** Provider `grok`, which resolves to `grok agent stdio`. The grok CLI speaks ACP itself, so there is no adapter.
+- **Picked up as.** Provider `grok`, which resolves to `grok agent stdio`. The grok CLI, from [xAI](https://docs.x.ai/build/cli/headless-scripting#acp), speaks ACP itself, so there is no adapter.
 - **Model.** A name the CLI offers. Unset, its default applies.
 - **Limit key.** `agent.grok`, as the argv starts with `grok`.
 
