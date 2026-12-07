@@ -11,28 +11,29 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
 // browseRuns shows the runs on screen, and then resumes or follows the run
 // picked there, if any.
-func browseRuns(ctx context.Context, project string, runs []runInfo, in, out *os.File, stderr io.Writer) int {
-	m := newRunsView(project, runs, os.Getenv("NO_COLOR") == "", rundir.Stop)
+func browseRuns(ctx context.Context, env environ, project string, runs []runInfo, in, out *os.File, stderr io.Writer) int {
+	m := newRunsView(project, runs, ui.Decide(true, env.get).Color, rundir.Stop)
 	final, err := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out), tea.WithAltScreen()).Run()
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		ui.New(stderr, env.get).Error(err.Error())
 		return 2
 	}
-	return followRun(ctx, final.(runsView), project, in, out, stderr)
+	return followRun(ctx, env, final.(runsView), project, in, out, stderr)
 }
 
 // followRun does what the runs view left to do once its screen is gone.
-func followRun(ctx context.Context, v runsView, project string, stdin io.Reader, stdout, stderr io.Writer) int {
+func followRun(ctx context.Context, env environ, v runsView, project string, stdin io.Reader, stdout, stderr io.Writer) int {
 	d := v.chosen
 	switch v.next {
 	case runsResume:
-		return resumeCmd(ctx, []string{"--dir", project, d.info.Run}, stdin, stdout, stderr)
+		return resumeIn(ctx, env, []string{"--project", project, d.info.Run}, stdin, stdout, stderr, runCmd)
 	case runsWatch:
 		if d.live {
 			return statusCmd(ctx, []string{"--watch", d.info.Dir}, stdin, stdout, stderr)
@@ -101,7 +102,7 @@ func refreshSoon() tea.Cmd {
 // runsView lists the runs and opens one, with the actions it can take.
 type runsView struct {
 	project  string
-	color    bool
+	out      *ui.Out
 	all      []runInfo
 	runs     []runInfo
 	filter   int
@@ -144,10 +145,13 @@ var runSorts = []struct {
 	{"run", false, func(a, b runInfo) bool { return a.Run < b.Run }},
 }
 
-const runsHelp = "↑/↓ move · / search · n/N next · f filter · s/S sort · u update · enter open · q quit"
+// runsHelp is the list's key help.
+func runsHelp(o *ui.Out) string {
+	return keyHelp(o, "↑/↓ move", "/ search", "n/N next", "f filter", "s/S sort", "u update", "enter open", "q quit")
+}
 
 func newRunsView(project string, runs []runInfo, color bool, stop func(dir string) error) runsView {
-	m := runsView{project: project, color: color, stop: stop, desc: runSorts[0].desc}
+	m := runsView{project: project, out: &ui.Out{W: io.Discard, Color: color}, stop: stop, desc: runSorts[0].desc}
 	m.setRuns(runs)
 	return m
 }
@@ -184,8 +188,8 @@ func (m *runsView) show() {
 		}
 	}
 	m.runs = shown
-	m.list = newPicker(shown, m.project, m.color)
-	m.list.title, m.list.help = m.title(), runsHelp
+	m.list = newPicker(shown, m.project, m.out.Color)
+	m.list.title, m.list.help = m.title(), runsHelp(m.out)
 	m.list.sel, m.list.height, m.list.find = sel, old.height, old.find
 	m.list.find.typing, m.list.find.note = false, ""
 	m.list.scroll()
@@ -197,14 +201,15 @@ func (m runsView) title() string {
 	if len(m.runs) != len(m.all) {
 		t = fmt.Sprintf("Runs (%d of %d)", len(m.runs), len(m.all))
 	}
+	dot := " " + m.out.Sym(ui.Dot) + " "
 	if m.filter != 0 {
-		t += " · state: " + runFilters[m.filter].name
+		t += dot + "state: " + runFilters[m.filter].name
 	}
 	arrow := "↑"
 	if m.desc {
 		arrow = "↓"
 	}
-	return t + " · sort: " + runSorts[m.sortBy].name + " " + arrow
+	return t + dot + "sort: " + runSorts[m.sortBy].name + " " + arrow
 }
 
 func (m *runsView) reload() {
@@ -408,23 +413,17 @@ func (m runsView) refreshed() (tea.Model, tea.Cmd) {
 	return m.back(), nil
 }
 
-func (m runsView) paint(code, s string) string {
-	if !m.color || code == "" {
-		return s
-	}
-	return code + s + reset
-}
-
 func (m runsView) View() string {
+	o := m.out
 	switch {
 	case m.done:
 		return ""
 	case m.open:
 		return m.detailView()
 	case len(m.all) == 0:
-		return m.paint(bold, "Runs") + noteText(m.note) + "\nNo runs under " + rundir.RunsDir(m.project) + "\n" + m.paint(dim, "u update · q quit")
+		return o.Bold("Runs") + noteText(m.note) + "\nNo runs under " + rundir.RunsDir(m.project) + "\n" + o.Faint(keyHelp(o, "u update", "q quit"))
 	case len(m.runs) == 0:
-		return m.paint(bold, m.title()) + noteText(m.note) + "\nNo run is " + runFilters[m.filter].name + ".\n" + m.paint(dim, "f filter · u update · q quit")
+		return o.Bold(m.title()) + noteText(m.note) + "\nNo run is " + runFilters[m.filter].name + ".\n" + o.Faint(keyHelp(o, "f filter", "u update", "q quit"))
 	}
 	l := m.list
 	l.title += noteText(m.note)
@@ -439,16 +438,16 @@ func noteText(note string) string {
 }
 
 func (m runsView) detailView() string {
-	d := m.detail
+	d, o := m.detail, m.out
 	var b strings.Builder
 	row := func(k, v string) { fmt.Fprintf(&b, "  %-12s%s\n", k, v) }
-	b.WriteString(m.paint(bold, "Run "+d.info.Run) + "\n\n")
+	b.WriteString(o.Bold("Run "+d.info.Run) + "\n\n")
 	row("looprail", d.info.Looprail)
 	row("file", dash(d.info.File))
 	row("project", dash(d.info.Project))
-	row("state", m.paint(stateColor(d.info.State), d.info.State))
+	row("state", drawn(stateDraw(o, d.info.State), d.info.State))
 	if d.live {
-		row("live", m.paint(green, "yes, a looprail process is running it"))
+		row("live", o.Paint(ui.Good, "yes, a looprail process is running it"))
 	} else {
 		row("live", "no")
 	}
@@ -465,20 +464,20 @@ func (m runsView) detailView() string {
 		}
 		row("", l)
 	}
-	b.WriteString("\n" + m.paint(bold, "Steps") + "\n")
+	b.WriteString("\n" + o.Bold("Steps") + "\n")
 	width := 0
 	for _, s := range d.st.Steps {
 		width = max(width, len([]rune(s.Name)))
 	}
 	for _, s := range d.st.Steps {
-		fmt.Fprintf(&b, "  %s%s  %s\n", s.Name, strings.Repeat(" ", width-len([]rune(s.Name))), m.paint(stepColor(s.Status), s.Status))
+		fmt.Fprintf(&b, "  %s%s  %s\n", s.Name, strings.Repeat(" ", width-len([]rune(s.Name))), drawn(stepDraw(o, s.Status), s.Status))
 	}
 	if len(d.st.Steps) == 0 {
-		b.WriteString("  " + m.paint(dim, "none yet") + "\n")
+		b.WriteString("  " + o.Faint("none yet") + "\n")
 	}
 	b.WriteString("\n")
 	if m.confirm {
-		b.WriteString(m.paint(bold+red, "Delete "+d.info.Run+" and its folder? y/n") + "\n")
+		b.WriteString(o.Bold(o.Paint(ui.Bad, "Delete "+d.info.Run+" and its folder? y/n")) + "\n")
 		return b.String()
 	}
 	b.WriteString(m.actionsLine() + "\n")
@@ -487,26 +486,27 @@ func (m runsView) detailView() string {
 	case m.note != "":
 		b.WriteString(m.note + "\n")
 	case why != "":
-		b.WriteString(m.paint(yellow, why) + "\n")
+		b.WriteString(why + "\n")
 	default:
 		b.WriteString("\n")
 	}
-	b.WriteString(m.paint(dim, "←/→ move · enter or letter pick · esc back · q quit"))
+	b.WriteString(o.Faint(keyHelp(o, "←/→ move", "enter or letter pick", "esc back", "q quit")))
 	return b.String()
 }
 
 func (m runsView) actionsLine() string {
+	o := m.out
 	var parts []string
 	for i, a := range runActions {
 		label := "(" + a.key + ")" + strings.TrimPrefix(a.label, a.key)
 		disabled := m.detail.why(a.label) != ""
 		switch {
 		case i == m.act && disabled:
-			label = m.paint(dim, "["+label+"]")
+			label = o.Faint("[" + label + "]")
 		case i == m.act:
-			label = m.paint(cyan+bold, "["+label+"]")
+			label = o.Bold(o.Command("[" + label + "]"))
 		case disabled:
-			label = m.paint(dim, " "+label+" ")
+			label = o.Faint(" " + label + " ")
 		default:
 			label = " " + label + " "
 		}
@@ -515,14 +515,16 @@ func (m runsView) actionsLine() string {
 	return " " + strings.Join(parts, " ")
 }
 
-func stepColor(status string) string {
+// stepDraw draws a step's status: in Good when it passed, in Bad when it
+// failed, plain while it runs, and faint otherwise.
+func stepDraw(o *ui.Out, status string) func(string) string {
 	switch status {
 	case engine.Passed:
-		return green
+		return painter(o, ui.Good)
 	case engine.Failed:
-		return red
+		return painter(o, ui.Bad)
 	case engine.Running:
-		return cyan
+		return nil
 	}
-	return dim
+	return o.Faint
 }

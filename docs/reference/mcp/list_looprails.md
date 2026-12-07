@@ -6,7 +6,9 @@ List the looprails in .agents/looprails of the project and of the home directory
 
 ## Details
 
-- The same as looprail list.
+- Prints the list as text: each looprail as its name, scope and file, with its description, its inputs and its steps.
+- A file that does not load is listed with its errors, and a name more than one file has as a clash.
+- The list also comes back as JSON.
 
 ## Arguments
 

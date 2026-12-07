@@ -26,6 +26,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
@@ -391,9 +392,13 @@ func TestMCPToolsAndResources(t *testing.T) {
 	}
 	text = h.ok("list_looprails", map[string]any{}, &listing)
 	out.Reset()
-	run(context.Background(), env, []string{"list", "--dir", project}, nil, &out, io.Discard)
+	if home, err := env.home(); err == nil {
+		if res, err := catalog.List(project, home, false); err == nil {
+			res.WriteText(&out)
+		}
+	}
 	if text != out.String() || len(listing.Looprails) != 2 {
-		t.Errorf("list_looprails says %q (%+v), looprail list %q", text, listing, out.String())
+		t.Errorf("list_looprails says %q (%+v), the catalog's text %q", text, listing, out.String())
 	}
 	h.ok("list_looprails", map[string]any{"scope": "global"}, &listing)
 	if len(listing.Looprails) != 0 {

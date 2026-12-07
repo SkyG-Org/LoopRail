@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/notify"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/kinds"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -593,9 +594,9 @@ const overridesChrome = 11
 func (o *overrides) view(f *runForm, v listView) string {
 	w := v.screenWidth()
 	var b strings.Builder
-	title := v.paint(bold, "Overrides") + v.paint(cyan+bold, " · "+f.entry.Name) + v.paint(dim, " · this run only, the file is not touched")
+	title := v.out.Bold("Overrides") + v.strong(ui.Cyan, " · "+f.entry.Name) + v.out.Faint(" · this run only, the file is not touched")
 	if n := o.edited(f, -1); n > 0 {
-		title += "  " + v.paint(yellow+bold, fmt.Sprintf("%d changed", n))
+		title += "  " + v.strong(ui.Yellow, fmt.Sprintf("%d changed", n))
 	}
 	b.WriteString(title + "\n")
 	var tabs []string
@@ -606,18 +607,15 @@ func (o *overrides) view(f *runForm, v listView) string {
 		}
 		switch {
 		case i == o.tab:
-			tabs = append(tabs, v.paint(cyan+bold+reverse, label))
-			if !v.color {
-				tabs[len(tabs)-1] = "[" + strings.TrimSpace(label) + "]"
-			}
+			tabs = append(tabs, v.strong(ui.Cyan, "["+strings.TrimSpace(label)+"]"))
 		case o.edited(f, i) > 0:
-			tabs = append(tabs, v.paint(yellow, label))
+			tabs = append(tabs, v.out.Paint(ui.Yellow, label))
 		default:
-			tabs = append(tabs, v.paint(dim, label))
+			tabs = append(tabs, v.out.Faint(label))
 		}
 	}
 	b.WriteString(strings.Join(tabs, " ") + "\n")
-	b.WriteString(v.paint(dim, strings.Repeat("─", w)) + "\n")
+	b.WriteString(v.out.Faint(strings.Repeat("─", w)) + "\n")
 	lines, focus, hint := o.body(f, v)
 	room := len(lines)
 	if v.height > 0 {
@@ -630,37 +628,37 @@ func (o *overrides) view(f *runForm, v listView) string {
 	for _, l := range lines[top:min(top+room, len(lines))] {
 		b.WriteString(l + "\n")
 	}
-	b.WriteString(v.paint(dim, "─ added to the command "+strings.Repeat("─", max(w-23, 0))) + "\n")
+	b.WriteString(v.out.Faint("─ added to the command "+strings.Repeat("─", max(w-23, 0))) + "\n")
 	flags, secrets := o.flags(f)
 	if len(flags) == 0 && len(secrets) == 0 {
-		b.WriteString(v.paint(dim, "  none: the run starts exactly as the looprail is written") + "\n")
+		b.WriteString(v.out.Faint("  none: the run starts exactly as the looprail is written") + "\n")
 	} else {
 		for i, l := range wordWrap(argsText(flags, len(secrets) > 0), w-4) {
 			lead := "  "
 			if i == 0 {
 				lead = "+ "
 			}
-			b.WriteString(v.paint(green, lead+l) + "\n")
+			b.WriteString(v.out.Paint(ui.Green, lead+l) + "\n")
 		}
 	}
 	if len(secrets) > 0 {
-		b.WriteString(v.paint(yellow, "  A secret value goes through --set-file on a pipe: it never shows in the arguments or here.") + "\n")
+		b.WriteString(v.out.Paint(ui.Yellow, "  A secret value goes through --set-file on a pipe: it never shows in the arguments or here.") + "\n")
 	}
 	switch {
 	case o.err != "":
-		b.WriteString(v.paint(red+bold, "✗ "+o.err) + "\n")
+		b.WriteString(v.strong(ui.Bad, "✗ "+o.err) + "\n")
 	case o.note != "":
 		b.WriteString(o.note + "\n")
 	case f.note != "":
-		b.WriteString(v.paint(red+bold, f.note) + "\n")
+		b.WriteString(v.strong(ui.Bad, f.note) + "\n")
 	default:
-		b.WriteString(v.paint(dim, hint) + "\n")
+		b.WriteString(v.out.Faint(hint) + "\n")
 	}
 	keys := "tab/1-6 category · ↑/↓ row · ←/→ choose · enter edit · d reset · X reset all · ctrl+s start · esc back to the form"
 	if o.editing {
 		keys = "type the value · enter keeps it · ctrl+u clears · esc cancels"
 	}
-	b.WriteString(v.paint(dim, keys))
+	b.WriteString(v.out.Faint(keys))
 	return b.String()
 }
 
@@ -671,7 +669,7 @@ func (o *overrides) body(f *runForm, v listView) ([]string, int, string) {
 	focus, hint, at := 0, "", 0
 	for _, r := range o.rows(f, o.tab) {
 		if r.kind == ovHead {
-			lines = append(lines, v.paint(cyan+bold, "  "+r.label))
+			lines = append(lines, v.strong(ui.Cyan, "  "+r.label))
 			continue
 		}
 		on := r.selectable() && at == o.sel
@@ -681,29 +679,29 @@ func (o *overrides) body(f *runForm, v listView) ([]string, int, string) {
 		lead := "   "
 		if on {
 			focus, hint = len(lines), r.hint
-			lead = v.paint(cyan+bold, " ▸ ")
-			if !v.color {
+			lead = v.strong(ui.Cyan, " ▸ ")
+			if !v.out.Color {
 				lead = " > "
 			}
 		}
 		label := padCut(r.label, 28)
 		switch {
 		case r.edited:
-			label = v.paint(yellow+bold, label)
+			label = v.strong(ui.Yellow, label)
 		case on:
-			label = v.paint(bold, label)
+			label = v.out.Bold(label)
 		}
 		if on && o.editing {
-			lines = append(lines, lead+label+v.paint(dim, "[")+v.paint(bold, o.masked(r))+v.paint(dim, "█]"))
+			lines = append(lines, lead+label+v.out.Faint("[")+v.out.Bold(o.masked(r))+v.out.Faint("█]"))
 			continue
 		}
 		value := padCut(r.value, 48)
-		tail := v.paint(dim, r.source)
+		tail := v.out.Faint(r.source)
 		switch {
 		case r.edited:
-			value, tail = v.paint(yellow+bold, value), v.paint(yellow, "edited")
+			value, tail = v.strong(ui.Yellow, value), v.out.Paint(ui.Yellow, "edited")
 		case r.kind == ovInfo:
-			value = v.paint(dim, value)
+			value = v.out.Faint(value)
 		}
 		lines = append(lines, lead+label+value+"  "+tail)
 	}

@@ -19,7 +19,7 @@ func TestABrokenFileKeepsItsName(t *testing.T) {
 		}
 	}
 	for file, want := range map[string]string{"named.toml": "release", "broken.toml": "broken", "named.json": "ship", "blank.json": "blank"} {
-		if got := nameOf(filepath.Join(dir, file)); got != want {
+		if got := NameOf(filepath.Join(dir, file)); got != want {
 			t.Errorf("%s: %q, want %q", file, got, want)
 		}
 	}

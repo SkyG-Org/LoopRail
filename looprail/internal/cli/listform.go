@@ -13,6 +13,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/confirm"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
@@ -423,7 +424,7 @@ func (f *runForm) lines(v listView, width int) ([]string, int) {
 	for i, fl := range f.fields {
 		on := i == f.cur
 		if fl.kind == fieldMode {
-			out = append(out, v.paint(dim, strings.Repeat("─", min(width, 60))))
+			out = append(out, v.out.Faint(strings.Repeat("─", min(width, 60))))
 		}
 		if fl.kind == fieldStart {
 			out = append(out, "")
@@ -433,8 +434,8 @@ func (f *runForm) lines(v listView, width int) ([]string, int) {
 		}
 		lead := "  "
 		if on {
-			lead = v.paint(cyan+bold, "▸ ")
-			if !v.color {
+			lead = v.strong(ui.Cyan, "▸ ")
+			if !v.out.Color {
 				lead = "> "
 			}
 		}
@@ -445,19 +446,19 @@ func (f *runForm) lines(v listView, width int) ([]string, int) {
 		}
 		switch {
 		case errText != "":
-			label = v.paint(red+bold, label)
+			label = v.strong(ui.Bad, label)
 		case on:
-			label = v.paint(bold, label)
+			label = v.out.Bold(label)
 		}
 		out = append(out, lead+label+"  "+f.value(v, fl, on))
 		pad := strings.Repeat(" ", lw+4)
 		switch {
 		case errText != "":
-			out = append(out, pad+v.paint(red, "✗ "+fl.in.Name+" "+errText))
+			out = append(out, pad+v.out.Paint(ui.Bad, "✗ "+fl.in.Name+" "+errText))
 		case on:
 			if hint := f.hint(fl); hint != "" {
 				for _, l := range wordWrap(hint, width-lw-4) {
-					out = append(out, pad+v.paint(dim, l))
+					out = append(out, pad+v.out.Faint(l))
 				}
 			}
 		}
@@ -466,12 +467,12 @@ func (f *runForm) lines(v listView, width int) ([]string, int) {
 	for i, l := range wordWrap(f.launch().command(), width-2) {
 		lead := "  "
 		if i == 0 {
-			lead = v.paint(green, "$ ")
+			lead = v.out.Paint(ui.Green, "$ ")
 		}
-		out = append(out, lead+v.paint(dim, l))
+		out = append(out, lead+v.out.Faint(l))
 	}
 	if len(f.launch().secrets) > 0 {
-		out = append(out, v.paint(yellow, "A secret env value goes through --set-file on a pipe: never the arguments or this screen."))
+		out = append(out, v.out.Paint(ui.Yellow, "A secret env value goes through --set-file on a pipe: never the arguments or this screen."))
 	}
 	return out, focus
 }
@@ -495,42 +496,38 @@ func (f *runForm) value(v listView, fl formField, on bool) string {
 	case fieldMode:
 		var parts []string
 		for i, m := range runModes {
-			parts = append(parts, choiceText(v, m.label, i == f.mode, on))
+			parts = append(parts, choiceText(v, m.label, i == f.mode))
 		}
 		return strings.Join(parts, "  ")
 	case fieldUnattended:
 		return checkbox(v, f.unattended, on)
 	case fieldOverrides:
 		n := f.ov.edited(f, -1)
-		text := v.paint(dim, "none: the run uses the looprail as written")
+		text := v.out.Faint("none: the run uses the looprail as written")
 		if n > 0 {
-			text = v.paint(yellow+bold, fmt.Sprintf("%d edited", n))
+			text = v.strong(ui.Yellow, fmt.Sprintf("%d edited", n))
 		}
 		if on {
-			text += v.paint(dim, " · enter opens")
+			text += v.out.Faint(" · enter opens")
 		}
 		return text
 	case fieldStart:
-		label := "[ Start run ]"
-		if on {
-			return v.paint(green+bold+reverse, label) + v.paint(dim, "  ctrl+s starts from any field")
-		}
-		return v.paint(green+bold, label) + v.paint(dim, "  ctrl+s starts from any field")
+		return v.strong(ui.Green, "[ Start run ]") + v.out.Faint("  ctrl+s starts from any field")
 	}
 	text := f.draft.Text.Inputs[fl.in.Name]
 	req := ""
 	if fl.in.Default == nil {
-		req = " " + v.paint(yellow, "required")
+		req = " " + v.out.Paint(ui.Yellow, "required")
 	}
 	if fl.values != nil {
 		var parts []string
 		chosen := false
 		for _, val := range fl.values {
-			parts = append(parts, choiceText(v, val, val == text, on))
+			parts = append(parts, choiceText(v, val, val == text))
 			chosen = chosen || val == text
 		}
 		if !chosen {
-			parts = append([]string{v.paint(yellow, "(choose)")}, parts...)
+			parts = append([]string{v.out.Paint(ui.Yellow, "(choose)")}, parts...)
 		}
 		return strings.Join(parts, "  ") + req
 	}
@@ -540,28 +537,25 @@ func (f *runForm) value(v listView, fl formField, on bool) string {
 	}
 	cursor := ""
 	if on {
-		cursor = v.paint(dim, "█")
+		cursor = v.out.Faint("█")
 	}
-	return v.paint(dim, "[") + v.paint(bold, shown) + cursor + v.paint(dim, "]") + req
+	return v.out.Faint("[") + v.out.Bold(shown) + cursor + v.out.Faint("]") + req
 }
 
-func choiceText(v listView, label string, chosen, on bool) string {
-	switch {
-	case chosen && on:
-		return v.paint(cyan+bold+reverse, "● "+label)
-	case chosen:
-		return v.paint(cyan+bold, "● "+label)
+func choiceText(v listView, label string, chosen bool) string {
+	if chosen {
+		return v.strong(ui.Cyan, "● "+label)
 	}
-	return v.paint(dim, "○ "+label)
+	return v.out.Faint("○ " + label)
 }
 
 func checkbox(v listView, set, on bool) string {
-	text := v.paint(dim, "[ ]") + " no"
+	text := v.out.Faint("[ ]") + " no"
 	if set {
-		text = v.paint(dim, "[") + v.paint(green+bold, "x") + v.paint(dim, "]") + " yes"
+		text = v.out.Faint("[") + v.strong(ui.Green, "x") + v.out.Faint("]") + " yes"
 	}
 	if on {
-		text += v.paint(dim, "   space toggles")
+		text += v.out.Faint("   space toggles")
 	}
 	return text
 }

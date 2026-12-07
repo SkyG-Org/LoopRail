@@ -167,7 +167,7 @@ func writeInstall(o *ui.Out, r install.Report) {
 	o.KeyValues(kvs...)
 	var checks []ui.Check
 	for _, f := range r.Files {
-		c := ui.Check{State: ui.OK, Name: shortPath(r.Dir, f.Path), Detail: f.Status + ", " + f.What()}
+		c := ui.Check{State: ui.OK, Name: shortPath(f.Path, r.Dir, ""), Detail: f.Status + ", " + f.What()}
 		if f.Status == install.Failed {
 			c.State, c.Detail = ui.Failed, c.Detail+": "+f.Error
 		}
@@ -179,14 +179,6 @@ func writeInstall(o *ui.Out, r install.Report) {
 		o.Checks(checks...)
 	}
 	writeNotes(o, r.Notes)
-}
-
-// shortPath is path relative to dir when it is in dir, else path.
-func shortPath(dir, path string) string {
-	if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) {
-		return rel
-	}
-	return path
 }
 
 // writeNotes draws an install's notes, each its own paragraph.
@@ -224,7 +216,7 @@ func installCheck(opts install.Options, asJSON bool, o *ui.Out) int {
 				if f.Reason != "" {
 					detail += ", " + f.Reason
 				}
-				checks = append(checks, ui.Check{State: ui.Outdated, Name: shortPath(r.Dir, f.Path), Detail: detail})
+				checks = append(checks, ui.Check{State: ui.Outdated, Name: shortPath(f.Path, r.Dir, ""), Detail: detail})
 			}
 			o.Line("")
 			o.Heading("Files")
