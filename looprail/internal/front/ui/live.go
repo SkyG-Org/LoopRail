@@ -18,7 +18,8 @@ type Region struct {
 func (o *Out) Region() *Region { return &Region{o: o} }
 
 // Draw hides the cursor and draws lines over the last frame, each cut to the
-// width so it takes one row. The frame must fit the screen.
+// width so it takes one row. A frame as tall as the screen's Rows or taller
+// keeps its first lines and ends with a note of how many it leaves out.
 func (r *Region) Draw(lines []string) {
 	if !r.o.Live {
 		return
@@ -30,7 +31,8 @@ func (r *Region) Draw(lines []string) {
 	io.WriteString(r.o.W, b.String())
 }
 
-// Screen hides the cursor, clears the screen and draws lines at its top.
+// Screen hides the cursor, clears the screen and draws lines at its top,
+// fitted to the screen as Draw fits them.
 func (r *Region) Screen(lines []string) {
 	if !r.o.Live {
 		return
@@ -87,7 +89,27 @@ func (r *Region) up(b *strings.Builder) {
 	}
 }
 
+// fit keeps a frame below the screen's Rows, so the cursor can climb back
+// over all of it: a taller frame keeps its first lines and ends with a faint
+// note of how many it leaves out.
+func (r *Region) fit(lines []string) []string {
+	most := r.o.Rows - 1
+	if r.o.Rows <= 0 || len(lines) <= most {
+		return lines
+	}
+	if most < 2 {
+		return lines[:1]
+	}
+	more := "..."
+	if r.o.Color {
+		more = "…"
+	}
+	kept := lines[: most-1 : most-1]
+	return append(kept, r.o.Faint(more+" "+strconv.Itoa(len(lines)-len(kept))+" more lines"))
+}
+
 func (r *Region) frame(b *strings.Builder, lines []string) {
+	lines = r.fit(lines)
 	for _, l := range lines {
 		b.WriteString(esc + "2K" + r.o.Cut(l, r.o.Width) + "\n")
 	}

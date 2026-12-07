@@ -17,13 +17,16 @@
 //   - CLICOLOR=0: plain.
 //   - Otherwise colour.
 //
-// An Out is live, and may move the cursor, only when it colours a terminal
-// whose TERM is not dumb. Its Width is the terminal's columns, else COLUMNS,
-// else 80, and its Rows the terminal's rows, else 0. A test builds an Out by
-// hand: Out{W: &buf, Color: true, Width: 80}.
+// An Out is live, and may move the cursor, when its writer is a terminal
+// whose TERM is not dumb. Colour is apart from it: NO_COLOR, CLICOLOR=0 and
+// FORCE_COLOR=0 leave a terminal live, and FORCE_COLOR makes no other writer
+// live. Its Width is the terminal's columns, else COLUMNS, else 80, and its
+// Rows the terminal's rows, else 0. A test builds an Out by hand:
+// Out{W: &buf, Terminal: true, Color: true, Live: true, Width: 80, Rows: 24}.
 //
-// Plain output has the same lines and layout as coloured output, without
-// an escape and with ASCII symbols. Only a check's marker is wider plain.
+// Plain output has the same lines and layout as coloured output, without a
+// colour escape and with ASCII symbols. Only a check's marker is wider
+// plain. A plain Out that is live still moves the cursor in a Region.
 //
 // # The palette
 //
@@ -81,13 +84,18 @@
 //     broken, the reasons wrapped beside them.
 //   - Error(msg), Warning(msg), Usage(line): "looprail: msg",
 //     "looprail: warning: msg" and "looprail: usage: line" to the Out's
-//     writer, the message wrapped beside its prefix and the usage line,
-//     drawn as a command, never broken.
+//     writer, the usage line drawn as a command and never broken. On a
+//     terminal the message is wrapped beside its prefix, or goes under it
+//     when a word is too wide. Off a terminal, as in a pipe or a log, each
+//     line of the message is kept whole, the first on its prefix's line.
 //   - Line(s): s as it is, and a newline.
 //   - Region: a live block that hides the cursor, redraws its last lines
 //     with Draw, clears the screen with Screen, and ends with Done, which
-//     leaves the final lines and shows the cursor. On an Out that is not
-//     live, Draw and Screen write nothing and Done writes the final lines.
+//     leaves the final lines and shows the cursor. Draw and Screen keep a
+//     frame below the Out's Rows: a taller one keeps its first lines and
+//     ends with "… N more lines" ("... N more lines" plain). On an Out that
+//     is not live, Draw and Screen write nothing and Done writes the final
+//     lines.
 //
 // Wrap, Width and Out.Cut are the measures the helpers use: Wrap breaks
 // text at spaces, Width counts a line's columns without its escapes, and

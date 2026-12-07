@@ -14,12 +14,17 @@ import (
 
 // Out is a writer and how to draw on it.
 type Out struct {
-	W     io.Writer
-	Color bool
+	W io.Writer
+	// Terminal says W is a person's terminal. Error, Warning and Usage lay a
+	// message out to the Width only there, and elsewhere keep it on the
+	// line of its prefix.
+	Terminal bool
+	Color    bool
 	// Live says the Out may move the cursor and redraw lines.
 	Live  bool
 	Width int
-	// Rows is the terminal's height, 0 when the writer is none.
+	// Rows is the terminal's height, 0 when the writer is none or its
+	// height is unknown. A Region keeps each frame below it.
 	Rows int
 }
 
@@ -32,7 +37,7 @@ type Decision struct {
 func New(w io.Writer, getenv func(string) string) *Out {
 	terminal := feature.Terminal(w)
 	d := Decide(terminal, getenv)
-	o := &Out{W: w, Color: d.Color, Live: d.Live, Width: 80}
+	o := &Out{W: w, Terminal: terminal, Color: d.Color, Live: d.Live, Width: 80}
 	if n, err := strconv.Atoi(strings.TrimSpace(getenv("COLUMNS"))); err == nil && n >= 20 {
 		o.Width = n
 	}
@@ -48,10 +53,13 @@ func New(w io.Writer, getenv func(string) string) *Out {
 }
 
 // Decide says whether to colour a writer, terminal or not, and redraw on it,
-// under the environment getenv reads.
+// under the environment getenv reads. Redrawing needs a terminal that is not
+// dumb, and no colour switch turns it off.
 func Decide(terminal bool, getenv func(string) string) Decision {
-	color := colorFor(terminal, getenv)
-	return Decision{Color: color, Live: color && terminal && getenv("TERM") != "dumb"}
+	return Decision{
+		Color: colorFor(terminal, getenv),
+		Live:  terminal && getenv("TERM") != "dumb",
+	}
 }
 
 func colorFor(terminal bool, getenv func(string) string) bool {
@@ -147,23 +155,42 @@ func (o *Out) write(lines []string) {
 // Line writes s as it is, and a newline.
 func (o *Out) Line(s string) { o.write([]string{s}) }
 
-// Error writes "looprail: msg", msg wrapped beside the prefix.
+// Error writes "looprail: msg". On a terminal msg is wrapped beside the
+// prefix; elsewhere it stays on the prefix's line, however long.
 func (o *Out) Error(msg string) {
-	o.message(o.Paint(Bad, "looprail:")+" ", strings.TrimRight(msg, "\n"), Wrap)
+	o.message(o.Paint(Bad, "looprail:")+" ", strings.TrimRight(msg, "\n"), Wrap, plain)
 }
 
-// Warning writes "looprail: warning: msg", msg wrapped beside the prefix.
+// Warning writes "looprail: warning: msg", laid out as Error lays out msg.
 func (o *Out) Warning(msg string) {
-	o.message("looprail: "+o.Paint(Warn, "warning:")+" ", strings.TrimRight(msg, "\n"), Wrap)
+	o.message("looprail: "+o.Paint(Warn, "warning:")+" ", strings.TrimRight(msg, "\n"), Wrap, plain)
 }
 
-// Usage writes "looprail: usage: line", the line never broken.
+// Usage writes "looprail: usage: line", the line never broken. On a
+// terminal too narrow for it beside the prefix, it goes under the prefix.
 func (o *Out) Usage(line string) {
 	o.message("looprail: usage: ", strings.TrimRight(line, "\n"), func(s string, _ int) []string {
 		return []string{o.Command(s)}
-	})
+	}, o.Command)
 }
 
-func (o *Out) message(prefix, msg string, lay func(string, int) []string) {
-	o.write(o.hang(prefix, Width(prefix), 0, msg, lay))
+// message writes msg after prefix. Off a terminal each of msg's own lines is
+// kept whole, the first on the prefix's line, so a pipe or a log holds
+// "prefix msg" as it was written.
+func (o *Out) message(prefix, msg string, lay func(string, int) []string, draw func(string) string) {
+	col := Width(prefix)
+	if o.Terminal {
+		o.write(o.hang(prefix, col, 0, msg, lay))
+		return
+	}
+	lines := strings.Split(msg, "\n")
+	pad := strings.Repeat(" ", col)
+	for i, l := range lines {
+		if i == 0 {
+			lines[i] = prefix + draw(l)
+			continue
+		}
+		lines[i] = pad + draw(l)
+	}
+	o.write(lines)
 }

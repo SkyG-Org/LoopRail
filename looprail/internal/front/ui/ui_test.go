@@ -35,13 +35,14 @@ func TestDecide(t *testing.T) {
 	}{
 		{"not a terminal", false, nil, Decision{}},
 		{"plain terminal", true, []string{"TERM=xterm-256color"}, Decision{Color: true, Live: true}},
-		{"NO_COLOR", true, []string{"NO_COLOR=1"}, Decision{}},
-		{"NO_COLOR over FORCE_COLOR", true, []string{"NO_COLOR=1", "FORCE_COLOR=1"}, Decision{}},
-		{"CLICOLOR=0", true, []string{"CLICOLOR=0"}, Decision{}},
+		{"NO_COLOR", true, []string{"NO_COLOR=1"}, Decision{Live: true}},
+		{"NO_COLOR over FORCE_COLOR", true, []string{"NO_COLOR=1", "FORCE_COLOR=1"}, Decision{Live: true}},
+		{"NO_COLOR off a terminal", false, []string{"NO_COLOR=1"}, Decision{}},
+		{"CLICOLOR=0", true, []string{"CLICOLOR=0"}, Decision{Live: true}},
 		{"CLICOLOR=1", true, []string{"CLICOLOR=1"}, Decision{Color: true, Live: true}},
 		{"FORCE_COLOR off a terminal", false, []string{"FORCE_COLOR=1"}, Decision{Color: true}},
 		{"FORCE_COLOR over CLICOLOR=0", true, []string{"FORCE_COLOR=1", "CLICOLOR=0"}, Decision{Color: true, Live: true}},
-		{"FORCE_COLOR=0", true, []string{"FORCE_COLOR=0"}, Decision{}},
+		{"FORCE_COLOR=0", true, []string{"FORCE_COLOR=0"}, Decision{Live: true}},
 		{"TERM=dumb", true, []string{"TERM=dumb"}, Decision{}},
 		{"FORCE_COLOR with TERM=dumb", true, []string{"TERM=dumb", "FORCE_COLOR=1"}, Decision{Color: true}},
 	}
@@ -57,11 +58,71 @@ func TestDecide(t *testing.T) {
 func TestNewOffATerminal(t *testing.T) {
 	var buf bytes.Buffer
 	o := New(&buf, env("COLUMNS=100"))
-	if o.Color || o.Live || o.Width != 100 || o.Rows != 0 {
+	if o.Terminal || o.Color || o.Live || o.Width != 100 || o.Rows != 0 {
 		t.Errorf("New on a buffer = %+v", *o)
 	}
 	if o := New(&buf, env()); o.Width != 80 {
 		t.Errorf("width with no COLUMNS = %d, want 80", o.Width)
+	}
+}
+
+func TestMessagesOffATerminal(t *testing.T) {
+	path := "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-looprail-2026.12.6/share/looprail/checks.toml"
+	for _, color := range []bool{false, true} {
+		var buf bytes.Buffer
+		o := &Out{W: &buf, Color: color, Width: 60}
+		o.Error("open " + path + ": no such file or directory")
+		o.Warning("the global install is older than this looprail, and its 3 files differ")
+		o.Usage("looprail run [flags] [looprail] [inputs-json]")
+		o.Error("two lines\nof a message")
+		want := "looprail: open " + path + ": no such file or directory\n" +
+			"looprail: warning: the global install is older than this looprail, and its 3 files differ\n" +
+			"looprail: usage: looprail run [flags] [looprail] [inputs-json]\n" +
+			"looprail: two lines\n" +
+			"          of a message\n"
+		if got := strip(buf.String()); got != want {
+			t.Errorf("color=%v: messages off a terminal =\n%s\nwant\n%s", color, got, want)
+		}
+	}
+}
+
+func TestRegionPlainLive(t *testing.T) {
+	var buf bytes.Buffer
+	o := &Out{W: &buf, Live: true, Width: 80}
+	r := o.Region()
+	r.Draw([]string{"checking"})
+	r.Done([]string{"ok  claude"})
+	got := buf.String()
+	if !strings.Contains(got, "\x1b[?25l") || !strings.Contains(got, "\x1b[1F") || !strings.HasSuffix(got, "ok  claude\n\x1b[?25h") {
+		t.Errorf("a plain live region = %q, want it to hide, climb and show", got)
+	}
+	if strings.Contains(got, reset) || strings.Contains(got, Bad.sgr()) {
+		t.Errorf("a plain live region holds a colour escape: %q", got)
+	}
+}
+
+func TestRegionFitsTheScreen(t *testing.T) {
+	var lines []string
+	for i := range 10 {
+		lines = append(lines, "line "+strconv.Itoa(i))
+	}
+	for _, color := range []bool{false, true} {
+		var buf bytes.Buffer
+		o := &Out{W: &buf, Color: color, Live: true, Width: 80, Rows: 6}
+		r := o.Region()
+		r.Draw(lines)
+		r.Draw(lines)
+		o.Region().Screen(lines)
+		got := buf.String()
+		if strings.Count(got, "\n") != 15 {
+			t.Errorf("color=%v: wrote %d rows, want 5 a frame: %q", color, strings.Count(got, "\n"), got)
+		}
+		if !strings.Contains(got, "\x1b[5F") || strings.Contains(got, "line 4") {
+			t.Errorf("color=%v: the frame is not cut to 5 rows: %q", color, got)
+		}
+		if !strings.Contains(strip(got), "line 3\n") || !strings.Contains(strip(got), " 6 more lines\n") {
+			t.Errorf("color=%v: no note of the cut lines: %q", color, got)
+		}
 	}
 }
 
@@ -147,7 +208,7 @@ func TestHelpersGolden(t *testing.T) {
 			for _, color := range []bool{false, true} {
 				for _, width := range []int{60, 80, 120} {
 					var buf bytes.Buffer
-					s.draw(&Out{W: &buf, Color: color, Live: color, Width: width})
+					s.draw(&Out{W: &buf, Terminal: true, Color: color, Live: color, Width: width})
 					got := buf.String()
 					checkDrawn(t, got, color, width, s.whole)
 					mode := "plain"
