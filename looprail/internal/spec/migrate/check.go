@@ -7,7 +7,7 @@ import (
 	"path"
 	"slices"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 // pairFormats are the formats every fix has a before and an after file in.

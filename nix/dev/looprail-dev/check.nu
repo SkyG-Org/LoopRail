@@ -255,7 +255,7 @@ const schema_file = "looprail/looprail.schema.json"
 const since_file = "looprail/internal/spec/since.go"
 const rule_dir = "docs/LRPS/rules/"
 const base_rule_dirs = [$rule_dir "docs/spec/rules/"]
-const lrp_dir = "looprail/internal/spec/lrp/proposals/"
+const lrp_dir = "looprail/lrp/proposals/"
 const version_file = "looprail/internal/spec/version.go"
 
 # The schema without its wording: every description, comment and title that

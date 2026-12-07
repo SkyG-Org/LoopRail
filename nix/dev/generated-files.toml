@@ -11,7 +11,7 @@
 
 [[generated]]
 path = "docs/LRPS/"
-source = "looprail/internal/spec/ (the LRPs in looprail/internal/spec/lrp/) and looprail/internal/docgen/specdoc/"
+source = "looprail/internal/spec/, the LRPs in looprail/lrp/ and looprail/internal/docgen/specdoc/"
 
 [[generated]]
 path = "docs/reference/"

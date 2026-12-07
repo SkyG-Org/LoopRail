@@ -701,7 +701,7 @@ def format-repo [] {
     "looprail/looprail.schema.json": "{\"description\": \"A file.\", \"properties\": {\"description\": {\"type\": \"string\", \"description\": \"What it does.\"}}}\n"
     "docs/LRPS/rules/file.md": "# Rules\n\n<a id=\"name-required\"></a>**`name-required`**: The name is missing.\n"
     "docs/LRPS/file.md": "# The file\n"
-    "looprail/internal/spec/lrp/proposals/0000-proposals.md": "---\nlrp: 0\nsince: 0.1.0\n---\n"
+    "looprail/lrp/proposals/0000-proposals.md": "---\nlrp: 0\nsince: 0.1.0\n---\n"
   }
   for f in ($files | transpose path text) {
     mkdir ($top | path join $f.path | path dirname)
@@ -742,9 +742,9 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   edit $top docs/LRPS/rules/file.md "<a id" "<a id=\"timeout-range\"></a>**`timeout-range`**: Out of range.\n\n<a id"
   assert str contains (do $problems) "  docs/LRPS/rules/file.md: rule timeout-range added"
   edit $top looprail/internal/spec/version.go "0.1.0" "0.1.1"
-  let lrp = $top | path join looprail/internal/spec/lrp/proposals/0001-timeouts.md
+  let lrp = $top | path join looprail/lrp/proposals/0001-timeouts.md
   "---\nlrp: 1\nsince: 0.2.0\n---\n" | save $lrp
-  assert str contains (do $problems) "No new LRP has since: 0.1.1, the new spec.Version: looprail/internal/spec/lrp/proposals/0001-timeouts.md has since: 0.2.0"
+  assert str contains (do $problems) "No new LRP has since: 0.1.1, the new spec.Version: looprail/lrp/proposals/0001-timeouts.md has since: 0.2.0"
   "---\nlrp: 1\nsince: 0.1.1\n---\n" | save --force $lrp
   assert equal (do $problems) "" "a format change with a new LRP and the bump passes, untracked or not"
   ^git -C $top add -A
@@ -823,9 +823,9 @@ def "test the lrp check reads docs/spec/rules/ at the merge-base only, so its pa
 def "test the lrp check takes a draft LRP that the change implements" [] {
   let r = format-repo
   let top = $r.top
-  let lrp = $top | path join looprail/internal/spec/lrp/proposals/0001-timeouts.md
+  let lrp = $top | path join looprail/lrp/proposals/0001-timeouts.md
   "---\nlrp: 1\nstatus: draft\nsince:\n---\n" | save $lrp
-  "---\nlrp: 0\nsince: 0.1.0\n---\n\nMore.\n" | save --force ($top | path join looprail/internal/spec/lrp/proposals/0000-proposals.md)
+  "---\nlrp: 0\nsince: 0.1.0\n---\n\nMore.\n" | save --force ($top | path join looprail/lrp/proposals/0000-proposals.md)
   ^git -C $top add -A
   ^git -C $top commit -q -m "draft LRP"
   ^git -C $top push -q origin feature/x:refs/heads/main
@@ -834,7 +834,7 @@ def "test the lrp check takes a draft LRP that the change implements" [] {
   assert equal (do $problems) ""
   edit $top looprail/internal/spec/since.go "1: {\"metadata\"}" "1: {\"metadata\"}, 2: {\"step.timeout\"}"
   edit $top looprail/internal/spec/version.go "0.1.0" "0.1.1"
-  edit $top looprail/internal/spec/lrp/proposals/0000-proposals.md "More." "Edited."
+  edit $top looprail/lrp/proposals/0000-proposals.md "More." "Edited."
   assert str contains (do $problems) "No new LRP was added" "an edit to an implemented LRP does not count"
   "---\nlrp: 1\nstatus: draft\nsince:\n---\n\nEdited.\n" | save --force $lrp
   assert str contains (do $problems) "No new LRP was added" "an edit to a draft that leaves it a draft does not count"
@@ -888,7 +888,7 @@ def "test the lrp check fails a version bump with no LRP and points to the rule"
   let top = $r.top
   edit $top looprail/internal/spec/version.go "0.1.0" "0.2.0"
   let found = lrp-problems $top $top false
-  assert equal $found ["spec.Version in looprail/internal/spec/version.go changed from 0.1.0 to 0.2.0." "No new LRP was added under looprail/internal/spec/lrp/proposals/, and no draft one implemented."]
+  assert equal $found ["spec.Version in looprail/internal/spec/version.go changed from 0.1.0 to 0.2.0." "No new LRP was added under looprail/lrp/proposals/, and no draft one implemented."]
   let failed = run-checks $top [lrp]
   assert equal $failed [lrp]
   let failure = open --raw (failure-dir $top | path join lrp.failure)
