@@ -83,9 +83,9 @@ Checks change nothing. To fix what they find (review the result yourself):
 - Every `docs/examples/` looprail loads, and its marked copies in `README.md` and `docs/guide/examples.md` are current. A marker with no end is rejected.
 - The guide is built in memory, since `docs/looprail.html` is not committed. It splits the User guide from the Specification, lists the quickstart and glossary, and folds the load rules.
 - `quickstart_test.go`: each line of the quickstart's `--std` sample decodes as an event with no field its type lacks, and names a step of `tidy.toml` with one of the five statuses. The last is a `done` with exit 0.
-- `opener_test.go`: `README.md`'s opener equals the guide's `lead`.
-- `glossary_test.go`: every `docs/guide/glossary.md` anchor is linked from `README.md` or a page of `docs/`, and every such link names an anchor that exists. `TestRelativeLinksLeadToFiles` holds every relative link of `docs/`, `README.md` and `.agents/skills/` to a file that exists, links in code blocks and absolute, other-site and pure-anchor targets excepted.
+- `opener_test.go`: `README.md`'s opener equals the guide's `lead`. `glossary_test.go`: every `docs/guide/glossary.md` anchor is linked from `README.md` or a page of `docs/`, and every such link names an anchor that exists. `TestRelativeLinksLeadToFiles` holds every relative link of `docs/`, `README.md` and `.agents/skills/` to a file that exists, links in code blocks and absolute, other-site and pure-anchor targets excepted.
 - `TestNoTrackedFileHoldsTheRetiredName` fails when a tracked file holds the project's former name, in any case. `TestSourceDrawsOnTheOutputPackage` fails on a non-test file of `internal/cli` that writes an ANSI escape, imports lipgloss or writes a usage line of its own outside `help.go`, so the commands draw on `internal/front/ui`.
+- `TestNoTrackedFileNamesARenamedCommandByItsOldName` git-greps the tracked files for `looprail (ask|reflect|status|answer)` and fails on a line that names a command moved under runs by its old name. Its allow-lists spare the alias table of `docs/guide/configuration.md`, the pi extension and the LRP pages, which keep the names of their time.
 
 ### The web check
 
