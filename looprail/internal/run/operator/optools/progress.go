@@ -1,6 +1,7 @@
 package optools
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,12 +25,15 @@ import (
 // page of --web2 reads it, so the two never disagree. Its result answers
 // how far the run is (Progress), how long its finished work took (Timing)
 // and how long its running work has left (Estimate, and RunEstimate for
-// the run as a whole). It applies the run's events in order to the model,
-// and builds the waits from the run logs' records up to now, those of its
-// looprail steps' runs included: when each question opened and closed,
-// from its question, answer and closed records, and when each item
-// settled, from its step records. The run's tools and its routine status
-// turn call it. A run folder with no events.jsonl is an error that says so.
+// the run as a whole). It applies every event of the run in order to the
+// model, and builds the waits from the run logs' records up to now, those
+// of its looprail steps' runs included: when each question opened and
+// closed, from its question, answer and closed records, and when each item
+// settled, from its step records, by its step's loop path. The events are
+// not cut at now, as most carry no time: a now before the run's last event
+// reads the run as its events stand, with only the waits cut. The run's
+// tools and its routine status turn call it with the time it is now. A run
+// folder with no events.jsonl is an error that says so.
 func RunProgress(dir string, now time.Time) (*progress.Snapshot, error) {
 	if _, err := os.Stat(filepath.Join(dir, rundir.EventsFile)); errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("the run folder %s has no %s, so there are no events to read the run's progress from", dir, rundir.EventsFile)
@@ -44,7 +48,7 @@ func RunProgress(dir string, now time.Time) (*progress.Snapshot, error) {
 	if st, err := rundir.Read(dir); err == nil && st.Finished != nil {
 		ended = *st.Finished
 	}
-	spans, settles, err := folderWaits(dir, "", now, ended)
+	spans, settles, err := folderWaits(dir, "", "", now, ended)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +57,7 @@ func RunProgress(dir string, now time.Time) (*progress.Snapshot, error) {
 		if c.State.Finished != nil {
 			end = *c.State.Finished
 		}
-		s, t, err := folderWaits(filepath.Join(dir, filepath.FromSlash(c.Rel)), c.Prefix, now, end)
+		s, t, err := folderWaits(filepath.Join(dir, filepath.FromSlash(c.Rel)), c.Prefix, c.Looped, now, end)
 		if err != nil {
 			return nil, err
 		}
@@ -65,9 +69,10 @@ func RunProgress(dir string, now time.Time) (*progress.Snapshot, error) {
 // folderWaits are recordedWaits of the run folder dir's own run log, its
 // steps named as the events name them: with prefix, the prefix its run's
 // steps show under, as code[0]/, the name of its looprail step's item for
-// the run itself. Each run folder numbers its questions on its own, so
-// each is read on its own.
-func folderWaits(dir, prefix string, now, ended time.Time) ([]progress.Span, []progress.Settle, error) {
+// the run itself, and with looped the same with each looprail step's loop,
+// as code@2[0]/, which starts their loop paths. Each run folder numbers its
+// questions on its own, so each is read on its own.
+func folderWaits(dir, prefix, looped string, now, ended time.Time) ([]progress.Span, []progress.Settle, error) {
 	recs, err := logs.All(dir, logs.NoNested(), logs.OnlyProducer(logs.RunProducer))
 	if err != nil {
 		return nil, nil, err
@@ -76,7 +81,9 @@ func folderWaits(dir, prefix string, now, ended time.Time) ([]progress.Span, []p
 		for i := range recs {
 			if recs[i].Step == "" {
 				recs[i].Step = strings.TrimSuffix(prefix, "/")
+				recs[i].LoopPath = strings.TrimSuffix(looped, "/")
 			} else {
+				recs[i].LoopPath = looped + recs[i].Step
 				recs[i].Step = prefix + recs[i].Step
 			}
 		}
@@ -185,7 +192,7 @@ func recordedWaits(recs []logs.Record, now, ended time.Time) ([]progress.Span, [
 			if !model.Settled(d.Status) {
 				delete(settled, unit)
 			} else if _, ok := settled[unit]; !ok {
-				settled[unit] = progress.Settle{Step: r.Step, Item: *r.Item, At: r.At}
+				settled[unit] = progress.Settle{Loop: cmp.Or(r.LoopPath, r.Step), Item: *r.Item, At: r.At}
 			}
 		}
 	}
