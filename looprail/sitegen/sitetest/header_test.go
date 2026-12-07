@@ -3,11 +3,7 @@ package sitetest
 import (
 	"encoding/json"
 	"html"
-	"net/http"
-	"net/http/httptest"
 	"os"
-	"path"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -208,21 +204,7 @@ func serve(t *testing.T, out, stub, version, href string) string {
 	b, _ := json.Marshal(built)
 	s, _ := json.Marshal(stub)
 	scripts := "<script>window.testStub = " + string(s) + "; window.testBuilt = " + string(b) + ";</script><script>" + harness + "</script>"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if name == "" || strings.HasSuffix(r.URL.Path, "/") {
-			name = path.Join(name, "index.html")
-		}
-		page, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(name)))
-		if err != nil || !filepath.IsLocal(filepath.FromSlash(name)) {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte(strings.Replace(string(page), "<head>", "<head>"+scripts, 1)))
-	}))
-	t.Cleanup(srv.Close)
-	return srv.URL + "/"
+	return serveSite(t, out, func(string) string { return scripts })
 }
 
 // TestTheReleaseLabelShowsTheLatestRelease loads Home with GitHub's answer

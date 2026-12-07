@@ -73,7 +73,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `nix/dev/looprail-dev/` | `looprail-dev`: one nushell module per use, and the helpers several uses share in `shared.nu`. |
 | `.githooks/` | The Git hooks, which call `looprail-dev hook`; [Git hooks](checks.md#git-hooks) covers them. |
 | `README.md`, `docs/` | The docs. |
-| `site/` | The site generator's sources: `templates/`, `static/` and `mds/`, which it builds into `out/`, with the guide page generated from the code. Also the pages the templates were cut from, `index.html` and `docs.html`, which the `TestSite*` tests read. [The website](site.md) covers it. |
+| `site/` | The site generator's sources: `templates/`, `static/` and `mds/`, which it builds into `out/`, with the guide page generated from the code. Also the pages the templates were cut from, `index.html` and `docs.html`. [The website](site.md) covers it. |
 
 - Each package does one job. Put new code where its job is, and don't create a package for a single function.
 - Packages under `looprail/internal/` stay internal. A front end may import `internal/askhuman`.
