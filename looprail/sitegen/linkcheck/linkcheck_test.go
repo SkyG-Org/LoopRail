@@ -22,7 +22,7 @@ func site(page, body string) Site {
 <a href="cheatsheet/">Cheatsheet</a> <a href="install.sh">install.sh</a>
 <a href="https://github.com/SkyG-Org/LoopRail">GitHub</a> <a href="mailto:a@example.com">Mail</a>
 <style>/* url(https://example.com/x.png) */ .x { background: url(data:image/png;base64,AA==) }</style>
-<script>fetch("` + latest + `"); document.createElementNS("http://www.w3.org/2000/svg", "svg");
+<script>fetch("` + latest + `");
 var html = '<a href="nowhere/">x</a><img src="gone.png">';</script>`,
 		"docs/index.html": `<h2 id="install">Install</h2>
 <a href="../">Home</a> <a href="../cheatsheet/#keys">Keys</a> <a href="#install">Install</a>

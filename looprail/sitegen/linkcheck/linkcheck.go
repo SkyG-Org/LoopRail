@@ -180,7 +180,7 @@ func (c *checker) script(page, script string, shown map[string]bool) {
 		switch {
 		case u == "http://" || u == "https://":
 			c.report(page, u, "a script builds a URL from parts, which cannot be checked")
-		case !slices.Contains(c.fetches, u) && !shown[u] && !namespaces[u]:
+		case !slices.Contains(c.fetches, u) && !shown[u]:
 			c.report(page, u, "a script holds it, and it is neither an allowed fetch nor a link the page shows")
 		}
 	}
@@ -390,15 +390,4 @@ func scriptURLs(script string) []string {
 		urls = append(urls, strings.ToLower(scheme)+":"+rest)
 	}
 	return urls
-}
-
-// namespaces are the URLs that name an XML namespace. A script that builds
-// an element holds them, and nothing fetches them.
-var namespaces = map[string]bool{
-	"http://www.w3.org/1999/xhtml":         true,
-	"http://www.w3.org/2000/svg":           true,
-	"http://www.w3.org/1999/xlink":         true,
-	"http://www.w3.org/1998/Math/MathML":   true,
-	"http://www.w3.org/XML/1998/namespace": true,
-	"http://www.w3.org/2000/xmlns/":        true,
 }
