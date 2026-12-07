@@ -2,7 +2,9 @@
 // folder: index.html (Home), docs/index.html, cheatsheet/index.html and
 // guide/index.html. Each page is self-contained, its CSS and JS inlined, and
 // links between pages are relative, so the site works from disk, under / and
-// under a sub-path.
+// under a sub-path. The build checks the pages with linkcheck before it
+// writes any: every link and anchor lands, and no page loads anything from
+// another site but Latest.
 //
 // The site folder holds:
 //
@@ -50,6 +52,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 	"github.com/SkyG-Org/Looprail/looprail/sitegen/highlight"
+	"github.com/SkyG-Org/Looprail/looprail/sitegen/linkcheck"
 )
 
 // Options say where the site's sources are, where it goes and its version.
@@ -65,6 +68,10 @@ type Options struct {
 	Guide func() (template.HTML, error)
 	// Version is a release's YYYY.M.D, or "" for a dev build.
 	Version string
+	// Served are the files served beside the pages that the build does not
+	// write, such as install.sh, which the Nix package adds. A link to one
+	// lands.
+	Served []string
 }
 
 // Data is what the layout and every body get.
@@ -112,9 +119,15 @@ var pages = []page{
 // Repo is the repository's GitHub page. A release's page is under it.
 const Repo = "https://github.com/SkyG-Org/LoopRail"
 
+// Latest is the one request a page makes to another site: the latest
+// release, for the header's version label.
+const Latest = "https://api.github.com/repos/SkyG-Org/LoopRail/releases/latest"
+
 var release = regexp.MustCompile(`^\d{4}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])$`)
 
-// Build writes the four pages to o.Out.
+// Build writes the four pages to o.Out. It writes nothing when a page links
+// a page or an anchor the site does not have, or loads anything from another
+// site but Latest: its error then lists each such link with its page.
 func Build(o Options) error {
 	if o.Version != "" && !release.MatchString(o.Version) {
 		return fmt.Errorf("version %q is not a release's YYYY.M.D", o.Version)
@@ -135,16 +148,30 @@ func Build(o Options) error {
 	if err != nil {
 		return err
 	}
+	site := linkcheck.Site{Pages: map[string][]byte{}, Files: map[string][]byte{}}
 	for _, p := range pages {
 		out, err := render(o, p, layout, funcs, shared)
 		if err != nil {
 			return fmt.Errorf("page %s: %w", p.name, err)
 		}
+		site.Pages[p.file] = out
+	}
+	for _, f := range o.Served {
+		site.Files[f] = nil
+	}
+	if problems := linkcheck.Check(site, []string{Latest}); len(problems) > 0 {
+		lines := make([]string, len(problems))
+		for i, p := range problems {
+			lines[i] = p.String()
+		}
+		return fmt.Errorf("a page links what the site does not have, or loads from another site:\n%s", strings.Join(lines, "\n"))
+	}
+	for _, p := range pages {
 		file := filepath.Join(o.Out, filepath.FromSlash(p.file))
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(file, out, 0o644); err != nil {
+		if err := os.WriteFile(file, site.Pages[p.file], 0o644); err != nil {
 			return err
 		}
 	}
