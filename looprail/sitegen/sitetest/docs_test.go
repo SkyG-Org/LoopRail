@@ -21,7 +21,12 @@ func TestTheDocsPageOpensOnQuickStartAndInstallThenTheRecipes(t *testing.T) {
 		`<h2><small>Start</small>Quick start</h2>`,
 		`<h2><small>Start</small>Install</h2>`,
 		// Rendered from site/mds/: a heading of each, the anchor of each
-		// harness and a link into the spec.
+		// harness and a link into the spec. The spec links go to a bare
+		// ../guide/ because a person decided so: the spec page is a stub with
+		// no section ids yet, and linkcheck fails on an anchor that does not
+		// land. Once the spec page has its sections, point every ../guide/
+		// link in site/mds/ at its section, as ../guide/#<anchor>, and expect
+		// the anchor here.
 		`<h3 id="before-you-start">`,
 		`<h3 id="get-the-binary">`,
 		`<h4 id="claude-code">`, `<h4 id="codex">`, `<h4 id="grok">`, `<h4 id="goose">`,
