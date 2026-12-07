@@ -8,7 +8,7 @@ Write a looprail, check it and run it. This one formats a folder of Go, then has
 
 ### Write a looprail
 
-Save this as `tidy.toml`. Its shell step formats the folder, and its agent gate [needs](../guide/) that step and accepts the result when it is clean.
+Save this as `tidy.toml`. Its shell step formats the folder, and its agent gate [needs](../guide/#glossary-needs) that step and accepts the result when it is clean.
 
 ```toml
 [metadata]
@@ -82,6 +82,6 @@ looprail run --tui tidy.toml "{\"target\": \"$dir\"}"
 | -- | ---- |
 | Watch and answer a run | [Watch and answer a run](#watch) |
 | Stop a run today and resume it tomorrow | [Stop now, resume later](#stop) |
-| Name agents and fall back on a usage limit | [Named agents](../guide/) in the spec |
-| Read bigger looprails | [Worked examples](../guide/) in the spec |
-| Look a word up | [Glossary](../guide/) |
+| Name agents and fall back on a usage limit | [Named agents](../guide/#format-named-agents) in the spec |
+| Read bigger looprails | [Worked examples](../guide/#examples) in the spec |
+| Look a word up | [Glossary](../guide/#glossary) |
