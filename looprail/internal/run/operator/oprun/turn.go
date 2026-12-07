@@ -657,11 +657,9 @@ func (t *turnState) read() {
 		if e.Kind == operator.EntryCommandRequest {
 			t.o.askCommand(t.j.step, t.j.item, e.Command.N)
 		}
-		if e.Kind == operator.EntryStatus && t.j.kind == operator.TurnStatus {
-			if t.j.runEnded() {
-				// The run ended: its status turn posts nothing more.
-				continue
-			}
+		// An update the tool saved before the run ended is in status.jsonl,
+		// so the fronts hear it too.
+		if e.Kind == operator.EntryStatus && t.j.kind == operator.TurnStatus && !t.j.runEnded() {
 			t.o.postedBy(t.j)
 		}
 		if ev, ok := t.event(e); ok {

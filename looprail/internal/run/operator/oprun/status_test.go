@@ -207,10 +207,93 @@ func TestTheEstimateMovesByATenth(t *testing.T) {
 		"known to unknown":     {last, nil, true},
 		"unknown to known":     {operator.Status{Time: at}, est(time.Minute, 2*time.Minute), true},
 		"unknown both":         {operator.Status{Time: at}, nil, false},
+		// 5 minutes left: a tenth is 30 seconds.
+		"a short tenth": {operator.Status{Time: at, ETA: est(4*time.Minute, 5*time.Minute)}, est(4*time.Minute+30*time.Second, 5*time.Minute), true},
+		// No time left, or past it: a move under a minute is none.
+		"no time left":         {operator.Status{Time: at, ETA: est(0, 0)}, est(30*time.Second, 30*time.Second), false},
+		"no time left, moved":  {operator.Status{Time: at, ETA: est(0, 0)}, est(time.Minute, time.Minute), true},
+		"past its time":        {operator.Status{Time: at, ETA: est(-2*time.Minute, -time.Minute)}, est(-2*time.Minute, -time.Minute+30*time.Second), false},
+		"past its time, moved": {operator.Status{Time: at, ETA: est(-2*time.Minute, -time.Minute)}, est(-2*time.Minute, time.Minute), true},
+		// Without a time, the update counts as posted now, past its end.
+		"no time":        {operator.Status{ETA: est(0, 0)}, est(30*time.Second, 30*time.Second), false},
+		"no time, moved": {operator.Status{ETA: est(0, 0)}, est(2*time.Minute, 2*time.Minute), true},
 	} {
 		if got := moved(tc.last, tc.cur, now); got != tc.want {
 			t.Errorf("%s: moved %v, want %v", name, got, tc.want)
 		}
+	}
+}
+
+// TestTheRunWaitsOnlyForAPersonWhenEachRunningUnitDoes asks under a running
+// unit, an item of a for_each step or a step of a looprail step's child, as
+// flow names them, and finds the run waits only for a person when each
+// running unit is asked or has an asked unit under it.
+func TestTheRunWaitsOnlyForAPersonWhenEachRunningUnitDoes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		running, asking []string
+		want            bool
+	}{
+		"nothing asked":          {running: []string{"a"}},
+		"the unit asked":         {running: []string{"a"}, asking: []string{"a"}, want: true},
+		"another unit runs":      {running: []string{"a", "b"}, asking: []string{"a"}},
+		"an item asked":          {running: []string{"a", "a[0]"}, asking: []string{"a[0]"}, want: true},
+		"a child step asked":     {running: []string{"run", "run/code"}, asking: []string{"run/code"}, want: true},
+		"an item's child asked":  {running: []string{"run", "run[1]", "run[1]/code"}, asking: []string{"run[1]/code"}, want: true},
+		"a name it starts":       {running: []string{"run", "runner"}, asking: []string{"runner"}},
+		"another child runs":     {running: []string{"run", "run/code", "run/review"}, asking: []string{"run/code"}},
+		"asked, nothing running": {asking: []string{"a"}, want: true},
+	} {
+		o := &Operator{status: map[string]string{}, asking: map[string]int{}}
+		for _, k := range tc.running {
+			o.status[k] = engine.Running
+		}
+		o.status["done"] = engine.Passed
+		for _, k := range tc.asking {
+			o.asking[k] = 1
+		}
+		if got := o.waitsOnlyForPerson(); got != tc.want {
+			t.Errorf("%s: waits only for a person %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// TestAStatusSavedAsTheRunEndsIsHeard reads a status turn's journal once the
+// run ended it, holding the update the tool saved before, and finds the
+// update sent as an event, as status.jsonl keeps it, and not taken as
+// posting what changed.
+func TestAStatusSavedAsTheRunEndsIsHeard(t *testing.T) {
+	f, err := operator.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := f.NewTurn(operator.TurnStatus)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal, err := f.Journal(turn.N)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.Append(operator.Entry{Kind: operator.EntryStatus, Status: &operator.Status{Time: time.Now().UTC(), Headline: "Coding.", Confidence: operator.ConfidenceLow}}); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := newTranscript(filepath.Join(t.TempDir(), "transcript.md"), func(s string) string { return s }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.close()
+	var events []engine.OperatorEvent
+	o := &Operator{folder: f, hide: func(s string) string { return s }, changes: 3}
+	o.cfg.Emit = func(ev engine.OperatorEvent) { events = append(events, ev) }
+	halted, halt := context.WithCancelCause(context.Background())
+	halt(errRunEnded)
+	st := &turnState{o: o, j: &job{kind: operator.TurnStatus, seen: 3, halted: halted, halt: halt}, journal: journal, tr: tr, hide: o.hide}
+	st.read()
+	if len(events) != 1 || events[0].Kind != engine.OperatorStatus || events[0].Status == nil || events[0].Status.Headline != "Coding." {
+		t.Errorf("events %+v, want the status", events)
+	}
+	if o.posted != 0 {
+		t.Errorf("posted %d once the run ended, want 0", o.posted)
 	}
 }
 
