@@ -77,7 +77,9 @@ func recorded(args []string, cmd func(ev *telemetry.CommandEvent) int) int {
 }
 
 // dispatch runs the command the first words of args call, walking the
-// tree, and names it in ev by its first word.
+// tree, and names it in ev by the first word of its current name, with the
+// old name when one called it. An old name hints at the new one, and a
+// removed one runs nothing.
 func dispatch(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, ev *telemetry.CommandEvent) int {
 	if len(args) == 0 {
 		ev.Command = commandNone
@@ -99,8 +101,13 @@ func dispatch(ctx context.Context, env environ, args []string, stdin io.Reader, 
 		printUsage(stderr)
 		return 2
 	}
-	if typed != nil && !aliasNotice(n, typed, stderr) {
-		return 2
+	if d, ok := deprecationOf(n, typed); ok {
+		ev.Command, ev.Alias = d.command(), d.old
+		if d.removed {
+			fmt.Fprintln(stderr, d.line())
+			return 2
+		}
+		deprecationHint(env, n, d, stderr)
 	}
 	rest := args[depth:]
 	if wantsHelp(n, rest) {
@@ -111,15 +118,4 @@ func dispatch(ctx context.Context, env environ, args []string, stdin io.Reader, 
 		return usageError(stderr, n.path)
 	}
 	return n.run(&call{ctx: ctx, env: env, args: rest, stdin: stdin, stdout: stdout, stderr: stderr, ev: ev, alias: typed})
-}
-
-// aliasNotice says on stderr that the alias typed is an old path of n, and
-// whether it still calls n.
-func aliasNotice(n *node, typed *alias, stderr io.Writer) bool {
-	if typed.removed {
-		fmt.Fprintf(stderr, "looprail: looprail %s was removed: use looprail %s\n", typed.path, n.path)
-		return false
-	}
-	fmt.Fprintf(stderr, "looprail: looprail %s is now looprail %s, and the old name works until %s\n", typed.path, n.path, typed.until)
-	return true
 }
