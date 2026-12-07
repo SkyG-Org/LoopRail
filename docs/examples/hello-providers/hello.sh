@@ -19,17 +19,19 @@ result() {
 	exit 0
 }
 
-# Only doctor's exit 1 with its row line, "FAIL  agent <name> llm[<row>] ...:
-# <short error>", means the backend is not set up. The reason is that short
-# error, such as "not installed" or "not signed in; fix: ...". Any other
-# failure, such as looprail missing from PATH, the file not loading or the
-# --set rejected, is a broken check, not a skip.
-doctor=$(looprail doctor --set @hello llm="$row" "$file" 2>"$dir.doctor")
+# doctor --json is the output a script reads, and jq reads it. Only doctor's
+# exit 1 with this row checked and failed means the backend is not set up. The
+# reason is that row's error, such as its harness not found on PATH or not
+# signed in. Any other failure, such as looprail or jq missing from PATH, the
+# file not loading or the --set rejected, is a broken check, not a skip.
+doctor=$(looprail doctor --json --set @hello llm="$row" "$file" 2>"$dir.doctor")
 code=$?
 if [ "$code" -ne 0 ]; then
-	reason=$(printf '%s\n' "$doctor" | sed -n 's/^FAIL  agent [^ ]* llm\[[0-9]*\][^:]*: //p' | head -n 1)
+	reason=$(printf '%s\n' "$doctor" | jq -r --argjson row "$row" '.named_agents[]? | select(.name == "hello") | .llm[]? | select(.index == $row and .ok == false) | .error // empty' 2>/dev/null | head -n 1)
 	[ "$code" -eq 1 ] && [ -n "$reason" ] && result skipped "$reason"
-	result failed "looprail doctor exited $code: $(cat "$dir.doctor") $(printf '%s\n' "$doctor" | sed -n '/^FAIL/p')"
+	errors=$(printf '%s\n' "$doctor" | jq -r '[.. | objects | .error? // empty] | unique | join("; ")' 2>/dev/null)
+	stderr=$(cat "$dir.doctor")
+	result failed "looprail doctor exited $code: $stderr${stderr:+${errors:+ }}$errors"
 fi
 
 # The run folder is the same on every check of this backend, so --fresh
