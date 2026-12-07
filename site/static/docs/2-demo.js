@@ -77,7 +77,14 @@ window.Demo = (function () {
                 });
                 // A snippet wider than its box keeps its first line clear of the button.
                 // On a phone the button is small, no taller than the first line, and takes that row only when the first line reaches it.
+                // The check runs on the next frame: a class toggled in the
+                // observer itself can resize p again and log a loop error.
+                var fit = 0;
                 new ResizeObserver(function () {
+                    cancelAnimationFrame(fit);
+                    fit = requestAnimationFrame(check);
+                }).observe(p);
+                function check() {
                     var over = p.scrollWidth > p.clientWidth + 1;
                     if (over !== w.classList.contains("over"))
                         w.classList.toggle("over", over);
@@ -92,7 +99,7 @@ window.Demo = (function () {
                         p.clientWidth - b.offsetWidth - 5;
                     if (clash !== w.classList.contains("clash"))
                         w.classList.toggle("clash", clash);
-                }).observe(p);
+                }
             },
         );
     }
@@ -385,10 +392,11 @@ window.Demo = (function () {
     // stop runs while the reader is in its section and has passed once left.
     // With reduced motion the robot goes in hops.
     function rail(page, pick) {
-        var svg = document.createElementNS(
-                "http://www.w3.org/2000/svg",
-                "svg",
-            ),
+        // The HTML parser puts an <svg> in the SVG namespace, so the script
+        // need not name it.
+        var holder = document.createElement("div");
+        holder.innerHTML = "<svg></svg>";
+        var svg = holder.firstChild,
             ys = [],
             secs = [],
             cur = -1,
@@ -604,14 +612,19 @@ window.Demo = (function () {
                 });
         }
         addEventListener("scroll", later, { passive: true });
+        // The rebuild runs on the next frame, as the snippets' check does.
+        var grow = 0;
         new ResizeObserver(function () {
-            if (
-                page.offsetHeight !== builtH ||
-                page.offsetWidth !== builtW
-            ) {
-                build();
-                where();
-            }
+            cancelAnimationFrame(grow);
+            grow = requestAnimationFrame(function () {
+                if (
+                    page.offsetHeight !== builtH ||
+                    page.offsetWidth !== builtW
+                ) {
+                    build();
+                    where();
+                }
+            });
         }).observe(page);
         build();
         where();

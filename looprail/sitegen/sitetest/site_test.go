@@ -40,9 +40,9 @@ var (
 	pages  = regexp.MustCompile(`(?s)<nav class="pages"[^>]*>.*?</nav>`)
 	link   = regexp.MustCompile(`<a [^>]*href="([^"]*)"[^>]*>([^<]*)</a>`)
 	brand  = regexp.MustCompile(`(?s)<a class="brand" href="([^"]*)".*?<span class="nm">Looprails</span></a`)
-	// resource is what a page loads: a src, or a <link>'s href. A link a
-	// reader follows, an <a href>, may go to another site.
-	resource = regexp.MustCompile(`\bsrc\s*=\s*"([^"]*)"|<link\b[^>]*\bhref\s*=\s*"([^"]*)"`)
+	// resource is what an element other than a link loads: its tag, then
+	// its URL.
+	resource = regexp.MustCompile(`<([a-z]+)\b[^>]*?\s(?:src|href)\s*=\s*"([^"]*)"`)
 )
 
 func TestEveryPageHasTheLayout(t *testing.T) {
@@ -89,8 +89,8 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 				t.Error("the header does not end with the group of buttons that holds the theme toggle")
 			}
 			for _, m := range resource.FindAllStringSubmatch(page, -1) {
-				if u := m[1] + m[2]; strings.Contains(u, "://") || strings.HasPrefix(u, "//") {
-					t.Errorf("the page loads %s from another site", u)
+				if m[1] != "a" && (strings.Contains(m[2], "://") || strings.HasPrefix(m[2], "//")) {
+					t.Errorf("the page loads %s from another site", m[2])
 				}
 			}
 		})

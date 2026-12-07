@@ -3,12 +3,12 @@ Write a looprail, check it and run it. This one formats a folder of Go, then has
 ### Before you start
 
 - **looprail**, as [Install](#install) says.
-- **An agent harness.** The file below runs Claude through `claude-agent-acp`, which [Claude](../guide/#agent-setup-claude) in the spec sets up. [Pick a harness](#harness) shows the others.
+- **An agent harness.** The file below runs Claude through `claude-agent-acp`, which [Claude](../guide/) in the spec sets up. [Pick a harness](#harness) shows the others.
 - **Your agents, if they should run looprails too.** Run `looprail install`, as [Let an agent run looprails](#let-an-agent-run-looprails) says.
 
 ### Write a looprail
 
-Save this as `tidy.toml`. Its shell step formats the folder, and its agent gate [needs](../guide/#glossary-needs) that step and accepts the result when it is clean.
+Save this as `tidy.toml`. Its shell step formats the folder, and its agent gate [needs](../guide/) that step and accepts the result when it is clean.
 
 ```toml
 [metadata]
@@ -82,6 +82,6 @@ looprail run --tui tidy.toml "{\"target\": \"$dir\"}"
 | -- | ---- |
 | Watch and answer a run | [Watch and answer a run](#watch) |
 | Stop a run today and resume it tomorrow | [Stop now, resume later](#stop) |
-| Name agents and fall back on a usage limit | [Named agents](../guide/#format-named-agents) in the spec |
-| Read bigger looprails | [Worked examples](../guide/#examples) in the spec |
-| Look a word up | [Glossary](../guide/#glossary) |
+| Name agents and fall back on a usage limit | [Named agents](../guide/) in the spec |
+| Read bigger looprails | [Worked examples](../guide/) in the spec |
+| Look a word up | [Glossary](../guide/) |

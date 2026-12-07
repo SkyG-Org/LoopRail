@@ -8,7 +8,7 @@
 //
 //	templates/layout.html          the head, the theme script, the header and the footer of every page
 //	templates/<page>/body.html     a page's body, run as an html/template inside the layout
-//	static/site.css, static/site.js the shared look and the theme toggle, on every page
+//	static/site.css, static/site.js the shared look, the theme toggle and the release label, on every page
 //	static/<page>/*.css, *.js      a page's own styles and scripts
 //	mds/                           Markdown the bodies render
 //
@@ -72,9 +72,12 @@ type Data struct {
 	// Root is the relative path from the page to the site's root: "" on
 	// Home, "../" on the others.
 	Root string
-	// Version is the release's YYYY.M.D, or "dev".
+	// Version is the release's YYYY.M.D, or "dev". The header shows it under
+	// the wordmark until the page has fetched the latest release.
 	Version string
 	Release bool
+	// ReleaseURL is the release's GitHub page, or "" for a dev build.
+	ReleaseURL string
 	// Nav is the header's and the footer's links, the current one marked.
 	Nav []Link
 	// Guide is the spec page's body, from guide.Body; empty on the others.
@@ -102,6 +105,9 @@ var pages = []page{
 	{"cheatsheet", "cheatsheet/index.html", "Looprails cheatsheet", "Cheatsheet"},
 	{"guide", "guide/index.html", "Looprails spec", "Spec"},
 }
+
+// Repo is the repository's GitHub page. A release's page is under it.
+const Repo = "https://github.com/SkyG-Org/LoopRail"
 
 var release = regexp.MustCompile(`^\d{4}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])$`)
 
@@ -152,7 +158,9 @@ func render(o Options, p page, layout *template.Template, funcs template.FuncMap
 		CSS:     template.CSS(shared.css + own.css),
 		JS:      template.JS(shared.js + own.js),
 	}
-	if !d.Release {
+	if d.Release {
+		d.ReleaseURL = Repo + "/releases/tag/looprail-" + d.Version
+	} else {
 		d.Version = "dev"
 	}
 	d.Root = strings.Repeat("../", strings.Count(p.file, "/"))

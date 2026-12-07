@@ -26,7 +26,7 @@ func TestTheDocsPageOpensOnQuickStartAndInstallThenTheRecipes(t *testing.T) {
 		`<h3 id="get-the-binary">`,
 		`<h4 id="claude-code">`, `<h4 id="codex">`, `<h4 id="grok">`, `<h4 id="goose">`,
 		`id="opencode"`, `id="commandcode"`,
-		`<a href="../guide/#agent-setup-claude">`,
+		`<a href="../guide/">Claude</a>`,
 		`<a href="../cheatsheet/index.html">`,
 		`href="https://github.com/SkyG-Org/LoopRail/blob/main/CONTRIBUTING.md"`,
 	} {

@@ -35,38 +35,38 @@ looprail install            # this project
 looprail install --global   # your home folder
 ```
 
-`install` registers looprail's [MCP](../guide/#glossary-mcp) server and writes the `looprail` skill for each harness below. Restart the harness session afterwards.
+`install` registers looprail's [MCP](../guide/) server and writes the `looprail` skill for each harness below. Restart the harness session afterwards.
 
 - `--project <path>` installs into another project, and `--json` prints what was written.
 - A project install runs `looprail` from `PATH`, so start the harness from the project's root. A global install runs the binary you installed with, so run it again after you move or upgrade that binary.
 - Existing files are merged: other servers, keys and comments stay.
 - `install` records an anonymous `install` event, and prints the telemetry notice on stderr.
 
-[Let an agent run looprails](../guide/#install-let-an-agent-run-looprails) in the spec says what each file holds.
+[Let an agent run looprails](../guide/) in the spec says what each file holds.
 
 #### Claude Code
 
 - The server goes in `.mcp.json`, or `~/.claude.json` with `--global`, and the skill in `.claude/skills/`.
 - `.claude/settings.json`, or `~/.claude/settings.json`, gets a hook that shows a run's steps after each looprail tool call.
 - It also gets a status line, `looprail statusline`, that shows the active runs under the prompt, unless you already set one.
-- [Claude](../guide/#agent-setup-claude) in the spec sets up the harness.
+- [Claude](../guide/) in the spec sets up the harness.
 
 #### Codex
 
 - The server goes in `.codex/config.toml`, or `$CODEX_HOME/config.toml` with `--global`, and the skill in `.agents/skills/`. `$CODEX_HOME` is `~/.codex` when unset.
-- [Codex](../guide/#agent-setup-codex) in the spec sets up the harness.
+- [Codex](../guide/) in the spec sets up the harness.
 
 #### Grok
 
 - `install` writes for Grok only when it finds `grok` on `PATH`, or `$GROK_HOME` or `~/.grok/`. Otherwise it says `Grok not found, skipped`.
 - The server goes in `.grok/config.toml`, or `$GROK_HOME/config.toml` with `--global`, and the skill in `.grok/skills/`. `$GROK_HOME` is `~/.grok` when unset.
-- [Grok](../guide/#agent-setup-grok) in the spec sets up the harness.
+- [Grok](../guide/) in the spec sets up the harness.
 
 #### goose
 
 - goose reads no project config, so only `install --global` registers the server, in `~/.config/goose/config.yaml`. The skill goes in `.agents/skills/`.
 - A new entry gets `enabled: true` and `timeout: 300`. An existing entry keeps its own.
-- [goose](../guide/#agent-setup-goose) in the spec sets up the harness.
+- [goose](../guide/) in the spec sets up the harness.
 
 ### Keep it current
 
@@ -75,4 +75,4 @@ looprail install --global   # your home folder
 - To update, run the installer again. There is no command that updates looprail itself.
 - A newer looprail can write a different skill or registration. `looprail install --check` says whether the install is current, and `looprail install --auto-update on` keeps it so.
 
-[Installing looprail](../guide/#install) in the spec covers what the update check sends and how `install` keeps its files current.
+[Installing looprail](../guide/) in the spec covers what the update check sends and how `install` keeps its files current.
