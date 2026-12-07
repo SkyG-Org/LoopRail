@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 )
@@ -31,7 +32,7 @@ func (f listFixture) add(t *testing.T, scopeDir, file, text string) string {
 
 func (f listFixture) listJSON(t *testing.T, args ...string) catalog.Listing {
 	t.Helper()
-	code, out, errOut := runCLI(t, append([]string{"list", "--json", "--dir", f.project}, args...)...)
+	code, out, errOut := runCLI(t, append([]string{"list", "--json", "--project", f.project}, args...)...)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
@@ -73,13 +74,18 @@ func TestListScopes(t *testing.T) {
 	if got := names(f.listJSON(t, "--global")); !reflect.DeepEqual(got, map[string]string{"other.json": "global:other"}) {
 		t.Errorf("--global: %v", got)
 	}
-	_, out, _ := runCLI(t, "list", "--dir", f.project)
-	for _, line := range []string{
-		"good (project) " + good + "\n  Says hello.\n  input who: string, minLength 1, required\n    Who to greet.\n  input loud: boolean, default false\n    Whether to shout.\n  step hello (shell)\n    Greets them.\n",
-		"other (global) ",
+	t.Setenv("COLUMNS", "200")
+	_, out, _ := runCLI(t, "list", "--project", f.project)
+	for part, want := range map[string][]string{
+		"  NAME ":  {"SCOPE", "INPUTS", "STEPS", "DESCRIPTION", "FILE"},
+		"  good ":  {"project", "2, 1 required", "1", "Says hello.", filepath.Join(".agents", "looprails", "good.toml")},
+		"  other ": {"global", "none", "~/" + filepath.Join(".agents", "looprails", "other.json")},
 	} {
-		if !strings.Contains(out, line) {
-			t.Errorf("text output has no %q:\n%s", line, out)
+		line := lineWith(out, part)
+		for _, w := range want {
+			if !strings.Contains(line, w) {
+				t.Errorf("row %q: %q has no %q:\n%s", part, line, w, out)
+			}
 		}
 	}
 }
@@ -114,11 +120,17 @@ func TestListClashAndBrokenFile(t *testing.T) {
 	if sawBroken != 1 || sawFine != 1 || len(res.Looprails) != 4 {
 		t.Errorf("looprails %+v", res.Looprails)
 	}
-	_, out, _ := runCLI(t, "list", "--dir", f.project)
+	t.Setenv("COLUMNS", "200")
+	_, out, _ := runCLI(t, "list", "--project", f.project)
+	rel := func(dir, file string) string {
+		r, _ := filepath.Rel(dir, file)
+		return r
+	}
 	for _, line := range []string{
-		broken + " (project) is not valid:\n  step.hello.run[0]: {{ inputs.tag }}: no input is named \"tag\"\n",
-		"clash: good is the name of " + broken + " and " + fine + "\n",
-		"clash: review is the name of " + mine + " and " + theirs + "\n",
+		"\nNot valid\n",
+		"  FAIL " + rel(f.project, broken) + "  step.hello.run[0]: {{ inputs.tag }}: no input is named \"tag\"\n",
+		"  good is the name of " + rel(f.project, broken) + " and ~/" + rel(f.home, fine) + ": run it by its path.\n",
+		"  review is the name of " + rel(f.project, mine) + " and ~/" + rel(f.home, theirs) + ": run it by its path.\n",
 	} {
 		if !strings.Contains(out, line) {
 			t.Errorf("text output has no %q:\n%s", line, out)
@@ -127,7 +139,7 @@ func TestListClashAndBrokenFile(t *testing.T) {
 }
 
 // TestListResolvesDirInItsEnviron checks that list finds the project, under
-// the default --dir and a relative one, in its environ's working directory
+// the default --project and a relative one, in its environ's working directory
 // and its home in the environ's HOME, not in the process's.
 func TestListResolvesDirInItsEnviron(t *testing.T) {
 	t.Parallel()
@@ -139,15 +151,15 @@ func TestListResolvesDirInItsEnviron(t *testing.T) {
 	for _, c := range []struct{ wd, dir string }{{f.project, "."}, {root, "proj"}} {
 		env := environ{vars: []string{"HOME=" + home}, wd: c.wd}
 		var out, errOut strings.Builder
-		if code := run(context.Background(), env, []string{"list", "--json", "--dir", c.dir}, nil, &out, &errOut); code != 0 {
-			t.Fatalf("wd %s, --dir %s: exit %d: %s", c.wd, c.dir, code, errOut.String())
+		if code := run(context.Background(), env, []string{"list", "--json", "--project", c.dir}, nil, &out, &errOut); code != 0 {
+			t.Fatalf("wd %s, --project %s: exit %d: %s", c.wd, c.dir, code, errOut.String())
 		}
 		var res catalog.Listing
 		if err := json.Unmarshal([]byte(out.String()), &res); err != nil {
 			t.Fatalf("%v: %s", err, out.String())
 		}
 		if got := names(res); !reflect.DeepEqual(got, want) || res.Looprails[0].File != good {
-			t.Errorf("wd %s, --dir %s: %+v", c.wd, c.dir, res.Looprails)
+			t.Errorf("wd %s, --project %s: %+v", c.wd, c.dir, res.Looprails)
 		}
 	}
 }
@@ -155,10 +167,73 @@ func TestListResolvesDirInItsEnviron(t *testing.T) {
 func TestListProjectIsHome(t *testing.T) {
 	f := newListFixture(t)
 	f.add(t, f.home, "good.toml", goodLooprail)
-	code, out, _ := runCLI(t, "list", "--json", "--dir", f.home)
+	code, out, _ := runCLI(t, "list", "--json", "--project", f.home)
 	var res catalog.Listing
 	json.Unmarshal([]byte(out), &res)
 	if code != 0 || len(res.Looprails) != 1 || res.Looprails[0].Scope != "global" || len(res.Clashes) != 0 {
 		t.Errorf("exit %d: %s", code, out)
+	}
+}
+
+// TestListDirIsDeprecated checks that --dir still names the project, and
+// that help --json marks it deprecated and not --project.
+func TestListDirIsDeprecated(t *testing.T) {
+	f := newListFixture(t)
+	f.add(t, f.project, "good.toml", goodLooprail)
+	code, out, errOut := runCLI(t, "list", "--json", "--dir", f.project)
+	var res catalog.Listing
+	if err := json.Unmarshal([]byte(out), &res); code != 0 || err != nil || len(res.Looprails) != 1 {
+		t.Fatalf("--dir: exit %d: %s%s", code, out, errOut)
+	}
+	code, out, _ = runCLI(t, "help", "--json", "list")
+	var doc HelpDoc
+	if err := json.Unmarshal([]byte(out), &doc); code != 0 || err != nil || len(doc.Commands) != 1 {
+		t.Fatalf("help --json list: exit %d: %v", code, err)
+	}
+	deprecated := map[string]bool{}
+	for _, fl := range doc.Commands[0].Flags {
+		deprecated[fl.Name] = fl.Deprecated
+	}
+	if d, ok := deprecated["--dir"]; !ok || !d || deprecated["--project"] {
+		t.Errorf("flags %v", deprecated)
+	}
+	if c := doc.Commands[0]; strings.Contains(c.Example+c.Usage+strings.Join(c.Details, " "), "under --dir") {
+		t.Errorf("list's help names --dir as the project: %+v", c)
+	}
+}
+
+// TestListPipedIsPlainAndFitsTheWidth checks that list piped writes no
+// escape and no line wider than COLUMNS, hiding the columns that do not fit.
+func TestListPipedIsPlainAndFitsTheWidth(t *testing.T) {
+	f := newListFixture(t)
+	f.add(t, f.project, "good.toml", goodLooprail)
+	f.add(t, f.project, "broken.toml", strings.Replace(goodLooprail, "{{ inputs.who }}", "{{ inputs.tag }}", 1))
+	f.add(t, f.home, "good.toml", goodLooprail)
+	t.Setenv("COLUMNS", "60")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("FORCE_COLOR", "")
+	code, out, errOut := runCLI(t, "list", "--project", f.project)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if strings.Contains(out, "\x1b") {
+		t.Errorf("piped list holds an escape:\n%q", out)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if n := utf8.RuneCountInString(l); n > 60 {
+			t.Errorf("%d columns: %q", n, l)
+		}
+	}
+	for _, want := range []string{"hidden at this width: FILE", "FAIL .agents/looprails/broken.toml", "Name clashes"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestListTakesNoArguments(t *testing.T) {
+	code, _, errOut := runCLI(t, "list", "extra")
+	if code != 2 || errOut != "looprail: list takes no arguments\nlooprail: usage: looprail list [flags]\n" {
+		t.Errorf("exit %d: %q", code, errOut)
 	}
 }
