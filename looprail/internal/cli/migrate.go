@@ -95,7 +95,7 @@ func migrateExit(r *migrate.Result, writeErr error) int {
 	code := 0
 	for _, f := range r.Files {
 		switch {
-		case f.Status == migrate.Failed || f.Status == migrate.Newer:
+		case unchanged(f):
 			return 2
 		case len(f.ByHand) > 0 || len(f.Loads) > 0:
 			code = 1
@@ -116,11 +116,7 @@ func writeMigrateText(o *ui.Out, r *migrate.Result, target string, written bool)
 			rewrite = true
 			continue
 		}
-		by := ""
-		if s := steps[f.Path]; s != "" {
-			by = " (run by step " + s + ")"
-		}
-		o.Line(planLine(f, r.To, by))
+		o.Line(planLine(f, r.To, steps[f.Path]))
 	}
 	if !rewrite {
 		return

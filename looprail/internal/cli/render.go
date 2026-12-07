@@ -83,7 +83,7 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 		drawOn(stderr).Error(target + " is not a folder here: name a looprail file or folder")
 		return usageError(stderr, "render")
 	}
-	ask := newMigrateAsk(ctx, h.stdin, stdout, !*raw && *out == "", true)
+	ask := newMigrateAsk(ctx, h.stdin, stdout, stderr, !*raw && *out == "", true)
 	page, name, code := buildPage(target, stderr, ask)
 	if page == nil {
 		return code

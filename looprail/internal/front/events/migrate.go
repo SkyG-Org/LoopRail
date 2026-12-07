@@ -129,10 +129,7 @@ func (f MigrateFile) Unwritable() bool {
 // of looprail validate words it: the file, the step that runs it, and why.
 // A file that does not load has Listed under it.
 func (w MigrateWarning) Line() string {
-	by := ""
-	if w.Step != "" {
-		by = " (run by step " + w.Step + ")"
-	}
+	by := StepSuffix(w.Step)
 	why := strings.Join(w.Messages, "; ")
 	switch w.Kind {
 	case WarnNewer:
@@ -141,6 +138,15 @@ func (w MigrateWarning) Line() string {
 		return w.Path + by + " cannot be updated: " + why
 	}
 	return w.Path + by + " does not load once updated:"
+}
+
+// StepSuffix is what follows a file's path to name the step that runs it, as
+// " (run by step build)", or empty with no step.
+func StepSuffix(step string) string {
+	if step == "" {
+		return ""
+	}
+	return " (run by step " + step + ")"
 }
 
 // Listed are the lines a front end shows under Line: each load error of a

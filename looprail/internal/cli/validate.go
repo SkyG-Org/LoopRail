@@ -109,7 +109,7 @@ func validateCmd(ctx context.Context, args []string, stdin io.Reader, stdout, st
 	hint := ""
 	if !v.Valid {
 		var updated bool
-		updated, hint = newMigrateAsk(ctx, stdin, stdout, !*asJSON, !*asJSON).offer(pos[0], pos[0])
+		updated, hint = newMigrateAsk(ctx, stdin, stdout, stderr, !*asJSON, !*asJSON).offer(pos[0], pos[0])
 		if updated {
 			f, v = catalog.Load(pos[0], ".")
 			hint = ""
