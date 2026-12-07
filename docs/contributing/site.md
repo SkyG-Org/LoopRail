@@ -1,65 +1,113 @@
 # The website
 
-This page covers the website: the landing page, the docs and the guide page the generator builds from the code, what the `looprail-site` package publishes, where the version is set, how it is deployed, how the landing page keeps render's look, and how it is checked.
+This page covers the website: what it publishes and from which source, the layout of `site/` and of its generator, how to build and preview it, the layout and look its pages share, the version label, the link check, how it is deployed and how it is checked. It ends with the landing page's ride and how it keeps render's look.
 
 ## What is published
 
-`nix build .#looprail-site` (`nix/packages/looprail-site.nix`) builds the site. It builds `looprail/sitegen` and runs `sitegen --version <day> --site <tree>/site --out`, where the tree holds the whole of `site/`, `docs/` and `assets/`.
+One Go program, `looprail/sitegen`, builds the four pages of the site from `site/` and the code. `nix build .#looprail-site` ([`nix/packages/looprail-site.nix`](../../nix/packages/looprail-site.nix)) runs it and adds the two files it serves beside them.
+
+| Path | Is | Built from |
+| ---- | -- | ---------- |
+| `index.html` | Home, the landing page | `site/templates/landing/body.html`, with `site/static/landing/` |
+| `docs/index.html` | Docs: Quick start, Install and the cookbook of recipes | `site/templates/docs/body.html`, with `site/static/docs/`, `site/mds/quickstart.md` and `site/mds/install.md` |
+| `cheatsheet/index.html` | The cheat sheet | `site/templates/cheatsheet/body.html`, with `site/static/cheatsheet/` |
+| `guide/index.html` | Spec: the guides, the file format, its proposals and the reference | The code and `site/mds/`, through `sitegen/guide` ([The spec page](#the-spec-page)) |
+| `install.sh` | The install script | `nix/packages/install.sh`, copied as it is |
+| `looprail-<major>.schema.json` | The file format's JSON Schema | `looprail/looprail.schema.json`, named after the last part of its `$id` |
+
+- The site's address is `https://looprails.skyg.ca`, the address of the schema's `$id` in `looprail/internal/docgen/specdoc/spec.go`, so an editor can fetch the schema. Moving the site changes that `$id`, and the text of Home's install command a test holds to it.
+- The downloads are not on the site. They are the files of the latest GitHub release, at `https://github.com/SkyG-Org/LoopRail/releases/latest/download/`, which is `base` in `install.sh`. Home and Docs link each one, `SHA256SUMS` and [the releases page](https://github.com/SkyG-Org/LoopRail/releases).
+- Home's install command names the host the page was served from, and the site's address when the page is opened from disk.
+
+## The layout
 
 | Path | Holds |
 | ---- | ----- |
-| `index.html` | The landing page, built from `site/templates/landing/body.html`. |
-| `docs/index.html` | The docs: the task-based cookbook and its cheat sheet, built from `site/templates/docs/body.html`. |
-| `cheatsheet/index.html` | The cheat sheet on its own, built from `site/templates/cheatsheet/`. |
-| `guide/index.html` | The guide, built from the code and the checkout by `sitegen/guide.Body` ([The generator](#the-generator)). |
-| `install.sh` | `nix/packages/install.sh`, which downloads from the latest GitHub release. |
-| `looprail-<major>.schema.json` | `looprail/looprail.schema.json`, named after the last part of its `$id`. |
+| `site/templates/layout.html` | The head, the theme script, the header and the footer of every page |
+| `site/templates/<page>/body.html` | A page's body, where `<page>` is `landing`, `docs`, `cheatsheet` or `guide` |
+| `site/static/site.css`, `site/static/site.js` | The shared look, the theme toggle and the version label, on every page |
+| `site/static/<page>/` | A page's own CSS and JS |
+| `site/mds/` | The hand-written guides, in Markdown. [Updating the docs](updating-docs.md#1-find-the-file-to-edit) says which page shows each |
+| `site/out/` | The built site. Git ignores it |
+| `site/index.html`, `site/docs.html`, `site/guide.html` | The hand-made pages the templates were cut from. The build reads none of them |
+| `looprail/sitegen/main.go` | The command: its flags, and the files it declares served beside the pages |
+| `looprail/sitegen/build` | Builds the pages from the site folder: the layout, the bodies, the static files and the template functions. Its package doc says how to add to a page |
+| `looprail/sitegen/guide` | Builds the spec page's body from the code and the checkout |
+| `looprail/sitegen/guide/pages/` | The templates of the reference: the command line, a command, the MCP server, the stdio protocol and telemetry |
+| `looprail/sitegen/highlight` | Colours code blocks into `tk-*` spans at build time |
+| `looprail/sitegen/linkcheck` | Checks the built pages' links ([The link check](#the-link-check)) |
+| `looprail/sitegen/sitetest` | The tests of the built site ([How it is checked](#how-it-is-checked)) |
 
-- The site's address is `https://looprails.skyg.ca`, the address of the schema's `$id`, in `internal/docgen/specdoc/spec.go`, so an editor can fetch the schema.
-- The downloads are not on the site. They are the files of the latest GitHub release, at `https://github.com/SkyG-Org/LoopRail/releases/latest/download/`, which is `base` in `install.sh`. The page links each one, `SHA256SUMS` and [the releases page](https://github.com/SkyG-Org/LoopRail/releases).
-- The page's other links are relative, `docs/`, `docs/#<anchor>`, `guide/#<anchor>` and `install.sh`, so they work wherever the site is served, under `/` or under `/LoopRail/`. The header's Docs button goes to the docs, and Spec and the section links go into the guide.
-- The page's install command names the host the page was served from. Its text for a page opened from disk is the site's address, and a test holds it to the schema's `$id`.
-- Moving the site changes the schema's `$id` and that text.
-- Run the generator and open its output to preview it: `looprail-dev gen site`, then `site/out/index.html`.
+The build reads, beside `site/`, the examples of `docs/examples/` and the diagrams of `assets/diagrams/`, so the Nix package gets the whole of `site/`, `docs/` and `assets/`.
 
-## The generator
+## Building and previewing it
 
-`looprail/sitegen` builds four pages (Home, Docs, Cheatsheet, Spec) from `site/templates/`, `site/static/` and `site/mds/` into `site/out/`, which Git ignores. `looprail-dev gen site` runs it: `--version <YYYY.M.D>` makes a release build, none a dev build.
+| Run | Does |
+| --- | ---- |
+| `looprail-dev gen site` | A dev build into `site/out/`, its label `dev` |
+| `looprail-dev gen site --version <YYYY.M.D>` | A release build, its label that version, linking the release's page |
+| `looprail-dev gen site --watch` | Builds, then builds again each time a file under `site_sources` of [`nix/dev/go-packages.toml`](../../nix/dev/go-packages.toml) changes, until Ctrl-C |
+| `nix build .#looprail-site` | What a deploy publishes, at the commit's day ([Where the version is set](#where-the-version-is-set)) |
 
-- A page is `templates/layout.html` around a body, `templates/<page>/body.html`, whose data links to another page and shows the version.
-- The header shows the built version as a label under the wordmark, on a release build linking the release's GitHub page, and a GitHub link after the theme toggle. `site/static/site.js` asks GitHub's API (`api.github.com`) for the latest release once a visit, keeps the answer in `sessionStorage` under `looprail-release`, and swaps it into the label; when GitHub does not answer or refuses, the built version stays. So the pages are no longer wholly self-contained: a visit makes that one request to another site.
-- A body renders Markdown from `site/mds/` with `{{markdown "name.md"}}` and shows a file of `docs/examples/` with `{{example "tidy/tidy.toml"}}`.
-- The build highlights every code block into `tk-*` spans, which `site/static/site.css` colours.
-- The landing body is the landing page itself, cut from `site/index.html`: `templates/landing/body.html` holds its markup, with its own CSS and JS in `site/static/landing/`.
-- The docs body is the cookbook, a partial cut from `site/docs.html`: `templates/docs/body.html` holds its markup, with its CSS and JS in `site/static/docs/`, and `{{markdown}}` renders its Quick start and Install sections from `site/mds/quickstart.md` and `site/mds/install.md`. `{{markdown}}` keeps the Markdown's relative links, such as `../guide/`, which the docs page's links into the guide rely on.
-- The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`.
-- The spec body comes from `sitegen/guide.Body(root)`, which `build.Options.Guide` passes and `templates/guide/body.html` shows; `root` is the checkout the site folder is in. `guide.Body` renders the whole page from the code and from that checkout.
-- Its parts come from the code, each through its template in `sitegen/guide/pages/`: the file format from `specdoc.All`, the commands from `cli.HelpDocument`, the MCP server from `mcpserver.Catalog`, the stdio protocol from `events.Protocol` and telemetry from `internal/telemetry`. The guides of `site/mds/` and the diagrams of `assets/diagrams/` of that checkout come beside them.
-- The build checks the pages with `sitegen/linkcheck` before it writes any, and writes nothing when a check fails; its error names each link with its page. Every internal link and anchor must land, and a page loads nothing from another site but `build.Latest`, the header's version-label fetch. The files the package serves beside the pages, `build.Options.Served` in `sitegen/main.go` — `install.sh` and the schema — are declared too, so a link to one lands.
-- The build fails on a link to a Markdown file the page does not hold, on an in-page link with no anchor, on a relative link of a guide to a file that is not there, and on a section of a guide in no group of the contents. It also fails on a page of `site/mds/` the page neither shows nor leaves to the docs page, on a looprail of `docs/examples/` that does not load, and on a command's section that does not match its node's flags and exit codes.
-- `nix build .#looprail-site` builds and runs the generator, so it publishes the generator's output, not the static pages ([What is published](#what-is-published)).
+- Open `site/out/index.html`, or any page under `site/out/`, in a browser, and reload it after a build. Links between pages are relative, so the site works from disk, under `/` and under a sub-path such as `/LoopRail/`.
+- The generator itself is `go run ./sitegen` from `looprail/`, with `--version`, `--site`, `../site` by default, and `--out`, `<site>/out` by default.
+- A failed build writes nothing and names each problem with its page. Under `--watch`, fix the source and the next save builds again.
 
-## The docs and the guide
+## The shared layout and look
 
-- `site/docs.html` is one self-contained page: the cookbook, one task per recipe, and the cheat sheet at `#sheet`. It carries render's CSS, icons and robot inline, and loads nothing from another site. Its source is the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`, with its header note removed and the version marker added in a footer. Edit it in place.
-- The guide page the site serves is generated from the code by sitegen (`guide.Body`): [The generator](#the-generator) covers it. `site/guide.html` stays as the static source the guide templates were cut from.
-- The hand-written guide sources are `site/mds/`. A change to them reaches the spec page `looprail-dev gen site` builds.
-- The guide embeds the LRP proposals, migrations and changelog, which keep pi as history, so name `goose` in place of pi there too: `git grep -n -w -E 'pi|pi-acp' -- site/` must find nothing.
+- Every page is `templates/layout.html` around its body. Both are `html/template`s given a `Data` of `sitegen/build`: the page, its title, the version, the nav and `Root`, the path back to the site's root, so a body links Docs as `{{.Root}}docs/`.
+- The header holds the wordmark, the version label under it, the nav (Home, Docs, Cheatsheet, Spec) with the current page marked, the theme toggle and a GitHub link after it. The footer repeats the nav.
+- Each page is self-contained: `site.css` and `site.js`, then each `.css` and `.js` of `static/<page>/` in name order, are inlined into it.
+- `{{markdown "name.md"}}` renders `site/mds/name.md` with `lrinfo`'s renderer, keeping its relative links, such as `../guide/#steps`. `{{example "tidy/tidy.toml"}}` shows that file of `docs/examples/` as a code block.
+- The build highlights every code block whose content is text into `tk-*` spans, which `site.css` colours, so no page needs a tokeniser script. A block that already holds markup is left as it is.
+- The theme toggle saves the choice as `looprail-theme`, as render's pages do.
+
+## The version label
+
+The header shows the built version under the wordmark: `dev` on a dev build, and on a release build the `YYYY.M.D`, linking the release's GitHub page.
+
+- It is the one request a page makes to another site. `site/static/site.js` asks GitHub's API for the latest release, `build.Latest`, once a visit, and swaps its tag and page into the label.
+- It keeps the answer in `sessionStorage` under `looprail-release`, so the other pages of the visit ask nothing.
+- When GitHub does not answer, or refuses, as with a 403, the label keeps the built version, and nothing is logged.
 
 ## Where the version is set
 
-The build holds no version marker to replace:
+- `flake.nix` passes `version = versions.day` to `looprail-site.nix`. That is the one place it is set.
+- `versions.day`, in `nix/packages/version.nix`, is the bare `YYYY.M.D` of the commit's UTC date.
+- The package runs `sitegen --version "${version}"`, and the build holds no marker to replace. So two builds of one commit give the same output, and another version changes only the label and its link.
 
-- `flake.nix` passes `version = versions.day` to `looprail-site.nix`. That is the one place the version is set. `versions.day`, from `nix/packages/version.nix`, is the bare `YYYY.M.D`, which the site shows as the label under the wordmark.
-- The build passes it to the generator: `sitegen --version "${version}"`.
-- So two builds of one commit give the same output, and another version changes only the label.
+## The link check
+
+`sitegen/linkcheck` checks the four pages before the build writes any, and the build writes nothing when it fails:
+
+- Every link between pages and every anchor lands on a page or an id of the site. A link to a served file, `install.sh` or the schema, lands too: `served()` in `sitegen/main.go` declares them.
+- No page loads anything from another site but `build.Latest`.
+- Home's `guide/#<anchor>` links are left out, and `TestTheSpecPageHoldsItsSections` in `sitetest/guide_test.go` holds each to an anchor of the spec page instead.
+
+## The spec page
+
+`guide.Body` of `sitegen/guide` builds the spec page's body on every build, and `templates/guide/body.html` places it. It reads the checkout the site folder is in:
+
+- the file format, its load rules, its kinds, the proposals of `looprail/lrp/proposals/`, the migration guides of `looprail/lrp/migrations/` and the changelog, from `specdoc.All`, the same pages `looprail spec` serves;
+- the command line, from `cli.HelpDocument`, the MCP server, from `mcpserver.Catalog`, the stdio protocol, from `events.Protocol`, and telemetry, from `internal/telemetry`, each through its template in `sitegen/guide/pages/`;
+- the guides of `site/mds/` that `splitGuides` and `wholeGuides` in `guide.go` name, with the diagrams of `assets/diagrams/` they draw, and each `<div data-file="path"></div>` line filled with that file of `docs/examples/`.
+
+A link between them becomes the anchor of its target on the page. The build fails on:
+
+- a link to a Markdown file the page does not hold, an in-page link with no anchor, or a relative link of a guide to a file that is not there;
+- a section of a guide in no group of the contents;
+- a page of `site/mds/` the page neither shows nor leaves to Docs, as `onDocs` does `quickstart.md` and `install.md`;
+- a looprail of `docs/examples/` that does not load;
+- a command's section that does not match its node's flags and exit codes.
+
+The proposals, migrations and changelog keep pi as history, and the page shows it as goose: `git grep -n -w -E 'pi|pi-acp' -- site/` must find nothing.
 
 ## Deploying it
 
 `.github/workflows/pages.yml` deploys the site to GitHub Pages:
 
 - It runs when a release tagged `looprail-*` is published, which the release looprail does ([Releasing](development.md#releasing)). To deploy a release again, run it by hand with the tag, `looprail-<YYYY.M.D>`. It refuses any other tag.
-- It checks the tag out and builds `.#looprail-site` on the self-hosted NixOS runners. It fails when the output holds a symlink or lacks `index.html`, `docs/index.html`, `cheatsheet/index.html`, `guide/index.html`, `install.sh` or the schema.
+- It checks the tag out and builds `.#looprail-site` on the self-hosted NixOS runners. It fails when the output holds a symlink or lacks a page, `install.sh` or the schema.
 - The deploy job alone may write to Pages, in the `github-pages` environment, which must allow the tag pattern `looprail-*`. One deploy runs at a time, and one in progress is never cancelled.
 - The release looprail publishes with a person's `gh`, so the release event starts the workflow. A release a `GITHUB_TOKEN` published would start none.
 
@@ -72,7 +120,7 @@ git checkout looprail-2026.12.2
 nix build .#looprail-site
 ```
 
-## The page
+## The landing page
 
 One rail runs down the page, and the one-eyed robot rides it. In the hero it rides the `change` [looprail](../../site/mds/glossary.md#looprail), is rejected once at review, goes back to code along the dashed path, and ships. Below the hero it rides to each section's chip as the reader scrolls, and its eye follows the pointer.
 
@@ -98,27 +146,23 @@ One rail runs down the page, and the one-eyed robot rides it. In the hero it rid
 
 ## Render's look
 
-The page carries render's look rather than a copy that could drift:
+Every page shares the look of the pages `looprail render` writes, and tests hold it there rather than a copied file:
 
-- The page carries five files of render's look as they are: `theme.css` from `looprail/internal/front/render/assets`, and `theme-head.js` and `theme.js` compiled from `looprail/internal/front/ts/expert/theme/`, plus `escape.js` and `kit.js` compiled from `looprail/internal/front/ts/common/`, as `go generate` writes them to `render/assets/gen/`. A change to one is copied into the page.
-- The page's own styles reuse the state colours of `live.css` and the keyframes `drift`, `rl-pulse`, `live-pulse`, `rail-r` and `rail-flash` by name and value, and render's icons and favicon.
-- The theme button saves the choice as `looprail-theme`, as render's page does.
+- A custom property a page sets that render sets too has render's value. The keyframes it shares with render, which `reusedKeyframes` in `sitetest/look_test.go` names per page, are render's by name and value. Each icon it draws, and its favicon, are render's.
+- Home draws the step kinds with its own copy of render's kit, in `site/static/landing/landing.js`. `testdata/kit.js`, run by node, holds it to render's compiled `escape.js` and `kit.js`, which `go generate` writes under `looprail/internal/front/render/assets/gen/`.
+- Home's mock tags its Trail's records as the run page's Trail does.
 
 ## How it is checked
 
-The `nix-build` check in [Repository checks](checks.md) builds `looprail-site` and `looprail-release` when what they are built from changes.
+The `web` check runs the tests of `looprail/sitegen/...`, and the `nix-build` check builds `looprail-site` when what it is built from changes ([Repository checks](checks.md)). The tests in `looprail/sitegen/sitetest` build the four pages and test the built site:
 
-The tests in `looprail/sitegen/sitetest` build the four pages and test the built site:
-
-- Every page shares render's look: every custom property it sets that render sets too has render's value, the keyframes it shares with render are render's, each icon it draws is render's and its favicon is render's (`look_test.go`).
+- Every page shares render's look, as [Render's look](#renders-look) says (`look_test.go`).
 - Every page's header shows the built version's label under the wordmark, linking the release's page, and a GitHub link after the theme toggle.
 - A page asks another site for nothing but the latest release's address, which linkcheck holds to the built pages. What a page may link on another site, `mayLink` limits to this repository, its `CONTRIBUTING.md`, its releases page and the files and tags of its releases, on every page but the spec, whose guides link the agents' and tools' own docs.
 - Home holds each section (hero, start, watch, read, why, spec), each with its chip.
 - Home's markup is balanced, and its `change` looprail loads, its highlight tags stripped.
-- Home's mock tags its Trail's records as the run page's Trail does (`look_test.go`).
 - Home loads nothing from another site.
 - Home and the docs page link every file of the latest release and no other download. `install.sh` and the docs page's [Install](../../site/mds/install.md) download from the same address. Home's install command names the site's address, and the schema's `$id` is a plain `https` address at `/looprail-<major>.schema.json` (`release_test.go`).
-- Linkcheck still leaves Home's `guide/#<anchor>` links out, but `TestTheSpecPageHoldsItsSections` in `looprail/sitegen/sitetest/guide_test.go` holds that every one lands on an anchor of the built spec page.
 - The docs page opens on Quick start, then Install, then the recipes, each with its section and a link in the list, holds no tokeniser script, cheat sheet or version marker, loads nothing from another site, and highlights its TOML and shell blocks at build time.
 - With GitHub's answer stubbed, the label swaps to the answer's; on a failure or a 403 it keeps the built version, with nothing logged.
 - The header's height and the label's place and look hold in light and dark, wide and narrow, and a second page of the visit asks GitHub nothing.
@@ -133,7 +177,6 @@ The tests in `looprail/sitegen/sitetest` build the four pages and test the built
 - The spec page holds its sections (the format, its load rules, each interface's reference and the hand-written guides), holds none of the docs page's sections, names goose and not pi, loads nothing from another site, and its TOML blocks are coloured.
 - In `sitegen/guide/browser_test.go`, headless Chromium draws the spec page in light and dark, and fails on an error, a search that finds nothing, a missing entry of the contents, a background of the wrong theme or uncoloured code.
 - `TestEveryPageInTheBrowser` in `sitetest/browser_test.go` opens every page of the build in headless Chromium, served over HTTP, at 1280 and 375 px, light, dark and with reduced motion. A Content-Security-Policy on each served page blocks every request to another site, and `testdata/guard.js` answers the one request left, GitHub's latest release, and fails on anything the page throws, logs or fetches off it. `testdata/pages.js` checks the nav in header and footer, the brand, the GitHub link, the version label, the rails and the highlighting.
-- `look_test.go` runs Home's copy of render's kit against render's compiled `escape.js` and `kit.js` with node (`testdata/kit.js`).
 
 The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches `site/`, `looprail/sitegen/`, render's `assets/` folder, `docs/`, `assets/`, `flake.nix`, `nix/packages/**` or the workflow, on main, and by hand. It builds `.#looprail-site` and checks the pages the build writes:
 
