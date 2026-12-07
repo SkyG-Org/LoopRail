@@ -154,8 +154,8 @@ var modelConsumer = Consumer{
 	},
 }
 
-// manifest is every event and every field of one, as the pages of
-// docs/reference/protocol/ list them: step, step.tokens, step.tokens.in, ...
+// manifest is every event and every field of one, as the Stdio protocol
+// section of the site's /guide/ page lists them: step, step.tokens, step.tokens.in, ...
 func manifest(t *testing.T) []string {
 	t.Helper()
 	msgs, err := events.Protocol()
