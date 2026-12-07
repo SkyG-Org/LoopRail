@@ -203,12 +203,12 @@ A brief is hashed by its absolute path with its symlinks resolved, so a project 
 
 | Flag of `run` | What it does |
 | ------------- | ------------ |
-| `--continue` | Skips what the checkpoint marks finished, and picks up the state. A step that was still running runs again from where it stopped. An agent step starts a new session, and the logs a new session folder. |
+| `--continue` | Skips what the checkpoint marks finished, and picks up the state. A step that was still running runs again from where it stopped. An agent step starts a new session, and the logs a new session folder. With no checkpoint, it is exit 2 before any step, in every mode. |
 | `--force`, with `--continue` | Continues even when the looprail, a brief or the inputs differ, and prints what differed. |
 | `--redo <step>`, with `--continue` | Runs that step, and every step that needs it, again. The state is kept: a step that runs again does not undo what it changed. |
 | `--fresh` | Starts from the first step and the state's defaults, and moves the old record, `logs/` and the earlier sessions' events and replies included, into `previous/`. |
 
-- Without `--force`, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and `--std` sends the `proceed` event and waits for the `continue` reply. An [unattended](run-control.md#running-unattended) run asks nobody, and is exit 2 here too.
+- Without `--force`, a difference is exit 2, before any step, unless a person says to continue anyway: the TUI and the web page ask, and `--std` sends the `proceed` event and waits for the `continue` reply. An [unattended](run-control.md#running-unattended) run and `--detach` ask nobody, and are exit 2 here too.
 - When a file moved to another spec version, `--continue` names both: `the looprail changed from spec 0.1.0 to 0.2.0 since the checkpoint`.
 - A looprail step that failed runs again in the loop it failed in, in the folder of its latest retry. The looprail it runs continues from its own checkpoint, so what that looprail finished does not run again. With `--redo` on the step, that looprail starts afresh.
 - A run that continues from a checkpoint whose looprail, or a looprail it runs, declares an older spec major stops before any step with exit 2, and `--force` does not lift it: a run does not continue across a major, so start it over with `looprail run --fresh`.

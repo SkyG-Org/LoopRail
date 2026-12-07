@@ -263,7 +263,8 @@ func bySignal(ctx context.Context) bool {
 // runDetach is run --detach: it starts the runner, keeps the run, and once
 // the run has its folder prints the run's id and returns, while the run
 // goes on with nothing attached. A run that needs inputs it was not given,
-// or ends before it has a folder, is exit 2.
+// asks whether to continue from a checkpoint, or ends before it has a
+// folder, is exit 2.
 func runDetach(opts runOptions, stdin io.Reader, stdout, stderr io.Writer) int {
 	early := &heldBack{w: stderr}
 	p, err := startRunner(opts, stdin, early)
@@ -279,10 +280,11 @@ func runDetach(opts runOptions, stdin io.Reader, stdout, stderr io.Writer) int {
 		p.Remove()
 		return 2
 	}
-	dir := waitForFolder(p, stderr)
+	front := &detachFront{p: p, stderr: stderr}
+	dir := waitForFolder(p, front)
 	if dir == "" {
 		code := p.Wait()
-		early.release(true)
+		early.release(!front.explained)
 		p.Remove()
 		return max(code, 2)
 	}
@@ -296,15 +298,15 @@ func runDetach(opts runOptions, stdin io.Reader, stdout, stderr io.Writer) int {
 const folderEvery = 50 * time.Millisecond
 
 // waitForFolder follows the run p runs until it goes on in its run folder,
-// and returns that folder, or "" when the runner ended in none. A run that
-// asks for its inputs is told stdin ended, as nothing can give them.
-func waitForFolder(p *runner.Process, stderr io.Writer) string {
+// and returns that folder, or "" when the runner ended in none, with front
+// following it.
+func waitForFolder(p *runner.Process, front *detachFront) string {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	followed := make(chan struct{})
 	go func() {
 		defer close(followed)
-		attach.Attach(ctx, p.Dir, &detachFront{p: p, stderr: stderr})
+		attach.Attach(ctx, p.Dir, front)
 	}()
 	tick := time.NewTicker(folderEvery)
 	defer tick.Stop()
@@ -323,11 +325,15 @@ func waitForFolder(p *runner.Process, stderr io.Writer) string {
 }
 
 // detachFront is the front end of run --detach until the run has its
-// folder: it says what went wrong, and ends the inputs a run asks for.
+// folder: it says what went wrong, and ends the runner's input when the run
+// asks what nothing can answer, which ends the run.
 type detachFront struct {
 	p      *runner.Process
 	stderr io.Writer
 	asked  bool
+	// explained is set once the front said why the run ends, so the
+	// runner's own error, which only says no answer came, is not shown.
+	explained bool
 }
 
 func (f *detachFront) Mode() string { return "detach" }
@@ -342,9 +348,24 @@ func (f *detachFront) Event(_ []byte, line events.Line, _ error) {
 			drawOn(f.stderr).Error("the run needs inputs it was not given, and with --detach nothing can give them; pass them as the argument after the looprail")
 			f.p.CloseInput()
 		}
+	case *events.Checkpoint:
+		f.refuse(v.Dir + " has a checkpoint from an earlier run, and --detach can't ask whether to continue from it: add --fresh to start over, or --continue to pick up from the checkpoint")
+	case *events.Proceed:
+		f.refuse("the checkpoint in " + v.Dir + " no longer matches: " + v.Why + "; --detach can't ask whether to continue from it anyway: add --fresh to start over, or --force to continue anyway")
 	case *events.Error:
 		drawOn(f.stderr).Error(errorText(v))
 	}
+}
+
+// refuse says, once, why the run cannot go on with nothing attached, and
+// ends the runner's input, so the question waiting on it ends the run.
+func (f *detachFront) refuse(why string) {
+	if f.explained {
+		return
+	}
+	f.explained = true
+	drawOn(f.stderr).Error(why)
+	f.p.CloseInput()
 }
 
 func errorText(e *events.Error) string {

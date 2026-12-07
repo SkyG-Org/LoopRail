@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
+	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 	"math"
 )
 
@@ -270,6 +272,93 @@ func TestContinueRefusedWhenTheRunDiffers(t *testing.T) {
 
 	if got := readLog(t, filepath.Join(sp.work, "log")); got != "a\nb0\nb1\n" {
 		t.Errorf("log %q", got)
+	}
+}
+
+// TestDetachAtACheckpoint runs run --detach on a run folder with a
+// checkpoint: with neither --continue nor --fresh, or a --continue the
+// checkpoint no longer matches, it exits 2 at once, says why and leaves the
+// folder free, and --continue with no checkpoint exits 2 too.
+func TestDetachAtACheckpoint(t *testing.T) {
+	sp := stopMidway(t, checkpointLooprail)
+	t.Cleanup(func() {
+		waitfor.WaitFor(t, "the detached run to end", func() bool { return !rundir.Running(sp.dir) })
+	})
+	saved, err := os.ReadFile(filepath.Join(sp.dir, rundir.CheckpointFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	detach := func(inputs string, flags ...string) (int, string, string) {
+		t.Helper()
+		args := slices.Concat([]string{"run", "--detach", "--no-notify", "--dir", sp.dir}, flags, []string{sp.wf, inputs})
+		return runCLI(t, args...)
+	}
+	refused := func(code int, stderr string, want ...string) {
+		t.Helper()
+		if code != 2 || strings.Count(stderr, "looprail: ") != 1 {
+			t.Errorf("exit %d, want 2 with one message\nstderr: %s", code, stderr)
+		}
+		for _, w := range want {
+			if !strings.Contains(stderr, w) {
+				t.Errorf("stderr %q, want %q", stderr, w)
+			}
+		}
+		if rundir.Running(sp.dir) {
+			t.Error("a refused run left the run folder locked")
+		}
+	}
+	passed := func(code int, stdout, stderr string) {
+		t.Helper()
+		if code != 0 || strings.TrimSpace(stdout) != runRef(sp.dir) {
+			t.Fatalf("exit %d, stdout %q\nstderr: %s", code, stdout, stderr)
+		}
+		waitfor.WaitFor(t, "the detached run to pass", func() bool {
+			st, err := rundir.Read(sp.dir)
+			return !rundir.Running(sp.dir) && err == nil && st.Exit != nil && *st.Exit == 0
+		})
+	}
+
+	code, _, stderr := detach(sp.inputs)
+	refused(code, stderr, sp.dir+" has a checkpoint from an earlier run, and --detach can't ask whether to continue from it: add --fresh to start over, or --continue to pick up from the checkpoint")
+
+	other, _ := json.Marshal(map[string]any{"work": t.TempDir()})
+	code, _, stderr = detach(string(other), "--continue")
+	refused(code, stderr, "no longer matches: the inputs differ from the checkpoint's", "add --fresh to start over, or --force to continue anyway")
+
+	if got := readLog(t, filepath.Join(sp.work, "log")); got != "a\nb0\nb1\n" {
+		t.Fatalf("a refused run ran a step: log %q", got)
+	}
+
+	passed(detach(sp.inputs, "--continue"))
+	if got := readLog(t, filepath.Join(sp.work, "log")); got != "a\nb0\nb1\nb1\nb2-1\n" {
+		t.Errorf("continued: log %q", got)
+	}
+
+	code, _, stderr = detach(sp.inputs, "--continue")
+	refused(code, stderr, sp.dir+" has no checkpoint to continue from: drop --continue, or use --fresh to start over")
+
+	writeFile(t, filepath.Join(sp.dir, rundir.CheckpointFile), string(saved))
+	passed(detach(sp.inputs, "--fresh"))
+	if got := readLog(t, filepath.Join(sp.work, "log")); got != "a\nb0\nb1\nb1\nb2-1\na\nb0\nb1\nb2-1\n" {
+		t.Errorf("fresh: log %q", got)
+	}
+}
+
+func TestStdContinueWithNoCheckpoint(t *testing.T) {
+	wf := writeLooprail(t, checkpointLooprail)
+	work, dir := t.TempDir(), filepath.Join(t.TempDir(), "run")
+	b, _ := json.Marshal(map[string]any{"work": work})
+	s := start(t, nil, "run", "--std", "--continue", "--dir", dir, wf, string(b))
+	if code := s.exit(); code != 2 || !strings.Contains(s.stderr.String(), dir+" has no checkpoint to continue from") {
+		t.Fatalf("exit %d, want 2\nstderr: %s", code, s.stderr)
+	}
+	for _, ev := range s.seen {
+		if ev["event"] == "step" {
+			t.Errorf("a continue with no checkpoint ran a step: %v", ev)
+		}
+	}
+	if rundir.Running(dir) {
+		t.Error("the refused run left the run folder locked")
 	}
 }
 

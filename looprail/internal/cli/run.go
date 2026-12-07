@@ -158,7 +158,7 @@ func init() {
 			"--web, --web2, --tui, --std and --detach pick how to follow the run, at most one. With none, run asks which at a terminal, opens the terminal UI with CI set, and exits 2 at no terminal, as /dev/null.",
 			"Every mode runs the looprail in a background process. With --std, events go to stdout and replies come from stdin as JSON lines, and the looprail comes from stdin when no file is given.",
 			"A new run in --web, --web2 or the terminal UI first shows its inputs, models and limits, and starts once a person confirms them. --yes skips that; a continued run, --std and --detach never ask.",
-			"With --unattended, inputs it was not given and a checkpoint with neither --continue nor --fresh exit 2. It holds for this call only, and looprail runs status shows where the run stopped.",
+			"With --unattended or --detach, inputs it was not given and a checkpoint with neither --continue nor --fresh exit 2. --unattended holds for this call only, and runs status shows where it stopped.",
 			"A looprail, or one it runs, of an older spec major, or that loads only once updated, gets the offer to update it before any step. --migrate updates unasked; --std offers only with --offer-migrate.",
 		},
 		arguments: []argument{
@@ -214,7 +214,7 @@ func runFlags(fs *flag.FlagSet, opts *runOptions, stderr io.Writer) (parseSets f
 	fs.StringVar(&opts.addr, "addr", "", "with --web or --web2, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
 	fs.BoolVar(&opts.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
 	fs.BoolVar(&opts.yes, "yes", false, "with --web, --web2 or --tui, start without asking to confirm the inputs, models and limits first")
-	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id once the run has its folder and return; it goes on until it ends")
+	fs.BoolVar(&opts.detach, "detach", false, "start the run in the background, print its run id once the run has its folder and return; it goes on until it ends. Nothing can answer it, so a checkpoint --continue no longer matches is exit 2 without --force")
 	fs.BoolVar(&opts.unattended, "unattended", false, "nobody watches the run: a failure that would ask a person, a human step and an agent's ask_human question stop it, as it asks nobody; a step with failover = \"agent\" still goes to its agent")
 	fs.BoolVar(&opts.migrate, "migrate", false, "update a looprail of an older spec major, and the looprails it runs, without asking, and start the run unless a step is left by hand")
 	fs.BoolVar(&opts.offerMigrate, "offer-migrate", false, "with --std, offer to update a looprail of an older spec major as a migrate event, and wait for the migrate reply; on a file of the current spec it changes nothing, and a run an MCP server starts never asks, even with it")
@@ -225,7 +225,7 @@ func runFlags(fs *flag.FlagSet, opts *runOptions, stderr io.Writer) (parseSets f
 	fs.Var((*notifyCommand)(notifyFlags), "notify-command", "`command` the command to run with sh -c for each notification, with the event as one JSON object on stdin; wins over LOOPRAIL_NOTIFY_COMMAND and the config file's notify.command, and an empty one runs none")
 	fs.StringVar(&opts.dir, "dir", "", "`path` the run folder")
 	cont, fresh = new(bool), new(bool)
-	fs.BoolVar(cont, "continue", false, "continue from the run folder's checkpoint")
+	fs.BoolVar(cont, "continue", false, "continue from the run folder's checkpoint; with no checkpoint, exit 2 before any step")
 	fs.BoolVar(&opts.force, "force", false, "with --continue, go on even if the looprail, a brief or the inputs changed")
 	fs.Func("redo", "with --continue, run `step` and everything downstream of it again (repeatable)", func(s string) error {
 		opts.redo = append(opts.redo, s)
