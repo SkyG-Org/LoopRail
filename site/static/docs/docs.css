@@ -1,0 +1,1631 @@
+/* The docs page: the cookbook, a list of recipes beside one section each,
+   with the rail and its robot in the page's gutter. Its Quick start and
+   Install come from site/mds/. The palette, the header, the footer and the
+   code's tokens are site.css's. --k is a kind's text colour, --kf its fill. */
+.page-docs .wrap {
+    flex: 1;
+}
+.wrap h1,
+.wrap h2,
+.wrap h3,
+.wrap p {
+    margin: 0;
+}
+.k-shell {
+    --k: var(--k-shell);
+    --kf: var(--f-shell);
+}
+.k-shell-gate {
+    --k: var(--k-shell-gate);
+    --kf: var(--f-shell-gate);
+}
+.k-agent {
+    --k: var(--k-agent);
+    --kf: var(--f-agent);
+}
+.k-agent-gate {
+    --k: var(--k-agent-gate);
+    --kf: var(--f-agent-gate);
+}
+.k-decision-model {
+    --k: var(--k-decision-model);
+    --kf: var(--f-decision-model);
+}
+.k-human {
+    --k: var(--k-human);
+    --kf: var(--f-human);
+}
+.k-api {
+    --k: var(--k-api);
+    --kf: var(--f-api);
+}
+.k-mcp {
+    --k: var(--k-mcp);
+    --kf: var(--f-mcp);
+}
+.k-looprail {
+    --k: var(--k-looprail);
+    --kf: var(--f-looprail);
+}
+.k-inputs {
+    --k: var(--k-inputs);
+    --kf: var(--f-inputs);
+}
+/* The run states, from live.css. */
+:root {
+    --st-pending: light-dark(#8a7360, #a8927c);
+    --st-running: light-dark(#2f8a3e, #7fd68c);
+    --st-asking: light-dark(#b8680a, #f7b955);
+    --st-passed: light-dark(#5e6f52, #a9bf98);
+    --st-failed: light-dark(#d42a20, #ff7a66);
+    --st-skipped: light-dark(#9a8c7e, #8f8274);
+    --gut: 4.5rem;
+}
+.st-pending {
+    --st: var(--st-pending);
+}
+.st-running {
+    --st: var(--st-running);
+}
+.st-asking {
+    --st: var(--st-asking);
+}
+.st-passed {
+    --st: var(--st-passed);
+}
+.st-failed {
+    --st: var(--st-failed);
+}
+.st-skipped {
+    --st: var(--st-skipped);
+}
+.sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+.btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+    transform: none;
+    color: var(--fg);
+    background: var(--card);
+    border-color: var(--line);
+    filter: none;
+}
+.btn[hidden] {
+    display: none;
+}
+.card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 1rem;
+    min-width: 0;
+}
+table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.9rem;
+}
+th,
+td {
+    text-align: left;
+    padding: 0.35rem 0.6rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+}
+th {
+    font: 650 0.72rem/1.4 var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.tw {
+    overflow-x: auto;
+}
+/* Sections: full-bleed, alternating --bg and --panel; the rail rides in the left gutter of .in. */
+.page {
+    position: relative;
+    overflow: clip;
+}
+.rail {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    z-index: 2;
+    overflow: visible;
+}
+.sec {
+    position: relative;
+    z-index: 1;
+    scroll-margin-top: 3.6rem;
+}
+.sec.alt {
+    background: var(--panel);
+}
+.in {
+    max-width: 62rem;
+    margin: 0 auto;
+    padding: 2.2rem 1.25rem 2.2rem var(--gut);
+}
+.in > h2 {
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--k-agent);
+    line-height: 1.2;
+}
+.sec.alt .in > h2 {
+    color: color-mix(in srgb, var(--k-agent) 86%, var(--fg));
+}
+.in > h2 small {
+    display: block;
+    font: 650 0.74rem/1.4 var(--sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--k-looprail);
+    margin-bottom: 0.2rem;
+}
+.in > p.lead {
+    color: var(--muted);
+    max-width: 46rem;
+    margin: 0.45rem 0 1rem;
+}
+.in > p.lead b {
+    color: var(--fg);
+}
+/* Tracks as shapes.css draws them: solid --edge; hot dashed and drifting in --accent; on_fail dashed in --fail. */
+.e {
+    fill: none;
+    stroke: var(--edge);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+}
+.e.gone {
+    stroke: var(--st-passed);
+}
+.e.hot {
+    stroke: var(--accent);
+    stroke-width: 3.6;
+    stroke-dasharray: 11 7;
+    animation: drift 0.7s linear infinite;
+}
+.e.hot.fail {
+    stroke: var(--fail);
+    stroke-dasharray: 5 4;
+    animation: drift 1.8s linear infinite;
+}
+.e.hot.off {
+    visibility: hidden;
+    animation-play-state: paused;
+}
+.e.fail {
+    stroke: var(--fail);
+    stroke-dasharray: 5 4;
+    animation: drift 1.8s linear infinite;
+}
+@keyframes drift {
+    to {
+        stroke-dashoffset: -18;
+    }
+}
+.arrow {
+    fill: var(--edge);
+}
+.arrow.fail {
+    fill: var(--fail);
+}
+.arrow.hot {
+    fill: var(--accent);
+}
+.mini {
+    flex: none;
+    display: block;
+}
+.mini .ic {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.mini.k-looprail .ic {
+    stroke: var(--k);
+}
+.stop .ring {
+    fill: none;
+    stroke: var(--st);
+    stroke-width: 3;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+}
+.stop.st-running .ring {
+    opacity: 1;
+    animation: ride-ring 1.6s ease-in-out infinite;
+}
+.stop .dot {
+    fill: var(--bg);
+    stroke: var(--edge);
+    stroke-width: 2.4;
+}
+.stop use {
+    display: none;
+}
+.stop.st-running .i-run,
+.stop.st-passed .i-ok {
+    display: inline;
+}
+.stop.st-running .dot,
+.stop.st-passed .dot {
+    display: none;
+}
+@keyframes ride-ring {
+    50% {
+        transform: scale(1.22);
+        opacity: 0.35;
+    }
+}
+.bot .wheel {
+    fill: var(--wheel);
+}
+.bot .axle {
+    stroke: var(--wheel);
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+/* The run's state, from live.css. */
+.runstate {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.05rem 0.6rem;
+    font-size: 0.76rem;
+    font-weight: 650;
+    border-radius: 3px;
+    white-space: nowrap;
+    color: color-mix(
+        in srgb,
+        var(--st, var(--muted)) 55%,
+        var(--fg)
+    );
+    background: color-mix(
+        in srgb,
+        var(--st, var(--muted)) 14%,
+        transparent
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--st, var(--muted)) 40%, transparent);
+}
+.runstate::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--st, var(--muted));
+}
+.runstate.st-running::before,
+.runstate.st-asking::before {
+    animation: live-pulse 1.6s ease-in-out infinite;
+}
+@keyframes live-pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+@keyframes rail-r {
+    from {
+        opacity: 0;
+        transform: translateX(28px);
+    }
+}
+@keyframes rl-pulse {
+    50% {
+        box-shadow:
+            0 0 0 2px var(--bg),
+            0 0 0 7px color-mix(in srgb, var(--st) 40%, transparent);
+    }
+}
+@keyframes rail-flash {
+    0%,
+    55% {
+        background: color-mix(
+            in srgb,
+            var(--accent) 24%,
+            transparent
+        );
+    }
+    100% {
+        background: transparent;
+    }
+}
+.flash {
+    animation: rail-flash 1.2s ease-out;
+}
+/* A state icon, render's own, and a step as the Line's rows draw it. */
+.sti {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+    display: inline-block;
+    vertical-align: -0.28em;
+}
+.rl-st {
+    display: inline-flex;
+    padding: 1px 7px;
+    border-radius: 3px;
+    font: 650 0.7rem/1.35 var(--sans);
+    white-space: nowrap;
+    color: color-mix(
+        in srgb,
+        var(--st, var(--muted)) 55%,
+        var(--fg)
+    );
+    background: color-mix(
+        in srgb,
+        var(--st, var(--muted)) 14%,
+        var(--bg)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--st, var(--muted)) 45%, var(--bg));
+}
+.steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.step {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.1rem 0.55rem;
+    width: 10.5rem;
+    padding: 0.5rem 0.6rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    --st: var(--st-pending);
+}
+.step .mini {
+    grid-row: span 2;
+    border-radius: 9px;
+    box-shadow:
+        0 0 0 2px var(--card),
+        0 0 0 4px var(--st);
+}
+.step .nm {
+    font: 700 0.88rem/1.3 var(--mono);
+}
+.step .sw {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    height: 1.4rem;
+    font: 650 0.74rem/1 var(--sans);
+    color: color-mix(in srgb, var(--st) 55%, var(--fg));
+    white-space: nowrap;
+}
+.step .sti {
+    width: 1.1rem;
+    height: 1.1rem;
+    vertical-align: 0;
+}
+.step.st-pending .mini {
+    opacity: 0.6;
+}
+.step.is-active {
+    background: color-mix(in srgb, var(--st) 9%, var(--card));
+    border-color: color-mix(in srgb, var(--st) 55%, var(--line));
+}
+.step.is-active .mini {
+    animation: rl-pulse 1.6s ease-in-out infinite;
+}
+.step.is-new .sw {
+    animation: rail-r 0.25s ease-out;
+}
+/* A snippet and its copy button; the button keeps one width, so "Copied" moves nothing. */
+.snip {
+    position: relative;
+    margin: 0.6rem 0;
+}
+.snip pre {
+    padding-right: 5.2rem;
+    min-height: 2.5rem;
+}
+.snip.over pre {
+    padding-top: 2.1rem;
+}
+.copy {
+    position: absolute;
+    top: 0.3rem;
+    right: 0.3rem;
+    width: 4.6rem;
+    justify-content: center;
+    padding: 0.12rem 0;
+    font-size: 0.76rem;
+}
+.copy.copied {
+    color: color-mix(in srgb, var(--st-running) 60%, var(--fg));
+    border-color: var(--st-running);
+}
+.copy.uncopied {
+    color: var(--fail);
+    border-color: var(--fail);
+}
+/* A step-through player: its caption keeps its height as the text changes. */
+.player {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 0.8rem;
+    margin: 0.8rem 0;
+}
+.pl-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+.pl-bar .btn {
+    padding: 0.25rem 0.7rem;
+    font-size: 0.82rem;
+    justify-content: center;
+}
+.pl-bar [data-act="play"] {
+    width: 4.6rem;
+}
+.pl-count {
+    margin-left: auto;
+    font: 650 0.78rem/1 var(--mono);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.pl-dots {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+.pl-dots i {
+    width: 14px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+}
+.pl-dots i.on {
+    background: var(--st-passed);
+}
+.pl-dots i.now {
+    background: var(--accent);
+}
+.pl-cap {
+    min-height: 4.7em;
+    font-size: 0.92rem;
+}
+.pl-cap b {
+    color: var(--k-agent);
+}
+.pl-cap .nx {
+    display: block;
+    color: var(--muted);
+    font-size: 0.86rem;
+    margin-top: 0.15rem;
+}
+.pl-cap .nx::before {
+    content: "Next: ";
+    font-weight: 650;
+    color: var(--k-looprail);
+}
+.pl-cap .nx:empty {
+    display: none;
+}
+/* A terminal that types the command, then prints what it answers. */
+.term {
+    height: 13.5rem;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--line);
+}
+.term .pr {
+    color: var(--k-api);
+    font-weight: 700;
+}
+.term .cm {
+    color: var(--fg);
+    font-weight: 700;
+}
+.term .out {
+    color: var(--muted);
+}
+.term .ok {
+    color: color-mix(in srgb, var(--st-running) 60%, var(--fg));
+}
+.term .bad {
+    color: color-mix(in srgb, var(--fail) 78%, var(--fg));
+}
+.term .cur {
+    display: inline-block;
+    width: 0.55em;
+    height: 1.05em;
+    vertical-align: -0.18em;
+    background: var(--accent);
+    animation: live-pulse 1.6s ease-in-out infinite;
+}
+details.know {
+    margin-top: 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--card);
+}
+details.know > summary {
+    cursor: pointer;
+    padding: 0.4rem 0.7rem;
+    font: 650 0.74rem/1.6 var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+details.know > summary:hover {
+    color: var(--accent);
+}
+details.know > ul {
+    margin: 0;
+    padding: 0.1rem 0.9rem 0.6rem 1.9rem;
+    font-size: 0.92rem;
+}
+details.know li {
+    margin: 0.2rem 0;
+}
+details.know[open] > ul {
+    animation: rail-r 0.25s ease-out;
+}
+@media (max-width: 700px) {
+    :root {
+        --gut: 3.1rem;
+    }
+    .wrap .btn {
+        font-size: 0.8rem;
+        padding: 0.35rem 0.6rem;
+    }
+    .in {
+        padding-right: 0.8rem;
+    }
+    .in > h2 {
+        font-size: 1.25rem;
+    }
+    .wrap pre {
+        font-size: 11.5px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .e.hot,
+    .e.fail,
+    .stop .ring,
+    .runstate::before,
+    .step.is-active .mini,
+    .step.is-new .sw,
+    .flash,
+    .term .cur,
+    details.know[open] > ul {
+        animation: none !important;
+    }
+    .wrap .btn,
+    .wrap .btn:hover {
+        transition: none;
+        transform: none;
+    }
+    html {
+        scroll-behavior: auto;
+    }
+}
+@media print {
+    .rail,
+    .copy,
+    .noprint {
+        display: none !important;
+    }
+    body {
+        background: #fff;
+    }
+}
+.e.gone {
+    stroke: var(--st-passed);
+}
+.in > h2 + .tw {
+    margin-top: 0.8rem;
+}
+/* The cookbook: a list of recipes beside the page, and the rail in the page's gutter. */
+.wrap {
+    display: grid;
+    grid-template-columns: 17rem minmax(0, 1fr);
+}
+.side {
+    position: sticky;
+    top: 3.6rem;
+    align-self: start;
+    max-height: calc(100vh - 3.6rem);
+    overflow-y: auto;
+    padding: 1.2rem 1rem 2rem;
+    border-right: 1px solid var(--line);
+}
+.side h1 {
+    font-size: 1.3rem;
+    font-weight: 800;
+    color: var(--k-agent);
+}
+.side > p {
+    color: var(--muted);
+    font-size: 0.86rem;
+    margin-bottom: 0.7rem;
+}
+.side input {
+    width: 100%;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--edge);
+    border-radius: 3px;
+    background: var(--card);
+    color: var(--fg);
+    font: 0.9rem var(--sans);
+}
+.side .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin: 0.5rem 0 0.2rem;
+}
+.side .chips .btn {
+    padding: 0.15rem 0.6rem;
+    font-size: 0.78rem;
+}
+.side .shown {
+    min-height: 1.4em;
+    font-size: 0.78rem;
+    margin: 0;
+}
+.side nav a {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.28rem 0.5rem;
+    border-radius: 3px;
+    border-left: 3px solid transparent;
+    color: var(--fg);
+    text-decoration: none;
+    font-size: 0.9rem;
+}
+.side nav a:hover {
+    background: var(--hover);
+}
+.side nav a[aria-current] {
+    border-left-color: var(--accent);
+    background: var(--hover);
+    font-weight: 650;
+}
+.side nav a[hidden],
+.side nav .grp[hidden] {
+    display: none;
+}
+.side nav .grp {
+    font: 650 0.72rem/1.4 var(--sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--k-looprail);
+    margin: 0.9rem 0.5rem 0.2rem;
+}
+.side #openall {
+    margin-top: 1rem;
+    font-size: 0.8rem;
+    width: 100%;
+    justify-content: center;
+}
+.sec[hidden] {
+    display: none;
+}
+.in > .lead {
+    font-size: 1.02rem;
+}
+.in > .lead b {
+    color: var(--k-agent);
+}
+.lbl {
+    font: 650 0.74rem/1.6 var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 0.9rem;
+}
+.cnt {
+    display: inline-block;
+    min-width: 1.4em;
+    text-align: center;
+    border-radius: 3px;
+    background: var(--code);
+    color: var(--fg);
+    letter-spacing: 0;
+}
+.more {
+    font-size: 0.84rem;
+    color: var(--muted);
+    margin-top: 0.8rem;
+}
+.more .ref {
+    border-bottom: 1px dotted var(--edge);
+}
+.draft {
+    font: 650 0.7rem/1.6 var(--sans);
+    letter-spacing: 0.04em;
+    text-transform: none;
+    background: var(--code);
+    color: var(--fg);
+    padding: 0.1rem 0.5rem;
+    border-radius: 3px;
+    margin-left: 0.5rem;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.none {
+    padding: 2rem var(--gut);
+    color: var(--muted);
+}
+.stopgrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 0.8rem;
+    align-items: start;
+}
+.stopgrid .steps {
+    flex-direction: column;
+    margin: 0.5rem 0;
+}
+.stopgrid .step {
+    width: 100%;
+}
+.figcap {
+    font-size: 0.84rem;
+    color: var(--muted);
+    min-height: 1.6em;
+}
+.fine {
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+#stop-state {
+    width: 6.2rem;
+    justify-content: center;
+}
+.linefig {
+    margin: 0.8rem 0 0;
+}
+.linefig figcaption {
+    font-size: 0.84rem;
+    color: var(--muted);
+    margin-top: 0.45rem;
+}
+.linefig .steps {
+    gap: 0.4rem;
+}
+.linefig .step {
+    width: 9.4rem;
+}
+.linefig .step .sw {
+    color: var(--muted);
+    font-weight: 500;
+}
+.linefig .step .mini {
+    box-shadow: none;
+    opacity: 1;
+}
+@media (max-width: 860px) {
+    .wrap {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .side {
+        position: static;
+        max-height: none;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+    }
+    .stopgrid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+figcaption {
+    font-size: 0.84rem;
+    color: var(--muted);
+    margin-top: 0.5rem;
+}
+.cmds {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr));
+    gap: 0.6rem;
+    margin: 0.7rem 0;
+}
+.cmds.wide {
+    grid-template-columns: minmax(0, 1fr);
+}
+.cmds .snip {
+    margin: 0;
+}
+.cmds pre {
+    height: 100%;
+}
+.figbox {
+    overflow-x: auto;
+}
+.figbox > svg {
+    display: block;
+    width: 100%;
+    min-width: 660px;
+    height: auto;
+    font: 13px var(--sans);
+}
+svg .t {
+    font: 700 14px var(--sans);
+    fill: var(--fg);
+}
+svg .m {
+    font: 12px var(--sans);
+    fill: var(--muted);
+}
+svg .c {
+    font: 600 12px var(--mono);
+    fill: var(--accent);
+}
+svg .q {
+    font: 13px var(--sans);
+    fill: var(--fg);
+}
+/* A run's life */
+.sbox {
+    --st: var(--st-pending);
+}
+.sbox .b {
+    fill: var(--card);
+    stroke: var(--st);
+    stroke-width: 2;
+}
+.sbox.on .b {
+    fill: color-mix(in srgb, var(--st) 14%, var(--card));
+    stroke-width: 3;
+}
+.sbox .ring {
+    fill: none;
+    stroke: var(--st);
+    stroke-width: 3;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+}
+.sbox.on .ring {
+    opacity: 1;
+    animation: live-pulse 1.6s ease-in-out infinite;
+}
+#life-fig .e {
+    stroke-width: 2;
+}
+#life-fig .e.hot {
+    stroke-width: 3.6;
+}
+.lifebot {
+    transition: none;
+}
+/* Who is watching */
+.ways {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+    gap: 0.6rem;
+}
+.way {
+    display: grid;
+    justify-items: start;
+    gap: 0.15rem;
+    text-align: left;
+    font: inherit;
+    color: var(--fg);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 0.7rem;
+    cursor: pointer;
+    transition:
+        border-color 0.12s,
+        background 0.12s;
+}
+.way:hover {
+    border-color: var(--accent);
+    background: var(--hover);
+}
+.way:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.way[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--hover);
+    box-shadow: inset 0 3px 0 var(--accent);
+}
+.way b {
+    font-size: 0.98rem;
+}
+.way span:last-child {
+    font-size: 0.84rem;
+    color: var(--muted);
+}
+.way .pic {
+    height: 30px;
+}
+.who {
+    margin-top: 0.6rem;
+    display: grid;
+    gap: 0.5rem;
+}
+.who .snip {
+    margin: 0;
+}
+.check {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+.check input {
+    width: 1.05rem;
+    height: 1.05rem;
+    accent-color: var(--accent);
+}
+.whoans {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    font-size: 0.92rem;
+}
+.whoans .sti {
+    margin-top: 0.1rem;
+}
+/* The lanes */
+.parbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.6rem;
+}
+.parbar label {
+    font-size: 0.9rem;
+}
+.parbar input {
+    accent-color: var(--accent);
+    width: 9rem;
+    margin-right: auto;
+}
+.parbar .btn {
+    padding: 0.25rem 0.7rem;
+    font-size: 0.82rem;
+    justify-content: center;
+}
+#par-play {
+    width: 4.6rem;
+}
+.queue {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.2rem;
+    font-size: 0.84rem;
+    color: var(--muted);
+}
+.qitems {
+    display: flex;
+    gap: 0.3rem;
+}
+.qitems .mini {
+    border-radius: 6px;
+}
+.qlabel {
+    width: 9.5rem;
+    flex: none;
+}
+.lanes {
+    display: grid;
+    gap: 0.3rem;
+    min-width: 640px;
+}
+.lane {
+    display: grid;
+    grid-template-columns: 5.2rem repeat(6, minmax(0, 1fr));
+    gap: 0.3rem;
+    align-items: center;
+    height: 2.5rem;
+}
+.lane > span:first-child {
+    font: 650 0.76rem/1.2 var(--sans);
+    color: var(--muted);
+}
+.lane.shut {
+    opacity: 1;
+}
+.lane.shut .cell {
+    border-style: dotted;
+    background: repeating-linear-gradient(
+        135deg,
+        transparent 0 6px,
+        var(--line) 6px 7px
+    );
+}
+.lane.shut > span:first-child {
+    text-decoration: line-through;
+}
+.cell {
+    height: 100%;
+    border: 1px dashed var(--line);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0 0.4rem;
+    font: 650 0.78rem/1 var(--mono);
+    white-space: nowrap;
+    overflow: hidden;
+    --st: var(--st-pending);
+}
+.cell.run {
+    border: 1px solid var(--st-running);
+    background: color-mix(
+        in srgb,
+        var(--st-running) 12%,
+        var(--card)
+    );
+    --st: var(--st-running);
+    animation: rail-r 0.25s ease-out;
+}
+.cell.run .mini {
+    border-radius: 6px;
+    animation: rl-pulse 1.6s ease-in-out infinite;
+}
+.cell.done {
+    border: 1px solid
+        color-mix(in srgb, var(--st-passed) 55%, var(--line));
+    background: var(--card);
+}
+.cell .sti {
+    width: 1rem;
+    height: 1rem;
+    margin-left: auto;
+}
+.ticks {
+    color: var(--muted);
+    font: 650 0.72rem/1 var(--sans);
+}
+.ticks span {
+    text-align: center;
+}
+.lane.ticks {
+    height: 1.2rem;
+}
+/* Why slow */
+.tl {
+    display: flex;
+    gap: 3px;
+    height: 2.9rem;
+    margin: 0.4rem 0;
+}
+.seg {
+    min-width: 0;
+    font: 650 0.8rem/1.1 var(--sans);
+    color: var(--fg);
+    background: color-mix(in srgb, var(--c) 24%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--c) 60%, var(--card));
+    border-top: 5px solid var(--c);
+    border-radius: 3px;
+    cursor: pointer;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding: 0 0.3rem;
+    transition: background 0.12s;
+}
+.seg:hover,
+.seg[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--c) 42%, var(--card));
+}
+.seg:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.tl.has .seg:not(.hi) {
+    border-top-color: transparent;
+    background: var(--card);
+}
+.c-slot {
+    --c: var(--st-pending);
+}
+.c-run {
+    --c: var(--st-running);
+}
+.c-retry {
+    --c: var(--k-decision-model);
+}
+.c-wait {
+    --c: var(--st-asking);
+}
+.lg {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.7rem;
+}
+.lg > div {
+    font-size: 0.9rem;
+    padding: 0.5rem 0.7rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--c);
+    border-radius: 3px;
+    transition:
+        border-color 0.15s,
+        background 0.15s;
+}
+.lg > div.hi {
+    border-color: var(--accent);
+    border-left-color: var(--c);
+    background: var(--hover);
+}
+.lg > div.hi.flash {
+    animation: rail-flash 1.2s ease-out;
+}
+.lg i {
+    display: none;
+}
+.lg span {
+    color: var(--muted);
+}
+.lg .sti {
+    margin-right: 0.3rem;
+}
+@media (max-width: 700px) {
+    #who-cmd {
+        white-space: pre-wrap;
+        min-height: 5.2em;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sbox.on .ring,
+    .cell.run,
+    .cell.run .mini,
+    .lg > div.hi.flash {
+        animation: none !important;
+    }
+    .way,
+    .seg,
+    .lg > div {
+        transition: none;
+    }
+}
+.part {
+    color: var(--muted);
+    font-size: 0.86em;
+}
+/* Two harnesses side by side, each with its facts, its snippet and its check. */
+.duo {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, 24rem), 1fr)
+    );
+    gap: 0.8rem;
+    margin-top: 0.4rem;
+}
+.hx h3 {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--fg);
+}
+.hx h3 small {
+    font: 500 0.84rem/1.4 var(--sans);
+    color: var(--muted);
+    margin-left: 0.35rem;
+}
+.facts {
+    margin: 0.5rem 0 0.2rem;
+    display: grid;
+    grid-template-columns: 6.2rem minmax(0, 1fr);
+    gap: 0.3rem 0.7rem;
+    font-size: 0.9rem;
+}
+.facts dt {
+    font: 650 0.72rem/2 var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.facts dd {
+    margin: 0;
+    min-width: 0;
+}
+/* A picked cause sits on the hover tint, where the muted colour is too faint. */
+.lg > div.hi span {
+    color: var(--fg);
+}
+/* The Quick start and Install, rendered from site/mds/: prose, lists,
+   tables and code, in the recipes' measure. */
+.md .in > p,
+.md .in > ul,
+.md .in > ol,
+.md .in > .tablewrap,
+.md .in > figure.code,
+.md .in > pre {
+    max-width: 46rem;
+    margin: 0.6rem 0 0;
+}
+.md .in > ul,
+.md .in > ol {
+    padding-left: 1.3rem;
+}
+.md .in li {
+    margin: 0.2rem 0;
+}
+.md .in > h3 {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--fg);
+    margin: 1.4rem 0 0;
+    scroll-margin-top: 3.6rem;
+}
+.md .in > h4 {
+    font: 650 0.74rem/1.6 var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--k-looprail);
+    margin: 1rem 0 0;
+    scroll-margin-top: 3.6rem;
+}
+.md .in > h2 + p {
+    color: var(--muted);
+    font-size: 1.02rem;
+    margin-top: 0.45rem;
+}
+.md .tablewrap {
+    overflow-x: auto;
+}
+.md figure.code {
+    margin-left: 0;
+    margin-right: 0;
+}
+.contrib {
+    padding: 1.6rem 1.25rem 0 var(--gut);
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+/* A phone or a tablet: a bar under the header holds the menu button, which
+   opens the list of recipes as a drawer, what is tapped is 44px tall, and
+   nothing is cut at the page's edge. Without script the list stays in the
+   page. */
+.bar,
+.shut,
+.scrim,
+.sitenav,
+td code wbr {
+    display: none;
+}
+@media (max-width: 860px) {
+    html {
+        scroll-padding-top: 0;
+    }
+    .sec,
+    .sec [id] {
+        scroll-margin-top: 56px;
+    }
+    .md .in > h3,
+    .md .in > h4 {
+        scroll-margin-top: 56px;
+    }
+    .side {
+        padding: 0.9rem 1rem 1rem;
+    }
+    .side h1 + p {
+        display: none;
+    }
+    .side h1 {
+        margin-bottom: 0.5rem;
+    }
+    .sitenav {
+        display: block;
+        margin-top: 1rem;
+        border-top: 1px solid var(--line);
+    }
+    .side .chips .btn,
+    .side #openall,
+    .side nav a,
+    .pl-bar .btn,
+    .parbar .btn {
+        min-height: 44px;
+    }
+    .side .chips .btn {
+        padding-left: 0.8rem;
+        padding-right: 0.8rem;
+        font-size: 0.84rem;
+    }
+    .side input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+    .parbar input {
+        height: 44px;
+    }
+    details.know > summary {
+        padding-top: 0.85rem;
+        padding-bottom: 0.85rem;
+    }
+    td code,
+    th code {
+        overflow-wrap: break-word;
+    }
+    .check code {
+        white-space: nowrap;
+    }
+    .queue {
+        flex-wrap: wrap;
+    }
+    .qlabel {
+        width: auto;
+    }
+    .figbox > svg {
+        min-width: 860px;
+    }
+}
+@media screen and (max-width: 860px) {
+    /* The header scrolls away, and the bar with the menu button stays at the
+       top: one row, 56px, always in reach. */
+    .page-docs .top {
+        position: static;
+    }
+    .js .bar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        height: 56px;
+        padding: 0 0.6rem;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+    }
+    .menu,
+    .shut {
+        justify-content: center;
+        min-height: 44px;
+    }
+    .menu:hover,
+    .shut:hover {
+        transform: none;
+    }
+    .js .shut {
+        display: inline-flex;
+        float: right;
+        width: 44px;
+        padding: 0;
+    }
+    .menu svg,
+    .shut svg {
+        width: 1.3rem;
+        height: 1.3rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+    }
+    /* The drawer: the list of recipes, its filter and the site's pages, off
+       the page until the menu button opens it. */
+    .js .side {
+        position: fixed;
+        z-index: 7;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        align-self: stretch;
+        width: min(21rem, 88vw);
+        max-height: none;
+        padding: 0.8rem 0.8rem 1.5rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--bg);
+        border-bottom: 0;
+        border-right: 1px solid var(--line);
+        visibility: hidden;
+        transform: translateX(-102%);
+        transition:
+            transform 0.18s ease,
+            visibility 0s 0.18s;
+    }
+    .js.nav-open .side {
+        visibility: visible;
+        transform: none;
+        transition: transform 0.18s ease;
+        box-shadow: 0 0 2rem rgba(0, 0, 0, 0.35);
+    }
+    .js .side:focus {
+        outline: none;
+    }
+    .js .scrim {
+        display: block;
+        position: fixed;
+        z-index: 6;
+        inset: 0;
+        background: rgba(20, 12, 8, 0.5);
+        opacity: 0;
+        visibility: hidden;
+        touch-action: none;
+        transition:
+            opacity 0.18s ease,
+            visibility 0s 0.18s;
+    }
+    .js.nav-open .scrim {
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 0.18s ease;
+    }
+    .js.nav-open body {
+        overflow: hidden;
+    }
+    /* A snippet's copy button is small and sits on the end of the first two lines. Only a snippet whose first lines reach it gets a row for it. */
+    .snip pre {
+        padding-right: 0.75rem;
+    }
+    .snip.over pre {
+        padding-top: 0.6rem;
+    }
+    .snip.clash pre {
+        padding-top: 2rem;
+    }
+    .copy {
+        width: 3.6rem;
+        padding: 0.1rem 0;
+        font-size: 0.72rem;
+    }
+    .copy::after {
+        content: "";
+        position: absolute;
+        inset: -11px -6px;
+    }
+    .check {
+        display: block;
+        position: relative;
+        min-height: 44px;
+        padding: 0.65rem 0 0.65rem 1.7rem;
+    }
+    .check input {
+        position: absolute;
+        left: 0;
+        top: 0.85rem;
+        margin: 0;
+    }
+    .wrap code {
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+    }
+    td code wbr {
+        display: inline;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .js .side,
+    .js .scrim {
+        transition: none !important;
+    }
+}
+@media screen and (max-width: 700px) {
+    .side {
+        padding-left: 0.8rem;
+        padding-right: 0.8rem;
+    }
+    .wrap pre {
+        font-size: 12px;
+    }
+    td,
+    th {
+        padding-left: 0.4rem;
+        padding-right: 0.4rem;
+    }
+    .in {
+        padding-top: 1.5rem;
+        padding-bottom: 1.5rem;
+    }
+    /* The stretches of the timeline keep their share of the time, but none is narrower than its name. */
+    .tl {
+        overflow-x: auto;
+    }
+    .seg {
+        min-width: max-content;
+        padding: 0 0.28rem;
+        font-size: 0.74rem;
+    }
+    .seg:focus-visible {
+        outline-offset: -2px;
+    }
+    /* A harness card's label runs in at the start of its text and takes no line of its own. */
+    .facts {
+        display: flow-root;
+    }
+    .facts dt {
+        float: left;
+        clear: left;
+        margin-right: 0.5rem;
+        line-height: 1.82;
+    }
+    .facts dd {
+        margin-bottom: 0.3rem;
+    }
+}
+@media screen and (max-width: 560px) {
+    /* A table marked stack is a list of small cards: the first cell is the title, and each other cell starts with its column's name. */
+    table.lab,
+    table.lab tbody,
+    table.lab tr,
+    table.lab td {
+        display: block;
+    }
+    table.lab tr.hd {
+        display: none;
+    }
+    table.lab tr {
+        padding: 0.45rem 0;
+        border-bottom: 1px solid var(--line);
+    }
+    table.lab td {
+        padding: 0.1rem 0.2rem;
+        border: 0;
+        white-space: normal;
+    }
+    table.lab td:first-child {
+        font-weight: 700;
+    }
+    table.lab td:not(:first-child)::before {
+        content: attr(data-th);
+        margin-right: 0.5rem;
+        font: 650 0.68rem/1.4 var(--sans);
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--muted);
+    }
+    table.lab td code {
+        overflow-wrap: anywhere;
+    }
+}
+@media screen and (max-width: 480px) {
+    /* Less is spent on gutters and padding: the robot rides on the rail, not beside it. */
+    :root {
+        --gut: 2.2rem;
+    }
+    .in {
+        padding-right: 0.65rem;
+    }
+    .card {
+        padding: 0.7rem;
+    }
+    .player {
+        padding: 0.6rem;
+    }
+    .hx h3 small {
+        display: block;
+        margin-left: 0;
+    }
+    .ways {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.45rem;
+    }
+    .way {
+        padding: 0.55rem;
+    }
+    .lg {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

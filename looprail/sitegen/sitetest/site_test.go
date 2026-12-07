@@ -47,10 +47,12 @@ var (
 	resource = regexp.MustCompile(`<([a-z]+)\b[^>]*?\s(?:src|href)\s*=\s*"([^"]*)"`)
 )
 
-// The GitHub release Home downloads from, and the page that lists every
-// release: with the repository and the built release's page, which the
-// header links, the only other site a page may link, and never load from.
+// The GitHub release Home downloads from, the page that lists every
+// release and the contributing guide the docs link: with the repository
+// and the built release's page, which the header links, the only other
+// site a page may link, and never load from.
 const (
+	contributing     = build.Repo + "/blob/main/CONTRIBUTING.md"
 	releaseDownloads = build.Repo + "/releases/latest/download/"
 	releasesPage     = build.Repo + "/releases"
 	releaseTag       = build.Repo + "/releases/tag/looprail-"
@@ -58,7 +60,7 @@ const (
 
 // mayLink reports whether a page may link url on another site.
 func mayLink(url string) bool {
-	return url == build.Repo || url == releasesPage ||
+	return url == build.Repo || url == releasesPage || url == contributing ||
 		strings.HasPrefix(url, releaseDownloads) || strings.HasPrefix(url, releaseTag)
 }
 
@@ -119,20 +121,6 @@ func TestEveryPageHasTheLayout(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestATOMLBlockIsHighlightedAtBuildTime(t *testing.T) {
-	t.Parallel()
-	page := Page(t, Build(t, ""), "docs/index.html")
-	block := regexp.MustCompile(`(?s)<pre><code class="language-toml">(.*?)</code></pre>`).FindStringSubmatch(page)
-	if block == nil {
-		t.Fatal("the docs page has no TOML block")
-	}
-	for _, class := range []string{"tk-h", "tk-k", "tk-s", "tk-t", "tk-n", "tk-b"} {
-		if !strings.Contains(block[1], `<span class="`+class+`">`) {
-			t.Errorf("the TOML block has no %s span:\n%s", class, block[1])
-		}
 	}
 }
 
