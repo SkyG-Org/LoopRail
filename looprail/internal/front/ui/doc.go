@@ -1,0 +1,97 @@
+// Package ui is how the CLI draws what a person reads: whether to colour, how
+// wide to draw, the palette, the symbols and the helpers that lay out a
+// command's output. It is the only package of the CLI that holds an escape
+// sequence, and it imports nothing of internal/cli, internal/run/ or
+// internal/front/tui.
+//
+// # The decision
+//
+// New makes an Out for a writer from an environment lookup the caller
+// passes, such as environ.get, and never reads the process's own. Decide
+// holds the rules, in order:
+//
+//   - NO_COLOR set to anything: plain.
+//   - FORCE_COLOR set: colour, unless it is 0 or false, which is plain.
+//   - A writer that is no person's terminal, /dev/null included: plain.
+//   - TERM=dumb: plain.
+//   - CLICOLOR=0: plain.
+//   - Otherwise colour.
+//
+// An Out is live, and may move the cursor, only when it colours a terminal
+// whose TERM is not dumb. Its Width is the terminal's columns, else COLUMNS,
+// else 80, and its Rows the terminal's rows, else 0. A test builds an Out by
+// hand: Out{W: &buf, Color: true, Width: 80}.
+//
+// Plain output has the same lines and layout as coloured output, without
+// an escape and with ASCII symbols. Only a check's marker is wider plain.
+//
+// # The palette
+//
+// ANSI-16, so the terminal's theme sets the shade. Paint a string with
+// Out.Paint, Out.Bold, Out.Faint or Out.Command. Each Color gives its
+// lipgloss colour with Color.Lipgloss, for the TUIs.
+//
+//   - Bold: headings, titles and table headers.
+//   - Command (cyan, Cyan): anything a person can type: a command, a flag, a
+//     key or a value to paste.
+//   - Good (green, Green): ok.
+//   - Bad (red, Red): an error or a failure.
+//   - Warn (yellow, Yellow): only the warning: prefix.
+//   - News (blue, Blue): news, and what is outdated.
+//   - Faint: secondary text, such as labels, details and notes.
+//
+// # The symbols
+//
+// Out.Sym gives a Symbol's glyph when the Out colours, else its plain form:
+//
+//	Pass   ✓  ok
+//	Fail   ✗  FAIL
+//	Skip   ○  -
+//	Newer  ↑  new
+//	Arrow  →  ->
+//	Dot    ·  -
+//
+// A check line marks its State, OK, Failed, Skipped or Outdated, with Pass,
+// Fail, Skip or Newer. An Outdated line reads old when plain, as in
+// "old  global  /home/you  3 files differ", so it does not read as a new
+// install. A plain marker fills four columns, so the names of a block line
+// up.
+//
+// # The helpers
+//
+// Each writes whole lines to the Out's writer, and no line wider than Width
+// unless one word, command or name is wider on its own. Wrapping breaks only
+// at spaces, so it never splits a --flag, and a command marked as one is
+// never broken across lines.
+//
+//   - Title(command, context): "looprail <command> · context", cut to fit.
+//   - Heading(title): a bold section heading with no colon. Its body is
+//     indented two spaces, as KeyValues, Table, Checks and Text(2, ...) draw.
+//   - Text(indent, text): prose wrapped to the width. A span in backticks is
+//     a command: drawn in Command, kept on one line, backticks dropped.
+//   - KeyValues(kvs...): "  key  value", one aligned faint label column,
+//     values wrapped beside it and kept literal.
+//   - Table(t): bold upper-case headers indented two spaces. When the table
+//     is too wide, the columns with the highest Drop go first, a faint note
+//     names them, and then the widest column's cells are cut.
+//   - Checks(checks...): "  ✓ name  detail", the names aligned and the
+//     detail faint and wrapped beside them. CheckLines gives one check's
+//     lines for a live region.
+//   - Hints(hints...): "→ command  reason", the commands aligned and never
+//     broken, the reasons wrapped beside them.
+//   - Error(msg), Warning(msg), Usage(line): "looprail: msg",
+//     "looprail: warning: msg" and "looprail: usage: line" to the Out's
+//     writer, the message wrapped beside its prefix and the usage line,
+//     drawn as a command, never broken.
+//   - Line(s): s as it is, and a newline.
+//   - Region: a live block that hides the cursor, redraws its last lines
+//     with Draw, clears the screen with Screen, and ends with Done, which
+//     leaves the final lines and shows the cursor. On an Out that is not
+//     live, Draw and Screen write nothing and Done writes the final lines.
+//
+// Wrap, Width and Out.Cut are the measures the helpers use: Wrap breaks
+// text at spaces, Width counts a line's columns without its escapes, and
+// Cut shortens a line to a width, ending it with … or, plain, "...".
+// Check details and hint reasons take the backtick markup of Text; titles,
+// values and table cells are drawn as given.
+package ui

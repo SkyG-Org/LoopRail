@@ -1,0 +1,49 @@
+== plain 60 ==
+Harnesses
+  ok   go toolchain  go1.27.0 at
+                     /nix/store/abc-go-1.27.0/bin/go
+  FAIL claude        not on PATH: install it, then run
+                     looprail doctor --harness claude to
+                     check it again
+  -    codex         not asked for
+  old  global        /home/you: 3 files differ; run
+                     looprail install --global to update
+                     them
+== plain 80 ==
+Harnesses
+  ok   go toolchain  go1.27.0 at /nix/store/abc-go-1.27.0/bin/go
+  FAIL claude        not on PATH: install it, then run
+                     looprail doctor --harness claude to check it again
+  -    codex         not asked for
+  old  global        /home/you: 3 files differ; run looprail install --global to
+                     update them
+== plain 120 ==
+Harnesses
+  ok   go toolchain  go1.27.0 at /nix/store/abc-go-1.27.0/bin/go
+  FAIL claude        not on PATH: install it, then run looprail doctor --harness claude to check it again
+  -    codex         not asked for
+  old  global        /home/you: 3 files differ; run looprail install --global to update them
+== color 60 ==
+\e[1mHarnesses\e[0m
+  \e[32m✓\e[0m go toolchain  \e[2mgo1.27.0 at\e[0m
+                  \e[2m/nix/store/abc-go-1.27.0/bin/go\e[0m
+  \e[31m✗\e[0m claude        \e[2mnot on PATH: install it, then run\e[0m
+                  \e[36mlooprail doctor --harness claude\e[0m \e[2mto check\e[0m
+                  \e[2mit again\e[0m
+  \e[2m○\e[0m codex         \e[2mnot asked for\e[0m
+  \e[34m↑\e[0m global        \e[2m/home/you: 3 files differ; run\e[0m
+                  \e[36mlooprail install --global\e[0m \e[2mto update them\e[0m
+== color 80 ==
+\e[1mHarnesses\e[0m
+  \e[32m✓\e[0m go toolchain  \e[2mgo1.27.0 at /nix/store/abc-go-1.27.0/bin/go\e[0m
+  \e[31m✗\e[0m claude        \e[2mnot on PATH: install it, then run\e[0m
+                  \e[36mlooprail doctor --harness claude\e[0m \e[2mto check it again\e[0m
+  \e[2m○\e[0m codex         \e[2mnot asked for\e[0m
+  \e[34m↑\e[0m global        \e[2m/home/you: 3 files differ; run\e[0m \e[36mlooprail install --global\e[0m \e[2mto\e[0m
+                  \e[2mupdate them\e[0m
+== color 120 ==
+\e[1mHarnesses\e[0m
+  \e[32m✓\e[0m go toolchain  \e[2mgo1.27.0 at /nix/store/abc-go-1.27.0/bin/go\e[0m
+  \e[31m✗\e[0m claude        \e[2mnot on PATH: install it, then run\e[0m \e[36mlooprail doctor --harness claude\e[0m \e[2mto check it again\e[0m
+  \e[2m○\e[0m codex         \e[2mnot asked for\e[0m
+  \e[34m↑\e[0m global        \e[2m/home/you: 3 files differ; run\e[0m \e[36mlooprail install --global\e[0m \e[2mto update them\e[0m

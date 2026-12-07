@@ -1,0 +1,46 @@
+== plain 60 ==
+Following a run
+  --web, --web2, --tui, --std and --detach pick how to
+  follow the run, at most one. Run looprail help run for
+  every flag, and
+  looprail status --watch --dir .looprail/runs to follow a
+  run that is already going.
+
+  With --unattended, an input it was not given exits 2.
+== plain 80 ==
+Following a run
+  --web, --web2, --tui, --std and --detach pick how to follow the run, at most
+  one. Run looprail help run for every flag, and
+  looprail status --watch --dir .looprail/runs to follow a run that is already
+  going.
+
+  With --unattended, an input it was not given exits 2.
+== plain 120 ==
+Following a run
+  --web, --web2, --tui, --std and --detach pick how to follow the run, at most one. Run looprail help run for every
+  flag, and looprail status --watch --dir .looprail/runs to follow a run that is already going.
+
+  With --unattended, an input it was not given exits 2.
+== color 60 ==
+\e[1mFollowing a run\e[0m
+  --web, --web2, --tui, --std and --detach pick how to
+  follow the run, at most one. Run \e[36mlooprail help run\e[0m for
+  every flag, and
+  \e[36mlooprail status --watch --dir .looprail/runs\e[0m to follow a
+  run that is already going.
+
+  With --unattended, an input it was not given exits 2.
+== color 80 ==
+\e[1mFollowing a run\e[0m
+  --web, --web2, --tui, --std and --detach pick how to follow the run, at most
+  one. Run \e[36mlooprail help run\e[0m for every flag, and
+  \e[36mlooprail status --watch --dir .looprail/runs\e[0m to follow a run that is already
+  going.
+
+  With --unattended, an input it was not given exits 2.
+== color 120 ==
+\e[1mFollowing a run\e[0m
+  --web, --web2, --tui, --std and --detach pick how to follow the run, at most one. Run \e[36mlooprail help run\e[0m for every
+  flag, and \e[36mlooprail status --watch --dir .looprail/runs\e[0m to follow a run that is already going.
+
+  With --unattended, an input it was not given exits 2.

@@ -1,0 +1,34 @@
+== plain 60 ==
+  RUN                   STATE               TOOK
+  20261206-101500-a1b2  passed             4m12s
+  20261206-093000-c3d4  failed: step test    58s
+  20261205-170000-e5f6  running            1h02m
+  hidden at this width: DIR, STARTED, LOOPRAIL
+== plain 80 ==
+  RUN                   STATE               TOOK  LOOPRAIL
+  20261206-101500-a1b2  passed             4m12s  checks
+  20261206-093000-c3d4  failed: step test    58s  code
+  20261205-170000-e5f6  running            1h02m  single_ticket_wave
+  hidden at this width: DIR, STARTED
+== plain 120 ==
+  RUN                   STATE               TOOK  STARTED           LOOPRAIL            DIR
+  20261206-101500-a1b2  passed             4m12s  2026-12-06 10:15  checks              /home/you/src/looprail-example
+  20261206-093000-c3d4  failed: step test    58s  2026-12-06 09:30  code                /home/you/src/other
+  20261205-170000-e5f6  running            1h02m  2026-12-05 17:00  single_ticket_wave  /home/you
+== color 60 ==
+  \e[1mRUN\e[0m                   \e[1mSTATE\e[0m               \e[1mTOOK\e[0m
+  20261206-101500-a1b2  \e[32mpassed\e[0m             4m12s
+  20261206-093000-c3d4  \e[31mfailed: step test\e[0m    58s
+  20261205-170000-e5f6  running            1h02m
+  \e[2mhidden at this width: DIR, STARTED, LOOPRAIL\e[0m
+== color 80 ==
+  \e[1mRUN\e[0m                   \e[1mSTATE\e[0m               \e[1mTOOK\e[0m  \e[1mLOOPRAIL\e[0m
+  20261206-101500-a1b2  \e[32mpassed\e[0m             4m12s  checks
+  20261206-093000-c3d4  \e[31mfailed: step test\e[0m    58s  code
+  20261205-170000-e5f6  running            1h02m  single_ticket_wave
+  \e[2mhidden at this width: DIR, STARTED\e[0m
+== color 120 ==
+  \e[1mRUN\e[0m                   \e[1mSTATE\e[0m               \e[1mTOOK\e[0m  \e[1mSTARTED\e[0m           \e[1mLOOPRAIL\e[0m            \e[1mDIR\e[0m
+  20261206-101500-a1b2  \e[32mpassed\e[0m             4m12s  2026-12-06 10:15  checks              /home/you/src/looprail-example
+  20261206-093000-c3d4  \e[31mfailed: step test\e[0m    58s  2026-12-06 09:30  code                /home/you/src/other
+  20261205-170000-e5f6  running            1h02m  2026-12-05 17:00  single_ticket_wave  /home/you
