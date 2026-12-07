@@ -243,7 +243,7 @@ A new load check adds a rule, in `internal/spec/rules.go` or `internal/spec/tmpl
 
 [LRP-0000](../LRPS/proposals/0000.md) sets out what an LRP covers and its life. In the code:
 
-- An LRP is `internal/spec/lrp/proposals/<NNNN>-<slug>.md`, and a migration guide `internal/spec/lrp/migrations/<version>.md`. The binary embeds both, so `looprail spec` and the MCP tools serve them.
+- An LRP is `lrp/proposals/<NNNN>-<slug>.md`, and a migration guide `lrp/migrations/<version>.md`. The binary embeds both, so `looprail spec` and the MCP tools serve them.
 - The spec version is `spec.Version`.
 - A new or changed field or kind needs an entry in `spec.SinceTable`, keyed by its place (`KindPlace(kind)` for a kind). The entry names the LRP and the spec version, which must match the LRP's `since` once it is implemented. The implementing pull request adds these entries along with the `spec.Version` bump.
 
@@ -265,7 +265,7 @@ The generator writes each LRP and guide into the spec's pages, with an index of 
 
 The pull request of a breaking LRP, a MAJOR version, holds, beside the LRP and the `spec.Version` bump:
 
-- the guide, `internal/spec/lrp/migrations/<version>.md`, with a fix id and a mark on each step, as above;
+- the guide, `lrp/migrations/<version>.md`, with a fix id and a mark on each step, as above;
 - the migrator, `internal/spec/migrate/v<version>.go`, registered in `migrators`, with a [fix](../guide/glossary.md#fix) per step of the guide: the same ids, marks and order;
 - a `before` and `after` pair per fix, in TOML and JSON, under `internal/spec/migrate/testdata/<version>/<fix id>/`, which that fix alone turns one into the other;
 - a corpus under `testdata/<version>/corpus/`, the repo's looprails copied from main before the change, and their copies moved by hand under `testdata/<version>/moved/`.
@@ -278,8 +278,8 @@ Update the matching doc in the same change.
 
 | A change to | Updates |
 | ----------- | ------- |
-| The looprail file format, as [LRP-0000](../LRPS/proposals/0000.md#what-an-lrp-covers-lrp-0000) bounds it | Its sources under [Generated files](#generated-files), which write `docs/LRPS/`, and a proposal, an LRP, in `internal/spec/lrp/proposals/`. LRP-0000 sets out the process. |
-| The format, in a breaking way | Also a migration guide in `internal/spec/lrp/migrations/`, and its migrator in `internal/spec/migrate/` with its test data, as [Proposals in the code](#proposals-in-the-code) lists. The generator fails on a breaking LRP with no guide, and the `lrp` check on a guide with no migrator. |
+| The looprail file format, as [LRP-0000](../LRPS/proposals/0000.md#what-an-lrp-covers-lrp-0000) bounds it | Its sources under [Generated files](#generated-files), which write `docs/LRPS/`, and a proposal, an LRP, in `lrp/proposals/`. LRP-0000 sets out the process. |
+| The format, in a breaking way | Also a migration guide in `lrp/migrations/`, and its migrator in `internal/spec/migrate/` with its test data, as [Proposals in the code](#proposals-in-the-code) lists. The generator fails on a breaking LRP with no guide, and the `lrp` check on a guide with no migrator. |
 | How looprail implements the format: the CLI, the front ends, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals | No LRP. The rows below, and the user doc for the behaviour. |
 | The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files), which write `docs/reference/protocol/` and `docs/reference/mcp/`. No LRP. |
 | A command, its flags or its exit codes | [Command line](../reference/cli/README.md) |
