@@ -304,7 +304,7 @@ func updateRun(at *time.Time) rundir.State {
 	return st
 }
 
-// The hook and looprail status show the operator's latest status update,
+// The hook and looprail runs status show the operator's latest status update,
 // with its estimate and confidence, marked as its own, and unknown with no
 // estimate; a run whose operator posted none shows nothing of it.
 func TestStatusShowsTheOperatorsUpdate(t *testing.T) {

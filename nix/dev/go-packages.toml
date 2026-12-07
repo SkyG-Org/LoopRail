@@ -54,7 +54,7 @@ nix_build_sources = [
 [checks]
 generated = [
   {
-    run = "^(TestSpecMatchesTheCommittedFiles|TestNoTrackedFileHoldsTheRetiredName|TestSourceDrawsOnTheOutputPackage)$",
+    run = "^(TestSpecMatchesTheCommittedFiles|TestNoTrackedFileHoldsTheRetiredName|TestNoTrackedFileNamesARenamedCommandByItsOldName|TestSourceDrawsOnTheOutputPackage)$",
     packages = ["./internal/cli"]
   },
   { packages = ["./internal/docgen/guidedoc"] },

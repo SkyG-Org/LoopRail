@@ -968,7 +968,7 @@ func (p *failurePane) bar(st *State, r *runmodel.Request, width int) []string {
 	}
 	out := p.list(r).view(width, st.Focus == "failure")
 	if len(r.Choices) == 0 {
-		out = append(out, faint.Render("The question offers no choice: answer it with looprail answer."))
+		out = append(out, faint.Render("The question offers no choice: answer it with looprail runs answer."))
 	}
 	if best := recommended(r); best != "" && slices.Contains(r.Choices, best) {
 		out = append(out, starStyle.Render("★")+faint.Render(" the operator's recommendation"))

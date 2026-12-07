@@ -136,12 +136,12 @@ type scene struct {
 var scenes = map[string]scene{
 	"title": {draw: func(o *Out) {
 		o.Title("doctor", "/home/you/src/looprail-example, with 3 harnesses and 2 MCP servers")
-		o.Title("status", "")
+		o.Title("runs status", "")
 	}},
 	"text": {draw: func(o *Out) {
 		o.Heading("Following a run")
-		o.Text(2, "--web, --web2, --tui, --std and --detach pick how to follow the run, at most one. Run `looprail help run` for every flag, and `looprail status --watch --dir .looprail/runs` to follow a run that is already going.\n\nWith --unattended, an input it was not given exits 2.")
-	}, whole: []string{"--web,", "--web2,", "--detach", "--unattended,", "looprail help run", "looprail status --watch --dir .looprail/runs"}},
+		o.Text(2, "--web, --web2, --tui, --std and --detach pick how to follow the run, at most one. Run `looprail help run` for every flag, and `looprail runs status --watch <run>` to follow a run that is already going.\n\nWith --unattended, an input it was not given exits 2.")
+	}, whole: []string{"--web,", "--web2,", "--detach", "--unattended,", "looprail help run", "looprail runs status --watch <run>"}},
 	"keyvalues": {draw: func(o *Out) {
 		o.Heading("Settings")
 		o.KeyValues(

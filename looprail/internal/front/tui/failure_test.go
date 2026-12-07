@@ -211,6 +211,15 @@ func TestANumberForAChoiceTheQuestionDoesNotOfferDoesNothing(t *testing.T) {
 	}
 }
 
+func TestAFailureWithNoChoiceNamesTheCommandThatAnswersIt(t *testing.T) {
+	asks := strings.Replace(lintAsks, `"choices":["retry","skip","stop","feedback","ask"],`, ``, 1)
+	l := newLiveFailure(t, lintFailed, asks)
+	l.waitShows("answer it with looprail runs answer.")
+	if shows := l.final().shows("failure"); !strings.Contains(shows, "The question offers no choice: answer it with looprail runs answer.") {
+		t.Errorf("the pane names not the command that answers it:\n%s", shows)
+	}
+}
+
 func TestFeedbackTakesItsTextFromTheLine(t *testing.T) {
 	l := newLiveFailure(t, lintFailed, lintAsks)
 	l.toFailure()
