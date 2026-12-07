@@ -50,6 +50,11 @@ type Input struct {
 	// Root is the folder the run started in, which the header shows the
 	// paths relative to; empty when the server does not know it.
 	Root string
+	// Retitle says the server takes a title a person sets on the page.
+	Retitle bool
+	// Open is the header's sections the page's address opens, as its
+	// open names them: slots, inputs and now, comma-separated.
+	Open string
 }
 
 // View is the page, as the templates draw it.
@@ -64,10 +69,12 @@ type View struct {
 	Needs            int
 	Now              Now
 	Bar              Bar
-	Layers           []Layer
-	Ask              *Ask
-	Time             TimeLine
-	Summary          *Summary
+	// RunBar is the header's run bar: the state, the slots and the totals.
+	RunBar  RunBar
+	Layers  []Layer
+	Ask     *Ask
+	Time    TimeLine
+	Summary *Summary
 	// Details is the Run details card and the header's input chips, nil
 	// when the run has neither inputs nor state.
 	Details *Details
@@ -80,6 +87,29 @@ type View struct {
 	// Auto is the address that releases a pin, empty while none is.
 	Auto               string
 	Version, UpdateURL string
+	// Open is the header's sections that start open.
+	Open Open
+}
+
+// Open is which sections of the header are open; each folds otherwise.
+type Open struct {
+	Slots, Inputs, Now bool
+}
+
+// openOf is the sections the comma-separated list names open.
+func openOf(list string) Open {
+	var o Open
+	for s := range strings.SplitSeq(list, ",") {
+		switch s {
+		case "slots":
+			o.Slots = true
+		case "inputs":
+			o.Inputs = true
+		case "now":
+			o.Now = true
+		}
+	}
+	return o
 }
 
 // Now is the Now strip's sentence.
@@ -228,7 +258,7 @@ func Build(in Input) View {
 	b.snap = progress.New(b.run, b.waits.Waits, b.now, progress.Options{Caps: in.Caps, Pin: in.Pin, Ended: in.Over && in.Exit != nil})
 	b.tree, b.root, b.focus = b.snap.Tree, b.snap.Root, b.snap.Focus
 	b.start, b.elapsed, b.ended = b.snap.Start, b.snap.Elapsed, b.snap.Ended
-	v := View{Version: in.Version, UpdateURL: in.UpdateURL}
+	v := View{Version: in.Version, UpdateURL: in.UpdateURL, Open: openOf(in.Open)}
 	if d := b.run.Design; d != nil {
 		v.Looprail, v.Description = d.Looprail, d.Description
 	}
@@ -239,6 +269,7 @@ func Build(in Input) View {
 		v.Needs = 0
 	}
 	v.Now = b.now1(&v)
+	v.RunBar = b.runBar(&v)
 	v.Operator = b.presence(&v)
 	v.Bar = b.bar()
 	v.Layers = b.layers()
@@ -721,7 +752,8 @@ func (b *builder) pinnedOn(n *progress.Node, it *progress.Item) bool {
 }
 
 // href is the page's address with the stop whose loop path is pin pinned
-// and the question ask turned to.
+// and the question ask turned to. With neither it is the Simple page's
+// own address, simple: ./ is the first page, which can be the Expert page.
 func (b *builder) href(pin, ask string) string {
 	q := url.Values{}
 	if pin != "" {
@@ -731,7 +763,7 @@ func (b *builder) href(pin, ask string) string {
 		q.Set("q", ask)
 	}
 	if len(q) == 0 {
-		return "./"
+		return "simple"
 	}
 	return "?" + q.Encode()
 }

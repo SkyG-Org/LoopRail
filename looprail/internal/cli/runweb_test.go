@@ -311,7 +311,7 @@ func TestWebRunShowsProgressAndTakesTheAnswers(t *testing.T) {
 	if !strings.HasPrefix(r.url, "http://127.0.0.1:") {
 		t.Errorf("url %q", r.url)
 	}
-	resp, err := http.Get(r.url)
+	resp, err := http.Get(r.url + "expert")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +510,7 @@ func TestWebServesAWaitingRun(t *testing.T) {
 		}
 	})
 	t.Run("it shows where the run is", func(t *testing.T) {
-		resp, err := http.Get(r.url)
+		resp, err := http.Get(r.url + "expert")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -569,7 +569,7 @@ func TestWebUsage(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"run", "--web", "--std", "wf.toml"}, "pass one of --web, --web2, --tui, --std and --detach, not two"},
+		{[]string{"run", "--web", "--std", "wf.toml"}, "pass one of --web, --tui, --std and --detach, not two"},
 		{[]string{"run", "--addr", "8080", "wf.toml"}, "--addr goes with --web"},
 		{[]string{"run", "--web", "--addr", "0.0.0.0:8080", "wf.toml"}, "is not a loopback address"},
 	} {

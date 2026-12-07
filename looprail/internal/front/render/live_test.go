@@ -28,7 +28,7 @@ func TestLivePage(t *testing.T) {
 	for _, want := range []string{
 		`<div id="runbar" class="runbar" data-el="run-bar" role="status" aria-live="polite">`,
 		`<section id="requests" class="requests" data-el="requests" aria-label="What the run asks" hidden></section>`,
-		`<header class="top" data-el="header">`, `<section class="railhost" data-el="line"`, `<div class="build-version" data-el="version">`,
+		`<header class="top blend c-slots c-inputs c-now" data-el="header">`, `<section class="railhost" data-el="line"`, `<div class="build-version" data-el="version">`,
 		`Served by looprail run --web`, pageAssets.LiveCSS, pageAssets.LiveJS,
 	} {
 		if !strings.Contains(page, want) {
@@ -42,28 +42,33 @@ func TestLivePage(t *testing.T) {
 	}
 }
 
-// The live page --web2 serves as Expert switches back to the simple page
-// once, at ./, before the theme toggle; the page of --web has no switch,
-// and is otherwise the same.
-func TestLiveSimplePageSwitchesBackToTheSimplePage(t *testing.T) {
+// The live page run --web serves beside the Simple page switches to it
+// once, at simple, before the theme toggle, and draws the run's inputs and
+// its status bar from the Simple page's changes, at view; the live page
+// served by no server has neither, and is otherwise the same.
+func TestLiveServedPageSwitchesToTheSimplePage(t *testing.T) {
 	page := livePage(t)
-	if strings.Contains(page, "simple-switch") || strings.Contains(page, `class="pageswitch"`) {
-		t.Error("the live page of --web switches to a simple page")
+	for _, gone := range []string{"simple-switch", `class="pageswitch"`, `data-view=`, `data-part=`, `data-el="status-bar"`} {
+		if strings.Contains(body(page), gone) {
+			t.Errorf("the live page served by no server has %s", gone)
+		}
 	}
-	b, err := LiveSimple("")
+	b, err := LiveServed("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	simple := string(b)
-	const sw = `<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" href="./" title="The simple page of this run">Simple</a><span class="on" aria-current="page">Expert</span></nav>`
-	if n := strings.Count(simple, `data-el="simple-switch"`); n != 1 || !strings.Contains(simple, sw) {
-		t.Fatalf("the --web2 expert page has %d switches, or not %s", n, sw)
+	served := string(b)
+	const sw = `<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" href="simple" title="The Simple page of this run">Simple</a><span class="on" aria-current="page">Expert</span></nav>`
+	if n := strings.Count(served, `data-el="simple-switch"`); n != 1 || !strings.Contains(served, sw) {
+		t.Fatalf("the served Expert page has %d switches, or not %s", n, sw)
 	}
-	if strings.Index(simple, sw) > strings.Index(simple, `id="theme-toggle"`) {
+	if strings.Index(served, sw) > strings.Index(served, `id="theme-toggle"`) {
 		t.Error("the switch comes after the theme toggle")
 	}
-	if strings.Replace(simple, "\n"+sw, "", 1) != page {
-		t.Error("the --web2 expert page differs from the --web one by more than the switch")
+	for _, want := range []string{` data-view="view">`, `<span data-part="inputs"></span>`, `<div data-part="now"></div>`, `data-el="status-bar"`} {
+		if !strings.Contains(served, want) {
+			t.Errorf("the served Expert page has no %s", want)
+		}
 	}
 }
 

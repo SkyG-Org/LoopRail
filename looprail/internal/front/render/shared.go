@@ -52,3 +52,23 @@ func JSONStyle() template.CSS { return template.CSS(pageAssets.JSONCSS) }
 // render.JSON draws and draw them on a page of its own, such as the MCP
 // app.
 func JSONScript() string { return pageAssets.JSONJS }
+
+// headerStyles are the sheets of the run's one header, which both pages
+// carry: the Expert page among its live sheets.
+var headerStyles = []string{"live.css", "live-control.css", "live-retitle.css", "live-pageswitch.css", "live-header.css"}
+
+// HeaderStyle is the style of the run's one header, as the Expert page
+// draws it, for the Simple page: the run bar, the identity line and its
+// chips, the controls, the title field, the page switch, the inputs and
+// the status bar.
+func HeaderStyle() template.CSS {
+	parts := make([]string, len(headerStyles))
+	for i, name := range headerStyles {
+		b, err := assetFiles.ReadFile("assets/css/" + name)
+		if err != nil {
+			panic(err)
+		}
+		parts[i] = string(b)
+	}
+	return template.CSS(strings.Join(parts, "\n"))
+}

@@ -53,7 +53,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   limits: { agents: { max: 2, in_use: 1 } }, trail: [{ step: 'code', kind: 'log', text: 'ignored' }] };
  await send(snapshot);
  check(pill().textContent === 'running' && pill().classList.contains('st-running'), 'the bar does not show the run running');
- has(stat('steps'), '1 passed');
+ check(!stat('steps'), 'the bar counts the steps, which the status bar shows');
  has(stat('tokens'), '1.2k in · 300 out');
  check(!$('#runbar .stat[data-stat="code"]'), 'a run with no changes shows a CODE group');
  check(meter('agents') && $('.mcount', meter('agents')).textContent === '1/2' && !$('.mwait', meter('agents')), 'the bar does not show agents 1/2');
@@ -80,7 +80,6 @@ document.addEventListener('DOMContentLoaded', async function () {
  check(recent.length === 1 && recent[0].text === 'Hello', 'the chunks did not join: ' + JSON.stringify(recent));
  await send({ type: 'live', name: 'lint', line: { kind: 'log', text: 'ok' } });
  check(live.step('lint').recent.length === 2, 'a log line did not join the recent lines');
- has(stat('steps'), '1 running');
 
  // The items of a looprail step run its steps once each, at one path.
  await send({ type: 'step', step: { name: 'docs[0]/stale', path: 'docs/stale', kind: 'decision-model', status: 'failed' } });
@@ -147,7 +146,6 @@ document.addEventListener('DOMContentLoaded', async function () {
  has(words(), 'The run failed, exit 1: failed: review rejected.');
  check($('#runbar .runtext code').textContent === resume && !!$('#runbar .runcopy'), 'the bar does not show how to continue the run');
  check($('#runbar .runclock').textContent === 'took 1m 5s', 'the ended run took ' + $('#runbar .runclock').textContent);
- check(stat('steps') === 'steps 1 passed', 'the ended run counts ' + stat('steps'));
  check($('#runbar .freshness').textContent === 'Run ended', 'the bar does not say the run ended');
  check(window.feed.readyState === 1 && !live.gone(), 'the page stopped following an ended run that looprail still serves');
 

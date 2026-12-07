@@ -1,7 +1,7 @@
 // live-retitle.js lets a person set the run's title from the header of the
 // live page, while the server offers it, as the run's retitle says: a
-// click on the title, or on the pencil beside the looprail's name while
-// the run has none, opens a one-line field. Enter posts the title through
+// click on the title, or on the pencil beside it, opens a one-line field.
+// The title row shows the looprail's name while the run has no title. Enter posts the title through
 // looprail.live.title, an empty one handing the title back to the operator;
 // Escape cancels; a refusal shows beside the field, which stays open.
 // Once looprail stopped serving the page, the title no longer opens, and
@@ -46,7 +46,7 @@ namespace looprail.liveRetitle {
     const note = el('span', 'titlenote');
     note.hidden = true;
     form.append(field, note);
-    shown.after(form);
+    (head.querySelector('.titlewrap') || shown).after(form);
     const pen = el('button', 'btn retitle');
     // The pencil's icon, drawn with no text, so the header's name reads as
     // it did.
@@ -56,8 +56,10 @@ namespace looprail.liveRetitle {
     pen.title = "Set the run's title";
     pen.setAttribute('aria-label', pen.title);
     pen.hidden = true;
+    const wrap = head.querySelector('.titlewrap');
     const name = h1 && h1.querySelector('a');
-    if (name) name.after(pen);
+    if (wrap) wrap.append(pen);
+    else if (name) name.after(pen);
     else if (h1) h1.append(pen);
     shown.addEventListener('click', () => {
       open(head);
@@ -144,11 +146,11 @@ namespace looprail.liveRetitle {
       p.field.disabled = busy;
       p.note.textContent = refused;
       p.note.hidden = !isOpen || !refused;
-      p.pen.hidden = !(may || off) || isOpen || !!run.title;
+      p.pen.hidden = !(may || off) || isOpen;
       p.pen.disabled = off;
       p.pen.title = off ? GONE : "Set the run's title";
       p.pen.setAttribute('aria-label', p.pen.title);
-      shown.hidden = isOpen || !run.title;
+      shown.hidden = isOpen;
       shown.classList.toggle('editable', may);
       if (may) {
         shown.tabIndex = 0;

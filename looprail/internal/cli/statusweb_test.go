@@ -54,8 +54,7 @@ type statusWebRun struct {
 	cancel context.CancelFunc
 }
 
-// startStatusWeb runs status with --web and args, or with args alone when
-// they start with --web2, with no browser. When hold is set, the page
+// startStatusWeb runs status with --web and args, with no browser. When hold is set, the page
 // waits to be fed until the test closes it, so a page can connect before a
 // finished run is replayed and the page ends.
 func startStatusWeb(t *testing.T, hold chan struct{}, args ...string) *statusWebRun {
@@ -70,9 +69,7 @@ func startStatusWebWith(t *testing.T, hold chan struct{}, front frontWrap, args 
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &statusWebRun{code: make(chan int, 1), stderr: &lockedBuffer{}, cancel: cancel}
 	urls := make(chan string, 1)
-	if len(args) == 0 || args[0] != "--web2" {
-		args = append([]string{"--web"}, args...)
-	}
+	args = append([]string{"--web"}, args...)
 	go func() {
 		r.code <- statusWith(ctx, args, nil, io.Discard, r.stderr, 5*time.Millisecond, webHooks{
 			open: func(string) error { return errors.New("no browser here") },

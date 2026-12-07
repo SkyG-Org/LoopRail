@@ -1,6 +1,6 @@
 # The looprail page
 
-This page covers the page [`looprail render`](../../docs/reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `runs status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser and the theme. [See the looprail](../docs/#see) opens it and shows the shape of each kind of step, such as a shield for a [gate](glossary.md#gate); the inputs are a door. The rest of the live page is in [In a browser](running.md#in-a-browser).
+This page covers the page [`looprail render`](../../docs/reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `runs status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser, the theme and the header both live pages share. [See the looprail](../docs/#see) opens it and shows the shape of each kind of step, such as a shield for a [gate](glossary.md#gate); the inputs are a door. The rest of the live page is in [In a browser](running.md#in-a-browser).
 
 ## The views
 
@@ -29,10 +29,32 @@ The Line view shows how the steps run. The Setup view shows their configuration.
 
 - The design holds each step's kind, needs, `on_fail`, `for_each`, brief and named agents, the [run state](glossary.md#run-state) entries a step references and the outputs it takes, each looprail's `[state]` and the outputs it hands back from it, the named agents and the limits.
 - So the live pages show which state entries a step reads and writes, and nothing else of it: the inputs and outputs a step reads and writes, its scripts, decision models and a looprail's inputs show on `render`'s page only.
-- **Title, live.** While the run goes or once it ended, a click on the header's title, or on the pencil beside the looprail's name, sets the [run's title](operator.md#the-runs-title).
-- **Operator, live.** For a run with an [operator](glossary.md#operator), the Ask Operator view beside Line and Setup shows its latest [status update](glossary.md#status-update), with its estimate and confidence, and the earlier updates folded under it. [In a browser](running.md#in-a-browser) says what the view holds, and [The simple page](simple-page.md#the-strip-and-the-cards) where `--web2` shows the update.
+- **Title, live.** While the run goes or once it ended, a click on the header's title, or on the pencil beside it, sets the [run's title](operator.md#the-runs-title), as [The header, live](#the-header-live) says.
+- **Operator, live.** For a run with an [operator](glossary.md#operator), the Ask Operator view beside Line and Setup shows its latest [status update](glossary.md#status-update), with its estimate and confidence, and the earlier updates folded under it. [In a browser](running.md#in-a-browser) says what the view holds, and [The operator](simple-page.md#the-operator) where the Simple page shows the update.
 - **State, live.** The run's values and changes fill in the state chips, the State view and Its state, and the small nodes of a looprail step's item rows get pips. [The State view](state-view.md) says what each shows.
-- **Controls, live.** On `run --web`, and on `runs status --web` while a runner holds `run.lock`, the run bar offers [Pause](glossary.md#pause)/Resume and Kill. See [In a browser](running.md#in-a-browser).
+- **Controls, live.** On `run --web`, and on `runs status --web` while a runner holds `run.lock`, the header's status bar offers Stop… and [Pause](glossary.md#pause)/Resume. See [In a browser](running.md#in-a-browser).
+
+## The header, live
+
+The two pages of `run --web` and `runs status --web`, the [Simple page](glossary.md#simple-page) and the [Expert page](glossary.md#expert-page), share one header. Top to bottom it holds:
+
+| Part | Holds |
+| ---- | ----- |
+| Title row | The run's [title](operator.md#the-runs-title), or the looprail's name while the run has none, with a pencil. Then the `toml`, `run` and `checkpoint` chips, Ask Operator, the Simple/Expert switch and the theme button. |
+| Name line | The looprail's name and the short run id, then the description on one line. A click on the description opens it in full on the Expert page. |
+| Run bar | The state pill, then Slots & totals: a meter per [limit](glossary.md#limits) of each agent and of shell, the total tokens, and the code added, removed, edited and read. Then the run time, Connected and Follow live. |
+| Inputs | The run's inputs as `name=value` chips, long values cut and secrets masked, with `+N` for the rest, which opens Run details on the Simple page. |
+| Status bar | The Now strip: the current step, how long it has run, its description and the estimate with its confidence. Then the progress bar, which notes the lists not known yet, then Stop… and Pause, or Resume while paused. |
+
+- A click on the title or the pencil opens a field, on either page. Enter sets the title, and Escape cancels.
+- Ask Operator is the operator's control on the Simple page, which opens [its briefing sheet](simple-page.md#the-operator). On the Expert page it is the Line, Setup, State and Ask Operator view links.
+- Stop… asks first, "Stop the run?", with Keep running and Stop the run. The status bar stays in view, so a run can always be stopped.
+- On the Expert page the server draws the inputs and the status bar from the Simple page's changes, so the two pages show them alike.
+- Slots & totals, Inputs and the status bar each fold by a chevron, and each starts folded. Folded, Slots & totals shows the busy slots of all slots, the context tokens or the tokens in and out, and the code as `+added −removed`. Inputs shows how many are set, as `8 set`. The status bar shows the step and the estimate on one row, and the progress bar on a full row below.
+- Until the run has a limit slot, tokens or code changes, Slots & totals has nothing to show, and both pages hide its chevron.
+- The address names the open sections, as `?open=slots,inputs,now`. Each chevron click rewrites it in place, so a reload or a shared link opens the same sections. Nothing else stores it.
+- As the page scrolls, only the title row and the status bar stay pinned. On the Expert page's desktop layout, whose panes scroll in place of the page, a pane scrolled down drops the other parts until it is back at its top.
+- Under 700 px wide the button rows are centred and fill the width: Ask Operator, the switch and the theme button on one row, and Pause and Stop… as two equal buttons. An open status bar folds to its thin form once the page scrolls.
 
 ## Setup, live
 

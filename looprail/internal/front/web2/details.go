@@ -47,9 +47,11 @@ const (
 type Details struct {
 	// Sum is what the closed card says it holds.
 	Sum string
-	// Chips are the run's first inputs, and More how many more it has.
-	Chips []InputChip
-	More  int
+	// Chips are the run's first inputs, More how many more it has, and
+	// Inputs how many it has in all.
+	Chips  []InputChip
+	More   int
+	Inputs int
 	// Groups are the run's inputs, its state, and the inputs and state of
 	// the run of the item a person pinned.
 	Groups []Group
@@ -100,7 +102,7 @@ func (b *builder) details() *Details {
 		for _, name := range names[:min(len(names), chipCount)] {
 			d.Chips = append(d.Chips, chipOf(name, inputs[name]))
 		}
-		d.More = max(len(names)-chipCount, 0)
+		d.More, d.Inputs = max(len(names)-chipCount, 0), len(names)
 	}
 	var decls []events.DesignState
 	if b.run.Design != nil {

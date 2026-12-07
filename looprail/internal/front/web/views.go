@@ -461,7 +461,7 @@ func (w *Web) refreshRun() {
 	if w.titled != nil {
 		r.Title = *w.titled
 	}
-	r.Retitle = !w.over && st.state != events.RunDone || w.over && w.after.Title != nil && w.reader != nil
+	r.Retitle = w.mayRetitle()
 	if st.op != nil || st.ask {
 		o := &operatorView{State: model.OperatorRunning, Reflecting: w.reflecting != nil}
 		if st.op != nil {

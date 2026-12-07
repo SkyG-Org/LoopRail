@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,28 +36,28 @@ func feedQuestion(t *testing.T, a *attached) {
 		events.Question{Event: "question", ID: "q1", Step: "ask", Ask: "Go on?", Choices: []string{"yes", "no"}})
 }
 
-// With Simple, the page's address serves the simple page, drawn whole on
-// the server, with the page of --web beside it at expert; without, the
-// routes are --web's alone.
-func TestTheSimplePageIsServedBesideTheExpertOne(t *testing.T) {
+// The page's address serves the Simple page, drawn whole on the server,
+// or with ExpertFirst the Expert page; each has its own address too,
+// simple and expert, whatever comes first.
+func TestThePageAddressServesTheFirstPage(t *testing.T) {
+	const simple, expert = "<b>ask</b> <span>is asking you</span>", `data-el="run-bar"`
 	a := attachTo(t, t.TempDir())
 	feedQuestion(t, a)
-	if err := a.w.Begin(Page{Simple: true}); err != nil {
+	if err := a.w.Begin(Page{}); err != nil {
 		t.Fatal(err)
 	}
 	page := getPath(a.w, "")
 	body := page.Body.String()
-	if page.Code != http.StatusOK || !strings.Contains(body, "<b>ask</b> <span>is asking you</span>") || !strings.Contains(body, `data-id="q1"`) ||
+	if page.Code != http.StatusOK || !strings.Contains(body, simple) || !strings.Contains(body, `data-id="q1"`) ||
 		!strings.Contains(page.Header().Get("Content-Security-Policy"), "default-src 'none'") {
-		t.Errorf("the simple page: %d %.400s", page.Code, body)
+		t.Errorf("the Simple page: %d %.400s", page.Code, body)
 	}
-	if expert := getPath(a.w, "expert"); expert.Code != http.StatusOK || !strings.Contains(expert.Body.String(), `data-el="run-bar"`) {
-		t.Errorf("the expert page: %d", expert.Code)
+	for at, want := range map[string]string{"simple": simple, "expert": expert, "simple?pin=x&q=q1": simple, "?open=now": simple} {
+		if got := getPath(a.w, at); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), want) {
+			t.Errorf("%s: %d, without %s", at, got.Code, want)
+		}
 	}
-	if pinned := getPath(a.w, "?pin=x&q=q1"); pinned.Code != http.StatusOK {
-		t.Errorf("a pinned page: %d", pinned.Code)
-	}
-	// The answer goes through the reply route, as the expert page's does.
+	// The answer goes through the reply route, as the Expert page's does.
 	got := a.post("answer", `{"id":"q1","action":"no"}`, nil)
 	r := a.reply(t, 1)
 	a.feed(t, events.Closed{Event: "closed", ID: "q1", Reply: r["id"].(string)})
@@ -63,54 +65,55 @@ func TestTheSimplePageIsServedBesideTheExpertOne(t *testing.T) {
 		t.Errorf("the answer: %d %v, reply %v", p.code, p.body, r)
 	}
 
-	plain := attachTo(t, t.TempDir())
-	if err := plain.w.Begin(Page{}); err != nil {
+	first := attachTo(t, t.TempDir())
+	feedQuestion(t, first)
+	if err := first.w.Begin(Page{ExpertFirst: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(getPath(plain.w, "").Body.String(), `data-el="run-bar"`) {
-		t.Error("without Simple, the page is not the --web one")
-	}
-	for _, sub := range []string{"expert", "view"} {
-		if code := getPath(plain.w, sub).Code; code != http.StatusNotFound {
-			t.Errorf("without Simple, %s answers %d", sub, code)
+	for at, want := range map[string]string{"": expert, "expert": expert, "simple": simple} {
+		if got := getPath(first.w, at); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), want) {
+			t.Errorf("with the Expert page first, %q: %d, without %s", at, got.Code, want)
 		}
+	}
+	if code := getPath(first.w, "nowhere").Code; code != http.StatusNotFound {
+		t.Errorf("an unknown address answers %d", code)
 	}
 }
 
-// Under Simple, the expert page's header links back to the simple page
-// once, before the theme toggle, from expert and from a node of it; the
-// --web page has no such link.
-func TestTheExpertPageSwitchesBackToTheSimpleOne(t *testing.T) {
-	const link = `<a class="simple-switch" data-el="simple-switch" href="./"`
-	a := attachTo(t, t.TempDir())
-	feedQuestion(t, a)
-	if err := a.w.Begin(Page{Simple: true}); err != nil {
-		t.Fatal(err)
-	}
-	for _, at := range []string{"expert", "expert?node=x"} {
-		body := getPath(a.w, at).Body.String()
-		if n := strings.Count(body, `data-el="simple-switch"`); n != 1 || !strings.Contains(body, link) {
-			t.Fatalf("%s has %d switches to the simple page", at, n)
-		}
-		if strings.Index(body, link) > strings.Index(body, `id="theme-toggle"`) {
-			t.Errorf("on %s the switch comes after the theme toggle", at)
-		}
-		from, err := url.Parse("/test/" + at)
-		if err != nil {
+// Each page's switch links to the other page's own address, once, before
+// the theme toggle, which it reaches from every address the page has,
+// whichever page comes first.
+func TestEachPageSwitchesToTheOther(t *testing.T) {
+	links := map[string]string{"expert": `<a class="simple-switch" data-el="simple-switch" href="simple"`, "simple": `<a href="expert" title="The Expert page of this run">`}
+	for _, expertFirst := range []bool{false, true} {
+		a := attachTo(t, t.TempDir())
+		feedQuestion(t, a)
+		if err := a.w.Begin(Page{ExpertFirst: expertFirst}); err != nil {
 			t.Fatal(err)
 		}
-		to := from.ResolveReference(&url.URL{Path: "./"}).Path
-		if got := getPath(a.w, strings.TrimPrefix(to, "/test/")).Body.String(); to != "/test/" || !strings.Contains(got, "<b>ask</b> <span>is asking you</span>") {
-			t.Errorf("following the switch from %s goes to %s, not the simple page", at, to)
+		shown := map[string]string{"": "simple", "simple": "simple", "simple?pin=x": "simple", "expert": "expert", "expert?node=x": "expert"}
+		if expertFirst {
+			shown[""] = "expert"
 		}
-	}
-
-	plain := attachTo(t, t.TempDir())
-	if err := plain.w.Begin(Page{}); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(getPath(plain.w, "").Body.String(), "simple-switch") {
-		t.Error("the --web page links to a simple page")
+		for at, page := range shown {
+			body := getPath(a.w, at).Body.String()
+			link := links[page]
+			if n := strings.Count(body, link); n != 1 {
+				t.Fatalf("expert first %v: %q has %d switches", expertFirst, at, n)
+			}
+			if toggle := map[string]string{"simple": `<button class="theme-toggle"`, "expert": `id="theme-toggle"`}[page]; strings.Index(body, link) > strings.Index(body, toggle) {
+				t.Errorf("expert first %v: on %q the switch comes after the theme toggle", expertFirst, at)
+			}
+			other := map[string]string{"simple": "expert", "expert": "simple"}[page]
+			from, err := url.Parse("/test/" + at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			to := from.ResolveReference(&url.URL{Path: other}).Path
+			if to != "/test/"+other {
+				t.Errorf("expert first %v: the switch on %q goes to %s", expertFirst, at, to)
+			}
+		}
 	}
 }
 
@@ -119,7 +122,7 @@ func TestTheExpertPageSwitchesBackToTheSimpleOne(t *testing.T) {
 func TestTheViewStreamSendsTheRedrawnParts(t *testing.T) {
 	a := attachTo(t, t.TempDir())
 	a.w.flushWait = 0
-	if err := a.w.Begin(Page{Simple: true}); err != nil {
+	if err := a.w.Begin(Page{}); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(a.w.Handler())
@@ -173,4 +176,42 @@ func TestTheViewStreamSendsTheRedrawnParts(t *testing.T) {
 			break
 		}
 	}
+}
+
+// A page that names the parts it draws, as the Expert page draws the
+// header's inputs and status bar, gets only those.
+func TestTheViewStreamSendsOnlyThePartsNamed(t *testing.T) {
+	a := attachTo(t, t.TempDir())
+	feedQuestion(t, a)
+	if err := a.w.Begin(Page{ExpertFirst: true}); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(a.w.Handler())
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/test/view?parts=inputs,now", nil)
+	req.Host = "127.0.0.1:1"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), 4<<20)
+	for sc.Scan() {
+		data, ok := strings.CutPrefix(sc.Text(), "data: ")
+		if !ok {
+			continue
+		}
+		var u web2.Update
+		if err := json.Unmarshal([]byte(data), &u); err != nil {
+			t.Fatal(err)
+		}
+		if len(u.Parts) != 2 || !strings.Contains(u.Parts["now"], "is asking you") {
+			t.Errorf("the first update has the parts %v", slices.Collect(maps.Keys(u.Parts)))
+		}
+		return
+	}
+	t.Fatalf("the stream sent nothing: %v", sc.Err())
 }

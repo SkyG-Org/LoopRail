@@ -3,15 +3,15 @@
 Picks the run by name or prefix or, at a terminal, from the runs table, which /
 and ? search as the runs list does.
 
-With no mode flag, asks how to follow it as run does. --web, --web2, --tui,
---std and --detach go to run as they are, and so do --stop-with-parent and
---unattended, for this resume only.
+With no mode flag, asks how to follow it as run does. --web, --tui, --std and
+--detach go to run as they are, and so do --stop-with-parent and --unattended,
+for this resume only.
 
 With --detach, --json prints the resumed run as one JSON object, its id and its
 folder, rather than its id alone.
 
 \e[1mUsage\e[0m
-  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36mresume\e[0m \e[2m[flags]\e[0m \e[36m[--web\e[0m \e[2m|\e[0m \e[36m--web2\e[0m \e[2m|\e[0m \e[36m--tui\e[0m \e[2m|\e[0m \e[36m--std\e[0m \e[2m|\e[0m \e[36m--detach]\e[0m \e[2m[run]\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36mresume\e[0m \e[2m[flags]\e[0m \e[36m[--web\e[0m \e[2m|\e[0m \e[36m--tui\e[0m \e[2m|\e[0m \e[36m--std\e[0m \e[2m|\e[0m \e[36m--detach]\e[0m \e[2m[run]\e[0m
 
 \e[1mExample\e[0m
   \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36mresume\e[0m \e[36m--tui\e[0m \e[36ma-028aac4ddb2f\e[0m
@@ -21,8 +21,8 @@ folder, rather than its id alone.
                  the runs table when left out. Needed with --std.
 
 \e[1mFlags\e[0m
-  \e[36m--addr\e[0m \e[2maddress\e[0m              with --web or --web2, the loopback address or port
-                              to serve on, as run --addr says
+  \e[36m--addr\e[0m \e[2maddress\e[0m              with --web, the loopback address or port to serve
+                              on, as run --addr says
   \e[36m--detach\e[0m                    continue the run in the background, print its run
                               id and return, as run --detach does
   \e[36m--dir\e[0m \e[2mpath\e[0m                  deprecated: the same as --project \e[2m(default\e[0m \e[2m.)\e[0m
@@ -48,8 +48,7 @@ folder, rather than its id alone.
                               it holds for this resume only
   \e[36m--web\e[0m                       follow and answer the run in the browser, as run
                               --web does
-  \e[36m--web2\e[0m                      follow and answer the run in the browser on the
-                              new, simpler page (a preview), as run --web2 does
+  \e[36m--web2\e[0m                      deprecated: the old name of --web
 
 \e[1mExit codes\e[0m
   0    Every step passed or was skipped.

@@ -68,12 +68,13 @@ type Page struct {
 	Kinds     map[string]int
 	Given     map[string]any
 	UpdateURL string
-	// Simple serves the simple page of front/web2 at the page's address,
-	// as --web2 does, with this page at expert beside it. Caps are the
+	// ExpertFirst serves the Expert page at the page's address, as
+	// web.first_page = "expert" asks, and the Simple page otherwise. Each
+	// page has its own address too, simple and expert, whatever it says. Caps are the
 	// max_loops of the gates, by the design's step name, when the command
-	// loaded the looprail file, which the simple page shows.
-	Simple bool
-	Caps   map[string]int
+	// loaded the looprail file, which the Simple page shows.
+	ExpertFirst bool
+	Caps        map[string]int
 }
 
 // Web is the front end. Its zero value is not usable: make one with New.
@@ -193,16 +194,16 @@ type Web struct {
 	lingered   bool
 	stirred    chan struct{}
 
-	// simple says the page's address serves the simple page, caps are
-	// what it shows of the gates' max_loops and updateURL the newer
+	// expertFirst says the page's address serves the Expert page, caps are
+	// what the Simple page shows of the gates' max_loops and updateURL the newer
 	// release. waits is what the page saw happen that no event times,
 	// and redrawn is closed, and made again, whenever the run's view
 	// changed, so each simple page draws it again.
-	simple    bool
-	caps      map[string]int
-	updateURL string
-	waits     *web2.Waits
-	redrawn   chan struct{}
+	expertFirst bool
+	caps        map[string]int
+	updateURL   string
+	waits       *web2.Waits
+	redrawn     chan struct{}
 }
 
 // New makes the front end for a server listening on addr, a loopback
@@ -233,17 +234,13 @@ func (w *Web) URL() string { return w.url }
 // Begin draws the page, keeps what p shows beyond the run's events, and
 // calls ready.
 func (w *Web) Begin(p Page) error {
-	live := render.Live
-	if p.Simple {
-		live = render.LiveSimple
-	}
-	page, err := live(p.UpdateURL)
+	page, err := render.LiveServed(p.UpdateURL)
 	if err != nil {
 		return err
 	}
 	w.mu.Lock()
 	w.page, w.kinds, w.given = page, p.Kinds, p.Given
-	w.simple, w.caps, w.updateURL = p.Simple, p.Caps, p.UpdateURL
+	w.expertFirst, w.caps, w.updateURL = p.ExpertFirst, p.Caps, p.UpdateURL
 	w.refreshRun()
 	w.mu.Unlock()
 	if w.ready != nil {

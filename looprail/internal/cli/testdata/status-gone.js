@@ -6,7 +6,7 @@ document.addEventListener('DOMContentLoaded', async function () {
  const fed = window.statusFed;
  await until(() => document.body.dataset.rail === 'on' && $('.rl-item[data-path="ask"]'), 'the Line view');
  check($$('.railhost .rl-item').map(e => e.dataset.path).join() === 'first,ask', 'the Line draws ' + $$('.railhost .rl-item').map(e => e.dataset.path));
- check($('.top .title h1 a').textContent === 'gone', 'the header names ' + $('.top .title h1 a').textContent);
+check($('.top .lrname').textContent === 'gone' && $('.top .runtitle').textContent === 'gone', 'the header names ' + $('.top .lrname').textContent);
  window.searchRecords = fed.records;
  await send(fed.snapshot);
  location.hash = '#overview~setup';

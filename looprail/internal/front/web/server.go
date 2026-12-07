@@ -119,7 +119,9 @@ func (w *Web) sendRaw(b []byte) {
 	}
 }
 
-// Handler serves the page at /token/ and its events at /token/events,
+// Handler serves the first page at /token/, the Simple page at
+// /token/simple, its changes at /token/view, the Expert page at
+// /token/expert and its events at /token/events,
 // takes what a person does on the page at /token/reply and the files they
 // send with an answer at /token/upload, and serves what the events point to
 // at /token/content. It refuses a request whose Host is not
@@ -130,8 +132,8 @@ func (w *Web) Handler() http.Handler {
 
 // routes are the paths under /token/ the server answers, each with the one
 // method it takes.
-var routes = map[string]string{"": http.MethodGet, "events": http.MethodGet, "reply": http.MethodPost, "content": http.MethodGet,
-	"upload": http.MethodPost}
+var routes = map[string]string{"": http.MethodGet, "simple": http.MethodGet, "expert": http.MethodGet, "view": http.MethodGet,
+	"events": http.MethodGet, "reply": http.MethodPost, "content": http.MethodGet, "upload": http.MethodPost}
 
 func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 	if !w.hostOK(r.Host) {
@@ -145,10 +147,6 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	method, known := routes[sub]
-	simple := w.isSimple()
-	if m, ok := simpleRoutes[sub]; ok && simple {
-		method, known = m, true
-	}
 	switch {
 	case !slash:
 		http.Redirect(rw, r, "/"+w.token+"/", http.StatusFound)
@@ -156,12 +154,12 @@ func (w *Web) serve(rw http.ResponseWriter, r *http.Request) {
 		http.NotFound(rw, r)
 	case r.Method != method:
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
-	case sub == "" && simple:
+	case sub == "simple" || sub == "" && !w.isExpertFirst():
 		w.serveSimple(rw, r)
+	case sub == "expert" || sub == "":
+		w.servePage(rw)
 	case sub == "view":
 		w.serveView(rw, r)
-	case sub == "" || sub == "expert":
-		w.servePage(rw)
 	case sub == "events":
 		w.serveEvents(rw, r)
 	case sub == "reply":

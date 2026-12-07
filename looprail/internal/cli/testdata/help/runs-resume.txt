@@ -3,15 +3,15 @@ looprail runs resume - Continue a run from its checkpoint
 Picks the run by name or prefix or, at a terminal, from the runs table, which /
 and ? search as the runs list does.
 
-With no mode flag, asks how to follow it as run does. --web, --web2, --tui,
---std and --detach go to run as they are, and so do --stop-with-parent and
---unattended, for this resume only.
+With no mode flag, asks how to follow it as run does. --web, --tui, --std and
+--detach go to run as they are, and so do --stop-with-parent and --unattended,
+for this resume only.
 
 With --detach, --json prints the resumed run as one JSON object, its id and its
 folder, rather than its id alone.
 
 Usage
-  looprail runs resume [flags] [--web | --web2 | --tui | --std | --detach] [run]
+  looprail runs resume [flags] [--web | --tui | --std | --detach] [run]
 
 Example
   looprail runs resume --tui a-028aac4ddb2f
@@ -21,8 +21,8 @@ Arguments
                  the runs table when left out. Needed with --std.
 
 Flags
-  --addr address              with --web or --web2, the loopback address or port
-                              to serve on, as run --addr says
+  --addr address              with --web, the loopback address or port to serve
+                              on, as run --addr says
   --detach                    continue the run in the background, print its run
                               id and return, as run --detach does
   --dir path                  deprecated: the same as --project (default .)
@@ -48,8 +48,7 @@ Flags
                               it holds for this resume only
   --web                       follow and answer the run in the browser, as run
                               --web does
-  --web2                      follow and answer the run in the browser on the
-                              new, simpler page (a preview), as run --web2 does
+  --web2                      deprecated: the old name of --web
 
 Exit codes
   0    Every step passed or was skipped.

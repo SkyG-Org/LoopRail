@@ -28,6 +28,27 @@
 <symbol id="icon-looprail" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 9-3M12.5 2v3h-3M13 8a5 5 0 0 1-9 3M3.5 14v-3h3"/></symbol>
 </svg>
 <div class="build-version" data-el="version">looprail {{ .Version }}{{ with .UpdateURL }} · <a class="build-update" href="{{ . }}" target="_blank" rel="noopener">update available</a>{{ end }}</div>
+{{- if .Live }}
+<header class="top blend c-slots c-inputs c-now" data-el="header"{{ with .SimpleURL }} data-view="view"{{ end }}>
+<div class="toprow">
+<div class="hdr-right">
+{{- with .SimpleURL }}
+<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" href="{{ . }}" title="The Simple page of this run">Simple</a><span class="on" aria-current="page">Expert</span></nav>
+{{- end }}
+<button class="btn theme-toggle js-only" id="theme-toggle" data-el="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
+<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+<svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+</button>
+</div>
+</div>
+<div class="lrwrap"></div>
+<div id="runbar" class="runbar" data-el="run-bar" role="status" aria-live="polite"><span class="runstate st-pending">connecting</span>{{ template "fold" "slots" }}<span class="foldsum slots"></span><span class="runtext">Connecting to the run.</span><span class="runend"></span></div>
+{{- with .SimpleURL }}
+<div class="inrow">{{ template "fold" "inputs" }}<span data-part="inputs"></span></div>
+<div class="nowbox" data-el="status-bar">{{ template "fold" "now" }}<div class="nowbody"><div data-part="now"></div></div></div>
+{{- end }}
+</header>
+{{- else }}
 <header class="top" data-el="header">
 {{- with .Folder }}
 <div class="title" data-view="index">
@@ -46,15 +67,12 @@
 {{- range .Views }}
 <nav class="modes js-only" data-view="{{ .ID }}" aria-label="Views of {{ .Root.Name }}"><a href="#{{ .ID }}~line" data-to="line">Line</a><a href="#{{ .ID }}~setup" data-to="setup">Setup</a>{{ if .State }}<a class="stmode" href="#{{ .ID }}~state" data-to="state" title="The values the run keeps across its steps, for the run and each looprail it runs">State<span class="stcount">0</span></a>{{ end }}</nav>
 {{- end }}
-{{- with .SimpleURL }}
-<nav class="pageswitch" aria-label="Pages of the run"><a class="simple-switch" data-el="simple-switch" href="{{ . }}" title="The simple page of this run">Simple</a><span class="on" aria-current="page">Expert</span></nav>
-{{- end }}
 <button class="btn theme-toggle js-only" id="theme-toggle" data-el="theme-toggle" type="button" title="Switch between light and dark" aria-label="Switch theme">
 <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
 <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
-</button>{{ if .Live }}
-<div id="runbar" class="runbar" data-el="run-bar" role="status" aria-live="polite"><span class="runstate st-pending">connecting</span><span class="runtext">Connecting to the run.</span></div>{{ end }}
-</header>{{ if .Live }}
+</button>
+</header>
+{{- end }}{{ if .Live }}
 <section id="requests" class="requests" data-el="requests" aria-label="What the run asks" hidden></section>{{ end }}
 {{- with .Folder }}
 <section class="index" id="index" aria-label="The looprails in {{ .Path }}">
@@ -420,3 +438,9 @@
 {{- with .Note }} <span class="note">{{ . }}</span>{{ end }}
 {{- end }}
 {{- define "icon" }}<svg class="ic" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#{{ .Icon }}"/></svg>{{ end }}
+{{- define "fold" }}
+{{- if eq . "slots" }}<button type="button" class="fold" data-fold="slots" aria-expanded="false" title="Show or hide the limit slots and the tokens and the lines changed"><span class="slabel">Slots &amp; totals</span></button>
+{{- else if eq . "inputs" }}<button type="button" class="fold" data-fold="inputs" aria-expanded="false" title="Show or hide the run's inputs"><span class="slabel">Inputs</span></button>
+{{- else }}<button type="button" class="fold nowfold" data-fold="now" aria-expanded="false" title="Show or hide the Now strip and the full progress bar" aria-label="Show or hide the Now strip and the full progress bar"></button>
+{{- end }}
+{{- end }}

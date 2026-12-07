@@ -144,13 +144,13 @@ func TestPressingAStopPinsIt(t *testing.T) {
 	} {
 		t.Run(c.pin, func(t *testing.T) {
 			v := r.view(Input{Pin: c.pin})
-			if v.Steps == nil || v.Auto != "./" {
+			if v.Steps == nil || v.Auto != "simple" {
 				t.Fatalf("no panel, or no auto: %v %q", v.Steps != nil, v.Auto)
 			}
-			if !slices.ContainsFunc(v.Layers, func(l Layer) bool { return l.Auto == "./" }) {
+			if !slices.ContainsFunc(v.Layers, func(l Layer) bool { return l.Auto == "simple" }) {
 				t.Error("no card draws the auto link")
 			}
-			if v.Now.Name != c.name || v.Now.Sub != c.sub || v.Steps.State != c.state || v.Steps.Close != "./" {
+			if v.Now.Name != c.name || v.Now.Sub != c.sub || v.Steps.State != c.state || v.Steps.Close != "simple" {
 				t.Errorf("now %q %q, panel %s; want %q %q, %s", v.Now.Name, v.Now.Sub, v.Steps.State, c.name, c.sub, c.state)
 			}
 			if c.check != nil {

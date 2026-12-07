@@ -21,8 +21,8 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 )
 
-// RunProgress is the run in the run folder dir read at now, as the simple
-// page of --web2 reads it, so the two never disagree. Its result answers
+// RunProgress is the run in the run folder dir read at now, as the Simple
+// page of run --web reads it, so the two never disagree. Its result answers
 // how far the run is (Progress), how long its finished work took (Timing)
 // and how long its running work has left (Estimate, and RunEstimate for
 // the run as a whole). It applies every event of the run in order to the

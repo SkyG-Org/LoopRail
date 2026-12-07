@@ -99,7 +99,7 @@ func drawStateIO(t *testing.T, url string) {
 	}
 	records := searchRecords(t, url)
 	slices.Reverse(records)
-	resp, err := http.Get(url)
+	resp, err := http.Get(url + "expert")
 	if err != nil {
 		t.Fatal(err)
 	}

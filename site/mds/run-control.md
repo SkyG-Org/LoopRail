@@ -15,7 +15,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 | ---------- | ------------------------------------------------------- | ------------------------------ |
 | `retry`    | `{"action": "retry", "text": "<feedback>"}`             | Retry `<step>`, or R on the page. It sends no text. |
 | `skip`     | `{"action": "skip"}`                                    | Skip, or S on the page.        |
-| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Stop the run. Kill, as the controls do, and Ctrl-C stop it too. |
+| `stop`     | `{"action": "stop"}`, or the plain text `stop`          | Stop the run. The controls, the page's Stop… and the terminal UI's `K`, and Ctrl-C stop it too. |
 | `feedback` | `{"action": "feedback", "text": "<what to tell it>"}`   | Feedback…, then the text, or B on the page. |
 | `ask`      | `{"action": "ask", "text": "<question>"}`               | Ask the agent…, then the text, or A on the page. |
 | `fix`      | `{"action": "fix"}`, with `"text"` to run an edited command or brief | Only when the [operator](glossary.md#operator) proposed a fix step. [The operator](operator.md#running-a-fix) says how each front end offers it. |

@@ -22,14 +22,19 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
+	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // webStatusFlag is the flag of runs status that follows a run as run --web
-// showed it, and web2StatusFlag as run --web2 did.
-const (
-	webStatusFlag  = "--web"
-	web2StatusFlag = "--web2"
-)
+// showed it.
+const webStatusFlag = "--web"
+
+// webFirstPage is the page web.first_page says the page's address serves
+// and the browser opens: simple or expert.
+func webFirstPage(env environ) (string, error) {
+	home, _ := env.home()
+	return userconfig.FirstPage(home, env.get)
+}
 
 // webHooks lets tests open the page without a browser and learn its
 // address, and see what the front end of runs status and run gets.
@@ -64,7 +69,7 @@ func webAddr(addr string) (string, error) {
 	return addr, nil
 }
 
-// runWeb is run --web, and run --web2, whose page is the simple one. The
+// runWeb is run --web, which serves the Simple and the Expert page. The
 // run goes in a runner, as run --std's does, and this process serves the
 // page and attaches to it: the page shows the run's events and hands each
 // answer and control to the runner as a reply. A signal is passed on to the runner; with a terminal on stdin
@@ -72,6 +77,11 @@ func webAddr(addr string) (string, error) {
 // going instead.
 func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Writer, h webHooks) int {
 	if _, err := webAddr(opts.addr); err != nil {
+		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		return 2
+	}
+	first, err := webFirstPage(processEnviron())
+	if err != nil {
 		fmt.Fprintf(stderr, "looprail: %v\n", err)
 		return 2
 	}
@@ -89,7 +99,7 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		// has updated it.
 		page, pageErr = flagPage(opts), nil
 	}
-	page.UpdateURL = updateURL()
+	page.UpdateURL, page.ExpertFirst = updateURL(), first == userconfig.FirstPageExpert
 	if pageErr != nil {
 		// The runner reads the same looprail, and says what is wrong with it.
 		p, err := startRunner(opts, stdin, stderr)
@@ -118,9 +128,6 @@ func runWeb(ctx context.Context, opts runOptions, stdin io.Reader, stderr io.Wri
 		return 2
 	}
 	flag, command := webStatusFlag, followRunWeb
-	if opts.web2 {
-		flag, command = web2StatusFlag, followRunWeb2
-	}
 	var resume string
 	code := serveOn(ctx, ln, token, "follow the run and answer it", stderr, h, func(w *web.Web) int {
 		if err := w.Begin(page); err != nil {
@@ -184,9 +191,7 @@ func webPage(opts runOptions) (web.Page, error) {
 		return web.Page{}, err
 	}
 	page := flagPage(opts)
-	if opts.web2 {
-		page.Caps = caps(f, "", map[string]int{})
-	}
+	page.Caps = caps(f, "", map[string]int{})
 	return page, nil
 }
 
@@ -207,7 +212,7 @@ func caps(f *spec.File, prefix string, out map[string]int) map[string]int {
 
 // flagPage is what webPage shows, made from the flags alone.
 func flagPage(opts runOptions) web.Page {
-	page := web.Page{Simple: opts.web2}
+	var page web.Page
 	if ks := runner.KindSlots(opts.kinds); ks != nil {
 		page.Kinds = ks.Limits
 	}
