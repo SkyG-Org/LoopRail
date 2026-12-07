@@ -98,7 +98,8 @@ func TestDoctorAndInstallSayAnUpdateIsOut(t *testing.T) {
 	if r["latest"] != "2026.12.3" || r["outdated"] != true {
 		t.Errorf("doctor --json: latest %v, outdated %v", r["latest"], r["outdated"])
 	}
-	if _, out, errOut := runCLI(t, "doctor"); !strings.Contains(out, "-     looprail: looprail 2026.12.3 is out, and this is "+oldRelease) || strings.Contains(errOut, "is out") {
+	t.Setenv("COLUMNS", "1000")
+	if _, out, errOut := runCLI(t, "doctor"); !hasCheck(out, "old", "looprail", "2026.12.3 is out, and this is "+oldRelease) || !strings.Contains(out, "-> "+update.InstallCommand+" ") || strings.Contains(errOut, "is out") {
 		t.Errorf("doctor: stdout %q, stderr %q", out, errOut)
 	}
 
@@ -119,7 +120,7 @@ func TestDoctorAndInstallSayAnUpdateIsOut(t *testing.T) {
 
 	install := func() string {
 		stderr.Reset()
-		Run(context.Background(), []string{"install", "--dir", t.TempDir()}, strings.NewReader(""), io.Discard, &stderr)
+		Run(context.Background(), []string{"install", "--project", t.TempDir()}, strings.NewReader(""), io.Discard, &stderr)
 		return stderr.String()
 	}
 	if got := install(); strings.Count(got, "looprail 2026.12.3 is out") != 1 {
@@ -128,7 +129,7 @@ func TestDoctorAndInstallSayAnUpdateIsOut(t *testing.T) {
 	if got := install(); strings.Contains(got, "is out") {
 		t.Errorf("install's notice showed twice in a day: %q", got)
 	}
-	if _, out, errOut := runCLI(t, "install", "--json", "--dir", t.TempDir()); strings.Contains(out+errOut, "is out") {
+	if _, out, errOut := runCLI(t, "install", "--json", "--project", t.TempDir()); strings.Contains(out+errOut, "is out") {
 		t.Errorf("install --json said it: %q %q", out, errOut)
 	}
 	if screenVersion() != oldRelease+" · update available" || updateURL() == "" {
@@ -217,7 +218,7 @@ func TestTheFrontsSayAnUpdateIsOut(t *testing.T) {
 	if code, out, errOut := runCLI(t, "run", "--std", "--dir", filepath.Join(t.TempDir(), "run"), wf, `{"who":"you"}`); code != 0 || strings.Contains(out+errOut, "is out") || strings.Contains(out+errOut, "update available") {
 		t.Errorf("run --std: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
-	if code, out, errOut := runCLI(t, "mcp", "--dir", t.TempDir()); code != 0 || out != "" || strings.Contains(errOut, "is out") {
+	if code, out, errOut := runCLI(t, "mcp", "--project", t.TempDir()); code != 0 || out != "" || strings.Contains(errOut, "is out") {
 		t.Errorf("mcp: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	var shown bytes.Buffer
@@ -244,9 +245,46 @@ func TestHooksAndToolServersStartNoCheck(t *testing.T) {
 	if _, err := os.Stat(cache); err == nil || asked.Load() != 0 {
 		t.Fatalf("a quiet command started a check: %d requests, cache %v", asked.Load(), err)
 	}
-	runCLI(t, "mcp", "--dir", t.TempDir())
+	runCLI(t, "mcp", "--project", t.TempDir())
 	update.WaitForTest()
 	if asked.Load() != 1 {
 		t.Errorf("mcp started no check: %d requests", asked.Load())
+	}
+}
+
+func init() {
+	outputCases["version"] = []outputCase{
+		{"the version", func(*testing.T) []string { return []string{"version", "--json"} }, nil},
+		{"a dev build with --check", func(*testing.T) []string { return []string{"version", "--json", "--check"} }, nil},
+	}
+}
+
+// TestVersionJSON checks version --json: the version and the spec version,
+// and with --check the latest release and whether this build is outdated,
+// with --check's exit codes.
+func TestVersionJSON(t *testing.T) {
+	updateServer(t, oldRelease, "looprail-2026.12.3")
+	report := func(args ...string) (int, map[string]any) {
+		t.Helper()
+		code, out, errOut := runCLI(t, append([]string{"version", "--json"}, args...)...)
+		var r map[string]any
+		if err := json.Unmarshal([]byte(out), &r); err != nil {
+			t.Fatalf("%v: %v\n%s%s", args, err, out, errOut)
+		}
+		return code, r
+	}
+	if code, r := report(); code != 0 || len(r) != 2 || r["version"] != oldRelease || r["spec"] != spec.Version {
+		t.Errorf("version --json: exit %d, %v", code, r)
+	}
+	if code, r := report("--check"); code != versionOutdated || r["latest"] != "2026.12.3" || r["outdated"] != true {
+		t.Errorf("an outdated build: exit %d, %v", code, r)
+	}
+	SetVersion("2026.12.3+0000000")
+	if code, r := report("--check"); code != versionCurrent || r["latest"] != "2026.12.3" || r["outdated"] != false {
+		t.Errorf("a current build: exit %d, %v", code, r)
+	}
+	SetVersion("2026.12.3-dev+0000000")
+	if code, r := report("--check"); code != versionCurrent || r["latest"] != nil || r["outdated"] != false {
+		t.Errorf("a dev build: exit %d, %v", code, r)
 	}
 }

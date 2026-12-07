@@ -402,15 +402,15 @@ func TestHelloProvidersLooprail(t *testing.T) {
 	}
 
 	bin := t.TempDir()
-	// DOCTOR is doctor's exit code. With 1 it prints the line of a backend
-	// that is not set up, with 3 it exits 1 with another FAIL line, and with
-	// 2 it prints an error to stderr, as it does when the file does not load.
-	// run exits 2 without --fresh, as the real one does on an earlier check's
-	// checkpoint when unattended.
-	fake := "#!/bin/sh\ncase $1 in\ndoctor) case $DOCTOR in\n" +
-		"1) echo 'FAIL  step hello: agent hello: no llm row starts'; echo 'FAIL  agent hello llm[1] codex-acp: not installed' ;;\n" +
+	// DOCTOR is doctor's exit code. With 1 its --json report holds a backend
+	// that is not set up, with 3 it exits 1 with another check failed, and
+	// with 2 it prints an error to stderr, as it does when the file does not
+	// load. run exits 2 without --fresh, as the real one does on an earlier
+	// check's checkpoint when unattended.
+	fake := "#!/bin/sh\ncase $1 in\ndoctor) case \" $* \" in *\" --json \"*) ;; *) exit 9 ;; esac; case $DOCTOR in\n" +
+		`1) echo '{"ok":false,"exit":1,"steps":[{"step":"hello","ok":false,"error":"agent hello: no llm row starts"}],"named_agents":[{"name":"hello","llm":[{"index":0,"checked":false},{"index":1,"checked":true,"ok":false,"error":"not installed"}],"ok":false}]}' ;;` + "\n" +
 		"2) echo 'looprail: unknown agent @hello' >&2 ;;\n" +
-		"3) echo 'FAIL  nix: not on PATH'; exit 1 ;;\nesac\nexit $DOCTOR ;;\n" +
+		`3) echo '{"ok":false,"exit":1,"harnesses":[{"command":["nix"],"ok":false,"error":"nix: not on PATH"}],"named_agents":[]}'; exit 1 ;;` + "\nesac\nexit $DOCTOR ;;\n" +
 		"run) case \" $* \" in *\" --fresh \"*) exit $RUN ;; esac; exit 2 ;;\nruns) [ \"$2\" = status ] && echo '    error: the files differ' ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(bin, "looprail"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
@@ -418,7 +418,7 @@ func TestHelloProvidersLooprail(t *testing.T) {
 	for _, tt := range []struct{ doctor, run, want string }{
 		{"1", "0", "status=skipped\nreason=not installed\n"},
 		{"2", "0", "status=failed\nreason=looprail doctor exited 2: looprail: unknown agent @hello"},
-		{"3", "0", "status=failed\nreason=looprail doctor exited 1:  FAIL  nix: not on PATH"},
+		{"3", "0", "status=failed\nreason=looprail doctor exited 1: nix: not on PATH"},
 		{"0", "0", "status=passed\n"},
 		{"0", "1", "status=failed\nreason=the files differ (run folder "},
 	} {

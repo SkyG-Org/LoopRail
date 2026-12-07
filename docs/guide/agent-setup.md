@@ -182,12 +182,12 @@ Without `--json`, doctor prints a checklist:
 
 - It starts every harness at once, each bounded by the same 2 minutes. The exit code is as before.
 - A named agent's line has its `llm` rows under it, then each step that names an agent gets a line. With no looprail, each harness gets a line, and the decision-model keys fold onto one line of those set and one of those not.
-- On a terminal, each line shows a spinner, its phase and a clock, then resolves in place with its time: `✓` ok, `✗` failed, `○` skipped. A summary closes it, with the counts and the time the probes took at once against one after another.
+- On a terminal, the live frame shows a title naming the version and a `N/M probes · elapsed` clock, and redraws the checklist in place, grouped under the headings Agents, Steps, Harnesses, Decision-model keys and Setup. Each line shows a spinner and its phase, then resolves in place: `✓` ok, `✗` failed, `○` skipped. A summary closes it, with the counts and the time the probes took at once against one after another.
 - The summary counts each check once. An agent's line and a step's line follow from their rows and are not counted, so a broken row that fails them too counts as 1 failure.
-- On a terminal, a harness's line names its first 8 models and how many more it offers; `--verbose` names them all.
-- Piped, or with `NO_COLOR` set, it prints ASCII. Each line prints once when its probe ends, with the `ok`, `FAIL` or `-` prefix `grep` reads. A harness's line names every model it offers.
+- In the live frame, while the probes run, a harness's line names its first 8 models and how many more it offers. The final checklist on a terminal, piped output and `--json` name every model.
+- Piped, it prints nothing until every probe has ended, then the whole checklist once, in the terminal's layout, with the `ok`, `FAIL`, `-` and `old` prefixes `grep` reads. `NO_COLOR` only turns the colour off: a terminal still redraws live.
 - A harness's own log never shows. `--verbose` prints it under the harness's line, with its path, its time and the raw error; with `--json`, it prints the log on stderr.
-- A failed line gives a few words and the one command that fixes it, as the table below says. `--json` keeps every error as the harness gave it.
+- A failed line gives a few words only; the fixes of the failed lines are hints under the checklist, `-> command  reason`, each command once. A failed check without `--verbose` adds the hint `looprail doctor --verbose <file>`, which shows the raw errors and the harnesses' logs. `--json` keeps every error as the harness gave it.
 
 | The harness's error | The line says | Its fix |
 | ------------------- | ------------- | ------- |

@@ -22,10 +22,11 @@ It takes no arguments.
 
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
-| `--dir` | `path`, default `.` | The project, where runs work. |  |
+| `--dir` | `path`, default `.` | Deprecated: the old name of `--project`. | Deprecated. |
 | `--global` | none | Use your home as the scope instead of the project. |  |
 | `--kind-limit` | `kind=N` | Cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml. | Repeatable. |
 | `--max-concurrent-runs` | `N` | Ignored: runs are no longer capped by count, see `--kind-limit`. | Deprecated. |
+| `--project` | `path`, default `.` | The project, where runs work. |  |
 
 ## Exit codes
 

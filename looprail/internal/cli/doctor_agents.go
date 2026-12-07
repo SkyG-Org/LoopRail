@@ -360,7 +360,7 @@ func namedLines(uses []*namedUse, again string, verbose bool) []*doctorLine {
 				all = append(all, rp.probe)
 			}
 		}
-		out = append(out, &doctorLine{name: "agent " + name, probes: all, waiting: "waiting for its rows", sums: true, resolve: func() doctorResult {
+		out = append(out, &doctorLine{section: sectionAgents, name: "agent " + name, probes: all, waiting: "waiting for its rows", sums: true, resolve: func() doctorResult {
 			for _, u := range group {
 				u.fill()
 			}
@@ -382,7 +382,7 @@ func namedLines(uses []*namedUse, again string, verbose bool) []*doctorLine {
 				all = append(all, u.probes[i].probe)
 			}
 		}
-		out = append(out, &doctorLine{name: "step " + u.step, probes: all, waiting: "waiting for its rows", sums: true, resolve: func() doctorResult {
+		out = append(out, &doctorLine{section: sectionSteps, name: "step " + u.step, probes: all, waiting: "waiting for its rows", sums: true, resolve: func() doctorResult {
 			u.fill()
 			if u.row < 0 {
 				return doctorResult{state: doctorFailed, detail: fmt.Sprintf("agent %s: no llm row starts", u.agent.Name)}
@@ -405,7 +405,7 @@ func rowLine(group []*namedUse, i int, again string, verbose bool) *doctorLine {
 		label += " " + row.Model
 	}
 	rps := rowProbes(group, i)
-	l := &doctorLine{indent: 2, name: label, flat: "agent " + group[0].agent.Name + " " + label}
+	l := &doctorLine{section: sectionAgents, indent: 2, name: label, flat: "agent " + group[0].agent.Name + " " + label}
 	if len(rps) == 0 {
 		l.resolve = func() doctorResult {
 			return doctorResult{state: doctorSkipped, detail: llmRowReport(group, i).Note}
