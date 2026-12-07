@@ -109,10 +109,34 @@ def command-of [commands: list, words: list<string>] {
   $found
 }
 
+# Whether ARGS, after the words of the command FOUND, hold -h or --help as a
+# flag, not as the value of a flag of FOUND that takes one, as in
+# `pr scrap URL --comment -h`. A --name=value or a -abc whose last letter
+# takes a value is read as nushell reads it.
+export def help-wanted [commands: list, found: string, args: list<string>] {
+  let c = $commands | where words == $found | first
+  let named = $c.flags | where parameter_type == named
+  let long = $named | get parameter_name | each {|n| $"--($n)" }
+  let short = $named | get short_flag | compact --empty
+  let rest = $args | skip ($found | split row " " | where {|w| $w != "" } | length)
+  mut value = false
+  for a in $rest {
+    if $value {
+      $value = false
+      continue
+    }
+    if $a in [-h --help] { return true }
+    $value = ($a in $long) or ($a =~ '^-[A-Za-z0-9]+$' and ($a | split chars | last) in $short)
+  }
+  false
+}
+
 # Prints the help of the command ARGS name, for `looprail-dev ... --help`. The
-# launcher calls it, with each argument a string, when one is -h or --help.
-# `run` hands its arguments to looprail, help flags too.
-export def looprail-dev-help [...args: string] {
+# launcher calls it, with each argument a string, when one is -h or --help,
+# and with LINE, the command line it would have run without them. When each
+# -h or --help is the value of a flag, it runs LINE instead. `run` hands its
+# arguments to looprail, help flags too.
+export def looprail-dev-help [line: string, ...args: string] {
   if $args.0? == "run" {
     return (main run ...($args | skip 1))
   }
@@ -121,6 +145,9 @@ export def looprail-dev-help [...args: string] {
   let found = command-of $commands $words
   if $found == "" and ($words | is-not-empty) {
     no-command "" $words
+  }
+  if not (help-wanted $commands $found $args) {
+    exec $nu.current-exe --no-config-file -c $line
   }
   print (help-text $commands $found)
 }

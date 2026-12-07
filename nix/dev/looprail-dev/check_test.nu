@@ -1401,11 +1401,14 @@ def "test the launcher runs the scripts of the main checkout, the store or LOOPR
   assert equal $missing.exit_code 2
   assert equal $missing.stdout ""
   assert str contains $missing.stderr $"LOOPRAIL_DEV_SRC=($bare) holds no main.nu"
-  # -h or --help anywhere hands every argument, as a string, to the help.
+  # -h or --help anywhere hands the line main would have run, then every
+  # argument as a string, to the help.
   for help in [--help -h] {
     let helped = do { cd $outside; with-env { LOOPRAIL_DEV_SRC: store } { ^sh $launcher check "a b" $help | complete } }
     assert equal $helped.exit_code 0 $helped.stderr
-    assert ($helped.stdout | lines | get 2 | str ends-with $"; looprail-dev-help 'check' 'a b' '($help)'") ($helped.stdout | lines | get 2)
+    let line = $helped.stdout | lines | get 2
+    assert ($line | str contains $"; looprail-dev-help r#'source '($store)/main.nu'; main check 'a b' ($help)'# ") $line
+    assert ($line | str ends-with $" 'check' 'a b' '($help)'") $line
   }
   rm --recursive --force $dir $main $other
 }
@@ -1419,10 +1422,12 @@ def "test the launcher hands main each argument whole, also one that starts with
     with-env { LOOPRAIL_DEV_SRC: $src } { ^sh $launcher ...$args | complete }
   }
 
-  # A main that prints what it was given.
+  # A main that prints what it was given, with the real help.
   let echo = $dir | path join echo
   mkdir $echo
-  "def \"main echo\" [first: string, ...rest: string, --title: string, --issue: int, --force, --base: string] {
+  $"use '($looprail_dev | path join cli.nu)' [looprail-dev-help]
+# Echoes its arguments.
+def \"main echo\" [first: string, ...rest: string, --title \(-t\): string, --issue: int, --force \(-f\), --base: string] {
   { first: $first, rest: $rest, title: $title, issue: $issue, force: $force, base: $base } | to json --raw
 }
 def main [] {}
@@ -1436,6 +1441,17 @@ def main [] {}
   let typed = do $launch $echo [echo x "--issue=7" "--force=false" "--base=a/b.c" "--title=-x"]
   assert equal $typed.exit_code 0 $typed.stderr
   assert equal ($typed.stdout | from json) { first: "x", rest: [], title: "-x", issue: 7, force: false, base: "a/b.c" }
+  # -h or --help as the value of a flag is that value, not a call for help.
+  for args in [[echo x --title -h] [echo x -t --help] [echo x -ft -h]] {
+    let valued = do $launch $echo $args
+    assert equal $valued.exit_code 0 $valued.stderr
+    assert equal ($valued.stdout | from json | get title) ($args | last) $"($args) did not run main echo"
+  }
+  for args in [[echo x -h] [echo x --title y --help] [echo x -f -h] [echo -h --title -h]] {
+    let helped = do $launch $echo $args
+    assert equal $helped.exit_code 0 $helped.stderr
+    assert str contains $helped.stdout "Usage:\n  looprail-dev echo " $"($args) printed no help"
+  }
 
   # worktree add records the whole title.
   let top = repo
