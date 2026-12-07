@@ -45,7 +45,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `looprail/cmd/looprail-gen` | The generator of the docs. With no flag it writes every generated file, and with `--pages` only `docs/looprail.html`. `looprail-dev gen` runs it. |
 | `looprail/internal/cli` | The commands: the registry, `registry.go`, and a file per command, as [Commands](#commands) says. |
 | `looprail/internal/spec` | The looprail file format. |
-| `looprail/internal/spec/schema` | The JSON Schema that an input, an output or a state entry declares: reading it, its load rules, and what the reference checks and the front ends ask of it. It imports nothing of `internal/spec`, which imports it. [Types](../LRPS/types.md) says what an author writes. |
+| `looprail/internal/spec/schema` | The JSON Schema that an input, an output or a state entry declares: reading it, its load rules, and what the reference checks and the front ends ask of it. It imports nothing of `internal/spec`, which imports it. [Types](https://looprails.skyg.ca/guide/#format-types) says what an author writes. |
 | `looprail/internal/spec/migrate` | The [migrators](../guide/glossary.md#migrator): they edit a looprail file in place, keeping comments and layout. Each breaking version's is `v<version>.go`. It also plans and writes the update of a file and the files it runs. `looprail migrate`, the offer to update and `migrate_looprail` call it. |
 | `looprail/internal/askhuman` | The rules of the `ask_human` tool, for its bridge, the front ends, the MCP server and the operator: question kinds, the form schema subset, checking an answer, the legacy `ask` and `choices`, the tool's result, attachments and uploads. It imports nothing under `internal/run/` or `internal/front/`. |
 | `looprail/internal/agent/` | The agent harnesses and sessions. |
@@ -134,7 +134,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 
 ## Versioning
 
-A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `2026.12.2+e67c989`, and `YYYY.M.D-dev+<short commit>` for every other build. [`looprail version`](../reference/cli/version.md) prints one, beside the spec version.
+A version is semver: `YYYY.M.D+<short commit>` for a stable release, such as `2026.12.2+e67c989`, and `YYYY.M.D-dev+<short commit>` for every other build. [`looprail version`](https://looprails.skyg.ca/guide/#command-version) prints one, beside the spec version.
 
 - `nix/packages/version.nix` builds both from the commit's UTC date, without the time or leading zeros, and its short rev, which ends in `-dirty` for an uncommitted tree. `-dev` is a pre-release, so it sorts below the stable version of its date, and the commit is build metadata. `release_test.nu` holds this.
 - There is no release counter: a version without `-dev` is stable, and only a release is stamped with one.
@@ -243,7 +243,7 @@ A new load check adds a rule, in `internal/spec/rules.go` or `internal/spec/tmpl
 
 ### Proposals in the code
 
-[LRP-0000](../LRPS/proposals/0000.md) sets out what an LRP covers and its life. In the code:
+[LRP-0000](../../looprail/lrp/proposals/0000-spec-proposals.md) sets out what an LRP covers and its life. In the code:
 
 - An LRP is `lrp/proposals/<NNNN>-<slug>.md`, and a migration guide `lrp/migrations/<version>.md`. The binary embeds both, so `looprail spec` and the MCP tools serve them.
 - The spec version is `spec.Version`.
@@ -280,17 +280,17 @@ Update the matching doc in the same change.
 
 | A change to | Updates |
 | ----------- | ------- |
-| The looprail file format, as [LRP-0000](../LRPS/proposals/0000.md#what-an-lrp-covers-lrp-0000) bounds it | Its sources under [Generated files](#generated-files), which write `docs/LRPS/`, and a proposal, an LRP, in `lrp/proposals/`. LRP-0000 sets out the process. |
+| The looprail file format, as [LRP-0000](../../looprail/lrp/proposals/0000-spec-proposals.md#what-an-lrp-covers) bounds it | Its sources under [Generated files](#generated-files), which write `docs/LRPS/`, and a proposal, an LRP, in `lrp/proposals/`. LRP-0000 sets out the process. |
 | The format, in a breaking way | Also a migration guide in `lrp/migrations/`, and its migrator in `internal/spec/migrate/` with its test data, as [Proposals in the code](#proposals-in-the-code) lists. The generator fails on a breaking LRP with no guide, and the `lrp` check on a guide with no migrator. |
 | How looprail implements the format: the CLI, the front ends, the run folder, logs, events, telemetry, scheduling, process control or the operator's internals | No LRP. The rows below, and the user doc for the behaviour. |
 | The `--std` line protocol or the MCP tools | Their sources under [Generated files](#generated-files), which write `docs/reference/protocol/` and `docs/reference/mcp/`. No LRP. |
-| A command, its flags or its exit codes | [Command line](../reference/cli/README.md) |
+| A command, its flags or its exit codes | [Command line](https://looprails.skyg.ca/guide/#cli) |
 | What a run shows or how it is answered | [Running a looprail](../guide/running.md) for the ways to run one and what each shows. [Run control](../guide/run-control.md) for answering a failure, changing a step for one run with `--set`, the limits across runs and agent steps during a run |
 | The run folder, checkpoints, `runs` or `status` | [The run folder](../guide/run-folder.md) |
 | Install or upgrade | [Installing looprail](../guide/looprail-install.md) |
 | A setting of `~/.looprail/config.toml`: its key, default, source order or who may write the file | [Configuration](../guide/configuration.md), and the key in `internal/userconfig/schema.go` |
 | A harness or provider looprail knows | [Setting up agents](../guide/agent-setup.md) |
-| A telemetry event, field, switch, file or env var | [Telemetry](../reference/telemetry.md), from the sources under [Generated files](#generated-files): an event or field is its struct's `desc` tag, and the rest is the page's template. |
+| A telemetry event, field, switch, file or env var | [Telemetry](https://looprails.skyg.ca/guide/#command-telemetry-show), from the sources under [Generated files](#generated-files): an event or field is its struct's `desc` tag, and the rest is the page's template. |
 | A check or a contract test | [Repository checks](checks.md) |
 | The landing page, or what the site publishes | [The website](site.md) |
 | A term the docs use | [Glossary](../guide/glossary.md) |

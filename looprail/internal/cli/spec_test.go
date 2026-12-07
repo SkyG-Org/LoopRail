@@ -4,11 +4,8 @@ import (
 	"bytes"
 	"context"
 	"io"
-	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -17,44 +14,29 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
 
-// TestSpecMatchesTheCommittedFiles fails when a page of docs/LRPS,
-// looprail.schema.json or looprail-std.schema.json is stale, missing or
-// extra: run the generator from looprail/.
+// TestSpecMatchesTheCommittedFiles fails when looprail.schema.json or
+// looprail-std.schema.json is stale or missing: run the generator from
+// looprail/. The spec's pages are no files; looprail spec serves them.
 func TestSpecMatchesTheCommittedFiles(t *testing.T) {
-	dir := filepath.Join("..", "..", specdoc.Dir)
-	want := map[string][]string{specdoc.SchemaFile: {"spec", "--json"}, events.SchemaFile: {"spec", "--std"}}
-	for _, p := range lrinfo.SpecPages() {
-		want[filepath.Join(dir, p.Path)] = []string{"spec", p.Name}
-	}
-	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
-		if err != nil || e.IsDir() {
-			return err
-		}
-		if _, ok := want[path]; !ok {
-			t.Errorf("%s is not a page of the spec; run %s from looprail/, which removes it", path, specdoc.Generator)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, file := range slices.Sorted(maps.Keys(want)) {
-		args := want[file]
+	for _, c := range []struct {
+		file string
+		args []string
+	}{
+		{specdoc.SchemaFile, []string{"spec", "--json"}},
+		{events.SchemaFile, []string{"spec", "--std"}},
+	} {
 		var out, errOut bytes.Buffer
-		if code := Run(context.Background(), args, strings.NewReader(""), &out, &errOut); code != 0 {
-			t.Fatalf("%v: exit %d: %s", args, code, errOut.String())
+		if code := Run(context.Background(), c.args, strings.NewReader(""), &out, &errOut); code != 0 {
+			t.Fatalf("%v: exit %d: %s", c.args, code, errOut.String())
 		}
-		path := file
-		if file == specdoc.SchemaFile || file == events.SchemaFile {
-			path = filepath.Join("..", "..", file)
-		}
+		path := filepath.Join("..", "..", c.file)
 		got, err := os.ReadFile(path)
 		if err != nil {
 			t.Errorf("%s: %v; run %s from looprail/", path, err, specdoc.Generator)
 			continue
 		}
 		if !bytes.Equal(out.Bytes(), got) {
-			t.Errorf("%v differs from %s; run %s from looprail/", args, path, specdoc.Generator)
+			t.Errorf("%v differs from %s; run %s from looprail/", c.args, path, specdoc.Generator)
 		}
 	}
 }

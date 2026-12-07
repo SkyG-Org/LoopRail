@@ -79,10 +79,10 @@ accept = "clean"
 | Watch and answer it in a browser   | `looprail run --web tidy.toml`, the default at the prompt        |
 | Watch and answer it in a terminal  | `looprail run --tui tidy.toml`                                   |
 | Check a file without running it    | `looprail validate tidy.toml`                                    |
-| Update a file of an older spec     | [`looprail migrate --write tidy.toml`](docs/reference/cli/migrate.md) |
-| Let an agent run looprails         | `looprail install`, then the [MCP tools](docs/reference/mcp/README.md)       |
-| Drive a run from a program         | `looprail run --std`, the [stdio protocol](docs/reference/protocol/README.md) |
-| Write a looprail                   | The [file format](docs/LRPS/README.md), or `looprail spec`       |
+| Update a file of an older spec     | [`looprail migrate --write tidy.toml`](https://looprails.skyg.ca/guide/#command-migrate) |
+| Let an agent run looprails         | `looprail install`, then the [MCP tools](https://looprails.skyg.ca/guide/#mcp)       |
+| Drive a run from a program         | `looprail run --std`, the [stdio protocol](https://looprails.skyg.ca/guide/#protocol) |
+| Write a looprail                   | The [file format](https://looprails.skyg.ca/guide/#format), or `looprail spec`       |
 
 ## Docs
 
@@ -111,11 +111,11 @@ accept = "clean"
 
 | Page                                          | Covers                                                                   |
 | --------------------------------------------- | ------------------------------------------------------------------------ |
-| [File format](docs/LRPS/README.md)            | The looprail file, with a page per subject, step kind and rule group     |
-| [MCP server](docs/reference/mcp/README.md)    | The MCP server's tools, states and resources, with a page per tool       |
-| [Protocol](docs/reference/protocol/README.md) | The `--std` line protocol, with a page per event and reply               |
-| [Telemetry](docs/reference/telemetry.md)      | The anonymous usage events, how to turn them off, and what is never sent |
-| [Command line](docs/reference/cli/README.md)  | Every command by group, with a page per command: its arguments, flags and exit codes |
+| [File format](https://looprails.skyg.ca/guide/#format)            | The looprail file, with a page per subject, step kind and rule group     |
+| [MCP server](https://looprails.skyg.ca/guide/#mcp)    | The MCP server's tools, states and resources, with a page per tool       |
+| [Protocol](https://looprails.skyg.ca/guide/#protocol) | The `--std` line protocol, with a page per event and reply               |
+| [Telemetry](https://looprails.skyg.ca/guide/#command-telemetry-show)      | The anonymous usage events, how to turn them off, and what is never sent |
+| [Command line](https://looprails.skyg.ca/guide/#cli)  | Every command by group, with a page per command: its arguments, flags and exit codes |
 
 These pages are generated from the code. `looprail-dev gen pages` also lays them and the pages above out as one page you can send, `docs/looprail.html`, which is not committed. The site serves it as its guide.
 

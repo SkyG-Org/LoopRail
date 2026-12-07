@@ -16,7 +16,6 @@ import (
 var oldNameFiles = []string{
 	"looprail/internal/cli/oldnames_test.go",
 	"looprail/internal/install/pi/index.ts",
-	"docs/LRPS/",
 	"looprail/lrp/",
 }
 

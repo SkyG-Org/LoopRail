@@ -1,6 +1,7 @@
-// Package guidedoc writes the reference pages of docs/reference, for the MCP
-// tools, the --std protocol, telemetry and the command line, and the
-// interactive looprail guide, from the code that speaks them.
+// Package guidedoc builds the reference pages, for the MCP tools, the --std
+// protocol, telemetry and the command line, in memory from the code that
+// speaks them, and writes the interactive looprail guide from them and the
+// hand-written guides.
 package guidedoc
 
 import (
@@ -37,27 +38,26 @@ var shownFiles = []string{"../README.md", "../docs/guide/examples.md"}
 
 // Generate is every file the generator writes from this package: the
 // committed files, keyed as Files keys them, and the interactive guide,
-// which WritePage writes. The caller writes the files, and removes any other
-// file of ReferenceDir.
+// which WritePage writes. The caller writes them.
 // Run it from the module root, looprail/.
 func Generate() (map[string][]byte, []byte, error) {
 	g, err := build()
 	if err != nil {
 		return nil, nil, err
 	}
-	return g.files(), g.page, nil
+	return g.shown, g.page, nil
 }
 
 // Files is what is committed of what Generate makes, keyed by the path
-// relative to the module root, looprail/: every page of ReferenceDir, and
-// the Markdown files that show the examples. The guide is left out; Page
-// makes it.
+// relative to the module root, looprail/: the Markdown files that show the
+// examples. The reference pages are built in memory and never written, and
+// the guide is left out; Page makes it.
 func Files() (map[string][]byte, error) {
 	g, err := build()
 	if err != nil {
 		return nil, err
 	}
-	return g.files(), nil
+	return g.shown, nil
 }
 
 // Page is the interactive looprail guide, the page WritePage writes to
@@ -84,6 +84,8 @@ func WritePage() error {
 // generated is what build makes: the reference pages, the Markdown files
 // that show the examples, and the page.
 type generated struct {
+	// reference are the reference pages, which the page's command line is
+	// built from, keyed as referencePages keys them.
 	reference map[string][]byte
 	// commands are the commands of help --json, which the reference pages
 	// of the command line hold.
@@ -91,18 +93,6 @@ type generated struct {
 	// shown are the shownFiles, with the example files they show filled in.
 	shown map[string][]byte
 	page  []byte
-}
-
-// files are the committed files of g, keyed as Files keys them.
-func (g generated) files() map[string][]byte {
-	out := map[string][]byte{}
-	for path, data := range g.reference {
-		out[path] = data
-	}
-	for path, data := range g.shown {
-		out[path] = data
-	}
-	return out
 }
 
 func build() (generated, error) {
@@ -174,8 +164,9 @@ func pageFiles(tools []mcpserver.Tool, proto []events.Message, cmds []cli.Comman
 	for _, c := range cmds {
 		out[commandPath(c.Name)] = commandFile(c.Name)
 	}
-	// A spec page is keyed under the last folder of its path, LRPS/, which
-	// both docs/LRPS/ from README.md and ../LRPS/ from docs/guide/ end with.
+	// A spec page is keyed under the last folder of specdoc.DirFromRoot,
+	// LRPS/, which a link ../LRPS/ from docs/guide/ ends with. No such file
+	// exists: the link becomes the page's anchor.
 	specKey := filepath.Base(specdoc.DirFromRoot) + "/"
 	for _, p := range specdoc.List() {
 		home := "format-" + lrinfo.Slug(p.Title)

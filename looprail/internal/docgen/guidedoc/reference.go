@@ -15,9 +15,10 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
 )
 
-// ReferenceDir is the folder of the generated reference pages, relative to
-// the module root, looprail/. The generator writes every page in it and
-// removes any other file.
+// ReferenceDir is the folder the reference pages are keyed under, relative
+// to the module root, looprail/. They are built in memory and never
+// written: a link of docs/guide/ into this folder resolves to the page's
+// anchor, and the link test holds it to the pages built here.
 const ReferenceDir = "../docs/reference"
 
 // The limits every reference page keeps, so that adding a tool, an event or
