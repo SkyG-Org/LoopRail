@@ -16,7 +16,7 @@ The server runs until stdin ends, then cancels every run it owns and exits 0. A 
 Each run is a child process, `looprail run --std`, in its own run folder, `<LOOPRAIL_RUN_DIR>/<file name>-<8 hex digits>`. With `LOOPRAIL_RUN_DIR` unset, the folder is `.tmp/agents/looprail/runs`.
 
 - `cancel_looprail` sends SIGINT to the run's process group, so its checkpoint (its record of what finished) is kept, and SIGKILL after 10 seconds if it has not stopped.
-- A run found at startup is listed as its record says it ended: `interrupted` when it stopped before it finished, `cancelled` when a signal or the client stopped it, or else `failed`, with its exit code and an error naming it. Its note says where it was found. It is never started again on its own.
+- A run found at startup is listed as its record says it ended: `passed`, `failed`, `cancelled` or `interrupted`. Its note says where it was found. It is never started again on its own.
 - If the server dies, its runs stop within about 10 seconds, on macOS too. On Linux the kernel also sends them SIGTERM.
 - The server marks its runs with `LOOPRAIL_KILL_AFTER` and `LOOPRAIL_VIA=mcp`, which the run unsets so its steps never inherit them.
 
@@ -25,6 +25,7 @@ A run another process runs, such as `looprail run --detach`, a terminal or anoth
 - The server finds it in the runs folder on each `get_looprail_status`, however late it started. It reads it from its run folder as `looprail runs status` does: its state, steps, tokens, changes, operator notes and open questions, and its outputs once it ended.
 - `run_id` is its id or the path of its run folder, which must be a folder of the project's runs folder. The answer marks it with `foreign` and the process id in its note, and `wait_seconds` returns when the record changes.
 - Once a call has seen it, the server reads its run folder again about once a second while its process holds it, with no call needed, so `tasks/result` and `notifications/tasks/status` follow it. A foreign run started after the last call is found by the next one.
+- When that run's folder is deleted, the server drops it: it stops being foreign and followed, is reported as `interrupted` with the note "started outside this server; its folder <dir> is gone", and its folder's stamp is forgotten, so a folder that reappears there is read again.
 - While its record does not yet say it ended, it is `running` or `needs_input`, never `interrupted` or `failed`. Once its record says how it ended, it shows that end, even while its process still holds `run.lock`.
 - The server only reports it. `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it, naming the process. A person cancels or answers it with `looprail runs answer` or in the terminal that runs it.
 - `ask_operator` and `reflect` work as for any run.
