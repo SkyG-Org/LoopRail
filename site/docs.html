@@ -161,7 +161,7 @@ th { font: 650 .72rem/1.4 var(--sans); letter-spacing: .06em; text-transform: up
 .tk-h { color: var(--k-decision-model); font-weight: 700 } .tk-k { color: var(--k-inputs) } .tk-s { color: var(--k-api) }
 .tk-t { color: var(--accent); font-weight: 700 } .tk-n { color: var(--k-human) } .tk-b { color: var(--k-mcp) } .tk-c { color: var(--muted) }
 /* A step-through player: its caption keeps its height as the text changes. */
-.player { display: grid; gap: .6rem; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: .8rem; margin: .8rem 0 }
+.player { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: .8rem; margin: .8rem 0 }
 .pl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
 .pl-bar .btn { padding: .25rem .7rem; font-size: .82rem; justify-content: center } .pl-bar [data-act="play"] { width: 4.6rem }
 .pl-count { margin-left: auto; font: 650 .78rem/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums }
@@ -317,10 +317,82 @@ details.sup { margin-top: .5rem } details.sup > ul { columns: 2 19rem; column-ga
 .unv { display: inline-block; font: 650 .7rem/1.6 var(--sans); letter-spacing: .04em; padding: 0 .45rem; border-radius: 3px; border: 1px dashed var(--fail); color: var(--fg); background: var(--code); white-space: nowrap }
 /* A picked cause sits on the hover tint, where the muted colour is too faint. */
 .lg > div.hi span { color: var(--fg) }
-@media (max-width: 700px) { .facts { grid-template-columns: minmax(0, 1fr); gap: 0 } .facts dd { margin-bottom: .35rem } }
+/* A phone or a tablet: one 56px bar stays at the top and its menu button opens the list of recipes as a drawer,
+   what is tapped is 44px tall, and nothing is cut at the page's edge. Without script the list stays in the page. */
+.menu, .scrim, .sitenav, td code wbr { display: none }
+@media (max-width: 860px) {
+  html { scroll-padding-top: 0 } .sec, .sec [id], .sheet { scroll-margin-top: 56px }
+  .side { padding: .9rem 1rem 1rem } .side h1 + p { display: none } .side h1 { margin-bottom: .5rem }
+  .sitenav { display: block; margin-top: 1rem; border-top: 1px solid var(--line) }
+  .top .brand, .top .btn, .side .chips .btn, .side #openall, .side nav a, .tools .chips .btn, .pl-bar .btn, .parbar .btn { min-height: 44px }
+  .side .chips .btn, .tools .chips .btn { padding-left: .8rem; padding-right: .8rem; font-size: .84rem }
+  .side input, .tools input { min-height: 44px; font-size: 16px }
+  .parbar input { height: 44px }
+  details.know > summary { padding-top: .85rem; padding-bottom: .85rem }
+  .cmd::before { content: ""; position: absolute; inset: -4px 0 }
+  .cmd { padding-top: .5rem; padding-bottom: .5rem } .cmd::after { top: .5rem }
+  td code, th code { overflow-wrap: break-word } .check code { white-space: nowrap }
+  .queue { flex-wrap: wrap } .qlabel { width: auto }
+  .figbox > svg { min-width: 860px }
+}
+@media screen and (max-width: 860px) {
+  /* The bar: menu, brand, the two views, the theme. One row, 56px, always in reach. */
+  .top { position: sticky; flex-wrap: nowrap; height: 56px; padding: 0 .6rem; gap: .4rem }
+  .top .what { display: none } .top .brand { gap: .4rem; min-width: 0 } .top .brand svg { flex: none; width: 28px; height: 28px }
+  .js .menu { display: inline-flex; flex: none; justify-content: center; width: 44px; padding: 0 } .menu:hover { transform: none }
+  .menu svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
+  .menu .x, .nav-open .menu .bars { display: none } .nav-open .menu .x { display: inline }
+  .demos { flex-wrap: nowrap; gap: .25rem } .demos .btn { padding: .3rem .55rem; white-space: nowrap }
+  /* The drawer: the list of recipes, its filter and the site's pages, off the page until the menu button opens it. It is there on the cheat sheet too. */
+  .js .wrap[hidden] { display: block } .js .wrap[hidden] > .page { display: none }
+  .js .side { position: fixed; z-index: 7; top: 56px; bottom: 0; left: 0; align-self: stretch; width: min(21rem, 88vw); max-height: none;padding: .8rem .8rem 1.5rem; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border-bottom: 0; border-right: 1px solid var(--line); visibility: hidden; transform: translateX(-102%); transition: transform .18s ease, visibility 0s .18s }
+  .js.nav-open .side { visibility: visible; transform: none; transition: transform .18s ease; box-shadow: 0 0 2rem rgba(0, 0, 0, .35) }
+  .js .side:focus { outline: none }
+  .js .scrim { display: block; position: fixed; z-index: 6; inset: 56px 0 0; background: rgba(20, 12, 8, .5); opacity: 0; visibility: hidden; transition: opacity .18s ease, visibility 0s .18s }
+  .js.nav-open .scrim { opacity: 1; visibility: visible; transition: opacity .18s ease }
+  .js .scrim { touch-action: none } .js.nav-open body { overflow: hidden }
+  /* A snippet's copy button is small and sits on the end of the first two lines. Only a snippet whose first lines reach it gets a row for it. */
+  .snip pre { padding-right: .75rem } .snip.over pre { padding-top: .6rem } .snip.clash pre { padding-top: 2rem }
+  .copy { width: 3.6rem; padding: .1rem 0; font-size: .72rem } .copy::after { content: ""; position: absolute; inset: -11px -6px }
+  /* On the sheet a tap copies, so no room is kept for the word "copy": "copied" shows over the command's end. */
+  .cmd { padding-right: .45rem } .cmd::after { padding: 0 .35rem; border-radius: 3px; background: var(--code) }
+  .cmd:hover::after, .cmd:focus-visible::after { opacity: 0 } .cmd.copied::after { opacity: 1 }
+  .check { display: block; position: relative; min-height: 44px; padding: .65rem 0 .65rem 1.7rem } .check input { position: absolute; left: 0; top: .85rem; margin: 0 }
+  code { -webkit-box-decoration-break: clone; box-decoration-break: clone } td code wbr { display: inline }
+}
+@media (prefers-reduced-motion: reduce) { .js .side, .js .scrim { transition: none !important } }
+@media screen and (max-width: 700px) {
+  .side { padding-left: .8rem; padding-right: .8rem } pre { font-size: 12px } td, th { padding-left: .4rem; padding-right: .4rem }
+  .in { padding-top: 1.5rem; padding-bottom: 1.5rem } .intro { padding-top: 1rem; padding-bottom: 0 }
+  /* The stretches of the timeline keep their share of the time, but none is narrower than its name. */
+  .tl { overflow-x: auto } .seg { min-width: max-content; padding: 0 .28rem; font-size: .74rem } .seg:focus-visible { outline-offset: -2px }
+  /* A harness card's label runs in at the start of its text and takes no line of its own. */
+  .facts { display: flow-root } .facts dt { float: left; clear: left; margin-right: .5rem; line-height: 1.82 } .facts dd { margin-bottom: .3rem }
+  .tools .chips #print { display: none }
+}
+@media screen and (max-width: 560px) {
+  /* A table marked stack is a list of small cards: the first cell is the title, and each other cell starts with its column's name. */
+  table.lab, table.lab tbody, table.lab tr, table.lab td { display: block }
+  table.lab tr.hd { display: none }
+  table.lab tr { padding: .45rem 0; border-bottom: 1px solid var(--line) }
+  table.lab td, .cs table.lab td { padding: .1rem .2rem; border: 0; white-space: normal }
+  table.lab td:first-child { font-weight: 700 }
+  table.lab td:not(:first-child)::before { content: attr(data-th); margin-right: .5rem; font: 650 .68rem/1.4 var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted) }
+  table.lab td code { overflow-wrap: anywhere }
+}
+@media screen and (max-width: 480px) {
+  /* Less is spent on gutters and padding: the robot rides on the rail, not beside it. */
+  :root { --gut: 2.2rem }
+  .in { padding-right: .65rem } .card { padding: .7rem } .player { padding: .6rem } .sheet { padding: .8rem .65rem 2rem } .cs { padding: .6rem .65rem }
+  .hx h3 small { display: block; margin-left: 0 }
+  .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem } .way { padding: .55rem } .lg { grid-template-columns: minmax(0, 1fr) }
+}
+@media screen and (max-width: 430px) { .top .brand .nm { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap } }
+@media screen and (max-width: 350px) { .top { padding: 0 .4rem; gap: .25rem } .demos .btn { padding: .3rem .4rem; font-size: .76rem } }
 </style>
 </head>
 <body class="demo-docs">
+<script>document.documentElement.classList.add('js');</script>
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
 <symbol id="icon-inputs" viewBox="0 0 16 16"><path d="M1.5 8h8M6.5 4.5 10 8l-3.5 3.5M10 2.5h4v11h-4"/></symbol>
 <symbol id="icon-foreach" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3M6.5 6.2 9.5 8l-3 1.8z"/></symbol>
@@ -341,7 +413,8 @@ details.sup { margin-top: .5rem } details.sup > ul { columns: 2 19rem; column-ga
 <symbol id="st-interrupted" viewBox="2 2 28 28"><defs><clipPath id="clip-interrupted"><path d="M16 2.6 29.6 27.4H2.4Z"/></clipPath></defs><path d="M16 2.6 29.6 27.4H2.4Z" fill="#9c5a00"/><path d="M1 1h30v9.2L1 6.75z" fill="#a9a7ab" clip-path="url(#clip-interrupted)"/><circle cx="16.4" cy="20.2" r="4.7" fill="#fffdf7"/><circle cx="15.6" cy="21" r="2.05" fill="#14100c"/></symbol>
 </svg>
 <header class="top">
-  <a class="brand" href="#cookbook"><svg viewBox="2 2 28 28" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="4" fill="var(--f-agent)"/><path d="M5 3H27Q29 3 29 5V10L3 7V5Q3 3 5 3z" fill="var(--f-cap)"/><circle cx="20" cy="20" r="5" fill="var(--f-eye)"/><circle cx="19.2" cy="20.8" r="2.1" fill="var(--f-pupil)"/></svg>looprail</a>
+  <button class="btn menu noprint" id="menu" type="button" aria-label="Recipes and pages" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M4 7h16M4 12h16M4 17h16"/><path class="x" d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <a class="brand" href="#cookbook"><svg viewBox="2 2 28 28" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="4" fill="var(--f-agent)"/><path d="M5 3H27Q29 3 29 5V10L3 7V5Q3 3 5 3z" fill="var(--f-cap)"/><circle cx="20" cy="20" r="5" fill="var(--f-eye)"/><circle cx="19.2" cy="20.8" r="2.1" fill="var(--f-pupil)"/></svg><span class="nm">looprail</span></a>
   <span class="what">docs demo</span>
   <span class="sp"></span>
   <nav class="demos noprint" aria-label="The parts of this page"><a class="btn" id="nav-cookbook" href="#cookbook" aria-current="page">Cookbook</a><a class="btn" id="nav-sheet" href="#sheet">Cheat sheet</a></nav>
@@ -350,8 +423,9 @@ details.sup { margin-top: .5rem } details.sup > ul { columns: 2 19rem; column-ga
 <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
 </button>
 </header>
+<div class="scrim noprint" id="scrim"></div>
 <div class="wrap" id="cookbook">
-<aside class="side noprint">
+<aside class="side noprint" id="side" tabindex="-1" aria-label="Recipes and pages">
   <h1>How do I…?</h1>
   <p>LoopRail recipes. One screen each.</p>
   <label class="vh" for="q">Filter the recipes</label>
@@ -361,15 +435,16 @@ details.sup { margin-top: .5rem } details.sup > ul { columns: 2 19rem; column-ga
   </div>
   <p class="shown" id="shown" aria-live="polite"></p>
   <nav id="toc" aria-label="Recipes">
-<div class="grp" data-g="setup">Set up</div><a href="#harness" data-g="setup">Use Claude, Codex, Grok…</a><a href="#decision" data-g="setup">Use a decision model</a><a href="#script" data-g="setup">Run my own script</a>
-<div class="grp" data-g="run">Run</div><a href="#list" data-g="run">See which looprails exist</a><a href="#see" data-g="run">See the looprail</a><a href="#modes" data-g="run">Pick how to run it</a><a href="#watch" data-g="run">Watch, get notified, answer</a><a href="#mcp" data-g="run">Ask my agent for status</a><a href="#stop" data-g="run">Stop now, resume later</a><a href="#runs" data-g="run">Find a run and continue it</a>
+<div class="grp" data-g="setup">Set up</div><a href="#harness" data-g="setup">Pick a harness</a><a href="#decision" data-g="setup">Use a decision model</a><a href="#script" data-g="setup">Run my own script</a>
+<div class="grp" data-g="run">Run</div><a href="#list" data-g="run">See which looprails exist</a><a href="#see" data-g="run">See the looprail</a><a href="#modes" data-g="run">Pick how to run it</a><a href="#watch" data-g="run">Watch and answer a run</a><a href="#mcp" data-g="run">Ask my agent for status</a><a href="#stop" data-g="run">Stop now, resume later</a><a href="#runs" data-g="run">Find a run and continue it</a>
 <div class="grp" data-g="tune">Tune</div><a href="#parallel" data-g="tune">Control how much runs at once</a><a href="#slow" data-g="tune">Find out why it is slow</a><a href="#hidden" data-g="tune">Features you may have missed</a>
   </nav>
   <button class="btn" type="button" id="openall" aria-pressed="false">Open every "good to know"</button>
+  <nav class="sitenav" aria-label="The site"><div class="grp">Looprail</div><a href="../">Home</a><a href="../guide/">Guide</a></nav>
 </aside>
 <main class="page" id="page">
 <section class="sec" id="harness" data-g="setup" data-k="harness claude codex grok goose opencode command code commandcode cmd agent model fallback provider acp install auth login"><div class="in">
-<h2><small>Set up</small>Use Claude, Codex, Grok, goose, opencode or Command Code</h2>
+<h2><small>Set up</small>Pick a harness</h2>
 <p class="lead">Name an agent once. Give it <b>one <code>llm</code> row per harness</b>, in the order to try them.</p>
 <pre><code>[agents.coder]
 lifetime = "run"          # one session for the whole run
@@ -569,7 +644,7 @@ looprail runs status --web &lt;run-id&gt;     # open the live page for a run alr
 <section class="sec alt" id="modes" data-g="run" data-k="mode modes web tui std detach unattended ci cron background program json browser terminal"><div class="in">
 <h2><small>Run</small>Pick how to run it</h2>
 <p class="lead">One file, five ways to follow it. With no flag, <code>looprail run</code> asks.</p>
-<div class="tw"><table>
+<div class="tw"><table class="stack">
 <tr><th>Flag</th><th>Who answers its questions</th><th>Use it for</th></tr>
 <tr><td><code>--web</code></td><td>You, on a page in the browser</td><td>Watching the picture</td></tr>
 <tr><td><code>--tui</code></td><td>You, in the terminal UI</td><td>Staying in the terminal, SSH</td></tr>
@@ -588,7 +663,7 @@ looprail run --detach --unattended tidy.toml          # cron, CI</code></pre>
 </div></section>
 
 <section class="sec" id="watch" data-g="run" data-k="monitor watch notify notification phone slack ntfy answer question status ask human unattended"><div class="in">
-<h2><small>Run</small>Watch a run, get notified, answer its questions</h2>
+<h2><small>Run</small>Watch and answer a run</h2>
 <p class="lead"><b><code>looprail runs status</code></b> shows what a run waits on, with the exact command that answers it.</p>
 <p class="lbl" id="who">Who is watching the run?</p>
 <p class="figcap">Same looprail, same run. Pick how you follow it, and see who answers its questions.</p>
@@ -655,7 +730,7 @@ looprail install --global   # every project
 </div></section>
 
 <section class="sec" id="stop" data-g="run" data-k="stop pause kill resume restart continue checkpoint ctrl-c detach redo fresh"><div class="in">
-<h2><small>Run</small>Stop a run now, resume it later</h2>
+<h2><small>Run</small>Stop now, resume later</h2>
 <p class="lead">Yes, safely. Every run keeps a <b>checkpoint</b> of what finished. Resume with <b><code>looprail runs resume</code></b>.</p>
 <p class="lbl">Where a run can be</p>
 <div class="player" id="life-player" data-pace="3200" aria-label="A run's life, step by step">
@@ -677,7 +752,7 @@ looprail install --global   # every project
   </div>
   <p class="fine">The commands are real. The output is shortened for the demo.</p>
 </div>
-<div class="tw"><table>
+<div class="tw"><table class="stack">
 <tr><th>I want to…</th><th>Do</th><th>What happens</th></tr>
 <tr><td>Hold on a moment</td><td><b>Pause</b>: <code>p</code> in the terminal UI, or Pause on the page</td><td>Running steps finish. Nothing new starts. Agent sessions stay live.</td></tr>
 <tr><td>Stop for today</td><td><code>Ctrl-C</code> or <code>q</code>, then choose to kill. Or <code>looprail runs</code>, open the run, <code>s</code></td><td>The run ends. The checkpoint stays.</td></tr>
@@ -755,7 +830,7 @@ looprail run --kind-limit agent=4 my.toml   # every run on this machine</pre>
 
 <section class="sec" id="hidden" data-g="tune" data-k="hidden features state tmpdir temp schema validation outputs publish max attempts retries failure failover on_fail operator"><div class="in">
 <h2><small>Tune</small>Features you may have missed</h2>
-<div class="tw"><table>
+<div class="tw"><table class="stack">
 <tr><th>Feature</th><th>One line</th><th>Smallest example</th></tr>
 <tr><td><b>State</b></td><td>Typed values every step can read and change, kept across a resume</td><td><code>[state.errors]</code> + <code>{{ state.errors }}</code></td></tr>
 <tr><td><b>Temp folders</b></td><td>A private temp dir per run, removed at the end</td><td><code>[config.tmpdirs]</code><br><code>TMPDIR = {}</code><br><code>GOCACHE = { max_size = "15GB" }</code></td></tr>
@@ -1259,7 +1334,31 @@ window.Demo = (function () {
       w.append(b);
       copyButton(b, function () { return p.textContent.replace(/\s+$/, '') + '\n'; });
       // A snippet wider than its box keeps its first line clear of the button.
-      new ResizeObserver(function () { var over = p.scrollWidth > p.clientWidth + 1; if (over !== w.classList.contains('over')) w.classList.toggle('over', over); }).observe(p);
+      // On a phone the button is small, no taller than the first line, and takes that row only when the first line reaches it.
+      new ResizeObserver(function () {
+        var over = p.scrollWidth > p.clientWidth + 1; if (over !== w.classList.contains('over')) w.classList.toggle('over', over);
+        var cs = getComputedStyle(p); pen.font = cs.fontSize + ' ' + cs.fontFamily;
+        var clash = parseFloat(cs.paddingLeft) + pen.measureText(p.textContent.split('\n')[0]).width + 8 > p.clientWidth - b.offsetWidth - 5;
+        if (clash !== w.classList.contains('clash')) w.classList.toggle('clash', clash);
+      }).observe(p);
+    });
+  }
+  var pen = document.createElement('canvas').getContext('2d');
+  // A table marked stack carries each column's name on its cells, so a phone can show a row as a small card. The roles keep it a table to a screen reader.
+  function labels(root) {
+    $$('table.stack', root).forEach(function (t) {
+      var heads = $$('tr:first-child > th', t).map(function (h) { return h.textContent; });
+      t.classList.add('lab'); t.setAttribute('role', 'table');
+      $$('tr', t).forEach(function (r, n) {
+        r.setAttribute('role', 'row'); if (!n) r.classList.add('hd');
+        $$('th', r).forEach(function (c) { c.setAttribute('role', 'columnheader'); });
+        $$('td', r).forEach(function (c, i) { c.setAttribute('role', 'cell'); c.dataset.th = heads[i] || ''; });
+      });
+      $$('tbody', t).forEach(function (g) { g.setAttribute('role', 'rowgroup'); });
+    });
+    // A long name in a table may break after _ . or /, which a phone's styles allow, so a column need not be as wide as the name.
+    $$('td code', root).forEach(function (c) {
+      if (!c.children.length && /[_.\/]\w/.test(c.textContent)) c.innerHTML = K.esc(c.textContent).replace(/([_.\/])(?=\w)/g, '$1<wbr>');
     });
   }
 
@@ -1388,11 +1487,11 @@ window.Demo = (function () {
     svg.setAttribute('class', 'rail'); svg.setAttribute('aria-hidden', 'true'); page.prepend(svg);
     function build() {
       var gut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gut')) * parseFloat(getComputedStyle(document.documentElement).fontSize), small = gut < 60, pr = page.getBoundingClientRect();
-      var off = small ? 21 : 30, sc = small ? .72 : 1;
+      var tiny = gut < 40, off = tiny ? 0 : small ? 21 : 30, sc = small ? .72 : 1;
       secs = pick().filter(function (s) { return s.offsetParent !== null; });
       if (!secs.length) { svg.innerHTML = ''; return; }
       var first = (secs[0].querySelector('.in') || secs[0]).getBoundingClientRect();
-      X = first.left - pr.left + gut - (small ? 13 : 20);
+      X = first.left - pr.left + gut - (tiny ? 19 : small ? 13 : 20);
       ys = secs.map(function (s) { var h = s.querySelector('h2') || s; return h.getBoundingClientRect().top - pr.top + (h.querySelector('small') ? 34 : 16); });
       builtH = page.offsetHeight; builtW = page.offsetWidth;
       svg.setAttribute('width', X + 30); svg.setAttribute('height', builtH);
@@ -1452,7 +1551,7 @@ window.Demo = (function () {
     return { rebuild: function () { cur = -1; left = {}; build(); where(); } };
   }
 
-  document.addEventListener('DOMContentLoaded', function () { snippets(document); });
+  document.addEventListener('DOMContentLoaded', function () { snippets(document); labels(document); });
   return { $: $, $$: $$, fit: fit, keep: keep, reduced: reduced, say: say, sti: sti, copyButton: copyButton, snippets: snippets, toml: toml, colour: colour, step: step, setStep: setStep, player: player, terminal: terminal, rail: rail };
 })();
 </script>
@@ -1486,7 +1585,7 @@ LooprailKit.ready(function () {
   });
   $('#clear').addEventListener('click', function () { q.value = ''; $('.side .chips .btn').click(); q.focus(); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === '/' && !$('#cookbook').hidden && !e.target.closest('input, textarea')) { q.focus(); e.preventDefault(); }
+    if (e.key === '/' && !$('#cookbook').hidden && !e.target.closest('input, textarea')) { nav(true, false); q.focus(); e.preventDefault(); }
   });
 
   // The list marks the recipe being read, by the rule the rail uses.
@@ -1499,6 +1598,23 @@ LooprailKit.ready(function () {
   var pend = 0;
   addEventListener('scroll', function () { if (!pend) pend = requestAnimationFrame(function () { pend = 0; current(); }); }, { passive: true });
   current();
+
+  // On a phone the list is a drawer that the bar's menu button opens, shut at first. Picking a recipe, Escape or a tap
+  // beside it shuts it. While it is open the page behind is inert, so Tab stays in the bar and the drawer.
+  var menu = $('#menu'), side = $('#side'), root = document.documentElement, phone = matchMedia('(max-width: 860px)');
+  function nav(open, focus) {
+    open = open && phone.matches;
+    if (open === root.classList.contains('nav-open')) return;
+    root.classList.toggle('nav-open', open); menu.setAttribute('aria-expanded', String(open));
+    [$('#page'), $('#sheet'), $('.foot')].forEach(function (el) { el.inert = open; });
+    if (open && focus !== false) { var at = $('#toc a[aria-current]'); if (at) side.scrollTop = at.offsetTop - side.clientHeight / 2; side.focus({ preventScroll: true }); }
+    if (!open && focus) menu.focus();
+  }
+  menu.addEventListener('click', function () { nav(menu.getAttribute('aria-expanded') !== 'true'); });
+  $('#scrim').addEventListener('click', function () { nav(false); });
+  side.addEventListener('click', function (e) { if (e.target.closest('a')) nav(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root.classList.contains('nav-open')) nav(false, true); });
+  phone.addEventListener('change', function () { nav(false); });
 
   var all = $('#openall');
   all.addEventListener('click', function () {
