@@ -180,14 +180,14 @@ def "test each docs rule fails the docs check in any file, and a page at every l
     (chars 600)
     ...(5..300 | each {|n| $"line ($n)" })
   ] | str join "\n"
-  mkdir ($top | path join docs guide)
-  $at_limits | save ($top | path join docs guide page.md)
+  mkdir ($top | path join site mds)
+  $at_limits | save ($top | path join site mds page.md)
   assert equal (doc-rule-problems $top false) [] "a page at every limit breaks no rule"
   assert equal (run-checks $top [docs]) []
   let breaks = [
     { file: "README.md", text: (1..301 | each {|n| $"line ($n)" } | str join "\n"), line: 301, rule: lines, size: 301 }
-    { file: "docs/LRPS/rules/steps.md", text: $"| a | (chars 301) |\n", line: 1, rule: cell, size: 301 }
-    { file: "docs/reference/cli/run.md", text: $"# Run\n\n(words 51).\n", line: 3, rule: sentence, size: 51 }
+    { file: "looprail/lrp/proposals/steps.md", text: $"| a | (chars 301) |\n", line: 1, rule: cell, size: 301 }
+    { file: "docs/contributing/run.md", text: $"# Run\n\n(words 51).\n", line: 3, rule: sentence, size: 51 }
     { file: ".agents/skills/x/SKILL.md", text: $"(chars 601)\n", line: 1, rule: line, size: 601 }
   ]
   for b in $breaks {
@@ -204,7 +204,7 @@ def "test each docs rule fails the docs check in any file, and a page at every l
 
 def "test the docs check names each file, line, rule and size, outside fences" [] {
   let top = repo
-  mkdir ($top | path join docs guide) ($top | path join docs LRPS rules)
+  mkdir ($top | path join site mds) ($top | path join looprail lrp proposals)
   # 301 characters, or 299 if the escaped pipe split the cell.
   let cell = $"(1..99 | each { 'abc' } | str join '')a\\|b"
   let page = [
@@ -223,15 +223,15 @@ def "test the docs check names each file, line, rule and size, outside fences" [
     "````"
     $"Last: (words 52)"
   ] | str join "\n"
-  $page | save ($top | path join docs guide page.md)
-  $"(words 51)\n" | save ($top | path join docs LRPS rules steps.md)
+  $page | save ($top | path join site mds page.md)
+  $"(words 51)\n" | save ($top | path join looprail lrp proposals steps.md)
   let expected = [
-    { file: "docs/guide/page.md", line: 3, rule: sentence, size: 51 }
-    { file: "docs/guide/page.md", line: 6, rule: cell, size: 301 }
-    { file: "docs/guide/page.md", line: 6, rule: sentence, size: 51 }
-    { file: "docs/guide/page.md", line: 7, rule: line, size: 750 }
-    { file: "docs/guide/page.md", line: 14, rule: sentence, size: 53 }
-    { file: "docs/LRPS/rules/steps.md", line: 1, rule: sentence, size: 51 }
+    { file: "site/mds/page.md", line: 3, rule: sentence, size: 51 }
+    { file: "site/mds/page.md", line: 6, rule: cell, size: 301 }
+    { file: "site/mds/page.md", line: 6, rule: sentence, size: 51 }
+    { file: "site/mds/page.md", line: 7, rule: line, size: 750 }
+    { file: "site/mds/page.md", line: 14, rule: sentence, size: 53 }
+    { file: "looprail/lrp/proposals/steps.md", line: 1, rule: sentence, size: 51 }
   ]
   assert equal (doc-rule-problems $top false) ($expected | sort-by file) "a trimmed cell keeps its escaped pipe, fences are skipped and no file is let off"
   assert equal (doc-rule-problems $top true) ($expected | sort-by file)
@@ -239,10 +239,10 @@ def "test the docs check names each file, line, rule and size, outside fences" [
   let run = do { cd $top; ^nu --no-config-file $cli check docs --json | complete }
   assert equal $run.exit_code 1
   let report = $run.stdout | from json | get report
-  assert str contains $report "docs/guide/page.md:6: cell of 301 characters, over 300\n"
-  assert str contains $report "docs/guide/page.md:7: line of 750 characters, over 600\n"
-  assert str contains $report "docs/guide/page.md:14: sentence of 53 words, over 50\n"
-  assert str contains $report "docs/LRPS/rules/steps.md:1: sentence of 51 words, over 50\n"
+  assert str contains $report "site/mds/page.md:6: cell of 301 characters, over 300\n"
+  assert str contains $report "site/mds/page.md:7: line of 750 characters, over 600\n"
+  assert str contains $report "site/mds/page.md:14: sentence of 53 words, over 50\n"
+  assert str contains $report "looprail/lrp/proposals/steps.md:1: sentence of 51 words, over 50\n"
   rm --recursive --force $top
 }
 
@@ -480,7 +480,8 @@ def "test nix-build builds the release and the site, from every file they read" 
   let inputs = [
     flake.nix flake.lock looprail/go.mod looprail/go.sum looprail/cmd/looprail/main.go looprail/looprail.schema.json
     nix/packages/looprail.nix nix/packages/looprail-release.nix nix/packages/release-targets.json
-    nix/packages/looprail-site.nix nix/packages/install.sh site/index.html site/docs.html site/guide.html
+    nix/packages/looprail-site.nix nix/packages/version.nix nix/packages/install.sh looprail/sitegen/main.go
+    site/templates/layout.html docs/examples/tidy/tidy.toml assets/diagrams/runs.svg
   ]
   for file in $inputs {
     assert ($top | path join $file | path exists) $"($file) is not in the checkout"
@@ -498,7 +499,7 @@ def "test nix-build skips a change that reaches no source and refuses an untrack
   do $check (do $context [file.txt])
   "new\n" | save ($top | path join site/new.html)
   "notes\n" | save ($top | path join notes.txt)
-  let error = error-of { do $check (do $context [site/index.html]) }
+  let error = error-of { do $check (do $context [site/templates/layout.html]) }
   assert str contains $error "omit untracked build inputs"
   assert str contains $error "site/new.html"
   assert not ($error | str contains "notes.txt")
@@ -546,7 +547,7 @@ def affected-pkgs [] {
   ]
 }
 
-def affected-reads [] { { "docs/guide/usage.md": ["looprail/internal/b"], "docs/LRPS/": ["looprail/internal/d"] } }
+def affected-reads [] { { "site/mds/usage.md": ["looprail/internal/b"], "site/static/": ["looprail/internal/d"] } }
 
 def affected [files: any, reads: record = {}] { affected-selection $files (affected-pkgs) $reads $affected_module }
 
@@ -562,13 +563,13 @@ def "test affected selects the package a change is in and its importers, and no 
 def "test affected selects what a read_by_tests file or folder names, and less without the entry" [] {
   let m = $affected_module
   let reads = affected-reads
-  assert equal (affected [docs/guide/usage.md] $reads) [$"($m)/internal/b" $"($m)/internal/c"]
-  assert equal (affected [docs/guide/usage.md] ($reads | reject "docs/guide/usage.md")) []
-  assert equal (affected [docs/LRPS/rules/file.md] $reads) [$m $"($m)/internal/d"]
-  assert equal (affected [docs/LRPS/rules/file.md] ($reads | reject "docs/LRPS/")) []
-  assert equal (affected [docs/LRPS.md docs/guide/usage.md.orig] $reads) [] "a key matches only its own file or what is below its folder"
-  assert equal (affected [docs/guide/usage.md looprail/internal/a/sub/s.go] $reads) [$"($m)/internal/a/sub" $"($m)/internal/b" $"($m)/internal/c"]
-  assert equal (affected [docs/guide/usage.md looprail/internal/a/sub/s.go] ($reads | reject "docs/guide/usage.md")) [$"($m)/internal/a/sub"]
+  assert equal (affected [site/mds/usage.md] $reads) [$"($m)/internal/b" $"($m)/internal/c"]
+  assert equal (affected [site/mds/usage.md] ($reads | reject "site/mds/usage.md")) []
+  assert equal (affected [site/static/rules/file.md] $reads) [$m $"($m)/internal/d"]
+  assert equal (affected [site/static/rules/file.md] ($reads | reject "site/static/")) []
+  assert equal (affected [site/static.md site/mds/usage.md.orig] $reads) [] "a key matches only its own file or what is below its folder"
+  assert equal (affected [site/mds/usage.md looprail/internal/a/sub/s.go] $reads) [$"($m)/internal/a/sub" $"($m)/internal/b" $"($m)/internal/c"]
+  assert equal (affected [site/mds/usage.md looprail/internal/a/sub/s.go] ($reads | reject "site/mds/usage.md")) [$"($m)/internal/a/sub"]
 }
 
 def "test affected selects everything for the module and flake files and with no merge base" [] {
@@ -591,8 +592,8 @@ def "test test affected and race run go test on what the changes of the branch r
   ^git -C $top remote add origin $origin
   ^git -C $top fetch -q origin
   ^git -C $top switch -q -c feature/x
-  mkdir ($top | path join nix dev) ($top | path join looprail internal a) ($top | path join docs guide)
-  "[read_by_tests]\n\"docs/guide/usage.md\" = [\"looprail/internal/b\"]\n" | save ($top | path join $packages_file)
+  mkdir ($top | path join nix dev) ($top | path join looprail internal a) ($top | path join site mds) ($top | path join docs)
+  "[read_by_tests]\n\"site/mds/usage.md\" = [\"looprail/internal/b\"]\n" | save ($top | path join $packages_file)
   let go = ^mktemp -d -t looprail-go.XXXXXX | str trim
   let calls = $go | path join calls
   let fake = [
@@ -618,9 +619,9 @@ def "test test affected and race run go test on what the changes of the branch r
   assert equal (do $run affected) ["generate ./..." "test example.com/lr/internal/a example.com/lr/internal/b"]
   assert equal (do $run race) ["generate ./..." "test -race example.com/lr/internal/a example.com/lr/internal/b"]
   rm ($top | path join looprail internal a a.go)
-  "# CLI\n" | save ($top | path join docs guide usage.md)
+  "# CLI\n" | save ($top | path join site mds usage.md)
   assert equal (do $run affected) ["generate ./..." "test example.com/lr/internal/b"]
-  rm ($top | path join docs guide usage.md)
+  rm ($top | path join site mds usage.md)
   "# Other\n" | save ($top | path join docs other.md)
   assert equal (do $run affected) [] "a change that reaches nothing runs no go test"
   "go 1.25\n" | save ($top | path join looprail go.mod)
@@ -693,15 +694,21 @@ def "test Go test JSON includes outcomes and diagnostics" [] {
   rm --recursive --force $top
 }
 
+# A rules.New line of a Go rule file, declaring the rule ID with WORDS.
+def rule-line [id: string, words: string = "The rule."] {
+  $"\trule_($id | str replace --all '-' '_') = rules.New\(rules.File, \"($id)\", \"($words)\", \"%s\"\)\n"
+}
+
 def format-repo [] {
   let top = repo
   let files = {
     "looprail/internal/spec/version.go": "package spec\n\nconst Version = \"0.1.0\"\n"
     "looprail/internal/spec/since.go": "package spec\n\n// The table.\nvar SinceTable = map[int][]string{1: {\"metadata\"}}\n"
     "looprail/looprail.schema.json": "{\"description\": \"A file.\", \"properties\": {\"description\": {\"type\": \"string\", \"description\": \"What it does.\"}}}\n"
-    "docs/LRPS/rules/file.md": "# Rules\n\n<a id=\"name-required\"></a>**`name-required`**: The name is missing.\n"
-    "docs/LRPS/file.md": "# The file\n"
-    "looprail/internal/spec/lrp/proposals/0000-proposals.md": "---\nlrp: 0\nsince: 0.1.0\n---\n"
+    "looprail/internal/spec/rules.go": $"package spec\n\nvar \(\n(rule-line name-required 'The name is missing.')\truleSchemaTable = rules.New\(rules.Types, schema.RuleTable, \"A schema is not a table.\", \"%s\"\)\n\)\n"
+    "looprail/internal/spec/tmpl/rules.go": $"package tmpl\n\nvar \(\n(rule-line when-form)\)\n"
+    "looprail/internal/spec/schema/load.go": "package schema\n\nconst (\n\tRuleTable = \"schema-table\"\n)\n"
+    "looprail/lrp/proposals/0000-proposals.md": "---\nlrp: 0\nsince: 0.1.0\n---\n"
   }
   for f in ($files | transpose path text) {
     mkdir ($top | path join $f.path | path dirname)
@@ -727,8 +734,7 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   let top = $r.top
   let problems = {|| lrp-problems $top $top false | str join "\n" }
   assert equal (do $problems) ""
-  edit $top docs/LRPS/file.md "file" "looprail file"
-  edit $top docs/LRPS/rules/file.md "is missing" "is not set"
+  edit $top looprail/internal/spec/rules.go "The name is missing." "The name is not set."
   edit $top looprail/looprail.schema.json "What it does." "One sentence on what it does."
   edit $top looprail/internal/spec/since.go "The table." "The since table."
   assert equal (do $problems) "" "a change to wording alone is no format change"
@@ -739,12 +745,12 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   assert str contains $none "These files changed the looprail file format:\n  looprail/internal/spec/since.go"
   assert str contains $none "spec.Version in looprail/internal/spec/version.go is still 0.1.0"
   assert str contains $none "No new LRP was added"
-  edit $top docs/LRPS/rules/file.md "<a id" "<a id=\"timeout-range\"></a>**`timeout-range`**: Out of range.\n\n<a id"
-  assert str contains (do $problems) "  docs/LRPS/rules/file.md: rule timeout-range added"
+  edit $top looprail/internal/spec/rules.go "var (\n" $"var \(\n(rule-line timeout-range 'Out of range.')"
+  assert str contains (do $problems) "  looprail/internal/spec/rules.go: rule timeout-range added"
   edit $top looprail/internal/spec/version.go "0.1.0" "0.1.1"
-  let lrp = $top | path join looprail/internal/spec/lrp/proposals/0001-timeouts.md
+  let lrp = $top | path join looprail/lrp/proposals/0001-timeouts.md
   "---\nlrp: 1\nsince: 0.2.0\n---\n" | save $lrp
-  assert str contains (do $problems) "No new LRP has since: 0.1.1, the new spec.Version: looprail/internal/spec/lrp/proposals/0001-timeouts.md has since: 0.2.0"
+  assert str contains (do $problems) "No new LRP has since: 0.1.1, the new spec.Version: looprail/lrp/proposals/0001-timeouts.md has since: 0.2.0"
   "---\nlrp: 1\nsince: 0.1.1\n---\n" | save --force $lrp
   assert equal (do $problems) "" "a format change with a new LRP and the bump passes, untracked or not"
   ^git -C $top add -A
@@ -757,75 +763,60 @@ def "test the lrp check needs a new LRP and a bump for a format change" [] {
   rm --recursive --force $top $r.origin
 }
 
-def "test the lrp check compares the rule ids of every rule page, so pages may move, be renamed or split" [] {
+def "test the lrp check reads the rule ids of the rules.New calls, so a rule may be reworded or move" [] {
   let r = format-repo
   let top = $r.top
-  let rule = {|id| $"<a id=\"($id)\"></a>**`($id)`**: The ($id) rule.\n" }
-  $"# Rules\n\n(do $rule name-required)\n(do $rule steps-unique)\n" | save --force ($top | path join docs/LRPS/rules/file.md)
-  "# Rule groups\n" | save ($top | path join docs/LRPS/rules/README.md)
+  let rules = "looprail/internal/spec/rules.go"
+  let tmpl = "looprail/internal/spec/tmpl/rules.go"
+  let consts = "looprail/internal/spec/schema/load.go"
+  edit $top $rules "var (\n" $"var \(\n(rule-line steps-unique)"
   ^git -C $top add -A
-  ^git -C $top commit -q -m "two rules"
+  ^git -C $top commit -q -m "three rules"
   ^git -C $top push -q origin feature/x:refs/heads/main
   ^git -C $top fetch -q origin
   let problems = {|| lrp-problems $top $top false | str join "\n" }
-  edit $top docs/LRPS/rules/file.md "The name-required rule." "The name is not set."
+  let reset = {|| ^git -C $top checkout -q -- looprail }
+  assert equal (rule-ids (open --raw ($top | path join $rules)) (open --raw ($top | path join $consts))) [steps-unique name-required schema-table] "a constant id is read from its declaration"
+  edit $top $rules "The name is missing." "The name is not set."
+  edit $top $tmpl "The rule." "`when` is not one expression."
   assert equal (do $problems) "" "a wording edit is no format change"
-  ^git -C $top checkout -q -- docs
-  edit $top docs/LRPS/rules/file.md "# Rules" $"# Rules\n\n(do $rule timeout-range)"
-  assert str contains (do $problems) "  docs/LRPS/rules/file.md: rule timeout-range added" "an id added is a format change"
-  ^git -C $top checkout -q -- docs
-  edit $top docs/LRPS/rules/file.md (do $rule steps-unique) ""
-  assert str contains (do $problems) "  docs/LRPS/rules/file.md: rule steps-unique removed" "an id removed is a format change"
-  ^git -C $top checkout -q -- docs
-  $"# Names\n\n(do $rule name-required)" | save --force ($top | path join docs/LRPS/rules/file.md)
-  $"# Steps\n\n(do $rule steps-unique)" | save ($top | path join docs/LRPS/rules/steps.md)
-  assert equal (do $problems) "" "a page split in two is no format change"
-  $"# Steps\n\n(do $rule steps-unique)\n(do $rule name-required)" | save --force ($top | path join docs/LRPS/rules/steps.md)
-  assert str contains (do $problems) "docs/LRPS/rules/file.md, docs/LRPS/rules/steps.md: rule name-required on 2 pages, was on 1" "an id on two pages is a format change"
-  ^git -C $top checkout -q -- docs
-  rm ($top | path join docs/LRPS/rules/steps.md)
-  ^git -C $top mv docs/LRPS/rules/file.md docs/LRPS/rules/names.md
-  edit $top docs/LRPS/rules/README.md "Rule groups" "The rule groups"
-  assert equal (do $problems) "" "a page renamed is no format change"
+  do $reset
+  edit $top $tmpl "var (\n" $"var \(\n(rule-line timeout-range)"
+  assert str contains (do $problems) $"  ($tmpl): rule timeout-range added" "an id added is a format change"
+  do $reset
+  edit $top $rules (rule-line steps-unique) ""
+  assert str contains (do $problems) $"  ($rules): rule steps-unique removed" "an id removed is a format change"
+  do $reset
+  edit $top $rules (rule-line steps-unique) ""
+  edit $top $tmpl "var (\n" $"var \(\n(rule-line steps-unique 'Two steps share a name.')"
+  assert equal (do $problems) "" "a rule moved to the other file is no format change"
+  edit $top $rules "var (\n" $"var \(\n(rule-line steps-unique)"
+  assert str contains (do $problems) $"($rules), ($tmpl): rule steps-unique declared 2 times, was 1" "an id declared twice is a format change"
+  do $reset
+  edit $top $consts "\"schema-table\"" "\"schema-tables\""
+  let renamed = do $problems
+  assert str contains $renamed $"  ($rules): rule schema-table removed" "a constant's new value is a format change"
+  assert str contains $renamed $"  ($rules): rule schema-tables added"
+  do $reset
+  edit $top $consts "RuleTable =" "RuleNotATable ="
+  edit $top $rules "schema.RuleTable" "schema.RuleNotATable"
+  assert equal (do $problems) "" "a constant renamed with its value kept is no format change"
   ^git -C $top add -A
   assert equal (lrp-problems $top $top true) [] "nor in the staged index"
-  mkdir ($top | path join docs/guide/rules)
-  $"# Old\n\n(do $rule timeout-range)" | save ($top | path join docs/guide/rules/old.md)
-  assert equal (do $problems) "" "a page outside docs/LRPS/rules/ is no rule page"
-  rm --recursive ($top | path join docs/guide)
-  edit $top docs/LRPS/rules/names.md (do $rule name-required) ""
-  assert str contains (do $problems) "  docs/LRPS/rules/file.md: rule name-required removed" "a moved page that drops an id still fails, naming the page it was on"
-  rm --recursive --force $top $r.origin
-}
-
-# TODO(#586): delete this test with base_rule_dirs in check.nu once origin/main
-# holds docs/LRPS/rules/.
-def "test the lrp check reads docs/spec/rules/ at the merge-base only, so its pages may move to docs/LRPS/rules/" [] {
-  let r = format-repo
-  let top = $r.top
-  mkdir ($top | path join docs/spec)
-  ^git -C $top mv docs/LRPS/rules docs/spec/rules
-  ^git -C $top commit -q -m "old rule folder"
-  ^git -C $top push -q origin feature/x:refs/heads/main
-  ^git -C $top fetch -q origin
-  let problems = {|| lrp-problems $top $top false | str join "\n" }
-  edit $top docs/spec/rules/file.md "is missing" "is not set"
-  assert str contains (do $problems) "  docs/spec/rules/file.md: rule name-required removed" "a page under docs/spec/rules/ in the checkout is no rule page"
-  ^git -C $top checkout -q -- docs
-  mkdir ($top | path join docs/LRPS)
-  ^git -C $top mv docs/spec/rules docs/LRPS/rules
-  assert equal (do $problems) "" "pages moved from docs/spec/rules/ at the merge-base are no format change"
+  ^git -C $top reset -q
+  do $reset
+  edit $top $rules (rule-line name-required 'The name is missing.') ""
   ^git -C $top add -A
-  assert equal (lrp-problems $top $top true) [] "nor in the staged index"
+  assert str contains (lrp-problems $top $top true | str join "\n") $"  ($rules): rule name-required removed" "the staged index drops an id too"
   rm --recursive --force $top $r.origin
 }
 
 def "test the lrp check takes a draft LRP that the change implements" [] {
   let r = format-repo
   let top = $r.top
-  let lrp = $top | path join looprail/internal/spec/lrp/proposals/0001-timeouts.md
+  let lrp = $top | path join looprail/lrp/proposals/0001-timeouts.md
   "---\nlrp: 1\nstatus: draft\nsince:\n---\n" | save $lrp
-  "---\nlrp: 0\nsince: 0.1.0\n---\n\nMore.\n" | save --force ($top | path join looprail/internal/spec/lrp/proposals/0000-proposals.md)
+  "---\nlrp: 0\nsince: 0.1.0\n---\n\nMore.\n" | save --force ($top | path join looprail/lrp/proposals/0000-proposals.md)
   ^git -C $top add -A
   ^git -C $top commit -q -m "draft LRP"
   ^git -C $top push -q origin feature/x:refs/heads/main
@@ -834,7 +825,7 @@ def "test the lrp check takes a draft LRP that the change implements" [] {
   assert equal (do $problems) ""
   edit $top looprail/internal/spec/since.go "1: {\"metadata\"}" "1: {\"metadata\"}, 2: {\"step.timeout\"}"
   edit $top looprail/internal/spec/version.go "0.1.0" "0.1.1"
-  edit $top looprail/internal/spec/lrp/proposals/0000-proposals.md "More." "Edited."
+  edit $top looprail/lrp/proposals/0000-proposals.md "More." "Edited."
   assert str contains (do $problems) "No new LRP was added" "an edit to an implemented LRP does not count"
   "---\nlrp: 1\nstatus: draft\nsince:\n---\n\nEdited.\n" | save --force $lrp
   assert str contains (do $problems) "No new LRP was added" "an edit to a draft that leaves it a draft does not count"
@@ -888,7 +879,7 @@ def "test the lrp check fails a version bump with no LRP and points to the rule"
   let top = $r.top
   edit $top looprail/internal/spec/version.go "0.1.0" "0.2.0"
   let found = lrp-problems $top $top false
-  assert equal $found ["spec.Version in looprail/internal/spec/version.go changed from 0.1.0 to 0.2.0." "No new LRP was added under looprail/internal/spec/lrp/proposals/, and no draft one implemented."]
+  assert equal $found ["spec.Version in looprail/internal/spec/version.go changed from 0.1.0 to 0.2.0." "No new LRP was added under looprail/lrp/proposals/, and no draft one implemented."]
   let failed = run-checks $top [lrp]
   assert equal $failed [lrp]
   let failure = open --raw (failure-dir $top | path join lrp.failure)
@@ -1470,7 +1461,7 @@ def main [] {}
 
 # Every command main.nu defines, as it is typed after `looprail-dev`.
 const nested_commands = [
-  "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "gen pages" "run" "demo"
+  "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "gen site" "run" "demo"
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
   "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close"
@@ -1560,7 +1551,7 @@ def "test an unknown command prints one line naming it and exits 2, and so does 
 }
 
 def "test the help names looprail-dev and its commands, never main or custom" [] {
-  for args in [[--help] [-h] [check --help] [check docs -h] [hook --help] [test --help] [gen pages --help] [worktree add -h]] {
+  for args in [[--help] [-h] [check --help] [check docs -h] [hook --help] [test --help] [gen site --help] [worktree add -h]] {
     let run = launch ...$args
     assert equal $run.exit_code 0 $run.stderr
     assert str contains $run.stdout $"Usage:\n  looprail-dev " $"($args) prints no usage line"
@@ -1574,7 +1565,7 @@ def "test the help names looprail-dev and its commands, never main or custom" []
     assert str contains $check.stdout $line $"check --help lacks ($line)"
   }
   let gen = launch ...[gen --help]
-  assert str contains $gen.stdout "  pages " "gen --help does not list gen pages"
+  assert str contains $gen.stdout "  site " "gen --help does not list gen site"
   assert str contains $gen.stdout "--check"
   let unknown = launch ...[nope --help]
   assert equal $unknown.exit_code 2
@@ -1613,8 +1604,7 @@ def main [] {
     { name: "affected selects nothing for a change that reaches no package", run: { test affected selects nothing for a change that reaches no package } }
     { name: "test affected and race run go test on what the changes of the branch reach", run: { test test affected and race run go test on what the changes of the branch reach } }
     { name: "the lrp check needs a new LRP and a bump for a format change", run: { test the lrp check needs a new LRP and a bump for a format change } }
-    { name: "the lrp check compares the rule ids of every rule page, so pages may move, be renamed or split", run: { test the lrp check compares the rule ids of every rule page, so pages may move, be renamed or split } }
-    { name: "the lrp check reads docs/spec/rules/ at the merge-base only, so its pages may move to docs/LRPS/rules/", run: { test the lrp check reads docs/spec/rules/ at the merge-base only, so its pages may move to docs/LRPS/rules/ } }
+    { name: "the lrp check reads the rule ids of the rules.New calls, so a rule may be reworded or move", run: { test the lrp check reads the rule ids of the rules.New calls, so a rule may be reworded or move } }
     { name: "the lrp check takes a draft LRP that the change implements", run: { test the lrp check takes a draft LRP that the change implements } }
     { name: "the lrp check freezes the test data of a released migrator", run: { test the lrp check freezes the test data of a released migrator } }
     { name: "the lrp check fails a version bump with no LRP and points to the rule", run: { test the lrp check fails a version bump with no LRP and points to the rule } }

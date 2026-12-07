@@ -1,0 +1,496 @@
+/* The cheat sheet: cards in columns, each part in a kind's colour. The
+   rules it shares with the docs page are copied here, scoped to .sheet, so
+   the two pages change apart. */
+:root {
+    --st-running: light-dark(#2f8a3e, #7fd68c);
+}
+.sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+.sheet {
+    max-width: 96rem;
+    width: 100%;
+    margin: 0 auto;
+    padding: 1.2rem 1.25rem 3rem;
+}
+.sheet h1,
+.sheet h2,
+.sheet p {
+    margin: 0;
+}
+.sheet table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.9rem;
+}
+.sheet th,
+.sheet td {
+    text-align: left;
+    padding: 0.35rem 0.6rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+}
+.sheet th {
+    font: 650 0.72rem/1.4 var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.sheet .tw {
+    overflow-x: auto;
+}
+td code wbr {
+    display: none;
+}
+
+/* A state icon, render's own, and a kind as a small square picture. */
+.sti {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+    display: inline-block;
+    vertical-align: -0.28em;
+}
+.mini {
+    flex: none;
+    display: block;
+}
+.mini .ic {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.mini.k-looprail .ic {
+    stroke: var(--k-looprail);
+}
+
+/* A snippet and its copy button; the button keeps one width, so "Copied" moves nothing. */
+.snip {
+    position: relative;
+    margin: 0.6rem 0;
+}
+.snip pre {
+    padding-right: 5.2rem;
+    min-height: 2.5rem;
+}
+.snip.over pre {
+    padding-top: 2.1rem;
+}
+.copy {
+    position: absolute;
+    top: 0.3rem;
+    right: 0.3rem;
+    width: 4.6rem;
+    justify-content: center;
+    padding: 0.12rem 0;
+    font-size: 0.76rem;
+}
+.copy.copied {
+    color: color-mix(in srgb, var(--st-running) 60%, var(--fg));
+    border-color: var(--st-running);
+}
+.copy.uncopied {
+    color: var(--fail);
+    border-color: var(--fail);
+}
+
+.head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.8rem 2rem;
+    margin-bottom: 1rem;
+}
+.head h1 {
+    font-size: 1.7rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--k-agent);
+}
+.head .lead {
+    color: var(--muted);
+}
+.find {
+    display: grid;
+    gap: 0.35rem;
+    min-width: min(100%, 26rem);
+}
+.find input {
+    width: 100%;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--edge);
+    border-radius: 3px;
+    background: var(--card);
+    color: var(--fg);
+    font: 0.9rem var(--sans);
+}
+.find .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+.find .chips .btn {
+    padding: 0.15rem 0.6rem;
+    font-size: 0.8rem;
+}
+.find .chips #print {
+    margin-left: auto;
+}
+.find .chips .btn i {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 2px;
+    background: var(--c);
+}
+.find .chips .btn[aria-pressed="true"] i {
+    background: var(--on-accent);
+}
+.found {
+    min-height: 1.5em;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.run,
+.k-run {
+    --c: var(--k-agent);
+}
+.cfg,
+.k-cfg {
+    --c: var(--k-looprail);
+}
+.tune,
+.k-tune {
+    --c: var(--k-decision-model);
+}
+.ref,
+.k-ref {
+    --c: var(--k-shell-gate);
+}
+.grid {
+    columns: 3 23rem;
+    column-gap: 0.9rem;
+}
+.cs {
+    break-inside: avoid;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--c);
+    border-radius: 3px;
+    padding: 0.7rem 0.85rem;
+    margin: 0 0 0.9rem;
+    font-size: 0.88rem;
+    transition: opacity 0.15s;
+}
+.cs[hidden] {
+    display: none;
+}
+.cs.miss {
+    opacity: 0.32;
+}
+.cs h2 {
+    font: 750 0.8rem/1.4 var(--sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--c);
+    margin-bottom: 0.45rem;
+}
+.cs dl {
+    margin: 0;
+    display: grid;
+    gap: 0.25rem;
+}
+.cs dl.gap {
+    margin-top: 0.5rem;
+}
+.cs dd {
+    margin: 0 0 0.25rem 0.15rem;
+    color: var(--muted);
+}
+.cs dd code,
+.cs p code {
+    color: var(--fg);
+}
+.cs p {
+    margin: 0.4rem 0 0;
+}
+.cs .note {
+    color: var(--muted);
+    font-size: 0.84rem;
+}
+.cs table {
+    font-size: 0.86rem;
+}
+.cs td,
+.cs th {
+    padding: 0.22rem 0.4rem;
+}
+.cs .snip {
+    margin: 0.2rem 0 0.4rem;
+}
+.cs pre {
+    font-size: 12px;
+}
+
+/* A command is a button: a click copies it, and the mark at its end confirms without moving anything. */
+.cmd {
+    position: relative;
+    display: block;
+    width: 100%;
+    text-align: left;
+    font: 12.5px/1.45 var(--mono);
+    color: var(--fg);
+    background: var(--code);
+    border: 1px solid transparent;
+    border-radius: 3px;
+    padding: 0.18rem 4.6rem 0.18rem 0.45rem;
+    cursor: copy;
+    overflow-wrap: anywhere;
+}
+.cmd:hover {
+    border-color: var(--accent);
+    background: var(--hover);
+}
+.cmd:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.cmd::after {
+    content: "copy";
+    position: absolute;
+    right: 0.4rem;
+    top: 0.18rem;
+    font: 650 0.68rem/1.7 var(--sans);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    opacity: 0;
+}
+.cmd:hover::after,
+.cmd:focus-visible::after {
+    opacity: 1;
+}
+.cmd.copied {
+    border-color: var(--st-running);
+    animation: rail-flash 1.2s ease-out;
+}
+.cmd.copied::after {
+    content: "copied";
+    opacity: 1;
+    color: color-mix(in srgb, var(--st-running) 60%, var(--fg));
+}
+@keyframes rail-flash {
+    0%,
+    55% {
+        background: color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+    100% {
+        background: transparent;
+    }
+}
+.hit {
+    background: var(--hover);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+dd.hit {
+    padding-left: 0.4rem;
+    margin-left: 0;
+}
+.states {
+    list-style: none;
+    margin: 0.3rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.5rem;
+}
+.states li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+[data-i] .sti {
+    margin-right: 0.3rem;
+}
+.states .sti {
+    margin: 0;
+}
+td[data-k] {
+    white-space: nowrap;
+}
+td[data-k] .mini {
+    display: inline-block;
+    vertical-align: -0.45em;
+    margin-right: 0.35rem;
+}
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 1.2rem;
+    transform: translateX(-50%);
+    max-width: 90vw;
+    padding: 0.4rem 0.9rem;
+    border-radius: 3px;
+    background: var(--fg);
+    color: var(--bg);
+    font: 12.5px/1.5 var(--mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s;
+    z-index: 8;
+}
+.toast.on {
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cmd.copied {
+        animation: none;
+    }
+    .cs,
+    .toast {
+        transition: none;
+    }
+}
+
+/* A phone or a tablet: what is tapped is 44px tall, and nothing is cut at the page's edge. */
+@media screen and (max-width: 860px) {
+    .sheet {
+        scroll-margin-top: 56px;
+    }
+    .find .chips .btn {
+        min-height: 44px;
+        padding-left: 0.8rem;
+        padding-right: 0.8rem;
+        font-size: 0.84rem;
+    }
+    .find input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+    .cmd::before {
+        content: "";
+        position: absolute;
+        inset: -4px 0;
+    }
+    /* On the sheet a tap copies, so no room is kept for the word "copy": "copied" shows over the command's end. */
+    .cmd {
+        padding: 0.5rem 0.45rem;
+    }
+    .cmd::after {
+        top: 0.5rem;
+        padding: 0 0.35rem;
+        border-radius: 3px;
+        background: var(--code);
+    }
+    .cmd:hover::after,
+    .cmd:focus-visible::after {
+        opacity: 0;
+    }
+    .cmd.copied::after {
+        opacity: 1;
+    }
+    .sheet td code,
+    .sheet th code {
+        overflow-wrap: break-word;
+    }
+    .sheet code {
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+    }
+    td code wbr {
+        display: inline;
+    }
+    /* A snippet's copy button is small and sits on the end of the first two lines. Only a snippet whose first lines reach it gets a row for it. */
+    .snip pre {
+        padding-right: 0.75rem;
+    }
+    .snip.over pre {
+        padding-top: 0.6rem;
+    }
+    .snip.clash pre {
+        padding-top: 2rem;
+    }
+    .copy {
+        width: 3.6rem;
+        padding: 0.1rem 0;
+        font-size: 0.72rem;
+    }
+    .copy::after {
+        content: "";
+        position: absolute;
+        inset: -11px -6px;
+    }
+}
+@media screen and (max-width: 700px) {
+    .sheet pre {
+        font-size: 12px;
+    }
+    .sheet td,
+    .sheet th {
+        padding-left: 0.4rem;
+        padding-right: 0.4rem;
+    }
+    .find .chips #print {
+        display: none;
+    }
+}
+@media screen and (max-width: 480px) {
+    .sheet {
+        padding: 0.8rem 0.65rem 2rem;
+    }
+    .cs {
+        padding: 0.6rem 0.65rem;
+    }
+}
+
+/* On paper: the cards alone, in three columns, on white. */
+@media print {
+    :root,
+    :root[data-theme] {
+        color-scheme: light;
+    }
+    .top,
+    .foot,
+    .copy,
+    .noprint {
+        display: none !important;
+    }
+    body {
+        background: #fff;
+        font-size: 10px;
+    }
+    .sheet {
+        padding: 0;
+        max-width: none;
+    }
+    .grid {
+        columns: 3;
+    }
+    .cs {
+        border-color: #bbb;
+        margin-bottom: 6px;
+        padding: 5px 7px;
+    }
+    .cs.miss {
+        opacity: 1;
+    }
+    .cmd {
+        padding-right: 0.45rem;
+        border: 0;
+    }
+    .cmd::after {
+        display: none;
+    }
+    .snip pre {
+        padding-right: 0.75rem;
+    }
+}

@@ -2,7 +2,8 @@ Write the release notes for LoopRails, for everything on main since `{{ steps.ch
 
 - Read what changed with `git log --first-parent {{ steps.check.outputs.base }}..HEAD` and `git diff {{ steps.check.outputs.base }} HEAD -- {{ steps.check.outputs.paths }}`.
 - Find the pull requests the merges came from, and the issues they close, with `gh pr list --state merged --search <sha>` and `gh pr view <n> --json title,body,closingIssuesReferences`. Get the repo with `gh repo view --json nameWithOwner`.
-- Read the docs the change added or changed (`README.md`, the pages of `docs/`, `docs/LRPS/` and `docs/reference/`) to link a feature to the section that documents it: a GitHub link to the file on main (`blob/main/<path>` under the repo), ending in the section's anchor.
+- Read the docs the change added or changed (`README.md`, the guide pages in `site/mds/` and the pages of `docs/`) to link a feature to the section that documents it: a GitHub link to the file on main (`blob/main/<path>` under the repo), ending in the section's anchor.
+- The file format, the command line, the `--std` protocol, the MCP tools and telemetry have no committed pages: `looprail spec` and the site build them from the code. Link a feature of theirs to its section of the site's guide, `https://looprails.skyg.ca/guide/#<anchor>`, taking the anchor from `site/out/guide/index.html`, which `looprail-dev gen site` writes.
 
 The notes are Markdown, short, and in plain sentences, in two sections:
 

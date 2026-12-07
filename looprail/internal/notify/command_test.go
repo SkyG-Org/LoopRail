@@ -230,7 +230,7 @@ func TestCloseWaitsForTheCommandOnlyWhenThereIsOne(t *testing.T) {
 	}
 }
 
-// TestTheJSONAlwaysHoldsSixFields pins the fields docs/guide/notifications.md
+// TestTheJSONAlwaysHoldsSixFields pins the fields site/mds/notifications.md
 // says are always there, as an empty notification has them.
 func TestTheJSONAlwaysHoldsSixFields(t *testing.T) {
 	raw, err := json.Marshal(hookEvent(Notification{}, time.Time{}))

@@ -63,19 +63,19 @@ def section [path: string, body: string] {
   $"diff --git a/($path) b/($path)\nindex 1111111..2222222 100644\n--- a/($path)\n+++ b/($path)\n@@ -1 +1 @@\n-old\n+($body)\n"
 }
 
-const generated = [{ path: "docs/LRPS/", source: "s" } { path: "looprail/looprail.schema.json", source: "s" }]
+const generated = [{ path: "looprail/looprail-std.schema.json", source: "s" } { path: "looprail/looprail.schema.json", source: "s" }]
 
 def "test the audit slice holds only the listed files and never a generated one" [] {
   let a = section "nix/a.nu" "a"
   let b = section "nix/b.nu" "b"
-  let gen = section "docs/LRPS/steps.md" "g"
+  let gen = section "looprail/looprail-std.schema.json" "g"
   let schema = section "looprail/looprail.schema.json" "s"
   let diff = $a + $gen + $b + $schema
-  assert equal (diff-sections $diff | get paths) [[nix/a.nu] [docs/LRPS/steps.md] [nix/b.nu] [looprail/looprail.schema.json]]
+  assert equal (diff-sections $diff | get paths) [[nix/a.nu] [looprail/looprail-std.schema.json] [nix/b.nu] [looprail/looprail.schema.json]]
   assert equal (audit-slice $diff [nix/b.nu] 0 $generated) { diff: $b, form: slice }
   assert equal (audit-slice $diff [./nix/b.nu nix/a.nu] 0 $generated) { diff: ($a + $b), form: slice } "sections keep the diff's order"
   assert equal (audit-slice $diff [nix/] 0 $generated) { diff: ($a + $b), form: slice } "a folder holds its files"
-  assert equal (audit-slice $diff [docs/LRPS/steps.md nix/a.nu] 0 $generated) { diff: $a, form: slice } "a generated file is left out even when listed"
+  assert equal (audit-slice $diff [looprail/looprail-std.schema.json nix/a.nu] 0 $generated) { diff: $a, form: slice } "a generated file is left out even when listed"
   let renamed = "diff --git a/old.go b/new.go\nsimilarity index 90%\nrename from old.go\nrename to new.go\n"
   assert equal (audit-slice ($renamed + $a) [old.go] 0 $generated | get diff) $renamed "a rename matches its old path"
 }
@@ -83,11 +83,11 @@ def "test the audit slice holds only the listed files and never a generated one"
 def "test the audit falls back to the whole diff, then to leaving it out" [] {
   let a = section "nix/a.nu" "a"
   let b = section "nix/b.nu" "b"
-  let gen = section "docs/LRPS/steps.md" "g"
+  let gen = section "looprail/looprail-std.schema.json" "g"
   let diff = $a + $gen + $b
   let whole = $a + $b
   assert equal (audit-slice $diff [] 0 $generated) { diff: $whole, form: whole } "no files listed"
-  assert equal (audit-slice $diff [other.go docs/LRPS/steps.md] 0 $generated) { diff: $whole, form: whole } "no listed file the diff changes, other than generated ones"
+  assert equal (audit-slice $diff [other.go looprail/looprail-std.schema.json] 0 $generated) { diff: $whole, form: whole } "no listed file the diff changes, other than generated ones"
 
 
   # OTHERS, the rest of the state, leaves room for the slice of a and b but
@@ -104,7 +104,7 @@ def "test the audit falls back to the whole diff, then to leaving it out" [] {
   assert str contains $over.diff "left out"
   assert str contains $over.diff $"(do $size $diff) bytes"
   assert equal (audit-slice $diff [] ($room - (do $size $diff)) $generated | get form) whole "a whole diff at the limit is sent"
-  let only_gen = audit-slice $gen [docs/LRPS/steps.md] 0 $generated
+  let only_gen = audit-slice $gen [looprail/looprail-std.schema.json] 0 $generated
   assert equal $only_gen.form whole
   assert str contains $only_gen.diff "only generated files"
 }
@@ -140,9 +140,9 @@ def "test decide diff, review-diff and audit-slice read the patch file" [] {
 
   # audit-slice takes the generated files from the checkout's manifest.
   let a = section "nix/a.nu" "a"
-  (section "docs/LRPS/steps.md" "g") + $a + (section "-dash.go" "d") | save --raw --force $patch
+  (section "looprail/looprail-std.schema.json" "g") + $a + (section "-dash.go" "d") | save --raw --force $patch
   with-env { FINDING_TITLE: "-t", FINDING_BODY: "-b", AUDIT_TASK: "the task", AUDIT_DECISIONS: "" } {
-    assert equal (main decide audit-slice $patch nix/a.nu docs/LRPS/steps.md | from json) { audit_diff: $a }
+    assert equal (main decide audit-slice $patch nix/a.nu looprail/looprail-std.schema.json | from json) { audit_diff: $a }
     assert equal (main decide audit-slice $patch "-dash.go" | from json | get audit_diff) (section "-dash.go" "d")
     assert equal (main decide audit-slice $patch | from json | get audit_diff) ($a + (section "-dash.go" "d")) "no files listed: the whole diff without generated files"
     let room = $diff_limit - $audit_state_overhead

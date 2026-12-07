@@ -1,6 +1,6 @@
 // Package events holds the --std protocol's lines: one type per event
-// looprail writes and per reply it reads, the table the pages of
-// docs/reference/protocol/ are generated from, and a decoder of one line. The writer (front/std) and every reader
+// looprail writes and per reply it reads, the table the Stdio protocol
+// section of the site's /guide/ page is built from, and a decoder of one line. The writer (front/std) and every reader
 // import it, so they speak one format. It imports nothing under run/: it owns
 // the nested types too.
 //
@@ -31,7 +31,8 @@ const (
 )
 
 // Message is one line of the --std protocol, an event looprail writes or a
-// reply it reads, as its page of docs/reference/protocol/ shows it.
+// reply it reads, as its card in the Stdio protocol section of the site's
+// /guide/ page shows it.
 type Message struct {
 	Name      string `json:"name"`
 	Direction string `json:"direction"` // "event" or "reply"
