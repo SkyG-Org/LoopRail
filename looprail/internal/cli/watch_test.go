@@ -599,6 +599,53 @@ func TestWatchShowsAnAgentsQuestion(t *testing.T) {
 	w.exit(t)
 }
 
+// On a small screen the question waiting keeps its answer command whole:
+// the steps give way first, and a screen too small for the question shows
+// only its answer command, never cut to the width. A screen too small for
+// the command keeps its start, and what is drawn always fits the screen.
+func TestWatchKeepsTheAnswerOnASmallScreen(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "run")
+	run := startEvents(t, dir, "wf", "build", "code")
+	run.step("code", engine.Running)
+	run.emit(events.Question{Event: "question", ID: "q1", Step: "code", Ask: "Which part?", Choices: []string{"api", "ui"},
+		Source: events.SourceAgent, Kind: engine.QuestionChoice, Options: []events.Option{{ID: "api", Label: "The API"}, {ID: "ui"}}})
+	answer := "looprail runs answer " + dir + " --id q1 <api | ui> [text]"
+	line := "code answer: " + answer
+	for _, c := range []struct {
+		width, rows int
+		has         []string
+		is          string
+	}{
+		{width: 1000, rows: 12, has: []string{"... ", " more lines\n", "  code: Which part?\n", "    answer: " + answer + "\n"}},
+		{width: len(line)/2 + 1, rows: 3, is: line + "\n"},
+		{width: 20, rows: 3, is: line[:37] + "...\n"},
+	} {
+		var out lockedBuffer
+		ctx, cancel := context.WithCancel(context.Background())
+		screen := &ui.Out{W: &out, Live: true, Width: c.width, Rows: c.rows}
+		w := &watcher{dir: dir, out: &out, live: true, screen: screen, poll: 5 * time.Millisecond}
+		code := make(chan int, 1)
+		go func() { code <- w.run(ctx) }()
+		waitfor.WaitFor(t, fmt.Sprintf("the answer on a %dx%d screen", c.width, c.rows), func() bool {
+			last := lastScreen(out.String())
+			if strings.Contains(last, "STATUS") || screen.Height(strings.Split(strings.TrimSuffix(last, "\n"), "\n")) > c.rows-1 {
+				return false
+			}
+			if c.is != "" {
+				return last == c.is
+			}
+			for _, s := range c.has {
+				if !strings.Contains(last, s) {
+					return false
+				}
+			}
+			return true
+		})
+		cancel()
+		<-code
+	}
+}
+
 // screenOn is a screen on out, live or not, wide enough that the watcher
 // cuts no line of a test's.
 func screenOn(out io.Writer, live bool) *ui.Out {
