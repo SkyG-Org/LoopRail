@@ -19,6 +19,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/content"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	runmodel "github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
 // The failure pane is the page's failure view and the operator's status on
@@ -615,11 +616,11 @@ func investigated(run *runmodel.Run, r *runmodel.Request) *events.Turn {
 }
 
 var (
-	failedTitle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("1"))
+	failedTitle = lipgloss.NewStyle().Bold(true).Foreground(badColor)
 	sectionHead = lipgloss.NewStyle().Bold(true)
-	starStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	hotStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	noticeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	starStyle   = lipgloss.NewStyle().Foreground(warnColor)
+	hotStyle    = lipgloss.NewStyle().Foreground(badColor)
+	noticeStyle = lipgloss.NewStyle().Foreground(warnColor)
 	tabOn       = lipgloss.NewStyle().Reverse(true)
 	// hot marks a line of output that tells of the failure, as the page's
 	// does.
@@ -909,14 +910,17 @@ func turnPurpose(t events.Turn) string {
 	return "another turn"
 }
 
+// turnMark is the mark of a line of a turn: a quote for what the agent
+// wrote, the output package's Fail or Pass for a tool call that failed or
+// ended, and an ellipsis for the one still going.
 func turnMark(l content.TurnLine, last bool) string {
 	switch {
 	case l.Kind != "tool":
 		return "“"
 	case strings.HasPrefix(l.Text, "failed: "):
-		return "✕"
+		return sym(ui.Fail)
 	case strings.HasPrefix(l.Text, "done: ") || !last:
-		return "✓"
+		return sym(ui.Pass)
 	}
 	return "…"
 }
@@ -964,7 +968,7 @@ func (p *failurePane) bar(st *State, r *runmodel.Request, width int) []string {
 	}
 	out := p.list(r).view(width, st.Focus == "failure")
 	if len(r.Choices) == 0 {
-		out = append(out, faint.Render("The question offers no choice: answer it with looprail answer."))
+		out = append(out, faint.Render("The question offers no choice: answer it with looprail runs answer."))
 	}
 	if best := recommended(r); best != "" && slices.Contains(r.Choices, best) {
 		out = append(out, starStyle.Render("★")+faint.Render(" the operator's recommendation"))

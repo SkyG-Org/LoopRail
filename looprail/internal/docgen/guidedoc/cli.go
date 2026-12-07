@@ -23,16 +23,17 @@ func commandPath(name string) string { return "cli/" + commandSlug(name) + ".md"
 type link struct{ Label, Href string }
 
 // seeAlso are the pages that cover a command beyond its own page, by
-// command, each relative to docs/reference/cli/. A command with none fails
+// command, each relative to docs/reference/cli/. A command with none takes
+// its parent's, as runs resume would take runs', and one with neither fails
 // the generation.
 var seeAlso = map[string][]link{
 	"run":                {{"Running a looprail", "../../guide/running.md"}, {"Run control", "../../guide/run-control.md"}, {"Running unattended", "../../guide/run-control.md#running-unattended"}, {"The Nix dev shell", "../../guide/nix-shell.md"}},
 	"runs":               {{"Listing and resuming runs", "../../guide/run-folder.md#listing-and-resuming-runs"}},
 	"runs resume":        {{"Listing and resuming runs", "../../guide/run-folder.md#listing-and-resuming-runs"}, {"Checkpoints", "../../guide/run-folder.md#checkpoints"}},
-	"status":             {{"Watching a run", "../../guide/run-folder.md#watching-a-run"}},
-	"answer":             {{"Answering from another terminal", "../../guide/run-control.md#answering-from-another-terminal"}, {"Agent questions", "../../guide/agent-questions.md"}},
-	"ask":                {{"Asking it a question", "../../guide/operator.md#asking-it-a-question"}},
-	"reflect":            {{"Self-reflect", "../../guide/operator.md#self-reflect"}},
+	"runs status":        {{"Watching a run", "../../guide/run-folder.md#watching-a-run"}},
+	"runs answer":        {{"Answering from another terminal", "../../guide/run-control.md#answering-from-another-terminal"}, {"Agent questions", "../../guide/agent-questions.md"}},
+	"runs ask":           {{"Asking it a question", "../../guide/operator.md#asking-it-a-question"}},
+	"runs reflect":       {{"Self-reflect", "../../guide/operator.md#self-reflect"}},
 	"list":               {{"Starting a run from the list", "../../guide/list.md"}, {"Ways to run one", "../../guide/running.md#ways-to-run-one"}},
 	"validate":           {{"Changing a step for one run", "../../guide/run-control.md#changing-a-step-for-one-run"}, {"Load rules", "../../LRPS/rules/README.md"}},
 	"render":             {{"The looprail page", "../../guide/looprail-page.md"}},
@@ -48,6 +49,22 @@ var seeAlso = map[string][]link{
 	"telemetry":          {{"Telemetry", "../telemetry.md"}, {"Configuration", "../../guide/configuration.md"}},
 	"notify":             {{"Notifications", "../../guide/notifications.md"}, {"Configuration", "../../guide/configuration.md"}},
 	"version":            {{"Stable releases", "../../guide/looprail-install.md#stable-releases"}},
+	"help":               {{"The MCP server", "../mcp/README.md"}},
+}
+
+// seeAlsoOf is the seeAlso of the command name, or of the nearest command
+// it is under that has one: runs resume is under runs.
+func seeAlsoOf(name string) []link {
+	for {
+		if links := seeAlso[name]; len(links) > 0 {
+			return links
+		}
+		i := strings.LastIndex(name, " ")
+		if i < 0 {
+			return nil
+		}
+		name = name[:i]
+	}
 }
 
 // commandPages adds the command index and a page per command to out, by
@@ -55,7 +72,7 @@ var seeAlso = map[string][]link{
 func commandPages(cmds []cli.CommandDoc, add func(rel, from, name string, data any)) error {
 	var missing []string
 	for _, c := range cmds {
-		if len(seeAlso[c.Name]) == 0 {
+		if len(seeAlsoOf(c.Name)) == 0 {
 			missing = append(missing, c.Name)
 		}
 	}
@@ -91,7 +108,7 @@ type commandData struct {
 }
 
 func commandPage(c cli.CommandDoc) commandData {
-	d := commandData{CommandDoc: c, SeeAlso: seeAlso[c.Name]}
+	d := commandData{CommandDoc: c, SeeAlso: seeAlsoOf(c.Name)}
 	d.Summary = helpText(c.Summary)
 	for _, s := range c.Details {
 		d.Details = append(d.Details, helpText(s))

@@ -4,7 +4,7 @@
 
 This page lists every `looprail` command by group. Each has a page of its own with its usage, details, arguments, flags, exit codes and an example, all from what `looprail help --json` prints. What a run looks like is in [Running a looprail](../../guide/running.md).
 
-`run` starts a [runner](../../guide/glossary.md#runner) and attaches a front end to it. `status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `answer`, `ask`, `reflect` and the controls of a front end write replies to the run, as [the runner](../../guide/run-folder.md#the-runner) takes them.
+`run` starts a [runner](../../guide/glossary.md#runner) and attaches a front end to it. `runs status` attaches one to a run that exists: the terminal UI, or with `--watch` or `--web` a stream or a page. `runs answer`, `runs ask`, `runs reflect` and the controls of a front end write replies to the run, as [the runner](../../guide/run-folder.md#the-runner) takes them.
 
 ## Run
 
@@ -13,10 +13,10 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`run`](run.md) | Run a looprail. |
 | [`runs`](runs.md) | List the project's runs, and at a terminal act on one. |
 | [`runs resume`](runs-resume.md) | Continue a run from its checkpoint. |
-| [`status`](status.md) | Show a run's state, or follow it live. |
-| [`answer`](answer.md) | Answer a question a running run waits on. |
-| [`ask`](ask.md) | Ask a run's operator a question. |
-| [`reflect`](reflect.md) | Have a run's operator look back at the run. |
+| [`runs status`](runs-status.md) | Show a run's state, or follow it live. |
+| [`runs answer`](runs-answer.md) | Answer a question a running run waits on. |
+| [`runs ask`](runs-ask.md) | Ask a run's operator a question. |
+| [`runs reflect`](runs-reflect.md) | Have a run's operator look back at the run. |
 
 ## Looprails
 
@@ -38,18 +38,32 @@ This page lists every `looprail` command by group. Each has a page of its own wi
 | [`statusline`](statusline.md) | Print the active runs for Claude Code's status line. |
 | [`hook post-tool-use`](hook-post-tool-use.md) | Show a run's progress after a looprail tool call in Claude Code. |
 | [`config`](config.md) | Show and change your own settings in ~/.looprail/config.toml. |
+| [`config list`](config-list.md) | Print every setting with its value and its source. |
+| [`config get`](config-get.md) | Print the value of one setting. |
+| [`config set`](config-set.md) | Write one setting's value to the config file. |
+| [`config unset`](config-unset.md) | Remove one setting from the config file, so the default is in force. |
+| [`config path`](config-path.md) | Print where the config file is. |
+| [`config edit`](config-edit.md) | Open the settings at a terminal, to change them in place. |
 | [`completion`](completion.md) | Print a shell completion script for looprail. |
-| [`telemetry`](telemetry.md) | Turn anonymous usage data off or on, or see what it sends. |
-| [`notify`](notify.md) | Turn notifications off or on, set the notify command, or see where they go. |
+| [`telemetry off`](telemetry-off.md) | Turn anonymous usage data off. |
+| [`telemetry on`](telemetry-on.md) | Turn anonymous usage data back on. |
+| [`telemetry status`](telemetry-status.md) | Say whether anonymous usage data is on, and why. |
+| [`telemetry show`](telemetry-show.md) | Print the queued events as they would be sent. |
+| [`notify on`](notify-on.md) | Turn notifications on, for the default events or the ones named. |
+| [`notify off`](notify-off.md) | Turn notifications off. |
+| [`notify status`](notify-status.md) | Say whether notifications are on, and where they go. |
+| [`notify test`](notify-test.md) | Send a sample notification, and run the notify command once. |
 | [`version`](version.md) | Print the version. |
+| [`help`](help.md) | Print the overview, or a command's help. |
 
 ## help
 
-`looprail help` lists the commands. `looprail help <command>`, or `<command> --help`, prints a command's details, one fact per paragraph, its usage, an example and its flags.
+`looprail help` lists the commands. `looprail help <command>`, or `<command> --help`, prints a command's details, one fact per paragraph, its usage, an example, its commands, its arguments, its flags and its exit codes.
 
 `looprail help --json` prints every command as one JSON object, for agents and programs. `looprail help --json <command>`, such as `run` or `runs resume`, prints only that command. The MCP server gives the same JSON as the resource `looprail://cli`, and as the tool [`get_looprail_cli`](../mcp/get_looprail_cli.md), whose `command` names one command.
 
-- The top level has `schema_version`, `version`, `spec_version` and `commands`. Each command has `name`, `group`, `summary`, `description`, `details`, `example`, `usage`, `arguments`, `flags`, `exit_codes` and `json_output`.
+- The top level has `schema_version`, `version`, `spec_version` and `commands`. Each command has `name`, `group`, `summary`, `description`, `details`, `example`, `usage`, `arguments`, `flags`, `exit_codes`, `json_output`, `aliases` and `replaced_by`.
+- An old name still calls the command and hints at the new one on stderr at most once a day at a terminal; a removed name runs nothing and exits 2.
 - `details` lists what `looprail help <command>` prints, a fact each, `description` joins them into one paragraph, and `example` is a call of the command.
 - An argument has `name`, `required`, `variadic`, `choices` and `description`.
 - A flag has `name`, such as `--web`, `value` (`bool`, `string` or `int`), `value_name`, `repeatable`, `default`, `description`, `deprecated`, `conflicts_with` and `requires`. `requires` lists the flags it needs one of.

@@ -138,7 +138,7 @@ looprail run path/to/docs/examples/implement-review/implement-review.toml '{"tas
 
 [`hello-providers`](../examples/hello-providers/hello-providers.toml) asks every backend [Setting up agents](agent-setup.md) sets up, all at once, to write a file under the run's `TMPDIR` and read it back. It is the first thing to run on a new machine, after `looprail doctor`, to see which backends work.
 
-- **How it runs.** A shell step per backend, with no `needs`, runs [`hello.sh`](../examples/hello-providers/hello.sh). It checks the backend with `looprail doctor`, then runs [`hello-provider.toml`](../examples/hello-providers/hello-provider.toml), below, as a run of its own, pinned to that backend's row with `--set @hello llm=<index>`.
+- **How it runs.** A shell step per backend, with no `needs`, runs [`hello.sh`](../examples/hello-providers/hello.sh). It checks the backend with `looprail doctor --json`, which it reads with `jq`, then runs [`hello-provider.toml`](../examples/hello-providers/hello-provider.toml), below, as a run of its own, pinned to that backend's row with `--set @hello llm=<index>`.
 - **Why a run of its own.** A failed agent step goes to its [failover](glossary.md#failover), and a failure failover cannot fix stops the run. So each backend runs apart, and its step always passes, with `status` and `reason` as its outputs. `report` then needs every step.
 - **The file.** `[config.tmpdirs]` gives the run a `TMPDIR` of its own, which each backend's run inherits and which is removed when the run ends, as [Temp folders](../LRPS/tmpdirs.md) says.
 
@@ -213,9 +213,9 @@ looprail run --unattended docs/examples/hello-providers/hello-providers.toml
 ```
 
 - **What it prints.** `report` prints a table of each backend's `passed`, `failed` or `skipped`, and why.
-- **Skipped.** A backend `looprail doctor` cannot start, as it is not on `PATH` or not signed in, is `skipped`, with doctor's short message, such as `not installed` or `not signed in; fix: ...`. It does not fail the run.
-- **Failed.** A backend that starts but whose run fails, such as one with no credits left, or whose agent's file did not match, is `failed`, with the error and the run folder of its run, which `looprail status --dir <folder>` reads.
-- **A broken check.** When `looprail doctor` itself fails, as `looprail` is not on `PATH`, `hello-provider.toml` does not load or `--set` is rejected, every backend is `failed`, with doctor's exit code and its error output, never `skipped`.
+- **Skipped.** A backend `looprail doctor` cannot start, as it is not on `PATH` or not signed in, is `skipped`, with the error `doctor --json` gives for its row, such as that its harness is not found on `PATH`. It does not fail the run.
+- **Failed.** A backend that starts but whose run fails, such as one with no credits left, or whose agent's file did not match, is `failed`, with the error and the run folder of its run, which `looprail runs status <folder>` reads.
+- **A broken check.** When the check itself breaks, as `looprail` or `jq` is not on `PATH`, `hello-provider.toml` does not load or `--set` is rejected, every backend is `failed`, with doctor's exit code, its error output and the errors of its report, never `skipped`.
 - **The exit code.** 0 when every backend passed or was skipped. Otherwise `report` fails and the run exits 1.
 - **Checking again.** After you fix a backend, run the command again with `--fresh`, or check that backend alone with `--continue --redo <backend>`. Each check of a backend starts its run over in the same folder, so an earlier check's checkpoint never stands in for the new result.
 - **The models.** Each row names no model, so each harness uses its default.

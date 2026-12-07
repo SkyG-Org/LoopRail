@@ -26,6 +26,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/logs"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/waitfor"
 	"github.com/SkyG-Org/Looprail/looprail/lrinfo"
 )
@@ -98,7 +99,7 @@ func startMCPIn(t *testing.T, env environ, dir string, args ...string) *mcpHarne
 	h := &mcpHarness{t: t, dir: dir, code: make(chan int, 1), stderr: &lockedBuffer{}, stdout: &lockedBuffer{}}
 	self := selfCommand(t)
 	go func() {
-		code := serveMCP(context.Background(), env, append([]string{"--dir", dir}, args...), inR, io.MultiWriter(outW, h.stdout), h.stderr, self)
+		code := serveMCP(context.Background(), env, append([]string{"--project", dir}, args...), inR, io.MultiWriter(outW, h.stdout), h.stderr, self)
 		outW.Close()
 		h.code <- code
 	}()
@@ -373,10 +374,10 @@ func TestMCPToolsAndResources(t *testing.T) {
 	if v.Valid || len(v.Errors) != 1 || v.Errors[0].Field != "step.a.run[0]" || v.Errors[0].Rule != "no-such-input" {
 		t.Errorf("validate: %+v", v)
 	}
-	var out strings.Builder
-	Run(context.Background(), []string{"validate", bad}, nil, &out, io.Discard)
-	if text != out.String() {
-		t.Errorf("validate_looprail says %q, looprail validate %q", text, out.String())
+	var out, errOut strings.Builder
+	Run(context.Background(), []string{"validate", bad}, nil, &out, &errOut)
+	if out.String() != "" || "looprail: "+text != errOut.String() {
+		t.Errorf("validate_looprail says %q, looprail validate %q, stderr %q", text, out.String(), errOut.String())
 	}
 	if text := h.ok("validate_looprail", map[string]any{"file": good}, nil); text != good+" is valid\n" {
 		t.Errorf("validate good: %q", text)
@@ -391,9 +392,13 @@ func TestMCPToolsAndResources(t *testing.T) {
 	}
 	text = h.ok("list_looprails", map[string]any{}, &listing)
 	out.Reset()
-	run(context.Background(), env, []string{"list", "--dir", project}, nil, &out, io.Discard)
+	if home, err := env.home(); err == nil {
+		if res, err := catalog.List(project, home, false); err == nil {
+			res.WriteText(&out)
+		}
+	}
 	if text != out.String() || len(listing.Looprails) != 2 {
-		t.Errorf("list_looprails says %q (%+v), looprail list %q", text, listing, out.String())
+		t.Errorf("list_looprails says %q (%+v), the catalog's text %q", text, listing, out.String())
 	}
 	h.ok("list_looprails", map[string]any{"scope": "global"}, &listing)
 	if len(listing.Looprails) != 0 {
@@ -409,7 +414,7 @@ func TestMCPOverStdio(t *testing.T) {
 	env := homeEnviron(t)
 	project := t.TempDir()
 	wf := writeProjectLooprail(t, project, "ask.toml", "[metadata]\nspec_version = \"1.0.0\"\nname = \"ask\"\n[[step.approve]]\nkind = \"human\"\ndescription = \"Runs approve.\"\nask = \"Ship it?\"\n")
-	args := append(selfCommand(t), "mcp", "--dir", project)
+	args := append(selfCommand(t), "mcp", "--project", project)
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = env.vars
 	stderr := &lockedBuffer{}
@@ -947,7 +952,7 @@ func TestMCPRunStopsWhenItsServerIsKilled(t *testing.T) {
 	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
-	args := append(selfCommand(t), "mcp", "--dir", project)
+	args := append(selfCommand(t), "mcp", "--project", project)
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = env.vars
 	cmd.Stderr = &lockedBuffer{}
@@ -983,7 +988,7 @@ func TestMCPNextServerFindsTheRunOfAKilledServerInterrupted(t *testing.T) {
 	env := homeEnviron(t)
 	project, work := t.TempDir(), t.TempDir()
 	writeProjectLooprail(t, project, "ck.toml", cancelLooprail)
-	args := append(selfCommand(t), "mcp", "--dir", project)
+	args := append(selfCommand(t), "mcp", "--project", project)
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = env.vars
 	cmd.Stderr = &lockedBuffer{}

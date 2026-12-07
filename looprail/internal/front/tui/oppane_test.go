@@ -330,7 +330,7 @@ func TestEnterOnANoteShowsTheWholeNote(t *testing.T) {
 }
 
 func TestEnterOnAPastQuestionShowsItsAnswerAndTranscript(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
+	decideColourUnder(t, map[string]string{"NO_COLOR": "1"})
 	s := opLive(t)
 	s.keys("j", "j", "j", "j", "enter")
 	s.waitScreen("the answer and transcript", "How the operator got there:", "fs_read login_test.go")

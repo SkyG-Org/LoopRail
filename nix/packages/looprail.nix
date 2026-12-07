@@ -20,13 +20,15 @@ p.buildGoModule.override { go = import ./go.nix { pkgs = p; }; } {
     go generate ./...
   '';
   # tsc for go generate, and the completion scripts, as looprail completion
-  # prints them.
+  # prints them. The nushell script goes in share/nushell/vendor/autoload,
+  # which nushell sources at startup.
   nativeBuildInputs = [ p.typescript p.installShellFiles ];
   postInstall = ''
     installShellCompletion --cmd looprail \
       --bash <($out/bin/looprail completion bash) \
       --zsh <($out/bin/looprail completion zsh) \
-      --fish <($out/bin/looprail completion fish)
+      --fish <($out/bin/looprail completion fish) \
+      --nushell <($out/bin/looprail completion nushell)
   '';
   meta.mainProgram = "looprail";
 }

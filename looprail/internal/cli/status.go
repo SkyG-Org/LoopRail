@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -13,72 +14,133 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
 )
 
+func init() {
+	register(&node{
+		name: "status", parent: "runs", position: 20, usage: "[--watch | --web | --web2] <run folder | run id>",
+		summary: "Show a run's state, or follow it live", example: "looprail runs status --watch a-028aac4ddb2f",
+		details: []string{
+			"A run id is one looprail runs lists, under --project. It prints the operator's note under each step, and its latest status update: headline, estimate in words and confidence, or unknown.",
+			"Under Waiting on you, it lists each question the run waits on: its id, step, ask and choices, and for an agent's question its kind, options or form fields, attachments and the operator's proposal.",
+			"A failure's question also shows its error, summary and the operator's response, any fix whole. Each shows the answer command that answers it, and an agent's those that decline it or give the proposal.",
+			"Once the run ended, it lists the outputs, each value whole, of its passed steps if it failed, as get_looprail_status does. --watch and the web pages get them at the end, and a --detach run keeps them.",
+			"--watch follows the run until it ends: at a terminal it redraws the steps and the questions waiting, otherwise it prints a line per step change. --web and --web2 follow it on run's pages.",
+			"--watch, --web and --web2 exit 0 when the run passed and 1 when it failed or its process died, and then print how to continue it. Ctrl-C stops watching, never the run.",
+		},
+		arguments: []argument{{name: "run", required: true, complete: completeRunID, about: "A run folder, or the id of a run under --project."}},
+		values:    joinValues(projectValues, map[string]value{"addr": {complete: completeNone}}),
+		conflicts: [][]string{{"json", "watch", "web", "web2"}},
+		requires:  map[string][]string{"addr": {"web", "web2"}},
+		exits: []exitCode{
+			{0, "Printed the run, or with --watch, --web or --web2, the run passed."},
+			{1, "With --watch, --web or --web2, the run failed or its process died."},
+			{2, "The invocation was wrong, or the run folder could not be read."},
+			{130, "Ctrl-C stopped watching. The run goes on."},
+		},
+		output:  outputOf[statusReport],
+		aliases: []alias{{path: "status", until: "2027-06-04"}},
+		flags:   func(fs *flag.FlagSet) { statusFlags(fs) },
+		run: func(c *call) int {
+			return statusCall{env: c.env, old: c.alias != nil}.run(c.ctx, c.args, c.stdin, c.stdout, c.stderr)
+		},
+	})
+}
+
+// statusOptions are the flags of runs status, and dir the run that the old
+// status's deprecated --dir names.
+type statusOptions struct {
+	dir, project, addr       string
+	asJSON, watch, web, web2 bool
+}
+
+// statusFlags registers the flags of runs status on fs.
+func statusFlags(fs *flag.FlagSet) *statusOptions {
+	o := &statusOptions{}
+	fs.StringVar(&o.project, "project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
+	fs.BoolVar(&o.asJSON, "json", false, "print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs")
+	fs.BoolVar(&o.watch, "watch", false, "follow the run until it ends, with each question's kind, options, proposal and answer command, and exit 0 when it passed or 1 when it failed")
+	fs.BoolVar(&o.web, "web", false, "follow the run on a page served on 127.0.0.1 until it ends, and exit as --watch does")
+	fs.BoolVar(&o.web2, "web2", false, "follow the run on the new, simpler page (a preview) as --web does, with the page of --web beside it as Expert")
+	fs.StringVar(&o.addr, "addr", "", "with --web or --web2, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
+	return o
+}
+
 func statusCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return statusWith(ctx, args, stdin, stdout, stderr, 0, webHooks{})
 }
 
-// statusWith is status with poll, how often the watcher, the page or the
-// screen reads the record of a run folder with no events.jsonl again while
-// a process holds it, as attach.ReplayPoll says: zero keeps attach's 500ms.
-// The events of any other run wake them, so nothing else polls.
+// statusWith is runs status with poll, how often the watcher, the page or
+// the screen reads the record of a run folder with no events.jsonl again
+// while a process holds it, as attach.ReplayPoll says: zero keeps attach's
+// 500ms. The events of any other run wake them, so nothing else polls.
 func statusWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, poll time.Duration, h webHooks) int {
-	fs := newFlags("status", stderr)
-	dir := fs.String("dir", "", "`path` the run folder, or the id of a run under the project")
-	project := fs.String("project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
-	asJSON := fs.Bool("json", false, "print the record and checkpoint as JSON, with the open questions in waiting and, once the run ended, its outputs in state.outputs")
-	watch := fs.Bool("watch", false, "follow the run until it ends, with each question's kind, options, proposal and answer command, and exit 0 when it passed or 1 when it failed")
-	inWeb := fs.Bool("web", false, "follow the run on a page served on 127.0.0.1 until it ends, and exit as --watch does")
-	inWeb2 := fs.Bool("web2", false, "follow the run on the new, simpler page (a preview) as --web does, with the page of --web beside it as Expert")
-	addr := fs.String("addr", "", "with --web or --web2, the loopback `address` or port to serve on (default a free port of 127.0.0.1)")
+	return statusCall{env: processEnviron(), poll: poll, hooks: h}.run(ctx, args, stdin, stdout, stderr)
+}
+
+// statusCall is one call of runs status: the environment it draws by, old
+// when it was called by its old name, status, whose deprecated --dir names
+// the run, and the poll and hooks of statusWith.
+type statusCall struct {
+	env   environ
+	old   bool
+	poll  time.Duration
+	hooks webHooks
+}
+
+func (s statusCall) run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	errs := ui.New(stderr, s.env.get)
+	poll, h := s.poll, s.hooks
+	fs := newFlags("runs status", stderr)
+	o := statusFlags(fs)
+	if s.old {
+		fs.StringVar(&o.dir, "dir", "", "`path` deprecated: the run folder, or the id of a run under the project, which looprail runs status takes as its argument")
+	}
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
-	if *dir == "" && len(pos) == 1 {
-		*dir = pos[0]
+	if o.dir == "" && len(pos) == 1 {
+		o.dir = pos[0]
 		pos = nil
 	}
-	if *dir == "" || len(pos) > 0 || moreThanOne(*watch, *asJSON, *inWeb, *inWeb2) || (*addr != "" && !*inWeb && !*inWeb2) {
+	if o.dir == "" || len(pos) > 0 || moreThanOne(o.watch, o.asJSON, o.web, o.web2) || (o.addr != "" && !o.web && !o.web2) {
 		recordError(telemetry.ClassInvalidInvocation, whereStatus)
-		fmt.Fprintln(stderr, "looprail: usage: looprail status [--json | --watch | --web | --web2 [--addr address]] [--project path] [--dir] <run folder | run id>")
+		return usageTo(errs, "runs status")
+	}
+	found, ok := findRun(o.project, o.dir, whereStatus, errs)
+	if !ok {
 		return 2
 	}
-	found, err := rundir.Find(*project, *dir)
-	if err != nil {
-		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
-		return 2
+	if o.web || o.web2 {
+		return statusWeb(ctx, found, o.addr, o.web2, errs, poll, h)
 	}
-	if *inWeb || *inWeb2 {
-		return statusWeb(ctx, found, *addr, *inWeb2, stderr, poll, h)
-	}
-	if *watch {
-		f, ok := stdout.(*os.File)
-		w := &watcher{dir: found, out: stdout, live: ok && term.IsTerminal(f), poll: poll, wrap: h.front}
+	if o.watch {
+		screen := ui.New(stdout, s.env.get)
+		w := &watcher{dir: found, out: stdout, live: screen.Live, screen: screen, poll: poll, wrap: h.front}
 		return w.run(ctx)
 	}
-	if in, out, ok := terminals(stdin, stdout); ok && !*asJSON {
+	if in, out, ok := terminals(stdin, stdout); ok && !o.asJSON {
 		return statusTUI(ctx, found, in, out, stderr, poll, h.front)
 	}
 	st, err := rundir.Read(found)
 	if err != nil {
 		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	waiting, err := waitingOn(found, st)
 	if err != nil {
 		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
-	if *asJSON {
-		return statusJSON(found, st, waiting, stdout, stderr)
+	if o.asJSON {
+		return statusJSON(found, st, waiting, stdout, errs)
 	}
 	var b bytes.Buffer
 	st.Pause = rundir.ShownPause(found, st)
@@ -131,7 +193,7 @@ type checkpointReport struct {
 	Finished []string  `json:"finished"`
 }
 
-func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout, stderr io.Writer) int {
+func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout io.Writer, errs *ui.Out) int {
 	report := statusReport{Version: version, State: st, Waiting: waiting}
 	if report.Waiting == nil {
 		report.Waiting = []rundir.Question{}
@@ -149,12 +211,12 @@ func statusJSON(dir string, st rundir.State, waiting []rundir.Question, stdout, 
 		report.Checkpoint = &checkpointReport{Saved: cp.Saved, Finished: finished}
 	case !errors.Is(err, os.ErrNotExist):
 		recordError(telemetry.ClassRunDirUnreadable, whereStatus)
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	b, err := json.Marshal(report)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	stdout.Write(append(b, '\n'))

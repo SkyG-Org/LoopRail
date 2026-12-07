@@ -1,0 +1,24 @@
+== plain 60 ==
+-> looprail install --global  update the 3 files that differ
+                              from this release
+-> looprail doctor --verbose  see every probe's output, with
+                              the --harness flags it ran
+== plain 80 ==
+-> looprail install --global  update the 3 files that differ from this release
+-> looprail doctor --verbose  see every probe's output, with the --harness flags
+                              it ran
+== plain 120 ==
+-> looprail install --global  update the 3 files that differ from this release
+-> looprail doctor --verbose  see every probe's output, with the --harness flags it ran
+== color 60 ==
+\e[2m→\e[0m \e[36mlooprail install --global\e[0m  update the 3 files that differ
+                             from this release
+\e[2m→\e[0m \e[36mlooprail doctor --verbose\e[0m  see every probe's output, with
+                             the --harness flags it ran
+== color 80 ==
+\e[2m→\e[0m \e[36mlooprail install --global\e[0m  update the 3 files that differ from this release
+\e[2m→\e[0m \e[36mlooprail doctor --verbose\e[0m  see every probe's output, with the --harness flags
+                             it ran
+== color 120 ==
+\e[2m→\e[0m \e[36mlooprail install --global\e[0m  update the 3 files that differ from this release
+\e[2m→\e[0m \e[36mlooprail doctor --verbose\e[0m  see every probe's output, with the --harness flags it ran

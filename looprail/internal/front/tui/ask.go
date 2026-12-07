@@ -494,7 +494,7 @@ func (p *requestsPane) sendValue(st *State, r *runmodel.Request, a *agentAsk, an
 }
 
 // sendAgent appends the answer reply makes to the run's replies, after it
-// stores each file in the run folder, as looprail answer --file does, and
+// stores each file in the run folder, as looprail runs answer --file does, and
 // gives the reply the stored paths.
 func (p *requestsPane) sendAgent(st *State, r *runmodel.Request, files []string, reply func(events.ReplyMeta) events.AnswerReply) tea.Cmd {
 	id := attach.NewID()

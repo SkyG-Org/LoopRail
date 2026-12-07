@@ -1,0 +1,18 @@
+\e[1mlooprail telemetry on\e[0m\e[2m · Turn anonymous usage data back on\e[0m
+
+Writes telemetry.enabled = true to ~/.looprail/config.toml, as looprail config
+set does, and prints the resulting state.
+
+It says when another switch, such as a dev build, LOOPRAIL_TELEMETRY=off or
+DO_NOT_TRACK=1, still keeps it off.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mtelemetry\e[0m \e[36mon\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mtelemetry\e[0m \e[36mon\e[0m
+
+\e[1mExit codes\e[0m
+  0  Done.
+  1  It could not write its switch.
+  2  An argument or a flag was given, or the config file cannot be used.

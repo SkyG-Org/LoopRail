@@ -1,7 +1,9 @@
 # A GitHub issue read as the work for single-ticket.
+use cli.nu [no-command]
 use shared.nu [sanitize-branch]
 
-export def "main ticket" [] { help main ticket }
+# Commands that read a GitHub issue as the work, or find its pull request.
+export def --wrapped "main ticket" [...words: string] { no-command ticket $words }
 
 # An issue as task text, from gh's JSON for it: its title, its body and its comments.
 export def issue-text [issue: record] {

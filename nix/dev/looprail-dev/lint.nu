@@ -42,7 +42,7 @@ def lint-pattern [target: string] {
 # rewrite files in place. go vet and staticcheck have no fixer, so they only
 # report.
 export def "main lint" [
-  target: string = "all" # go, nix or all
+  target: string@[go nix all] = "all" # go, nix or all
   --watch (-w) # rerun on every change
 ] {
   let steps = lint-steps $target

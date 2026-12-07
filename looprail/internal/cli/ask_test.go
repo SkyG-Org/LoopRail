@@ -220,8 +220,8 @@ run = ["true"]
 
 func TestHelpDescribesAskAndReflect(t *testing.T) {
 	for name, want := range map[string][]string{
-		"ask":     {"looprail ask", "<question>", "--project", "operator/answers/<n>.md"},
-		"reflect": {"looprail reflect", "--project", "operator/reflection.md", "resume is refused"},
+		"ask":     {"looprail runs ask", "<question>", "--project", "operator/answers/<n>.md"},
+		"reflect": {"looprail runs reflect", "--project", "operator/reflection.md", "resume is refused"},
 	} {
 		code, out, _ := cli("help", name)
 		for _, w := range want {
@@ -373,4 +373,62 @@ run = ["exit 1"]
 		t.Fatalf("answer stop: exit %d, %s %s", code, out, errOut)
 	}
 	wait()
+}
+
+// status, answer, ask and reflect are runs commands, and their old names
+// still call them, with the same output and exit code. Only the old status
+// takes --dir.
+func TestRunsCommandsKeepTheirOldNames(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state-run")
+	if err := os.CopyFS(dir, os.DirFS(stateRunDir)); err != nil {
+		t.Fatal(err)
+	}
+	none := filepath.Join(t.TempDir(), "none")
+	for _, args := range [][]string{
+		{"status", "--json", dir},
+		{"status", none},
+		{"answer", none, "retry"},
+		{"answer"},
+		{"ask", none, "Why?"},
+		{"reflect", none},
+	} {
+		oldCode, oldOut, oldErr := cli(args...)
+		code, out, errOut := cli(append([]string{"runs"}, args...)...)
+		if oldCode != code || oldOut != out || !strings.HasSuffix(oldErr, errOut) {
+			t.Errorf("%v: exit %d, %q, %q; runs %v: exit %d, %q, %q", args, oldCode, oldOut, oldErr, args, code, out, errOut)
+		}
+	}
+	_, want, _ := cli("runs", "status", "--json", dir)
+	if code, out, _ := cli("status", "--json", "--dir", dir); code != 0 || out != want {
+		t.Errorf("status --dir: exit %d, %q, want %q", code, out, want)
+	}
+	if code, _, errOut := cli("runs", "status", "--dir", dir); code != 2 || !strings.Contains(errOut, "-dir") {
+		t.Errorf("runs status --dir: exit %d, %s", code, errOut)
+	}
+
+	_, overview, _ := cli("help")
+	aliases := map[string][]AliasDoc{}
+	for _, name := range []string{"status", "answer", "ask", "reflect"} {
+		if !strings.Contains(overview, "  runs "+name+" ") || strings.Contains(overview, "\n  "+name+" ") {
+			t.Errorf("the overview lists %s, not runs %s:\n%s", name, name, overview)
+		}
+		_, out, _ := cli("help", "--json", "runs", name)
+		var got struct {
+			Commands []struct {
+				Name    string     `json:"name"`
+				Aliases []AliasDoc `json:"aliases"`
+			} `json:"commands"`
+		}
+		if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Commands) != 1 {
+			t.Fatalf("help --json runs %s: %v\n%s", name, err, out)
+		}
+		aliases[got.Commands[0].Name] = got.Commands[0].Aliases
+	}
+	want90, want180 := "2027-03-06", "2027-06-04"
+	for path, until := range map[string]string{"runs status": want180, "runs answer": want180, "runs ask": want90, "runs reflect": want90} {
+		old := strings.TrimPrefix(path, "runs ")
+		if a := aliases[path]; len(a) != 1 || a[0].Name != old || a[0].Until != until || a[0].Removed {
+			t.Errorf("%s: aliases %+v, want %s until %s", path, a, old, until)
+		}
+	}
 }

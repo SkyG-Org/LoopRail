@@ -271,7 +271,7 @@ func runFile(ctx context.Context, opts Options, stdin io.Reader, front Front, st
 		return 2
 	}
 	for _, line := range f.DeprecationLines() {
-		fmt.Fprintf(stderr, "warning: %s\n", line)
+		fmt.Fprintf(stderr, "looprail: warning: %s\n", line)
 	}
 	if b, ok := front.(beginner); ok {
 		if err := b.Begin(f, "."); err != nil {

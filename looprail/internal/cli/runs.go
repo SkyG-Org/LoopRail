@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -12,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/engine"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
@@ -74,24 +75,86 @@ func listRuns(project string) ([]runInfo, error) {
 	return out, nil
 }
 
-func runsCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "resume" {
-		return resumeCmd(ctx, args[1:], stdin, stdout, stderr)
+func init() {
+	register(&node{
+		name: "runs", group: "Run", position: 20,
+		summary: "List the project's runs, and at a terminal act on one", example: "looprail runs --json",
+		details: []string{
+			"At a terminal, opens the runs, newest first: ↑/↓ or k/j move, Enter opens a run, and q, Esc or Ctrl-C quits. Otherwise, or with --json, prints the runs as a table or as JSON.",
+			"/ and ? search the runs, n and N repeat the search, f cycles the state filter, s the sort and S its direction, and u rereads the runs.",
+			"A run's page shows its file, project, state, steps, inputs, checkpoint and whether a process runs it, with the actions (r)esume, (d)elete, (w)atch, (s)top and (c)ancel.",
+			"Resume continues a run that is not live, as looprail runs resume does. Delete asks y/n and removes the run's folder, never a live run's.",
+			"Watch follows a live run as status --watch does, or prints a finished run's status. Stop asks a live run to stop as Ctrl-C would, keeping its checkpoint.",
+			"Cancel goes back to the list. An action the run does not allow is dimmed, with a line saying why.",
+		},
+		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}},
+		deprecated: []string{"dir"},
+		exits:      exitsDone,
+		output:     outputOf[[]runInfo],
+		flags:      func(fs *flag.FlagSet) { runsFlags(fs) },
+		run:        func(c *call) int { return runsCmd(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr) },
+	})
+	register(&node{
+		name: "resume", parent: "runs", position: 10, usage: "[--web | --web2 | --tui | --std | --detach] [run]",
+		summary: "Continue a run from its checkpoint", example: "looprail runs resume --tui a-028aac4ddb2f",
+		details: []string{
+			"Picks the run by name or prefix or, at a terminal, from the runs table, which / and ? search as the runs list does.",
+			"With no mode flag, asks how to follow it as run does. --web, --web2, --tui, --std and --detach go to run as they are, and so do --stop-with-parent and --unattended, for this resume only.",
+			"With --detach, --json prints the resumed run as one JSON object, its id and its folder, rather than its id alone.",
+		},
+		arguments:  []argument{{name: "run", complete: completeRunID, about: "The run's name or a prefix of it. At a terminal, picked from the runs table when left out. Needed with --std."}},
+		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}, "addr": {complete: completeNone}, "stop-with-parent": {complete: completeNone}, "redo": {complete: completeNone}},
+		deprecated: []string{"dir"},
+		conflicts:  [][]string{{"web", "web2", "tui", "std", "detach"}},
+		requires:   map[string][]string{"addr": {"web", "web2"}, "stop-with-parent": {"std"}, "json": {"detach"}},
+		exits: []exitCode{
+			exitsRun[0], exitsRun[1],
+			{2, "The invocation was wrong, no resumable run matched, no mode was picked at the prompt, or the run could not continue, as when its looprail changed without --force, or the looprail, or one it runs, declares an older spec major, which run --fresh starts over."},
+			{130, "A person declined the run's inputs, before any step."},
+		},
+		output: outputOf[resumedRun],
+		flags:  func(fs *flag.FlagSet) { resumeFlags(fs) },
+		run:    func(c *call) int { return resumeIn(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr, runCmd) },
+	})
+}
+
+// projectFlags registers --project on fs, and --dir, its deprecated name.
+func projectFlags(fs *flag.FlagSet, project *string) {
+	fs.StringVar(project, "project", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
+	fs.StringVar(project, "dir", ".", "`path` deprecated: the same as --project")
+}
+
+// runsFlags registers the flags of runs on fs: --project and --json.
+func runsFlags(fs *flag.FlagSet) (project *string, asJSON *bool) {
+	project = new(string)
+	projectFlags(fs, project)
+	asJSON = fs.Bool("json", false, "print the runs as JSON")
+	return project, asJSON
+}
+
+// usageOf writes the usage line of the command path to o, and is the exit
+// code of a wrong invocation.
+func usageOf(o *ui.Out, path string) int {
+	if n := commandNode(path); n != nil {
+		o.Usage(usageLine(n))
 	}
+	return 2
+}
+
+func runsCmd(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	errs := ui.New(stderr, env.get)
 	fs := newFlags("runs", stderr)
-	dir := fs.String("dir", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
-	asJSON := fs.Bool("json", false, "print the runs as JSON")
+	project, asJSON := runsFlags(fs)
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) > 0 {
-		fmt.Fprintln(stderr, "looprail: usage: looprail runs [--json] [--dir d] | "+resumeUsage)
-		return 2
+		return usageOf(errs, "runs")
 	}
-	runs, err := listRuns(*dir)
+	runs, err := listRuns(*project)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	if *asJSON {
@@ -102,125 +165,197 @@ func runsCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		fmt.Fprintf(stdout, "%s\n", b)
 		return 0
 	}
+	o := ui.New(stdout, env.get)
 	if len(runs) == 0 {
-		fmt.Fprintf(stdout, "No runs under %s\n", rundir.RunsDir(*dir))
+		o.Text(0, "No runs under "+rundir.RunsDir(*project))
 		return 0
 	}
 	if in, out, ok := terminals(stdin, stdout); ok {
-		return browseRuns(ctx, *dir, runs, in, out, stderr)
+		return browseRuns(ctx, env, *project, runs, in, out, stderr)
 	}
-	writeRuns(stdout, runs, *dir, useColor(stdout))
+	writeRuns(o, runs, *project)
 	return 0
 }
 
-const (
-	bold   = "\x1b[1m"
-	dim    = "\x1b[2m"
-	red    = "\x1b[31m"
-	green  = "\x1b[32m"
-	yellow = "\x1b[33m"
-	blue   = "\x1b[34m"
-	cyan   = "\x1b[36m"
-	reset  = "\x1b[0m"
-)
-
-// useColor says whether to color the table: on a terminal, unless NO_COLOR
-// is set.
-func useColor(w io.Writer) bool {
-	f, ok := w.(*os.File)
-	return ok && os.Getenv("NO_COLOR") == "" && term.IsTerminal(f)
+// stripANSI is s without its escape sequences.
+func stripANSI(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] == '\x1b' {
+			i += escapeLen(s[i:])
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
 }
 
-func stateColor(state string) string {
+// escapeLen is the length of the escape sequence at the start of s.
+func escapeLen(s string) int {
+	if len(s) < 2 || s[1] != '[' {
+		return 1
+	}
+	for i := 2; i < len(s); i++ {
+		if s[i] >= 0x40 && s[i] <= 0x7e {
+			return i + 1
+		}
+	}
+	return len(s)
+}
+
+// painter draws a string in c.
+func painter(o *ui.Out, c ui.Color) func(string) string {
+	return func(s string) string { return o.Paint(c, s) }
+}
+
+// stateDraw draws a run's state: in Good when it passed, in Bad when it
+// failed, and otherwise plain, which is nil.
+func stateDraw(o *ui.Out, state string) func(string) string {
 	switch {
 	case state == "passed":
-		return green
+		return painter(o, ui.Good)
 	case strings.HasPrefix(state, "failed"):
-		return red
+		return painter(o, ui.Bad)
 	}
-	return yellow
+	return nil
 }
 
-// writeRuns prints the runs as a table.
-func writeRuns(w io.Writer, runs []runInfo, project string, color bool) {
-	header, blocks := runsTable(runs, project, color)
-	fmt.Fprintln(w, header)
-	for _, b := range blocks {
-		for _, l := range b {
-			fmt.Fprintln(w, l)
-		}
+// drawn is s drawn by d, or s when d is nil.
+func drawn(d func(string) string, s string) string {
+	if d == nil {
+		return s
 	}
+	return d(s)
 }
 
-// runsTable lays the runs out as a table: the header line, and each run's
-// lines. A run's inputs run down its INPUTS cell, one per line, each value cut
-// to inputCut runes. Cells are
-// padded before they are colored, so the escape codes never throw the
-// columns off.
-func runsTable(runs []runInfo, project string, color bool) (string, [][]string) {
+func (r runInfo) startedText() string { return r.Started.Local().Format("2006-01-02 15:04") }
+
+// writeRuns prints the runs as a table of one line a run, which leaves out
+// its lowest columns when it is too wide.
+func writeRuns(o *ui.Out, runs []runInfo, project string) {
 	abs, _ := filepath.Abs(project)
-	paint := func(code, s string) string {
-		if !color || s == "" || code == "" {
-			return s
+	t := ui.Table{Columns: []ui.Column{
+		{Name: "run"}, {Name: "started", Drop: 1}, {Name: "looprail"}, {Name: "state"}, {Name: "steps"},
+		{Name: "checkpoint", Drop: 2}, {Name: "file", Drop: 4}, {Name: "inputs", Drop: 3},
+	}}
+	for _, r := range runs {
+		cp := o.Faint("-")
+		if r.Resumable {
+			cp = o.Paint(ui.Good, "yes")
 		}
-		return code + s + reset
+		var inputs []string
+		for _, l := range tableInputs(r.Inputs) {
+			if k, v, ok := strings.Cut(l, "="); ok {
+				l = o.Faint(k) + "=" + v
+			}
+			inputs = append(inputs, l)
+		}
+		t.Rows = append(t.Rows, []string{o.Command(r.Run), o.Faint(r.startedText()), r.Looprail, drawn(stateDraw(o, r.State), r.State),
+			r.Steps, cp, o.Faint(dash(engine.RelTo(abs, r.File))), strings.Join(inputs, ", ")})
 	}
-	type cell struct{ text, code string }
-	header := []cell{{"RUN", bold}, {"STARTED", bold}, {"LOOPRAIL", bold}, {"STATE", bold}, {"STEPS", bold}, {"CHECKPOINT", bold}, {"FILE", bold}, {"INPUTS", bold}}
-	inputs := len(header) - 1
+	o.Table(t)
+}
+
+// runsTable lays the runs out for the picker: the header line, and each
+// run's lines. A run's inputs run down its INPUTS cell, one per line, each
+// value cut to inputCut runes.
+func runsTable(runs []runInfo, project string, o *ui.Out) (row, [][]row) {
+	abs, _ := filepath.Abs(project)
+	type cell []span
+	one := func(text string, d func(string) string) cell { return cell{{text, d}} }
+	header := []cell{one("RUN", o.Bold), one("STARTED", o.Bold), one("LOOPRAIL", o.Bold), one("STATE", o.Bold),
+		one("STEPS", o.Bold), one("CHECKPOINT", o.Bold), one("FILE", o.Bold), one("INPUTS", o.Bold)}
+	id := func(s string) string { return o.Bold(o.Command(s)) }
 	rows := [][][]cell{{header}}
 	for _, r := range runs {
-		cp := cell{"-", dim}
+		cp := one("-", o.Faint)
 		if r.Resumable {
-			cp = cell{"yes", green}
+			cp = one("yes", painter(o, ui.Good))
 		}
 		var block [][]cell
 		for i, l := range tableInputs(r.Inputs) {
+			in := one(l, nil)
+			if k, v, ok := strings.Cut(l, "="); ok {
+				in = cell{{k, o.Faint}, {"=" + v, nil}}
+			}
 			if i > 0 {
-				block = append(block, []cell{{}, {}, {}, {}, {}, {}, {}, {l, ""}})
+				block = append(block, []cell{nil, nil, nil, nil, nil, nil, nil, in})
 				continue
 			}
-			block = append(block, []cell{{r.Run, cyan + bold}, {r.Started.Local().Format("2006-01-02 15:04"), dim},
-				{r.Looprail, ""}, {r.State, stateColor(r.State)}, {r.Steps, ""}, cp, {dash(engine.RelTo(abs, r.File)), dim}, {l, ""}})
+			block = append(block, []cell{one(r.Run, id), one(r.startedText(), o.Faint), one(r.Looprail, nil),
+				one(r.State, stateDraw(o, r.State)), one(r.Steps, nil), cp, one(dash(engine.RelTo(abs, r.File)), o.Faint), in})
 		}
 		rows = append(rows, block)
 	}
+	cellWidth := func(c cell) int {
+		n := 0
+		for _, s := range c {
+			n += len([]rune(s.text))
+		}
+		return n
+	}
 	width := make([]int, len(header))
 	for _, block := range rows {
-		for _, row := range block {
-			for i, c := range row {
-				width[i] = max(width[i], len([]rune(c.text)))
+		for _, cells := range block {
+			for i, c := range cells {
+				width[i] = max(width[i], cellWidth(c))
 			}
 		}
 	}
-	line := func(row []cell, body bool) string {
-		var b strings.Builder
-		for i, c := range row {
-			text := c.text
-			if body && i == inputs && strings.Contains(text, "=") && color {
-				k, v, _ := strings.Cut(text, "=")
-				b.WriteString(blue + k + reset + "=" + v)
-			} else {
-				b.WriteString(paint(c.code, text))
-			}
-			if i < len(row)-1 {
-				b.WriteString(strings.Repeat(" ", width[i]-len([]rune(text))+2))
+	line := func(cells []cell) row {
+		var out row
+		for i, c := range cells {
+			out = append(out, c...)
+			if i < len(cells)-1 {
+				out = append(out, span{text: strings.Repeat(" ", width[i]-cellWidth(c)+2)})
 			}
 		}
-		return strings.TrimRight(b.String(), " ")
+		return out
 	}
-	blocks := make([][]string, len(runs))
+	blocks := make([][]row, len(runs))
 	for n, block := range rows[1:] {
-		for _, row := range block {
-			blocks[n] = append(blocks[n], line(row, true))
+		for _, cells := range block {
+			blocks[n] = append(blocks[n], line(cells))
 		}
 	}
-	return line(header, false), blocks
+	return line(header), blocks
 }
 
-// resumeUsage is the runs resume usage line, which the runs usage line ends
-// with too.
-const resumeUsage = "looprail runs resume [--web | --web2 [--addr a] | --tui | --std [--stop-with-parent[=grace]] | --detach] [--force] [--unattended] [--redo step] [--dir d] [run]"
+// resumedRun is what runs resume --detach --json prints.
+type resumedRun struct {
+	Run string `json:"run" jsonschema:"The run's id."`
+	Dir string `json:"dir" jsonschema:"The run's folder, where it goes on."`
+}
+
+// resumeOptions are the flags of runs resume.
+type resumeOptions struct {
+	project, addr                                          string
+	web, web2, tui, std, detach, force, unattended, asJSON bool
+	stopWithParent                                         time.Duration
+	redo                                                   []string
+}
+
+// resumeFlags registers the flags of runs resume on fs.
+func resumeFlags(fs *flag.FlagSet) *resumeOptions {
+	o := &resumeOptions{}
+	projectFlags(fs, &o.project)
+	fs.BoolVar(&o.asJSON, "json", false, "with --detach, print the resumed run as JSON, its id and its folder")
+	fs.BoolVar(&o.web, "web", false, "follow and answer the run in the browser, as run --web does")
+	fs.BoolVar(&o.web2, "web2", false, "follow and answer the run in the browser on the new, simpler page (a preview), as run --web2 does")
+	fs.StringVar(&o.addr, "addr", "", "with --web or --web2, the loopback `address` or port to serve on, as run --addr says")
+	fs.BoolVar(&o.tui, "tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
+	fs.BoolVar(&o.std, "std", false, "use --std events instead of the terminal UI; needs the run named")
+	fs.BoolVar(&o.detach, "detach", false, "continue the run in the background, print its run id and return, as run --detach does")
+	fs.BoolVar(&o.force, "force", false, "go on even if the looprail, a brief or the inputs changed")
+	fs.BoolVar(&o.unattended, "unattended", false, "nobody watches the run, as run --unattended says; it holds for this resume only")
+	fs.Var((*graceFlag)(&o.stopWithParent), "stop-with-parent", "with --std, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped `grace` after, as run --stop-with-parent does: "+defaultGrace.String()+" for the flag alone, or a grace above 0 after =, such as =30s")
+	fs.Func("redo", "run `step` and everything downstream of it again (repeatable)", func(s string) error {
+		o.redo = append(o.redo, s)
+		return nil
+	})
+	return o
+}
 
 // resumeCmd continues a run from its checkpoint: looprail run --continue with
 // the run's folder, looprail file and static inputs.
@@ -230,57 +365,52 @@ func resumeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 
 // resumeWith is resumeCmd, which hands the run command it builds to start.
 func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, start func(context.Context, []string, io.Reader, io.Writer, io.Writer) int) int {
+	return resumeIn(ctx, processEnviron(), args, stdin, stdout, stderr, start)
+}
+
+// resumeIn is resumeWith in the environment env.
+func resumeIn(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, start func(context.Context, []string, io.Reader, io.Writer, io.Writer) int) int {
+	errs := ui.New(stderr, env.get)
 	fs := newFlags("runs resume", stderr)
-	dir := fs.String("dir", ".", "`path` the project, whose runs folder (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR) holds the runs")
-	web := fs.Bool("web", false, "follow and answer the run in the browser, as run --web does")
-	web2 := fs.Bool("web2", false, "follow and answer the run in the browser on the new, simpler page (a preview), as run --web2 does")
-	addr := fs.String("addr", "", "with --web or --web2, the loopback `address` or port to serve on, as run --addr says")
-	tui := fs.Bool("tui", false, "follow and answer the run in the terminal UI, without asking for a mode")
-	std := fs.Bool("std", false, "use --std events instead of the terminal UI; needs the run named")
-	detach := fs.Bool("detach", false, "continue the run in the background, print its run id and return, as run --detach does")
-	force := fs.Bool("force", false, "go on even if the looprail, a brief or the inputs changed")
-	unattended := fs.Bool("unattended", false, "nobody watches the run, as run --unattended says; it holds for this resume only")
-	var stopWithParent time.Duration
-	fs.Var((*graceFlag)(&stopWithParent), "stop-with-parent", "with --std, stop the run when the process that started looprail goes away or stdin ends, and kill it if it has not stopped `grace` after, as run --stop-with-parent does: "+defaultGrace.String()+" for the flag alone, or a grace above 0 after =, such as =30s")
-	var redo []string
-	fs.Func("redo", "run `step` and everything downstream of it again (repeatable)", func(s string) error {
-		redo = append(redo, s)
-		return nil
-	})
+	o := resumeFlags(fs)
 	pos, err := parseFlags(fs, args)
-	if err != nil || len(pos) > 1 {
-		if err == nil {
-			fmt.Fprintln(stderr, "looprail: usage: "+resumeUsage)
-		}
+	if err != nil {
 		return 2
 	}
-	if err := modeConflict(*web, *web2, *tui, *std, *detach); err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+	if len(pos) > 1 {
+		return usageOf(errs, "runs resume")
+	}
+	if err := modeConflict(o.web, o.web2, o.tui, o.std, o.detach); err != nil {
+		errs.Error(err.Error())
 		return 2
 	}
-	if *addr != "" && !*web && !*web2 {
-		fmt.Fprintln(stderr, "looprail: --addr goes with --web or --web2")
+	if o.addr != "" && !o.web && !o.web2 {
+		errs.Error("--addr goes with --web or --web2")
 		return 2
 	}
-	if stopWithParent > 0 && !*std {
-		fmt.Fprintln(stderr, "looprail: --stop-with-parent goes with --std")
+	if o.stopWithParent > 0 && !o.std {
+		errs.Error("--stop-with-parent goes with --std")
 		return 2
+	}
+	if o.asJSON && !o.detach {
+		errs.Error("--json goes with --detach")
+		return usageOf(errs, "runs resume")
 	}
 	// The run command loads the settings; a config file it would stop on
 	// stops the resume before it picks a run.
-	home, _ := os.UserHomeDir()
+	home, _ := env.home()
 	if _, err := userconfig.Load(home); err != nil {
 		printSettingsError(stderr, err)
 		return 2
 	}
-	project, err := filepath.Abs(*dir)
+	project, err := env.abs(o.project)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	runs, err := listRuns(project)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	var resumable []runInfo
@@ -293,18 +423,18 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	if len(pos) == 1 {
 		name = pos[0]
 	}
-	run, err := pickRun(resumable, project, name, *std, stdin, stdout)
+	run, err := pickRun(env, resumable, project, name, o.std, stdin, stdout)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	cp, err := rundir.ReadCheckpoint(run.Dir)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	if run.File == "" {
-		fmt.Fprintf(stderr, "looprail: %s records no looprail file\n", run.Run)
+		errs.Error(run.Run + " records no looprail file")
 		return 2
 	}
 	if run.Project != "" {
@@ -316,37 +446,44 @@ func resumeWith(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	}
 	inputs, err := json.Marshal(cp.Inputs)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	if err := os.Chdir(project); err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	runArgs := []string{"--continue", "--dir", run.Dir}
 	for _, f := range []struct {
 		name string
 		set  bool
-	}{{"--web", *web}, {"--web2", *web2}, {"--tui", *tui}, {"--std", *std}, {"--detach", *detach}, {"--force", *force}, {"--unattended", *unattended}} {
+	}{{"--web", o.web}, {"--web2", o.web2}, {"--tui", o.tui}, {"--std", o.std}, {"--detach", o.detach}, {"--force", o.force}, {"--unattended", o.unattended}} {
 		if f.set {
 			runArgs = append(runArgs, f.name)
 		}
 	}
-	if *addr != "" {
-		runArgs = append(runArgs, "--addr", *addr)
+	if o.addr != "" {
+		runArgs = append(runArgs, "--addr", o.addr)
 	}
-	if stopWithParent > 0 {
-		runArgs = append(runArgs, "--stop-with-parent="+stopWithParent.String())
+	if o.stopWithParent > 0 {
+		runArgs = append(runArgs, "--stop-with-parent="+o.stopWithParent.String())
 	}
-	for _, s := range redo {
+	for _, s := range o.redo {
 		runArgs = append(runArgs, "--redo", s)
 	}
-	return start(ctx, append(runArgs, file, string(inputs)), stdin, stdout, stderr)
+	runArgs = append(runArgs, file, string(inputs))
+	if !o.asJSON {
+		return start(ctx, runArgs, stdin, stdout, stderr)
+	}
+	if code := start(ctx, runArgs, stdin, io.Discard, stderr); code != 0 {
+		return code
+	}
+	return printJSON(stdout, resumedRun{Run: run.Run, Dir: run.Dir}, 0)
 }
 
 // pickRun finds the run named by a prefix, or asks for one: on a terminal
 // from the runs table, otherwise by number.
-func pickRun(runs []runInfo, project, name string, std bool, stdin io.Reader, stdout io.Writer) (runInfo, error) {
+func pickRun(env environ, runs []runInfo, project, name string, std bool, stdin io.Reader, stdout io.Writer) (runInfo, error) {
 	if len(runs) == 0 {
 		return runInfo{}, fmt.Errorf("no run has a checkpoint to continue from; see looprail runs")
 	}
@@ -372,7 +509,7 @@ func pickRun(runs []runInfo, project, name string, std bool, stdin io.Reader, st
 		return runs[0], nil
 	}
 	if in, out, ok := terminals(stdin, stdout); ok {
-		return pickRunOnScreen(runs, project, in, out)
+		return pickRunOnScreen(runs, project, ui.Decide(true, env.get).Color, in, out)
 	}
 	for i, r := range runs {
 		fmt.Fprintf(stdout, "%2d  %s  %s  %s  %s\n", i+1, r.Run, r.Started.Local().Format("01-02 15:04"), r.State, r.Steps)

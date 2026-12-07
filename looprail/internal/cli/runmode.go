@@ -72,8 +72,9 @@ var promptTerminals = func(stdin io.Reader, stdout io.Writer) bool {
 // in opts, with chosen naming its flag for a run started again. EOF, an
 // answer that is no choice or ctx ending, as on Ctrl-C, picks nothing.
 func askMode(ctx context.Context, opts *runOptions, stdin io.Reader, stdout io.Writer) error {
+	o := drawOn(stdout)
 	for i, c := range modeChoices {
-		fmt.Fprintf(stdout, "%2d  %s\n", i+1, c.label)
+		o.Line(o.Command(fmt.Sprintf("%2d", i+1)) + "  " + c.label)
 	}
 	fmt.Fprintf(stdout, "Follow the run how [1-%d, Enter for web]? ", len(modeChoices))
 	line, err := readLineCtx(ctx, stdin)

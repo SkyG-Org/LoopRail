@@ -1,0 +1,37 @@
+\e[1mlooprail runs reflect\e[0m\e[2m · Have a run's operator look back at the run\e[0m
+
+On a run that ended and whose folder still exists, opens its operator on the
+folder for one reflection.
+
+The reflection holds a table per step, what went well, what was slow or broke,
+the changes it proposes to the looprail and its briefs as a diff, and the fix
+steps worth keeping in the file.
+
+Prints it, writes it to operator/reflection.md and records operator.reflect in
+the run's log.
+
+It needs no git and opens no pull request. A change it proposes takes a new run,
+since a resume is refused once the file changed.
+
+Exits 1, starting nothing, while a process runs the run or when its looprail has
+no enabled operator.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36mreflect\e[0m \e[2m[flags]\e[0m \e[2m<run\e[0m \e[2mfolder\e[0m \e[2m|\e[0m \e[2mrun\e[0m \e[2mid>\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36mreflect\e[0m \e[36ma-028aac4ddb2f\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mrun\e[0m  required  A run folder, or the id of a run under --project. The run must
+                 have ended.
+
+\e[1mFlags\e[0m
+  \e[36m--project\e[0m \e[2mpath\e[0m  the project, whose runs folder (.tmp/agents/looprail/runs, or
+                  LOOPRAIL_RUN_DIR) holds the runs \e[2m(default\e[0m \e[2m.)\e[0m
+
+\e[1mExit codes\e[0m
+  0  The operator reflected, and the reflection was printed.
+  1  No reflection: the run is still going, its looprail has no enabled
+     operator, or the operator failed or wrote none.
+  2  The invocation was wrong, or the run folder could not be found or read.

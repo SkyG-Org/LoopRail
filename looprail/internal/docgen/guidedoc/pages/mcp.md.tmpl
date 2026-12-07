@@ -3,10 +3,10 @@
 `looprail mcp` is an MCP (Model Context Protocol) server over stdio. It lets an agent validate, list, start, watch, answer, stop and resume looprail runs through tools. Stdout carries MCP messages only, and the server's own lines go to stderr.
 
 ```
-looprail mcp [--dir path] [--global] [--kind-limit kind=N]...
+looprail mcp [--project path] [--global] [--kind-limit kind=N]...
 ```
 
-- `--dir` is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it.
+- `--project` is the project folder, by default the folder the server started in. Relative looprail paths are relative to it, and every run works in it. The old `--dir` is still accepted, and warns `--dir is deprecated: use --project`.
 - `--global` uses the home directory as the scope: `list_looprails` lists only `~/.agents/looprails` unless asked for both. Run folders still go in the runs folder below.
 - `--kind-limit kind=N` (repeatable) caps how many steps of one kind run at once across every run in your home, whichever server or terminal started them. [Limits across runs](../../guide/run-control.md#limits-across-runs) says how. It merges over `[global_limits]` in your [config file](../../guide/configuration.md), which the server loads as it starts, and it passes them on to each run it starts. A config file that cannot be used stops the server with exit 2.
 - The old `--max-concurrent-runs` is still accepted, and ignored with a warning.
@@ -22,11 +22,11 @@ Each run is a child process, `looprail run --std`, in its own run folder, `<LOOP
 
 A run another process runs, such as `looprail run --detach`, a terminal or another session's server, is a foreign run:
 
-- The server finds it in the runs folder on each `get_looprail_status`, however late it started. It reads it from its run folder as `looprail status` does: its state, steps, tokens, changes, operator notes and open questions, and its outputs once it ended.
+- The server finds it in the runs folder on each `get_looprail_status`, however late it started. It reads it from its run folder as `looprail runs status` does: its state, steps, tokens, changes, operator notes and open questions, and its outputs once it ended.
 - `run_id` is its id or the path of its run folder, which must be a folder of the project's runs folder. The answer marks it with `foreign` and the process id in its note, and `wait_seconds` returns when the record changes.
 - Once a call has seen it, the server reads its run folder again about once a second while its process holds it, with no call needed, so `tasks/result` and `notifications/tasks/status` follow it. A foreign run started after the last call is found by the next one.
 - While its record does not yet say it ended, it is `running` or `needs_input`, never `interrupted` or `failed`. Once its record says how it ended, it shows that end, even while its process still holds `run.lock`.
-- The server only reports it. `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it, naming the process. A person cancels or answers it with `looprail answer` or in the terminal that runs it.
+- The server only reports it. `cancel_looprail`, `resume_looprail` and `provide_looprail_input` refuse it, naming the process. A person cancels or answers it with `looprail runs answer` or in the terminal that runs it.
 - `ask_operator` and `reflect` work as for any run.
 - Once the process ends, it is a stopped run as any other, and `resume_looprail` continues it if it left a checkpoint.
 - With no `run_id`, the listing holds the foreign runs that are live, left a checkpoint, or were reported once.

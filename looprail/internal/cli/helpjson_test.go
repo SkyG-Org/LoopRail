@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -65,7 +64,7 @@ func TestHelpJSONHasEveryFlag(t *testing.T) {
 			inJSON = append(inJSON, f.Name)
 		}
 		var registered []string
-		if fs := commandFlags(context.Background(), c.Name); fs != nil {
+		if fs := commandNode(c.Name).flagSet(); fs != nil {
 			fs.VisitAll(func(f *flag.Flag) { registered = append(registered, "--"+f.Name) })
 		}
 		_, help, _ := runCLI(t, append([]string{"help"}, strings.Fields(c.Name)...)...)
@@ -75,36 +74,6 @@ func TestHelpJSONHasEveryFlag(t *testing.T) {
 		}
 		if !slices.Equal(inJSON, registered) || !slices.Equal(inJSON, listed) {
 			t.Errorf("%s: help --json has %v, the flag set %v, --help %v", c.Name, inJSON, registered, listed)
-		}
-	}
-}
-
-func TestCommandDetailsMatchTheCommands(t *testing.T) {
-	names := commandNames()
-	for _, name := range slices.Sorted(maps.Keys(commandDetails)) {
-		if !slices.Contains(names, name) {
-			t.Errorf("commandDetails has %s, which is no command", name)
-		}
-	}
-	for _, name := range names {
-		d, ok := commandDetails[name]
-		if !ok {
-			t.Errorf("%s has no commandDetails", name)
-			continue
-		}
-		fs := commandFlags(context.Background(), name)
-		has := func(flagName string) bool { return fs != nil && fs.Lookup(flagName) != nil }
-		named := slices.Concat(slices.Concat(d.conflicts...), d.deprecated, slices.Collect(maps.Keys(d.requires)))
-		for _, r := range d.requires {
-			named = append(named, r...)
-		}
-		for _, f := range named {
-			if !has(f) {
-				t.Errorf("%s: commandDetails names --%s, which it does not register", name, f)
-			}
-		}
-		if (d.output != nil) != has("json") {
-			t.Errorf("%s: a --json output schema is %v, a --json flag %v", name, d.output != nil, has("json"))
 		}
 	}
 }
@@ -161,12 +130,20 @@ var outputCases = map[string][]outputCase{
 	},
 	"config": {
 		{"list", func(t *testing.T) []string {
+			t.Setenv("HOME", t.TempDir())
+			return []string{"config", "--json"}
+		}, []string{"settings"}},
+	},
+	"config list": {
+		{"list", func(t *testing.T) []string {
 			home := t.TempDir()
 			writeUserConfig(t, home, "[notify]\nevents = \"error\"\n[global_limits]\nagent = 2\n")
 			t.Setenv("HOME", home)
 			t.Setenv("LOOPRAIL_NOTIFY", "done")
 			return []string{"config", "list", "--json"}
 		}, []string{"settings"}},
+	},
+	"config get": {
 		{"get", func(t *testing.T) []string {
 			t.Setenv("HOME", t.TempDir())
 			return []string{"config", "get", "--json", "update.check"}
@@ -192,14 +169,17 @@ var outputCases = map[string][]outputCase{
 			return []string{"runs", "--json", "--dir", p}
 		}, []string{""}},
 	},
-	"status": {
+	"runs resume": {
+		{"a detached run", detachedResumeArgs, []string{""}},
+	},
+	"runs status": {
 		{"a recorded run with a checkpoint", func(t *testing.T) []string {
 			dir := filepath.Join(t.TempDir(), "state-run")
 			if err := os.CopyFS(dir, os.DirFS(stateRunDir)); err != nil {
 				t.Fatal(err)
 			}
 			writeFile(t, filepath.Join(dir, "checkpoint.json"), `{"loop":"ship-tickets","hash":"h","briefs":{},"inputs":{},"saved":"2026-11-26T00:45:23Z","steps":{"plan":{"status":"passed","loops":1}}}`)
-			return []string{"status", "--json", dir}
+			return []string{"runs", "status", "--json", dir}
 		}, []string{"state.steps", "checkpoint.finished"}},
 		{"a run waiting on a question", func(t *testing.T) []string {
 			dir, _, _ := runInAnother(t, `
@@ -213,7 +193,7 @@ description = "Always fails."
 run = ["exit 1"]
 `)
 			waitOpen(t, dir, 1)
-			return []string{"status", "--json", dir}
+			return []string{"runs", "status", "--json", dir}
 		}, []string{"state.steps", "waiting"}},
 	},
 	"doctor": {
@@ -254,6 +234,10 @@ brief = "brief.md"
 			f := newInstallFixture(t)
 			return []string{"install", "--json", "--dir", f.project}
 		}, []string{"args", "files", "notes"}},
+	},
+	"help": {
+		{"every command", func(*testing.T) []string { return []string{"help", "--json"} }, []string{"commands"}},
+		{"one command", func(*testing.T) []string { return []string{"help", "--json", "runs", "resume"} }, []string{"commands"}},
 	},
 	"spec": {
 		{"the format", func(*testing.T) []string { return []string{"spec", "--json"} }, nil},

@@ -198,12 +198,12 @@ func TestLeavingTheTUIAndKeepingTheRunKeepsIt(t *testing.T) {
 	code := runAtTerminal(t, context.Background(), runOptions{path: wf, inputs: "{}"}, term, &stderr)
 	term.press("running     wait", "q")
 	term.press("Leave; the run keeps going in the background", "2")
-	term.wait("Attach to it again with: looprail status ")
+	term.wait("Attach to it again with: looprail runs status ")
 	if c := exitOf(t, code, term, &stderr); c != 0 {
 		t.Fatalf("exit %d\nstderr: %s", c, stderr.String())
 	}
 	shown := term.shown()
-	id := strings.TrimSpace(shown[strings.LastIndex(shown, "looprail status ")+len("looprail status "):])
+	id := strings.TrimSpace(shown[strings.LastIndex(shown, "looprail runs status ")+len("looprail runs status "):])
 	dir := filepath.Join(rundir.RunsDir("."), id)
 	t.Cleanup(func() { rundir.KillOwner(dir) })
 	if id == "" || strings.ContainsAny(id, "/ ") || !rundir.Running(dir) {

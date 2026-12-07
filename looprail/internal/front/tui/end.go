@@ -70,9 +70,11 @@ func (e ender) Changed(run *runmodel.Run, _ runmodel.Change) { e.keep(run.Clone(
 // each step and how it ended, the error of each that failed and of the
 // run, the exit code, the looprail's outputs (every step's, for a run that
 // passed and declares none) and, for a run that passed, the
-// banner. exit is the runner's exit code. With color the words are
-// painted.
+// banner. exit is the runner's exit code. Without color the words are
+// plain; with it, the output package decides whether out is painted, as it
+// does for the screen.
 func End(out io.Writer, run *runmodel.Run, exit int, color bool) {
+	color = color && colours(out)
 	paint := term.Painter(color)
 	var b strings.Builder
 	if lines := endSteps(run, paint); len(lines) > 0 {

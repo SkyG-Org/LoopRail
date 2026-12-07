@@ -99,7 +99,7 @@ func TestOperatorToolsServesTheOperatorsTools(t *testing.T) {
 }
 
 func TestOperatorToolsNeedsARunFolder(t *testing.T) {
-	for _, args := range [][]string{nil, {"a", "b"}, {"--help"}, {t.TempDir() + "/missing"}, {t.TempDir()}} {
+	for _, args := range [][]string{nil, {"a", "b"}, {"-x"}, {t.TempDir() + "/missing"}, {t.TempDir()}} {
 		code, out, errOut := runCLI(t, append([]string{operator.ToolsCommand}, args...)...)
 		if code != 2 || out != "" || errOut == "" {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out, errOut)
@@ -122,7 +122,8 @@ func TestOperatorToolsIsHidden(t *testing.T) {
 	if slices.Contains(names, operator.ToolsCommand) {
 		t.Errorf("help --json lists %s", operator.ToolsCommand)
 	}
-	if code, _, _ := runCLI(t, "help", operator.ToolsCommand); code != 2 {
-		t.Errorf("help %s: exit %d, want 2", operator.ToolsCommand, code)
+	// Unlisted, it still has its help, as every command does.
+	if code, out, _ := runCLI(t, "help", operator.ToolsCommand); code != 0 || !strings.HasPrefix(out, "looprail "+operator.ToolsCommand+" ") {
+		t.Errorf("help %s: exit %d, %q", operator.ToolsCommand, code, out)
 	}
 }

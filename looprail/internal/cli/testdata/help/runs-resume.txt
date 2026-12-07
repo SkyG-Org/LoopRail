@@ -1,0 +1,61 @@
+looprail runs resume - Continue a run from its checkpoint
+
+Picks the run by name or prefix or, at a terminal, from the runs table, which /
+and ? search as the runs list does.
+
+With no mode flag, asks how to follow it as run does. --web, --web2, --tui,
+--std and --detach go to run as they are, and so do --stop-with-parent and
+--unattended, for this resume only.
+
+With --detach, --json prints the resumed run as one JSON object, its id and its
+folder, rather than its id alone.
+
+Usage
+  looprail runs resume [flags] [--web | --web2 | --tui | --std | --detach] [run]
+
+Example
+  looprail runs resume --tui a-028aac4ddb2f
+
+Arguments
+  run  optional  The run's name or a prefix of it. At a terminal, picked from
+                 the runs table when left out. Needed with --std.
+
+Flags
+  --addr address              with --web or --web2, the loopback address or port
+                              to serve on, as run --addr says
+  --detach                    continue the run in the background, print its run
+                              id and return, as run --detach does
+  --dir path                  deprecated: the same as --project (default .)
+  --force                     go on even if the looprail, a brief or the inputs
+                              changed
+  --json                      with --detach, print the resumed run as JSON, its
+                              id and its folder
+  --project path              the project, whose runs folder
+                              (.tmp/agents/looprail/runs, or LOOPRAIL_RUN_DIR)
+                              holds the runs (default .)
+  --redo step                 run step and everything downstream of it again
+                              (repeatable)
+  --std                       use --std events instead of the terminal UI; needs
+                              the run named
+  --stop-with-parent[=grace]  with --std, stop the run when the process that
+                              started looprail goes away or stdin ends, and kill
+                              it if it has not stopped grace after, as run
+                              --stop-with-parent does: 10s for the flag alone,
+                              or a grace above 0 after =, such as =30s
+  --tui                       follow and answer the run in the terminal UI,
+                              without asking for a mode
+  --unattended                nobody watches the run, as run --unattended says;
+                              it holds for this resume only
+  --web                       follow and answer the run in the browser, as run
+                              --web does
+  --web2                      follow and answer the run in the browser on the
+                              new, simpler page (a preview), as run --web2 does
+
+Exit codes
+  0    Every step passed or was skipped.
+  1    A step failed and the file sent it nowhere else.
+  2    The invocation was wrong, no resumable run matched, no mode was picked at
+       the prompt, or the run could not continue, as when its looprail changed
+       without --force, or the looprail, or one it runs, declares an older spec
+       major, which run --fresh starts over.
+  130  A person declined the run's inputs, before any step.

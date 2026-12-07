@@ -31,10 +31,10 @@ var (
 	titleStyle = lipgloss.NewStyle().Bold(true)
 	faint      = lipgloss.NewStyle().Faint(true)
 	pillStyles = map[string]lipgloss.Style{
-		runmodel.Running: lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6")),
-		runmodel.Passed:  lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("2")),
-		runmodel.Failed:  lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("1")),
-		runmodel.Asking:  lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("3")),
+		runmodel.Running: lipgloss.NewStyle().Bold(true).Foreground(commandColor),
+		runmodel.Passed:  lipgloss.NewStyle().Bold(true).Foreground(goodColor),
+		runmodel.Failed:  lipgloss.NewStyle().Bold(true).Foreground(badColor),
+		runmodel.Asking:  lipgloss.NewStyle().Bold(true).Foreground(warnColor),
 		runmodel.Pending: lipgloss.NewStyle().Bold(true),
 	}
 )

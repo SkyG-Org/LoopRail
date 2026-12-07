@@ -1,0 +1,18 @@
+looprail config path - Print where the config file is
+
+Prints the file, the file a link leads to, and whether it is managed or not
+written yet. It loads no settings, so it works on a file that does not load.
+
+Usage
+  looprail config path [flags]
+
+Example
+  looprail config path --resolved
+
+Flags
+  --resolved  print only the file a link leads to
+
+Exit codes
+  0  Done.
+  2  The invocation was wrong, there is no home folder, or the config file
+     cannot be used: other users can read or write it, or it does not parse.

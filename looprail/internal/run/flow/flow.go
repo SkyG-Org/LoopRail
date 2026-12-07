@@ -403,7 +403,7 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if makeOperator != nil {
 		watch, _ := cfg.Front.(operator.Watcher)
 		// The operator's question is in the run's record, as a step's is, so
-		// looprail answer finds it, but not among the run's questions.
+		// looprail runs answer finds it, but not among the run's questions.
 		var ask engine.Attention
 		if cfg.Front != nil && !cfg.Unattended {
 			ask = &recorded{a: cfg.Front, rec: rec, track: &tracker{}}

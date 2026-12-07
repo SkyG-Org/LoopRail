@@ -1,0 +1,44 @@
+\e[1mlooprail runs\e[0m\e[2m · List the project's runs, and at a terminal act on one\e[0m
+
+At a terminal, opens the runs, newest first: ↑/↓ or k/j move, Enter opens a run,
+and q, Esc or Ctrl-C quits. Otherwise, or with --json, prints the runs as a
+table or as JSON.
+
+/ and ? search the runs, n and N repeat the search, f cycles the state filter, s
+the sort and S its direction, and u rereads the runs.
+
+A run's page shows its file, project, state, steps, inputs, checkpoint and
+whether a process runs it, with the actions (r)esume, (d)elete, (w)atch, (s)top
+and (c)ancel.
+
+Resume continues a run that is not live, as looprail runs resume does. Delete
+asks y/n and removes the run's folder, never a live run's.
+
+Watch follows a live run as status --watch does, or prints a finished run's
+status. Stop asks a live run to stop as Ctrl-C would, keeping its checkpoint.
+
+Cancel goes back to the list. An action the run does not allow is dimmed, with a
+line saying why.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[2m[flags]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36m--json\e[0m
+
+\e[1mCommands\e[0m
+  \e[36mruns resume\e[0m   Continue a run from its checkpoint
+  \e[36mruns status\e[0m   Show a run's state, or follow it live
+  \e[36mruns answer\e[0m   Answer a question a running run waits on
+  \e[36mruns ask\e[0m      Ask a run's operator a question
+  \e[36mruns reflect\e[0m  Have a run's operator look back at the run
+
+\e[1mFlags\e[0m
+  \e[36m--dir\e[0m \e[2mpath\e[0m      deprecated: the same as --project \e[2m(default\e[0m \e[2m.)\e[0m
+  \e[36m--json\e[0m          print the runs as JSON
+  \e[36m--project\e[0m \e[2mpath\e[0m  the project, whose runs folder (.tmp/agents/looprail/runs, or
+                  LOOPRAIL_RUN_DIR) holds the runs \e[2m(default\e[0m \e[2m.)\e[0m
+
+\e[1mExit codes\e[0m
+  0  Done.
+  2  The invocation was wrong, or a folder that exists could not be read.

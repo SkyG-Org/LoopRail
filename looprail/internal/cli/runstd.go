@@ -49,7 +49,7 @@ func runStd(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 	opts.offer = opts.offerMigrate && opts.migrates()
 	p, err := startRunner(opts, stdin, stderr)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	if opts.stopWithParent > 0 {
@@ -75,7 +75,7 @@ func runStd(ctx context.Context, opts runOptions, stdin io.Reader, stdout, stder
 	go func() {
 		defer close(attached)
 		if err := attachFront(context.Background(), followRunStd, p.Dir, front, nil); err != nil {
-			fmt.Fprintf(stderr, "looprail: reading the run's events: %v\n", err)
+			drawOn(stderr).Error("reading the run's events: " + err.Error())
 		}
 	}()
 	select {
@@ -268,11 +268,11 @@ func runDetach(opts runOptions, stdin io.Reader, stdout, stderr io.Writer) int {
 	early := &heldBack{w: stderr}
 	p, err := startRunner(opts, stdin, early)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	if err := rundir.Keep(p.Dir); err != nil {
-		fmt.Fprintf(stderr, "looprail: keeping the run: %v\n", err)
+		drawOn(stderr).Error("keeping the run: " + err.Error())
 		p.Signal(os.Interrupt)
 		p.Wait()
 		early.release(true)
@@ -339,11 +339,11 @@ func (f *detachFront) Event(_ []byte, line events.Line, _ error) {
 	case *events.Inputs:
 		if !f.asked {
 			f.asked = true
-			fmt.Fprintln(f.stderr, "looprail: the run needs inputs it was not given, and with --detach nothing can give them; pass them as the argument after the looprail")
+			drawOn(f.stderr).Error("the run needs inputs it was not given, and with --detach nothing can give them; pass them as the argument after the looprail")
 			f.p.CloseInput()
 		}
 	case *events.Error:
-		fmt.Fprintf(f.stderr, "looprail: %s\n", errorText(v))
+		drawOn(f.stderr).Error(errorText(v))
 	}
 }
 

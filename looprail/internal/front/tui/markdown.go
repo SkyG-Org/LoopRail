@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"os"
 	"strings"
 	"sync"
 
@@ -38,11 +37,12 @@ func Markdown(text string, width int) string {
 	return strings.Trim(out, "\n")
 }
 
-// markdownStyle is glamour's style without colour under NO_COLOR, and its
-// dark one otherwise. It never asks the terminal for its background, which
-// would wait on a terminal that does not answer.
+// markdownStyle is glamour's style without colour when the output package
+// decided against colour, and its dark one otherwise. It never asks the
+// terminal for its background, which would wait on a terminal that does not
+// answer.
 func markdownStyle() string {
-	if os.Getenv("NO_COLOR") != "" {
+	if !colour {
 		return styles.NoTTYStyle
 	}
 	return styles.DarkStyle

@@ -1,0 +1,42 @@
+\e[1mlooprail list\e[0m\e[2m · List the project's and your home's looprails\e[0m
+
+Looks in the project's .agents/looprails, under --project, and in your home's
+~/.agents/looprails. --global lists only your home's.
+
+At a terminal, opens a table: space opens a row, / filters, f cycles the scope,
+s the sort, e edits the file and r reads them again. Piped, or with --json, it
+prints the list.
+
+Enter opens the run form in the row: the inputs, checked against their schemas,
+the run mode and --unattended. It shows the looprail run command it starts, and
+a run started detached comes back.
+
+Ctrl-O opens the overrides of one run: pin an agent's or a decision model's
+model, limits, an agent step's idle_limit and env, notify, --migrate and --dir.
+A secret env goes through a pipe.
+
+A file that does not load is listed with its errors and cannot start, and list
+still exits 0. A name more than one file has is marked as a clash, and starts by
+its path.
+
+--json gives each input of a looprail in the shape of a --std inputs field.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mlist\e[0m \e[2m[flags]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mlist\e[0m \e[36m--global\e[0m
+
+\e[1mFlags\e[0m
+  \e[36m--dir\e[0m \e[2mpath\e[0m      deprecated: the old name of --project \e[2m(default\e[0m \e[2m.)\e[0m
+  \e[36m--global\e[0m        list only your home's looprails
+  \e[36m--json\e[0m          print the list as JSON
+  \e[36m--project\e[0m \e[2mpath\e[0m  the project \e[2m(default\e[0m \e[2m.)\e[0m
+
+\e[1mExit codes\e[0m
+  0    Done, or the run the table started in the terminal UI or on the page
+       passed, or started detached.
+  1    The run the table started failed.
+  2    The invocation was wrong, a folder that exists could not be read, or the
+       run the table started could not start.
+  130  A person cancelled the run the table started, before any step.

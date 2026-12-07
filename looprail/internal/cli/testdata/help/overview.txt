@@ -1,0 +1,54 @@
+looprail - runs looprail files
+
+Usage
+  looprail <command> [flags] [args]
+
+Run
+  run                 Run a looprail
+  runs                List the project's runs, and at a terminal act on one
+  runs resume         Continue a run from its checkpoint
+  runs status         Show a run's state, or follow it live
+  runs answer         Answer a question a running run waits on
+  runs ask            Ask a run's operator a question
+  runs reflect        Have a run's operator look back at the run
+
+Looprails
+  list                List the project's and your home's looprails
+  validate            Check a looprail and every looprail it runs
+  render              Draw a looprail, or a folder's looprails, as one HTML page
+  doctor              Check the harnesses a looprail uses
+  migrate             Update a looprail of an older spec, and the looprails it
+                      runs
+  spec                Print the looprail file format
+
+Setup
+  install             Add the skill and MCP server to your agents
+  mcp                 Serve the MCP tools on stdin and stdout
+  statusline          Print the active runs for Claude Code's status line
+  hook post-tool-use  Show a run's progress after a looprail tool call in Claude
+                      Code
+  config              Show and change your own settings in
+                      ~/.looprail/config.toml
+  config list         Print every setting with its value and its source
+  config get          Print the value of one setting
+  config set          Write one setting's value to the config file
+  config unset        Remove one setting from the config file, so the default is
+                      in force
+  config path         Print where the config file is
+  config edit         Open the settings at a terminal, to change them in place
+  completion          Print a shell completion script for looprail
+  telemetry off       Turn anonymous usage data off
+  telemetry on        Turn anonymous usage data back on
+  telemetry status    Say whether anonymous usage data is on, and why
+  telemetry show      Print the queued events as they would be sent
+  notify on           Turn notifications on, for the default events or the ones
+                      named
+  notify off          Turn notifications off
+  notify status       Say whether notifications are on, and where they go
+  notify test         Send a sample notification, and run the notify command
+                      once
+  version             Print the version
+  help                Print the overview, or a command's help
+
+Run looprail help <command> for a command's help, and looprail help --json for
+every command as JSON.

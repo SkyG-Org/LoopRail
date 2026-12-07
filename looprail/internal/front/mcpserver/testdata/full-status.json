@@ -130,8 +130,8 @@
         "done"
       ],
       "follow": {
-        "terminal": "looprail status --watch '/p/.looprail/runs/release-3f9a01c2'",
-        "browser": "looprail status --web '/p/.looprail/runs/release-3f9a01c2'"
+        "terminal": "looprail runs status --watch '/p/.looprail/runs/release-3f9a01c2'",
+        "browser": "looprail runs status --web '/p/.looprail/runs/release-3f9a01c2'"
       },
       "resumable": false,
       "dir": "/p/.looprail/runs/release-3f9a01c2"

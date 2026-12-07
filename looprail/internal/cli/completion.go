@@ -1,44 +1,84 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"slices"
-	"strings"
-
-	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
 // completeCommand is the hidden command the completion scripts call with
-// the words after looprail, the last the word being completed. It prints
-// one candidate a line, from the schema in the binary, so a new setting
-// completes with no change to the scripts; none leaves the shell to
-// complete file names.
+// the words after looprail, the last the word being completed. It walks the
+// registry in the binary, so a new command, flag or setting completes with
+// no change to the scripts. complete.go holds its protocol.
 const completeCommand = "__complete"
 
-// completionShells are the shells completion writes a script for.
-var completionShells = []string{"bash", "zsh", "fish"}
+// completionShells are the shells completion writes a script for, and
+// shellAliases the other names it takes for one.
+var (
+	completionShells = []string{"bash", "zsh", "fish", "nushell"}
+	shellAliases     = map[string]string{"nu": "nushell"}
+)
 
+// bashCompletion reads the protocol line by line, so no candidate is
+// globbed, and offers files itself, as the directive asks. Bash splits
+// --flag=value at the =, so a candidate for a lone = keeps it.
 const bashCompletion = `# bash completion for looprail: source it, or install it as
 # share/bash-completion/completions/looprail.
 _looprail() {
-    local IFS=$'\n'
-    COMPREPLY=($(looprail __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null))
+    local cur=${COMP_WORDS[COMP_CWORD]} keep= directive=:none line
+    local -a lines=()
+    [[ $cur == "=" ]] && keep="=" && cur=
+    while IFS= read -r line; do
+        [[ -n $line ]] && lines+=("$line")
+    done < <(LOOPRAIL_COMPLETE=2 looprail __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
+    if (( ${#lines[@]} )) && [[ ${lines[${#lines[@]}-1]} == :* ]]; then
+        directive=${lines[${#lines[@]}-1]}
+        lines=("${lines[@]:0:${#lines[@]}-1}")
+    elif (( ! ${#lines[@]} )); then
+        directive=:files
+    fi
+    COMPREPLY=()
+    for line in "${lines[@]}"; do
+        COMPREPLY+=("$keep${line%%$'\t'*}")
+    done
+    case $directive in
+    :files)
+        compopt -o filenames 2>/dev/null
+        while IFS= read -r line; do COMPREPLY+=("$line"); done < <(compgen -f -- "$cur" 2>/dev/null)
+        ;;
+    :folders)
+        compopt -o filenames 2>/dev/null
+        while IFS= read -r line; do COMPREPLY+=("$line"); done < <(compgen -d -- "$cur" 2>/dev/null)
+        ;;
+    esac
 }
-complete -o default -F _looprail looprail
+complete -F _looprail looprail
 `
 
 const zshCompletion = `#compdef looprail
 # zsh completion for looprail: install it as _looprail in a folder of
 # $fpath, or source it.
 _looprail() {
-    local -a candidates
-    candidates=("${(@f)$(looprail __complete "${(@)words[2,CURRENT]}" 2>/dev/null)}")
-    if (( ${#candidates} )) && [[ -n "${candidates[1]}" ]]; then
-        compadd -- "${candidates[@]}"
-    else
-        _files
+    local -a lines described
+    local directive=:none line value about
+    lines=("${(@f)$(LOOPRAIL_COMPLETE=2 looprail __complete "${(@)words[2,CURRENT]}" 2>/dev/null)}")
+    lines=("${(@)lines:#}")
+    if (( ${#lines} )) && [[ ${lines[-1]} == :* ]]; then
+        directive=${lines[-1]}
+        lines=("${(@)lines[1,-2]}")
+    elif (( ! ${#lines} )); then
+        directive=:files
     fi
+    for line in "${lines[@]}"; do
+        value=${line%%$'\t'*}
+        about=
+        [[ $line == *$'\t'* ]] && about=${line#*$'\t'}
+        described+=("${value//:/\\:}${about:+:$about}")
+    done
+    (( ${#described} )) && _describe -t looprail looprail described
+    case $directive in
+    :files) _files ;;
+    :folders) _files -/ ;;
+    esac
 }
 if [[ "${funcstack[1]}" == _looprail ]]; then
     _looprail "$@"
@@ -47,14 +87,87 @@ else
 fi
 `
 
+// fishCompletion turns fish's own file completion off, and offers files
+// only when the directive asks.
 const fishCompletion = `# fish completion for looprail: install it as
 # share/fish/vendor_completions.d/looprail.fish, or source it.
 function __looprail_complete
-    set -l words (commandline -opc)
-    looprail __complete $words[2..-1] (commandline -ct) 2>/dev/null
+    set -lx LOOPRAIL_COMPLETE 2
+    set -l words (commandline -opc) (commandline -ct)
+    set -l lines (looprail __complete $words[2..-1] 2>/dev/null)
+    set -l directive :none
+    if set -q lines[1]; and string match -q -- ':*' $lines[-1]
+        set directive $lines[-1]
+        set -e lines[-1]
+    else if not set -q lines[1]
+        set directive :files
+    end
+    if set -q lines[1]
+        printf '%s\n' $lines
+    end
+    switch $directive
+        case :files
+            __fish_complete_path (commandline -ct)
+        case :folders
+            __fish_complete_directories (commandline -ct)
+    end
 end
-complete -c looprail -a '(__looprail_complete)'
+complete -c looprail -f -a '(__looprail_complete)'
 `
+
+// nushellCompletion is a completer for one extern that takes every word.
+// It returns null for nushell's own file completion when the directive
+// asks for files and there is no candidate.
+const nushellCompletion = `# nushell completion for looprail: save it, and source it from your
+# config.nu.
+def "nu-complete looprail" [context: string] {
+    let words = ($context | str replace --regex '^\s*\S+\s*' '' | split row --regex '\s+')
+    let lines = (with-env {LOOPRAIL_COMPLETE: "2"} { ^looprail __complete ...$words | complete } | get stdout | lines | where {|line| $line != "" })
+    let directive = if ($lines | is-empty) { ":files" } else if ($lines | last | str starts-with ":") { $lines | last } else { ":none" }
+    let items = if ($lines | is-not-empty) and ($lines | last | str starts-with ":") { $lines | drop 1 } else { $lines }
+    let records = ($items | each {|line|
+        let parts = ($line | split row "\t")
+        {value: ($parts | first), description: ($parts | skip 1 | str join "\t")}
+    })
+    if ($records | is-empty) and $directive in [":files" ":folders"] {
+        return null
+    }
+    {options: {sort: false}, completions: $records}
+}
+
+extern "looprail" [...args: string@"nu-complete looprail"]
+`
+
+var completionScripts = map[string]string{"bash": bashCompletion, "zsh": zshCompletion, "fish": fishCompletion, "nushell": nushellCompletion}
+
+func init() {
+	register(&node{
+		name: "completion", group: "Setup", position: 60, quiet: true, usage: "<bash|zsh|fish|nushell>",
+		summary: "Print a shell completion script for looprail", example: "looprail completion bash",
+		details: []string{
+			"Prints the script that completes looprail's commands, flags and values for bash, zsh, fish or nushell (nu): looprails by name, run ids newest first, settings, spec pages and notify events.",
+			"The script asks looprail at each Tab, so a new command, flag or setting needs no new script. Source it, as source <(looprail completion bash), or install it where your shell reads completions.",
+		},
+		arguments: []argument{{name: "shell", required: true, choices: completionShells, complete: completeChoices, about: "The shell whose completion script to print: bash, zsh, fish, or nushell, also named nu."}},
+		exits: []exitCode{
+			{0, "Printed the script."},
+			{2, "The shell was missing or is not one of bash, zsh, fish and nushell."},
+		},
+		run: func(c *call) int { return completionCmd(c.args, c.stdout, c.stderr) },
+	})
+	register(&node{
+		name: completeCommand, hidden: true, quiet: true, rawArgs: true, usage: "[word]...",
+		summary: "Print the completions of the last word, for a shell's completion script", example: "looprail " + completeCommand + " config get",
+		details: []string{
+			"The completion scripts call it with the words after looprail, the last the word being completed, and it prints one candidate a line.",
+			"With " + completeProtocolEnv + "=" + completeProtocol + " each line is the candidate, a tab and its description, and a last line says whether the shell also offers files: :files, :folders or :none.",
+			"Every word is completed as it is, --help included, so it prints no help of its own: looprail help " + completeCommand + " does. It never fails: on an error it prints what it found.",
+		},
+		arguments: []argument{{name: "word", variadic: true, complete: completeNone, about: "The words after looprail, the last the one being completed."}},
+		exits:     []exitCode{{0, "Printed the candidates, or none, even on an error."}},
+		run:       func(c *call) int { return completeCmd(c.env, c.args, c.stdout) },
+	})
+}
 
 // completionCmd prints the completion script for a shell.
 func completionCmd(args []string, stdout, stderr io.Writer) int {
@@ -63,73 +176,16 @@ func completionCmd(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return 2
 	}
-	if len(pos) != 1 || !slices.Contains(completionShells, pos[0]) {
-		fmt.Fprintln(stderr, "looprail: usage: looprail completion bash|zsh|fish")
-		return 2
+	if len(pos) != 1 {
+		return usageError(stderr, "completion")
 	}
-	io.WriteString(stdout, map[string]string{"bash": bashCompletion, "zsh": zshCompletion, "fish": fishCompletion}[pos[0]])
+	shell := pos[0]
+	if s, ok := shellAliases[shell]; ok {
+		shell = s
+	}
+	if !slices.Contains(completionShells, shell) {
+		return usageError(stderr, "completion")
+	}
+	io.WriteString(stdout, completionScripts[shell])
 	return 0
-}
-
-// completeCmd prints the candidates for the last of words, the words
-// after looprail.
-func completeCmd(words []string, stdout io.Writer) int {
-	for _, c := range completions(words) {
-		fmt.Fprintln(stdout, c)
-	}
-	return 0
-}
-
-// completions are the candidates for the last of words that start with it.
-func completions(words []string) []string {
-	if len(words) == 0 {
-		words = []string{""}
-	}
-	cur, before := words[len(words)-1], words[:len(words)-1]
-	var all []string
-	switch {
-	case len(before) == 0:
-		all = commandWords()
-	case before[0] == "completion" && len(before) == 1:
-		all = completionShells
-	case before[0] != "config":
-	case len(before) == 1:
-		all = configSubcommands
-	case len(before) == 2 && slices.Contains([]string{"get", "set", "unset", "edit"}, before[1]):
-		all = userconfig.Names()
-	case len(before) == 3 && before[1] == "set":
-		if k, ok := userconfig.Lookup(before[2]); ok {
-			all = valueWords(k)
-		}
-	}
-	var out []string
-	for _, w := range all {
-		if strings.HasPrefix(w, cur) {
-			out = append(out, w)
-		}
-	}
-	return out
-}
-
-// valueWords are the values completion offers after config set <key>.
-func valueWords(k userconfig.Key) []string {
-	switch {
-	case k.Type == userconfig.Bool:
-		return []string{"true", "false"}
-	case k.Name == "notify.events":
-		return notifyWords()
-	}
-	return nil
-}
-
-// commandWords are the first words of the commands.
-func commandWords() []string {
-	var out []string
-	for _, name := range commandNames() {
-		first, _, _ := strings.Cut(name, " ")
-		if !slices.Contains(out, first) {
-			out = append(out, first)
-		}
-	}
-	return out
 }

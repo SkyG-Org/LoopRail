@@ -1,0 +1,23 @@
+\e[1mlooprail config list\e[0m\e[2m · Print every setting with its value and its source\e[0m
+
+Prints the settings by section, each with its value and its source: file,
+default, env NAME, flag, legacy <path> or forced <switch>, and the file's own
+value when something outranks it.
+
+It prints the same layout at a terminal and in a pipe, colored only at a
+terminal. A script reads --json.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mconfig\e[0m \e[36mlist\e[0m \e[2m[flags]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mconfig\e[0m \e[36mlist\e[0m \e[36m--json\e[0m
+
+\e[1mFlags\e[0m
+  \e[36m--json\e[0m  print every setting as JSON: the value, its source, the file's own
+          value and the default, with the file's path
+
+\e[1mExit codes\e[0m
+  0  Done.
+  2  The invocation was wrong, or the config file cannot be used: other users
+     can read or write it, or it does not parse.

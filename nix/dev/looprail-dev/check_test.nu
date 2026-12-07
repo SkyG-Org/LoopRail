@@ -19,6 +19,15 @@ use wave.nu [parse-wave-issues head-tickets ticket-state landed-tickets waves-to
 const looprail_dev = path self | path dirname
 const affected_module = "example.com/lr"
 
+# looprail-dev's completions as looprail-dev.nix generates them: a record of
+# each shell's file, keyed by bash, zsh, fish and nu.
+def completions [] {
+  let main = $looprail_dev | path join main.nu
+  [bash zsh fish nu]
+  | par-each {|shell| { shell: $shell, text: (^$nu.current-exe --no-config-file -c $"source '($main)'; looprail-dev-completions ($shell)") } }
+  | reduce --fold {} {|c, all| $all | insert $c.shell $c.text }
+}
+
 def repo [] {
   let dir = ^mktemp -d -t looprail-check-test.XXXXXX | str trim
   ^git -C $dir init -q -b main
@@ -286,10 +295,9 @@ def "test every check has one hook tier and completes" [] {
   assert equal ($tiered | sort) ($names | sort) "every check runs in exactly one hook"
   assert equal ($tiered | uniq | length) ($tiered | length)
   assert not ($top | path join .pre-commit-config.yaml | path exists) "the registry is the only list of checks"
-  for file in [_looprail-dev looprail-dev.bash looprail-dev-completions.nu] {
-    let text = open --raw ($top | path join nix dev completions $file)
+  for c in (completions | transpose shell text) {
     for name in $names {
-      assert str contains $text $name $"($file) does not complete ($name)"
+      assert str contains $c.text $name $"the ($c.shell) completions do not complete ($name)"
     }
   }
 }
@@ -395,10 +403,9 @@ def "test every fixer names a check that exists, and every fixer and group compl
   }
   let groups = fixer-groups $registry
   for g in $groups { assert ($g not-in ($registry | columns)) $"the group ($g) is also a fixer's name" }
-  for file in [_looprail-dev looprail-dev.bash looprail-dev-completions.nu] {
-    let text = open --raw ($looprail_dev | path join .. completions $file)
+  for c in (completions | transpose shell text) {
     for name in ([list] ++ $groups ++ ($registry | columns)) {
-      assert str contains $text $name $"($file) does not complete auto-fix ($name)"
+      assert str contains $c.text $name $"the ($c.shell) completions do not complete auto-fix ($name)"
     }
   }
 }
@@ -502,11 +509,11 @@ def "test every demo has its file and is completed" [] {
   let top = ^git rev-parse --show-toplevel | str trim
   let demos = { home: demo.toml, parallel: parallel.toml, foreach: foreach.toml, wave: wave.toml, state: state.toml }
   let dir = $top | path join looprail (go-packages $top demo)
+  let texts = completions | transpose shell text
   for demo in ($demos | transpose name file) {
     assert ($dir | path join $demo.file | path exists) $"the ($demo.name) demo's ($demo.file) is not in ($dir)"
-    for file in [_looprail-dev looprail-dev.bash looprail-dev-completions.nu] {
-      let text = open --raw ($looprail_dev | path join .. completions $file)
-      assert str contains $text $demo.name $"($file) does not complete the ($demo.name) demo"
+    for c in $texts {
+      assert str contains $c.text $demo.name $"the ($c.shell) completions do not complete the ($demo.name) demo"
     }
   }
   let unknown = ^nu --no-config-file ($looprail_dev | path join main.nu) demo nosuch | complete
@@ -1394,6 +1401,15 @@ def "test the launcher runs the scripts of the main checkout, the store or LOOPR
   assert equal $missing.exit_code 2
   assert equal $missing.stdout ""
   assert str contains $missing.stderr $"LOOPRAIL_DEV_SRC=($bare) holds no main.nu"
+  # -h or --help anywhere hands the line main would have run, then every
+  # argument as a string, to the help.
+  for help in [--help -h] {
+    let helped = do { cd $outside; with-env { LOOPRAIL_DEV_SRC: store } { ^sh $launcher check "a b" $help | complete } }
+    assert equal $helped.exit_code 0 $helped.stderr
+    let line = $helped.stdout | lines | get 2
+    assert ($line | str contains $"; looprail-dev-help r#'source '($store)/main.nu'; main check 'a b' ($help)'# ") $line
+    assert ($line | str ends-with $" 'check' 'a b' '($help)'") $line
+  }
   rm --recursive --force $dir $main $other
 }
 
@@ -1406,10 +1422,12 @@ def "test the launcher hands main each argument whole, also one that starts with
     with-env { LOOPRAIL_DEV_SRC: $src } { ^sh $launcher ...$args | complete }
   }
 
-  # A main that prints what it was given.
+  # A main that prints what it was given, with the real help.
   let echo = $dir | path join echo
   mkdir $echo
-  "def \"main echo\" [first: string, ...rest: string, --title: string, --issue: int, --force, --base: string] {
+  $"use '($looprail_dev | path join cli.nu)' [looprail-dev-help]
+# Echoes its arguments.
+def \"main echo\" [first: string, ...rest: string, --title \(-t\): string, --issue: int, --force \(-f\), --base: string] {
   { first: $first, rest: $rest, title: $title, issue: $issue, force: $force, base: $base } | to json --raw
 }
 def main [] {}
@@ -1423,6 +1441,17 @@ def main [] {}
   let typed = do $launch $echo [echo x "--issue=7" "--force=false" "--base=a/b.c" "--title=-x"]
   assert equal $typed.exit_code 0 $typed.stderr
   assert equal ($typed.stdout | from json) { first: "x", rest: [], title: "-x", issue: 7, force: false, base: "a/b.c" }
+  # -h or --help as the value of a flag is that value, not a call for help.
+  for args in [[echo x --title -h] [echo x -t --help] [echo x -ft -h]] {
+    let valued = do $launch $echo $args
+    assert equal $valued.exit_code 0 $valued.stderr
+    assert equal ($valued.stdout | from json | get title) ($args | last) $"($args) did not run main echo"
+  }
+  for args in [[echo x -h] [echo x --title y --help] [echo x -f -h] [echo -h --title -h]] {
+    let helped = do $launch $echo $args
+    assert equal $helped.exit_code 0 $helped.stderr
+    assert str contains $helped.stdout "Usage:\n  looprail-dev echo " $"($args) printed no help"
+  }
 
   # worktree add records the whole title.
   let top = repo
@@ -1441,7 +1470,7 @@ def main [] {}
 
 # Every command main.nu defines, as it is typed after `looprail-dev`.
 const nested_commands = [
-  "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "run" "demo"
+  "check" "check list" "hook" "hook pre-commit" "hook pre-push" "auto-fix" "lint" "test" "gen" "gen pages" "run" "demo"
   "diff" "branch" "branch update-main" "branch start" "branch commit" "merge" "merge start" "merge settle"
   "worktree" "worktree add" "worktree remove" "ticket" "ticket read" "ticket pr" "pr" "pr open" "pr merge" "pr scrap"
   "scope" "scope read" "scope print" "scope issues" "scope link" "wave" "wave open" "wave report" "wave close"
@@ -1461,33 +1490,95 @@ def "test every command is nested under its use and no flat name is left" [] {
   for name in $nested_commands { assert ($"main ($name)" in $names) $"looprail-dev ($name) is not defined" }
   let defined = $names | where {|n| $n != "main" } | each {|n| $n | str replace "main " "" }
   assert equal ($defined | where {|n| $n not-in $nested_commands }) [] "a command is defined that this test does not list"
-  let completions = $looprail_dev | path join .. completions
-  let nu_completions = open --raw ($completions | path join looprail-dev-completions.nu)
-  for name in ($nested_commands | where {|n| $n != "run" }) {
-    assert str contains $nu_completions $"\"looprail-dev ($name)\"" $"the nu completions do not offer ($name)"
+  let texts = completions
+  for name in $nested_commands {
+    assert str contains $texts.nu $"export extern \"looprail-dev ($name)\"" $"the nu completions do not offer ($name)"
+    assert str contains $texts.fish $"'($name)'" $"the fish completions do not offer ($name)"
   }
-  let bash = open --raw ($completions | path join looprail-dev.bash)
-  let zsh = open --raw ($completions | path join _looprail-dev)
-  for word in ($nested_commands | split row " " | uniq) {
-    assert str contains $bash $word $"looprail-dev.bash does not complete ($word)"
-    assert str contains $zsh $word $"_looprail-dev does not complete ($word)"
+  for c in ($texts | transpose shell text) {
+    for word in ($nested_commands | split row " " | uniq) {
+      assert str contains $c.text $word $"the ($c.shell) completions do not complete ($word)"
+    }
   }
-  let bash_top = $bash | parse --regex 'opts="([^"]*)"' | get capture0.0 | split row " "
-  let zsh_top = $zsh | lines | each {|l| $l | parse --regex "^    '([a-z-]+):" | get capture0.0? } | flatten
+  # What each offers right after looprail-dev.
+  let bash_top = $texts.bash | parse --regex "(?m)^ *''\\) opts='([^']*)'" | get capture0.0 | split row " "
+  let zsh_top = $texts.zsh | parse --regex "(?m)^ *\\(''\\) commands=\\((.*?)\\); values=" | get capture0.0
+    | parse --regex "'([a-z-]+):" | get capture0
+  let fish_top = $texts.fish | parse --regex "(?m)^complete -c looprail-dev -n '__looprail_dev_at '\\\\'''\\\\''' -a '([a-z-]+)'" | get capture0
   for name in ($nested_commands | where {|n| not ($n | str contains " ") }) {
-    assert ($name in $bash_top) $"looprail-dev.bash does not offer ($name) first"
-    assert ($name in $zsh_top) $"_looprail-dev does not offer ($name) first"
+    assert ($name in $bash_top) $"the bash completions do not offer ($name) first"
+    assert ($name in $zsh_top) $"the zsh completions do not offer ($name) first"
+    assert ($name in $fish_top) $"the fish completions do not offer ($name) first"
   }
   for name in $removed_commands {
     assert ($"main ($name)" not-in $names) $"looprail-dev ($name) is still defined"
-    assert not ($nu_completions | str contains $"\"looprail-dev ($name)") $"the nu completions still offer ($name)"
-    assert ($name not-in $bash_top) $"looprail-dev.bash still offers ($name)"
-    assert ($name not-in $zsh_top) $"_looprail-dev still offers ($name)"
+    assert not ($texts.nu | str contains $"\"looprail-dev ($name)") $"the nu completions still offer ($name)"
+    assert ($name not-in $bash_top) $"the bash completions still offer ($name)"
+    assert ($name not-in $zsh_top) $"the zsh completions still offer ($name)"
+    assert ($name not-in $fish_top) $"the fish completions still offer ($name)"
   }
-  assert str contains $nu_completions "--base: string" "the nu completions lack worktree add --base"
-  assert str contains $bash "\"worktree add\") opts=\"--base --issue --title\"" "looprail-dev.bash lacks worktree add --base, --issue or --title"
-  assert str contains $zsh "--base=" "_looprail-dev lacks worktree add --base"
-  for flag in ["--issue=" "--title="] { assert str contains $zsh $flag $"_looprail-dev lacks worktree add ($flag)" }
+  assert str contains $texts.nu "--base: string" "the nu completions lack worktree add --base"
+  assert str contains $texts.bash "'worktree add') opts='--base --issue --title'" "the bash completions lack worktree add --base, --issue or --title"
+  for flag in [base issue title] {
+    assert str contains $texts.zsh $"'--($flag):" $"the zsh completions lack worktree add --($flag)"
+    assert str contains $texts.fish $"-l ($flag) -r" $"the fish completions lack worktree add --($flag)"
+  }
+  for flag in [staged json state] {
+    assert str contains $texts.fish $"__looprail_dev_at '\\''check'\\''' -l ($flag)" $"the fish completions lack check --($flag)"
+  }
+}
+
+# The launcher with the real nu, running the scripts of this checkout.
+def launch [...args: string] {
+  let dir = ^mktemp -d -t looprail-launcher.XXXXXX | str trim | path expand
+  let launcher = $dir | path join looprail-dev
+  open --raw ($looprail_dev | path join .. looprail-dev-launcher.sh)
+    | str replace --all "@store@" $dir | str replace --all "@nu@" $nu.current-exe | save $launcher
+  let run = with-env { LOOPRAIL_DEV_SRC: $looprail_dev } { ^sh $launcher ...$args | complete }
+  rm --recursive --force $dir
+  $run
+}
+
+def "test an unknown command prints one line naming it and exits 2, and so does a bare looprail-dev with its help" [] {
+  for args in [[nope] [nope check] [nope --json]] {
+    let run = launch ...$args
+    assert equal $run.exit_code 2 $run.stderr
+    assert equal $run.stdout ""
+    assert equal $run.stderr "looprail-dev: \"nope\" is not a command\n"
+  }
+  let grouped = launch hook nope
+  assert equal $grouped.exit_code 2 $grouped.stderr
+  assert equal $grouped.stderr "looprail-dev: \"hook nope\" is not a command\n"
+  for bare in [{ args: [], usage: "looprail-dev <command> [flags]", lists: check } { args: [hook], usage: "looprail-dev hook <command>", lists: pre-commit }] {
+    let run = launch ...$bare.args
+    assert equal $run.exit_code 2 $run.stderr
+    assert equal $run.stdout ""
+    assert str contains $run.stderr $"Usage:\n  ($bare.usage)\n"
+    assert str contains $run.stderr $"\n  ($bare.lists) "
+    assert not ($run.stderr =~ '(?m)^\s*(> )?main\b') $"a bare looprail-dev ($bare.args) names main"
+  }
+}
+
+def "test the help names looprail-dev and its commands, never main or custom" [] {
+  for args in [[--help] [-h] [check --help] [check docs -h] [hook --help] [test --help] [gen pages --help] [worktree add -h]] {
+    let run = launch ...$args
+    assert equal $run.exit_code 0 $run.stderr
+    assert str contains $run.stdout $"Usage:\n  looprail-dev " $"($args) prints no usage line"
+    assert not ($run.stdout =~ '(?m)^\s*(> )?main\b') $"($args) names main"
+    assert not ($run.stdout | str contains "(custom)") $"($args) says custom"
+  }
+  let top = launch ...[--help]
+  for name in [check test gen] { assert str contains $top.stdout $"\n  ($name) " $"the help does not list ($name)" }
+  let check = launch ...[check --help]
+  for line in ["looprail-dev check [flags] [name]" "looprail-dev check <command>" "  list " "--staged" "--json" "--state" "-h, --help"] {
+    assert str contains $check.stdout $line $"check --help lacks ($line)"
+  }
+  let gen = launch ...[gen --help]
+  assert str contains $gen.stdout "  pages " "gen --help does not list gen pages"
+  assert str contains $gen.stdout "--check"
+  let unknown = launch ...[nope --help]
+  assert equal $unknown.exit_code 2
+  assert equal $unknown.stderr "looprail-dev: \"nope\" is not a command\n"
 }
 
 def main [] {
@@ -1555,6 +1646,8 @@ def main [] {
     { name: "every command is nested under its use and no flat name is left", run: { test every command is nested under its use and no flat name is left } }
     { name: "the launcher runs the scripts of the main checkout, the store or LOOPRAIL_DEV_SRC", run: { test the launcher runs the scripts of the main checkout, the store or LOOPRAIL_DEV_SRC } }
     { name: "the launcher hands main each argument whole, also one that starts with a dash", run: { test the launcher hands main each argument whole, also one that starts with a dash } }
+    { name: "an unknown command prints one line naming it and exits 2, and so does a bare looprail-dev with its help", run: { test an unknown command prints one line naming it and exits 2, and so does a bare looprail-dev with its help } }
+    { name: "the help names looprail-dev and its commands, never main or custom", run: { test the help names looprail-dev and its commands, never main or custom } }
   ]
   let failed = $tests | each {|t|
     try { do $t.run; print $"ok  ($t.name)"; null } catch {|e| print --stderr $"FAIL ($t.name): ($e.msg)"; $t.name }

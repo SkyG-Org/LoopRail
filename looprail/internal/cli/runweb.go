@@ -15,6 +15,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/browser"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/term"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/web"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/flow"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/operator/oprun"
@@ -23,7 +24,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
 
-// webStatusFlag is the flag of status that follows a run as run --web
+// webStatusFlag is the flag of runs status that follows a run as run --web
 // showed it, and web2StatusFlag as run --web2 did.
 const (
 	webStatusFlag  = "--web"
@@ -31,7 +32,7 @@ const (
 )
 
 // webHooks lets tests open the page without a browser and learn its
-// address, and see what the front end of status and run gets.
+// address, and see what the front end of runs status and run gets.
 type webHooks struct {
 	open    func(url string) error
 	serving func(url string)
@@ -233,8 +234,9 @@ func opensForUpdate(opts runOptions) bool {
 }
 
 // afterEnd is what the page asks the operator of a run that ended with:
-// the operator opened on the run folder in this process, as looprail ask
-// and looprail reflect open it; and how it writes a person's title there.
+// the operator opened on the run folder in this process, as looprail runs
+// ask and looprail runs reflect open it; and how it writes a person's title
+// there.
 var afterEnd = web.AfterEnd{
 	Ask: func(ctx context.Context, dir, question string) (string, string, error) {
 		return oprun.AskRun(ctx, dir, question, nil)
@@ -384,7 +386,7 @@ func serveOn(ctx context.Context, ln net.Listener, token, what string, stderr io
 // end of run --tui does, so they outlive the page. It writes nothing when
 // there are none.
 func printOutputs(stderr io.Writer, outputs map[string]any) {
-	if lines := term.Outputs(outputs, useColor(stderr)); len(lines) > 0 {
+	if lines := term.Outputs(outputs, ui.New(stderr, os.Getenv).Color); len(lines) > 0 {
 		fmt.Fprintf(stderr, "\n%s\n", strings.Join(lines, "\n"))
 	}
 }

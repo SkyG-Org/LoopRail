@@ -106,7 +106,7 @@ func piMCPEntry(t *testing.T, path string) piEntry {
 func (f installFixture) install(t *testing.T, args ...string) install.Report {
 	t.Helper()
 	var out, errOut lockedBuffer
-	code := runInstall(append([]string{"--json", "--dir", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t))
+	code := runInstall(append([]string{"--json", "--project", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t))
 	var r install.Report
 	if err := json.Unmarshal([]byte(out.String()), &r); err != nil {
 		t.Fatalf("exit %d: %v: %s %s", code, err, out.String(), errOut.String())
@@ -307,7 +307,7 @@ func TestInstallCommands(t *testing.T) {
 	run := func(args ...string) install.Report {
 		t.Helper()
 		var out, errOut lockedBuffer
-		if code := installCmd(append([]string{"--json", "--dir", f.project}, args...), &out, &errOut); code != 0 {
+		if code := installCmd(append([]string{"--json", "--project", f.project}, args...), &out, &errOut); code != 0 {
 			t.Fatalf("exit %d: %s %s", code, out.String(), errOut.String())
 		}
 		var r install.Report
@@ -545,15 +545,16 @@ func stringsToAny(ss []string) []any {
 }
 
 func TestInstallLeavesBrokenFile(t *testing.T) {
+	t.Setenv("COLUMNS", "1000")
 	f := newInstallFixture(t)
 	bad := filepath.Join(f.project, ".mcp.json")
 	writeFile(t, bad, "{not json")
 	var out, errOut lockedBuffer
-	code := runInstall([]string{"--dir", f.project}, &out, &errOut, selfCommand(t), selfCommand(t))
+	code := runInstall([]string{"--project", f.project}, &out, &errOut, selfCommand(t), selfCommand(t))
 	if code != 1 {
 		t.Errorf("exit %d, want 1: %s %s", code, out.String(), errOut.String())
 	}
-	if !strings.Contains(out.String(), "failed "+bad) {
+	if !hasCheck(out.String(), "FAIL", ".mcp.json", "failed, ") {
 		t.Errorf("output %s", out.String())
 	}
 	if string(readBytes(t, bad)) != "{not json" {
@@ -657,7 +658,7 @@ func TestInstallSkipsWhatIsNotFound(t *testing.T) {
 			}
 		}
 		var out, errOut lockedBuffer
-		if code := runInstall(append([]string{"--dir", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 {
+		if code := runInstall(append([]string{"--project", f.project}, args...), &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 {
 			t.Fatalf("exit %d: %s", code, errOut.String())
 		}
 		for _, note := range []string{"Grok not found, skipped", "pi not found, skipped"} {
@@ -974,5 +975,40 @@ func TestInstallClaudeSettingsKeepsASharedGroupsMatcher(t *testing.T) {
 	f.install(t)
 	if after := readBytes(t, path); string(after) != string(before) {
 		t.Errorf("a second install changed the file:\n%s", after)
+	}
+}
+
+// TestInstallOldDirFlag checks that --dir, the old name of --project, still
+// names the project of install and mcp, with a warning, and that help --json
+// marks it deprecated on both.
+func TestInstallOldDirFlag(t *testing.T) {
+	f := newInstallFixture(t)
+	var out, errOut lockedBuffer
+	if code := runInstall([]string{"--dir", f.project}, &out, &errOut, selfCommand(t), selfCommand(t)); code != 0 || !strings.Contains(errOut.String(), "looprail: warning: --dir is deprecated: use --project\n") {
+		t.Fatalf("install --dir: exit %d: %s", code, errOut.String())
+	}
+	if _, err := os.Stat(filepath.Join(f.project, ".mcp.json")); err != nil {
+		t.Errorf("install --dir did not install into the project: %v", err)
+	}
+	if code, out, errOut := runCLI(t, "mcp", "--dir", t.TempDir()); code != 0 || out != "" || !strings.Contains(errOut, "--dir is deprecated") {
+		t.Errorf("mcp --dir: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	doc := helpJSONDoc(t, "--json")
+	for _, name := range []string{"install", "mcp"} {
+		for _, c := range doc.Commands {
+			if c.Name != name {
+				continue
+			}
+			flags := map[string]bool{}
+			for _, fl := range c.Flags {
+				flags[fl.Name] = fl.Deprecated
+			}
+			if dep, ok := flags["--dir"]; !ok || !dep {
+				t.Errorf("%s: --dir is not marked deprecated: %v", name, flags)
+			}
+			if dep, ok := flags["--project"]; !ok || dep {
+				t.Errorf("%s: no --project, or it is marked deprecated: %v", name, flags)
+			}
+		}
 	}
 }

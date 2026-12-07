@@ -1,8 +1,9 @@
 # Tickets taken in waves, for .agents/looprails/wave-tickets.toml.
+use cli.nu [no-command]
 use shared.nu [root]
 
 # Commands for running tickets in waves.
-export def "main wave" [] { help main wave }
+export def --wrapped "main wave" [...words: string] { no-command wave $words }
 
 # WAVES as lists of issue numbers: commas between tickets, semicolons between
 # waves, as in "16,17;19,20,21". A # before a number is allowed.

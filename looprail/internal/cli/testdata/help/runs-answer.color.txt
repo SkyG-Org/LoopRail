@@ -1,0 +1,64 @@
+\e[1mlooprail runs answer\e[0m\e[2m · Answer a question a running run waits on\e[0m
+
+Answers from another terminal a question a run waits on, with no MCP server,
+through the run folder, which the process running the run reads. Any front end
+may have started it, run --std included.
+
+The action is one of the question's choices, such as retry, skip, stop, feedback
+or fix. Text goes with it: a retry's or feedback's text, or the edited command
+or brief of a fix the operator proposed.
+
+--text alone gives a text answer. A step's agent's question also takes decline,
+which leaves the answer to the agent, and an answer of its kind, as looprail
+runs status shows it.
+
+An agent's text question takes --text, a confirm yes or no, a choice an option
+id, and a multi_choice or form --value with a JSON list of option ids or a JSON
+object of its fields.
+
+--value takes any kind's JSON value, with --text beside it as a note, and each
+--file copies a file into the run folder for the agent.
+
+With one open question --id may be left out. It waits until the run records the
+answer, and exits 1, changing nothing, when the run takes none, saying why; the
+question then still waits.
+
+\e[1mUsage\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36manswer\e[0m \e[2m[flags]\e[0m \e[2m<run\e[0m \e[2mfolder\e[0m \e[2m|\e[0m \e[2mrun\e[0m \e[2mid>\e[0m \e[2m<action>\e[0m \e[2m[text]\e[0m
+
+\e[1mExample\e[0m
+  \e[36mlooprail\e[0m \e[36mruns\e[0m \e[36manswer\e[0m \e[36m--id\e[0m \e[36m1-1\e[0m \e[36ma-028aac4ddb2f\e[0m \e[36mretry\e[0m \e[36m'Run\e[0m \e[36mthe\e[0m \e[36mtests\e[0m \e[36mfirst.'\e[0m
+
+\e[1mArguments\e[0m
+  \e[2mrun\e[0m     required  A run folder, or the id of a run under --project.
+  \e[2maction\e[0m  optional  One of the question's choices, such as retry, skip, stop,
+                    feedback or fix; for a step's agent's question, yes or no
+                    for a confirm, an option id for a choice, or decline, which
+                    leaves the answer to the agent. Needed unless --text or
+                    --value gives the answer. Not with --value.
+  \e[2mtext\e[0m    optional  The text that goes with the action: a retry's or feedback's
+                    text, or the edited command or brief of a fix. Not with
+                    --text.
+
+\e[1mFlags\e[0m
+  \e[36m--file\e[0m \e[2mpath\e[0m     a file to give a step's agent's question with the answer,
+                  copied into the run folder (repeatable)
+  \e[36m--id\e[0m \e[2mquestion\e[0m   the id of the open question to answer, as looprail runs status
+                  prints it; needed only when more than one waits
+  \e[36m--project\e[0m \e[2mpath\e[0m  the project, whose runs folder (.tmp/agents/looprail/runs, or
+                  LOOPRAIL_RUN_DIR) holds the runs \e[2m(default\e[0m \e[2m.)\e[0m
+  \e[36m--text\e[0m \e[2mtext\e[0m     the answer's text: alone, a text answer; with an action, the
+                  note, feedback or edited fix that goes with it; with --value,
+                  a note beside it
+  \e[36m--value\e[0m \e[2mjson\e[0m    the answer to a step's agent's question as a JSON value of its
+                  kind: a string for text, true or false for confirm, an option
+                  id for choice, a list of option ids for multi_choice, an
+                  object of the fields for form
+
+\e[1mExit codes\e[0m
+  0  The run took the answer and recorded it.
+  1  Nothing was answered: no process runs the run, nothing waits, the id is not
+     open, or more than one question waits and --id was left out. Or the
+     question does not offer the action, --value is null or not JSON, or the run
+     refused the answer, such as a value of the wrong kind; it still waits.
+  2  The invocation was wrong, or the run folder could not be found or read.

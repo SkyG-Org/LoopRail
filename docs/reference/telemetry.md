@@ -80,10 +80,11 @@ A command exits.
 
 | Field | Type | What |
 | --- | --- | --- |
-| `command` | string | The command, such as run, validate or spec. |
+| `command` | string | The first word of the command's current name, such as run, validate or spec, even when an old name called it. |
 | `exit` | integer | Its exit code. |
 | `ms` | integer | How long it ran, in milliseconds. |
 | `page` | string | The spec page it printed, only for spec. |
+| `alias` | string | The old name it was called by, such as ask for runs ask, from the alias table, only when it was called by one. |
 
 ### `run_end`
 
@@ -139,13 +140,13 @@ looprail install ends.
 
 What each event names:
 
-- **`command`.** The first argument when it is a command, `help` for `-h` and `--help`, `none` with no argument, and `unknown` for a word that is no command, never the word typed. For `spec`, `page` is the page name, `index`, `all`, `json`, `std` for `--std`, or `unknown` for a page that does not exist.
+- **`command`.** The first word of the command's current name; an old name goes in `alias` instead. `help` for `-h` and `--help`, `none` with no argument, and `unknown` for a word that is no command, never the word typed. For `spec`, `page` is the page name, `index`, `all`, `json`, `std` for `--std`, or `unknown` for a page that does not exist.
 - **`run_end`.** Only the top-level run sends it, so a looprail a step runs counts in `nested` and never sends its own. `via` is `mcp` for a run the MCP server started, and otherwise the front end the flags pick. `harnesses` holds each built-in harness's provider name, or `custom` for any other agent command.
 - **`run_end` counts.** On `--continue`, `loops_used` and `gate_rejects` count only what this invocation ran, while `loops_exhausted` measures `max_loops` across every invocation, as the cap does. A gate rejects when its verdict or exit is not accepted, not when it crashes. `loops_exhausted` and `failed_kind` are set only when `outcome` is `failed`, so a passed, cancelled or interrupted run never has them.
 - **`mcp`.** A session records one as it ends, and one every 10 minutes while it runs, each with the counts since the last, and none when there are no counts. `client` is the client's name lower-cased, cut to 40 characters, with every character outside `a`-`z`, `0`-`9`, `.`, `_` and `-` made `_`.
 - **`mcp` counts.** `calls` and `errors` count by built-in tool name, one key `looprail_<file>` for every looprail's own tool, and `unknown` for a tool the server does not have. `pages` counts the spec pages read through `get_looprail_file_spec` and the `looprail://spec` resources, and `guide`, `migration` and `cli` (`get_looprail_cli` and `looprail://cli`), with `unknown` for a page the server does not have.
 - **`install`.** `harnesses` names each harness install wrote for by a fixed name, such as `claude`, `codex`, `grok` or `goose`.
-- **`error`.** `where` is the command, `run`, `status` and `validate` among them, or the MCP tool. Run and `validate` send at most 10 `invalid_file` events for one file, one per rule.
+- **`error`.** `where` is the command, `run`, `runs_status` and `validate` among them, or the MCP tool. Run and `validate` send at most 10 `invalid_file` events for one file, one per rule.
 
 ### Error classes
 
@@ -155,7 +156,7 @@ What each event names:
 | `invalid_file` | run or validate found a looprail file not valid, with each spec rule it breaks in rule. |
 | `step_failed` | A step failed the run, with its kind in kind. |
 | `mcp_tool_error` | An MCP tool call failed, once per tool and session, with the tool in where. |
-| `run_dir_unreadable` | status could not find or read a run folder. |
+| `run_dir_unreadable` | runs status could not find or read a run folder. |
 | `panic` | A command panicked. |
 | `other` | Any other error, such as run's front end failing to start. |
 

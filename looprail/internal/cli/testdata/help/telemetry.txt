@@ -1,0 +1,21 @@
+looprail telemetry - Turn anonymous usage data off or on, or see what it sends
+
+off and on turn it off or on, status says whether it is on and why, and show
+prints what it would send.
+
+None of them records anything, or sends the queue.
+
+Usage
+  looprail telemetry off | on | status | show
+
+Example
+  looprail telemetry status
+
+Commands
+  telemetry off     Turn anonymous usage data off
+  telemetry on      Turn anonymous usage data back on
+  telemetry status  Say whether anonymous usage data is on, and why
+  telemetry show    Print the queued events as they would be sent
+
+Exit codes
+  2  No action, or one that is not one of them, was named.

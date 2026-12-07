@@ -18,7 +18,7 @@ This page covers working on this repo's code: the environment, where code goes, 
 
 Each use is one nushell module in `nix/dev/looprail-dev/`, and the helpers several uses share are in `shared.nu`. A use with one action of its own is a top-level command, such as `looprail-dev diff`. A use with several nests them as `looprail-dev <group> <action>`, such as `looprail-dev merge start`.
 
-Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> --help` for what one does and its flags. That help is the reference for humans and agents alike, and this page does not repeat it.
+Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> --help` for what one does and its flags. That help is the reference for humans and agents alike, and this page does not repeat it. `nix/dev/looprail-dev/cli.nu` builds it from the commands' signatures, and prints it on stdout. A bare `looprail-dev`, or a group such as `looprail-dev merge` with no action, prints the help on stderr and exits 2. An unknown word prints `looprail-dev: "<words>" is not a command` and exits 2.
 
 **Temp files and diffs.**
 
@@ -29,7 +29,8 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 `looprail-dev` runs the main checkout's `nix/dev/looprail-dev/*.nu` on every call, so a running looprail, the MCP server and an open shell all pick up a change to them on the next call. The main checkout is the one the worktrees hang off, found through `git rev-parse --git-common-dir`.
 
 - The launcher, `nix/dev/looprail-dev-launcher.sh`, picks the scripts, and `looprail-dev check tooling` tests its choice.
-- The launcher quotes each argument that is not a plain word, and the value of a `--name=VALUE` by the same rule, so `--issue=7` stays a number. It hands nu `source <dir>/main.nu; main <args>` to run. That way a flag value or a positional that starts with `-`, such as an issue titled `--web2: …`, reaches the command whole. `nu main.nu <args>` would leave such an argument unquoted, and split it or run it. Only an argument that is one flag-shaped word, such as `--web2` or `-x`, is still read as a flag where a positional is expected.
+- The launcher quotes each argument that is not a plain word, and the value of a `--name=VALUE` by the same rule, so `--issue=7` stays a number. That way a flag value or a positional that starts with `-`, such as an issue titled `--web2: …`, reaches the command whole. `nu main.nu <args>` would leave such an argument unquoted, and split it or run it. Only an argument that is one flag-shaped word, such as `--web2` or `-x`, is still read as a flag where a positional is expected.
+- It hands nu `source <dir>/main.nu; main <args>` to run. When an argument is `-h` or `--help`, the launcher instead hands nu `looprail-dev-help` (`nix/dev/looprail-dev/cli.nu`) the line it would have run and the arguments, which prints looprail-dev's own help for the command they name. `looprail-dev-help` runs the line when each `-h` or `--help` is the value of a flag, as in `--comment -h`.
 - A change to the scripts in the main checkout, pulled or edited, committed or not, takes effect on the next call.
 - A worktree runs main's scripts too, which match main's looprail files, and its own edits do not change the checks that judge it. To try a branch's scripts, set `LOOPRAIL_DEV_SRC=<worktree>/nix/dev/looprail-dev`. A folder with no `main.nu` fails the call.
 - `LOOPRAIL_DEV_SRC=store` runs the build from when the shell was entered. So does a call in a checkout whose main checkout has no `nix/dev/looprail-dev/main.nu`, such as another repo, or outside any checkout.
@@ -41,8 +42,8 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | ---- | ----- |
 | `looprail/` | The Go code, and where `go` commands run. It is the repo's only Go module. |
 | `looprail/cmd/looprail` | Only `main`, which calls `internal/cli`. |
-| `looprail/cmd/looprail-gen` | The generator of the docs. |
-| `looprail/internal/cli` | The commands. |
+| `looprail/cmd/looprail-gen` | The generator of the docs. With no flag it writes every generated file, and with `--pages` only `docs/looprail.html`. `looprail-dev gen` runs it. |
+| `looprail/internal/cli` | The commands: the registry, `registry.go`, and a file per command, as [Commands](#commands) says. |
 | `looprail/internal/spec` | The looprail file format. |
 | `looprail/internal/spec/schema` | The JSON Schema that an input, an output or a state entry declares: reading it, its load rules, and what the reference checks and the front ends ask of it. It imports nothing of `internal/spec`, which imports it. [Types](../LRPS/types.md) says what an author writes. |
 | `looprail/internal/spec/migrate` | The [migrators](../guide/glossary.md#migrator): they edit a looprail file in place, keeping comments and layout. Each breaking version's is `v<version>.go`. It also plans and writes the update of a file and the files it runs. `looprail migrate`, the offer to update and `migrate_looprail` call it. |
@@ -56,12 +57,13 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 | `looprail/internal/systemone` | The client for the decision-model providers: their presets and the three wire formats. |
 | `looprail/internal/telemetry` | The anonymous usage telemetry: its switches, events, queue and background sender. |
 | `looprail/internal/update` | The update check: whether a newer release is out, its switches, its cache and the notice. [Installing looprail](../guide/looprail-install.md#knowing-a-newer-release-is-out) says what a person sees. |
-| `looprail/internal/feature` | What telemetry, the update check, the notifier and the config file share: the switch variables' values, the rule for a release build, whether a writer is a person's terminal, and replacing a state file whole. It imports nothing of looprail. |
+| `looprail/internal/feature` | What telemetry, the update check, the notifier, the config file, front/ui and front/tui share: the switch variables' values, the rule for a release build, whether a writer is a person's terminal, and replacing a state file whole. It imports nothing of looprail. |
 | `looprail/internal/notify` | The notifier of a run: its settings, the classifier of `--std` events, the rate-limited dispatcher and its sinks: D-Bus on Linux, and the notify command. It imports `front/events` and nothing under `internal/run/`. [Notifications](../guide/notifications.md) says what a person sees. |
 | `looprail/internal/userconfig` | A person's own settings in `~/.looprail/config.toml`: the schema, loading each value with its source, the owner and mode check, the move of the older files, and locked atomic writes. Every feature reads its settings through it. [Configuration](../guide/configuration.md) says what a person sees. |
 | `looprail/internal/browser` | Opening a page in the person's browser, for `render`, `run --web` and the notifier's click. |
 | `looprail/internal/front/icons` | The run's status icons, which the live page's tab and the notifier show. |
 | `looprail/internal/front/progress` | A run's progress, timings and estimate as numbers, with no words: the tree of steps and items, the place that runs now and the waits for a person. It imports nothing under `internal/run/`. The simple page draws it, and `optools.RunProgress` reads it from a run folder. |
+| `looprail/internal/front/ui` | How the CLI draws what a person reads: the colour rules (`NO_COLOR`, `FORCE_COLOR`, a terminal, `TERM=dumb`, `CLICOLOR`), the ANSI-16 palette, the symbols, the helpers (`Title`, `Heading`, `Text`, `KeyValues`, `Terms`, `Table`, `Checks`, `Hints`, `Error`, `Warning`, `Usage`) and the live `Region`. |
 | `looprail/internal/redact` | Hiding secrets from what the operator reads: the run's own values, through the hider a caller gives, and text that looks like a secret, as `[redacted]`. `redacttest` holds the fixture its callers' tests read. |
 | `looprail/internal/scripting` | The Starlark engine the operator's scripts run in: validation, and in-process runs under limits, with only the language's built-ins. A copy of `safeg/scripting` from safety-harness that may diverge from it. |
 | `looprail/bgtask`, `looprail/lrinfo` | Outside `internal/`, because another repo imports them. |
@@ -81,6 +83,7 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - The model keeps pointers to logs, never their content, and imports `front/events` and nothing under `internal/run/`.
 - `internal/front/live` is what every front end makes of a log record: the kind of live line it stands for, its text as lines or as one line, and the bounds of what a view keeps. It imports `run/logs` and nothing else under `internal/run/`, and each front end draws the lines its own way.
 - `internal/front/term`, the text of `looprail watch` and the TUI's shared helpers, draws `front/model` steps and imports nothing under `internal/run/` but `run/logs`.
+- `internal/front/ui` imports nothing of `internal/cli`, `internal/run/` or `internal/front/tui`, which its `TestImportsNoCaller` holds.
 - A front end that follows a runner wraps itself in `attach.Adapter`. That applies each event to a model and hands the model, the change and the content reader on. It lives in `front/attach`, so the model never reaches `internal/run/` through `front/content`.
 - A new field of an event is consumed or ignored, with a reason, in the model's declaration in `internal/front/parity/coverage_test.go`, or `looprail-dev check parity` fails.
 - A new element of the live page, named by its `data-el`, or a new pane of the TUI needs its entry in `internal/front/parity.toml`, or `looprail-dev check parity` fails. A command that follows a run reaches its front end through `attachFront` in `internal/cli/follow.go`. [Front-end parity](checks.md#front-end-parity) says what the tests compare.
@@ -100,14 +103,23 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 - A test turns telemetry on with `telemetrytest.On`, which bounds each send to half a second, in the test and in the binaries it starts. `telemetrytest.Terminal` makes one writer count as a terminal, so the test sees the notice. The tests of telemetry's hard rules across every collector reply are in `internal/cli/telemetry_e2e_test.go`.
 - Notifications are off in a Go test binary, the runners it starts included, so no test reaches the desktop or runs a notify command it did not give. A test that checks what a run notifies sets `LOOPRAIL_NOTIFY_TEST_SINK` (`notify.EnvTestSink`) to a file, which the runner appends each notification to as a JSON line, as `internal/cli/notify_test.go` does.
 
+### Commands
+
+- Each command of `looprail` is a `node` of the registry, `internal/cli/registry.go`, declared in a file of its own, which adds it with `register` from its `init`. A subcommand names its parent's path in `parent`. Dispatch, the help, `help --json`, the usage errors, the completions and the pages of `docs/reference/cli/` all read that tree, so a new command edits no shared table.
+- `TestEveryNodeIsComplete` asks each node, hidden ones included, for a summary, details, an example that calls it and exit codes, and a top-level one for a group and a position of its own. It also asks for a completion kind for each argument and each flag that takes a value, flag rules that name only its own flags, and a `--json` flag exactly when it has an output schema.
+- Every command prints through `internal/front/ui`: an `Out` made for its writer from the call's environment, and its helpers. A command writes no escape code, imports no lipgloss and writes no usage line by hand, since `usageError` builds it from the node. `TestSourceDrawsOnTheOutputPackage`, which the `generated` check runs, holds the rule: no non-test file of `internal/cli` writes an ANSI escape, imports lipgloss, or writes a usage line of its own outside `help.go`.
+- To rename a command, give its node the new name, and add the old path to its `aliases` with `until`, the date the hint says it works until. Nothing expires by the clock, and an alias marked `removed` runs nothing, names the new command and exits 2.
+- A call by an alias runs the command, and records the old name as `alias` on its telemetry command event. At a terminal it prints `looprail: "ask" is now "runs ask"; the old name works until <date>.` at most once a day, never for a quiet command. `help <old name>` shows the command's help.
+- An alias works for at least 90 days and two releases. `status` and `answer`, now `runs status` and `runs answer`, keep theirs for 180 days, and until the `alias` field shows them in under about 5% of those commands' calls.
+
 ### The packages looprail-dev runs
 
 `nix/dev/go-packages.toml` holds the Go packages and build targets `looprail-dev` runs: each Go check's packages and filters, the generator, the binary's build target, the demo folder, and the packages whose tests read repo files.
 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
-- After adding or renaming a mode or flag, update the completions in `nix/dev/completions/` and the `looprail-dev` skill.
-- Those completions are `looprail-dev`'s. `looprail`'s own come from `looprail completion bash|zsh|fish` in `internal/cli/completion.go`, which ask the binary for the setting keys, and the flake's package installs them.
+- `looprail-dev`'s bash, zsh, fish and nu completions are generated at package build: `nix/dev/looprail-dev.nix` writes them with `cli.nu`'s `looprail-dev-completions`, read from the commands' signatures, and `cli.nu` builds the help from them too. A new command or flag completes with no other change.
+- `looprail`'s own completions come from `looprail completion bash|zsh|fish|nushell` in `internal/cli/completion.go`, whose scripts ask the binary and walk its registry to complete commands, flags and values; the flake's package installs the bash, zsh, fish and nushell scripts.
 
 ## Code style
 
@@ -156,7 +168,7 @@ The run hands back the release's link and its tag. `publish` creates the release
 
 ## Tests
 
-Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc`, `biome`, `node`, `chromium` or `dbus-daemon` skip themselves, so the run proves less. The tests that call outside tools are in [Repository checks](checks.md#harness-contract-tests).
+Run tests through `looprail-dev test <mode>` inside `nix develop`. Outside it `go` is not on the PATH, and the tests that need `claude-agent-acp`, `tsc`, `biome`, `node`, `chromium`, `dbus-daemon`, `zsh`, `fish` or `nushell` (`nu`) skip themselves, so the run proves less. The tests that call outside tools are in [Repository checks](checks.md#harness-contract-tests).
 
 | Mode       | Runs                                                        | Use it                                      |
 | ---------- | ----------------------------------------------------------- | ------------------------------------------- |
@@ -181,7 +193,7 @@ Tests stay deterministic under `-race`:
 
 - Call `t.Error` and `t.Fatal` only from the test's own goroutine. Cleanups count. A goroutine sends its result over a channel, and the test checks it. A goroutine that waits uses `waitfor.Until`, which takes no `t`, and sends what it returns.
 - Don't add a package-level var as a knob for tests. Put the value on the struct, or in an unexported option that defaults to the production constant.
-- `cli.Run` reads the environment and the working directory once, as an `environ`, and passes it to the commands that take one, such as `mcp` and `list`. Such a command reads its variables, `HOME` and `NO_COLOR` among them, from the `environ`, and resolves a relative `--dir` against the `environ`'s working directory.
+- `cli.Run` reads the environment and the working directory once, as an `environ`, and passes it to the commands that take one, such as `mcp` and `list`. Such a command reads its variables, `HOME` and `NO_COLOR` among them, from the `environ`, and resolves a relative `--project` against the `environ`'s working directory. `list` takes the project as `--project`, with `--dir` its deprecated alias.
 - Code below such a command takes the variables as an argument, as `supervisor.Config.Env` and `notify.ResolveIn` do, rather than calling `os.Getenv` or `os.UserHomeDir`. A test gives such a command its own `environ` instead of calling `t.Setenv` or `t.Chdir`, which keep it from calling `t.Parallel()`. A process the test starts gets them as its `cmd.Env` and `cmd.Dir`.
 - Wait for background work with `waitfor.WaitFor`, which fails the test when it times out. Never use a hand-written loop, a fixed sleep, or one read straight after a related event.
 - A harness whose work outlives the test registers a `t.Cleanup` after `t.TempDir()` that settles the work and waits for it within a bound. Otherwise the work can write after the dir is gone, or hang the test.
@@ -206,7 +218,7 @@ Run `looprail-dev gen` after a change to the source of a generated file, and com
 - Each page of `docs/reference/` is written whole, from its template in `internal/docgen/guidedoc/pages/`. A template holds a page's prose, such as each README's and the telemetry page's, so edit the template to change it.
 - The MCP pages take each tool's summary and details from `internal/front/mcpserver/catalog.go`, its arguments from the `jsonschema` tags of the handler inputs, and the run states from `States()`. The protocol pages take one file per event and per reply of `internal/front/events`, with its summary, details, field descriptions and example. The telemetry page takes the event structs and their `desc` tags, `Envelope` and `ErrorClasses` from `internal/telemetry/events.go`.
 - `looprail/looprail-std.schema.json`, which `looprail spec --std` prints, is the JSON Schema of the protocol's lines, from the same files of `internal/front/events` through its `schema.go`. Each line's type is reflected, and each field's doc becomes its description. A field with no doc, or a doc of no field, fails the generator. Run `nix/dev/std-schema-models.sh` by hand after a change to a line's shape. It needs `uv`, and fails when `datamodel-codegen` cannot make pydantic models from the schema, or types as `Any` a field the schema gives a shape. CI does not run it.
-- The command line's index and the page per command take each command's summary, details, arguments, flags and exit codes from `internal/cli`, as `looprail help --json` prints it, from the templates `internal/docgen/guidedoc/pages/cli.md.tmpl` and `command.md.tmpl`.
+- The command line's index and the page per command take each command's summary, details, arguments, flags and exit codes from its node of the registry in `internal/cli`, as `looprail help --json` prints it, from the templates `internal/docgen/guidedoc/pages/cli.md.tmpl` and `command.md.tmpl`.
 - The marked copies show the files of `docs/examples/`. The generator loads each looprail there, and fails on one that does not load.
 - `looprail-dev gen pages` writes only `docs/looprail.html`, from the user docs, the diagrams in `assets/diagrams/` and the generated files, laid out by `internal/docgen/guidedoc`. Git ignores it.
 - `lrinfo` renders the guide page's Markdown with goldmark as CommonMark and GitHub's tables, strikethrough, task lists and bare links. The site serves a frozen copy of the page, `site/guide.html`, which its build does not regenerate, as [The website](site.md) says.

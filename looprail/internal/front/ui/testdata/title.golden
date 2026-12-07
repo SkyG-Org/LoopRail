@@ -1,0 +1,18 @@
+== plain 60 ==
+looprail doctor - /home/you/src/looprail-example, with 3 ...
+looprail runs status
+== plain 80 ==
+looprail doctor - /home/you/src/looprail-example, with 3 harnesses and 2 MCP ...
+looprail runs status
+== plain 120 ==
+looprail doctor - /home/you/src/looprail-example, with 3 harnesses and 2 MCP servers
+looprail runs status
+== color 60 ==
+\e[1mlooprail doctor\e[0m\e[2m · /home/you/src/looprail-example, with 3 ha\e[0m…
+\e[1mlooprail runs status\e[0m
+== color 80 ==
+\e[1mlooprail doctor\e[0m\e[2m · /home/you/src/looprail-example, with 3 harnesses and 2 MCP se\e[0m…
+\e[1mlooprail runs status\e[0m
+== color 120 ==
+\e[1mlooprail doctor\e[0m\e[2m · /home/you/src/looprail-example, with 3 harnesses and 2 MCP servers\e[0m
+\e[1mlooprail runs status\e[0m

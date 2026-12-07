@@ -1,6 +1,7 @@
 // Package term holds the terminal text helpers: the step table, the compact
 // line, the operator's response as lines, a declaration in words, and the
-// ANSI painting and layout they share with the terminal front end.
+// painting and layout they share with the terminal front end. The painting
+// is the output package's, ui: its palette and its escapes.
 package term
 
 import (
@@ -10,20 +11,49 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/model"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
-// The ANSI codes the helpers paint with.
-const (
-	Bold    = "\x1b[1m"
-	Dim     = "\x1b[2m"
-	Red     = "\x1b[31m"
-	Green   = "\x1b[32m"
-	Yellow  = "\x1b[33m"
-	Blue    = "\x1b[34m"
-	Magenta = "\x1b[35m"
-	Cyan    = "\x1b[36m"
-	reset   = "\x1b[0m"
+// magenta is the one colour the helpers paint with that the output
+// package's palette does not have: the model of a step, in the table.
+const magenta ui.Color = 5
+
+// The ANSI codes the helpers paint with, each the one the output package
+// opens its drawing with, so codes join as before: Yellow + Bold.
+var (
+	Bold    = opening((*ui.Out).Bold)
+	Dim     = opening((*ui.Out).Faint)
+	Red     = paintCode(ui.Red)
+	Green   = paintCode(ui.Green)
+	Yellow  = paintCode(ui.Yellow)
+	Blue    = paintCode(ui.Blue)
+	Magenta = paintCode(magenta)
+	Cyan    = paintCode(ui.Cyan)
+	reset   = closing((*ui.Out).Bold)
 )
+
+// mark stands for the text the output package draws, to split its drawing
+// at.
+const mark = "\x00"
+
+// opening is the code the output package opens a drawing in colour with,
+// when it draws with draw.
+func opening(draw func(*ui.Out, string) string) string {
+	open, _, _ := strings.Cut(draw(&ui.Out{Color: true}, mark), mark)
+	return open
+}
+
+// closing is the code the output package ends a drawing in colour with,
+// when it draws with draw.
+func closing(draw func(*ui.Out, string) string) string {
+	_, end, _ := strings.Cut(draw(&ui.Out{Color: true}, mark), mark)
+	return end
+}
+
+// paintCode is the code the output package opens a drawing in c with.
+func paintCode(c ui.Color) string {
+	return opening(func(o *ui.Out, s string) string { return o.Paint(c, s) })
+}
 
 // Painter returns a function that wraps s in the ANSI code, or returns s as
 // it is when color is off.

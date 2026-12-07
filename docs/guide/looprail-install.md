@@ -84,7 +84,7 @@ looprail install --global   # your home directory
 - for Claude Code, also adds a progress hook and a status line ([below](#claude-code)).
 - records an anonymous `install` event, and prints the [telemetry notice](../reference/telemetry.md#the-first-run-notice) on stderr every time, unless `--json` is set.
 
-Restart the harness session afterwards. `--dir path` installs into another project, and `--json` prints what was written.
+Restart the harness session afterwards. `--project path` installs into another project, and `--json` prints what was written.
 
 | Harness     | Project config       | Global config                 | Skills folder                                |
 | ----------- | -------------------- | ----------------------------- | -------------------------------------------- |
@@ -116,13 +116,17 @@ A newer looprail can write a different skill, extension, hook or registration. E
 - **The manifest.** When `install` cannot write `~/.looprail/install/manifest.json`, it reports that file failed, as the JSON files then still count as outdated.
 - **Your edits.** The checksum covers only looprail's part of a config: the command and its arguments, goose's fixed keys, and the hook and status line in `settings.json`. Your other keys, and goose's `enabled` and `timeout`, are yours.
 
-Every looprail command checks the project it runs in and your home, at most once a day for each, whether the install is current or not. An outdated install gets one line on stderr:
+Every looprail command checks the project it runs in and your home, at most once a day for each, whether the install is current or not. An outdated install gets one warning on stderr, `looprail: warning: <sentence>`, one sentence naming every outdated install, with the update commands as hints under it:
 
 ```
-looprail: the looprail install in /work/app is outdated: 3 files differ from what this looprail writes. Run looprail install to update it, or looprail install --auto-update on to have looprail keep it updated.
+looprail: warning: the looprail install in /work/app is outdated: 3 files differ from what this looprail writes.
+-> looprail install                   updates it
+-> looprail install --auto-update on  has looprail keep it updated
 ```
 
-- The line shows only at a terminal, never with `--json` or `--std`, and never changes an exit code. `statusline`, `hook`, `install` and the tool servers never print it.
+- One scope keeps the sentence above. Both scopes say `the global looprail install in <home> (n files) and the looprail install in <project> (m files) are outdated: they differ from what this looprail writes.` Their hints are `updates the project install`, then `updates the global install`, then `has looprail keep them updated`.
+- The hints are one command per line, the project's before the global one's, and `looprail install --auto-update on` has looprail keep it, or them, updated.
+- The warning and its hints show only at a terminal, never with `--json` or `--std`, and never change an exit code. `statusline`, `hook`, `install` and the tool servers never print them.
 - `doctor` shows an `install` line, which never fails it. Under `mcp` the check starts with the session and names an outdated install every session, while a current install is checked at most once a day. Its line goes in the `update` field of the first `start_looprail` or `get_looprail_status` answer after it finishes, and no answer waits for it.
 - `looprail install --check [--global] [--json]` lists the outdated files and the files to remove, names a config an older build wrote that this one no longer writes, and exits 1 when the install is outdated.
 - `looprail install --auto-update on` updates every outdated install at once. From then on a command that would print the line updates the install instead, and says `Updated the looprail install in ...`. A file it cannot write is reported once a day, under `mcp` too, and the update is tried again a day later.

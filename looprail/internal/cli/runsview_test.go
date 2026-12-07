@@ -9,6 +9,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
 func keyMsg(k string) tea.KeyMsg {
@@ -84,9 +86,9 @@ func TestTableCutsLongInputValues(t *testing.T) {
 	if got := tableInputs(nil); !slices.Equal(got, []string{"-"}) {
 		t.Errorf("no inputs: %q", got)
 	}
-	_, blocks := runsTable([]runInfo{{Run: "x-1", Inputs: map[string]any{"a": over, "b": 1}}}, ".", false)
-	if len(blocks[0]) != 2 || strings.Count(blocks[0][0], "b") != 99 {
-		t.Errorf("table block:\n%s", strings.Join(blocks[0], "\n"))
+	_, blocks := runsTable([]runInfo{{Run: "x-1", Inputs: map[string]any{"a": over, "b": 1}}}, ".", &ui.Out{})
+	if len(blocks[0]) != 2 || strings.Count(blocks[0][0].text(), "b") != 99 {
+		t.Errorf("table block:\n%s\n%s", blocks[0][0].text(), blocks[0][1].text())
 	}
 }
 
@@ -243,14 +245,18 @@ func TestPickerPromptTakesEveryKey(t *testing.T) {
 
 func TestPickerHighlightsMatches(t *testing.T) {
 	p := typeKeys(newPicker(viewRuns(), ".", true), "/", "lph", "enter")
-	if n := strings.Count(p.View(), reverse+"lph"+reverseOff); n != 2 {
+	if got := p.out.Reverse("x"); got != "\x1b[7mx\x1b[0m" {
+		t.Fatalf("a match is drawn %q", got)
+	}
+	if n := strings.Count(p.View(), p.out.Reverse("lph")); n != 2 {
 		t.Errorf("%d highlighted matches, view:\n%q", n, p.View())
 	}
-	got := highlight(cyan+"ab"+reset+"cd", "bc")
-	if want := cyan + "a" + reverse + "b" + reset + reverse + "c" + reverseOff + "d"; got != want {
-		t.Errorf("highlight across a reset:\n%q\nwant\n%q", got, want)
+	cyanText := painter(p.out, ui.Cyan)
+	got := p.draw(row{{"ab", cyanText}, {"cd", nil}}, "bc")
+	if want := cyanText("a") + p.out.Reverse(cyanText("b")) + p.out.Reverse("c") + "d"; got != want {
+		t.Errorf("a match across spans:\n%q\nwant\n%q", got, want)
 	}
-	if got := highlight("Ééé", "éé"); got != reverse+"Éé"+reverseOff+"é" {
+	if got := p.draw(row{{"Ééé", nil}}, "éé"); got != p.out.Reverse("Éé")+"é" {
 		t.Errorf("highlight of runes: %q", got)
 	}
 	if strings.Contains(typeKeys(newPicker(viewRuns(), ".", false), "/", "lph", "enter").View(), "\x1b") {
@@ -259,35 +265,39 @@ func TestPickerHighlightsMatches(t *testing.T) {
 }
 
 func TestPickerWithoutSearchTextsSearchesItsRows(t *testing.T) {
-	p := picker{title: "Run which looprail?", help: "↑/↓ move · / search · n/N next · enter run · q quit", header: "FILE",
-		blocks: [][]string{{"a/checks.toml (project)"}, {"b/" + cyan + "checks" + reset + ".toml (home)"}, {"c/deploy.toml (home)"}}}
+	o := &ui.Out{Color: true}
+	p := picker{title: "Run which looprail?", help: "↑/↓ move · / search · n/N next · enter run · q quit", header: row{{"FILE", nil}}, out: o,
+		blocks: [][]row{{{{"a/checks.toml (project)", nil}}}, {{{"b/", nil}, {"checks", o.Command}, {".toml (home)", nil}}}, {{{"c/deploy.toml (home)", nil}}}}}
 	p = typeKeys(p, "/", "home", "enter")
 	if p.sel != 1 || p.position() != "[1/2]" {
 		t.Errorf("sel %d %s", p.sel, p.position())
 	}
 	p = typeKeys(p, "/", "s.toml", "enter")
 	if p.sel != 0 || p.find.note != "search hit BOTTOM, continuing at TOP" {
-		t.Errorf("a match across color codes: sel %d %q", p.sel, p.find.note)
+		t.Errorf("a match across spans: sel %d %q", p.sel, p.find.note)
 	}
-	if rp := newPicker(viewRuns(), ".", false); !strings.Contains(rp.help, "/ search · n/N next") || strings.Contains(rp.help, "filter") {
+	if rp := newPicker(viewRuns(), ".", false); !strings.Contains(rp.help, "/ search - n/N next") || strings.Contains(rp.help, "filter") {
 		t.Errorf("run picker help: %q", rp.help)
+	}
+	if rp := newPicker(viewRuns(), ".", true); !strings.Contains(rp.help, "/ search · n/N next") {
+		t.Errorf("run picker help in colour: %q", rp.help)
 	}
 }
 
 func TestRunsViewCounts(t *testing.T) {
 	m := newRunsView(".", viewRuns(), false, noStop)
-	if got := titleOf(m); got != "Runs (4) · sort: started ↓" {
+	if got := titleOf(m); got != "Runs (4) - sort: started ↓" {
 		t.Errorf("title %q", got)
 	}
-	if got := bottomOf(m.View()); got != runsHelp {
+	if got := bottomOf(m.View()); got != runsHelp(m.out) {
 		t.Errorf("help %q", got)
 	}
 	m = typeKeys(m, "f", "f")
-	if got := titleOf(m); got != "Runs (2 of 4) · state: passed · sort: started ↓" {
+	if got := titleOf(m); got != "Runs (2 of 4) - state: passed - sort: started ↓" {
 		t.Errorf("filtered title %q", got)
 	}
 	m = typeKeys(m, "/", "x-", "enter")
-	if got := bottomOf(m.View()); got != "[2/2]  "+runsHelp {
+	if got := bottomOf(m.View()); got != "[2/2]  "+runsHelp(m.out) {
 		t.Errorf("search position %q", got)
 	}
 }
@@ -309,7 +319,7 @@ func TestRunsViewFiltersByState(t *testing.T) {
 		if runFilters[m.filter].name != w.name || !slices.Equal(ids(m.runs), w.runs) {
 			t.Errorf("filter %s: %v, want %s %v", runFilters[m.filter].name, ids(m.runs), w.name, w.runs)
 		}
-		if w.name != "all" && !strings.Contains(titleOf(m), "· state: "+w.name+" ·") {
+		if w.name != "all" && !strings.Contains(titleOf(m), "- state: "+w.name+" -") {
 			t.Errorf("title %q", titleOf(m))
 		}
 	}
@@ -321,7 +331,7 @@ func TestRunsViewFiltersByState(t *testing.T) {
 func TestRunsViewShowsAFilterThatKeepsNoRun(t *testing.T) {
 	runs := viewRuns()[1:2]
 	m := typeKeys(newRunsView(".", runs, false, noStop), "f")
-	if len(m.runs) != 0 || !strings.Contains(m.View(), "Runs (0 of 1) · state: unfinished") || !strings.Contains(m.View(), "No run is unfinished.") {
+	if len(m.runs) != 0 || !strings.Contains(m.View(), "Runs (0 of 1) - state: unfinished") || !strings.Contains(m.View(), "No run is unfinished.") {
 		t.Errorf("view:\n%s", m.View())
 	}
 	m = typeKeys(m, "down", "enter", "/", "x", "f")
@@ -406,7 +416,7 @@ func TestRunsViewUpdateKeepsFilterSortAndSelection(t *testing.T) {
 	if m.runs[m.list.sel].Run != "x-1" || m.list.find.query != "alpha" || len(m.all) != 5 {
 		t.Errorf("selected %s, search %q, %d runs", m.runs[m.list.sel].Run, m.list.find.query, len(m.all))
 	}
-	if got := titleOf(m); got != "Runs (3 of 5) · state: passed · sort: looprail ↓  updated" {
+	if got := titleOf(m); got != "Runs (3 of 5) - state: passed - sort: looprail ↓  updated" {
 		t.Errorf("title %q", got)
 	}
 	m = typeKeys(m, "down")
@@ -444,7 +454,7 @@ func TestRunPageKeysAreNotListKeys(t *testing.T) {
 var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
 func TestStripANSI(t *testing.T) {
-	s := cyan + bold + "x-1" + reset + "  " + blue + "k" + reset + "=v"
+	s := "\x1b[36m\x1b[1mx-1\x1b[0m  \x1b[34mk\x1b[0m=v"
 	if got := stripANSI(s); got != ansi.ReplaceAllString(s, "") {
 		t.Errorf("%q", got)
 	}

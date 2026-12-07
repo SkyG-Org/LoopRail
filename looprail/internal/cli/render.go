@@ -2,7 +2,7 @@ package cli
 
 import (
 	"context"
-	"fmt"
+	"flag"
 	"io"
 	"net"
 	"net/http"
@@ -27,28 +27,61 @@ type renderHooks struct {
 	stdin io.Reader
 }
 
+func init() {
+	register(&node{
+		name: "render", group: "Looprails", position: 30, usage: "[looprail|folder]",
+		summary: "Draw a looprail, or a folder's looprails, as one HTML page", example: "looprail render --out checks.html .agents/looprails/checks.toml",
+		details: []string{
+			"Draws a looprail, and every looprail it runs, as one HTML page that needs no network, to read it without running it: a Line view of each looprail top to bottom, each step's details, and Setup.",
+			"A folder's page draws its .toml and .json looprails, not its subfolders', with an index and a chooser, and lists the files that do not load with their errors, which also go to stderr.",
+			"With no argument, renders the project's .agents/looprails folder in the current directory, and fails when there is none.",
+			"Writes looprail-<name>-*.html to the temp dir, prints its path and opens it with $BROWSER, or xdg-open or open. When none opens it, serves it on 127.0.0.1 until Ctrl-C.",
+			"A looprail that does not load prints validate's errors on stderr and exits 2, before anything is written.",
+			"At a terminal, without --raw or --out, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and drawn once updated.",
+		},
+		arguments: []argument{{name: "looprail", complete: completeLooprail, about: "A looprail file, or a folder of looprails. The project's .agents/looprails when left out."}},
+		values:    map[string]value{"out": {complete: completeFile}},
+		conflicts: [][]string{{"raw", "out"}},
+		exits: []exitCode{
+			{0, "The page was written, printed or served. For a folder, at least one looprail rendered."},
+			{1, "The page could not be written, printed or served."},
+			{2, "The invocation was wrong, the looprail did not load, or no looprail of the folder rendered."},
+		},
+		flags: func(fs *flag.FlagSet) { renderFlags(fs) },
+		run: func(c *call) int {
+			return renderCmd(c.ctx, c.args, c.stdout, c.stderr, renderHooks{stdin: c.stdin})
+		},
+	})
+}
+
+// renderFlags registers the flags of render on fs.
+func renderFlags(fs *flag.FlagSet) (out *string, raw *bool) {
+	out = fs.String("out", "", "`file` write the page here and open nothing")
+	raw = fs.Bool("raw", false, "print the page to stdout, and write and open nothing")
+	return out, raw
+}
+
 func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h renderHooks) int {
 	fs := newFlags("render", stderr)
-	out := fs.String("out", "", "`file` write the page here and open nothing")
-	raw := fs.Bool("raw", false, "print the page to stdout, and write and open nothing")
+	out, raw := renderFlags(fs)
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) > 1 {
-		fmt.Fprintln(stderr, "looprail: render takes one looprail file or folder: looprail render [--raw | --out file] [looprail|folder]")
-		return 2
+		drawOn(stderr).Error("render takes one looprail file or folder")
+		return usageError(stderr, "render")
 	}
 	if *raw && *out != "" {
-		fmt.Fprintln(stderr, "looprail: render takes --raw or --out, not both")
+		drawOn(stderr).Error("render takes --raw or --out, not both")
 		return 2
 	}
 	target := catalog.LooprailsDir(".")
 	if len(pos) == 1 {
 		target = pos[0]
 	} else if st, err := os.Stat(target); err != nil || !st.IsDir() {
-		fmt.Fprintf(stderr, "looprail: %s is not a folder here: name a looprail file or folder: looprail render [--raw | --out file] [looprail|folder]\n", target)
-		return 2
+		drawOn(stderr).Error(target + " is not a folder here: name a looprail file or folder")
+		return usageError(stderr, "render")
 	}
 	ask := newMigrateAsk(ctx, h.stdin, stdout, !*raw && *out == "", true)
 	page, name, code := buildPage(target, stderr, ask)
@@ -58,24 +91,24 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 	switch {
 	case *raw:
 		if _, err := stdout.Write(page); err != nil {
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			drawOn(stderr).Error(err.Error())
 			return 1
 		}
 		return 0
 	case *out != "":
 		if err := os.WriteFile(*out, page, 0o644); err != nil {
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			drawOn(stderr).Error(err.Error())
 			return 1
 		}
-		fmt.Fprintf(stdout, "wrote %s\n", *out)
+		drawOn(stdout).Line("wrote " + *out)
 		return 0
 	}
 	path, err := writeTempPage(name, page)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 1
 	}
-	fmt.Fprintf(stdout, "wrote %s\n", path)
+	drawOn(stdout).Line("wrote " + path)
 	open := h.open
 	if open == nil {
 		open = browser.Open
@@ -84,9 +117,9 @@ func renderCmd(ctx context.Context, args []string, stdout, stderr io.Writer, h r
 	if err == nil {
 		return 0
 	}
-	fmt.Fprintf(stderr, "looprail: could not open a browser: %v\n", err)
+	drawOn(stderr).Error("could not open a browser: " + err.Error())
 	if err := servePage(ctx, page, stdout, h.serving); err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 1
 	}
 	return 0
@@ -106,14 +139,13 @@ func buildPage(target string, stderr io.Writer, ask *migrateAsk) ([]byte, string
 			f, v = catalog.Load(target, ".")
 		}
 		if !v.Valid {
-			io.WriteString(stderr, v.Text())
-			io.WriteString(stderr, hint)
+			printInvalid(stderr, v, hint)
 			return nil, "", 2
 		}
 	}
 	page, err := render.HTML(f)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return nil, "", 1
 	}
 	return page, f.Name, 0
@@ -126,11 +158,11 @@ func buildPage(target string, stderr io.Writer, ask *migrateAsk) ([]byte, string
 func buildFolder(dir string, stderr io.Writer, ask *migrateAsk) ([]byte, string, int) {
 	files, err := catalog.Files(dir)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return nil, "", 2
 	}
 	if len(files) == 0 {
-		fmt.Fprintf(stderr, "looprail: %s holds no looprail files: render looks for its .toml and .json files\n", dir)
+		drawOn(stderr).Error(dir + " holds no looprail files: render looks for its .toml and .json files")
 		return nil, "", 2
 	}
 	entries := make([]render.Entry, len(files))
@@ -158,19 +190,19 @@ func buildFolder(dir string, stderr io.Writer, ask *migrateAsk) ([]byte, string,
 		entries[i].Path = path
 		if !checks[i].Valid {
 			entries[i].Errors = checks[i].ErrorText()
-			io.WriteString(stderr, checks[i].Text())
+			printInvalid(stderr, checks[i], "")
 			continue
 		}
 		loaded++
 	}
 	io.WriteString(stderr, hint)
 	if loaded == 0 {
-		fmt.Fprintf(stderr, "looprail: no looprail file in %s loads\n", dir)
+		drawOn(stderr).Error("no looprail file in " + dir + " loads")
 		return nil, "", 2
 	}
 	page, err := render.Folder(dir, ".", entries)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return nil, "", 1
 	}
 	name := "looprails"
@@ -218,7 +250,8 @@ func servePage(ctx context.Context, page []byte, stdout io.Writer, serving func(
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	url := "http://" + ln.Addr().String() + "/"
-	fmt.Fprintf(stdout, "serving %s until Ctrl-C\n", url)
+	o := drawOn(stdout)
+	o.Line("serving " + url + " until " + o.Command("Ctrl-C"))
 	if serving != nil {
 		serving(url)
 	}

@@ -1,0 +1,22 @@
+looprail statusline - Print the active runs for Claude Code's status line
+
+Reads the JSON Claude Code passes a status line on stdin and prints one line for
+the project's active runs.
+
+With one, the line shows its looprail, steps done, the step running with its
+model and elapsed time, and its tokens; with several, each one's steps done;
+with none, nothing.
+
+It reads only the run folders, and on any error prints nothing and exits 0.
+
+looprail install sets it as the status line when none is set.
+
+Usage
+  looprail statusline
+
+Example
+  looprail statusline
+
+Exit codes
+  0  Done, even on an error, which prints nothing.
+  2  The invocation was wrong.

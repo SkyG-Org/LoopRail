@@ -121,7 +121,7 @@ run = ["if [ -f %[1]s/tried ]; then touch %[1]s/passed; else touch %[1]s/tried; 
 	if code != 0 {
 		t.Fatalf("status exit %d: %s", code, errOut)
 	}
-	for _, want := range []string{"Waiting on you:", "question " + q.ID + ", step ci", "choices: retry, skip, stop", "error: run[0]", "looprail answer " + dir + " --id " + q.ID + " <retry | skip | stop>"} {
+	for _, want := range []string{"Waiting on you:", "question " + q.ID + ", step ci", "choices: retry, skip, stop", "error: run[0]", "looprail runs answer " + dir + " --id " + q.ID + " <retry | skip | stop>"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in status:\n%s", want, out)
 		}
@@ -285,13 +285,13 @@ run = ["exit 1"]
 }
 
 func TestHelpDescribesAnswer(t *testing.T) {
-	code, out, _ := cli("help", "answer")
-	for _, want := range []string{"looprail answer", "--id", "--text", "--project", "--value", "--file", "decline", "multi_choice or form"} {
+	code, out, _ := cli("help", "runs", "answer")
+	for _, want := range []string{"looprail runs answer", "--id", "--text", "--project", "--value", "--file", "decline", "multi_choice or form"} {
 		if code != 0 || !strings.Contains(out, want) {
-			t.Errorf("help answer: exit %d, no %q in:\n%s", code, want, out)
+			t.Errorf("help runs answer: exit %d, no %q in:\n%s", code, want, out)
 		}
 	}
-	code, out, _ = cli("help", "--json", "answer")
+	code, out, _ = cli("help", "--json", "runs", "answer")
 	var got struct {
 		Commands []struct {
 			Name      string `json:"name"`
@@ -305,10 +305,10 @@ func TestHelpDescribesAnswer(t *testing.T) {
 		} `json:"commands"`
 	}
 	if err := json.Unmarshal([]byte(out), &got); code != 0 || err != nil || len(got.Commands) != 1 {
-		t.Fatalf("help --json answer: exit %d, %v\n%s", code, err, out)
+		t.Fatalf("help --json runs answer: exit %d, %v\n%s", code, err, out)
 	}
 	c := got.Commands[0]
-	if c.Name != "answer" || len(c.Arguments) != 3 || c.Arguments[0].Name != "run" || !c.Arguments[0].Required {
+	if c.Name != "runs answer" || len(c.Arguments) != 3 || c.Arguments[0].Name != "run" || !c.Arguments[0].Required {
 		t.Errorf("arguments: %+v", c)
 	}
 	var codes []int

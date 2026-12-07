@@ -105,7 +105,7 @@ func TestRunNotifiesTheDesktop(t *testing.T) {
 		if q.Started != notify.StartedDetached || q.RunID != id || q.Step != "ask" || q.Action != "" {
 			t.Errorf("got %+v", q)
 		}
-		for _, want := range []string{"step ask", "started with --detach, run " + id, dir, "looprail status " + id} {
+		for _, want := range []string{"step ask", "started with --detach, run " + id, dir, "looprail runs status " + id} {
 			if !strings.Contains(q.Body, want) {
 				t.Errorf("body %q lacks %q", q.Body, want)
 			}
@@ -266,7 +266,7 @@ func TestNotifyCommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &st); code != 0 || err != nil || st.Switch != string(notify.SwitchTestBinary) || !st.Detail {
 		t.Errorf("status --json: exit %d, %v, %+v", code, err, st)
 	}
-	if code, out, _ := runCLI(t, "notify", "status"); code != 0 || !strings.Contains(out, "Switch: test_binary\n") || !strings.Contains(out, "Detail: on\n") {
+	if code, out, _ := runCLI(t, "notify", "status"); code != 0 || !strings.Contains(out, "\n  Switch   test_binary\n") || !strings.Contains(out, "\n  Detail   on\n") {
 		t.Errorf("status: exit %d\n%s", code, out)
 	}
 }
@@ -310,7 +310,7 @@ func TestNotifyCommandSetShowAndTest(t *testing.T) {
 		t.Errorf("command show --json: exit %d, %v, %+v", code, err, shown)
 	}
 	t.Setenv(notify.EnvNotifyCommand, "true")
-	if code, out, _ := runCLI(t, "notify", "status"); code != 0 || !strings.Contains(out, "Command: true (from LOOPRAIL_NOTIFY_COMMAND)\n") {
+	if code, out, _ := runCLI(t, "notify", "status"); code != 0 || !strings.Contains(out, "\n  Command  true (from LOOPRAIL_NOTIFY_COMMAND)\n") {
 		t.Errorf("status: exit %d\n%s", code, out)
 	}
 	t.Setenv(notify.EnvNotifyCommand, "")
@@ -346,6 +346,39 @@ func TestNotifyCommandSetShowAndTest(t *testing.T) {
 	for _, args := range [][]string{{"notify", "status"}, {"notify", "off"}, {"telemetry", "status"}, {"config", "list"}} {
 		if code, _, errOut := runCLI(t, args...); code != 2 || !strings.Contains(errOut, problem) || !strings.Contains(errOut, "chmod 600") {
 			t.Errorf("%v with a %04o file: exit %d, stderr %q", args, open, code, errOut)
+		}
+	}
+}
+
+// notify's --json output is notify status's.
+func init() {
+	outputCases["notify status"] = outputCases["notify"]
+	delete(outputCases, "notify")
+}
+
+// TestNotifyAndTelemetryActionsAreCommands checks each action has help of
+// its own and is a command of help --json, and that the old notify
+// spellings are hidden, name what replaces them and say until when they
+// work.
+func TestNotifyAndTelemetryActionsAreCommands(t *testing.T) {
+	actions := []string{"notify on", "notify off", "notify status", "notify test", "telemetry off", "telemetry on", "telemetry status", "telemetry show"}
+	for _, path := range actions {
+		code, out, errOut := runCLI(t, append([]string{"help"}, strings.Fields(path)...)...)
+		if n := commandNode(path); code != 0 || n == nil || !strings.HasPrefix(out, "looprail "+path+" - "+n.summary+"\n") && !strings.HasPrefix(out, "looprail "+path+"\n"+n.summary+"\n") {
+			t.Errorf("help %s: exit %d\n%s%s", path, code, out, errOut)
+		}
+	}
+	if names := commandNames(); !slices.Equal(slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !slices.Contains(actions, n) }), []string{"telemetry off", "telemetry on", "telemetry status", "telemetry show", "notify on", "notify off", "notify status", "notify test"}) {
+		t.Errorf("help --json lists %v", names)
+	}
+	code, out, _ := runCLI(t, "help", "notify")
+	if code != 0 || strings.Contains(out, "detail on") || !strings.Contains(out, "Usage\n  looprail notify on [events] | off | status | test\n") || strings.Contains(out, "notify detail") || strings.Contains(out, "command set <") || strings.Contains(out, "command clear") || strings.Contains(out, "command show") {
+		t.Errorf("help notify: exit %d\n%s", code, out)
+	}
+	for path, by := range map[string]string{"notify detail": "config set", "notify command set": "config set", "notify command clear": "config unset", "notify command show": "config get"} {
+		n := commandNode(path)
+		if n == nil || !n.hidden || n.replacedBy != by || !strings.Contains(strings.Join(n.details, " "), notifyMovesUntil) {
+			t.Errorf("%s: %+v", path, n)
 		}
 	}
 }

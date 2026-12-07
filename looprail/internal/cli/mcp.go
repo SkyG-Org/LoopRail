@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/mcpserver"
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/rundir"
 	"github.com/SkyG-Org/Looprail/looprail/internal/run/supervisor"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
@@ -17,10 +19,54 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/update"
 )
 
+func init() {
+	register(&node{
+		name: "mcp", group: "Setup", position: 20,
+		summary: "Serve the MCP tools on stdin and stdout", example: "looprail mcp --kind-limit agent=4",
+		details: []string{
+			"Each run is a child looprail run --std.",
+			"When a newer looprail release is out, or the install is outdated, the update field of the first start_looprail or get_looprail_status answer after the session's install check finishes says so.",
+			"No answer waits for the check.",
+		},
+		values:     map[string]value{"project": {complete: completeFolder}, "dir": {complete: completeFolder}, "kind-limit": {complete: completeNone}, "max-concurrent-runs": {complete: completeNone}},
+		deprecated: []string{"dir", "max-concurrent-runs"},
+		exits: []exitCode{
+			{0, "Stdin ended."},
+			{1, "The session failed."},
+			{2, "The invocation was wrong."},
+		},
+		flags: func(fs *flag.FlagSet) { mcpFlags(fs) },
+		run:   func(c *call) int { return mcpCmd(c.ctx, c.env, c.args, c.stdin, c.stdout, c.stderr) },
+	})
+}
+
+// mcpOptions are the flags of mcp.
+type mcpOptions struct {
+	dir     string
+	global  bool
+	kinds   map[string]int
+	maxRuns int
+}
+
+// mcpFlags registers the flags of mcp on fs.
+func mcpFlags(fs *flag.FlagSet) *mcpOptions {
+	o := &mcpOptions{kinds: map[string]int{}}
+	fs.StringVar(&o.dir, "project", ".", "`path` the project, where runs work")
+	fs.StringVar(&o.dir, "dir", ".", "`path` deprecated: the old name of --project")
+	fs.BoolVar(&o.global, "global", false, "use your home as the scope instead of the project")
+	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
+		kind, n, err := spec.ParseKindLimit(s)
+		o.kinds[kind] = n
+		return err
+	})
+	fs.IntVar(&o.maxRuns, "max-concurrent-runs", 0, "`N` ignored: runs are no longer capped by count, see --kind-limit")
+	return o
+}
+
 func mcpCmd(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	self, err := os.Executable()
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		ui.New(stderr, env.get).Error(err.Error())
 		return 2
 	}
 	return serveMCP(ctx, env, args, stdin, stdout, stderr, []string{self})
@@ -30,12 +76,11 @@ type nopWriteCloser struct{ io.Writer }
 
 func (nopWriteCloser) Close() error { return nil }
 
-// toolServerArg is the one argument of the hidden tool server command cmd,
-// named what in its usage. It writes the usage to stderr, and says false,
-// for anything else.
-func toolServerArg(cmd, what string, args []string, stderr io.Writer) (string, bool) {
+// toolServerArg is the one argument of the hidden tool server command cmd.
+// It writes cmd's usage to stderr, and says false, for anything else.
+func toolServerArg(cmd string, args []string, stderr io.Writer) (string, bool) {
 	if len(args) != 1 || args[0] == "" || args[0][0] == '-' {
-		fmt.Fprintf(stderr, "looprail: usage: looprail %s <%s>\n", cmd, what)
+		usageOn(ui.New(stderr, os.Getenv), cmd)
 		return "", false
 	}
 	return args[0], true
@@ -51,7 +96,7 @@ func serveTools(ctx context.Context, cmd, name string, register func(*mcp.Server
 	register(server)
 	err := server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 	if err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) {
-		fmt.Fprintf(stderr, "looprail: %s: %v\n", cmd, err)
+		ui.New(stderr, os.Getenv).Error(fmt.Sprintf("%s: %v", cmd, err))
 		return 1
 	}
 	return 0
@@ -62,35 +107,29 @@ func serveTools(ctx context.Context, cmd, name string, register func(*mcp.Server
 // self is the command that starts looprail, for the runs' children. env is
 // the environment and working directory the server and its runs read.
 func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, stdout, stderr io.Writer, self []string) int {
+	errs := ui.New(stderr, env.get)
 	fs := newFlags("mcp", stderr)
-	dir := fs.String("dir", ".", "`path` the project, where runs work")
-	global := fs.Bool("global", false, "use your home as the scope instead of the project")
-	kinds := map[string]int{}
-	fs.Func("kind-limit", "`kind=N` cap the steps of a kind (agent, shell, mcp or api) running at once across every run in your home; merges kind by kind over [global_limits] in ~/.looprail/config.toml (repeatable)", func(s string) error {
-		kind, n, err := spec.ParseKindLimit(s)
-		kinds[kind] = n
-		return err
-	})
-	maxRuns := fs.Int("max-concurrent-runs", 0, "`N` ignored: runs are no longer capped by count, see --kind-limit")
+	o := mcpFlags(fs)
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) > 0 {
-		fmt.Fprintln(stderr, "looprail: mcp takes no arguments: looprail mcp [--dir path] [--global] [--kind-limit kind=N]...")
-		return 2
+		errs.Error("mcp takes no arguments")
+		return usageOn(errs, "mcp")
 	}
-	if *maxRuns != 0 {
-		fmt.Fprintln(stderr, "looprail: mcp: --max-concurrent-runs is ignored: runs are no longer capped by count, and --kind-limit caps their steps per kind")
+	warnOldDir(errs, fs)
+	if o.maxRuns != 0 {
+		errs.Warning("mcp: --max-concurrent-runs is ignored: runs are no longer capped by count, and --kind-limit caps their steps per kind")
 	}
-	project, err := env.abs(*dir)
+	project, err := env.abs(o.dir)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	home, err := env.home()
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		errs.Error(err.Error())
 		return 2
 	}
 	cfg, ok := loadSettings(home, stderr)
@@ -98,18 +137,18 @@ func serveMCP(ctx context.Context, env environ, args []string, stdin io.Reader, 
 		return 2
 	}
 	scope := project
-	if *global {
+	if o.global {
 		scope = home
 	}
 	update.Start()
-	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
+	sup := supervisor.New(supervisor.Config{Scope: scope, Cwd: project, Command: self, KindLimits: withKindLimits(cfg.KindLimits(), o.kinds), SlotsDir: rundir.SlotsDir(home), Runs: env.runsDir(), Env: env.vars, Log: stderr})
 	notice := startMCPNotice(env, project)
-	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: *global, Supervisor: sup, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
+	server := mcpserver.New(mcpserver.Options{Version: version, Dir: project, Home: home, Global: o.global, Supervisor: sup, CLI: cliSchema, Log: stderr, UpdateNotice: notice.text})
 	err = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 	telemetry.Flush()
 	sup.Shutdown()
 	if err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) {
-		fmt.Fprintf(stderr, "looprail: mcp: %v\n", err)
+		errs.Error("mcp: " + err.Error())
 		return 1
 	}
 	return 0

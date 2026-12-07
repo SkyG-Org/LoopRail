@@ -16,14 +16,22 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 )
 
 func doctor(t *testing.T, path string) (int, string, string) {
 	t.Helper()
+	t.Setenv("COLUMNS", "1000")
 	var out, errOut bytes.Buffer
 	code := Run(context.Background(), []string{"doctor", path}, nil, &out, &errOut)
 	return code, out.String(), errOut.String()
+}
+
+// hasCheck says whether doctor's plain output has a check line with the
+// plain marker mark, the name and a detail that starts with detail.
+func hasCheck(out, mark, name, detail string) bool {
+	return regexp.MustCompile(`(?m)^ +` + regexp.QuoteMeta(mark) + ` +` + regexp.QuoteMeta(name) + `  +` + regexp.QuoteMeta(detail)).MatchString(out)
 }
 
 // agentStep is an agent step, named name, that runs the named agent of the
@@ -66,10 +74,14 @@ description = "Runs run."
 looprail = %q
 `, child)+namedAgent("code", good, "big")+namedAgent("review", good, "big")), 0o644)
 	code, out, errOut := doctor(t, wf)
-	for _, want := range []string{"ok    step code: agent code llm[0]: harness ", "ok    step review: agent review llm[0]: harness ", "ok    step run/fix: agent fix llm[0]: harness ", ", model big"} {
-		if code != 0 || !strings.Contains(out, want) {
-			t.Fatalf("exit %d, no %q\n%s\n%s", code, want, out, errOut)
+	for _, step := range []string{"code", "review", "run/fix"} {
+		agent := step[strings.LastIndex(step, "/")+1:]
+		if code != 0 || !hasCheck(out, "ok", "step "+step, "agent "+agent+" llm[0]: harness ") {
+			t.Fatalf("exit %d, no check of step %s\n%s\n%s", code, step, out, errOut)
 		}
+	}
+	if !strings.Contains(out, ", model big") {
+		t.Errorf("no model:\n%s", out)
 	}
 }
 
@@ -97,21 +109,33 @@ provider = "typesafe"
 model = "jev-latest"
 `+namedAgent("code", agentVector(t, "-models", "small,big"), "huge")+namedAgent("ok", agentVector(t), "")+namedAgent("missing", `["looprail-no-such-harness"]`, "")), 0o644)
 	code, out, _ := doctor(t, wf)
+	for _, want := range [][3]string{
+		{"FAIL", "step code", "agent code: no llm row starts\n"},
+		{"FAIL", "agent code", "no llm row starts (lifetime step, steps code)\n"},
+		{"FAIL", "llm[0] cli.test huge", ""},
+		{"ok", "step ok", "agent ok llm[0]: harness "},
+		{"FAIL", "llm[0] looprail-no-such-harness", "not installed\n"},
+		{"FAIL", "step file", "no llm row has its key: TYPESAFE_API_KEY not set\n"},
+	} {
+		if !hasCheck(out, want[0], want[1], want[2]) {
+			t.Errorf("doctor output has no check %q:\n%s", want, out)
+		}
+	}
 	for _, want := range []string{
-		"FAIL  step code: agent code: no llm row starts\n",
-		"FAIL  agent code: no llm row starts (lifetime step, steps code)\n",
-		"FAIL  agent code llm[0] cli.test huge: ",
 		"model huge is not offered; the harness offers small, big\n",
-		"ok    step ok: agent ok llm[0]: harness ",
 		"(its default model)",
-		"FAIL  agent missing llm[0] looprail-no-such-harness: not installed\n",
-		"FAIL  step file: no llm row has its key: TYPESAFE_API_KEY not set\n",
+		"\n\nAgents\n",
+		"\n\nSteps\n",
+		"\n\nSetup\n",
 		"\n3 failed, ",
-		"Raw errors and harness logs: looprail doctor --verbose " + wf + "\n",
+		"-> looprail doctor --verbose " + wf + "  shows the raw errors",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor output has no %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "\x1b") {
+		t.Errorf("piped output has an escape:\n%q", out)
 	}
 	if code != 1 {
 		t.Errorf("exit %d", code)
@@ -151,14 +175,14 @@ model = "jev-latest"
 provider = "google"
 model = "gemini-decision-1"
 `), 0o644)
+	t.Setenv("COLUMNS", "1000")
 	for _, tt := range []struct {
-		pin  string
-		code int
-		want string
+		pin, mark, want string
+		code            int
 	}{
-		{"", 0, "ok    step file: "},
-		{"llm=1", 0, "ok    step file: "},
-		{"llm=0", 1, "FAIL  step file: no llm row has its key: TYPESAFE_API_KEY not set"},
+		{"", "ok", "decision-model ", 0},
+		{"llm=1", "ok", "decision-model ", 0},
+		{"llm=0", "FAIL", "no llm row has its key: TYPESAFE_API_KEY not set", 1},
 	} {
 		args := []string{"doctor", wf}
 		if tt.pin != "" {
@@ -166,7 +190,7 @@ model = "gemini-decision-1"
 		}
 		var out, errOut bytes.Buffer
 		code := Run(context.Background(), args, nil, &out, &errOut)
-		if code != tt.code || !strings.Contains(out.String(), tt.want) {
+		if code != tt.code || !hasCheck(out.String(), tt.mark, "step file", tt.want) {
 			t.Errorf("%q: exit %d, no %q\n%s%s", tt.pin, code, tt.want, out.String(), errOut.String())
 		}
 	}
@@ -326,7 +350,7 @@ brief = "brief.md"
 accept = "ok"
 `+namedAgent("code", `["claude-agent-acp"]`, "looprail-no-such-model")+namedAgent("review", `["claude-agent-acp"]`, "sonnet")), 0o644)
 	code, out, errOut := doctor(t, wf)
-	if code != 1 || !strings.Contains(out, "FAIL  agent code llm[0] claude-agent-acp looprail-no-such-model: claude-agent-acp: ") || !strings.Contains(out, "ok    step review: agent review llm[0]: harness claude-agent-acp, model sonnet") {
+	if code != 1 || !hasCheck(out, "FAIL", "llm[0] claude-agent-acp looprail-no-such-model", "claude-agent-acp: ") || !hasCheck(out, "ok", "step review", "agent review llm[0]: harness claude-agent-acp, model sonnet") {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
 	t.Logf("%s", out)
@@ -361,13 +385,15 @@ func TestExplainError(t *testing.T) {
 	}
 }
 
-// TestDoctorPiped checks piped output: ASCII, a short error with its fix and
-// none of the harness's log, which --verbose shows under its probe with the
-// raw error. --verbose leaves --json's stdout as it is.
+// TestDoctorPiped checks piped output: the terminal's layout in ASCII, a
+// short error with its fix as a hint and none of the harness's log, which
+// --verbose shows under its probe with the raw error. --verbose leaves
+// --json's stdout as it is.
 func TestDoctorPiped(t *testing.T) {
 	// An empty PATH keeps the harnesses installed here out of the report:
 	// their live model lists can change between the runs it compares.
 	t.Setenv("PATH", t.TempDir())
+	t.Setenv("COLUMNS", "1000")
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "brief.md"), "x")
 	wf := filepath.Join(dir, "wf.toml")
@@ -383,7 +409,7 @@ name = "d"
 	}
 
 	code, out, errOut := run()
-	if code != 1 || !strings.Contains(out, "FAIL  agent code llm[0] cli.test: not signed in; fix: sign in to cli.test\n") {
+	if code != 1 || !hasCheck(out, "FAIL", "llm[0] cli.test", "not signed in\n") || !regexp.MustCompile(`\n-> sign in to cli.test +for agent code llm\[0\] cli.test\n`).MatchString(out) {
 		t.Errorf("exit %d\n%s", code, out)
 	}
 	for _, not := range []string{`{"code"`, "fake agent: started", "\x1b"} {
@@ -398,7 +424,7 @@ name = "d"
 	}
 
 	code, out, _ = run("--verbose")
-	if code != 1 || !strings.Contains(out, "\n      log   fake agent: started\n") || !strings.Contains(out, "\n      raw   ") || !strings.Contains(out, `{"code":-32000`) || strings.Contains(out, "Raw errors and harness logs") {
+	if code != 1 || !strings.Contains(out, "\n        log   fake agent: started\n") || !strings.Contains(out, "\n        raw   ") || !strings.Contains(out, `{"code":-32000`) || strings.Contains(out, "shows the raw errors") {
 		t.Errorf("--verbose: exit %d\n%s", code, out)
 	}
 
@@ -422,115 +448,97 @@ func doctorTestLines(release chan struct{}) ([]*doctorLine, *doctorProbe) {
 	}
 	h := harnessLines([]*harnessCheck{{report: harnessReport{Command: []string{"x-acp"}, Found: true, OK: true, Name: "x", Version: "1", Models: models, DefaultModel: "m0"}}}, "looprail doctor --verbose", false)
 	return append([]*doctorLine{
-		{name: "agent a", probes: []*doctorProbe{p}, waiting: "waiting for its rows", sums: true, resolve: failed},
-		{indent: 2, name: "llm[0] x", flat: "agent a llm[0] x", probes: []*doctorProbe{p}, resolve: failed},
+		{section: sectionAgents, name: "agent a", probes: []*doctorProbe{p}, waiting: "waiting for its rows", sums: true, resolve: failed},
+		{section: sectionAgents, indent: 2, name: "llm[0] x", flat: "agent a llm[0] x", probes: []*doctorProbe{p}, resolve: failed},
 	}, h...), p
 }
 
 var ansiCode = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
-// TestDoctorLiveView feeds the live view a fake screen 40 columns wide: each
-// frame moves up over the last and redraws each line cut to the width, and
-// finish redraws the whole checklist uncut, its summary counting the broken
-// row once and the harness's line naming its first 8 models.
+// TestDoctorLiveView feeds the live view a fake terminal 40 columns wide:
+// each frame redraws the last with each line on one row, cut to the width,
+// and finish draws the whole checklist in its place, wrapped, its summary
+// counting the broken row once, the live frame having named the harness's
+// first 8 models.
 func TestDoctorLiveView(t *testing.T) {
-	t.Setenv("NO_COLOR", "")
 	release := make(chan struct{})
 	lines, _ := doctorTestLines(release)
 	var out bytes.Buffer
-	v := &doctorView{w: &out, again: "looprail doctor --verbose", subject: "wf.toml", lines: lines}
-	if v.fitScreen(40, 24); !v.live || v.width != 40 {
-		t.Fatalf("not live on 40x24")
-	}
+	o := &ui.Out{W: &out, Terminal: true, Color: true, Live: true, Width: 40, Rows: 24}
+	v := newDoctorView(o, false, "looprail doctor --verbose", "wf.toml", lines)
 	v.run = startProbes(context.Background(), lines[0].probes)
-	rows := 2 + len(lines)
-	frame := func(up string) string {
+	v.region = o.Region()
+	var rows int
+	draw := func(up string) string {
 		t.Helper()
 		out.Reset()
-		v.frame()
-		got, ok := strings.CutPrefix(out.String(), up)
-		if !ok || strings.HasPrefix(got, "\x1b[") && !strings.HasPrefix(got, "\x1b[2K") || v.drawn != rows {
-			t.Fatalf("frame does not start with %q, or drew %d rows, not %d: %q", up, v.drawn, rows, out.String())
+		frame := v.frame()
+		v.region.Draw(frame)
+		if !strings.HasPrefix(out.String(), up) {
+			t.Fatalf("frame does not start with %q: %q", up, out.String())
 		}
+		got := ansiCode.ReplaceAllString(out.String(), "")
 		drawn := strings.Split(strings.TrimSuffix(got, "\n"), "\n")
-		if len(drawn) != rows {
-			t.Fatalf("frame has %d rows, want %d: %q", len(drawn), rows, got)
+		if len(drawn) != len(frame) {
+			t.Fatalf("drew %d rows of a frame of %d: %q", len(drawn), len(frame), got)
 		}
 		for _, row := range drawn {
-			if !strings.HasPrefix(row, "\x1b[2K") {
-				t.Errorf("row does not clear the line: %q", row)
-			}
-			if n := utf8.RuneCountInString(ansiCode.ReplaceAllString(row, "")); n > 39 {
+			if n := utf8.RuneCountInString(row); n > 40 {
 				t.Errorf("row is %d wide on a screen of 40: %q", n, row)
 			}
 		}
-		return ansiCode.ReplaceAllString(got, "")
+		rows = len(frame)
+		return got
 	}
 
-	got := frame("")
-	for _, want := range []string{"waiting for its rows…", "starting…", "✓ x-acp"} {
+	got := draw("\x1b[?25l")
+	for _, want := range []string{"looprail doctor", "0/1 probes", "\nAgents\n", "waiting for its rows…", "starting…", "\nHarnesses\n", "✓ x-acp"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("first frame has no %q:\n%s", want, got)
 		}
 	}
-	frame(fmt.Sprintf("\x1b[%dF", rows))
+	draw(fmt.Sprintf("\x1b[%dF", rows))
 	close(release)
 	<-v.run.all
-	if got := frame(fmt.Sprintf("\x1b[%dF", rows)); !strings.Contains(got, "✗ llm[0] x") || strings.Contains(got, "the biggest") {
+	if got := draw(fmt.Sprintf("\x1b[%dF", rows)); !strings.Contains(got, "✗   llm[0] x") || strings.Contains(got, "biggest") {
 		t.Errorf("a resolved line is not cut to the width:\n%s", got)
 	}
 
 	out.Reset()
 	v.finish(nil)
-	got, ok := strings.CutPrefix(out.String(), fmt.Sprintf("\x1b[%dF\x1b[J", rows))
-	got = ansiCode.ReplaceAllString(got, "")
-	for _, want := range []string{"✗ agent a", "the biggest → looprail doctor --verbose", "models m0, m1, m2, m3, m4, m5, m6, m7 and 2 more, default m0", "✗ 1 failed · 1 ok", "Raw errors and harness logs: looprail doctor --verbose\n"} {
-		if !ok || !strings.Contains(got, want) {
-			t.Errorf("finish has no %q after moving up %d rows:\n%q", want, rows, out.String())
+	if !strings.HasPrefix(out.String(), fmt.Sprintf("\x1b[%dF\x1b[J", rows)) || !strings.HasSuffix(out.String(), "\x1b[?25h") {
+		t.Errorf("finish does not replace the frame and show the cursor: %q", out.String())
+	}
+	got = ansiCode.ReplaceAllString(out.String(), "")
+	for _, want := range []string{"✗ agent a", "biggest", "m9,", "\n1 failed, 1 ok", "\n→ looprail doctor --verbose\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("finish has no %q:\n%s", want, got)
 		}
+	}
+	if strings.Contains(got, "2 more") {
+		t.Errorf("finish cuts the models:\n%s", got)
 	}
 }
 
-// TestDoctorViewFallback checks the view stays plain on a screen too short
-// for the frame, too narrow or under NO_COLOR, and that the plain view
-// lists every model of a harness.
-func TestDoctorViewFallback(t *testing.T) {
-	t.Setenv("NO_COLOR", "")
+// TestDoctorViewPlain checks that a view that is not live prints the
+// checklist once, in the live layout with the plain symbols and no escape,
+// naming every model of a harness.
+func TestDoctorViewPlain(t *testing.T) {
 	release := make(chan struct{})
 	close(release)
 	lines, p := doctorTestLines(release)
-	for _, tt := range []struct {
-		name       string
-		noColor    string
-		cols, rows int
-		live       bool
-	}{
-		{"fits", "", 80, len(lines) + 4, true},
-		{"too short", "", 80, len(lines) + 3, false},
-		{"too narrow", "", 20, 100, false},
-		{"no terminal", "", 0, 0, false},
-		{"NO_COLOR", "1", 80, 100, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("NO_COLOR", tt.noColor)
-			v := &doctorView{lines: lines}
-			if v.fitScreen(tt.cols, tt.rows); v.live != tt.live {
-				t.Errorf("live %v, want %v", v.live, tt.live)
-			}
-		})
-	}
-
 	var out bytes.Buffer
-	v := &doctorView{w: &out, again: "looprail doctor --verbose", subject: "wf.toml", lines: lines}
-	run := startProbes(context.Background(), []*doctorProbe{p})
-	v.follow(run)
-	v.finish(nil)
-	for _, want := range []string{"FAIL  agent a llm[0] x: model huge", "ok    x-acp: x 1, models m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, default m0\n", "\n1 failed, 1 ok; "} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("plain view has no %q:\n%s", want, out.String())
-		}
+	v := newDoctorView(&ui.Out{W: &out, Width: 1000}, false, "looprail doctor --verbose", "wf.toml", lines)
+	v.follow(startProbes(context.Background(), []*doctorProbe{p}))
+	if out.Len() != 0 {
+		t.Errorf("a plain view drew before the probes ended: %q", out.String())
 	}
-	if strings.Contains(out.String(), "more") {
-		t.Errorf("plain view cuts the models:\n%s", out.String())
+	v.finish(nil)
+	got := out.String()
+	if !hasCheck(got, "FAIL", "llm[0] x", "model huge") || !hasCheck(got, "ok", "x-acp", "x 1, models m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, default m0\n") || !strings.Contains(got, "\n1 failed, 1 ok - the probes took ") {
+		t.Errorf("plain view:\n%s", got)
+	}
+	if strings.Contains(got, "more") || strings.Contains(got, "\x1b") {
+		t.Errorf("plain view cuts the models or has an escape:\n%q", got)
 	}
 }

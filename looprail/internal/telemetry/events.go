@@ -89,7 +89,7 @@ func ErrorClasses() []ErrorClassInfo {
 		{Class: ClassInvalidFile, When: "run or validate found a looprail file not valid, with each spec rule it breaks in rule."},
 		{Class: ClassStepFailed, When: "A step failed the run, with its kind in kind."},
 		{Class: ClassMCPToolError, When: "An MCP tool call failed, once per tool and session, with the tool in where."},
-		{Class: ClassRunDirUnreadable, When: "status could not find or read a run folder."},
+		{Class: ClassRunDirUnreadable, When: "runs status could not find or read a run folder."},
 		{Class: ClassPanic, When: "A command panicked."},
 		{Class: ClassOther, When: "Any other error, such as run's front end failing to start."},
 	}
@@ -101,10 +101,11 @@ type enum interface{ valid() bool }
 
 // CommandEvent is sent when a command exits.
 type CommandEvent struct {
-	Command string `json:"command" desc:"The command, such as run, validate or spec."`
+	Command string `json:"command" desc:"The first word of the command's current name, such as run, validate or spec, even when an old name called it."`
 	Exit    int    `json:"exit" desc:"Its exit code."`
 	Ms      int64  `json:"ms" desc:"How long it ran, in milliseconds."`
 	Page    string `json:"page,omitempty" desc:"The spec page it printed, only for spec."`
+	Alias   string `json:"alias,omitempty" desc:"The old name it was called by, such as ask for runs ask, from the alias table, only when it was called by one."`
 }
 
 // RunEndEvent is sent when a top-level run ends.

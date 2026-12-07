@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers your own looprail settings: the one file that keeps them, `~/.looprail/config.toml`, which source wins for each setting, who may read and write the file, the `looprail config` command that reads and changes it, shell completion, and the move of the older settings files into it. A looprail file's own `[limits]` are no part of it; they are in [Run control](run-control.md).
+This page covers your own looprail settings: the one file that keeps them, `~/.looprail/config.toml`, which source wins for each setting, who may read and write the file, the `looprail config` command that reads and changes it, and the move of the older settings files into it. It also covers shell completion, how every command behaves, and the old names of renamed commands. A looprail file's own `[limits]` are no part of it; they are in [Run control](run-control.md).
 
 ## The file
 
@@ -81,31 +81,67 @@ looprail: ~/.looprail/config.toml has mode 0644, so other users can read it; fix
 - A file that does not parse is the same kind of error, with its line and column. Telemetry and notifications are then off, never on by default.
 - The commands that load settings stop on it: `run`, `runs resume`, `mcp`, which fails at its start, `config`, `notify` and `telemetry`. `validate`, `spec`, `list` and `render` load no settings and are not affected. `looprail doctor` shows it on its `config` line.
 - A write takes a lock on `~/.looprail/config.lock`, writes a temp file at mode `0600` in the folder of the file a link leads to, syncs it and renames it over that file, so the link stays. Two writes at once both land. A write never replaces a file that fails the check, and never makes the file in a folder that fails it.
-- A managed file refuses every write, from `config set`, `unset` and `edit`, `telemetry on` or `off`, and `notify on`, `off`, `detail` or `command`, with exit 2 and a line that says to change it where it is managed.
+- A managed file refuses every write, from `config set`, `unset` and `edit`, `telemetry on` or `off`, and `notify on` or `off`, with exit 2 and a line that says to change it where it is managed.
 
 ## looprail config
 
 | Command | Does |
 | ------- | ---- |
-| `looprail config`, `config list [--json]` | Prints every setting by table, with its value and its source: `file`, `default`, `env NAME`, `flag`, `legacy <path>` for an older file not yet moved, or `forced <switch>`. When something outranks the file, the file's own value shows below. On a pipe, it prints one plain line per setting. |
-| `looprail config get <key> [--verbose] [--json]` | Prints the value alone, for scripts. `--verbose` adds its source, the file's value, its default and the order of its sources. |
-| `looprail config set <key> <value>` | Checks the value as its flag does, changes only that key's line so comments and order stay, and prints the old and the new value. It says when an environment variable set in your shell outranks the file. |
+| `looprail config`, `config list [--json]` | Prints every setting by section, with its value and its source: `file`, `default`, `env NAME`, `flag`, `legacy <path>`, or `forced <switch>`, plus the file's own value when something outranks it, as `(source; the file has <value>)`. A pipe gets the same layout, colored only at a terminal. |
+| `looprail config get <key> [--verbose] [--json]` | Prints the value alone, for scripts. `--verbose` adds its source, the file's value, its default, the order of its sources and what the setting does. |
+| `looprail config set <key> <value>` | Checks the value as its flag does, and refuses an empty `notify.events` or `notify.command`: unset it for the default events or to take the command away. Changes only that key's line so comments and order stay, and prints the old and new value. Says when an environment variable outranks the file. |
 | `looprail config unset <key>` | Removes the key, and prints the default now in force. |
 | `looprail config path [--resolved]` | Prints the file, with the file a link leads to, and whether it is managed and read-only. |
 | `looprail config edit [key]` | At a terminal, opens the settings at `key`: ↑/↓ move, Enter changes a value in place with its description and default shown, `u` unsets it, `/` filters, `e` opens the file in `$EDITOR`, `q` quits. On a managed file it only reads. |
 
 - `--json` on `list` and `get` prints the file, whether it exists and is managed, and each setting with its `value`, `source`, the file's own value under `file`, and its `default`.
 - An unknown key, a wrong value, or a setting only the environment sets, such as `LOOPRAIL_MODELS`, exits 2 and names what to use.
-- `looprail telemetry on` or `off` and `looprail notify on`, `off`, `detail` and `command` write the same file as `config set` does, and their `status` names it.
+- `looprail telemetry on` or `off` and `looprail notify on` or `off` write the same file as `config set` does, and their `status` names it.
 - [The command's page](../reference/cli/config.md) lists its flags and exit codes.
 
 ## Shell completion
 
-`looprail completion bash`, `zsh` or `fish` prints a completion script. The nix package installs all three, and otherwise you source it, as `source <(looprail completion bash)`.
+`looprail completion <shell>` prints a completion script for one of four shells: `bash`, `zsh`, `fish` or `nushell`, also named `nu`. The nix package installs all four, nushell's into `share/nushell/vendor/autoload`, which nushell sources at startup, so a shell that reads the profile's completions needs nothing more. Without the nix package, load one:
 
-- It completes the commands, the `config` actions, and the keys after `config get`, `set`, `unset` and `edit`, such as `looprail config get no<Tab>` to the four `notify.` keys. After `config set` of a boolean key it offers `true` and `false`.
-- The script asks looprail for the keys each time, through a hidden command, so a new setting completes with no new script.
+| Shell | Load it |
+| ----- | ------- |
+| bash | `source <(looprail completion bash)` in `~/.bashrc`, or save it as `share/bash-completion/completions/looprail`. |
+| zsh | `source <(looprail completion zsh)` in `~/.zshrc` after `compinit`, or save it as `_looprail` in a folder of `$fpath`. |
+| fish | `looprail completion fish \| source` in `config.fish`, or save it as `~/.config/fish/completions/looprail.fish`. |
+| nushell | Save it, as `looprail completion nushell \| save -f ~/.config/nushell/looprail.nu`, and `source` that file from your `config.nu`. Outside the nix package it has no install path. |
+
+- It completes the subcommands, the flags, and their values: looprails by name, run ids newest first, the setting keys, such as `looprail config get no<Tab>` to the four `notify.` keys, and the values after `config set`: `true` and `false` for a boolean, the events for `notify.events`. Spec pages and notify events complete too, and a flag that takes a folder completes folders.
+- An [old name](#old-names) is never offered, though it still runs.
+- The script asks looprail at each Tab, through a hidden command, so a new command, flag or setting needs no new script.
 - Inside `config edit`, Tab completes the key in the filter, and `true`, `false` or an event name in the value.
+
+## How the commands behave
+
+These hold for every command, `config` and `notify` among them:
+
+- `looprail <command> --help`, `-h` or `looprail help <command>` prints its help on stdout and exits 0, so it pipes to a pager.
+- A pipe gets the same layout as a terminal from `config list` and `doctor`, with no color. A script reads `--json` instead, whose fields stay put.
+- Under `--json`, an invocation error, such as an unknown flag or a missing argument, is still a line of text on stderr, exit 2, and stdout stays empty.
+- `config set notify.events ''` and `config set notify.command ''` are refused, exit 2: `config unset` gives the default events, or takes the command away.
+- `config set notify.detail` takes the same boolean spellings as every boolean setting: `true`, `on`, `yes` or `1`, and `false`, `off`, `no` or `0`, in any case. The file holds `true` or `false`.
+- No command has a short flag but `-h`.
+
+### Old names
+
+Some commands and flags were renamed. The old names still work for a time, and print a hint with the new name. A renamed command's hint shows at a terminal only, at most once a day, with the date its old name works until.
+
+| Old | New | Until |
+| --- | --- | ----- |
+| `looprail status [--dir <run>]` | `looprail runs status <run>` | 2027-06-04 |
+| `looprail answer` | `looprail runs answer` | 2027-06-04 |
+| `looprail ask` | `looprail runs ask` | 2027-03-06 |
+| `looprail reflect` | `looprail runs reflect` | 2027-03-06 |
+| `notify detail on\|off` | `config set notify.detail true\|false` | no date |
+| `notify command set\|clear\|show` | `config set\|unset\|get notify.command` | no date |
+| `--dir <path>` on `runs`, `runs resume`, `list`, `install` and `mcp` | `--project <path>` | no date |
+
+- `install` and `mcp` warn of `--dir` each time they get it, and the others take it silently.
+- `run --dir` is the run folder, and keeps its name.
 
 ## Moving the older files
 
