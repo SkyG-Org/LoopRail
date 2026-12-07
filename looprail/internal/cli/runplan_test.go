@@ -32,7 +32,7 @@ func TestRunPlansTheUpdateOnce(t *testing.T) {
 		opts := runOptions{path: path}
 		plans := countPlans(&opts)
 		var out bytes.Buffer
-		if code, ok := offerBeforeMode(ctx, opts, strings.NewReader(""), &out); !ok {
+		if code, ok := offerBeforeMode(ctx, opts, strings.NewReader(""), &out, &out); !ok {
 			t.Fatalf("offerBeforeMode stopped the run with %d:\n%s", code, out.String())
 		}
 		opts.web = true
@@ -49,7 +49,7 @@ func TestRunPlansTheUpdateOnce(t *testing.T) {
 		writeFile(t, path, oldHello)
 		opts := runOptions{path: path, web: true}
 		plans := countPlans(&opts)
-		if _, ok := offerBeforeMode(ctx, opts, strings.NewReader(""), &bytes.Buffer{}); !ok {
+		if _, ok := offerBeforeMode(ctx, opts, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); !ok {
 			t.Fatal("offerBeforeMode stopped run --web")
 		}
 		if !opensForUpdate(opts) {
@@ -65,7 +65,7 @@ func TestRunPlansTheUpdateOnce(t *testing.T) {
 		writeFile(t, path, oldHello)
 		opts := runOptions{path: path, tui: true}
 		plans := countPlans(&opts)
-		if _, ok := offerBeforeMode(ctx, opts, strings.NewReader(""), &bytes.Buffer{}); !ok {
+		if _, ok := offerBeforeMode(ctx, opts, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); !ok {
 			t.Fatal("offerBeforeMode stopped run --tui")
 		}
 		var stderr bytes.Buffer

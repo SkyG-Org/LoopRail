@@ -309,3 +309,21 @@ func TestPath(t *testing.T) {
 		t.Errorf("planned %d corpus files, not corpusFiles, %d: %s", planned, corpusFiles, corpusHint)
 	}
 }
+
+// Reason says why a file is left as it is, and is never blank for a file
+// that could not be planned.
+func TestReason(t *testing.T) {
+	for _, tc := range []struct {
+		f    File
+		want string
+	}{
+		{File{Status: Newer}, "above 1.0.0: no migrator takes a file back"},
+		{File{Status: Failed, Error: "no such file"}, "no such file"},
+		{File{Status: Failed}, "no reason was recorded"},
+		{File{Status: Rewrite}, ""},
+	} {
+		if got := tc.f.Reason("1.0.0"); got != tc.want {
+			t.Errorf("%v: %q, want %q", tc.f.Status, got, tc.want)
+		}
+	}
+}

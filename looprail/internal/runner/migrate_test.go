@@ -598,3 +598,15 @@ func TestMigrateWarnsOfAStdinChildThatCannotBePlanned(t *testing.T) {
 		t.Errorf("stderr lacks %q:\n%s", want, stderr.String())
 	}
 }
+
+// A file that could not be planned and has no error still says why in its
+// warning, so no front end shows a blank reason.
+func TestMigrateWarningOfAFailedFileWithNoError(t *testing.T) {
+	w, ok := MigrateWarning(migrate.File{Path: "x.toml", Status: migrate.Failed}, "", spec.Version)
+	if !ok || w.Kind != events.WarnFailed || !slices.Equal(w.Messages, []string{"no reason was recorded"}) {
+		t.Fatalf("warning %+v", w)
+	}
+	if want := "x.toml cannot be updated: no reason was recorded"; w.Line() != want {
+		t.Errorf("line %q, want %q", w.Line(), want)
+	}
+}

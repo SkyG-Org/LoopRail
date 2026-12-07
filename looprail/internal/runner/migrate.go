@@ -161,7 +161,7 @@ func MigrateEvent(res *migrate.Result, file string) events.Migrate {
 	ev := events.Migrate{Event: "migrate", File: file, To: res.To}
 	steps := res.StepPaths()
 	for _, f := range res.Files {
-		if w, ok := migrateWarning(f, steps[f.Path], res.To); ok {
+		if w, ok := MigrateWarning(f, steps[f.Path], res.To); ok {
 			ev.Warnings = append(ev.Warnings, w)
 		}
 		if !rewrites(f) {
@@ -184,11 +184,11 @@ func MigrateEvent(res *migrate.Result, file string) events.Migrate {
 	return ev
 }
 
-// migrateWarning is the warning of the file f of a plan to the spec version
+// MigrateWarning is the warning of the file f of a plan to the spec version
 // to, run by the step, when f will not load once the files are updated:
 // it is above to, it could not be planned, or it is rewritten and still
 // fails to load.
-func migrateWarning(f migrate.File, step, to string) (events.MigrateWarning, bool) {
+func MigrateWarning(f migrate.File, step, to string) (events.MigrateWarning, bool) {
 	w := events.MigrateWarning{Path: f.Path, Step: step, Version: f.From}
 	switch {
 	case f.Status == migrate.Newer:
