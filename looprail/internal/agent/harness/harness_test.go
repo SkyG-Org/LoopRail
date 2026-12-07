@@ -187,8 +187,16 @@ func TestUsageLimit(t *testing.T) {
 		{name: "crash mentioning quota", flags: []string{"-error", "disk quota exceeded writing the transcript"}, want: crash},
 		{name: "crash mentioning a rate limit", flags: []string{"-error", "failed to parse the rate limit header"}, want: crash},
 		{name: "server_error mentioning 529", flags: []string{"-error-kind", "server_error", "-error", "upstream answered 529 while replaying the log"}, want: crash},
-		{name: "server_error mentioning a quota", flags: []string{"-error-kind", "server_error", "-error", "API Error: 500 quota service down"}, want: crash},
+		{name: "server_error with a 500 in the message", flags: []string{"-error-kind", "server_error", "-error", "API Error: 500 quota service down"}, want: limited},
 		{name: "kind wins over text", flags: []string{"-error-kind", "server_error", "-error", "You've hit your limit"}, want: crash},
+		{name: "GLM paused, status 500 in data", flags: []string{"-error-status", "500", "-error", "Failed after 3 attempts. Last error: GLM 5.3 Flash is temporarily paused. Please retry after the interval in the Retry-After header."}, want: limited},
+		{name: "status 503 in data", flags: []string{"-error-status", "503", "-error", "upstream unavailable"}, want: limited},
+		{name: "status 429 in data", flags: []string{"-error-status", "429", "-error", "slow down"}, want: limited},
+		{name: "status 400 in the message", flags: []string{"-error", "API Error: 400 {\"type\":\"invalid_request_error\"}"}, want: limited},
+		{name: "status in data wins over kind", flags: []string{"-error-kind", "server_error", "-error-status", "502", "-error", "bad gateway"}, want: limited},
+		{name: "no status", flags: []string{"-error", "upstream unavailable"}, want: crash},
+		{name: "status 200 in data", flags: []string{"-error-status", "200", "-error", "upstream unavailable"}, want: crash},
+		{name: "status 302 in data", flags: []string{"-error-status", "302", "-error", "moved"}, want: crash},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

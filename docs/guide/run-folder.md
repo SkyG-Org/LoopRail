@@ -53,7 +53,7 @@ Each run of an agent step writes these into its `steps/<step>/<loop>/`:
 | File | Holds |
 | ---- | ----- |
 | `prompt.md`, `reply.md` | What the agent was sent and what it answered. After a switch to the next llm row, they are that row's. |
-| `prompt-limited-<n>.md`, `reply-limited-<n>.md` | The prompt and reply of a turn that hit a usage limit, kept when the agent switched to its next llm row. `<n>` counts the switches of the step's run. |
+| `prompt-limited-<n>.md`, `reply-limited-<n>.md` | The prompt and reply of a turn that hit a usage limit or a 4xx or 5xx API error, kept when the agent switched to its next llm row. `<n>` counts the switches of the step's run. |
 | `usage.json` | The tokens it spent. `"unknown": true` says a turn was cut off, such as by a stop of the run, and its harness did not report what it spent, so the counts leave that turn out. |
 | `failure-summary.md` | The summary of a failure, when one was written. |
 

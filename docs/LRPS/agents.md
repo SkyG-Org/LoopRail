@@ -52,10 +52,10 @@ A row sets `provider`, `command` or both.
 - **Start.** The first llm row that starts, in order.
 - **Config.** The row's `config` options are set on the session as soon as it starts.
 - **Next row.** A model or option the harness does not offer moves on to the next row.
-- **Usage limit.** A usage-limit failure closes the session and marks that row exhausted for the rest of the run. Files on disk remain.
-  - The next row that `LOOPRAIL_MODELS` allows starts, with the original brief plus the failure and a note that another model stopped at a usage limit.
+- **Usage limit or API error.** A usage limit, or an API error with a 4xx or 5xx status from the provider whatever its message, is a limited failure. It closes the session and marks that row exhausted for the rest of the run. Files on disk remain.
+  - The next row that `LOOPRAIL_MODELS` allows starts, with the original brief plus the failure and a note that another model stopped at a usage limit or an API error.
   - Every named agent skips a row whose `provider`, `model`, and `command` (when set) match an exhausted row.
-  - A step that finds its live session on an exhausted row closes it and starts the next row, with no usage limit of its own.
+  - A step that finds its live session on an exhausted row closes it and starts the next row, with no limited failure of its own.
   - Switching counts toward neither loops nor `max_retries`. A person's `retry` after a limited failure runs the last limited row again.
   - After the last row, the step fails as `limited` and failover applies.
 - **Reuse.** The session lasts the agent's `lifetime` and takes every later prompt, `on_fail` and human retries included. So each prompt names its own step's fields.
@@ -70,7 +70,7 @@ Written as `[agents.<name>]`.
 | Field | Type | Required | Since | Description |
 |---|---|---|---|---|
 | `lifetime` | string | yes | [0.1.0](proposals/0016.md) | How long the agent's session lives: `step`, for one step and its `on_fail` retries; `item`, for every step that names it in one for_each item, nested looprails included; `run`, for the whole run. There is no default. See [Sessions](#sessions). Must be one of `step`, `item` or `run`. |
-| `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a usage-limit failure, then the next row. A row pinned for a run never switches. Must not be empty. |
+| `llm` | list of [llm](#llm-fields) | yes | [0.1.0](proposals/0016.md) | The models the agent may run on, in order: a session starts on the first that starts, and stays on it until a limited failure, a usage limit or a 4xx or 5xx API error, then the next row. A row pinned for a run never switches. Must not be empty. |
 
 ### LLM fields
 

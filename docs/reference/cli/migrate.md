@@ -28,7 +28,7 @@ looprail migrate [flags] <looprail | folder>
 | Flag | Value | What | Rules |
 | --- | --- | --- | --- |
 | `--json` | none | Print the plan, and what `--write` did, as JSON: to, and files, each with path, from, status (rewrite, current, newer or failed), hops, run_by, changes, by_hand, load_errors, before, after, diff and error, and after `--write` also written, backup, tracked, uncommitted and write_error. |  |
-| `--to` | `version`, default `1.1.2` | The spec version to update the files to. |  |
+| `--to` | `version`, default `1.2.0` | The spec version to update the files to. |  |
 | `--write` | none | Rewrite the files in place, each whole or not at all; a file that changed since it was planned, or cannot be written, is left as it was, and the others are still written. |  |
 
 ## Exit codes

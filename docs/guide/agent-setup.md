@@ -9,6 +9,10 @@ This page covers getting each agent backend looprail can prompt working: what to
 - Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
 - `looprail doctor <looprail>` starts each harness and model the file names, as [Checking with doctor](#checking-with-doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
 - To check every backend below at once, run the [`hello-providers`](examples.md#hello-providers) example. It has each one write a file and read it back, and reports which passed, failed or were skipped. A backend added to this page needs a row and a step in it, or its test fails.
+- **When a provider fails.** A usage limit, or an API error with a 4xx or 5xx status, moves a named agent to its next llm row in the same step, and no one is asked. That covers a paused model or a server error, whatever the message says, as [Sessions](../LRPS/agents.md#sessions) says.
+  - The step's output and session say `llm[0] (<model>) hit a usage limit or an API error, so it runs on llm[1] (<model>)`. The next row gets the brief, the error and a note that another model stopped.
+  - The failed row is skipped for the rest of the run. After the last row, the step fails as `limited`.
+  - An error with no API status, such as a harness that exits, fails the step as before.
 - Check every file with `looprail validate` first, as in [validate](../reference/cli/validate.md). Each file below loads with any `brief.md` beside it, such as one that says `Say hello.`
 
 ## claude
@@ -39,7 +43,7 @@ brief = "brief.md"
 - **Check.** `looprail doctor hello-claude.toml` starts the adapter and sets the model. A pinned row's line shows the version with its alias.
 - **Limits.**
   - Its steps count against the `agent.claude-agent-acp` [limit](../LRPS/limits.md).
-  - A usage limit on a named agent moves it to its next row, as [Sessions](../LRPS/agents.md#sessions) says.
+  - A usage limit or an API error on a named agent moves it to its next row, as [When a provider fails](#before-any-backend) says.
 
 ## codex
 
