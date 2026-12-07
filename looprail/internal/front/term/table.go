@@ -14,49 +14,55 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 )
 
-// Style is how the helpers paint a text: in a colour of the output
-// package's palette, bold, faint, or as it is. The zero Style paints
-// nothing.
-type Style struct {
-	color       ui.Color
-	colored     bool
-	bold, faint bool
-}
+// magenta is the one colour the helpers paint with that the output
+// package's palette does not have: the model of a step, in the table.
+const magenta ui.Color = 5
 
-// The styles the helpers paint with, each drawn by the output package.
+// The ANSI codes the helpers paint with, each the one the output package
+// opens its drawing with, so codes join as before: Yellow + Bold.
 var (
-	Bold   = Style{bold: true}
-	Dim    = Style{faint: true}
-	Red    = hue(ui.Red)
-	Green  = hue(ui.Green)
-	Yellow = hue(ui.Yellow)
-	Blue   = hue(ui.Blue)
-	Cyan   = hue(ui.Cyan)
+	Bold    = opening((*ui.Out).Bold)
+	Dim     = opening((*ui.Out).Faint)
+	Red     = paintCode(ui.Red)
+	Green   = paintCode(ui.Green)
+	Yellow  = paintCode(ui.Yellow)
+	Blue    = paintCode(ui.Blue)
+	Magenta = paintCode(magenta)
+	Cyan    = paintCode(ui.Cyan)
+	reset   = closing((*ui.Out).Bold)
 )
 
-func hue(c ui.Color) Style { return Style{color: c, colored: true} }
+// mark stands for the text the output package draws, to split its drawing
+// at.
+const mark = "\x00"
 
-// Bolded is s, bold as well.
-func (s Style) Bolded() Style {
-	s.bold = true
-	return s
+// opening is the code the output package opens a drawing in colour with,
+// when it draws with draw.
+func opening(draw func(*ui.Out, string) string) string {
+	open, _, _ := strings.Cut(draw(&ui.Out{Color: true}, mark), mark)
+	return open
 }
 
-// Painter returns a function that paints s in a Style, or returns s as it
-// is when color is off.
-func Painter(color bool) func(style Style, s string) string {
-	o := &ui.Out{Color: color}
-	return func(style Style, s string) string {
-		if style.colored {
-			s = o.Paint(style.color, s)
+// closing is the code the output package ends a drawing in colour with,
+// when it draws with draw.
+func closing(draw func(*ui.Out, string) string) string {
+	_, end, _ := strings.Cut(draw(&ui.Out{Color: true}, mark), mark)
+	return end
+}
+
+// paintCode is the code the output package opens a drawing in c with.
+func paintCode(c ui.Color) string {
+	return opening(func(o *ui.Out, s string) string { return o.Paint(c, s) })
+}
+
+// Painter returns a function that wraps s in the ANSI code, or returns s as
+// it is when color is off.
+func Painter(color bool) func(code, s string) string {
+	return func(code, s string) string {
+		if !color || code == "" || s == "" {
+			return s
 		}
-		if style.faint {
-			s = o.Faint(s)
-		}
-		if style.bold {
-			s = o.Bold(s)
-		}
-		return s
+		return code + s + reset
 	}
 }
 
@@ -127,18 +133,14 @@ func TableWith(steps []*model.Step, now time.Time, o TableOpts) string {
 	return strings.Join(append(RenderTable(steps, now, o), ""), "\n")
 }
 
-var statusColor = map[string]Style{
-	model.Pending: Dim, model.Running: Yellow.Bolded(), model.Passed: Green,
-	model.Failed: Red.Bolded(), model.Skipped: Dim,
+var statusColor = map[string]string{
+	model.Pending: Dim, model.Running: Yellow + Bold, model.Passed: Green,
+	model.Failed: Red + Bold, model.Skipped: Dim,
 }
 
-// Cell is one cell of a grid: its text, the Style it is painted with, and a
-// link it points to on a terminal that follows them.
-type Cell struct {
-	Text string
-	Code Style
-	Link string
-}
+// Cell is one cell of a grid: its text, the ANSI code it is painted with,
+// and a link it points to on a terminal that follows them.
+type Cell struct{ Text, Code, Link string }
 
 // RenderTable is the table as lines, fitted to a window when o.Width is above
 // 0, with the operator's latest status update on a line under it.
@@ -169,18 +171,18 @@ func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]
 				brief = Cell{Text: filepath.Base(s.Brief), Code: Blue, Link: "file://" + s.Brief}
 			}
 		}
-		elapsed := Cell{Text: Elapsed(s.Started, s.Finished, now), Code: Dim}
+		elapsed := Cell{Elapsed(s.Started, s.Finished, now), Dim, ""}
 		if s.Status == model.Running {
 			elapsed.Code = Yellow
 		}
-		output := Cell{Text: dash(clip(s.Output, clipTo)), Code: Dim}
+		output := Cell{dash(clip(s.Output, clipTo)), Dim, ""}
 		if s.Output != "" {
 			output.Code = Green
 		}
 		if s.Status == model.Running && s.Waiting != "" {
-			output = Cell{Text: clip("waiting for "+s.Waiting, clipTo), Code: Yellow}
+			output = Cell{clip("waiting for "+s.Waiting, clipTo), Yellow, ""}
 		}
-		tokens := Cell{Text: tokensText(s.Tokens), Code: Dim}
+		tokens := Cell{tokensText(s.Tokens), Dim, ""}
 		if s.Tokens != nil && s.Tokens.Context > 0 {
 			tokens.Code = Yellow
 		} else if s.Tokens != nil {
@@ -196,8 +198,8 @@ func buildTable(steps []*model.Step, now time.Time, o TableOpts, clipTo int) ([]
 			name.Code = Dim
 		}
 		rows = append(rows, []Cell{
-			{Text: Marks[s.Status] + " " + s.Status, Code: statusColor[s.Status]}, name, elapsed,
-			{Text: dash(s.Model), Code: Dim}, tokens, brief, {Text: dash(clip(s.Input, clipTo))}, output,
+			{Marks[s.Status] + " " + s.Status, statusColor[s.Status], ""}, name, elapsed,
+			{dash(s.Model), Magenta, ""}, tokens, brief, {dash(clip(s.Input, clipTo)), "", ""}, output,
 		})
 	}
 	lines, wide := Grid(rows, o.Color)
@@ -229,7 +231,7 @@ func noteText(text string) string {
 
 // noteLine is the operator's note on a step, as it shows under the step's
 // row: marked as the operator's, and cut to width when width is above 0.
-func noteLine(note string, width int, paint func(Style, string) string) string {
+func noteLine(note string, width int, paint func(code, s string) string) string {
 	return paint(Cyan, fit("       operator: "+noteText(note), width))
 }
 
@@ -255,7 +257,7 @@ func StatusText(status events.Operator, now time.Time) string {
 
 // StatusLine is the operator's status update as a line: marked as the
 // operator's, and cut to width when width is above 0.
-func StatusLine(status events.Operator, now time.Time, width int, paint func(Style, string) string) string {
+func StatusLine(status events.Operator, now time.Time, width int, paint func(code, s string) string) string {
 	return paint(Cyan, fit("operator: "+StatusText(status, now), width))
 }
 

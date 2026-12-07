@@ -40,10 +40,16 @@ var (
 // starts.
 var colour = true
 
+// colours is the output package's decision on whether out is drawn in
+// colour, under the process's environment.
+func colours(out io.Writer) bool {
+	return ui.Decide(feature.Terminal(out), os.Getenv).Color
+}
+
 // decideColour has the output package decide whether out is drawn in
 // colour, under the process's environment, and has lipgloss draw by it.
 func decideColour(out io.Writer) {
-	colour = ui.Decide(feature.Terminal(out), os.Getenv).Color
+	colour = colours(out)
 	switch {
 	case !colour:
 		lipgloss.SetColorProfile(termenv.Ascii)

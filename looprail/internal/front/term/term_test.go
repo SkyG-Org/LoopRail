@@ -71,17 +71,27 @@ func TestTableShowsElapsedModelBriefInputOutput(t *testing.T) {
 	}
 }
 
-// The table paints in the output package's palette only when it colours.
+// The table paints in the output package's codes only when it colours, and
+// each code of term is the one the output package draws with.
 func TestTheTablePaintsOnlyWhenItColours(t *testing.T) {
 	now := time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
-	steps := []*model.Step{{Name: "code", Status: model.Passed}, {Name: "lint", Status: model.Failed}}
+	steps := []*model.Step{{Name: "code", Status: model.Passed, Model: "opus"}, {Name: "lint", Status: model.Failed}}
 	plain := TableWith(steps, now, TableOpts{})
 	if strings.Contains(plain, "\x1b") {
 		t.Errorf("the plain table holds an escape: %q", plain)
 	}
-	painted := TableWith(steps, now, TableOpts{Color: true})
 	on := &ui.Out{Color: true}
-	for _, want := range []string{on.Paint(ui.Good, "ok passed"), on.Bold(on.Paint(ui.Bad, "!! failed")), on.Faint("-")} {
+	paint := Painter(true)
+	for code, want := range map[string]string{
+		Bold: on.Bold("x"), Dim: on.Faint("x"), Red: on.Paint(ui.Red, "x"), Green: on.Paint(ui.Green, "x"),
+		Yellow: on.Paint(ui.Yellow, "x"), Blue: on.Paint(ui.Blue, "x"), Magenta: on.Paint(5, "x"), Cyan: on.Paint(ui.Cyan, "x"),
+	} {
+		if got := paint(code, "x"); got != want {
+			t.Errorf("term paints %q, the output package %q", got, want)
+		}
+	}
+	painted := TableWith(steps, now, TableOpts{Color: true})
+	for _, want := range []string{paint(Green, "ok passed"), paint(Red+Bold, "!! failed"), paint(Magenta, "opus"), on.Faint("-")} {
 		if !strings.Contains(painted, want) {
 			t.Errorf("the painted table lacks %q:\n%q", want, painted)
 		}
