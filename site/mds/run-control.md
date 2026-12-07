@@ -24,8 +24,7 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 - The modal shows the whole error and tabs for the output, with numbered lines and the failing ones marked, the session error, the agent's last reply and the explanation, with the log's path under them. With an operator, its column sits beside them on a desktop and above them on a phone.
 - Its decision bar stays in view at the bottom. The operator's recommended choice comes first, marked ★. Feedback… and Ask the agent… open a text box above the bar, which refuses to send nothing, and Ctrl+Enter sends it.
 - The keys R, S, F, B and A press Retry, Skip, Run fix, Feedback and Ask when no text box has focus. Esc closes the text box, else the modal.
-- With several failures open, the modal has a tab for each. Answering one failure moves on, through the page's one queue, to the next open request in arrival order, whatever its kind, and closes the modal when none waits.
-- Another failure shows in the failure modal, and a question, a checkpoint and the rest in the request modal.
+- With several failures open, the modal has a tab for each. Answering one failure moves on, through the page's one queue, to the next open request in arrival order, whatever its kind, and closes the modal when none waits. Another failure shows in the failure modal, and a question, a checkpoint and the rest in the request modal.
 - The terminal UI's box shows the same tabs, which ← and → switch and PgUp and PgDn scroll, the operator's work, which `x` stops, and the same choices as a list, the recommended one first, marked ★. Feedback… and Ask the agent… open a line that Enter sends. Esc answers later, and the run keeps waiting.
 - The page's buttons each post `{"reply": "answer", "id", "action"}` to `reply`, which goes to the run as its answer. `runs status --web` offers the same modal and decision bar, and a failure one page answers closes on every other.
 - With an operator, the question is sent again once it investigated, with its response attached. [The operator](operator.md#a-failure-from-question-to-fix-to-retry) covers what the response holds and what `fix` does.
@@ -35,10 +34,9 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 ## Answering from another terminal
 
-[`looprail runs answer`](../../docs/reference/cli/runs-answer.md) answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin.
+[`looprail runs answer`](../../docs/reference/cli/runs-answer.md) answers a question the run waits on, from another terminal, with no [MCP](glossary.md#mcp) server. It works for any run a [runner](glossary.md#runner) runs, whatever front end started it, `run --std` included, or whether one is attached, and needs nothing on that front end's stdin. [Watch and answer a run](../docs/#watch) shows how to find the open questions with [`runs status`](../../docs/reference/cli/runs-status.md) and answer them.
 
-- `looprail runs status <run>` lists the open questions under "Waiting on you", each with the `runs answer` command that answers it, as [`runs status`](../../docs/reference/cli/runs-status.md) says.
-- A step's agent's question there also shows its default, its attachments by path, size and type, and the command that gives the operator's proposal, which only a person decides to send.
+- A step's agent's question in `runs status` also shows its default, its attachments by path, size and type, and the command that gives the operator's proposal, which only a person decides to send.
 - The open questions include those of steps inside the run's looprail steps, at any depth. Such a question's step and id carry the path of the looprail steps it runs under, as the terminal UI shows them: step `code[0]/implement/unblocked`, id `code[0]/implement/1-1`.
 - Each `--file` is copied into `questions/<id>/` in the run folder, and the agent gets its path. A question that is not a step's agent's takes no `--value` or `--file`.
 - With more than one open question and no `--id`, `runs answer` lists them and exits 1.
@@ -49,14 +47,13 @@ When a step fails and neither [`on_fail`](glossary.md#on_fail) nor `failover = "
 
 ## Running unattended
 
-`--unattended`, to `run` or `runs resume`, is for a run nobody watches, such as one in CI or cron, in any mode. The run asks nobody, and stops wherever it would wait for a person.
+`--unattended`, to `run` or `runs resume`, is for a run nobody watches, such as one in CI or cron, in any mode. The run asks nobody, and stops wherever it would wait for a person. [Pick how to run it](../docs/#modes) sets it apart from `--std`.
 
 - A failed step with no `on_fail` to go to, which would ask a person, stops the run with its failure. A `human` step stops it, and an agent's `ask_human` question stops it at that step.
 - A step with `failover = "agent"` is still handed to its agent, and the agent's tool, its description and the note in its prompt are the same as in any run.
 - Each stopped step's error says it needs a person, and the run ends failed, exit 1. Its record keeps the step that asked, the question whole and the command that continues it: `looprail runs status` shows them, as [What a run folder holds](run-folder.md#what-a-run-folder-holds) says.
 - Inputs it was not given, and a checkpoint with neither `--continue` nor `--fresh`, are exit 2 rather than a question, and no confirmation is shown.
-- The flag holds for one invocation and is not stored. A continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it.
-- The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
+- The flag holds for one invocation and is not stored. A continued run asks a person unless it is given again, to `run --continue` or to `runs resume`, and the command a run prints to continue it never carries it. The MCP tools `start_looprail` and `resume_looprail` take it as `unattended`.
 
 ## Changing a step for one run
 
@@ -99,7 +96,7 @@ Any user of the machine can read a process's arguments, so a token in `--set <st
 
 ## Limits across runs
 
-All runs in your home share a limit per step kind, whoever started them, counted in [slots](glossary.md#slot). A looprail's own [`limits` table](glossary.md#limits), or `--limit`, also cap its run.
+All runs in your home share a limit per step kind, whoever started them, counted in [slots](glossary.md#slot). A looprail's own [`limits` table](glossary.md#limits), or `--limit`, also cap its run. [Control how much runs at once](../docs/#parallel) sets both.
 
 | Kinds                   | At once    |
 | ----------------------- | ---------- |
@@ -109,8 +106,7 @@ All runs in your home share a limit per step kind, whoever started them, counted
 | `api`, `decision-model` | 50         |
 
 - A step whose kind is full waits for a slot and says so on stderr. No run is refused for the number of runs.
-- `[global_limits]` in your [config file](configuration.md) sets a kind's limit for every run, such as `agent = 2`.
-- `--kind-limit kind=N`, repeatable, sets a kind's limit for `run` and `mcp`, over the config file kind by kind.
+- `[global_limits]` in your [config file](configuration.md) sets a kind's limit for every run. `--kind-limit kind=N`, repeatable, on `run` and `mcp`, goes over it kind by kind.
 - Slots are lock files under `~/.looprail/slots/<kind>/`, so a run that dies gives its slots back.
 
 ## Agent steps during a run

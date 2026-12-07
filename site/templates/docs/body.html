@@ -350,21 +350,40 @@ brief = "briefs/code.md"</code></pre>
                                 <tr>
                                     <th>provider</th>
                                     <th>Needs on PATH</th>
+                                    <th>Install</th>
                                     <th>Log in with</th>
                                 </tr>
                                 <tr>
                                     <td><code>claude</code></td>
                                     <td><code>claude-agent-acp</code></td>
+                                    <td>
+                                        Unpack an archive from the releases of
+                                        <code>agentclientprotocol/claude-agent-acp</code>
+                                        on GitHub, which holds it and the Claude
+                                        CLI
+                                    </td>
                                     <td><code>claude auth login</code></td>
                                 </tr>
                                 <tr>
                                     <td><code>codex</code></td>
                                     <td><code>codex-acp</code></td>
+                                    <td>
+                                        <code
+                                            >npm install -g
+                                            @agentclientprotocol/codex-acp</code
+                                        >, which brings a Codex it works with
+                                    </td>
                                     <td><code>codex login</code></td>
                                 </tr>
                                 <tr>
                                     <td><code>grok</code></td>
                                     <td><code>grok</code></td>
+                                    <td>
+                                        The grok CLI, as xAI's docs say:
+                                        <code
+                                            >docs.x.ai/build/cli/headless-scripting</code
+                                        >
+                                    </td>
                                     <td>
                                         <code>grok login</code> or
                                         <code>XAI_API_KEY</code>
@@ -373,6 +392,15 @@ brief = "briefs/code.md"</code></pre>
                                 <tr>
                                     <td><code>goose</code></td>
                                     <td><code>goose</code></td>
+                                    <td>
+                                        <code
+                                            >curl -fsSL
+                                            https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh
+                                            | bash</code
+                                        >, or
+                                        <code>brew install block-goose-cli</code>
+                                        on macOS
+                                    </td>
                                     <td><code>goose configure</code></td>
                                 </tr>
                                 <tr>
@@ -384,6 +412,7 @@ brief = "briefs/code.md"</code></pre>
                                         >
                                     </td>
                                     <td><code>opencode</code></td>
+                                    <td><a href="#opencode">Below</a></td>
                                     <td>
                                         <code>opencode auth login</code>, or a
                                         provider key in the environment
@@ -398,6 +427,7 @@ brief = "briefs/code.md"</code></pre>
                                         >
                                     </td>
                                     <td><code>cmd</code></td>
+                                    <td><a href="#commandcode">Below</a></td>
                                     <td>
                                         <code>cmd login</code> or
                                         <code>COMMAND_CODE_API_KEY</code>

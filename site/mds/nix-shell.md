@@ -6,7 +6,7 @@ This page covers how `looprail run` enters the Nix shell that [`enable_nix`](../
 
 - `looprail run` enters before any step, when no Nix shell is active. So do the runs that `runs resume` and the MCP server start, since both go through `run`. `runs resume` works from the run's project directory.
 - Only the file given to `run` counts: `enable_nix` in a `looprail` step's file has no effect.
-- With no mode flag, at a terminal, `run` asks for a mode before it enters the shell, as [Ways to run one](running.md#ways-to-run-one) says. It asks once, and the shell's run gets the mode as a flag.
+- With no mode flag, at a terminal, `run` asks for a mode, as [Pick how to run it](../docs/#modes) shows, before it enters the shell. It asks once, and the shell's run gets the mode as a flag.
 - With `IN_NIX_SHELL` set to any value, the run stays where it is, and looks for neither shell files nor tools. The entered shell sets it, so the run enters only once.
 
 ## Which shell
@@ -19,8 +19,7 @@ This page covers how `looprail run` enters the Nix shell that [`enable_nix`](../
 | `shell.nix` | `nix-shell <dir>/shell.nix --run` |
 
 - A directory with a `flake.nix` needs `nix`, even with `nix-shell` installed and a `shell.nix` beside it.
-- `run` replaces itself with the same command inside the shell. Its process, streams and exit code stay the run's.
-- Nix evaluates the shell once before the first step, building it if needed.
+- `run` replaces itself with the same command inside the shell. Its process, streams and exit code stay the run's. Nix evaluates the shell once before the first step, building it if needed.
 - [`looprail doctor`](../../docs/reference/cli/doctor.md) shows whether `nix` and `nix-shell` are on `PATH`, and never fails over it.
 
 ## When it cannot enter

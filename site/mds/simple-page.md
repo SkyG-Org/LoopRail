@@ -6,10 +6,10 @@ This page covers the simple page that `run --web2`, `runs status --web2` and `ru
 
 The simple page is a preview, for a person who wants to know what the run does now and how long it will take. Everything else is as `--web`: the server, its address and token, `--addr`, `--yes`, the confirmation, the inputs, the offer to update, the replies, the exit codes and the five seconds for open pages at the end. `--web2` with another mode flag is exit 2.
 
-- The page's address serves the simple page, and `<address>expert` the `--web` page of the same run, which its Expert switch links to. The Expert page's header has the same switch, whose Simple goes back to the page's address and leaves out the step `?node=` opened. Neither page remembers the choice: the address is the mode. The header names the run as `--web` does, with the short run id, the run's [title](operator.md#the-runs-title), also in the tab, and the `toml`, `run` and `checkpoint` chips, each once the run has that path, which copy as there.
-  A change of the header waits while a chip says it copied and swaps in once the flash ends, so the chip and what a screen reader hears stay. Set the title on the `--web` page.
+- The page's address serves the simple page, and `<address>expert` the `--web` page of the same run, which its Expert switch links to. The Expert page's header has the same switch, whose Simple goes back to the page's address and leaves out the step `?node=` opened. Neither page remembers the choice: the address is the mode.
+- The header names the run as `--web` does, with the short run id, the run's [title](operator.md#the-runs-title), also in the tab, and the `toml`, `run` and `checkpoint` chips, each once the run has that path, which copy as there. A change of the header waits while a chip says it copied and swaps in once the flash ends, so the chip and what a screen reader hears stay. Set the title on the `--web` page.
 - The server draws the whole page from the run's state, so a reload, or a client with no script, gets it all. Each change comes as the HTML of the parts it changed, which the page swaps in. The first change, which draws each part as the server drew the page, swaps in a part only when it differs.
-  A question, a failure's explanation, the operator's proposal, its [status update](glossary.md#status-update), a field's description and an output that reads as text show as Markdown, with the rules of `--web` except that a relative link shows as its text and a bare `www.` host or mail address links. A failure's error and output show as they are, and a line the page cuts or puts in a title is plain text.
+- A question, a failure's explanation, the operator's proposal, its [status update](glossary.md#status-update), a field's description and an output that reads as text show as Markdown, with the rules of `--web` except that a relative link shows as its text and a bare `www.` host or mail address links. A failure's error and output show as they are, and a line the page cuts or puts in a title is plain text.
 
 ## The strip and the cards
 
@@ -24,10 +24,9 @@ The simple page is a preview, for a person who wants to know what the run does n
 
 When the run has an operator, the page shows it as one control under the Now strip, which opens its briefing sheet. A run with no operator shows neither. [Status updates and estimates](operator.md#status-updates-and-estimates) says what an update holds.
 
-- The control holds the operator's mark in a ring, a word, a line, the time left and `n new`.
+- The control holds the operator's mark in a ring, a word, a line, the time left and `n new`. The time left is the latest update's estimate in words, or `unknown`.
 - The word is `Watching`, or `Looking into it` while a turn runs, or `Needs you` while a failure or a command it asks you to run is open. It is `Done` once the run ended, and `Operator stopped` once the operator failed.
 - The line is the latest update's headline, else the operator's latest note on the run, else `Watching the run`. A failed operator's line says why it failed.
-- The time left is the latest update's estimate in words, or `unknown`.
 - The ring's solid arc is the run's time so far, on a scale that ends at the latest end the estimate gives. Its lighter end arc spans the earliest end to the latest, so a wide arc is a loose estimate. With no estimate the ring is plain.
 - `n new` counts the updates since the latest this browser saw in the sheet, kept in the browser for each run. The browser knows an update by what it says, so the count holds when another page server, as `runs status --web2` or a resume starts, follows the same run. A browser that never opened the sheet counts the updates there when the page loaded as one. Once the update it saw is no longer among the kept ones, every kept update counts.
 - A click, Enter or Space opens the sheet, a dialog that slides up from the bottom at a phone's width. Escape or Close closes it.
@@ -47,8 +46,7 @@ The sheet's parts come in this order, and a part with nothing to show is left ou
 Pressing a stop pins it: a step that runs, passed, failed, was skipped or has not started, an item of a `for_each` step, a ghost item whose event has not come, or a looprail step that has not run. The address becomes `?pin=<loop path>`, the step's full loop path with the loop of each looprail step above it, as `code@1[0]/implement@1[0]/tests`, so a reload or a shared link opens the same pin.
 
 - While a stop is pinned, the page no longer follows what runs now. The pressed stop is marked current, and the Now strip names it with how it went: what it does while it runs, else `Passed in 4 min 12 s`, `Failed: <error>`, `Skipped` or `Not started`. A pinned item of a looprail step says `Nothing runs in this item now` while nothing does.
-- The panel's Close and the card's `auto` unpin it, close the panel, and the page follows the run again. An open question still shows, with the count in the header, while a stop is pinned.
-- A pin that names no stop shows the page unpinned.
+- The panel's Close and the card's `auto` unpin it, close the panel, and the page follows the run again. An open question still shows, with the count in the header, while a stop is pinned. A pin that names no stop shows the page unpinned.
 - A step that has not started shows only what its looprail file says: its kind, description, `needs`, `takes`, `for_each` and `on_fail`.
 - A step that ran also shows In this run: its state, when it started and finished, how long it took or, while it runs, how long it has run, its loops and attempts, its error, its outcome, its output cut and its outputs. An output that is not text, or whose name is a secret's, shows as a [JSON value](looprail-page.md#json-values), as does the value an item ran with. A running step adds the last lines it wrote. A failed step that asks shows its Retry, Skip and Stop, and the action area points to them.
 - A shell or shell-gate step, the only kinds that write an `output.log`, has Show log, which reads the whole of it; one whose run names none, as one of a session before a resume, says `no log for this step`, and an empty one says it is empty.

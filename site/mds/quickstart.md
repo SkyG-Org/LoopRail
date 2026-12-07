@@ -3,7 +3,7 @@ Write a looprail, check it and run it. This one formats a folder of Go, then has
 ### Before you start
 
 - **looprail**, as [Install](#install) says.
-- **An agent harness.** The file below runs Claude through `claude-agent-acp`, which [Claude](../guide/) in the spec sets up. [Pick a harness](#harness) shows the others.
+- **An agent harness.** The file below runs Claude through `claude-agent-acp`, and [Pick a harness](#harness) says where to get it and the others.
 - **Your agents, if they should run looprails too.** Run `looprail install`, as [Let an agent run looprails](#let-an-agent-run-looprails) says.
 
 ### Write a looprail

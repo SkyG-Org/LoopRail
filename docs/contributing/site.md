@@ -93,7 +93,7 @@ The header shows the built version under the wordmark: `dev` on a dev build, and
 - the command line, from `cli.HelpDocument`, the MCP server, from `mcpserver.Catalog`, the stdio protocol, from `events.Protocol`, and telemetry, from `internal/telemetry`, each through its template in `sitegen/guide/pages/`;
 - the guides of `site/mds/` that `splitGuides` and `wholeGuides` in `guide.go` name, with the diagrams of `assets/diagrams/` they draw, and each `<div data-file="path"></div>` line filled with that file of `docs/examples/`.
 
-A link between them becomes the anchor of its target on the page. The build fails on:
+A link between them becomes the anchor of its target on the page. A guide may also link a page of the site by the path the spec page reaches it at, as `../docs/` for a recipe: the link stays as written, and the link check holds its anchor against that page. The build fails on:
 
 - a link to a Markdown file the page does not hold, an in-page link with no anchor, or a relative link of a guide to a file that is not there;
 - a section of a guide in no group of the contents;

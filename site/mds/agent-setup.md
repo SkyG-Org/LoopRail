@@ -1,174 +1,58 @@
 # Setting up agents
 
-This page covers getting each agent backend looprail can prompt working: what to install, how a looprail names it, a file that loads, how to check it, and what it cannot do. The fields themselves are in [Agents](../../docs/LRPS/agents.md) and [Providers](../../docs/LRPS/providers.md).
+This page covers what looprail needs of each agent backend it can prompt: the provider names, the harness each starts, its models, its limit key, what `doctor` checks and what a harness cannot do. To install and log in to one, and name it in a file, follow [Pick a harness](../docs/#harness). The fields themselves are in [Agents](../../docs/LRPS/agents.md) and [Providers](../../docs/LRPS/providers.md).
 
 ## Before any backend
 
 - An `agent` or `agent-gate` [step](glossary.md#step) names a [named agent](glossary.md#named-agent), `agent = { name = "<name>" }`, and the agent's `[[agents.<name>.llm]]` rows name its backend. [Agents](../../docs/LRPS/agents.md) sets this out.
 - A `provider` is a name looprail resolves to a [harness](glossary.md#harness) it starts and talks [ACP](glossary.md#acp) to. looprail calls no backend itself.
 - Login, keys and accounts are each tool's own. Set them up with the tool before a run; the file never holds a key.
-- `looprail doctor <looprail>` starts each harness and model the file names, as [Checking with doctor](#checking-with-doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes.
+- `looprail doctor <looprail>` starts each harness and model the file names, as [Checking with doctor](#checking-with-doctor) says. It opens a session and sets the model and `config`, but sends no prompt, so an account with no usage left still passes. `looprail doctor` with no file lists the models each harness offers.
 - To check every backend below at once, run the [`hello-providers`](examples.md#hello-providers) example. It has each one write a file and read it back, and reports which passed, failed or were skipped. A backend added to this page needs a row and a step in it, or its test fails.
 - **When a provider fails.** A usage limit, or an API error with a 4xx or 5xx status, moves a named agent to its next llm row in the same step, and no one is asked. That covers a paused model or a server error, whatever the message says, as [Sessions](../../docs/LRPS/agents.md#sessions) says.
   - The step's output and session say `llm[0] (<model>) hit a usage limit or an API error, so it runs on llm[1] (<model>)`. The next row gets the brief, the error and a note that another model stopped.
   - The failed row is skipped for the rest of the run. After the last row, the step fails as `limited`.
   - An error with no API status, such as a harness that exits, fails the step as before.
-- Check every file with `looprail validate` first, as in [validate](../../docs/reference/cli/validate.md). Each file below loads with any `brief.md` beside it, such as one that says `Say hello.`
 
 ## claude
 
-- **Install.** The [Claude ACP adapter](https://github.com/agentclientprotocol/claude-agent-acp), so that `claude-agent-acp` is on `PATH`. Its README says each release attaches archives that hold it and the Claude CLI. Log in with Claude itself.
-- **Picked up as.** Provider `claude`, which resolves to `claude-agent-acp`. Write it on an llm row.
-- **Model.** An alias the adapter offers: `default`, `opus`, `fable`, `sonnet` or `haiku`. A versioned id, such as `claude-opus-5-5`, which pins that version, as [LLM rows](../../docs/LRPS/agents.md#llm-rows) says.
+- **Picked up as.** Provider `claude`, which resolves to `claude-agent-acp`, the [Claude ACP adapter](https://github.com/agentclientprotocol/claude-agent-acp).
+- **Model.** An alias the adapter offers: `default`, `opus`, `fable`, `sonnet` or `haiku`. A versioned id, such as `claude-opus-5-5`, pins that version, as [LLM rows](../../docs/LRPS/agents.md#llm-rows) says. `doctor` shows a pinned row's version with its alias.
 - **Mode.** looprail starts the session in the adapter's `default` mode, in which Claude Code asks looprail before a tool call its rules do not allow. With no mode set, claude-agent-acp 0.112.0 starts in `auto`, which settles those calls itself, so a read-only step's refusals do not reach the model. A row's `config` that sets `mode` wins.
-
-```toml
-[metadata]
-spec_version = "1.0.0"
-name = "hello-claude"
-
-[agents.hello]
-lifetime = "step"
-
-[[agents.hello.llm]]
-provider = "claude"
-model = "sonnet"
-
-[[step.hello]]
-kind = "agent"
-description = "Says hello."
-agent = { name = "hello" }
-brief = "brief.md"
-```
-
-- **Check.** `looprail doctor hello-claude.toml` starts the adapter and sets the model. A pinned row's line shows the version with its alias.
-- **Limits.**
-  - Its steps count against the `agent.claude-agent-acp` [limit](../../docs/LRPS/limits.md).
-  - A usage limit or an API error on a named agent moves it to its next row, as [When a provider fails](#before-any-backend) says.
+- **Limit key.** `agent.claude-agent-acp`, as [Limits](../../docs/LRPS/limits.md) says.
 
 ## codex
 
-- **Install.** The [Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp), so that `codex-acp` is on `PATH`. Its README installs it with `npm install -g @agentclientprotocol/codex-acp`, and the package brings a Codex it works with. Log in with Codex itself.
-- **Picked up as.** Provider `codex`, which resolves to `codex-acp`. Write it on an llm row.
-- **Model.** A name the adapter offers. Unset, its default applies.
-
-```toml
-[metadata]
-spec_version = "1.0.0"
-name = "hello-codex"
-
-[agents.hello]
-lifetime = "step"
-
-[[agents.hello.llm]]
-provider = "codex"
-
-[[step.hello]]
-kind = "agent"
-description = "Says hello."
-agent = { name = "hello" }
-brief = "brief.md"
-```
-
-- **Check.** `looprail doctor hello-codex.toml` starts the adapter. `looprail doctor` with no file lists the models it offers.
-- **Limits.**
-  - Session options, such as `effort = "high"`, go in an llm row's `config`. See [LLM fields](../../docs/LRPS/agents.md#llm-fields).
-  - Its steps count against the `agent.codex-acp` [limit](../../docs/LRPS/limits.md).
+- **Picked up as.** Provider `codex`, which resolves to `codex-acp`, the [Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp).
+- **Model.** A name the adapter offers. Unset, its default applies. Session options, such as `effort = "high"`, go in an llm row's `config`, as [LLM fields](../../docs/LRPS/agents.md#llm-fields) says.
+- **Limit key.** `agent.codex-acp`.
 
 ## grok
 
-- **Install.** The grok CLI, from [xAI's docs](https://docs.x.ai/build/cli/headless-scripting#acp), so that `grok` is on `PATH`. It speaks ACP itself, so there is no adapter. Log in with `grok login`, or set `XAI_API_KEY`, as those docs say.
-- **Picked up as.** Provider `grok`, which resolves to `grok agent stdio`. Write it on an llm row.
+- **Picked up as.** Provider `grok`, which resolves to `grok agent stdio`. The grok CLI, from [xAI](https://docs.x.ai/build/cli/headless-scripting#acp), speaks ACP itself, so there is no adapter.
 - **Model.** A name the CLI offers. Unset, its default applies.
-
-```toml
-[metadata]
-spec_version = "1.0.0"
-name = "hello-grok"
-
-[agents.hello]
-lifetime = "step"
-
-[[agents.hello.llm]]
-provider = "grok"
-
-[[step.hello]]
-kind = "agent"
-description = "Says hello."
-agent = { name = "hello" }
-brief = "brief.md"
-```
-
-- **Check.** `looprail doctor hello-grok.toml` starts `grok agent stdio`. `looprail doctor` with no file lists the models it offers.
-- **Limits.**
-  - Its steps count against the `agent.grok` [limit](../../docs/LRPS/limits.md), as the argv starts with `grok`.
+- **Limit key.** `agent.grok`, as the argv starts with `grok`.
 
 ## goose
 
-- **Install.** [goose](https://goose-docs.ai/), so that `goose` is on `PATH`. It speaks ACP itself, so there is no adapter. Its install page gives `curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash`, or `brew install block-goose-cli` on macOS. Set up its provider with `goose configure`.
-- **Picked up as.** Provider `goose`, which resolves to `goose acp`. Write it on an llm row.
+- **Picked up as.** Provider `goose`, which resolves to `goose acp`. [goose](https://goose-docs.ai/) speaks ACP itself, so there is no adapter.
 - **Model.** A name goose offers. Unset, its default applies.
-
-```toml
-[metadata]
-spec_version = "1.0.0"
-name = "hello-goose"
-
-[agents.hello]
-lifetime = "step"
-
-[[agents.hello.llm]]
-provider = "goose"
-
-[[step.hello]]
-kind = "agent"
-description = "Says hello."
-agent = { name = "hello" }
-brief = "brief.md"
-```
-
-- **Check.** `looprail doctor hello-goose.toml` starts `goose acp`. `looprail doctor` with no file lists the models it offers.
-- **Limits.**
-  - Its steps count against the `agent.goose` [limit](../../docs/LRPS/limits.md).
+- **Limit key.** `agent.goose`.
 
 ## Other
 
-- **Another ACP harness.** Install it as its own docs say, then name it in one of two ways:
+- **Another ACP harness.** Name it in one of two ways:
   - a `[harnesses.<name>]` table with its `command`, then `provider = "<name>"` on an llm row, as [Harnesses](../../docs/LRPS/providers.md#harnesses) says;
   - `command` on an llm row, which replaces the provider's own harness.
-- **Command Code's own harness.** `cmd acp`, from the [`command-code`](https://www.npmjs.com/package/command-code) npm package, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `z-ai/glm-5.3-flash`. In this repo, `nix develop` puts `cmd` on `PATH`. Log in with `cmd` itself.
+- **Command Code's own harness.** `cmd acp`, written as `command = ["cmd", "acp"]` with a Command Code `model`, such as `z-ai/glm-5.3-flash`. In this repo, `nix develop` puts `cmd` on `PATH`. [Pick a harness](../docs/#harness) installs it and opencode.
 - **A local model or another API.** It runs through an ACP harness, such as `goose`, set up in that tool. looprail calls no model itself, and [Removed providers](../../docs/LRPS/providers.md#removed-providers) says what a file written for an older spec must change.
-
-```toml
-[metadata]
-spec_version = "1.0.0"
-name = "hello-other"
-
-[harnesses.amp]
-command = ["amp-acp"]
-
-[agents.hello]
-lifetime = "step"
-
-[[agents.hello.llm]]
-provider = "amp"
-
-[[step.hello]]
-kind = "agent"
-description = "Says hello."
-agent = { name = "hello" }
-brief = "brief.md"
-```
-
-- **Check.** `doctor` starts every harness the file names, as for the built-in ones.
-- **Limits.**
-  - A `[harnesses]` provider's steps count against `agent.<command[0]>`, here `agent.amp-acp`. See [Limits](../../docs/LRPS/limits.md).
+- **Limit key.** A `[harnesses]` provider's steps count against `agent.<command[0]>`, such as `agent.amp-acp` for `command = ["amp-acp"]`. `doctor` starts every harness the file names, as for the built-in ones.
 
 ## Decision models
 
-A `decision-model` step runs on no harness: looprail calls the decision model's provider itself, over HTTP. Each `llm` row names a preset or a `[decision-providers.<name>]` of the file, and a `model`, as [Decision-model providers](../../docs/LRPS/kinds/decision-model.md#decision-model-providers) says.
+A `decision-model` step runs on no harness: looprail calls the decision model's provider itself, over HTTP. Each `llm` row names a preset or a `[decision-providers.<name>]` of the file, and a `model`, as [Decision-model providers](../../docs/LRPS/kinds/decision-model.md#decision-model-providers) says. [Use a decision model](../docs/#decision) lists each preset's key.
 
-- **Keys.** Set the key of each preset a file names in looprail's environment: `TYPESAFE_API_KEY`, `COMMAND_CODE_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`. A row whose key is not set is passed over for the next.
+- **Keys.** A row whose key is not set in looprail's environment is passed over for the next.
 - **Google.** The `google` preset is built from Google's documentation and has not been checked against the live service.
 - **Check.** `doctor` calls no provider. It says which preset keys are set, and fails a decision-model step none of whose rows has its key.
 

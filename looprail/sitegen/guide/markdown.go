@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -408,6 +409,11 @@ func slotName(line string) string {
 // A link into one of them that names no file of the page is dead.
 var sourceDirs = []string{"site/mds/", "docs/LRPS/", "docs/reference/"}
 
+// sitePages are the other pages of the site a guide may link by the path the
+// spec page reaches them at, as ../docs/#harness for a recipe. Such a link
+// stays as written, and the site's build holds its anchor against that page.
+var sitePages = []string{"../docs/"}
+
 // href is where a link goes on the page, and false when the page draws only
 // its text. A link to a heading of this file, or to a Markdown file of
 // files, becomes the anchor it has. One to a Markdown file of sourceDirs not
@@ -419,6 +425,9 @@ func (m md) href(href string, record bool) (string, bool) {
 		return href, true
 	}
 	p, frag, _ := strings.Cut(href, "#")
+	if slices.Contains(sitePages, p) {
+		return href, true
+	}
 	if p == "" {
 		anchor := m.prefix + frag
 		if record && m.links != nil {

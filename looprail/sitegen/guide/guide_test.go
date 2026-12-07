@@ -195,14 +195,14 @@ func TestADeadLinkFails(t *testing.T) {
 	}
 }
 
-// Links between the sources become anchors, and a link to a guide of the
-// docs page goes there.
+// Links between the sources become anchors, a link to a guide of the docs
+// page goes there, and one to a recipe of the docs page stays as written.
 func TestLinksBecomeAnchors(t *testing.T) {
 	t.Parallel()
 	s := checkoutSources(t)
 	m := md{source: "site/mds/x.md", dir: "site/mds", files: files(s), links: &links{}, root: s.root}
 	got, _ := m.html("[a](run-folder.md#checkpoints) [b](../../docs/reference/mcp/start_looprail.md) [c](../../docs/LRPS/README.md) " +
-		"[d](quickstart.md#before-you-start) [e](install.md) [f](../../docs/reference/cli/runs-resume.md#flags) [g](../../docs/contributing/checks.md)")
+		"[d](quickstart.md#before-you-start) [e](install.md) [f](../../docs/reference/cli/runs-resume.md#flags) [g](../../docs/contributing/checks.md) [h](../docs/#harness)")
 	for _, want := range []string{
 		`<a href="#checkpoints">a</a>`,
 		`<a href="#tool-start_looprail">b</a>`,
@@ -211,6 +211,7 @@ func TestLinksBecomeAnchors(t *testing.T) {
 		`<a href="../docs/">e</a>`,
 		`<a href="#command-runs-resume-flags">f</a>`,
 		` g`,
+		`<a href="../docs/#harness">h</a>`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the links render as\n%s\nwant %s", got, want)

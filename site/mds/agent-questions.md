@@ -1,6 +1,6 @@
 # Agent questions
 
-This page covers the tool `ask_human`, with which an agent step puts an [agent question](glossary.md#agent-question) to a person in the middle of its turn: who gets it, what it takes and returns, its attachments, and what its wait means for the run. Answering a question is in [Running a looprail](running.md).
+This page covers the tool `ask_human`, with which an agent step puts an [agent question](glossary.md#agent-question) to a person in the middle of its turn: who gets it, what it takes and returns, its attachments, and what its wait means for the run. To answer one, follow [Watch and answer a run](../docs/#watch); how each front end shows it is in [Running a looprail](running.md).
 
 ## Who gets it
 
@@ -36,8 +36,7 @@ A call looprail refuses is a tool error and asks nobody: a kind it does not know
 
 - A form's schema is a flat object. Each property has type `string`, `number`, `integer`, `boolean` or `array`, with `title`, `description`, `default`, `enum`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `items`, `minItems`, `maxItems` and `uniqueItems` as its type allows. The top takes `required`, `title`, `description` and `additionalProperties`.
 - A form field left blank, or only spaces, is left out of the answer, whatever its type. A blank required field is refused as required.
-- A front end refuses an answer whose value does not fit, naming the field, and the question goes on waiting. The tool's call ends only with an answer that fits, a decline or the end of the wait.
-- A person may decline any question, which leaves it to the agent.
+- A front end refuses an answer whose value does not fit, naming the field, and the question goes on waiting. The tool's call ends only with an answer that fits, a decline or the end of the wait. A person may decline any question, which leaves it to the agent.
 
 ## What it returns
 
@@ -65,8 +64,7 @@ The values of the variables the step takes as `{{ env.<NAME> }}`, and those its 
 The call blocks the agent's turn until the question ends. looprail sets no timeout on it.
 
 - While it waits, the step's `waiting` says `a person's answer to question <id>`, the id the front ends answer it by.
-- The question and its answer are `question` and `answer` records of the step run's log, as well as of the run's own.
-- A step holds one open question, and each `for_each` item and each step that runs beside it one of its own. A second call while one is open is a tool error.
+- The question and its answer are `question` and `answer` records of the step run's log, as well as of the run's own. A step holds one open question, and each `for_each` item and each step that runs beside it one of its own. A second call while one is open is a tool error.
 - The agent's call being withdrawn, as when its harness cancels it, withdraws the question. Cancelling or stopping the run ends the call as `cancelled`.
 - When nobody can answer, as in a run with no front end left to ask, the call gets no result: the step fails with that error and the run stops, with no question about the failure.
 - The step keeps its [slots](glossary.md#slot) under the run's [limits](glossary.md#limits) and those across runs while it waits.
@@ -84,6 +82,5 @@ A call that blocks does not survive the end of looprail's process, so a run cont
 
 - So that nobody is asked twice, that step's prompt gets a section after the note on `ask_human`. It lists each question the step's agent asked in an earlier run of the same step, and of the same `for_each` item, that a person answered, in the order they were asked.
 - Each entry holds the question's `prompt`, its kind, and the answer as the tool returned it: the value, the person's note and the stored files, or that the person declined. `prompt` is the agent's own question, without the answer instructions and options the record's `text` adds, and falls back to the record's `text` for a log written before the field existed. The section says they need not be asked again.
-- looprail reads them from the `question` and `answer` records of the run's own log, over every session. A question with no answer is left out.
-- The same holds within one session: a retry of the step, or a later loop of it, lists the questions its earlier runs had answered.
+- looprail reads them from the `question` and `answer` records of the run's own log, over every session. A question with no answer is left out. The same holds within one session: a retry of the step, or a later loop of it, lists the questions its earlier runs had answered.
 - A step with no answered question gets no section, and neither does a session without `ask_human`, such as the operator's or a failure's summary.
