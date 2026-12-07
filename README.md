@@ -1,8 +1,13 @@
+<img src="assets/looprails.svg" alt="Looprail" width="70" align="left">
+
 # Looprail
 
-<img src="assets/looprails.svg" alt="Looprail" width="160" align="right">
-
 Tired of agents skipping steps, babysitting CI, or ignoring failed checks? Looprail is for you! Enforcing every check and resume where it stopped.
+
+[![ci](https://github.com/SkyG-Org/LoopRail/actions/workflows/main-checks.yml/badge.svg)](https://github.com/SkyG-Org/LoopRail/actions/workflows/main-checks.yml)
+![Latest Release](https://img.shields.io/github/v/release/SkyG-Org/LoopRail?display_name=tag&label=Latest)
+
+
 
 ## Summary
 
