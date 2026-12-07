@@ -20,7 +20,7 @@ Then keep the tasks of a wave apart, since an overlap costs a merge conflict and
 
 - **Group by code area.** Give each task of a wave one code area to own: a package or a folder. Name it in `files` as a folder ending in `/`, such as `looprail/internal/front/std/`, rather than file by file, so its tests and helpers are covered. Two tasks that need the same package go in one task, or in successive waves, the later one building on the earlier.
 - **Name every other file a task changes,** not only the obvious one: the shared files a feature in that area always edits (one page's scripts and styles, a registry, a list of commands). Two tasks of one wave never name the same file, or a file in a folder the other names.
-- **Shared docs belong to one task.** Docs that many tasks make stale (`docs/guide/glossary.md`, `docs/guide/run-folder.md`, `README.md` and the like) go to one docs task in the last wave, and no other task names them. Shared test files the same way: a task that adds tests in another task's package adds them in a new test file of its own, which it names.
+- **Shared docs belong to one task.** Docs that many tasks make stale (`site/mds/glossary.md`, `site/mds/run-folder.md`, `README.md` and the like) go to one docs task in the last wave, and no other task names them. Shared test files the same way: a task that adds tests in another task's package adds them in a new test file of its own, which it names.
 - **Generated files**, those `nix/dev/generated-files.toml` lists under `generated`, belong to the task that changes their source: name the source the manifest gives, never the generated file. A plan that names one is sent back.
 - When two tasks' files overlap, put them in successive waves or merge them into one task when they are small or have to land together. Say in the plan's `summary` which tasks overlapped, on what, and why you chose successive waves or one task.
 
@@ -41,7 +41,7 @@ Set the state's `plan` with `state_set` to the list of waves, in order. `state_s
         "body": "what to do and why, where (the files and functions), the steps, and the acceptance criteria someone can check without reading the diff",
         "type": "feature",
         "category": "hard",
-        "files": ["looprail/internal/cli/", "docs/guide/running.md"]
+        "files": ["looprail/internal/cli/", "site/mds/running.md"]
       }
     ]
   }

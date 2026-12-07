@@ -1,0 +1,1030 @@
+        <main class="sheet" id="sheet">
+            <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+                <symbol id="icon-shell" viewBox="0 0 16 16">
+                    <path d="M2.5 4.5 6.5 8l-4 3.5M8 12h5.5" />
+                </symbol>
+                <symbol id="icon-agent-gate" viewBox="0 0 16 16">
+                    <path
+                        d="M8 1.5 14.5 8 8 14.5 1.5 8zM8 5.6 8.8 7.2 10.4 8 8.8 8.8 8 10.4 7.2 8.8 5.6 8 7.2 7.2z"
+                    />
+                </symbol>
+                <symbol id="icon-decision-model" viewBox="0 0 16 16">
+                    <circle cx="8" cy="3" r="1.5" />
+                    <circle cx="3.5" cy="13" r="1.5" />
+                    <circle cx="12.5" cy="13" r="1.5" />
+                    <path d="M8 4.5v2.5M8 7 3.5 11.5M8 7l4.5 4.5" />
+                </symbol>
+                <symbol id="icon-human" viewBox="0 0 16 16">
+                    <circle cx="8" cy="5" r="2.5" />
+                    <path d="M3 14c0-3 2.2-4.8 5-4.8s5 1.8 5 4.8" />
+                </symbol>
+                <symbol id="icon-api" viewBox="0 0 16 16">
+                    <path
+                        d="M2 5.5h11M10.5 3 13 5.5 10.5 8M14 10.5H3M5.5 8 3 10.5 5.5 13"
+                    />
+                </symbol>
+                <symbol id="icon-mcp" viewBox="0 0 16 16">
+                    <path d="M5.5 2v3M10.5 2v3M4 5h8v2.5a4 4 0 0 1-8 0zM8 11.5v3" />
+                </symbol>
+                <symbol id="icon-looprail" viewBox="0 0 16 16">
+                    <path
+                        d="M3 8a5 5 0 0 1 9-3M12.5 2v3h-3M13 8a5 5 0 0 1-9 3M3.5 14v-3h3"
+                    />
+                </symbol>
+                <symbol id="st-passed" viewBox="2 2 28 28">
+                    <defs>
+                        <clipPath id="clip-passed">
+                            <circle cx="16" cy="16" r="13" />
+                        </clipPath>
+                    </defs>
+                    <circle cx="16" cy="16" r="13" fill="#2a7f38" />
+                    <path
+                        d="M1 1h30v9.2L1 6.75z"
+                        fill="#a9a7ab"
+                        clip-path="url(#clip-passed)"
+                    />
+                    <circle cx="18.2" cy="18.4" r="4.7" fill="#fffdf7" />
+                    <circle cx="17.4" cy="19.2" r="2.05" fill="#14100c" />
+                </symbol>
+                <symbol id="st-failed" viewBox="2 2 28 28">
+                    <defs>
+                        <clipPath id="clip-failed">
+                            <path
+                                d="M10.6 3h10.8L29 10.6v10.8L21.4 29H10.6L3 21.4V10.6Z"
+                            />
+                        </clipPath>
+                    </defs>
+                    <path
+                        d="M10.6 3h10.8L29 10.6v10.8L21.4 29H10.6L3 21.4V10.6Z"
+                        fill="#d42a20"
+                    />
+                    <path
+                        d="M1 1h30v9.2L1 6.75z"
+                        fill="#a9a7ab"
+                        clip-path="url(#clip-failed)"
+                    />
+                    <circle cx="18" cy="18.2" r="4.7" fill="#fffdf7" />
+                    <circle cx="17.2" cy="19.1" r="2.05" fill="#14100c" />
+                </symbol>
+                <symbol id="st-running" viewBox="2 2 28 28">
+                    <defs>
+                        <clipPath id="clip-running">
+                            <path
+                                d="M9 4Q3.5 9 3.5 16Q3.5 23 9 28h6.5l10.7-9.8Q29.2 16 26.2 13.8L15.5 4Z"
+                            />
+                        </clipPath>
+                    </defs>
+                    <path
+                        d="M9 4Q3.5 9 3.5 16Q3.5 23 9 28h6.5l10.7-9.8Q29.2 16 26.2 13.8L15.5 4Z"
+                        fill="#2f8a3e"
+                    />
+                    <path
+                        d="M1 1h30v9.2L1 6.75z"
+                        fill="#a9a7ab"
+                        clip-path="url(#clip-running)"
+                    />
+                    <circle cx="13.4" cy="17.5" r="4.7" fill="#fffdf7" />
+                    <circle cx="12.6" cy="18.4" r="2.05" fill="#14100c" />
+                </symbol>
+                <symbol id="st-waiting" viewBox="2 2 28 28">
+                    <defs>
+                        <clipPath id="clip-waiting">
+                            <path
+                                d="M7.5 3.2H22Q29 3.2 29 9V17.2L16 29 3 17.2V9Q3 3.2 7.5 3.2Z"
+                            />
+                        </clipPath>
+                    </defs>
+                    <path
+                        d="M7.5 3.2H22Q29 3.2 29 9V17.2L16 29 3 17.2V9Q3 3.2 7.5 3.2Z"
+                        fill="#cc7a00"
+                    />
+                    <path
+                        d="M1 1h30v9.2L1 6.75z"
+                        fill="#a9a7ab"
+                        clip-path="url(#clip-waiting)"
+                    />
+                    <circle cx="16.5" cy="13.0" r="4.7" fill="#fffdf7" />
+                    <circle cx="15.7" cy="13.8" r="2.05" fill="#14100c" />
+                </symbol>
+                <symbol id="st-cancelled" viewBox="2 2 28 28">
+                    <defs>
+                        <clipPath id="clip-cancelled">
+                            <rect x="3.5" y="3.5" width="25" height="25" rx="3.5" />
+                        </clipPath>
+                    </defs>
+                    <rect
+                        x="3.5"
+                        y="3.5"
+                        width="25"
+                        height="25"
+                        rx="3.5"
+                        fill="#7a5c44"
+                    />
+                    <path
+                        d="M1 1h30v9.2L1 6.75z"
+                        fill="#a9a7ab"
+                        clip-path="url(#clip-cancelled)"
+                    />
+                    <circle cx="17.6" cy="18.4" r="4.7" fill="#fffdf7" />
+                    <circle cx="16.8" cy="19.2" r="2.05" fill="#14100c" />
+                </symbol>
+                <symbol id="st-interrupted" viewBox="2 2 28 28">
+                    <defs>
+                        <clipPath id="clip-interrupted">
+                            <path d="M16 2.6 29.6 27.4H2.4Z" />
+                        </clipPath>
+                    </defs>
+                    <path d="M16 2.6 29.6 27.4H2.4Z" fill="#9c5a00" />
+                    <path
+                        d="M1 1h30v9.2L1 6.75z"
+                        fill="#a9a7ab"
+                        clip-path="url(#clip-interrupted)"
+                    />
+                    <circle cx="16.4" cy="20.2" r="4.7" fill="#fffdf7" />
+                    <circle cx="15.6" cy="21" r="2.05" fill="#14100c" />
+                </symbol>
+            </svg>
+            <div class="head">
+                <div>
+                    <h1>LoopRail cheat sheet</h1>
+                    <p class="lead">
+                        One page. Click a command to copy it.
+                        <code>&lt;id&gt;</code> is a run id from
+                        <code>looprail runs</code>.
+                    </p>
+                    <p class="lead noprint">
+                        The <a href="../docs/">docs</a> show each in use, and
+                        the <a href="../guide/">spec</a> defines every field.
+                    </p>
+                </div>
+                <div class="find noprint">
+                    <label class="vh" for="sq">Find on the sheet</label>
+                    <input
+                        id="sq"
+                        type="search"
+                        placeholder="Find: resume, limit, notify…  ( / )"
+                        autocomplete="off"
+                    />
+                    <div
+                        class="chips"
+                        role="group"
+                        aria-label="Show one part of the sheet"
+                    >
+                        <button
+                            class="btn"
+                            type="button"
+                            data-g=""
+                            aria-pressed="true"
+                        >
+                            All</button
+                        ><button
+                            class="btn k-run"
+                            type="button"
+                            data-g="run"
+                            aria-pressed="false"
+                        >
+                            <i></i>Run</button
+                        ><button
+                            class="btn k-cfg"
+                            type="button"
+                            data-g="cfg"
+                            aria-pressed="false"
+                        >
+                            <i></i>Config</button
+                        ><button
+                            class="btn k-tune"
+                            type="button"
+                            data-g="tune"
+                            aria-pressed="false"
+                        >
+                            <i></i>Tune</button
+                        ><button
+                            class="btn k-ref"
+                            type="button"
+                            data-g="ref"
+                            aria-pressed="false"
+                        >
+                            <i></i>Reference
+                        </button>
+                        <button class="btn" type="button" id="print">
+                            Print
+                        </button>
+                    </div>
+                    <p class="found" id="found" aria-live="polite"></p>
+                </div>
+            </div>
+            <div class="grid" id="grid">
+                <section class="cs run" data-g="run">
+                    <h2>Run</h2>
+                    <dl>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail validate my.toml
+                            </button>
+                        </dt>
+                        <dd>Check the file. Nothing runs.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail doctor my.toml
+                            </button>
+                        </dt>
+                        <dd>Check every harness and key the file names.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail run my.toml '{"task":"…"}'
+                            </button>
+                        </dt>
+                        <dd>Run. Asks: browser, terminal or background.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail run --web | --tui | --std | --detach
+                            </button>
+                        </dt>
+                        <dd>
+                            Browser · terminal UI · JSON lines · background.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail run --yes …
+                            </button>
+                        </dt>
+                        <dd>Skip the confirm screen.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail run --unattended …
+                            </button>
+                        </dt>
+                        <dd>Nobody is watching: stop instead of asking.</dd>
+                    </dl>
+                    <p class="note">
+                        <code>--std</code> = a program follows and answers.
+                        <code>--unattended</code> = nobody answers; the run
+                        stops where it would ask. Works with any mode.
+                    </p>
+                </section>
+
+                <section class="cs run" data-g="run">
+                    <h2>Which looprails exist</h2>
+                    <dl>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail list
+                            </button>
+                        </dt>
+                        <dd>
+                            Table of the project's and your home's looprails.
+                            Enter starts one.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail list --global
+                            </button>
+                        </dt>
+                        <dd>Only <code>~/.agents/looprails</code>.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail list --json
+                            </button>
+                        </dt>
+                        <dd>For scripts.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail run &lt;name&gt; '{…}'
+                            </button>
+                        </dt>
+                        <dd>Run a listed looprail by name.</dd>
+                    </dl>
+                </section>
+
+                <section class="cs run" data-g="run">
+                    <h2>From your agent (MCP)</h2>
+                    <dl>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail install [--global]
+                            </button>
+                        </dt>
+                        <dd>
+                            Register the MCP server with Claude Code, Codex,
+                            Grok, goose. Restart the session.
+                        </dd>
+                    </dl>
+                    <div class="tw">
+                        <table>
+                            <tr>
+                                <td><code>list_looprails</code></td>
+                                <td>What can run</td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <code>start_looprail</code> ·
+                                    <code>looprail_&lt;name&gt;</code>
+                                </td>
+                                <td>Start; returns <code>run_id</code></td>
+                            </tr>
+                            <tr>
+                                <td><code>get_looprail_status</code></td>
+                                <td>
+                                    One run, or all. <code>wait_for</code>,
+                                    <code>wait_seconds</code>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><code>provide_looprail_input</code></td>
+                                <td>Answer a question</td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <code>cancel_looprail</code> ·
+                                    <code>resume_looprail</code>
+                                </td>
+                                <td>Stop, keep checkpoint · continue</td>
+                            </tr>
+                            <tr>
+                                <td><code>ask_operator</code></td>
+                                <td>"What is going on?"</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <p class="note">States a run reports:</p>
+                    <ul class="states">
+                        <li><code>awaiting_inputs</code></li>
+                        <li data-i="running"><svg class="sti" viewBox="2 2 28 28" aria-hidden="true" focusable="false"><use href="#st-running" /></svg><code>running</code></li>
+                        <li data-i="waiting"><svg class="sti" viewBox="2 2 28 28" aria-hidden="true" focusable="false"><use href="#st-waiting" /></svg><code>needs_input</code></li>
+                        <li data-i="passed"><svg class="sti" viewBox="2 2 28 28" aria-hidden="true" focusable="false"><use href="#st-passed" /></svg><code>passed</code></li>
+                        <li data-i="failed"><svg class="sti" viewBox="2 2 28 28" aria-hidden="true" focusable="false"><use href="#st-failed" /></svg><code>failed</code></li>
+                        <li data-i="cancelled"><svg class="sti" viewBox="2 2 28 28" aria-hidden="true" focusable="false"><use href="#st-cancelled" /></svg><code>cancelled</code></li>
+                        <li data-i="interrupted"><svg class="sti" viewBox="2 2 28 28" aria-hidden="true" focusable="false"><use href="#st-interrupted" /></svg><code>interrupted</code></li>
+                    </ul>
+                </section>
+
+                <section class="cs run" data-g="run">
+                    <h2>See it</h2>
+                    <dl>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail render my.toml
+                            </button>
+                        </dt>
+                        <dd>Draw the looprail in the browser. Nothing runs.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail render --out my.html my.toml
+                            </button>
+                        </dt>
+                        <dd>Write the page to a file.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail runs status --web &lt;id&gt;
+                            </button>
+                        </dt>
+                        <dd>Live page for a run that is already going.</dd>
+                    </dl>
+                </section>
+
+                <section class="cs run" data-g="run">
+                    <h2>Watch and answer</h2>
+                    <dl>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail runs
+                            </button>
+                        </dt>
+                        <dd>
+                            List runs. Enter opens one: (r)esume (d)elete
+                            (w)atch (s)top.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail runs status &lt;id&gt;
+                            </button>
+                        </dt>
+                        <dd>
+                            Steps, plus "Waiting on you" with the command to
+                            answer.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail runs status --watch &lt;id&gt;
+                            </button>
+                        </dt>
+                        <dd>
+                            Follow until the end. Ctrl-C stops watching, not the
+                            run.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail runs answer &lt;id&gt; retry 'hint'
+                            </button>
+                        </dt>
+                        <dd>
+                            Also: <code>skip</code>, <code>stop</code>,
+                            <code>feedback</code>, <code>ask</code>,
+                            <code>fix</code>.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail runs answer --id 1-1 &lt;id&gt; skip
+                            </button>
+                        </dt>
+                        <dd>When more than one question is open.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail runs ask &lt;id&gt; 'Why did review
+                                fail?'
+                            </button>
+                        </dt>
+                        <dd>
+                            Ask the operator (needs <code>[operator]</code>).
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail runs --project &lt;path&gt;
+                            </button>
+                        </dt>
+                        <dd>
+                            The runs of another project.
+                            <code>runs resume</code>, <code>list</code>,
+                            <code>install</code> and <code>mcp</code> take it
+                            too.
+                        </dd>
+                    </dl>
+                </section>
+
+                <section class="cs run" data-g="run">
+                    <h2>Stop · resume</h2>
+                    <div class="tw">
+                        <table>
+                            <tr>
+                                <th>Want</th>
+                                <th>Do</th>
+                            </tr>
+                            <tr>
+                                <td>Pause</td>
+                                <td><code>p</code> in TUI · Pause on page</td>
+                            </tr>
+                            <tr>
+                                <td>Stop, keep checkpoint</td>
+                                <td>
+                                    <code>Ctrl-C</code>/<code>q</code> → kill ·
+                                    <code>K</code> in TUI · <code>s</code> in
+                                    <code>runs</code>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>Leave it running</td>
+                                <td>
+                                    <code>Ctrl-C</code>/<code>q</code> → keep ·
+                                    or <code>--detach</code>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                    <dl class="gap">
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail runs resume &lt;id&gt;
+                            </button>
+                        </dt>
+                        <dd>
+                            Continue from the checkpoint. No id: pick from the
+                            table.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                … --redo &lt;step&gt;
+                            </button>
+                        </dt>
+                        <dd>Run that step and everything after it again.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                … --force
+                            </button>
+                        </dt>
+                        <dd>
+                            Continue although the file, a brief or inputs
+                            changed.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail run --continue
+                            </button>
+                        </dt>
+                        <dd>
+                            The same, from a run folder (<code>--dir</code>).
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail run --fresh my.toml
+                            </button>
+                        </dt>
+                        <dd>
+                            Start over. Old record moves to
+                            <code>previous/</code>.
+                        </dd>
+                    </dl>
+                </section>
+
+                <section class="cs run" data-g="run">
+                    <h2>Notify</h2>
+                    <dl>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail notify status | test
+                            </button>
+                        </dt>
+                        <dd>Where do they go? Send a sample.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail notify on needs-input,error
+                            </button>
+                        </dt>
+                        <dd>
+                            Groups: <code>needs-input</code> <code>error</code>
+                            <code>done</code>. <code>-key</code> removes.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail notify off
+                            </button>
+                        </dt>
+                        <dd>Off for every run.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail config set notify.command '&lt;cmd&gt;'
+                            </button>
+                        </dt>
+                        <dd>
+                            Run <code>&lt;cmd&gt;</code> per event, JSON on
+                            stdin. For Mac, SSH, CI, phone.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail config set notify.detail true
+                            </button>
+                        </dt>
+                        <dd>Add the first line of the question or error.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                --no-notify · --notify &lt;events&gt; ·
+                                --notify-command
+                            </button>
+                        </dt>
+                        <dd>Same, for one run.</dd>
+                    </dl>
+                    <p class="note">
+                        Desktop notifications: Linux only, on by default.
+                    </p>
+                </section>
+
+                <section class="cs run" data-g="run">
+                    <h2>Tab completion</h2>
+                    <dl>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                source &lt;(looprail completion bash)
+                            </button>
+                        </dt>
+                        <dd>In <code>~/.bashrc</code>.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                source &lt;(looprail completion zsh)
+                            </button>
+                        </dt>
+                        <dd>
+                            In <code>~/.zshrc</code>, after
+                            <code>compinit</code>.
+                        </dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail completion fish | source
+                            </button>
+                        </dt>
+                        <dd>In <code>config.fish</code>.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                looprail completion nushell | save -f
+                                ~/.config/nushell/looprail.nu
+                            </button>
+                        </dt>
+                        <dd>
+                            Then <code>source</code> it from
+                            <code>config.nu</code>.
+                        </dd>
+                    </dl>
+                    <p class="note">
+                        Completes commands, flags, looprails by name and run
+                        ids. The nix package installs all four.
+                    </p>
+                </section>
+
+                <section class="cs cfg" data-g="cfg">
+                    <h2>Agents</h2>
+                    <div class="snip">
+                        <pre><code class="language-toml">[agents.coder]
+lifetime = "run"        # step | item | run
+
+[[agents.coder.llm]]    # first choice
+provider = "claude"
+model = "opus"
+
+[[agents.coder.llm]]    # fallback on usage limit
+provider = "codex"</code></pre>
+                        <button class="btn copy" type="button" aria-label="Copy this snippet">Copy</button>
+                    </div>
+                    <div class="tw">
+                        <table>
+                            <tr>
+                                <th>provider</th>
+                                <th>binary</th>
+                                <th>limit key</th>
+                            </tr>
+                            <tr>
+                                <td>claude</td>
+                                <td>claude-agent-acp</td>
+                                <td>agent.claude-agent-acp</td>
+                            </tr>
+                            <tr>
+                                <td>codex</td>
+                                <td>codex-acp</td>
+                                <td>agent.codex-acp</td>
+                            </tr>
+                            <tr>
+                                <td>grok</td>
+                                <td>grok agent stdio</td>
+                                <td>agent.grok</td>
+                            </tr>
+                            <tr>
+                                <td>goose</td>
+                                <td>goose acp</td>
+                                <td>agent.goose</td>
+                            </tr>
+                            <tr>
+                                <td>opencode</td>
+                                <td>
+                                    <code>[harnesses.opencode]</code> opencode
+                                    acp
+                                </td>
+                                <td>agent.opencode</td>
+                            </tr>
+                            <tr>
+                                <td>cmd</td>
+                                <td><code>[harnesses.cmd]</code> cmd acp</td>
+                                <td>agent.cmd</td>
+                            </tr>
+                            <tr>
+                                <td>yours</td>
+                                <td><code>[harnesses.x] command=[…]</code></td>
+                                <td>agent.&lt;command[0]&gt;</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <p>
+                        Claude models:
+                        <code>default opus fable sonnet haiku</code>, or pin
+                        <code>claude-opus-5-5</code>.
+                    </p>
+                </section>
+
+                <section class="cs cfg" data-g="cfg">
+                    <h2>Decision models</h2>
+                    <div class="snip">
+                        <pre><code class="language-toml">[[decision-models.triage.llm]]
+provider = "typesafe"
+model = "jev-1.14.0"</code></pre>
+                        <button class="btn copy" type="button" aria-label="Copy this snippet">Copy</button>
+                    </div>
+                    <div class="tw">
+                        <table>
+                            <tr>
+                                <th>provider</th>
+                                <th>key</th>
+                            </tr>
+                            <tr>
+                                <td>typesafe</td>
+                                <td>TYPESAFE_API_KEY</td>
+                            </tr>
+                            <tr>
+                                <td>commandcode</td>
+                                <td>COMMAND_CODE_API_KEY</td>
+                            </tr>
+                            <tr>
+                                <td>opencode</td>
+                                <td>OPENCODE_API_KEY</td>
+                            </tr>
+                            <tr>
+                                <td>openrouter</td>
+                                <td>OPENROUTER_API_KEY</td>
+                            </tr>
+                            <tr>
+                                <td>openai</td>
+                                <td>OPENAI_API_KEY</td>
+                            </tr>
+                            <tr>
+                                <td>google</td>
+                                <td>GEMINI_API_KEY</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <p>
+                        Question types: <code>yes-no</code> ·
+                        <code>choice</code> · <code>score</code>
+                    </p>
+                </section>
+
+                <section class="cs cfg" data-g="cfg">
+                    <h2>Step kinds</h2>
+                    <div class="tw">
+                        <table>
+                            <tr>
+                                <td data-k="shell"><svg class="mini k-shell" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="9" fill="var(--f-shell)" /><use class="ic" href="#icon-shell" x="9" y="9" width="14" height="14" /></svg><code>shell</code></td>
+                                <td>Run commands</td>
+                            </tr>
+                            <tr>
+                                <td data-k="shell-gate"><svg class="mini k-shell-gate" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><path d="M6 3H26Q29 3 29 6V16C29 23 21 26 16 29C11 26 3 23 3 16V6Q3 3 6 3z" fill="var(--f-shell-gate)" stroke="color-mix(in srgb, var(--f-shell-gate) 55%, var(--ink))" stroke-width="1.5" stroke-linejoin="round" /><path d="M11 14.5l3.5 3.5 6.5-7" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                                    <code>shell-gate</code>
+                                </td>
+                                <td>
+                                    Pass or reject by exit code
+                                    (<code>accept_exit</code>)
+                                </td>
+                            </tr>
+                            <tr>
+                                <td data-k="agent"><svg class="mini k-agent" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="4" fill="var(--f-agent)" /><path d="M5 3H27Q29 3 29 5V10L3 7V5Q3 3 5 3z" fill="var(--f-cap)" /><circle cx="20" cy="20" r="5" fill="var(--f-eye)" /><circle cx="19.2" cy="20.8" r="2.1" fill="var(--f-pupil)" /></svg><code>agent</code></td>
+                                <td>
+                                    Prompt an agent with a <code>brief</code>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td data-k="agent-gate"><svg class="mini k-agent-gate" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="9" fill="var(--f-agent-gate)" /><use class="ic" href="#icon-agent-gate" x="9" y="9" width="14" height="14" /></svg>
+                                    <code>agent-gate</code>
+                                </td>
+                                <td>
+                                    Agent gives a verdict (<code>accept</code>)
+                                </td>
+                            </tr>
+                            <tr>
+                                <td data-k="decision-model"><svg class="mini k-decision-model" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="9" fill="var(--f-decision-model)" /><use class="ic" href="#icon-decision-model" x="9" y="9" width="14" height="14" /></svg>
+                                    <code>decision-model</code>
+                                </td>
+                                <td>Ask fixed questions</td>
+                            </tr>
+                            <tr>
+                                <td data-k="human"><svg class="mini k-human" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="9" fill="var(--f-human)" /><use class="ic" href="#icon-human" x="9" y="9" width="14" height="14" /></svg><code>human</code></td>
+                                <td>
+                                    Ask a person (<code>ask</code>,
+                                    <code>choices</code>)
+                                </td>
+                            </tr>
+                            <tr>
+                                <td data-k="looprail"><svg class="mini k-looprail" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="26" height="20" rx="9" fill="color-mix(in srgb, var(--f-looprail) 16%, var(--panel))" stroke="var(--f-looprail)" stroke-width="2" stroke-dasharray="2.5 4.5" stroke-linecap="round" /><use class="ic" href="#icon-looprail" x="9" y="9" width="14" height="14" /></svg><code>looprail</code></td>
+                                <td>Run another looprail file</td>
+                            </tr>
+                            <tr>
+                                <td data-k="api mcp"><svg class="mini k-api" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="9" fill="var(--f-api)" /><use class="ic" href="#icon-api" x="9" y="9" width="14" height="14" /></svg><svg class="mini k-mcp" width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="9" fill="var(--f-mcp)" /><use class="ic" href="#icon-mcp" x="9" y="9" width="14" height="14" /></svg>
+                                    <code>api</code> · <code>mcp</code>
+                                </td>
+                                <td>Call an HTTP API · an MCP tool</td>
+                            </tr>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="cs cfg" data-g="cfg">
+                    <h2>Scripts get</h2>
+                    <div class="tw">
+                        <table>
+                            <tr>
+                                <td><code>$LOOPRAIL_OUTPUTS</code></td>
+                                <td>write <code>KEY=value</code> or JSON</td>
+                            </tr>
+                            <tr>
+                                <td><code>$LOOPRAIL_STATE</code></td>
+                                <td>read state (JSON file)</td>
+                            </tr>
+                            <tr>
+                                <td><code>$LOOPRAIL_STATE_UPDATES</code></td>
+                                <td>
+                                    write <code>KEY=value</code>,
+                                    <code>KEY+=value</code>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><code>$LOOPRAIL_CURRENT_RUN_DIR</code></td>
+                                <td>the run's folder</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <p>
+                        In templates: <code>{{"{{ inputs.x }}"}}</code> ·
+                        <code>{{"{{ steps.s.outputs.x }}"}}</code> ·
+                        <code>{{"{{ state.x }}"}}</code> · <code>{{"{{ each }}"}}</code>
+                    </p>
+                </section>
+
+                <section class="cs tune" data-g="tune">
+                    <h2>Order and flow</h2>
+                    <div class="tw">
+                        <table>
+                            <tr>
+                                <td><code>needs = ["a"]</code></td>
+                                <td>
+                                    Wait for step <code>a</code>. No
+                                    <code>needs</code> between two steps = they
+                                    run together.
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><code>when = "{{"{{ … }}"}}"</code></td>
+                                <td>Skip unless true.</td>
+                            </tr>
+                            <tr>
+                                <td><code>for_each = "{{"{{ list }}"}}"</code></td>
+                                <td>Once per item, items in parallel.</td>
+                            </tr>
+                            <tr>
+                                <td><code>on_fail = "code"</code></td>
+                                <td>On failure, go back to that step.</td>
+                            </tr>
+                            <tr>
+                                <td><code>max_loops = 5</code></td>
+                                <td>Cap those returns. Unset = no cap.</td>
+                            </tr>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="cs tune" data-g="tune">
+                    <h2>Failure knobs</h2>
+                    <div class="tw">
+                        <table>
+                            <tr>
+                                <th>Field</th>
+                                <th>On</th>
+                                <th>Default</th>
+                            </tr>
+                            <tr>
+                                <td><code>timeout = "10m"</code></td>
+                                <td>shell, api</td>
+                                <td>none</td>
+                            </tr>
+                            <tr>
+                                <td><code>retries = 2</code></td>
+                                <td>shell, api</td>
+                                <td>0</td>
+                            </tr>
+                            <tr>
+                                <td><code>retry_delay = "15s"</code></td>
+                                <td>shell, api</td>
+                                <td>—</td>
+                            </tr>
+                            <tr>
+                                <td><code>idle_limit = "3h"</code></td>
+                                <td>agent</td>
+                                <td>1h</td>
+                            </tr>
+                            <tr>
+                                <td><code>max_retries = 3</code></td>
+                                <td>any (a person's retries)</td>
+                                <td>3</td>
+                            </tr>
+                            <tr>
+                                <td><code>failover = "agent"</code></td>
+                                <td>agent steps</td>
+                                <td>"human"</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <p class="note">
+                        Order: own <code>retries</code> →
+                        <code>on_fail</code> loop → <code>failover</code>.
+                    </p>
+                </section>
+
+                <section class="cs tune" data-g="tune">
+                    <h2>Parallelism</h2>
+                    <div class="snip">
+                        <pre><code class="language-toml">[limits.shell]
+max_parallel = 4
+[limits.agent.claude-agent-acp]
+max_parallel = 2</code></pre>
+                        <button class="btn copy" type="button" aria-label="Copy this snippet">Copy</button>
+                    </div>
+                    <dl>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                --limit shell=2
+                            </button>
+                        </dt>
+                        <dd>Override a file limit, this run.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                --kind-limit agent=4
+                            </button>
+                        </dt>
+                        <dd>Cap a kind across all runs on this machine.</dd>
+                    </dl>
+                    <p class="note">
+                        Machine defaults: agent 30 · shell 10/CPU · mcp 50 · api
+                        + decision-model 50.
+                    </p>
+                </section>
+
+                <section class="cs tune" data-g="tune">
+                    <h2>One-run overrides</h2>
+                    <dl>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                --set @coder llm=1
+                            </button>
+                        </dt>
+                        <dd>Pin an agent to one of its rows.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                --set @coder model=sonnet
+                            </button>
+                        </dt>
+                        <dd>Change its model.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                --set code idle_limit=10m
+                            </button>
+                        </dt>
+                        <dd>One step. <code>'*'</code> = every agent step.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                --set code env.NAME=value
+                            </button>
+                        </dt>
+                        <dd>One env var for a step.</dd>
+                        <dt>
+                            <button type="button" class="cmd" title="Copy">
+                                --set-file sets.json
+                            </button>
+                        </dt>
+                        <dd>
+                            Same, from a file. Keeps secrets out of
+                            <code>ps</code>.
+                        </dd>
+                    </dl>
+                </section>
+
+                <section class="cs ref" data-g="ref">
+                    <h2>State · temp · outputs</h2>
+                    <div class="snip">
+                        <pre><code class="language-toml">[state.errors]
+description = "Open check failures."
+schema = { type = "array" }
+
+[config.tmpdirs]
+TMPDIR = {}
+GOCACHE = { max_size = "15GB" }
+
+[outputs.artifact]      # hand back to a caller
+description = "The binary."
+from = "{{"{{ steps.compile.outputs.path }}"}}"
+
+[[step.publish]]        # in the caller: read it
+kind = "shell"
+description = "Publishes what was built."
+needs = ["build"]
+run = ["upload {{"{{ steps.build.outputs.artifact }}"}}"]</code></pre>
+                        <button class="btn copy" type="button" aria-label="Copy this snippet">Copy</button>
+                    </div>
+                    <p class="note">
+                        Agents use <code>state_get</code> /
+                        <code>state_set</code>. Every declared output is checked
+                        against its <code>schema</code>.
+                        <code>[[step.publish]]</code> is the spec's example of a
+                        caller using a nested looprail's outputs.
+                    </p>
+                </section>
+
+                <section class="cs ref" data-g="ref">
+                    <h2>Exit codes</h2>
+                    <div class="tw">
+                        <table>
+                            <tr>
+                                <td>0</td>
+                                <td data-i="passed"><svg class="sti" viewBox="2 2 28 28" aria-hidden="true" focusable="false"><use href="#st-passed" /></svg>Passed</td>
+                            </tr>
+                            <tr>
+                                <td>1</td>
+                                <td data-i="failed"><svg class="sti" viewBox="2 2 28 28" aria-hidden="true" focusable="false"><use href="#st-failed" /></svg>A step failed</td>
+                            </tr>
+                            <tr>
+                                <td>2</td>
+                                <td>Bad file or command</td>
+                            </tr>
+                            <tr>
+                                <td>130</td>
+                                <td data-i="cancelled"><svg class="sti" viewBox="2 2 28 28" aria-hidden="true" focusable="false"><use href="#st-cancelled" /></svg>
+                                    Cancelled before any step
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </section>
+            </div>
+            <div class="toast noprint" id="toast" aria-hidden="true"></div>
+        </main>

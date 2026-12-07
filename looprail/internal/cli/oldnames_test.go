@@ -16,16 +16,15 @@ import (
 var oldNameFiles = []string{
 	"looprail/internal/cli/oldnames_test.go",
 	"looprail/internal/install/pi/index.ts",
-	"docs/LRPS/",
-	"looprail/internal/spec/lrp/",
+	"looprail/lrp/",
 }
 
 // oldNameLines are the lines that may: the guide's table of the old names.
 var oldNameLines = []string{
-	"docs/guide/configuration.md:| `looprail status [--dir <run>]` | `looprail runs status <run>` | 2027-06-04 |",
-	"docs/guide/configuration.md:| `looprail answer` | `looprail runs answer` | 2027-06-04 |",
-	"docs/guide/configuration.md:| `looprail ask` | `looprail runs ask` | 2027-03-06 |",
-	"docs/guide/configuration.md:| `looprail reflect` | `looprail runs reflect` | 2027-03-06 |",
+	"site/mds/configuration.md:| `looprail status [--dir <run>]` | `looprail runs status <run>` | 2027-06-04 |",
+	"site/mds/configuration.md:| `looprail answer` | `looprail runs answer` | 2027-06-04 |",
+	"site/mds/configuration.md:| `looprail ask` | `looprail runs ask` | 2027-03-06 |",
+	"site/mds/configuration.md:| `looprail reflect` | `looprail runs reflect` | 2027-03-06 |",
 }
 
 // TestNoTrackedFileNamesARenamedCommandByItsOldName keeps the old names of

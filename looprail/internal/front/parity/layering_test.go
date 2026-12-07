@@ -34,8 +34,8 @@ var exempt = map[string]string{
 	"front/attach": "attach is the runner adapter: it replays the record of a run folder with no events.jsonl, " +
 		"from run/engine's steps and run/operator's folder, and turns the engine's options into events, so the model does not",
 	"front/content": "content reads what an event points to, the operator's notes and turns through run/operator, so a front end does not",
-	"lrinfo": "lrinfo renders agent text for the simple page, and holds the spec pages and run/kinds' environment names; " +
-		"docgen/specdoc and run/kinds import run/engine",
+	"lrinfo": "lrinfo holds the Markdown renderer front/web2 draws agent text with, the spec pages docgen/specdoc " +
+		"builds from the code, and run/kinds' environment names; docgen/specdoc and run/kinds import run/engine",
 }
 
 // imports is every package the non-test Go files of dir import.

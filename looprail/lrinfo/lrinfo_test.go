@@ -88,15 +88,6 @@ func TestRewriteChangesProseAndNotCode(t *testing.T) {
 	}
 }
 
-func TestSearchPrefixIsOnThePage(t *testing.T) {
-	if page := Page(Doc{SearchPrefix: "/tool "}); !strings.Contains(page, `<body data-search-prefix="/tool ">`) {
-		t.Error("the page does not carry the search prefix")
-	}
-	if page := Page(Doc{}); !strings.Contains(page, "<body>\n") {
-		t.Error("a page with no search prefix has an attribute for one")
-	}
-}
-
 func TestMigrationsAreTheSpecPages(t *testing.T) {
 	all, err := Migrations()
 	if err != nil {

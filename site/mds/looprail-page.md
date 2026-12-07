@@ -1,0 +1,106 @@
+# The looprail page
+
+This page covers the page [`looprail render`](../../docs/reference/cli/render.md) draws of a looprail, and what the live pages of `run --web` and `runs status --web` add to it: the Line, Setup and State views, a step's details, its JSON values, the chooser, the theme and the header both live pages share. [See the looprail](../docs/#see) opens it and shows the shape of each kind of step, such as a shield for a [gate](glossary.md#gate); the inputs are a door. The rest of the live page is in [In a browser](running.md#in-a-browser).
+
+## The views
+
+The Line view shows how the steps run. The Setup view shows their configuration.
+
+- **Picking a step.** It shows what the step reads and writes, its [`needs`](glossary.md#needs), [`when`](glossary.md#when), [`for_each`](glossary.md#for_each) and [`on_fail`](glossary.md#on_fail), and its [brief](glossary.md#brief) with `{{ }}` references as written. The address names the step, so you can link to it.
+- **Line.** A looprail opens on its Line view (`#<looprail>~line`), drawn top to bottom as a rail. An address of the old Graph view, `#<looprail>~graph` or `#<looprail>~steps`, opens the Line.
+  - Steps that each need only one step, or that start a looprail and need no step, run at once, the next step joining them again if there is one. A step with an `on_fail` path stays on the main line, so its path has the gutter.
+  - Steps that run at once stack top to bottom as lanes beside the rail, each a card the full width of the line on a spur off the rail. A caption above them says how many run, as `5 at once`, and `all 5 join` under them says the next step joins them. A lane of several steps holds them in order in its card.
+  - A stop in a lane is one line: its shape, name, kind or state, tags and actions, which wraps when the line is too narrow. Its details open under it, inside its card.
+  - `on_fail` paths run in a gutter on the left, one lane each, the shortest innermost, so nested paths never cross.
+  - A looprail step opens in place, or is gone into, with crumbs back up. An agent's brief opens in a sheet.
+  - A `for_each` step is tagged "repeats per item". When every step of a split repeats, its caption says `each repeats per item` instead.
+- **Setup.** The header's Line and Setup switch opens `#<looprail>~setup`: what the looprail, and each looprail it runs, runs with. Each entry names the file that defines it and links to the steps that use it. Without JavaScript it is part of the plain page.
+  - Named agents: the [`lifetime`](glossary.md#lifetime), each `llm` row in order with its provider, model, command, `config` and the harness it starts, the [limit](glossary.md#limits) key the agent counts against, and what `--set @<name>` pins.
+  - Decision models: the `llm` rows, and the limit key `decision-model.<provider>` of each row's provider.
+  - Limits: each key the run uses, its `max_parallel`, and where it comes from: `--limit`, the file, or the looprail step whose looprail sets the largest. A key a step counts against that nothing sets shows as no cap.
+- **State.** A looprail that declares [run state](glossary.md#run-state), or runs one that does, shows it as the live pages do, from the same part of the [`design`](../../docs/reference/protocol/events/design.md) event: state chips on the Line's stops, Its state on a looprail stop, and a State link beside Setup, `#<looprail>~state`. [The State view](state-view.md) says what each shows. A file with no `[state]` draws none of it.
+- **Step details.** A stop's link to every detail opens the step's card (`#<step>`) beside a searchable list of the steps. `j` and `k` move between steps, and `Esc` or Back returns to the Line.
+- **Chooser.** On a folder's page, the page is named after the folder, and the looprail's name in the header opens a list of every looprail, with a search box. Names that match come first, then descriptions, then what the steps and their briefs say.
+- **Theme.** The sun or moon button switches between light and dark. The page starts from the device's theme and remembers the choice in the browser's `localStorage`, as `looprail-theme`.
+
+## The live pages
+
+`run --web` and `runs status --web` draw the Line, the step list, the step details and Setup from the run's [`design`](../../docs/reference/protocol/events/design.md) event, not the file, so a file changed or deleted since the run started changes nothing.
+
+- The design holds each step's kind, needs, `on_fail`, `for_each`, brief and named agents, the [run state](glossary.md#run-state) entries a step references and the outputs it takes, each looprail's `[state]` and the outputs it hands back from it, the named agents and the limits.
+- So the live pages show which state entries a step reads and writes, and nothing else of it: the inputs and outputs a step reads and writes, its scripts, decision models and a looprail's inputs show on `render`'s page only.
+- **Title, live.** While the run goes or once it ended, a click on the header's title, or on the pencil beside it, sets the [run's title](operator.md#the-runs-title), as [The header, live](#the-header-live) says.
+- **Operator, live.** For a run with an [operator](glossary.md#operator), the Ask Operator view beside Line and Setup shows its latest [status update](glossary.md#status-update), with its estimate and confidence, and the earlier updates folded under it. [In a browser](running.md#in-a-browser) says what the view holds, and [The operator](simple-page.md#the-operator) where the Simple page shows the update.
+- **State, live.** The run's values and changes fill in the state chips, the State view and Its state, and the small nodes of a looprail step's item rows get pips. [The State view](state-view.md) says what each shows.
+- **Controls, live.** On `run --web`, and on `runs status --web` while a runner holds `run.lock`, the header's status bar offers Stop… and [Pause](glossary.md#pause)/Resume. See [In a browser](running.md#in-a-browser).
+
+## The header, live
+
+The two pages of `run --web` and `runs status --web`, the [Simple page](glossary.md#simple-page) and the [Expert page](glossary.md#expert-page), share one header. Top to bottom it holds:
+
+| Part | Holds |
+| ---- | ----- |
+| Title row | The run's [title](operator.md#the-runs-title), or the looprail's name while the run has none, with a pencil. Then the `toml`, `run` and `checkpoint` chips, Ask Operator, the Simple/Expert switch and the theme button. |
+| Name line | The looprail's name and the short run id, then the description on one line. A click on the description opens it in full on the Expert page. |
+| Run bar | The state pill, then Slots & totals: a meter per [limit](glossary.md#limits) of each agent and of shell, the total tokens, and the code added, removed, edited and read. Then the run time, Connected and Follow live. |
+| Inputs | The run's inputs as `name=value` chips, long values cut and secrets masked, with `+N` for the rest, which opens Run details on the Simple page. |
+| Status bar | The Now strip: the current step, how long it has run, its description and the estimate with its confidence. Then the progress bar, which notes the lists not known yet, then Stop… and Pause, or Resume while paused. |
+
+- A click on the title or the pencil opens a field, on either page. Enter sets the title, and Escape cancels.
+- Ask Operator is the operator's control on the Simple page, which opens [its briefing sheet](simple-page.md#the-operator). On the Expert page it is the Line, Setup, State and Ask Operator view links.
+- Stop… asks first, "Stop the run?", with Keep running and Stop the run. The status bar stays in view, so a run can always be stopped.
+- On the Expert page the server draws the inputs and the status bar from the Simple page's changes, so the two pages show them alike.
+- Slots & totals, Inputs and the status bar each fold by a chevron, and each starts folded. Folded, Slots & totals shows the busy slots of all slots, the context tokens or the tokens in and out, and the code as `+added −removed`. Inputs shows how many are set, as `8 set`. The status bar shows the step and the estimate on one row, and the progress bar on a full row below.
+- Until the run has a limit slot, tokens or code changes, Slots & totals has nothing to show, and both pages hide its chevron.
+- The address names the open sections, as `?open=slots,inputs,now`. Each chevron click rewrites it in place, so a reload or a shared link opens the same sections. Nothing else stores it.
+- As the page scrolls, only the title row and the status bar stay pinned. On the Expert page's desktop layout, whose panes scroll in place of the page, a pane scrolled down drops the other parts until it is back at its top.
+- Under 700 px wide the button rows are centred and fill the width: Ask Operator, the switch and the theme button on one row, and Pause and Stop… as two equal buttons. An open status bar folds to its thin form once the page scrolls.
+
+## Setup, live
+
+- Each named agent is one card. Its header holds the name, the `lifetime` and `unused` or `N steps`, a button that shows the links to those steps.
+- Under it, the folder of the files that define the agent shows once, cut in the middle when it does not fit, with the full path on hover. Each file then shows as a chip with `.toml` dropped: the first 5, and a `+N more` chip that shows the rest.
+- The `llm` rows show on one line in the order a session tries them, as `claude / opus → grok / grok-4.5`.
+- The Limits table holds the limits the design resolved, and a key the run's `--limit` set once the run reports its slots. It shows each key's [slots](glossary.md#slot) in use and waiting as the run goes, and, on `run --web`, the home's kind limits.
+
+## Line, live
+
+On `run --web` and `runs status --web` the Line also shows the run.
+
+- A `for_each` stop opens downward into a row per item, once the run reported the step's list. Before that it shows no count and no rows, and a count has a total only once the list is known.
+- A plain step's row is the item's label, state, time and last line.
+- A looprail step's row is the item's label and a small track of its run's steps, each the small shape of its kind in its state, with the step that runs named. A nested `for_each` shows its count of items passed. The label opens the item's own line in place, to any depth.
+- A list of more than 8 items folds what passed and what waits, and puts what asks, failed or runs first. More than 12 get a filter. A stop that is done with nothing amiss folds its rows.
+- A `for_each` stop in a lane sums its items up on its own line: a strip of one cell per item in its state, once the list is known and while it has at most 40 items, a count such as `7/9`, and Rows. Rows opens its rows under the line, inside the lane's card. Its rows start folded, and open once an item asks or failed. What a person chose holds over a repaint.
+- In and out is the one way to a node's details: the button on every stop, row and nested stop, and a stop on a track, opens them in a modal with Close at its foot and the page behind it inert. It opens only while no other modal of the shell is open.
+- Pressing a stop or a row opens nothing under it, a looprail step is gone into and never opens in place, and a stop has no Show brief button and no link to a page of its own.
+- The modal shows what the node does in the run: its state, stream, outputs, files, items and attempts, with the values the run gave the inputs of its run. An item's shows its stream, its `each` value and outputs, and a looprail item's its run inputs and what it gave back.
+- Under them it shows what the design says of the step: its flow, the looprail it runs, its brief, and its named agents with every file that defines them and their `llm` rows on one line.
+- A click in the trail shows its node on the Line. `o` or Enter there, and a click on a margin note's line, open the node's modal at that record.
+- A gate that sent the run back says once why and where to, and how often. Its `on_fail` path is drawn solid and marked taken, and a path never used is faint.
+- A stop that ran again has a switch of its runs, each by the engine's number for it. An earlier run shows its items, rows and log as they ended.
+- The server keeps a stop's first run and its latest five, and the switch says how many it dropped. A run a send-back cut short while it ran is not kept, and the stop says so. A run that never started, as one that waited for a slot or was skipped, is not shown.
+- A loop back inside an item's run shows on its track as an arc with a count, and on its row as `↺` and how often. The stop above says once how many items looped back, with Show timelines.
+- The `↺` of a row, or Show timelines for every row, opens a timeline per gate that sent the run back. It says the gate, the step it went back to and where the gate sits. It says how often against the gate's `max_loops`: `max 2`, `no cap`, or `cap not reported` for a looprail drawn from the run's design. Each round lists its steps with their times and when it ran, and a step or Open round opens that run. A `+` after a count means earlier runs are no longer kept, so it is at least that many.
+- An item is named by a short id or title from its value, as `#863 follow-ups`, even when the run cut the value short, with the whole title on hover. An item with no value of its own takes the first title on the items inside its run. The value itself shows only in In and out.
+
+## Margin notes
+
+- Margin notes show each stop, row and nested stop's newest one to three log records beside it, one or two for a stop in a lane. A call and its result share one line, a thought shows as its growing last line, and a failure's output as its first line in red.
+- A parent rolls up the newest line from inside it, with a short path such as `…/zone b/probe`, and a fold rolls up the rows it hides. A settled node shows one summary line, such as `14 items · 25 calls · ✗1 on try 1, then ✓ · 19s`. Clicking a note line opens that node's stream, failed output or files.
+- The notes sit in the margin right of the Line column, which narrows to 600-720 px for them, while the Line pane is at least 900 px wide. On a narrower pane, as when the trail is dragged wide or on a phone, they drop under their nodes. While they show, an item row's own last line is hidden.
+- The Notes button in the Line's header turns the notes off and on, and the browser remembers the choice in `localStorage`, as `looprail-notes`. Whether they show or not, a node's shape pulses once for each new record in it.
+- The notes and the trail point at each other. Clicking a note line also selects its record in the trail, fetching it and opening its episode when they are not on the page, and the line stays marked.
+- On a phone the tap opens the node's details and sets the sheet's peek bar to that episode, and leaves the sheet as it was.
+- With a mouse, hovering an episode or a row rings its node on the Line, or the nearest node drawn above it, and lights its note. Hovering a node, a note or a note line lights its episode and row.
+- Each note, even a node's with no records yet, has a `⟩` that scopes the trail to that node.
+
+## JSON values
+
+An object or a list the page shows whole, such as an output, a step's or an item's outputs, the value an item ran with, a state entry, a step's `body` or `arguments` or the operator's proposal, shows the same way everywhere, coloured by type.
+
+- A value whose JSON fits a line, about 80 characters, shows on it. A longer one is a tree of folds: the first two levels start open, and a closed fold says how many keys or items it holds. Keys show sorted.
+- A fold shows its first 50 entries and Show more for the next 50. A tree has Copy, always in view, which copies the value whole as indented JSON.
+- The value of a key whose name holds `token`, `secret`, `password` or `key`, in any case and at any depth, shows as `••••` until you open its Reveal. So does an input, an output or a state entry with such a name. A line that says a value in words, such as a trail row's inputs, shows `••••` for it.
+- A fold you opened or closed, a value you revealed and the entries you showed stay so as the page draws the value again.
+- The folds are native disclosure widgets, so Tab reaches each one and Enter or Space opens it.

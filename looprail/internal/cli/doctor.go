@@ -57,7 +57,7 @@ func knownHarnesses() [][]string {
 }
 
 // doctorReport is what doctor --json prints. Its field names are stable:
-// "Checking with doctor" in docs/guide/agent-setup.md documents them, and
+// "Checking with doctor" in site/mds/agent-setup.md documents them, and
 // other programs read them.
 type doctorReport struct {
 	Version   string             `json:"version"`

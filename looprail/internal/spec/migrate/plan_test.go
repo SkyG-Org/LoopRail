@@ -11,7 +11,7 @@ import (
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/gittest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
-	"github.com/SkyG-Org/Looprail/looprail/internal/spec/lrp"
+	"github.com/SkyG-Org/Looprail/looprail/lrp"
 )
 
 const hello = `# Says hello.

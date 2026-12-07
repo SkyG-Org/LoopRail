@@ -19,8 +19,8 @@ Read each ticket, then read the code it touches (AGENTS.md, the packages, the do
 `files` is what keeps the tickets of a wave apart, so make it complete.
 
 - **Name the code area** a ticket owns, a package or a folder, as a folder ending in `/`, such as `looprail/internal/front/std/`, rather than file by file, so its tests and helpers are covered.
-- **Name every other file** it changes, not only the obvious one: the shared files a change in that area always edits (one page's scripts and styles, a registry, a list of commands, the completions), and the docs it makes stale (`docs/glossary.md`, `docs/run-folder.md`, `README.md` and the like).
-- **Generated files** (`docs/spec/`, `looprail/looprail.schema.json`, `looprail/PROTOCOL.md`, `looprail/MCP.md`) change with their source: name the source, and name the generated file too, since two tickets that regenerate it conflict.
+- **Name every other file** it changes, not only the obvious one: the shared files a change in that area always edits (one page's scripts and styles, a registry, a list of commands, the completions), and the docs it makes stale (`site/mds/glossary.md`, `site/mds/run-folder.md`, `README.md` and the like).
+- **Generated files** (`looprail/looprail.schema.json` and `looprail/looprail-std.schema.json`, the only two) change with their source: name the source, and name the generated file too, since two tickets that regenerate it conflict. The spec and the reference are built from the code and committed nowhere: name their source.
 
 ## The plan
 
@@ -31,7 +31,7 @@ Set the state's `plan` with `state_set` to the list of waves, in order. `state_s
   {
     "number": 1,
     "tickets": [
-      { "issue": 16, "files": ["looprail/internal/cli/", "docs/cli.md"] },
+      { "issue": 16, "files": ["looprail/internal/cli/", "site/mds/running.md"] },
       { "issue": 17, "files": ["nix/dev/looprail-dev/", "nix/dev/looprail-dev.nix"] }
     ]
   },
