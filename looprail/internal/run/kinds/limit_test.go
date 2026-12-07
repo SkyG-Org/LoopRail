@@ -100,7 +100,7 @@ func TestAUsageLimitMovesTheAgentToItsNextRow(t *testing.T) {
 	if !strings.Contains(code.Session, "llm[0]") || !strings.Contains(code.Session, "hit a usage limit") || !strings.Contains(code.Session, "llm[1]") {
 		t.Errorf("code's session says %q", code.Session)
 	}
-	if !strings.Contains(r.output, "hit a usage limit, so it runs on llm[1]") {
+	if !strings.Contains(r.output, "hit a usage limit or an API error, so it runs on llm[1]") {
 		t.Errorf("the output does not show the switch:\n%s", r.output)
 	}
 	for _, name := range []string{"code", "again", "review"} {

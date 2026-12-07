@@ -75,7 +75,7 @@ Examples: `--set code idle_limit=10m`, `--set '*' idle_limit=unlimited`, `--set 
 - `env.NAME` comes last in its `--set`, because the value may contain a comma. Each variable takes its own flag.
 - `PATH`, `PWD` and names starting with `LOOPRAIL_` are refused.
 - `model=` and `command=` on a step, on `*` or on `[operator]` fail: the named agent holds them, so set them with `--set @<agent>`.
-- `llm=<index>` starts only that row of a named agent, which never switches: a usage-limit failure on it goes to failover.
+- `llm=<index>` starts only that row of a named agent, which never switches: a usage limit or a 4xx or 5xx API error on it goes to failover.
 - `--set @<name> llm=<index>` also takes a decision model's name, and then nothing else: each call goes only to that `llm` row, with no failover to the others. A decision model and a named agent never share a name.
 - The operator runs on a named agent, so `--set '[operator]'` takes nothing: pin its agent with `--set @<agent>`.
 - `--set @<agent> model=` takes a versioned Claude id, `claude-opus-5-5` or `opus-5-5`, on a claude-agent-acp row. See [named agents](../LRPS/agents.md).
@@ -123,20 +123,20 @@ How an agent step is written is in [Agents](../LRPS/agents.md). This section is 
 - Shell steps' output goes to the run's [`output.log`](run-folder.md#what-a-run-folder-holds) and, with `--std` or `--web`, to stderr. It never goes to stdout.
 - A looprail step's steps are named `<looprail step>[<item>]/<step>` on stdout. Answer such a question by that name or by its id.
 
-### Usage limits
+### Usage limits and API errors
 
-A usage or rate limit is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](../LRPS/agents.md#sessions) says.
+A usage or rate limit, or a 4xx or 5xx API error from the provider, is a `limited` turn. For a named agent with remaining llm rows, the live session closes and the next row is started, as [Agents](../LRPS/agents.md#sessions) says.
 
 - `on_fail` does not loop, and failover waits until no row remains. A pinned row (`--set @<name> llm=<index>`) and a step with no remaining row go to failover.
 - A switch, or a held session moved off a row an earlier step exhausted, sets the step event's `session` and writes a `looprail:` line to the output and the step's log. The step's `model` shows the row the session runs on.
 
 A turn is `limited` when:
 
-- the harness's error has the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`,
-- its message starts with `API Error: 429` or `API Error: 529`, or
+- the harness's error carries an API status from 400 to 599, whatever its message and `errorKind` say: the `status` in its data, as `{"status":500}`, or the status at the start of its message, as `API Error: 500`,
+- the error has no such status and has the `errorKind` `rate_limit`, `overloaded`, `billing_error` or `account_on_hold`, or
 - its last line starts like a limit notice, such as `You've hit your limit`.
 
-The last case applies to an error with no `errorKind`, and to a turn with any stop reason except `refusal`, `end_turn` included. claude-agent-acp sends a 529 with the kind `server_error`. An error that only mentions a 429, a quota or a rate limit further in is still a crash.
+The last case applies to an error with no status and no `errorKind`, and to a turn with any stop reason except `refusal`, `end_turn` included. claude-agent-acp sends a 529 or a 500 with the kind `server_error`, so the status in its message is what counts. An error with no API status, such as a harness crash, a broken pipe or one that only mentions a 429, a quota or a rate limit further in its message, is still a crash.
 
 ### Background tasks
 
