@@ -265,6 +265,7 @@ func TestDiscoverAdoptsAProjectThroughASymlink(t *testing.T) {
 		}
 	}
 }
+
 func TestSpawnTellsTheRunnerItRunsForMCP(t *testing.T) {
 	project := t.TempDir()
 	t.Setenv(rundir.RunDirEnv, t.TempDir())
