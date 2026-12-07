@@ -65,7 +65,9 @@ func (o *Operator) waitsOnlyForPerson() bool {
 }
 
 // askedUnder says the unit key, or an item or a step of a looprail step under
-// it, waits for a person. o.mu must be held.
+// it, waits for a person. o.mu must be held. A for_each step runs while its
+// items, key[N], do, and a looprail step while the child's steps, which
+// flow's childOperator names key/step or key[N]/step, do.
 func (o *Operator) askedUnder(key string) bool {
 	for k := range o.asking {
 		if k == key || strings.HasPrefix(k, key+"[") || strings.HasPrefix(k, key+"/") {
@@ -108,8 +110,13 @@ func (o *Operator) estimate(now time.Time) *operator.Estimate {
 	return &operator.Estimate{From: now.Add(e.Lo), To: now.Add(e.Hi)}
 }
 
+// pastMove is how far an estimate moves to count as moved when the last
+// update gave no time left, and a tenth of it would be none.
+const pastMove = time.Minute
+
 // moved says cur moved from last's estimate by a tenth or more of the time
-// left last gave, at either end. A change between unknown and known moved.
+// left last gave, at either end, or by pastMove when last gave none. A
+// change between unknown and known moved.
 func moved(last operator.Status, cur *operator.Estimate, now time.Time) bool {
 	old := last.ETA
 	if old == nil || cur == nil {
@@ -119,10 +126,12 @@ func moved(last operator.Status, cur *operator.Estimate, now time.Time) bool {
 	if at.IsZero() {
 		at = now
 	}
-	tenth := old.To.Sub(at) / 10
+	least := old.To.Sub(at) / 10
+	if least <= 0 {
+		least = pastMove
+	}
 	far := func(a, b time.Time) bool {
-		d := a.Sub(b).Abs()
-		return d > 0 && d >= tenth
+		return a.Sub(b).Abs() >= least
 	}
 	return far(cur.From, old.From) || far(cur.To, old.To)
 }
