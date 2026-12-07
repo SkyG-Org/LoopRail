@@ -137,21 +137,20 @@ func TestCompleteEveryNode(t *testing.T) {
 		if n.path == "help" || n.rawArgs {
 			continue
 		}
-		if fs := n.flagSet(); fs != nil {
-			fs.VisitAll(func(f *flag.Flag) {
-				flagged := append(slices.Clone(words), "--"+f.Name)
-				got := completeIn(t, env, true, flagged...)
-				i := slices.Index(got.values, "--"+f.Name)
-				if deprecated := slices.Contains(n.deprecated, f.Name); deprecated != (i < 0) || i >= 0 && got.abouts[i] == "" {
-					t.Errorf("%s --%s: offered %v, deprecated %v", n.path, f.Name, got.values, deprecated)
-				}
-				if flagWords(fs, f.Name) == 0 {
-					return
-				}
-				v := n.values[f.Name]
-				checkKind(t, env, n.path+" --"+f.Name, v.complete, v.choices, nil, append(flagged, "")...)
-			})
-		}
+		fs := n.flagSet()
+		fs.VisitAll(func(f *flag.Flag) {
+			flagged := append(slices.Clone(words), "--"+f.Name)
+			got := completeIn(t, env, true, flagged...)
+			i := slices.Index(got.values, "--"+f.Name)
+			if deprecated := slices.Contains(n.deprecated, f.Name); deprecated != (i < 0) || i >= 0 && got.abouts[i] == "" {
+				t.Errorf("%s --%s: offered %v, deprecated %v", n.path, f.Name, got.values, deprecated)
+			}
+			if flagWords(fs, f.Name) == 0 {
+				return
+			}
+			v := n.values[f.Name]
+			checkKind(t, env, n.path+" --"+f.Name, v.complete, v.choices, nil, append(flagged, "")...)
+		})
 		if n.run == nil {
 			continue
 		}

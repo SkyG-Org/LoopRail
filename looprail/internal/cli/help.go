@@ -158,7 +158,7 @@ func drawCommandHelp(o *ui.Out, n *node) {
 		section("Arguments")
 		o.Terms(argumentRows(o, n.arguments)...)
 	}
-	if fs := n.flagSet(); fs != nil {
+	if fs := n.flagSet(); hasFlags(fs) {
 		section("Flags")
 		o.Terms(flagRows(o, fs)...)
 	}
@@ -221,7 +221,7 @@ func usageParts(n *node) (flags bool, args string) {
 		}
 		args = strings.Join(names, " | ")
 	}
-	return n.flagSet() != nil, args
+	return n.hasFlags(), args
 }
 
 // usageLine is n's usage, as usage errors and help --json give it.
@@ -258,12 +258,7 @@ func wantsHelp(n *node, args []string) bool {
 	if n.rawArgs {
 		return false
 	}
-	fs := flag.NewFlagSet(n.path, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	fs.Usage = func() {}
-	if n.flags != nil {
-		n.flags(fs)
-	}
+	fs := n.flagSet()
 	if fs.Lookup(setName) != nil {
 		if paired, err := pairSets(args); err == nil {
 			args = paired

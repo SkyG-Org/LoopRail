@@ -64,9 +64,7 @@ func TestHelpJSONHasEveryFlag(t *testing.T) {
 			inJSON = append(inJSON, f.Name)
 		}
 		var registered []string
-		if fs := commandNode(c.Name).flagSet(); fs != nil {
-			fs.VisitAll(func(f *flag.Flag) { registered = append(registered, "--"+f.Name) })
-		}
+		commandNode(c.Name).flagSet().VisitAll(func(f *flag.Flag) { registered = append(registered, "--"+f.Name) })
 		_, help, _ := runCLI(t, append([]string{"help"}, strings.Fields(c.Name)...)...)
 		var listed []string
 		for _, m := range helpFlagRE.FindAllStringSubmatch(help, -1) {

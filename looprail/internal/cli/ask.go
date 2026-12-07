@@ -100,7 +100,7 @@ func usageTo(errs *ui.Out, path string) int {
 		return 2
 	}
 	line := "looprail " + n.path
-	if n.flagSet() != nil {
+	if n.hasFlags() {
 		line += " [flags]"
 	}
 	if n.usage != "" {

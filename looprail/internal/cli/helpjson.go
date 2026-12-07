@@ -113,13 +113,19 @@ func HelpDocument(context.Context) (HelpDoc, error) {
 	return helpDocument("")
 }
 
-// helpDocument holds every command, or only the one name names.
+// helpDocument holds every listed command, or only the node whose path name
+// is: as help names it, that may be a hidden one, or one that only holds
+// its children.
 func helpDocument(name string) (HelpDoc, error) {
 	doc := HelpDoc{SchemaVersion: helpSchemaVersion, Version: version, SpecVersion: spec.Version, Commands: []CommandDoc{}}
-	for _, n := range listedCommands() {
-		if name != "" && n.path != name {
-			continue
+	nodes := listedCommands()
+	if name != "" {
+		nodes = nil
+		if n := commandNode(name); n != nil {
+			nodes = []*node{n}
 		}
+	}
+	for _, n := range nodes {
 		d, err := describeCommand(n)
 		if err != nil {
 			return doc, err
@@ -185,9 +191,7 @@ func describeCommand(n *node) (CommandDoc, error) {
 	for _, a := range n.arguments {
 		d.Arguments = append(d.Arguments, ArgumentDoc{Name: a.name, Required: a.required, Variadic: a.variadic, Choices: nonNil(a.choices), Description: a.about})
 	}
-	if fs != nil {
-		fs.VisitAll(func(f *flag.Flag) { d.Flags = append(d.Flags, describeFlag(f, n)) })
-	}
+	fs.VisitAll(func(f *flag.Flag) { d.Flags = append(d.Flags, describeFlag(f, n)) })
 	for _, e := range n.exits {
 		d.ExitCodes = append(d.ExitCodes, ExitDoc{Code: e.code, Meaning: e.meaning})
 	}
@@ -260,7 +264,7 @@ func flagValue(f *flag.Flag) (string, any) {
 	if optionalValue(f) {
 		return "string", f.DefValue
 	}
-	if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+	if isBoolFlag(f) {
 		v, _ := strconv.ParseBool(f.DefValue)
 		return "bool", v
 	}

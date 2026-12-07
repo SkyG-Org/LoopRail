@@ -243,6 +243,49 @@ func TestConfigSetOfAnUnknownKeyPrintsTheUsage(t *testing.T) {
 	}
 }
 
+// config set's value is taken as it is, but -h, -help and --help still ask
+// for its help and write nothing; one of them is stored after --.
+func TestConfigSetOfAHelpFlag(t *testing.T) {
+	t.Parallel()
+	_, help, _ := runCLI(t, "help", "config", "set")
+	for _, h := range []string{"-h", "-help", "--help"} {
+		home := t.TempDir()
+		path := writeUserConfig(t, home, exampleConfig)
+		if code, out, errOut := runConfig(t, home, nil, "config", "set", "notify.command", h); code != 0 || out != help || errOut != "" {
+			t.Errorf("config set notify.command %s: exit %d, stderr %q, stdout\n%s\nwant the help", h, code, errOut, out)
+		}
+		if data, _ := os.ReadFile(path); string(data) != exampleConfig {
+			t.Errorf("config set notify.command %s changed the file to\n%s", h, data)
+		}
+	}
+	for _, args := range [][]string{
+		{"config", "set", "notify.command", "--", "--help"},
+		{"config", "set", "--", "notify.command", "--help"},
+	} {
+		home := t.TempDir()
+		writeUserConfig(t, home, exampleConfig)
+		if code, _, errOut := runConfig(t, home, nil, args...); code != 0 {
+			t.Errorf("%v: exit %d, %q", args, code, errOut)
+		}
+		if code, out, _ := runConfig(t, home, nil, "config", "get", "notify.command"); code != 0 || out != "--help\n" {
+			t.Errorf("%v stored %q, exit %d", args, out, code)
+		}
+	}
+}
+
+// A flag before config's action leaves the action to the bare config, which
+// says the flags go after it rather than that it is no action.
+func TestConfigFlagBeforeTheAction(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	writeUserConfig(t, home, exampleConfig)
+	code, out, errOut := runConfig(t, home, nil, "config", "--json", "get", "notify.detail")
+	want := "looprail: the flags of config get go after it, as in looprail config get [flags] <key>\n"
+	if code != 2 || out != "" || errOut != want {
+		t.Errorf("exit %d, stdout %q, stderr %q, want %q", code, out, errOut, want)
+	}
+}
+
 // Each action is a command of its own, with its own help.
 func TestConfigActionsAreCommands(t *testing.T) {
 	doc := helpJSONDoc(t, "--json")

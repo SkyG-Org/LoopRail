@@ -253,14 +253,11 @@ func (n *node) argumentAt(i int) (argument, bool) {
 // flagWords is how many words after it the flag name takes: none for a
 // bool flag or one fs does not have, two for --set, one otherwise.
 func flagWords(fs *flag.FlagSet, name string) int {
-	if fs == nil {
-		return 0
-	}
 	f := fs.Lookup(name)
 	if f == nil {
 		return 0
 	}
-	if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+	if isBoolFlag(f) {
 		return 0
 	}
 	if name == setName {
@@ -272,11 +269,7 @@ func flagWords(fs *flag.FlagSet, name string) int {
 // addFlags offers n's flags that are not deprecated, described by their
 // usage.
 func addFlags(c *completion, n *node) {
-	fs := n.flagSet()
-	if fs == nil {
-		return
-	}
-	fs.VisitAll(func(f *flag.Flag) {
+	n.flagSet().VisitAll(func(f *flag.Flag) {
 		if slices.Contains(n.deprecated, f.Name) {
 			return
 		}
