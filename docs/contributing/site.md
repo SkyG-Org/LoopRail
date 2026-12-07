@@ -29,13 +29,16 @@ This page covers the website: the landing page, the docs and the frozen guide it
 - The header shows the built version as a label under the wordmark, on a release build linking the release's GitHub page, and a GitHub link after the theme toggle. `site/static/site.js` asks GitHub's API (`api.github.com`) for the latest release once a visit, keeps the answer in `sessionStorage` under `looprail-release`, and swaps it into the label; when GitHub does not answer or refuses, the built version stays. So the pages are no longer wholly self-contained: a visit makes that one request to another site.
 - A body renders Markdown from `site/mds/` with `{{markdown "name.md"}}` and shows a file of `docs/examples/` with `{{example "tidy/tidy.toml"}}`.
 - The build highlights every code block into `tk-*` spans, which `site/static/site.css` colours.
-- The landing body is the landing page itself, cut from `site/index.html`: `templates/landing/body.html` holds its markup, with its own CSS and JS in `site/static/landing/`. The docs body alone is still a placeholder, `site/templates/docs/body.html`. The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`. The spec body comes from `sitegen/guide.Body`, which `templates/guide/body.html` shows.
+- The landing body is the landing page itself, cut from `site/index.html`: `templates/landing/body.html` holds its markup, with its own CSS and JS in `site/static/landing/`. The docs body alone is still a placeholder, `site/templates/docs/body.html`. The cheatsheet body is the docs page's sheet built out on its own, with its CSS and JS in `site/static/cheatsheet/`.
+- The spec body comes from `sitegen/guide.Body(root)`, which `build.Options.Guide` passes and `templates/guide/body.html` shows; `root` is the checkout the site folder is in. `guide.Body` renders the whole page from the code and from that checkout.
+- Its parts come from the code, each through its template in `sitegen/guide/pages/`: the file format from `specdoc.All`, the commands from `cli.HelpDocument`, the MCP server from `mcpserver.Catalog`, the stdio protocol from `events.Protocol` and telemetry from `internal/telemetry`. The guides of `docs/guide/` and the diagrams of `assets/diagrams/` of that checkout come beside them.
+- The build fails on a link to a Markdown file the page does not hold, on an in-page link with no anchor, and on a section of a guide in no group of the contents. It also fails on a page of `docs/guide/` the page neither shows nor leaves to the docs page, and on a command's section that does not match its node's flags and exit codes.
 - `nix build .#looprail-site` is unchanged: it publishes the static pages until the generator replaces them.
 
 ## The docs and the guide
 
 - `site/docs.html` is one self-contained page: the cookbook, one task per recipe, and the cheat sheet at `#sheet`. It carries render's CSS, icons and robot inline, and loads nothing from another site. Its source is the page at <https://gist.github.com/hermenix/77b448c0aabe25f7ad0bb78135e11ca1>, revision `7cd13e88`, with its header note removed and the version marker added in a footer. Edit it in place.
-- `site/guide.html` is the guide `looprail-gen --pages` wrote, frozen so the landing page's `guide/#<anchor>` links keep landing. The markdown under `docs/` stays the source of the reference pages and of `docs/looprail.html`, which `looprail-dev gen pages` still writes and Git ignores, but a change to it no longer reaches the site.
+- `site/guide.html` is the guide `looprail-gen --pages` wrote, frozen so the landing page's `guide/#<anchor>` links keep landing. The markdown under `docs/` stays the source of the reference pages and of `docs/looprail.html`, which `looprail-dev gen pages` still writes and Git ignores. A change to `docs/guide/` now reaches the spec page `looprail-dev gen site` builds, while the published site still serves the frozen `site/guide.html` until `looprail-site.nix` is repointed to run the generator.
 - To refresh the frozen guide, run `looprail-dev gen pages`, copy `docs/looprail.html` to `site/guide.html`, and put the version marker back in its footer, the `<p class="foot">` at the end of `<main>`.
 - The guide embeds the LRP proposals, migrations and changelog, which keep pi as history, so name `goose` in place of pi there too: `git grep -n -w -E 'pi|pi-acp' -- site/` must find nothing.
 
@@ -127,9 +130,11 @@ The tests in `looprail/sitegen/sitetest` build the four pages and test the built
 - Home holds each section (hero, start, watch, read, why, spec), each with its chip.
 - Home's markup is balanced, and its `change` looprail loads, its highlight tags stripped.
 - Home loads nothing from another site.
-- Home's `guide/#<anchor>` links are left out of linkcheck for now, until a later task repoints them, so the tests do not yet hold that every link of the built site lands.
+- Linkcheck still leaves Home's `guide/#<anchor>` links out, but `TestTheSpecPageHoldsItsSections` in `looprail/sitegen/sitetest/guide_test.go` holds that every one lands on an anchor of the built spec page.
 - With GitHub's answer stubbed, the label swaps to the answer's; on a failure or a 403 it keeps the built version, with nothing logged.
 - The header's height and the label's place and look hold in light and dark, wide and narrow, and a second page of the visit asks GitHub nothing.
+- The spec page holds its sections (the format, its load rules, each interface's reference and the hand-written guides), holds none of the docs page's sections, names goose and not pi, loads nothing from another site, and its TOML blocks are coloured.
+- In `sitegen/guide/browser_test.go`, headless Chromium draws the spec page in light and dark, and fails on an error, a search that finds nothing, a missing entry of the contents, a background of the wrong theme or uncoloured code.
 
 The `site` workflow, `.github/workflows/site.yml`, runs on a pull request that touches `site/`, render's `assets/` folder (not `ts/`, where the scripts the page carries are written), the site or release package or `install.sh`, on main, and by hand:
 
