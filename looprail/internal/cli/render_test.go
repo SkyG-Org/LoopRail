@@ -432,7 +432,7 @@ func TestRenderWritesTheFile(t *testing.T) {
 // errors go to stderr, and writes no file.
 func TestRenderReportsTheSameErrorsAsValidate(t *testing.T) {
 	wf := writeLooprail(t, strings.Replace(goodLooprail, "{{ inputs.who }}", "{{ inputs.tag }}", 1))
-	_, wantOut, _ := runCLI(t, "validate", wf)
+	_, _, wantOut := runCLI(t, "validate", wf)
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	out := filepath.Join(tmp, "p.html")
@@ -840,7 +840,7 @@ func TestRenderFolderListsAFileThatDoesNotLoad(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, want 0 while two looprails render; stderr %q", code, errOut)
 	}
-	_, wantErr, _ := runCLI(t, "validate", filepath.Join(dir, "broken.toml"))
+	_, _, wantErr := runCLI(t, "validate", filepath.Join(dir, "broken.toml"))
 	if errOut != wantErr {
 		t.Errorf("stderr %q, want validate's %q", errOut, wantErr)
 	}

@@ -387,7 +387,7 @@ func setFlag(fs *flag.FlagSet, sets spec.Sets, files *[]string, stderr io.Writer
 // none.
 func addSetFile(sets spec.Sets, path string, stderr io.Writer) error {
 	if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o077 != 0 {
-		fmt.Fprintf(stderr, "warning: --set-file %s has mode %04o, open to other users: run chmod 600 %s\n", path, fi.Mode().Perm(), path)
+		drawOn(stderr).Warning(fmt.Sprintf("--set-file %s has mode %04o, open to other users: run chmod 600 %s", path, fi.Mode().Perm(), path))
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -439,7 +439,7 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	if err != nil {
 		if !errors.Is(err, errFlagsShown) {
 			recordError(telemetry.ClassInvalidInvocation, whereRun)
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			drawOn(stderr).Error(err.Error())
 		}
 		return 2
 	}
@@ -451,12 +451,12 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	}
 	if err := opts.applySettings(cfg); err != nil {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	if err := resolveName(&opts, stdin, stdout); err != nil {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	opts.planned = &runPlan{}
@@ -465,11 +465,11 @@ func runCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	}
 	if err := pickMode(ctx, &opts, stdin, stdout); err != nil {
 		recordError(telemetry.ClassInvalidInvocation, whereRun)
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	if err := enterNixShell(&opts, args, stdin); err != nil {
-		fmt.Fprintln(stderr, err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	// LOOPRAIL_VIA survives the Nix shell's re-execution, and stops here, in
@@ -539,8 +539,9 @@ func resolveName(opts *runOptions, stdin io.Reader, stdout io.Writer) error {
 	case opts.std:
 		return fmt.Errorf("%q is the name of %d looprails (%s); pass the file's path", opts.path, len(found), matchList(found))
 	}
+	o := drawOn(stdout)
 	for i, m := range found {
-		fmt.Fprintf(stdout, "%2d  %s (%s)\n", i+1, m.File, m.Scope)
+		o.Line(fmt.Sprintf("%s  %s %s", o.Command(fmt.Sprintf("%2d", i+1)), m.File, o.Faint("("+m.Scope+")")))
 	}
 	fmt.Fprintf(stdout, "Run which looprail [1-%d]? ", len(found))
 	line, err := readLine(stdin)

@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec/catalog"
 	"github.com/SkyG-Org/Looprail/looprail/internal/telemetry"
@@ -55,8 +56,8 @@ func init() {
 			"Loads the looprail and every looprail its looprail steps run, and lists every error by field. Nothing runs. It exits 2 when a file is not valid.",
 			"--set and --set-file take run's settings, for steps, @<agent> and [operator], and their errors are listed too.",
 			"At a terminal, without --json, a looprail, or one it runs, of an older spec major, or loading only once moved to the current spec, is offered migrate --write's update, and checked again once updated.",
-			"A valid file that sets a deprecated field gets a warning line and still exits 0. No field is deprecated in spec 1.1.2. run prints the warnings on stderr as it starts, and goes on.",
-			"A warning for a file a looprail step runs starts with that file's path. With --json the warnings go to stderr.",
+			"Its errors go to stderr, and stdout stays empty. A deprecated field gets a looprail: warning: line on stderr and still exits 0; none is in spec 1.1.2. run prints the same warnings as it starts.",
+			"A warning for a file a looprail step runs starts with that file's path. With --json a wrong invocation is still a looprail: line on stderr, and exits 2.",
 		},
 		arguments: []argument{{name: "looprail", required: true, complete: completeLooprail, about: "The looprail file to check, with every looprail it runs."}},
 		values:    setValues,
@@ -77,13 +78,19 @@ func validateFlags(fs *flag.FlagSet, sets spec.Sets, stderr io.Writer) (asJSON *
 	return asJSON, setFlag(fs, sets, nil, stderr)
 }
 
+// drawOn is the Out that draws on w, under this process's environment.
+func drawOn(w io.Writer) *ui.Out { return ui.New(w, os.Getenv) }
+
+// validateCmd checks a looprail. As #1132 decided, a wrong invocation is a
+// looprail: line on stderr with its exit code even with --json: only the
+// result of the check is JSON.
 func validateCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := newFlags("validate", stderr)
 	sets := spec.Sets{}
 	asJSON, parseSets := validateFlags(fs, sets, stderr)
 	args, err := pairSets(args)
 	if err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	pos, err := parseFlags(fs, args)
@@ -91,11 +98,11 @@ func validateCmd(ctx context.Context, args []string, stdin io.Reader, stdout, st
 		return 2
 	}
 	if err := parseSets(); err != nil {
-		fmt.Fprintf(stderr, "looprail: %v\n", err)
+		drawOn(stderr).Error(err.Error())
 		return 2
 	}
 	if len(pos) != 1 {
-		fmt.Fprintln(stderr, "looprail: validate needs one looprail file")
+		drawOn(stderr).Error("validate needs one looprail file")
 		return usageError(stderr, "validate")
 	}
 	f, v := catalog.Load(pos[0], ".")
@@ -110,24 +117,37 @@ func validateCmd(ctx context.Context, args []string, stdin io.Reader, stdout, st
 	}
 	if f != nil {
 		if err := f.ApplySets(sets); err != nil {
-			fmt.Fprintf(stderr, "looprail: %v\n", err)
+			drawOn(stderr).Error(err.Error())
 			return 2
 		}
 	}
-	warn := stdout
-	if *asJSON {
+	switch {
+	case *asJSON:
 		stdout.Write(v.JSON())
-		warn = stderr
-	} else {
+	case v.Valid:
 		io.WriteString(stdout, v.Text())
-		io.WriteString(stdout, hint)
+	default:
+		printInvalid(stderr, v, hint)
 	}
 	if !v.Valid {
 		recordInvalidFile(v.Errors)
 		return 2
 	}
-	printWarnings(warn, f.DeprecationLines())
+	printWarnings(stderr, f.DeprecationLines())
 	return 0
+}
+
+// printInvalid prints the looprail: line that says the file of v is not
+// valid, its errors by field under it, as run and doctor print them, then
+// hint, which names looprail migrate, or is empty.
+func printInvalid(w io.Writer, v catalog.Validation, hint string) {
+	o := drawOn(w)
+	head, errs, _ := strings.Cut(strings.TrimSuffix(v.Text(), "\n"), "\n")
+	o.Error(head)
+	if errs != "" {
+		o.Line(errs)
+	}
+	io.WriteString(w, hint)
 }
 
 // whereName is a command's name as an event's where: "runs resume" is
@@ -157,8 +177,10 @@ func recordInvalidFile(errs []catalog.LoadError) {
 	}
 }
 
+// printWarnings prints each of warnings as a looprail: warning: line.
 func printWarnings(w io.Writer, warnings []string) {
+	o := drawOn(w)
 	for _, line := range warnings {
-		fmt.Fprintf(w, "warning: %s\n", line)
+		o.Warning(line)
 	}
 }

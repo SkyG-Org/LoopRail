@@ -13,7 +13,7 @@ looprail migrate [flags] <looprail | folder>
 - With no flag it changes nothing: it prints the diff of the automatic steps of each file, and the steps left by hand with their file, line, field and the migration guide's step.
 - A file brings the files its looprail steps run, at any depth, each once. A folder brings every .toml and .json file under it with a spec_version, skipping dot folders but .agents.
 - `--write` rewrites each file in place, whole or not at all: a file git tracks is left to git to undo, and any other first gets a copy beside it, \<file>.\<version>.bak, which it names.
-- `--to` picks the spec version to update to, the one this looprail reads by default. `--json` prints the plan, and what `--write` did, as JSON.
+- `--to` picks the spec version to update to, the one this looprail reads by default. `--json` prints the plan, and what `--write` did, as JSON; a wrong invocation is still a looprail: line on stderr.
 - validate, doctor and render offer the same update at a terminal, for a file that does not load because it is of an older major, or because moving it to the current spec makes it load.
 - A file already at the target prints nothing to do, so a second `--write` prints only that, and exits 0.
 

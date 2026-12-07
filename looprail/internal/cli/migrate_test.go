@@ -88,10 +88,10 @@ func TestMigrateShowsAndChangesNothing(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q\n%s", code, errOut, out)
 	}
 	for _, want := range []string{
-		"Can be updated to " + spec.Version + ", with --write:",
+		"Can be updated to " + spec.Version + ", with --write:\n",
 		"1 automatic, 1 by hand   (run by step code)",
 		"+spec_version = \"" + spec.Version + "\"",
-		"Left by hand:",
+		"\nLeft by hand:\n",
 		child + ":10  agents.local.llm[1]",
 		"guide step llm-removed-provider: for each llm row of a removed provider",
 	} {
