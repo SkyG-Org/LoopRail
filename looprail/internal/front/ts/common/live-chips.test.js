@@ -1,21 +1,24 @@
-// Tests of live-chips.ts: the path a chip's tip shows and what a screen reader
-// hears once it copied. relative in web2/head.go draws the Simple page's
-// tips the same way, which TestTheHeaderShowsPathsAsTheExpertPageDoes holds.
+// Tests of live-chips.ts: the path a chip's tip shows, the run id and what
+// a screen reader hears once it copied. relative and runID in web2/head.go
+// draw the Simple page's header the same way: both follow head.cases.json,
+// which TestTheHeaderShowsPathsAsTheExpertPageDoes holds Go to.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { relative, said } = require('../load.js').load('common/escape', 'common/kit', 'common/live-chips').chips;
+const { relative, runId, said } = require('../load.js').load('common/escape', 'common/kit', 'common/live-chips').chips;
+const cases = require('./head.cases.json');
 
-test('a path in the folder the run started in is relative to it', () => {
-  assert.equal(relative('/home/a/proj/.looprail/runs/x-0123456789ab', '/home/a/proj'), '.looprail/runs/x-0123456789ab');
-  assert.equal(relative('/home/a/proj/ship.toml', '/home/a/proj/'), 'ship.toml');
-  assert.equal(relative('/home/a/proj', '/home/a/proj'), '.');
+test('a path is shown as the shared cases say', () => {
+  for (const c of cases.relative) assert.equal(relative(c.path, c.root), c.rel, c.name);
 });
 
-test('a path outside it, or with no folder, is short', () => {
-  assert.equal(relative('/home/a/project2/ship.toml', '/home/a/proj'), '…/project2/ship.toml');
-  assert.equal(relative('/srv/looprails/ship.toml', ''), '…/looprails/ship.toml');
-  assert.equal(relative('a/b', undefined), 'a/b');
+test('a page told no folder shows a path short', () => {
+  assert.equal(relative('/srv/looprails/ship.toml', undefined), '…/looprails/ship.toml');
+});
+
+test('the run id is as the shared cases say', () => {
+  for (const c of cases.runId) assert.equal(runId(c.dir), c.id, c.name);
+  assert.equal(runId(undefined), '');
 });
 
 test('a screen reader hears whether the path copied', () => {

@@ -1,8 +1,11 @@
 // The simple page's script. The server renders the page, and each change
 // of the run as the HTML of the parts it changed: this swaps those parts
 // in, counts the clocks on, posts what a person answers and does through
-// the reply route, and keeps the theme. The header's path chips copy their
-// paths as looprail.chips says. The Run details card, its Show all and its
+// the reply route, and keeps the theme. A part's first change that draws
+// it as the server drew it in the page leaves it as it is. The header's
+// path chips copy their paths as looprail.chips says, and the header is
+// drawn anew once a chip's "copied" ends, with the tip under the chip the
+// pointer is on. The Run details card, its Show all and its
 // reveals stay open or closed as a person left them while their part is
 // swapped, and the focus and the scroll inside a part stay where they
 // were, but for a Steps panel drawn for another pin, which starts at its
@@ -52,6 +55,10 @@ type OperatorPost = { reply: 'operator'; operator: 'ask'; question: string } | {
 
 const shown: Partial<Record<PartName, string>> = {};
 const held: Partial<Record<PartName, string>> = {};
+// drawn is each part as the server drew it in the page, as canon writes
+// it, until its first change comes: a first change that draws it the same
+// leaves it as it is.
+const drawn: Partial<Record<PartName, string>> = {};
 let needs = -1;
 // opened is whether each <details data-keep> a person opened or closed is
 // open, by its data-keep: the server draws them closed.
@@ -218,6 +225,26 @@ function restorePlace(el: HTMLElement, k: Kept): void {
   if (k.focus) found(el, k.focus)?.focus({ preventScroll: true });
 }
 
+// canon is html as the browser reads and writes it back, with the time of
+// each running clock left out, as a change leaves it out: so the page the
+// server drew and a change that draws it the same read alike.
+function canon(html: string): string {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  t.content.querySelectorAll('time.tk[data-since]').forEach((c) => {
+    c.textContent = '';
+  });
+  return t.innerHTML;
+}
+
+// keepDrawn notes each part as the server drew it, before the page's
+// script writes a clock, a time or a badge in it.
+function keepDrawn(): void {
+  document.querySelectorAll<HTMLElement>('[data-part]').forEach((el) => {
+    drawn[el.dataset.part as PartName] = canon(el.innerHTML);
+  });
+}
+
 function swap(name: PartName, html: string): void {
   const el = part(name);
   // A page drawn before the run had an operator has no place for it.
@@ -235,8 +262,19 @@ function swap(name: PartName, html: string): void {
     held[name] = html;
     return;
   }
+  // A chip that flashes "copied" keeps it, and what a screen reader hears,
+  // until the flash ends: the header is drawn then.
+  if (name === 'head' && looprail.chips.flashing(el)) {
+    held[name] = html;
+    return;
+  }
   delete held[name];
   shown[name] = html;
+  // The first change of a part the server drew the same leaves it as it
+  // is, and where a person was in it.
+  const first = drawn[name];
+  delete drawn[name];
+  if (first !== undefined && first === canon(html)) return;
   // The focus and the scroll stay where a person left them as the part is
   // drawn again; the action area draws another request's form in its place.
   const kept = keepPlace(el);
@@ -257,6 +295,8 @@ function swap(name: PartName, html: string): void {
     stamps(el);
   }
   if (name !== 'ask' && samePanel) restorePlace(el, kept);
+  // The tip stays under the chip the pointer is on, or that has the focus.
+  if (name === 'head') looprail.chips.resync(el);
   tree(el);
   if (name === 'sheet') {
     drawAnswer();
@@ -376,8 +416,11 @@ function announce(text: string): void {
   if (live) live.textContent = text;
 }
 
-// releaseHeld swaps in the changes held back while a person answered.
+// releaseHeld swaps in the changes held back while a person answered, or
+// while a chip of the header flashed.
 function releaseHeld(): void {
+  const head = part('head');
+  if (held.head !== undefined && head && !looprail.chips.flashing(head)) swap('head', held.head);
   const ask = part('ask');
   if (held.ask !== undefined && ask && !busy(ask)) swap('ask', held.ask);
   const sheet = part('sheet');
@@ -641,7 +684,8 @@ function toggleTheme(button: HTMLElement): void {
 }
 
 function start(): void {
-  looprail.chips.wire();
+  keepDrawn();
+  looprail.chips.wire(releaseHeld);
   document.addEventListener('submit', (e: SubmitEvent) => {
     const form = e.target;
     if (!(form instanceof HTMLFormElement)) return;
