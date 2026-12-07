@@ -29,7 +29,8 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 `looprail-dev` runs the main checkout's `nix/dev/looprail-dev/*.nu` on every call, so a running looprail, the MCP server and an open shell all pick up a change to them on the next call. The main checkout is the one the worktrees hang off, found through `git rev-parse --git-common-dir`.
 
 - The launcher, `nix/dev/looprail-dev-launcher.sh`, picks the scripts, and `looprail-dev check tooling` tests its choice.
-- The launcher quotes each argument that is not a plain word, and the value of a `--name=VALUE` by the same rule, so `--issue=7` stays a number. It hands nu `source <dir>/main.nu; main <args>` to run. That way a flag value or a positional that starts with `-`, such as an issue titled `--web2: …`, reaches the command whole. `nu main.nu <args>` would leave such an argument unquoted, and split it or run it. Only an argument that is one flag-shaped word, such as `--web2` or `-x`, is still read as a flag where a positional is expected.
+- The launcher quotes each argument that is not a plain word, and the value of a `--name=VALUE` by the same rule, so `--issue=7` stays a number. That way a flag value or a positional that starts with `-`, such as an issue titled `--web2: …`, reaches the command whole. `nu main.nu <args>` would leave such an argument unquoted, and split it or run it. Only an argument that is one flag-shaped word, such as `--web2` or `-x`, is still read as a flag where a positional is expected.
+- It hands nu `source <dir>/main.nu; main <args>` to run. When an argument is `-h` or `--help`, the launcher instead hands nu `looprail-dev-help` (`nix/dev/looprail-dev/cli.nu`) the line it would have run and the arguments, which prints looprail-dev's own help for the command they name. `looprail-dev-help` runs the line when each `-h` or `--help` is the value of a flag, as in `--comment -h`.
 - A change to the scripts in the main checkout, pulled or edited, committed or not, takes effect on the next call.
 - A worktree runs main's scripts too, which match main's looprail files, and its own edits do not change the checks that judge it. To try a branch's scripts, set `LOOPRAIL_DEV_SRC=<worktree>/nix/dev/looprail-dev`. A folder with no `main.nu` fails the call.
 - `LOOPRAIL_DEV_SRC=store` runs the build from when the shell was entered. So does a call in a checkout whose main checkout has no `nix/dev/looprail-dev/main.nu`, such as another repo, or outside any checkout.
@@ -106,8 +107,8 @@ Run `looprail-dev --help` for the list of commands, and `looprail-dev <command> 
 
 - `looprail-dev` reads it from the checkout on every command. A change that moves a package updates that file and needs no re-entry of the shell.
 - Never write a package path into the `.nu` sources.
-- After adding or renaming a mode or flag, update the completions in `nix/dev/completions/` and the `looprail-dev` skill.
-- Those completions are `looprail-dev`'s. `looprail`'s own come from `looprail completion bash|zsh|fish` in `internal/cli/completion.go`, which ask the binary for the setting keys, and the flake's package installs them.
+- `looprail-dev`'s bash, zsh, fish and nu completions are generated at package build: `nix/dev/looprail-dev.nix` writes them with `cli.nu`'s `looprail-dev-completions`, read from the commands' signatures, and `cli.nu` builds the help from them too. A new command or flag completes with no other change.
+- `looprail`'s own completions come from `looprail completion bash|zsh|fish` in `internal/cli/completion.go`, which ask the binary for the setting keys, and the flake's package installs them.
 
 ## Code style
 

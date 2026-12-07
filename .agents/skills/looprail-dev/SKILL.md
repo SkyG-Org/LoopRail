@@ -17,4 +17,4 @@ See [Repository checks](../../../docs/contributing/checks.md) for checks, Git ho
 
 `looprail-dev` runs the main checkout's scripts, not your worktree's: "Environment" in `docs/contributing/development.md` says how to run a branch's scripts instead.
 
-If you add or rename a mode or flag in `nix/dev/looprail-dev/`, update its help, the completions in `nix/dev/completions/` and this file when it names it.
+The help and the shell completions of `looprail-dev` are generated from the commands' signatures by `nix/dev/looprail-dev/cli.nu`, so a new command or flag needs nothing updated by hand: update this file only when it names a command.

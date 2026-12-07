@@ -655,6 +655,10 @@ export def "main check list" [] {
   { checks: (registry | columns | each {|name| { name: $name } }) } | to json --raw
 }
 
+# What `check` takes as its name: all, or a check's name. Its completions list
+# them.
+export def check-words [] { ["all" ...(registry | columns)] }
+
 # Run a read-only named check, or all checks. See docs/contributing/checks.md for coverage.
 #
 # A failed check runs once more; failing again, it writes
@@ -662,7 +666,7 @@ export def "main check list" [] {
 # Passing only on the rerun, it writes .tmp/checks/<name>.flaky with the
 # first failure instead, and passes.
 export def "main check" [
-  name: string = "all"
+  name: string@check-words = "all"
   --staged # check an isolated export of the Git index
   --json # write the check results as JSON on stdout
   --state # append the failed results to a looprail's failures state and exit 0

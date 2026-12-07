@@ -1,4 +1,5 @@
 # The Git hooks, which .githooks/ calls: each runs one tier of the check registry.
+use cli.nu [no-command]
 use shared.nu *
 use check.nu [registry tier-checks run-checks]
 use test.nu *
@@ -33,7 +34,7 @@ def hook [name: string] {
 }
 
 # The Git hooks that nix develop registers through core.hooksPath.
-export def "main hook" [] { help main hook }
+export def --wrapped "main hook" [...words: string] { no-command hook $words }
 
 # Run the commit tier of checks on what is staged, as the pre-commit hook.
 #
