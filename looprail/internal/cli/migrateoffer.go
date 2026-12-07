@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/events"
@@ -148,28 +149,29 @@ func writeOffer(o *ui.Out, ev events.Migrate, r *migrate.Result) {
 
 // planLine is the line of a file of the plan r that no update rewrites:
 // one already of the target, one above it, or one that could not be
-// planned. by names the step that runs it, or is empty.
-func planLine(f migrate.File, to, by string) string {
+// planned. step names the step that runs it, or is empty. A file the
+// update leaves as it is reads as the warning --std, the web page and the
+// terminal UI show for it.
+func planLine(f migrate.File, to, step string) string {
 	path := shownPath(f.Path)
-	switch f.Status {
-	case migrate.Current:
-		return fmt.Sprintf("%s is spec %s%s: nothing to do", path, f.From, by)
-	case migrate.Newer:
-		return fmt.Sprintf("%s is spec %s%s, %s", path, f.From, by, f.Reason(to))
+	if unchanged(f) {
+		w, _ := runner.MigrateWarning(f, step, to)
+		w.Path = path
+		return w.Line()
 	}
-	return fmt.Sprintf("%s%s cannot be updated: %s", path, by, f.Reason(to))
+	return fmt.Sprintf("%s is spec %s%s: nothing to do", path, f.From, events.StepSuffix(step))
+}
+
+// unchanged says the update leaves the file f as it is, and it still does
+// not load: it is above the target, or it could not be planned.
+func unchanged(f migrate.File) bool {
+	return f.Status == migrate.Newer || f.Status == migrate.Failed
 }
 
 // notUpdated says whether the plan r holds a file that the update leaves
-// as it is, and that still does not load: one above the target, or one
-// that could not be planned.
+// as it is, and that still does not load.
 func notUpdated(r *migrate.Result) bool {
-	for _, f := range r.Files {
-		if f.Status == migrate.Newer || f.Status == migrate.Failed {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(r.Files, unchanged)
 }
 
 // writeNotUpdated prints a line for each file of the plan r above the
@@ -177,14 +179,9 @@ func notUpdated(r *migrate.Result) bool {
 func writeNotUpdated(o *ui.Out, r *migrate.Result) {
 	steps := r.StepPaths()
 	for _, f := range r.Files {
-		if f.Status != migrate.Newer && f.Status != migrate.Failed {
-			continue
+		if unchanged(f) {
+			o.Line(planLine(f, r.To, steps[f.Path]))
 		}
-		by := ""
-		if s := steps[f.Path]; s != "" {
-			by = " (run by step " + s + ")"
-		}
-		o.Line(planLine(f, r.To, by))
 	}
 }
 
@@ -220,9 +217,9 @@ func askLine(o *ui.Out, actions []events.MigrateAction) string {
 // words that follow "update the files" in the choice to update. d prints the
 // diff and asks again. With a step left by hand, u writes what is automatic
 // and the command stops. c, the end of stdin, an answer that is no choice,
-// and Ctrl-C change nothing.
-func offerMigrate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migrate.Result, file, then string) bool {
-	return offerUpdate(ctx, stdin, stdout, r, file, then) == offerUpdated
+// and Ctrl-C change nothing. An error writing a file goes to stderr.
+func offerMigrate(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, r *migrate.Result, file, then string) bool {
+	return offerUpdate(ctx, stdin, stdout, stderr, r, file, then) == offerUpdated
 }
 
 // How the text offer ended: the files updated and the command goes on, the
@@ -237,7 +234,7 @@ const (
 )
 
 // offerUpdate is offerMigrate, which says how the offer ended.
-func offerUpdate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migrate.Result, file, then string) offerEnd {
+func offerUpdate(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, r *migrate.Result, file, then string) offerEnd {
 	ev := offerEvent(r, file)
 	if len(ev.Files) == 0 {
 		return offerStopped
@@ -255,7 +252,7 @@ func offerUpdate(ctx context.Context, stdin io.Reader, stdout io.Writer, r *migr
 		}
 		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "u":
-			if updateFiles(o, r, ev.ByHand()) {
+			if updateFiles(o, drawOn(stderr), r, ev.ByHand()) {
 				return offerUpdated
 			}
 			return offerStopped
@@ -279,13 +276,13 @@ func offerEvent(r *migrate.Result, file string) events.Migrate {
 }
 
 // updateFiles writes what r rewrites and says what it wrote, and whether
-// the command goes on: not when a file could not be written, nor when a
-// step is left by hand.
-func updateFiles(o *ui.Out, r *migrate.Result, byHand bool) bool {
+// the command goes on: not when a file could not be written, whose error
+// it draws on errs, nor when a step is left by hand.
+func updateFiles(o, errs *ui.Out, r *migrate.Result, byHand bool) bool {
 	err := migrate.Write(r)
 	writeWritten(o, r)
 	if err != nil {
-		o.Error(err.Error())
+		errs.Error(err.Error())
 		return false
 	}
 	if byHand {
@@ -319,6 +316,7 @@ type migrateAsk struct {
 	ctx    context.Context
 	stdin  io.Reader
 	stdout io.Writer
+	stderr io.Writer
 	// ask is set when a person is at the terminal and no flag keeps the
 	// command from asking.
 	ask bool
@@ -329,8 +327,8 @@ type migrateAsk struct {
 
 // newMigrateAsk is the offer of a command, which asks only when allowed and
 // both stdin and stdout are terminals.
-func newMigrateAsk(ctx context.Context, stdin io.Reader, stdout io.Writer, allowed, text bool) *migrateAsk {
-	return &migrateAsk{ctx: ctx, stdin: stdin, stdout: stdout, ask: allowed && promptTerminals(stdin, stdout), hint: text}
+func newMigrateAsk(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, allowed, text bool) *migrateAsk {
+	return &migrateAsk{ctx: ctx, stdin: stdin, stdout: stdout, stderr: stderr, ask: allowed && promptTerminals(stdin, stdout), hint: text}
 }
 
 // offer plans the files paths, which did not load, and when one of them, or
@@ -347,7 +345,7 @@ func (m *migrateAsk) offer(target string, paths ...string) (updated bool, hint s
 	case r == nil:
 		return false, ""
 	case m.ask:
-		return offerMigrate(m.ctx, m.stdin, m.stdout, r, target, ""), ""
+		return offerMigrate(m.ctx, m.stdin, m.stdout, m.stderr, r, target, ""), ""
 	}
 	var b strings.Builder
 	writeNotUpdated(&ui.Out{W: &b, Width: 80}, r)

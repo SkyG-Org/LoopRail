@@ -55,14 +55,14 @@ looprail config set notify.command 'jq -e ".group == \"needs-input\"" >/dev/null
 - It gets the same notifications as the desktop, with the same events, rate limit and detail rule, and runs with no session bus too. One command takes every event; it picks its own by `event` or `group`.
 - It runs in the runner, one at a time and in order, with the runner's environment and nothing added. Its stdout and stderr are dropped.
 - It has 10 seconds. Then it is killed with its process group, and whatever it started in that group is killed once it exits too.
-- Up to 32 notifications wait for it, and more are dropped with one line in the run's log. A failure, its exit status and the end of its stderr are logged once, and again only after it worked. It is never switched off for the run, and the run's events and exit code are those of any run.
+- Up to 32 notifications wait for it, and more are dropped with one line in the run's log, but for the notification that the run ended, which always has room. A failure, its exit status and the end of its stderr are logged once, and again only after it worked. It is never switched off for the run, and the run's events and exit code are those of any run.
 - It replaces and closes nothing: an answered question, a revised one and a summary's update send it nothing more.
 - When the run ends, the runner waits up to 10 seconds for what is queued, `done` included, then kills it.
 - `--no-notify`, `LOOPRAIL_NOTIFY=off` and `looprail notify off` stop it as they stop the desktop.
 
 ### The JSON on stdin
 
-The object's `version` is 1, and later versions only add fields. A field with no value is left out, but for the four always there.
+The object's `version` is 1, and later versions only add fields. A field with no value is left out, but for the six always there.
 
 | Field | Holds |
 | ----- | ----- |
@@ -76,7 +76,7 @@ The object's `version` is 1, and later versions only add fields. A field with no
 | `failed`, `resume`, `changes` | On a run's end: the failed step, the command that continues the run, and `added`, `removed`, `files_edited` and `files_read` of its agents' changes. |
 | `count` | How many notifications a summary stands for. |
 | `detail` | With `looprail config set notify.detail true`, the first line of the question or the error. |
-| `summary`, `body` | The title and the body a desktop notification shows; `summary` is always there. |
+| `summary`, `body` | Always: the title and the body a desktop notification shows; `body` may be empty. |
 | `time` | Always: when it was sent, in RFC 3339, UTC. |
 
 ### Trust
@@ -120,6 +120,7 @@ A run with nowhere to send them sends nothing, and its events, exit code and tim
 - With no session bus: no `DBUS_SESSION_BUS_ADDRESS` and no `$XDG_RUNTIME_DIR/bus`, as over SSH, in a container, in CI or from cron. `DBUS_SESSION_BUS_ADDRESS=disabled:` counts as none, and so do Flatpak and snap, whose notification portal looprail does not use. looprail never starts a bus.
 - With a bus and no notification server, or a server that goes away while the run goes: the notification that failed or timed out is logged once, and a later one is tried again at most once a minute. A server that fails from the first notification is never switched off for the run.
 - Every call to the server gives up after 2 seconds, and none holds up the run or its events.
+- Up to 32 notifications wait for a server that is behind, and more are dropped with one line in the run's log, but for the notification that the run ended, which always has room.
 - On any OS but Linux, nothing is sent: `--notify` is taken, and `looprail notify status` says it is not supported on this platform.
 - Only a `--notify <events>` given to `run` warns, once, on stderr, when there is no session bus, and says the run notifies through the notify command only when one is set. The default, the file and `LOOPRAIL_NOTIFY` stay silent.
 - A run inside the [Nix dev shell](nix-shell.md) keeps `DBUS_SESSION_BUS_ADDRESS`, and notifies as any other.

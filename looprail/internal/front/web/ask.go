@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/SkyG-Org/Looprail/looprail/internal/askhuman"
 	"github.com/SkyG-Org/Looprail/looprail/internal/front/attach"
@@ -177,22 +176,25 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 		}
 		return false
 	}
+	// check settles the answer under the w.mu wake holds, as its outcome
+	// comes, so an upload just after sees the question as the outcome left it.
 	check := func(line *events.Line) bool {
-		if !outcomeOf(line) {
-			return false
+		done := outcomeOf(line)
+		if done {
+			settle()
 		}
-		settle()
-		return true
+		return done
 	}
-	// The outcome is awaited past the post: a page that leaves once the
-	// answer went out keeps the question from taking uploads until the run
-	// took or refused that answer, or for w.answerWait at most, so a run
-	// that never settles it locks the question out of no more uploads.
-	ctx, stop := context.WithCancel(context.WithoutCancel(r.Context()))
+	// The outcome is awaited past the post, on a context the page leaving
+	// does not end. The question takes no upload until the run took or
+	// refused this answer, the question closed or the run ended, and each of
+	// these ends the wait: no upload is left out of the files the answer
+	// gave, and no question stays locked once nothing can answer it.
+	// answered drops its waiter when the page leaves instead, as no upload
+	// waits on the outcome of what it sends.
 	outcome := make(chan error, 1)
 	go func() {
-		defer stop()
-		err := w.await(ctx, answer, 0, check)
+		err := w.await(context.WithoutCancel(r.Context()), answer, 0, check)
 		w.mu.Lock()
 		settle()
 		w.mu.Unlock()
@@ -201,7 +203,6 @@ func (w *Web) answerAgent(rw http.ResponseWriter, r *http.Request, req *request,
 	select {
 	case err = <-outcome:
 	case <-r.Context().Done():
-		time.AfterFunc(w.answerWait, stop)
 		return
 	}
 	switch {
@@ -287,8 +288,8 @@ type uploadReply struct {
 // application/octet-stream, which no form of another site can send. It
 // stores it under the run folder's questions/<id>/, and the answer to the
 // question carries its path in files. A question takes askhuman.MaxUploads
-// files of askhuman.MaxUploadTotal bytes in all, and none while its answer
-// is being sent.
+// files of askhuman.MaxUploadTotal bytes in all, those being stored among
+// them, and none while its answer is being sent.
 func (w *Web) serveUpload(rw http.ResponseWriter, r *http.Request) {
 	if err := sameOrigin(r); err != nil {
 		respond(rw, http.StatusForbidden, uploadReply{Error: err.Error()})
@@ -310,13 +311,26 @@ func (w *Web) serveUpload(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.mu.Lock()
-	code, refusal := w.uploadRefused(req.ID, 0)
+	s, code, refusal := w.reserve(req.ID)
 	w.mu.Unlock()
 	if refusal != "" {
 		respond(rw, code, uploadReply{Error: refusal})
 		return
 	}
-	path, err := askhuman.StoreUpload(reader.Dir(), req.ID, q.Get("name"), r.Body)
+	defer func() {
+		w.mu.Lock()
+		w.free(s)
+		w.mu.Unlock()
+	}()
+	var body io.Reader = r.Body
+	if s.bytes < askhuman.MaxUploadSize {
+		body = &capped{r: r.Body, n: s.bytes}
+	}
+	path, err := askhuman.StoreUpload(reader.Dir(), req.ID, q.Get("name"), body)
+	if errors.Is(err, errOverTotal) {
+		respond(rw, http.StatusRequestEntityTooLarge, uploadReply{Error: w.overTotal()})
+		return
+	}
 	if err != nil {
 		respond(rw, http.StatusUnprocessableEntity, uploadReply{Error: err.Error()})
 		return
@@ -327,7 +341,7 @@ func (w *Web) serveUpload(rw http.ResponseWriter, r *http.Request) {
 		respond(rw, http.StatusUnprocessableEntity, uploadReply{Error: "the stored file cannot be read: " + err.Error()})
 		return
 	}
-	names, code, refusal := w.uploaded(req.ID, path, info.Size())
+	names, code, refusal := w.uploaded(s, path, info.Size())
 	if refusal != "" {
 		os.Remove(path)
 		respond(rw, code, uploadReply{Error: refusal})
@@ -336,30 +350,108 @@ func (w *Web) serveUpload(rw http.ResponseWriter, r *http.Request) {
 	respond(rw, http.StatusOK, uploadReply{OK: true, Files: names})
 }
 
+// slot is the room an upload holds of its question's limits from before
+// its file is stored until it is taken or refused: one file of up to bytes
+// bytes. Uploads sent at once each hold their own, so together they never
+// store more files or bytes than the question takes.
+type slot struct {
+	id    string
+	bytes int64
+	held  bool
+}
+
+// inFlight is the room the uploads being stored for a question hold.
+type inFlight struct {
+	files int
+	bytes int64
+}
+
+// reserve holds a slot for an upload to the question id, as large as one
+// file may be or the room the question has left, whichever is less, or
+// gives the status and the error the upload is refused with. w.mu must be
+// held.
+func (w *Web) reserve(id string) (*slot, int, string) {
+	if code, refusal := w.uploadRefused(id, 0); refusal != "" {
+		return nil, code, refusal
+	}
+	h := w.reserved[id]
+	s := &slot{id: id, bytes: min(askhuman.MaxUploadSize, w.uploadTotal-w.uploadBytes[id]-h.bytes), held: true}
+	w.reserved[id] = inFlight{files: h.files + 1, bytes: h.bytes + s.bytes}
+	return s, 0, ""
+}
+
+// free gives back the room s holds, once. w.mu must be held.
+func (w *Web) free(s *slot) {
+	if !s.held {
+		return
+	}
+	s.held = false
+	h := w.reserved[s.id]
+	if h.files <= 1 {
+		delete(w.reserved, s.id)
+		return
+	}
+	w.reserved[s.id] = inFlight{files: h.files - 1, bytes: h.bytes - s.bytes}
+}
+
+// errOverTotal is what an upload fails with once it holds more bytes than
+// the room its question had left.
+var errOverTotal = errors.New("the files are more than the question takes in all")
+
+// capped reads r, and fails with errOverTotal once r holds more than n
+// bytes, having read no more than n.
+type capped struct {
+	r io.Reader
+	n int64
+}
+
+func (c *capped) Read(p []byte) (int, error) {
+	if int64(len(p)) > c.n+1 {
+		p = p[:c.n+1]
+	}
+	k, err := c.r.Read(p)
+	if int64(k) > c.n {
+		k = int(c.n)
+		c.n = 0
+		return k, errOverTotal
+	}
+	c.n -= int64(k)
+	return k, err
+}
+
+// overTotal is the error an upload past the bytes a question takes is
+// refused with.
+func (w *Web) overTotal() string {
+	return fmt.Sprintf("a question takes at most %d MiB of files in all", w.uploadTotal>>20)
+}
+
 // uploadRefused is the status and the error an upload of size bytes to the
-// question id is refused with, or no error when the question takes it.
-// w.mu must be held.
+// question id is refused with, or no error when the question takes it,
+// beside the uploads being stored for it. w.mu must be held.
 func (w *Web) uploadRefused(id string, size int64) (int, string) {
+	h := w.reserved[id]
 	switch {
 	case !slices.ContainsFunc(w.requests, func(r *request) bool { return r.ID == id }):
 		return http.StatusConflict, errNotWaiting.Error()
 	case w.answering[id] != "":
 		return http.StatusConflict, "the answer is already being sent"
-	case len(w.uploads[id]) >= askhuman.MaxUploads:
+	case len(w.uploads[id])+h.files >= askhuman.MaxUploads:
 		return http.StatusRequestEntityTooLarge, fmt.Sprintf("a question takes at most %d files", askhuman.MaxUploads)
-	case w.uploadBytes[id]+size > askhuman.MaxUploadTotal:
-		return http.StatusRequestEntityTooLarge, fmt.Sprintf("a question takes at most %d MiB of files in all", askhuman.MaxUploadTotal>>20)
+	case w.uploadBytes[id]+h.bytes+size > w.uploadTotal:
+		return http.StatusRequestEntityTooLarge, w.overTotal()
 	}
 	return 0, ""
 }
 
-// uploaded adds the file at path, of size bytes, to what the answer to the
-// question id gives, and sends the question again with the names of its
-// files. When the question no longer takes it, it gives the status and the
-// error it is refused with instead.
-func (w *Web) uploaded(id, path string, size int64) ([]string, int, string) {
+// uploaded frees the slot s and adds the file at path, of size bytes, to
+// what the answer to its question gives, and sends the question again with
+// the names of its files. When the question no longer takes it, it gives
+// the status and the error it is refused with instead.
+func (w *Web) uploaded(s *slot, path string, size int64) ([]string, int, string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.free(s)
+	id := s.id
 	if code, refusal := w.uploadRefused(id, size); refusal != "" {
 		return nil, code, refusal
 	}

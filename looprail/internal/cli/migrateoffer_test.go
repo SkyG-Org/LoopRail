@@ -14,6 +14,7 @@ import (
 	"github.com/SkyG-Org/Looprail/looprail/internal/gittest"
 	"github.com/SkyG-Org/Looprail/looprail/internal/runner"
 	"github.com/SkyG-Org/Looprail/looprail/internal/spec"
+	"github.com/SkyG-Org/Looprail/looprail/internal/spec/migrate"
 )
 
 // atTerminal has the commands take stdin and stdout for terminals.
@@ -133,13 +134,13 @@ func TestOfferNamesWhatItLeavesAndWhatStillFails(t *testing.T) {
 	above := newer + " is spec 9.0.0, above " + spec.Version + ": no migrator takes a file back"
 
 	var out bytes.Buffer
-	updated, hint := newMigrateAsk(t.Context(), strings.NewReader("c\n"), &out, false, true).offer(dir, missing, broken, newer)
+	updated, hint := newMigrateAsk(t.Context(), strings.NewReader("c\n"), &out, &out, false, true).offer(dir, missing, broken, newer)
 	if updated || !strings.Contains(hint, cannot) || !strings.Contains(hint, above) || !strings.HasSuffix(hint, "Run looprail migrate "+dir+" to update it to spec "+spec.Version+".\n") {
 		t.Errorf("hint: updated %v\n%s", updated, hint)
 	}
 
 	atTerminal(t)
-	updated, hint = newMigrateAsk(t.Context(), strings.NewReader("c\n"), &out, true, true).offer(dir, missing, broken, newer)
+	updated, hint = newMigrateAsk(t.Context(), strings.NewReader("c\n"), &out, &out, true, true).offer(dir, missing, broken, newer)
 	for _, want := range []string{offerChoices, cannot, above, broken + " does not load once updated:\n", "Nothing was changed."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in\n%s", want, out.String())
@@ -242,7 +243,7 @@ func TestOfferWritableMatchesRunner(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	offerUpdate(t.Context(), strings.NewReader("c\n"), &out, r, locked, "")
+	offerUpdate(t.Context(), strings.NewReader("c\n"), &out, &out, r, locked, "")
 	for _, want := range []string{locked + " cannot be written.", inLocked + " cannot be written."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in\n%s", want, out.String())
@@ -261,7 +262,7 @@ func TestOfferBackupIsTheCopyMade(t *testing.T) {
 		t.Fatalf("backup: %+v", ev.Files)
 	}
 	var out bytes.Buffer
-	if offerUpdate(t.Context(), strings.NewReader("u\n"), &out, r, path, "") != offerUpdated {
+	if offerUpdate(t.Context(), strings.NewReader("u\n"), &out, &out, r, path, "") != offerUpdated {
 		t.Fatalf("not updated:\n%s", out.String())
 	}
 	if !strings.Contains(out.String(), ", with a copy in "+ev.Files[0].Backup+"\n") || readText(t, ev.Files[0].Backup) != oldHello {
@@ -316,5 +317,50 @@ func TestRenderAndDoctorOfferUpdates(t *testing.T) {
 	code = doctorAt(context.Background(), []string{path}, strings.NewReader("c\n"), &stdout, &stderr)
 	if code != 2 || !strings.Contains(stdout.String(), offerChoices) || !strings.Contains(stderr.String(), "is not valid") || readText(t, path) != oldHello {
 		t.Errorf("doctor after c: exit %d, stderr %q\n%s", code, stderr.String(), stdout.String())
+	}
+}
+
+// The error of a file the offer cannot write is on stderr, not stdout.
+func TestOfferWriteErrorOnStderr(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes any file")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hello.toml")
+	writeFile(t, path, oldHello)
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	r := planAll([]string{path})
+	if r == nil {
+		t.Fatal("no plan")
+	}
+	var out, errOut bytes.Buffer
+	if end := offerUpdate(t.Context(), strings.NewReader("u\n"), &out, &errOut, r, path, ""); end != offerStopped {
+		t.Errorf("end %v, want stopped", end)
+	}
+	if errOut.Len() == 0 || strings.Contains(out.String(), strings.TrimSpace(errOut.String())) {
+		t.Errorf("the write error is not on stderr alone:\nstdout:\n%s\nstderr:\n%s", out.String(), errOut.String())
+	}
+}
+
+// The offer's line for a file above the target or that could not be
+// planned is the line of the warning the runner sends for it.
+func TestPlanLineIsTheWarningLine(t *testing.T) {
+	for _, f := range []migrate.File{
+		{Path: "newer.toml", Status: migrate.Newer, From: "9.0.0"},
+		{Path: "gone.toml", Status: migrate.Failed, Error: "no such file"},
+		{Path: "blank.toml", Status: migrate.Failed},
+	} {
+		for _, step := range []string{"", "a/b"} {
+			w, ok := runner.MigrateWarning(f, step, spec.Version)
+			if got := planLine(f, spec.Version, step); !ok || got != w.Line() {
+				t.Errorf("%s by %q: planLine %q, warning %q", f.Path, step, got, w.Line())
+			}
+		}
 	}
 }

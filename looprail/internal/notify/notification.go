@@ -58,6 +58,10 @@ type Notification struct {
 	replaces uint32
 }
 
+// runEnd says whether the notification says how the run ended, a `done.`
+// key: a full queue keeps room for it, and the rate limit lets it through.
+func (n Notification) runEnd() bool { return strings.HasPrefix(n.Key, "done.") }
+
 // RunName is how the notification names the run: its title, else the
 // looprail's file name.
 func (n Notification) RunName() string {

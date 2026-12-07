@@ -96,9 +96,18 @@
 //     with Draw, clears the screen with Screen, and ends with Done, which
 //     leaves the final lines and shows the cursor. Draw and Screen keep a
 //     frame below the Out's Rows: a taller one keeps its first lines and
-//     ends with "… N more lines" ("... N more lines" plain). On an Out that
-//     is not live, Draw and Screen write nothing and Done writes the final
-//     lines.
+//     ends with "… N more lines" ("... N more lines" plain). ScreenKeep
+//     draws a screen of three parts and keeps its middle one whole, never
+//     cut to the width, and cuts the others' lines to the width in
+//     columns, a wide rune two, so each takes one row: the last part goes
+//     first, then the first part's
+//     last lines. A middle part taller than the screen keeps its first
+//     lines and a note of how many it leaves out, or the start of a first
+//     line that alone is too tall, so the screen never scrolls. Height
+//     counts the rows lines take whole, a wide rune two columns, and Fits
+//     says whether lines drawn whole fit the screen. On
+//     an Out that is not live, Draw, Screen and ScreenKeep write nothing
+//     and Done writes the final lines.
 //
 // Wrap, Width and Out.Cut are the measures the helpers use: Wrap breaks
 // text at spaces, Width counts a line's columns without its escapes, and
