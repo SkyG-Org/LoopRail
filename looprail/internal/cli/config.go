@@ -1,52 +1,123 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"slices"
 	"strings"
 
-	"golang.org/x/sys/unix"
-
+	"github.com/SkyG-Org/Looprail/looprail/internal/front/ui"
 	"github.com/SkyG-Org/Looprail/looprail/internal/userconfig"
 )
 
+// configFileExit is the part of an exit 2 every config action shares.
+const configFileExit = "the config file cannot be used: other users can read or write it, or it does not parse"
+
+var keyArgument = argument{name: "key", required: true, complete: completeSettingKey, about: "A setting such as notify.events or global_limits.agent, as config list names it."}
+
+func configJSON(fs *flag.FlagSet, what string) *bool {
+	return fs.Bool("json", false, "print "+what+" as JSON: the value, its source, the file's own value and the default, with the file's path")
+}
+
 func init() {
 	register(&node{
-		name: "config", group: "Setup", position: 50, usage: "[list | get <key> | set <key> <value> | unset <key> | path | edit [key]]",
-		summary: "Show and change your own settings in ~/.looprail/config.toml", example: "looprail config set global_limits.agent 2",
+		name: "config", group: "Setup", position: 50,
+		summary: "Show and change your own settings in ~/.looprail/config.toml", example: "looprail config",
 		details: []string{
-			"list, the default, prints every setting with its value and its source: file, default, env NAME, flag, legacy <path> or forced <switch>. --json prints them as JSON, and so does get.",
-			"get prints a value; --verbose adds source, file value, default and order. set checks it as its flag does, refuses an empty notify.events or notify.command, changing one key's line; unset removes it.",
-			"path [--resolved] prints the file, and the file a link leads to. edit [key] opens the settings at a terminal: enter changes a value, u unsets it, / filters, e opens $EDITOR, q quits.",
+			"With no action, it lists every setting as config list does. Its actions are commands of their own: list, get, set, unset, path and edit.",
 			"The order of every setting is flag, then environment variable, then the file, then the default. Telemetry is off when any source says off, and --kind-limit merges over [global_limits] kind by kind.",
 			"The file must be yours alone (mode 0600), or owned by root and writable by nobody else, which is read and never written. Any other file, or one that does not parse, stops the command with exit 2.",
 			"The first command that loads settings moves ~/.looprail/telemetry/config.json's off and ~/.looprail/notify/config.json into it, once, and says so on stderr.",
 		},
-		arguments: []argument{
-			{name: "action", choices: configSubcommands, complete: completeChoices, about: "list, the default, prints every setting; get one value; set and unset change the file; path prints where it is; edit opens the settings at a terminal."},
-			{name: "key", complete: completeSettingKey, about: "With get, set, unset and edit, a setting such as notify.events or global_limits.agent, as config list names it."},
-			{name: "value", complete: completeSettingValue, about: "With set, the value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text; set refuses an empty notify.events or notify.command."},
+		exits:  []exitCode{{0, "Done."}, {2, "The invocation was wrong, or " + configFileExit + "."}},
+		output: outputOf[configReport],
+		flags:  func(fs *flag.FlagSet) { configJSON(fs, "every setting") },
+		run:    func(c *call) int { return configListCmd(c, "config") },
+	})
+	register(&node{
+		name: "list", parent: "config", position: 10,
+		summary: "Print every setting with its value and its source", example: "looprail config list --json",
+		details: []string{
+			"Prints the settings by section, each with its value and its source: file, default, env NAME, flag, legacy <path> or forced <switch>, and the file's own value when something outranks it.",
+			"It prints the same layout at a terminal and in a pipe, colored only at a terminal. A script reads --json.",
 		},
+		exits:  []exitCode{{0, "Done."}, {2, "The invocation was wrong, or " + configFileExit + "."}},
+		output: outputOf[configReport],
+		flags:  func(fs *flag.FlagSet) { configJSON(fs, "every setting") },
+		run:    func(c *call) int { return configListCmd(c, "config list") },
+	})
+	register(&node{
+		name: "get", parent: "config", position: 20, usage: "<key>",
+		summary: "Print the value of one setting", example: "looprail config get --verbose notify.events",
+		details: []string{
+			"Prints the value in force. --verbose adds its source, the file's own value, the default, the order of the sources and what the setting does.",
+		},
+		arguments: []argument{keyArgument},
+		exits:     []exitCode{{0, "Done."}, {2, "The invocation or the key was wrong, or " + configFileExit + "."}},
+		output:    outputOf[configReport],
+		flags:     func(fs *flag.FlagSet) { configGetFlags(fs) },
+		run:       configGetCmd,
+	})
+	register(&node{
+		name: "set", parent: "config", position: 30, usage: "<key> <value>",
+		summary: "Write one setting's value to the config file", example: "looprail config set global_limits.agent 2",
+		details: []string{
+			"Checks the value as the setting's flag checks it, refuses an empty notify.events or notify.command, and changes only that key's line of the file, keeping its comments.",
+			"The value is taken as it is, so one that starts with -, such as -done.passed, is no flag. It says so when a variable or a switch outranks the file.",
+		},
+		arguments: []argument{keyArgument, {name: "value", required: true, complete: completeSettingValue, about: "The value, checked as the setting's flag checks it: true or false, a whole number of at least 1 for a global limit, or text."}},
 		exits: []exitCode{
 			{0, "Done."},
 			{1, "It could not write the file."},
-			{2, "The invocation, the key or the value was wrong, or the config file cannot be used: other users can read or write it, it does not parse, or it is managed and the action writes."},
+			{2, "The invocation, the key or the value was wrong, or " + configFileExit + ", or it is managed and read-only."},
 		},
-		output: outputOf[configReport],
-		flags:  func(fs *flag.FlagSet) { configFlags(fs) },
-		run:    func(c *call) int { return configCmd(c.env, c.args, c.stdin, c.stdout, c.stderr) },
+		run: configSetCmd,
+	})
+	register(&node{
+		name: "unset", parent: "config", position: 40, usage: "<key>",
+		summary: "Remove one setting from the config file, so the default is in force", example: "looprail config unset notify.events",
+		details: []string{
+			"Removes the key's line from the file, and says what is in force after it: the default, or the source that outranks it.",
+		},
+		arguments: []argument{keyArgument},
+		exits: []exitCode{
+			{0, "Done."},
+			{1, "It could not write the file."},
+			{2, "The invocation or the key was wrong, or " + configFileExit + ", or it is managed and read-only."},
+		},
+		run: configUnsetCmd,
+	})
+	register(&node{
+		name: "path", parent: "config", position: 50,
+		summary: "Print where the config file is", example: "looprail config path --resolved",
+		details: []string{
+			"Prints the file, the file a link leads to, and whether it is managed or not written yet. It loads no settings, so it works on a file that does not load.",
+		},
+		exits: []exitCode{{0, "Done."}, {2, "The invocation was wrong, there is no home folder, or " + configFileExit + "."}},
+		flags: func(fs *flag.FlagSet) { configPathFlags(fs) },
+		run:   configPathCmd,
+	})
+	register(&node{
+		name: "edit", parent: "config", position: 60, usage: "[key]",
+		summary: "Open the settings at a terminal, to change them in place", example: "looprail config edit notify.events",
+		details: []string{
+			"Shows the settings, one a row: ↑/↓ move, enter changes a value, u unsets it, / filters, e opens the file in $EDITOR and q quits. A managed file is shown read-only.",
+		},
+		arguments: []argument{{name: "key", complete: completeSettingKey, about: "The setting to open at, such as notify.events."}},
+		exits:     []exitCode{{0, "Done."}, {2, "The invocation or the key was wrong, there is no terminal, or " + configFileExit + "."}},
+		run:       configEditCmd,
 	})
 }
 
-// configFlags registers the flags of config on fs.
-func configFlags(fs *flag.FlagSet) (asJSON, verbose, resolved *bool) {
-	asJSON = fs.Bool("json", false, "with list or get, print JSON: each setting's value, its source, the file's own value and its default")
-	verbose = fs.Bool("verbose", false, "with get, add the source, the file's own value, the default and the order of the sources")
-	resolved = fs.Bool("resolved", false, "with path, print only the file a link leads to")
-	return asJSON, verbose, resolved
+func configGetFlags(fs *flag.FlagSet) (asJSON, verbose *bool) {
+	asJSON = configJSON(fs, "the setting")
+	verbose = fs.Bool("verbose", false, "add the source, the file's own value, the default, the order of the sources and what the setting does")
+	return asJSON, verbose
+}
+
+func configPathFlags(fs *flag.FlagSet) (resolved *bool) {
+	return fs.Bool("resolved", false, "print only the file a link leads to")
 }
 
 // configSubcommands are config's actions, which completion offers.
@@ -90,305 +161,327 @@ func settingJSON(s userconfig.Setting) configSetting {
 		File: s.File, FileSource: s.FileSource, Default: s.Key.Default, Env: s.Key.Env, Flag: s.Key.Flag, Doc: s.Key.Doc}
 }
 
-// configCmd shows and changes the person's config file.
-func configCmd(env environ, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := newFlags("config", stderr)
-	asJSON, verbose, resolved := configFlags(fs)
-	pos := args
-	// set takes its value as it is, so a value such as -done.passed is no
-	// flag.
-	if len(args) != 3 || args[0] != "set" {
-		var err error
-		if pos, err = parseFlags(fs, args); err != nil {
-			return 2
-		}
-	}
-	sub, rest := "list", []string(nil)
-	if len(pos) > 0 {
-		sub, rest = pos[0], pos[1:]
-	}
-	usage := func() int {
-		return usageError(stderr, "config")
-	}
-	switch {
-	case !slices.Contains(configSubcommands, sub):
-		return usage()
-	case *asJSON && sub != "list" && sub != "get", *verbose && sub != "get", *resolved && sub != "path":
-		return usage()
-	}
-	home, _ := env.home()
-	c := configRun{env: env, home: home, stdout: stdout, stderr: stderr}
-	if sub == "path" {
-		if len(rest) > 0 {
-			return usage()
-		}
-		return c.path(*resolved)
-	}
-	cfg, ok := env.settings(stderr)
-	if !ok {
-		return 2
-	}
-	c.cfg = cfg
-	switch {
-	case sub == "list" && len(rest) == 0:
-		return c.list(*asJSON)
-	case sub == "get" && len(rest) == 1:
-		return c.get(rest[0], *verbose, *asJSON)
-	case sub == "set" && len(rest) == 2:
-		return c.set(rest[0], rest[1])
-	case sub == "unset" && len(rest) == 1:
-		return c.unset(rest[0])
-	case sub == "edit" && len(rest) <= 1:
-		return c.edit(rest, stdin)
-	}
-	return usage()
-}
-
 // configRun is one config command: the environment it reads, the file as
 // loaded and its output.
 type configRun struct {
-	env            environ
-	home           string
+	env  environ
+	home string
+	// path is the command's path, whose usage a wrong invocation prints.
+	path           string
 	cfg            *userconfig.File
 	stdout, stderr io.Writer
+	out, errOut    *ui.Out
 }
 
-func (c *configRun) settings() []userconfig.Setting {
-	return c.cfg.Settings(settingsEnvironment(c.env))
+func newConfigRun(c *call, path string) *configRun {
+	home, _ := c.env.home()
+	return &configRun{env: c.env, home: home, path: path, stdout: c.stdout, stderr: c.stderr,
+		out: ui.New(c.stdout, c.env.get), errOut: ui.New(c.stderr, c.env.get)}
 }
 
-func (c *configRun) setting(k userconfig.Key) userconfig.Setting {
-	return c.cfg.Setting(k, settingsEnvironment(c.env))
-}
-
-func (c *configRun) report(settings []userconfig.Setting) configReport {
-	r := configReport{File: c.cfg.Path, Resolved: c.cfg.Resolved, Exists: c.cfg.Exists, Managed: c.cfg.Managed, Settings: []configSetting{}}
-	for _, s := range settings {
-		r.Settings = append(r.Settings, settingJSON(s))
+// startConfig parses c's arguments with the flags of the config command
+// path, and checks it got from least to most of them.
+func startConfig(c *call, path string, flags func(*flag.FlagSet), least, most int) (*configRun, []string, int) {
+	r := newConfigRun(c, path)
+	fs := newFlags(path, c.stderr)
+	if flags != nil {
+		flags(fs)
 	}
-	return r
+	pos, err := parseFlags(fs, c.args)
+	if err != nil {
+		return nil, nil, 2
+	}
+	if len(pos) < least || len(pos) > most {
+		if path == "config" && len(pos) > 0 {
+			r.errOut.Error(fmt.Sprintf("%q is no action of config, which are %s", pos[0], strings.Join(configSubcommands, ", ")))
+		}
+		return nil, nil, r.usage()
+	}
+	return r, pos, 0
 }
 
-// key is the key name names, or says what to use instead.
-func (c *configRun) key(name string) (userconfig.Key, bool) {
+// load reads the settings, which fails with exit 2 on a file that cannot be
+// used.
+func (r *configRun) load() bool {
+	cfg, ok := r.env.settings(r.stderr)
+	r.cfg = cfg
+	return ok
+}
+
+func (r *configRun) usage() int {
+	if n := commandNode(r.path); n != nil {
+		r.errOut.Usage(usageLine(n))
+	}
+	return 2
+}
+
+func (r *configRun) fail(err error) {
+	var cerr *userconfig.Error
+	if errors.As(err, &cerr) {
+		r.errOut.Error(cerr.Text())
+		return
+	}
+	r.errOut.Error(err.Error())
+}
+
+func (r *configRun) settings() []userconfig.Setting {
+	return r.cfg.Settings(settingsEnvironment(r.env))
+}
+
+func (r *configRun) setting(k userconfig.Key) userconfig.Setting {
+	return r.cfg.Setting(k, settingsEnvironment(r.env))
+}
+
+func (r *configRun) report(settings []userconfig.Setting) configReport {
+	rep := configReport{File: r.cfg.Path, Resolved: r.cfg.Resolved, Exists: r.cfg.Exists, Managed: r.cfg.Managed, Settings: []configSetting{}}
+	for _, s := range settings {
+		rep.Settings = append(rep.Settings, settingJSON(s))
+	}
+	return rep
+}
+
+// key is the key name names. An unknown one is a wrong invocation, which
+// says what to use instead and prints the usage.
+func (r *configRun) key(name string) (userconfig.Key, bool) {
 	k, ok := userconfig.Lookup(name)
 	if !ok {
-		fmt.Fprintf(c.stderr, "looprail: %v\n", userconfig.UnknownKey(name))
+		r.fail(userconfig.UnknownKey(name))
+		r.usage()
 	}
 	return k, ok
 }
 
-func (c *configRun) list(asJSON bool) int {
-	settings := c.settings()
-	if asJSON {
-		return printJSON(c.stdout, c.report(settings), 0)
+func configListCmd(c *call, path string) int {
+	var asJSON *bool
+	r, _, code := startConfig(c, path, func(fs *flag.FlagSet) { asJSON = configJSON(fs, "every setting") }, 0, 0)
+	if r == nil {
+		return code
 	}
-	width, live := terminalWidth(c.stdout, c.env)
-	if !live {
-		for _, s := range settings {
-			fmt.Fprintln(c.stdout, plainSetting(s))
-		}
-		return 0
+	if !r.load() {
+		return 2
 	}
-	v := &doctorView{}
-	title := c.cfg.Shown
-	if title == "" {
-		title = userconfig.ShownPath
+	settings := r.settings()
+	if *asJSON {
+		return printJSON(r.stdout, r.report(settings), 0)
 	}
-	if c.cfg.Managed {
-		title += " · managed, read-only"
-	} else if !c.cfg.Exists {
-		title += " · not written yet"
-	}
-	fmt.Fprintln(c.stdout, v.fit([]seg{{bold, "looprail config"}, {dim, " · " + title}}, "", width, false))
-	pad := 0
-	for _, s := range settings {
-		pad = max(pad, len(s.Key.Field()))
-	}
-	section := ""
-	for _, s := range settings {
-		if s.Key.Section() != section {
-			section = s.Key.Section()
-			fmt.Fprintln(c.stdout, "\n"+bold+section+reset)
-		}
-		mark, value := settingMark(s), seg{"", s.Text()}
-		if s.Value == nil {
-			value.color = dim
-		}
-		segs := []seg{{"", "  "}, mark, {"", " " + fmt.Sprintf("%-*s  ", pad, s.Key.Field())}, value}
-		fmt.Fprintln(c.stdout, v.fit(segs, s.Source.String(), width, false))
-		if s.FileSource != nil {
-			fmt.Fprintln(c.stdout, v.fit([]seg{{"", strings.Repeat(" ", pad+6)}, {dim, "file has " + userconfig.Format(s.File) + ", which " + s.Source.String() + " outranks"}}, "", width, false))
-		}
-	}
+	r.list(settings)
 	return 0
 }
 
-// settingMark is a setting's mark: ✓ set in the file, ○ the default, and ↑
-// something that outranks the file.
-func settingMark(s userconfig.Setting) seg {
-	switch s.Source.Kind {
-	case userconfig.SourceFile, userconfig.SourceLegacy:
-		return seg{green, "✓"}
-	case userconfig.SourceDefault:
-		return seg{dim, "○"}
+// list prints the settings by section, in the same layout at a terminal and
+// in a pipe.
+func (r *configRun) list(settings []userconfig.Setting) {
+	o := r.out
+	title := r.cfg.Shown
+	if title == "" {
+		title = userconfig.ShownPath
 	}
-	return seg{cyan, "↑"}
+	if r.cfg.Managed {
+		title += " " + o.Sym(ui.Dot) + " managed, read-only"
+	} else if !r.cfg.Exists {
+		title += " " + o.Sym(ui.Dot) + " not written yet"
+	}
+	o.Title("config", title)
+	for i := 0; i < len(settings); {
+		section := settings[i].Key.Section()
+		var kvs []ui.KV
+		for ; i < len(settings) && settings[i].Key.Section() == section; i++ {
+			kvs = append(kvs, ui.KV{Key: settings[i].Key.Field(), Value: r.shown(settings[i])})
+		}
+		o.Line("")
+		o.Heading(section)
+		o.KeyValues(kvs...)
+	}
 }
 
-// plainSetting is a setting on one line, as config list prints it when
-// stdout is no terminal.
-func plainSetting(s userconfig.Setting) string {
-	line := fmt.Sprintf("%s = %s (%s", s.Key.Name, s.Text(), s.Source)
+// shown is a setting's value as list prints it, with its source, and the
+// file's own value when something outranks it.
+func (r *configRun) shown(s userconfig.Setting) string {
+	o := r.out
+	value := s.Text()
+	if s.Value == nil {
+		value = o.Faint(value)
+	}
+	source := s.Source.String()
 	if s.FileSource != nil {
-		line += "; file: " + userconfig.Format(s.File)
+		source += "; the file has " + userconfig.Format(s.File)
 	}
-	return line + ")"
+	return value + " " + o.Faint("("+source+")")
 }
 
-// terminalWidth is stdout's width, and whether it is a terminal to color.
-func terminalWidth(w io.Writer, env environ) (int, bool) {
-	f, ok := w.(*os.File)
-	if !ok || env.get("NO_COLOR") != "" || !useColor(w) {
-		return 0, false
+func configGetCmd(c *call) int {
+	var asJSON, verbose *bool
+	r, pos, code := startConfig(c, "config get", func(fs *flag.FlagSet) { asJSON, verbose = configGetFlags(fs) }, 1, 1)
+	if r == nil {
+		return code
 	}
-	ws, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ)
-	if err != nil || ws.Col < 20 {
-		return 80, true
+	if !r.load() {
+		return 2
 	}
-	return int(ws.Col), true
-}
-
-func (c *configRun) get(name string, verbose, asJSON bool) int {
-	k, ok := c.key(name)
+	k, ok := r.key(pos[0])
 	if !ok {
 		return 2
 	}
-	s := c.setting(k)
-	if asJSON {
-		return printJSON(c.stdout, c.report([]userconfig.Setting{s}), 0)
-	}
-	if !verbose {
-		fmt.Fprintln(c.stdout, s.Text())
+	s := r.setting(k)
+	switch {
+	case *asJSON:
+		return printJSON(r.stdout, r.report([]userconfig.Setting{s}), 0)
+	case !*verbose:
+		r.out.Line(s.Text())
 		return 0
 	}
-	fmt.Fprintf(c.stdout, "%s = %s\n", k.Name, s.Text())
-	fmt.Fprintf(c.stdout, "source:  %s\n", s.Source)
 	file := "not set"
-	if v, src, ok := c.cfg.Value(k.Name); ok {
+	if v, src, ok := r.cfg.Value(k.Name); ok {
 		file = userconfig.Format(v)
 		if src.Kind == userconfig.SourceLegacy {
 			file += " (" + src.String() + ")"
 		}
 	}
-	fmt.Fprintf(c.stdout, "file:    %s\n", file)
-	fmt.Fprintf(c.stdout, "default: %s\n", k.Default)
-	fmt.Fprintf(c.stdout, "order:   %s\n", k.Order())
-	fmt.Fprintf(c.stdout, "about:   %s\n", k.Doc)
+	r.out.KeyValues(
+		ui.KV{Key: "setting", Value: k.Name},
+		ui.KV{Key: "value", Value: s.Text()},
+		ui.KV{Key: "source", Value: s.Source.String()},
+		ui.KV{Key: "file", Value: file},
+		ui.KV{Key: "default", Value: k.Default},
+		ui.KV{Key: "order", Value: k.Order()},
+		ui.KV{Key: "about", Value: k.Doc},
+	)
 	return 0
 }
 
-func (c *configRun) set(name, text string) int {
-	k, ok := c.key(name)
+func configSetCmd(c *call) int {
+	// The value is taken as it is, so a value such as -done.passed is no
+	// flag.
+	r, pos := newConfigRun(c, "config set"), c.args
+	if len(pos) != 2 {
+		var code int
+		if r, pos, code = startConfig(c, "config set", nil, 2, 2); r == nil {
+			return code
+		}
+	}
+	if !r.load() {
+		return 2
+	}
+	k, ok := r.key(pos[0])
 	if !ok {
 		return 2
 	}
-	v, err := k.Parse(text)
+	v, err := k.Parse(pos[1])
 	if err != nil {
-		fmt.Fprintf(c.stderr, "looprail: %v\n", err)
+		r.fail(err)
 		return 2
 	}
 	old := "default " + k.Default
-	if fv, _, ok := c.cfg.Value(k.Name); ok {
+	if fv, _, ok := r.cfg.Value(k.Name); ok {
 		old = userconfig.Format(fv)
 	}
-	cfg, err := userconfig.Update(c.home, func(e *userconfig.Editor) error { return e.Set(k.Name, v) })
+	cfg, err := userconfig.Update(r.home, func(e *userconfig.Editor) error { return e.Set(k.Name, v) })
 	if err != nil {
-		printSettingsError(c.stderr, err)
+		r.fail(err)
 		return settingsExit(err)
 	}
-	c.cfg = cfg
-	fmt.Fprintf(c.stdout, "%s: %s → %s\n", k.Name, old, userconfig.Format(v))
-	c.sayOutranked(c.setting(k))
+	r.cfg = cfg
+	r.out.Line(fmt.Sprintf("%s: %s %s %s", k.Name, old, r.out.Sym(ui.Arrow), userconfig.Format(v)))
+	r.sayOutranked(r.setting(k))
 	return 0
 }
 
-func (c *configRun) unset(name string) int {
-	k, ok := c.key(name)
+func configUnsetCmd(c *call) int {
+	r, pos, code := startConfig(c, "config unset", nil, 1, 1)
+	if r == nil {
+		return code
+	}
+	if !r.load() {
+		return 2
+	}
+	k, ok := r.key(pos[0])
 	if !ok {
 		return 2
 	}
-	cfg, err := userconfig.Update(c.home, func(e *userconfig.Editor) error { return e.Unset(k.Name) })
+	cfg, err := userconfig.Update(r.home, func(e *userconfig.Editor) error { return e.Unset(k.Name) })
 	if err != nil {
-		printSettingsError(c.stderr, err)
+		r.fail(err)
 		return settingsExit(err)
 	}
-	c.cfg = cfg
-	s := c.setting(k)
+	r.cfg = cfg
+	s := r.setting(k)
 	if s.Source.Kind == userconfig.SourceDefault {
-		fmt.Fprintf(c.stdout, "%s is unset: the default, %s, is in force.\n", k.Name, k.Default)
+		r.out.Line(fmt.Sprintf("%s is unset: the default, %s, is in force.", k.Name, k.Default))
 		return 0
 	}
-	fmt.Fprintf(c.stdout, "%s is unset from the file: %s is in force, from %s.\n", k.Name, s.Text(), s.Source)
+	r.out.Line(fmt.Sprintf("%s is unset from the file: %s is in force, from %s.", k.Name, s.Text(), s.Source))
 	return 0
 }
 
 // sayOutranked says when the value just written is not the one in force,
 // as when an environment variable set in the shell outranks the file.
-func (c *configRun) sayOutranked(s userconfig.Setting) {
+func (r *configRun) sayOutranked(s userconfig.Setting) {
 	switch s.Source.Kind {
 	case userconfig.SourceEnv:
-		fmt.Fprintf(c.stdout, "%s is set in your shell, and outranks the file: %s is in force.\n", s.Source.Name, s.Text())
+		r.out.Line(fmt.Sprintf("%s is set in your shell, and outranks the file: %s is in force.", s.Source.Name, s.Text()))
 	case userconfig.SourceForced:
-		fmt.Fprintf(c.stdout, "It is forced off here (%s), whatever the file says.\n", s.Source.Name)
+		r.out.Line(fmt.Sprintf("It is forced off here (%s), whatever the file says.", s.Source.Name))
 	case userconfig.SourceLegacy:
-		fmt.Fprintf(c.stdout, "%s still holds %s, which wins until it is moved into the file.\n", s.Source.Name, s.Text())
+		r.out.Line(fmt.Sprintf("%s still holds %s, which wins until it is moved into the file.", s.Source.Name, s.Text()))
 	}
 }
 
-// path prints where the config file is: with resolved, only the file its
-// links lead to; otherwise the path, the link's target, and whether it is
-// managed. It loads no settings, so it works on a file that fails to load.
-func (c *configRun) path(resolved bool) int {
-	f, err := userconfig.Load(c.home)
+// configPathCmd prints where the config file is: with --resolved, only the
+// file its links lead to; otherwise the path, the link's target, and
+// whether it is managed. It loads no settings, so it works on a file that
+// fails to load.
+func configPathCmd(c *call) int {
+	var resolved *bool
+	r, _, code := startConfig(c, "config path", func(fs *flag.FlagSet) { resolved = configPathFlags(fs) }, 0, 0)
+	if r == nil {
+		return code
+	}
+	f, err := userconfig.Load(r.home)
 	if f.Path == "" {
-		fmt.Fprintln(c.stderr, "looprail: there is no home folder, so there is no config file")
+		r.errOut.Error("there is no home folder, so there is no config file")
 		return 2
 	}
-	if resolved {
-		fmt.Fprintln(c.stdout, f.Resolved)
+	if *resolved {
+		r.out.Line(f.Resolved)
 		return 0
 	}
-	fmt.Fprintln(c.stdout, f.Path)
+	r.out.Line(f.Path)
 	if f.Resolved != f.Path {
-		fmt.Fprintf(c.stdout, "  a link to %s\n", f.Resolved)
+		r.out.Line("  a link to " + f.Resolved)
 	}
 	switch {
 	case err != nil:
-		printSettingsError(c.stderr, err)
+		r.fail(err)
 		return 2
 	case f.Managed:
-		fmt.Fprintln(c.stdout, "  managed and read-only: root owns it, so change it where it is managed")
+		r.out.Line("  managed and read-only: root owns it, so change it where it is managed")
 	case !f.Exists:
-		fmt.Fprintln(c.stdout, "  not written yet: looprail config set makes it")
+		r.out.Line("  not written yet: looprail config set makes it")
 	}
 	return 0
 }
 
-// edit opens the settings on screen, at key when one is named.
-func (c *configRun) edit(args []string, stdin io.Reader) int {
+// configEditCmd opens the settings on screen, at the key named.
+func configEditCmd(c *call) int {
+	r, pos, code := startConfig(c, "config edit", nil, 0, 1)
+	if r == nil {
+		return code
+	}
+	if !r.load() {
+		return 2
+	}
 	at := ""
-	if len(args) == 1 {
-		k, ok := c.key(args[0])
+	if len(pos) == 1 {
+		k, ok := r.key(pos[0])
 		if !ok {
 			return 2
 		}
 		at = k.Name
 	}
-	in, out, ok := terminals(stdin, c.stdout)
+	in, out, ok := terminals(c.stdin, r.stdout)
 	if !ok {
-		fmt.Fprintln(c.stderr, "looprail: config edit needs a terminal; use looprail config set <key> <value>")
+		r.errOut.Error("config edit needs a terminal; use looprail config set <key> <value>")
 		return 2
 	}
-	return browseConfig(c, at, in, out)
+	return browseConfig(r, at, in, out)
 }
