@@ -122,7 +122,7 @@ So the server does not always tell you, and Claude Code never does: follow the r
 
 A failed run's last output says why it failed, and a cancelled or interrupted run keeps its checkpoint.
 
-A step whose harness hit a usage or rate limit fails with the outcome `limited`, and the status lists it in `limited`. That is not a crash: wait for the limit to reset, then resume the run.
+A step whose harness hit a usage or rate limit, or a 4xx or 5xx API error from its provider, fails with the outcome `limited`, and the status lists it in `limited`. That is not a crash: resume the run once the limit resets or the provider recovers.
 
 ## Report progress to the user
 

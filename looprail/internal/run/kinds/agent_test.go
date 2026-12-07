@@ -354,8 +354,10 @@ func TestAgentReportsTokens(t *testing.T) {
 }
 
 // limitCases are what claude-agent-acp sends for each usage limit it was
-// seen to send (see TestClaudeUsageLimits), as the fake sends them.
+// seen to send (see TestClaudeUsageLimits), and a 5xx API error as cmd acp
+// sent one, as the fake sends them.
 var limitCases = map[string][]string{
+	"500 in the error's data":        {"-error-status", "500", "-error", "Failed after 3 attempts. Last error: GLM 5.3 Flash is temporarily paused."},
 	"usage limit error":              {"-limit"},
 	"429 with kind rate_limit":       {"-error-kind", "rate_limit", "-error", "API Error: Server is temporarily limiting requests (not your usage limit) · Number of request tokens has exceeded your per-minute rate limit"},
 	"529 with kind server_error":     {"-error-kind", "server_error", "-error", "API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment."},

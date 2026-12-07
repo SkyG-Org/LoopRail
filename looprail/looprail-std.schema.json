@@ -1902,7 +1902,7 @@
             },
             "summary": {
               "type": "string",
-              "description": "Up to four sentences on what failed and its likely cause, by a live session of an agent that saw the work; a fixed one for a usage limit; could not generate summary after 10s. Absent if none saw it."
+              "description": "Up to four sentences on what failed and its likely cause, by a live session of an agent that saw the work; a fixed one if limited; could not generate summary after 10s. Absent if none saw it."
             },
             "reply": {
               "type": "string",
@@ -2378,7 +2378,7 @@
         },
         "outcome": {
           "type": "string",
-          "description": "limited for a usage limit, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise."
+          "description": "limited for a usage limit or a 4xx or 5xx API error, rejected for a gate whose verdict or exit was not accepted, as against a crash. Absent otherwise."
         },
         "started_at": {
           "type": "string",
@@ -2539,7 +2539,7 @@
         },
         "session": {
           "type": "string",
-          "description": "Why the named agent got a new session: the harness exited, the row hit a usage limit, or the cwd, env, MCP servers or a temp folder the session has differ. Absent on reuse or a first session."
+          "description": "Why the named agent got a new session: the harness exited, the row hit a usage limit or an API error, or its cwd, env, MCP servers or temp folder differ. Absent on reuse or a first session."
         },
         "log": {
           "type": "string",
