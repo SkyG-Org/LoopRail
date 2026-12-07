@@ -277,13 +277,8 @@ func (o *Operator) start() (*session, error) {
 				o.startRetry = now.Add(o.startWait(o.startFails))
 			}
 			retry := o.startRetry
-			o.startWaits++
 			o.mu.Unlock()
-			waited := o.backoff(time.Until(retry))
-			o.mu.Lock()
-			o.startWaits--
-			o.mu.Unlock()
-			if !waited {
+			if !o.backoff(time.Until(retry)) {
 				return nil, errStopped
 			}
 			continue
@@ -308,12 +303,20 @@ func (o *Operator) startWait(fails int) time.Duration {
 
 // backoff waits d, and is false when the operator stopped first.
 func (o *Operator) backoff(d time.Duration) bool {
+	if o.cfg.backoff != nil {
+		return o.cfg.backoff(o.ctx, d)
+	}
+	return wait(o.ctx, d)
+}
+
+// wait waits d, and is false when ctx ended first.
+func wait(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-t.C:
 		return true
-	case <-o.ctx.Done():
+	case <-ctx.Done():
 		return false
 	}
 }

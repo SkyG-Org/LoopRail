@@ -173,7 +173,7 @@ operator/
   turns/<n>/tools.jsonl  the size of each tool result the turn was sent
   turns/<n>/             the transcript of each of its turns
   turns/current-<id>.json  the turn in progress of its session <id>, while it runs
-  harness.log            what its sessions' harnesses wrote, and their compactions
+  harness.log            what its sessions' harnesses wrote, their compactions, and a line when a turn's transcript.md is no longer written
 ```
 
 - The run's secrets are hidden in every file of `operator/`, as `[env.<NAME>]`: the scripts and their runs too, and `harness.log` line by line. In a proposal's commands and brief a hidden secret is `${<NAME>}` instead, so the fix step reads it from its environment.
